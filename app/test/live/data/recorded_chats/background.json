@@ -1,0 +1,10 @@
+[
+  {"method": "message", "params": {"conversation_id": "chat", "role": "user", "content": "Start the backup", "timestamp_ms": 1798143588616, "message_id": 212, "client_message_id": "A"}},
+  {"method": "turn", "params": {"conversation_id": "chat", "status": "started", "timestamp_ms": 1798143588620, "client_message_id": "A"}},
+  {"method": "send", "params": {"client_message_id": "A", "text": "Start the backup", "from_live": true, "pending": false}},
+  {"method": "step", "params": {"conversation_id": "chat", "step_id": "call_0d96dd2e", "kind": "tool", "status": "running", "timestamp_ms": 1798143588795, "tool_name": "terminal"}},
+  {"method": "step", "params": {"conversation_id": "chat", "step_id": "call_0d96dd2e", "kind": "tool", "status": "completed", "timestamp_ms": 1798143588795, "tool_name": "terminal"}},
+  {"method": "message", "params": {"conversation_id": "chat", "role": "assistant", "content": "I started the backup.", "timestamp_ms": 1798143588904, "message_id": 213}},
+  {"method": "turn", "params": {"conversation_id": "chat", "status": "finished", "timestamp_ms": 1798143588910, "client_message_id": "A"}},
+  {"method": "message", "params": {"conversation_id": "chat", "role": "assistant", "content": "The backup has finished.", "timestamp_ms": 1798143599275, "message_id": 214}}
+]

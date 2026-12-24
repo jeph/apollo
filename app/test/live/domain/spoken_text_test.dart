@@ -1,4 +1,4 @@
-import 'package:apollo/assistant/presentation/spoken_text.dart';
+import 'package:apollo/live/domain/spoken_text.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -42,6 +42,27 @@ void main() {
         in cases.entries) {
       test('should be readable for $name', () {
         expect(spokenText(markdown), spoken);
+      });
+    }
+
+    const mentioned = {
+      'links by their name, but never an address': (
+        'See [the map](https://maps.test/a), https://www.maps.test/b?x=1. Or '
+            '`curl www.maps.test/c`, <https://maps.test/d>',
+        'See the map, (link in the chat). Or curl (link in the chat), '
+            '(link in the chat)',
+      ),
+      'code, tables and pictures by saying where they are': (
+        'Run:\n\n```sh\nrm x\n```\n\n| A |\n| --- |\n| 1 |\n\n'
+            '![view](https://img.test/a.png)\n\n```\ny\n```\n\nDone.',
+        'Run:\nThere is code in the chat.\nThere is a table in the chat.\n'
+            'There is a picture in the chat.\nDone.',
+      ),
+    };
+    for (final MapEntry(key: name, value: (markdown, spoken))
+        in mentioned.entries) {
+      test('should mention $name', () {
+        expect(spokenText(markdown, mentionsHidden: true), spoken);
       });
     }
   });

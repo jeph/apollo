@@ -1,0 +1,16 @@
+[
+  {"method": "message", "params": {"conversation_id": "chat", "role": "user", "content": "Start the backup", "timestamp_ms": 1798143732870, "message_id": 258, "client_message_id": "A"}},
+  {"method": "turn", "params": {"conversation_id": "chat", "status": "started", "timestamp_ms": 1798143732872, "client_message_id": "A"}},
+  {"method": "send", "params": {"client_message_id": "A", "text": "Start the backup", "from_live": false, "pending": false}},
+  {"method": "step", "params": {"conversation_id": "chat", "step_id": "call_e65f0303", "kind": "tool", "status": "running", "timestamp_ms": 1798143732969, "tool_name": "terminal"}},
+  {"method": "step", "params": {"conversation_id": "chat", "step_id": "call_e65f0303", "kind": "tool", "status": "completed", "timestamp_ms": 1798143732969, "tool_name": "terminal"}},
+  {"method": "message", "params": {"conversation_id": "chat", "role": "assistant", "content": "I started the backup.", "timestamp_ms": 1798143733085, "message_id": 259}},
+  {"method": "turn", "params": {"conversation_id": "chat", "status": "finished", "timestamp_ms": 1798143733087, "client_message_id": "A"}},
+  {"method": "pending_message", "params": {"conversation_id": "chat", "client_message_id": "B", "text": "Check the weather", "is_queued": false, "removed": false, "attachments": []}},
+  {"method": "send", "params": {"client_message_id": "B", "text": "Check the weather", "from_live": true, "pending": true}},
+  {"method": "message", "params": {"conversation_id": "chat", "role": "assistant", "content": "The backup is finished and verified.", "timestamp_ms": 1798143744326, "message_id": 260}},
+  {"method": "turn", "params": {"conversation_id": "chat", "status": "started", "timestamp_ms": 1798143744331, "client_message_id": "B"}},
+  {"method": "message", "params": {"conversation_id": "chat", "role": "user", "content": "Check the weather", "timestamp_ms": 1798143744405, "message_id": 261, "client_message_id": "B"}},
+  {"method": "message", "params": {"conversation_id": "chat", "role": "assistant", "content": "Reply Z.", "timestamp_ms": 1798143744467, "message_id": 262}},
+  {"method": "turn", "params": {"conversation_id": "chat", "status": "finished", "timestamp_ms": 1798143744469, "client_message_id": "B"}}
+]

@@ -5,7 +5,6 @@ import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/domain/speech.dart';
-import 'package:apollo/assistant/presentation/spoken_text.dart';
 import 'package:apollo/chat/domain/attachment_files.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
@@ -17,6 +16,7 @@ import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart'
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
+import 'package:apollo/live/domain/spoken_text.dart';
 import 'package:apollo/phone_control/domain/phone_bridge.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/phone_control/domain/phone_control_preferences.dart';

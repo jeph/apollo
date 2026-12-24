@@ -1,0 +1,920 @@
+import 'package:apollo/chat/domain/chat_attachment.dart';
+import 'package:apollo/chat/domain/chat_exceptions.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
+import 'package:apollo/live/data/hermes_live_chat.dart';
+import 'package:apollo/live/domain/live_chat.dart';
+import 'package:apollo/live/domain/news.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/chat_fakes.dart';
+import '../../support/pairing_fakes.dart';
+import '../domain/fake_timers.dart';
+import 'live_chat_events.dart';
+
+const _chat = 'trip';
+const _unavailable = ChatGatewayUnavailableException('Hermes offline (4404)');
+final _now = DateTime.utc(2026, 12, 24, 10);
+
+ChatGatewayTarget _target() {
+  final gateway = buildTestPairedGateway();
+  return ChatGatewayTarget(
+    relayUri: gateway.relayUri,
+    mailboxId: gateway.mailboxId,
+    deviceId: gateway.deviceId,
+    deviceSecret: gateway.deviceSecret,
+    pluginPublicKey: gateway.pluginPublicKey,
+  );
+}
+
+ChatGatewayEvent _turn(ChatTurnStatus status, String? messageId) =>
+    ChatTurnEvent(
+      conversationId: _chat,
+      status: status,
+      timestamp: _now,
+      clientMessageId: messageId,
+    );
+
+ChatGatewayEvent _started(String? messageId) =>
+    _turn(ChatTurnStatus.started, messageId);
+
+ChatGatewayEvent _finished(String? messageId) =>
+    _turn(ChatTurnStatus.finished, messageId);
+
+IncomingChatMessage _asked(int id, String? messageId) => IncomingChatMessage(
+  conversationId: _chat,
+  serverMessageId: id,
+  clientMessageId: messageId,
+  role: ChatMessageRole.user,
+  content: 'Something',
+  createdAt: _now,
+);
+
+IncomingChatMessage _answered(
+  int? id,
+  String text, {
+  List<ChatAttachment> attachments = const [],
+}) => IncomingChatMessage(
+  conversationId: _chat,
+  serverMessageId: id,
+  role: ChatMessageRole.assistant,
+  content: text,
+  createdAt: _now,
+  attachments: attachments,
+);
+
+ChatGatewayEvent _message(IncomingChatMessage message) =>
+    ChatIncomingMessageEvent(message);
+
+ChatGatewayEvent _pending(String messageId, {bool removed = false}) =>
+    ChatPendingMessageEvent(
+      PendingChatMessage(
+        conversationId: _chat,
+        clientMessageId: messageId,
+        text: 'Something',
+        isQueued: false,
+      ),
+      removed: removed,
+    );
+
+final _question = ChatActivePrompt(
+  promptId: 'clarify:1',
+  conversationId: _chat,
+  kind: ChatPromptKind.question,
+  timestamp: _now,
+  question: ChatQuestionPrompt(question: 'Which **station**?'),
+);
+
+final _approval = ChatActivePrompt(
+  promptId: 'approval:1',
+  conversationId: _chat,
+  kind: ChatPromptKind.approval,
+  timestamp: _now,
+  approval: ChatApprovalPrompt(
+    command: 'rm x',
+    actions: const [
+      ChatApprovalAction(
+        label: 'Allow Once',
+        choice: 'once',
+        style: ChatPromptActionStyle.primary,
+      ),
+    ],
+  ),
+);
+
+ChatGatewayEvent _closed(ChatActivePrompt prompt) => ChatPromptClosedEvent(
+  promptId: prompt.promptId,
+  conversationId: _chat,
+  kind: prompt.kind,
+  reason: ChatPromptCloseReason.answered,
+  timestamp: _now,
+);
+
+final class _Call {
+  new _(this.stack, this.live, this.timers) {
+    live.events.map(describe).listen(_events.add);
+  }
+
+  static Future<_Call> start({
+    String? conversationId = _chat,
+    ChatException? connectError,
+    void Function(FakeChatGatewayClient gateway)? prepare,
+  }) async {
+    final stack = await TestChatStack.open(connectError: connectError);
+    addTearDown(stack.dispose);
+    prepare?.call(stack.gatewayClient);
+    await stack.service.connect(_target());
+    await pumpEventQueue();
+    final timers = FakeTimers();
+    final live = await HermesLiveChat.open(
+      service: stack.service,
+      idGenerator: stack.idGenerator,
+      conversationId: conversationId,
+      startTimer: timers.start,
+      describeStep: (step) => 'Running ${step.arguments}',
+    );
+    addTearDown(live.close);
+    return _Call._(stack, live, timers);
+  }
+
+  final TestChatStack stack;
+  final LiveChat live;
+  final FakeTimers timers;
+  final _events = <String>[];
+
+  FakeChatGatewayClient get gateway => stack.gatewayClient;
+
+  /// What happened since this was last asked.
+  Future<List<String>> get news async {
+    await pumpEventQueue();
+    final news = [..._events];
+    _events.clear();
+    return news;
+  }
+
+  Future<String?> ask(String requestId, String text) async {
+    final messageId = await live.handOver(
+      requestId: requestId,
+      text: text,
+      canShowScreen: true,
+      canControlPhone: true,
+    );
+    await pumpEventQueue();
+    return messageId;
+  }
+
+  Future<void> hear(List<ChatGatewayEvent> events) async {
+    events.forEach(gateway.emitEvent);
+    await pumpEventQueue();
+  }
+
+  /// Hermes is at work on the request afterwards.
+  Future<String> askAndStart(String requestId, String text, int id) async {
+    final messageId = await ask(requestId, text);
+    await hear([_message(_asked(id, messageId)), _started(messageId)]);
+    await news;
+    return messageId!;
+  }
+
+  Future<void> loseConnection() async {
+    gateway.emitConnectionState(ChatGatewayConnectionState.disconnected);
+    await pumpEventQueue();
+  }
+
+  /// Hermes first sends [events], then answers what the app asks.
+  Future<void> reconnect({
+    List<IncomingChatMessage> history = const [],
+    List<ChatGatewayEvent> events = const [],
+    void Function()? beforeAnswer,
+  }) async {
+    gateway
+      ..syncedConversations = [
+        ChatConversationSummary(
+          conversationId: _chat,
+          createdAt: _now,
+          updatedAt: _now,
+        ),
+      ]
+      ..onFetchHistory = (request) async {
+        beforeAnswer?.call();
+        return ChatHistoryPage(
+          conversationId: _chat,
+          messages: [
+            for (final message in history)
+              if (message.serverMessageId! > (request.afterId ?? 0)) message,
+          ],
+          hasMore: false,
+          unchanged: false,
+          fingerprint: '',
+        );
+      }
+      ..emitConnectionState(ChatGatewayConnectionState.connected);
+    events.forEach(gateway.emitEvent);
+    await pumpEventQueue();
+  }
+
+  void report(String newsId, NewsOutcome outcome) =>
+      live.report((newsId: newsId, outcome: outcome));
+
+  Future<int?> get readThrough async {
+    await pumpEventQueue();
+    final conversation = await stack.service.watchConversation(_chat).first;
+    return conversation?.lastReadMessageId;
+  }
+}
+
+void main() {
+  group('A request from the voice', () {
+    test('should be sent once, marked as from Live and with the access '
+        'the user gives', () async {
+      final call = await _Call.start();
+
+      final messageId = await call.ask('item_1', 'Find a train');
+      await call.ask('item_1', 'Find a train');
+
+      expect(messageId, 'msg-1');
+      expect(call.gateway.sentMessages, const [
+        RecordedChatSend(
+          conversationId: _chat,
+          clientMessageId: 'msg-1',
+          text: 'Find a train',
+          canShowScreen: true,
+          canControlPhone: true,
+          fromLive: true,
+        ),
+      ]);
+    });
+
+    test('should start a new chat when the assistant has none', () async {
+      final call = await _Call.start(conversationId: null);
+
+      await call.ask('item_1', 'Find a train');
+
+      expect(call.live.conversationId, 'conv-1');
+      expect(call.gateway.sentMessages.single.conversationId, 'conv-1');
+    });
+
+    test('should fail when Hermes refuses it', () async {
+      final call = await _Call.start();
+      call.gateway.sendError = const ChatSendRejectedException('Too long');
+
+      await call.ask('item_1', 'Find a train');
+
+      expect(await call.news, [
+        '''
+failure for "Find a train"
+→ This didn't reach Hermes. It can be sent again from the chat.''',
+        'finished item_1',
+      ]);
+    });
+
+    test('should wait for the connection and say so once', () async {
+      final call = await _Call.start(connectError: _unavailable);
+
+      await call.ask('item_1', 'Find a train');
+      await call.ask('item_2', 'Book a table');
+      final offline = await call.news;
+      call.gateway.connectError = null;
+      await call.stack.service.reconnectNow();
+      await call.hear([
+        _message(_asked(1, 'msg-1')),
+        _started('msg-1'),
+        _message(_answered(2, 'At 9.')),
+        _finished('msg-1'),
+      ]);
+
+      expect(offline, [
+        '''
+failure for "Find a train"
+→ Hermes can't be reached right now. It gets the request as soon as the connection is back.''',
+      ]);
+      expect(await call.news, [
+        'withdrawn outage-1',
+        'phone for msg-1',
+        'result for "Find a train"\n→ At 9.',
+        'finished item_1',
+        'phone off limits',
+      ]);
+    });
+
+    test('should fail when Hermes ends without an answer', () async {
+      final call = await _Call.start();
+      final id = await call.askAndStart('item_1', 'Find a train', 1);
+
+      await call.hear([_finished(id)]);
+
+      expect(await call.news, [
+        'failure for "Find a train"\n→ Hermes finished without an answer.',
+        'finished item_1',
+        'phone off limits',
+      ]);
+    });
+
+    test('should fail alone when Hermes takes everything but it', () async {
+      final call = await _Call.start();
+      final first = await call.askAndStart('item_1', 'Find a train', 1);
+      final second = await call.ask('item_2', 'Book a table');
+
+      await call.hear([
+        _message(_asked(2, second)),
+        _turn(ChatTurnStatus.failed, second),
+        _message(_answered(3, 'At 9.')),
+        _finished(first),
+      ]);
+
+      expect(await call.news, [
+        'phone for $second',
+        '''
+failure for "Book a table"
+→ Something went wrong while Hermes worked on this.''',
+        'finished item_2',
+        'phone off limits',
+        'result for "Find a train"\n→ At 9.',
+        'finished item_1',
+      ]);
+    });
+
+    test('should end when its chat is deleted', () async {
+      final call = await _Call.start();
+      await call.askAndStart('item_1', 'Find a train', 1);
+
+      await call.stack.service.deleteConversation(_chat);
+
+      expect(await call.news, [
+        'note\n→ Hermes no longer works on "Find a train".',
+        'finished item_1',
+        'phone off limits',
+      ]);
+    });
+
+    test('should give its result again when it is retried', () async {
+      final call = await _Call.start();
+      final id = await call.askAndStart('item_1', 'Find a train', 1);
+      await call.hear([_turn(ChatTurnStatus.failed, id)]);
+      await call.news;
+
+      await call.hear([
+        _started(id),
+        _message(_answered(2, 'At 9.')),
+        _finished(id),
+      ]);
+
+      expect(await call.news, ['result for "Find a train"\n→ At 9.']);
+    });
+  });
+
+  group('A lost connection', () {
+    test('should not hide a result, nor give it twice', () async {
+      final call = await _Call.start();
+      final id = await call.askAndStart('item_1', 'Find a train', 1);
+      final reply = _answered(2, 'At 9.');
+
+      await call.loseConnection();
+      await call.reconnect(history: [reply], events: [_message(reply)]);
+      await call.hear([_message(reply), _finished(id)]);
+
+      expect(await call.news, [
+        'phone off limits',
+        'result for "Find a train"\n→ At 9.',
+        'finished item_1',
+      ]);
+    });
+
+    test('should keep results apart that arrived meanwhile', () async {
+      final call = await _Call.start();
+      await call.askAndStart('item_1', 'Find a train', 1);
+      final second = await call.ask('item_2', 'Book a table');
+
+      await call.loseConnection();
+      await call.reconnect(
+        history: [
+          _answered(2, 'At 9.'),
+          _asked(3, second),
+          _answered(4, 'Booked.'),
+          _answered(5, 'The backup is done.'),
+        ],
+      );
+
+      expect(await call.news, [
+        'phone off limits',
+        'result for "Find a train"\n→ At 9.',
+        'finished item_1',
+        'result for "Book a table"\n→ Booked.',
+        'finished item_2',
+        'unrequested\n→ The backup is done.',
+      ]);
+    });
+
+    test('should end what Hermes forgot, but not what still waits', () async {
+      final call = await _Call.start();
+      await call.askAndStart('item_1', 'Find a train', 1);
+      final second = await call.ask('item_2', 'Book a table');
+
+      await call.loseConnection();
+      await call.reconnect(events: [_pending(second!)]);
+
+      expect(await call.news, [
+        'phone off limits',
+        'failure for "Find a train"\n→ Hermes stopped before it was done.',
+        'finished item_1',
+      ]);
+    });
+
+    test('should try again when Hermes is slow to answer', () async {
+      final call = await _Call.start();
+      await call.askAndStart('item_1', 'Find a train', 1);
+
+      await call.loseConnection();
+      var isSlow = true;
+      await call.reconnect(
+        history: [_answered(2, 'At 9.')],
+        beforeAnswer: () => isSlow ? throw _unavailable : null,
+      );
+      final before = await call.news;
+      isSlow = false;
+      call.timers.elapse(const Duration(seconds: 2));
+
+      expect(before, ['phone off limits']);
+      expect(await call.news, [
+        'result for "Find a train"\n→ At 9.',
+        'finished item_1',
+      ]);
+    });
+
+    test('should end a request that Hermes took and then lost', () async {
+      final call = await _Call.start();
+      final id = await call.ask('item_1', 'Find a train');
+      await call.hear([_pending(id!)]);
+
+      await call.loseConnection();
+      call.gateway.onSendMessage = (request) async => ChatSendReceipt(
+        conversationId: _chat,
+        clientMessageId: request.clientMessageId,
+        deduplicated: true,
+      );
+      await call.reconnect();
+      call.timers.elapse(const Duration(seconds: 3));
+
+      expect(await call.news, [
+        'failure for "Find a train"\n→ Hermes stopped before it was done.',
+        'finished item_1',
+      ]);
+    });
+  });
+
+  group('A reply', () {
+    test('should mention its file', () async {
+      final call = await _Call.start();
+      final id = await call.askAndStart('item_1', 'Save the times', 1);
+
+      await call.hear([
+        _message(_answered(2, 'Saved.')),
+        _message(
+          _answered(
+            2,
+            'Saved.',
+            attachments: [
+              ChatAttachment(
+                id: 'a' * 32,
+                name: 'times.csv',
+                mimeType: 'text/csv',
+                sizeBytes: 9,
+              ),
+            ],
+          ),
+        ),
+        _finished(id),
+      ]);
+
+      expect(await call.news, [
+        '''
+result for "Save the times"
+→ Saved.
+There is a file in the chat: times.csv.''',
+        'finished item_1',
+        'phone off limits',
+      ]);
+    });
+
+    test('should not be mistaken for a status notice', () async {
+      final call = await _Call.start();
+      final id = await call.askAndStart('item_1', 'Find a train', 1);
+
+      await call.hear([
+        _message(_answered(null, 'Trying again…')),
+        _message(_answered(2, 'At 9.')),
+        _message(_answered(null, 'Saved a memory.')),
+        _finished(id),
+      ]);
+
+      expect(await call.news, [
+        'result for "Find a train"\n→ At 9.',
+        'finished item_1',
+        'phone off limits',
+      ]);
+    });
+  });
+
+  group('What the user heard', () {
+    test('should be read in the chat, up to the first thing they did '
+        'not hear', () async {
+      final call = await _Call.start();
+      final first = await call.askAndStart('item_1', 'Find a train', 1);
+      await call.hear([_message(_answered(2, 'At 9.')), _finished(first)]);
+      final second = await call.askAndStart('item_2', 'Book a table', 3);
+      await call.hear([
+        _message(_answered(4, 'Booked.')),
+        _finished(second),
+        _message(_answered(5, 'The backup is done.')),
+      ]);
+
+      final before = await call.readThrough;
+      call.report('2', NewsOutcome.told);
+      final afterFirst = await call.readThrough;
+      call
+        ..report('4', NewsOutcome.leftUnread)
+        ..report('5', NewsOutcome.told);
+      final withGap = await call.readThrough;
+      call.report('4', NewsOutcome.told);
+
+      expect(
+        [before, afterFirst, withGap, await call.readThrough],
+        [1, 3, 3, 5],
+      );
+    });
+
+    test('should leave what was unread before the call', () async {
+      final call = await _Call.start(
+        prepare: (gateway) => gateway.syncedConversations = [
+          ChatConversationSummary(
+            conversationId: _chat,
+            createdAt: _now,
+            updatedAt: _now,
+            latestMessageId: 7,
+            lastReadMessageId: 5,
+          ),
+        ],
+      );
+      final id = await call.askAndStart('item_1', 'Find a train', 8);
+      await call.hear([_message(_answered(9, 'At 9.')), _finished(id)]);
+
+      call.report('9', NewsOutcome.told);
+
+      expect(await call.readThrough, 5);
+    });
+
+    test('should not be told once they read it in the chat', () async {
+      final call = await _Call.start();
+      final first = await call.askAndStart('item_1', 'Find a train', 1);
+      await call.hear([_message(_answered(2, 'At 9.')), _finished(first)]);
+      await call.news;
+
+      await call.stack.service.markRead(_chat, 2);
+      final second = await call.askAndStart('item_2', 'Book a table', 3);
+      final withdrawn = await call.news;
+      await call.hear([
+        _message(_answered(4, 'Booked.')),
+        ChatConversationReadEvent(conversationId: _chat, throughId: 4),
+        _finished(second),
+      ]);
+
+      expect(withdrawn, isEmpty);
+      expect(await call.news, ['finished item_2', 'phone off limits']);
+    });
+
+    test('should be withdrawn when they read it first', () async {
+      final call = await _Call.start();
+      final id = await call.askAndStart('item_1', 'Find a train', 1);
+      await call.hear([_message(_answered(2, 'At 9.')), _finished(id)]);
+      await call.news;
+
+      await call.stack.service.markRead(_chat, 2);
+
+      expect(await call.news, ['withdrawn 2']);
+    });
+  });
+
+  group('A question from Hermes', () {
+    Future<_Call> askQuestion({required bool isTold}) async {
+      final call = await _Call.start();
+      await call.askAndStart('item_1', 'Find a train', 1);
+      await call.hear([ChatPromptEvent(_question)]);
+      expect(await call.news, [
+        'question for "Find a train"\n→ Which station?',
+      ]);
+      if (isTold) call.report(_question.promptId, NewsOutcome.told);
+      return call;
+    }
+
+    test('should be answered by what the user says next', () async {
+      final call = await askQuestion(isTold: true);
+
+      final messageId = await call.ask('item_2', 'Oriente');
+      await call.hear([
+        _closed(_question),
+        _message(_answered(2, 'At 9.')),
+        _finished('msg-1'),
+      ]);
+
+      expect(messageId, null);
+      expect(call.gateway.promptResponses, [
+        RecordedPromptResponse(
+          promptId: 'clarify:1',
+          conversationId: _chat,
+          text: 'Oriente',
+        ),
+      ]);
+      expect(call.gateway.sentMessages, hasLength(1));
+      expect(await call.news, [
+        'withdrawn clarify',
+        'result for "Find a train"\n→ At 9.',
+        'finished item_1',
+        'finished item_2',
+        'phone off limits',
+      ]);
+    });
+
+    test('should not be answered before the user heard it', () async {
+      final call = await askQuestion(isTold: false);
+
+      await call.ask('item_2', 'Book a table');
+
+      expect(call.gateway.promptResponses, isEmpty);
+      expect(call.gateway.sentMessages.last.text, 'Book a table');
+    });
+
+    test('should get the words as a request when it is over', () async {
+      final call = await askQuestion(isTold: true);
+      call.gateway.onRespondToPrompt = (request) async => ChatRespondReceipt(
+        promptId: request.promptId,
+        conversationId: _chat,
+        accepted: false,
+        reason: ChatPromptCloseReason.timedOut,
+      );
+
+      await call.ask('item_2', 'Oriente');
+
+      expect(call.gateway.sentMessages.last.text, 'Oriente');
+    });
+
+    test('should still be there after a reconnect', () async {
+      final call = await askQuestion(isTold: true);
+      call.gateway.syncedPrompts = [_question];
+
+      await call.loseConnection();
+      await call.reconnect(events: [_started('msg-1')]);
+      final afterReconnect = await call.news;
+      await call.ask('item_2', 'Oriente');
+
+      expect(afterReconnect, ['phone off limits', 'phone for msg-1']);
+      expect(call.gateway.promptResponses.single.text, 'Oriente');
+    });
+  });
+
+  group('An approval', () {
+    Future<_Call> askApproval() async {
+      final call = await _Call.start();
+      await call.askAndStart('item_1', 'Clean up', 1);
+      await call.hear([ChatPromptEvent(_approval)]);
+      expect(await call.news, [
+        'approval for "Clean up"',
+        'approval of "rm x"',
+      ]);
+      return call;
+    }
+
+    test('should be answered with a tap', () async {
+      final call = await askApproval();
+
+      await call.live.answerApproval('approval:other', 'once');
+      await call.live.answerApproval(_approval.promptId, 'once');
+
+      expect(call.gateway.promptResponses, [
+        RecordedPromptResponse(
+          promptId: 'approval:1',
+          conversationId: _chat,
+          choice: 'once',
+        ),
+      ]);
+      expect(await call.news, [
+        'approval of "rm x" submitting',
+        'withdrawn approval',
+        'approval gone',
+      ]);
+    });
+
+    test('should show why an answer did not get through', () async {
+      final call = await askApproval();
+      call.gateway.respondError = _unavailable;
+
+      await call.live.answerApproval(_approval.promptId, 'once');
+
+      expect(await call.news, [
+        'approval of "rm x" submitting',
+        'approval of "rm x" failed: Hermes offline (4404)',
+      ]);
+    });
+
+    test('should go when it is answered elsewhere', () async {
+      final call = await askApproval();
+
+      await call.hear([_closed(_approval)]);
+
+      expect(await call.news, ['withdrawn approval', 'approval gone']);
+    });
+
+    test('should hide without a connection and not be told again', () async {
+      final call = await askApproval();
+      call.gateway.syncedPrompts = [_approval];
+
+      await call.loseConnection();
+      final offline = await call.news;
+      await call.reconnect(events: [_started('msg-1')]);
+
+      expect(offline, unorderedEquals(['approval gone', 'phone off limits']));
+      expect(
+        await call.news,
+        unorderedEquals(['approval of "rm x"', 'phone for msg-1']),
+      );
+    });
+
+    test('should never be given by voice', () async {
+      final call = await askApproval();
+      call.report(_approval.promptId, NewsOutcome.told);
+
+      await call.ask('item_2', 'Yes');
+
+      expect(call.gateway.promptResponses, isEmpty);
+      expect(call.gateway.sentMessages.last.text, 'Yes');
+    });
+  });
+
+  group('Stop everything', () {
+    test('should stop the turn and end its requests', () async {
+      final call = await _Call.start();
+      final id = await call.askAndStart('item_1', 'Find a train', 1);
+
+      await call.ask('item_2', ' stop everything. ');
+      final before = await call.news;
+      await call.hear([_turn(ChatTurnStatus.stopped, id)]);
+
+      expect(call.gateway.stopRequests, [_chat]);
+      expect(call.gateway.sentMessages, hasLength(1));
+      expect(before, [
+        'phone off limits',
+        'note\n→ Hermes has stopped.',
+        'finished item_2',
+      ]);
+      expect(await call.news, [
+        'note\n→ Hermes no longer works on "Find a train".',
+        'finished item_1',
+      ]);
+    });
+
+    test('should be sent as a request when more is said', () async {
+      final call = await _Call.start();
+
+      await call.ask('item_1', 'Stop everything on my list');
+
+      expect(call.gateway.stopRequests, isEmpty);
+      expect(call.gateway.sentMessages, hasLength(1));
+    });
+
+    test('should say when there was nothing to stop', () async {
+      final call = await _Call.start();
+      call.gateway.stopResult = false;
+
+      await call.ask('item_1', 'Stop everything');
+
+      expect(await call.news, [
+        'note\n→ Hermes had nothing to stop.',
+        'finished item_1',
+      ]);
+    });
+
+    test('should hold back what Hermes never got', () async {
+      final call = await _Call.start(connectError: _unavailable);
+      await call.ask('item_1', 'Find a train');
+      await call.news;
+      call.gateway.stopError = _unavailable;
+
+      await call.ask('item_2', 'Stop everything');
+      final events = await call.news;
+      call.gateway.connectError = null;
+      await call.stack.service.reconnectNow();
+      await pumpEventQueue();
+
+      expect(events, [
+        'note\n→ Hermes no longer works on "Find a train".',
+        'finished item_1',
+        'withdrawn outage-1',
+        "note\n→ Hermes can't be reached, but nothing seems to be going on.",
+        'finished item_2',
+      ]);
+      expect(call.gateway.sentMessages, isEmpty);
+    });
+
+    test('should say when Hermes could not be stopped', () async {
+      final call = await _Call.start();
+      await call.askAndStart('item_1', 'Find a train', 1);
+      call.gateway.stopError = _unavailable;
+
+      await call.ask('item_2', 'Stop everything');
+
+      expect(await call.news, [
+        'phone off limits',
+        '''
+failure for "Stop everything"
+→ Hermes can't be reached, so what it is doing goes on.''',
+        'finished item_2',
+      ]);
+    });
+  });
+
+  group('Use of the phone', () {
+    test('should end when another device adds to the turn', () async {
+      final call = await _Call.start();
+      await call.askAndStart('item_1', 'Find a train', 1);
+
+      await call.hear([_message(_asked(2, 'from-a-laptop'))]);
+
+      expect(await call.news, ['phone off limits']);
+    });
+
+    test('should begin when a request joins a turn from elsewhere', () async {
+      final call = await _Call.start();
+      await call.hear([
+        _message(_asked(1, 'from-a-laptop')),
+        _started('from-a-laptop'),
+      ]);
+      final before = await call.news;
+
+      final id = await call.ask('item_1', 'What is on my screen?');
+      await call.hear([_pending(id!)]);
+      final waiting = await call.news;
+      await call.hear([_message(_asked(2, id))]);
+
+      expect([before, waiting], [isEmpty, isEmpty]);
+      expect(await call.news, ['phone for $id']);
+    });
+  });
+
+  group('Progress', () {
+    Future<void> work(_Call call, String step) => call.hear([
+      ChatStepEvent(
+        conversationId: _chat,
+        step: ActivityStep(
+          stepId: step,
+          kind: ActivityStepKind.tool,
+          status: ActivityStepStatus.running,
+          timestamp: _now,
+          arguments: step,
+        ),
+      ),
+    ]);
+
+    test('should be the latest step, from time to time', () async {
+      final call = await _Call.start();
+      final id = await call.askAndStart('item_1', 'Find a train', 1);
+
+      await work(call, 'a');
+      call.timers.elapse(const Duration(seconds: 5));
+      await work(call, 'b');
+      final early = await call.news;
+      call.timers.elapse(const Duration(seconds: 10));
+      final first = await call.news;
+      await work(call, 'b');
+      call.timers.elapse(const Duration(seconds: 15));
+      await work(call, 'c');
+      await call.hear([_message(_answered(2, 'At 9.')), _finished(id)]);
+      await call.news;
+      call.timers.elapse(const Duration(seconds: 15));
+
+      expect(early, isEmpty);
+      expect(first, ['note\n→ Hermes is still working: Running b']);
+      expect(await call.news, isEmpty);
+    });
+  });
+
+  group('Live', () {
+    test('should be possible only while Hermes says so', () async {
+      final stack = await TestChatStack.open();
+      addTearDown(stack.dispose);
+      stack.gatewayClient.canStartLive = true;
+
+      final before = stack.service.connectionSnapshot.canStartLive;
+      await stack.service.connect(_target());
+      final connected = stack.service.connectionSnapshot.canStartLive;
+      stack.gatewayClient.emitConnectionState(
+        ChatGatewayConnectionState.disconnected,
+      );
+      await pumpEventQueue();
+
+      expect(
+        [before, connected, stack.service.connectionSnapshot.canStartLive],
+        [false, true, false],
+      );
+    });
+  });
+}

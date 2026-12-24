@@ -1,0 +1,13 @@
+[
+  {"method": "message", "params": {"conversation_id": "chat", "role": "user", "content": "Find me a train to Porto", "timestamp_ms": 1798143494744, "message_id": 161, "client_message_id": "A"}},
+  {"method": "turn", "params": {"conversation_id": "chat", "status": "started", "timestamp_ms": 1798143494745, "client_message_id": "A"}},
+  {"method": "send", "params": {"client_message_id": "A", "text": "Find me a train to Porto", "from_live": false, "pending": false}},
+  {"method": "pending_message", "params": {"conversation_id": "chat", "client_message_id": "B", "text": "Also check the weather", "is_queued": false, "removed": false, "attachments": []}},
+  {"method": "send", "params": {"client_message_id": "B", "text": "Also check the weather", "from_live": true, "pending": true}},
+  {"method": "send", "params": {"client_message_id": "B", "text": "Also check the weather", "from_live": true, "pending": true}},
+  {"method": "message", "params": {"conversation_id": "chat", "role": "assistant", "content": "The train leaves at nine in the morning.", "timestamp_ms": 1798143499665, "message_id": 162}},
+  {"method": "turn", "params": {"conversation_id": "chat", "status": "started", "timestamp_ms": 1798143499706, "client_message_id": "B"}},
+  {"method": "message", "params": {"conversation_id": "chat", "role": "user", "content": "Also check the weather", "timestamp_ms": 1798143499706, "message_id": 163, "client_message_id": "B"}},
+  {"method": "message", "params": {"conversation_id": "chat", "role": "assistant", "content": "Tomorrow is sunny.", "timestamp_ms": 1798143499758, "message_id": 164}},
+  {"method": "turn", "params": {"conversation_id": "chat", "status": "finished", "timestamp_ms": 1798143499761, "client_message_id": "B"}}
+]

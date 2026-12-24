@@ -124,20 +124,30 @@ final class DriftOutboxRepository implements OutboxRepository {
   }
 
   @override
-  Future<void> markSending(
+  Future<bool> markSending(
     String clientMessageId, {
     required DateTime updatedAt,
   }) async {
-    final validatedId = validateClientMessageId(clientMessageId);
-    await (_db.update(
-      _db.outboxMessagesTable,
-    )..where((table) => table.clientMessageId.equals(validatedId))).write(
+    final changed = await _updatePending(clientMessageId).write(
       OutboxMessagesTableCompanion.custom(
         status: Variable(outboxStatusToStorage(OutboxMessageStatus.sending)),
         errorMessage: const Constant(null),
         attemptCount: _db.outboxMessagesTable.attemptCount + const Constant(1),
         updatedAtMs: Variable(toUtcEpochMs(updatedAt)),
       ),
+    );
+    return changed > 0;
+  }
+
+  UpdateStatement<$OutboxMessagesTableTable, OutboxMessageRow> _updatePending(
+    String clientMessageId,
+  ) {
+    final validatedId = validateClientMessageId(clientMessageId);
+    final pendingStatus = outboxStatusToStorage(OutboxMessageStatus.pending);
+    return _db.update(_db.outboxMessagesTable)..where(
+      (table) =>
+          table.clientMessageId.equals(validatedId) &
+          table.status.equals(pendingStatus),
     );
   }
 
@@ -165,16 +175,30 @@ final class DriftOutboxRepository implements OutboxRepository {
     required DateTime updatedAt,
   }) async {
     final validatedId = validateClientMessageId(clientMessageId);
-    await (_db.update(
-      _db.outboxMessagesTable,
-    )..where((table) => table.clientMessageId.equals(validatedId))).write(
-      OutboxMessagesTableCompanion(
-        status: Value(outboxStatusToStorage(OutboxMessageStatus.failed)),
-        errorMessage: Value(errorMessage),
-        updatedAtMs: Value(toUtcEpochMs(updatedAt)),
-      ),
-    );
+    await (_db.update(_db.outboxMessagesTable)
+          ..where((table) => table.clientMessageId.equals(validatedId)))
+        .write(_failed(errorMessage, updatedAt));
   }
+
+  @override
+  Future<bool> cancelPending(
+    String clientMessageId, {
+    required String errorMessage,
+    required DateTime updatedAt,
+  }) async {
+    final changed = await _updatePending(clientMessageId)
+        .write(_failed(errorMessage, updatedAt));
+    return changed > 0;
+  }
+
+  OutboxMessagesTableCompanion _failed(
+    String errorMessage,
+    DateTime updatedAt,
+  ) => OutboxMessagesTableCompanion(
+    status: Value(outboxStatusToStorage(OutboxMessageStatus.failed)),
+    errorMessage: Value(errorMessage),
+    updatedAtMs: Value(toUtcEpochMs(updatedAt)),
+  );
 
   @override
   Future<int> resetInFlightToPending({required DateTime updatedAt}) {

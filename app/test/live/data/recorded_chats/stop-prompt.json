@@ -1,0 +1,10 @@
+[
+  {"method": "message", "params": {"conversation_id": "chat", "role": "user", "content": "Delete the folder", "timestamp_ms": 1798143582626, "message_id": 209, "client_message_id": "A"}},
+  {"method": "turn", "params": {"conversation_id": "chat", "status": "started", "timestamp_ms": 1798143582629, "client_message_id": "A"}},
+  {"method": "send", "params": {"client_message_id": "A", "text": "Delete the folder", "from_live": false, "pending": false}},
+  {"method": "step", "params": {"conversation_id": "chat", "step_id": "call_50aea2ce", "kind": "tool", "status": "running", "timestamp_ms": 1798143582895, "tool_name": "terminal"}},
+  {"method": "prompt", "params": {"prompt_id": "approval:73ba6dfac66c433580427fe8d463d25c", "conversation_id": "chat", "kind": "approval", "timestamp_ms": 1798143582958, "approval": {"command": "rm -rf /tmp/apollo-t7-folder", "reason": "delete in root path", "actions": [{"label": "Allow Once", "choice": "once", "style": "primary"}, {"label": "Allow Session", "choice": "session", "style": "secondary"}, {"label": "Always Allow", "choice": "always", "style": "secondary"}, {"label": "Deny", "choice": "deny", "style": "danger"}], "smart_denied": false, "timeout_seconds": 300}}},
+  {"method": "turn", "params": {"conversation_id": "chat", "status": "stopped", "timestamp_ms": 1798143582981, "client_message_id": "A"}},
+  {"method": "prompt_closed", "params": {"prompt_id": "approval:73ba6dfac66c433580427fe8d463d25c", "conversation_id": "chat", "kind": "approval", "reason": "cancelled", "timestamp_ms": 1798143582982}},
+  {"method": "stop", "params": {"stopped": true}}
+]

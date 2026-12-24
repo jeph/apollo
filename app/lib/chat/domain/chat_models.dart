@@ -419,6 +419,7 @@ final class OutboxMessage {
     this.inboxCardId,
     this.canShowScreen = false,
     this.canControlPhone = false,
+    this.fromLive = false,
     this.status = OutboxMessageStatus.pending,
     this.attemptCount = 0,
     this.errorMessage,
@@ -452,6 +453,9 @@ final class OutboxMessage {
 
   /// Whether Hermes may try to operate that phone.
   final bool canControlPhone;
+
+  /// Whether the user said this in a Live call.
+  final bool fromLive;
   final OutboxMessageStatus status;
   final int attemptCount;
   final String? errorMessage;
@@ -469,6 +473,7 @@ final class OutboxMessage {
             other.inboxCardId == inboxCardId &&
             other.canShowScreen == canShowScreen &&
             other.canControlPhone == canControlPhone &&
+            other.fromLive == fromLive &&
             other.status == status &&
             other.attemptCount == attemptCount &&
             other.errorMessage == errorMessage &&
@@ -485,6 +490,7 @@ final class OutboxMessage {
     inboxCardId,
     canShowScreen,
     canControlPhone,
+    fromLive,
     status,
     attemptCount,
     errorMessage,
@@ -497,7 +503,7 @@ final class OutboxMessage {
       'OutboxMessage(clientMessageId: $clientMessageId, '
       'conversationId: $conversationId, inboxCardId: $inboxCardId, '
       'canShowScreen: $canShowScreen, canControlPhone: $canControlPhone, '
-      'status: $status, '
+      'fromLive: $fromLive, status: $status, '
       'attemptCount: $attemptCount, errorMessage: $errorMessage)';
 }
 

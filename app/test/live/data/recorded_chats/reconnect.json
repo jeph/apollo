@@ -1,0 +1,21 @@
+[
+  {"method": "message", "params": {"conversation_id": "chat", "role": "user", "content": "Find me a train to Porto", "timestamp_ms": 1798143850671, "message_id": 308, "client_message_id": "A"}},
+  {"method": "turn", "params": {"conversation_id": "chat", "status": "started", "timestamp_ms": 1798143850672, "client_message_id": "A"}},
+  {"method": "send", "params": {"client_message_id": "A", "text": "Find me a train to Porto", "from_live": true, "pending": false}},
+  {"method": "step", "params": {"conversation_id": "chat", "step_id": "call_7157b603", "kind": "tool", "status": "running", "timestamp_ms": 1798143850763, "tool_name": "terminal"}},
+  {"method": "pending_message", "params": {"conversation_id": "chat", "client_message_id": "B", "text": "Also check the weather", "is_queued": false, "removed": false, "attachments": []}},
+  {"method": "send", "params": {"client_message_id": "B", "text": "Also check the weather", "from_live": true, "pending": true}},
+  {"method": "step", "params": {"conversation_id": "chat", "step_id": "call_7157b603", "kind": "tool", "status": "completed", "timestamp_ms": 1798143850763, "tool_name": "terminal"}},
+  {"method": "message", "params": {"conversation_id": "chat", "role": "user", "content": "Also check the weather", "timestamp_ms": 1798143855854, "message_id": 309, "client_message_id": "B"}},
+  {"method": "step", "params": {"conversation_id": "chat", "step_id": "call_7627622a", "kind": "tool", "status": "running", "timestamp_ms": 1798143855864, "tool_name": "terminal"}},
+  {"method": "pending_message", "params": {"conversation_id": "chat", "client_message_id": "C", "text": "And book a table", "is_queued": false, "removed": false, "attachments": []}},
+  {"method": "send", "params": {"client_message_id": "C", "text": "And book a table", "from_live": true, "pending": true}},
+  {"method": "reconnect", "params": {}},
+  {"method": "turn", "params": {"conversation_id": "chat", "status": "started", "timestamp_ms": 1798143850672, "client_message_id": "A"}},
+  {"method": "message", "params": {"conversation_id": "chat", "role": "user", "content": "Also check the weather", "timestamp_ms": 1798143855854, "message_id": 309, "client_message_id": "B"}},
+  {"method": "pending_message", "params": {"conversation_id": "chat", "client_message_id": "C", "text": "And book a table", "is_queued": false, "removed": false, "attachments": []}},
+  {"method": "step", "params": {"conversation_id": "chat", "step_id": "call_7627622a", "kind": "tool", "status": "completed", "timestamp_ms": 1798143855864, "tool_name": "terminal"}},
+  {"method": "message", "params": {"conversation_id": "chat", "role": "user", "content": "And book a table", "timestamp_ms": 1798143860943, "message_id": 310, "client_message_id": "C"}},
+  {"method": "message", "params": {"conversation_id": "chat", "role": "assistant", "content": "Train, weather and table.", "timestamp_ms": 1798143860980, "message_id": 311}},
+  {"method": "turn", "params": {"conversation_id": "chat", "status": "finished", "timestamp_ms": 1798143860983, "client_message_id": "A"}}
+]

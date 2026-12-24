@@ -117,6 +117,9 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
   ChatGatewayConnectionState get connectionState => _connectionState;
 
   @override
+  bool get canStartLive => _session?.helloInfo.canStartLive ?? false;
+
+  @override
   Future<void> connect(ChatGatewayTarget target) async {
     _target = target;
     await _closeActiveSession();
@@ -146,6 +149,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     List<OutgoingAttachment> attachments = const [],
     bool canShowScreen = false,
     bool canControlPhone = false,
+    bool fromLive = false,
     bool resumeUpload = false,
   }) {
     return _runSessionCall((session) async {
@@ -159,6 +163,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
           attachments: attachments,
           canShowScreen: canShowScreen,
           canControlPhone: canControlPhone,
+          fromLive: fromLive,
           resumeUpload: resumeUpload,
         );
       } on NotFoundRpcException catch (error) {

@@ -585,6 +585,7 @@ void main() {
         text: 'First message',
         canShowScreen: true,
         canControlPhone: true,
+        fromLive: true,
         createdAt: _utc(10),
         updatedAt: _utc(10),
       );

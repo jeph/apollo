@@ -131,6 +131,9 @@ final class ChatService implements PhoneRequests {
   final _pendingMessages = <String, Map<String, PendingChatMessage>>{};
   final _pendingChanges = StreamController<String>.broadcast();
   final _phoneRequests = StreamController<ChatPhoneRequestEvent>.broadcast();
+  final _appliedEvents = StreamController<ChatGatewayEvent>.broadcast(
+    sync: true,
+  );
   final Set<String> _activeTurnConversations = <String>{};
   final _turnMessageIds = <String, String?>{};
   final Set<String> _stoppingConversations = <String>{};
@@ -218,6 +221,10 @@ final class ChatService implements PhoneRequests {
     screenConversationId: screenConversationId,
     canControlPhone: canControlPhone,
   );
+
+  /// What Hermes sent, in order, each once it has had its effect on the chats.
+  /// Lost connections come in between as [ChatConnectionLostEvent].
+  Stream<ChatGatewayEvent> get appliedEvents => _appliedEvents.stream;
 
   @override
   Stream<ChatPhoneRequestEvent> get phoneRequests => _phoneRequests.stream;
@@ -839,6 +846,41 @@ final class ChatService implements PhoneRequests {
     );
   }
 
+  /// Everything Hermes recorded after [messageId]. What it sent before that has
+  /// had its effect on the chats by then.
+  Future<List<IncomingChatMessage>> fetchMessagesAfter(
+    String conversationId,
+    int messageId,
+  ) async {
+    final messages = <IncomingChatMessage>[];
+    int? cursor = messageId;
+    while (cursor != null) {
+      final page = await _fetchPageAfter(conversationId, cursor);
+      messages.addAll(page.messages);
+      cursor = page.next;
+    }
+    await _pendingEventQueue;
+    return messages;
+  }
+
+  Future<({List<IncomingChatMessage> messages, int? next})> _fetchPageAfter(
+    String conversationId,
+    int messageId,
+  ) async {
+    try {
+      final page = await _gatewayClient.fetchHistory(
+        conversationId: conversationId,
+        afterId: messageId,
+        limit: _historyPageSize,
+      );
+      final last = page.messages.lastOrNull?.serverMessageId;
+      final hasMore = page.hasMore && last != null && last > messageId;
+      return (messages: page.messages, next: hasMore ? last : null);
+    } on ChatConversationNotFoundException {
+      return (messages: const <IncomingChatMessage>[], next: null);
+    }
+  }
+
   Future<MessageWindow?> openWindowAround(
     String conversationId,
     int serverMessageId,
@@ -1128,6 +1170,7 @@ final class ChatService implements PhoneRequests {
     List<OutgoingAttachment> attachments = const [],
     bool canShowScreen = false,
     bool canControlPhone = false,
+    bool fromLive = false,
   }) {
     final validatedConversationId = validateConversationId(conversationId);
     final text = validateOutgoingMessageText(rawText, attachments: attachments);
@@ -1138,6 +1181,7 @@ final class ChatService implements PhoneRequests {
       attachments: attachments,
       canShowScreen: canShowScreen,
       canControlPhone: canControlPhone,
+      fromLive: fromLive,
     );
   }
 
@@ -1183,6 +1227,15 @@ final class ChatService implements PhoneRequests {
     }
     unawaited(reconnectNow());
   }
+
+  /// Keeps a message that isn't on its way yet from being sent, unless the user
+  /// retries it. Returns false for any other.
+  Future<bool> cancelUnsent(String clientMessageId, {required String reason}) =>
+      _outbox.cancelPending(
+        clientMessageId,
+        errorMessage: reason,
+        updatedAt: _clock.now(),
+      );
 
   Future<OutboxMessage> retryFailedTurn(String conversationId) async {
     final validatedId = validateConversationId(conversationId);
@@ -1283,6 +1336,7 @@ final class ChatService implements PhoneRequests {
     await disconnect();
     await _pendingChanges.close();
     await _phoneRequests.close();
+    await _appliedEvents.close();
     await _activeTurnsController.close();
     await _stoppingTurnsController.close();
     await _streamingDraftsController.close();
@@ -1352,7 +1406,7 @@ final class ChatService implements PhoneRequests {
         return;
       }
       _cancelReconnectTimer();
-      _setConnectionSnapshot(const ChatConnectionSnapshot.connected());
+      _showConnected();
       await _outbox.resetInFlightToPending(updatedAt: _clock.now());
       if (_isTargetStale(target) || !_isGatewayConnected) return;
       await _catchUp();
@@ -1417,7 +1471,11 @@ final class ChatService implements PhoneRequests {
   Future<_OutboxDispatchOutcome> _dispatchSingleOutboxMessage(
     OutboxMessage message,
   ) async {
-    await _outbox.markSending(message.clientMessageId, updatedAt: _clock.now());
+    final isWaiting = await _outbox.markSending(
+      message.clientMessageId,
+      updatedAt: _clock.now(),
+    );
+    if (!isWaiting) return _OutboxDispatchOutcome.rejected;
     try {
       final receipt = await _gatewayClient.sendMessage(
         conversationId: message.conversationId,
@@ -1427,6 +1485,7 @@ final class ChatService implements PhoneRequests {
         attachments: message.attachments,
         canShowScreen: message.canShowScreen,
         canControlPhone: message.canControlPhone,
+        fromLive: message.fromLive,
         resumeUpload: message.attemptCount > 0,
       );
       if (receipt.pending) {
@@ -1825,6 +1884,7 @@ final class ChatService implements PhoneRequests {
     List<OutgoingAttachment> attachments = const [],
     bool canShowScreen = false,
     bool canControlPhone = false,
+    bool fromLive = false,
   }) async {
     final clientMessageId = validateClientMessageId(
       _idGenerator.nextClientMessageId(),
@@ -1837,6 +1897,7 @@ final class ChatService implements PhoneRequests {
       attachments: attachments,
       canShowScreen: canShowScreen,
       canControlPhone: canControlPhone,
+      fromLive: fromLive,
       text: text,
       createdAt: timestamp,
       updatedAt: timestamp,
@@ -1872,13 +1933,14 @@ final class ChatService implements PhoneRequests {
       _refusedDeviceId = null;
       _reconnectAttempt = 0;
       _cancelReconnectTimer();
-      _setConnectionSnapshot(const ChatConnectionSnapshot.connected());
+      _showConnected();
       unawaited(_flushAfterExternalReconnect());
       return;
     }
     if (state != ChatGatewayConnectionState.disconnected) {
       return;
     }
+    _enqueueEvent(const ChatConnectionLostEvent());
     _cancelOutboxRetry();
     final wasConnected = _connectionSnapshot.isConnected;
     _invalidateHistoryOperations();
@@ -1980,6 +2042,10 @@ final class ChatService implements PhoneRequests {
     _reconnectTimer = null;
   }
 
+  void _showConnected() => _setConnectionSnapshot(
+    ChatConnectionSnapshot.connected(canStartLive: _gatewayClient.canStartLive),
+  );
+
   void _setConnectionSnapshot(ChatConnectionSnapshot next) {
     if (_connectionSnapshot == next) {
       return;
@@ -1993,12 +2059,17 @@ final class ChatService implements PhoneRequests {
   void _enqueueEvent(ChatGatewayEvent event) {
     final previous = _pendingEventQueue ?? Future<void>.value();
     late final Future<void> current;
-    current = previous.then((_) => _handleGatewayEvent(event)).whenComplete(() {
+    current = previous.then((_) => _applyEvent(event)).whenComplete(() {
       if (identical(_pendingEventQueue, current)) {
         _pendingEventQueue = null;
       }
     });
     _pendingEventQueue = current;
+  }
+
+  Future<void> _applyEvent(ChatGatewayEvent event) async {
+    await _handleGatewayEvent(event);
+    if (!_appliedEvents.isClosed) _appliedEvents.add(event);
   }
 
   Future<void> _handleGatewayEvent(ChatGatewayEvent event) async {
@@ -2123,6 +2194,8 @@ final class ChatService implements PhoneRequests {
         _clearActivePromptIfMatches(conversationId, promptId);
       case ChatPhoneRequestEvent():
         if (!_disposed && _isGatewayConnected) _phoneRequests.add(event);
+      case ChatConnectionLostEvent():
+        break;
     }
   }
 

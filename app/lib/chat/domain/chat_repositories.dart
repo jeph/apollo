@@ -77,7 +77,8 @@ abstract interface class OutboxRepository {
 
   Future<void> enqueue(OutboxMessage message);
 
-  Future<void> markSending(
+  /// Returns false when the message isn't waiting to be sent anymore.
+  Future<bool> markSending(
     String clientMessageId, {
     required DateTime updatedAt,
   });
@@ -88,6 +89,13 @@ abstract interface class OutboxRepository {
   });
 
   Future<void> markFailed(
+    String clientMessageId, {
+    required String errorMessage,
+    required DateTime updatedAt,
+  });
+
+  /// Fails a message that isn't on its way yet. Returns false for any other.
+  Future<bool> cancelPending(
     String clientMessageId, {
     required String errorMessage,
     required DateTime updatedAt,

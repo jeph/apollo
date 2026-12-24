@@ -1,0 +1,12 @@
+[
+  {"method": "message", "params": {"conversation_id": "chat", "role": "user", "content": "Find me a train", "timestamp_ms": 1798143538124, "message_id": 183, "client_message_id": "A"}},
+  {"method": "turn", "params": {"conversation_id": "chat", "status": "started", "timestamp_ms": 1798143538129, "client_message_id": "A"}},
+  {"method": "send", "params": {"client_message_id": "A", "text": "Find me a train", "from_live": false, "pending": false}},
+  {"method": "step", "params": {"conversation_id": "chat", "step_id": "call_f222814a", "kind": "tool", "status": "running", "timestamp_ms": 1798143538244, "tool_name": "clarify"}},
+  {"method": "prompt", "params": {"prompt_id": "clarify:cc6e4b36e1", "conversation_id": "chat", "kind": "question", "timestamp_ms": 1798143538275, "question": {"question": "Which station?", "choices": [{"label": "Oriente", "recommended": true}, {"label": "Santa Apolónia", "recommended": false}], "multi_select": false, "allow_free_text": true, "allow_skip": true}}},
+  {"method": "prompt_closed", "params": {"prompt_id": "clarify:cc6e4b36e1", "conversation_id": "chat", "kind": "question", "reason": "answered", "timestamp_ms": 1798143538279}},
+  {"method": "respond", "params": {}},
+  {"method": "step", "params": {"conversation_id": "chat", "step_id": "call_f222814a", "kind": "tool", "status": "completed", "timestamp_ms": 1798143538244, "tool_name": "clarify"}},
+  {"method": "message", "params": {"conversation_id": "chat", "role": "assistant", "content": "From Oriente at 9.", "timestamp_ms": 1798143538362, "message_id": 184}},
+  {"method": "turn", "params": {"conversation_id": "chat", "status": "finished", "timestamp_ms": 1798143538371, "client_message_id": "A"}}
+]

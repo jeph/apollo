@@ -1,0 +1,15 @@
+[
+  {"method": "message", "params": {"conversation_id": "chat", "role": "user", "content": "Find me a train to Porto", "timestamp_ms": 1798144209931, "message_id": 408, "client_message_id": "A"}},
+  {"method": "turn", "params": {"conversation_id": "chat", "status": "started", "timestamp_ms": 1798144209933, "client_message_id": "A"}},
+  {"method": "send", "params": {"client_message_id": "A", "text": "Find me a train to Porto", "from_live": true, "pending": false}},
+  {"method": "pending_message", "params": {"conversation_id": "chat", "client_message_id": "B", "text": "Also check the weather", "is_queued": false, "removed": false, "attachments": []}},
+  {"method": "send", "params": {"client_message_id": "B", "text": "Also check the weather", "from_live": true, "pending": true}},
+  {"method": "step", "params": {"conversation_id": "chat", "step_id": "call_34e7e287", "kind": "tool", "status": "running", "timestamp_ms": 1798144210029, "tool_name": "terminal"}},
+  {"method": "step", "params": {"conversation_id": "chat", "step_id": "call_34e7e287", "kind": "tool", "status": "completed", "timestamp_ms": 1798144210029, "tool_name": "terminal"}},
+  {"method": "message", "params": {"conversation_id": "chat", "role": "assistant", "content": "Reply one.", "timestamp_ms": 1798144215205, "message_id": 409}},
+  {"method": "turn", "params": {"conversation_id": "chat", "status": "finished", "timestamp_ms": 1798144215212, "client_message_id": "A"}},
+  {"method": "turn", "params": {"conversation_id": "chat", "status": "started", "timestamp_ms": 1798144215218, "client_message_id": "B"}},
+  {"method": "message", "params": {"conversation_id": "chat", "role": "user", "content": "Also check the weather", "timestamp_ms": 1798144215301, "message_id": 410, "client_message_id": "B"}},
+  {"method": "message", "params": {"conversation_id": "chat", "role": "assistant", "content": "Fake LLM reply.", "timestamp_ms": 1798144215398, "message_id": 411}},
+  {"method": "turn", "params": {"conversation_id": "chat", "status": "finished", "timestamp_ms": 1798144215402, "client_message_id": "B"}}
+]

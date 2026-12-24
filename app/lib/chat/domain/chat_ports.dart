@@ -38,15 +38,17 @@ final class ChatConnectionSnapshot {
     this.unreachableReason,
     DateTime? disconnectedSince,
     this.detail,
-  }) : disconnectedSince = disconnectedSince?.toUtc();
+  }) : disconnectedSince = disconnectedSince?.toUtc(),
+       canStartLive = false;
 
   const new initial()
     : state = ChatGatewayConnectionState.disconnected,
       unreachableReason = null,
       disconnectedSince = null,
-      detail = null;
+      detail = null,
+      canStartLive = false;
 
-  const new connected()
+  const new connected({this.canStartLive = false})
     : state = ChatGatewayConnectionState.connected,
       unreachableReason = null,
       disconnectedSince = null,
@@ -56,6 +58,9 @@ final class ChatConnectionSnapshot {
   final ChatUnreachableReason? unreachableReason;
   final DateTime? disconnectedSince;
   final String? detail;
+
+  /// Whether Hermes can start a Live call. Never without a connection.
+  final bool canStartLive;
 
   bool get isConnected => state == ChatGatewayConnectionState.connected;
 
@@ -79,18 +84,25 @@ final class ChatConnectionSnapshot {
             other.state == state &&
             other.unreachableReason == unreachableReason &&
             other.disconnectedSince == disconnectedSince &&
-            other.detail == detail);
+            other.detail == detail &&
+            other.canStartLive == canStartLive);
   }
 
   @override
-  int get hashCode =>
-      Object.hash(state, unreachableReason, disconnectedSince, detail);
+  int get hashCode => Object.hash(
+    state,
+    unreachableReason,
+    disconnectedSince,
+    detail,
+    canStartLive,
+  );
 
   @override
   String toString() =>
       'ChatConnectionSnapshot(state: $state, '
       'unreachableReason: $unreachableReason, '
-      'disconnectedSince: $disconnectedSince, detail: $detail)';
+      'disconnectedSince: $disconnectedSince, detail: $detail, '
+      'canStartLive: $canStartLive)';
 }
 
 @immutable
@@ -425,6 +437,12 @@ sealed class ChatGatewayEvent {
   const new({this.eventId});
 
   final String? eventId;
+}
+
+/// Hermes may have sent more that never arrived.
+@immutable
+final class ChatConnectionLostEvent extends ChatGatewayEvent {
+  const new();
 }
 
 @immutable
@@ -818,6 +836,9 @@ abstract interface class ChatGatewayClient implements PhoneAnswers {
 
   ChatGatewayConnectionState get connectionState;
 
+  /// Whether the connected Hermes can start a Live call.
+  bool get canStartLive;
+
   Future<void> connect(ChatGatewayTarget target);
 
   PushChannel? pushChannel({
@@ -833,6 +854,7 @@ abstract interface class ChatGatewayClient implements PhoneAnswers {
     List<OutgoingAttachment> attachments = const [],
     bool canShowScreen = false,
     bool canControlPhone = false,
+    bool fromLive = false,
     bool resumeUpload = false,
   });
 

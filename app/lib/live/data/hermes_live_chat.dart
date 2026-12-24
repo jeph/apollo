@@ -1,0 +1,488 @@
+import 'dart:async';
+
+import 'package:apollo/chat/domain/chat_exceptions.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
+import 'package:apollo/chat/domain/chat_service.dart';
+import 'package:apollo/live/domain/chat_follower.dart';
+import 'package:apollo/live/domain/live_chat.dart';
+import 'package:apollo/live/domain/news.dart';
+import 'package:apollo/live/domain/progress_notes.dart';
+import 'package:apollo/live/domain/spoken_question.dart';
+import 'package:apollo/live/domain/stop_request.dart';
+import 'package:apollo/phone_control/domain/phone_bridge.dart';
+
+const _retryDelay = Duration(seconds: 2);
+
+/// How long a request may be neither here nor with Hermes, between two events.
+const _settleDelay = Duration(seconds: 3);
+
+final class HermesLiveChat implements LiveChat {
+  new _({
+    required this._service,
+    required this.conversationId,
+    required this._startTimer,
+    required this._describeStep,
+    required Conversation? conversation,
+  }) {
+    _follower = ChatFollower(
+      emit: _emit,
+      onReadThrough: (messageId) =>
+          unawaited(_service.markRead(conversationId, messageId)),
+      lastMessageId: conversation?.latestMessageId ?? 0,
+      hasUnread: conversation?.hasUnread ?? false,
+    );
+    _progress = ProgressNotes(
+      startTimer: _startTimer,
+      onNote: (text) => _emit(ProgressNoted(text)),
+    );
+    if (_isHermesWorking) {
+      _follower.startTurn(_service.turnMessageIdFor(conversationId));
+    }
+    if (!_isConnected) _missedEvents = [];
+    _subscriptions = [
+      _service.appliedEvents.listen(_onEvent),
+      _service.connectionStates.listen((_) => _onConnectionState()),
+      _service.watchConnectionSnapshot().listen((_) => _showOutage()),
+      _service.watchOutbox(conversationId).listen(_onOutbox),
+      _service.readPositions.listen(_onReadPositions),
+      _service.watchDeletedConversations().listen(_onDeleted),
+      _service.watchActivePrompts().listen((_) => _showPrompt()),
+      _service.watchRespondingPromptIds().listen((_) => _showApproval()),
+      _service.conversationSyncChanges.listen((_) => _showPrompt()),
+    ];
+    _showPrompt();
+  }
+
+  /// Goes on in the given chat, or in a new one.
+  static Future<HermesLiveChat> open({
+    required ChatService service,
+    required ChatIdGenerator idGenerator,
+    required String? conversationId,
+    required Timer Function(Duration, void Function()) startTimer,
+    required String Function(ActivityStep step) describeStep,
+  }) async => HermesLiveChat._(
+    service: service,
+    conversationId: conversationId ?? idGenerator.nextConversationId(),
+    startTimer: startTimer,
+    describeStep: describeStep,
+    conversation: conversationId == null
+        ? null
+        : await service.watchConversation(conversationId).first,
+  );
+
+  final ChatService _service;
+  final Timer Function(Duration, void Function()) _startTimer;
+  final String Function(ActivityStep step) _describeStep;
+  late final ChatFollower _follower;
+  late final ProgressNotes _progress;
+  late final List<StreamSubscription<void>> _subscriptions;
+
+  final _events = StreamController<LiveChatEvent>();
+  final _handedOver = <String>{};
+  Map<String, OutboxMessage> _unsent = const {};
+
+  /// Held back while it isn't known what happened before them.
+  List<ChatGatewayEvent>? _missedEvents;
+  int _catchUps = 0;
+  Timer? _retry;
+  Timer? _settling;
+
+  ChatActivePrompt? _prompt;
+  bool _isQuestionTold = false;
+  LiveApproval? _approval;
+  String? _approvalError;
+
+  PhoneTask? _phoneTask;
+
+  String? _outageId;
+  int _outages = 0;
+
+  @override
+  final String conversationId;
+
+  @override
+  Stream<LiveChatEvent> get events => _events.stream;
+
+  bool get _isConnected =>
+      _service.connectionState == ChatGatewayConnectionState.connected;
+
+  bool get _isHermesWorking =>
+      _service.activeTurnConversations.contains(conversationId);
+
+  @override
+  Future<String?> handOver({
+    required String requestId,
+    required String text,
+    required bool canShowScreen,
+    required bool canControlPhone,
+  }) async {
+    if (!_handedOver.add(requestId)) return null;
+    if (isStopRequest(text)) {
+      await _stop(requestId);
+      return null;
+    }
+    if (await _answerQuestion(requestId, text)) return null;
+    final message = await _service.enqueueMessage(
+      conversationId: conversationId,
+      rawText: text,
+      canShowScreen: canShowScreen,
+      canControlPhone: canControlPhone,
+      fromLive: true,
+    );
+    final messageId = message.clientMessageId;
+    _follower.addRequest(requestId, messageId: messageId, text: text.trim());
+    _showOutage();
+    unawaited(_service.flushOutbox(userInitiated: true));
+    return messageId;
+  }
+
+  /// Only once the voice has asked it. Before that, the user can't have meant
+  /// the question.
+  Future<bool> _answerQuestion(String requestId, String text) async {
+    final question = _prompt?.question;
+    if (question == null || !_isQuestionTold || !_isPromptWaiting) return false;
+    final answer = answerTo(question, text);
+    if (answer == null) return false;
+    _follower.addAnswer(requestId);
+    final isAccepted = await _respond(answer);
+    if (!isAccepted) _follower.takeBackAnswer(requestId);
+    return isAccepted;
+  }
+
+  Future<bool> _respond(ChatPromptResponse response) async {
+    try {
+      final receipt = await _service.respondToPrompt(
+        conversationId: conversationId,
+        response: response,
+      );
+      return receipt?.accepted ?? false;
+    } on ChatException {
+      return false;
+    }
+  }
+
+  Future<void> _stop(String requestId) async {
+    _follower.askToStop();
+    _showPhoneTask();
+    final isOneOnItsWay = await _holdBackUnsent();
+    if (isOneOnItsWay) await _service.waitForOutboxFlush();
+    try {
+      final hasStopped = await _service.stopTurn(conversationId);
+      _emit(
+        ProgressNoted(
+          hasStopped ? 'Hermes has stopped.' : 'Hermes had nothing to stop.',
+        ),
+      );
+      if (!hasStopped || !_follower.isHermesWorking) await _settle();
+    } on ChatException {
+      _onStopFailed(requestId);
+    }
+    _emit(RequestFinished(requestId));
+  }
+
+  Future<bool> _holdBackUnsent() async {
+    var isOneOnItsWay = false;
+    final open = _follower.openMessageIds.toSet();
+    for (final message in await _service.watchOutbox(conversationId).first) {
+      final messageId = message.clientMessageId;
+      if (!open.contains(messageId)) continue;
+      if (await _service.cancelUnsent(messageId, reason: 'Stopped')) {
+        _follower.dropRequest(messageId);
+      } else {
+        isOneOnItsWay = true;
+      }
+    }
+    _showOutage();
+    return isOneOnItsWay;
+  }
+
+  void _onStopFailed(String requestId) {
+    if (_follower.openMessageIds.isEmpty && !_follower.isHermesWorking) {
+      _emit(
+        const ProgressNoted(
+          "Hermes can't be reached, but nothing seems to be going on.",
+        ),
+      );
+      return;
+    }
+    _emit(
+      NewsArrived(
+        News(
+          id: 'stop-$requestId',
+          kind: NewsKind.failure,
+          text: "Hermes can't be reached, so what it is doing goes on.",
+          request: stopRequest,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Future<void> answerApproval(String promptId, String choice) async {
+    final approval = _approval;
+    if (approval == null || approval.promptId != promptId) return;
+    if (approval.isSubmitting || !_isPromptWaiting) return;
+    final action = approval.prompt.actions
+        .where((action) => action.choice == choice)
+        .firstOrNull;
+    if (action == null) return;
+    _approvalError = null;
+    try {
+      await _service.respondToPrompt(
+        conversationId: conversationId,
+        response: ChatApprovalDecisionResponse(
+          choice: choice,
+          label: action.label,
+        ),
+      );
+    } on ChatException catch (error) {
+      _approvalError = error.message;
+    }
+    _showPrompt();
+  }
+
+  @override
+  void report(NewsReport report) {
+    if (report.outcome != NewsOutcome.told) return;
+    if (report.newsId == _prompt?.promptId) _isQuestionTold = true;
+    _follower.onTold(report.newsId);
+  }
+
+  @override
+  Future<void> close() async {
+    _progress.stop();
+    _retry?.cancel();
+    _settling?.cancel();
+    _catchUps++;
+    await [for (final subscription in _subscriptions) subscription.cancel()]
+        .wait;
+    unawaited(_events.close());
+  }
+
+  void _emit(LiveChatEvent event) {
+    if (!_events.isClosed) _events.add(event);
+  }
+
+  void _onEvent(ChatGatewayEvent event) {
+    if (event is ChatConnectionLostEvent) {
+      _onConnectionLost();
+      return;
+    }
+    if (_conversationOf(event) != conversationId) return;
+    if (event is ChatStepEvent) {
+      _showStep(event.step);
+      return;
+    }
+    if (event is ChatTurnEvent) _progress.stop();
+    final missedEvents = _missedEvents;
+    if (missedEvents == null) {
+      _follower.follow(event);
+      _showPhoneTask();
+    } else {
+      missedEvents.add(event);
+    }
+  }
+
+  void _showStep(ActivityStep step) {
+    if (step.kind != ActivityStepKind.tool) return;
+    if (step.status != ActivityStepStatus.running) return;
+    _progress.show(_describeStep(step));
+  }
+
+  void _onConnectionLost() {
+    _progress.stop();
+    _follower.loseConnection();
+    _showPhoneTask();
+    _missedEvents = [];
+    _catchUps++;
+    if (_isConnected) unawaited(_catchUp());
+  }
+
+  void _onConnectionState() {
+    if (_isConnected && _missedEvents != null) unawaited(_catchUp());
+  }
+
+  /// For requests that Hermes has, but says nothing about.
+  Future<void> _settle() async {
+    if (_missedEvents != null || _follower.openMessageIds.isEmpty) return;
+    _missedEvents = [];
+    await _catchUp();
+  }
+
+  Future<void> _catchUp() async {
+    _retry?.cancel();
+    final attempt = ++_catchUps;
+    final List<IncomingChatMessage> messages;
+    try {
+      messages = await _service.fetchMessagesAfter(
+        conversationId,
+        _follower.lastMessageId,
+      );
+    } on ChatException {
+      if (attempt == _catchUps && _isConnected) {
+        _retry = _startTimer(_retryDelay, () => unawaited(_catchUp()));
+      }
+      return;
+    }
+    final outbox = await _service.watchOutbox(conversationId).first;
+    final since = _missedEvents;
+    if (attempt != _catchUps || since == null) return;
+    _missedEvents = null;
+    final known = {
+      for (final event in since)
+        if (event is ChatIncomingMessageEvent) event.message.serverMessageId,
+    };
+    _follower.catchUp(
+      missed: [
+        for (final message in messages)
+          if (!known.contains(message.serverMessageId)) message,
+      ],
+      since: since,
+      waitingIds: {
+        for (final message in outbox) message.clientMessageId,
+        ..._pendingIds,
+      },
+      isHermesWorking: _isHermesWorking,
+    );
+    _showPhoneTask();
+  }
+
+  void _showPhoneTask() {
+    final id = _follower.phoneRequestId;
+    final task = id == null ? null : (id: id, conversationId: conversationId);
+    if (task == _phoneTask) return;
+    _phoneTask = task;
+    _emit(PhoneTaskChanged(task));
+  }
+
+  Iterable<String> get _pendingIds => _service
+      .pendingMessages(conversationId)
+      .map((message) => message.clientMessageId);
+
+  bool get _isAnyUnaccounted => _follower.openMessageIds.any(
+    (messageId) =>
+        !_unsent.containsKey(messageId) &&
+        !_follower.isInTurn(messageId) &&
+        !_pendingIds.contains(messageId),
+  );
+
+  void _onOutbox(List<OutboxMessage> messages) {
+    _unsent = {
+      for (final message in messages)
+        if (message.status != OutboxMessageStatus.failed)
+          message.clientMessageId: message,
+    };
+    for (final message in messages) {
+      if (message.status != OutboxMessageStatus.failed) continue;
+      _follower.failRequest(
+        message.clientMessageId,
+        "This didn't reach Hermes. It can be sent again from the chat.",
+      );
+    }
+    _showOutage();
+    if (!_isAnyUnaccounted) return;
+    _settling?.cancel();
+    _settling = _startTimer(_settleDelay, () {
+      if (_isAnyUnaccounted && _isConnected) unawaited(_settle());
+    });
+  }
+
+  void _showOutage() {
+    final waiting = _follower.openMessageIds
+        .where(_unsent.containsKey)
+        .firstOrNull;
+    final outageId = _outageId;
+    final connection = _service.connectionSnapshot;
+    if (outageId != null && (waiting == null || connection.isConnected)) {
+      _outageId = null;
+      _emit(NewsWithdrawn(outageId));
+    }
+    if (_outageId != null || waiting == null || !connection.hasFailed) return;
+    final id = _outageId = 'outage-${++_outages}';
+    _emit(
+      NewsArrived(
+        News(
+          id: id,
+          kind: NewsKind.failure,
+          text:
+              "Hermes can't be reached right now. It gets the request as soon "
+              'as the connection is back.',
+          request: _follower.textOf(waiting),
+        ),
+      ),
+    );
+  }
+
+  void _onReadPositions(Map<String, int> positions) {
+    if (positions[conversationId] case final position?) {
+      _follower.onReadThrough(position);
+    }
+  }
+
+  void _onDeleted(String deletedId) {
+    if (deletedId != conversationId) return;
+    _follower.onDeleted();
+    _showPhoneTask();
+  }
+
+  bool get _isPromptWaiting =>
+      _service.activePrompts[conversationId]?.promptId == _prompt?.promptId;
+
+  /// Without a connection the app knows no prompts, although they still wait.
+  void _showPrompt() {
+    final waiting = _service.activePrompts[conversationId];
+    final next = waiting?.kind.isTurnBound ?? false ? waiting : null;
+    final previous = _prompt;
+    final isSame = next?.promptId == previous?.promptId;
+    if (!isSame && (next != null || _service.conversationsSynced)) {
+      if (previous != null) _emit(NewsWithdrawn(previous.promptId));
+      _prompt = next;
+      _isQuestionTold = false;
+      _approvalError = null;
+      if (next != null) _emit(NewsArrived(_newsOf(next)));
+    }
+    _showApproval();
+  }
+
+  News _newsOf(ChatActivePrompt prompt) {
+    final question = prompt.question;
+    final request = _follower.currentRequest;
+    if (question == null) {
+      return News.approval(id: prompt.promptId, request: request);
+    }
+    return News(
+      id: prompt.promptId,
+      kind: NewsKind.question,
+      text: spokenQuestion(question),
+      request: request,
+    );
+  }
+
+  void _showApproval() {
+    final prompt = _isPromptWaiting ? _prompt : null;
+    final approval = prompt?.approval;
+    final next = prompt == null || approval == null
+        ? null
+        : (
+            promptId: prompt.promptId,
+            prompt: approval,
+            isSubmitting: _service.respondingPromptIds.contains(
+              prompt.promptId,
+            ),
+            error: _approvalError,
+          );
+    if (next == _approval) return;
+    _approval = next;
+    _emit(ApprovalChanged(next));
+  }
+}
+
+String? _conversationOf(ChatGatewayEvent event) => switch (event) {
+  ChatPendingMessageEvent(:final message) => message.conversationId,
+  ChatIncomingMessageEvent(:final message) => message.conversationId,
+  ChatTurnEvent(:final conversationId) => conversationId,
+  ChatStepEvent(:final conversationId) => conversationId,
+  _ => null,
+};

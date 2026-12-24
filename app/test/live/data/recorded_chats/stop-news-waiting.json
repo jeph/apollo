@@ -1,0 +1,13 @@
+[
+  {"method": "message", "params": {"conversation_id": "chat", "role": "user", "content": "Start the backup", "timestamp_ms": 1798144020846, "message_id": 354, "client_message_id": "A"}},
+  {"method": "turn", "params": {"conversation_id": "chat", "status": "started", "timestamp_ms": 1798144020849, "client_message_id": "A"}},
+  {"method": "send", "params": {"client_message_id": "A", "text": "Start the backup", "from_live": true, "pending": false}},
+  {"method": "step", "params": {"conversation_id": "chat", "step_id": "call_a00fac0a", "kind": "tool", "status": "running", "timestamp_ms": 1798144020968, "tool_name": "terminal"}},
+  {"method": "step", "params": {"conversation_id": "chat", "step_id": "call_a00fac0a", "kind": "tool", "status": "completed", "timestamp_ms": 1798144020968, "tool_name": "terminal"}},
+  {"method": "message", "params": {"conversation_id": "chat", "role": "assistant", "content": "I started the backup.", "timestamp_ms": 1798144021080, "message_id": 355}},
+  {"method": "turn", "params": {"conversation_id": "chat", "status": "finished", "timestamp_ms": 1798144021084, "client_message_id": "A"}},
+  {"method": "pending_message", "params": {"conversation_id": "chat", "client_message_id": "B", "text": "Check the weather", "is_queued": false, "removed": false, "attachments": []}},
+  {"method": "send", "params": {"client_message_id": "B", "text": "Check the weather", "from_live": true, "pending": true}},
+  {"method": "pending_message", "params": {"conversation_id": "chat", "client_message_id": "B", "text": "", "is_queued": false, "removed": true, "attachments": []}},
+  {"method": "stop", "params": {"stopped": true}}
+]

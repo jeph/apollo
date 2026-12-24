@@ -1,0 +1,16 @@
+[
+  {"method": "message", "params": {"conversation_id": "chat", "role": "user", "content": "Find me a train to Porto", "timestamp_ms": 1798143556612, "message_id": 197, "client_message_id": "A"}},
+  {"method": "turn", "params": {"conversation_id": "chat", "status": "started", "timestamp_ms": 1798143556616, "client_message_id": "A"}},
+  {"method": "send", "params": {"client_message_id": "A", "text": "Find me a train to Porto", "from_live": false, "pending": false}},
+  {"method": "step", "params": {"conversation_id": "chat", "step_id": "call_9a47014e", "kind": "tool", "status": "running", "timestamp_ms": 1798143557316, "tool_name": "terminal"}},
+  {"method": "pending_message", "params": {"conversation_id": "chat", "client_message_id": "B", "text": "Also check the weather", "is_queued": false, "removed": false, "attachments": []}},
+  {"method": "send", "params": {"client_message_id": "B", "text": "Also check the weather", "from_live": true, "pending": true}},
+  {"method": "pending_message", "params": {"conversation_id": "chat", "client_message_id": "B", "text": "", "is_queued": false, "removed": true, "attachments": []}},
+  {"method": "turn", "params": {"conversation_id": "chat", "status": "stopped", "timestamp_ms": 1798143557349, "client_message_id": "A"}},
+  {"method": "stop", "params": {"stopped": true}},
+  {"method": "message", "params": {"conversation_id": "chat", "role": "user", "content": "What is the weather tomorrow?", "timestamp_ms": 1798143558352, "message_id": 198, "client_message_id": "C"}},
+  {"method": "turn", "params": {"conversation_id": "chat", "status": "started", "timestamp_ms": 1798143558355, "client_message_id": "C"}},
+  {"method": "send", "params": {"client_message_id": "C", "text": "What is the weather tomorrow?", "from_live": true, "pending": false}},
+  {"method": "message", "params": {"conversation_id": "chat", "role": "assistant", "content": "Tomorrow is sunny.", "timestamp_ms": 1798143559343, "message_id": 199}},
+  {"method": "turn", "params": {"conversation_id": "chat", "status": "finished", "timestamp_ms": 1798143559434, "client_message_id": "C"}}
+]

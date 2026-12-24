@@ -1,0 +1,14 @@
+[
+  {"method": "message", "params": {"conversation_id": "chat", "role": "user", "content": "Find me a train", "timestamp_ms": 1798143548989, "message_id": 192, "client_message_id": "A"}},
+  {"method": "turn", "params": {"conversation_id": "chat", "status": "started", "timestamp_ms": 1798143548993, "client_message_id": "A"}},
+  {"method": "send", "params": {"client_message_id": "A", "text": "Find me a train", "from_live": false, "pending": false}},
+  {"method": "step", "params": {"conversation_id": "chat", "step_id": "call_d0a0bb32", "kind": "tool", "status": "running", "timestamp_ms": 1798143549106, "tool_name": "clarify"}},
+  {"method": "prompt", "params": {"prompt_id": "clarify:16545151ae", "conversation_id": "chat", "kind": "question", "timestamp_ms": 1798143549139, "question": {"question": "Which station?", "choices": [{"label": "Oriente", "recommended": true}, {"label": "Santa Apolónia", "recommended": false}], "multi_select": false, "allow_free_text": true, "allow_skip": true}}},
+  {"method": "prompt_closed", "params": {"prompt_id": "clarify:16545151ae", "conversation_id": "chat", "kind": "question", "reason": "cancelled", "timestamp_ms": 1798143549650}},
+  {"method": "pending_message", "params": {"conversation_id": "chat", "client_message_id": "B", "text": "Oriente. Also check the weather", "is_queued": false, "removed": false, "attachments": []}},
+  {"method": "send", "params": {"client_message_id": "B", "text": "Oriente. Also check the weather", "from_live": true, "pending": true}},
+  {"method": "step", "params": {"conversation_id": "chat", "step_id": "call_d0a0bb32", "kind": "tool", "status": "completed", "timestamp_ms": 1798143549106, "tool_name": "clarify"}},
+  {"method": "message", "params": {"conversation_id": "chat", "role": "user", "content": "Oriente. Also check the weather", "timestamp_ms": 1798143549668, "message_id": 193, "client_message_id": "B"}},
+  {"method": "message", "params": {"conversation_id": "chat", "role": "assistant", "content": "From Oriente at 9, and it is sunny.", "timestamp_ms": 1798143549756, "message_id": 194}},
+  {"method": "turn", "params": {"conversation_id": "chat", "status": "finished", "timestamp_ms": 1798143549761, "client_message_id": "A"}}
+]
