@@ -286,7 +286,9 @@ class TestCallEnding:
 
         assert reason == "client_left"
 
-    async def test_should_give_up_on_a_client_that_never_connects(self) -> None:
+    async def test_should_give_up_on_a_client_that_never_connects(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
         settings = webrtc_adapter.MediaSettings(connect_timeout_seconds=0.1)
         async with phones.phone_at_fake(settings) as phone:
             async with await phone.dial() as response:
@@ -294,6 +296,7 @@ class TestCallEnding:
             reason = await ended_by(phone)
 
         assert reason == "never_connected"
+        assert "A call never connected (ICE: " in caplog.text
 
 
 class TestReset:

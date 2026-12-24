@@ -151,6 +151,11 @@ class _LiveCall:
             async with asyncio.timeout(self._settings.connect_timeout_seconds):
                 channel = await self._channel
         except TimeoutError:
+            _LOGGER.warning(
+                "A call never connected (ICE: %s, connection: %s)",
+                self._peer.iceConnectionState,
+                self._peer.connectionState,
+            )
             self._call.end("never_connected")
             return
         self._call.activate()
