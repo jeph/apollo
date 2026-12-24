@@ -523,7 +523,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - [x] **T3 Fake in the stack.** Add it to Docker Compose, with `apollo-dev voice` commands to script and inspect it.
 - [x] **T4 Real-call bridge.** The same start request as the fake, but it starts a real call with the Mac mini's login. Checks the allowance first and always ends the call after a set time. Sends exactly what the plugin sends, including Hermes's own headers, to prove that OpenAI accepts them.
 
-- [ ] **T31 Repeatable voice cases.** T1's cases as one `dev/` command that makes real calls and judges the transcripts. For every new model or change to the voice's instructions.
+- [x] **T31 Repeatable voice cases.** T1's cases as one `dev/` command that makes real calls and judges the transcripts. For every new model or change to the voice's instructions.
 
 **Plugin and protocol**
 
