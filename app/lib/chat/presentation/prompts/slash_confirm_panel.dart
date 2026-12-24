@@ -55,9 +55,6 @@ class SlashConfirmPanel extends StatelessWidget {
   final String? errorText;
 
   Future<void> _submitAction(ChatSlashConfirmAction action) async {
-    if (isSubmitting) {
-      return;
-    }
     if (action.choice.trim().toLowerCase() == _slashConfirmCancelChoice) {
       await onRespond(const ChatCancelPromptResponse());
       return;

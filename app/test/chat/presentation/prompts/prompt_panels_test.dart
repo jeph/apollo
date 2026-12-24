@@ -120,6 +120,7 @@ Future<void> _pumpPromptScreen(
   required ChatActivePrompt prompt,
   ChatConnectionSnapshot connectionSnapshot =
       const ChatConnectionSnapshot.connected(),
+  bool isRespondingToPrompt = false,
   String title = 'Dinner on Saturday',
   List<ChatPromptResponse>? submitted,
   Size surfaceSize = const Size(393, 852),
@@ -135,6 +136,7 @@ Future<void> _pumpPromptScreen(
         isWorking: true,
         activePrompt: prompt,
         connectionSnapshot: connectionSnapshot,
+        isRespondingToPrompt: isRespondingToPrompt,
         onOpenMenu: () {},
         onStartNewConversation: () {},
         onSubmitMessage: (_, {required attachments}) async => true,
@@ -400,6 +402,35 @@ void main() {
       );
     });
 
+    testWidgets('should ignore taps while an answer is being sent', (
+      tester,
+    ) async {
+      final submitted = <ChatPromptResponse>[];
+      final prompt = _singleSelectPrompt();
+      await _pumpPromptScreen(tester, prompt: prompt, submitted: submitted);
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('question-free-text-input')),
+        '8:00 PM',
+      );
+      await _pumpPromptScreen(
+        tester,
+        prompt: prompt,
+        submitted: submitted,
+        isRespondingToPrompt: true,
+      );
+
+      await tester.tap(find.byKey(const ValueKey<String>('question-choice-0')));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('question-free-text-send')),
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('question-skip-button')),
+      );
+      await tester.pump();
+
+      expect(submitted, isEmpty);
+    });
+
     testWidgets('should submit skip response when Skip is tapped', (
       tester,
     ) async {
@@ -637,6 +668,28 @@ void main() {
       final session = tester.getRect(find.text('Allow Session'));
       final always = tester.getRect(find.text('Always Allow'));
       expect(session.bottom, lessThan(always.top));
+    });
+
+    testWidgets('should ignore taps while a decision is being sent', (
+      tester,
+    ) async {
+      final submitted = <ChatPromptResponse>[];
+      await _pumpPromptScreen(
+        tester,
+        prompt: _fourButtonApprovalPrompt(),
+        submitted: submitted,
+        isRespondingToPrompt: true,
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('approval-action-once')),
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('approval-action-deny')),
+      );
+      await tester.pump();
+
+      expect(submitted, isEmpty);
     });
 
     testWidgets('should submit tapped approval decision', (tester) async {

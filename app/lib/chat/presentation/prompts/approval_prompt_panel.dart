@@ -21,15 +21,6 @@ class ApprovalPromptPanel extends StatelessWidget {
   final bool isSubmitting;
   final String? errorText;
 
-  Future<void> _submitAction(ChatApprovalAction action) async {
-    if (isSubmitting) {
-      return;
-    }
-    await onRespond(
-      ChatApprovalDecisionResponse(choice: action.choice, label: action.label),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -124,7 +115,16 @@ class ApprovalPromptPanel extends StatelessWidget {
       label: action.label,
       style: action.style,
       compact: compact,
-      onPressed: isSubmitting ? null : () => unawaited(_submitAction(action)),
+      onPressed: isSubmitting
+          ? null
+          : () => unawaited(
+              onRespond(
+                ChatApprovalDecisionResponse(
+                  choice: action.choice,
+                  label: action.label,
+                ),
+              ),
+            ),
     );
   }
 }

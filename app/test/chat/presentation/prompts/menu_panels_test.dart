@@ -377,6 +377,65 @@ void main() {
       variant: TargetPlatformVariant.all(),
     );
 
+    testWidgets(
+      'should ignore taps and the keyboard while a model is being sent',
+      (tester) async {
+        final responses = <ChatPromptResponse>[];
+        final prompt = ChatActivePrompt(
+          promptId: 'model_picker:custom',
+          conversationId: 'conv-1',
+          kind: ChatPromptKind.modelPicker,
+          timestamp: DateTime.utc(2026, 12, 12, 12),
+          modelPicker: ChatModelPickerPrompt(
+            providers: [
+              ChatModelPickerProvider(
+                slug: 'local',
+                name: 'Local server',
+                totalModels: 0,
+              ),
+            ],
+          ),
+        );
+        Widget panel({required bool isSubmitting}) => _wrapScreen(
+          PromptPanel(
+            prompt: prompt,
+            isSubmitting: isSubmitting,
+            onRespond: (response) async {
+              responses.add(response);
+              return true;
+            },
+          ),
+        );
+        await tester.pumpWidget(panel(isSubmitting: false));
+        await tester.tap(
+          find.byKey(const ValueKey<String>('model-provider-local')),
+        );
+        await tester.pump();
+        await tester.enterText(
+          find.byKey(const ValueKey<String>('model-picker-custom-input')),
+          'qwen3-coder',
+        );
+        await tester.pumpWidget(panel(isSubmitting: true));
+
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.tap(
+          find.byKey(const ValueKey<String>('model-picker-custom-submit')),
+        );
+        await tester.tap(
+          find.byKey(const ValueKey<String>('model-picker-cancel-button')),
+        );
+        await tester.tap(
+          find.byKey(const ValueKey<String>('model-picker-back-button')),
+        );
+        await tester.pump();
+
+        expect(responses, isEmpty);
+        expect(find.text('Local server'), findsOneWidget);
+        expect(find.text('qwen3-coder'), findsOneWidget);
+      },
+      variant: TargetPlatformVariant.all(),
+    );
+
     testWidgets('should submit cancel when Cancel is tapped', (tester) async {
       final responses = <ChatPromptResponse>[];
       await tester.pumpWidget(
@@ -493,6 +552,45 @@ void main() {
       },
     );
 
+    testWidgets('should ignore taps while a choice is being sent', (
+      tester,
+    ) async {
+      final responses = <ChatPromptResponse>[];
+      await tester.pumpWidget(
+        _wrapScreen(
+          PromptPanel(
+            prompt: ChatActivePrompt(
+              promptId: 'choice_picker:cp-reasoning',
+              conversationId: 'conv-1',
+              kind: ChatPromptKind.choicePicker,
+              timestamp: DateTime.utc(2026, 12, 12, 12),
+              choicePicker: ChatChoicePickerPrompt(
+                title: 'Reasoning Settings',
+                choices: const [
+                  ChatChoicePickerOption(value: 'high', label: 'high'),
+                ],
+              ),
+            ),
+            isSubmitting: true,
+            onRespond: (response) async {
+              responses.add(response);
+              return true;
+            },
+          ),
+        ),
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('choice-option-high')),
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('choice-picker-cancel-button')),
+      );
+      await tester.pump();
+
+      expect(responses, isEmpty);
+    });
+
     testWidgets('should render usage-limit offer with Hermes offers header and '
         'Not now button', (tester) async {
       final responses = <ChatPromptResponse>[];
@@ -542,6 +640,55 @@ void main() {
   });
 
   group('SlashConfirmPanel', () {
+    testWidgets('should ignore taps while a decision is being sent', (
+      tester,
+    ) async {
+      final responses = <ChatPromptResponse>[];
+      await tester.pumpWidget(
+        _wrapScreen(
+          PromptPanel(
+            prompt: ChatActivePrompt(
+              promptId: 'slash_confirm:sc-1',
+              conversationId: 'conv-1',
+              kind: ChatPromptKind.slashConfirm,
+              timestamp: DateTime.utc(2026, 12, 12, 12),
+              slashConfirm: ChatSlashConfirmPrompt(
+                title: '/undo',
+                message: 'This removes the last exchange from history.',
+                actions: const [
+                  ChatSlashConfirmAction(
+                    label: 'Approve Once',
+                    choice: 'once',
+                    style: ChatPromptActionStyle.primary,
+                  ),
+                  ChatSlashConfirmAction(
+                    label: 'Cancel',
+                    choice: 'cancel',
+                    style: ChatPromptActionStyle.secondary,
+                  ),
+                ],
+              ),
+            ),
+            isSubmitting: true,
+            onRespond: (response) async {
+              responses.add(response);
+              return true;
+            },
+          ),
+        ),
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('slash-confirm-action-once')),
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('slash-confirm-action-cancel')),
+      );
+      await tester.pump();
+
+      expect(responses, isEmpty);
+    });
+
     testWidgets('should show confirm header, strip duplicate heading, and '
         'submit decisions', (tester) async {
       final responses = <ChatPromptResponse>[];

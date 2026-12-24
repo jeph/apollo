@@ -139,20 +139,6 @@ class ChoicePickerPanel extends StatelessWidget {
   final bool isSubmitting;
   final String? errorText;
 
-  Future<void> _selectChoice(ChatChoicePickerOption option) async {
-    if (isSubmitting) {
-      return;
-    }
-    await onRespond(ChatChoiceSelectionResponse(option.value));
-  }
-
-  Future<void> _cancel() async {
-    if (isSubmitting) {
-      return;
-    }
-    await onRespond(const ChatCancelPromptResponse());
-  }
-
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -169,7 +155,8 @@ class ChoicePickerPanel extends StatelessWidget {
           allowCancel: picker.allowCancel,
           dismissLabel: dismissLabel,
           isSubmitting: isSubmitting,
-          onCancel: () => unawaited(_cancel()),
+          onCancel: () =>
+              unawaited(onRespond(const ChatCancelPromptResponse())),
         ),
         const SizedBox(height: 10),
         Padding(
@@ -204,7 +191,8 @@ class ChoicePickerPanel extends StatelessWidget {
             key: ValueKey<String>('choice-option-${option.value}'),
             option: option,
             enabled: !isSubmitting,
-            onTap: () => unawaited(_selectChoice(option)),
+            onTap: () =>
+                unawaited(onRespond(ChatChoiceSelectionResponse(option.value))),
           ),
         ],
       ],

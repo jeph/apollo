@@ -86,9 +86,6 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
   }
 
   void _openProvider(ChatModelPickerProvider provider) {
-    if (widget.isSubmitting) {
-      return;
-    }
     _searchController.clear();
     _customModelController.clear();
     setState(() {
@@ -98,9 +95,6 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
   }
 
   void _backToProviders() {
-    if (widget.isSubmitting) {
-      return;
-    }
     _searchController.clear();
     _customModelController.clear();
     setState(() {
@@ -113,9 +107,6 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
     required String providerSlug,
     required String modelId,
   }) async {
-    if (widget.isSubmitting) {
-      return;
-    }
     final trimmedModel = modelId.trim();
     if (trimmedModel.isEmpty) {
       return;
@@ -123,13 +114,6 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
     await widget.onRespond(
       ChatModelSelectionResponse(provider: providerSlug, modelId: trimmedModel),
     );
-  }
-
-  Future<void> _cancel() async {
-    if (widget.isSubmitting) {
-      return;
-    }
-    await widget.onRespond(const ChatCancelPromptResponse());
   }
 
   @override
@@ -147,7 +131,8 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
           showBack: !isProvidersStep,
           isSubmitting: widget.isSubmitting,
           onBack: _backToProviders,
-          onCancel: () => unawaited(_cancel()),
+          onCancel: () =>
+              unawaited(widget.onRespond(const ChatCancelPromptResponse())),
         ),
         if (!isProvidersStep) ...[
           const SizedBox(height: 8),

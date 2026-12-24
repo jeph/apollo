@@ -72,9 +72,6 @@ class _QuestionPromptPanelState extends State<QuestionPromptPanel> {
   }
 
   void _toggleChoice(int index) {
-    if (widget.isSubmitting) {
-      return;
-    }
     setState(() {
       if (!_selectedIndices.add(index)) {
         _selectedIndices.remove(index);
@@ -82,31 +79,18 @@ class _QuestionPromptPanelState extends State<QuestionPromptPanel> {
     });
   }
 
-  Future<void> _submitSingleChoice(String label) async {
-    if (widget.isSubmitting) {
-      return;
-    }
-    await widget.onRespond(ChatSingleChoiceResponse(label));
-  }
-
   Future<void> _submitMultiChoices() async {
-    if (widget.isSubmitting || _selectedIndices.isEmpty) {
+    if (_selectedIndices.isEmpty) {
       return;
     }
     final orderedChoices = <String>[
       for (var i = 0; i < widget.question.choices.length; i++)
         if (_selectedIndices.contains(i)) widget.question.choices[i].label,
     ];
-    if (orderedChoices.isEmpty) {
-      return;
-    }
     await widget.onRespond(ChatMultiChoiceResponse(orderedChoices));
   }
 
   Future<void> _submitFreeText() async {
-    if (widget.isSubmitting || !_hasNonBlankText) {
-      return;
-    }
     final trimmed = _textController.text.trim();
     if (trimmed.isEmpty) {
       return;
@@ -115,13 +99,6 @@ class _QuestionPromptPanelState extends State<QuestionPromptPanel> {
     if (accepted && mounted) {
       _textController.clear();
     }
-  }
-
-  Future<void> _submitSkip() async {
-    if (widget.isSubmitting) {
-      return;
-    }
-    await widget.onRespond(const ChatSkipQuestionResponse());
   }
 
   @override
@@ -138,7 +115,8 @@ class _QuestionPromptPanelState extends State<QuestionPromptPanel> {
         _QuestionHeader(
           allowSkip: question.allowSkip,
           isSubmitting: widget.isSubmitting,
-          onSkip: () => unawaited(_submitSkip()),
+          onSkip: () =>
+              unawaited(widget.onRespond(const ChatSkipQuestionResponse())),
         ),
         if (question.question.trim().isNotEmpty) ...[
           const SizedBox(height: 8),
@@ -172,8 +150,11 @@ class _QuestionPromptPanelState extends State<QuestionPromptPanel> {
             enabled: !widget.isSubmitting,
             onTap: isMultiSelect
                 ? () => _toggleChoice(i)
-                : () =>
-                      unawaited(_submitSingleChoice(question.choices[i].label)),
+                : () => unawaited(
+                    widget.onRespond(
+                      ChatSingleChoiceResponse(question.choices[i].label),
+                    ),
+                  ),
           ),
         ],
         ?promptErrorText(context, widget.errorText),
