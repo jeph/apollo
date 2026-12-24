@@ -25,18 +25,25 @@ final class GivenNews {
   final News news;
   final DeliveryRules _rules;
 
-  late final Set<String> _ownWords = longWordsOf(_comparedText)
-      .difference(longWordsOf(news.request ?? ''));
+  /// In the order of the news.
+  late final List<String> ownWords = longWordsOf(_comparedText)
+      .difference(longWordsOf(news.request ?? ''))
+      .toList();
 
   final _heard = <String>{};
   final _usedReasons = <TellingReason>{};
   late Telling lastTelling;
+  double _shareBeforeTelling = 0;
 
   bool isWithdrawn = false;
 
   /// Whether the user interrupted the last telling after it had begun.
   bool isPartlyHeard = false;
   NewsOutcome? outcome;
+
+  /// Whether the user interrupted any telling after it had begun.
+  bool get wasInterrupted =>
+      isPartlyHeard || _usedReasons.contains(TellingReason.wasCutOff);
 
   /// The user has heard the start, so any interruption counts from here on,
   /// even before the voice gets to the news.
@@ -47,9 +54,13 @@ final class GivenNews {
   /// Null when it went as often as it may, which is once for each reason. After
   /// "hold on", the voice sometimes doesn't finish until it is told that the
   /// user hasn't heard it. A second interruption means the user doesn't want
-  /// it now.
+  /// it now. If the voice has finished and something still seems to be missing,
+  /// asking again would repeat the rest.
   TellingReason? get nextReason {
     if (isWithdrawn) return null;
+    final hasFinished =
+        isBeingFinished && (shareHeard ?? 0) > _shareBeforeTelling;
+    if (hasFinished) return null;
     final reason = isPartlyHeard
         ? TellingReason.wasCutOff
         : TellingReason.wasSkipped;
@@ -66,6 +77,7 @@ final class GivenNews {
   Telling tell(TellingReason reason) {
     _usedReasons.add(reason);
     isPartlyHeard = false;
+    _shareBeforeTelling = shareHeard ?? 0;
     return lastTelling = Telling(
       kind: news.kind,
       text: news.text,
@@ -79,12 +91,31 @@ final class GivenNews {
 
   double? get shareHeard => shareIn(_heard);
 
+  /// Other words can replace one of the news. Two in a row are missing when the
+  /// voice left out a fact, such as the one it was interrupted at.
+  bool get isHeardWithoutGap {
+    if ((shareHeard ?? 0) < _rules.toldShare) return false;
+    var wasLastHeard = true;
+    for (final word in ownWords) {
+      final isHeard = _isIn(_heard, word);
+      if (!isHeard && !wasLastHeard) return false;
+      wasLastHeard = isHeard;
+    }
+    return true;
+  }
+
   /// Null when the news has too few words to recognize it by.
   double? shareIn(Set<String> words) {
-    if (_ownWords.length < _rules.fewestOwnWords) return null;
+    if (ownWords.length < _rules.fewestOwnWords) return null;
     final expected = isSummary
-        ? math.min(_ownWords.length, _rules.longWordsInSummary)
-        : _ownWords.length;
-    return math.min(1, _ownWords.where(words.contains).length / expected);
+        ? math.min(ownWords.length, _rules.longWordsInSummary)
+        : ownWords.length;
+    final count = ownWords.where((word) => _isIn(words, word)).length;
+    return math.min(1, count / expected);
   }
+
+  /// "Six minutes on foot" can become "a six-minute walk".
+  bool _isIn(Set<String> words, String word) =>
+      words.contains(word) ||
+      words.any((other) => other.startsWith(word) || word.startsWith(other));
 }

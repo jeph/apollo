@@ -641,6 +641,54 @@ void main() {
   });
 
   group('Something else said', () {
+    const moved = News(
+      id: 'moved',
+      kind: NewsKind.result,
+      text: 'Canto da Vila moved the table to 8:45.',
+      request: 'Find a table for two tonight',
+    );
+
+    test('should not take an answer about an earlier result for it', () async {
+      delivery
+        ..add(_table)
+        ..add(moved);
+      await conversation.giveNext();
+      await conversation.voiceSays(_tableTold);
+      await conversation.giveNext();
+      await conversation.userSays('What time was that table again?');
+
+      await conversation.voiceSays('Canto da Vila has it at eight fifteen.');
+
+      expect(conversation.reports, [_told(_table)]);
+    });
+
+    test('should not take a shared name for an unread result', () async {
+      delivery
+        ..add(_table)
+        ..add(moved);
+      await conversation.giveNext();
+      await conversation.staySilentUntilSkipped();
+      await conversation.staySilentUntilSkipped();
+
+      await conversation.voiceSays(
+        'Canto da Vila moved the table to eight forty-five.',
+      );
+      await conversation.voiceSays('So Canto da Vila has moved your table.');
+
+      expect(conversation.reports, [_unread(_table), _told(moved)]);
+    });
+
+    test('should not count an unread result that is cut off', () async {
+      delivery.add(_table);
+      await conversation.giveNext();
+      await conversation.staySilentUntilSkipped();
+      await conversation.staySilentUntilSkipped();
+
+      await conversation.voiceIsCutOff('Canto da Vila has—', byUser: 'Wait.');
+
+      expect(conversation.reports, [_unread(_table)]);
+    });
+
     test('should ask again when the voice only answers small talk', () async {
       delivery.add(_table);
       await conversation.giveNext();
@@ -807,6 +855,79 @@ void main() {
       expect(conversation.tellings, [_telling(_terrace)]);
 
       await conversation.pass(const Duration(seconds: 2));
+      await conversation.voiceSays(
+        'It’s a six-minute walk. They’ll hold it until seven, and they need a '
+        'phone number.',
+      );
+
+      expect(conversation.tellings, [
+        _telling(_terrace),
+        _telling(_terrace, reason: TellingReason.wasCutOff),
+      ]);
+      expect(conversation.reports, [_told(_terrace)]);
+    });
+
+    test('should not count a telling that stops in a sentence', () async {
+      delivery.add(_table);
+      await conversation.giveNext();
+      await conversation.voiceIsCutOff(
+        'Canto da Vila has—',
+        byUser: 'So this morning I saw a lovely little shop.',
+      );
+      expect(conversation.reports, isEmpty);
+
+      await conversation.voiceSays(
+        'That sounds lovely. By the way, $_tableTold',
+      );
+
+      expect(conversation.tellings, [_telling(_table)]);
+      expect(conversation.reports, [_told(_table)]);
+    });
+
+    test('should not count small talk as the rest of a telling', () async {
+      delivery.add(_table);
+      await conversation.giveNext();
+      await conversation.voiceIsCutOff('Canto da Vila has—', byUser: 'Thanks.');
+      await conversation.voiceSays('You’re welcome.');
+      await conversation.pass(const Duration(seconds: 4));
+
+      expect(conversation.tellings, [
+        _telling(_table),
+        _telling(_table, reason: TellingReason.wasCutOff),
+      ]);
+      expect(conversation.reports, isEmpty);
+    });
+
+    test('should count a telling that the user answers quickly', () async {
+      delivery.add(_terrace);
+      await conversation.giveNext();
+      const told =
+          'Canto da Vila has a table on the terrace, six minutes on foot. '
+          'They’ll hold it until seven and need a phone number.';
+      final turnId = await conversation.voiceBegins(told);
+      await conversation.emit([
+        const UserStartedSpeaking(),
+        VoiceSaid(turnId: turnId, text: told, turn: VoiceTurn.finished),
+        const VoiceStoppedSpeaking(),
+      ]);
+
+      expect(conversation.reports, [_told(_terrace)]);
+    });
+
+    test('should ask for the fact that the voice was interrupted at', () async {
+      delivery.add(_terrace);
+      await conversation.giveNext();
+      await conversation.voiceIsCutOff(
+        'Canto da Vila has a terrace table for two at eight fifteen, about a '
+        'six—',
+        byUser: 'Okay, thanks.',
+      );
+      await conversation.voiceSays(
+        'They’ll hold it until seven, and they need a phone number.',
+      );
+      expect(conversation.reports, isEmpty);
+
+      await conversation.pass(const Duration(seconds: 4));
       await conversation.voiceSays('It’s six minutes away on foot.');
 
       expect(conversation.tellings, [
@@ -816,25 +937,46 @@ void main() {
       expect(conversation.reports, [_told(_terrace)]);
     });
 
-    test('should count what was cut off in the last words as told', () async {
+    test('should leave a result unread when a fact stays missing', () async {
       delivery.add(_terrace);
       await conversation.giveNext();
       await conversation.voiceIsCutOff(
-        'Canto da Vila has a table on the terrace, six minutes on foot. They '
-        'hold it until seven and need a',
-        byUser: 'Great, thanks.',
+        'Canto da Vila has a terrace table for two, about six—',
+        byUser: 'Wait, hold on a second.',
+      );
+      await conversation.pass(const Duration(seconds: 4));
+      await conversation.voiceSays(
+        'They’ll hold it until seven, and they need a phone number.',
       );
       await conversation.staySilentUntilSkipped();
 
-      expect(conversation.tellings, [_telling(_terrace)]);
-      expect(conversation.reports, [_told(_terrace)]);
+      expect(conversation.tellings, [
+        _telling(_terrace),
+        _telling(_terrace, reason: TellingReason.wasCutOff),
+      ]);
+      expect(conversation.reports, [_unread(_terrace)]);
+    });
+
+    test('should have the voice finish an approval', () async {
+      delivery.add(_approval);
+      await conversation.giveNext();
+      await conversation.voiceIsCutOff('Hermes needs', byUser: 'One moment.');
+      await conversation.voiceSays('Sure.');
+      await conversation.voiceSays('Take your time.');
+      expect(conversation.reports, isEmpty);
+
+      await conversation.pass(const Duration(seconds: 4));
+      await conversation.voiceSays('Please look at the buttons.');
+
+      expect(conversation.tellings, hasLength(2));
+      expect(conversation.reports, [_told(_approval)]);
     });
 
     test('should not repeat what the voice finishes by itself', () async {
       delivery.add(_terrace);
       await conversation.giveNext();
       await conversation.voiceIsCutOff(
-        'Canto da Vila has a terrace table, about six',
+        'Canto da Vila has a terrace table, six minutes',
         byUser: 'Okay, thanks.',
       );
       await conversation.voiceSays(
@@ -865,6 +1007,22 @@ void main() {
         conversation.tellings.last,
         _telling(_terrace, reason: TellingReason.wasCutOff),
       );
+    });
+
+    test('should notice that only the last sentence is missing', () async {
+      delivery.add(_terrace);
+      await conversation.giveNext();
+      const told =
+          'Canto da Vila has a table on the terrace, six minutes on foot. '
+          'They’ll hold it until seven.';
+      final turnId = await conversation.voiceBegins(told);
+      await conversation.emit([
+        const UserStartedSpeaking(),
+        VoiceSaid(turnId: turnId, text: told, turn: VoiceTurn.finished),
+        const VoiceStoppedSpeaking(),
+      ]);
+
+      expect(conversation.reports, isEmpty);
     });
 
     test('should not take other words in silence for the rest', () async {
@@ -1222,6 +1380,34 @@ void main() {
         'It is. Your trip starts in Lisbon by train.',
       );
 
+      expect(conversation.reports, [_told(trip)]);
+    });
+
+    test('should have the voice finish a summary', () async {
+      final trip = News(
+        id: 'trip',
+        kind: NewsKind.result,
+        text:
+            'The train leaves Lisbon at nine and arrives in Porto at noon. '
+            'The hotel costs 212 euros with breakfast. ${'It rains. ' * 20}'
+            'Please confirm the guided tour before tomorrow.',
+      );
+      delivery.add(trip);
+      await conversation.giveNext();
+      await conversation.voiceIsCutOff(
+        'Your train leaves Lisbon at nine and arrives in Porto, the hotel—',
+        byUser: 'Okay, thanks.',
+      );
+      await conversation.voiceSays('You’re welcome. Enjoy the train.');
+      expect(conversation.reports, isEmpty);
+
+      await conversation.pass(const Duration(seconds: 4));
+      await conversation.voiceSays('Please confirm the tour.');
+
+      expect(conversation.tellings.map((telling) => telling.reason), [
+        TellingReason.isNew,
+        TellingReason.wasCutOff,
+      ]);
       expect(conversation.reports, [_told(trip)]);
     });
 

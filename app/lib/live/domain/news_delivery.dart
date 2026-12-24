@@ -232,15 +232,17 @@ final class NewsDelivery {
     final wasInterrupted = said.turn == VoiceTurn.cutOff || _hasUserSpoken;
     final outstanding = _outstanding;
     if (outstanding == null || said.turnId == _turnIdBeforeTelling) {
-      _findToldLate(words);
+      if (said.turn == VoiceTurn.finished) _findToldLate(words);
       return;
     }
     outstanding.hear(words);
-    if (_wasTold(outstanding, said.turn, words, wasInterrupted)) {
-      _settle(outstanding, NewsOutcome.told);
-      return;
+    if (said.turn == VoiceTurn.finished) {
+      if (_wasTold(outstanding, words, wasInterrupted: wasInterrupted)) {
+        _settle(outstanding, NewsOutcome.told);
+        return;
+      }
+      _findToldLate(words);
     }
-    _findToldLate(words);
     if (wasInterrupted &&
         (outstanding.isBeingFinished || outstanding.shareIn(words) != 0)) {
       outstanding.isPartlyHeard = true;
@@ -252,33 +254,60 @@ final class NewsDelivery {
   /// little of the news is enough. Otherwise most of it must be there.
   bool _wasTold(
     GivenNews given,
-    VoiceTurn turn,
-    Set<String> words,
-    bool wasInterrupted,
-  ) {
+    Set<String> words, {
+    required bool wasInterrupted,
+  }) {
     final wasUserSilent = !_mayTurnBeAnswer && !wasInterrupted;
     final share = given.shareIn(words);
     final shareHeard = given.shareHeard;
     if (share == null || shareHeard == null) {
-      return wasUserSilent && !_settled.any((other) => _isAbout(other, words));
+      return wasUserSilent &&
+          !given.isPartlyHeard &&
+          !_settled.any((other) => _isAbout(other, words));
     }
-    final needed = given.isSummary && turn == VoiceTurn.finished
+    final isAboutOther = _settled.any(
+      (other) => (other.shareIn(words) ?? 0) > share,
+    );
+    if (isAboutOther && !wasUserSilent) return false;
+    if (wasInterrupted || given.wasInterrupted) {
+      return _wasToldDespiteInterruption(given, share, shareHeard);
+    }
+    final needed = given.isSummary
         ? _rules.toldShareOfSummary
         : _rules.toldShare;
     if (shareHeard >= needed) return true;
     return wasUserSilent &&
         share > 0 &&
         shareHeard >= _rules.toldShareInSilence &&
-        _settled.every((other) => (other.shareIn(words) ?? 0) <= share);
+        !isAboutOther;
+  }
+
+  /// What the user interrupted is lost when the voice goes on after it. A
+  /// summary leaves things out anyway, so only the voice can finish it: in one
+  /// go, or when it is asked to.
+  bool _wasToldDespiteInterruption(
+    GivenNews given,
+    double share,
+    double shareHeard,
+  ) {
+    if (share == 0) return false;
+    if (!given.isSummary) return given.isHeardWithoutGap;
+    final shareOfSummary = given.isBeingFinished ? shareHeard : share;
+    return shareOfSummary >= _rules.toldShareOfSummary;
   }
 
   bool _isAbout(GivenNews given, Set<String> words) =>
       (given.shareIn(words) ?? 0) >= _rules.toldShare;
 
+  /// Two results can share a name, so only the words of no other one count.
   void _findToldLate(Set<String> words) {
     for (final given in _settled) {
       if (given.outcome == NewsOutcome.told) continue;
-      if (!_isAbout(given, words)) continue;
+      final others = {
+        for (final other in [..._settled, ?_outstanding])
+          if (other != given) ...other.ownWords,
+      };
+      if (!_isAbout(given, words.difference(others))) continue;
       given.outcome = NewsOutcome.told;
       _noteRest(given);
       _report(given.news, NewsOutcome.told);
