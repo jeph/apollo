@@ -1,0 +1,39 @@
+package io.jeph.apollo.control
+
+internal enum class TouchManner { TAP, DOUBLE_TAP, LONG_PRESS, SWIPE, DRAG }
+
+/** One thing to do on the phone, with everything that is needed to do it. */
+internal sealed interface Deed {
+    /** Without an [app], Android lets the user choose one for the [link]. */
+    data class Launch(val app: InstalledApp?, val link: SafeLink?) : Deed
+
+    data class Click(val element: ScreenElement) : Deed
+
+    data class LongClick(val element: ScreenElement) : Deed
+
+    data class Act(val element: ScreenElement, val actionId: Int, val progress: Float? = null) :
+        Deed
+
+    data class Touch(val from: ScreenPoint, val to: ScreenPoint, val manner: TouchManner) : Deed
+
+    data class Type(
+        val field: ScreenElement,
+        val wanted: PhoneAction.TypeText,
+        val result: TypedText
+    ) : Deed
+
+    data class Submit(val field: ScreenElement) : Deed
+
+    data class Press(val key: PhoneKey) : Deed
+}
+
+internal sealed interface Attempt {
+    data object Done : Attempt
+
+    data class Refused(val detail: String) : Attempt
+
+    data class Unsure(val detail: String) : Attempt
+
+    /** The user touched the screen meanwhile, so the gesture may have ended early. */
+    data object Disturbed : Attempt
+}

@@ -23,6 +23,7 @@ import '../../support/assistant_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/chat_widget_helpers.dart';
 import '../../support/pairing_fakes.dart';
+import '../../support/phone_control_fakes.dart';
 import '../../support/speech_fakes.dart';
 
 void main() {
@@ -33,6 +34,7 @@ void main() {
   late FakeSpeechInput speech;
   late AssistantController assistant;
   late MemoryAssistantBubbleRepository edge;
+  late FakePhoneControl phoneControl;
   late BubbleController bubbles;
   late bool expanded;
 
@@ -50,6 +52,7 @@ void main() {
     platform = FakeAssistantPlatform();
     speech = FakeSpeechInput();
     edge = MemoryAssistantBubbleRepository();
+    phoneControl = FakePhoneControl(supported: false);
     bubbles = BubbleController(const AndroidBubbles(channel));
     await bubbles.initialize();
     assistant = AssistantController(
@@ -61,6 +64,11 @@ void main() {
       preferences: MemoryAssistantPreferencesRepository(handsFree),
       isPaired: () => true,
       shelf: await ChatShelf.load(MemoryChatShelfRepository()),
+      phoneControl: phoneControl,
+      phoneControlPreferences: MemoryPhoneControlPreferencesRepository((
+        enabled: true,
+        confirmSensitive: true,
+      )),
     );
     await assistant.initialize();
   });
@@ -99,6 +107,10 @@ void main() {
             output: FakeSpeechOutput(),
             preferences: MemoryAssistantPreferencesRepository(handsFree),
             bubble: edge,
+            phoneControl: (
+              platform: FakePhoneControl(supported: false),
+              preferences: MemoryPhoneControlPreferencesRepository(),
+            ),
           ),
           assistantController: assistant,
         ),
@@ -369,6 +381,25 @@ void main() {
       );
       await settle(tester);
       expect(assistant.screenConversationId, isNull);
+      await disconnect(tester);
+    });
+
+    testWidgets('should be offered for control while the user allows it', (
+      tester,
+    ) async {
+      await launch(tester);
+      await askInTrip(tester);
+      expect(stack.gatewayClient.canControlPhone, isFalse);
+
+      phoneControl.change(enabled: true);
+      await settle(tester);
+      expect(stack.gatewayClient.screenConversation, 'trip');
+      expect(stack.gatewayClient.canControlPhone, isTrue);
+
+      phoneControl.change(enabled: false);
+      await settle(tester);
+      expect(stack.gatewayClient.screenConversation, 'trip');
+      expect(stack.gatewayClient.canControlPhone, isFalse);
       await disconnect(tester);
     });
 

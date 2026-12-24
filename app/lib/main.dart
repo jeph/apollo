@@ -55,6 +55,8 @@ import 'package:apollo/pairing/data/rpc_pairing_gateway_connector.dart';
 import 'package:apollo/pairing/data/secure_storage_credential_repository.dart';
 import 'package:apollo/pairing/domain/pairing_service.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
+import 'package:apollo/phone_control/data/android_phone_control.dart';
+import 'package:apollo/phone_control/data/shared_preferences_phone_control_preferences.dart';
 import 'package:apollo/rpc/data/json_rpc_client_adapter.dart';
 import 'package:apollo/rpc/data/web_socket_binary_channel.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
@@ -312,12 +314,22 @@ Future<void> main() async {
     final assistantPreferences = SharedPreferencesAssistantPreferences(
       preferences,
     );
+    final phoneControl = AndroidPhoneControl(
+      const MethodChannel('apollo/control'),
+    );
+    final phoneControlPreferences = SharedPreferencesPhoneControlPreferences(
+      preferences,
+    );
     assistant = (
       platform: platform,
       speech: speech,
       output: speech,
       preferences: assistantPreferences,
       bubble: SharedPreferencesAssistantBubble(),
+      phoneControl: (
+        platform: phoneControl,
+        preferences: phoneControlPreferences,
+      ),
     );
     assistantController = AssistantController(
       createChat: chatController.createView,
@@ -328,6 +340,8 @@ Future<void> main() async {
       preferences: assistantPreferences,
       isPaired: () => pairingController.state is PairingReady,
       shelf: await ChatShelf.load(SharedPreferencesChatShelf(preferences)),
+      phoneControl: phoneControl,
+      phoneControlPreferences: phoneControlPreferences,
     );
     await assistantController.initialize();
   }

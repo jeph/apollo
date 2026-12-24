@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/phone_control_panel"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="6dp">
+    <TextView
+        android:id="@+id/phone_control_status"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:accessibilityLiveRegion="polite"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingLeft="12dp"
+        android:paddingTop="8dp"
+        android:paddingRight="12dp"
+        android:paddingBottom="8dp"
+        android:textColor="@color/assistant_ink"
+        android:textSize="14sp" />
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+        <Button
+            android:id="@+id/phone_control_resume"
+            style="?android:attr/buttonBarButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/assistant_button"
+            android:contentDescription="@string/phone_control_resume_label"
+            android:minWidth="0dp"
+            android:minHeight="48dp"
+            android:paddingLeft="16dp"
+            android:paddingTop="8dp"
+            android:paddingRight="16dp"
+            android:paddingBottom="8dp"
+            android:stateListAnimator="@null"
+            android:text="@string/phone_control_resume"
+            android:textAllCaps="false"
+            android:textColor="@color/assistant_accent_ink"
+            android:textSize="15sp" />
+        <Button
+            android:id="@+id/phone_control_stop"
+            style="?android:attr/buttonBarButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/phone_control_button"
+            android:contentDescription="@string/phone_control_stop_label"
+            android:minWidth="0dp"
+            android:minHeight="48dp"
+            android:paddingLeft="16dp"
+            android:paddingTop="8dp"
+            android:paddingRight="16dp"
+            android:paddingBottom="8dp"
+            android:stateListAnimator="@null"
+            android:text="@string/phone_control_stop"
+            android:textAllCaps="false"
+            android:textColor="@color/assistant_ink"
+            android:textSize="15sp" />
+    </LinearLayout>
+</LinearLayout>

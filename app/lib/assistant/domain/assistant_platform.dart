@@ -23,6 +23,9 @@ const int maxScreenCaptureBytes = 1024 * 1024;
 
 typedef ScreenCapture = ({Uint8List image, String? app});
 
+/// What Hermes gets to see, which is a picture, a list of elements or both.
+typedef SharedScreen = ({Uint8List? image, String? app, String? elements});
+
 enum ScreenCaptureFailure implements Exception {
   closed,
   denied,

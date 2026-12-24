@@ -18,6 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/assistant_fakes.dart';
 import '../../support/chat_fakes.dart';
+import '../../support/phone_control_fakes.dart';
 import '../../support/speech_fakes.dart';
 
 const OrbPlace _seat = (centerX: 540.0, centerY: 1900.0, diameter: 136.5);
@@ -63,6 +64,8 @@ void main() {
       preferences: preferences,
       isPaired: () => paired,
       shelf: shelf,
+      phoneControl: FakePhoneControl(supported: false),
+      phoneControlPreferences: MemoryPhoneControlPreferencesRepository(),
     )..layout(dark: true, seat: _seat);
     await assistant.initialize();
     await connect();
@@ -681,6 +684,8 @@ void main() {
         preferences: preferences,
         isPaired: () => paired,
         shelf: shelf,
+        phoneControl: FakePhoneControl(supported: false),
+        phoneControlPreferences: MemoryPhoneControlPreferencesRepository(),
       );
       unawaited(assistant.talk());
       await tester.pump();
@@ -1617,6 +1622,12 @@ void main() {
           open: true,
         );
 
+    SharedScreen seen() => (
+      image: platform.screen.image,
+      app: platform.screen.app,
+      elements: null,
+    );
+
     Future<void> look(String id, {String chat = 'conv-1'}) =>
         hermes(ChatScreenRequestEvent(requestId: id, conversationId: chat));
 
@@ -1675,7 +1686,7 @@ void main() {
       await ask('What is this?');
       await look('look-1');
       expect(stack.gatewayClient.sharedScreens, [
-        (requestId: 'look-1', capture: platform.screen),
+        (requestId: 'look-1', screen: seen()),
       ]);
       expect(stack.gatewayClient.refusedScreens, isEmpty);
     });
@@ -1718,7 +1729,7 @@ void main() {
       expect(assistant.screenConversationId, 'conv-1');
       await look('look-1');
       expect(stack.gatewayClient.sharedScreens, [
-        (requestId: 'look-1', capture: platform.screen),
+        (requestId: 'look-1', screen: seen()),
       ]);
       await finishTurn('A tram');
       expect(assistant.screenConversationId, isNull);
@@ -1749,7 +1760,7 @@ void main() {
         expect(assistant.screenConversationId, isNull);
         expect(assistant.needsConnection, isFalse);
         expect(stack.gatewayClient.sharedScreens, [
-          (requestId: 'look-1', capture: platform.screen),
+          (requestId: 'look-1', screen: seen()),
         ]);
         expect(stack.gatewayClient.refusedScreens, [
           (requestId: 'elsewhere', reason: ScreenCaptureFailure.closed),
@@ -1821,7 +1832,7 @@ void main() {
       await pumpEventQueue();
 
       expect(stack.gatewayClient.sharedScreens, [
-        (requestId: 'look-1', capture: platform.screen),
+        (requestId: 'look-1', screen: seen()),
       ]);
     });
 
@@ -1879,7 +1890,7 @@ void main() {
       picture.complete(platform.screen);
       await pumpEventQueue();
       expect(stack.gatewayClient.sharedScreens, [
-        (requestId: 'look-1', capture: platform.screen),
+        (requestId: 'look-1', screen: seen()),
       ]);
     });
 

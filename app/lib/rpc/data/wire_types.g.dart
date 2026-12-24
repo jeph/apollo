@@ -1243,6 +1243,118 @@ final class PendingMessageParams {
   };
 }
 
+final class PhoneActionEventParams {
+  PhoneActionEventParams({
+    required this.action,
+    required this.conversationId,
+    required this.requestId,
+  });
+
+  final PhoneActionWire action;
+  final String conversationId;
+  final String requestId;
+
+  factory PhoneActionEventParams.fromJson(Map<String, dynamic> json) {
+    return PhoneActionEventParams(
+      action: PhoneActionWire.fromJson(json['action']),
+      conversationId: json['conversation_id'] as String,
+      requestId: json['request_id'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'action': action.toJson(),
+    'conversation_id': conversationId,
+    'request_id': requestId,
+  };
+}
+
+final class PhoneActionWire {
+  PhoneActionWire({
+    this.app,
+    this.direction,
+    this.element,
+    this.gesture,
+    this.hold,
+    this.key,
+    required this.kind,
+    this.link,
+    this.name,
+    this.replace,
+    this.submit,
+    this.text,
+    this.toX,
+    this.toY,
+    this.value,
+    this.x,
+    this.y,
+  });
+
+  final String? app;
+  final WireScrollDirection? direction;
+  final int? element;
+  final WireTapGesture? gesture;
+  final bool? hold;
+  final WirePhoneKey? key;
+  final WirePhoneActionKind kind;
+  final String? link;
+  final String? name;
+  final bool? replace;
+  final bool? submit;
+  final String? text;
+  final int? toX;
+  final int? toY;
+  final String? value;
+  final int? x;
+  final int? y;
+
+  factory PhoneActionWire.fromJson(Map<String, dynamic> json) {
+    return PhoneActionWire(
+      app: json['app'] == null ? null : json['app'] as String,
+      direction: json['direction'] == null
+          ? null
+          : WireScrollDirection.fromJson(json['direction']),
+      element: json['element'] == null ? null : json['element'] as int,
+      gesture: json['gesture'] == null
+          ? null
+          : WireTapGesture.fromJson(json['gesture']),
+      hold: json['hold'] == null ? null : json['hold'] as bool,
+      key: json['key'] == null ? null : WirePhoneKey.fromJson(json['key']),
+      kind: WirePhoneActionKind.fromJson(json['kind']),
+      link: json['link'] == null ? null : json['link'] as String,
+      name: json['name'] == null ? null : json['name'] as String,
+      replace: json['replace'] == null ? null : json['replace'] as bool,
+      submit: json['submit'] == null ? null : json['submit'] as bool,
+      text: json['text'] == null ? null : json['text'] as String,
+      toX: json['to_x'] == null ? null : json['to_x'] as int,
+      toY: json['to_y'] == null ? null : json['to_y'] as int,
+      value: json['value'] == null ? null : json['value'] as String,
+      x: json['x'] == null ? null : json['x'] as int,
+      y: json['y'] == null ? null : json['y'] as int,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    if (app != null) 'app': app,
+    if (direction != null) 'direction': direction?.toJson(),
+    if (element != null) 'element': element,
+    if (gesture != null) 'gesture': gesture?.toJson(),
+    if (hold != null) 'hold': hold,
+    if (key != null) 'key': key?.toJson(),
+    'kind': kind.toJson(),
+    if (link != null) 'link': link,
+    if (name != null) 'name': name,
+    if (replace != null) 'replace': replace,
+    if (submit != null) 'submit': submit,
+    if (text != null) 'text': text,
+    if (toX != null) 'to_x': toX,
+    if (toY != null) 'to_y': toY,
+    if (value != null) 'value': value,
+    if (x != null) 'x': x,
+    if (y != null) 'y': y,
+  };
+}
+
 final class PromptChoiceWire {
   PromptChoiceWire({required this.label, required this.recommended});
 
@@ -1507,6 +1619,71 @@ final class RenameResult {
   };
 }
 
+final class ReportPhoneActionParams {
+  ReportPhoneActionParams({
+    this.app,
+    this.detail,
+    this.elements,
+    this.error,
+    required this.requestId,
+    this.target,
+  });
+
+  final String? app;
+  final String? detail;
+  final String? elements;
+  final WirePhoneError? error;
+  final String requestId;
+  final String? target;
+
+  factory ReportPhoneActionParams.fromJson(Map<String, dynamic> json) {
+    if (json.keys.any(
+      (key) => !const {
+        'app',
+        'detail',
+        'elements',
+        'error',
+        'request_id',
+        'target',
+      }.contains(key),
+    ))
+      throw const FormatException(
+        'Unexpected field in ReportPhoneActionParams',
+      );
+    return ReportPhoneActionParams(
+      app: json['app'] == null ? null : json['app'] as String,
+      detail: json['detail'] == null ? null : json['detail'] as String,
+      elements: json['elements'] == null ? null : json['elements'] as String,
+      error: json['error'] == null
+          ? null
+          : WirePhoneError.fromJson(json['error']),
+      requestId: json['request_id'] as String,
+      target: json['target'] == null ? null : json['target'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    if (app != null) 'app': app,
+    if (detail != null) 'detail': detail,
+    if (elements != null) 'elements': elements,
+    if (error != null) 'error': error?.toJson(),
+    'request_id': requestId,
+    if (target != null) 'target': target,
+  };
+}
+
+final class ReportPhoneActionResult {
+  ReportPhoneActionResult({required this.accepted});
+
+  final bool accepted;
+
+  factory ReportPhoneActionResult.fromJson(Map<String, dynamic> json) {
+    return ReportPhoneActionResult(accepted: json['accepted'] as bool);
+  }
+
+  Map<String, dynamic> toJson() => {'accepted': accepted};
+}
+
 final class RespondParams {
   RespondParams({
     required this.cancel,
@@ -1625,21 +1802,29 @@ final class RpcErrorData {
 final class ScreenRequestEventParams {
   ScreenRequestEventParams({
     required this.conversationId,
+    this.elements,
+    this.picture,
     required this.requestId,
   });
 
   final String conversationId;
+  final bool? elements;
+  final bool? picture;
   final String requestId;
 
   factory ScreenRequestEventParams.fromJson(Map<String, dynamic> json) {
     return ScreenRequestEventParams(
       conversationId: json['conversation_id'] as String,
+      elements: json['elements'] == null ? null : json['elements'] as bool,
+      picture: json['picture'] == null ? null : json['picture'] as bool,
       requestId: json['request_id'] as String,
     );
   }
 
   Map<String, dynamic> toJson() => {
     'conversation_id': conversationId,
+    if (elements == true) 'elements': elements,
+    if (picture != null) 'picture': picture,
     'request_id': requestId,
   };
 }
@@ -1685,6 +1870,7 @@ final class SearchResult {
 final class SendParams {
   SendParams({
     this.attachments,
+    this.canControlPhone,
     this.canShowScreen,
     required this.clientMessageId,
     required this.conversationId,
@@ -1693,6 +1879,7 @@ final class SendParams {
   });
 
   final List<UploadWire>? attachments;
+  final bool? canControlPhone;
   final bool? canShowScreen;
   final String clientMessageId;
   final String conversationId;
@@ -1707,6 +1894,9 @@ final class SendParams {
               for (final item in json['attachments'] as List<dynamic>)
                 UploadWire.fromJson(item),
             ],
+      canControlPhone: json['can_control_phone'] == null
+          ? null
+          : json['can_control_phone'] as bool,
       canShowScreen: json['can_show_screen'] == null
           ? null
           : json['can_show_screen'] as bool,
@@ -1724,6 +1914,7 @@ final class SendParams {
       'attachments': attachments
           ?.map((item) => item.toJson())
           .toList(growable: false),
+    if (canControlPhone == true) 'can_control_phone': canControlPhone,
     if (canShowScreen == true) 'can_show_screen': canShowScreen,
     'client_message_id': clientMessageId,
     'conversation_id': conversationId,
@@ -1777,24 +1968,32 @@ final class SendResult {
 final class ShareScreenParams {
   ShareScreenParams({
     this.app,
+    this.elements,
     this.error,
     this.imageBase64,
     required this.requestId,
   });
 
   final String? app;
+  final String? elements;
   final WireScreenError? error;
   final String? imageBase64;
   final String requestId;
 
   factory ShareScreenParams.fromJson(Map<String, dynamic> json) {
     if (json.keys.any(
-      (key) =>
-          !const {'app', 'error', 'image_base64', 'request_id'}.contains(key),
+      (key) => !const {
+        'app',
+        'elements',
+        'error',
+        'image_base64',
+        'request_id',
+      }.contains(key),
     ))
       throw const FormatException('Unexpected field in ShareScreenParams');
     return ShareScreenParams(
       app: json['app'] == null ? null : json['app'] as String,
+      elements: json['elements'] == null ? null : json['elements'] as String,
       error: json['error'] == null
           ? null
           : WireScreenError.fromJson(json['error']),
@@ -1807,6 +2006,7 @@ final class ShareScreenParams {
 
   Map<String, dynamic> toJson() => {
     if (app != null) 'app': app,
+    if (elements != null) 'elements': elements,
     if (error != null) 'error': error?.toJson(),
     if (imageBase64 != null) 'image_base64': imageBase64,
     'request_id': requestId,
@@ -2335,17 +2535,22 @@ final class UploadWire {
 
 final class VisibilityParams {
   VisibilityParams({
+    this.canControlPhone,
     required this.conversationId,
     required this.previews,
     this.screenConversationId,
   });
 
+  final bool? canControlPhone;
   final String? conversationId;
   final List<String> previews;
   final String? screenConversationId;
 
   factory VisibilityParams.fromJson(Map<String, dynamic> json) {
     return VisibilityParams(
+      canControlPhone: json['can_control_phone'] == null
+          ? null
+          : json['can_control_phone'] as bool,
       conversationId: json['conversation_id'] == null
           ? null
           : json['conversation_id'] as String,
@@ -2359,6 +2564,7 @@ final class VisibilityParams {
   }
 
   Map<String, dynamic> toJson() => {
+    if (canControlPhone == true) 'can_control_phone': canControlPhone,
     'conversation_id': conversationId,
     'previews': previews,
     if (screenConversationId != null)
@@ -2403,6 +2609,84 @@ enum WireMessageRole {
     'user' => WireMessageRole.USER,
     'assistant' => WireMessageRole.ASSISTANT,
     _ => throw const FormatException('Invalid WireMessageRole'),
+  };
+}
+
+enum WirePhoneActionKind {
+  OPEN_APP('open_app'),
+  OPEN_LINK('open_link'),
+  TAP('tap'),
+  TYPE('type'),
+  SCROLL('scroll'),
+  SWIPE('swipe'),
+  PRESS_KEY('press_key'),
+  PERFORM('perform');
+
+  const WirePhoneActionKind(this.value);
+  final String value;
+  String toJson() => value;
+  factory WirePhoneActionKind.fromJson(Object? json) => switch (json) {
+    'open_app' => WirePhoneActionKind.OPEN_APP,
+    'open_link' => WirePhoneActionKind.OPEN_LINK,
+    'tap' => WirePhoneActionKind.TAP,
+    'type' => WirePhoneActionKind.TYPE,
+    'scroll' => WirePhoneActionKind.SCROLL,
+    'swipe' => WirePhoneActionKind.SWIPE,
+    'press_key' => WirePhoneActionKind.PRESS_KEY,
+    'perform' => WirePhoneActionKind.PERFORM,
+    _ => throw const FormatException('Invalid WirePhoneActionKind'),
+  };
+}
+
+enum WirePhoneError {
+  CLOSED('closed'),
+  STOPPED('stopped'),
+  OFF('off'),
+  DECLINED('declined'),
+  EXPIRED('expired'),
+  FORBIDDEN('forbidden'),
+  STALE('stale'),
+  NOT_FOUND('not_found'),
+  FAILED('failed'),
+  INTERRUPTED('interrupted');
+
+  const WirePhoneError(this.value);
+  final String value;
+  String toJson() => value;
+  factory WirePhoneError.fromJson(Object? json) => switch (json) {
+    'closed' => WirePhoneError.CLOSED,
+    'stopped' => WirePhoneError.STOPPED,
+    'off' => WirePhoneError.OFF,
+    'declined' => WirePhoneError.DECLINED,
+    'expired' => WirePhoneError.EXPIRED,
+    'forbidden' => WirePhoneError.FORBIDDEN,
+    'stale' => WirePhoneError.STALE,
+    'not_found' => WirePhoneError.NOT_FOUND,
+    'failed' => WirePhoneError.FAILED,
+    'interrupted' => WirePhoneError.INTERRUPTED,
+    _ => throw const FormatException('Invalid WirePhoneError'),
+  };
+}
+
+enum WirePhoneKey {
+  BACK('back'),
+  HOME('home'),
+  RECENTS('recents'),
+  ENTER('enter'),
+  NOTIFICATIONS('notifications'),
+  QUICK_SETTINGS('quick_settings');
+
+  const WirePhoneKey(this.value);
+  final String value;
+  String toJson() => value;
+  factory WirePhoneKey.fromJson(Object? json) => switch (json) {
+    'back' => WirePhoneKey.BACK,
+    'home' => WirePhoneKey.HOME,
+    'recents' => WirePhoneKey.RECENTS,
+    'enter' => WirePhoneKey.ENTER,
+    'notifications' => WirePhoneKey.NOTIFICATIONS,
+    'quick_settings' => WirePhoneKey.QUICK_SETTINGS,
+    _ => throw const FormatException('Invalid WirePhoneKey'),
   };
 }
 
@@ -2478,6 +2762,24 @@ enum WireScreenError {
   };
 }
 
+enum WireScrollDirection {
+  UP('up'),
+  DOWN('down'),
+  LEFT('left'),
+  RIGHT('right');
+
+  const WireScrollDirection(this.value);
+  final String value;
+  String toJson() => value;
+  factory WireScrollDirection.fromJson(Object? json) => switch (json) {
+    'up' => WireScrollDirection.UP,
+    'down' => WireScrollDirection.DOWN,
+    'left' => WireScrollDirection.LEFT,
+    'right' => WireScrollDirection.RIGHT,
+    _ => throw const FormatException('Invalid WireScrollDirection'),
+  };
+}
+
 enum WireStepKind {
   THOUGHT('thought'),
   TOOL('tool');
@@ -2505,6 +2807,22 @@ enum WireStepStatus {
     'completed' => WireStepStatus.COMPLETED,
     'failed' => WireStepStatus.FAILED,
     _ => throw const FormatException('Invalid WireStepStatus'),
+  };
+}
+
+enum WireTapGesture {
+  TAP('tap'),
+  DOUBLE_TAP('double_tap'),
+  LONG_PRESS('long_press');
+
+  const WireTapGesture(this.value);
+  final String value;
+  String toJson() => value;
+  factory WireTapGesture.fromJson(Object? json) => switch (json) {
+    'tap' => WireTapGesture.TAP,
+    'double_tap' => WireTapGesture.DOUBLE_TAP,
+    'long_press' => WireTapGesture.LONG_PRESS,
+    _ => throw const FormatException('Invalid WireTapGesture'),
   };
 }
 
@@ -2556,6 +2874,7 @@ const rpcMethodPair = 'pair';
 const rpcMethodReadConversation = 'read_conversation';
 const rpcMethodReadInbox = 'read_inbox';
 const rpcMethodRename = 'rename';
+const rpcMethodReportPhoneAction = 'report_phone_action';
 const rpcMethodRespond = 'respond';
 const rpcMethodSearch = 'search';
 const rpcMethodSend = 'send';
@@ -2573,6 +2892,7 @@ const rpcEventDelta = 'delta';
 const rpcEventInbox = 'inbox';
 const rpcEventMessage = 'message';
 const rpcEventPendingMessage = 'pending_message';
+const rpcEventPhoneAction = 'phone_action';
 const rpcEventPrompt = 'prompt';
 const rpcEventPromptClosed = 'prompt_closed';
 const rpcEventScreenRequest = 'screen_request';
@@ -2685,6 +3005,14 @@ final class WireRequest<T> {
   static WireRequest<RenameResult> rename(RenameParams params) =>
       WireRequest._(rpcMethodRename, params.toJson(), RenameResult.fromJson);
 
+  static WireRequest<ReportPhoneActionResult> reportPhoneAction(
+    ReportPhoneActionParams params,
+  ) => WireRequest._(
+    rpcMethodReportPhoneAction,
+    params.toJson(),
+    ReportPhoneActionResult.fromJson,
+  );
+
   static WireRequest<RespondResult> respond(RespondParams params) =>
       WireRequest._(rpcMethodRespond, params.toJson(), RespondResult.fromJson);
 
@@ -2744,6 +3072,7 @@ T? dispatchWireEvent<T>(
   required T Function(InboxCardWire) inbox,
   required T Function(MessageEventParams) message,
   required T Function(PendingMessageParams) pendingMessage,
+  required T Function(PhoneActionEventParams) phoneAction,
   required T Function(PromptEventParams) prompt,
   required T Function(PromptClosedEventParams) promptClosed,
   required T Function(ScreenRequestEventParams) screenRequest,
@@ -2766,6 +3095,8 @@ T? dispatchWireEvent<T>(
     json == null ? null : message(MessageEventParams.fromJson(json)),
   rpcEventPendingMessage =>
     json == null ? null : pendingMessage(PendingMessageParams.fromJson(json)),
+  rpcEventPhoneAction =>
+    json == null ? null : phoneAction(PhoneActionEventParams.fromJson(json)),
   rpcEventPrompt =>
     json == null ? null : prompt(PromptEventParams.fromJson(json)),
   rpcEventPromptClosed =>

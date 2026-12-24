@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../support/appearance_fakes.dart';
 import '../../support/assistant_fakes.dart';
 import '../../support/pairing_fakes.dart';
+import '../../support/phone_control_fakes.dart';
 import '../../support/speech_fakes.dart';
 
 final class _PendingDownload implements SpeechInput {
@@ -55,6 +56,7 @@ void main() {
     late FakeSpeechOutput output;
     late MemoryAssistantPreferencesRepository preferences;
     late MemoryAssistantBubbleRepository bubble;
+    late FakePhoneControl phoneControl;
 
     setUp(() {
       platform = FakeAssistantPlatform();
@@ -62,6 +64,7 @@ void main() {
       output = FakeSpeechOutput();
       preferences = MemoryAssistantPreferencesRepository();
       bubble = MemoryAssistantBubbleRepository();
+      phoneControl = FakePhoneControl(supported: false);
     });
 
     Future<void> pump(
@@ -79,6 +82,10 @@ void main() {
               output: output,
               preferences: repository ?? preferences,
               bubble: bubble,
+              phoneControl: (
+                platform: phoneControl,
+                preferences: MemoryPhoneControlPreferencesRepository(),
+              ),
             ),
           ),
         ),
@@ -128,6 +135,68 @@ void main() {
       expect(find.text('Microphone'), findsNothing);
       expect(find.byType(TextButton), findsNothing);
     });
+
+    for (final (selected, shown) in [
+      (true, findsOneWidget),
+      (false, findsNothing),
+    ]) {
+      testWidgets(
+        'should ${selected ? 'offer' : 'hide'} phone control when Apollo is '
+        '${selected ? '' : 'not '}the default assistant',
+        (tester) async {
+          tester.view
+            ..devicePixelRatio = 1
+            ..physicalSize = const Size(400, 2400);
+          addTearDown(tester.view.reset);
+          platform.currentState = needing(selected: selected);
+          phoneControl = FakePhoneControl();
+          await pump(tester);
+          await tester.pumpAndSettle();
+
+          expect(find.text('Let Hermes control my phone'), shown);
+        },
+      );
+    }
+
+    testWidgets(
+      'should turn on seeing the screen with phone control and keep the other '
+      'settings',
+      (tester) async {
+        tester.view
+          ..devicePixelRatio = 1
+          ..physicalSize = const Size(400, 2400);
+        addTearDown(tester.view.reset);
+        preferences.stored = (
+          screenAccess: false,
+          sendWhenQuiet: true,
+          readAloud: true,
+          voice: 'en-gb-x-rjs-local',
+        );
+        phoneControl = FakePhoneControl(enabled: true);
+        await pump(tester);
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Let Hermes control my phone'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Turn on both'));
+        await tester.pumpAndSettle();
+
+        expect(preferences.stored, (
+          screenAccess: true,
+          sendWhenQuiet: true,
+          readAloud: true,
+          voice: 'en-gb-x-rjs-local',
+        ));
+        expect(switchIn(tester, 'Hermes can see my screen'), isTrue);
+        expect(switchIn(tester, 'Let Hermes control my phone'), isTrue);
+
+        await tester.tap(find.text('Hermes can see my screen'));
+        await tester.pumpAndSettle();
+
+        expect(switchIn(tester, 'Let Hermes control my phone'), isTrue);
+        expect(find.textContaining('Not working'), findsOneWidget);
+      },
+    );
 
     testWidgets('should offer nothing to set up below Android 12', (
       tester,
@@ -624,6 +693,10 @@ void main() {
           output: FakeSpeechOutput(),
           preferences: MemoryAssistantPreferencesRepository(),
           bubble: MemoryAssistantBubbleRepository(),
+          phoneControl: (
+            platform: FakePhoneControl(supported: false),
+            preferences: MemoryPhoneControlPreferencesRepository(),
+          ),
         ),
       );
 

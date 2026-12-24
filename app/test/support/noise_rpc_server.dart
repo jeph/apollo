@@ -1,0 +1,130 @@
+import 'dart:typed_data';
+
+import 'package:apollo/chat/data/rpc_chat_gateway_client.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
+import 'package:apollo/noise/data/zlib_message_compressor.dart';
+import 'package:apollo/noise/domain/binary_transport_channel.dart';
+import 'package:apollo/noise/domain/noise_cipher_port.dart';
+import 'package:apollo/noise/domain/noise_session.dart';
+import 'package:apollo/rpc/data/json_rpc_client_adapter.dart';
+import 'package:apollo/rpc/data/noise_stream_channel.dart';
+import 'package:apollo/rpc/domain/gateway_connection_service.dart';
+import 'package:apollo/rpc/domain/rpc_client_port.dart';
+import 'package:apollo/rpc/domain/rpc_constants.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:json_rpc_2/json_rpc_2.dart' as json_rpc_2;
+
+import 'memory_transport.dart';
+
+const Map<String, Object> emptySyncMetadata = {
+  'conversation_cursor': 'epoch:1',
+  'inbox_revision': 0,
+  'reset_conversations': true,
+  'deleted_conversation_ids': <String>[],
+  'closed_prompt_ids': <String>[],
+};
+
+final class _ServerConnector implements WebSocketTransportConnector {
+  const new(this._serve);
+
+  final void Function(BinaryTransportChannel server) _serve;
+
+  @override
+  Future<BinaryTransportChannel> connect(
+    Uri uri, {
+    required Uint8List handshake,
+  }) async {
+    final (client, server) = makeChannelPair();
+    _serve(server);
+    await client.sendBytes(handshake);
+    return client;
+  }
+}
+
+Future<({json_rpc_2.Peer peer, Future<void> done})> startFakeNoiseRpcServer({
+  required BinaryTransportChannel transport,
+  required Uint8List responderPrivateKey,
+  required Uint8List psk,
+  required void Function(json_rpc_2.Peer peer) registerHandlers,
+}) async {
+  final factory = CryptographyNoiseCipherFactory();
+  final responderCipher = await factory.create(
+    NoiseHandshakeConfig(
+      role: NoiseRole.responder,
+      psk: psk,
+      localStaticPrivateKey: responderPrivateKey,
+    ),
+  );
+  final channel = await performResponderHandshake(
+    transport: transport,
+    cipher: responderCipher,
+    compressor: const ZlibMessageCompressor(),
+  );
+  final peer = json_rpc_2.Peer(NoiseStringStreamChannel(channel));
+  registerHandlers(peer);
+  final done = peer.listen();
+  return (peer: peer, done: done);
+}
+
+Map<String, Object> helloReply(json_rpc_2.Parameters _) => const {
+  'protocol_version': apolloProtocolVersion,
+  'plugin_version': '0.1.0',
+  'min_protocol_version': 1,
+  'max_protocol_version': apolloProtocolVersion,
+};
+
+Future<
+  ({
+    RpcChatGatewayClient client,
+    ChatGatewayTarget target,
+    json_rpc_2.Peer peer,
+    Future<void> Function() reconnect,
+  })
+>
+connectChat(void Function(json_rpc_2.Peer peer) registerHandlers) async {
+  final keyPair = await generateX25519KeyPair();
+  final psk = Uint8List(32);
+  final servers = <Future<({json_rpc_2.Peer peer, Future<void> done})>>[];
+  void serve(BinaryTransportChannel transport) => servers.add(
+    startFakeNoiseRpcServer(
+      transport: transport,
+      responderPrivateKey: keyPair.privateKey,
+      psk: psk,
+      registerHandlers: (peer) {
+        peer.registerMethod('hello', helloReply);
+        registerHandlers(peer);
+      },
+    ),
+  );
+  final client = RpcChatGatewayClient(
+    connectionService: GatewayConnectionService(
+      connector: _ServerConnector(serve),
+      cipherFactory: CryptographyNoiseCipherFactory(),
+      compressor: const ZlibMessageCompressor(),
+      rpcClientFactory: const JsonRpcClientFactory(),
+    ),
+  );
+  final target = ChatGatewayTarget(
+    relayUri: Uri.parse('ws://127.0.0.1:8080'),
+    mailboxId: 'mbx-inbox',
+    deviceId: 'dev-1',
+    deviceSecret: psk,
+    pluginPublicKey: keyPair.publicKey,
+  );
+  Future<void> connect() => client.connect(target);
+  await connect();
+  final server = await servers.first;
+  addTearDown(() async {
+    await client.disconnect();
+    for (final started in servers) {
+      await (await started).done;
+    }
+  });
+  return (
+    client: client,
+    target: target,
+    peer: server.peer,
+    reconnect: connect,
+  );
+}

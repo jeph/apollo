@@ -1,0 +1,25 @@
+package io.jeph.apollo.control
+
+import android.app.KeyguardManager
+import io.jeph.apollo.assistant.AssistantHost
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
+
+private const val LOOK_AGAIN_MS = 50L
+
+internal class AssistantPresence(
+    private val assistant: AssistantHost,
+    private val keyguard: KeyguardManager
+) : PhonePresence {
+    override val isAway
+        get() = !keyguard.isKeyguardLocked && (assistant.openSheet != null || assistant.floating)
+
+    override suspend fun hideSheet(): Boolean {
+        assistant.sheet?.hide()
+        val isHidden = withTimeoutOrNull(ControlTiming.SHEET_CLOSES_MS) {
+            while (assistant.sheet?.shown == true) delay(LOOK_AGAIN_MS)
+            true
+        }
+        return isHidden == true
+    }
+}

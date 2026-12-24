@@ -859,7 +859,7 @@ void main() {
     );
   });
 
-  group('Looks at the screen', () {
+  group('Looks at the screen and phone actions', () {
     final time = DateTime.utc(2026, 12, 22);
 
     ActivityStep look({
@@ -957,6 +957,39 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(ActivityStepDetailSheet), findsOneWidget);
       expect(find.textContaining('attachment_id'), findsNothing);
+    });
+
+    testWidgets('should have no picture to open when Hermes took none', (
+      tester,
+    ) async {
+      await show(tester, [look(result: '{"app": "Chrome"}')]);
+      expect(find.byIcon(Icons.chevron_right_rounded), findsNothing);
+      await tester.tap(find.text('Looked at Chrome'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ActivityStepDetailSheet), findsOneWidget);
+    });
+
+    testWidgets('should explain a failed phone action without raw details', (
+      tester,
+    ) async {
+      await show(tester, [
+        ActivityStep(
+          stepId: 'tap',
+          kind: ActivityStepKind.tool,
+          status: ActivityStepStatus.completed,
+          timestamp: time,
+          toolName: 'phone_tap',
+          arguments: '{"element": 4711}',
+          result: '{"error": "Do not retry.", "reason": "declined"}',
+        ),
+      ]);
+      await tester.tap(find.text('Done · 1 step'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Couldn’t tap'));
+      await tester.pumpAndSettle();
+      expect(find.text('You didn’t allow this.'), findsOneWidget);
+      expect(find.textContaining('Do not retry'), findsNothing);
+      expect(find.textContaining('4711'), findsNothing);
     });
 
     testWidgets('should give the reason for a failure in the details', (

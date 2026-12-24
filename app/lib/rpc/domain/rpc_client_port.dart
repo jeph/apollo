@@ -5,6 +5,7 @@ import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/noise/domain/noise_session.dart';
+import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 
 abstract interface class ApolloRpcClient {
@@ -14,11 +15,19 @@ abstract interface class ApolloRpcClient {
     required String? conversationId,
     required Set<String> previews,
     String? screenConversationId,
+    bool canControlPhone = false,
   });
 
-  Future<bool> shareScreen(String requestId, ScreenCapture capture);
+  Future<bool> shareScreen(String requestId, SharedScreen screen);
 
   Future<bool> refuseScreen(String requestId, ScreenCaptureFailure reason);
+
+  Future<bool> reportPhoneAction(String requestId, PhoneActionResult result);
+
+  Future<bool> reportPhoneFailure(
+    String requestId,
+    PhoneControlFailure failure,
+  );
 
   Future<PairCredentials> pair({required String deviceName});
 
@@ -39,6 +48,7 @@ abstract interface class ApolloRpcClient {
     int? inboxCardId,
     List<OutgoingAttachment> attachments = const [],
     bool canShowScreen = false,
+    bool canControlPhone = false,
     bool resumeUpload = false,
   });
 

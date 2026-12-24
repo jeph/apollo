@@ -107,6 +107,8 @@ class _AssistantLayerState extends State<AssistantLayer> {
           : null,
       open: chat != null,
       screen: controller.screenConversationId,
+      canControlPhone: controller.canControlPhone,
+      isScreenInUse: controller.isScreenInUse,
     );
     if (chat == _chat) return;
     _chat = chat;

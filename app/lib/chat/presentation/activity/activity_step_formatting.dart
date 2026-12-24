@@ -4,6 +4,7 @@ import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
+import 'package:apollo/chat/presentation/activity/phone_action_formatting.dart';
 import 'package:apollo/chat/presentation/external_links.dart';
 import 'package:flutter/foundation.dart';
 
@@ -114,44 +115,65 @@ ActivityStep? resolveCurrentLiveActivityStep(List<ActivityStep> steps) {
 
 ScreenLook? resolveScreenLook(ActivityStep step) {
   if (step.toolName != lookAtScreenToolName) return null;
-  final result = _tryDecodeJsonMap(step.result) ?? const {};
+  final result = _tryDecodeJsonMap(step.result);
   if (step.status == ActivityStepStatus.running) {
     return (status: step.status, app: null, picture: null, error: null);
   }
-  if (result.containsKey('error') || step.status == ActivityStepStatus.failed) {
+  if (step.status == ActivityStepStatus.failed ||
+      (result?.containsKey('error') ?? false)) {
     return (
       status: ActivityStepStatus.failed,
       app: null,
       picture: null,
-      error: _describeLookFailure(result['reason']),
+      error: _describeLookFailure(result?['reason']),
     );
   }
+  if (result == null) return null;
   final app = result['app'];
   final id = result['attachment_id'];
-  if (id is! String || app is! String?) return null;
+  if (id is! String? || app is! String?) return null;
   final size = result['size_bytes'];
-  final picture = ChatAttachment(
-    id: id,
-    name: 'Screenshot.jpg',
-    mimeType: 'image/jpeg',
-    sizeBytes: size is int ? size : 0,
-  );
+  final picture = id == null
+      ? null
+      : ChatAttachment(
+          id: id,
+          name: 'Screenshot.jpg',
+          mimeType: 'image/jpeg',
+          sizeBytes: size is int ? size : 0,
+        );
   return (
     status: step.status,
     app: _collapseWhitespace(app),
-    picture: picture.isValid ? picture : null,
+    picture: picture != null && picture.isValid ? picture : null,
     error: null,
   );
 }
 
+PhoneStep? resolvePhoneStep(ActivityStep step) {
+  if (!isPhoneControlTool(step.toolName)) return null;
+  return describePhoneStep(
+    toolName: step.toolName,
+    status: step.status,
+    arguments: _tryDecodeJsonMap(step.arguments) ?? const {},
+    result: _tryDecodeJsonMap(step.result) ?? const {},
+  );
+}
+
+bool _usesPhone(ActivityStep step) =>
+    step.toolName == lookAtScreenToolName || isPhoneControlTool(step.toolName);
+
 ActivityStepStatus resolveActivityStepStatus(ActivityStep step) =>
-    resolveScreenLook(step)?.status ?? step.status;
+    resolveScreenLook(step)?.status ??
+    resolvePhoneStep(step)?.status ??
+    step.status;
 
 ActivityStepIconKind resolveActivityStepIconKind(ActivityStep step) {
   if (step.kind == ActivityStepKind.thought) {
     return ActivityStepIconKind.thought;
   }
-  if (resolveScreenLook(step) != null) return ActivityStepIconKind.screen;
+  if (resolveScreenLook(step) != null || isPhoneControlTool(step.toolName)) {
+    return ActivityStepIconKind.screen;
+  }
   return switch (_classifyTool(step.toolName)) {
     _ToolCategory.webSearch ||
     _ToolCategory.searchFiles => ActivityStepIconKind.search,
@@ -197,6 +219,7 @@ String formatLiveActivityLabel(ActivityStep step) {
     return _collapseWhitespace(step.text) ?? defaultLiveActivityLabel;
   }
   if (resolveScreenLook(step) case final look?) return _formatScreenLook(look);
+  if (resolvePhoneStep(step) case final phone?) return phone.title;
 
   final parsedArgs = _tryDecodeJsonMap(step.arguments);
   final detail = extractStepSummaryDetail(step);
@@ -236,6 +259,7 @@ String formatCompletedStepTitle(ActivityStep step) {
         : 'Thought';
   }
   if (resolveScreenLook(step) case final look?) return _formatScreenLook(look);
+  if (resolvePhoneStep(step) case final phone?) return phone.title;
   final parsedArgs = _tryDecodeJsonMap(step.arguments);
 
   return switch (_classifyTool(step.toolName)) {
@@ -263,7 +287,7 @@ String? extractStepSummaryDetail(ActivityStep step) {
   if (step.kind == ActivityStepKind.thought) {
     return _collapseWhitespace(step.text);
   }
-  if (step.toolName == lookAtScreenToolName) return null;
+  if (_usesPhone(step)) return null;
   if (step.status == ActivityStepStatus.failed) {
     final errorSummary = _collapseWhitespace(step.error);
     if (errorSummary != null) {
@@ -353,20 +377,18 @@ String formatStepDetailSubtitle(ActivityStep step) {
 }
 
 String? extractStepError(ActivityStep step) {
-  if (step.toolName == lookAtScreenToolName) {
-    return resolveScreenLook(step)?.error;
+  if (_usesPhone(step)) {
+    return resolveScreenLook(step)?.error ?? resolvePhoneStep(step)?.error;
   }
   return hasNonEmptyText(step.error) ? step.error!.trim() : null;
 }
 
-/// The result text worth showing. A look's result only describes its picture.
+/// The result text worth showing. The title says all there is to a phone step.
 String? extractStepResult(ActivityStep step) =>
-    step.toolName != lookAtScreenToolName && hasNonEmptyText(step.result)
-    ? step.result
-    : null;
+    !_usesPhone(step) && hasNonEmptyText(step.result) ? step.result : null;
 
 ActivityStepInputSection? extractStepInputSection(ActivityStep step) {
-  if (step.toolName == lookAtScreenToolName) return null;
+  if (_usesPhone(step)) return null;
   final rawArgs = step.arguments?.trim();
   if (!hasNonEmptyText(rawArgs)) {
     return null;

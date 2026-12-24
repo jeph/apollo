@@ -18,6 +18,7 @@ final class ChatVisibility {
     required String? conversationId,
     required Set<String> previews,
     required String? screenConversationId,
+    required bool canControlPhone,
   })
   _send;
   final _rows = <Object, ({String id, ChatSurface surface})>{};
@@ -27,10 +28,13 @@ final class ChatVisibility {
   String? _assistant;
   bool _assistantOpen = false;
   String? _screen;
+  bool _canControlPhone = false;
+  bool _isScreenInUse = false;
   bool _foreground = false;
   String? _sent;
   Set<String> _previews = const {};
   String? _sentScreen;
+  bool _sentControl = false;
   bool _scheduled = false;
 
   void primary(String? id, {required bool foreground}) {
@@ -48,12 +52,27 @@ final class ChatVisibility {
   }
 
   /// An open assistant covers both the app and the bubble panel. [screen] is
-  /// the chat Hermes may look at the screen for.
-  void assistant(String? id, {required bool open, String? screen}) {
-    if (_assistant == id && _assistantOpen == open && _screen == screen) return;
+  /// the chat Hermes may look at the screen for. While the screen is in use,
+  /// Hermes still waits for an answer that has to go out first.
+  void assistant(
+    String? id, {
+    required bool open,
+    String? screen,
+    bool canControlPhone = false,
+    bool isScreenInUse = false,
+  }) {
+    if (_assistant == id &&
+        _assistantOpen == open &&
+        _screen == screen &&
+        _canControlPhone == canControlPhone &&
+        _isScreenInUse == isScreenInUse) {
+      return;
+    }
     _assistant = id;
     _assistantOpen = open;
     _screen = screen;
+    _canControlPhone = canControlPhone;
+    _isScreenInUse = isScreenInUse;
     _schedule();
   }
 
@@ -94,19 +113,25 @@ final class ChatVisibility {
           if (row.surface == surface && row.id != selected) row.id,
     };
     // Without the sheet, a visible Apollo is itself what the screen shows.
-    final screen = _assistantOpen || !_foreground ? _screen : null;
+    final screen = _assistantOpen || !_foreground || _isScreenInUse
+        ? _screen
+        : null;
+    final canControl = screen != null && _canControlPhone;
     if (_sent == selected &&
         _sentScreen == screen &&
+        _sentControl == canControl &&
         setEquals(_previews, previews)) {
       return;
     }
     _sent = selected;
     _sentScreen = screen;
+    _sentControl = canControl;
     _previews = previews;
     _send(
       conversationId: selected,
       previews: previews,
       screenConversationId: screen,
+      canControlPhone: canControl,
     );
   }
 }

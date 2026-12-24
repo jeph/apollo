@@ -21,6 +21,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../support/assistant_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/chat_widget_helpers.dart';
+import '../../support/phone_control_fakes.dart';
 import '../../support/speech_fakes.dart';
 
 void main() {
@@ -63,6 +64,8 @@ void main() {
       preferences: MemoryAssistantPreferencesRepository(handsFree),
       isPaired: () => true,
       shelf: await ChatShelf.load(MemoryChatShelfRepository()),
+      phoneControl: FakePhoneControl(supported: false),
+      phoneControlPreferences: MemoryPhoneControlPreferencesRepository(),
     );
     await assistant.initialize();
     await stack.service.connect(

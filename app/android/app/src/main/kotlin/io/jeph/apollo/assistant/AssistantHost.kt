@@ -46,6 +46,7 @@ internal class AssistantHost(private val app: ApolloApplication) {
     val orb by lazy { AssistantOrb(app.resources) }
     val bubble = AssistantBubble(app) {
         captures.close()
+        app.control.end()
         send("dismissed", null)
         app.releaseEngine()
     }
@@ -106,7 +107,7 @@ internal class AssistantHost(private val app: ApolloApplication) {
                 reply.success(null)
             }
 
-            "capture" -> capture(access.screen, reply)
+            "capture" -> capture(access.screen, reply, app.control::takingPicture)
 
             else -> reply.notImplemented()
         }
@@ -158,11 +159,17 @@ internal class AssistantHost(private val app: ApolloApplication) {
     )
 }
 
-private fun AssistantHost.capture(allowed: Boolean, reply: MethodChannel.Result) {
+private fun AssistantHost.capture(
+    allowed: Boolean,
+    reply: MethodChannel.Result,
+    onPicture: (isTaking: Boolean) -> Unit
+) {
     val sheetOpen = openSheet != null
     if (!sheetOpen && !floating) return reply.failed(CaptureFailure.CLOSED)
     if (!allowed) return reply.failed(CaptureFailure.DENIED)
+    onPicture(true)
     captures.request { image, app ->
+        onPicture(false)
         when {
             openSheet == null && !floating -> reply.failed(CaptureFailure.CLOSED)
             image is Jpeg -> reply.success(mapOf("image" to image.bytes, "app" to app))

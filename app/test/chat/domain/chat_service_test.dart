@@ -13,6 +13,7 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/chat/domain/message_search.dart';
+import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -802,22 +803,23 @@ void main() {
     });
 
     test('should reach current listeners and never late ones', () async {
-      final early = <ChatScreenRequestEvent>[];
-      final late = <ChatScreenRequestEvent>[];
+      final early = <ChatPhoneRequestEvent>[];
+      final late = <ChatPhoneRequestEvent>[];
       final first = ChatScreenRequestEvent(
         requestId: 'look-1',
         conversationId: 'trip',
       );
-      final second = ChatScreenRequestEvent(
-        requestId: 'look-2',
+      final second = ChatPhoneActionEvent(
+        requestId: 'action-1',
         conversationId: 'trip',
+        action: const PressKeyAction(PhoneKey.back),
       );
-      final earlySub = stack.controller.screenRequests.listen(early.add);
+      final earlySub = stack.service.phoneRequests.listen(early.add);
       addTearDown(earlySub.cancel);
       stack.gatewayClient.emitEvent(first);
       await pumpEventQueue();
 
-      final lateSub = stack.controller.screenRequests.listen(late.add);
+      final lateSub = stack.service.phoneRequests.listen(late.add);
       addTearDown(lateSub.cancel);
       stack.gatewayClient.emitEvent(second);
       await pumpEventQueue();
@@ -827,12 +829,16 @@ void main() {
     });
 
     test('should report whether Hermes accepted the answer', () async {
-      final capture = (image: Uint8List.fromList([1, 2]), app: 'Chrome');
+      final screen = (
+        image: Uint8List.fromList([1, 2]),
+        app: 'Chrome',
+        elements: null,
+      );
 
-      expect(await stack.controller.shareScreen('look-1', capture), isTrue);
+      expect(await stack.service.shareScreen('look-1', screen), isTrue);
       stack.gatewayClient.screenAccepted = false;
       expect(
-        await stack.controller.refuseScreen(
+        await stack.service.refuseScreen(
           'look-2',
           ScreenCaptureFailure.blocked,
         ),
@@ -840,7 +846,7 @@ void main() {
       );
 
       expect(stack.gatewayClient.sharedScreens, [
-        (requestId: 'look-1', capture: capture),
+        (requestId: 'look-1', screen: screen),
       ]);
       expect(stack.gatewayClient.refusedScreens, [
         (requestId: 'look-2', reason: ScreenCaptureFailure.blocked),
@@ -853,9 +859,10 @@ void main() {
       );
 
       await expectLater(
-        stack.controller.shareScreen('look-1', (
+        stack.service.shareScreen('look-1', (
           image: Uint8List.fromList([1, 2]),
           app: null,
+          elements: null,
         )),
         throwsA(isA<ChatGatewayUnavailableException>()),
       );

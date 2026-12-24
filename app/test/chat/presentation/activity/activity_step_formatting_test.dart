@@ -496,6 +496,20 @@ void main() {
       }
     });
 
+    test('should name the app when Hermes took no picture', () {
+      for (final (result, title) in [
+        ('{"app": "Chrome"}', 'Looked at Chrome'),
+        ('{"app": "Chrome", "attachment_id": null}', 'Looked at Chrome'),
+        ('{"app": null}', 'Looked at your screen'),
+      ]) {
+        final step = look(result: result);
+        expectTitle(step, title);
+        expect(resolveActivityStepStatus(step), ActivityStepStatus.completed);
+        expect(resolveScreenLook(step)?.picture, isNull);
+        expect(buildStepCopyPayload(step), '$title\nlook_at_screen');
+      }
+    });
+
     const advice = 'Tell the user to describe what they see.';
     const unknown = 'Hermes didn’t get to see your screen.';
     for (final (reason, explanation) in [
@@ -565,7 +579,6 @@ void main() {
         null,
         'not json',
         '[]',
-        '{"app": "Chrome"}',
         '{"app": 7, "attachment_id": "$attachmentId", "size_bytes": 2048}',
         '{"app": "Chrome", "attachment_id": 7}',
       ]) {

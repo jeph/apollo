@@ -1,7 +1,6 @@
 package io.jeph.apollo.assistant
 
 import android.content.Context
-import android.graphics.Typeface
 import android.view.View
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
@@ -11,8 +10,8 @@ import androidx.core.view.WindowInsetsCompat.Type
 import androidx.core.view.doOnLayout
 import io.jeph.apollo.R
 import io.jeph.apollo.overlay.HomeSwipeLayout
+import io.jeph.apollo.overlay.useAppFont
 
-private const val FONTS = "flutter_assets/assets/fonts/PlusJakartaSans"
 private const val SLIDE_MS = 280L
 
 internal abstract class LockedPanel(context: Context) : HomeSwipeLayout(context) {
@@ -48,10 +47,7 @@ internal abstract class LockedPanel(context: Context) : HomeSwipeLayout(context)
 
     abstract fun onClose()
 
-    private fun useFont(id: Int, weight: String) {
-        findViewById<TextView>(id).typeface =
-            Typeface.createFromAsset(context.assets, "$FONTS-$weight.ttf")
-    }
+    private fun useFont(id: Int, weight: String) = findViewById<TextView>(id).useAppFont(weight)
 
     fun rise() = card.doOnLayout {
         it.animate().alpha(1f).translationY(0f).setDuration(SLIDE_MS)

@@ -16,6 +16,7 @@ import 'package:apollo/chat/domain/chat_service.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
+import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
@@ -23,6 +24,15 @@ import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:meta/meta.dart';
+
+typedef PhoneReport = ({
+  String requestId,
+  PhoneControlError? error,
+  String? app,
+  String? target,
+  String? elements,
+  String? detail,
+});
 
 @immutable
 final class RecordedChatSend {
@@ -33,12 +43,14 @@ final class RecordedChatSend {
     this.inboxCardId,
     this.attachments = const [],
     this.canShowScreen = false,
+    this.canControlPhone = false,
   });
 
   final String conversationId;
   final String clientMessageId;
   final String text;
   final bool canShowScreen;
+  final bool canControlPhone;
   final int? inboxCardId;
   final List<OutgoingAttachment> attachments;
 
@@ -51,6 +63,7 @@ final class RecordedChatSend {
           text == other.text &&
           inboxCardId == other.inboxCardId &&
           canShowScreen == other.canShowScreen &&
+          canControlPhone == other.canControlPhone &&
           listsEqual(attachments, other.attachments);
 
   @override
@@ -60,6 +73,7 @@ final class RecordedChatSend {
     text,
     inboxCardId,
     canShowScreen,
+    canControlPhone,
     Object.hashAll(attachments),
   );
 }
@@ -343,10 +357,13 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   Set<String> previews = const {};
   bool awaitingReply = false;
   String? screenConversation;
-  final sharedScreens = <({String requestId, ScreenCapture capture})>[];
+  bool canControlPhone = false;
+  final sharedScreens = <({String requestId, SharedScreen screen})>[];
   final refusedScreens = <({String requestId, ScreenCaptureFailure reason})>[];
   bool screenAccepted = true;
   ChatException? screenError;
+  final phoneReports = <PhoneReport>[];
+  ChatException? reportError;
 
   @override
   void setAwaitingReply({required bool awaiting}) => awaitingReply = awaiting;
@@ -356,15 +373,17 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
     required String? conversationId,
     required Set<String> previews,
     String? screenConversationId,
+    bool canControlPhone = false,
   }) {
     visibleConversation = conversationId;
     this.previews = previews;
     screenConversation = screenConversationId;
+    this.canControlPhone = canControlPhone;
   }
 
   @override
-  Future<bool> shareScreen(String requestId, ScreenCapture capture) async {
-    sharedScreens.add((requestId: requestId, capture: capture));
+  Future<bool> shareScreen(String requestId, SharedScreen screen) async {
+    sharedScreens.add((requestId: requestId, screen: screen));
     if (screenError case final error?) throw error;
     return screenAccepted;
   }
@@ -377,6 +396,36 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
     refusedScreens.add((requestId: requestId, reason: reason));
     if (screenError case final error?) throw error;
     return screenAccepted;
+  }
+
+  @override
+  Future<bool> reportPhoneAction(String requestId, PhoneActionResult result) =>
+      _report((
+        requestId: requestId,
+        error: null,
+        app: result.app,
+        target: result.target,
+        elements: result.elements,
+        detail: null,
+      ));
+
+  @override
+  Future<bool> reportPhoneFailure(
+    String requestId,
+    PhoneControlFailure failure,
+  ) => _report((
+    requestId: requestId,
+    error: failure.error,
+    app: failure.app,
+    target: null,
+    elements: failure.elements,
+    detail: failure.detail,
+  ));
+
+  Future<bool> _report(PhoneReport report) async {
+    if (reportError case final error?) throw error;
+    phoneReports.add(report);
+    return true;
   }
 
   void emitEvent(ChatGatewayEvent event) {
@@ -482,12 +531,14 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
     int? inboxCardId,
     List<OutgoingAttachment> attachments = const [],
     bool canShowScreen = false,
+    bool canControlPhone = false,
     bool resumeUpload = false,
   }) async {
     if (resumeUpload) resumedUploads.add(clientMessageId);
     final recorded = RecordedChatSend(
       attachments: attachments,
       canShowScreen: canShowScreen,
+      canControlPhone: canControlPhone,
       inboxCardId: inboxCardId,
       conversationId: conversationId,
       clientMessageId: clientMessageId,
@@ -769,6 +820,7 @@ final class TestChatStack {
   });
 
   factory create({
+    ChatGatewayClient? gateway,
     DateTime? initialTime,
     AttachmentStore? attachmentStore,
     ChatConnectivity? connectivity,
@@ -809,7 +861,7 @@ final class TestChatStack {
       messages: messages,
       outbox: outbox,
       localStore: localStore,
-      gatewayClient: gatewayClient,
+      gatewayClient: gateway ?? gatewayClient,
       attachments: AttachmentCache(
         download: gatewayClient.downloadAttachment,
         sha256: (bytes) async => sha256.convert(bytes).toString(),
@@ -841,7 +893,9 @@ final class TestChatStack {
     );
   }
 
+  /// The [gateway] takes the place of the fake [gatewayClient].
   static Future<TestChatStack> open({
+    ChatGatewayClient? gateway,
     DateTime? initialTime,
     ChatException? sendError,
     ChatException? connectError,
@@ -852,6 +906,7 @@ final class TestChatStack {
     int historyPageSize = defaultMessagePageSize,
   }) async {
     final stack = TestChatStack.create(
+      gateway: gateway,
       initialTime: initialTime,
       sendError: sendError,
       connectError: connectError,

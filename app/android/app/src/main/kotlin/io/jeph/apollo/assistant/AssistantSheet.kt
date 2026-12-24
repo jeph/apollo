@@ -32,6 +32,16 @@ internal class AssistantSheet(
     var landing = false
         private set
     val shown get() = visible || assistant.openings.open
+
+    /**
+     * Android hides a window from accessibility services if the ones above leave none of it free
+     * for touches. Lines of a pixel are enough, and hardly any touch gets through them.
+     */
+    var hasGaps = false
+        set(value) {
+            field = value
+            window.decorView.requestLayout()
+        }
     val container = object : HomeSwipeLayout(context) {
         override fun onHomeSwipe() = hide()
     }

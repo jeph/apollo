@@ -150,6 +150,8 @@ configure<com.android.build.api.dsl.ApplicationExtension> {
 
 dependencies {
     implementation("androidx.appcompat:appcompat-resources:1.8.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.squareup.okhttp3:mockwebserver3:5.5.1")
     testImplementation("org.json:json:20261213")

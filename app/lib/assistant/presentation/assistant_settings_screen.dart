@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
+import 'package:apollo/appearance/presentation/apollo_setting_row.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
@@ -9,6 +10,8 @@ import 'package:apollo/assistant/domain/assistant_preferences.dart';
 import 'package:apollo/assistant/domain/speech.dart';
 import 'package:apollo/assistant/presentation/assistant_voice_screen.dart';
 import 'package:apollo/assistant/presentation/voice_labels.dart';
+import 'package:apollo/phone_control/presentation/phone_control_section.dart';
+import 'package:apollo/phone_control/presentation/phone_control_settings_controller.dart';
 import 'package:material_ui/material_ui.dart';
 
 typedef AssistantSettingsPorts = ({
@@ -17,6 +20,7 @@ typedef AssistantSettingsPorts = ({
   SpeechOutput output,
   AssistantPreferencesRepository preferences,
   AssistantBubbleRepository bubble,
+  PhoneControlSettingsPorts phoneControl,
 });
 
 enum _Request {
@@ -135,14 +139,27 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
     if (mounted) await _loadVoices();
   }
 
-  Future<void> _saveVoice(String? voice) async {
+  Future<void> _saveVoice(String? voice) {
     final (:screenAccess, :sendWhenQuiet, :readAloud, voice: _) = _preferences!;
-    final next = (
+    return _save((
       screenAccess: screenAccess,
       sendWhenQuiet: sendWhenQuiet,
       readAloud: readAloud,
       voice: voice,
-    );
+    ));
+  }
+
+  Future<void> _turnOnScreen() {
+    final (screenAccess: _, :sendWhenQuiet, :readAloud, :voice) = _preferences!;
+    return _save((
+      screenAccess: true,
+      sendWhenQuiet: sendWhenQuiet,
+      readAloud: readAloud,
+      voice: voice,
+    ));
+  }
+
+  Future<void> _save(AssistantPreferences next) async {
     await widget.ports.preferences.save(next);
     if (mounted) setState(() => _preferences = next);
   }
@@ -282,8 +299,16 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
                 'Android doesn’t let apps ask for this role. Apollo opens the '
                 'right settings page and you pick it there.',
                 textAlign: TextAlign.center,
-                style: _captionStyle(context.apolloColors),
+                style: ApolloTypography.caption(context.apolloColors)
+                    .copyWith(color: context.apolloColors.ink2),
               ),
+            ),
+          if (_preferences case final preferences?
+              when _supported && (_state?.selected ?? false))
+            PhoneControlSection(
+              ports: widget.ports.phoneControl,
+              seesScreen: preferences.screenAccess,
+              onTurnOnScreen: _turnOnScreen,
             ),
         ],
       ),
@@ -293,7 +318,7 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
   Widget _assistantRow() {
     final selected = _state?.selected ?? false;
     final loadError = _errors[_Request.loadState];
-    return _Row(
+    return ApolloSettingRow(
       icon: Icons.chat_bubble_outline_rounded,
       title: 'Default assistant',
       description: _supported
@@ -357,7 +382,7 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
         recognition == SpeechRecognition.download;
     final loadError = _errors[_Request.loadSpeech];
     final offersDownload = recognition == SpeechRecognition.download;
-    return _Row(
+    return ApolloSettingRow(
       icon: Icons.mic_none_rounded,
       title: speech?.language ?? 'Speech',
       description: switch (recognition) {
@@ -388,7 +413,7 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
 
   Widget _microphoneRow() {
     final error = _errors[_Request.allowMicrophone];
-    return _Row(
+    return ApolloSettingRow(
       icon: Icons.mic_off_outlined,
       title: 'Microphone',
       description: 'Apollo needs it to hear you',
@@ -421,7 +446,7 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
   Widget _voiceRow() {
     final loadError = _errors[_Request.loadVoices];
     final canChoose = _preferences != null && (_voices?.isNotEmpty ?? false);
-    return _Row(
+    return ApolloSettingRow(
       icon: Icons.record_voice_over_outlined,
       title: 'Voice',
       description: _voiceDescription(),
@@ -456,10 +481,10 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
     required String? error,
     required bool? value,
     required VoidCallback onToggle,
-    _RowAction? action,
+    ApolloSettingAction? action,
   }) {
     final loadError = _errors[_Request.loadPreferences];
-    return _Row(
+    return ApolloSettingRow(
       icon: icon,
       title: title,
       description: description,
@@ -473,123 +498,4 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
           : (label: 'Try again', onPressed: _refresh),
     );
   }
-}
-
-typedef _RowAction = ({String label, VoidCallback onPressed});
-
-TextStyle _captionStyle(ApolloColors colors) =>
-    ApolloTypography.caption(colors).copyWith(color: colors.ink2);
-
-class _Row extends StatelessWidget {
-  const new({
-    required this.icon,
-    required this.title,
-    required this.description,
-    this.error,
-    this.value,
-    this.trailing,
-    this.onTap,
-    this.action,
-  });
-
-  static const _inlineActionMinWidth = 320.0;
-  static const _textInset = 52.0;
-  static const _buttonPadding = 12.0;
-
-  final IconData icon;
-  final String title;
-  final String description;
-  final String? error;
-  final String? value;
-  final Widget? trailing;
-  final VoidCallback? onTap;
-  final _RowAction? action;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final colors = context.apolloColors;
-      final button = switch (action) {
-        null => null,
-        final action => TextButton(
-          onPressed: action.onPressed,
-          style: TextButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: _buttonPadding),
-          ),
-          child: Text(
-            action.label,
-            semanticsLabel: '${action.label}, $title',
-            style: ApolloTypography.segmentLabel(colors.accent),
-          ),
-        ),
-      };
-      final inline =
-          trailing == null &&
-          constraints.maxWidth >=
-              MediaQuery.textScalerOf(context).scale(_inlineActionMinWidth);
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(child: _summary(colors)),
-              if (inline && button != null)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: button,
-                ),
-            ],
-          ),
-          if (!inline && button != null)
-            Padding(
-              padding: const EdgeInsets.only(
-                left: _textInset - _buttonPadding,
-                right: 8,
-                bottom: 8,
-              ),
-              child: button,
-            ),
-        ],
-      );
-    },
-  );
-
-  Widget _summary(ApolloColors colors) => MergeSemantics(
-    child: ApolloInkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: Row(
-          children: [
-            Icon(icon, size: 22, color: colors.accent),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: ApolloTypography.body(colors)),
-                  Semantics(
-                    liveRegion: error != null,
-                    child: Text(
-                      error ?? description,
-                      style: _captionStyle(colors)
-                          .copyWith(color: error == null ? null : colors.alert),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (value case final value?) ...[
-              const SizedBox(width: 12),
-              Text(value, style: ApolloTypography.rowValue(colors)),
-            ],
-            if (trailing case final trailing?) ...[
-              const SizedBox(width: 12),
-              trailing,
-            ],
-          ],
-        ),
-      ),
-    ),
-  );
 }

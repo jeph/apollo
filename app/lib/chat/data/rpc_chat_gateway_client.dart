@@ -12,6 +12,7 @@ import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/noise/domain/noise_exceptions.dart';
+import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
@@ -42,6 +43,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
   String? _conversationId;
   Set<String> _previews = const {};
   String? _screenConversationId;
+  bool _canControlPhone = false;
   bool _awaitingReply = false;
 
   @override
@@ -55,26 +57,40 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     required String? conversationId,
     required Set<String> previews,
     String? screenConversationId,
+    bool canControlPhone = false,
   }) {
     _conversationId = conversationId;
     _previews = previews;
     _screenConversationId = screenConversationId;
+    _canControlPhone = canControlPhone;
     _session?.client.setVisibility(
       conversationId: conversationId,
       previews: previews,
       screenConversationId: screenConversationId,
+      canControlPhone: canControlPhone,
     );
   }
 
   @override
-  Future<bool> shareScreen(String requestId, ScreenCapture capture) =>
-      _answerScreenRequest((client) => client.shareScreen(requestId, capture));
+  Future<bool> shareScreen(String requestId, SharedScreen screen) =>
+      _answerRequest((client) => client.shareScreen(requestId, screen));
 
   @override
   Future<bool> refuseScreen(String requestId, ScreenCaptureFailure reason) =>
-      _answerScreenRequest((client) => client.refuseScreen(requestId, reason));
+      _answerRequest((client) => client.refuseScreen(requestId, reason));
 
-  Future<bool> _answerScreenRequest(
+  @override
+  Future<bool> reportPhoneAction(String requestId, PhoneActionResult result) =>
+      _answerRequest((client) => client.reportPhoneAction(requestId, result));
+
+  @override
+  Future<bool> reportPhoneFailure(
+    String requestId,
+    PhoneControlFailure failure,
+  ) =>
+      _answerRequest((client) => client.reportPhoneFailure(requestId, failure));
+
+  Future<bool> _answerRequest(
     Future<bool> Function(ApolloRpcClient client) answer,
   ) async {
     if (_session == null) {
@@ -129,6 +145,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     int? inboxCardId,
     List<OutgoingAttachment> attachments = const [],
     bool canShowScreen = false,
+    bool canControlPhone = false,
     bool resumeUpload = false,
   }) {
     return _runSessionCall((session) async {
@@ -141,6 +158,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
           inboxCardId: inboxCardId,
           attachments: attachments,
           canShowScreen: canShowScreen,
+          canControlPhone: canControlPhone,
           resumeUpload: resumeUpload,
         );
       } on NotFoundRpcException catch (error) {
@@ -562,6 +580,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
           conversationId: _conversationId,
           previews: _previews,
           screenConversationId: _screenConversationId,
+          canControlPhone: _canControlPhone,
         );
       }
       _setConnectionState(ChatGatewayConnectionState.connected);
@@ -644,6 +663,16 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
             ? ChatScreenRequestEvent(
                 requestId: event.requestId,
                 conversationId: event.conversationId,
+                picture: event.picture,
+                elements: event.elements,
+              )
+            : null,
+      PhoneActionServerEvent() =>
+        isValidConversationId(event.conversationId)
+            ? ChatPhoneActionEvent(
+                requestId: event.requestId,
+                conversationId: event.conversationId,
+                action: event.action,
               )
             : null,
       UnknownServerEvent() => null,

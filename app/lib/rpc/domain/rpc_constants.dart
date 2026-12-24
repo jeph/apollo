@@ -2,6 +2,8 @@ const apolloProtocolVersion = 3;
 const lastProtocolVersionWithoutHandshakeHello = 2;
 const int rpcAttachmentChunkBytes = 256 * 1024;
 const maxInFlightAttachmentChunks = 4;
+const maxPhoneTargetLength = 200;
+const maxPhoneDetailLength = 500;
 
 const relayAppPathPrefix = '/v2/app';
 const relayDeviceIdQueryParam = 'device_id';

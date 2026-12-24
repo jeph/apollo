@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('ChatVisibility screen access', () {
-    late List<({String? reading, String? screen})> sent;
+    late List<({String? reading, String? screen, bool control})> sent;
     late ChatVisibility visibility;
 
     setUp(() async {
@@ -13,7 +13,12 @@ void main() {
           required conversationId,
           required previews,
           required screenConversationId,
-        }) => sent.add((reading: conversationId, screen: screenConversationId)),
+          required canControlPhone,
+        }) => sent.add((
+          reading: conversationId,
+          screen: screenConversationId,
+          control: canControlPhone,
+        )),
       )..primary('main', foreground: true);
       await pumpEventQueue();
       sent.clear();
@@ -23,14 +28,14 @@ void main() {
       visibility.assistant('trip', open: true, screen: 'trip');
       await pumpEventQueue();
 
-      expect(sent, [(reading: 'trip', screen: 'trip')]);
+      expect(sent, [(reading: 'trip', screen: 'trip', control: false)]);
     });
 
     test('should keep the screen private unless it is offered', () async {
       visibility.assistant('trip', open: true);
       await pumpEventQueue();
 
-      expect(sent, [(reading: 'trip', screen: null)]);
+      expect(sent, [(reading: 'trip', screen: null, control: false)]);
     });
 
     test('should offer the screen without claiming that the user reads the '
@@ -40,7 +45,7 @@ void main() {
         ..assistant(null, open: false, screen: 'trip');
       await pumpEventQueue();
 
-      expect(sent, [(reading: null, screen: 'trip')]);
+      expect(sent, [(reading: null, screen: 'trip', control: false)]);
     });
 
     test(
@@ -56,9 +61,9 @@ void main() {
         await pumpEventQueue();
 
         expect(sent, [
-          (reading: null, screen: 'trip'),
-          (reading: 'main', screen: null),
-          (reading: null, screen: 'trip'),
+          (reading: null, screen: 'trip', control: false),
+          (reading: 'main', screen: null, control: false),
+          (reading: null, screen: 'trip', control: false),
         ]);
       },
     );
@@ -79,9 +84,9 @@ void main() {
       await pumpEventQueue();
 
       expect(sent, [
-        (reading: null, screen: 'trip'),
-        (reading: 'trip', screen: 'trip'),
-        (reading: null, screen: 'trip'),
+        (reading: null, screen: 'trip', control: false),
+        (reading: 'trip', screen: 'trip', control: false),
+        (reading: null, screen: 'trip', control: false),
       ]);
     });
 
@@ -92,8 +97,43 @@ void main() {
       await pumpEventQueue();
 
       expect(sent, [
-        (reading: 'trip', screen: 'trip'),
-        (reading: 'trip', screen: null),
+        (reading: 'trip', screen: 'trip', control: false),
+        (reading: 'trip', screen: null, control: false),
+      ]);
+    });
+
+    test('should offer control only together with the screen', () async {
+      visibility.assistant(
+        'trip',
+        open: true,
+        screen: 'trip',
+        canControlPhone: true,
+      );
+      await pumpEventQueue();
+      visibility.assistant('trip', open: true, canControlPhone: true);
+      await pumpEventQueue();
+
+      expect(sent, [
+        (reading: 'trip', screen: 'trip', control: true),
+        (reading: 'trip', screen: null, control: false),
+      ]);
+    });
+
+    test('should wait for the last answer before withdrawing the screen from '
+        'behind Apollo', () async {
+      visibility
+        ..primary('main', foreground: false)
+        ..assistant(null, open: false, screen: 'trip', isScreenInUse: true);
+      await pumpEventQueue();
+      visibility.primary('main', foreground: true);
+      await pumpEventQueue();
+      visibility.assistant(null, open: false, screen: 'trip');
+      await pumpEventQueue();
+
+      expect(sent, [
+        (reading: null, screen: 'trip', control: false),
+        (reading: 'main', screen: 'trip', control: false),
+        (reading: 'main', screen: null, control: false),
       ]);
     });
 
@@ -108,8 +148,8 @@ void main() {
       await pumpEventQueue();
 
       expect(sent, [
-        (reading: 'trip', screen: null),
-        (reading: 'ferry', screen: null),
+        (reading: 'trip', screen: null, control: false),
+        (reading: 'ferry', screen: null, control: false),
       ]);
     });
   });

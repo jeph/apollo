@@ -16,11 +16,9 @@ import 'package:apollo/noise/data/zlib_message_compressor.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/noise/domain/noise_cipher_port.dart';
 import 'package:apollo/noise/domain/noise_constants.dart';
-import 'package:apollo/noise/domain/noise_session.dart';
 import 'package:apollo/notifications/data/rpc_push_revocation.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/rpc/data/json_rpc_client_adapter.dart';
-import 'package:apollo/rpc/data/noise_stream_channel.dart';
 import 'package:apollo/rpc/data/wire_types.g.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
@@ -33,14 +31,7 @@ import 'package:json_rpc_2/json_rpc_2.dart' as json_rpc_2;
 import 'package:stream_channel/stream_channel.dart';
 
 import '../support/memory_transport.dart';
-
-const Map<String, Object> _syncMetadata = {
-  'conversation_cursor': 'epoch:1',
-  'inbox_revision': 0,
-  'reset_conversations': true,
-  'deleted_conversation_ids': <String>[],
-  'closed_prompt_ids': <String>[],
-};
+import '../support/noise_rpc_server.dart';
 
 const Map<String, Object> _completedTool = {
   'conversation_id': 'trip',
@@ -69,60 +60,11 @@ final class _FakeConnector implements WebSocketTransportConnector {
   }
 }
 
-final class _ServerConnector implements WebSocketTransportConnector {
-  const new(this._serve);
-
-  final void Function(BinaryTransportChannel server) _serve;
-
-  @override
-  Future<BinaryTransportChannel> connect(
-    Uri uri, {
-    required Uint8List handshake,
-  }) async {
-    final (client, server) = makeChannelPair();
-    _serve(server);
-    await client.sendBytes(handshake);
-    return client;
-  }
-}
-
-Future<({json_rpc_2.Peer peer, Future<void> done})> _startFakeNoiseRpcServer({
-  required BinaryTransportChannel transport,
-  required Uint8List responderPrivateKey,
-  required Uint8List psk,
-  required void Function(json_rpc_2.Peer peer) registerHandlers,
-}) async {
-  final factory = CryptographyNoiseCipherFactory();
-  final responderCipher = await factory.create(
-    NoiseHandshakeConfig(
-      role: NoiseRole.responder,
-      psk: psk,
-      localStaticPrivateKey: responderPrivateKey,
-    ),
-  );
-  final channel = await performResponderHandshake(
-    transport: transport,
-    cipher: responderCipher,
-    compressor: const ZlibMessageCompressor(),
-  );
-  final peer = json_rpc_2.Peer(NoiseStringStreamChannel(channel));
-  registerHandlers(peer);
-  final done = peer.listen();
-  return (peer: peer, done: done);
-}
-
 Future<void> _until(bool Function() condition) async {
   while (!condition()) {
     await Future<void>.delayed(const Duration(milliseconds: 1));
   }
 }
-
-Map<String, Object> _hello(json_rpc_2.Parameters _) => const {
-  'protocol_version': apolloProtocolVersion,
-  'plugin_version': '0.1.0',
-  'min_protocol_version': 1,
-  'max_protocol_version': apolloProtocolVersion,
-};
 
 final String _checksum = 'a' * 64;
 
@@ -140,60 +82,10 @@ Future<Uint8List> _download(
   return bytes.takeBytes();
 }
 
-Future<
-  ({
-    RpcChatGatewayClient client,
-    json_rpc_2.Peer peer,
-    Future<void> Function() reconnect,
-  })
->
-_connectChat(void Function(json_rpc_2.Peer peer) registerHandlers) async {
-  final keyPair = await generateX25519KeyPair();
-  final psk = Uint8List(32);
-  final servers = <Future<({json_rpc_2.Peer peer, Future<void> done})>>[];
-  void serve(BinaryTransportChannel transport) => servers.add(
-    _startFakeNoiseRpcServer(
-      transport: transport,
-      responderPrivateKey: keyPair.privateKey,
-      psk: psk,
-      registerHandlers: (peer) {
-        peer.registerMethod('hello', _hello);
-        registerHandlers(peer);
-      },
-    ),
-  );
-  final client = RpcChatGatewayClient(
-    connectionService: GatewayConnectionService(
-      connector: _ServerConnector(serve),
-      cipherFactory: CryptographyNoiseCipherFactory(),
-      compressor: const ZlibMessageCompressor(),
-      rpcClientFactory: const JsonRpcClientFactory(),
-    ),
-  );
-  Future<void> connect() => client.connect(
-    ChatGatewayTarget(
-      relayUri: Uri.parse('ws://127.0.0.1:8080'),
-      mailboxId: 'mbx-inbox',
-      deviceId: 'dev-1',
-      deviceSecret: psk,
-      pluginPublicKey: keyPair.publicKey,
-    ),
-  );
-  await connect();
-  final server = await servers.first;
-  addTearDown(() async {
-    await client.disconnect();
-    for (final started in servers) {
-      await (await started).done;
-    }
-  });
-  return (client: client, peer: server.peer, reconnect: connect);
-}
-
 void main() {
   group('Message search', () {
     test('should map matches from Hermes', () async {
-      final connected = await _connectChat((peer) {
+      final connected = await connectChat((peer) {
         peer.registerMethod('search', (json_rpc_2.Parameters params) {
           expect(params.asMap, {'query': 'notice 🇵🇹', 'before_id': 9});
           return {
@@ -237,7 +129,7 @@ void main() {
     });
 
     test('should stay connected to a plugin without search', () async {
-      final connected = await _connectChat((_) {});
+      final connected = await connectChat((_) {});
 
       await expectLater(
         connected.client.searchMessages('notice'),
@@ -252,7 +144,7 @@ void main() {
 
   group('Shared reads over Noise', () {
     test('should report a failed read when the method is missing', () async {
-      final gateway = await _connectChat((_) {});
+      final gateway = await connectChat((_) {});
       await expectLater(
         gateway.client.readConversation(conversationId: 'trip', throughId: 7),
         throwsA(isA<ChatGatewayUnavailableException>()),
@@ -304,7 +196,11 @@ void main() {
     });
 
     test('should restart the clock when an upload starts', () async {
-      client.shareScreen('look', (app: 'Maps', image: Uint8List(3))).ignore();
+      client.shareScreen('look', (
+        app: 'Maps',
+        image: Uint8List(3),
+        elements: null,
+      )).ignore();
       await _until(() => checks.length == 2);
 
       expect(checks, [quiet, quiet]);
@@ -358,7 +254,7 @@ void main() {
       'should send ordered updates and deliver activity before replies',
       () async {
         final updates = <Object?>[];
-        final gateway = await _connectChat((peer) {
+        final gateway = await connectChat((peer) {
           peer
             ..registerMethod(
               'visibility',
@@ -412,7 +308,7 @@ void main() {
 
     test('should offer the screen only while it is allowed', () async {
       final updates = <Object?>[];
-      final gateway = await _connectChat((peer) {
+      final gateway = await connectChat((peer) {
         peer
           ..registerMethod(
             'visibility',
@@ -430,6 +326,12 @@ void main() {
           previews: {},
           screenConversationId: 'trip',
         )
+        ..setVisibility(
+          conversationId: 'trip',
+          previews: {},
+          screenConversationId: 'trip',
+          canControlPhone: true,
+        )
         ..setVisibility(conversationId: 'trip', previews: {});
       await gateway.client.fetchCommands();
 
@@ -439,13 +341,19 @@ void main() {
           'previews': <String>[],
           'screen_conversation_id': 'trip',
         },
+        {
+          'conversation_id': 'trip',
+          'previews': <String>[],
+          'screen_conversation_id': 'trip',
+          'can_control_phone': true,
+        },
         {'conversation_id': 'trip', 'previews': <String>[]},
       ]);
     });
 
     test('should offer the screen again after reconnecting', () async {
       final updates = <Object?>[];
-      final gateway = await _connectChat((peer) {
+      final gateway = await connectChat((peer) {
         peer
           ..registerMethod(
             'visibility',
@@ -460,11 +368,13 @@ void main() {
         'conversation_id': null,
         'previews': <String>[],
         'screen_conversation_id': 'trip',
+        'can_control_phone': true,
       };
       gateway.client.setVisibility(
         conversationId: null,
         previews: {},
         screenConversationId: 'trip',
+        canControlPhone: true,
       );
       await gateway.client.fetchCommands();
 
@@ -479,7 +389,7 @@ void main() {
     });
 
     test('should deliver requests and ignore what it cannot read', () async {
-      final gateway = await _connectChat((_) {});
+      final gateway = await connectChat((_) {});
       final events = gateway.client.events.take(2).toList();
 
       gateway.peer
@@ -491,12 +401,19 @@ void main() {
         ..sendNotification('screen_request', {
           'request_id': 'look-2',
           'conversation_id': 'train',
+          'picture': false,
+          'elements': true,
           'future_field': {'zoom': 2},
         });
 
       expect(await events, [
         ChatScreenRequestEvent(requestId: 'look-1', conversationId: 'trip'),
-        ChatScreenRequestEvent(requestId: 'look-2', conversationId: 'train'),
+        ChatScreenRequestEvent(
+          requestId: 'look-2',
+          conversationId: 'train',
+          picture: false,
+          elements: true,
+        ),
       ]);
       expect(
         gateway.client.connectionState,
@@ -506,7 +423,7 @@ void main() {
 
     test('should send pictures and report if Hermes accepted them', () async {
       final answers = <Object?>[];
-      final gateway = await _connectChat((peer) {
+      final gateway = await connectChat((peer) {
         peer.registerMethod('share_screen', (json_rpc_2.Parameters params) {
           answers.add(params.value);
           return {
@@ -520,16 +437,52 @@ void main() {
         await gateway.client.shareScreen('look-1', (
           image: jpeg,
           app: 'Café 🚀',
+          elements: null,
         )),
         isTrue,
       );
       expect(
-        await gateway.client.shareScreen('expired', (image: jpeg, app: null)),
+        await gateway.client.shareScreen('expired', (
+          image: jpeg,
+          app: null,
+          elements: null,
+        )),
         isFalse,
       );
       expect(answers, [
         {'request_id': 'look-1', 'app': 'Café 🚀', 'image_base64': '/9j/4A=='},
         {'request_id': 'expired', 'image_base64': '/9j/4A=='},
+      ]);
+    });
+
+    test('should send elements with or without a picture', () async {
+      final answers = <Object?>[];
+      final gateway = await connectChat((peer) {
+        peer.registerMethod('share_screen', (json_rpc_2.Parameters params) {
+          answers.add(params.value);
+          return {'accepted': true};
+        });
+      });
+
+      await gateway.client.shareScreen('both', (
+        image: jpeg,
+        app: 'Clock',
+        elements: '[1] button "Add alarm"',
+      ));
+      await gateway.client.shareScreen('elements', (
+        image: null,
+        app: null,
+        elements: '[2] switch "Wi-Fi" on',
+      ));
+
+      expect(answers, [
+        {
+          'request_id': 'both',
+          'app': 'Clock',
+          'image_base64': '/9j/4A==',
+          'elements': '[1] button "Add alarm"',
+        },
+        {'request_id': 'elements', 'elements': '[2] switch "Wi-Fi" on'},
       ]);
     });
 
@@ -541,7 +494,7 @@ void main() {
     ]) {
       test('should tell Hermes that the look was $error', () async {
         Object? answer;
-        final gateway = await _connectChat((peer) {
+        final gateway = await connectChat((peer) {
           peer.registerMethod('share_screen', (json_rpc_2.Parameters params) {
             answer = params.value;
             return {'accepted': true};
@@ -555,7 +508,7 @@ void main() {
 
     test('should refuse a picture over the limit before sending it', () async {
       final sizes = <int>[];
-      final gateway = await _connectChat((peer) {
+      final gateway = await connectChat((peer) {
         peer.registerMethod('share_screen', (json_rpc_2.Parameters params) {
           sizes.add(base64Decode(params['image_base64'].asString).length);
           return {'accepted': true};
@@ -566,6 +519,7 @@ void main() {
         gateway.client.shareScreen('look-1', (
           image: Uint8List(1024 * 1024 + 1),
           app: null,
+          elements: null,
         )),
         throwsA(isA<ChatSendRejectedException>()),
       );
@@ -573,6 +527,7 @@ void main() {
         await gateway.client.shareScreen('look-1', (
           image: Uint8List(1024 * 1024),
           app: null,
+          elements: null,
         )),
         isTrue,
       );
@@ -581,7 +536,7 @@ void main() {
 
     test('should report a dropped connection without reconnecting', () async {
       var connections = 0;
-      final gateway = await _connectChat((peer) {
+      final gateway = await connectChat((peer) {
         connections++;
         peer.registerMethod('share_screen', (json_rpc_2.Parameters _) async {
           await peer.close();
@@ -590,7 +545,11 @@ void main() {
       });
 
       await expectLater(
-        gateway.client.shareScreen('look-1', (image: jpeg, app: null)),
+        gateway.client.shareScreen('look-1', (
+          image: jpeg,
+          app: null,
+          elements: null,
+        )),
         throwsA(isA<ChatGatewayUnavailableException>()),
       );
       await expectLater(
@@ -601,7 +560,7 @@ void main() {
     });
 
     test('should stay connected after an unknown error from Hermes', () async {
-      final gateway = await _connectChat((peer) {
+      final gateway = await connectChat((peer) {
         peer.registerMethod('share_screen', (json_rpc_2.Parameters _) {
           throw json_rpc_2.RpcException(
             -32099,
@@ -612,7 +571,11 @@ void main() {
       });
 
       await expectLater(
-        gateway.client.shareScreen('look-1', (image: jpeg, app: null)),
+        gateway.client.shareScreen('look-1', (
+          image: jpeg,
+          app: null,
+          elements: null,
+        )),
         throwsA(isA<ChatGatewayUnavailableException>()),
       );
       expect(
@@ -640,7 +603,7 @@ void main() {
       'should upload a file without text and keep its deduplication receipt',
       () async {
         final requests = <Object?>[];
-        final gateway = await _connectChat((peer) {
+        final gateway = await connectChat((peer) {
           peer.registerMethod('send', (json_rpc_2.Parameters params) {
             requests.add(params.asMap);
             return const {
@@ -705,7 +668,7 @@ void main() {
           ],
         };
         final downloads = <Object?>[];
-        final gateway = await _connectChat((peer) {
+        final gateway = await connectChat((peer) {
           peer
             ..registerMethod(
               'history',
@@ -777,7 +740,7 @@ void main() {
       test(
         'should reject malformed, wrong-size or unchecked download $payload',
         () async {
-          final gateway = await _connectChat((peer) {
+          final gateway = await connectChat((peer) {
             peer.registerMethod(
               'get_attachment',
               (json_rpc_2.Parameters _) => {'data_base64': payload},
@@ -798,7 +761,7 @@ void main() {
         final bytes = Uint8List(rpcAttachmentChunkBytes)
           ..first = 254
           ..last = 192;
-        final gateway = await _connectChat((peer) {
+        final gateway = await connectChat((peer) {
           late String encoded;
           peer
             ..registerMethod('send', (json_rpc_2.Parameters params) {
@@ -863,7 +826,7 @@ void main() {
       test('should $description', () async {
         final offsets = <int>[];
         var messages = 0;
-        final gateway = await _connectChat((peer) {
+        final gateway = await connectChat((peer) {
           peer
             ..registerMethod('upload_offset', (json_rpc_2.Parameters params) {
               expect(params.asMap, {'client_message_id': 'post'});
@@ -918,7 +881,7 @@ void main() {
       final chunks = <int, String>{};
       final uploads = <Object?>[];
       final downloads = <Object?>[];
-      final gateway = await _connectChat((peer) {
+      final gateway = await connectChat((peer) {
         peer
           ..registerMethod('upload_chunk', (json_rpc_2.Parameters params) {
             final offset = params['offset'].asInt;
@@ -954,6 +917,7 @@ void main() {
         text: 'caption',
         inboxCardId: 7,
         canShowScreen: true,
+        canControlPhone: true,
         attachments: [
           OutgoingAttachment(
             name: file.name,
@@ -976,6 +940,7 @@ void main() {
           'text': 'caption',
           'inbox_card_id': 7,
           'can_show_screen': true,
+          'can_control_phone': true,
           'attachments': [
             {
               'name': file.name,
@@ -998,7 +963,7 @@ void main() {
       'should serialize staged sends even after a chunk is rejected',
       () async {
         final requests = <Object?>[];
-        final gateway = await _connectChat((peer) {
+        final gateway = await connectChat((peer) {
           peer
             ..registerMethod('upload_chunk', (json_rpc_2.Parameters params) {
               final offset = params['offset'].asInt;
@@ -1081,7 +1046,7 @@ void main() {
     );
 
     test('should fail the send on an unexpected next offset', () async {
-      final gateway = await _connectChat((peer) {
+      final gateway = await connectChat((peer) {
         peer
           ..registerMethod(
             'upload_chunk',
@@ -1124,7 +1089,7 @@ void main() {
       const chunks = maxInFlightAttachmentChunks + 2;
       final receipts = <Completer<Map<String, Object?>>>[];
       final sent = Completer<void>();
-      final gateway = await _connectChat((peer) {
+      final gateway = await connectChat((peer) {
         peer
           ..registerMethod('upload_chunk', (json_rpc_2.Parameters params) {
             expect(
@@ -1183,7 +1148,7 @@ void main() {
           7,
         ]);
         final replies = <int, Completer<Map<String, Object?>>>{};
-        final gateway = await _connectChat((peer) {
+        final gateway = await connectChat((peer) {
           peer.registerMethod(
             'get_attachment',
             (json_rpc_2.Parameters params) =>
@@ -1232,7 +1197,7 @@ void main() {
     test(
       'should reject a truncated final chunk with valid base64 padding',
       () async {
-        final gateway = await _connectChat((peer) {
+        final gateway = await connectChat((peer) {
           peer.registerMethod('get_attachment', (json_rpc_2.Parameters params) {
             return {
               'data_base64': params['offset'].asInt == 0
@@ -1265,7 +1230,7 @@ void main() {
       ]);
       final requested = <int>[];
       var dropped = false;
-      final gateway = await _connectChat((peer) {
+      final gateway = await connectChat((peer) {
         peer.registerMethod('get_attachment', (json_rpc_2.Parameters params) {
           final offset = params['offset'].asInt;
           requested.add(offset);
@@ -1307,7 +1272,7 @@ void main() {
 
     test('should not reconnect when Hermes fails to read a file', () async {
       var requests = 0;
-      final gateway = await _connectChat((peer) {
+      final gateway = await connectChat((peer) {
         peer.registerMethod('get_attachment', (json_rpc_2.Parameters _) {
           requests++;
           throw json_rpc_2.RpcException(-32000, 'Server error');
@@ -1328,7 +1293,7 @@ void main() {
 
     test('should give up when every new connection drops at once', () async {
       var requests = 0;
-      final gateway = await _connectChat((peer) {
+      final gateway = await connectChat((peer) {
         peer.registerMethod('get_attachment', (json_rpc_2.Parameters _) {
           requests++;
           unawaited(peer.close());
@@ -1353,7 +1318,7 @@ void main() {
     });
 
     test('should leave the gateway connected after a missing file', () async {
-      final gateway = await _connectChat((peer) {
+      final gateway = await connectChat((peer) {
         peer.registerMethod('get_attachment', (json_rpc_2.Parameters _) {
           throw json_rpc_2.RpcException(
             -32004,
@@ -1385,7 +1350,7 @@ void main() {
       'should verify a phone and clear its authorization on the same session',
       () async {
         final calls = <Object?>[];
-        final gateway = await _connectChat((peer) {
+        final gateway = await connectChat((peer) {
           peer
             ..registerMethod('begin_push', (json_rpc_2.Parameters p) {
               calls.add(p.asMap);
@@ -1419,7 +1384,7 @@ void main() {
     test(
       'should never give another pairing access to a push session',
       () async {
-        final gateway = await _connectChat((_) {});
+        final gateway = await connectChat((_) {});
         expect(
           gateway.client.pushChannel(mailboxId: 'mbx-other', deviceId: 'dev-1'),
           isNull,
@@ -1432,7 +1397,7 @@ void main() {
     );
 
     test('should reject a malformed answer without closing chat', () async {
-      final gateway = await _connectChat((peer) {
+      final gateway = await connectChat((peer) {
         peer.registerMethod(
           'begin_push',
           (json_rpc_2.Parameters _) => {'authorized': 'true'},
@@ -1449,7 +1414,7 @@ void main() {
     });
 
     test('should reject nonempty push acknowledgements', () async {
-      final gateway = await _connectChat((peer) {
+      final gateway = await connectChat((peer) {
         peer
           ..registerMethod(
             'confirm_push',
@@ -1472,7 +1437,7 @@ void main() {
     });
 
     test('should keep a rejected challenge out of error details', () async {
-      final gateway = await _connectChat((peer) {
+      final gateway = await connectChat((peer) {
         peer.registerMethod('confirm_push', (json_rpc_2.Parameters _) {
           throw json_rpc_2.RpcException(
             -32602,
@@ -1517,13 +1482,13 @@ void main() {
       final (clientTransport, serverTransport) = makeChannelPair();
       final connector = _FakeConnector(clientTransport);
       final calls = <Object?>[];
-      final server = _startFakeNoiseRpcServer(
+      final server = startFakeNoiseRpcServer(
         transport: serverTransport,
         responderPrivateKey: keys.privateKey,
         psk: gateway.deviceSecret,
         registerHandlers: (peer) {
           peer
-            ..registerMethod('hello', _hello)
+            ..registerMethod('hello', helloReply)
             ..registerMethod('clear_push', (json_rpc_2.Parameters p) {
               calls.add(p.asMap);
               return reply();
@@ -1571,7 +1536,7 @@ void main() {
   group('Conversation emoji over Noise', () {
     test('should sync chats with set, null and omitted emoji', () async {
       const timestamps = {'created_at_ms': 1000, 'updated_at_ms': 2000};
-      final gateway = await _connectChat((peer) {
+      final gateway = await connectChat((peer) {
         peer.registerMethod(
           rpcMethodSync,
           (json_rpc_2.Parameters _) => const {
@@ -1581,7 +1546,7 @@ void main() {
               {'conversation_id': 'no-emoji', ...timestamps},
             ],
             'prompts': <Object>[],
-            ..._syncMetadata,
+            ...emptySyncMetadata,
             'inbox': <Object>[],
           },
         );
@@ -1604,7 +1569,7 @@ void main() {
     });
 
     test('should deliver an emoji without a title or activity time', () async {
-      final gateway = await _connectChat((_) {});
+      final gateway = await connectChat((_) {});
       final event = gateway.client.events.first;
       gateway.peer.sendNotification(rpcEventConversation, {
         'conversation_id': 'cook',
@@ -1645,11 +1610,11 @@ void main() {
     test(
       'should join report fragments before exposing the new revision',
       () async {
-        final gateway = await _connectChat((peer) {
+        final gateway = await connectChat((peer) {
           peer.registerMethod(rpcMethodSync, (json_rpc_2.Parameters params) {
             final args = params.asMap;
             return {
-              ..._syncMetadata,
+              ...emptySyncMetadata,
               'conversations': <Object>[],
               'prompts': <Object>[],
               if (args['continuation'] == null) ...{
@@ -1672,13 +1637,13 @@ void main() {
     );
 
     test('should sync read cards with their linked conversation', () async {
-      final gateway = await _connectChat((peer) {
+      final gateway = await connectChat((peer) {
         peer.registerMethod(
           'sync',
           (json_rpc_2.Parameters _) => const {
             'conversations': <Object?>[],
             'prompts': <Object?>[],
-            ..._syncMetadata,
+            ...emptySyncMetadata,
             'inbox': [card],
           },
         );
@@ -1689,7 +1654,7 @@ void main() {
     test(
       'should skip malformed notifications and deliver inbox cards',
       () async {
-        final gateway = await _connectChat((_) {});
+        final gateway = await connectChat((_) {});
         final event = gateway.client.events.first;
         gateway.peer
           ..sendNotification('inbox', {'card_id': 1})
@@ -1700,7 +1665,7 @@ void main() {
 
     test('should acknowledge a delivery by its opaque event ID', () async {
       final calls = <Object?>[];
-      final gateway = await _connectChat((peer) {
+      final gateway = await connectChat((peer) {
         peer.registerMethod('ack', (json_rpc_2.Parameters params) {
           calls.add(params.asMap);
           return {'ok': true};
@@ -1726,7 +1691,7 @@ void main() {
       'should send the requested read boundary even if already ahead',
       () async {
         final calls = <Object?>[];
-        final gateway = await _connectChat((peer) {
+        final gateway = await connectChat((peer) {
           peer.registerMethod('read_conversation', (
             json_rpc_2.Parameters params,
           ) {
@@ -1745,7 +1710,7 @@ void main() {
     );
 
     test('should skip invalid reads and forward the next valid read', () async {
-      final gateway = await _connectChat((_) {});
+      final gateway = await connectChat((_) {});
       final event = gateway.client.events.first;
       gateway.peer
         ..sendNotification('conversation_read', {'conversation_id': 'trip'})
@@ -1768,7 +1733,7 @@ void main() {
     });
 
     test('should preserve partial and missing read positions', () async {
-      final gateway = await _connectChat((peer) {
+      final gateway = await connectChat((peer) {
         peer.registerMethod(
           'sync',
           (json_rpc_2.Parameters _) => {
@@ -1788,7 +1753,7 @@ void main() {
               },
             ],
             'prompts': <Object>[],
-            ..._syncMetadata,
+            ...emptySyncMetadata,
             'inbox': <Object>[],
           },
         );
@@ -1808,7 +1773,7 @@ void main() {
 
     test('should acknowledge only through the requested card', () async {
       final calls = <Object?>[];
-      final gateway = await _connectChat((peer) {
+      final gateway = await connectChat((peer) {
         peer.registerMethod('read_inbox', (json_rpc_2.Parameters params) {
           calls.add(params.asMap);
           return {'through_id': 42};
@@ -1823,7 +1788,7 @@ void main() {
     for (final reason in ['invalid_params', 'not_found', 'conflict']) {
       test('should reject a card reply when send returns $reason', () async {
         final calls = <Object?>[];
-        final gateway = await _connectChat((peer) {
+        final gateway = await connectChat((peer) {
           peer.registerMethod('send', (json_rpc_2.Parameters params) {
             calls.add(params.asMap);
             throw json_rpc_2.RpcException(
@@ -1856,7 +1821,7 @@ void main() {
 
   group('Event acknowledgements over Noise', () {
     test('should preserve delivery IDs only on eligible events', () async {
-      final gateway = await _connectChat((_) {});
+      final gateway = await connectChat((_) {});
       final events = gateway.client.events.take(4).toList();
       const common = {
         'conversation_id': 'conv-1',
@@ -1907,7 +1872,7 @@ void main() {
 
     for (final (reason, ok) in [('negative', false), ('malformed', 'true')]) {
       test('should fail on a $reason acknowledgement', () async {
-        final gateway = await _connectChat((peer) {
+        final gateway = await connectChat((peer) {
           peer.registerMethod('ack', (json_rpc_2.Parameters _) => {'ok': ok});
         });
         await expectLater(
@@ -1927,7 +1892,7 @@ void main() {
         final (clientTransport, serverTransport) = makeChannelPair();
         final connector = _FakeConnector(clientTransport);
 
-        final serverFuture = _startFakeNoiseRpcServer(
+        final serverFuture = startFakeNoiseRpcServer(
           transport: serverTransport,
           responderPrivateKey: keyPair.privateKey,
           psk: psk,
@@ -2030,7 +1995,7 @@ void main() {
       final psk = Uint8List.fromList(List<int>.filled(32, 0x33));
       final (clientTransport, serverTransport) = makeChannelPair();
 
-      final serverFuture = _startFakeNoiseRpcServer(
+      final serverFuture = startFakeNoiseRpcServer(
         transport: serverTransport,
         responderPrivateKey: keyPair.privateKey,
         psk: psk,
@@ -2209,7 +2174,7 @@ void main() {
       final psk = Uint8List.fromList(List<int>.filled(32, 0x44));
       final (clientTransport, serverTransport) = makeChannelPair();
 
-      final serverFuture = _startFakeNoiseRpcServer(
+      final serverFuture = startFakeNoiseRpcServer(
         transport: serverTransport,
         responderPrivateKey: keyPair.privateKey,
         psk: psk,
@@ -2302,7 +2267,7 @@ void main() {
       final psk = Uint8List.fromList(List<int>.filled(32, 0x55));
       final (clientTransport, serverTransport) = makeChannelPair();
 
-      final serverFuture = _startFakeNoiseRpcServer(
+      final serverFuture = startFakeNoiseRpcServer(
         transport: serverTransport,
         responderPrivateKey: keyPair.privateKey,
         psk: psk,
@@ -2416,7 +2381,7 @@ void main() {
       final psk = Uint8List.fromList(List<int>.filled(32, 0x61));
       final (clientTransport, serverTransport) = makeChannelPair();
 
-      final serverFuture = _startFakeNoiseRpcServer(
+      final serverFuture = startFakeNoiseRpcServer(
         transport: serverTransport,
         responderPrivateKey: keyPair.privateKey,
         psk: psk,
@@ -2444,7 +2409,7 @@ void main() {
                   },
                 ],
                 'prompts': <Object>[],
-                ..._syncMetadata,
+                ...emptySyncMetadata,
                 'inbox': <Object>[],
               };
             })
@@ -2607,7 +2572,7 @@ void main() {
       final connector = _FakeConnector(clientTransport);
       final observedRequests = <Map<String, Object?>>[];
 
-      final serverFuture = _startFakeNoiseRpcServer(
+      final serverFuture = startFakeNoiseRpcServer(
         transport: serverTransport,
         responderPrivateKey: keyPair.privateKey,
         psk: psk,
@@ -2786,7 +2751,7 @@ void main() {
       final connector = _FakeConnector(clientTransport);
       final observedRespondCalls = <Map<String, Object?>>[];
 
-      final serverFuture = _startFakeNoiseRpcServer(
+      final serverFuture = startFakeNoiseRpcServer(
         transport: serverTransport,
         responderPrivateKey: keyPair.privateKey,
         psk: psk,
@@ -2803,7 +2768,7 @@ void main() {
             ..registerMethod(rpcMethodSync, (json_rpc_2.Parameters _) {
               return {
                 'conversations': const <Object?>[],
-                ..._syncMetadata,
+                ...emptySyncMetadata,
                 'inbox': const <Object?>[],
                 'prompts': [
                   {
@@ -3024,7 +2989,7 @@ void main() {
       final (clientTransport, serverTransport) = makeChannelPair();
       final receivedRespondParams = <Map<String, dynamic>>[];
 
-      final serverFuture = _startFakeNoiseRpcServer(
+      final serverFuture = startFakeNoiseRpcServer(
         transport: serverTransport,
         responderPrivateKey: keyPair.privateKey,
         psk: psk,

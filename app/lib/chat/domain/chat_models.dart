@@ -418,6 +418,7 @@ final class OutboxMessage {
     List<OutgoingAttachment> attachments = const [],
     this.inboxCardId,
     this.canShowScreen = false,
+    this.canControlPhone = false,
     this.status = OutboxMessageStatus.pending,
     this.attemptCount = 0,
     this.errorMessage,
@@ -448,6 +449,9 @@ final class OutboxMessage {
   /// Whether Hermes may try to look at the screen of the phone this was asked
   /// on.
   final bool canShowScreen;
+
+  /// Whether Hermes may try to operate that phone.
+  final bool canControlPhone;
   final OutboxMessageStatus status;
   final int attemptCount;
   final String? errorMessage;
@@ -464,6 +468,7 @@ final class OutboxMessage {
             listsEqual(attachments, other.attachments) &&
             other.inboxCardId == inboxCardId &&
             other.canShowScreen == canShowScreen &&
+            other.canControlPhone == canControlPhone &&
             other.status == status &&
             other.attemptCount == attemptCount &&
             other.errorMessage == errorMessage &&
@@ -479,6 +484,7 @@ final class OutboxMessage {
     Object.hashAll(attachments),
     inboxCardId,
     canShowScreen,
+    canControlPhone,
     status,
     attemptCount,
     errorMessage,
@@ -490,7 +496,8 @@ final class OutboxMessage {
   String toString() =>
       'OutboxMessage(clientMessageId: $clientMessageId, '
       'conversationId: $conversationId, inboxCardId: $inboxCardId, '
-      'canShowScreen: $canShowScreen, status: $status, '
+      'canShowScreen: $canShowScreen, canControlPhone: $canControlPhone, '
+      'status: $status, '
       'attemptCount: $attemptCount, errorMessage: $errorMessage)';
 }
 

@@ -3,7 +3,9 @@ import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
+import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/rpc/data/wire_types.g.dart';
+import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 
@@ -521,6 +523,139 @@ WireScreenError screenErrorToWire(ScreenCaptureFailure reason) {
   };
 }
 
+ReportPhoneActionParams phoneActionReportToWire(
+  String requestId,
+  PhoneActionResult result,
+) => ReportPhoneActionParams(
+  requestId: requestId,
+  app: result.app,
+  target: _shortened(result.target, maxPhoneTargetLength),
+  elements: result.elements,
+);
+
+ReportPhoneActionParams phoneFailureReportToWire(
+  String requestId,
+  PhoneControlFailure failure,
+) => ReportPhoneActionParams(
+  requestId: requestId,
+  app: failure.app,
+  elements: failure.elements,
+  error: _phoneErrorToWire(failure.error),
+  detail: _shortened(failure.detail, maxPhoneDetailLength),
+);
+
+/// Counts characters like Python does, which never splits a surrogate pair.
+String? _shortened(String? text, int maxLength) =>
+    text == null || text.length <= maxLength
+    ? text
+    : String.fromCharCodes(text.runes.take(maxLength));
+
+WirePhoneError _phoneErrorToWire(PhoneControlError error) => switch (error) {
+  PhoneControlError.closed => WirePhoneError.CLOSED,
+  PhoneControlError.stopped => WirePhoneError.STOPPED,
+  PhoneControlError.off => WirePhoneError.OFF,
+  PhoneControlError.declined => WirePhoneError.DECLINED,
+  PhoneControlError.expired => WirePhoneError.EXPIRED,
+  PhoneControlError.forbidden => WirePhoneError.FORBIDDEN,
+  PhoneControlError.stale => WirePhoneError.STALE,
+  PhoneControlError.notFound => WirePhoneError.NOT_FOUND,
+  PhoneControlError.failed => WirePhoneError.FAILED,
+  PhoneControlError.interrupted => WirePhoneError.INTERRUPTED,
+};
+
+PhoneAction _phoneActionFromWire(PhoneActionWire wire) => switch (wire) {
+  PhoneActionWire(kind: WirePhoneActionKind.OPEN_APP, :final app?) =>
+    OpenAppAction(app),
+  PhoneActionWire(kind: WirePhoneActionKind.OPEN_LINK, :final link?) =>
+    OpenLinkAction(link),
+  PhoneActionWire(
+    kind: WirePhoneActionKind.TAP,
+    :final element?,
+    x: null,
+    y: null,
+  ) =>
+    TapElementAction(element, _tapGestureFromWire(wire.gesture)),
+  PhoneActionWire(
+    kind: WirePhoneActionKind.TAP,
+    element: null,
+    :final x?,
+    :final y?,
+  ) =>
+    TapPointAction((x: x, y: y), _tapGestureFromWire(wire.gesture)),
+  PhoneActionWire(kind: WirePhoneActionKind.TYPE, :final text?) =>
+    TypeTextAction(
+      text,
+      element: wire.element,
+      replace: wire.replace ?? false,
+      submit: wire.submit ?? false,
+    ),
+  PhoneActionWire(kind: WirePhoneActionKind.SCROLL, :final direction?) =>
+    ScrollAction(_scrollDirectionFromWire(direction), element: wire.element),
+  PhoneActionWire(
+    kind: WirePhoneActionKind.SWIPE,
+    :final x?,
+    :final y?,
+    :final toX?,
+    :final toY?,
+  ) =>
+    SwipeAction(
+      from: (x: x, y: y),
+      to: (x: toX, y: toY),
+      hold: wire.hold ?? false,
+    ),
+  PhoneActionWire(kind: WirePhoneActionKind.PRESS_KEY, :final key?) =>
+    PressKeyAction(_phoneKeyFromWire(key)),
+  PhoneActionWire(
+    kind: WirePhoneActionKind.PERFORM,
+    :final element?,
+    :final name?,
+  ) =>
+    PerformElementAction(element, name, value: wire.value),
+  _ => throw const FormatException('Incomplete phone action'),
+};
+
+TapGesture _tapGestureFromWire(WireTapGesture? gesture) => switch (gesture) {
+  null || WireTapGesture.TAP => TapGesture.tap,
+  WireTapGesture.DOUBLE_TAP => TapGesture.doubleTap,
+  WireTapGesture.LONG_PRESS => TapGesture.longPress,
+};
+
+ScrollDirection _scrollDirectionFromWire(WireScrollDirection direction) =>
+    switch (direction) {
+      WireScrollDirection.UP => ScrollDirection.up,
+      WireScrollDirection.DOWN => ScrollDirection.down,
+      WireScrollDirection.LEFT => ScrollDirection.left,
+      WireScrollDirection.RIGHT => ScrollDirection.right,
+    };
+
+PhoneKey _phoneKeyFromWire(WirePhoneKey key) => switch (key) {
+  WirePhoneKey.BACK => PhoneKey.back,
+  WirePhoneKey.HOME => PhoneKey.home,
+  WirePhoneKey.RECENTS => PhoneKey.recents,
+  WirePhoneKey.ENTER => PhoneKey.enter,
+  WirePhoneKey.NOTIFICATIONS => PhoneKey.notifications,
+  WirePhoneKey.QUICK_SETTINGS => PhoneKey.quickSettings,
+};
+
+/// Hermes waits minutes for an answer, so an action that can't be read still
+/// has to get one.
+Iterable<RpcServerEvent> _unreadableEvent(String method, Object? params) =>
+    switch (params) {
+      {
+        'request_id': final String requestId,
+        'conversation_id': final String conversationId,
+      }
+          when method == rpcEventPhoneAction =>
+        [
+          PhoneActionServerEvent(
+            requestId: requestId,
+            conversationId: conversationId,
+            action: null,
+          ),
+        ],
+      _ => const [],
+    };
+
 Iterable<RpcServerEvent> parseServerEvents({
   required String method,
   required Object? rawParams,
@@ -555,12 +690,21 @@ Iterable<RpcServerEvent> parseServerEvents({
               attachments: _attachmentsFromWire(wire.attachments),
             ),
           ],
+          phoneAction: (wire) => [
+            PhoneActionServerEvent(
+              requestId: wire.requestId,
+              conversationId: wire.conversationId,
+              action: _phoneActionFromWire(wire.action),
+            ),
+          ],
           prompt: (wire) => [promptServerEventFromWire(wire)],
           promptClosed: (wire) => [promptClosedServerEventFromWire(wire)],
           screenRequest: (wire) => [
             ScreenRequestServerEvent(
               requestId: wire.requestId,
               conversationId: wire.conversationId,
+              picture: wire.picture ?? true,
+              elements: wire.elements ?? false,
             ),
           ],
           step: (wire) => [stepServerEventFromWire(wire)],
@@ -578,7 +722,7 @@ Iterable<RpcServerEvent> parseServerEvents({
         ) ??
         const [];
   } on Object {
-    return const [];
+    return _unreadableEvent(method, rawParams);
   }
 }
 

@@ -584,6 +584,7 @@ void main() {
         conversationId: 'conv-a',
         text: 'First message',
         canShowScreen: true,
+        canControlPhone: true,
         createdAt: _utc(10),
         updatedAt: _utc(10),
       );

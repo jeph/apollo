@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.service.voice.VoiceInteractionSession
@@ -17,6 +18,7 @@ import io.jeph.apollo.overlay.ApolloApplication
 import io.jeph.apollo.overlay.coverCutout
 
 internal const val RESUME = "resume"
+private const val GAP_EVERY_DP = 16
 
 @RequiresApi(Build.VERSION_CODES.S)
 internal class AssistantSession(context: Context, private val app: ApolloApplication) :
@@ -83,6 +85,21 @@ internal class AssistantSession(context: Context, private val app: ApolloApplica
     private fun createSheet() =
         AssistantSheet(app, this, panel, SheetStage(this), onClosed = look::start)
             .also { host.sheet = it }
+
+    override fun onComputeInsets(outInsets: Insets) {
+        super.onComputeInsets(outInsets)
+        if (host.sheet?.hasGaps != true) return
+        val width = panel.decorView.width
+        val height = panel.decorView.height
+        val distance = (GAP_EVERY_DP * context.resources.displayMetrics.density).toInt()
+        outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
+        outInsets.touchableRegion.apply {
+            setEmpty()
+            for (top in 1 until height step distance) {
+                val _ = union(Rect(1, top, width, minOf(top + distance - 1, height)))
+            }
+        }
+    }
 
     override fun onHandleAssist(state: AssistState) {
         if (state.index > 0) return

@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
@@ -386,13 +385,7 @@ final class ChatController extends ChangeNotifier {
 
   Stream<Notice> get notices => _service.watchNotices();
 
-  Stream<ChatScreenRequestEvent> get screenRequests => _service.screenRequests;
-
-  Future<bool> shareScreen(String requestId, ScreenCapture capture) =>
-      _service.shareScreen(requestId, capture);
-
-  Future<bool> refuseScreen(String requestId, ScreenCaptureFailure reason) =>
-      _service.refuseScreen(requestId, reason);
+  PhoneRequests get phoneRequests => _service;
 
   Stream<String> get deletedConversations =>
       _service.watchDeletedConversations();
@@ -1037,6 +1030,7 @@ final class ChatController extends ChangeNotifier {
     String rawText, {
     List<OutgoingAttachment> attachments = const [],
     bool canShowScreen = false,
+    bool canControlPhone = false,
   }) async {
     if (showingInbox || _service.connectionSnapshot.isRelayUnreachable) {
       return null;
@@ -1061,6 +1055,7 @@ final class ChatController extends ChangeNotifier {
         rawText: rawText,
         attachments: attachments,
         canShowScreen: canShowScreen,
+        canControlPhone: canControlPhone,
       );
       clientMessageId = enqueued.clientMessageId;
     } else {
@@ -1068,6 +1063,7 @@ final class ChatController extends ChangeNotifier {
         rawText,
         attachments,
         canShowScreen: canShowScreen,
+        canControlPhone: canControlPhone,
       );
       if (clientMessageId == null) return null;
     }
@@ -1082,6 +1078,7 @@ final class ChatController extends ChangeNotifier {
     String rawText,
     List<OutgoingAttachment> attachments, {
     required bool canShowScreen,
+    required bool canControlPhone,
   }) async {
     final OutboxMessage enqueued;
     final origin = _page;
@@ -1092,6 +1089,7 @@ final class ChatController extends ChangeNotifier {
         inboxCardId: draft?.cardId,
         attachments: attachments,
         canShowScreen: canShowScreen,
+        canControlPhone: canControlPhone,
       );
     } on InboxReplyUnavailableException {
       if (!_isDisposed && _page == origin) {

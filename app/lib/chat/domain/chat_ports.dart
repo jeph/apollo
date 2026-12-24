@@ -9,6 +9,7 @@ import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
+import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:meta/meta.dart';
 
@@ -720,23 +721,71 @@ final class ChatPromptClosedEvent extends ChatGatewayEvent {
       Object.hash(promptId, conversationId, kind, reason, timestamp);
 }
 
-@immutable
-final class ChatScreenRequestEvent extends ChatGatewayEvent {
+/// Something Hermes wants from the phone and waits for.
+sealed class ChatPhoneRequestEvent extends ChatGatewayEvent {
   new({required this.requestId, required String conversationId})
     : conversationId = validateConversationId(conversationId);
 
   final String requestId;
   final String conversationId;
+}
+
+@immutable
+final class ChatScreenRequestEvent extends ChatPhoneRequestEvent {
+  new({
+    required super.requestId,
+    required super.conversationId,
+    this.picture = true,
+    this.elements = false,
+  });
+
+  final bool picture;
+  final bool elements;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is ChatScreenRequestEvent &&
           other.requestId == requestId &&
-          other.conversationId == conversationId);
+          other.conversationId == conversationId &&
+          other.picture == picture &&
+          other.elements == elements);
 
   @override
-  int get hashCode => Object.hash(requestId, conversationId);
+  int get hashCode => Object.hash(requestId, conversationId, picture, elements);
+}
+
+final class ChatPhoneActionEvent extends ChatPhoneRequestEvent {
+  new({
+    required super.requestId,
+    required super.conversationId,
+    required this.action,
+  });
+
+  /// Null when Apollo can't tell what to do.
+  final PhoneAction? action;
+}
+
+abstract interface class PhoneAnswers {
+  Future<bool> shareScreen(String requestId, SharedScreen screen);
+
+  Future<bool> refuseScreen(String requestId, ScreenCaptureFailure reason);
+
+  Future<bool> reportPhoneAction(String requestId, PhoneActionResult result);
+
+  Future<bool> reportPhoneFailure(
+    String requestId,
+    PhoneControlFailure failure,
+  );
+}
+
+/// The requests come in after everything Hermes sent before them has had its
+/// effect on the chats.
+abstract interface class PhoneRequests implements PhoneAnswers {
+  Stream<ChatPhoneRequestEvent> get phoneRequests;
+
+  /// Fires when Hermes gave up on every request it made so far.
+  Stream<void> get connectionLosses;
 }
 
 abstract interface class PushChannel {
@@ -751,18 +800,15 @@ abstract interface class PushChannel {
   Future<void> clearPush();
 }
 
-abstract interface class ChatGatewayClient {
+abstract interface class ChatGatewayClient implements PhoneAnswers {
   void setAwaitingReply({required bool awaiting});
 
   void setVisibility({
     required String? conversationId,
     required Set<String> previews,
     String? screenConversationId,
+    bool canControlPhone = false,
   });
-
-  Future<bool> shareScreen(String requestId, ScreenCapture capture);
-
-  Future<bool> refuseScreen(String requestId, ScreenCaptureFailure reason);
 
   Stream<ChatGatewayEvent> get events;
 
@@ -784,6 +830,7 @@ abstract interface class ChatGatewayClient {
     int? inboxCardId,
     List<OutgoingAttachment> attachments = const [],
     bool canShowScreen = false,
+    bool canControlPhone = false,
     bool resumeUpload = false,
   });
 

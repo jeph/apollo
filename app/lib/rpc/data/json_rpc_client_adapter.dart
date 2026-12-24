@@ -8,6 +8,7 @@ import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/noise/domain/noise_session.dart';
+import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/rpc/data/noise_stream_channel.dart';
 import 'package:apollo/rpc/data/wire_mappers.dart';
 import 'package:apollo/rpc/data/wire_types.g.dart';
@@ -78,6 +79,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     required String? conversationId,
     required Set<String> previews,
     String? screenConversationId,
+    bool canControlPhone = false,
   }) {
     if (_peer.isClosed) return;
     final notification = WireNotification.visibility(
@@ -85,23 +87,26 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
         conversationId: conversationId,
         previews: previews.toList(growable: false),
         screenConversationId: screenConversationId,
+        canControlPhone: canControlPhone ? true : null,
       ),
     );
     _peer.sendNotification(notification.method, notification.params);
   }
 
   @override
-  Future<bool> shareScreen(String requestId, ScreenCapture capture) async {
-    if (capture.image.length > maxScreenCaptureBytes) {
+  Future<bool> shareScreen(String requestId, SharedScreen screen) async {
+    final image = screen.image;
+    if (image != null && image.length > maxScreenCaptureBytes) {
       throw const InvalidRpcParamsException('The screen picture is too large.');
     }
     return await _answerScreenRequest(
       ShareScreenParams(
         requestId: requestId,
-        app: capture.app,
-        imageBase64: await _encodeChunk(capture.image),
+        app: screen.app,
+        imageBase64: image == null ? null : await _encodeChunk(image),
+        elements: screen.elements,
       ),
-      isUpload: true,
+      isUpload: image != null,
     );
   }
 
@@ -120,6 +125,20 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   }) => _callTyped(
     WireRequest.shareScreen(params).map((result) => result.accepted),
     isUpload: isUpload,
+  );
+
+  @override
+  Future<bool> reportPhoneAction(String requestId, PhoneActionResult result) =>
+      _reportPhone(phoneActionReportToWire(requestId, result));
+
+  @override
+  Future<bool> reportPhoneFailure(
+    String requestId,
+    PhoneControlFailure failure,
+  ) => _reportPhone(phoneFailureReportToWire(requestId, failure));
+
+  Future<bool> _reportPhone(ReportPhoneActionParams params) => _callTyped(
+    WireRequest.reportPhoneAction(params).map((result) => result.accepted),
   );
 
   @override
@@ -167,6 +186,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     int? inboxCardId,
     List<OutgoingAttachment> attachments = const [],
     bool canShowScreen = false,
+    bool canControlPhone = false,
     bool resumeUpload = false,
   }) async {
     final error = outgoingAttachmentValidationError(attachments);
@@ -180,6 +200,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
         text: text,
         inboxCardId: inboxCardId,
         canShowScreen: canShowScreen ? true : null,
+        canControlPhone: canControlPhone ? true : null,
       );
       return _callTyped(
         WireRequest.send(params).map(sendReceiptFromWire),

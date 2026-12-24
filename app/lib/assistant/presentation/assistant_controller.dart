@@ -9,15 +9,16 @@ import 'package:apollo/assistant/presentation/spoken_text.dart';
 import 'package:apollo/chat/domain/attachment_files.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
-import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
-import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/voice_recorder.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
+import 'package:apollo/phone_control/domain/phone_bridge.dart';
+import 'package:apollo/phone_control/domain/phone_control.dart';
+import 'package:apollo/phone_control/domain/phone_control_preferences.dart';
 import 'package:flutter/foundation.dart';
 
 enum AssistantProblem {
@@ -107,11 +108,21 @@ final class AssistantController extends ChangeNotifier {
     required this._preferences,
     required this._isPaired,
     required this.shelf,
+    required PhoneControlPlatform phoneControl,
+    required PhoneControlPreferencesRepository phoneControlPreferences,
   }) {
     _chat = _createChat()..addListener(_scheduleUpdate);
-    _screenRequests = _chat.screenRequests.listen((request) {
-      _screenAnswers = _screenAnswers.then((_) => _answer(request));
-    });
+    _phone = PhoneBridge(
+      requests: _chat.phoneRequests,
+      control: phoneControl,
+      preferences: phoneControlPreferences,
+      capture: _platform.capture,
+      currentTask: () => _phoneTask,
+      screenAccess: () =>
+          (isWanted: _mayShowScreen, isAllowed: _hasScreenAccess),
+      loadScreenAccess: _loadPreferences,
+      onChanged: _changed,
+    );
     _deletions = _chat.deletedConversations.listen(shelf.remove);
   }
 
@@ -126,9 +137,8 @@ final class AssistantController extends ChangeNotifier {
   final _appRequests = StreamController<void>.broadcast(sync: true);
 
   StreamSubscription<AssistantEvent>? _events;
-  late final StreamSubscription<ChatScreenRequestEvent> _screenRequests;
+  late final PhoneBridge _phone;
   late final StreamSubscription<String> _deletions;
-  Future<void> _screenAnswers = Future.value();
   late ChatController _chat;
   String? _lastId;
   Future<void> _delivery = Future.value();
@@ -231,9 +241,13 @@ final class AssistantController extends ChangeNotifier {
   /// The chat Hermes may look at the screen for, which doesn't have to be the
   /// open one. That lasts only as long as Hermes works on a question that was
   /// asked here.
-  String? get screenConversationId => _mayShowScreen && _hasScreenAccess
-      ? _answeringChat?.activeConversationId
-      : null;
+  String? get screenConversationId => _phone.offer?.conversationId;
+
+  /// Whether Hermes may also operate the phone for that chat.
+  bool get canControlPhone => _phone.offer?.canControlPhone ?? false;
+
+  /// Hermes still waits for a look or an action.
+  bool get isScreenInUse => _phone.isAnswering;
 
   SpokenReply? get spokenReply => _spokenReply;
 
@@ -296,6 +310,16 @@ final class AssistantController extends ChangeNotifier {
       if (chats[id] case final chat?) return chat;
     }
     return null;
+  }
+
+  PhoneTask? get _phoneTask {
+    final chat = _answeringChat;
+    if (chat == null) return null;
+    final id = _currentQuestionId(chat);
+    final conversationId = chat.activeConversationId;
+    return id == null || conversationId == null
+        ? null
+        : (id: id, conversationId: conversationId);
   }
 
   bool _isAnswering(ChatController chat) =>
@@ -601,6 +625,7 @@ final class AssistantController extends ChangeNotifier {
 
   Future<void> _prepareScreenAccess() async {
     await _loadPreferences();
+    await _phone.refresh();
     _mayOfferScreenAccess = true;
     _update();
   }
@@ -641,39 +666,6 @@ final class AssistantController extends ChangeNotifier {
     if (!wasRefused) return;
     _mayOfferScreenAccess = false;
     _problem = AssistantProblem.screenAccess;
-  }
-
-  Future<void> _answer(ChatScreenRequestEvent request) async {
-    try {
-      await _shareScreen(request);
-    } on ChatException {
-      return;
-    } finally {
-      // Hermes only learns why it may not look if the answer goes out before
-      // the offer is withdrawn.
-      _changed();
-    }
-  }
-
-  Future<void> _shareScreen(ChatScreenRequestEvent request) async {
-    final ScreenCapture capture;
-    try {
-      await _loadPreferences();
-      _checkCanShow(request.conversationId);
-      capture = await _platform.capture();
-      _checkCanShow(request.conversationId);
-    } on ScreenCaptureFailure catch (reason) {
-      await _chat.refuseScreen(request.requestId, reason);
-      return;
-    }
-    await _chat.shareScreen(request.requestId, capture);
-  }
-
-  void _checkCanShow(String conversationId) {
-    if (_answeringChat?.activeConversationId != conversationId) {
-      throw ScreenCaptureFailure.closed;
-    }
-    if (screenConversationId == null) throw ScreenCaptureFailure.denied;
   }
 
   void _showChat(ChatController next) {
@@ -1014,6 +1006,8 @@ final class AssistantController extends ChangeNotifier {
         !_isAnswering(chat) &&
         !_queueCommand.hasMatch(text);
     if (chat.isActiveConversationWorking && !isCommand) {
+      _askedMessageIds.remove(_currentQuestionId(chat));
+      _changed();
       await _stopTurn(chat);
     }
     final isNew = chat.activeConversationId == null;
@@ -1022,6 +1016,7 @@ final class AssistantController extends ChangeNotifier {
       attachments: attachments,
       // Even if Android blocks it: a failed look is what offers to fix that.
       canShowScreen: _mayShowScreen,
+      canControlPhone: _phone.canControlPhone,
     );
     if (id == null) return false;
     final isDismissed =
@@ -1188,6 +1183,7 @@ final class AssistantController extends ChangeNotifier {
 
   void _changed() {
     if (_isDisposed) return;
+    _phone.update();
     _render();
     notifyListeners();
   }
@@ -1218,7 +1214,7 @@ final class AssistantController extends ChangeNotifier {
   void dispose() {
     _isDisposed = true;
     unawaited(_events?.cancel());
-    unawaited(_screenRequests.cancel());
+    _phone.dispose();
     unawaited(_deletions.cancel());
     unawaited(_appRequests.close());
     _silence();

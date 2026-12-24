@@ -1,5 +1,6 @@
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
+import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:meta/meta.dart';
@@ -1410,25 +1411,49 @@ final class PromptClosedServerEvent extends RpcServerEvent {
 
 @immutable
 final class ScreenRequestServerEvent extends RpcServerEvent {
-  const new({required this.requestId, required this.conversationId});
+  const new({
+    required this.requestId,
+    required this.conversationId,
+    required this.picture,
+    required this.elements,
+  });
 
   final String requestId;
   final String conversationId;
+  final bool picture;
+  final bool elements;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is ScreenRequestServerEvent &&
           other.requestId == requestId &&
-          other.conversationId == conversationId);
+          other.conversationId == conversationId &&
+          other.picture == picture &&
+          other.elements == elements);
 
   @override
-  int get hashCode => Object.hash(requestId, conversationId);
+  int get hashCode => Object.hash(requestId, conversationId, picture, elements);
 
   @override
   String toString() =>
       'ScreenRequestServerEvent(requestId: $requestId, '
-      'conversationId: $conversationId)';
+      'conversationId: $conversationId, picture: $picture, '
+      'elements: $elements)';
+}
+
+final class PhoneActionServerEvent extends RpcServerEvent {
+  const new({
+    required this.requestId,
+    required this.conversationId,
+    required this.action,
+  });
+
+  final String requestId;
+  final String conversationId;
+
+  /// Null when Apollo can't tell what to do.
+  final PhoneAction? action;
 }
 
 @immutable

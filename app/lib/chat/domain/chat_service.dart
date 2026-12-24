@@ -17,6 +17,7 @@ import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/notifications/domain/notice.dart';
+import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:apollo/shared/crypto/sha256_digest.dart';
 
@@ -83,7 +84,7 @@ final class _StreamingDraftBuffer {
   );
 }
 
-final class ChatService {
+final class ChatService implements PhoneRequests {
   new({
     required this._conversations,
     required this._messages,
@@ -129,6 +130,7 @@ final class ChatService {
 
   final _pendingMessages = <String, Map<String, PendingChatMessage>>{};
   final _pendingChanges = StreamController<String>.broadcast();
+  final _phoneRequests = StreamController<ChatPhoneRequestEvent>.broadcast();
   final Set<String> _activeTurnConversations = <String>{};
   final _turnMessageIds = <String, String?>{};
   final Set<String> _stoppingConversations = <String>{};
@@ -209,21 +211,39 @@ final class ChatService {
     required String? conversationId,
     required Set<String> previews,
     String? screenConversationId,
+    bool canControlPhone = false,
   }) => _gatewayClient.setVisibility(
     conversationId: conversationId,
     previews: previews,
     screenConversationId: screenConversationId,
+    canControlPhone: canControlPhone,
   );
 
-  Stream<ChatScreenRequestEvent> get screenRequests => _gatewayClient.events
-      .where((event) => event is ChatScreenRequestEvent)
-      .cast<ChatScreenRequestEvent>();
+  @override
+  Stream<ChatPhoneRequestEvent> get phoneRequests => _phoneRequests.stream;
 
-  Future<bool> shareScreen(String requestId, ScreenCapture capture) =>
-      _gatewayClient.shareScreen(requestId, capture);
+  @override
+  Stream<void> get connectionLosses => _gatewayClient.connectionStates.where(
+    (state) => state != ChatGatewayConnectionState.connected,
+  );
 
+  @override
+  Future<bool> shareScreen(String requestId, SharedScreen screen) =>
+      _gatewayClient.shareScreen(requestId, screen);
+
+  @override
   Future<bool> refuseScreen(String requestId, ScreenCaptureFailure reason) =>
       _gatewayClient.refuseScreen(requestId, reason);
+
+  @override
+  Future<bool> reportPhoneAction(String requestId, PhoneActionResult result) =>
+      _gatewayClient.reportPhoneAction(requestId, result);
+
+  @override
+  Future<bool> reportPhoneFailure(
+    String requestId,
+    PhoneControlFailure failure,
+  ) => _gatewayClient.reportPhoneFailure(requestId, failure);
 
   Stream<List<InboxCard>> watchInbox() => _localStore.watchInbox();
 
@@ -1086,6 +1106,7 @@ final class ChatService {
     int? inboxCardId,
     List<OutgoingAttachment> attachments = const [],
     bool canShowScreen = false,
+    bool canControlPhone = false,
   }) {
     final text = validateOutgoingMessageText(rawText, attachments: attachments);
     final conversationId = validateConversationId(
@@ -1097,6 +1118,7 @@ final class ChatService {
       inboxCardId: inboxCardId,
       attachments: attachments,
       canShowScreen: canShowScreen,
+      canControlPhone: canControlPhone,
     );
   }
 
@@ -1105,6 +1127,7 @@ final class ChatService {
     required String rawText,
     List<OutgoingAttachment> attachments = const [],
     bool canShowScreen = false,
+    bool canControlPhone = false,
   }) {
     final validatedConversationId = validateConversationId(conversationId);
     final text = validateOutgoingMessageText(rawText, attachments: attachments);
@@ -1114,6 +1137,7 @@ final class ChatService {
       text: text,
       attachments: attachments,
       canShowScreen: canShowScreen,
+      canControlPhone: canControlPhone,
     );
   }
 
@@ -1258,6 +1282,7 @@ final class ChatService {
     _disposed = true;
     await disconnect();
     await _pendingChanges.close();
+    await _phoneRequests.close();
     await _activeTurnsController.close();
     await _stoppingTurnsController.close();
     await _streamingDraftsController.close();
@@ -1401,6 +1426,7 @@ final class ChatService {
         inboxCardId: message.inboxCardId,
         attachments: message.attachments,
         canShowScreen: message.canShowScreen,
+        canControlPhone: message.canControlPhone,
         resumeUpload: message.attemptCount > 0,
       );
       if (receipt.pending) {
@@ -1798,6 +1824,7 @@ final class ChatService {
     int? inboxCardId,
     List<OutgoingAttachment> attachments = const [],
     bool canShowScreen = false,
+    bool canControlPhone = false,
   }) async {
     final clientMessageId = validateClientMessageId(
       _idGenerator.nextClientMessageId(),
@@ -1809,6 +1836,7 @@ final class ChatService {
       conversationId: conversationId,
       attachments: attachments,
       canShowScreen: canShowScreen,
+      canControlPhone: canControlPhone,
       text: text,
       createdAt: timestamp,
       updatedAt: timestamp,
@@ -2093,8 +2121,8 @@ final class ChatService {
         _applyActivePrompt(prompt);
       case ChatPromptClosedEvent(:final conversationId, :final promptId):
         _clearActivePromptIfMatches(conversationId, promptId);
-      case ChatScreenRequestEvent():
-        return;
+      case ChatPhoneRequestEvent():
+        if (!_disposed && _isGatewayConnected) _phoneRequests.add(event);
     }
   }
 

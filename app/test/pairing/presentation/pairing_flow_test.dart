@@ -28,6 +28,7 @@ import '../../support/assistant_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/chat_widget_helpers.dart';
 import '../../support/pairing_fakes.dart';
+import '../../support/phone_control_fakes.dart';
 import '../../support/speech_fakes.dart';
 
 Widget _buildApp({
@@ -62,6 +63,10 @@ Widget _buildApp({
             output: FakeSpeechOutput(),
             preferences: MemoryAssistantPreferencesRepository(),
             bubble: bubble,
+            phoneControl: (
+              platform: FakePhoneControl(supported: false),
+              preferences: MemoryPhoneControlPreferencesRepository(),
+            ),
           ),
     assistantController: assistant,
     scannerViewBuilder: (context, onDetect) {
@@ -192,6 +197,8 @@ void main() {
         preferences: MemoryAssistantPreferencesRepository(),
         isPaired: () => pairing.state is PairingReady,
         shelf: await ChatShelf.load(removed),
+        phoneControl: FakePhoneControl(supported: false),
+        phoneControlPreferences: MemoryPhoneControlPreferencesRepository(),
       );
       addTearDown(assistant.dispose);
       await assistant.initialize();
