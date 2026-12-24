@@ -153,6 +153,7 @@ InputDecoration promptInputDecoration(
   enabledBorder: InputBorder.none,
   focusedBorder: InputBorder.none,
   disabledBorder: InputBorder.none,
+  visualDensity: VisualDensity.standard,
   contentPadding: EdgeInsets.zero,
   hintText: hint,
   hintStyle: style.copyWith(color: context.apolloColors.ink3),

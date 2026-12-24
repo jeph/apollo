@@ -353,6 +353,30 @@ void main() {
       },
     );
 
+    testWidgets(
+      'should center the model search text with its icon on every platform',
+      (tester) async {
+        await tester.pumpWidget(
+          _wrapScreen(
+            PromptPanel(prompt: modelPrompt, onRespond: (_) async => true),
+          ),
+        );
+        await tester.tap(
+          find.byKey(const ValueKey<String>('model-provider-anthropic')),
+        );
+        await tester.pump();
+
+        expect(
+          tester.getCenter(find.text('Search models')).dy,
+          moreOrLessEquals(
+            tester.getCenter(find.byIcon(Icons.search_rounded)).dy,
+            epsilon: 0.5,
+          ),
+        );
+      },
+      variant: TargetPlatformVariant.all(),
+    );
+
     testWidgets('should submit cancel when Cancel is tapped', (tester) async {
       final responses = <ChatPromptResponse>[];
       await tester.pumpWidget(
