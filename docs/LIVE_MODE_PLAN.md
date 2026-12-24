@@ -106,9 +106,27 @@ Hermes's own Live prompt hands over every question, so Apollo needs its own.
 
 ### Asking for something while Hermes works
 
-- A new request always steers the current work, whatever Hermes's `/busy` mode is. A separate request is passed on as "also do this", so it doesn't replace the first.
-- "Stop" or "cancel" ends the work.
-- A request that comes too late to steer becomes the next message. The plugin already does this (`PendingKind.DEFERRED_STEER`).
+- A new request steers the current work, whatever Hermes's `/busy` mode is. A separate request is passed on as "also do this", so it doesn't replace the first.
+- It runs as the next message instead when there is no turn to steer: Hermes is just starting or finishing, is busy with a background result, or the request has a file.
+- "Stop everything" ends all work through the existing stop request. "Forget the restaurant" is an ordinary request.
+- Answers to Hermes's questions go through `respond`. A steer would cancel the question.
+
+### Which result belongs to which request
+
+One reply covers every request in its turn. The phone sees:
+
+| Case | Events, in order |
+| --- | --- |
+| Steered | `turn started A`, `pending_message B`, `message user B`, the reply, `turn finished A` |
+| Too late to steer | `pending_message B`, A's reply, `turn started B`, `message user B`, B's reply, `turn finished B`. There is no `turn finished A` |
+| Background result | A reply outside any turn |
+| Failure | A reply with the error, then `turn failed A` |
+| Question or approval | `prompt`, then `prompt_closed` with a reason |
+| Stopped | `turn stopped`, or `pending_message` with `removed` |
+
+- A turn covers the request in `turn started`, each `message user` in it and their `merged_client_message_ids`. `pending_message` alone doesn't count.
+- A turn ends with `finished`, `failed`, `stopped`, or a `turn started` for another request. After a reconnect, the same `turn started` comes again.
+- The reply is the turn's last assistant message. Those without a `message_id` are only status notices.
 
 ### Results without asking
 
@@ -365,4 +383,5 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - **2026-12-24.** Live screen sharing dropped. The voice can't see it.
 - **2026-12-24.** Real calls no longer need rationing, so T1 covers many more edge cases.
 - **2026-12-24.** T12 starts before T1 is finished. T1 has a method that worked 18 times out of 18, and the open details are easy to change.
+- **2026-12-24.** Not every request can steer. T7 found cases where Hermes would lose the answer, so those run next instead.
 - **2026-12-24.** T21 can't test the plugin's own sign-in, because only the production Hermes has one. T4 now checks the exact request, and T25 checks the sign-in itself.
