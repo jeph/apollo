@@ -226,6 +226,12 @@ class _ProcessingTurn:
     stopped: bool = False
 
 
+@dataclasses.dataclass
+class _FollowUp:
+    event: hermes_busy.Event
+    ack: asyncio.Future[str | None]
+
+
 class _ApolloAdapterCore:
     def __init__(
         self,
@@ -242,7 +248,7 @@ class _ApolloAdapterCore:
         )
         self._background_tasks: set[asyncio.Task[object]] = set()
         self._media_cleanup: dict[str, contextlib.ExitStack] = {}
-        self._follow_ups: dict[tuple[str, str], asyncio.Future[str | None]] = {}
+        self._follow_ups: dict[tuple[str, str], _FollowUp] = {}
         self._processing: dict[str, _ProcessingTurn] = {}
         self._screen_offers = screen_notes.ScreenOffers()
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -359,8 +365,13 @@ class _ApolloAdapterCore:
         busy = guarded or self._runtime.chat_service.has_active_turn(
             message.conversation_id
         )
+        if message.from_live:
+            busy = busy or hermes_busy.is_working(
+                host, host.session_key_for_source(event.source)
+            )
         if busy and (message.follow_up_text is not None or hermes_busy.is_plain(event)):
-            return await self._deliver_busy(host, event, message, guarded=guarded)
+            deliver = self._deliver_live if message.from_live else self._deliver_busy
+            return await deliver(host, event, message, guarded=guarded)
         if event.get_command() == "discard":
             await hermes_busy.track_paused_messages(
                 host.gateway_runner,
@@ -371,6 +382,34 @@ class _ApolloAdapterCore:
         if message.attachments and getattr(event, "_gateway_accepted", True) is False:
             raise chat_domain.GatewayUnavailableError
         return None
+
+    async def _deliver_live(
+        self,
+        host: _AdapterHost,
+        event: hermes_busy.Event,
+        message: chat_domain.InboundChatMessage,
+        *,
+        guarded: bool,
+    ) -> chat_domain.PendingKind | None:
+        key = host.session_key_for_source(event.source)
+        words = message.follow_up_text or message.text
+        if (
+            message.attachments
+            or not self._runtime.chat_service.has_active_turn(message.conversation_id)
+            or not hermes_busy.can_steer(
+                await hermes_busy.agent_for_input(host, key, event)
+            )
+        ):
+            await hermes_busy.enqueue_turn(host, event, key, words)
+            return (
+                chat_domain.PendingKind.QUEUED
+                if message.attachments
+                else chat_domain.PendingKind.DEFERRED_STEER
+            )
+        steer, text = hermes_busy.live_steer(event, words)
+        return await self._deliver_busy(
+            host, steer, dataclasses.replace(message, text=text), guarded=guarded
+        )
 
     async def _deliver_busy(
         self,
@@ -422,7 +461,7 @@ class _ApolloAdapterCore:
     ) -> chat_domain.PendingKind | None:
         key = (message.conversation_id, message.client_message_id)
         ack = asyncio.Future[str | None]()
-        self._follow_ups[key] = ack
+        self._follow_ups[key] = _FollowUp(event, ack)
         try:
             if guarded:
                 await host.handle_message(event)
@@ -445,10 +484,12 @@ class _ApolloAdapterCore:
     ) -> bool:
         if client_id is None:
             return False
-        ack = self._follow_ups.pop((conversation_id, client_id), None)
-        if ack is None or ack.done():
+        follow_up = self._follow_ups.get((conversation_id, client_id))
+        if follow_up is None or follow_up.ack.done():
             return False
-        ack.set_result(reply)
+        if reply is not None and getattr(follow_up.event, "_gateway_accepted", False):
+            return False
+        follow_up.ack.set_result(reply)
         return True
 
     def _command_kind(self, reply: str) -> chat_domain.PendingKind:

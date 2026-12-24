@@ -97,22 +97,24 @@ class BufferedSteer:
         return False
 
     async def enqueue(self, adapter: object) -> None:
-        runner = getattr(adapter, "gateway_runner", None)
-        as_fifo_turn = getattr(runner, "_as_fifo_turn", None)
-        stop_epoch = getattr(runner, "_route_stop_epoch", None)
-        if not callable(as_fifo_turn) or not callable(stop_epoch):
-            raise chat_domain.GatewayUnavailableError
-        follow_up = dataclasses.replace(
-            self.event,
-            text=self.text,
-            message_type=importlib.import_module(
-                "gateway.platforms.event"
-            ).MessageType.TEXT,
-            allow_gateway_control=False,
-        )
-        as_fifo_turn(follow_up, stop_epoch(self.session_key))
-        if await dispatch_plain(adapter, follow_up, self.session_key) is None:
-            raise chat_domain.GatewayUnavailableError
+        text = importlib.import_module("gateway.platforms.event").MessageType.TEXT
+        follow_up = dataclasses.replace(self.event, message_type=text)
+        await enqueue_turn(adapter, follow_up, self.session_key, self.text)
+
+
+async def enqueue_turn(
+    adapter: object, event: Event, session_key: str, words: str
+) -> None:
+    runner = getattr(adapter, "gateway_runner", None)
+    as_fifo_turn = getattr(runner, "_as_fifo_turn", None)
+    stop_epoch = getattr(runner, "_route_stop_epoch", None)
+    if not callable(as_fifo_turn) or not callable(stop_epoch):
+        raise chat_domain.GatewayUnavailableError
+    native: Any = event
+    turn = dataclasses.replace(native, text=words, allow_gateway_control=False)
+    as_fifo_turn(turn, stop_epoch(session_key))
+    if await dispatch_plain(adapter, turn, session_key) is None:
+        raise chat_domain.GatewayUnavailableError
 
 
 def uses_steering(adapter: object, event: Event) -> bool:
@@ -137,6 +139,20 @@ def _awaiting_agent(agent: object | None) -> bool:
         return False
     gateway = importlib.import_module("gateway.run")
     return agent is getattr(gateway, "_AGENT_PENDING_SENTINEL", None)
+
+
+def is_working(adapter: object, session_key: str) -> bool:
+    return running_agent(adapter, session_key) is not None
+
+
+def can_steer(agent: object | None) -> bool:
+    return agent is not None and not _awaiting_agent(agent)
+
+
+def live_steer(event: Event, words: str) -> tuple[Event, str]:
+    text = f"{chat_domain.STEER_COMMAND} {hermes_persistence.LIVE_STEER_NOTE}\n{words}"
+    native: Any = event
+    return dataclasses.replace(native, text=text), text
 
 
 def agent_for_stream(adapter: object, session_key: str) -> object | None:
