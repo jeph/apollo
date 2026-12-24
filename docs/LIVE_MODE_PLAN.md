@@ -154,7 +154,7 @@ Everything is a `session.context.append` with one `input_text`. It needs no hand
 | What | Channel | Text |
 | --- | --- | --- |
 | Result or failure | `speakable` | `New result from Hermes for "<request>". Tell the user now: <text>` |
-| The same, over 300 characters | `speakable` | `New result from Hermes for "<request>". Tell the user now the outcome in at most 30 words, and anything they must decide or do. Keep the details for questions: <text>` |
+| The same or news nobody asked for, over 300 characters | `speakable` | `New result from Hermes for "<request>". Tell the user now the outcome in at most 30 words, and anything they must decide or do. Keep the details for questions: <text>` |
 | News nobody asked for | `speakable` | `News from Hermes, not something the user just asked for. Tell the user now: <text>` |
 | Question from Hermes | `speakable` | `Hermes needs an answer from the user for "<request>". Ask the user now: <text>` |
 | Approval | `speakable` | `Hermes needs the user to approve something for "<request>". You cannot approve it and do not know more. Tell the user now to look at the buttons on the screen.` |
@@ -165,12 +165,12 @@ Everything is a `session.context.append` with one `input_text`. It needs no hand
 - **The voice's instructions need these lines too:** "Tell the user every result, news item and question from Hermes as soon as it arrives, without adding anything that is not in it. Say each one once, then wait. Never repeat it or remind the user by yourself. Keep progress notes to yourself until the user asks. When the user asks about something Hermes has already told you, answer from that and do not hand it over again." Without "never repeat", it asked for a missing phone number again and again.
 - **Send one message, not parts.** Split into parts, the voice read all of them aloud, for 34 to 43 seconds. In one message it needed 10 to 18 seconds and still knew the details.
 - **Limit: 500 tokens per message**, on either message type and channel. Over it, OpenAI answers with an `error` ("Context append text must not exceed 500 tokens.") and the voice gets nothing. Keep the whole message within 1,000 bytes, which fits normal text in any language. Tables, long numbers and hashes need more tokens, so on that error send it again within 500 bytes, which always fits.
-- **Longer than that:** send the beginning and the end with `[…]` between them, because the end often says what is still needed. Once it is told, send the middle on `commentary` as `More of the last result, only for questions: <text>`, again up to 1,000 bytes each.
+- **Longer than that:** send the beginning and the end with `[…]` between them, because the end often says what is still needed. Once it is told, send the middle on `commentary` as `More of the last result, only for questions: <text>`, again up to 1,000 bytes each and 8,000 in all. The rest stays in the chat.
 - **Take out web addresses** and put `(link in the chat)` in their place. With an address in the text, the voice once claimed it had put the link on the screen and added a question of its own.
 
 #### Gap
 
-All of these, measured on the microphone and speaker levels as well as the transcripts:
+All of these, measured on the transcripts and the microphone's level:
 
 - The voice has been silent for 0.7 seconds and its turn is done.
 - The user has been silent for 3 seconds, or the voice has answered them since.
@@ -182,7 +182,7 @@ Don't wait for the user's `turn.done`. It only comes when the voice next speaks,
 
 | Outcome | How the app sees it | Then |
 | --- | --- | --- |
-| Spoken | An assistant turn starts after the message, normally within 0.8 to 1.3 seconds, and its `turn.done` comes with no user turn inside it | Done |
+| Spoken | An assistant turn starts after the message, normally within 0.8 to 1.3 seconds, and its `turn.done` comes with no user turn inside it. The turn must also hold some of the result's own words, so that small talk doesn't count | Done |
 | Cut off | `turn.done` for the assistant and `turn.created` for the user arrive together, and the user's `start_ms` lies before the assistant's `end_ms`. The transcript stops where the voice did, often on a comma or a dash | Wait for the gap. The voice often finishes by itself. If its turns since the message hold 60% of the result's longer words, it is done. Otherwise send the "cut off" text once. If that is skipped, send the "skipped" text once: after "hold on", the voice sometimes keeps waiting |
 | Skipped | No assistant turn within 6 seconds of silence | Send the "skipped" text once, then leave it as unread |
 | Unclear | The user spoke between the message and the voice's turn, so that turn may answer them instead | Done if it holds enough of the result's words, otherwise treat it as skipped |
