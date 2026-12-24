@@ -12,7 +12,7 @@ class AssistantBubbleTest {
             bubbleDescription("Lunch", OrbMood.WORKING, needsAnswer = false)
         )
         assertEquals(
-            "Apollo, new reply",
+            "Apollo, something new",
             bubbleDescription("Lunch", OrbMood.UNREAD, needsAnswer = false)
         )
         assertEquals(

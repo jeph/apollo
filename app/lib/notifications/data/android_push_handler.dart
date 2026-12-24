@@ -1,5 +1,4 @@
 import 'package:apollo/assistant/data/shared_preferences_assistant_bubble.dart';
-import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/notifications/data/android_notifications.dart';
 import 'package:apollo/notifications/data/approval_response.dart';
 import 'package:apollo/notifications/data/push_consent.dart';
@@ -46,12 +45,10 @@ Future<void> receiveBackgroundPush(RemoteMessage message) async {
     },
     post: (notice, pairing) async {
       if (!await notifications.show(notice, pairing)) return;
-      if (notice.destination != inboxConversationId) {
-        await assistantBubble.addNews(notice.destination, (
-          at: DateTime.now(),
-          messageId: notice.messageId,
-        ));
-      }
+      await assistantBubble.addNews(notice.destination, (
+        at: DateTime.now(),
+        messageId: notice.messageId,
+      ));
       if (message.data['kind'] == 'reply' ||
           message.data['kind'] == 'failure') {
         await recordBubbleNotification(notice.destination);

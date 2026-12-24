@@ -1,8 +1,10 @@
-/// Something new in a chat. `messageId` is null when it isn't a message.
+/// Something new in a chat or the Inbox. `messageId` is null when it isn't a
+/// message.
 typedef ChatNews = ({DateTime at, int? messageId});
 
-/// `news` are the chats with something new. It is `complete` when Apollo is in
-/// front and up to date with Hermes, so a chat that isn't listed has no news.
+/// `news` are the chats with something new, and `inboxConversationId` when the
+/// Inbox has. It is `complete` when Apollo is in front and up to date with
+/// Hermes, so what isn't listed has no news.
 /// `lastChat` is null when the bubble should bring back a chat Hermes hasn't
 /// seen yet. `needsAnswer` tells whether Hermes waits there for an answer, seen
 /// or not. It is null while Apollo can't know.

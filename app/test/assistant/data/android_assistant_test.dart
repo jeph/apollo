@@ -260,6 +260,14 @@ void main() {
       ]);
     });
 
+    test('should deliver a tap that opens the Inbox', () async {
+      await send('opened', {'resume': true, 'open': true, 'chat': 'inbox'});
+
+      expect(events, const [
+        AssistantOpened(resume: true, conversationId: 'inbox'),
+      ]);
+    });
+
     test('should tell a gesture over another app from one in Apollo at '
         'once', () async {
       unawaited(send('opened', {'resume': false, 'open': true, 'chat': null}));

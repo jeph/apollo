@@ -142,8 +142,8 @@ The assistant has one animated bubble in the logo's colours. Chat bubbles keep t
 
 When you close the assistant, the bubble waits at the edge of the screen.
 
-- There it swirls while Hermes works on your last question. A small droplet means that one of your chats has something new, or that Hermes still waits for your answer in your last chat. That one stays until the question is answered, here or on another device.
-- Tap it to open the newest of those chats, or your last chat when there is nothing new.
+- There it swirls while Hermes works on your last question. A small droplet means that one of your chats or the Inbox has something new, or that Hermes still waits for your answer in your last chat. That one stays until the question is answered, here or on another device.
+- Tap it to open the newest of those chats or the Inbox, or your last chat when there is nothing new.
 - **Always show the bubble** in **Settings → Assistant** keeps it there whenever you leave Apollo, with or without chat bubbles. On its own, that gives Hermes no access to the screen.
 - Drag it onto the X to hide it until the next time you open the assistant or Apollo.
 - It moves like a drop of liquid: it stretches while you drag it and wobbles when it stops. It keeps its area, so it never grows.

@@ -9,6 +9,7 @@ import 'package:apollo/assistant/presentation/spoken_text.dart';
 import 'package:apollo/chat/domain/attachment_files.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
+import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/voice_recorder.dart';
@@ -602,6 +603,11 @@ final class AssistantController extends ChangeNotifier {
     unawaited(_prepareScreenAccess());
     if (!resume) {
       startNewChat();
+      return;
+    }
+    if (conversationId == inboxConversationId) {
+      _place = AssistantPlace.inbox;
+      _update();
       return;
     }
     _place = AssistantPlace.chat;

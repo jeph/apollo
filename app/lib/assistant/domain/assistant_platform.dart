@@ -45,7 +45,8 @@ final class AssistantOpened extends AssistantEvent {
 
   final bool resume;
 
-  /// The chat to resume, or null for the one the sheet showed last.
+  /// The chat to resume, `inboxConversationId` for the Inbox, or null for the
+  /// chat the sheet showed last.
   final String? conversationId;
 
   @override

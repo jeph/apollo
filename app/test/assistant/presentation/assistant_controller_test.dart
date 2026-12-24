@@ -9,6 +9,7 @@ import 'package:apollo/assistant/domain/speech.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/chat/domain/attachment_files.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
+import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
@@ -228,6 +229,18 @@ void main() {
       expect(stack.gatewayClient.conversationReads, [
         (conversationId: 'conv-1', throughId: 2),
       ]);
+    });
+
+    test('should open the Inbox and return to the chat afterwards', () async {
+      await ask('Which stop?');
+      await close();
+      await open(resume: true, chat: inboxConversationId);
+      expect(assistant.place, AssistantPlace.inbox);
+      expect(assistant.chat.activeConversationId, 'conv-1');
+
+      await close();
+      await open(resume: true, chat: 'conv-1');
+      expect(assistant.place, AssistantPlace.chat);
     });
 
     test('should keep an unfinished send out of a chat opened right after '

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:apollo/assistant/domain/assistant_platform.dart';
+import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:flutter/services.dart';
 
@@ -124,7 +125,9 @@ final class AndroidAssistant implements AssistantPlatform {
     _events.add(
       AssistantOpened(
         resume: resume,
-        conversationId: chat != null && isValidConversationId(chat)
+        conversationId:
+            chat != null &&
+                (chat == inboxConversationId || isValidConversationId(chat))
             ? chat
             : null,
       ),

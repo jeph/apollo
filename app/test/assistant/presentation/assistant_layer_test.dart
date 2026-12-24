@@ -6,11 +6,13 @@ import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/domain/speech.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_sheet.dart';
+import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
+import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/notifications/presentation/in_app_banner.dart';
 import 'package:apollo/overlay/data/android_bubbles.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
@@ -550,6 +552,38 @@ void main() {
 
       await openTrip(tester);
 
+      expect(edge.reports.last.news, isEmpty);
+    });
+
+    testWidgets('should hear of the newest Inbox message until a tap on it '
+        'opened the Inbox', (tester) async {
+      await launch(tester);
+      InboxCard card(int id) => InboxCard(
+        cardId: id,
+        title: 'Backup',
+        content: 'Backup $id finished',
+        createdAt: DateTime.utc(2026, 12, 24, id),
+        isRead: false,
+        conversationId: null,
+      );
+      stack.gatewayClient
+        ..emitEvent(ChatInboxEvent(card: card(3)))
+        ..emitEvent(ChatInboxEvent(card: card(4)));
+      await settle(tester);
+
+      expect(edge.reports.last.news, {
+        inboxConversationId: (at: DateTime.utc(2026, 12, 24, 4), messageId: 4),
+      });
+
+      await emit(
+        tester,
+        const AssistantOpened(
+          resume: true,
+          conversationId: inboxConversationId,
+        ),
+      );
+
+      expect(find.textContaining('Backup 4 finished'), findsOneWidget);
       expect(edge.reports.last.news, isEmpty);
     });
 

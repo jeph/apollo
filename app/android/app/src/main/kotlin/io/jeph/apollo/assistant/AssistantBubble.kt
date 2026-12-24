@@ -23,8 +23,8 @@ import io.jeph.apollo.overlay.safeArea
 private const val START_POSITION = 0.7f
 
 internal fun bubbleDescription(title: String?, mood: OrbMood, needsAnswer: Boolean) = when (mood) {
-    // The news may be from another chat than the last one.
-    OrbMood.UNREAD -> if (needsAnswer) "Apollo, needs your answer" else "Apollo, new reply"
+    // The news may be from another chat than the last one, or from the Inbox.
+    OrbMood.UNREAD -> if (needsAnswer) "Apollo, needs your answer" else "Apollo, something new"
 
     OrbMood.WORKING -> "${title ?: "Apollo"}, working"
 
