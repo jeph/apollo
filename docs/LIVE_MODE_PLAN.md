@@ -222,6 +222,8 @@ Five short calls on 2026-12-24 with `gpt-live-1.2-codex`, recorded speech and a 
 ## Risks and open questions
 
 - **Undocumented route.** OpenAI can change or close it. Live would stop until it is fixed. Text and the rest of Apollo would keep working, but the assistant would have no voice until then.
+- **App size.** Real-time voice adds about 36 MB to the APK (97.9 to 133.5 MB), because it holds the code for every processor type. One APK per type would add about 13 MB on a current phone.
+- **Microphone indicator.** On Android it stays on while Live is muted. Turning the microphone off completely would stop all audio, and OpenAI ends a call that starts without any.
 - **Lost results.** Until T1 finds a way to have every result spoken, Live can't replace asking "is it done?".
 - **Live screen sharing.** ChatGPT's own app has it on Plus and Pro. Our test agrees with [Pi Live Voice](https://github.com/IgorWarzocha/howaboua-agent-stuff/blob/main/pi/extensions/live-voice/docs/live-video-investigation.md) and [OpenAutark](https://github.com/teydra/OpenAutark/blob/main/apps/desktop/src/runtime/calls/live/voice-sight.ts) that this route doesn't. Worth another try when OpenAI changes something.
 - **Echo and Bluetooth.** An emulator can't show whether the voice hears itself. This needs a real phone.
@@ -289,7 +291,8 @@ flowchart LR
   T1 --> T8
   T3 --> T17
   T6 --> T17[T17 Live controller]
-  T7 --> T17
+  T7 --> T26[T26 Live and the chat] --> T17
+  T12 --> T26
   T11 --> T17
   T12 --> T17
   T13 --> T17
@@ -313,7 +316,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 | --- | --- |
 | 1 | T1, T2, T5, T9, T13, T14 |
 | 2 | T3, T6, T7, T10, T12, T15 |
-| 3 | T4, T11, T16 |
+| 3 | T4, T11, T16, T26 |
 | 4 | T8, T17 |
 | 5 | T18, T19 |
 | 6 | T20 |
@@ -364,7 +367,8 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 
 **Together**
 
-- [ ] **T17 Live controller.** Joins the call, the chat, the results and the bubble. Behind a switch that is off in releases. A request keeps its Live mark through a retry or restart.
+- [ ] **T26 Live and the chat.** Sends the voice's requests to Hermes and turns Hermes's events into news for the voice, by [these rules](#which-result-belongs-to-which-request). A request keeps its Live mark through a retry or restart.
+- [ ] **T17 Live controller.** Joins the call, the chat, the results and the bubble. Behind a switch that is off in releases. Dropping the bubble on the X always ends the call on screen, even if hanging up fails.
 - [ ] **T18 Live button.** In the text field, with the first-use card, the microphone permission and the used-up notice.
 - [ ] **T19 Settings.** Sign-in status, voice, **Open in Live** and hanging up when quiet.
 - [ ] **T20 Emulator, fake voice.** Every flow in this plan, start to end, including the failures. Screenshots and a recording.
@@ -383,5 +387,6 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - **2026-12-24.** Live screen sharing dropped. The voice can't see it.
 - **2026-12-24.** Real calls no longer need rationing, so T1 covers many more edge cases.
 - **2026-12-24.** T12 starts before T1 is finished. T1 has a method that worked 18 times out of 18, and the open details are easy to change.
+- **2026-12-24.** T17 was too big. Its link to the chat is now T26.
 - **2026-12-24.** Not every request can steer. T7 found cases where Hermes would lose the answer, so those run next instead.
 - **2026-12-24.** T21 can't test the plugin's own sign-in, because only the production Hermes has one. T4 now checks the exact request, and T25 checks the sign-in itself.
