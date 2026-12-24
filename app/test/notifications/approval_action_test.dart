@@ -33,10 +33,12 @@ void main() {
     );
     late List<ApprovalAction> sent;
     late List<SystemNotice> posted;
+    late List<String> closed;
 
     setUp(() {
       sent = [];
       posted = [];
+      closed = [];
     });
 
     Future<void> press(
@@ -54,6 +56,7 @@ void main() {
         sent.add(action);
         return outcome;
       },
+      onClosed: (id) async => closed.add(id),
       post: (notice, _) async => posted.add(notice),
     ).handle(action);
 
@@ -91,6 +94,19 @@ void main() {
         },
       );
     }
+
+    test(
+      'should count the approval as done only once Hermes says so',
+      () async {
+        await press(approve, locked: true);
+        await press(approve, outcome: ApprovalOutcome.unconfirmed);
+        expect(closed, isEmpty);
+
+        await press(deny);
+        await press(approve, outcome: ApprovalOutcome.closed);
+        expect(closed, ['abc', 'abc']);
+      },
+    );
 
     test('should ignore buttons left over from another pairing', () async {
       final other = PairedGateway(

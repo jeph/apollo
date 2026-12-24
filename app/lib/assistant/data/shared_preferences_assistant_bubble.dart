@@ -86,6 +86,14 @@ final class SharedPreferencesAssistantBubble
   }
 
   @override
+  Future<void> markAnswered(String conversationId) async {
+    await markRead(conversationId, 0);
+    if (await _preferences.getString(_questionKey) == conversationId) {
+      await _preferences.remove(_questionKey);
+    }
+  }
+
+  @override
   Future<void> forgetChats() => _changes = _changes.then((_) async {
     final stored = await _preferences.getKeys();
     for (final key in stored) {

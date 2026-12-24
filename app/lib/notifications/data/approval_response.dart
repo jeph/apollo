@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui';
 
+import 'package:apollo/assistant/data/shared_preferences_assistant_bubble.dart';
 import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
 import 'package:apollo/noise/data/zlib_message_compressor.dart';
 import 'package:apollo/noise/domain/noise_exceptions.dart';
@@ -50,6 +51,7 @@ Future<void> receiveApprovalAction(NotificationResponse response) async {
         rpcClientFactory: const JsonRpcClientFactory(),
       ),
     ).respond,
+    onClosed: SharedPreferencesAssistantBubble().markAnswered,
     post: notifications.show,
   );
   try {

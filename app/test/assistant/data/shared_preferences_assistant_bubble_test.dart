@@ -78,6 +78,29 @@ void main() {
       expect(await stored(), {'paired': true, 'last': 'lunch'});
     });
 
+    test('should drop only what waits for the answer that was given', () async {
+      await report({'lunch': _news(1000)}, needsAnswer: true);
+      await bubble.addNews('travel', _news(2000));
+      await bubble.addNews('garden', _news(3000, 4));
+
+      await bubble.markAnswered('travel');
+      await bubble.markAnswered('garden');
+      expect(await stored(), {
+        'paired': true,
+        'last': 'lunch',
+        'question': 'lunch',
+        'news.lunch': '1000:0',
+        'news.garden': '3000:4',
+      });
+
+      await bubble.markAnswered('lunch');
+      expect(await stored(), {
+        'paired': true,
+        'last': 'lunch',
+        'news.garden': '3000:4',
+      });
+    });
+
     test('should drop a chat that was read before Apollo could sync', () async {
       await report({'lunch': _news(1000, 7)});
       await report({});

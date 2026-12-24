@@ -188,6 +188,10 @@ final class MemoryAssistantBubbleRepository
       throw UnimplementedError();
 
   @override
+  Future<void> markAnswered(String conversationId) =>
+      throw UnimplementedError();
+
+  @override
   Future<void> forgetChats() async => hasChats = false;
 }
 

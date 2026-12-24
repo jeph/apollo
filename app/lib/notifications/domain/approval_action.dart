@@ -21,6 +21,7 @@ final class ApprovalActionHandler {
     required this._gateway,
     required this._isLocked,
     required this._respond,
+    required this._onClosed,
     required this._post,
   });
 
@@ -30,6 +31,7 @@ final class ApprovalActionHandler {
   final bool Function() _isLocked;
   final Future<ApprovalOutcome> Function(PairedGateway, ApprovalAction)
   _respond;
+  final Future<void> Function(String conversationId) _onClosed;
   final Future<void> Function(SystemNotice, String) _post;
 
   Future<void> handle(ApprovalAction action) async {
@@ -49,7 +51,11 @@ final class ApprovalActionHandler {
                 .pairing(gateway.mailboxId, gateway.deviceId)) {
       return;
     }
-    switch (await _respond(gateway, action)) {
+    final outcome = await _respond(gateway, action);
+    if (outcome != ApprovalOutcome.unconfirmed) {
+      await _onClosed(action.conversationId);
+    }
+    switch (outcome) {
       case ApprovalOutcome.answered:
         return;
       case ApprovalOutcome.closed:

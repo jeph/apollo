@@ -25,6 +25,9 @@ abstract interface class AssistantBubbleRepository {
 
   Future<void> markRead(String conversationId, int throughId);
 
+  /// Forgets that Hermes waits for an answer in this chat.
+  Future<void> markAnswered(String conversationId);
+
   /// Forgets everything about the chats, but not the setting.
   Future<void> forgetChats();
 }
