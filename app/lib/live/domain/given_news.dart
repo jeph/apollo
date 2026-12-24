@@ -29,23 +29,27 @@ final class GivenNews {
       .difference(longWordsOf(news.request ?? ''));
 
   final _heard = <String>{};
+  final _usedReasons = <TellingReason>{};
   late Telling lastTelling;
-  int _tellings = 0;
 
   bool isWithdrawn = false;
+
+  /// Whether the user interrupted the last telling after it had begun.
   bool isPartlyHeard = false;
   NewsOutcome? outcome;
 
   bool get isSummary => news.text.length > _rules.longestToldInFull;
 
-  /// Null when it went as often as it may. Something interrupted is finished
-  /// once: the user heard its start, and the voice may have had only the end
-  /// left to say. A second interruption means the user doesn't want it now.
+  /// Null when it went as often as it may, which is once for each reason. After
+  /// "hold on", the voice sometimes doesn't finish until it is told that the
+  /// user hasn't heard it. A second interruption means the user doesn't want
+  /// it now.
   TellingReason? get nextReason {
-    final wasFinishing = lastTelling.reason == TellingReason.wasCutOff;
-    if (isWithdrawn || wasFinishing) return null;
-    if (isPartlyHeard) return TellingReason.wasCutOff;
-    return _tellings < _rules.maxTellings ? TellingReason.wasSkipped : null;
+    if (isWithdrawn) return null;
+    final reason = isPartlyHeard
+        ? TellingReason.wasCutOff
+        : TellingReason.wasSkipped;
+    return _usedReasons.contains(reason) ? null : reason;
   }
 
   String get _comparedText {
@@ -56,7 +60,8 @@ final class GivenNews {
   }
 
   Telling tell(TellingReason reason) {
-    _tellings++;
+    _usedReasons.add(reason);
+    isPartlyHeard = false;
     return lastTelling = Telling(
       kind: news.kind,
       text: news.text,

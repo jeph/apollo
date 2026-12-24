@@ -52,6 +52,21 @@ void main() {
       expect(texts, hasLength(7));
     });
 
+    test('should not name the request when it asks again', () {
+      for (final reason in [
+        TellingReason.wasSkipped,
+        TellingReason.wasCutOff,
+      ]) {
+        final text = textToTell(
+          _telling(_table, reason: reason),
+          maxBytes: usualTextBytes,
+        );
+
+        expect(text, isNot(contains(_request)));
+        expect(text, endsWith(_table));
+      }
+    });
+
     test('should leave out a request that is not known', () {
       final text = textToTell(
         _telling(_table, request: null),

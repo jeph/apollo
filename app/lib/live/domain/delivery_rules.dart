@@ -5,7 +5,6 @@ final class DeliveryRules {
     this.answerPause = const Duration(seconds: 3),
     this.retryPause = const Duration(seconds: 3),
     this.skippedAfter = const Duration(seconds: 6),
-    this.maxTellings = 2,
     this.toldShare = 0.6,
     this.toldShareOfSummary = 0.25,
     this.toldShareInSilence = 0.15,
@@ -30,9 +29,6 @@ final class DeliveryRules {
   /// In silence, the voice starts to tell a result within 2 seconds or not at
   /// all.
   final Duration skippedAfter;
-
-  /// Without the one that finishes something the user interrupted.
-  final int maxTellings;
 
   /// How much of the news must be recognized in what the voice said, when it
   /// may have talked about something else.

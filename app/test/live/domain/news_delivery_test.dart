@@ -803,6 +803,72 @@ void main() {
       expect(conversation.reports, isEmpty);
     });
 
+    test('should ask once more when the voice keeps holding on', () async {
+      delivery.add(_terrace);
+      await conversation.giveNext();
+      await conversation.voiceIsCutOff(
+        'Canto da Vila has a terrace table—',
+        byUser: 'Wait, hold on a second.',
+      );
+      await conversation.pass(const Duration(seconds: 4));
+      await conversation.staySilentUntilSkipped();
+      await conversation.voiceSays(
+        'It’s six minutes on foot, held until seven, and they need a number.',
+      );
+
+      expect(conversation.tellings, [
+        _telling(_terrace),
+        _telling(_terrace, reason: TellingReason.wasCutOff),
+        _telling(_terrace, reason: TellingReason.wasSkipped),
+      ]);
+      expect(conversation.reports, [_told(_terrace)]);
+    });
+
+    test(
+      'should leave a result unread that the voice never finishes',
+      () async {
+        delivery
+          ..add(_terrace)
+          ..add(_parcel);
+        await conversation.giveNext();
+        await conversation.voiceIsCutOff(
+          'Canto da Vila has a terrace table—',
+          byUser: 'Wait, hold on a second.',
+        );
+        await conversation.pass(const Duration(seconds: 4));
+        await conversation.staySilentUntilSkipped();
+        await conversation.staySilentUntilSkipped();
+        await conversation.giveNext();
+
+        expect(conversation.tellings, [
+          _telling(_terrace),
+          _telling(_terrace, reason: TellingReason.wasCutOff),
+          _telling(_terrace, reason: TellingReason.wasSkipped),
+          _telling(_parcel),
+        ]);
+        expect(conversation.reports, [_unread(_terrace)]);
+      },
+    );
+
+    test('should use each way of asking again only once', () async {
+      delivery.add(_terrace);
+      await conversation.giveNext();
+      await conversation.staySilentUntilSkipped();
+      await conversation.voiceIsCutOff(
+        'Canto da Vila has a terrace table—',
+        byUser: 'Wait, hold on a second.',
+      );
+      await conversation.pass(const Duration(seconds: 4));
+      await conversation.staySilentUntilSkipped();
+
+      expect(conversation.tellings, [
+        _telling(_terrace),
+        _telling(_terrace, reason: TellingReason.wasSkipped),
+        _telling(_terrace, reason: TellingReason.wasCutOff),
+      ]);
+      expect(conversation.reports, [_unread(_terrace)]);
+    });
+
     test('should leave a result unread when cut off twice', () async {
       delivery.add(_terrace);
       await conversation.giveNext();
