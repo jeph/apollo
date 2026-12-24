@@ -179,6 +179,9 @@ class _ConversationScreenState extends State<ConversationScreen>
   static const double _loadThreshold = 120;
   static const _focusHighlightDuration = Duration(milliseconds: 2800);
 
+  /// Long enough that a tap meant for the prompt before can't answer the next.
+  static const _promptPause = Duration(seconds: 1);
+
   final _scrollController = _HistoryScrollController();
   late final ValueNotifier<bool> _showJumpButton;
   bool _scrollScheduled = false;
@@ -189,6 +192,7 @@ class _ConversationScreenState extends State<ConversationScreen>
   final GlobalKey<State<StatefulWidget>> _timelineKey = GlobalKey();
   double? _loadingOffset;
   ChatActivePrompt? _interruptedPrompt;
+  Timer? _promptPauseTimer;
   late final AnimationController _focusFade;
 
   bool get _inOverlay => widget.onOpenMenu == null;
@@ -224,6 +228,12 @@ class _ConversationScreenState extends State<ConversationScreen>
       _interruptedPrompt = null;
     } else if (widget.connectionSnapshot.isUnreachable) {
       _interruptedPrompt ??= oldWidget.activePrompt;
+    }
+    final lastPromptId = oldWidget.activePrompt?.promptId;
+    if (!switchedConversation &&
+        lastPromptId != null &&
+        lastPromptId != widget.activePrompt?.promptId) {
+      _pausePrompts();
     }
     final newestChanged =
         widget.timeline.lastOrNull?.stableKey !=
@@ -279,6 +289,14 @@ class _ConversationScreenState extends State<ConversationScreen>
     if (!_isAtBottom()) _list?.keepReadingPosition();
   }
 
+  void _pausePrompts() {
+    _promptPauseTimer?.cancel();
+    _promptPauseTimer = Timer(
+      _promptPause,
+      () => setState(() => _promptPauseTimer = null),
+    );
+  }
+
   bool _askedSince(ConversationScreen oldWidget) {
     final last = widget.timeline.lastOrNull;
     return last?.stableKey != oldWidget.timeline.lastOrNull?.stableKey &&
@@ -297,6 +315,7 @@ class _ConversationScreenState extends State<ConversationScreen>
 
   @override
   void dispose() {
+    _promptPauseTimer?.cancel();
     _focusFade.dispose();
     _scrollController.dispose();
     _showJumpButton.dispose();
@@ -816,7 +835,8 @@ class _ConversationScreenState extends State<ConversationScreen>
                   prompt: prompt,
                   laterCount: widget.laterPromptCount,
                   connectionSnapshot: widget.connectionSnapshot,
-                  isSubmitting: widget.isRespondingToPrompt,
+                  isSubmitting:
+                      widget.isRespondingToPrompt || _promptPauseTimer != null,
                   errorText: widget.promptError,
                   maxHeight: maxHeight,
                   onRespond: (response) => onRespond(prompt.promptId, response),

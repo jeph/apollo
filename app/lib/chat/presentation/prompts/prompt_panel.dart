@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
@@ -18,7 +17,7 @@ typedef ChatPromptResponseHandler = Future<bool> Function(
   ChatPromptResponse response,
 );
 
-class PromptPanel extends StatefulWidget {
+class PromptPanel extends StatelessWidget {
   const new({
     required this.prompt,
     required this.onRespond,
@@ -41,40 +40,7 @@ class PromptPanel extends StatefulWidget {
   final double? maxHeight;
 
   @override
-  State<PromptPanel> createState() => _PromptPanelState();
-}
-
-class _PromptPanelState extends State<PromptPanel> {
-  /// Long enough that a tap meant for the prompt before can't answer this one.
-  static const _pause = Duration(seconds: 1);
-
-  Timer? _pauseTimer;
-
-  @override
-  void didUpdateWidget(PromptPanel oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.prompt.promptId == oldWidget.prompt.promptId) return;
-    _pauseTimer?.cancel();
-    _pauseTimer = Timer(_pause, () => setState(() => _pauseTimer = null));
-  }
-
-  @override
-  void dispose() {
-    _pauseTimer?.cancel();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final PromptPanel(
-      :prompt,
-      :laterCount,
-      :onRespond,
-      :connectionSnapshot,
-      :isSubmitting,
-      :errorText,
-      :maxHeight,
-    ) = widget;
     final colors = context.apolloColors;
     final mediaQuery = MediaQuery.of(context);
     final usableHeight = math.max<double>(
@@ -86,8 +52,7 @@ class _PromptPanelState extends State<PromptPanel> {
     final resolvedMaxHeight =
         maxHeight ?? math.max<double>(200, usableHeight * 0.68);
 
-    final disabled =
-        isSubmitting || connectionSnapshot.isUnreachable || _pauseTimer != null;
+    final disabled = isSubmitting || connectionSnapshot.isUnreachable;
     final content = switch (prompt.kind) {
       ChatPromptKind.question => switch (prompt.question) {
         final question? => QuestionPromptPanel(

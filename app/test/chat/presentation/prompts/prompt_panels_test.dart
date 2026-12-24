@@ -812,6 +812,39 @@ void main() {
       expect(answered(stack), ['approval:1']);
       expect(find.text('rm second'), findsOneWidget);
     });
+
+    testWidgets('should not take it when the next one opens a moment later', (
+      tester,
+    ) async {
+      final stack = await openChat(tester);
+      await tester.tap(allow);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(allow);
+      await tester.pump();
+      await tester.pump();
+      expect(allow, findsNothing);
+
+      stack.gatewayClient.emitEvent(approval('approval:3', 'rm second'));
+      await tester.pump();
+      await tester.pump();
+      await tester.tap(allow);
+      await tester.pump();
+      expect(answered(stack), ['approval:1', 'approval:2']);
+
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(allow);
+      await tester.pump();
+      expect(answered(stack), ['approval:1', 'approval:2', 'approval:3']);
+    });
+
+    testWidgets('should take a tap on the first one at once', (tester) async {
+      final stack = await openChat(tester);
+      await tester.tap(allow);
+      await tester.pump();
+      expect(answered(stack), ['approval:1']);
+    });
   });
 
   group('Answered prompt activity integration', () {
