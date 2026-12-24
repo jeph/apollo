@@ -234,6 +234,10 @@ async def _push_rpc(
         await server_task
 
 
+class _NoPairing:
+    def active_challenge(self) -> None: ...
+
+
 def _make_session_handler(
     *,
     secrets_service: credentials_domain.SecretsService,
@@ -270,7 +274,12 @@ def _make_session_handler(
         secrets_provider=secrets_service,
         cipher_factory=noiseprotocol_adapter.NoiseProtocolCipherFactory(),
         rpc_server_factory=_build_rpc_server,
-        pairing_challenge_provider=pairing_challenge_provider,
+        pairing_challenge_provider=(
+            pairing_challenge_provider
+            if pairing_challenge_provider is not None
+            else _NoPairing()
+        ),
+        on_device_revoked=lambda _device_id: None,
         limits=limits,
     )
 

@@ -8,6 +8,7 @@ from sqlalchemy import orm as sa_orm
 
 if TYPE_CHECKING:
     import pathlib
+    import sqlite3
 
 SCHEMA_VERSION = 5
 
@@ -17,13 +18,10 @@ class ApolloSqlBase(sa_orm.DeclarativeBase):
 
 
 def _configure_sqlite_connection(
-    dbapi_connection: object,
+    dbapi_connection: sqlite3.Connection,
     _connection_record: object,
 ) -> None:
-    cursor_fn = getattr(dbapi_connection, "cursor", None)
-    if not callable(cursor_fn):
-        return
-    cursor = cursor_fn()
+    cursor = dbapi_connection.cursor()
     try:
         cursor.execute("PRAGMA journal_mode=WAL")
         cursor.execute("PRAGMA foreign_keys=ON")
@@ -49,8 +47,9 @@ def initialize_schema(
 ) -> None:
     with engine.begin() as connection:
         connection.exec_driver_sql("BEGIN IMMEDIATE")
-        row = connection.execute(sqlalchemy.text("PRAGMA user_version")).first()
-        current_version = int(row[0]) if row is not None else 0
+        current_version = connection.execute(
+            sqlalchemy.text("PRAGMA user_version")
+        ).scalar_one()
         existing_tables = sqlalchemy.inspect(connection).get_table_names()
 
         if existing_tables and current_version != schema_version:

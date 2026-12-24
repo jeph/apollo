@@ -3,8 +3,6 @@ from __future__ import annotations
 import dataclasses
 from typing import TYPE_CHECKING, Protocol
 
-from apollo_plugin.shared import text
-
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -57,19 +55,16 @@ class CommandRegistryService:
             name = normalize_command_name(raw.name)
             if not name or name in seen_names:
                 continue
-            description = raw.description.strip()
-            if not description:
-                continue
             seen_names.add(name)
             aliases = _normalize_unique_tokens(raw.aliases, exclude=(name,))
             subcommands = _normalize_unique_tokens(raw.subcommands)
             normalized.append(
                 SlashCommand(
                     name=name,
-                    description=description,
+                    description=raw.description,
                     aliases=aliases,
-                    args_hint=text.normalize_optional_text(raw.args_hint),
-                    category=text.normalize_optional_text(raw.category),
+                    args_hint=raw.args_hint,
+                    category=raw.category,
                     subcommands=subcommands,
                 ),
             )

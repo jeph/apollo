@@ -145,17 +145,10 @@ class PluginRuntimeConfig:
 
 def resolve_runtime_config(
     env: Mapping[str, str],
-    default_hermes_home: pathlib.Path,
-    *,
-    default_data_dir: pathlib.Path | None = None,
+    default_data_dir: pathlib.Path,
 ) -> PluginRuntimeConfig:
-    data_dir = _resolve_data_dir(
-        env,
-        default_hermes_home,
-        default_data_dir=default_data_dir,
-    )
     return PluginRuntimeConfig(
-        data_dir=data_dir,
+        data_dir=_resolve_data_dir(env, default_data_dir),
         raw_relay_url=env.get(APOLLO_RELAY_URL_ENV),
         allow_insecure_ws=env.get(APOLLO_ALLOW_INSECURE_WS_ENV) == "1",
         limits=_relay_limits(env),
@@ -168,30 +161,29 @@ def plugin_data_dir_under(hermes_home: pathlib.Path) -> pathlib.Path:
     return hermes_home / PLUGIN_DATA_SUBDIR / PLUGIN_NAME
 
 
+def _hermes_home_override(env: Mapping[str, str]) -> pathlib.Path | None:
+    raw = non_blank(env.get(HERMES_HOME_ENV))
+    return None if raw is None else pathlib.Path(raw).expanduser()
+
+
 def resolve_hermes_home(
     env: Mapping[str, str],
     default_hermes_home: pathlib.Path,
 ) -> pathlib.Path:
-    hermes_home_env = non_blank(env.get(HERMES_HOME_ENV))
-    if hermes_home_env is not None:
-        return pathlib.Path(hermes_home_env).expanduser()
-    return default_hermes_home
+    override = _hermes_home_override(env)
+    return default_hermes_home if override is None else override
 
 
 def _resolve_data_dir(
     env: Mapping[str, str],
-    default_hermes_home: pathlib.Path,
-    *,
-    default_data_dir: pathlib.Path | None = None,
+    default_data_dir: pathlib.Path,
 ) -> pathlib.Path:
     explicit_dir = non_blank(env.get(APOLLO_DATA_DIR_ENV))
     if explicit_dir is not None:
         return pathlib.Path(explicit_dir).expanduser()
 
-    if non_blank(env.get(HERMES_HOME_ENV)) is not None:
-        return plugin_data_dir_under(resolve_hermes_home(env, default_hermes_home))
+    hermes_home = _hermes_home_override(env)
+    if hermes_home is not None:
+        return plugin_data_dir_under(hermes_home)
 
-    if default_data_dir is not None:
-        return default_data_dir
-
-    return plugin_data_dir_under(default_hermes_home)
+    return default_data_dir

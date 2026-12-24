@@ -1330,7 +1330,7 @@ class _ApolloAdapterMixin:
 
 def create_apollo_platform_adapter(
     platform_config: object,
-    runtime_factory: Callable[[chat_domain.ChatTurnDispatcher], PlatformAdapterRuntime],
+    runtime_factory: Callable[[LateBoundTurnDispatcher], PlatformAdapterRuntime],
     *,
     symbols: HermesPlatformSymbols | None = None,
 ) -> object:

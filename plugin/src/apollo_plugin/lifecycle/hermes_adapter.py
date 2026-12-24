@@ -24,7 +24,6 @@ if TYPE_CHECKING:
     import argparse
     from collections.abc import Awaitable, Callable
 
-    from apollo_plugin.chat import domain as chat_domain
     from apollo_plugin.pairing import cli_adapter as pairing_cli
     from apollo_plugin.pairing import domain as pairing_domain
     from apollo_plugin.status import cli_adapter as status_cli
@@ -105,7 +104,7 @@ class HermesPluginContext(Protocol):
 class HermesSurfaces:
     runtime_config: plugin_config.PluginRuntimeConfig
     platform_runtime_factory: Callable[
-        [chat_domain.ChatTurnDispatcher],
+        [hermes_platform_adapter.LateBoundTurnDispatcher],
         hermes_platform_adapter.PlatformAdapterRuntime,
     ]
     status_reporter_factory: Callable[[], status_cli.StatusReporter]

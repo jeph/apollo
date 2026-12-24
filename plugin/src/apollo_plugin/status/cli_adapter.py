@@ -69,7 +69,7 @@ def register_status_subcommand(
     status_parser.set_defaults(
         func=lambda args: run_status_command(
             reporter_factory(),
-            as_json=bool(getattr(args, "as_json", False)),
+            as_json=args.as_json,
             output=output,
         )
     )

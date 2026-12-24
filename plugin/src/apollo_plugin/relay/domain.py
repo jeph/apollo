@@ -112,18 +112,9 @@ class RelayConfig:
             msg = "Relay connections require wss:// outside local development"
             raise RelayConfigError(msg)
         object.__setattr__(self, "relay_url", url)
-        if self.initial_backoff_seconds <= 0:
-            msg = "initial_backoff_seconds must be positive"
-            raise RelayConfigError(msg)
-        if self.max_backoff_seconds < self.initial_backoff_seconds:
-            msg = "max_backoff_seconds must be >= initial_backoff_seconds"
-            raise RelayConfigError(msg)
-        if self.backoff_multiplier < 1.0:
-            msg = "backoff_multiplier must be >= 1.0"
-            raise RelayConfigError(msg)
 
     def backoff_delay_seconds(self, attempt: int) -> float:
-        exponent = max(attempt - 1, 0)
+        exponent = attempt - 1
         try:
             delay = self.initial_backoff_seconds * (self.backoff_multiplier**exponent)
         except OverflowError:
@@ -205,7 +196,7 @@ class RelayRuntime:
     clock: Callable[[], dt.datetime]
     sleep: Callable[[float], Awaitable[None]]
     pid: int
-    on_connected: Callable[[], None] | None = None
+    on_connected: Callable[[], None]
 
 
 async def drain_data_session(data_channel: DataChannel) -> None:
@@ -256,8 +247,6 @@ class RelayClient:
         return frozenset(self._active_sessions)
 
     def start(self) -> None:
-        if self._control_task is not None and not self._control_task.done():
-            return
         self._connected_event.clear()
         self._control_task = asyncio.create_task(
             self._control_loop(),
@@ -303,8 +292,7 @@ class RelayClient:
             tasks.append(self._control_task)
         for task in tasks:
             task.cancel()
-        if tasks:
-            await asyncio.gather(*tasks, return_exceptions=True)
+        await asyncio.gather(*tasks, return_exceptions=True)
         self._control_task = None
         self._session_tasks.clear()
         self._active_sessions.clear()
@@ -347,8 +335,7 @@ class RelayClient:
         self._publish_state(ConnectionState.CONNECTED, last_error=None)
         self._connected_event.set()
         _LOGGER.info("connected relay control channel")
-        if self._runtime.on_connected is not None:
-            self._runtime.on_connected()
+        self._runtime.on_connected()
 
         try:
             return await self._read_control_signals(control)

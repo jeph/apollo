@@ -49,10 +49,10 @@ class TestCommandRegistryService:
                 [
                     commands_domain.SlashCommand(
                         name=" /Model ",
-                        description="  Switch model — Claude & GPT 🚀  ",
+                        description="Switch model — Claude & GPT 🚀",
                         aliases=("m", "/M", "model", ""),
-                        args_hint=" [provider:model] ",
-                        category=" Configuration ",
+                        args_hint="[provider:model]",
+                        category="Configuration",
                         subcommands=("--global", " --global ", ""),
                     ),
                     commands_domain.SlashCommand(
@@ -64,15 +64,9 @@ class TestCommandRegistryService:
                         description="Empty name ignored",
                     ),
                     commands_domain.SlashCommand(
-                        name="empty-desc",
-                        description="   ",
-                    ),
-                    commands_domain.SlashCommand(
                         name="new",
                         description="Start a new session",
                         aliases=("reset",),
-                        args_hint="   ",
-                        category="",
                     ),
                 ],
             ),
@@ -108,10 +102,11 @@ class TestHermesCommandRegistryAdapter:
             _FakeCommandDef(
                 name="model",
                 description="English fallback",
-                localized_description="Switch model (localized)",
-                category="Configuration",
-                args_hint="[provider:model]",
+                localized_description="  Switch model (localized) ",
+                category=" Configuration ",
+                args_hint=" [provider:model] ",
             ),
+            _FakeCommandDef(name="blank-built-in", description="   "),
             _FakeCommandDef(
                 name="quit",
                 description="Exit CLI",
@@ -143,8 +138,9 @@ class TestHermesCommandRegistryAdapter:
                 is_gateway_available=_is_available,
                 resolve_config_gates=lambda: {"gated"},
                 iter_plugin_command_entries=lambda: [
-                    ("apollo", "Manage Apollo mobile bridge", "[pair|status]"),
+                    (" apollo ", " Manage Apollo mobile bridge ", " [pair|status] "),
                     ("", "ignored", ""),
+                    ("blank-description", "   ", ""),
                 ],
                 category_label=lambda cat: f"Cat:{cat}",
             ),

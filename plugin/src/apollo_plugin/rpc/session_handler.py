@@ -74,8 +74,8 @@ class NoiseRpcSessionHandler:
         [rpc_domain.RpcSessionContext],
         rpc_domain.RpcSessionServer,
     ]
-    pairing_challenge_provider: rpc_domain.PairingChallengeProvider | None = None
-    on_device_revoked: Callable[[str], None] | None = None
+    pairing_challenge_provider: rpc_domain.PairingChallengeProvider
+    on_device_revoked: Callable[[str], None]
     limits: relay_domain.RelayLimits = relay_domain.DEFAULT_LIMITS
 
     def admit(
@@ -106,15 +106,11 @@ class NoiseRpcSessionHandler:
         except _DeviceRevokedError:
             _LOGGER.info("closing session without valid device credentials")
             if device is not None:
-                self._device_revoked(device.device_id)
+                self.on_device_revoked(device.device_id)
         except credentials_domain.CorruptedSecretsStoreError:
             _LOGGER.warning("closing session because credentials are unavailable")
         finally:
             await data_channel.close()
-
-    def _device_revoked(self, device_id: str) -> None:
-        if self.on_device_revoked is not None:
-            self.on_device_revoked(device_id)
 
     async def _serve_device(
         self, auth: _ResolvedSessionAuth, channel: _DeviceChannel
@@ -174,7 +170,7 @@ class NoiseRpcSessionHandler:
         if signal.device_id is not None:
             device = self.secrets_provider.get_device(signal.device_id)
             if device is None:
-                self._device_revoked(signal.device_id)
+                self.on_device_revoked(signal.device_id)
                 return None
             return _ResolvedSessionAuth(
                 psk=device.shared_secret,
@@ -187,7 +183,7 @@ class NoiseRpcSessionHandler:
                 ),
             )
 
-        if self.pairing_challenge_provider is None or signal.challenge_id is None:
+        if signal.challenge_id is None:
             return None
         challenge = self.pairing_challenge_provider.active_challenge()
         if challenge is None or not hmac.compare_digest(

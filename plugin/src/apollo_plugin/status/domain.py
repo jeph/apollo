@@ -87,7 +87,7 @@ def build_status_report(
     if mailbox_id is None:
         mailbox_id = relay_snapshot.mailbox_id
     return ApolloStatusReport(
-        configured=relay_url is not None,
+        configured=True,
         relay_url=relay_url,
         mailbox_id=mailbox_id,
         public_key_fingerprint=fingerprint,

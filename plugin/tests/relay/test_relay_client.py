@@ -400,6 +400,7 @@ async def _starting_relay(
                 clock=lambda: dt.datetime.now(UTC),
                 sleep=asyncio.sleep,
                 pid=12345,
+                on_connected=lambda: None,
             ),
         )
         client.start()
@@ -1041,6 +1042,7 @@ class TestRelayClient:
                     clock=lambda: dt.datetime.now(UTC),
                     sleep=asyncio.sleep,
                     pid=12345,
+                    on_connected=lambda: None,
                 ),
             )
             client.start()
@@ -1099,6 +1101,7 @@ class TestRelayClient:
                     clock=lambda: fixed_now,
                     sleep=fake_sleep,
                     pid=12345,
+                    on_connected=lambda: None,
                 ),
             )
 
@@ -1155,6 +1158,7 @@ class TestRelayClient:
                     clock=lambda: fixed_now,
                     sleep=asyncio.sleep,
                     pid=12345,
+                    on_connected=lambda: None,
                 ),
             )
 
@@ -1236,6 +1240,7 @@ class TestRelayClient:
                     clock=lambda: dt.datetime.now(UTC),
                     sleep=asyncio.sleep,
                     pid=12345,
+                    on_connected=lambda: None,
                 ),
             )
             client.start()

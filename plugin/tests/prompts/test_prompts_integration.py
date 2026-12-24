@@ -219,6 +219,10 @@ def _fake_translate(key: str, **kwargs: object) -> str:
     return raw.format(**kwargs) if kwargs else raw
 
 
+class _NoPairing:
+    def active_challenge(self) -> None: ...
+
+
 class _Harness:
     def __init__(self, *, observe_returns: bool = True) -> None:
         self.clarify_answers: list[tuple[str, str]] = []
@@ -404,6 +408,8 @@ class _Harness:
             secrets_provider=secrets_svc,
             cipher_factory=noiseprotocol_adapter.NoiseProtocolCipherFactory(),
             rpc_server_factory=_build_rpc_server,
+            pairing_challenge_provider=_NoPairing(),
+            on_device_revoked=lambda _device_id: None,
         )
 
     async def connect_phone(

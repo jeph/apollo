@@ -120,8 +120,6 @@ class _ChatPromptReplyPublisher:
         self._chat_service_ref = chat_service_ref
 
     async def publish_reply(self, conversation_id: str, content: str) -> None:
-        if not self._chat_service_ref:
-            return
         await self._chat_service_ref[0].on_assistant_reply(conversation_id, content)
 
 
@@ -247,7 +245,7 @@ def _build_session(
 
 def _build_platform_runtime(
     ctx: _CompositionContext,
-    dispatcher: chat_domain.ChatTurnDispatcher,
+    dispatcher: hermes_platform_adapter.LateBoundTurnDispatcher,
 ) -> hermes_platform_adapter.PlatformAdapterRuntime:
     flush_scheduler = event_broadcaster.AsyncioDeltaFlushScheduler()
     engine = sqlalchemy_db.create_sqlite_engine(ctx.runtime_config.database_path)
@@ -258,9 +256,7 @@ def _build_platform_runtime(
         ctx.hermes_home,
         persistence=ctx.api.persistence,
         messages=history_store,
-        route_cleaner=dispatcher.remove_session_routes
-        if isinstance(dispatcher, hermes_platform_adapter.LateBoundTurnDispatcher)
-        else None,
+        route_cleaner=dispatcher.remove_session_routes,
     )
 
     pushes, registrations = _build_pushes(
@@ -290,9 +286,11 @@ def _build_platform_runtime(
     )
     bridge = inbox_bridge.InboxBridge(inbox)
 
+    def _is_turn_active(conv_id: str) -> bool:
+        return chat_service_ref[0].has_active_turn(conv_id)
+
     def _on_conversation_deleted(conv_id: str) -> None:
-        if chat_service_ref:
-            chat_service_ref[0].clear_conversation_state(conv_id)
+        chat_service_ref[0].clear_conversation_state(conv_id)
         prompt_service.clear_conversation_prompts(conv_id)
         pushes.forget(conv_id)
 
@@ -307,9 +305,7 @@ def _build_platform_runtime(
             ),
             clock=_utc_now,
             scheduler=flush_scheduler,
-            is_turn_active=lambda conv_id: (
-                bool(chat_service_ref) and chat_service_ref[0].has_active_turn(conv_id)
-            ),
+            is_turn_active=_is_turn_active,
             on_conversation_deleted=_on_conversation_deleted,
         ),
     )
@@ -410,9 +406,7 @@ def _build_platform_runtime(
         ctx.turn_hook_bridge.bind(
             loop,
             chat_service,
-            running_agent=dispatcher.running_agent
-            if isinstance(dispatcher, hermes_platform_adapter.LateBoundTurnDispatcher)
-            else None,
+            running_agent=dispatcher.running_agent,
         )
         bridge.start(loop)
 
@@ -454,12 +448,11 @@ def _compose_surfaces(
     ctx: hermes_adapter.HermesPluginContext,
     request_signed_in: Callable[..., Any] | None,
 ) -> hermes_adapter.HermesSurfaces:
-    default_home = hermes_adapter.default_hermes_home()
-    hermes_home = plugin_config.resolve_hermes_home(env, default_home)
+    hermes_home = plugin_config.resolve_hermes_home(
+        env, hermes_adapter.default_hermes_home()
+    )
     runtime_config = plugin_config.resolve_runtime_config(
-        env,
-        default_home,
-        default_data_dir=hermes_adapter.default_plugin_data_dir(),
+        env, hermes_adapter.default_plugin_data_dir()
     )
     key_generator = crypto_adapter.X25519KeyPairGenerator()
     secrets_repo = file_store.FileSecretsRepository(
