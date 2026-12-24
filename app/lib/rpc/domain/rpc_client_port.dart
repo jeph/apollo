@@ -8,6 +8,8 @@ import 'package:apollo/noise/domain/noise_session.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 
 abstract interface class ApolloRpcClient {
+  void setAwaitingReply({required bool awaiting});
+
   void setVisibility({
     required String? conversationId,
     required Set<String> previews,

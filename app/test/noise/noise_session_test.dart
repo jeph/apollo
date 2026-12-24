@@ -56,6 +56,9 @@ final class _MemoryTransportChannel implements BinaryTransportChannel {
   }
 
   @override
+  void checkConnectionEvery(Duration interval) {}
+
+  @override
   Future<void> close() async {
     _outbound.add(null);
   }

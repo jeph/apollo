@@ -10,17 +10,24 @@ import 'package:apollo/shared/base64url.dart';
 import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
-typedef WebSocketChannelOpener = WebSocketChannel Function(
-  Uri uri, {
-  Map<String, String> headers,
-});
-
 final class WebSocketBinaryChannel implements BinaryTransportChannel {
-  new(this._channel) : _iterator = StreamIterator<Object?>(_channel.stream);
+  new(WebSocket socket)
+    : _socket = socket,
+      _channel = IOWebSocketChannel(socket) {
+    checkConnectionEvery(waitingConnectionCheckInterval);
+  }
 
+  final WebSocket _socket;
   final WebSocketChannel _channel;
-  final StreamIterator<Object?> _iterator;
+  late final _iterator = StreamIterator<Object?>(_channel.stream);
+  late Duration _checkInterval;
   bool _closed = false;
+
+  @override
+  void checkConnectionEvery(Duration interval) {
+    _checkInterval = interval;
+    _socket.pingInterval = interval;
+  }
 
   @override
   int? get closeCode => _channel.closeCode;
@@ -38,6 +45,7 @@ final class WebSocketBinaryChannel implements BinaryTransportChannel {
     } on WebSocketChannelException catch (error) {
       throw RpcTransportException('WebSocket receive failed: $error');
     }
+    checkConnectionEvery(_checkInterval);
 
     final frame = _iterator.current;
     if (frame is Uint8List) {
@@ -69,12 +77,8 @@ final class WebSocketBinaryChannel implements BinaryTransportChannel {
 }
 
 final class WebSocketChannelConnector implements WebSocketTransportConnector {
-  new({
-    WebSocketChannelOpener? opener,
-    this.connectTimeout = defaultRelayConnectTimeout,
-  }) : _opener = opener ?? IOWebSocketChannel.connect;
+  const new({this.connectTimeout = defaultRelayConnectTimeout});
 
-  final WebSocketChannelOpener _opener;
   final Duration connectTimeout;
 
   @override
@@ -82,29 +86,18 @@ final class WebSocketChannelConnector implements WebSocketTransportConnector {
     Uri uri, {
     required Uint8List handshake,
   }) async {
-    final channel = _opener(
-      uri,
+    final opening = WebSocket.connect(
+      uri.toString(),
       headers: {
         HttpHeaders.authorizationHeader:
             'Noise ${encodeBase64UrlNoPad(handshake)}',
       },
     );
     try {
-      await channel.ready.timeout(connectTimeout);
+      return WebSocketBinaryChannel(await opening.timeout(connectTimeout));
     } on Object catch (error) {
-      // Do not await sink.close(): AdapterWebSocketChannel never attaches a
-      // stream listener on connect failure, so awaiting sink.close() hangs.
-      unawaited(_ignoreSinkCloseErrors(channel.sink.close()));
+      opening.then((late) => late.close()).ignore();
       throw RpcTransportException('failed to connect to relay $uri: $error');
     }
-    return WebSocketBinaryChannel(channel);
-  }
-}
-
-Future<void> _ignoreSinkCloseErrors(Future<void> future) async {
-  try {
-    await future;
-  } on Object {
-    return;
   }
 }

@@ -2598,7 +2598,14 @@ final class ChatService {
     );
   }
 
+  void _updateAwaitingReply() => _gatewayClient.setAwaitingReply(
+    awaiting: _activeTurnConversations.any(
+      (conversation) => !_activePrompts.containsKey(conversation),
+    ),
+  );
+
   void _emitActiveTurns() {
+    _updateAwaitingReply();
     if (!_activeTurnsController.isClosed) {
       _activeTurnsController.add(activeTurnConversations);
     }
@@ -2623,6 +2630,7 @@ final class ChatService {
   }
 
   void _emitActivePrompts() {
+    _updateAwaitingReply();
     if (!_activePromptsController.isClosed) {
       _activePromptsController.add(activePrompts);
     }

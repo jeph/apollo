@@ -399,7 +399,7 @@ How the app and the plugin talk inside the encrypted channel.
 - **Size limit:** a Noise message holds at most 65,535 bytes. A longer JSON object, such as a page of history, is split across several frames.
 - **Why:** every layer is a standard with Dart and Python libraries. Only the list of calls and events below is ours.
 - **Direction:** the app makes calls and gets replies. The plugin sends events as notifications, which need no reply.
-- **Connection:** open only while the app is in use, kept alive by WebSocket pings.
+- **Connection:** open only while the app is in use, kept alive by WebSocket pings. The app also pings, because a connection can die without either side being told. It pings after 10 seconds without incoming data while it waits for an answer, and after 30 seconds when idle or uploading. If nothing arrives for as long again, it reconnects. An upload gets more time because the ping queues behind the data being sent.
 - **Libraries, not our own code.** WebSocket and JSON-RPC are handled by existing libraries on both sides. Apollo does not implement either protocol itself; it only registers its calls and events with the library.
 
 Libraries:

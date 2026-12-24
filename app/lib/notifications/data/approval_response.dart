@@ -45,7 +45,7 @@ Future<void> receiveApprovalAction(NotificationResponse response) async {
     isLocked: androidDeviceLocked,
     respond: RpcApprovalResponse(
       connectionService: GatewayConnectionService(
-        connector: WebSocketChannelConnector(),
+        connector: const WebSocketChannelConnector(),
         cipherFactory: CryptographyNoiseCipherFactory(),
         compressor: const ZlibMessageCompressor(),
         rpcClientFactory: const JsonRpcClientFactory(),

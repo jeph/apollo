@@ -137,7 +137,7 @@ Future<void> main() async {
 
   final sha256 = CryptographySha256Digest();
   final gatewayConnectionService = GatewayConnectionService(
-    connector: WebSocketChannelConnector(),
+    connector: const WebSocketChannelConnector(),
     cipherFactory: CryptographyNoiseCipherFactory(),
     compressor: const ZlibMessageCompressor(),
     rpcClientFactory: const JsonRpcClientFactory(),

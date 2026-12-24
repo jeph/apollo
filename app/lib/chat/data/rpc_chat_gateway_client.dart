@@ -42,6 +42,13 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
   String? _conversationId;
   Set<String> _previews = const {};
   String? _screenConversationId;
+  bool _awaitingReply = false;
+
+  @override
+  void setAwaitingReply({required bool awaiting}) {
+    _awaitingReply = awaiting;
+    _session?.client.setAwaitingReply(awaiting: awaiting);
+  }
 
   @override
   void setVisibility({
@@ -545,6 +552,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
         onDone: () => unawaited(_closeSession(session)),
         onError: (_) => unawaited(_closeSession(session)),
       );
+      session.client.setAwaitingReply(awaiting: _awaitingReply);
       if (_conversationId != null ||
           _previews.isNotEmpty ||
           _screenConversationId != null) {

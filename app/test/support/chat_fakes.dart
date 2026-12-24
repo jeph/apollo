@@ -337,11 +337,15 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
 
   String? visibleConversation;
   Set<String> previews = const {};
+  bool awaitingReply = false;
   String? screenConversation;
   final sharedScreens = <({String requestId, ScreenCapture capture})>[];
   final refusedScreens = <({String requestId, ScreenCaptureFailure reason})>[];
   bool screenAccepted = true;
   ChatException? screenError;
+
+  @override
+  void setAwaitingReply({required bool awaiting}) => awaitingReply = awaiting;
 
   @override
   void setVisibility({

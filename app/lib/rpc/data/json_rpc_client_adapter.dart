@@ -22,7 +22,9 @@ import 'package:stream_channel/stream_channel.dart';
 const _sendAttachmentsFailure = 'Could not send attachments.';
 
 final class JsonRpcClientAdapter implements ApolloRpcClient {
-  new(StreamChannel<String> channel) : _peer = json_rpc_2.Peer(channel) {
+  new(StreamChannel<String> channel, {required this._checkConnectionEvery})
+    : _peer = json_rpc_2.Peer(channel) {
+    _updateConnectionCheck();
     _eventsController = StreamController<RpcServerEvent>.broadcast(
       onListen: _flushPendingEvents,
     );
@@ -32,10 +34,18 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   }
 
   factory overNoise(NoiseEncryptedChannel channel) {
-    return JsonRpcClientAdapter(NoiseStringStreamChannel(channel));
+    return JsonRpcClientAdapter(
+      NoiseStringStreamChannel(channel),
+      checkConnectionEvery: channel.checkConnectionEvery,
+    );
   }
 
   final json_rpc_2.Peer _peer;
+  final void Function(Duration interval) _checkConnectionEvery;
+  Duration? _connectionCheckInterval;
+  int _pendingRequests = 0;
+  int _pendingUploads = 0;
+  bool _awaitingReply = false;
   late final StreamController<RpcServerEvent> _eventsController;
   final List<RpcServerEvent> _pendingEvents = <RpcServerEvent>[];
   bool _hasHadListener = false;
@@ -44,6 +54,24 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
 
   @override
   Stream<RpcServerEvent> get events => _eventsController.stream;
+
+  @override
+  void setAwaitingReply({required bool awaiting}) {
+    _awaitingReply = awaiting;
+    _updateConnectionCheck();
+  }
+
+  void _updateConnectionCheck() {
+    // A ping queues behind upload data, so a slow upload needs more time.
+    final waiting =
+        _pendingUploads == 0 && (_awaitingReply || _pendingRequests > 0);
+    final interval = waiting
+        ? waitingConnectionCheckInterval
+        : quietConnectionCheckInterval;
+    if (interval == _connectionCheckInterval) return;
+    _connectionCheckInterval = interval;
+    _checkConnectionEvery(interval);
+  }
 
   @override
   void setVisibility({
@@ -73,6 +101,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
         app: capture.app,
         imageBase64: await _encodeChunk(capture.image),
       ),
+      isUpload: true,
     );
   }
 
@@ -85,8 +114,12 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
         ),
       );
 
-  Future<bool> _answerScreenRequest(ShareScreenParams params) => _callTyped(
+  Future<bool> _answerScreenRequest(
+    ShareScreenParams params, {
+    bool isUpload = false,
+  }) => _callTyped(
     WireRequest.shareScreen(params).map((result) => result.accepted),
+    isUpload: isUpload,
   );
 
   @override
@@ -149,6 +182,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
       return _callTyped(
         WireRequest.send(params).map(sendReceiptFromWire),
         failureMessage: uploads == null ? null : _sendAttachmentsFailure,
+        isUpload: uploads != null,
       );
     }
 
@@ -236,6 +270,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     final result = await _callTyped(
       WireRequest.uploadChunk(params),
       failureMessage: _sendAttachmentsFailure,
+      isUpload: true,
     );
     if (result.nextOffset != nextOffset) {
       throw const RpcTransportException('Invalid attachment upload offset.');
@@ -489,12 +524,19 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     WireRequest<T> request, {
     String? failureMessage,
     String? invalidResponseMessage,
+    bool isUpload = false,
   }) async {
     final method = request.method;
     if (_peer.isClosed) {
       throw const RpcTransportException('RPC connection is closed');
     }
     final Object? rawResult;
+    _pendingRequests++;
+    if (isUpload) {
+      _pendingUploads++;
+      _connectionCheckInterval = null;
+    }
+    _updateConnectionCheck();
     try {
       rawResult = await _peer.sendRequest(method, request.params);
     } on json_rpc_2.RpcException catch (error) {
@@ -508,6 +550,10 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
       throw RpcTransportException(
         failureMessage ?? 'RPC request $method failed: $error',
       );
+    } finally {
+      _pendingRequests--;
+      if (isUpload) _pendingUploads--;
+      _updateConnectionCheck();
     }
 
     return await _decodeResult(

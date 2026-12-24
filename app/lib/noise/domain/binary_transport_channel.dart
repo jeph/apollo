@@ -7,5 +7,7 @@ abstract interface class BinaryTransportChannel {
 
   Future<void> sendBytes(Uint8List payload);
 
+  void checkConnectionEvery(Duration interval);
+
   Future<void> close();
 }

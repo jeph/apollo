@@ -30,6 +30,7 @@ import 'package:apollo/rpc/domain/rpc_models.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:json_rpc_2/json_rpc_2.dart' as json_rpc_2;
+import 'package:stream_channel/stream_channel.dart';
 
 import '../support/memory_transport.dart';
 
@@ -256,6 +257,87 @@ void main() {
         gateway.client.readConversation(conversationId: 'trip', throughId: 7),
         throwsA(isA<ChatGatewayUnavailableException>()),
       );
+    });
+  });
+
+  group('Connection checks', () {
+    const waiting = waitingConnectionCheckInterval;
+    const quiet = quietConnectionCheckInterval;
+    late json_rpc_2.Peer hermes;
+    late List<Duration> checks;
+    late JsonRpcClientAdapter client;
+
+    setUp(() {
+      final channel = StreamChannelController<String>();
+      hermes = json_rpc_2.Peer(channel.foreign);
+      checks = [];
+      client = JsonRpcClientAdapter(
+        channel.local,
+        checkConnectionEvery: checks.add,
+      );
+      addTearDown(client.close);
+    });
+
+    test('should check sooner only while a request is unanswered', () async {
+      final reply = Completer<Map<String, Object?>>();
+      hermes.registerMethod('commands', (json_rpc_2.Parameters _) {
+        return reply.future;
+      });
+      unawaited(hermes.listen());
+      expect(checks, [quiet]);
+
+      final commands = client.commands();
+      expect(checks, [quiet, waiting]);
+      reply.complete({'commands': <Object?>[]});
+      await commands;
+
+      expect(checks, [quiet, waiting, quiet]);
+    });
+
+    test('should check sooner while Hermes is working on a reply', () {
+      client
+        ..setAwaitingReply(awaiting: true)
+        ..setAwaitingReply(awaiting: true)
+        ..setAwaitingReply(awaiting: false);
+
+      expect(checks, [quiet, waiting, quiet]);
+    });
+
+    test('should restart the clock when an upload starts', () async {
+      client.shareScreen('look', (app: 'Maps', image: Uint8List(3))).ignore();
+      await _until(() => checks.length == 2);
+
+      expect(checks, [quiet, quiet]);
+    });
+
+    test('should give a slow upload more time', () async {
+      final reply = Completer<Map<String, Object?>>();
+      hermes.registerMethod('send', (json_rpc_2.Parameters _) => reply.future);
+      unawaited(hermes.listen());
+      client.setAwaitingReply(awaiting: true);
+
+      final sent = client.send(
+        conversationId: 'trip',
+        clientMessageId: 'photo',
+        text: '',
+        attachments: [
+          OutgoingAttachment(
+            name: 'a.png',
+            mimeType: 'image/png',
+            bytes: Uint8List(3),
+          ),
+        ],
+      );
+      await _until(() => checks.length == 3);
+      expect(checks, [quiet, waiting, quiet]);
+      reply.complete({
+        'conversation_id': 'trip',
+        'client_message_id': 'photo',
+        'deduplicated': false,
+      });
+      await sent;
+
+      expect(checks, [quiet, waiting, quiet, waiting]);
     });
   });
 

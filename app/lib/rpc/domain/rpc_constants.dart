@@ -7,6 +7,8 @@ const relayAppPathPrefix = '/v2/app';
 const relayDeviceIdQueryParam = 'device_id';
 const relayChallengeIdQueryParam = 'challenge_id';
 const defaultRelayConnectTimeout = Duration(seconds: 10);
+const waitingConnectionCheckInterval = Duration(seconds: 10);
+const quietConnectionCheckInterval = Duration(seconds: 30);
 
 const relayCloseCodePluginOffline = 4404;
 const relayCloseCodePluginConnectTimeout = 4408;

@@ -457,6 +457,49 @@ void main() {
       },
     );
 
+    test(
+      'should await a reply during a turn except while Hermes awaits the user',
+      () async {
+        final stack = await TestChatStack.open();
+        addTearDown(stack.dispose);
+        await stack.service.connect(_gatewayTarget());
+        final awaiting = <bool>[];
+        Future<void> after(ChatGatewayEvent event) async {
+          stack.gatewayClient.emitEvent(event);
+          await pumpEventQueue();
+          awaiting.add(stack.gatewayClient.awaitingReply);
+        }
+
+        final now = stack.clock.now();
+        await after(
+          ChatTurnEvent(
+            conversationId: 'conv-1',
+            status: ChatTurnStatus.started,
+            timestamp: now,
+          ),
+        );
+        await after(ChatPromptEvent(_approvalPrompt()));
+        await after(
+          ChatPromptClosedEvent(
+            promptId: 'approval:req-1',
+            conversationId: 'conv-1',
+            kind: ChatPromptKind.approval,
+            reason: ChatPromptCloseReason.answered,
+            timestamp: now,
+          ),
+        );
+        await after(
+          ChatTurnEvent(
+            conversationId: 'conv-1',
+            status: ChatTurnStatus.finished,
+            timestamp: now,
+          ),
+        );
+
+        expect(awaiting, [true, false, true, false]);
+      },
+    );
+
     test('should clear stale prompt when respond RPC returns conversation '
         'conflict', () async {
       final syncedPrompt = _approvalPrompt(promptId: 'approval:synced');

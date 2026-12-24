@@ -752,6 +752,8 @@ abstract interface class PushChannel {
 }
 
 abstract interface class ChatGatewayClient {
+  void setAwaitingReply({required bool awaiting});
+
   void setVisibility({
     required String? conversationId,
     required Set<String> previews,
