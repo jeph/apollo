@@ -34,16 +34,12 @@ internal fun bubbleDescription(title: String?, mood: OrbMood, needsAnswer: Boole
 internal class AssistantBubble(
     private val app: ApolloApplication,
     private val onDismiss: () -> Unit
-) {
+) : SharedPreferences.OnSharedPreferenceChangeListener {
     private val context by lazy { app.overlayContext() }
     private val density get() = context.resources.displayMetrics.density
     private val chats get() = app.overlayPreferences.takeIf { it.enabled }?.dock
     private val preferences =
         app.getSharedPreferences(BubbleMemory.FILE, Context.MODE_PRIVATE)
-    private val onStored = SharedPreferences.OnSharedPreferenceChangeListener { stored, _ ->
-        memory = BubbleMemory(stored.all)
-        refresh()
-    }
     private var memory = BubbleMemory(preferences.all)
     private var view: DockedBubble? = null
     var service: AssistantService? = null
@@ -88,7 +84,13 @@ internal class AssistantBubble(
         }
 
     init {
-        preferences.registerOnSharedPreferenceChangeListener(onStored)
+        // Android keeps only a weak reference, and R8 drops a field that nothing else reads.
+        preferences.registerOnSharedPreferenceChangeListener(this)
+    }
+
+    override fun onSharedPreferenceChanged(stored: SharedPreferences, key: String?) {
+        memory = BubbleMemory(stored.all)
+        refresh()
     }
 
     fun refresh() {
