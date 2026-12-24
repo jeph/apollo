@@ -1,4 +1,5 @@
 import 'package:apollo/live/domain/call_end.dart';
+import 'package:apollo/live/domain/telling.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 
 /// One call. Once it has ended, every command but [hangUp] does nothing.
@@ -7,18 +8,20 @@ abstract interface class VoiceCall {
   /// couldn't start.
   Stream<VoiceEvent> start();
 
-  /// How loud the user is, from 0 to 1.
+  /// How loud the user is, from 0 to 1. Can have several listeners.
   Stream<double> get microphoneLevel;
+
+  /// How loud the voice is, from 0 to 1. Can have several listeners.
+  Stream<double> get voiceLevel;
 
   /// Before [CallReady], this decides whether the microphone starts muted.
   Future<void> setMuted({required bool muted});
 
   /// Asks the voice to tell the user. Only [VoiceSaid] shows whether it did.
-  /// `requestId` is null for news nobody asked for.
-  Future<void> say(String result, {String? requestId});
+  Future<void> say(Telling telling);
 
   /// Lets the voice know without telling the user.
-  Future<void> note(String text, {String? requestId});
+  Future<void> note(String text);
 
   /// Also stops a call that is still starting, and follows [CallEnded]. The
   /// microphone is free when this completes.
