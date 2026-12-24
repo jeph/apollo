@@ -39,15 +39,16 @@ def default_compose_file() -> pathlib.Path:
 
 
 def format_env_endpoints(endpoints: stack_domain.StackEndpoints) -> str:
+    voice_port = endpoints.fake_voice_port
     pairs = (
         ("PROJECT", endpoints.project),
         ("RELAY_PORT", str(endpoints.relay_port)),
         ("FAKE_LLM_PORT", str(endpoints.fake_llm_port)),
-        ("FAKE_VOICE_PORT", str(endpoints.fake_voice_port)),
+        ("FAKE_VOICE_PORT", "" if voice_port is None else str(voice_port)),
         ("RELAY_HTTP_URL", endpoints.relay_http_url),
         ("RELAY_WS_URL", endpoints.relay_ws_url),
         ("FAKE_LLM_URL", endpoints.fake_llm_url),
-        ("FAKE_VOICE_URL", endpoints.fake_voice_url),
+        ("FAKE_VOICE_URL", endpoints.fake_voice_url or ""),
         ("ANDROID_ADB_REVERSE", endpoints.android_adb_reverse),
     )
     return "\n".join(f"{key}={shlex.quote(value)}" for key, value in pairs)
@@ -272,26 +273,25 @@ class CliApp:
         self,
         target: parser.ServiceTarget,
     ) -> llm_domain.LlmController:
-        if target.url is not None:
-            return self._llm_factory(target.url)
-        return self._llm_factory(self._resolve_endpoints(target).fake_llm_url)
+        return self._llm_factory(self._resolve_url(target, "fake-llm"))
 
     def _resolve_voice_controller(
         self,
         target: parser.ServiceTarget,
     ) -> voice_domain.VoiceController:
-        if target.url is not None:
-            return self._voice_factory(target.url)
-        return self._voice_factory(self._resolve_endpoints(target).fake_voice_url)
+        return self._voice_factory(self._resolve_url(target, "fake-voice"))
 
-    def _resolve_endpoints(
+    def _resolve_url(
         self,
         target: parser.ServiceTarget,
-    ) -> stack_domain.StackEndpoints:
+        service: stack_domain.ReachableService,
+    ) -> str:
+        if target.url is not None:
+            return target.url
         if target.task_id is None:
             msg = "Provide either <task-id> or --url."
             raise parser.UsageError(msg)
-        return self._stack.resolve_endpoints(target.task_id)
+        return self._stack.resolve_url(target.task_id, service)
 
     def _write_json(self, payload: object) -> int:
         self._streams.stdout.write(json.dumps(payload, indent=2) + "\n")

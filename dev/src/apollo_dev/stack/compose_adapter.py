@@ -115,14 +115,14 @@ def parse_compose_ps_output(raw_output: str) -> tuple[domain.ServiceStatus, ...]
 
 
 def parse_media_ports(raw_output: str) -> range | None:
-    ports = [
-        publisher.published_port
-        for row in _parse_ps_rows(raw_output)
-        for publisher in row.publishers or ()
-        if row.service == "fake-voice"
-        and publisher.protocol == "udp"
-        and publisher.published_port
-    ]
+    ports: list[int] = []
+    for row in _parse_ps_rows(raw_output):
+        if row.service == "fake-voice":
+            ports.extend(
+                publisher.published_port
+                for publisher in row.publishers or ()
+                if publisher.protocol == "udp" and publisher.published_port
+            )
     return range(min(ports), max(ports) + 1) if ports else None
 
 

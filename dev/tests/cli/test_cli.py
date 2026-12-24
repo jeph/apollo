@@ -46,13 +46,14 @@ class FakeComposeRunner:
 
     def list_services(self, project: str) -> tuple[stack_domain.ServiceStatus, ...]:
         self.calls.append(("list_services", project))
-        return (
+        return tuple(
             stack_domain.ServiceStatus(
-                service="relay",
-                name=f"{project}-relay-1",
+                service=service,
+                name=f"{project}-{service}-1",
                 state="running",
                 health="healthy",
-            ),
+            )
+            for service in ("relay", "fake-voice")
         )
 
     def logs(
@@ -298,11 +299,12 @@ class TestCliApp:
             },
             "services": [
                 {
-                    "service": "relay",
-                    "name": "apollo-smoke-relay-1",
+                    "service": service,
+                    "name": f"apollo-smoke-{service}-1",
                     "state": "running",
                     "health": "healthy",
-                },
+                }
+                for service in ("relay", "fake-voice")
             ],
         }
 

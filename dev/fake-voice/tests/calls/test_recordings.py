@@ -212,7 +212,7 @@ class TestResultsOfRecordedCalls:
             ),
             (
                 "told-result-not-repeated",
-                ["Canto", "Canto"],
+                ["Canto", "Canto", "tram", "tram"],
             ),
         ],
     )

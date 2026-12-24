@@ -5,11 +5,23 @@ import pytest
 from apollo_dev.stack import domain
 
 
+def _running(service: str) -> domain.ServiceStatus:
+    return domain.ServiceStatus(
+        service=service,
+        name=f"apollo-smoke-{service}-1",
+        state="running",
+        health="healthy",
+    )
+
+
+_SERVICES = tuple(map(_running, domain.VALID_SERVICES))
+
+
 class FakeComposeRunner:
     def __init__(
         self,
         ports: dict[tuple[str, str, int], domain.HostPort] | None = None,
-        services: tuple[domain.ServiceStatus, ...] = (),
+        services: tuple[domain.ServiceStatus, ...] = _SERVICES,
         logs_exit_code: int = 0,
         exec_exit_code: int = 0,
         media_ports: range | None = None,
@@ -162,6 +174,7 @@ class TestStackController:
         assert compose.calls == [
             ("media_ports", "apollo-smoke"),
             ("up", "apollo-smoke", range(40_120, 40_130)),
+            ("list_services", "apollo-smoke"),
             ("resolve_port", "apollo-smoke", "relay", 8080),
             ("resolve_port", "apollo-smoke", "fake-llm", 8000),
             ("resolve_port", "apollo-smoke", "fake-voice", 8000),
@@ -179,24 +192,7 @@ class TestStackController:
         assert ("up", "apollo-smoke", running) in compose.calls
 
     def test_should_return_endpoints_and_service_statuses_for_info(self) -> None:
-        services = (
-            domain.ServiceStatus(
-                service="relay",
-                name="apollo-smoke-relay-1",
-                state="running",
-                health="healthy",
-            ),
-            domain.ServiceStatus(
-                service="hermes",
-                name="apollo-smoke-hermes-1",
-                state="running",
-                health="healthy",
-            ),
-        )
-        compose = FakeComposeRunner(
-            ports=_default_ports("apollo-smoke"),
-            services=services,
-        )
+        compose = FakeComposeRunner(ports=_default_ports("apollo-smoke"))
         controller, _, _, _ = _make_controller(compose)
         expected = domain.StackInfo(
             endpoints=domain.StackEndpoints(
@@ -211,7 +207,7 @@ class TestStackController:
                 fake_voice_url="http://127.0.0.1:32777",
                 android_adb_reverse="adb reverse tcp:32779 tcp:32779",
             ),
-            services=services,
+            services=_SERVICES,
         )
 
         actual = controller.info("smoke")
@@ -237,6 +233,30 @@ class TestStackController:
         assert relay_checker.checked_urls == ["http://127.0.0.1:32779"]
         assert llm_checker.checked_urls == ["http://127.0.0.1:32778"]
         assert voice_checker.checked_urls == ["http://127.0.0.1:32777"]
+
+    def test_should_say_that_an_older_stack_runs_without_a_voice(self) -> None:
+        compose = FakeComposeRunner(
+            ports=_default_ports("apollo-smoke"),
+            services=(_running("relay"), _running("fake-llm")),
+        )
+        controller, _, _, voice_checker = _make_controller(compose)
+
+        endpoints = controller.info("smoke").endpoints
+        health = controller.health("smoke")
+
+        assert (endpoints.fake_voice_port, endpoints.fake_voice_url) == (None, None)
+        assert endpoints.fake_llm_url == "http://127.0.0.1:32778"
+        assert health.voice == domain.VoiceHealthSummary(status="not running")
+        assert voice_checker.checked_urls == []
+
+    def test_should_only_look_up_the_service_that_is_asked_for(self) -> None:
+        compose = FakeComposeRunner(ports=_default_ports("apollo-smoke"))
+        controller, _, _, _ = _make_controller(compose)
+
+        url = controller.resolve_url("smoke", "fake-llm")
+
+        assert url == "http://127.0.0.1:32778"
+        assert compose.calls == [("resolve_port", "apollo-smoke", "fake-llm", 8000)]
 
     def test_should_forward_logs_and_reject_non_positive_tail(self) -> None:
         compose = FakeComposeRunner(logs_exit_code=0)

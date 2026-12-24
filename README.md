@@ -309,7 +309,7 @@ uv run --project dev apollo-dev stack info my-task
 uv run --project dev apollo-dev stack health my-task
 ```
 
-`up` prints the endpoints as JSON. `info` also shows container status. `health` checks `/health` on the relay, `fake-llm` and `fake-voice`. To load the addresses into your shell, use `--format env` with `up` or `info`.
+`up` prints the endpoints as JSON. `info` also shows container status. `health` checks `/health` on the relay, `fake-llm` and `fake-voice`. To load the addresses into your shell, use `--format env` with `up` or `info`. In a stack that was started before `fake-voice` existed, its fields are `null` in JSON and empty in the shell. Run `stack up` again to add it.
 
 ```bash
 eval "$(uv run --project dev apollo-dev stack info my-task --format env)"
@@ -368,7 +368,7 @@ Use `--file replies.json` or `--file -` for stdin in place of `--json`. Invalid 
 
 Live calls in the stack go to `fake-voice`, so they need no ChatGPT sign-in and use no allowance. Without a script, it waits until you speak, always understands "Please find me a table for two tonight, around eight.", hands that over, and says "I'm on it."
 
-Queue one script per call, before the call starts. The simplest script sets only what the voice understands each time you speak.
+Queue one script per call, before the call starts. The simplest script sets only what the voice understands the first time you speak.
 
 ```bash
 uv run --project dev apollo-dev voice health my-task
@@ -415,7 +415,7 @@ For anything else, write the scripts as JSON and pass them with `--json`, `--fil
 | `commentary` | The same for messages on the `commentary` channel, which are otherwise never spoken |
 | `refuse` | Refuse the call: `{"as": "not_signed_in"}` or `{"as": "used_up"}`, with optional `resets_at` and `voice_limit_message` |
 | `interruptible` | Whether speaking stops the voice (default `true`) |
-| `repeat` | Start over after the last step (default `false`) |
+| `repeat` | Start over after the last step (default `false`, or `true` without `steps` and `hears`) |
 
 | Step | Meaning |
 | --- | --- |

@@ -9,6 +9,7 @@ _ORDER = re.compile(
     re.IGNORECASE,
 )
 _WORD_LIMIT = re.compile(r"\bat most (\d+) words\b", re.IGNORECASE)
+_SILENCE = re.compile(r"\bstay silent\b", re.IGNORECASE)
 _REMINDER = re.compile(r"\b(?:has|have) not\b", re.IGNORECASE)
 
 
@@ -30,6 +31,8 @@ class ResultMemory:
         if order is None:
             is_answer = self._answered_by(delegation_id) is not None
             return turns.split_pieces(text) if is_answer else ()
+        if _SILENCE.search(order.group()):
+            return ()
         fact = text[order.end() :]
         limit = _WORD_LIMIT.search(order.group())
         shortened = fact.split()[: int(limit[1])] if limit else [fact]
