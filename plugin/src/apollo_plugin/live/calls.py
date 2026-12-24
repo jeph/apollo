@@ -23,12 +23,15 @@ def build_calls(
     get_setting: Callable[[str], object],
     now_ms: Callable[[], int],
 ) -> chatgpt_calls.ChatGptCalls | None:
+    headers = chatgpt_calls.call_headers(hermes_version)
     exchange: chatgpt_calls.CallExchange
     if dev_address is not None:
-        exchange = development_exchange.DevelopmentExchange(dev_address)
+        exchange = development_exchange.DevelopmentExchange(
+            dev_address, headers=headers
+        )
     elif request_signed_in is not None:
         exchange = signed_in_exchange.SignedInExchange(
-            request_signed_in, hermes_version=hermes_version, now_ms=now_ms
+            request_signed_in, headers=headers, now_ms=now_ms
         )
     else:
         return None

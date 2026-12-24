@@ -5,6 +5,7 @@ import dataclasses
 import pathlib
 from typing import TYPE_CHECKING, Literal
 
+from apollo_dev.real_voice import domain as real_voice_domain
 from apollo_dev.stack import domain as stack_domain
 
 if TYPE_CHECKING:
@@ -165,6 +166,14 @@ class VoiceAudioCommand:
     output: pathlib.Path
 
 
+@dataclasses.dataclass(frozen=True)
+class VoiceRealCommand:
+    compose_file: pathlib.Path | None
+    login_host: real_voice_domain.LoginHost
+    limits: real_voice_domain.Limits
+    port: int
+
+
 StackCommand = (
     StackUpCommand
     | StackInfoCommand
@@ -189,7 +198,7 @@ VoiceCommand = (
     | VoiceInspectCommand
     | VoiceAudioCommand
 )
-ParsedCommand = StackCommand | LlmCommand | VoiceCommand
+ParsedCommand = StackCommand | LlmCommand | VoiceCommand | VoiceRealCommand
 
 _TARGET_ONLY_VOICE_COMMANDS = {
     "health": VoiceHealthCommand,
@@ -330,7 +339,7 @@ def _build_voice_subcommands(
 ) -> None:
     voice_parser = subparsers.add_parser(
         "voice",
-        help="Script and inspect the calls of fake-voice.",
+        help="Script and inspect the calls of fake-voice, or start real ones.",
     )
     voice_sub = voice_parser.add_subparsers(dest="voice_action", required=True)
 
@@ -388,6 +397,52 @@ def _build_voice_subcommands(
             help="Call ID from 'voice calls' (default: the latest call).",
         )
     audio_parser.add_argument("--output", type=pathlib.Path, required=True)
+    _add_real_voice_args(
+        voice_sub.add_parser(
+            "real",
+            help="Start calls with OpenAI's real voice, using a ChatGPT login.",
+        )
+    )
+
+
+def _add_real_voice_args(real_parser: argparse.ArgumentParser) -> None:
+    real_parser.add_argument(
+        "--login-host",
+        required=True,
+        help="SSH host with a Hermes that is signed in to ChatGPT.",
+    )
+    real_parser.add_argument(
+        "--login-path",
+        default=real_voice_domain.DEFAULT_LOGIN_PATH,
+        help="Where that Hermes keeps its login (default: %(default)s).",
+    )
+    real_parser.add_argument(
+        "--port",
+        type=int,
+        default=0,
+        help="Port on 127.0.0.1 (default: a free one).",
+    )
+    real_parser.add_argument(
+        "--max-seconds",
+        type=_positive_int,
+        default=real_voice_domain.DEFAULT_MAX_SECONDS,
+        help="Hang up after this time (default: %(default)s).",
+    )
+    real_parser.add_argument(
+        "--max-used-percent",
+        type=_positive_int,
+        default=real_voice_domain.DEFAULT_MAX_USED_PERCENT,
+        help="Refuse calls once this much of the allowance is used "
+        "(default: %(default)s).",
+    )
+
+
+def _positive_int(raw: str) -> int:
+    value = int(raw)
+    if value < 1:
+        msg = f"{raw} is not above 0"
+        raise argparse.ArgumentTypeError(msg)
+    return value
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -538,10 +593,25 @@ def _parse_voice_command(namespace: argparse.Namespace) -> VoiceCommand:
     raise UsageError(msg)
 
 
+def _parse_real_voice_command(namespace: argparse.Namespace) -> VoiceRealCommand:
+    return VoiceRealCommand(
+        compose_file=namespace.compose_file,
+        login_host=real_voice_domain.LoginHost(
+            namespace.login_host, namespace.login_path
+        ),
+        limits=real_voice_domain.Limits(
+            namespace.max_seconds, namespace.max_used_percent
+        ),
+        port=namespace.port,
+    )
+
+
 def parse_args(argv: Sequence[str] | None = None) -> ParsedCommand:
     namespace = build_parser().parse_args(argv)
     if namespace.group == "stack":
         return _parse_stack_command(namespace)
+    if namespace.group == "voice" and namespace.voice_action == "real":
+        return _parse_real_voice_command(namespace)
     if namespace.group == "voice":
         return _parse_voice_command(namespace)
     return _parse_llm_command(namespace)

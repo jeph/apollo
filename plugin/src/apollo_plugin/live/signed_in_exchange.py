@@ -23,15 +23,11 @@ class SignedInExchange:
         self,
         request_signed_in: Callable[..., Any],
         *,
-        hermes_version: str,
+        headers: Mapping[str, str],
         now_ms: Callable[[], int],
     ) -> None:
         self._request_signed_in = request_signed_in
-        self._headers = {
-            **chatgpt_calls.CALL_HEADERS,
-            "User-Agent": f"HermesAgent/{hermes_version}",
-            "originator": "hermes-agent",
-        }
+        self._headers = headers
         self._now_ms = now_ms
 
     def post(self, request: Mapping[str, object]) -> chatgpt_calls.Reply:

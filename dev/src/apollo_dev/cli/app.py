@@ -15,6 +15,8 @@ from apollo_dev.fakes import domain as fakes_domain
 from apollo_dev.llm import domain as llm_domain
 from apollo_dev.llm import http_adapter as llm_http_adapter
 from apollo_dev.llm import schemas as llm_schemas
+from apollo_dev.real_voice import http_adapter as real_voice_http_adapter
+from apollo_dev.real_voice import ssh_adapter as real_voice_ssh_adapter
 from apollo_dev.stack import (
     compose_adapter,
     media_ports_adapter,
@@ -178,6 +180,8 @@ class CliApp:
     def execute(self, command: parser.ParsedCommand) -> int:
         if isinstance(command, parser.StackCommand):
             return self._execute_stack(command)
+        if isinstance(command, parser.VoiceRealCommand):
+            return self._serve_real_voice(command)
         if isinstance(command, parser.VoiceCommand):
             return self._execute_voice(command)
         return self._execute_llm(command)
@@ -250,6 +254,25 @@ class CliApp:
                     "output": str(command.output),
                 }
         return self._write_json(payload)
+
+    def _serve_real_voice(self, command: parser.VoiceRealCommand) -> int:
+        def announce(port: int) -> None:
+            self._write_json(
+                {
+                    "url": f"http://127.0.0.1:{port}",
+                    "live_dev_url": f"http://host.docker.internal:{port}",
+                }
+            )
+            self._streams.stdout.flush()
+
+        real_voice_http_adapter.serve(
+            real_voice_ssh_adapter.SshChatGpt(command.login_host),
+            command.limits,
+            command.port,
+            announce=announce,
+            report=lambda line: print(line, file=self._streams.stderr, flush=True),
+        )
+        return _EXIT_OK
 
     def _handle_stack_up(self, command: parser.StackUpCommand) -> int:
         endpoints = self._stack.up(command.task_id)

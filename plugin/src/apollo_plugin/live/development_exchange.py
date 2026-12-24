@@ -17,8 +17,14 @@ _LOGGER = logging.getLogger(__name__)
 
 
 class DevelopmentExchange:
-    def __init__(self, address: plugin_config.LiveDevAddress) -> None:
+    def __init__(
+        self,
+        address: plugin_config.LiveDevAddress,
+        *,
+        headers: Mapping[str, str],
+    ) -> None:
         self._address = address
+        self._headers = headers
 
     def post(self, request: Mapping[str, object]) -> chatgpt_calls.Reply:
         connection = http.client.HTTPConnection(
@@ -32,10 +38,7 @@ class DevelopmentExchange:
                     "POST",
                     chatgpt_calls.CALL_PATH,
                     body=json.dumps(request).encode(),
-                    headers={
-                        **chatgpt_calls.CALL_HEADERS,
-                        "Content-Type": "application/json",
-                    },
+                    headers={**self._headers, "Content-Type": "application/json"},
                 )
                 response = connection.getresponse()
                 return chatgpt_calls.Reply(

@@ -18,7 +18,6 @@ MODEL_SETTING = "live_model"
 DEFAULT_VOICE = "juniper"
 
 CALL_PATH = "/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas"
-CALL_HEADERS = {"OpenAI-Alpha": "quicksilver=v2"}
 MAX_REPLY_BYTES = domain.MAX_SDP_LENGTH
 REQUEST_TIMEOUT_SECONDS = 20.0
 START_TIMEOUT_SECONDS = 30.0
@@ -49,6 +48,14 @@ class Reply:
 
 class CallExchange(Protocol):
     def post(self, request: Mapping[str, object]) -> Reply: ...
+
+
+def call_headers(hermes_version: str) -> dict[str, str]:
+    return {
+        "OpenAI-Alpha": "quicksilver=v2",
+        "User-Agent": f"HermesAgent/{hermes_version}",
+        "originator": "hermes-agent",
+    }
 
 
 def read_model(get_setting: Callable[[str], object]) -> str:

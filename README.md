@@ -445,6 +445,31 @@ Without an entry, the voice does what real calls showed:
 
 To send a stack's calls somewhere else, export `APOLLO_LIVE_DEV_URL` before `stack up`. For a server on your Mac, use `http://host.docker.internal:<port>`.
 
+### Call the real voice
+
+Use `fake-voice` for everything it can show. When you need OpenAI's real voice, for example to try a new prompt, `voice real` starts real calls for a stack. It borrows the ChatGPT login of a Hermes you can reach over SSH, and the calls use up that plan's allowance.
+
+```bash
+uv run --project dev apollo-dev voice real --login-host my-hermes --port 18000
+APOLLO_LIVE_DEV_URL=http://host.docker.internal:18000 \
+  uv run --project dev apollo-dev stack up my-task
+```
+
+Keep the first command running while you test. It prints when a call starts and ends, and nothing about what was said. Stop it with Ctrl+C, which also ends open calls.
+
+| Option | Meaning |
+| --- | --- |
+| `--login-host` | SSH host with the Hermes that is signed in. It needs `/usr/bin/python3` and a key that works without a password prompt |
+| `--login-path` | Where that Hermes keeps its login (default `~/.hermes/auth.json`) |
+| `--port` | Port on your Mac (default: a free one, shown at the start) |
+| `--max-seconds` | End each call after this time (default `120`) |
+| `--max-used-percent` | Refuse calls once this much of the allowance is used (default `80`) |
+
+- Ask the owner of the login first, and keep calls short.
+- The login never leaves its host. A small script reads it there for each request, sends the request to OpenAI and returns only the answer. It stores nothing, never renews the login and doesn't touch Hermes itself. When the login has expired, sign in again on that host.
+- If you see `MAY STILL BE RUNNING`, or if the command was killed or lost its connection, end the call on the phone yourself.
+- Never save or share recordings of real calls that contain addresses, account details or private speech.
+
 ### Pair a simulator or emulator
 
 Use a debug `dev` build and load the shell variables from [the local stack](#local-docker-stack). The iOS Simulator shares the Mac's loopback address. On Android, run `adb reverse tcp:$RELAY_PORT tcp:$RELAY_PORT` for the emulator first.

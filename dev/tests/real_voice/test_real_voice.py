@@ -1,0 +1,488 @@
+from __future__ import annotations
+
+import base64
+import contextlib
+import dataclasses
+import http.client
+import http.server
+import json
+import sys
+import threading
+import time
+from typing import TYPE_CHECKING, Any, override
+
+import pytest
+
+from apollo_dev.real_voice import domain, http_adapter, schemas, ssh_adapter
+
+if TYPE_CHECKING:
+    import pathlib
+    from collections.abc import Callable, Generator, Iterator
+
+_START_PATH = "/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas"
+_ALLOWANCE_PATH = "/backend-api/wham/usage"
+_PLUGIN_HEADERS = {
+    "OpenAI-Alpha": "quicksilver=v2",
+    "User-Agent": "HermesAgent/1.0.6",
+    "originator": "hermes-agent",
+}
+_START_BODY = {"sdp": "v=0 private-offer", "session": {"instructions": "Sé breve"}}
+_ANSWER = b"v=0 private-answer"
+_RESETS_AT = 1_798_743_088
+_ACCOUNT_ID = "synthetic-account"
+
+
+@dataclasses.dataclass(frozen=True)
+class _Received:
+    method: str
+    path: str
+    headers: dict[str, str]
+    body: bytes
+
+
+class _OpenAi(http.server.ThreadingHTTPServer):
+    def __init__(self) -> None:
+        super().__init__(("127.0.0.1", 0), _OpenAiHandler)
+        self.received: list[_Received] = []
+        self.primary_percent = 3
+        self.secondary_percent: int | None = None
+        self.start_status = 201
+        self.start_body = _ANSWER
+        self.location = "/v1/live/rtc_first"
+        self.hang_up_status = 101
+        self.says_closed = True
+        self.commands: list[object] = []
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.server_port}"
+
+    @property
+    def paths(self) -> list[str]:
+        return [request.path for request in self.received]
+
+
+class _OpenAiHandler(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def do_GET(self) -> None:
+        openai = self._record()
+        if self.path.startswith("/v1/live/"):
+            self._hang_up(openai)
+            return
+        secondary = openai.secondary_percent
+        payload = {
+            "email": "someone@example.com",
+            "user_id": "user-synthetic",
+            "plan_type": "pro",
+            "rate_limit": {
+                "primary_window": _window(openai.primary_percent),
+                "secondary_window": None if secondary is None else _window(secondary),
+            },
+        }
+        self._send(200, json.dumps(payload).encode())
+
+    def do_POST(self) -> None:
+        openai = self._record()
+        self._send(openai.start_status, openai.start_body, openai.location)
+
+    @override
+    def log_message(self, format: str, *args: Any) -> None:
+        pass
+
+    def _record(self) -> _OpenAi:
+        openai = self.server
+        assert isinstance(openai, _OpenAi)
+        body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        headers = dict(self.headers.items())
+        openai.received.append(_Received(self.command, self.path, headers, body))
+        return openai
+
+    def _send(self, status: int, body: bytes, location: str | None = None) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", "application/sdp")
+        self.send_header("Content-Length", str(len(body)))
+        if location is not None:
+            self.send_header("Location", location)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _hang_up(self, openai: _OpenAi) -> None:
+        if openai.hang_up_status != 101:
+            body = b'{"error":{"code":"not_allowed","message":"private"}}'
+            self._send(openai.hang_up_status, body)
+            return
+        self.send_response(101)
+        self.send_header("Upgrade", "websocket")
+        self.send_header("Connection", "Upgrade")
+        self.end_headers()
+        length = self.rfile.read(2)[1] & 0x7F
+        mask = self.rfile.read(4)
+        masked = self.rfile.read(length)
+        command = bytes(byte ^ mask[at % 4] for at, byte in enumerate(masked))
+        openai.commands.append(json.loads(command))
+        said = json.dumps({"type": "delta", "delta": 'private "session.closed"'})
+        messages = [said, "x" * 300, "x" * 70_000]
+        if openai.says_closed:
+            messages.append('{"type":"session.closed"}')
+        for message in messages:
+            self.wfile.write(_frame(message.encode()))
+        self.close_connection = True
+
+
+def _window(used_percent: int) -> dict[str, int]:
+    return {"used_percent": used_percent, "reset_at": _RESETS_AT}
+
+
+def _frame(data: bytes) -> bytes:
+    if len(data) < 126:
+        return bytes([0x81, len(data)]) + data
+    if len(data) < 65_536:
+        return bytes([0x81, 126]) + len(data).to_bytes(2, "big") + data
+    return bytes([0x81, 127]) + len(data).to_bytes(8, "big") + data
+
+
+def _token(name: str, *, expires_in: int = 3600, **account: str) -> str:
+    claims = {
+        "exp": int(time.time()) + expires_in,
+        "https://api.openai.com/auth": account,
+    }
+    payload = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode()
+    return f"{name}.{payload.rstrip('=')}.signature"
+
+
+class _Clock:
+    def __init__(self) -> None:
+        self.waiting: list[tuple[float, Callable[[], None]]] = []
+
+    def call_later(self, seconds: float, run: Callable[[], None]) -> _Clock:
+        self.waiting.append((seconds, run))
+        return self
+
+    def cancel(self) -> None:
+        pass
+
+
+class _Bridge:
+    def __init__(self, openai: _OpenAi, folder: pathlib.Path) -> None:
+        self._folder = folder
+        self.reports: list[str] = []
+        self.clock = _Clock()
+        self.sign_in(_token("fresh", chatgpt_account_id=_ACCOUNT_ID))
+        self.replace_ssh("subprocess.run([sys.executable, '-B', '-'], check=True)")
+        self.calls = domain.RealCalls(
+            ssh_adapter.SshChatGpt(
+                domain.LoginHost("my-hermes", str(folder / "auth.json")),
+                ssh=(sys.executable, str(folder / "ssh.py")),
+                addresses=ssh_adapter.OpenAiAddresses(
+                    openai.url, f"{openai.url}/v1/live"
+                ),
+            ),
+            domain.Limits(max_seconds=90, max_used_percent=50),
+            read_used_share=schemas.read_used_share,
+            call_later=self.clock.call_later,
+            report=self.reports.append,
+        )
+        self.server = http_adapter.BridgeServer(0, self.calls)
+
+    @property
+    def ssh_arguments(self) -> object:
+        return json.loads((self._folder / "arguments.json").read_text())
+
+    def sign_in(self, *pool: str, main: str = "") -> None:
+        login = {
+            "providers": {"openai-codex": {"tokens": {"access_token": main}}},
+            "credential_pool": {
+                "openai-codex": [{"access_token": token} for token in pool]
+            },
+        }
+        (self._folder / "auth.json").write_text(json.dumps(login))
+
+    def replace_ssh(self, action: str) -> None:
+        arguments = str(self._folder / "arguments.json")
+        (self._folder / "ssh.py").write_text(
+            "import json, pathlib, subprocess, sys\n"
+            f"pathlib.Path({arguments!r}).write_text(json.dumps(sys.argv[1:]))\n"
+            f"{action}\n"
+        )
+
+    def ask(
+        self, method: str, path: str, headers: dict[str, str], body: bytes = b""
+    ) -> tuple[int, str | None, bytes]:
+        with contextlib.closing(
+            http.client.HTTPConnection("127.0.0.1", self.server.server_port)
+        ) as connection:
+            connection.request(method, path, body or None, headers)
+            response = connection.getresponse()
+            return response.status, response.getheader("Location"), response.read()
+
+    def start(self) -> tuple[int, str | None, bytes]:
+        headers = {**_PLUGIN_HEADERS, "Content-Type": "application/json"}
+        return self.ask("POST", _START_PATH, headers, json.dumps(_START_BODY).encode())
+
+
+@contextlib.contextmanager
+def _running(server: http.server.ThreadingHTTPServer) -> Generator[None]:
+    with server:
+        thread = threading.Thread(target=server.serve_forever, args=(0.01,))
+        thread.start()
+        yield
+        server.shutdown()
+        thread.join()
+
+
+@pytest.fixture
+def openai() -> Iterator[_OpenAi]:
+    server = _OpenAi()
+    with _running(server):
+        yield server
+
+
+@pytest.fixture
+def bridge(openai: _OpenAi, tmp_path: pathlib.Path) -> Iterator[_Bridge]:
+    bridge = _Bridge(openai, tmp_path)
+    with _running(bridge.server):
+        yield bridge
+
+
+class TestStartingACall:
+    def test_should_send_what_hermes_sends_and_return_the_answer(
+        self, bridge: _Bridge, openai: _OpenAi
+    ) -> None:
+        login = _token(
+            "main",
+            chatgpt_account_id=_ACCOUNT_ID,
+            chatgpt_data_residency="eu",
+            chatgpt_compute_residency="us",
+        )
+        bridge.sign_in(_token("pool"), main=login)
+
+        assert bridge.start() == (201, "/v1/live/rtc_first", _ANSWER)
+
+        identity = {
+            "Host": openai.url.removeprefix("http://"),
+            "Accept": "*/*",
+            "Accept-Encoding": "gzip, deflate",
+            "Connection": "keep-alive",
+            "User-Agent": "HermesAgent/1.0.6",
+            "originator": "hermes-agent",
+            "Authorization": f"Bearer {login}",
+            "ChatGPT-Account-ID": _ACCOUNT_ID,
+            "x-openai-internal-codex-residency": "eu",
+        }
+        body = json.dumps(
+            _START_BODY, ensure_ascii=False, separators=(",", ":")
+        ).encode()
+        assert openai.received == [
+            _Received("GET", _ALLOWANCE_PATH, identity, b""),
+            _Received(
+                "POST",
+                _START_PATH,
+                {
+                    **identity,
+                    "OpenAI-Alpha": "quicksilver=v2",
+                    "Content-Type": "application/json",
+                    "Content-Length": str(len(body)),
+                },
+                body,
+            ),
+        ]
+
+    def test_should_only_name_the_host_on_the_command_line(
+        self, bridge: _Bridge
+    ) -> None:
+        bridge.start()
+
+        assert bridge.ssh_arguments == [
+            "-o",
+            "BatchMode=yes",
+            "--",
+            "my-hermes",
+            "/usr/bin/python3 -B -",
+        ]
+
+    def test_should_use_the_next_login_when_the_first_ones_do_not_work(
+        self, bridge: _Bridge, openai: _OpenAi
+    ) -> None:
+        fresh = _token("fresh")
+        bridge.sign_in("not-a-token", _token("old", expires_in=-1), fresh)
+
+        bridge.start()
+
+        assert openai.received[1].headers["Authorization"] == f"Bearer {fresh}"
+
+    def test_should_say_not_signed_in_without_asking_openai_when_all_expired(
+        self, bridge: _Bridge, openai: _OpenAi
+    ) -> None:
+        bridge.sign_in(_token("old", expires_in=-1))
+
+        status, _, _ = bridge.start()
+
+        assert (status, openai.received) == (401, [])
+
+    @pytest.mark.parametrize(("primary", "secondary"), [(50, None), (3, 50)])
+    def test_should_refuse_as_used_up_at_the_limit(
+        self,
+        bridge: _Bridge,
+        openai: _OpenAi,
+        primary: int,
+        secondary: int | None,
+    ) -> None:
+        openai.primary_percent = primary
+        openai.secondary_percent = secondary
+
+        status, _, body = bridge.start()
+
+        assert status == 429
+        assert json.loads(body)["error"] == {
+            "type": "usage_limit_reached",
+            "message": "The limit of apollo-dev is reached",
+            "resets_at": _RESETS_AT,
+        }
+        assert openai.paths == [_ALLOWANCE_PATH]
+
+    def test_should_pass_on_a_refusal_without_private_parts(
+        self, bridge: _Bridge, openai: _OpenAi
+    ) -> None:
+        openai.start_status = 429
+        openai.start_body = json.dumps(
+            {
+                "error": {"type": "usage_limit_reached", "resets_at": _RESETS_AT},
+                "voice_limit_message": {"description": "Ask someone@example.com"},
+                "account": _ACCOUNT_ID,
+            }
+        ).encode()
+
+        status, _, body = bridge.start()
+
+        assert status == 429
+        assert json.loads(body) == {
+            "error": {"type": "usage_limit_reached", "resets_at": _RESETS_AT},
+            "voice_limit_message": {"description": "Ask <hidden>"},
+        }
+        assert bridge.clock.waiting == []
+
+    def test_should_keep_the_answer_when_the_call_could_not_be_ended_later(
+        self, bridge: _Bridge, openai: _OpenAi
+    ) -> None:
+        openai.location = "/v1/live/not%20usable"
+
+        status, _, body = bridge.start()
+
+        assert status == 503
+        assert _ANSWER not in body
+
+    def test_should_not_start_for_a_web_page_in_a_browser(
+        self, bridge: _Bridge, openai: _OpenAi
+    ) -> None:
+        status, _, _ = bridge.ask("POST", _START_PATH, {}, b"{}")
+
+        assert (status, openai.received) == (400, [])
+
+    @pytest.mark.parametrize("action", ["sys.exit(1)", "sys.exit(255)"])
+    def test_should_be_unavailable_when_ssh_fails(
+        self, bridge: _Bridge, action: str
+    ) -> None:
+        bridge.replace_ssh(action)
+
+        status, _, _ = bridge.start()
+
+        assert status == 503
+
+
+class TestAskingForTheAllowance:
+    def test_should_return_it_without_who_owns_it(self, bridge: _Bridge) -> None:
+        status, _, body = bridge.ask("GET", _ALLOWANCE_PATH, _PLUGIN_HEADERS)
+
+        assert status == 200
+        assert json.loads(body) == {
+            "plan_type": "pro",
+            "rate_limit": {"primary_window": _window(3), "secondary_window": None},
+        }
+
+
+class TestEndingACall:
+    def test_should_hang_up_when_the_time_is_over(
+        self, bridge: _Bridge, openai: _OpenAi
+    ) -> None:
+        bridge.start()
+        [(seconds, time_is_over)] = bridge.clock.waiting
+
+        time_is_over()
+
+        assert seconds == 90
+        assert openai.paths[2:] == ["/v1/live/rtc_first"]
+        assert (
+            openai.received[2].headers.items()
+            >= {
+                **_PLUGIN_HEADERS,
+                "Authorization": openai.received[1].headers["Authorization"],
+                "ChatGPT-Account-ID": _ACCOUNT_ID,
+            }.items()
+        )
+        assert openai.commands == [{"type": "session.close"}]
+        assert bridge.reports == [
+            "Call 1 started. 3% of the allowance is used.",
+            "Call 1: closed.",
+        ]
+
+    def test_should_hang_up_only_running_calls_when_it_stops(
+        self, bridge: _Bridge, openai: _OpenAi
+    ) -> None:
+        bridge.start()
+        openai.location = "/v1/live/rtc_second"
+        bridge.start()
+        _, end_first = bridge.clock.waiting[0]
+        end_first()
+
+        bridge.calls.hang_up_all()
+
+        hang_ups = [path for path in openai.paths if path.startswith("/v1/live/")]
+        assert hang_ups == ["/v1/live/rtc_first", "/v1/live/rtc_second"]
+
+    @pytest.mark.parametrize(
+        ("status", "reports"),
+        [
+            (404, ["Call 1: already over."]),
+            (
+                403,
+                [
+                    "ChatGPT refused to hang up: HTTP 403 not_allowed",
+                    "CALL 1 MAY STILL BE RUNNING. End it on the phone.",
+                ],
+            ),
+        ],
+    )
+    def test_should_say_how_it_went_without_trying_again(
+        self, bridge: _Bridge, openai: _OpenAi, status: int, reports: list[str]
+    ) -> None:
+        bridge.start()
+        openai.hang_up_status = status
+
+        bridge.calls.hang_up_all()
+
+        assert bridge.reports[1:] == reports
+        assert len(openai.received) == 3
+
+    def test_should_not_take_a_lost_connection_for_a_closed_call(
+        self, bridge: _Bridge, openai: _OpenAi
+    ) -> None:
+        bridge.start()
+        openai.says_closed = False
+
+        bridge.calls.hang_up_all()
+
+        assert bridge.reports[-1] == "CALL 1 MAY STILL BE RUNNING. End it on the phone."
+
+    def test_should_try_again_when_the_host_cannot_be_reached(
+        self, bridge: _Bridge
+    ) -> None:
+        bridge.start()
+        bridge.replace_ssh("sys.stderr.write('no route'); sys.exit(255)")
+
+        bridge.calls.hang_up_all()
+
+        assert bridge.reports[1:] == [
+            *["Hanging up failed: SSH failed: no route"] * 3,
+            "CALL 1 MAY STILL BE RUNNING. End it on the phone.",
+        ]

@@ -25,6 +25,11 @@ if TYPE_CHECKING:
 
 _NOW_MS = 1_797_000_000_000
 _CALL_PATH = "/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas"
+_HEADERS = {
+    "OpenAI-Alpha": "quicksilver=v2",
+    "User-Agent": "HermesAgent/1.0.6",
+    "originator": "hermes-agent",
+}
 _SIGN_IN = "synthetic-sign-in"
 _REQUEST = {"sdp": "v=0 private-offer", "session": {"model": "gpt-live"}}
 
@@ -71,7 +76,7 @@ class _Hermes:
 
 def _signed_in(hermes: _Hermes) -> signed_in_exchange.SignedInExchange:
     return signed_in_exchange.SignedInExchange(
-        hermes.request_signed_in, hermes_version="1.0.6", now_ms=lambda: _NOW_MS
+        hermes.request_signed_in, headers=_HEADERS, now_ms=lambda: _NOW_MS
     )
 
 
@@ -95,11 +100,7 @@ class TestSignedInExchange:
                 ),
                 {
                     "json": _REQUEST,
-                    "headers": {
-                        "OpenAI-Alpha": "quicksilver=v2",
-                        "User-Agent": "HermesAgent/1.0.6",
-                        "originator": "hermes-agent",
-                    },
+                    "headers": _HEADERS,
                     "timeout": 20.0,
                 },
             )
@@ -186,7 +187,7 @@ def server() -> Iterator[_Server]:
 
 def _development(port: int) -> development_exchange.DevelopmentExchange:
     return development_exchange.DevelopmentExchange(
-        plugin_config.LiveDevAddress("127.0.0.1", port)
+        plugin_config.LiveDevAddress("127.0.0.1", port), headers=_HEADERS
     )
 
 
@@ -201,7 +202,7 @@ class TestDevelopmentExchange:
         path, headers, body = server.received
         assert path == _CALL_PATH
         assert json.loads(body) == _REQUEST
-        assert headers["openai-alpha"] == "quicksilver=v2"
+        assert {name: headers[name.lower()] for name in _HEADERS} == _HEADERS
         assert not {"authorization", "cookie", "chatgpt-account-id"} & headers.keys()
 
     def test_should_not_read_an_endless_answer(self, server: _Server) -> None:
@@ -238,6 +239,7 @@ class TestChoosingWhereCallsStart:
         assert call == domain.Call("rtc_dev", "v=0 answer")
         assert hermes.requests == []
         assert server.received is not None
+        assert server.received[1]["user-agent"] == _HEADERS["User-Agent"]
         assert json.loads(server.received[2])["session"]["model"] == "gpt-live-next"
 
     def test_should_not_offer_calls_when_hermes_cannot_attach_a_sign_in(self) -> None:
