@@ -54,13 +54,14 @@ final class GivenNews {
   /// Null when it went as often as it may, which is once for each reason. After
   /// "hold on", the voice sometimes doesn't finish until it is told that the
   /// user hasn't heard it. A second interruption means the user doesn't want
-  /// it now. If the voice has finished and something still seems to be missing,
-  /// asking again would repeat the rest.
+  /// it now. When the voice went on, or had nothing to add to all the words of
+  /// the news, asking again would only repeat them.
   TellingReason? get nextReason {
     if (isWithdrawn) return null;
-    final hasFinished =
-        isBeingFinished && (shareHeard ?? 0) > _shareBeforeTelling;
-    if (hasFinished) return null;
+    if (isBeingFinished) {
+      final wentOn = (shareHeard ?? 0) > _shareBeforeTelling;
+      if (wentOn || isHeardWithoutGap) return null;
+    }
     final reason = isPartlyHeard
         ? TellingReason.wasCutOff
         : TellingReason.wasSkipped;

@@ -898,6 +898,27 @@ void main() {
       expect(conversation.reports, isEmpty);
     });
 
+    test(
+      'should not repeat a result the voice has nothing to add to',
+      () async {
+        delivery.add(_table);
+        await conversation.giveNext();
+        await conversation.voiceIsCutOff(
+          'Canto da Vila has a table for two at eight',
+          byUser: 'So this morning I saw a lovely little shop.',
+        );
+        await conversation.voiceSays('fifteen— Oh, that sounds lovely.');
+        await conversation.pass(const Duration(seconds: 4));
+        await conversation.staySilentUntilSkipped();
+
+        expect(conversation.tellings, [
+          _telling(_table),
+          _telling(_table, reason: TellingReason.wasCutOff),
+        ]);
+        expect(conversation.reports, [_unread(_table)]);
+      },
+    );
+
     test('should count a telling that the user answers quickly', () async {
       delivery.add(_terrace);
       await conversation.giveNext();
