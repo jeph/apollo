@@ -120,6 +120,10 @@ abstract interface class ApolloRpcClient {
     String? voice,
   });
 
+  /// Describes the picture, or answers [question] about it. Null when it has
+  /// nothing to tell, or when the question isn't one for the picture.
+  Future<String?> lookAtScreen(Uint8List jpeg, {String? question});
+
   Stream<RpcServerEvent> get events;
 
   Future<void> close();

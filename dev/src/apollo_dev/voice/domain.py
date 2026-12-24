@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import dataclasses
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol
 
 from apollo_dev.fakes import domain as fakes_domain
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+
+
+type LookKind = Literal["note", "question"]
+LOOK_KINDS: tuple[LookKind, ...] = ("note", "question")
 
 
 class UnknownCallError(LookupError):
@@ -32,6 +36,24 @@ class ResetResult:
 class Allowance:
     used_percent: int
     resets_at: int | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class Look:
+    kind: LookKind
+    text: str | None = None
+    orders: tuple[str, ...] = ()
+    delay_seconds: float = 0
+    refuse_as: str | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class AskedLook:
+    kind: LookKind
+    model: str
+    asked: str
+    picture_bytes: int
+    headers: Mapping[str, object]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -84,6 +106,10 @@ class FakeVoiceClient(Protocol):
         scripts: tuple[Mapping[str, object], ...],
     ) -> QueueResult: ...
 
+    def queue_look(self, look: Look) -> QueueResult: ...
+
+    def looks(self) -> tuple[AskedLook, ...]: ...
+
     def set_allowance(self, allowance: Allowance) -> Allowance: ...
 
     def reset(self) -> ResetResult: ...
@@ -105,6 +131,12 @@ class VoiceController:
             msg = "At least one script is required."
             raise fakes_domain.SchemaError(msg)
         return self._client.queue_scripts(scripts)
+
+    def queue_look(self, look: Look) -> QueueResult:
+        return self._client.queue_look(look)
+
+    def looks(self) -> tuple[AskedLook, ...]:
+        return self._client.looks()
 
     def set_allowance(self, allowance: Allowance) -> Allowance:
         return self._client.set_allowance(allowance)

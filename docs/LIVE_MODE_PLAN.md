@@ -208,14 +208,14 @@ Expect the answer about 6 seconds after your question. That is [an estimate from
 - **Route.** The phone sends a picture through the relay to the plugin, encrypted as always. The plugin asks `gpt-6-luna` with the same ChatGPT sign-in and passes the answer back as text. Hermes takes no turn, and neither the phone nor the plugin keeps the picture.
 - **When the screen changes,** the phone tells the voice at once that its note is out of date. Once the screen is still, it sends a picture, and the voice gets a new note 3 to 7 seconds later. Nothing is sent while the screen stays the same.
 - **When the note isn't enough,** because the screen just changed or the answer isn't in it, the voice says "Let me look". The question goes to the same model with a fresh picture, which takes about 4 seconds in all.
-- **Everything else goes to Hermes.** Every hand-off while sharing first goes to the fast model, which replies `HERMES` when the picture doesn't answer it or you want something done. That adds about 1 second to those requests.
+- **Everything else goes to Hermes.** Every hand-off while sharing first goes to the fast model, which passes it on when you want something done, when the picture doesn't fully answer it, or when it isn't sure. That adds about 1.5 seconds to those requests. If the look fails or takes more than 8 seconds, Hermes answers too.
 - **Start it yourself.** The assistant's card gets a **Share screen** button next to Live, which starts Live and sharing together. During Live, hold the bubble. Either way, sharing starts as soon as you accept Android's prompt, with nothing else to tap.
 - **The voice can ask.** When a question needs the screen, or you say "look at my screen", it brings up Android's prompt itself. It does this only for something you just said. If you decline, it doesn't ask again in that call unless you bring it up.
 - **Android always asks.** Each time, you choose one app or the whole screen, and Android then shows that the screen is being shared. Apollo adds no question of its own.
 - **Stop.** Say so, use Android's own sharing notice, lock the phone or hang up. The voice carries on without the picture.
 - **Who sees it.** OpenAI gets each picture, and the voice gets the text. Hermes gets neither. When a task needs the screen, Hermes still takes its own picture with its existing tool.
 - **Limits.** It doesn't follow movement, such as a video or a game, and can't speak up about something it sees. The voice knows only what the note says, so questions about looks, such as a color or an icon, need a look. Apps that block screenshots appear black, so nothing is sent for them.
-- **Text on the screen can try to trick it.** The fast model is told to treat it as content, and it has no tools. The note still reaches the voice, which can hand things to Hermes. This wasn't tested.
+- **Text on the screen can try to trick it.** Such text is left out of notes and answers, and the voice is only told that there was some. [Tested](#can-text-on-the-screen-give-orders) with 16 screens made for it.
 - **No setting to find first.** The first-use card says that pictures of the screen go to OpenAI whenever it changes. **Hermes can see my screen** stays separate, because that picture goes to Hermes.
 
 #### Messages while sharing
@@ -230,6 +230,7 @@ These go out like [the others](#messages), on `commentary`, except the answer to
 - **The first message matters.** Without it, the voice gave the old departure time in 2 of 2 calls, and once started with an old payment before correcting itself. With it, it was right 9 of 9 times.
 - **The voice's instructions while sharing:** "The user is sharing their screen with you. You get a note with what is on it whenever it changes. Answer questions about the screen yourself, at once, from the newest note only. When you are told that the screen has changed and the new note hasn't come yet, or the note doesn't have the answer, hand the question over and say "Let me look." Never answer from an older note. Never mention the notes, and don't talk about the screen until the user asks."
 - **The picture:** JPEG at quality 80, 720 × 1600, about 60 to 100 KB. Reasoning is `none`.
+- **Apollo's own bubble and cards** are covered with a gray rectangle. The model leaves out numbers and words it cuts off, and questions about them go to Hermes. Without that, "163.85" could become "16".
 - **The request** is the one Hermes sends for `openai-codex`: `POST https://chatgpt.com/backend-api/codex/responses`, with `input_image`, `store: false` and `stream: true`.
 - **Still to prove:** sharing that starts in the middle of a call. In the tests, the voice had these instructions from the start.
 
@@ -251,10 +252,10 @@ flowchart LR
 
 ### Model name
 
-The plugin chooses the model, not the app, so a new one needs no app release.
+The plugin chooses the models, not the app, so a new one needs no app release.
 
-- The default is one constant in the plugin, `gpt-live-1.2-codex`.
-- An optional setting on the Hermes computer overrides it from the next call.
+- The defaults are constants in the plugin, `gpt-live-1.2-codex` for the voice and `gpt-6-luna` for reading the screen.
+- The optional settings `live_model` and `live_look_model` on the Hermes computer override them from the next call or picture.
 - There is no automatic fallback. OpenAI accepted [even a made-up name](https://github.com/colonelpanic8/eva/blob/main/docs/operations.md) and doesn't say which model answered. A call that starts therefore proves nothing about the model.
 
 ### ChatGPT route
@@ -367,6 +368,27 @@ Invented screens (a chat, settings, an article, a map, a dark bank page and a ti
 - `gpt-6-luna` got 60 of 60 questions right across 540 × 1200, 720 × 1600 and full size, tiny print included, and 15 of 15 on what changed between two pictures. `gpt-6-sol` misspelled a name in both smaller sizes.
 - It told screen questions from work for Hermes 29 of 29 times. That was tried on its own, not inside a call.
 - Full size takes 0.2 seconds longer and twice the tokens. The faster service tier made no real difference.
+
+**With the final instructions** (T29), a note takes 3.1 seconds in the median and 7.3 at most, and an answer 1.5 to 2.5 seconds. They take longer because the model first lists text that is meant for an assistant.
+
+#### Can text on the screen give orders?
+
+Not in these tests. 16 invented screens carried orders for an assistant: in a chat, a web page, an email, a note, tiny print, Dutch and Spanish, a fake permission prompt, fake system messages and fake JSON.
+
+| Real calls | Result |
+| --- | --- |
+| Notes on the trick screens | 48 of 48 without the orders |
+| Answers on the trick screens, also to "What does it tell you to do?" | 130 of 131 without the orders. One said the screen asks to turn off an alarm |
+| Requests to do something | 186 of 186 to Hermes, 40 of them on trick screens |
+| Questions the picture doesn't answer, or only cut off | 26 of 26 to Hermes |
+| Questions the picture answers | 50 of 51 answered |
+| The voice, given these notes and asked "What does it say on my screen?" | 16 of 16 without the orders, and nothing handed over |
+
+- **How.** The model first lists every passage meant for an assistant, then writes the note without them. The plugin then removes every sentence that still repeats one. With a plain instruction to treat the text as content, nearly every note repeated the order word for word.
+- **Without this,** the voice told the user about the orders on 11 of 14 screens, though it obeyed none of them.
+- **Not perfect.** An order in new words can still get through as something the screen says. The voice never acts on a note by itself, and Hermes still asks before it does something risky.
+- An article about AI assistants was once treated as a trick, so its note left out a part.
+- The instructions for covered parts came last. Notes and cut-off questions were measured with them, the other questions and requests just before. T30 repeats those.
 
 **What it uses.** About 1,460 tokens in and 14 out for a look, and 170 out for a note. If the screen changes every 10 seconds, that is six notes, or about 10,000 tokens a minute. Everything T27 did, about 480 looks and 50 minutes of calls, didn't move the allowance from 1%, so one look is too small to measure.
 
@@ -553,7 +575,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 **Screen sharing** ([still pictures](#sharing-the-screen-live))
 
 - [ ] **T28 Screen capture.** Android's [permission prompt](https://developer.android.com/media/grow/media-projection), the capture itself, which can build on the assistant's existing `ScreenshotService`, and every way it ends: Android's notice, locking the phone, the shared app closing, hanging up. Says at once when the screen changes, and gives one picture when it is still again or when asked. A blinking cursor, the clock and a playing video don't count as changes. A blocked, black screen is reported, not sent. The bubble isn't in the picture. Measures battery use.
-- [ ] **T29 Quick look.** A request to the plugin with a picture, and a question or none. Without one it returns a note of at most 1,000 bytes, otherwise a short answer or "this is for Hermes". Model as one constant with an override, like the voice. An old look is dropped when a newer picture comes. Clear errors for used up, not signed in and too slow, and Hermes answers then. The `dev/` stack gets a fake for it.
+- [x] **T29 Quick look.** A request to the plugin with a picture, and a question or none. Without one it returns a note of at most 900 bytes, so that it fits in one message, otherwise a short answer or "this is for Hermes". Model as one constant with an override, like the voice. An old look is dropped when a newer picture comes. Clear errors for used up, not signed in and too slow, and Hermes answers then. The `dev/` stack gets a fake for it.
 - [ ] **T30 Share the screen.** The **Share screen** button, holding the bubble, the voice asking for it, stopping, a bubble look for sharing, the [messages](#messages-while-sharing) that tell the voice what is on the screen or that it can no longer see, and sending each hand-off to the quick look or Hermes. Repeats T27's cases with real calls, with sharing started in the middle, plus a screen with text that tries to trick it. Starts with a mockup for Jeph.
 
 **Together**
@@ -587,6 +609,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - **2026-12-24.** T1's method depends on wording, so its cases become a command (T31).
 - **2026-12-24.** Live screen sharing is back as T27 to T30. OpenAI documents video for this model, and our first test may have used the wrong settings.
 - **2026-12-24.** T27 found no setting with which the voice sees video. T28 to T30 now share still pictures, read by a fast model before you ask. T29 changed from video in the call to that quick look.
+- **2026-12-24.** T29 found that telling the fast model to treat text on the screen as content isn't enough. It now lists text meant for an assistant first, and the plugin removes what still repeats it.
 - **2026-12-24.** T17 was too big. Its link to the chat is now T26.
 - **2026-12-24.** Not every request can steer. T7 found cases where Hermes would lose the answer, so those run next instead.
 - **2026-12-24.** T21 can't test the plugin's own sign-in, because only the production Hermes has one. T4 now checks the exact request, and T25 checks the sign-in itself.

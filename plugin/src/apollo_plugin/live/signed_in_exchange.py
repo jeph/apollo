@@ -4,13 +4,13 @@ import importlib
 import logging
 from typing import TYPE_CHECKING, Any
 
-from apollo_plugin.live import chatgpt_calls, domain
+from apollo_plugin.live import chatgpt_exchange, domain
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
 _PROVIDER = "openai-codex"
-_CALL_URL = f"https://chatgpt.com{chatgpt_calls.CALL_PATH}"
+_ORIGIN = "https://chatgpt.com"
 _RATE_LIMITED_CODE = "codex_rate_limited"
 
 _HERMES_ERRORS = (RuntimeError, OSError, ValueError, LookupError, TypeError)
@@ -30,21 +30,23 @@ class SignedInExchange:
         self._headers = headers
         self._now_ms = now_ms
 
-    def post(self, request: Mapping[str, object]) -> chatgpt_calls.Reply:
+    def post(
+        self, route: chatgpt_exchange.Route, request: Mapping[str, object]
+    ) -> chatgpt_exchange.Reply:
         httpx: Any = importlib.import_module("httpx")
         try:
             response: Any = self._request_signed_in(
                 _PROVIDER,
                 "POST",
-                _CALL_URL,
+                f"{_ORIGIN}{route.path}",
                 json=request,
-                headers=self._headers,
-                timeout=chatgpt_calls.REQUEST_TIMEOUT_SECONDS,
+                headers={**self._headers, **route.headers},
+                timeout=route.timeout_seconds,
             )
         except (*_HERMES_ERRORS, httpx.HTTPError) as error:
             _LOGGER.warning("Live sign-in request failed (%s)", type(error).__name__)
             raise self._live_error(error) from None
-        return chatgpt_calls.Reply(
+        return chatgpt_exchange.Reply(
             status=response.status,
             location=response.headers.get("location"),
             body=response.body,
@@ -58,5 +60,5 @@ class SignedInExchange:
             return domain.UnavailableError()
         wait_seconds = getattr(error, "retry_after", None)
         if wait_seconds is None:
-            return chatgpt_calls.used_up(None)
-        return chatgpt_calls.used_up(self._now_ms() + int(wait_seconds * 1000))
+            return chatgpt_exchange.used_up(None)
+        return chatgpt_exchange.used_up(self._now_ms() + int(wait_seconds * 1000))

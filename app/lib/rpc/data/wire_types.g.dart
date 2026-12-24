@@ -968,6 +968,43 @@ final class InboxCardWire {
   };
 }
 
+final class LookAtScreenParams {
+  LookAtScreenParams({required this.imageBase64, this.question});
+
+  final String imageBase64;
+  final String? question;
+
+  factory LookAtScreenParams.fromJson(Map<String, dynamic> json) {
+    if (json.keys.any(
+      (key) => !const {'image_base64', 'question'}.contains(key),
+    ))
+      throw const FormatException('Unexpected field in LookAtScreenParams');
+    return LookAtScreenParams(
+      imageBase64: json['image_base64'] as String,
+      question: json['question'] == null ? null : json['question'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'image_base64': imageBase64,
+    if (question != null) 'question': question,
+  };
+}
+
+final class LookAtScreenResult {
+  LookAtScreenResult({this.text});
+
+  final String? text;
+
+  factory LookAtScreenResult.fromJson(Map<String, dynamic> json) {
+    return LookAtScreenResult(
+      text: json['text'] == null ? null : json['text'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {if (text != null) 'text': text};
+}
+
 final class MessageEventParams {
   MessageEventParams({
     this.activity,
@@ -2978,6 +3015,7 @@ const rpcMethodDelete = 'delete';
 const rpcMethodGetAttachment = 'get_attachment';
 const rpcMethodHello = 'hello';
 const rpcMethodHistory = 'history';
+const rpcMethodLookAtScreen = 'look_at_screen';
 const rpcMethodPair = 'pair';
 const rpcMethodReadConversation = 'read_conversation';
 const rpcMethodReadInbox = 'read_inbox';
@@ -3014,6 +3052,7 @@ const rpcReasonGatewayUnavailable = 'gateway_unavailable';
 const rpcReasonInvalidParams = 'invalid_params';
 const rpcReasonLiveNotSignedIn = 'live_not_signed_in';
 const rpcReasonLiveRefused = 'live_refused';
+const rpcReasonLiveTooSlow = 'live_too_slow';
 const rpcReasonLiveUnavailable = 'live_unavailable';
 const rpcReasonLiveUsedUp = 'live_used_up';
 const rpcReasonNotFound = 'not_found';
@@ -3026,6 +3065,7 @@ const rpcErrorGatewayUnavailable = -32004;
 const rpcErrorInvalidParams = -32602;
 const rpcErrorLiveNotSignedIn = -32007;
 const rpcErrorLiveRefused = -32009;
+const rpcErrorLiveTooSlow = -32011;
 const rpcErrorLiveUnavailable = -32010;
 const rpcErrorLiveUsedUp = -32008;
 const rpcErrorNotFound = -32005;
@@ -3100,6 +3140,14 @@ final class WireRequest<T> {
 
   static WireRequest<HistoryResult> history(HistoryParams params) =>
       WireRequest._(rpcMethodHistory, params.toJson(), HistoryResult.fromJson);
+
+  static WireRequest<LookAtScreenResult> lookAtScreen(
+    LookAtScreenParams params,
+  ) => WireRequest._(
+    rpcMethodLookAtScreen,
+    params.toJson(),
+    LookAtScreenResult.fromJson,
+  );
 
   static WireRequest<PairResult> pair(PairParams params) =>
       WireRequest._(rpcMethodPair, params.toJson(), PairResult.fromJson);

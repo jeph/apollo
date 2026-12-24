@@ -259,6 +259,12 @@ class CliApp:
                 payload = dataclasses.asdict(controller.set_allowance(allowance))
             case parser.VoiceResetCommand():
                 payload = dataclasses.asdict(controller.reset())
+            case parser.VoiceLookCommand():
+                payload = dataclasses.asdict(controller.queue_look(command.look))
+            case parser.VoiceLooksCommand():
+                payload = {
+                    "looks": [dataclasses.asdict(look) for look in controller.looks()]
+                }
             case parser.VoiceCallsCommand():
                 payload = {
                     "calls": [dataclasses.asdict(call) for call in controller.calls()]

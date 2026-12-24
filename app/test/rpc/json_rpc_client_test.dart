@@ -1653,6 +1653,30 @@ void main() {
       ]);
     });
 
+    test('should send a large picture and read what is on it', () async {
+      final jpeg = Uint8List(maxScreenCaptureBytes)..fillRange(0, 9, 0xff);
+      final requests = <Object?>[];
+      final client = await connect((peer) {
+        peer.registerMethod('look_at_screen', (json_rpc_2.Parameters params) {
+          requests.add(params.value);
+          return params.asMap.containsKey('question')
+              ? const <String, Object>{}
+              : {'text': 'Settings ⚙️'};
+        });
+      });
+
+      expect(await client.lookAtScreen(jpeg), 'Settings ⚙️');
+      expect(await client.lookAtScreen(jpeg, question: 'Call her.'), isNull);
+      expect(requests, [
+        {'image_base64': base64Encode(jpeg)},
+        {'image_base64': base64Encode(jpeg), 'question': 'Call her.'},
+      ]);
+      await expectLater(
+        client.lookAtScreen(Uint8List(maxScreenCaptureBytes + 1)),
+        throwsA(isA<InvalidRpcParamsException>()),
+      );
+    });
+
     final resetsAt = DateTime.utc(2027, 1, 2, 3, 4, 5);
     for (final (reason, extra, matcher) in [
       (
@@ -1687,6 +1711,11 @@ void main() {
         'live_unavailable',
         const <String, Object>{},
         isA<LiveUnavailableRpcException>(),
+      ),
+      (
+        'live_too_slow',
+        const <String, Object>{},
+        isA<LiveTooSlowRpcException>(),
       ),
     ]) {
       test('should tell the app that a call failed with $reason', () async {

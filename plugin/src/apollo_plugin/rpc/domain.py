@@ -42,6 +42,7 @@ METHOD_COMMANDS = "commands"
 METHOD_SHARE_SCREEN = "share_screen"
 METHOD_REPORT_PHONE_ACTION = "report_phone_action"
 METHOD_START_LIVE = "start_live"
+METHOD_LOOK_AT_SCREEN = "look_at_screen"
 
 EVENT_TURN = "turn"
 EVENT_MESSAGE = "message"
@@ -475,6 +476,17 @@ class StartLiveResponse:
 
 
 @dataclasses.dataclass(frozen=True)
+class LookAtScreenRequest:
+    jpeg: bytes = dataclasses.field(repr=False)
+    question: str | None = dataclasses.field(default=None, repr=False)
+
+
+@dataclasses.dataclass(frozen=True)
+class LookAtScreenResponse:
+    text: str | None = dataclasses.field(repr=False)
+
+
+@dataclasses.dataclass(frozen=True)
 class RenameRequest:
     conversation_id: str
     title: str
@@ -634,6 +646,11 @@ class LiveUnavailableError(RpcDomainError):
         super().__init__("Live is not available on this Hermes")
 
 
+class LiveTooSlowError(RpcDomainError):
+    def __init__(self) -> None:
+        super().__init__("ChatGPT took too long")
+
+
 class InvalidParamsError(RpcDomainError):
     @classmethod
     def empty_device_name(cls) -> InvalidParamsError:
@@ -775,6 +792,10 @@ class LiveHandler(Protocol):
     async def handle_start_live(
         self, request: StartLiveRequest
     ) -> StartLiveResponse: ...
+
+    async def handle_look_at_screen(
+        self, request: LookAtScreenRequest
+    ) -> LookAtScreenResponse: ...
 
 
 @dataclasses.dataclass(frozen=True)
@@ -988,6 +1009,13 @@ class CoreRpcService:
         if self._live_handler is None:
             raise UnauthorizedError
         return await self._live_handler.handle_start_live(request)
+
+    async def handle_look_at_screen(
+        self, request: LookAtScreenRequest
+    ) -> LookAtScreenResponse:
+        if self._live_handler is None:
+            raise UnauthorizedError
+        return await self._live_handler.handle_look_at_screen(request)
 
 
 def _normalize_device_name(raw_name: str) -> str:

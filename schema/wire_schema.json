@@ -1150,6 +1150,54 @@
       "title": "InboxCardWire",
       "type": "object"
     },
+    "LookAtScreenParams": {
+      "additionalProperties": false,
+      "properties": {
+        "image_base64": {
+          "maxLength": 1398104,
+          "minLength": 4,
+          "title": "Image Base64",
+          "type": "string"
+        },
+        "question": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Question"
+        }
+      },
+      "required": [
+        "image_base64"
+      ],
+      "title": "LookAtScreenParams",
+      "type": "object"
+    },
+    "LookAtScreenResult": {
+      "properties": {
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        }
+      },
+      "title": "LookAtScreenResult",
+      "type": "object"
+    },
     "MessageEventParams": {
       "properties": {
         "activity": {
@@ -3541,6 +3589,12 @@
     "inbox_event_params": {
       "$ref": "#/$defs/InboxCardWire"
     },
+    "look_at_screen_params": {
+      "$ref": "#/$defs/LookAtScreenParams"
+    },
+    "look_at_screen_result": {
+      "$ref": "#/$defs/LookAtScreenResult"
+    },
     "message_event_params": {
       "$ref": "#/$defs/MessageEventParams"
     },
@@ -3712,6 +3766,8 @@
     "report_phone_action_result",
     "start_live_params",
     "start_live_result",
+    "look_at_screen_params",
+    "look_at_screen_result",
     "visibility_params",
     "visibility_result",
     "turn_event_params",
@@ -3738,6 +3794,7 @@
       "invalid_params": -32602,
       "live_not_signed_in": -32007,
       "live_refused": -32009,
+      "live_too_slow": -32011,
       "live_unavailable": -32010,
       "live_used_up": -32008,
       "not_found": -32005,
@@ -3801,6 +3858,10 @@
       "history": {
         "params": "HistoryParams",
         "result": "HistoryResult"
+      },
+      "look_at_screen": {
+        "params": "LookAtScreenParams",
+        "result": "LookAtScreenResult"
       },
       "pair": {
         "params": "PairParams",

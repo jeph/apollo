@@ -44,6 +44,18 @@ class _UsageDto(pydantic.BaseModel):
     rate_limit: _RateLimitDto
 
 
+class _LookDto(_StrictDto):
+    kind: domain.LookKind = pydantic.Field(alias="for")
+    model: pydantic.StrictStr
+    asked: pydantic.StrictStr
+    picture_bytes: pydantic.StrictInt
+    headers: dict[str, Any]
+
+
+class _LooksDto(_StrictDto):
+    looks: tuple[_LookDto, ...]
+
+
 class _AudioDto(_StrictDto):
     seconds: float
     speech_seconds: float
@@ -82,7 +94,7 @@ def parse_health_response(raw_json: str) -> domain.VoiceHealth:
 
 
 def parse_queue_response(raw_json: str) -> domain.QueueResult:
-    context = "Invalid fake-voice /_control/queue response"
+    context = "Invalid fake-voice queue response"
     dto = fakes_schemas.parse_json(_QueueDto, raw_json, context)
     return domain.QueueResult(queued=dto.queued)
 
@@ -98,6 +110,12 @@ def parse_reset_response(raw_json: str) -> domain.ResetResult:
     context = "Invalid fake-voice /_control/reset response"
     dto = fakes_schemas.parse_json(_ResetDto, raw_json, context)
     return domain.ResetResult(status=dto.status)
+
+
+def parse_looks_response(raw_json: str) -> tuple[domain.AskedLook, ...]:
+    context = "Invalid fake-voice /_control/looks response"
+    dto = fakes_schemas.parse_json(_LooksDto, raw_json, context)
+    return tuple(domain.AskedLook(**look.model_dump()) for look in dto.looks)
 
 
 def parse_calls_response(raw_json: str) -> tuple[domain.VoiceCall, ...]:

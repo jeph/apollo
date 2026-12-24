@@ -13,23 +13,27 @@ import pytest
 
 from apollo_plugin import config as plugin_config
 from apollo_plugin.live import (
-    calls,
-    chatgpt_calls,
+    chatgpt_exchange,
+    composition,
     development_exchange,
     domain,
     signed_in_exchange,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator, Mapping
 
 _NOW_MS = 1_797_000_000_000
 _CALL_PATH = "/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas"
-_HEADERS = {
-    "OpenAI-Alpha": "quicksilver=v2",
-    "User-Agent": "HermesAgent/1.0.6",
-    "originator": "hermes-agent",
-}
+_LOOK_PATH = "/backend-api/codex/responses"
+_IDENTITY = {"User-Agent": "HermesAgent/1.0.6", "originator": "hermes-agent"}
+_ROUTE = chatgpt_exchange.Route(
+    path="/backend-api/some/route?with=query",
+    timeout_seconds=7.0,
+    max_reply_bytes=1000,
+    headers={"Accept": "text/event-stream"},
+)
+_HEADERS = {**_IDENTITY, "Accept": "text/event-stream"}
 _SIGN_IN = "synthetic-sign-in"
 _REQUEST = {"sdp": "v=0 private-offer", "session": {"model": "gpt-live"}}
 
@@ -76,7 +80,7 @@ class _Hermes:
 
 def _signed_in(hermes: _Hermes) -> signed_in_exchange.SignedInExchange:
     return signed_in_exchange.SignedInExchange(
-        hermes.request_signed_in, headers=_HEADERS, now_ms=lambda: _NOW_MS
+        hermes.request_signed_in, headers=_IDENTITY, now_ms=lambda: _NOW_MS
     )
 
 
@@ -88,20 +92,20 @@ class TestSignedInExchange:
             )
         )
 
-        reply = _signed_in(hermes).post(_REQUEST)
+        reply = _signed_in(hermes).post(_ROUTE, _REQUEST)
 
-        assert reply == chatgpt_calls.Reply(201, "/v1/live/rtc_1", b"v=0")
+        assert reply == chatgpt_exchange.Reply(201, "/v1/live/rtc_1", b"v=0")
         assert hermes.requests == [
             (
                 (
                     "openai-codex",
                     "POST",
-                    f"https://chatgpt.com{_CALL_PATH}",
+                    "https://chatgpt.com/backend-api/some/route?with=query",
                 ),
                 {
                     "json": _REQUEST,
                     "headers": _HEADERS,
-                    "timeout": 20.0,
+                    "timeout": 7.0,
                 },
             )
         ]
@@ -124,7 +128,7 @@ class TestSignedInExchange:
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         with caplog.at_level("DEBUG"), pytest.raises(domain.LiveError) as raised:
-            _signed_in(_Hermes(failure)).post(_REQUEST)
+            _signed_in(_Hermes(failure)).post(_ROUTE, _REQUEST)
 
         assert type(raised.value) is expected
         assert raised.value.__cause__ is None
@@ -135,7 +139,7 @@ class TestSignedInExchange:
         hermes = _Hermes(_AuthError("codex_rate_limited", retry_after=60))
 
         with pytest.raises(domain.UsedUpError) as raised:
-            _signed_in(hermes).post(_REQUEST)
+            _signed_in(hermes).post(_ROUTE, _REQUEST)
 
         assert raised.value.resets_at_ms == _NOW_MS + 60_000
 
@@ -143,7 +147,7 @@ class TestSignedInExchange:
         hermes = _Hermes(_AuthError("codex_rate_limited"))
 
         with pytest.raises(domain.RefusedError) as raised:
-            _signed_in(hermes).post(_REQUEST)
+            _signed_in(hermes).post(_ROUTE, _REQUEST)
 
         assert "used up" in raised.value.message
 
@@ -152,6 +156,9 @@ class _Server(http.server.ThreadingHTTPServer):
     reply_status = 201
     reply_body = b"v=0 answer"
     received: tuple[str, dict[str, str], bytes] | None = None
+
+    def __init__(self) -> None:
+        super().__init__(("127.0.0.1", 0), _Handler)
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):
@@ -177,7 +184,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
 @pytest.fixture
 def server() -> Iterator[_Server]:
-    with _Server(("127.0.0.1", 0), _Handler) as running:
+    with _Server() as running:
         thread = threading.Thread(target=running.serve_forever)
         thread.start()
         yield running
@@ -187,7 +194,7 @@ def server() -> Iterator[_Server]:
 
 def _development(port: int) -> development_exchange.DevelopmentExchange:
     return development_exchange.DevelopmentExchange(
-        plugin_config.LiveDevAddress("127.0.0.1", port), headers=_HEADERS
+        plugin_config.LiveDevAddress("127.0.0.1", port), headers=_IDENTITY
     )
 
 
@@ -195,60 +202,114 @@ class TestDevelopmentExchange:
     def test_should_send_the_same_request_without_a_sign_in(
         self, server: _Server
     ) -> None:
-        reply = _development(server.server_port).post(_REQUEST)
+        reply = _development(server.server_port).post(_ROUTE, _REQUEST)
 
-        assert reply == chatgpt_calls.Reply(201, "/v1/live/rtc_dev", b"v=0 answer")
+        assert reply == chatgpt_exchange.Reply(201, "/v1/live/rtc_dev", b"v=0 answer")
         assert server.received is not None
         path, headers, body = server.received
-        assert path == _CALL_PATH
+        assert path == _ROUTE.path
         assert json.loads(body) == _REQUEST
         assert {name: headers[name.lower()] for name in _HEADERS} == _HEADERS
         assert not {"authorization", "cookie", "chatgpt-account-id"} & headers.keys()
 
     def test_should_not_read_an_endless_answer(self, server: _Server) -> None:
-        server.reply_body = b"a" * (chatgpt_calls.MAX_REPLY_BYTES * 2)
+        server.reply_body = b"a" * (_ROUTE.max_reply_bytes * 2)
 
-        reply = _development(server.server_port).post(_REQUEST)
+        reply = _development(server.server_port).post(_ROUTE, _REQUEST)
 
-        assert len(reply.body) == chatgpt_calls.MAX_REPLY_BYTES + 1
+        assert len(reply.body) == _ROUTE.max_reply_bytes + 1
 
     def test_should_say_live_is_unavailable_when_nothing_listens(self) -> None:
-        with _Server(("127.0.0.1", 0), _Handler) as stopped:
+        with _Server() as stopped:
             port = stopped.server_port
 
         with pytest.raises(domain.UnavailableError):
-            _development(port).post(_REQUEST)
+            _development(port).post(_ROUTE, _REQUEST)
 
 
-class TestChoosingWhereCallsStart:
+def _service(
+    *,
+    port: int | None = None,
+    request_signed_in: Callable[..., object] | None = None,
+    settings: Mapping[str, object] | None = None,
+) -> domain.LiveService:
+    return composition.build_service(
+        dev_address=(
+            None if port is None else plugin_config.LiveDevAddress("127.0.0.1", port)
+        ),
+        request_signed_in=request_signed_in,
+        hermes_version="1.0.6",
+        get_setting=({} if settings is None else settings).get,
+        now_ms=lambda: _NOW_MS,
+    )
+
+
+class TestChoosingWhereRequestsGo:
     def test_should_never_use_the_sign_in_with_a_development_address(
         self, server: _Server
     ) -> None:
         hermes = _Hermes(_NotSignedInError())
-        starter = calls.build_calls(
-            dev_address=plugin_config.LiveDevAddress("127.0.0.1", server.server_port),
-            request_signed_in=hermes.request_signed_in,
-            hermes_version="1.0.6",
-            get_setting={"live_model": "gpt-live-next"}.get,
-            now_ms=lambda: _NOW_MS,
+        live = _service(
+            port=server.server_port, request_signed_in=hermes.request_signed_in
         )
-        assert starter is not None
 
-        call = asyncio.run(starter.start(domain.Offer("trip", sdp="v=0")))
+        call = asyncio.run(live.start(domain.Offer("trip", sdp="v=0")))
+        with pytest.raises(domain.UnavailableError):
+            asyncio.run(live.look(domain.Look(jpeg=b"picture")))
 
         assert call == domain.Call("rtc_dev", "v=0 answer")
         assert hermes.requests == []
         assert server.received is not None
-        assert server.received[1]["user-agent"] == _HEADERS["User-Agent"]
-        assert json.loads(server.received[2])["session"]["model"] == "gpt-live-next"
+        path, headers, _ = server.received
+        assert path == _LOOK_PATH
+        assert headers["user-agent"] == _IDENTITY["User-Agent"]
 
-    def test_should_not_offer_calls_when_hermes_cannot_attach_a_sign_in(self) -> None:
-        starter = calls.build_calls(
-            dev_address=None,
-            request_signed_in=None,
-            hermes_version="1.0.6",
-            get_setting={}.get,
-            now_ms=lambda: _NOW_MS,
-        )
+    def test_should_send_calls_and_looks_with_the_sign_in(self) -> None:
+        hermes = _Hermes(_NotSignedInError())
+        live = _service(request_signed_in=hermes.request_signed_in)
 
-        assert starter is None
+        with pytest.raises(domain.NotSignedInError):
+            asyncio.run(live.start(domain.Offer("trip", sdp="v=0")))
+        with pytest.raises(domain.NotSignedInError):
+            asyncio.run(live.look(domain.Look(jpeg=b"picture")))
+
+        assert [args for args, _ in hermes.requests] == [
+            ("openai-codex", "POST", f"https://chatgpt.com{_CALL_PATH}"),
+            ("openai-codex", "POST", f"https://chatgpt.com{_LOOK_PATH}"),
+        ]
+
+    def test_should_not_offer_live_when_hermes_cannot_attach_a_sign_in(self) -> None:
+        live = _service()
+
+        assert not live.can_start
+        with pytest.raises(domain.UnavailableError):
+            asyncio.run(live.look(domain.Look(jpeg=b"picture")))
+
+
+class TestModelSettings:
+    @pytest.mark.parametrize(
+        ("setting", "voice_model", "look_model"),
+        [
+            (None, "gpt-live-1.2-codex", "gpt-6-luna"),
+            (" gpt-next ", "gpt-next", "gpt-next"),
+            ("  ", "gpt-live-1.2-codex", "gpt-6-luna"),
+            (7, "gpt-live-1.2-codex", "gpt-6-luna"),
+        ],
+    )
+    def test_should_use_a_changed_model_from_the_next_request(
+        self, setting: object, voice_model: str, look_model: str
+    ) -> None:
+        hermes = _Hermes(_NotSignedInError())
+        settings: dict[str, object] = {}
+        live = _service(request_signed_in=hermes.request_signed_in, settings=settings)
+
+        settings["live_model"] = setting
+        with pytest.raises(domain.NotSignedInError):
+            asyncio.run(live.start(domain.Offer("trip", sdp="v=0")))
+        settings["live_look_model"] = setting
+        with pytest.raises(domain.NotSignedInError):
+            asyncio.run(live.look(domain.Look(jpeg=b"picture")))
+
+        call, look = (kwargs["json"] for _, kwargs in hermes.requests)
+        assert call["session"]["model"] == voice_model
+        assert look["model"] == look_model

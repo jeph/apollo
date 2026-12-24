@@ -784,6 +784,7 @@ ApolloRpcException mapRpcErrorToDomain({
       providerMessage: errorData.providerMessage,
     ),
     rpcReasonLiveUnavailable => LiveUnavailableRpcException(details),
+    rpcReasonLiveTooSlow => LiveTooSlowRpcException(details),
     _ => RpcTransportException(details, errorCode: code),
   };
 }

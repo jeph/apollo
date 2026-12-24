@@ -32,6 +32,7 @@ REASON_LIVE_NOT_SIGNED_IN = "live_not_signed_in"
 REASON_LIVE_USED_UP = "live_used_up"
 REASON_LIVE_REFUSED = "live_refused"
 REASON_LIVE_UNAVAILABLE = "live_unavailable"
+REASON_LIVE_TOO_SLOW = "live_too_slow"
 
 _InboxCardId: TypeAlias = Annotated[int, schema.POSITIVE_ROW_ID]
 _MessageId: TypeAlias = Annotated[int, schema.POSITIVE_ROW_ID]
@@ -717,6 +718,28 @@ class StartLiveParams(ApolloWireModel):
 class StartLiveResult(ApolloWireModel):
     call_id: str
     answer_sdp: str = pydantic.Field(repr=False)
+
+
+class LookAtScreenParams(ApolloWireModel):
+    model_config = pydantic.ConfigDict(extra="forbid", hide_input_in_errors=True)
+    image_base64: str = pydantic.Field(
+        min_length=4,
+        max_length=_base64_length(screen_domain.MAX_JPEG_BYTES),
+        repr=False,
+    )
+    question: str | None = pydantic.Field(
+        default=None,
+        min_length=1,
+        max_length=live_domain.MAX_QUESTION_LENGTH,
+        repr=False,
+        exclude_if=lambda value: value is None,
+    )
+
+
+class LookAtScreenResult(ApolloWireModel):
+    text: str | None = pydantic.Field(
+        default=None, repr=False, exclude_if=lambda value: value is None
+    )
 
 
 class InboxCardWire(_AcknowledgableEvent):
@@ -1612,3 +1635,17 @@ def history_result_from_domain(response: rpc_domain.HistoryResponse) -> HistoryR
         unchanged=response.unchanged,
         fingerprint=response.fingerprint,
     )
+
+
+def look_at_screen_params_to_domain(
+    params: LookAtScreenParams,
+) -> rpc_domain.LookAtScreenRequest:
+    return rpc_domain.LookAtScreenRequest(
+        jpeg=_decode_jpeg(params.image_base64), question=params.question
+    )
+
+
+def look_at_screen_result_from_domain(
+    response: rpc_domain.LookAtScreenResponse,
+) -> LookAtScreenResult:
+    return LookAtScreenResult(text=response.text)

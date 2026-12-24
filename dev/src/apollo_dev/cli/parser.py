@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Literal
 
 from apollo_dev.real_voice import domain as real_voice_domain
 from apollo_dev.stack import domain as stack_domain
+from apollo_dev.voice import domain as voice_domain
 from apollo_dev.voice_cases import domain as voice_cases_domain
 
 if TYPE_CHECKING:
@@ -135,6 +136,19 @@ class VoiceQueueCommand:
 
 
 @dataclasses.dataclass(frozen=True)
+class VoiceLookCommand:
+    compose_file: pathlib.Path | None
+    target: ServiceTarget
+    look: voice_domain.Look
+
+
+@dataclasses.dataclass(frozen=True)
+class VoiceLooksCommand:
+    compose_file: pathlib.Path | None
+    target: ServiceTarget
+
+
+@dataclasses.dataclass(frozen=True)
 class VoiceAllowanceCommand:
     compose_file: pathlib.Path | None
     target: ServiceTarget
@@ -213,6 +227,8 @@ LlmCommand = (
 VoiceCommand = (
     VoiceHealthCommand
     | VoiceQueueCommand
+    | VoiceLookCommand
+    | VoiceLooksCommand
     | VoiceAllowanceCommand
     | VoiceResetCommand
     | VoiceCallsCommand
@@ -227,6 +243,7 @@ _TARGET_ONLY_VOICE_COMMANDS = {
     "health": VoiceHealthCommand,
     "reset": VoiceResetCommand,
     "calls": VoiceCallsCommand,
+    "looks": VoiceLooksCommand,
 }
 
 
@@ -398,6 +415,36 @@ def _build_voice_subcommands(
         help="Refuse the next call as 'used_up' or 'not_signed_in'.",
     )
 
+    look_parser = add_action("look", "Queue what the next look at the screen finds.")
+    look_parser.add_argument(
+        "--for",
+        dest="look_kind",
+        choices=voice_domain.LOOK_KINDS,
+        default="question",
+        help="For the next question or the next note (default: %(default)s).",
+    )
+    look_parser.add_argument(
+        "--text",
+        default=None,
+        help="The note or the answer. Without it, a question goes to Hermes.",
+    )
+    look_parser.add_argument(
+        "--order",
+        dest="orders",
+        action="append",
+        default=[],
+        help="Text on the screen that gives an assistant orders. Can be repeated.",
+    )
+    look_parser.add_argument(
+        "--delay", type=float, default=0, help="Seconds before it answers."
+    )
+    look_parser.add_argument(
+        "--refuse",
+        default=None,
+        help="Fail as 'used_up', 'not_signed_in', 'refused' or 'broken_off'.",
+    )
+    add_action("looks", "List the looks at the screen, without the pictures.")
+
     allowance_parser = add_action("allowance", "Set how much voice time is used up.")
     allowance_parser.add_argument("--used-percent", type=int, required=True)
     allowance_parser.add_argument(
@@ -407,7 +454,7 @@ def _build_voice_subcommands(
         help="Unix time in seconds (default: in two days).",
     )
 
-    add_action("reset", "Hang up and forget scripts, calls and the allowance.")
+    add_action("reset", "Hang up and forget scripts, calls, looks and the allowance.")
     add_action("calls", "List the calls.")
 
     inspect_parser = add_action("inspect", "Show everything about one call.")
@@ -651,6 +698,18 @@ def _parse_voice_command(namespace: argparse.Namespace) -> VoiceCommand:
                 file_path=namespace.file_path,
                 hears=tuple(namespace.hears),
                 refuse=namespace.refuse,
+            ),
+        )
+    if action == "look":
+        return VoiceLookCommand(
+            compose_file=compose_file,
+            target=target,
+            look=voice_domain.Look(
+                kind=namespace.look_kind,
+                text=namespace.text,
+                orders=tuple(namespace.orders),
+                delay_seconds=namespace.delay,
+                refuse_as=namespace.refuse,
             ),
         )
     if action == "allowance":

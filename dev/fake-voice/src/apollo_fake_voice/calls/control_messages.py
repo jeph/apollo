@@ -6,7 +6,7 @@ from apollo_fake_voice import json_fields
 from apollo_fake_voice.calls import desk, scripts
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Iterable
 
     from apollo_fake_voice.json_fields import JsonObject
 
@@ -43,7 +43,7 @@ def _parse_script(source: JsonObject) -> scripts.Script:
             commentary=_parse_reactions(source, "commentary"),
             refusal=None
             if refusal is None
-            else _parse_kind(refusal, "refuse", _REFUSALS, tag="as"),
+            else json_fields.as_kind(refusal, "refuse", REFUSALS, tag="as"),
             interruptible=json_fields.read_flag(source, "interruptible", default=True),
             repeat=json_fields.read_flag(
                 source, "repeat", default=not has_own_conversation
@@ -58,39 +58,18 @@ def _parse_script(source: JsonObject) -> scripts.Script:
 def _parse_conversation(source: JsonObject) -> tuple[scripts.Step, ...]:
     if "steps" in source:
         raw_steps = json_fields.as_list(source["steps"], "steps")
-        return tuple(_parse_kind(item, "steps", _STEPS) for item in raw_steps)
+        return tuple(json_fields.as_kind(item, "steps", _STEPS) for item in raw_steps)
     heard = json_fields.read_texts(source, "hears") or (scripts.DEFAULT_HEARD,)
     return tuple(step for text in heard for step in scripts.conversation_about(text))
 
 
 def _parse_reactions(source: JsonObject, name: str) -> tuple[scripts.Reaction, ...]:
     raw_reactions = json_fields.as_list(source.get(name, []), name)
-    return tuple(_parse_kind(item, name, _REACTIONS) for item in raw_reactions)
-
-
-def _parse_kind[T](
-    raw: object,
-    name: str,
-    kinds: dict[str, tuple[set[str], Callable[[JsonObject], T]]],
-    *,
-    tag: str = "do",
-) -> T:
-    source = json_fields.as_object(raw, name)
-    kind = json_fields.read_text(source, tag)
-    if kind not in kinds:
-        msg = f"Unknown {tag!r} value {kind!r} in {name!r}. Use one of {sorted(kinds)}."
-        raise json_fields.InvalidPayloadError(msg)
-    fields, build = kinds[kind]
-    json_fields.reject_unknown_fields(source, {tag, *fields})
-    return build(source)
+    return tuple(json_fields.as_kind(item, name, _REACTIONS) for item in raw_reactions)
 
 
 def _parse_wait(source: JsonObject) -> scripts.Wait:
-    seconds = source.get("seconds")
-    if isinstance(seconds, bool) or not isinstance(seconds, int | float) or seconds < 0:
-        msg = "'seconds' must be a number of at least 0."
-        raise json_fields.InvalidPayloadError(msg)
-    return scripts.Wait(float(seconds))
+    return scripts.Wait(json_fields.read_seconds(source, "seconds"))
 
 
 def _parse_transcribe(source: JsonObject) -> scripts.Transcribe:
@@ -148,7 +127,7 @@ def _parse_used_up(source: JsonObject) -> scripts.UsedUp:
     )
 
 
-_STEPS: dict[str, tuple[set[str], Callable[[JsonObject], scripts.Step]]] = {
+_STEPS: json_fields.Kinds[scripts.Step] = {
     "wait_for_speech": (set(), lambda _: scripts.WaitForSpeech()),
     "wait_for_silence": (set(), lambda _: scripts.WaitForSilence()),
     "wait_for_result": (set(), lambda _: scripts.WaitForResult()),
@@ -160,14 +139,14 @@ _STEPS: dict[str, tuple[set[str], Callable[[JsonObject], scripts.Step]]] = {
     "drop": (set(), lambda _: scripts.Drop()),
 }
 
-_REACTIONS: dict[str, tuple[set[str], Callable[[JsonObject], scripts.Reaction]]] = {
+_REACTIONS: json_fields.Kinds[scripts.Reaction] = {
     "speak": ({"say"}, _parse_speak),
     "ignore": (set(), lambda _: scripts.Ignore()),
     "cut_off": ({"after_words", "user_says"}, _parse_cut_off),
     "talk_over": ({"user_says"}, _parse_talk_over),
 }
 
-_REFUSALS: dict[str, tuple[set[str], Callable[[JsonObject], scripts.Refusal]]] = {
+REFUSALS: json_fields.Kinds[scripts.Refusal] = {
     "used_up": ({"resets_at", "voice_limit_message"}, _parse_used_up),
     "not_signed_in": (set(), lambda _: scripts.NotSignedIn()),
 }

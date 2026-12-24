@@ -31,6 +31,16 @@ class LiveRpcAdapter:
             call_id=call.call_id, answer_sdp=call.answer_sdp
         )
 
+    async def handle_look_at_screen(
+        self, request: rpc_domain.LookAtScreenRequest
+    ) -> rpc_domain.LookAtScreenResponse:
+        look = domain.Look(jpeg=request.jpeg, question=request.question)
+        try:
+            text = await self._live.look(look)
+        except domain.LiveError as exc:
+            raise _rpc_error(exc) from exc
+        return rpc_domain.LookAtScreenResponse(text)
+
 
 def _rpc_error(error: domain.LiveError) -> rpc_domain.RpcDomainError:
     match error:
@@ -42,5 +52,7 @@ def _rpc_error(error: domain.LiveError) -> rpc_domain.RpcDomainError:
             )
         case domain.RefusedError():
             return rpc_domain.LiveRefusedError(error.message)
+        case domain.TooSlowError():
+            return rpc_domain.LiveTooSlowError()
         case _:
             return rpc_domain.LiveUnavailableError()

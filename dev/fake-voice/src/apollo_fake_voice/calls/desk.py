@@ -179,9 +179,6 @@ class VoiceDesk:
         msg = f"Unknown call {call_id!r}."
         raise UnknownCallError(msg)
 
-    def usage(self) -> Usage:
-        return self._usage(self._allowance)
-
     async def start(self, offer: Offer) -> StartResult:
         script = self._next_script()
         call = Call(self._ids.next_id("rtc_u0"), offer, script, self._ids, self._clock)
@@ -190,7 +187,7 @@ class VoiceDesk:
                 call.refuse("used_up")
                 self.calls.append(call)
                 spent = Allowance(USED_UP_PERCENT, used_up.resets_at)
-                return RefusedAsUsedUp(self._usage(spent), used_up.voice_limit_message)
+                return RefusedAsUsedUp(self.usage(spent), used_up.voice_limit_message)
             case scripts.NotSignedIn():
                 call.refuse("not_signed_in")
                 self.calls.append(call)
@@ -205,7 +202,8 @@ class VoiceDesk:
             return scripts.Script(steps=(), refusal=refusal)
         return self._scripts.popleft() if self._scripts else scripts.DEFAULT_SCRIPT
 
-    def _usage(self, allowance: Allowance) -> Usage:
+    def usage(self, allowance: Allowance | None = None) -> Usage:
+        allowance = allowance or self._allowance
         now = self._clock.now_unix_seconds()
         resets_at = allowance.resets_at
         if resets_at is None:

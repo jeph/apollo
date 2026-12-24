@@ -42,7 +42,7 @@ from apollo_plugin.inbox import rpc_adapter as inbox_rpc
 from apollo_plugin.inbox import sqlalchemy_store as inbox_storage
 from apollo_plugin.lifecycle import domain as lifecycle_domain
 from apollo_plugin.lifecycle import hermes_adapter, hermes_api
-from apollo_plugin.live import calls as live_calls
+from apollo_plugin.live import composition as live_composition
 from apollo_plugin.live import domain as live_domain
 from apollo_plugin.live import rpc_adapter as live_rpc
 from apollo_plugin.noise import noiseprotocol_adapter
@@ -509,14 +509,12 @@ def _compose_surfaces(
         pairing_service=pairing_service,
         turn_hook_bridge=turn_hook_bridge,
         emoji_picker=hermes_emoji.HermesEmojiPicker(ctx),
-        live=live_domain.LiveService(
-            live_calls.build_calls(
-                dev_address=runtime_config.live_dev_address,
-                request_signed_in=request_signed_in,
-                hermes_version=api.version,
-                get_setting=ctx.get_config,
-                now_ms=_now_ms,
-            )
+        live=live_composition.build_service(
+            dev_address=runtime_config.live_dev_address,
+            request_signed_in=request_signed_in,
+            hermes_version=api.version,
+            get_setting=ctx.get_config,
+            now_ms=_now_ms,
         ),
     )
     return hermes_adapter.HermesSurfaces(

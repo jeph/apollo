@@ -6,30 +6,29 @@ from typing import TYPE_CHECKING
 from aiohttp import web
 
 from apollo_fake_voice import json_fields
-from apollo_fake_voice.calls import control_messages, desk, sound
+from apollo_fake_voice.calls import chatgpt_errors, control_messages, desk, sound
+from apollo_fake_voice.looks import http_adapter as looks_http_adapter
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from aiohttp.typedefs import Handler
+
+    from apollo_fake_voice.looks import desk as looks_desk
 
 CALLS_PATH = "/backend-api/codex/realtime/calls"
 USAGE_PATH = "/backend-api/wham/usage"
 
 _REQUIRED_QUERY = {"intent": "quicksilver", "architecture": "avas"}
-_SECRET_HEADERS = ("Authorization", "ChatGPT-Account-Id")
-_PLAIN_HEADERS = ("OpenAI-Alpha",)
-_PLAN = "pro"
+_MAX_REQUEST_BYTES = 2 * 1024 * 1024
 _SECONDS_PER_UNIT = {"day": 86_400, "hour": 3_600, "minute": 60}
-_NOT_SIGNED_IN = {
-    "code": "token_expired",
-    "message": "Provided authentication token is expired.",
-}
 
 
-def create_app(voice_desk: desk.VoiceDesk) -> web.Application:
-    handlers = _Handlers(voice_desk)
-    app = web.Application(middlewares=[_errors_as_json])
+def create_app(
+    voice_desk: desk.VoiceDesk, look_desk: looks_desk.LookDesk
+) -> web.Application:
+    handlers = _Handlers(voice_desk, look_desk)
+    app = web.Application(
+        middlewares=[_errors_as_json], client_max_size=_MAX_REQUEST_BYTES
+    )
     app.add_routes(
         [
             web.get("/health", handlers.health),
@@ -40,6 +39,7 @@ def create_app(voice_desk: desk.VoiceDesk) -> web.Application:
             web.post("/_control/reset", handlers.reset),
             web.get("/_control/calls", handlers.calls),
             web.get("/_control/calls/{call_id}/audio", handlers.audio),
+            *looks_http_adapter.routes(look_desk),
         ]
     )
     return app
@@ -67,8 +67,11 @@ def _error(status: int, message: str) -> web.Response:
 
 
 class _Handlers:
-    def __init__(self, voice_desk: desk.VoiceDesk) -> None:
+    def __init__(
+        self, voice_desk: desk.VoiceDesk, look_desk: looks_desk.LookDesk
+    ) -> None:
         self._desk = voice_desk
+        self._look_desk = look_desk
 
     async def health(self, _request: web.Request) -> web.Response:
         return web.json_response({"status": "ok"})
@@ -82,7 +85,7 @@ class _Handlers:
         offer = desk.Offer(
             sdp=json_fields.read_text(payload, "sdp"),
             session=json_fields.as_object(payload.get("session"), "session"),
-            headers=_describe_headers(request.headers),
+            headers=chatgpt_errors.describe_headers(request.headers),
         )
         match await self._desk.start(offer):
             case desk.Answered(call_id=call_id, sdp=answer):
@@ -97,9 +100,7 @@ class _Handlers:
                     _used_up_body(refused), status=http.HTTPStatus.TOO_MANY_REQUESTS
                 )
             case desk.RefusedAsNotSignedIn():
-                return web.json_response(
-                    _not_signed_in_body(), status=http.HTTPStatus.UNAUTHORIZED
-                )
+                return chatgpt_errors.not_signed_in()
 
     async def usage(self, _request: web.Request) -> web.Response:
         return web.json_response(_usage_body(self._desk.usage()))
@@ -115,6 +116,7 @@ class _Handlers:
         return web.json_response(_usage_body(self._desk.usage()))
 
     async def reset(self, _request: web.Request) -> web.Response:
+        self._look_desk.reset()
         await self._desk.reset()
         return web.json_response({"status": "reset"})
 
@@ -127,36 +129,13 @@ class _Handlers:
         return web.Response(body=wav, content_type="audio/wav")
 
 
-def _describe_headers(headers: Mapping[str, str]) -> dict[str, object]:
-    return {
-        **{name.lower(): name in headers for name in _SECRET_HEADERS},
-        **{name.lower(): headers.get(name) for name in _PLAIN_HEADERS},
-    }
-
-
-def _not_signed_in_body() -> dict[str, object]:
-    return {
-        "error": {**_NOT_SIGNED_IN, "type": None, "param": None},
-        "status": http.HTTPStatus.UNAUTHORIZED,
-        "detail": _NOT_SIGNED_IN,
-    }
-
-
 def _used_up_body(refused: desk.RefusedAsUsedUp) -> dict[str, object]:
     usage = refused.usage
     description = refused.voice_limit_message or (
         f"Voice is unavailable until usage resets in {_duration(usage)}."
     )
     return {
-        "error": {
-            "type": "usage_limit_reached",
-            "message": "The usage limit has been reached",
-            "plan_type": _PLAN,
-            "resets_at": usage.resets_at,
-            "eligible_promo": None,
-            "limit_window_minutes": desk.USAGE_WINDOW_SECONDS // 60,
-            "resets_in_seconds": usage.resets_in_seconds,
-        },
+        **chatgpt_errors.used_up_body(usage),
         "voice_limit_message": {
             "title": "Limit reached",
             "description_markdown": description,
@@ -180,7 +159,7 @@ def _duration(usage: desk.Usage) -> str:
 def _usage_body(usage: desk.Usage) -> dict[str, object]:
     is_used_up = usage.used_percent >= desk.USED_UP_PERCENT
     return {
-        "plan_type": _PLAN,
+        "plan_type": chatgpt_errors.PLAN,
         "rate_limit": {
             "allowed": not is_used_up,
             "limit_reached": is_used_up,

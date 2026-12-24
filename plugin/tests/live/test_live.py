@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 from typing import Any
 
@@ -12,6 +13,7 @@ from apollo_plugin.rpc import jsonrpc_adapter
 
 _LARGE_OFFER = "v=0\r\n" + "a=candidate:1 1 udp 1 192.0.2.7 9 typ host\r\n" * 1000
 _LARGE_ANSWER = "v=0\r\n" + "a=candidate:2 1 udp 1 192.0.2.8 9 typ host\r\n" * 1000
+_LARGE_JPEG = b"\xff\xd8\xff".ljust(1024 * 1024, b"\x07")
 _RESETS_AT_MS = 1_798_000_000_000
 
 
@@ -22,6 +24,24 @@ class _Calls:
 
     async def start(self, offer: domain.Offer) -> domain.Call:
         self.offers.append(offer)
+        if isinstance(self._outcome, domain.LiveError):
+            raise self._outcome
+        return self._outcome
+
+
+class _Screens:
+    def __init__(self, outcome: str | domain.LiveError | None) -> None:
+        self._outcome = outcome
+        self.looks: list[tuple[str | None, bytes]] = []
+
+    async def describe(self, jpeg: bytes) -> str | None:
+        return self._look(None, jpeg)
+
+    async def answer(self, question: str, jpeg: bytes) -> str | None:
+        return self._look(question, jpeg)
+
+    def _look(self, question: str | None, jpeg: bytes) -> str | None:
+        self.looks.append((question, jpeg))
         if isinstance(self._outcome, domain.LiveError):
             raise self._outcome
         return self._outcome
@@ -44,8 +64,9 @@ def _call(
     params: dict[str, object],
     *,
     paired: bool = True,
+    screens: domain.ScreenReader | None = None,
 ) -> dict[str, Any]:
-    live = rpc_adapter.LiveRpcAdapter(domain.LiveService(calls))
+    live = rpc_adapter.LiveRpcAdapter(domain.LiveService(calls, screens))
     session = jsonrpc_adapter.JsonRpcNoiseSession(
         _ClosedChannel(),
         rpc_domain.CoreRpcService(
@@ -200,6 +221,55 @@ class TestStartingACall:
 
     def test_should_refuse_an_unpaired_phone(self) -> None:
         reply = _start(None, paired=False)
+
+        assert reply["error"]["data"]["reason"] == "unauthorized"
+
+
+class TestLookingAtTheScreen:
+    @pytest.mark.parametrize(
+        "text", ["She wants the blue folder 📁", None], ids=["text", "for Hermes"]
+    )
+    def test_should_answer_from_a_large_picture(self, text: str | None) -> None:
+        screens = _Screens(text)
+        image = base64.b64encode(_LARGE_JPEG).decode()
+
+        reply = _call(
+            None,
+            "look_at_screen",
+            {"image_base64": image, "question": "What does she want?"},
+            screens=screens,
+        )
+
+        assert reply["result"] == ({} if text is None else {"text": text})
+        assert screens.looks == [("What does she want?", _LARGE_JPEG)]
+
+    @pytest.mark.parametrize(
+        ("error", "reason"),
+        [
+            (domain.NotSignedInError(), "live_not_signed_in"),
+            (domain.UsedUpError(resets_at_ms=_RESETS_AT_MS), "live_used_up"),
+            (domain.RefusedError("No such model"), "live_refused"),
+            (domain.TooSlowError(), "live_too_slow"),
+            (domain.UnavailableError(), "live_unavailable"),
+        ],
+        ids=lambda value: value if isinstance(value, str) else "",
+    )
+    def test_should_tell_the_phone_why_a_look_failed(
+        self, error: domain.LiveError, reason: str
+    ) -> None:
+        reply = _call(
+            None,
+            "look_at_screen",
+            {"image_base64": "/9j/AAE="},
+            screens=_Screens(error),
+        )
+
+        assert reply["error"]["data"]["reason"] == reason
+
+    def test_should_refuse_an_unpaired_phone(self) -> None:
+        reply = _call(
+            None, "look_at_screen", {"image_base64": "/9j/AAE="}, paired=False
+        )
 
         assert reply["error"]["data"]["reason"] == "unauthorized"
 

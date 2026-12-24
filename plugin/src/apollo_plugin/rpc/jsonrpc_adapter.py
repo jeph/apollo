@@ -34,12 +34,14 @@ ERROR_CODE_LIVE_NOT_SIGNED_IN = -32007
 ERROR_CODE_LIVE_USED_UP = -32008
 ERROR_CODE_LIVE_REFUSED = -32009
 ERROR_CODE_LIVE_UNAVAILABLE = -32010
+ERROR_CODE_LIVE_TOO_SLOW = -32011
 
 _DEFERRED_METHODS = frozenset(
     {
         rpc_domain.METHOD_BEGIN_PUSH,
         rpc_domain.METHOD_CONFIRM_PUSH,
         rpc_domain.METHOD_START_LIVE,
+        rpc_domain.METHOD_LOOK_AT_SCREEN,
     }
 )
 
@@ -118,6 +120,12 @@ _SIMPLE_ERROR_SPECS: tuple[
         ERROR_CODE_LIVE_UNAVAILABLE,
         "Live unavailable",
         wire_models.REASON_LIVE_UNAVAILABLE,
+    ),
+    (
+        rpc_domain.LiveTooSlowError,
+        ERROR_CODE_LIVE_TOO_SLOW,
+        "ChatGPT took too long",
+        wire_models.REASON_LIVE_TOO_SLOW,
     ),
 )
 
@@ -394,6 +402,12 @@ def build_rpc_methods(
                 wire_models.start_live_params_to_domain,
                 service.handle_start_live,
                 wire_models.start_live_result_from_domain,
+            ),
+            _bind_async_method(
+                contract.LOOK_AT_SCREEN,
+                wire_models.look_at_screen_params_to_domain,
+                service.handle_look_at_screen,
+                wire_models.look_at_screen_result_from_domain,
             ),
         )
     )

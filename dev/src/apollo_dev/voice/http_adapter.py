@@ -29,6 +29,22 @@ class HttpFakeVoiceClient:
         response = self._http.request("POST", "/_control/queue", payload)
         return schemas.parse_queue_response(response.text)
 
+    def queue_look(self, look: domain.Look) -> domain.QueueResult:
+        scripted = {
+            "for": look.kind,
+            "text": look.text,
+            "orders": look.orders,
+            "delay": look.delay_seconds,
+            "refuse": None if look.refuse_as is None else {"as": look.refuse_as},
+        }
+        payload = {"looks": [scripted]}
+        response = self._http.request("POST", "/_control/looks", payload)
+        return schemas.parse_queue_response(response.text)
+
+    def looks(self) -> tuple[domain.AskedLook, ...]:
+        response = self._http.request("GET", "/_control/looks")
+        return schemas.parse_looks_response(response.text)
+
     def set_allowance(self, allowance: domain.Allowance) -> domain.Allowance:
         payload = {
             "used_percent": allowance.used_percent,

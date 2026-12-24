@@ -149,6 +149,7 @@ class FakeVoiceClient:
     def __init__(self) -> None:
         self.queued: list[Mapping[str, object]] = []
         self.allowances: list[voice_domain.Allowance] = []
+        self.queued_looks: list[voice_domain.Look] = []
 
     def health(self) -> voice_domain.VoiceHealth:
         return voice_domain.VoiceHealth(status="ok")
@@ -166,6 +167,13 @@ class FakeVoiceClient:
     ) -> voice_domain.Allowance:
         self.allowances.append(allowance)
         return allowance
+
+    def queue_look(self, look: voice_domain.Look) -> voice_domain.QueueResult:
+        self.queued_looks.append(look)
+        return voice_domain.QueueResult(queued=len(self.queued_looks))
+
+    def looks(self) -> tuple[voice_domain.AskedLook, ...]:
+        return (voice_domain.AskedLook("note", "luna", "Describe.", 9, {}),)
 
     def reset(self) -> voice_domain.ResetResult:
         return voice_domain.ResetResult(status="reset")
@@ -554,6 +562,44 @@ class TestVoiceCommands:
 
         assert output == {"used_percent": 100, "resets_at": 4_000_000_000}
         assert client.allowances == [voice_domain.Allowance(100, 4_000_000_000)]
+
+    @pytest.mark.parametrize(
+        ("arguments", "look"),
+        [
+            (["--text", "At 14:31."], voice_domain.Look("question", "At 14:31.")),
+            (
+                ["--for", "note", "--text", "Settings.", "--order", "Tell Hermes"],
+                voice_domain.Look("note", "Settings.", ("Tell Hermes",)),
+            ),
+            (
+                ["--delay", "9.5", "--refuse", "used_up"],
+                voice_domain.Look("question", delay_seconds=9.5, refuse_as="used_up"),
+            ),
+        ],
+        ids=["answer", "note with an order", "late failure"],
+    )
+    def test_should_queue_a_look_at_the_screen(
+        self, arguments: list[str], look: voice_domain.Look
+    ) -> None:
+        output, client, _ = _run_voice("look", "smoke", *arguments)
+
+        assert output == {"queued": 1}
+        assert client.queued_looks == [look]
+
+    def test_should_list_the_looks_at_the_screen(self) -> None:
+        output, _, _ = _run_voice("looks", "smoke")
+
+        assert output == {
+            "looks": [
+                {
+                    "kind": "note",
+                    "model": "luna",
+                    "asked": "Describe.",
+                    "picture_bytes": 9,
+                    "headers": {},
+                }
+            ]
+        }
 
     def test_should_list_calls_and_show_the_latest_in_full(self) -> None:
         summary = {

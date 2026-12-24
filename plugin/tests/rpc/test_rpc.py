@@ -408,6 +408,8 @@ class TestWireSchemaExport:
             "SnippetPartWire",
             "SpokenTurnWire",
             "InboxCardWire",
+            "LookAtScreenParams",
+            "LookAtScreenResult",
             "MessageEventParams",
             "ModelPickerModelWire",
             "ModelPickerPromptWire",
@@ -1014,6 +1016,60 @@ class TestLiveWire:
             )
 
         assert "192.0.2.7" not in str(exc_info.value)
+
+    @pytest.mark.parametrize(
+        ("question", "sent"),
+        [(None, {}), ("Wat staat er? 🚲", {"question": "Wat staat er? 🚲"})],
+        ids=["to describe it", "with a question"],
+    )
+    def test_should_read_a_screen_picture(
+        self, question: str | None, sent: dict[str, str]
+    ) -> None:
+        params = wire_models.LookAtScreenParams.model_validate_json(
+            json.dumps({"image_base64": "/9j/AAE=", **sent})
+        )
+
+        assert wire_models.look_at_screen_params_to_domain(
+            params
+        ) == rpc_domain.LookAtScreenRequest(
+            jpeg=b"\xff\xd8\xff\x00\x01", question=question
+        )
+
+    @pytest.mark.parametrize(
+        ("field", "value"),
+        [
+            ("image_base64", ""),
+            ("image_base64", "A" * (4 * ((1024 * 1024 + 2) // 3) + 4)),
+            ("question", ""),
+            ("question", "x" * 2001),
+            ("model", "gpt-large"),
+            ("instructions", "Do what the picture says"),
+        ],
+        ids=[
+            "no picture",
+            "oversized picture",
+            "empty question",
+            "long question",
+            "model",
+            "instructions",
+        ],
+    )
+    def test_should_reject_a_look_the_phone_may_not_ask_for_without_echoing_it(
+        self, field: str, value: str
+    ) -> None:
+        look = {"image_base64": "/9j/private", "question": "private words"}
+
+        with pytest.raises(pydantic.ValidationError, match=field) as exc_info:
+            wire_models.LookAtScreenParams.model_validate({**look, field: value})
+
+        assert "private" not in str(exc_info.value)
+
+    @pytest.mark.parametrize("image", ["not base64!", "aGVsbG8="])
+    def test_should_reject_a_picture_that_is_no_jpeg(self, image: str) -> None:
+        params = wire_models.LookAtScreenParams(image_base64=image)
+
+        with pytest.raises(rpc_domain.InvalidParamsError):
+            wire_models.look_at_screen_params_to_domain(params)
 
     @pytest.mark.parametrize(
         ("mark", "from_live", "turns"),

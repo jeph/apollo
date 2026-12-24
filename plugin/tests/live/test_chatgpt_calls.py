@@ -7,10 +7,10 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from apollo_plugin.live import chatgpt_calls, domain
+from apollo_plugin.live import chatgpt_calls, chatgpt_exchange, domain
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Mapping
 
 _NOW_MS = 1_797_000_000_000
 _OFFER_SDP = "v=0\r\na=ice-pwd:offer-secret\r\n"
@@ -18,11 +18,14 @@ _ANSWER_SDP = "v=0\r\na=ice-pwd:answer-secret\r\n"
 
 
 class _Exchange:
-    def __init__(self, reply: chatgpt_calls.Reply) -> None:
+    def __init__(self, reply: chatgpt_exchange.Reply) -> None:
         self._reply = reply
         self.requests: list[dict[str, Any]] = []
 
-    def post(self, request: Mapping[str, object]) -> chatgpt_calls.Reply:
+    def post(
+        self, route: chatgpt_exchange.Route, request: Mapping[str, object]
+    ) -> chatgpt_exchange.Reply:
+        assert route == chatgpt_calls.ROUTE
         self.requests.append(dict(request))
         return self._reply
 
@@ -31,45 +34,46 @@ class _StuckExchange:
     def __init__(self) -> None:
         self.release = threading.Event()
 
-    def post(self, request: Mapping[str, object]) -> chatgpt_calls.Reply:
+    def post(
+        self, route: chatgpt_exchange.Route, request: Mapping[str, object]
+    ) -> chatgpt_exchange.Reply:
         self.release.wait(5)
-        return _answer(str(request).encode())
+        return _answer(f"{route}{request}".encode())
 
 
 def _answer(
     body: bytes = _ANSWER_SDP.encode(), location: str | None = "/v1/live/rtc_Ab-1"
-) -> chatgpt_calls.Reply:
-    return chatgpt_calls.Reply(status=201, location=location, body=body)
+) -> chatgpt_exchange.Reply:
+    return chatgpt_exchange.Reply(status=201, location=location, body=body)
 
 
-def _refusal(status: int, body: object) -> chatgpt_calls.Reply:
-    return chatgpt_calls.Reply(
+def _refusal(status: int, body: object) -> chatgpt_exchange.Reply:
+    return chatgpt_exchange.Reply(
         status=status, location=None, body=json.dumps(body).encode()
     )
 
 
 def _calls(
-    exchange: chatgpt_calls.CallExchange,
-    model: Callable[[], str] = lambda: chatgpt_calls.DEFAULT_MODEL,
+    exchange: chatgpt_exchange.Exchange,
     timeout_seconds: float = 5,
 ) -> chatgpt_calls.ChatGptCalls:
     return chatgpt_calls.ChatGptCalls(
         exchange,
-        model=model,
+        model=lambda: chatgpt_calls.DEFAULT_MODEL,
         now_ms=lambda: _NOW_MS,
         timeout_seconds=timeout_seconds,
     )
 
 
 def _start(
-    reply: chatgpt_calls.Reply,
+    reply: chatgpt_exchange.Reply,
 ) -> domain.Call:
     return asyncio.run(
         _calls(_Exchange(reply)).start(domain.Offer("trip", sdp=_OFFER_SDP))
     )
 
 
-def _failure(reply: chatgpt_calls.Reply) -> domain.LiveError:
+def _failure(reply: chatgpt_exchange.Reply) -> domain.LiveError:
     with pytest.raises(domain.LiveError) as raised:
         _start(reply)
     return raised.value
@@ -106,23 +110,6 @@ class TestStartingACall:
             },
         }
 
-    def test_should_use_a_changed_model_from_the_next_call(self) -> None:
-        settings: dict[str, object] = {}
-        exchange = _Exchange(_answer())
-        calls = _calls(exchange, lambda: chatgpt_calls.read_model(settings.get))
-        offer = domain.Offer("trip", sdp=_OFFER_SDP)
-
-        for setting in (None, " gpt-live-2 ", "  ", 7):
-            settings["live_model"] = setting
-            asyncio.run(calls.start(offer))
-
-        assert [request["session"]["model"] for request in exchange.requests] == [
-            "gpt-live-1.2-codex",
-            "gpt-live-2",
-            "gpt-live-1.2-codex",
-            "gpt-live-1.2-codex",
-        ]
-
 
 class TestAnswersThatAreNoCall:
     @pytest.mark.parametrize(
@@ -134,7 +121,7 @@ class TestAnswersThatAreNoCall:
             _answer(b"v=0\r\n" + b"a" * domain.MAX_SDP_LENGTH),
             _answer(location=None),
             _answer(location="/v1/live/not an id"),
-            chatgpt_calls.Reply(302, "https://example.com/login", b""),
+            chatgpt_exchange.Reply(302, "https://example.com/login", b""),
             _refusal(503, {"error": {"message": "overloaded"}}),
         ],
         ids=[
@@ -148,7 +135,9 @@ class TestAnswersThatAreNoCall:
             "server error",
         ],
     )
-    def test_should_say_live_is_unavailable(self, reply: chatgpt_calls.Reply) -> None:
+    def test_should_say_live_is_unavailable(
+        self, reply: chatgpt_exchange.Reply
+    ) -> None:
         assert type(_failure(reply)) is domain.UnavailableError
 
     def test_should_accept_the_largest_answer(self) -> None:
@@ -262,7 +251,7 @@ class TestRefusals:
             (_refusal(400, ["unknown voice"]), "ChatGPT refused the call."),
             (_refusal(403, {"error": "no access"}), "ChatGPT refused the call."),
             (
-                chatgpt_calls.Reply(404, None, b"[" * 60_000),
+                chatgpt_exchange.Reply(404, None, b"[" * 60_000),
                 "ChatGPT refused the call.",
             ),
             (
@@ -273,7 +262,7 @@ class TestRefusals:
         ids=["bad request", "forbidden", "unreadable", "too many requests"],
     )
     def test_should_explain_other_refusals_in_apollos_words(
-        self, reply: chatgpt_calls.Reply, message: str
+        self, reply: chatgpt_exchange.Reply, message: str
     ) -> None:
         error = _failure(reply)
 
@@ -294,7 +283,9 @@ class TestPrivacy:
 
         with caplog.at_level("DEBUG"), pytest.raises(domain.LiveError) as raised:
             _start(
-                chatgpt_calls.Reply(status, f"/{private} x", json.dumps(body).encode())
+                chatgpt_exchange.Reply(
+                    status, f"/{private} x", json.dumps(body).encode()
+                )
             )
 
         seen = f"{caplog.text}{raised.value!r}{vars(raised.value)}"

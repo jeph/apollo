@@ -11,6 +11,7 @@ from aiohttp import web
 
 from apollo_fake_voice import config
 from apollo_fake_voice.calls import desk, http_adapter, media_loop, webrtc_adapter
+from apollo_fake_voice.looks import desk as looks_desk
 
 _LOGGERS_WITH_ADDRESSES = ("aioice", "aiortc")
 _LOGGER = logging.getLogger(__name__)
@@ -34,7 +35,10 @@ async def serve(settings: config.ServerConfig) -> None:
         webrtc_adapter.MediaSettings(advertised_addresses=settings.advertised_addresses)
     )
     voice_desk = desk.VoiceDesk(connector, SystemClock(), RandomIdGenerator())
-    runner = web.AppRunner(http_adapter.create_app(voice_desk), access_log=None)
+    look_desk = looks_desk.LookDesk(voice_desk.usage, asyncio.sleep)
+    runner = web.AppRunner(
+        http_adapter.create_app(voice_desk, look_desk), access_log=None
+    )
     await runner.setup()
     stopped = asyncio.Event()
     for signal_number in (signal.SIGINT, signal.SIGTERM):

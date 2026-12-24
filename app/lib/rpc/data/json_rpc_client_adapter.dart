@@ -97,9 +97,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   @override
   Future<bool> shareScreen(String requestId, SharedScreen screen) async {
     final image = screen.image;
-    if (image != null && image.length > maxScreenCaptureBytes) {
-      throw const InvalidRpcParamsException('The screen picture is too large.');
-    }
+    if (image != null) _checkPictureSize(image);
     return await _answerScreenRequest(
       ShareScreenParams(
         requestId: requestId,
@@ -558,6 +556,21 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   );
 
   @override
+  Future<String?> lookAtScreen(Uint8List jpeg, {String? question}) async {
+    _checkPictureSize(jpeg);
+    return await _callTyped(
+      WireRequest.lookAtScreen(
+        LookAtScreenParams(
+          imageBase64: await _encodeChunk(jpeg),
+          question: question,
+        ),
+      ).map((result) => result.text),
+      failureMessage: 'Could not look at the screen.',
+      isUpload: true,
+    );
+  }
+
+  @override
   Future<void> close() async {
     await _peer.close();
     await _ignoreShutdownErrors(_listenFuture);
@@ -649,6 +662,11 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
       await _eventsController.close();
     }
   }
+}
+
+void _checkPictureSize(Uint8List jpeg) {
+  if (jpeg.length <= maxScreenCaptureBytes) return;
+  throw const InvalidRpcParamsException('The screen picture is too large.');
 }
 
 Future<List<UploadWire>> _encodeUploads(List<OutgoingAttachment> files) {

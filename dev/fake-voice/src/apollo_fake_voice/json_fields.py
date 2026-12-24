@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 type JsonObject = Mapping[str, object]
+type Kinds[T] = Mapping[str, tuple[set[str], Callable[[JsonObject], T]]]
 
 
 class InvalidPayloadError(ValueError):
@@ -80,3 +81,22 @@ def reject_unknown_fields(source: JsonObject, known: set[str]) -> None:
     if unknown:
         msg = f"Unknown field {unknown[0]!r}. Known fields are {sorted(known)}."
         raise InvalidPayloadError(msg)
+
+
+def read_seconds(source: JsonObject, name: str, default: float | None = None) -> float:
+    seconds = source.get(name, default)
+    if isinstance(seconds, bool) or not isinstance(seconds, int | float) or seconds < 0:
+        msg = f"'{name}' must be a number of at least 0."
+        raise InvalidPayloadError(msg)
+    return float(seconds)
+
+
+def as_kind[T](raw: object, name: str, kinds: Kinds[T], *, tag: str = "do") -> T:
+    source = as_object(raw, name)
+    kind = read_text(source, tag)
+    if kind not in kinds:
+        msg = f"Unknown {tag!r} value {kind!r} in {name!r}. Use one of {sorted(kinds)}."
+        raise InvalidPayloadError(msg)
+    fields, build = kinds[kind]
+    reject_unknown_fields(source, {tag, *fields})
+    return build(source)

@@ -16,6 +16,7 @@ sealed class ApolloRpcException implements Exception {
     LiveUsedUpRpcException() => 'LiveUsedUpRpcException',
     LiveRefusedRpcException() => 'LiveRefusedRpcException',
     LiveUnavailableRpcException() => 'LiveUnavailableRpcException',
+    LiveTooSlowRpcException() => 'LiveTooSlowRpcException',
     RpcTransportException() => 'RpcTransportException',
   };
 
@@ -72,6 +73,10 @@ final class LiveRefusedRpcException extends ApolloRpcException {
 }
 
 final class LiveUnavailableRpcException extends ApolloRpcException {
+  const new(super.message);
+}
+
+final class LiveTooSlowRpcException extends ApolloRpcException {
   const new(super.message);
 }
 

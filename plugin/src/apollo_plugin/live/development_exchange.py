@@ -6,7 +6,7 @@ import json
 import logging
 from typing import TYPE_CHECKING
 
-from apollo_plugin.live import chatgpt_calls, domain
+from apollo_plugin.live import chatgpt_exchange, domain
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -26,25 +26,31 @@ class DevelopmentExchange:
         self._address = address
         self._headers = headers
 
-    def post(self, request: Mapping[str, object]) -> chatgpt_calls.Reply:
+    def post(
+        self, route: chatgpt_exchange.Route, request: Mapping[str, object]
+    ) -> chatgpt_exchange.Reply:
         connection = http.client.HTTPConnection(
             self._address.host,
             self._address.port,
-            timeout=chatgpt_calls.REQUEST_TIMEOUT_SECONDS,
+            timeout=route.timeout_seconds,
         )
         try:
             with contextlib.closing(connection):
                 connection.request(
                     "POST",
-                    chatgpt_calls.CALL_PATH,
+                    route.path,
                     body=json.dumps(request).encode(),
-                    headers={**self._headers, "Content-Type": "application/json"},
+                    headers={
+                        **self._headers,
+                        **route.headers,
+                        "Content-Type": "application/json",
+                    },
                 )
                 response = connection.getresponse()
-                return chatgpt_calls.Reply(
+                return chatgpt_exchange.Reply(
                     status=response.status,
                     location=response.getheader("Location"),
-                    body=response.read(chatgpt_calls.MAX_REPLY_BYTES + 1),
+                    body=response.read(route.max_reply_bytes + 1),
                 )
         except (OSError, http.client.HTTPException) as error:
             _LOGGER.warning(
