@@ -31,7 +31,7 @@ ChatPromptResponse? answerTo(ChatQuestionPrompt prompt, List<String> said) {
     for (final text in said.reversed)
       [
         for (final label in labels)
-          if (text.toLowerCase().contains(label.toLowerCase())) label,
+          if (containsWords(text, label)) label,
       ],
   ].where((labels) => labels.isNotEmpty).firstOrNull;
   if (named == null) return null;

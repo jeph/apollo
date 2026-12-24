@@ -139,6 +139,14 @@ final class ChatFollower {
     required Set<String> waitingIds,
     required bool isHermesWorking,
   }) {
+    if (since.whereType<ChatTurnEvent>().firstOrNull
+        case ChatTurnEvent(
+          status: ChatTurnStatus.started,
+          clientMessageId: final messageId?,
+        )
+        when isInTurn(messageId)) {
+      _turn?.isConfirmed = true;
+    }
     missed.forEach(_onMessage);
     since.forEach(follow);
     if (isHermesWorking) {

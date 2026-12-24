@@ -451,6 +451,27 @@ failure for "Book a table"
       ]);
     });
 
+    test('should not end a turn that still goes on', () async {
+      final call = await _Call.start();
+      final id = await call.askAndStart('item_1', 'Find a train', 1);
+
+      await call.loseConnection();
+      await call.reconnect(
+        history: [_answered(2, 'All commands: …')],
+        events: [_started(id)],
+      );
+      final afterReconnect = await call.news;
+      await call.hear([_message(_answered(3, 'At 9.')), _finished(id)]);
+
+      expect(afterReconnect, ['phone off limits', 'phone for $id']);
+      expect(await call.news, [
+        'unrequested\n→ All commands: …',
+        'result for "Find a train"\n→ At 9.',
+        'finished item_1',
+        'phone off limits',
+      ]);
+    });
+
     test('should end what Hermes forgot, but not what still waits', () async {
       final call = await _Call.start();
       await call.askAndStart('item_1', 'Find a train', 1);

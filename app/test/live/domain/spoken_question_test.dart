@@ -49,6 +49,23 @@ They can pick more than one of these: Oriente; Santa Apolónia.''',
       );
     });
 
+    test('should not find a choice inside another word', () {
+      final prompt = ChatQuestionPrompt(
+        question: 'What to buy?',
+        choices: const [
+          ChatPromptChoice(label: 'Tea'),
+          ChatPromptChoice(label: 'All'),
+        ],
+        multiSelect: true,
+      );
+
+      expect(answerTo(prompt, ['Call Ana instead.']), null);
+      expect(
+        answerTo(prompt, ['Just tea.']),
+        ChatMultiChoiceResponse(const ['Tea']),
+      );
+    });
+
     test('should accept nothing that leaves the choice open', () {
       expect(answerTo(_stations(), ['Oriente or Santa Apolónia']), null);
       expect(answerTo(_stations(), ['What do they cost?']), null);

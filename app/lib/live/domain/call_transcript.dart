@@ -60,9 +60,9 @@ final class CallTranscript {
         if (turn.isUser && _hasWords(turn.rest))
           (index: index, text: turn.rest),
     ];
-    if (!_contains(said.map((turn) => turn.text).join(' '), handedOver)) {
+    if (!containsWords(said.map((turn) => turn.text).join(' '), handedOver)) {
       var index = _turns.length;
-      while (said.isNotEmpty && _contains(handedOver, said.last.text)) {
+      while (said.isNotEmpty && containsWords(handedOver, said.last.text)) {
         index = said.removeLast().index;
       }
       said.add((index: index, text: _onOneLine(handedOver)));
@@ -121,9 +121,6 @@ final class _Turn {
 String _onOneLine(String text) => text.replaceAll(_blanks, ' ').trim();
 
 bool _hasWords(String text) => plainWords(text).isNotEmpty;
-
-bool _contains(String text, String part) =>
-    ' ${plainWords(text)} '.contains(' ${plainWords(part)} ');
 
 String _asSentence(String text) => _endsInWord.hasMatch(text) ? '$text.' : text;
 
