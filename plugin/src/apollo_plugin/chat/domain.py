@@ -102,6 +102,7 @@ class SendMessageRequest:
     attachments: tuple[media.Upload, ...] = ()
     can_show_screen: bool = False
     can_control_phone: bool = False
+    from_live: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -134,6 +135,7 @@ class InboundChatMessage:
     attachments: tuple[media.Upload, ...] = ()
     can_show_screen: bool = False
     can_control_phone: bool = False
+    from_live: bool = False
 
     @property
     def follow_up_text(self) -> str | None:
@@ -468,6 +470,7 @@ class ChatService:
             attachments=request.attachments,
             can_show_screen=request.can_show_screen,
             can_control_phone=request.can_control_phone,
+            from_live=request.from_live,
         )
         saved, event = await self._dispatch_once(
             inbound, key, request.inbox_card_id, now

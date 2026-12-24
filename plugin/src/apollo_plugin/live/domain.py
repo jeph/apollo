@@ -1,0 +1,71 @@
+from __future__ import annotations
+
+import dataclasses
+from typing import Protocol
+
+from apollo_plugin.chat import domain as chat_domain
+
+MAX_SDP_LENGTH = 64 * 1024
+MAX_PROVIDER_MESSAGE_LENGTH = 300
+VOICE_PATTERN = "^[A-Za-z0-9_-]{1,64}$"
+
+
+@dataclasses.dataclass(frozen=True)
+class Offer:
+    conversation_id: str
+    sdp: str = dataclasses.field(repr=False)
+    voice: str | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class Call:
+    call_id: str
+    answer_sdp: str = dataclasses.field(repr=False)
+
+
+class LiveError(Exception):
+    pass
+
+
+class NotSignedInError(LiveError):
+    pass
+
+
+class UsedUpError(LiveError):
+    def __init__(self, *, resets_at_ms: int, message: str | None = None) -> None:
+        super().__init__("the voice allowance is used up")
+        self.resets_at_ms = resets_at_ms
+        self.message = None if message is None else _shortened(message)
+
+
+class RefusedError(LiveError):
+    def __init__(self, message: str) -> None:
+        super().__init__("the voice provider refused the call")
+        self.message = _shortened(message)
+
+
+class UnavailableError(LiveError):
+    pass
+
+
+class CallStarter(Protocol):
+    async def start(self, offer: Offer) -> Call: ...
+
+
+class LiveService:
+    def __init__(self, calls: CallStarter | None) -> None:
+        self._calls = calls
+
+    @property
+    def can_start(self) -> bool:
+        return self._calls is not None
+
+    async def start(self, offer: Offer) -> Call:
+        chat_domain.validate_conversation_id(offer.conversation_id)
+        if self._calls is None:
+            raise UnavailableError
+        return await self._calls.start(offer)
+
+
+def _shortened(message: str) -> str:
+    return message.strip()[:MAX_PROVIDER_MESSAGE_LENGTH]

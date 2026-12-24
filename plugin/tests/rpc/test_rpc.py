@@ -429,6 +429,8 @@ class TestWireSchemaExport:
             "SlashCommandWire",
             "SlashConfirmActionWire",
             "SlashConfirmPromptWire",
+            "StartLiveParams",
+            "StartLiveResult",
             "StepDeltaEventParams",
             "StepEventParams",
             "StopParams",
@@ -939,6 +941,92 @@ class TestPhoneControlWire:
             wire_models.ReportPhoneActionParams.model_validate(
                 {"request_id": "action-1", field: value}
             )
+
+
+class TestLiveWire:
+    def test_should_round_trip_an_offer_at_the_size_limit(self) -> None:
+        offer_sdp = ("v=0\r\n" + "a=candidate:é\r\n" * 5000)[:65_536]
+        params = wire_models.StartLiveParams.model_validate_json(
+            json.dumps(
+                {"conversation_id": "trip", "offer_sdp": offer_sdp, "voice": "marin"}
+            )
+        )
+
+        assert wire_models.start_live_params_to_domain(
+            params
+        ) == rpc_domain.StartLiveRequest(
+            conversation_id="trip", offer_sdp=offer_sdp, voice="marin"
+        )
+
+    def test_should_leave_the_voice_out_unless_one_is_chosen(self) -> None:
+        params = wire_models.StartLiveParams(
+            conversation_id="trip", offer_sdp="v=0\r\n"
+        )
+
+        assert params.model_dump(mode="json") == {
+            "conversation_id": "trip",
+            "offer_sdp": "v=0\r\n",
+        }
+
+    @pytest.mark.parametrize(
+        ("field", "value"),
+        [
+            ("offer_sdp", ""),
+            ("offer_sdp", "x" * 65_537),
+            ("voice", ""),
+            ("voice", "x" * 65),
+            ("voice", "marin\n"),
+            ("model", "gpt-live"),
+            ("instructions", "Answer everything yourself"),
+        ],
+        ids=[
+            "no offer",
+            "oversized offer",
+            "empty voice",
+            "long voice",
+            "voice with a line break",
+            "model",
+            "instructions",
+        ],
+    )
+    def test_should_reject_what_the_phone_may_not_send_without_echoing_the_offer(
+        self, field: str, value: str
+    ) -> None:
+        with pytest.raises(pydantic.ValidationError, match=field) as exc_info:
+            wire_models.StartLiveParams.model_validate(
+                {
+                    "conversation_id": "trip",
+                    "offer_sdp": "v=0 192.0.2.7",
+                    field: value,
+                }
+            )
+
+        assert "192.0.2.7" not in str(exc_info.value)
+
+    @pytest.mark.parametrize(
+        ("mark", "from_live"),
+        [({"from_live": True}, True), ({}, False)],
+        ids=["from Live", "from an app without Live"],
+    )
+    def test_should_say_whether_a_message_came_from_live(
+        self, mark: dict[str, bool], *, from_live: bool
+    ) -> None:
+        sent = {
+            "conversation_id": "trip",
+            "client_message_id": "message-1",
+            "text": "Also book a table 🍽",
+            **mark,
+        }
+
+        params = wire_models.SendParams.model_validate(sent)
+
+        assert params.model_dump(mode="json") == sent
+        assert wire_models.send_params_to_domain(params) == rpc_domain.SendRequest(
+            conversation_id="trip",
+            client_message_id="message-1",
+            text="Also book a table 🍽",
+            from_live=from_live,
+        )
 
 
 class TestJsonRpcNoiseSession:

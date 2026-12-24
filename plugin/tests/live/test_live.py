@@ -1,0 +1,229 @@
+from __future__ import annotations
+
+import asyncio
+import json
+from typing import Any
+
+import pytest
+
+from apollo_plugin.live import domain, rpc_adapter
+from apollo_plugin.rpc import domain as rpc_domain
+from apollo_plugin.rpc import jsonrpc_adapter
+
+_LARGE_OFFER = "v=0\r\n" + "a=candidate:1 1 udp 1 192.0.2.7 9 typ host\r\n" * 1000
+_LARGE_ANSWER = "v=0\r\n" + "a=candidate:2 1 udp 1 192.0.2.8 9 typ host\r\n" * 1000
+_RESETS_AT_MS = 1_798_000_000_000
+
+
+class _Calls:
+    def __init__(self, outcome: domain.Call | domain.LiveError) -> None:
+        self._outcome = outcome
+        self.offers: list[domain.Offer] = []
+
+    async def start(self, offer: domain.Offer) -> domain.Call:
+        self.offers.append(offer)
+        if isinstance(self._outcome, domain.LiveError):
+            raise self._outcome
+        return self._outcome
+
+
+class _ClosedChannel:
+    async def send_message(self, payload: bytes) -> None:
+        raise AssertionError(payload)
+
+    async def recv_message(self) -> bytes | None:
+        return None
+
+    async def close(self) -> None:
+        return None
+
+
+def _call(
+    calls: domain.CallStarter | None,
+    method: str,
+    params: dict[str, object],
+    *,
+    paired: bool = True,
+) -> dict[str, Any]:
+    live = rpc_adapter.LiveRpcAdapter(domain.LiveService(calls))
+    session = jsonrpc_adapter.JsonRpcNoiseSession(
+        _ClosedChannel(),
+        rpc_domain.CoreRpcService(
+            plugin_version="0.1.0",
+            handlers=rpc_domain.RpcHandlers(live_handler=live if paired else None),
+        ),
+    )
+    request = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
+    reply = asyncio.run(session.handle_raw_message(json.dumps(request).encode()))
+    assert reply is not None
+    parsed: dict[str, Any] = json.loads(reply)
+    return parsed
+
+
+def _start(
+    calls: domain.CallStarter | None,
+    *,
+    conversation_id: str = "trip",
+    paired: bool = True,
+) -> dict[str, Any]:
+    return _call(
+        calls,
+        "start_live",
+        {
+            "conversation_id": conversation_id,
+            "offer_sdp": _LARGE_OFFER,
+            "voice": "marin",
+        },
+        paired=paired,
+    )
+
+
+class TestStartingACall:
+    def test_should_return_the_answer_to_a_large_offer(self) -> None:
+        calls = _Calls(domain.Call(call_id="call-1", answer_sdp=_LARGE_ANSWER))
+
+        reply = _start(calls)
+
+        assert reply == {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {"call_id": "call-1", "answer_sdp": _LARGE_ANSWER},
+        }
+        assert calls.offers == [
+            domain.Offer(conversation_id="trip", sdp=_LARGE_OFFER, voice="marin")
+        ]
+
+    @pytest.mark.parametrize(
+        ("calls", "error"),
+        [
+            (
+                _Calls(domain.NotSignedInError()),
+                {
+                    "code": -32007,
+                    "message": "Not signed in to ChatGPT",
+                    "data": {"reason": "live_not_signed_in"},
+                },
+            ),
+            (
+                _Calls(
+                    domain.UsedUpError(
+                        resets_at_ms=_RESETS_AT_MS, message="Voice is back at 6 😴"
+                    )
+                ),
+                {
+                    "code": -32008,
+                    "message": "Voice allowance used up",
+                    "data": {
+                        "reason": "live_used_up",
+                        "resets_at_ms": _RESETS_AT_MS,
+                        "provider_message": "Voice is back at 6 😴",
+                    },
+                },
+            ),
+            (
+                _Calls(domain.UsedUpError(resets_at_ms=_RESETS_AT_MS)),
+                {
+                    "code": -32008,
+                    "message": "Voice allowance used up",
+                    "data": {"reason": "live_used_up", "resets_at_ms": _RESETS_AT_MS},
+                },
+            ),
+            (
+                _Calls(domain.RefusedError("Unknown voice")),
+                {
+                    "code": -32009,
+                    "message": "Call refused",
+                    "data": {
+                        "reason": "live_refused",
+                        "provider_message": "Unknown voice",
+                    },
+                },
+            ),
+            (
+                _Calls(domain.UnavailableError()),
+                {
+                    "code": -32010,
+                    "message": "Live unavailable",
+                    "data": {"reason": "live_unavailable"},
+                },
+            ),
+            (
+                None,
+                {
+                    "code": -32010,
+                    "message": "Live unavailable",
+                    "data": {"reason": "live_unavailable"},
+                },
+            ),
+        ],
+        ids=[
+            "not signed in",
+            "used up with a message",
+            "used up",
+            "refused",
+            "unreachable",
+            "not set up",
+        ],
+    )
+    def test_should_tell_the_phone_why_no_call_started(
+        self, calls: domain.CallStarter | None, error: dict[str, Any]
+    ) -> None:
+        expected = {
+            **error,
+            "data": {
+                "details": "Request failed",
+                "min_protocol_version": None,
+                "max_protocol_version": None,
+                **error["data"],
+            },
+        }
+
+        reply = _start(calls)
+
+        assert reply == {"jsonrpc": "2.0", "id": 1, "error": expected}
+
+    def test_should_shorten_a_long_provider_message(self) -> None:
+        reply = _start(_Calls(domain.RefusedError(f" {'é' * 5000}\n")))
+
+        assert reply["error"]["data"]["provider_message"] == "é" * 300
+
+    @pytest.mark.parametrize("conversation_id", ["", "../trip", "inbox"])
+    def test_should_not_start_a_call_for_an_invalid_conversation(
+        self, conversation_id: str
+    ) -> None:
+        calls = _Calls(domain.Call(call_id="call-1", answer_sdp=_LARGE_ANSWER))
+
+        reply = _start(calls, conversation_id=conversation_id)
+
+        assert reply["error"]["data"]["reason"] == "invalid_params"
+        assert calls.offers == []
+
+    def test_should_refuse_an_unpaired_phone(self) -> None:
+        reply = _start(None, paired=False)
+
+        assert reply["error"]["data"]["reason"] == "unauthorized"
+
+
+class TestAvailability:
+    @pytest.mark.parametrize(
+        ("calls", "extra"),
+        [
+            (_Calls(domain.UnavailableError()), {"can_start_live": True}),
+            (None, {}),
+        ],
+        ids=["set up", "not set up"],
+    )
+    def test_should_only_mention_live_in_hello_when_it_is_set_up(
+        self, calls: domain.CallStarter | None, extra: dict[str, bool]
+    ) -> None:
+        version = rpc_domain.PROTOCOL_VERSION
+
+        reply = _call(calls, "hello", {"protocol_version": version})
+
+        assert reply["result"] == {
+            "protocol_version": version,
+            "plugin_version": "0.1.0",
+            "min_protocol_version": version,
+            "max_protocol_version": version,
+            **extra,
+        }

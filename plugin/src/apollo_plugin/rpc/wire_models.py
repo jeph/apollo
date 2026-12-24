@@ -10,6 +10,7 @@ import pydantic
 from apollo_plugin.chat import activity
 from apollo_plugin.chat import attachments as media
 from apollo_plugin.chat import domain as chat_domain
+from apollo_plugin.live import domain as live_domain
 from apollo_plugin.noise import domain as noise_domain
 from apollo_plugin.phone import domain as phone_domain
 from apollo_plugin.rpc import domain as rpc_domain
@@ -26,6 +27,10 @@ REASON_GATEWAY_UNAVAILABLE = "gateway_unavailable"
 REASON_INVALID_PARAMS = "invalid_params"
 REASON_NOT_FOUND = "not_found"
 REASON_CONFLICT = "conflict"
+REASON_LIVE_NOT_SIGNED_IN = "live_not_signed_in"
+REASON_LIVE_USED_UP = "live_used_up"
+REASON_LIVE_REFUSED = "live_refused"
+REASON_LIVE_UNAVAILABLE = "live_unavailable"
 
 _InboxCardId: TypeAlias = Annotated[int, schema.POSITIVE_ROW_ID]
 _MessageId: TypeAlias = Annotated[int, schema.POSITIVE_ROW_ID]
@@ -200,6 +205,9 @@ class HelloResult(ApolloWireModel):
     plugin_version: str
     min_protocol_version: int
     max_protocol_version: int
+    can_start_live: bool = pydantic.Field(
+        default=False, exclude_if=lambda value: not value
+    )
 
 
 class PairParams(ApolloWireModel):
@@ -357,6 +365,7 @@ class SendParams(ApolloWireModel):
     can_control_phone: bool = pydantic.Field(
         default=False, exclude_if=lambda value: not value
     )
+    from_live: bool = pydantic.Field(default=False, exclude_if=lambda value: not value)
 
 
 class SendResult(ApolloWireModel):
@@ -678,6 +687,24 @@ class ReportPhoneActionResult(ApolloWireModel):
     accepted: bool
 
 
+class StartLiveParams(ApolloWireModel):
+    model_config = pydantic.ConfigDict(extra="forbid", hide_input_in_errors=True)
+    conversation_id: str
+    offer_sdp: str = pydantic.Field(
+        min_length=1, max_length=live_domain.MAX_SDP_LENGTH, repr=False
+    )
+    voice: str | None = pydantic.Field(
+        default=None,
+        pattern=live_domain.VOICE_PATTERN,
+        exclude_if=lambda value: value is None,
+    )
+
+
+class StartLiveResult(ApolloWireModel):
+    call_id: str
+    answer_sdp: str = pydantic.Field(repr=False)
+
+
 class InboxCardWire(_AcknowledgableEvent):
     card_id: _InboxCardId
     title: str | None = None
@@ -889,6 +916,14 @@ class RpcErrorData(ApolloWireModel):
     details: str
     min_protocol_version: int | None = None
     max_protocol_version: int | None = None
+    resets_at_ms: int | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    provider_message: str | None = pydantic.Field(
+        default=None,
+        max_length=live_domain.MAX_PROVIDER_MESSAGE_LENGTH,
+        exclude_if=lambda value: value is None,
+    )
 
 
 def hello_params_to_domain(params: HelloParams) -> rpc_domain.HelloRequest:
@@ -901,6 +936,7 @@ def hello_result_from_domain(response: rpc_domain.HelloResponse) -> HelloResult:
         plugin_version=response.plugin_version,
         min_protocol_version=response.protocol_version,
         max_protocol_version=response.protocol_version,
+        can_start_live=response.can_start_live,
     )
 
 
@@ -1040,6 +1076,7 @@ def send_params_to_domain(
         ),
         can_show_screen=params.can_show_screen,
         can_control_phone=params.can_control_phone,
+        from_live=params.from_live,
     )
 
 
@@ -1426,6 +1463,22 @@ def report_phone_action_params_to_domain(
             detail=params.detail,
         ),
     )
+
+
+def start_live_params_to_domain(
+    params: StartLiveParams,
+) -> rpc_domain.StartLiveRequest:
+    return rpc_domain.StartLiveRequest(
+        conversation_id=params.conversation_id,
+        offer_sdp=params.offer_sdp,
+        voice=params.voice,
+    )
+
+
+def start_live_result_from_domain(
+    response: rpc_domain.StartLiveResponse,
+) -> StartLiveResult:
+    return StartLiveResult(call_id=response.call_id, answer_sdp=response.answer_sdp)
 
 
 def rename_params_to_domain(params: RenameParams) -> rpc_domain.RenameRequest:

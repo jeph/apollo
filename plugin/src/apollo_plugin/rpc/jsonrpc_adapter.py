@@ -30,6 +30,10 @@ ERROR_CODE_UNAUTHORIZED = -32003
 ERROR_CODE_GATEWAY_UNAVAILABLE = -32004
 ERROR_CODE_NOT_FOUND = -32005
 ERROR_CODE_CONFLICT = -32006
+ERROR_CODE_LIVE_NOT_SIGNED_IN = -32007
+ERROR_CODE_LIVE_USED_UP = -32008
+ERROR_CODE_LIVE_REFUSED = -32009
+ERROR_CODE_LIVE_UNAVAILABLE = -32010
 
 _ParamsT = TypeVar("_ParamsT", bound=wire_models.ApolloWireModel)
 _ResultT = TypeVar("_ResultT", bound=wire_models.ApolloWireModel)
@@ -95,6 +99,18 @@ _SIMPLE_ERROR_SPECS: tuple[
         "Conflict",
         wire_models.REASON_CONFLICT,
     ),
+    (
+        rpc_domain.LiveNotSignedInError,
+        ERROR_CODE_LIVE_NOT_SIGNED_IN,
+        "Not signed in to ChatGPT",
+        wire_models.REASON_LIVE_NOT_SIGNED_IN,
+    ),
+    (
+        rpc_domain.LiveUnavailableError,
+        ERROR_CODE_LIVE_UNAVAILABLE,
+        "Live unavailable",
+        wire_models.REASON_LIVE_UNAVAILABLE,
+    ),
 )
 
 
@@ -104,6 +120,8 @@ def error_codes() -> dict[str, int]:
             ERROR_CODE_UNSUPPORTED_PROTOCOL_VERSION
         ),
         wire_models.REASON_INVALID_PARAMS: JSONRPC_INVALID_PARAMS_CODE,
+        wire_models.REASON_LIVE_USED_UP: ERROR_CODE_LIVE_USED_UP,
+        wire_models.REASON_LIVE_REFUSED: ERROR_CODE_LIVE_REFUSED,
         **{reason: code for _, code, _, reason in _SIMPLE_ERROR_SPECS},
     }
 
@@ -124,6 +142,29 @@ def _domain_error_result(
         return _error_result(
             ERROR_CODE_UNSUPPORTED_PROTOCOL_VERSION,
             "Unsupported protocol version",
+            data=data.model_dump(mode="json"),
+        )
+    if isinstance(error, rpc_domain.LiveUsedUpError):
+        data = wire_models.RpcErrorData(
+            reason=wire_models.REASON_LIVE_USED_UP,
+            details=details,
+            resets_at_ms=error.resets_at_ms,
+            provider_message=error.provider_message,
+        )
+        return _error_result(
+            ERROR_CODE_LIVE_USED_UP,
+            "Voice allowance used up",
+            data=data.model_dump(mode="json"),
+        )
+    if isinstance(error, rpc_domain.LiveRefusedError):
+        data = wire_models.RpcErrorData(
+            reason=wire_models.REASON_LIVE_REFUSED,
+            details=details,
+            provider_message=error.provider_message,
+        )
+        return _error_result(
+            ERROR_CODE_LIVE_REFUSED,
+            "Call refused",
             data=data.model_dump(mode="json"),
         )
     for error_type, code, message, reason in _SIMPLE_ERROR_SPECS:
@@ -339,6 +380,12 @@ def build_rpc_methods(
                 wire_models.commands_params_to_domain,
                 service.handle_commands,
                 wire_models.commands_result_from_domain,
+            ),
+            _bind_async_method(
+                contract.START_LIVE,
+                wire_models.start_live_params_to_domain,
+                service.handle_start_live,
+                wire_models.start_live_result_from_domain,
             ),
         )
     )

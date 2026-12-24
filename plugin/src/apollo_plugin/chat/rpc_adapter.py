@@ -33,6 +33,7 @@ class ChatRpcAdapter:
                     attachments=request.attachments,
                     can_show_screen=request.can_show_screen,
                     can_control_phone=request.can_control_phone,
+                    from_live=request.from_live,
                 ),
                 sender=self._sender,
             )

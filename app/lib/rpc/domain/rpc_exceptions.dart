@@ -12,6 +12,10 @@ sealed class ApolloRpcException implements Exception {
     NotFoundRpcException() => 'NotFoundRpcException',
     ConflictRpcException() => 'ConflictRpcException',
     InvalidRpcParamsException() => 'InvalidRpcParamsException',
+    LiveNotSignedInRpcException() => 'LiveNotSignedInRpcException',
+    LiveUsedUpRpcException() => 'LiveUsedUpRpcException',
+    LiveRefusedRpcException() => 'LiveRefusedRpcException',
+    LiveUnavailableRpcException() => 'LiveUnavailableRpcException',
     RpcTransportException() => 'RpcTransportException',
   };
 
@@ -47,6 +51,27 @@ final class ConflictRpcException extends ApolloRpcException {
 }
 
 final class InvalidRpcParamsException extends ApolloRpcException {
+  const new(super.message);
+}
+
+final class LiveNotSignedInRpcException extends ApolloRpcException {
+  const new(super.message);
+}
+
+final class LiveUsedUpRpcException extends ApolloRpcException {
+  const new(super.message, {this.resetsAt, this.providerMessage});
+
+  final DateTime? resetsAt;
+  final String? providerMessage;
+}
+
+final class LiveRefusedRpcException extends ApolloRpcException {
+  const new(super.message, {this.providerMessage});
+
+  final String? providerMessage;
+}
+
+final class LiveUnavailableRpcException extends ApolloRpcException {
   const new(super.message);
 }
 

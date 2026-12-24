@@ -853,17 +853,21 @@ class TestScreenOverNoise:
     @pytest.mark.parametrize(
         ("offer", "passed_on"),
         [
-            ({"can_show_screen": True, "can_control_phone": True}, (True, True)),
-            ({"can_show_screen": True}, (True, False)),
-            ({}, (False, False)),
+            (
+                {"can_show_screen": True, "can_control_phone": True},
+                (True, True, False),
+            ),
+            ({"can_show_screen": True}, (True, False, False)),
+            ({"from_live": True}, (False, False, True)),
+            ({}, (False, False, False)),
         ],
-        ids=["screen and control", "screen only", "neither"],
+        ids=["screen and control", "screen only", "from Live", "nothing"],
     )
-    def test_should_pass_on_what_the_phone_offers_with_a_message(
+    def test_should_pass_on_what_the_phone_says_with_a_message(
         self,
         tmp_path: pathlib.Path,
         offer: dict[str, bool],
-        passed_on: tuple[bool, bool],
+        passed_on: tuple[bool, bool, bool],
     ) -> None:
         async def scenario() -> None:
             harness = _build_rpc_harness(tmp_path)
@@ -882,7 +886,11 @@ class TestScreenOverNoise:
                     },
                 )
                 [message] = harness.dispatcher.messages
-                assert (message.can_show_screen, message.can_control_phone) == passed_on
+                assert (
+                    message.can_show_screen,
+                    message.can_control_phone,
+                    message.from_live,
+                ) == passed_on
             finally:
                 await _close_sessions(harness, [phone])
 

@@ -49,6 +49,7 @@ abstract interface class ApolloRpcClient {
     List<OutgoingAttachment> attachments = const [],
     bool canShowScreen = false,
     bool canControlPhone = false,
+    bool fromLive = false,
     bool resumeUpload = false,
   });
 
@@ -110,6 +111,12 @@ abstract interface class ApolloRpcClient {
   });
 
   Future<MessageMatchPage> search(String query, {int? beforeId});
+
+  Future<StartedLiveCall> startLive({
+    required String conversationId,
+    required String offerSdp,
+    String? voice,
+  });
 
   Stream<RpcServerEvent> get events;
 

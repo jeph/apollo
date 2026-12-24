@@ -742,12 +742,14 @@ final class HelloParams {
 
 final class HelloResult {
   HelloResult({
+    this.canStartLive,
     required this.maxProtocolVersion,
     required this.minProtocolVersion,
     required this.pluginVersion,
     required this.protocolVersion,
   });
 
+  final bool? canStartLive;
   final int maxProtocolVersion;
   final int minProtocolVersion;
   final String pluginVersion;
@@ -755,6 +757,9 @@ final class HelloResult {
 
   factory HelloResult.fromJson(Map<String, dynamic> json) {
     return HelloResult(
+      canStartLive: json['can_start_live'] == null
+          ? null
+          : json['can_start_live'] as bool,
       maxProtocolVersion: json['max_protocol_version'] as int,
       minProtocolVersion: json['min_protocol_version'] as int,
       pluginVersion: json['plugin_version'] as String,
@@ -763,6 +768,7 @@ final class HelloResult {
   }
 
   Map<String, dynamic> toJson() => {
+    if (canStartLive == true) 'can_start_live': canStartLive,
     'max_protocol_version': maxProtocolVersion,
     'min_protocol_version': minProtocolVersion,
     'plugin_version': pluginVersion,
@@ -1770,13 +1776,17 @@ final class RpcErrorData {
     required this.details,
     required this.maxProtocolVersion,
     required this.minProtocolVersion,
+    this.providerMessage,
     required this.reason,
+    this.resetsAtMs,
   });
 
   final String details;
   final int? maxProtocolVersion;
   final int? minProtocolVersion;
+  final String? providerMessage;
   final String reason;
+  final int? resetsAtMs;
 
   factory RpcErrorData.fromJson(Map<String, dynamic> json) {
     return RpcErrorData(
@@ -1787,7 +1797,13 @@ final class RpcErrorData {
       minProtocolVersion: json['min_protocol_version'] == null
           ? null
           : json['min_protocol_version'] as int,
+      providerMessage: json['provider_message'] == null
+          ? null
+          : json['provider_message'] as String,
       reason: json['reason'] as String,
+      resetsAtMs: json['resets_at_ms'] == null
+          ? null
+          : json['resets_at_ms'] as int,
     );
   }
 
@@ -1795,7 +1811,9 @@ final class RpcErrorData {
     'details': details,
     'max_protocol_version': maxProtocolVersion,
     'min_protocol_version': minProtocolVersion,
+    if (providerMessage != null) 'provider_message': providerMessage,
     'reason': reason,
+    if (resetsAtMs != null) 'resets_at_ms': resetsAtMs,
   };
 }
 
@@ -1874,6 +1892,7 @@ final class SendParams {
     this.canShowScreen,
     required this.clientMessageId,
     required this.conversationId,
+    this.fromLive,
     this.inboxCardId,
     required this.text,
   });
@@ -1883,6 +1902,7 @@ final class SendParams {
   final bool? canShowScreen;
   final String clientMessageId;
   final String conversationId;
+  final bool? fromLive;
   final int? inboxCardId;
   final String text;
 
@@ -1902,6 +1922,7 @@ final class SendParams {
           : json['can_show_screen'] as bool,
       clientMessageId: json['client_message_id'] as String,
       conversationId: json['conversation_id'] as String,
+      fromLive: json['from_live'] == null ? null : json['from_live'] as bool,
       inboxCardId: json['inbox_card_id'] == null
           ? null
           : json['inbox_card_id'] as int,
@@ -1918,6 +1939,7 @@ final class SendParams {
     if (canShowScreen == true) 'can_show_screen': canShowScreen,
     'client_message_id': clientMessageId,
     'conversation_id': conversationId,
+    if (fromLive == true) 'from_live': fromLive,
     if (inboxCardId != null) 'inbox_card_id': inboxCardId,
     'text': text,
   };
@@ -2142,6 +2164,52 @@ final class SnippetPartWire {
   }
 
   Map<String, dynamic> toJson() => {'matched': matched, 'text': text};
+}
+
+final class StartLiveParams {
+  StartLiveParams({
+    required this.conversationId,
+    required this.offerSdp,
+    this.voice,
+  });
+
+  final String conversationId;
+  final String offerSdp;
+  final String? voice;
+
+  factory StartLiveParams.fromJson(Map<String, dynamic> json) {
+    if (json.keys.any(
+      (key) => !const {'conversation_id', 'offer_sdp', 'voice'}.contains(key),
+    ))
+      throw const FormatException('Unexpected field in StartLiveParams');
+    return StartLiveParams(
+      conversationId: json['conversation_id'] as String,
+      offerSdp: json['offer_sdp'] as String,
+      voice: json['voice'] == null ? null : json['voice'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'conversation_id': conversationId,
+    'offer_sdp': offerSdp,
+    if (voice != null) 'voice': voice,
+  };
+}
+
+final class StartLiveResult {
+  StartLiveResult({required this.answerSdp, required this.callId});
+
+  final String answerSdp;
+  final String callId;
+
+  factory StartLiveResult.fromJson(Map<String, dynamic> json) {
+    return StartLiveResult(
+      answerSdp: json['answer_sdp'] as String,
+      callId: json['call_id'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {'answer_sdp': answerSdp, 'call_id': callId};
 }
 
 final class StepDeltaEventParams {
@@ -2877,6 +2945,7 @@ const rpcMethodRespond = 'respond';
 const rpcMethodSearch = 'search';
 const rpcMethodSend = 'send';
 const rpcMethodShareScreen = 'share_screen';
+const rpcMethodStartLive = 'start_live';
 const rpcMethodStop = 'stop';
 const rpcMethodSync = 'sync';
 const rpcMethodUploadChunk = 'upload_chunk';
@@ -2901,6 +2970,10 @@ const rpcEventTurn = 'turn';
 const rpcReasonConflict = 'conflict';
 const rpcReasonGatewayUnavailable = 'gateway_unavailable';
 const rpcReasonInvalidParams = 'invalid_params';
+const rpcReasonLiveNotSignedIn = 'live_not_signed_in';
+const rpcReasonLiveRefused = 'live_refused';
+const rpcReasonLiveUnavailable = 'live_unavailable';
+const rpcReasonLiveUsedUp = 'live_used_up';
 const rpcReasonNotFound = 'not_found';
 const rpcReasonPairingUnavailable = 'pairing_unavailable';
 const rpcReasonUnauthorized = 'unauthorized';
@@ -2909,6 +2982,10 @@ const rpcReasonUnsupportedProtocolVersion = 'unsupported_protocol_version';
 const rpcErrorConflict = -32006;
 const rpcErrorGatewayUnavailable = -32004;
 const rpcErrorInvalidParams = -32602;
+const rpcErrorLiveNotSignedIn = -32007;
+const rpcErrorLiveRefused = -32009;
+const rpcErrorLiveUnavailable = -32010;
+const rpcErrorLiveUsedUp = -32008;
 const rpcErrorNotFound = -32005;
 const rpcErrorPairingUnavailable = -32002;
 const rpcErrorUnauthorized = -32003;
@@ -3025,6 +3102,13 @@ final class WireRequest<T> {
         rpcMethodShareScreen,
         params.toJson(),
         ShareScreenResult.fromJson,
+      );
+
+  static WireRequest<StartLiveResult> startLive(StartLiveParams params) =>
+      WireRequest._(
+        rpcMethodStartLive,
+        params.toJson(),
+        StartLiveResult.fromJson,
       );
 
   static WireRequest<StopResult> stop(StopParams params) =>

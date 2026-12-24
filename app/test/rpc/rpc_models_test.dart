@@ -128,6 +128,20 @@ void main() {
       );
     });
 
+    test('should only report Live when Hermes says it can start it', () {
+      const hello = {
+        'protocol_version': 3,
+        'plugin_version': '0.1.0',
+        'min_protocol_version': 3,
+        'max_protocol_version': 3,
+      };
+      HelloInfo info(Map<String, dynamic> json) =>
+          helloInfoFromWire(HelloResult.fromJson(json));
+
+      expect(info(hello).canStartLive, isFalse);
+      expect(info({...hello, 'can_start_live': true}).canStartLive, isTrue);
+    });
+
     test('should map PairResult wire DTO to PairCredentials domain model', () {
       final wire = PairResult(
         deviceId: 'dev-1',

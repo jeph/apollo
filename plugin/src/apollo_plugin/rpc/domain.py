@@ -40,6 +40,7 @@ METHOD_RESPOND = "respond"
 METHOD_COMMANDS = "commands"
 METHOD_SHARE_SCREEN = "share_screen"
 METHOD_REPORT_PHONE_ACTION = "report_phone_action"
+METHOD_START_LIVE = "start_live"
 
 EVENT_TURN = "turn"
 EVENT_MESSAGE = "message"
@@ -109,6 +110,7 @@ class HelloRequest:
 class HelloResponse:
     protocol_version: int
     plugin_version: str
+    can_start_live: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -173,6 +175,7 @@ class SendRequest:
     attachments: tuple[media.Upload, ...] = ()
     can_show_screen: bool = False
     can_control_phone: bool = False
+    from_live: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -457,6 +460,19 @@ class ReportPhoneActionResponse:
 
 
 @dataclasses.dataclass(frozen=True)
+class StartLiveRequest:
+    conversation_id: str
+    offer_sdp: str = dataclasses.field(repr=False)
+    voice: str | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class StartLiveResponse:
+    call_id: str
+    answer_sdp: str = dataclasses.field(repr=False)
+
+
+@dataclasses.dataclass(frozen=True)
 class RenameRequest:
     conversation_id: str
     title: str
@@ -593,6 +609,29 @@ class ConflictError(RpcDomainError):
     pass
 
 
+class LiveNotSignedInError(RpcDomainError):
+    def __init__(self) -> None:
+        super().__init__("Hermes is not signed in to ChatGPT")
+
+
+class LiveUsedUpError(RpcDomainError):
+    def __init__(self, *, resets_at_ms: int, provider_message: str | None) -> None:
+        super().__init__("the voice allowance is used up")
+        self.resets_at_ms = resets_at_ms
+        self.provider_message = provider_message
+
+
+class LiveRefusedError(RpcDomainError):
+    def __init__(self, provider_message: str) -> None:
+        super().__init__("the voice provider refused the call")
+        self.provider_message = provider_message
+
+
+class LiveUnavailableError(RpcDomainError):
+    def __init__(self) -> None:
+        super().__init__("Live is not available on this Hermes")
+
+
 class InvalidParamsError(RpcDomainError):
     @classmethod
     def empty_device_name(cls) -> InvalidParamsError:
@@ -727,6 +766,15 @@ class ReportPhoneActionHandler(Protocol):
     ) -> ReportPhoneActionResponse: ...
 
 
+class LiveHandler(Protocol):
+    @property
+    def can_start_live(self) -> bool: ...
+
+    async def handle_start_live(
+        self, request: StartLiveRequest
+    ) -> StartLiveResponse: ...
+
+
 @dataclasses.dataclass(frozen=True)
 class SessionVisibility:
     conversation_id: str | None = None
@@ -778,6 +826,7 @@ class RpcHandlers:
     push_handler: PushHandler | None = None
     share_screen_handler: ShareScreenHandler | None = None
     report_phone_action_handler: ReportPhoneActionHandler | None = None
+    live_handler: LiveHandler | None = None
 
 
 class CoreRpcService:
@@ -806,6 +855,7 @@ class CoreRpcService:
         self._commands_handler = resolved.commands_handler
         self._share_screen_handler = resolved.share_screen_handler
         self._report_phone_action_handler = resolved.report_phone_action_handler
+        self._live_handler = resolved.live_handler
 
     def handle_hello(self, request: HelloRequest) -> HelloResponse:
         if request.protocol_version != PROTOCOL_VERSION:
@@ -813,6 +863,9 @@ class CoreRpcService:
         return HelloResponse(
             protocol_version=PROTOCOL_VERSION,
             plugin_version=self._plugin_version,
+            can_start_live=(
+                self._live_handler is not None and self._live_handler.can_start_live
+            ),
         )
 
     async def handle_pair(self, request: PairRequest) -> PairResponse:
@@ -928,6 +981,11 @@ class CoreRpcService:
         return await self._report_phone_action_handler.handle_report_phone_action(
             session, request
         )
+
+    async def handle_start_live(self, request: StartLiveRequest) -> StartLiveResponse:
+        if self._live_handler is None:
+            raise UnauthorizedError
+        return await self._live_handler.handle_start_live(request)
 
 
 def _normalize_device_name(raw_name: str) -> str:

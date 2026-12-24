@@ -876,6 +876,11 @@
     },
     "HelloResult": {
       "properties": {
+        "can_start_live": {
+          "default": false,
+          "title": "Can Start Live",
+          "type": "boolean"
+        },
         "max_protocol_version": {
           "title": "Max Protocol Version",
           "type": "integer"
@@ -2234,9 +2239,34 @@
           "default": null,
           "title": "Min Protocol Version"
         },
+        "provider_message": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provider Message"
+        },
         "reason": {
           "title": "Reason",
           "type": "string"
+        },
+        "resets_at_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resets At Ms"
         }
       },
       "required": [
@@ -2353,6 +2383,11 @@
         "conversation_id": {
           "title": "Conversation Id",
           "type": "string"
+        },
+        "from_live": {
+          "default": false,
+          "title": "From Live",
+          "type": "boolean"
         },
         "inbox_card_id": {
           "anyOf": [
@@ -2631,6 +2666,58 @@
         "matched"
       ],
       "title": "SnippetPartWire",
+      "type": "object"
+    },
+    "StartLiveParams": {
+      "additionalProperties": false,
+      "properties": {
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "offer_sdp": {
+          "maxLength": 65536,
+          "minLength": 1,
+          "title": "Offer Sdp",
+          "type": "string"
+        },
+        "voice": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Voice"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "offer_sdp"
+      ],
+      "title": "StartLiveParams",
+      "type": "object"
+    },
+    "StartLiveResult": {
+      "properties": {
+        "answer_sdp": {
+          "title": "Answer Sdp",
+          "type": "string"
+        },
+        "call_id": {
+          "title": "Call Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "call_id",
+        "answer_sdp"
+      ],
+      "title": "StartLiveResult",
       "type": "object"
     },
     "StepDeltaEventParams": {
@@ -3493,6 +3580,12 @@
     "share_screen_result": {
       "$ref": "#/$defs/ShareScreenResult"
     },
+    "start_live_params": {
+      "$ref": "#/$defs/StartLiveParams"
+    },
+    "start_live_result": {
+      "$ref": "#/$defs/StartLiveResult"
+    },
     "step_delta_event_params": {
       "$ref": "#/$defs/StepDeltaEventParams"
     },
@@ -3581,6 +3674,8 @@
     "share_screen_result",
     "report_phone_action_params",
     "report_phone_action_result",
+    "start_live_params",
+    "start_live_result",
     "visibility_params",
     "visibility_result",
     "turn_event_params",
@@ -3605,6 +3700,10 @@
       "conflict": -32006,
       "gateway_unavailable": -32004,
       "invalid_params": -32602,
+      "live_not_signed_in": -32007,
+      "live_refused": -32009,
+      "live_unavailable": -32010,
+      "live_used_up": -32008,
       "not_found": -32005,
       "pairing_unavailable": -32002,
       "unauthorized": -32003,
@@ -3702,6 +3801,10 @@
       "share_screen": {
         "params": "ShareScreenParams",
         "result": "ShareScreenResult"
+      },
+      "start_live": {
+        "params": "StartLiveParams",
+        "result": "StartLiveResult"
       },
       "stop": {
         "params": "StopParams",

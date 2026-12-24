@@ -42,6 +42,8 @@ from apollo_plugin.inbox import rpc_adapter as inbox_rpc
 from apollo_plugin.inbox import sqlalchemy_store as inbox_storage
 from apollo_plugin.lifecycle import domain as lifecycle_domain
 from apollo_plugin.lifecycle import hermes_adapter, hermes_api
+from apollo_plugin.live import domain as live_domain
+from apollo_plugin.live import rpc_adapter as live_rpc
 from apollo_plugin.noise import noiseprotocol_adapter
 from apollo_plugin.pairing import domain as pairing_domain
 from apollo_plugin.pairing import file_store as pairing_file_store
@@ -88,6 +90,7 @@ class _CompositionContext:
     pairing_service: pairing_domain.PairingService
     turn_hook_bridge: hermes_turn_hooks.HermesTurnHookBridge
     emoji_picker: hermes_emoji.HermesEmojiPicker
+    live: live_domain.LiveService
 
 
 def _utc_now() -> dt.datetime:
@@ -386,6 +389,7 @@ def _build_platform_runtime(
                 ),
                 share_screen_handler=screen_rpc.ScreenRpcAdapter(screens),
                 report_phone_action_handler=phone_rpc.PhoneRpcAdapter(phone),
+                live_handler=live_rpc.LiveRpcAdapter(ctx.live),
             )
             observer = event_hub
         rpc_service = rpc_domain.CoreRpcService(
@@ -503,6 +507,7 @@ def _compose_surfaces(
         pairing_service=pairing_service,
         turn_hook_bridge=turn_hook_bridge,
         emoji_picker=emoji_picker,
+        live=live_domain.LiveService(calls=None),
     )
     return hermes_adapter.HermesSurfaces(
         runtime_config=runtime_config,

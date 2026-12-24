@@ -12,12 +12,14 @@ final class HelloInfo {
     required this.pluginVersion,
     required this.minProtocolVersion,
     required this.maxProtocolVersion,
+    this.canStartLive = false,
   });
 
   final int protocolVersion;
   final String pluginVersion;
   final int minProtocolVersion;
   final int maxProtocolVersion;
+  final bool canStartLive;
 
   @override
   bool operator ==(Object other) {
@@ -26,7 +28,8 @@ final class HelloInfo {
             other.protocolVersion == protocolVersion &&
             other.pluginVersion == pluginVersion &&
             other.minProtocolVersion == minProtocolVersion &&
-            other.maxProtocolVersion == maxProtocolVersion);
+            other.maxProtocolVersion == maxProtocolVersion &&
+            other.canStartLive == canStartLive);
   }
 
   @override
@@ -35,6 +38,7 @@ final class HelloInfo {
     pluginVersion,
     minProtocolVersion,
     maxProtocolVersion,
+    canStartLive,
   );
 
   @override
@@ -42,7 +46,8 @@ final class HelloInfo {
       'HelloInfo(protocolVersion: $protocolVersion, '
       'pluginVersion: $pluginVersion, '
       'minProtocolVersion: $minProtocolVersion, '
-      'maxProtocolVersion: $maxProtocolVersion)';
+      'maxProtocolVersion: $maxProtocolVersion, '
+      'canStartLive: $canStartLive)';
 }
 
 @immutable
@@ -71,6 +76,28 @@ final class PairCredentials {
 
   @override
   String toString() => 'PairCredentials(deviceId: $deviceId)';
+}
+
+@immutable
+final class StartedLiveCall {
+  const new({required this.callId, required this.answerSdp});
+
+  final String callId;
+  final String answerSdp;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is StartedLiveCall &&
+            other.callId == callId &&
+            other.answerSdp == answerSdp);
+  }
+
+  @override
+  int get hashCode => Object.hash(callId, answerSdp);
+
+  @override
+  String toString() => 'StartedLiveCall(callId: $callId)';
 }
 
 @immutable

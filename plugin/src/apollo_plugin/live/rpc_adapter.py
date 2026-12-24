@@ -1,0 +1,46 @@
+from __future__ import annotations
+
+from apollo_plugin.chat import domain as chat_domain
+from apollo_plugin.live import domain
+from apollo_plugin.rpc import domain as rpc_domain
+
+
+class LiveRpcAdapter:
+    def __init__(self, live: domain.LiveService) -> None:
+        self._live = live
+
+    @property
+    def can_start_live(self) -> bool:
+        return self._live.can_start
+
+    async def handle_start_live(
+        self, request: rpc_domain.StartLiveRequest
+    ) -> rpc_domain.StartLiveResponse:
+        offer = domain.Offer(
+            conversation_id=request.conversation_id,
+            sdp=request.offer_sdp,
+            voice=request.voice,
+        )
+        try:
+            call = await self._live.start(offer)
+        except chat_domain.InvalidChatParamsError as exc:
+            raise rpc_domain.InvalidParamsError(exc.details) from exc
+        except domain.LiveError as exc:
+            raise _rpc_error(exc) from exc
+        return rpc_domain.StartLiveResponse(
+            call_id=call.call_id, answer_sdp=call.answer_sdp
+        )
+
+
+def _rpc_error(error: domain.LiveError) -> rpc_domain.RpcDomainError:
+    match error:
+        case domain.NotSignedInError():
+            return rpc_domain.LiveNotSignedInError()
+        case domain.UsedUpError():
+            return rpc_domain.LiveUsedUpError(
+                resets_at_ms=error.resets_at_ms, provider_message=error.message
+            )
+        case domain.RefusedError():
+            return rpc_domain.LiveRefusedError(error.message)
+        case _:
+            return rpc_domain.LiveUnavailableError()

@@ -187,6 +187,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     List<OutgoingAttachment> attachments = const [],
     bool canShowScreen = false,
     bool canControlPhone = false,
+    bool fromLive = false,
     bool resumeUpload = false,
   }) async {
     final error = outgoingAttachmentValidationError(attachments);
@@ -201,6 +202,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
         inboxCardId: inboxCardId,
         canShowScreen: canShowScreen ? true : null,
         canControlPhone: canControlPhone ? true : null,
+        fromLive: fromLive ? true : null,
       );
       return _callTyped(
         WireRequest.send(params).map(sendReceiptFromWire),
@@ -534,6 +536,22 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   Future<MessageMatchPage> search(String query, {int? beforeId}) => _callTyped(
     WireRequest.search(SearchParams(query: query, beforeId: beforeId))
         .map(messageMatchPageFromWire),
+  );
+
+  @override
+  Future<StartedLiveCall> startLive({
+    required String conversationId,
+    required String offerSdp,
+    String? voice,
+  }) => _callTyped(
+    WireRequest.startLive(
+      StartLiveParams(
+        conversationId: conversationId,
+        offerSdp: offerSdp,
+        voice: voice,
+      ),
+    ).map(startedLiveCallFromWire),
+    failureMessage: 'Could not start Live.',
   );
 
   @override

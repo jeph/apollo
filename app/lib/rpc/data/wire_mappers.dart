@@ -31,6 +31,7 @@ HelloInfo helloInfoFromWire(HelloResult wire) {
     pluginVersion: wire.pluginVersion,
     minProtocolVersion: wire.minProtocolVersion,
     maxProtocolVersion: wire.maxProtocolVersion,
+    canStartLive: wire.canStartLive ?? false,
   );
 }
 
@@ -334,6 +335,9 @@ SyncSnapshot syncSnapshotFromWire(SyncResult wire, {String prefix = ''}) {
         : [_inboxCardFromWire(wire.inbox.single, prefix: prefix)],
   );
 }
+
+StartedLiveCall startedLiveCallFromWire(StartLiveResult wire) =>
+    StartedLiveCall(callId: wire.callId, answerSdp: wire.answerSdp);
 
 RenameReceipt renameReceiptFromWire(RenameResult wire) {
   return RenameReceipt(
@@ -758,6 +762,23 @@ ApolloRpcException mapRpcErrorToDomain({
     rpcReasonNotFound => NotFoundRpcException(details),
     rpcReasonConflict => ConflictRpcException(details),
     rpcReasonInvalidParams => InvalidRpcParamsException(details),
+    rpcReasonLiveNotSignedIn => LiveNotSignedInRpcException(details),
+    rpcReasonLiveUsedUp => LiveUsedUpRpcException(
+      details,
+      resetsAt: switch (errorData.resetsAtMs) {
+        null => null,
+        final resetsAtMs => DateTime.fromMillisecondsSinceEpoch(
+          resetsAtMs,
+          isUtc: true,
+        ),
+      },
+      providerMessage: errorData.providerMessage,
+    ),
+    rpcReasonLiveRefused => LiveRefusedRpcException(
+      details,
+      providerMessage: errorData.providerMessage,
+    ),
+    rpcReasonLiveUnavailable => LiveUnavailableRpcException(details),
     _ => RpcTransportException(details, errorCode: code),
   };
 }

@@ -66,6 +66,9 @@ REPORT_PHONE_ACTION = Method(
     wire.ReportPhoneActionParams,
     wire.ReportPhoneActionResult,
 )
+START_LIVE = Method(
+    domain.METHOD_START_LIVE, wire.StartLiveParams, wire.StartLiveResult
+)
 VISIBILITY = Method(
     domain.METHOD_VISIBILITY, wire.VisibilityParams, wire.VisibilityResult
 )
@@ -94,6 +97,7 @@ METHODS = (
     COMMANDS,
     SHARE_SCREEN,
     REPORT_PHONE_ACTION,
+    START_LIVE,
 )
 
 NOTIFICATIONS = (VISIBILITY,)

@@ -1590,6 +1590,164 @@ void main() {
     });
   });
 
+  group('Live over Noise', () {
+    final offer = 'v=0\r\n${'a=candidate:1 1 udp 1 192.0.2.7 9\r\n' * 1500}';
+    final answer = 'v=0\r\n${'a=candidate:2 1 udp 1 192.0.2.8 9\r\n' * 3000}';
+
+    Future<ApolloRpcClient> connect(
+      void Function(json_rpc_2.Peer peer) registerHandlers,
+    ) async {
+      final keyPair = await generateX25519KeyPair();
+      final (clientTransport, serverTransport) = makeChannelPair();
+      final server = startFakeNoiseRpcServer(
+        transport: serverTransport,
+        responderPrivateKey: keyPair.privateKey,
+        psk: Uint8List(32),
+        registerHandlers: (peer) {
+          peer.registerMethod('hello', helloReply);
+          registerHandlers(peer);
+        },
+      );
+      final connected =
+          await GatewayConnectionService(
+            connector: _FakeConnector(clientTransport),
+            cipherFactory: CryptographyNoiseCipherFactory(),
+            compressor: const ZlibMessageCompressor(),
+            rpcClientFactory: const JsonRpcClientFactory(),
+          ).connectAndNegotiate(
+            target: RelayConnectionTarget.device(
+              relayUri: Uri.parse('wss://relay.example.com'),
+              mailboxId: 'mbx-live',
+              deviceId: 'dev-1',
+            ),
+            psk: Uint8List(32),
+            remoteStaticPublicKey: keyPair.publicKey,
+          );
+      addTearDown(() async {
+        await connected.close();
+        await (await server).done;
+      });
+      return connected.client;
+    }
+
+    test('should exchange large connection descriptions', () async {
+      final requests = <Object?>[];
+      final client = await connect((peer) {
+        peer.registerMethod('start_live', (json_rpc_2.Parameters params) {
+          requests.add(params.value);
+          return {'call_id': 'call-1', 'answer_sdp': answer};
+        });
+      });
+
+      final call = await client.startLive(
+        conversationId: 'trip',
+        offerSdp: offer,
+        voice: 'marin',
+      );
+      await client.startLive(conversationId: 'trip', offerSdp: offer);
+
+      expect(call, StartedLiveCall(callId: 'call-1', answerSdp: answer));
+      expect(requests, [
+        {'conversation_id': 'trip', 'offer_sdp': offer, 'voice': 'marin'},
+        {'conversation_id': 'trip', 'offer_sdp': offer},
+      ]);
+    });
+
+    final resetsAt = DateTime.utc(2027, 1, 2, 3, 4, 5);
+    for (final (reason, extra, matcher) in [
+      (
+        'live_not_signed_in',
+        const <String, Object>{},
+        isA<LiveNotSignedInRpcException>(),
+      ),
+      (
+        'live_used_up',
+        {
+          'resets_at_ms': resetsAt.millisecondsSinceEpoch,
+          'provider_message': 'Voice is back at 6 😴',
+        },
+        isA<LiveUsedUpRpcException>()
+            .having((error) => error.resetsAt, 'resetsAt', resetsAt)
+            .having(
+              (error) => error.providerMessage,
+              'providerMessage',
+              'Voice is back at 6 😴',
+            ),
+      ),
+      (
+        'live_refused',
+        const {'provider_message': 'Unknown voice'},
+        isA<LiveRefusedRpcException>().having(
+          (error) => error.providerMessage,
+          'providerMessage',
+          'Unknown voice',
+        ),
+      ),
+      (
+        'live_unavailable',
+        const <String, Object>{},
+        isA<LiveUnavailableRpcException>(),
+      ),
+    ]) {
+      test('should tell the app that a call failed with $reason', () async {
+        final client = await connect((peer) {
+          peer.registerMethod('start_live', (json_rpc_2.Parameters _) {
+            throw json_rpc_2.RpcException(
+              -32010,
+              'No call',
+              data: {'reason': reason, 'details': 'Request failed', ...extra},
+            );
+          });
+        });
+
+        await expectLater(
+          client.startLive(conversationId: 'trip', offerSdp: offer),
+          throwsA(matcher),
+        );
+      });
+    }
+
+    test('should mark only the messages that come from Live', () async {
+      final sent = <Object?>[];
+      final client = await connect((peer) {
+        peer.registerMethod('send', (json_rpc_2.Parameters params) {
+          sent.add(params.value);
+          return {
+            'conversation_id': 'trip',
+            'client_message_id': params['client_message_id'].asString,
+            'deduplicated': false,
+          };
+        });
+      });
+
+      await client.send(
+        conversationId: 'trip',
+        clientMessageId: 'spoken',
+        text: 'Also book a table 🍽',
+        fromLive: true,
+      );
+      await client.send(
+        conversationId: 'trip',
+        clientMessageId: 'typed',
+        text: 'Thanks',
+      );
+
+      expect(sent, [
+        {
+          'conversation_id': 'trip',
+          'client_message_id': 'spoken',
+          'text': 'Also book a table 🍽',
+          'from_live': true,
+        },
+        {
+          'conversation_id': 'trip',
+          'client_message_id': 'typed',
+          'text': 'Thanks',
+        },
+      ]);
+    });
+  });
+
   group('Inbox over Noise', () {
     const card = {
       'card_id': 42,
