@@ -887,6 +887,79 @@ void main() {
       expect(conversation.reports, [_unread(_terrace)]);
     });
 
+    group('while the voice finishes', () {
+      setUp(() async {
+        delivery.add(_terrace);
+        await conversation.giveNext();
+        await conversation.voiceIsCutOff(
+          'Canto da Vila has a',
+          byUser: 'Wait, hold on a second.',
+        );
+        await conversation.pass(const Duration(seconds: 4));
+      });
+
+      final finishing = [
+        _telling(_terrace),
+        _telling(_terrace, reason: TellingReason.wasCutOff),
+      ];
+
+      test('should stop asking before it gets to the result', () async {
+        await conversation.voiceIsCutOff('Sure, it’s—', byUser: 'Later.');
+        await conversation.staySilentUntilSkipped();
+
+        expect(conversation.tellings, finishing);
+        expect(conversation.reports, [_unread(_terrace)]);
+      });
+
+      test('should stop asking when it is cut off in a late turn', () async {
+        await conversation.userSays('Later.');
+        final turnId = await conversation.voiceBegins('Sure, it’s');
+        await conversation.emit([
+          VoiceSaid(turnId: turnId, text: 'Sure, it’s', turn: VoiceTurn.cutOff),
+          const VoiceStoppedSpeaking(),
+        ]);
+        await conversation.staySilentUntilSkipped();
+
+        expect(conversation.tellings, finishing);
+        expect(conversation.reports, [_unread(_terrace)]);
+      });
+
+      test('should stop asking before it has said a word', () async {
+        await conversation.emit([const VoiceStartedSpeaking()]);
+        await conversation.userSays('Later.');
+        await conversation.emit([const VoiceStoppedSpeaking()]);
+        await conversation.staySilentUntilSkipped();
+
+        expect(conversation.tellings, finishing);
+        expect(conversation.reports, [_unread(_terrace)]);
+      });
+
+      test('should ask again when it only answers the user', () async {
+        await conversation.userSays('Okay, go on.');
+        await conversation.voiceSays('Sure.');
+        await conversation.pass(const Duration(seconds: 4));
+
+        expect(conversation.tellings, [
+          ...finishing,
+          _telling(_terrace, reason: TellingReason.wasSkipped),
+        ]);
+      });
+    });
+
+    test('should ask again when the first try had no word yet', () async {
+      delivery.add(_terrace);
+      await conversation.giveNext();
+      await conversation.emit([const VoiceStartedSpeaking()]);
+      await conversation.userSays('One moment.');
+      await conversation.emit([const VoiceStoppedSpeaking()]);
+      await conversation.staySilentUntilSkipped();
+
+      expect(conversation.tellings, [
+        _telling(_terrace),
+        _telling(_terrace, reason: TellingReason.wasSkipped),
+      ]);
+    });
+
     test('should ask again when only an answer was cut off', () async {
       delivery.add(_table);
       await conversation.giveNext();

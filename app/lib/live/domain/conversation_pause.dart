@@ -20,6 +20,8 @@ final class ConversationPause {
   bool _hasSoundSinceWords = false;
   bool _isMicrophoneNoisy = false;
 
+  bool get isVoiceTalking => _isVoiceTalking;
+
   /// Calls `onPause` once nobody has talked for `length`, counted from now.
   /// Replaces what was waited for before.
   void waitFor(Duration length, void Function() onPause) {

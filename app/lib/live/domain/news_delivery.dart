@@ -156,10 +156,19 @@ final class NewsDelivery {
         _waitForGap();
       case UserStartedSpeaking() || UserSaid(isFinal: false):
         _hasUserSpoken = true;
+        _onUserSpoke();
       case VoiceSaid():
         _onVoiceSaid(event);
       case _:
     }
+  }
+
+  /// The voice may be cut off before it has said a word, and then its turn has
+  /// no text that would show it.
+  void _onUserSpoke() {
+    final outstanding = _outstanding;
+    if (outstanding == null || !_pause.isVoiceTalking) return;
+    if (outstanding.isBeingFinished) outstanding.isPartlyHeard = true;
   }
 
   void _onVoiceSaid(VoiceSaid said) {
@@ -182,7 +191,8 @@ final class NewsDelivery {
       return;
     }
     _findToldLate(words);
-    if (wasInterrupted && outstanding.shareIn(words) != 0) {
+    if (wasInterrupted &&
+        (outstanding.isBeingFinished || outstanding.shareIn(words) != 0)) {
       outstanding.isPartlyHeard = true;
     }
     _pause.waitFor(_rules.retryPause, () => _onNotTold(outstanding));

@@ -38,6 +38,10 @@ final class GivenNews {
   bool isPartlyHeard = false;
   NewsOutcome? outcome;
 
+  /// The user has heard the start, so any interruption counts from here on,
+  /// even before the voice gets to the news.
+  bool get isBeingFinished => lastTelling.reason == TellingReason.wasCutOff;
+
   bool get isSummary => news.text.length > _rules.longestToldInFull;
 
   /// Null when it went as often as it may, which is once for each reason. After
