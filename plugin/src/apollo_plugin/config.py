@@ -14,6 +14,7 @@ PLUGIN_NAME = "apollo"
 PLUGIN_DIST_NAME = "apollo-plugin"
 
 APOLLO_RELAY_URL_ENV = "APOLLO_RELAY_URL"
+APOLLO_RELAY_ACCESS_ENV = "APOLLO_RELAY_PASSWORD"
 APOLLO_ALLOW_INSECURE_WS_ENV = "APOLLO_ALLOW_INSECURE_WS"
 APOLLO_DATA_DIR_ENV = "APOLLO_DATA_DIR"
 HERMES_HOME_ENV = "HERMES_HOME"
@@ -58,6 +59,7 @@ class PluginRuntimeConfig:
     raw_relay_url: dataclasses.InitVar[str | None]
     allow_insecure_ws: bool = False
     limits: relay_domain.RelayLimits = relay_domain.DEFAULT_LIMITS
+    relay_password: str | None = dataclasses.field(default=None, repr=False)
     relay_config: relay_domain.RelayConfig | None = dataclasses.field(init=False)
 
     def __post_init__(self, raw_relay_url: str | None) -> None:
@@ -75,6 +77,7 @@ class PluginRuntimeConfig:
                 relay_url=url,
                 allow_insecure_ws=self.allow_insecure_ws,
                 limits=self.limits,
+                relay_password=self.relay_password,
             )
         except relay_domain.RelayConfigError:
             return None
@@ -118,6 +121,7 @@ def resolve_runtime_config(
         raw_relay_url=env.get(APOLLO_RELAY_URL_ENV),
         allow_insecure_ws=env.get(APOLLO_ALLOW_INSECURE_WS_ENV) == "1",
         limits=_relay_limits(env),
+        relay_password=non_blank(env.get(APOLLO_RELAY_ACCESS_ENV)),
     )
 
 

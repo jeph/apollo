@@ -554,6 +554,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
           relayUri: target.relayUri,
           mailboxId: target.mailboxId,
           deviceId: target.deviceId,
+          relayPassword: target.relayPassword,
         ),
         psk: target.deviceSecret,
         remoteStaticPublicKey: target.pluginPublicKey,

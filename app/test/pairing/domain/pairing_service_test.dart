@@ -29,13 +29,17 @@ void main() {
         repository: repo,
         connector: connector,
       );
-      final rawCode = await buildValidPairingCodeUri();
+      final rawCode = await buildValidPairingCodeUri(
+        relayPassword: 'open sesame',
+      );
 
       final result = await service.pairWithCode(rawCode);
 
       expect(result, isA<PairingSucceeded>());
       final gateway = (result as PairingSucceeded).gateway;
       expect(sentDeviceName, equals('Test iPhone'));
+      expect(gateway.relayPassword, 'open sesame');
+      expect(gateway.toConnectionTarget().relayPassword, 'open sesame');
       expect(gateway.deviceId, equals('dev-test-1'));
       expect(gateway.deviceSecret.length, equals(32));
       expect(gateway.previewKey.length, equals(32));

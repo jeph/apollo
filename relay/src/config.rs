@@ -80,6 +80,7 @@ pub struct ServerConfig {
 #[must_use]
 pub enum ConfigError {
     InvalidLimit(&'static str),
+    InvalidPassword,
     InvalidBindAddress {
         raw_value: String,
         source: AddrParseError,
@@ -93,6 +94,7 @@ impl fmt::Display for ConfigError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidLimit(key) => write!(f, "invalid relay limit for {key}"),
+            Self::InvalidPassword => f.write_str("relay password must be valid UTF-8"),
             Self::InvalidBindAddress { raw_value, source } => {
                 write!(f, "invalid bind address '{raw_value}': {source}")
             }
@@ -110,7 +112,9 @@ impl Error for ConfigError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::InvalidBindAddress { source, .. } => Some(source),
-            Self::InvalidConnectTimeout { .. } | Self::InvalidLimit(_) => None,
+            Self::InvalidConnectTimeout { .. } | Self::InvalidLimit(_) | Self::InvalidPassword => {
+                None
+            }
         }
     }
 }

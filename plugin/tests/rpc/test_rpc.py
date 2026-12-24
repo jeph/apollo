@@ -1715,7 +1715,7 @@ class TestNoiseRpcSessionHandler:
             ),
             clock=lambda: now,
             random_bytes=pairing_file_store.SecretsRandomBytesGenerator(),
-            relay_url_resolver=lambda: "wss://relay.example.com",
+            relay_resolver=lambda: relay_domain.RelayConfig("wss://relay.example.com"),
         )
         handler = _make_session_handler(
             secrets_service=secrets_service,
@@ -1836,7 +1836,9 @@ class TestNoiseRpcSessionHandler:
                 token_store=token_store,
                 clock=lambda: now,
                 random_bytes=pairing_file_store.SecretsRandomBytesGenerator(),
-                relay_url_resolver=lambda: "wss://relay.example.com",
+                relay_resolver=lambda: relay_domain.RelayConfig(
+                    "wss://relay.example.com"
+                ),
             )
             issued = pairing_service.create_pairing_session()
             handler = _make_session_handler(
@@ -1991,7 +1993,9 @@ class TestNoiseRpcSessionHandler:
                 token_store=token_store,
                 clock=lambda: now,
                 random_bytes=pairing_file_store.SecretsRandomBytesGenerator(),
-                relay_url_resolver=lambda: "wss://relay.example.com",
+                relay_resolver=lambda: relay_domain.RelayConfig(
+                    "wss://relay.example.com"
+                ),
             )
             active = pairing_service.create_pairing_session()
             handler = _make_session_handler(
@@ -2061,7 +2065,9 @@ class TestNoiseRpcSessionHandler:
                 token_store=token_store,
                 clock=lambda: now,
                 random_bytes=pairing_file_store.SecretsRandomBytesGenerator(),
-                relay_url_resolver=lambda: "wss://relay.example.com",
+                relay_resolver=lambda: relay_domain.RelayConfig(
+                    "wss://relay.example.com"
+                ),
             )
             issued = pairing_service.create_pairing_session()
             handler = _make_session_handler(

@@ -58,6 +58,47 @@ void main() {
       ));
     });
 
+    test('should send the relay password only when one is set', () async {
+      final received = <String?>[];
+      final server = await _startServer((request) async {
+        received.add(request.headers.value('apollo-relay-password'));
+        await WebSocketTransformer.upgrade(request);
+      });
+
+      for (final password in [null, 'pässword 🔑']) {
+        final channel = await const WebSocketChannelConnector().connect(
+          Uri.parse('ws://127.0.0.1:${server.port}/v2/app/mbx'),
+          handshake: Uint8List(1),
+          relayPassword: password,
+        );
+        addTearDown(channel.close);
+      }
+
+      expect(received, [null, 'cMOkc3N3b3JkIPCflJE']);
+    });
+
+    test('should explain that the relay refused the password', () async {
+      final server = await _startServer((request) async {
+        request.response.statusCode = HttpStatus.unauthorized;
+        await request.response.close();
+      });
+
+      await expectLater(
+        const WebSocketChannelConnector().connect(
+          Uri.parse('ws://127.0.0.1:${server.port}/v2/app/mbx'),
+          handshake: Uint8List(1),
+          relayPassword: 'wrong',
+        ),
+        throwsA(
+          isA<RpcTransportException>().having(
+            (error) => error.message,
+            'message',
+            startsWith('The relay refused the password.'),
+          ),
+        ),
+      );
+    });
+
     test(
       'should fail promptly when the relay refuses the connection',
       () async {

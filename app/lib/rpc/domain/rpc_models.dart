@@ -1471,16 +1471,35 @@ final class RelayConnectionTarget {
     required Uri relayUri,
     required String mailboxId,
     required String deviceId,
-  }) : this._(relayUri, mailboxId, relayDeviceIdQueryParam, deviceId);
+    String? relayPassword,
+  }) : this._(
+         relayUri,
+         mailboxId,
+         relayDeviceIdQueryParam,
+         deviceId,
+         relayPassword,
+       );
 
   new pairing({
     required Uri relayUri,
     required String mailboxId,
     required String challengeId,
-  }) : this._(relayUri, mailboxId, relayChallengeIdQueryParam, challengeId);
+    String? relayPassword,
+  }) : this._(
+         relayUri,
+         mailboxId,
+         relayChallengeIdQueryParam,
+         challengeId,
+         relayPassword,
+       );
 
-  new _(this.relayUri, String mailboxId, this._identityParam, String identity)
-    : mailboxId = mailboxId.trim(),
+  new _(
+    this.relayUri,
+    String mailboxId,
+    this._identityParam,
+    String identity,
+    this.relayPassword,
+  ) : mailboxId = mailboxId.trim(),
       _identity = identity.trim() {
     if (this.mailboxId.isEmpty) {
       throw ArgumentError.value(mailboxId, 'mailboxId', 'must not be empty');
@@ -1492,6 +1511,7 @@ final class RelayConnectionTarget {
 
   final Uri relayUri;
   final String mailboxId;
+  final String? relayPassword;
   final String _identityParam;
   final String _identity;
 

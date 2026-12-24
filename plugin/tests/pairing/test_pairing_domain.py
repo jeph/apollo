@@ -9,6 +9,7 @@ import pytest
 from apollo_plugin.credentials import crypto_adapter
 from apollo_plugin.credentials import domain as credentials_domain
 from apollo_plugin.pairing import domain as pairing_domain
+from apollo_plugin.relay import domain as relay_domain
 from apollo_plugin.rpc import domain as rpc_domain
 
 UTC = dt.UTC
@@ -74,6 +75,7 @@ def _make_pairing_service(
     *,
     now: dt.datetime | None = None,
     relay_url: str | None = "wss://relay.example.com",
+    relay_password: str | None = None,
     random_chunks: list[bytes] | None = None,
     existing_bundle: credentials_domain.SecretsBundle | None = None,
 ) -> tuple[
@@ -106,7 +108,11 @@ def _make_pairing_service(
         token_store=token_store,
         clock=clock,
         random_bytes=_DeterministicRandomBytes(chunks),
-        relay_url_resolver=lambda: relay_url,
+        relay_resolver=lambda: (
+            None
+            if relay_url is None
+            else relay_domain.RelayConfig(relay_url, relay_password=relay_password)
+        ),
     )
     return service, secrets_service, token_store, clock
 
@@ -138,6 +144,33 @@ class TestPairingPayloadCodec:
             pairing_secret=bytes(range(32)),
             challenge_id="AAECAwQFBgcICQoLDA0ODw",
         )
+
+    @pytest.mark.parametrize("password", ["pässword &=+/#%🔑"])
+    def test_should_carry_the_relay_password_without_exposing_it_in_repr(
+        self, password: str
+    ) -> None:
+        service, _, _, _ = _make_pairing_service(relay_password=password)
+
+        issued = service.create_pairing_session()
+        decoded = pairing_domain.PairingPayload.decode_code(issued.pairing_code)
+
+        assert decoded.relay_password == password
+        assert decoded == issued.payload
+        assert password not in repr(issued)
+
+    @pytest.mark.parametrize(
+        "suffix", ["&relay_password=", "&relay_password=a&relay_password=b"]
+    )
+    def test_should_reject_an_empty_or_repeated_relay_password(
+        self, suffix: str
+    ) -> None:
+        service, _, _, _ = _make_pairing_service()
+        code = service.create_pairing_session().pairing_code
+
+        with pytest.raises(
+            pairing_domain.InvalidPairingCodeError, match="relay_password"
+        ):
+            pairing_domain.PairingPayload.decode_code(f"{code}{suffix}")
 
     @pytest.mark.parametrize(
         "raw_code",

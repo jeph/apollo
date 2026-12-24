@@ -128,5 +128,6 @@ abstract interface class WebSocketTransportConnector {
   Future<BinaryTransportChannel> connect(
     Uri uri, {
     required Uint8List handshake,
+    String? relayPassword,
   });
 }

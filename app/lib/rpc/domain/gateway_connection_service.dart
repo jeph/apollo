@@ -61,6 +61,7 @@ final class GatewayConnectionService {
     final transport = await _connector.connect(
       target.toWebSocketUri(),
       handshake: handshake.firstMessage,
+      relayPassword: target.relayPassword,
     );
     try {
       final result = await handshake.complete(transport);

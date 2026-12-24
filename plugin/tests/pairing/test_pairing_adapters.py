@@ -66,7 +66,9 @@ def _make_file_backed_pairing_service(
         token_store=token_store,
         clock=lambda: now,
         random_bytes=pairing_file_store.SecretsRandomBytesGenerator(),
-        relay_url_resolver=lambda: relay_url,
+        relay_resolver=lambda: (
+            None if relay_url is None else relay_domain.RelayConfig(relay_url)
+        ),
     )
     return service, secrets_service, token_path
 

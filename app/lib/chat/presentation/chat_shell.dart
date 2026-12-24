@@ -315,6 +315,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
         deviceId: gateway.deviceId,
         deviceSecret: gateway.deviceSecret,
         pluginPublicKey: gateway.pluginPublicKey,
+        relayPassword: gateway.relayPassword,
       ),
     );
   }

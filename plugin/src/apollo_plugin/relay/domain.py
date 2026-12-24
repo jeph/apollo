@@ -35,6 +35,10 @@ class RelayConnectionReplacedError(RelayTransportError):
     pass
 
 
+class RelayPasswordRejectedError(RelayTransportError):
+    pass
+
+
 class ConnectionState(enum.StrEnum):
     DISCONNECTED = "disconnected"
     CONNECTING = "connecting"
@@ -98,6 +102,7 @@ class RelayConfig:
     max_backoff_seconds: float = DEFAULT_MAX_BACKOFF_SECONDS
     backoff_multiplier: float = DEFAULT_BACKOFF_MULTIPLIER
     limits: RelayLimits = DEFAULT_LIMITS
+    relay_password: str | None = dataclasses.field(default=None, repr=False)
 
     allow_insecure_ws: dataclasses.InitVar[bool] = False
 

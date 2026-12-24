@@ -52,6 +52,36 @@ void main() {
       },
     );
 
+    test('should read an optional relay password', () async {
+      for (final password in [null, 'pässword &=+/#%🔑']) {
+        final parsed = await PairingCode.parse(
+          await buildValidPairingCodeUri(relayPassword: password),
+          allowCleartextRelay: false,
+          sha256: sha256,
+        );
+
+        expect(parsed.relayPassword, password);
+      }
+    });
+
+    test('should reject an empty or repeated relay password', () async {
+      final code = await buildValidPairingCodeUri();
+      for (final suffix in [
+        '&relay_password=',
+        '&relay_password=a&relay_password=b',
+      ]) {
+        await expectLater(
+          PairingCode.parse(
+            '$code$suffix',
+            allowCleartextRelay: false,
+            sha256: sha256,
+          ),
+          throwsA(isA<InvalidPairingCodeException>()),
+          reason: suffix,
+        );
+      }
+    });
+
     test('should name the version when given a version 1 code', () async {
       final current = Uri.parse(await buildValidPairingCodeUri());
       final legacy = current

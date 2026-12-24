@@ -30,6 +30,7 @@ _PARAM_MAILBOX = "mailbox"
 _PARAM_PUBLIC_KEY = "pk"
 _PARAM_PSK = "psk"
 _PARAM_CHALLENGE = "challenge"
+_PARAM_RELAY_ACCESS = "relay_password"
 _REQUIRED_PARAMS = frozenset(
     {
         _PARAM_VERSION,
@@ -40,6 +41,7 @@ _REQUIRED_PARAMS = frozenset(
         _PARAM_CHALLENGE,
     }
 )
+_OPTIONAL_PARAMS = frozenset({_PARAM_RELAY_ACCESS})
 _MAX_DEVICE_ID_ATTEMPTS = 4
 
 
@@ -131,6 +133,7 @@ class PairingPayload:
     public_key: bytes
     pairing_secret: bytes
     challenge_id: str
+    relay_password: str | None = dataclasses.field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         if self.version != PAIRING_CODE_VERSION:
@@ -161,17 +164,17 @@ class PairingPayload:
             raise InvalidPairingCodeError(msg)
 
     def encode_code(self) -> str:
-        query = urllib_parse.urlencode(
-            [
-                (_PARAM_VERSION, str(self.version)),
-                (_PARAM_RELAY, self.relay_url),
-                (_PARAM_MAILBOX, self.mailbox_id),
-                (_PARAM_PUBLIC_KEY, base64url.encode_nopad(self.public_key)),
-                (_PARAM_PSK, base64url.encode_nopad(self.pairing_secret)),
-                (_PARAM_CHALLENGE, self.challenge_id),
-            ],
-            quote_via=urllib_parse.quote,
-        )
+        params = [
+            (_PARAM_VERSION, str(self.version)),
+            (_PARAM_RELAY, self.relay_url),
+            (_PARAM_MAILBOX, self.mailbox_id),
+            (_PARAM_PUBLIC_KEY, base64url.encode_nopad(self.public_key)),
+            (_PARAM_PSK, base64url.encode_nopad(self.pairing_secret)),
+            (_PARAM_CHALLENGE, self.challenge_id),
+        ]
+        if self.relay_password is not None:
+            params.append((_PARAM_RELAY_ACCESS, self.relay_password))
+        query = urllib_parse.urlencode(params, quote_via=urllib_parse.quote)
         return f"{PAIRING_URI_SCHEME}://{PAIRING_URI_HOST}?{query}"
 
     @classmethod
@@ -211,6 +214,7 @@ class PairingPayload:
             public_key=public_key,
             pairing_secret=pairing_secret,
             challenge_id=params[_PARAM_CHALLENGE],
+            relay_password=params.get(_PARAM_RELAY_ACCESS),
         )
 
 
@@ -242,7 +246,7 @@ def _parse_pairing_query(query: str) -> dict[str, str]:
         raise InvalidPairingCodeError(msg)
 
     result: dict[str, str] = {}
-    for key in _REQUIRED_PARAMS:
+    for key in _REQUIRED_PARAMS | (_OPTIONAL_PARAMS & raw_params.keys()):
         values = raw_params[key]
         if len(values) != 1 or not values[0]:
             msg = f"pairing code parameter '{key}' must have a single non-empty value"
@@ -299,13 +303,13 @@ class PairingService:
         token_store: PairingTokenStore,
         clock: Callable[[], dt.datetime],
         random_bytes: RandomBytesGenerator,
-        relay_url_resolver: Callable[[], str | None],
+        relay_resolver: Callable[[], relay_domain.RelayConfig | None],
     ) -> None:
         self._secrets_service = secrets_service
         self._token_store = token_store
         self._clock = clock
         self._random_bytes = random_bytes
-        self._relay_url_resolver = relay_url_resolver
+        self._relay_resolver = relay_resolver
 
     def create_pairing_session(
         self,
@@ -319,10 +323,9 @@ class PairingService:
             )
             raise ValueError(msg)
 
-        raw_relay_url = self._relay_url_resolver()
-        if raw_relay_url is None:
+        relay = self._relay_resolver()
+        if relay is None:
             raise RelayNotConfiguredError
-        relay_url = relay_domain.normalize_relay_url(raw_relay_url)
 
         keypair = self._secrets_service.ensure_identity()
         now = self._clock()
@@ -340,11 +343,12 @@ class PairingService:
 
         payload = PairingPayload(
             version=PAIRING_CODE_VERSION,
-            relay_url=relay_url,
+            relay_url=relay.relay_url,
             mailbox_id=keypair.mailbox_id,
             public_key=keypair.public_key,
             pairing_secret=token.pairing_secret,
             challenge_id=token.challenge_id,
+            relay_password=relay.relay_password,
         )
         return IssuedPairingSession(
             token=token,

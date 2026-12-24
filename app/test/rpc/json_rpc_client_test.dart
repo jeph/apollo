@@ -53,6 +53,7 @@ final class _FakeConnector implements WebSocketTransportConnector {
   Future<BinaryTransportChannel> connect(
     Uri uri, {
     required Uint8List handshake,
+    String? relayPassword,
   }) async {
     connectedUri = uri;
     await _channel.sendBytes(handshake);

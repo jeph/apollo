@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import datetime as dt
+import http
 import json
 import logging
 from typing import TYPE_CHECKING
@@ -12,6 +13,7 @@ import pytest
 import websockets.asyncio.client
 import websockets.asyncio.server
 import websockets.exceptions
+import websockets.http11
 
 from apollo_plugin.credentials import crypto_adapter
 from apollo_plugin.credentials import domain as credentials_domain
@@ -1248,6 +1250,56 @@ class TestRelayClient:
                 assert transport.data_connections == ["phone"]
             finally:
                 await client.stop()
+
+        asyncio.run(run())
+
+
+class TestRelayPassword:
+    @pytest.mark.parametrize(
+        ("password", "expected"),
+        [(None, None), ("pässword 🔑", "cMOkc3N3b3JkIPCflJE")],
+    )
+    def test_should_send_the_password_on_both_channels_and_report_a_refusal(
+        self, password: str | None, expected: str | None
+    ) -> None:
+        async def run() -> None:
+            received: list[tuple[str, str | None]] = []
+
+            def refuse(
+                connection: websockets.asyncio.server.ServerConnection,
+                request: websockets.http11.Request,
+            ) -> websockets.http11.Response:
+                received.append(
+                    (request.path, request.headers.get("Apollo-Relay-Password"))
+                )
+                return connection.respond(http.HTTPStatus.UNAUTHORIZED, "")
+
+            async def unreachable(
+                socket: websockets.asyncio.server.ServerConnection,
+            ) -> None:
+                pytest.fail(f"unexpected connection: {socket}")
+
+            async with websockets.asyncio.server.serve(
+                unreachable, "127.0.0.1", 0, process_request=refuse
+            ) as server:
+                port = server.sockets[0].getsockname()[1]
+                transport = ws_adapter.WebsocketsRelayTransport(
+                    domain.RelayConfig(
+                        f"ws://127.0.0.1:{port}",
+                        relay_password=password,
+                        allow_insecure_ws=True,
+                    ),
+                    crypto_adapter.X25519KeyPairGenerator().generate(),
+                )
+                with pytest.raises(domain.RelayPasswordRejectedError):
+                    await transport.connect_control()
+                with pytest.raises(domain.RelayPasswordRejectedError):
+                    await transport.connect_data("session")
+
+            assert received == [
+                ("/v2/plugin/control", expected),
+                ("/v2/plugin/data", expected),
+            ]
 
         asyncio.run(run())
 

@@ -25,6 +25,7 @@ final class RpcPairingGatewayConnector implements PairingGatewayConnector {
       relayUri: code.relayUri,
       mailboxId: code.mailboxId,
       challengeId: code.challengeId,
+      relayPassword: code.relayPassword,
     );
     final connected = await _connectionService.connectAndNegotiate(
       target: target,

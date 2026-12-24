@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::extract::ws::WebSocket;
+use axum::middleware;
 use hyper::server::conn::http1;
 use hyper::service;
 use hyper_util::rt::TokioIo;
@@ -15,7 +16,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinSet;
 use tokio::time::{self, Instant, MissedTickBehavior};
 
-use crate::admission::{Admission, Lease, Limits, proxy_dns};
+use crate::admission::{Admission, Lease, Limits, RelayPassword, password, proxy_dns};
 use crate::health::domain::HealthReporter;
 use crate::health::http;
 use crate::mailbox::domain::MailboxRegistry;
@@ -26,8 +27,16 @@ pub fn build_router(
     reporter: Arc<dyn HealthReporter>,
     registry: Arc<MailboxRegistry<WebSocket>>,
     push: Option<PushService>,
+    password: Option<RelayPassword>,
 ) -> Router {
-    http::router(reporter).merge(ws::router(registry, push))
+    let mut sockets = ws::router(registry, push);
+    if let Some(password) = password {
+        sockets = sockets.route_layer(middleware::from_fn_with_state(
+            Arc::new(password),
+            password::require,
+        ));
+    }
+    http::router(reporter).merge(sockets)
 }
 
 pub async fn serve<F>(
@@ -176,9 +185,13 @@ mod server_lifecycle {
     use tokio::net::{TcpListener, TcpStream};
     use tokio::sync::oneshot;
     use tokio::time;
+    use tokio_tungstenite::connect_async;
+    use tokio_tungstenite::tungstenite::Error as WsError;
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
     use super::{accept, build_router, serve};
-    use crate::admission::Limits;
+    use crate::admission::password::PASSWORD_HEADER;
+    use crate::admission::{Limits, RelayPassword};
     use crate::health::domain::StaticHealthReporter;
     use crate::health::http;
     use crate::mailbox::domain::MailboxConfig;
@@ -235,6 +248,73 @@ mod server_lifecycle {
     }
 
     #[tokio::test]
+    async fn should_reject_clients_without_the_password_before_they_take_a_websocket_slot()
+    -> Result<(), Box<dyn Error>> {
+        let limits = Limits::from_env(|key| match key {
+            "RELAY_UPGRADE_BURST" | "RELAY_UPGRADES_PER_MINUTE" => Some("1".to_owned()),
+            _ => None,
+        })?;
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let address = listener.local_addr()?;
+        let router = build_router(
+            Arc::new(StaticHealthReporter::new("apollo-relay")),
+            Arc::new(MailboxRegistry::<WebSocket>::new(
+                MailboxConfig::default(),
+                Arc::new(RandomSessionIdGenerator),
+            )),
+            None,
+            RelayPassword::from_env_value(Some("open sesame".into()))?,
+        );
+        let (stop, shutdown) = oneshot::channel::<()>();
+        let server = tokio::spawn(serve(
+            listener,
+            router,
+            async move {
+                let _ = shutdown.await;
+            },
+            limits,
+        ));
+
+        for path in [
+            "/v2/plugin/control",
+            "/v2/plugin/data",
+            "/v2/app/mailbox?device_id=phone-1",
+        ] {
+            for password in [None, Some("b3BlbiBzZXNhbWU_"), Some("open sesame")] {
+                let mut request = format!("ws://{address}{path}").into_client_request()?;
+                if let Some(password) = password {
+                    request
+                        .headers_mut()
+                        .insert(PASSWORD_HEADER, password.parse()?);
+                }
+                let Err(WsError::Http(response)) = connect_async(request).await else {
+                    return Err(format!("expected {path} to refuse {password:?}").into());
+                };
+                assert_eq!(response.status().as_u16(), 401, "{path} {password:?}");
+            }
+        }
+
+        let mut probe = TcpStream::connect(address).await?;
+        probe
+            .write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .await?;
+        let mut response = String::new();
+        time::timeout(Duration::from_secs(2), probe.read_to_string(&mut response)).await??;
+        assert!(response.starts_with("HTTP/1.1 200 OK\r\n"), "{response}");
+
+        let mut request = format!("ws://{address}/v2/plugin/control").into_client_request()?;
+        request
+            .headers_mut()
+            .insert(PASSWORD_HEADER, "b3BlbiBzZXNhbWU".parse()?);
+        let (admitted, _) = connect_async(request).await?;
+        drop(admitted);
+
+        stop.send(()).map_err(|()| "server stopped unexpectedly")?;
+        server.await??;
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn should_send_small_frames_without_waiting_for_acknowledgements()
     -> Result<(), Box<dyn Error>> {
         let listener = TcpListener::bind("127.0.0.1:0").await?;
@@ -254,7 +334,7 @@ mod server_lifecycle {
             MailboxConfig::default(),
             Arc::new(RandomSessionIdGenerator),
         ));
-        let router = build_router(reporter, registry, None);
+        let router = build_router(reporter, registry, None, None);
         let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
 
         let server_task = tokio::spawn(async move {

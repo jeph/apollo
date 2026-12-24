@@ -7,7 +7,7 @@ use tokio::net::TcpListener;
 use tokio::signal;
 use tracing_subscriber::EnvFilter;
 
-use apollo_relay::admission::Limits;
+use apollo_relay::admission::{Limits, RelayPassword};
 use apollo_relay::config;
 use apollo_relay::config::BuildProfile;
 use apollo_relay::config::LogFormat;
@@ -22,6 +22,7 @@ const BIND_ADDR_ENV: &str = "RELAY_BIND_ADDR";
 const CREDENTIALS_ENV: &str = "GOOGLE_APPLICATION_CREDENTIALS";
 const LOG_FILTER_ENV: &str = "RUST_LOG";
 const CONNECT_TIMEOUT_MS_ENV: &str = "RELAY_CONNECT_TIMEOUT_MS";
+const PASSWORD_ENV: &str = "RELAY_PASSWORD";
 const SERVICE_NAME: &str = env!("CARGO_PKG_NAME");
 
 #[tokio::main]
@@ -64,6 +65,14 @@ async fn main() -> ExitCode {
         }
     };
 
+    let password = match RelayPassword::from_env_value(env::var_os(PASSWORD_ENV)) {
+        Ok(password) => password,
+        Err(error) => {
+            tracing::error!(%error, "failed to configure the relay password");
+            return ExitCode::FAILURE;
+        }
+    };
+
     let push = match env::var_os(CREDENTIALS_ENV)
         .as_deref()
         .map(|path| {
@@ -98,6 +107,7 @@ async fn main() -> ExitCode {
         profile = server_config.profile.as_str(),
         log_filter = %server_config.log_filter,
         connect_timeout_ms = mailbox.connect_timeout.as_millis(),
+        password_required = password.is_some(),
         "server listening"
     );
     tracing::debug!(
@@ -108,7 +118,7 @@ async fn main() -> ExitCode {
     let reporter = Arc::new(StaticHealthReporter::new(SERVICE_NAME));
     let id_generator = Arc::new(RandomSessionIdGenerator);
     let registry = Arc::new(MailboxRegistry::<WebSocket>::new(mailbox, id_generator));
-    let router = server::build_router(reporter, registry, push);
+    let router = server::build_router(reporter, registry, push, password);
 
     if let Err(error) = server::serve(listener, router, shutdown_signal(), limits).await {
         tracing::error!(%error, "server exited with error");

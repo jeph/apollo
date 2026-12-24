@@ -64,6 +64,7 @@ impl Admission {
             http_timeouts,
             http_errors,
             upgrades = totals.upgraded,
+            rejected_password = totals.password,
             rejected_proxy_header = totals.invalid_address,
             rejected_plugin_authentication = totals.authentication,
             rejected_capacity = totals.capacity,
@@ -129,12 +130,12 @@ impl Connection {
         Ok(network)
     }
 
+    pub(crate) fn password_rejected(&self) {
+        self.with_pool(Pool::password_rejected);
+    }
+
     pub(crate) fn authentication_failed(&self) {
-        if let Some(lease) = self.0.upgrade()
-            && let Ok(mut pool) = lease.pool.lock()
-        {
-            pool.authentication_failed();
-        }
+        self.with_pool(Pool::authentication_failed);
     }
 
     pub(crate) fn established(&self) {
@@ -143,6 +144,14 @@ impl Connection {
 
     pub(crate) fn refund_upgrade(&self) {
         self.with_socket(|pool, socket| pool.refund(socket, Instant::now().into_std()));
+    }
+
+    fn with_pool(&self, update: impl FnOnce(&mut Pool)) {
+        if let Some(lease) = self.0.upgrade()
+            && let Ok(mut pool) = lease.pool.lock()
+        {
+            update(&mut pool);
+        }
     }
 
     fn with_socket(&self, update: impl FnOnce(&mut Pool, &mut Socket)) {

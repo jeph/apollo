@@ -19,6 +19,8 @@ hermes plugins install jeph/apollo#plugin
 3. Run `hermes gateway restart` if the gateway runs as a service. To run it in the foreground, use `hermes gateway run` and leave that terminal open.
 4. Run `hermes apollo status`. Look for `Connection: connected`.
 
+If the relay [requires a password](#optional-require-a-password), set `APOLLO_RELAY_PASSWORD` to the same value in the profile's `.env` file and restart the gateway. With a missing or wrong password, `hermes apollo status` shows `Last error: RelayPasswordRejectedError`.
+
 Hermes skips the URL prompt if `APOLLO_RELAY_URL` is already set. To change it, edit the profile's `.env` file and restart the gateway.
 
 To see the model's thinking while it works, turn on reasoning streaming for plugins and restart the gateway. Apollo shows thinking only for models that stream it.
@@ -91,7 +93,7 @@ On the Hermes machine, run
 hermes apollo pair
 ```
 
-Open Apollo, tap **Pair with Hermes** and scan the QR code. You can also tap **Paste pairing code** and paste the full `apollo://pair` link. Keep the code private. It works once and expires after five minutes by default. Run the command again if it expires.
+Open Apollo, tap **Pair with Hermes** and scan the QR code. You can also tap **Paste pairing code** and paste the full `apollo://pair` link. Keep the code private. It works once and expires after five minutes by default. Run the command again if it expires. If the relay requires a password, the code includes it, so you don't type it on the phone. The password in an old code keeps working until you change it on the relay.
 
 On Android, [Google ML Kit](https://developers.google.com/ml-kit/terms) reads the QR code on your device. It sends performance and usage metrics to Google. The scanner does not send camera images or scan results to Google. You can use **Paste pairing code** to skip the scanner.
 
@@ -208,6 +210,29 @@ docker compose ps
 Once Caddy has a certificate, open `https://relay.example.com/health`. The response should include `"status":"ok"`. Use `wss://relay.example.com` for `APOLLO_RELAY_URL` in the [plugin setup](#install-the-hermes-plugin). The health check tests HTTP. Confirm that `hermes apollo status` shows `Connection: connected` to verify the WebSocket connection.
 
 To pin the relay, replace `ghcr.io/jeph/apollo-relay:latest` with the full image name and digest from the release notes. To update, run `docker compose pull` and `docker compose up -d` after changing the pin. Keep the `caddy_data` volume so Caddy can reuse its certificates.
+
+### Optional: require a password
+
+Without a password, anyone who finds the relay can connect to it and use up its connection slots. Generate a long random password and save it in a private `.env` file next to `compose.yaml`.
+
+```bash
+(umask 077 && echo "RELAY_PASSWORD=$(openssl rand -hex 32)" >> .env)
+```
+
+Pass it to the relay in `compose.yaml`. With `:?`, Docker Compose refuses to start the relay if the password is missing.
+
+```yaml
+services:
+  relay:
+    environment:
+      RELAY_PASSWORD: ${RELAY_PASSWORD:?}
+```
+
+Run `docker compose up -d`. Set `APOLLO_RELAY_PASSWORD` to the same value in the `.env` file of every Hermes profile that uses the relay and restart its gateway. Then run `hermes apollo pair` and pair each phone and computer again. Do the same when you change the password. Until then, those devices show "Can't reach the relay".
+
+The relay answers any other client with HTTP 401 before it takes a WebSocket slot and counts it in the logs as `rejected_password`. `/health` stays open. If `RELAY_PASSWORD` is unset or blank, anyone can connect. The startup log shows `password_required`. Spaces around the password are ignored. If you use your own reverse proxy, keep the `Apollo-Relay-Password` header out of its logs.
+
+The password doesn't stop someone from flooding the server with traffic. Use a firewall or your hosting provider's protection for that.
 
 ### Optional: speed up long-distance connections
 
@@ -364,7 +389,7 @@ The relay defaults to a debug build with console logs. Set `APOLLO_RELAY_PROFILE
 
 | Container | Settings |
 | --- | --- |
-| `relay` | `RELAY_MAX_SESSIONS_PER_MAILBOX`, `RELAY_PING_INTERVAL_MS`, `RELAY_LIVENESS_TIMEOUT_MS`, `RELAY_PROOF_TIMEOUT_MS` |
+| `relay` | `RELAY_PASSWORD` (also given to `hermes`), `RELAY_MAX_SESSIONS_PER_MAILBOX`, `RELAY_PING_INTERVAL_MS`, `RELAY_LIVENESS_TIMEOUT_MS`, `RELAY_PROOF_TIMEOUT_MS` |
 | `hermes` | `APOLLO_PLUGIN_MAX_DATA_SESSIONS`, `APOLLO_PLUGIN_NOISE_HANDSHAKE_TIMEOUT_SECONDS` |
 
 When you're done, remove the task's containers, network, volume and local images. This deletes the stack's Hermes data, including pairings.

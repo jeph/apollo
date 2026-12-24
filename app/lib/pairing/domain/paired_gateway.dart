@@ -16,6 +16,7 @@ final class PairedGateway {
     required this.previewKey,
     required this.gatewayFingerprint,
     required this.deviceName,
+    this.relayPassword,
   }) {
     if (mailboxId.trim().isEmpty) {
       throw ArgumentError.value(mailboxId, 'mailboxId', 'must not be empty');
@@ -54,6 +55,7 @@ final class PairedGateway {
   final Uint8List previewKey;
   final String gatewayFingerprint;
   final String deviceName;
+  final String? relayPassword;
 
   String get formattedFingerprint =>
       formatGatewayFingerprint(gatewayFingerprint);
@@ -70,6 +72,7 @@ final class PairedGateway {
       relayUri: relayUri,
       mailboxId: mailboxId,
       deviceId: deviceId,
+      relayPassword: relayPassword,
     );
   }
 }

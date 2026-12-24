@@ -9,3 +9,8 @@ requires_env:
       (for example, wss://relay.example.com). Omit credentials, query strings
       and fragments. For local development only, set APOLLO_ALLOW_INSECURE_WS=1
       to allow ws://.
+optional_env:
+  - name: APOLLO_RELAY_PASSWORD
+    description: >-
+      Password for a relay that sets RELAY_PASSWORD. Pairing codes include it.
+    password: true

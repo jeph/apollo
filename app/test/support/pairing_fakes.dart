@@ -112,6 +112,7 @@ Future<String> buildValidPairingCodeUri({
   Uint8List? publicKey,
   Uint8List? pairingSecret,
   String challengeId = 'q83vEjRWeJCrze8SNFZ4kA',
+  String? relayPassword,
 }) async {
   final pk = publicKey ?? Uint8List.fromList(List<int>.filled(32, 0x11));
   final psk = pairingSecret ?? Uint8List.fromList(List<int>.filled(32, 0x22));
@@ -129,6 +130,7 @@ Future<String> buildValidPairingCodeUri({
       pairingParamPublicKey: encodeBase64UrlNoPad(pk),
       pairingParamPsk: encodeBase64UrlNoPad(psk),
       pairingParamChallenge: challengeId,
+      pairingParamRelayPassword: ?relayPassword,
     },
   ).toString();
 }
@@ -137,6 +139,7 @@ PairedGateway buildTestPairedGateway({
   Uri? relayUri,
   String deviceId = 'dev-paired-1',
   String deviceName = 'Test iPhone',
+  String? relayPassword,
 }) {
   return PairedGateway(
     relayUri: relayUri ?? Uri.parse('wss://relay.example.com'),
@@ -147,6 +150,7 @@ PairedGateway buildTestPairedGateway({
     previewKey: Uint8List.fromList(List<int>.filled(32, 0x44)),
     gatewayFingerprint: '3F9AC21B77E04D18',
     deviceName: deviceName,
+    relayPassword: relayPassword,
   );
 }
 

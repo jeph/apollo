@@ -128,6 +128,7 @@ final class PairingService {
       previewKey: previewKey,
       gatewayFingerprint: fingerprint,
       deviceName: deviceName,
+      relayPassword: code.relayPassword,
     );
     await _credentialRepository.save(gateway);
     return PairingSucceeded(gateway);

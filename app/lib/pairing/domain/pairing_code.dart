@@ -57,6 +57,7 @@ final class PairingCode {
     required this.pluginPublicKey,
     required this.pairingSecret,
     required this.challengeId,
+    this.relayPassword,
   });
 
   final int version;
@@ -65,6 +66,7 @@ final class PairingCode {
   final Uint8List pluginPublicKey;
   final Uint8List pairingSecret;
   final String challengeId;
+  final String? relayPassword;
 
   static Future<PairingCode> parse(
     String raw, {
@@ -130,6 +132,9 @@ final class PairingCode {
         'Pairing code challenge is invalid.',
       );
     }
+    final relayPassword = params.containsKey(pairingParamRelayPassword)
+        ? _requireSingleParam(params, pairingParamRelayPassword)
+        : null;
 
     final expectedMailbox = await deriveMailboxId(
       publicKey: pluginPublicKey,
@@ -148,6 +153,7 @@ final class PairingCode {
       pluginPublicKey: pluginPublicKey,
       pairingSecret: pairingSecret,
       challengeId: challengeId,
+      relayPassword: relayPassword,
     );
   }
 

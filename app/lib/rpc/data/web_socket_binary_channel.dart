@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -85,18 +86,29 @@ final class WebSocketChannelConnector implements WebSocketTransportConnector {
   Future<BinaryTransportChannel> connect(
     Uri uri, {
     required Uint8List handshake,
+    String? relayPassword,
   }) async {
     final opening = WebSocket.connect(
       uri.toString(),
       headers: {
         HttpHeaders.authorizationHeader:
             'Noise ${encodeBase64UrlNoPad(handshake)}',
+        if (relayPassword != null)
+          relayPasswordHeader: encodeBase64UrlNoPad(utf8.encode(relayPassword)),
       },
     );
     try {
       return WebSocketBinaryChannel(await opening.timeout(connectTimeout));
     } on Object catch (error) {
       opening.then((late) => late.close()).ignore();
+      if (error case WebSocketException(
+        httpStatusCode: HttpStatus.unauthorized,
+      )) {
+        throw const RpcTransportException(
+          'The relay refused the password. Check APOLLO_RELAY_PASSWORD on the '
+          'Hermes machine and get a new pairing code.',
+        );
+      }
       throw RpcTransportException('failed to connect to relay $uri: $error');
     }
   }

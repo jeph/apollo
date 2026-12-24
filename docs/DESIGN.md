@@ -332,13 +332,13 @@ Why the app's handshake is written by us:
 **Pairing.**
 
 1. The plugin generates its key pair once.
-2. `hermes apollo pair` shows both a QR code and the same payload as a copy-pasteable pairing code, containing the relay address, the mailbox ID, the plugin's public key, a one-time pairing secret and a random challenge ID that names this code. The code is valid for a few minutes.
+2. `hermes apollo pair` shows both a QR code and the same payload as a copy-pasteable pairing code, containing the relay address, the mailbox ID, the plugin's public key, a one-time pairing secret and a random challenge ID that names this code. If the relay requires a password, the code contains that too. The code is valid for a few minutes.
 3. The app scans the QR code or accepts the pasted pairing code, connects through the relay stating the challenge ID and completes the handshake with the pairing secret mixed in. That only succeeds with the plugin that holds that key and showed that code.
 4. The plugin burns the pairing secret, records the phone under the name the app sends, and gives it a device ID, a long-lived secret of its own and a preview key for notifications.
-5. The app stores the public key, its device ID, its secret and the preview key in Keychain or Keystore.
+5. The app stores the public key, its device ID, its secret, the preview key and any relay password in Keychain or Keystore.
 6. On every later connection the app states its device ID and the handshake mixes in that phone's secret. A completed handshake is the proof of which phone is calling.
 
-- A photo or copy of the pairing code taken later cannot pair or connect: the pairing secret and challenge ID are spent or expired. It still shows the relay address, the mailbox ID and the plugin's public key.
+- A photo or copy of the pairing code taken later cannot pair or connect: the pairing secret and challenge ID are spent or expired. It still shows the relay address, any relay password, the mailbox ID and the plugin's public key.
 - Pairing happens only through the plugin. A paired phone cannot add another.
 - A lost phone is handled by revoking it, which deletes its secret. Other phones are not affected.
 - The device ID is random and is sent before the handshake, so the relay can tell one plugin's phones apart. Accepted.
@@ -352,6 +352,13 @@ Why the app's handshake is written by us:
 - The relay passes the handshake message to the plugin as the first frame. The app has nothing else to send until the reply arrives, so the relay closes an app that sends a frame before the plugin has connected.
 - Not chosen: the handshake message in the URL. Proxies often log URLs, and a logged message could be replayed to take up a phone's sessions. Caddy redacts `Authorization` in its logs and nginx leaves it out by default.
 - The relay needs one DNS record and port 443. Stock Caddy passes the connections to the relay on the same machine.
+
+**Relay password.**
+
+- `RELAY_PASSWORD` is optional. Without it, anyone can connect. With it, the app and the plugin send it on every connection in the `Apollo-Relay-Password` header, as base64url of its UTF-8 bytes. The relay answers anything else with HTTP 401 before the WebSocket upgrade, so it takes no WebSocket slot and spends none of the address's upgrade budget. `/health` needs no password.
+- It only limits who may use the relay's capacity. It proves no identity: the checks on plugins and phones stay the same.
+- One password covers the whole relay. Changing it means setting it on every Hermes machine and pairing every device again.
+- Not chosen: typing the password in the app. The plugin needs it anyway, and the pairing code already carries secrets.
 
 **Plugin-to-relay link.**
 
@@ -524,7 +531,7 @@ Read from the Hermes source at commit `5c4ff01` and from GitHub on 2026-12-11, n
 | Step | Command | What happens |
 |---|---|---|
 | Install | `hermes plugins install jeph/apollo#plugin` | Hermes discovers the platform manifest at the root of `plugin/` |
-| Configure | Prompted during install if unset | Hermes saves `APOLLO_RELAY_URL` in the profile’s `.env`. Apollo validates the URL when loading the configuration |
+| Configure | Prompted during install if unset | Hermes saves `APOLLO_RELAY_URL` in the profile’s `.env`. Apollo validates the URL when loading the configuration. `APOLLO_RELAY_PASSWORD` is optional and not prompted for |
 | Enable | Accept during install or run `hermes plugins enable apollo` | Hermes prepares the package and dependencies from `pyproject.toml`. Start or restart the gateway to create the key pair and connect to the relay |
 | Pair | `hermes apollo pair` | A QR code and a copy-pasteable pairing code are printed in the terminal, valid for a few minutes |
 

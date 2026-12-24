@@ -251,7 +251,7 @@ def _build_rpc_harness(
         token_store=pairing_file_store.FilePairingTokenStore(tmp_path / "pairing.json"),
         clock=lambda: _FIXED_TIME,
         random_bytes=pairing_file_store.SecretsRandomBytesGenerator(),
-        relay_url_resolver=lambda: "wss://relay.example.com",
+        relay_resolver=lambda: relay_domain.RelayConfig("wss://relay.example.com"),
     )
     pairing_session = pairing_service.create_pairing_session()
     engine = sqlalchemy_db.create_sqlite_engine(tmp_path / "apollo.db")

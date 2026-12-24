@@ -152,6 +152,7 @@ final class ChatGatewayTarget {
     required this.deviceId,
     required this.deviceSecret,
     required this.pluginPublicKey,
+    this.relayPassword,
   }) {
     if (mailboxId.trim().isEmpty) {
       throw ArgumentError.value(mailboxId, 'mailboxId', 'must not be empty');
@@ -166,6 +167,7 @@ final class ChatGatewayTarget {
   final String deviceId;
   final Uint8List deviceSecret;
   final Uint8List pluginPublicKey;
+  final String? relayPassword;
 }
 
 @immutable

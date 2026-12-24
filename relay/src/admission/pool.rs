@@ -101,6 +101,7 @@ pub(super) struct Activity {
     pub http_accepted: u64,
     pub http_rejected: u64,
     pub upgraded: u64,
+    pub password: u64,
     pub invalid_address: u64,
     pub authentication: u64,
     pub capacity: u64,
@@ -262,6 +263,10 @@ impl Pool {
             preauth: true,
             charged: true,
         })
+    }
+
+    pub(super) fn password_rejected(&mut self) {
+        self.activity.password += 1;
     }
 
     pub(super) fn authentication_failed(&mut self) {

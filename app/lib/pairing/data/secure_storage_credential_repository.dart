@@ -15,6 +15,7 @@ const String secureStorageKeyPreviewKey = 'apollo.v1.preview_key';
 const String secureStorageKeyGatewayFingerprint =
     'apollo.v1.gateway_fingerprint';
 const String secureStorageKeyDeviceName = 'apollo.v1.device_name';
+const String secureStorageKeyRelayPassword = 'apollo.v1.relay_password';
 
 const List<String> _defaultCredentialKeys = [
   secureStorageKeyRelayUrl,
@@ -24,6 +25,7 @@ const List<String> _defaultCredentialKeys = [
   secureStorageKeyDeviceSecret,
   secureStorageKeyGatewayFingerprint,
   secureStorageKeyDeviceName,
+  secureStorageKeyRelayPassword,
 ];
 
 final class SecureStorageCredentialRepository
@@ -54,6 +56,7 @@ final class SecureStorageCredentialRepository
       _storage.read(key: secureStorageKeyPreviewKey, iOptions: _previewOptions),
       _storage.read(key: secureStorageKeyGatewayFingerprint),
       _storage.read(key: secureStorageKeyDeviceName),
+      _storage.read(key: secureStorageKeyRelayPassword),
     ]);
 
     final rawRelayUrl = values[0];
@@ -64,6 +67,7 @@ final class SecureStorageCredentialRepository
     final rawPreviewKey = values[5];
     final fingerprint = values[6];
     final deviceName = values[7];
+    final relayPassword = values[8];
 
     if (rawRelayUrl == null ||
         mailboxId == null ||
@@ -110,6 +114,7 @@ final class SecureStorageCredentialRepository
       previewKey: previewKey,
       gatewayFingerprint: fingerprint,
       deviceName: deviceName,
+      relayPassword: relayPassword,
     );
   }
 
@@ -152,6 +157,10 @@ final class SecureStorageCredentialRepository
       _storage.write(
         key: secureStorageKeyDeviceName,
         value: gateway.deviceName,
+      ),
+      _storage.write(
+        key: secureStorageKeyRelayPassword,
+        value: gateway.relayPassword,
       ),
     ]);
   }

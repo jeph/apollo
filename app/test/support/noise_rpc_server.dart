@@ -34,6 +34,7 @@ final class _ServerConnector implements WebSocketTransportConnector {
   Future<BinaryTransportChannel> connect(
     Uri uri, {
     required Uint8List handshake,
+    String? relayPassword,
   }) async {
     final (client, server) = makeChannelPair();
     _serve(server);

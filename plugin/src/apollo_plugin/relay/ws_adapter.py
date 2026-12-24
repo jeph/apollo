@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import http
 import itertools
 import logging
 import re
@@ -14,10 +15,12 @@ from apollo_plugin.noise import domain as noise_domain
 from apollo_plugin.noise import noiseprotocol_adapter
 from apollo_plugin.push import domain as push_domain
 from apollo_plugin.relay import control_rpc, domain
+from apollo_plugin.shared import base64url
 
 _PROOF_PROTOCOL = b"Noise_NK_25519_ChaChaPoly_SHA256"
 _CHALLENGE_SIZE = credentials_domain.KEY_BYTE_LENGTH + noise_domain.NOISE_AEAD_TAG_BYTES
 _POLICY_VIOLATION = 1008
+_RELAY_ACCESS_HEADER = "Apollo-Relay-Password"
 
 CLOSE_CODE_NORMAL = 1000
 CLOSE_CODE_GOING_AWAY = 1001
@@ -28,6 +31,12 @@ _CLEAN_CLOSE_CODES = frozenset({CLOSE_CODE_NORMAL, CLOSE_CODE_GOING_AWAY})
 _LOGGER = logging.getLogger(__name__)
 _SOCKET_LOGGER = logging.getLogger(f"{__name__}.socket")
 _SOCKET_LOGGER.setLevel(logging.INFO)
+
+
+def _password_headers(password: str | None) -> dict[str, str]:
+    if password is None:
+        return {}
+    return {_RELAY_ACCESS_HEADER: base64url.encode_nopad(password.encode())}
 
 
 async def _write(
@@ -197,6 +206,7 @@ class WebsocketsRelayTransport:
         try:
             connection = await websockets.asyncio.client.connect(
                 f"{self._config.relay_url}/v2/plugin/{channel}",
+                additional_headers=_password_headers(self._config.relay_password),
                 logger=_SOCKET_LOGGER,
                 compression=None,
                 max_size=max_size,
@@ -211,6 +221,12 @@ class WebsocketsRelayTransport:
                 ),
             )
         except (websockets.exceptions.WebSocketException, OSError) as exc:
+            if (
+                isinstance(exc, websockets.exceptions.InvalidStatus)
+                and exc.response.status_code == http.HTTPStatus.UNAUTHORIZED
+            ):
+                msg = "relay refused the password"
+                raise domain.RelayPasswordRejectedError(msg) from exc
             msg = f"relay connection failed ({type(exc).__name__})"
             raise domain.RelayTransportError(msg) from exc
 

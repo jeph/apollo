@@ -483,6 +483,30 @@ class TestRuntimeConfig:
         with pytest.raises(relay_domain.RelayConfigError):
             plugin_config.resolve_runtime_config(env, pathlib.Path("/opt/hermes"))
 
+    @pytest.mark.parametrize(
+        ("raw", "expected"), [("  open sesame\n", "open sesame"), ("  ", None)]
+    )
+    def test_should_use_the_relay_password_for_default_and_override_urls(
+        self, raw: str, expected: str | None
+    ) -> None:
+        runtime = plugin_config.resolve_runtime_config(
+            {
+                "APOLLO_RELAY_URL": "wss://default.example.com",
+                "APOLLO_RELAY_PASSWORD": raw,
+            },
+            pathlib.Path("/opt/hermes"),
+        )
+
+        assert runtime.relay_config == relay_domain.RelayConfig(
+            "wss://default.example.com", relay_password=expected
+        )
+        assert runtime.relay_for(
+            "wss://override.example.com"
+        ) == relay_domain.RelayConfig(
+            "wss://override.example.com", relay_password=expected
+        )
+        assert "open sesame" not in repr(runtime)
+
     def test_should_require_explicit_development_opt_in_for_plaintext(self) -> None:
         home = pathlib.Path("/opt/default-hermes")
         env = {"APOLLO_RELAY_URL": "ws://relay:8080"}

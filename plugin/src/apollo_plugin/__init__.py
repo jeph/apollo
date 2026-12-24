@@ -474,12 +474,12 @@ def _compose_surfaces(
     qr_renderer = qr_adapter.QrcodeTerminalRenderer()
     has_relay_setting = plugin_config.APOLLO_RELAY_URL_ENV in env
 
-    def _resolve_relay_url() -> str | None:
+    def _resolve_relay() -> relay_domain.RelayConfig | None:
         if has_relay_setting:
-            return runtime_config.relay_url
+            return runtime_config.relay_config
         snapshot, running = file_status.read_status()
         if running and snapshot is not None:
-            return snapshot.relay_url
+            return runtime_config.relay_for(snapshot.relay_url)
         return None
 
     pairing_service = pairing_domain.PairingService(
@@ -487,7 +487,7 @@ def _compose_surfaces(
         token_store=pairing_token_store,
         clock=_utc_now,
         random_bytes=random_bytes,
-        relay_url_resolver=_resolve_relay_url,
+        relay_resolver=_resolve_relay,
     )
     turn_hook_bridge = hermes_turn_hooks.HermesTurnHookBridge(
         session_resolver=hermes_persistence.SessionResolver(

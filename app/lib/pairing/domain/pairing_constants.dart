@@ -13,5 +13,6 @@ const String pairingParamMailbox = 'mailbox';
 const String pairingParamPublicKey = 'pk';
 const String pairingParamPsk = 'psk';
 const String pairingParamChallenge = 'challenge';
+const String pairingParamRelayPassword = 'relay_password';
 
 const String defaultDeviceName = 'Apollo Phone';
