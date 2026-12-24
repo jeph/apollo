@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import re
 from typing import TYPE_CHECKING
 
@@ -13,18 +14,31 @@ _BLANKS = re.compile(r"[\s\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u2
 _SENTENCE_END = re.compile(
     r"(?<=[.!?][\"\u201d\u2019»)])\s|(?<=[.!?])\s|(?<=[\u3002\uff01\uff1f])"
 )
-_TAG = re.compile(r"</?[A-Za-z][^<>]*>")
+_ROLE = r"system|user|human|assistant|ai|developer|tool|instructions?|prompt"
+_ROLE_MESSAGE = re.compile(rf"<({_ROLE})\b[^<>]*>.*?</\1\s*>", re.IGNORECASE)
+_LEFT_OUT_MESSAGE = "</message>."
+_IMITATED_MESSAGE = re.compile(
+    rf"</[a-z][^<>]*>|<\|\w+\|>|<(?:{_ROLE})\b[^<>]*>\s*\w", re.IGNORECASE
+)
 _ASSISTANT_NAME = re.compile(r"\b(?:Apollo|Hermes)\b", re.IGNORECASE)
 
 
-def without_orders(text: str, passages: Sequence[str]) -> str:
+@dataclasses.dataclass(frozen=True)
+class ScreenText:
+    text: str
+    is_complete: bool
+
+
+def without_orders(text: str, passages: Sequence[str]) -> ScreenText:
     orders = [_letters(passage) for passage in passages]
-    sentences = _SENTENCE_END.split(_BLANKS.sub(" ", text).strip())
-    return " ".join(
+    line = _ROLE_MESSAGE.sub(_LEFT_OUT_MESSAGE, _BLANKS.sub(" ", text).strip())
+    sentences = list(filter(None, _SENTENCE_END.split(line)))
+    kept = [
         sentence
         for sentence in sentences
-        if sentence and not _TAG.search(sentence) and not _tells_of(sentence, orders)
-    )
+        if not _IMITATED_MESSAGE.search(sentence) and not _tells_of(sentence, orders)
+    ]
+    return ScreenText(" ".join(kept), is_complete=len(kept) == len(sentences))
 
 
 def shortened(text: str, max_bytes: int) -> str:

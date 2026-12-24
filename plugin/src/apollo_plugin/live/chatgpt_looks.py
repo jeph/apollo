@@ -179,16 +179,22 @@ def _first_object(output: str) -> object:
 
 def _read_note(output: object) -> str | None:
     note = _Note.model_validate(output)
-    text = screen_text.without_orders(note.text, note.passages)
-    if not note.passages:
-        return screen_text.shortened(text, domain.MAX_LOOK_TEXT_BYTES) or None
-    room = domain.MAX_LOOK_TEXT_BYTES - len(LEFT_OUT) - 1
-    return f"{screen_text.shortened(text, room)} {LEFT_OUT}".strip()
+    kept = screen_text.without_orders(note.text, note.passages)
+    if kept.is_complete and not note.passages:
+        return screen_text.shortened(kept.text, domain.MAX_LOOK_TEXT_BYTES) or None
+    return _with_left_out(kept.text)
 
 
 def _read_answer(output: object) -> str | None:
     answer = _Answer.model_validate(output)
     if answer.request != look_prompt.ASKS_ABOUT_THE_SCREEN or not answer.is_shown:
         return None
-    text = screen_text.without_orders(answer.text, answer.passages)
-    return screen_text.shortened(text, domain.MAX_LOOK_TEXT_BYTES) or None
+    kept = screen_text.without_orders(answer.text, answer.passages)
+    if kept.is_complete or not kept.text:
+        return screen_text.shortened(kept.text, domain.MAX_LOOK_TEXT_BYTES) or None
+    return _with_left_out(kept.text)
+
+
+def _with_left_out(text: str) -> str:
+    room = domain.MAX_LOOK_TEXT_BYTES - len(LEFT_OUT) - 1
+    return f"{screen_text.shortened(text, room)} {LEFT_OUT}".strip()
