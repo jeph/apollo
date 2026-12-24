@@ -109,7 +109,10 @@ internal class AssistantBubble(
         val sheet = app.assistant.sheet
         val behindSheet = sheet?.visible == true && !sheet.landing
         if (behindSheet || app.overlayPreferences.activityVisible || !kept) {
-            view?.hide()
+            view?.let {
+                it.hide()
+                app.assistant.orb.settleLive()
+            }
             return
         }
         val mood = mood

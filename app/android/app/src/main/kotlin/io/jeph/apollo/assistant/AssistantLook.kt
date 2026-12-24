@@ -13,7 +13,9 @@ internal class AssistantLook(
     val title: String?,
     val seat: OrbPlace?,
     val live: BubbleLook?
-)
+) {
+    fun endsCallOf(previous: AssistantLook?) = previous?.live != null && live == null
+}
 
 internal fun MethodCall.assistantLook() = AssistantLook(
     mood = OrbMood.valueOf(requireNotNull(argument<String>("mood")).uppercase(Locale.ROOT)),

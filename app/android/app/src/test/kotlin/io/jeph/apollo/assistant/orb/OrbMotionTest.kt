@@ -3,6 +3,7 @@ package io.jeph.apollo.assistant.orb
 import io.jeph.apollo.overlay.FRAME_MS
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -302,6 +303,22 @@ class OrbMotionTest {
 
         assertEquals(1f, motion.grey, 0.001f)
         assertNull(motion.nextFrameMs)
+    }
+
+    @Test
+    fun shouldLeaveNothingOfALiveLookBehindWhenTheBubbleGoesAway() {
+        val motion = OrbMotion()
+        motion.muted = true
+        motion.droplet.working = true
+        motion.run(1_000)
+        motion.droplet.land()
+        motion.droplet.working = false
+        motion.muted = false
+
+        motion.settleLive()
+
+        assertEquals(0f, motion.grey, 0f)
+        assertFalse(motion.droplet.moving)
     }
 
     @Test

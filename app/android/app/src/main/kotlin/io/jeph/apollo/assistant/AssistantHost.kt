@@ -69,9 +69,12 @@ internal class AssistantHost(private val app: ApolloApplication) {
         val handover = openSheet?.handover
         handover?.seat = look.seat
         if (orb.mood != look.mood) handover?.card?.bubble?.redraw()
+        val callEnded = look.endsCallOf(bubble.look)
         bubble.look = look
         orb.mood = if (openSheet == null) bubble.mood else look.mood
         if (openSheet != null) bubble.dismissed = false
+        // Posted, because Dart still waits for the answer to this look.
+        if (callEnded) main.post { app.releaseEngine() }
     }
 
     private fun send(method: String, arguments: Any?) {

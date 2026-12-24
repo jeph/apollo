@@ -104,9 +104,15 @@ internal class OrbMotion {
 
     fun jumpToMood() {
         blend(1f, 1f)
-        droplet.jumpToEnd()
+        settleLive()
         liquid.stop()
         sway = 0f
+    }
+
+    /** Leaves nothing of a Live look behind for when the bubble is next drawn. */
+    fun settleLive() {
+        grey = if (muted) 1f else 0f
+        droplet.jumpToEnd()
     }
 
     private fun rest(ease: Float) {

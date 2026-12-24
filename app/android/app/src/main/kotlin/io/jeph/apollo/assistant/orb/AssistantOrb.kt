@@ -41,6 +41,8 @@ internal class AssistantOrb(resources: Resources) {
             if (motion.mood != value) motion.mood = value
         }
 
+    fun settleLive() = motion.settleLive()
+
     /** [spot] is where the bubble is on the screen, or null while something else moves it. */
     fun draw(
         canvas: Canvas,
