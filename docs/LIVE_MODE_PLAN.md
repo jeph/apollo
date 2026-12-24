@@ -479,7 +479,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 
 **Together**
 
-- [ ] **T26 Live and the chat.** Sends the voice's requests to Hermes and turns Hermes's events into news for the voice, by [these rules](#which-result-belongs-to-which-request). A request keeps its Live mark through a retry or restart, and lets Hermes see the screen and control the phone as a typed one does.
+- [x] **T26 Live and the chat.** Sends the voice's requests to Hermes and turns Hermes's events into news for the voice, by [these rules](#which-result-belongs-to-which-request). A request keeps its Live mark through a retry or restart, and lets Hermes see the screen and control the phone as a typed one does.
 - [ ] **T32 Several approvals.** The app keeps one question or approval per chat, so a second one hides the first until the next sync. Keep all, and show them in order.
 - [ ] **T17 Live controller.** Joins the call, the chat, the results and the bubble. Behind a switch that is off in releases. Dropping the bubble on the X always ends the call on screen, even if hanging up fails.
 - [ ] **T18 Live button.** In the text field, with the first-use card, the microphone permission and the used-up notice.
