@@ -183,8 +183,10 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
   }, failure: 'Couldn’t ask Android for screen access. Try again.');
 
   Future<void> _allowMicrophone() => _run(_Request.allowMicrophone, () async {
-    final state = _state = await widget.ports.platform.requestMicrophone();
-    return state.microphone
+    final platform = widget.ports.platform;
+    final permission = await platform.requestMicrophone();
+    _state = await platform.state();
+    return permission == MicrophonePermission.granted
         ? null
         : 'Android didn’t allow this. You can also turn on the microphone for '
               'Apollo in Android’s settings.';

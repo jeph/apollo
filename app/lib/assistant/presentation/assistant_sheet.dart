@@ -58,6 +58,7 @@ class _AssistantSheetState extends State<AssistantSheet>
     ..addStatusListener((_) => setState(() {}));
   late ChatController _chat = _controller.chat;
   late int _asked = _controller.asked;
+  late bool _introducing = _controller.isIntroducingLive;
   AssistantEntrance? _entrance;
   Timer? _waitingForKeyboard;
   double _keyboardBefore = 0;
@@ -147,11 +148,16 @@ class _AssistantSheetState extends State<AssistantSheet>
     final wasTyping = _focus.hasFocus && _keyboard > 0;
     _chat = _controller.chat;
     _asked = _controller.asked;
+    final introduces = _controller.isIntroducingLive && !_introducing;
+    _introducing = _controller.isIntroducingLive;
     if (switched) _replaceFocus();
     if (switched && _isNewChat) {
       _focus.requestFocus();
       if (_keyboard == 0) _waitForKeyboard();
-    } else if (switched || asked || _controller.place != AssistantPlace.chat) {
+    } else if (switched ||
+        asked ||
+        introduces ||
+        _controller.place != AssistantPlace.chat) {
       if (wasTyping) _waitForKeyboard();
       _focus.unfocus();
     }
@@ -499,7 +505,9 @@ class _AssistantSheetState extends State<AssistantSheet>
                   maxHeight,
                   math.max(
                     AssistantSheetControls.height,
-                    maxHeight * _maxControlsShare,
+                    _introducing || _controller.liveNotice != null
+                        ? maxHeight - _minCardHeight
+                        : maxHeight * _maxControlsShare,
                   ),
                 ),
               ),

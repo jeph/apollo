@@ -6,6 +6,7 @@ import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/domain/speech.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_live.dart';
+import 'package:apollo/assistant/presentation/live_notice.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
@@ -40,7 +41,9 @@ void main() {
   late FakeVoiceRecorder recorder;
   late FakePhoneControl phone;
   late Future<LiveChat> Function(String? conversationId) openChat;
+  late MemoryLiveIntroductionRepository introduction;
   late AssistantController assistant;
+  late DateTime now;
   late int lastMessageId;
 
   setUp(() async {
@@ -51,6 +54,8 @@ void main() {
     microphone = FakeLiveMicrophone();
     voice = FakeVoiceCall();
     timers = FakeTimers();
+    introduction = MemoryLiveIntroductionRepository(isAccepted: true);
+    now = DateTime(2026, 12, 24, 9);
     lastMessageId = 0;
     recorder = FakeVoiceRecorder();
     phone = FakePhoneControl(enabled: true);
@@ -79,12 +84,14 @@ void main() {
         microphone: microphone,
         openChat: (conversationId) => openChat(conversationId),
         createVoice: (_) => voice,
-        isConnected: () => stack.service.connectionSnapshot.isConnected,
+        service: stack.service,
+        introduction: introduction,
         startTimer: timers.start,
-        now: () => DateTime(2026, 12, 24, 9),
+        now: () => now,
       ),
     )..layout(dark: false, coversNavigationBar: true, seat: null);
     await assistant.initialize();
+    stack.gatewayClient.canStartLive = true;
     await stack.service.connect(
       ChatGatewayTarget(
         relayUri: Uri.parse('wss://relay.test'),
@@ -279,11 +286,16 @@ void main() {
     test('should be able to start again after an unexpected error', () async {
       final openChatAsUsual = openChat;
       openChat = (_) => throw StateError('unexpected');
-      await expectLater(assistant.startLive(), throwsStateError);
+      final errors = <Object>[];
+      await runZonedGuarded(() async {
+        await assistant.startLive();
+        await pumpEventQueue();
+      }, (error, _) => errors.add(error));
       openChat = openChatAsUsual;
 
       await talk();
 
+      expect(errors, [isStateError]);
       expect(bubble()?.look, LiveLook.listening);
     });
 
@@ -294,7 +306,7 @@ void main() {
 
       await tapLive();
 
-      expect(assistant.liveNotice, 'Finish your voice message first');
+      expect(assistant.liveNotice?.text, 'Finish your voice message first');
       expect((assistant.isLive, voice.isStarted), (false, false));
       expect(platform.sheetOpenings, 0);
     });
@@ -303,6 +315,197 @@ void main() {
       await talk();
 
       expect(assistant.needsConnection, isTrue);
+    });
+  });
+
+  group('What a call needs first', () {
+    void microphoneIs({required bool allowed}) {
+      final (:supported, :selected, :screenAccess, microphone: _, :open) =
+          platform.currentState;
+      platform.currentState = (
+        supported: supported,
+        selected: selected,
+        screenAccess: screenAccess,
+        microphone: allowed,
+        open: open,
+      );
+    }
+
+    test(
+      'should explain Live once, before asking for the microphone',
+      () async {
+        introduction.isAccepted = false;
+        microphoneIs(allowed: false);
+
+        await tapLive();
+        final beforeStart = (
+          assistant.isIntroducingLive,
+          platform.microphoneRequests,
+          microphone.holds,
+        );
+        microphoneIs(allowed: true);
+        await assistant.acceptLiveIntroduction();
+        await pumpEventQueue();
+
+        expect(beforeStart, (true, 0, 0));
+        expect((assistant.isIntroducingLive, assistant.isLive), (false, true));
+        expect(introduction.isAccepted, isTrue);
+      },
+    );
+
+    for (final (name, leave) in [
+      ('declined', () async => assistant.declineLiveIntroduction()),
+      ('closed', () => android(const AssistantClosed())),
+    ]) {
+      test('should explain Live again after that was $name', () async {
+        introduction.isAccepted = false;
+        await tapLive();
+
+        await leave();
+        final afterwards = assistant.isIntroducingLive;
+        await tapLive();
+
+        expect(afterwards, isFalse);
+        expect(assistant.isIntroducingLive, isTrue);
+        expect(microphone.holds, 0);
+      });
+    }
+
+    test('should start at once when the microphone gets allowed', () async {
+      microphoneIs(allowed: false);
+      await open();
+      platform.onMicrophoneRequest = () => microphoneIs(allowed: true);
+
+      final started = await assistant.startLive();
+      await pumpEventQueue();
+
+      expect(started, isTrue);
+      expect((platform.microphoneRequests, microphone.holds), (1, 1));
+    });
+
+    for (final (refusal, remedy) in [
+      (MicrophonePermission.denied, LiveRemedy.allowMicrophone),
+      (MicrophonePermission.blocked, LiveRemedy.openSettings),
+    ]) {
+      test('should offer ${remedy.name} when it is ${refusal.name}', () async {
+        microphoneIs(allowed: false);
+        platform.microphoneRefusal = refusal;
+
+        await tapLive();
+
+        expect(assistant.liveNotice?.remedy, remedy);
+        expect((assistant.isLive, microphone.holds), (false, 0));
+      });
+    }
+
+    test('should start no call for a card that was closed meanwhile', () async {
+      microphoneIs(allowed: false);
+      await open();
+      platform.onMicrophoneRequest = () {
+        platform.emit(const AssistantClosed());
+        microphoneIs(allowed: true);
+      };
+
+      final started = await assistant.startLive();
+
+      expect(started, isFalse);
+      expect((assistant.isLive, assistant.liveNotice), (false, null));
+    });
+
+    test('should ask for nothing without a card', () async {
+      microphoneIs(allowed: false);
+      final withoutMicrophone = await assistant.startLive();
+      introduction.isAccepted = false;
+      final withoutIntroduction = await assistant.startLive();
+
+      expect((withoutMicrophone, withoutIntroduction), (false, false));
+      expect(platform.microphoneRequests, 0);
+      expect(assistant.isIntroducingLive, isFalse);
+    });
+
+    test('should need no card once everything is allowed', () async {
+      final started = await assistant.startLive();
+      await pumpEventQueue();
+
+      expect((started, assistant.isLive), (true, true));
+    });
+  });
+
+  group('Whether Live works now', () {
+    Future<void> connect({required bool canStartLive}) async {
+      stack.gatewayClient
+        ..canStartLive = canStartLive
+        ..emitConnectionState(ChatGatewayConnectionState.disconnected);
+      await pumpEventQueue();
+      stack.gatewayClient.emitConnectionState(
+        ChatGatewayConnectionState.connected,
+      );
+      await pumpEventQueue();
+    }
+
+    Future<Completer<void>> loseConnection() async {
+      final connecting = Completer<void>();
+      stack.gatewayClient
+        ..pendingConnect = connecting
+        ..emitConnectionState(ChatGatewayConnectionState.disconnected);
+      await pumpEventQueue();
+      return connecting;
+    }
+
+    test('should say that Hermes is too old before anything else', () async {
+      introduction.isAccepted = false;
+      await connect(canStartLive: false);
+
+      await tapLive();
+
+      expect(assistant.offersLive, isFalse);
+      expect(assistant.liveNotice?.title, 'Live needs a newer Hermes');
+      expect(assistant.isIntroducingLive, isFalse);
+    });
+
+    test('should be blocked until the allowance is back', () async {
+      await tapLive();
+      await hear(
+        CallEnded(UsedUp(resetsAt: now.add(const Duration(hours: 5)))),
+      );
+      final whileUsedUp = assistant.isLiveBlocked;
+
+      now = now.add(const Duration(hours: 5));
+
+      expect((whileUsedUp, assistant.isLiveBlocked), (true, false));
+    });
+
+    test('should wait for a connection that is still coming', () async {
+      final connecting = await loseConnection();
+      await tapLive();
+      final whileConnecting = (assistant.isLiveStarting, microphone.holds);
+
+      connecting.complete();
+      await pumpEventQueue();
+
+      expect(whileConnecting, (true, 0));
+      expect(microphone.holds, 1);
+    });
+
+    test('should give up on a connection that takes too long', () async {
+      await loseConnection();
+      await tapLive();
+
+      timers.elapse(longestConnecting);
+      await pumpEventQueue();
+
+      expect(assistant.liveNotice?.remedy, LiveRemedy.retry);
+      expect((assistant.isLive, microphone.holds), (false, 0));
+    });
+
+    test('should stop waiting for it when the user gives up', () async {
+      await loseConnection();
+      await tapLive();
+
+      assistant.hangUpLive();
+      await pumpEventQueue();
+
+      expect((assistant.isLive, assistant.liveNotice), (false, null));
     });
   });
 
@@ -543,29 +746,35 @@ void main() {
     for (final (end, notice) in [
       (
         const NotSignedIn(),
-        'Hermes isn’t signed in to ChatGPT, which Live needs',
+        'Hermes isn’t signed in to ChatGPT. '
+            'Run “hermes auth add openai-codex” on your Hermes computer and '
+            'sign in with your ChatGPT account.',
       ),
       (
         UsedUp(resetsAt: DateTime(2026, 12, 24, 14, 5)),
-        'Your ChatGPT plan’s voice is used up. It’s back at 2:05 PM',
+        'Your ChatGPT voice is used up. It’s back at 2:05 PM. '
+            'You can keep typing.',
       ),
       (
         UsedUp(resetsAt: DateTime(2026, 12, 26, 8)),
-        'Your ChatGPT plan’s voice is used up. '
-            'It’s back on Saturday Dec 26 at 8:00 AM',
+        'Your ChatGPT voice is used up. '
+            'It’s back on Saturday Dec 26 at 8:00 AM. You can keep typing.',
       ),
-      (const UsedUp(), 'Your ChatGPT plan’s voice is used up'),
+      (const UsedUp(), 'Your ChatGPT voice is used up. You can keep typing.'),
       (
         const CallRefused(providerMessage: 'Not in your country.'),
-        'OpenAI didn’t start Live: Not in your country.',
+        'OpenAI didn’t start Live. Not in your country.',
       ),
       (const CallRefused(), 'OpenAI didn’t start Live'),
-      (const ConnectionLost(), 'Live lost its connection to OpenAI'),
+      (
+        const ConnectionLost(),
+        'Live lost its connection to OpenAI. Check the phone’s internet.',
+      ),
       (
         const CallUnavailable(),
-        'Live couldn’t start. Check your internet and try again',
+        'Live couldn’t start. Check the phone’s internet.',
       ),
-      (const TimeLimitReached(), 'This Live call got as long as OpenAI allows'),
+      (const TimeLimitReached(), 'This call got as long as OpenAI allows'),
     ]) {
       test('should say in the card: $notice', () async {
         await talk();
@@ -574,7 +783,7 @@ void main() {
         await open(resume: true);
 
         expect(platform.sheetOpenings, 1);
-        expect(assistant.liveNotice, notice);
+        expect(assistant.liveNotice?.text, notice);
         expect(bubble(), isNull);
       });
     }
@@ -588,7 +797,7 @@ void main() {
 
       await hear(const CallEnded(CallUnavailable()));
 
-      expect(assistant.liveNotice, 'Live needs a connection to Hermes');
+      expect(assistant.liveNotice?.title, 'Live needs a connection to Hermes');
     });
 
     test('should say when the phone itself is offline', () async {
@@ -602,7 +811,7 @@ void main() {
       await open(resume: true);
 
       expect(
-        assistant.liveNotice,
+        assistant.liveNotice?.text,
         'Live ended because the phone lost its connection',
       );
     });
@@ -628,7 +837,7 @@ void main() {
       await android(const AssistantClosed());
 
       expect(onceLocked, (null, false));
-      expect(notice, 'Live lost its connection to OpenAI');
+      expect(notice?.title, 'Live lost its connection to OpenAI');
       expect(assistant.liveNotice, isNull);
     });
 

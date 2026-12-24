@@ -37,6 +37,11 @@ final class MicrophoneRefused extends CallEnd {
   int get hashCode => reason.hashCode;
 }
 
+/// Hermes, or its Apollo plugin, is too old for Live.
+final class NotSupported extends CallEnd {
+  const new();
+}
+
 sealed class CallFailure extends CallEnd implements Exception {
   const new();
 }

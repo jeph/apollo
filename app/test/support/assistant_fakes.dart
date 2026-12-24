@@ -6,6 +6,7 @@ import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
 import 'package:apollo/assistant/domain/bubble_approval.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
+import 'package:apollo/assistant/domain/live_introduction.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/voice_recorder.dart';
 import 'package:apollo/live/domain/live_state.dart';
@@ -41,6 +42,9 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   int settingsOpenings = 0;
   int screenAccessRequests = 0;
   int microphoneRequests = 0;
+  MicrophonePermission microphoneRefusal = MicrophonePermission.denied;
+  void Function()? onMicrophoneRequest;
+  int appSettingsOpenings = 0;
   AssistantEntrance entrance = (bubble: 7, from: null);
   int entrances = 0;
   int takeovers = 0;
@@ -75,9 +79,19 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   }
 
   @override
-  Future<AssistantState> requestMicrophone() {
+  Future<MicrophonePermission> requestMicrophone() async {
     microphoneRequests++;
-    return state();
+    onMicrophoneRequest?.call();
+    _throwFailure();
+    return currentState.microphone
+        ? MicrophonePermission.granted
+        : microphoneRefusal;
+  }
+
+  @override
+  Future<void> openAppSettings() async {
+    _throwFailure();
+    appSettingsOpenings++;
   }
 
   @override
@@ -180,6 +194,19 @@ final class MemoryAssistantPreferencesRepository
   Future<void> save(AssistantPreferences preferences) async {
     stored = preferences;
   }
+}
+
+final class MemoryLiveIntroductionRepository
+    implements LiveIntroductionRepository {
+  new({this.isAccepted = false});
+
+  bool isAccepted;
+
+  @override
+  Future<bool> wasAccepted() async => isAccepted;
+
+  @override
+  Future<void> accept() async => isAccepted = true;
 }
 
 final class MemoryChatShelfRepository implements ChatShelfRepository {

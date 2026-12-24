@@ -1,36 +1,138 @@
+import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/live/domain/call_end.dart';
 import 'package:apollo/live/domain/live_microphone.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// What the user can do about a [LiveNotice] with one tap.
+enum LiveRemedy {
+  retry('Try again'),
+  allowMicrophone('Allow'),
+  openSettings('Open settings');
+
+  new(this.label);
+
+  final String label;
+}
+
+typedef LiveNotice = ({
+  IconData icon,
+  String title,
+  String? detail,
+  LiveRemedy? remedy,
+});
+
+/// How to sign Hermes in to ChatGPT.
+const liveSignInHelp =
+    'Run “hermes auth add openai-codex” on your Hermes computer and sign in '
+    'with your ChatGPT account.';
+
+const _checkInternet = 'Check the phone’s internet.';
+
+const LiveNotice microphoneBlockedNotice = (
+  icon: Icons.mic_off_outlined,
+  title: 'Android keeps the microphone off for Apollo',
+  detail: 'Allow it under Permissions in Android’s settings.',
+  remedy: LiveRemedy.openSettings,
+);
+
+extension LiveNoticeText on LiveNotice {
+  /// All of it in one line.
+  String get text => [title, ?detail].join('. ');
+}
 
 /// Why a Live call ended or never started. Null when the user ended it or it
 /// had gone quiet.
-String? liveNotice(
+LiveNotice? liveNotice(
   CallEnd end, {
-  required bool isConnected,
+  required ChatConnectionSnapshot connection,
   required DateTime now,
 }) => switch (end) {
   HungUp() || WentQuiet() => null,
-  TimeLimitReached() => 'This Live call got as long as OpenAI allows',
-  ConnectionLost() when isConnected => 'Live lost its connection to OpenAI',
-  ConnectionLost() => 'Live ended because the phone lost its connection',
-  CallUnavailable() when isConnected =>
-    'Live couldn’t start. Check your internet and try again',
-  CallUnavailable() => 'Live needs a connection to Hermes',
-  NotSignedIn() => 'Hermes isn’t signed in to ChatGPT, which Live needs',
-  UsedUp(:final resetsAt) => [
-    'Your ChatGPT plan’s voice is used up',
-    if (resetsAt != null) 'It’s back ${_whenBack(resetsAt.toLocal(), now)}',
-  ].join('. '),
-  CallRefused(:final providerMessage?) =>
-    'OpenAI didn’t start Live: $providerMessage',
-  CallRefused() => 'OpenAI didn’t start Live',
+  TimeLimitReached() => (
+    icon: Icons.schedule_rounded,
+    title: 'This call got as long as OpenAI allows',
+    detail: null,
+    remedy: LiveRemedy.retry,
+  ),
+  ConnectionLost() when connection.isConnected => (
+    icon: Icons.cloud_off_rounded,
+    title: 'Live lost its connection to OpenAI',
+    detail: _checkInternet,
+    remedy: LiveRemedy.retry,
+  ),
+  ConnectionLost() => (
+    icon: Icons.cloud_off_rounded,
+    title: 'Live ended because the phone lost its connection',
+    detail: null,
+    remedy: LiveRemedy.retry,
+  ),
+  CallUnavailable() when connection.isConnected => (
+    icon: Icons.cloud_off_rounded,
+    title: 'Live couldn’t start',
+    detail: _checkInternet,
+    remedy: LiveRemedy.retry,
+  ),
+  CallUnavailable() => (
+    icon: Icons.cloud_off_rounded,
+    title: 'Live needs a connection to Hermes',
+    detail: connection.isRelayUnreachable
+        ? _checkInternet
+        : 'Check that your Hermes computer is on.',
+    remedy: LiveRemedy.retry,
+  ),
+  NotSupported() => (
+    icon: Icons.update_rounded,
+    title: 'Live needs a newer Hermes',
+    detail: 'Update Hermes and its Apollo plugin on your Hermes computer.',
+    remedy: null,
+  ),
+  NotSignedIn() => (
+    icon: Icons.account_circle_outlined,
+    title: 'Hermes isn’t signed in to ChatGPT',
+    detail: liveSignInHelp,
+    remedy: LiveRemedy.retry,
+  ),
+  UsedUp(:final resetsAt) => (
+    icon: Icons.schedule_rounded,
+    title: 'Your ChatGPT voice is used up',
+    detail: [
+      if (resetsAt != null) 'It’s back ${_whenBack(resetsAt.toLocal(), now)}.',
+      'You can keep typing.',
+    ].join(' '),
+    remedy: null,
+  ),
+  CallRefused(:final providerMessage) => (
+    icon: Icons.error_outline_rounded,
+    title: 'OpenAI didn’t start Live',
+    detail: providerMessage,
+    remedy: LiveRemedy.retry,
+  ),
   MicrophoneRefused(:final reason) => switch (reason) {
-    LiveMicrophoneRefusal.permission =>
-      'Allow the microphone for Apollo in Android’s settings',
-    LiveMicrophoneRefusal.inUse => 'Finish your voice message first',
-    LiveMicrophoneRefusal.call => 'Live can’t start during a phone call',
-    LiveMicrophoneRefusal.background ||
-    LiveMicrophoneRefusal.unavailable => 'Live couldn’t use the microphone',
+    LiveMicrophoneRefusal.permission => (
+      icon: Icons.mic_off_outlined,
+      title: 'Live needs the microphone',
+      detail: 'Otherwise Apollo can’t hear you.',
+      remedy: LiveRemedy.allowMicrophone,
+    ),
+    LiveMicrophoneRefusal.inUse => (
+      icon: Icons.mic_off_outlined,
+      title: 'Finish your voice message first',
+      detail: null,
+      remedy: null,
+    ),
+    LiveMicrophoneRefusal.call => (
+      icon: Icons.mic_off_outlined,
+      title: 'Live can’t start during a phone call',
+      detail: null,
+      remedy: null,
+    ),
+    LiveMicrophoneRefusal.background || LiveMicrophoneRefusal.unavailable => (
+      icon: Icons.mic_off_outlined,
+      title: 'Live couldn’t use the microphone',
+      detail: null,
+      remedy: LiveRemedy.retry,
+    ),
   },
 };
 

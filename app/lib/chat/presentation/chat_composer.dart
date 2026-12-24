@@ -65,6 +65,7 @@ class ChatComposer extends StatefulWidget {
     this.errorText,
     this.padding = const EdgeInsets.fromLTRB(14, 10, 14, 14),
     this.talk,
+    this.live,
     this.onEdited,
     super.key,
   });
@@ -93,6 +94,10 @@ class ChatComposer extends StatefulWidget {
     Future<void> Function()? onSend,
   })?
   talk;
+
+  /// Takes the place of voice messages and [talk], until there is something to
+  /// send.
+  final Widget? live;
 
   /// Called when the user, and not [ChatPage.fillDraft], changes the text.
   final ValueChanged<String>? onEdited;
@@ -562,13 +567,14 @@ class _ChatComposerState extends State<ChatComposer> {
           ),
   );
 
-  Widget? _sendOrStop(bool canStop) {
-    if (_hasDraft || widget.talk?.onSend != null) {
-      return _SendButton(
-        enabled: _canSend,
-        onPressed: _canSend ? () => unawaited(_submit()) : null,
-      );
-    }
+  Widget? get _send => _hasDraft || widget.talk?.onSend != null
+      ? _SendButton(
+          enabled: _canSend,
+          onPressed: _canSend ? () => unawaited(_submit()) : null,
+        )
+      : null;
+
+  Widget? _stop(bool canStop) {
     if (!widget.isWorking || widget.onStop == null) return null;
     return _StopButton(
       enabled: canStop,
@@ -648,15 +654,21 @@ class _ChatComposerState extends State<ChatComposer> {
           ),
         ),
         const SizedBox(width: 10),
-        if (widget.talk case final talk?) ...[
+        if (widget.live case final live?) ...[
+          _ActionSlot(
+            alignment: AlignmentDirectional.centerStart,
+            child: _send == null ? _stop(canStop) : null,
+          ),
+          _send ?? live,
+        ] else if (widget.talk case final talk?) ...[
           _TalkButton(
             label: talk.label,
             active: talk.active,
             soundLevel: talk.soundLevel,
             onPressed: talk.onPressed,
           ),
-          _ActionSlot(child: _sendOrStop(canStop)),
-        ] else if (_sendOrStop(canStop) case final action?)
+          _ActionSlot(child: _send ?? _stop(canStop)),
+        ] else if (_send ?? _stop(canStop) case final action?)
           action
         else
           VoiceButton(
@@ -751,9 +763,15 @@ class _TalkButton extends StatelessWidget {
 
 /// Makes room for a button softly, so that its neighbour glides aside.
 class _ActionSlot extends StatefulWidget {
-  const new({required this.child});
+  const new({
+    required this.child,
+    this.alignment = AlignmentDirectional.centerEnd,
+  });
 
   final Widget? child;
+
+  /// Where the button leaves its gap to a neighbour.
+  final AlignmentDirectional alignment;
 
   @override
   State<_ActionSlot> createState() => _ActionSlotState();
@@ -781,7 +799,7 @@ class _ActionSlotState extends State<_ActionSlot> {
         child: size == 0
             ? null
             : OverflowBox(
-                alignment: AlignmentDirectional.centerEnd,
+                alignment: widget.alignment,
                 minWidth: _buttonWidth,
                 maxWidth: _buttonWidth,
                 child: Transform.scale(scale: size, child: child),

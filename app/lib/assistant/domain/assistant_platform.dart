@@ -14,6 +14,10 @@ typedef AssistantState = ({
   bool open,
 });
 
+/// What came of asking for the microphone. Android no longer asks once it is
+/// [blocked], and only its settings can change that.
+enum MicrophonePermission { granted, denied, blocked }
+
 /// Where a bubble is on the screen, in physical pixels.
 typedef OrbPlace = ({double centerX, double centerY, double diameter});
 
@@ -127,7 +131,10 @@ abstract interface class AssistantPlatform {
   Future<AssistantState> state();
   Future<AssistantState> openAssistantSettings();
   Future<AssistantState> requestScreenAccess();
-  Future<AssistantState> requestMicrophone();
+  Future<MicrophonePermission> requestMicrophone();
+
+  /// Shows what Android allows Apollo, which closes the sheet.
+  Future<void> openAppSettings();
 
   /// [live] is null outside a Live call. During one, the bubble at the edge of
   /// the screen shows it instead of [mood] and news, and [approval] beside it.

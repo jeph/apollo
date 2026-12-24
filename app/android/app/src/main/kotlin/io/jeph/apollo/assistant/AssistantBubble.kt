@@ -136,6 +136,7 @@ internal class AssistantBubble(
         }
         val mood = mood
         app.assistant.orb.mood = mood
+        livePlace?.rest(app.overlayPreferences.activityVisible, screen.height() / density)
         view().apply {
             contentDescription = look?.live?.let(::liveDescription)
                 ?: bubbleDescription(look?.title, mood, memory.needsAnswer)

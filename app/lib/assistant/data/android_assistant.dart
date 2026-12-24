@@ -34,8 +34,14 @@ final class AndroidAssistant implements AssistantPlatform {
   Future<AssistantState> requestScreenAccess() =>
       _invokeState('requestScreenAccess');
   @override
-  Future<AssistantState> requestMicrophone() =>
-      _invokeState('requestMicrophone');
+  Future<MicrophonePermission> requestMicrophone() async {
+    final permission = MicrophonePermission.values
+        .asNameMap()[await _invoke('requestMicrophone')];
+    return permission ?? (throw AssistantFailure.failed);
+  }
+
+  @override
+  Future<void> openAppSettings() => _invoke('openAppSettings');
 
   @override
   Future<void> render({

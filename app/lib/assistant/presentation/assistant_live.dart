@@ -2,7 +2,10 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:apollo/assistant/domain/assistant_platform.dart';
+import 'package:apollo/assistant/domain/live_introduction.dart';
 import 'package:apollo/assistant/presentation/live_notice.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/chat_service.dart';
 import 'package:apollo/live/domain/call_end.dart';
 import 'package:apollo/live/domain/live_chat.dart';
 import 'package:apollo/live/domain/live_microphone.dart';
@@ -14,6 +17,9 @@ import 'package:flutter/foundation.dart';
 
 /// Usually Android opens it within half a second, or refuses at once.
 const longestSheetOpening = Duration(seconds: 3);
+
+/// Usually Apollo is connected when the card opens, or a second later.
+const longestConnecting = Duration(seconds: 10);
 
 /// Speech is rarely louder than this, and hardly heard below [_quietDecibels].
 const _loudDecibels = -10.0;
@@ -27,10 +33,14 @@ final class AssistantLive extends ChangeNotifier {
     required this._microphone,
     required this._openChat,
     required this._createVoice,
-    required this._isConnected,
+    required this._service,
+    required this._introduction,
     required this._startTimer,
     required this._now,
-  });
+  }) {
+    _followConnection(_service.connectionSnapshot);
+    _connections = _service.watchConnectionSnapshot().listen(_followConnection);
+  }
 
   final AssistantPlatform _platform;
   final LiveMicrophone _microphone;
@@ -38,7 +48,8 @@ final class AssistantLive extends ChangeNotifier {
   /// Goes on in the given chat, or in a new one.
   final Future<LiveChat> Function(String? conversationId) _openChat;
   final VoiceCall Function(String conversationId) _createVoice;
-  final bool Function() _isConnected;
+  final ChatService _service;
+  final LiveIntroductionRepository _introduction;
   final Timer Function(Duration, void Function()) _startTimer;
   final DateTime Function() _now;
 
@@ -55,7 +66,15 @@ final class AssistantLive extends ChangeNotifier {
 
   /// While the sheet is on its way to show the chat of the call.
   Completer<void>? _openingSheet;
-  String? _notice;
+  LiveNotice? _notice;
+  bool _isPreparing = false;
+  bool _isIntroducing = false;
+
+  /// Ends the wait for the connection.
+  Completer<void>? _connecting;
+  DateTime? _allowanceBackAt;
+  bool _isSupported = true;
+  late final StreamSubscription<ChatConnectionSnapshot> _connections;
 
   /// From the first tap until the microphone is free again.
   bool get isOn => _isOn;
@@ -75,13 +94,26 @@ final class AssistantLive extends ChangeNotifier {
   LiveApproval? get approval => _session?.approval;
 
   /// Why the last call ended, until the user has seen it.
-  String? get notice => _notice;
+  LiveNotice? get notice => _notice;
 
-  String? takeNotice() {
+  LiveNotice? takeNotice() {
     final notice = _notice;
     _notice = null;
     return notice;
   }
+
+  /// The card explains Live and waits for [acceptIntroduction] or
+  /// [declineIntroduction].
+  bool get isIntroducing => _isIntroducing;
+
+  /// Whether a call would fail as things are.
+  bool get isBlocked =>
+      _service.connectionSnapshot.hasFailed ||
+      (_allowanceBackAt?.isAfter(_now()) ?? false);
+
+  /// Whether Hermes can start calls, as far as is known. Without a connection,
+  /// that is what it was able to do last.
+  bool get isSupported => _isSupported;
 
   /// The sheet is opening for the chat of the call, whatever else has news.
   bool get opensChat => _openingSheet != null;
@@ -94,22 +126,103 @@ final class AssistantLive extends ChangeNotifier {
         (_messageIds.contains(typed?.id) ? null : typed);
   }
 
+  /// Whether a call goes ahead, which then waits for the connection by itself.
+  /// If not, the open card says why or asks for what is missing. Without a card
+  /// nothing happens.
+  ///
   /// [onRequestSent] gets the IDs of the chat and of the message in it, and
   /// [onStopAsked] those of everything that was sent in the call.
-  Future<void> start({
-    required String? conversationId,
+  Future<bool> start({
+    required String? Function() conversationId,
     required PhoneAccess Function() phoneAccess,
     required void Function(String conversationId, String messageId)
     onRequestSent,
     required void Function(String conversationId, Set<String> messageIds)
     onStopAsked,
   }) async {
-    if (_isOn) return;
+    if (_isOn || _isPreparing || _isIntroducing) return false;
+    _isPreparing = true;
+    _notice = null;
+    try {
+      if (!await _prepare()) return false;
+    } finally {
+      _isPreparing = false;
+      _changed();
+    }
+    unawaited(
+      _call(
+        conversationId(),
+        phoneAccess: phoneAccess,
+        onRequestSent: onRequestSent,
+        onStopAsked: onStopAsked,
+      ),
+    );
+    return true;
+  }
+
+  Future<void> acceptIntroduction() async {
+    _isIntroducing = false;
+    await _introduction.accept();
+  }
+
+  void declineIntroduction() {
+    _isIntroducing = false;
+    _changed();
+  }
+
+  void dismissNotice() => _notice = null;
+
+  Future<bool> _prepare() async {
+    if (!isSupported) {
+      _show(_noticeOf(const NotSupported()));
+      return false;
+    }
+    if (!await _introduction.wasAccepted()) {
+      _isIntroducing = _isSheetOpen;
+      return false;
+    }
+    try {
+      if ((await _platform.state()).microphone) return true;
+      if (!_isSheetOpen) return false;
+      switch (await _platform.requestMicrophone()) {
+        case MicrophonePermission.granted:
+          return _isSheetOpen;
+        case MicrophonePermission.denied:
+          _show(
+            _noticeOf(
+              const MicrophoneRefused(LiveMicrophoneRefusal.permission),
+            ),
+          );
+        case MicrophonePermission.blocked:
+          _show(microphoneBlockedNotice);
+      }
+    } on AssistantFailure {
+      _show(
+        _noticeOf(const MicrophoneRefused(LiveMicrophoneRefusal.unavailable)),
+      );
+    }
+    return false;
+  }
+
+  void _show(LiveNotice? notice) {
+    if (_isSheetOpen) _notice = notice;
+  }
+
+  LiveNotice? _noticeOf(CallEnd end) =>
+      liveNotice(end, connection: _service.connectionSnapshot, now: _now());
+
+  Future<void> _call(
+    String? conversationId, {
+    required PhoneAccess Function() phoneAccess,
+    required void Function(String conversationId, String messageId)
+    onRequestSent,
+    required void Function(String conversationId, Set<String> messageIds)
+    onStopAsked,
+  }) async {
     _isOn = true;
     _isHungUp = false;
     _startsMuted = false;
     _hasClosedSheet = false;
-    _notice = null;
     _messageIds.clear();
     _changed();
     try {
@@ -119,7 +232,8 @@ final class AssistantLive extends ChangeNotifier {
         onRequestSent: onRequestSent,
         onStopAsked: onStopAsked,
       );
-      _notice = liveNotice(end, isConnected: _isConnected(), now: _now());
+      _allowanceBackAt = end is UsedUp ? end.resetsAt : null;
+      _notice = _noticeOf(end);
       if (_notice != null) _openSheet();
       await _openingSheet?.future;
     } finally {
@@ -132,6 +246,7 @@ final class AssistantLive extends ChangeNotifier {
 
   void hangUp() {
     _isHungUp = true;
+    _stopConnecting();
     _session?.hangUp();
   }
 
@@ -143,6 +258,7 @@ final class AssistantLive extends ChangeNotifier {
         if (_isOn) hangUp();
       case AssistantClosed():
         _isSheetOpen = false;
+        _isIntroducing = false;
         _notice = null;
       case AssistantRequestedInApp():
         _sheetArrived();
@@ -176,6 +292,10 @@ final class AssistantLive extends ChangeNotifier {
     required void Function(String conversationId, Set<String> messageIds)
     onStopAsked,
   }) async {
+    if (!await _connect()) {
+      return _isHungUp ? const HungUp() : const CallUnavailable();
+    }
+    if (!isSupported) return const NotSupported();
     final LiveChat chat;
     try {
       chat = await _openChat(conversationId);
@@ -210,6 +330,37 @@ final class AssistantLive extends ChangeNotifier {
     } finally {
       unawaited(levels.cancel());
     }
+  }
+
+  Future<bool> _connect() async {
+    if (_service.connectionSnapshot.isConnected) return true;
+    final connecting = _connecting = Completer<void>();
+    final timer = _startTimer(longestConnecting, _stopConnecting);
+    unawaited(
+      _service.reconnectNow().whenComplete(
+        () => _followConnection(_service.connectionSnapshot),
+      ),
+    );
+    await connecting.future;
+    _connecting = null;
+    timer.cancel();
+    return !_isHungUp && _service.connectionSnapshot.isConnected;
+  }
+
+  void _followConnection(ChatConnectionSnapshot connection) {
+    if (connection.isConnected && _isSupported != connection.canStartLive) {
+      _isSupported = connection.canStartLive;
+      _changed();
+    }
+    final isTrying = connection.state == ChatGatewayConnectionState.connecting;
+    if (connection.isConnected || (connection.hasFailed && !isTrying)) {
+      _stopConnecting();
+    }
+  }
+
+  void _stopConnecting() {
+    final connecting = _connecting;
+    if (connecting != null && !connecting.isCompleted) connecting.complete();
   }
 
   void _followSession() {
@@ -252,6 +403,7 @@ final class AssistantLive extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
+    unawaited(_connections.cancel());
     hangUp();
     super.dispose();
   }

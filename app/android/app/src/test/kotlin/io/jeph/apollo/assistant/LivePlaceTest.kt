@@ -3,6 +3,7 @@ package io.jeph.apollo.assistant
 import io.jeph.apollo.overlay.DockPlace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -42,6 +43,35 @@ class LivePlaceTest {
 
         assertFalse(next.rightEdge)
         assertEquals(0.3f, next.verticalPosition, 0f)
+    }
+
+    @Test
+    fun shouldLeaveTheTextFieldFreeOnlyWhileApolloIsInFront() {
+        val place = LivePlace.next(store, chats = null)
+
+        place.rest(isInFront = true, screenHeight = 884f)
+        val inApollo = place.verticalPosition
+        place.rest(isInFront = false, screenHeight = 884f)
+
+        assertEquals(1f - 74f / 800f, inApollo, 0.001f)
+        assertEquals(1f, place.verticalPosition, 0f)
+        assertNull(store.last)
+    }
+
+    @Test
+    fun shouldStayWhereItWasDroppedWhenApolloComesToTheFront() {
+        val place = LivePlace.next(store, chats = null)
+        place.moveTo(rightEdge = true, verticalPosition = 0.98f)
+
+        place.rest(isInFront = true, screenHeight = 884f)
+
+        assertEquals(0.98f, place.verticalPosition, 0f)
+        assertEquals(
+            0.98f,
+            LivePlace.next(store, chats = null)
+                .apply { rest(isInFront = true, screenHeight = 884f) }.verticalPosition,
+            0f
+        )
     }
 
     @Test

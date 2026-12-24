@@ -101,9 +101,10 @@ internal class AssistantHost(private val app: ApolloApplication) {
 
             "openAssistantSettings" -> openSettings(reply)
 
-            "requestScreenAccess" -> request(access.screenPrompt(), reply)
+            "requestScreenAccess" -> request(access.screenPrompt(), reply) { state() }
 
-            "requestMicrophone" -> request(access.microphonePrompt(), reply)
+            "requestMicrophone" ->
+                request(access.microphonePrompt(), reply, access::microphoneAnswer)
 
             "openLink" -> openLink((call.arguments as String).toUri(), reply)
 
@@ -120,7 +121,7 @@ internal class AssistantHost(private val app: ApolloApplication) {
             "enter", "takeOver" ->
                 openSheet?.handover?.handle(call.method, reply) ?: reply.unavailable()
 
-            "close", "openSheet", "openApp" -> switch(call.method, reply)
+            "close", "openSheet", "openApp", "openAppSettings" -> switch(call.method, reply)
 
             "capture" -> capture(access.screen, reply, app.control)
 
@@ -137,17 +138,21 @@ internal class AssistantHost(private val app: ApolloApplication) {
         }
     }
 
-    private fun request(prompt: Intent?, reply: MethodChannel.Result) {
-        val answer = { available: Boolean ->
-            if (available) reply.success(state()) else reply.unavailable()
+    private fun request(
+        prompt: Intent?,
+        reply: MethodChannel.Result,
+        answer: (prompts: AssistantPrompts?) -> Any
+    ) {
+        val closed = { by: AssistantPrompts? ->
+            if (by == null) reply.unavailable() else reply.success(answer(by))
         }
         val prompts = prompts
         val sheet = openSheet
         when {
-            prompt == null -> answer(true)
-            prompts != null -> prompts.show(prompt, answer)
-            sheet != null -> sheet.prompts.ask(prompt, answer)
-            else -> answer(false)
+            prompt == null -> reply.success(answer(null))
+            prompts != null -> prompts.show(prompt, closed)
+            sheet != null -> sheet.prompts.ask(prompt, closed)
+            else -> reply.unavailable()
         }
     }
 
@@ -164,6 +169,11 @@ internal class AssistantHost(private val app: ApolloApplication) {
 
             // Otherwise Android would ask for the PIN when a call ends by itself.
             "openSheet" -> if (unlocked) bubble.openSheet() else return reply.unavailable()
+
+            "openAppSettings" -> {
+                access.openAppSettings()
+                sheet?.hide()
+            }
 
             "openApp" -> app.startActivity(
                 Intent.makeMainActivity(ComponentName(app, MainActivity::class.java))

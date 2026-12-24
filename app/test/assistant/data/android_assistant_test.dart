@@ -52,7 +52,6 @@ void main() {
       ('state', () => assistant.state()),
       ('openAssistantSettings', () => assistant.openAssistantSettings()),
       ('requestScreenAccess', () => assistant.requestScreenAccess()),
-      ('requestMicrophone', () => assistant.requestMicrophone()),
     ]) {
       test('should return the state reported by $method', () async {
         answer(() => closedState);
@@ -67,6 +66,16 @@ void main() {
         expect(calls, [isMethodCall(method, arguments: null)]);
       });
     }
+
+    test('should tell a refusal from one that Android made final', () async {
+      final answers = ['granted', 'denied', 'blocked'].iterator;
+      answer(() => (answers..moveNext()).current);
+
+      expect([
+        for (var i = 0; i < 3; i++) await assistant.requestMicrophone(),
+      ], MicrophonePermission.values);
+      expect(calls.first, isMethodCall('requestMicrophone', arguments: null));
+    });
 
     for (final malformed in [
       null,

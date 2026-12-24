@@ -7,6 +7,10 @@ import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
+import 'package:apollo/assistant/presentation/live_button.dart';
+import 'package:apollo/assistant/presentation/live_introduction.dart';
+import 'package:apollo/assistant/presentation/live_notice.dart';
+import 'package:apollo/assistant/presentation/live_notice_line.dart';
 import 'package:apollo/assistant/presentation/microphone_status.dart';
 import 'package:apollo/chat/domain/voice_recorder.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
@@ -48,9 +52,22 @@ class _AssistantSheetControlsState extends State<AssistantSheetControls> {
           !widget.focus.hasFocus);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => _build(
+      context,
+      roomAboveField: math.max(
+        0,
+        constraints.maxHeight -
+            MediaQuery.textScalerOf(context)
+                .scale(AssistantSheetControls.height),
+      ),
+    ),
+  );
+
+  Widget _build(BuildContext context, {required double roomAboveField}) {
     final problem = _controller.problem;
     final recording = _controller.isRecording;
+    final introducing = _controller.isIntroducingLive;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -69,18 +86,13 @@ class _AssistantSheetControlsState extends State<AssistantSheetControls> {
           alignment: Alignment.topCenter,
           child: switch (_controller.liveNotice) {
             null => const SizedBox(width: double.infinity),
-            final notice => _LiveNotice(notice),
+            final notice => ConstrainedBox(
+              key: ValueKey(notice),
+              constraints: BoxConstraints(maxHeight: roomAboveField),
+              child: LiveNoticeLine(notice: notice, onRemedy: _remedy),
+            ),
           },
         ),
-        if (_controller.offersLive)
-          TextButton(
-            onPressed: _controller.isLive || recording
-                ? null
-                : () => unawaited(_controller.startLive()),
-            child: Text(
-              _controller.isLiveStarting ? 'Starting Live…' : 'Try Live',
-            ),
-          ),
         SmoothHeight(
           alignment: Alignment.topCenter,
           child: _controller.isDictating
@@ -96,13 +108,19 @@ class _AssistantSheetControlsState extends State<AssistantSheetControls> {
                 ListenableBuilder(
                   listenable: widget.focus,
                   builder: (_, child) => Visibility(
-                    visible: !recording && _showsComposer,
+                    visible: !recording && !introducing && _showsComposer,
                     maintainState: true,
                     maintainFocusability: true,
                     child: child!,
                   ),
                   child: _composer(),
                 ),
+                if (introducing)
+                  LiveIntroduction(
+                    onStart: () =>
+                        unawaited(_controller.acceptLiveIntroduction()),
+                    onDecline: _controller.declineLiveIntroduction,
+                  ),
                 if (recording)
                   Padding(
                     padding: _padding,
@@ -119,6 +137,11 @@ class _AssistantSheetControlsState extends State<AssistantSheetControls> {
     );
   }
 
+  void _remedy(LiveRemedy remedy) => unawaited(switch (remedy) {
+    LiveRemedy.retry || LiveRemedy.allowMicrophone => _controller.startLive(),
+    LiveRemedy.openSettings => _controller.openAppSettings(),
+  });
+
   Widget _composer() {
     final chat = _controller.chat;
     final listening = _controller.mood == AssistantMood.listening;
@@ -129,7 +152,9 @@ class _AssistantSheetControlsState extends State<AssistantSheetControls> {
       allowScreenshot: true,
       child: ChatComposer(
         padding: _padding,
-        placeholder: listening
+        placeholder: _controller.isLiveStarting
+            ? 'Starting Live'
+            : listening
             ? 'Listening'
             : _controller.isNewChat
             ? 'Ask Apollo'
@@ -155,6 +180,14 @@ class _AssistantSheetControlsState extends State<AssistantSheetControls> {
           ),
           onSend: listening ? _controller.sendWords : null,
         ),
+        live: _controller.offersLive
+            ? LiveButton(
+                isStarting: _controller.isLiveStarting,
+                isBlocked: _controller.isLiveBlocked,
+                onStart: () => unawaited(_controller.startLive()),
+                onCancel: _controller.hangUpLive,
+              )
+            : null,
         onEdited: _controller.edited,
         onSubmit: _controller.submit,
       ),
@@ -270,27 +303,6 @@ class _Wave extends StatelessWidget {
       ],
     ),
   );
-}
-
-class _LiveNotice extends StatelessWidget {
-  const new(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.apolloColors;
-    return Semantics(
-      liveRegion: true,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
-        child: Text(
-          text,
-          style: ApolloTypography.message(colors).copyWith(color: colors.ink2),
-        ),
-      ),
-    );
-  }
 }
 
 class _ProblemLine extends StatefulWidget {

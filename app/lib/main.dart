@@ -10,6 +10,7 @@ import 'package:apollo/assistant/data/android_speech.dart';
 import 'package:apollo/assistant/data/shared_preferences_assistant_bubble.dart';
 import 'package:apollo/assistant/data/shared_preferences_assistant_preferences.dart';
 import 'package:apollo/assistant/data/shared_preferences_chat_shelf.dart';
+import 'package:apollo/assistant/data/shared_preferences_live_introduction.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_live.dart';
@@ -384,7 +385,8 @@ Future<void> main() async {
                 startTimer: Timer.new,
                 log: logger,
               ),
-              isConnected: () => chatService.connectionSnapshot.isConnected,
+              service: chatService,
+              introduction: SharedPreferencesLiveIntroduction(preferences),
               startTimer: Timer.new,
               now: DateTime.now,
             )

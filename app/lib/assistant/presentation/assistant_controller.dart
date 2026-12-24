@@ -6,6 +6,7 @@ import 'package:apollo/assistant/domain/assistant_preferences.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/domain/speech.dart';
 import 'package:apollo/assistant/presentation/assistant_live.dart';
+import 'package:apollo/assistant/presentation/live_notice.dart';
 import 'package:apollo/chat/domain/attachment_files.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
@@ -240,7 +241,8 @@ final class AssistantController extends ChangeNotifier {
 
   bool get isPaired => _isPaired();
 
-  bool get offersLive => _live != null;
+  /// Whether Live takes the place of dictation.
+  bool get offersLive => _live?.isSupported ?? false;
 
   bool get isLive => _live?.isOn ?? false;
 
@@ -250,7 +252,13 @@ final class AssistantController extends ChangeNotifier {
   String? get liveConversationId => _live?.conversationId;
 
   /// Why the last Live call ended.
-  String? get liveNotice => _live?.notice;
+  LiveNotice? get liveNotice => _live?.notice;
+
+  /// The card explains Live before the first call.
+  bool get isIntroducingLive => _live?.isIntroducing ?? false;
+
+  /// Whether a Live call would fail as things are. [startLive] then says why.
+  bool get isLiveBlocked => _live?.isBlocked ?? false;
 
   /// Counts the openings, so that each one starts with a fresh sheet.
   int get openings => _openings;
@@ -432,6 +440,7 @@ final class AssistantController extends ChangeNotifier {
   /// Adds what the user says to the draft.
   Future<void> talk() async {
     if (isLive) return;
+    _live?.dismissNotice();
     final interruptsReply = _voice == AssistantMood.speaking;
     _silence();
     _problem = null;
@@ -448,18 +457,20 @@ final class AssistantController extends ChangeNotifier {
     _speech = _input.listen().listen(_onListenEvent, onDone: _rest);
   }
 
-  /// Starts a Live call in the open chat, or in a new one. A voice message has
-  /// to be sent or discarded first.
-  Future<void> startLive() async {
+  /// Starts a Live call in the open chat, or in a new one. False when none
+  /// starts: the open card then says why, or first explains Live and asks for
+  /// the microphone. Without a card nothing happens. A voice message has to
+  /// be sent or discarded first.
+  Future<bool> startLive() async {
     final live = _live;
-    if (live == null || isLive || isRecording || !_isPaired()) return;
+    if (live == null || isLive || isRecording || !_isPaired()) return false;
     final interruptsReply = _voice == AssistantMood.speaking;
+    _problem = null;
     _leaveVoice();
     if (interruptsReply) await Future<void>.delayed(_replyFadesWithin);
-    await live.start(
-      conversationId: _place == AssistantPlace.chat
-          ? _chat.activeConversationId
-          : null,
+    return await live.start(
+      conversationId: () =>
+          _place == AssistantPlace.chat ? _chat.activeConversationId : null,
       phoneAccess: () => (
         canShowScreen: _mayShowScreen,
         canControlPhone: _phone.canControlPhone,
@@ -468,6 +479,17 @@ final class AssistantController extends ChangeNotifier {
       onStopAsked: _followLiveStop,
     );
   }
+
+  Future<void> acceptLiveIntroduction() async {
+    await _live?.acceptIntroduction();
+    await startLive();
+  }
+
+  void declineLiveIntroduction() => _live?.declineIntroduction();
+
+  void hangUpLive() => _live?.hangUp();
+
+  Future<void> openAppSettings() => _request(_platform.openAppSettings);
 
   /// Hermes may go on with it after the call, as if it had been typed here.
   void _followLiveRequest(String conversationId, String messageId) {
@@ -643,7 +665,7 @@ final class AssistantController extends ChangeNotifier {
         AssistantProblem.screenAccess ||
         AssistantProblem.unsent => false,
         AssistantProblem.microphone =>
-          (await _platform.requestMicrophone()).microphone,
+          await _platform.requestMicrophone() == MicrophonePermission.granted,
         AssistantProblem.language =>
           (await _input.downloadLanguage()).recognition ==
               SpeechRecognition.ready,
@@ -677,7 +699,7 @@ final class AssistantController extends ChangeNotifier {
       case AssistantRequestedInApp():
         _appRequests.add((
           conversationId: opensLiveChat ? _chat.activeConversationId : null,
-          notice: opensLiveChat ? _live?.takeNotice() : null,
+          notice: opensLiveChat ? _live?.takeNotice()?.text : null,
         ));
       case BubbleTouched() || ApprovalAnswered():
         break;
@@ -1043,6 +1065,7 @@ final class AssistantController extends ChangeNotifier {
 
   _Question _ask({required bool aloud}) {
     _silence();
+    _live?.dismissNotice();
     _problem = null;
     _isStopping = false;
     final question = _Question(

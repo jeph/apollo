@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.service.voice.VoiceInteractionService
@@ -35,11 +36,24 @@ internal class AssistantAccess(private val context: Context) {
         return RequestPermission().createIntent(context, Manifest.permission.RECORD_AUDIO)
     }
 
+    fun microphoneAnswer(prompts: AssistantPrompts?) = when {
+        microphone -> "granted"
+        prompts?.mayAskAgain(Manifest.permission.RECORD_AUDIO) == true -> "denied"
+        else -> "blocked"
+    }
+
     fun screenPrompt(): Intent? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN || screen) return null
         return requireNotNull(context.getSystemService(VoiceInteractionManager::class.java))
             .createRequestReadScreenContextIntent()
     }
+
+    fun openAppSettings() = context.startActivity(
+        Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", context.packageName, null)
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    )
 
     fun openSettings() = try {
         open(Settings.ACTION_VOICE_INPUT_SETTINGS)
