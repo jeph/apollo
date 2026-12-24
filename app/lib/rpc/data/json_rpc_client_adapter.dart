@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/noise/domain/noise_session.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
@@ -188,7 +189,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     bool canShowScreen = false,
     bool canControlPhone = false,
     bool fromLive = false,
-    String? callContext,
+    List<SpokenTurn> callContext = const [],
     bool resumeUpload = false,
   }) async {
     final error = outgoingAttachmentValidationError(attachments);
@@ -204,7 +205,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
         canShowScreen: canShowScreen ? true : null,
         canControlPhone: canControlPhone ? true : null,
         fromLive: fromLive ? true : null,
-        callContext: callContext,
+        callContext: [for (final turn in callContext) spokenTurnToWire(turn)],
       );
       return _callTyped(
         WireRequest.send(params).map(sendReceiptFromWire),

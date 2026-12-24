@@ -2009,12 +2009,12 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
     ),
     defaultValue: const Constant(false),
   );
-  static const VerificationMeta _callContextMeta = const VerificationMeta(
-    'callContext',
+  static const VerificationMeta _callContextJsonMeta = const VerificationMeta(
+    'callContextJson',
   );
   @override
-  late final GeneratedColumn<String> callContext = GeneratedColumn<String>(
-    'call_context',
+  late final GeneratedColumn<String> callContextJson = GeneratedColumn<String>(
+    'call_context_json',
     aliasedName,
     true,
     type: DriftSqlType.string,
@@ -2108,7 +2108,7 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
     canShowScreen,
     canControlPhone,
     fromLive,
-    callContext,
+    callContextJson,
     content,
     hasAttachments,
     status,
@@ -2184,12 +2184,12 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
         fromLive.isAcceptableOrUnknown(data['from_live']!, _fromLiveMeta),
       );
     }
-    if (data.containsKey('call_context')) {
+    if (data.containsKey('call_context_json')) {
       context.handle(
-        _callContextMeta,
-        callContext.isAcceptableOrUnknown(
-          data['call_context']!,
-          _callContextMeta,
+        _callContextJsonMeta,
+        callContextJson.isAcceptableOrUnknown(
+          data['call_context_json']!,
+          _callContextJsonMeta,
         ),
       );
     }
@@ -2291,9 +2291,9 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
         DriftSqlType.bool,
         data['${effectivePrefix}from_live'],
       )!,
-      callContext: attachedDatabase.typeMapping.read(
+      callContextJson: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
-        data['${effectivePrefix}call_context'],
+        data['${effectivePrefix}call_context_json'],
       ),
       content: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
@@ -2340,7 +2340,7 @@ class OutboxMessageRow extends DataClass
   final bool canShowScreen;
   final bool canControlPhone;
   final bool fromLive;
-  final String? callContext;
+  final String? callContextJson;
   final String content;
   final bool hasAttachments;
   final String status;
@@ -2355,7 +2355,7 @@ class OutboxMessageRow extends DataClass
     required this.canShowScreen,
     required this.canControlPhone,
     required this.fromLive,
-    this.callContext,
+    this.callContextJson,
     required this.content,
     required this.hasAttachments,
     required this.status,
@@ -2375,8 +2375,8 @@ class OutboxMessageRow extends DataClass
     map['can_show_screen'] = Variable<bool>(canShowScreen);
     map['can_control_phone'] = Variable<bool>(canControlPhone);
     map['from_live'] = Variable<bool>(fromLive);
-    if (!nullToAbsent || callContext != null) {
-      map['call_context'] = Variable<String>(callContext);
+    if (!nullToAbsent || callContextJson != null) {
+      map['call_context_json'] = Variable<String>(callContextJson);
     }
     map['content'] = Variable<String>(content);
     map['has_attachments'] = Variable<bool>(hasAttachments);
@@ -2400,9 +2400,9 @@ class OutboxMessageRow extends DataClass
       canShowScreen: Value(canShowScreen),
       canControlPhone: Value(canControlPhone),
       fromLive: Value(fromLive),
-      callContext: callContext == null && nullToAbsent
+      callContextJson: callContextJson == null && nullToAbsent
           ? const Value.absent()
-          : Value(callContext),
+          : Value(callContextJson),
       content: Value(content),
       hasAttachments: Value(hasAttachments),
       status: Value(status),
@@ -2427,7 +2427,7 @@ class OutboxMessageRow extends DataClass
       canShowScreen: serializer.fromJson<bool>(json['canShowScreen']),
       canControlPhone: serializer.fromJson<bool>(json['canControlPhone']),
       fromLive: serializer.fromJson<bool>(json['fromLive']),
-      callContext: serializer.fromJson<String?>(json['callContext']),
+      callContextJson: serializer.fromJson<String?>(json['callContextJson']),
       content: serializer.fromJson<String>(json['content']),
       hasAttachments: serializer.fromJson<bool>(json['hasAttachments']),
       status: serializer.fromJson<String>(json['status']),
@@ -2447,7 +2447,7 @@ class OutboxMessageRow extends DataClass
       'canShowScreen': serializer.toJson<bool>(canShowScreen),
       'canControlPhone': serializer.toJson<bool>(canControlPhone),
       'fromLive': serializer.toJson<bool>(fromLive),
-      'callContext': serializer.toJson<String?>(callContext),
+      'callContextJson': serializer.toJson<String?>(callContextJson),
       'content': serializer.toJson<String>(content),
       'hasAttachments': serializer.toJson<bool>(hasAttachments),
       'status': serializer.toJson<String>(status),
@@ -2465,7 +2465,7 @@ class OutboxMessageRow extends DataClass
     bool? canShowScreen,
     bool? canControlPhone,
     bool? fromLive,
-    Value<String?> callContext = const Value.absent(),
+    Value<String?> callContextJson = const Value.absent(),
     String? content,
     bool? hasAttachments,
     String? status,
@@ -2480,7 +2480,9 @@ class OutboxMessageRow extends DataClass
     canShowScreen: canShowScreen ?? this.canShowScreen,
     canControlPhone: canControlPhone ?? this.canControlPhone,
     fromLive: fromLive ?? this.fromLive,
-    callContext: callContext.present ? callContext.value : this.callContext,
+    callContextJson: callContextJson.present
+        ? callContextJson.value
+        : this.callContextJson,
     content: content ?? this.content,
     hasAttachments: hasAttachments ?? this.hasAttachments,
     status: status ?? this.status,
@@ -2507,9 +2509,9 @@ class OutboxMessageRow extends DataClass
           ? data.canControlPhone.value
           : this.canControlPhone,
       fromLive: data.fromLive.present ? data.fromLive.value : this.fromLive,
-      callContext: data.callContext.present
-          ? data.callContext.value
-          : this.callContext,
+      callContextJson: data.callContextJson.present
+          ? data.callContextJson.value
+          : this.callContextJson,
       content: data.content.present ? data.content.value : this.content,
       hasAttachments: data.hasAttachments.present
           ? data.hasAttachments.value
@@ -2539,7 +2541,7 @@ class OutboxMessageRow extends DataClass
           ..write('canShowScreen: $canShowScreen, ')
           ..write('canControlPhone: $canControlPhone, ')
           ..write('fromLive: $fromLive, ')
-          ..write('callContext: $callContext, ')
+          ..write('callContextJson: $callContextJson, ')
           ..write('content: $content, ')
           ..write('hasAttachments: $hasAttachments, ')
           ..write('status: $status, ')
@@ -2559,7 +2561,7 @@ class OutboxMessageRow extends DataClass
     canShowScreen,
     canControlPhone,
     fromLive,
-    callContext,
+    callContextJson,
     content,
     hasAttachments,
     status,
@@ -2578,7 +2580,7 @@ class OutboxMessageRow extends DataClass
           other.canShowScreen == this.canShowScreen &&
           other.canControlPhone == this.canControlPhone &&
           other.fromLive == this.fromLive &&
-          other.callContext == this.callContext &&
+          other.callContextJson == this.callContextJson &&
           other.content == this.content &&
           other.hasAttachments == this.hasAttachments &&
           other.status == this.status &&
@@ -2595,7 +2597,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
   final Value<bool> canShowScreen;
   final Value<bool> canControlPhone;
   final Value<bool> fromLive;
-  final Value<String?> callContext;
+  final Value<String?> callContextJson;
   final Value<String> content;
   final Value<bool> hasAttachments;
   final Value<String> status;
@@ -2611,7 +2613,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     this.canShowScreen = const Value.absent(),
     this.canControlPhone = const Value.absent(),
     this.fromLive = const Value.absent(),
-    this.callContext = const Value.absent(),
+    this.callContextJson = const Value.absent(),
     this.content = const Value.absent(),
     this.hasAttachments = const Value.absent(),
     this.status = const Value.absent(),
@@ -2628,7 +2630,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     this.canShowScreen = const Value.absent(),
     this.canControlPhone = const Value.absent(),
     this.fromLive = const Value.absent(),
-    this.callContext = const Value.absent(),
+    this.callContextJson = const Value.absent(),
     required String content,
     this.hasAttachments = const Value.absent(),
     required String status,
@@ -2650,7 +2652,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     Expression<bool>? canShowScreen,
     Expression<bool>? canControlPhone,
     Expression<bool>? fromLive,
-    Expression<String>? callContext,
+    Expression<String>? callContextJson,
     Expression<String>? content,
     Expression<bool>? hasAttachments,
     Expression<String>? status,
@@ -2667,7 +2669,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
       if (canShowScreen != null) 'can_show_screen': canShowScreen,
       if (canControlPhone != null) 'can_control_phone': canControlPhone,
       if (fromLive != null) 'from_live': fromLive,
-      if (callContext != null) 'call_context': callContext,
+      if (callContextJson != null) 'call_context_json': callContextJson,
       if (content != null) 'content': content,
       if (hasAttachments != null) 'has_attachments': hasAttachments,
       if (status != null) 'status': status,
@@ -2686,7 +2688,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     Value<bool>? canShowScreen,
     Value<bool>? canControlPhone,
     Value<bool>? fromLive,
-    Value<String?>? callContext,
+    Value<String?>? callContextJson,
     Value<String>? content,
     Value<bool>? hasAttachments,
     Value<String>? status,
@@ -2703,7 +2705,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
       canShowScreen: canShowScreen ?? this.canShowScreen,
       canControlPhone: canControlPhone ?? this.canControlPhone,
       fromLive: fromLive ?? this.fromLive,
-      callContext: callContext ?? this.callContext,
+      callContextJson: callContextJson ?? this.callContextJson,
       content: content ?? this.content,
       hasAttachments: hasAttachments ?? this.hasAttachments,
       status: status ?? this.status,
@@ -2736,8 +2738,8 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     if (fromLive.present) {
       map['from_live'] = Variable<bool>(fromLive.value);
     }
-    if (callContext.present) {
-      map['call_context'] = Variable<String>(callContext.value);
+    if (callContextJson.present) {
+      map['call_context_json'] = Variable<String>(callContextJson.value);
     }
     if (content.present) {
       map['content'] = Variable<String>(content.value);
@@ -2775,7 +2777,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
           ..write('canShowScreen: $canShowScreen, ')
           ..write('canControlPhone: $canControlPhone, ')
           ..write('fromLive: $fromLive, ')
-          ..write('callContext: $callContext, ')
+          ..write('callContextJson: $callContextJson, ')
           ..write('content: $content, ')
           ..write('hasAttachments: $hasAttachments, ')
           ..write('status: $status, ')
@@ -5617,7 +5619,7 @@ typedef $$OutboxMessagesTableTableCreateCompanionBuilder =
       Value<bool> canShowScreen,
       Value<bool> canControlPhone,
       Value<bool> fromLive,
-      Value<String?> callContext,
+      Value<String?> callContextJson,
       required String content,
       Value<bool> hasAttachments,
       required String status,
@@ -5635,7 +5637,7 @@ typedef $$OutboxMessagesTableTableUpdateCompanionBuilder =
       Value<bool> canShowScreen,
       Value<bool> canControlPhone,
       Value<bool> fromLive,
-      Value<String?> callContext,
+      Value<String?> callContextJson,
       Value<String> content,
       Value<bool> hasAttachments,
       Value<String> status,
@@ -5729,8 +5731,8 @@ class $$OutboxMessagesTableTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<String> get callContext => $composableBuilder(
-    column: $table.callContext,
+  ColumnFilters<String> get callContextJson => $composableBuilder(
+    column: $table.callContextJson,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5835,8 +5837,8 @@ class $$OutboxMessagesTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<String> get callContext => $composableBuilder(
-    column: $table.callContext,
+  ColumnOrderings<String> get callContextJson => $composableBuilder(
+    column: $table.callContextJson,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -5913,8 +5915,8 @@ class $$OutboxMessagesTableTableAnnotationComposer
   GeneratedColumn<bool> get fromLive =>
       $composableBuilder(column: $table.fromLive, builder: (column) => column);
 
-  GeneratedColumn<String> get callContext => $composableBuilder(
-    column: $table.callContext,
+  GeneratedColumn<String> get callContextJson => $composableBuilder(
+    column: $table.callContextJson,
     builder: (column) => column,
   );
 
@@ -6018,7 +6020,7 @@ class $$OutboxMessagesTableTableTableManager
                 Value<bool> canShowScreen = const Value.absent(),
                 Value<bool> canControlPhone = const Value.absent(),
                 Value<bool> fromLive = const Value.absent(),
-                Value<String?> callContext = const Value.absent(),
+                Value<String?> callContextJson = const Value.absent(),
                 Value<String> content = const Value.absent(),
                 Value<bool> hasAttachments = const Value.absent(),
                 Value<String> status = const Value.absent(),
@@ -6034,7 +6036,7 @@ class $$OutboxMessagesTableTableTableManager
                 canShowScreen: canShowScreen,
                 canControlPhone: canControlPhone,
                 fromLive: fromLive,
-                callContext: callContext,
+                callContextJson: callContextJson,
                 content: content,
                 hasAttachments: hasAttachments,
                 status: status,
@@ -6052,7 +6054,7 @@ class $$OutboxMessagesTableTableTableManager
                 Value<bool> canShowScreen = const Value.absent(),
                 Value<bool> canControlPhone = const Value.absent(),
                 Value<bool> fromLive = const Value.absent(),
-                Value<String?> callContext = const Value.absent(),
+                Value<String?> callContextJson = const Value.absent(),
                 required String content,
                 Value<bool> hasAttachments = const Value.absent(),
                 required String status,
@@ -6068,7 +6070,7 @@ class $$OutboxMessagesTableTableTableManager
                 canShowScreen: canShowScreen,
                 canControlPhone: canControlPhone,
                 fromLive: fromLive,
-                callContext: callContext,
+                callContextJson: callContextJson,
                 content: content,
                 hasAttachments: hasAttachments,
                 status: status,

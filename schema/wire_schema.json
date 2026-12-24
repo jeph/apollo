@@ -2367,16 +2367,13 @@
           "type": "array"
         },
         "call_context": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Call Context"
+          "items": {
+            "$ref": "#/$defs/SpokenTurnWire"
+          },
+          "maxItems": 10,
+          "minItems": 1,
+          "title": "Call Context",
+          "type": "array"
         },
         "can_control_phone": {
           "default": false,
@@ -2678,6 +2675,25 @@
         "matched"
       ],
       "title": "SnippetPartWire",
+      "type": "object"
+    },
+    "SpokenTurnWire": {
+      "properties": {
+        "speaker": {
+          "$ref": "#/$defs/WireSpeaker"
+        },
+        "text": {
+          "maxLength": 400,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "speaker",
+        "text"
+      ],
+      "title": "SpokenTurnWire",
       "type": "object"
     },
     "StartLiveParams": {
@@ -3393,6 +3409,14 @@
         "right"
       ],
       "title": "WireScrollDirection",
+      "type": "string"
+    },
+    "WireSpeaker": {
+      "enum": [
+        "user",
+        "voice"
+      ],
+      "title": "WireSpeaker",
       "type": "string"
     },
     "WireStepKind": {

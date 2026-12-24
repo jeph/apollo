@@ -308,8 +308,7 @@ phone for C
 unrequested
 → 📖 Hermes Commands
 phone for B
-result for "/help; "Quote" [brackets] /slash — dash
-second line 日本語"
+result for "/help; "Quote" [brackets] /slash — dash second line 日本語"
 → ok
 finished C
 finished B

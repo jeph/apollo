@@ -5,6 +5,9 @@ import 'package:meta/meta.dart';
 
 enum ChatMessageRole { user, assistant }
 
+/// What the user or the voice said in a Live call before the other spoke.
+typedef SpokenTurn = ({bool isUser, String text});
+
 enum OutboxMessageStatus { pending, sending, failed }
 
 enum ChatUnreachableReason { relay, hermes }
@@ -420,7 +423,7 @@ final class OutboxMessage {
     this.canShowScreen = false,
     this.canControlPhone = false,
     this.fromLive = false,
-    this.callContext,
+    List<SpokenTurn> callContext = const [],
     this.status = OutboxMessageStatus.pending,
     this.attemptCount = 0,
     this.errorMessage,
@@ -428,6 +431,7 @@ final class OutboxMessage {
        conversationId = validateConversationId(conversationId),
        text = validateOutgoingMessageText(text, attachments: attachments),
        attachments = List.unmodifiable(attachments),
+       callContext = List.unmodifiable(callContext),
        createdAt = createdAt.toUtc(),
        updatedAt = updatedAt.toUtc() {
     if (inboxCardId case final id? when id <= 0) {
@@ -459,7 +463,7 @@ final class OutboxMessage {
   final bool fromLive;
 
   /// What was said in the call before it. Only Hermes gets to see this.
-  final String? callContext;
+  final List<SpokenTurn> callContext;
   final OutboxMessageStatus status;
   final int attemptCount;
   final String? errorMessage;
@@ -478,7 +482,7 @@ final class OutboxMessage {
             other.canShowScreen == canShowScreen &&
             other.canControlPhone == canControlPhone &&
             other.fromLive == fromLive &&
-            other.callContext == callContext &&
+            listsEqual(callContext, other.callContext) &&
             other.status == status &&
             other.attemptCount == attemptCount &&
             other.errorMessage == errorMessage &&
@@ -496,7 +500,7 @@ final class OutboxMessage {
     canShowScreen,
     canControlPhone,
     fromLive,
-    callContext,
+    Object.hashAll(callContext),
     status,
     attemptCount,
     errorMessage,

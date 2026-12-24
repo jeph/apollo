@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/noise/domain/noise_session.dart';
@@ -50,7 +51,7 @@ abstract interface class ApolloRpcClient {
     bool canShowScreen = false,
     bool canControlPhone = false,
     bool fromLive = false,
-    String? callContext,
+    List<SpokenTurn> callContext = const [],
     bool resumeUpload = false,
   });
 

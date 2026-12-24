@@ -15,6 +15,8 @@ from apollo_plugin.inbox import domain as inbox_domain
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
 
+    from apollo_plugin.live import call_context as live_context
+
 MAX_IDENTIFIER_LENGTH = 128
 MAX_MESSAGE_TEXT_BYTES = 512 * 1024
 DEFAULT_DEDUP_RETENTION = dt.timedelta(days=7)
@@ -103,7 +105,7 @@ class SendMessageRequest:
     can_show_screen: bool = False
     can_control_phone: bool = False
     from_live: bool = False
-    call_context: str | None = None
+    call_context: tuple[live_context.SpokenTurn, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -137,7 +139,7 @@ class InboundChatMessage:
     can_show_screen: bool = False
     can_control_phone: bool = False
     from_live: bool = False
-    call_context: str | None = None
+    call_context: tuple[live_context.SpokenTurn, ...] = ()
 
     @property
     def follow_up_text(self) -> str | None:

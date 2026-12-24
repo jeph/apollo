@@ -31,6 +31,7 @@ from apollo_plugin.credentials import domain as credentials_domain
 from apollo_plugin.inbox import domain as inbox_domain
 from apollo_plugin.inbox import rpc_adapter as inbox_rpc
 from apollo_plugin.inbox import sqlalchemy_store as inbox_storage
+from apollo_plugin.live import call_context as live_context
 from apollo_plugin.noise import domain as noise_domain
 from apollo_plugin.noise import noiseprotocol_adapter
 from apollo_plugin.pairing import domain as pairing_domain
@@ -855,14 +856,22 @@ class TestScreenOverNoise:
         [
             (
                 {"can_show_screen": True, "can_control_phone": True},
-                (True, True, False, None),
+                (True, True, False, ()),
             ),
-            ({"can_show_screen": True}, (True, False, False, None)),
+            ({"can_show_screen": True}, (True, False, False, ())),
             (
-                {"from_live": True, "call_context": "Voice: Tomorrow?"},
-                (False, False, True, "Voice: Tomorrow?"),
+                {
+                    "from_live": True,
+                    "call_context": [{"speaker": "voice", "text": "Tomorrow?"}],
+                },
+                (
+                    False,
+                    False,
+                    True,
+                    (live_context.SpokenTurn(live_context.Speaker.VOICE, "Tomorrow?"),),
+                ),
             ),
-            ({}, (False, False, False, None)),
+            ({}, (False, False, False, ())),
         ],
         ids=["screen and control", "screen only", "from Live", "nothing"],
     )
@@ -870,7 +879,7 @@ class TestScreenOverNoise:
         self,
         tmp_path: pathlib.Path,
         offer: dict[str, object],
-        passed_on: tuple[bool, bool, bool, str | None],
+        passed_on: tuple[bool, bool, bool, tuple[live_context.SpokenTurn, ...]],
     ) -> None:
         async def scenario() -> None:
             harness = _build_rpc_harness(tmp_path)

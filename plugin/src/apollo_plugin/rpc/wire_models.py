@@ -10,6 +10,7 @@ import pydantic
 from apollo_plugin.chat import activity
 from apollo_plugin.chat import attachments as media
 from apollo_plugin.chat import domain as chat_domain
+from apollo_plugin.live import call_context as live_context
 from apollo_plugin.live import domain as live_domain
 from apollo_plugin.noise import domain as noise_domain
 from apollo_plugin.phone import domain as phone_domain
@@ -78,6 +79,11 @@ class WireConversationAction(enum.StrEnum):
     CREATED = "created"
     UPDATED = "updated"
     DELETED = "deleted"
+
+
+class WireSpeaker(enum.StrEnum):
+    USER = "user"
+    VOICE = "voice"
 
 
 class WireStepKind(enum.StrEnum):
@@ -350,6 +356,11 @@ _OmitEmptyList: TypeAlias = Annotated[
 ]
 
 
+class SpokenTurnWire(ApolloWireModel):
+    speaker: WireSpeaker = pydantic.Field(strict=False)
+    text: str = pydantic.Field(min_length=1, max_length=live_context.MAX_TURN_LENGTH)
+
+
 class SendParams(ApolloWireModel):
     model_config = pydantic.ConfigDict(hide_input_in_errors=True)
     conversation_id: str
@@ -366,8 +377,8 @@ class SendParams(ApolloWireModel):
         default=False, exclude_if=lambda value: not value
     )
     from_live: bool = pydantic.Field(default=False, exclude_if=lambda value: not value)
-    call_context: str | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
+    call_context: _OmitEmptyList[SpokenTurnWire] = pydantic.Field(
+        max_length=live_context.MAX_TURNS
     )
 
 
@@ -1080,7 +1091,10 @@ def send_params_to_domain(
         can_show_screen=params.can_show_screen,
         can_control_phone=params.can_control_phone,
         from_live=params.from_live,
-        call_context=params.call_context,
+        call_context=tuple(
+            live_context.SpokenTurn(live_context.Speaker(turn.speaker), turn.text)
+            for turn in params.call_context
+        ),
     )
 
 

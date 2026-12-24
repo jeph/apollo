@@ -218,6 +218,23 @@ ChatMessage chatMessageFromRow(
   );
 }
 
+String? _spokenTurnsToJson(List<SpokenTurn> turns) {
+  if (turns.isEmpty) return null;
+  return jsonEncode([
+    for (final turn in turns) {'isUser': turn.isUser, 'text': turn.text},
+  ]);
+}
+
+List<SpokenTurn> _spokenTurnsFromJson(String? encoded) {
+  if (encoded == null) return const [];
+  final turns = (jsonDecode(encoded) as List<Object?>)
+      .cast<Map<String, Object?>>();
+  return [
+    for (final turn in turns)
+      (isUser: turn['isUser']! as bool, text: turn['text']! as String),
+  ];
+}
+
 OutboxMessage outboxMessageFromRow(
   OutboxMessageRow row,
   List<OutgoingAttachment> attachments,
@@ -229,7 +246,7 @@ OutboxMessage outboxMessageFromRow(
     canShowScreen: row.canShowScreen,
     canControlPhone: row.canControlPhone,
     fromLive: row.fromLive,
-    callContext: row.callContext,
+    callContext: _spokenTurnsFromJson(row.callContextJson),
     text: row.content,
     attachments: attachments,
     status: outboxStatusFromStorage(row.status),
@@ -248,7 +265,7 @@ OutboxMessagesTableCompanion outboxMessageToCompanion(OutboxMessage message) {
     canShowScreen: Value(message.canShowScreen),
     canControlPhone: Value(message.canControlPhone),
     fromLive: Value(message.fromLive),
-    callContext: Value(message.callContext),
+    callContextJson: Value(_spokenTurnsToJson(message.callContext)),
     content: message.text,
     hasAttachments: Value(message.attachments.isNotEmpty),
     status: outboxStatusToStorage(message.status),

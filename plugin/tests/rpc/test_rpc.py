@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import datetime as dt
 import json
 from typing import TYPE_CHECKING, Any
@@ -16,6 +17,7 @@ import pytest
 
 from apollo_plugin.credentials import crypto_adapter
 from apollo_plugin.credentials import domain as credentials_domain
+from apollo_plugin.live import call_context as live_context
 from apollo_plugin.noise import domain as noise_domain
 from apollo_plugin.noise import noiseprotocol_adapter
 from apollo_plugin.pairing import domain as pairing_domain
@@ -35,7 +37,14 @@ _JPEG = b"\xff\xd8\xffpicture"
 _JPEG_BASE64 = "/9j/cGljdHVyZQ=="
 _PUSH_FID = "c1234567890123456789-_"
 _PUSH_REQUEST = "r" * 42 + "A"
-_CONTEXT = "User: Text Ana.\nVoice: That you're late?"
+_SPOKEN = [
+    {"speaker": "user", "text": "Text Ana."},
+    {"speaker": "voice", "text": "That you're late?"},
+]
+_TURNS = (
+    live_context.SpokenTurn(live_context.Speaker.USER, "Text Ana."),
+    live_context.SpokenTurn(live_context.Speaker.VOICE, "That you're late?"),
+)
 _CHALLENGE = "x" * 42 + "8"
 _BEGIN = {"fid": _PUSH_FID, "request_id": _PUSH_REQUEST}
 _CONFIRM = {**_BEGIN, "challenge": _CHALLENGE}
@@ -397,6 +406,7 @@ class TestWireSchemaExport:
             "SearchParams",
             "SearchResult",
             "SnippetPartWire",
+            "SpokenTurnWire",
             "InboxCardWire",
             "MessageEventParams",
             "ModelPickerModelWire",
@@ -456,6 +466,7 @@ class TestWireSchemaExport:
             "WirePromptKind",
             "WireScreenError",
             "WireScrollDirection",
+            "WireSpeaker",
             "WireStepKind",
             "WireStepStatus",
             "WireTapGesture",
@@ -1005,16 +1016,20 @@ class TestLiveWire:
         assert "192.0.2.7" not in str(exc_info.value)
 
     @pytest.mark.parametrize(
-        ("mark", "from_live", "call_context"),
+        ("mark", "from_live", "turns"),
         [
-            ({"from_live": True, "call_context": _CONTEXT}, True, _CONTEXT),
-            ({"from_live": True}, True, None),
-            ({}, False, None),
+            ({"from_live": True, "call_context": _SPOKEN}, True, _TURNS),
+            ({"from_live": True}, True, ()),
+            ({}, False, ()),
         ],
         ids=["with what was said", "from Live", "from an app without Live"],
     )
     def test_should_say_whether_a_message_came_from_live(
-        self, mark: dict[str, object], call_context: str | None, *, from_live: bool
+        self,
+        mark: dict[str, object],
+        turns: tuple[live_context.SpokenTurn, ...],
+        *,
+        from_live: bool,
     ) -> None:
         sent = {
             "conversation_id": "trip",
@@ -1031,8 +1046,35 @@ class TestLiveWire:
             client_message_id="message-1",
             text="Also book a table 🍽",
             from_live=from_live,
-            call_context=call_context,
+            call_context=turns,
         )
+
+    @pytest.mark.parametrize(
+        ("turns", "text", "is_accepted"),
+        [
+            (live_context.MAX_TURNS, "長" * live_context.MAX_TURN_LENGTH, True),
+            (live_context.MAX_TURNS + 1, "Yes.", False),
+            (1, "長" * (live_context.MAX_TURN_LENGTH + 1), False),
+            (1, "", False),
+        ],
+        ids=["the most", "too many turns", "too long a turn", "an empty turn"],
+    )
+    def test_should_limit_what_was_said_before_a_message(
+        self, turns: int, text: str, *, is_accepted: bool
+    ) -> None:
+        sent = {
+            "conversation_id": "trip",
+            "client_message_id": "message-1",
+            "text": "Yes.",
+            "call_context": [{"speaker": "voice", "text": text}] * turns,
+        }
+
+        with (
+            contextlib.nullcontext()
+            if is_accepted
+            else pytest.raises(pydantic.ValidationError)
+        ):
+            wire_models.SendParams.model_validate(sent)
 
 
 class TestJsonRpcNoiseSession:

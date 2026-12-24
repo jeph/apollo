@@ -1899,7 +1899,7 @@ final class SendParams {
   });
 
   final List<UploadWire>? attachments;
-  final String? callContext;
+  final List<SpokenTurnWire>? callContext;
   final bool? canControlPhone;
   final bool? canShowScreen;
   final String clientMessageId;
@@ -1918,7 +1918,10 @@ final class SendParams {
             ],
       callContext: json['call_context'] == null
           ? null
-          : json['call_context'] as String,
+          : [
+              for (final item in json['call_context'] as List<dynamic>)
+                SpokenTurnWire.fromJson(item),
+            ],
       canControlPhone: json['can_control_phone'] == null
           ? null
           : json['can_control_phone'] as bool,
@@ -1940,7 +1943,10 @@ final class SendParams {
       'attachments': attachments
           ?.map((item) => item.toJson())
           .toList(growable: false),
-    if (callContext != null) 'call_context': callContext,
+    if (callContext?.isNotEmpty ?? false)
+      'call_context': callContext
+          ?.map((item) => item.toJson())
+          .toList(growable: false),
     if (canControlPhone == true) 'can_control_phone': canControlPhone,
     if (canShowScreen == true) 'can_show_screen': canShowScreen,
     'client_message_id': clientMessageId,
@@ -2170,6 +2176,22 @@ final class SnippetPartWire {
   }
 
   Map<String, dynamic> toJson() => {'matched': matched, 'text': text};
+}
+
+final class SpokenTurnWire {
+  SpokenTurnWire({required this.speaker, required this.text});
+
+  final WireSpeaker speaker;
+  final String text;
+
+  factory SpokenTurnWire.fromJson(Map<String, dynamic> json) {
+    return SpokenTurnWire(
+      speaker: WireSpeaker.fromJson(json['speaker']),
+      text: json['text'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {'speaker': speaker.toJson(), 'text': text};
 }
 
 final class StartLiveParams {
@@ -2849,6 +2871,20 @@ enum WireScrollDirection {
     'left' => WireScrollDirection.LEFT,
     'right' => WireScrollDirection.RIGHT,
     _ => throw const FormatException('Invalid WireScrollDirection'),
+  };
+}
+
+enum WireSpeaker {
+  USER('user'),
+  VOICE('voice');
+
+  const WireSpeaker(this.value);
+  final String value;
+  String toJson() => value;
+  factory WireSpeaker.fromJson(Object? json) => switch (json) {
+    'user' => WireSpeaker.USER,
+    'voice' => WireSpeaker.VOICE,
+    _ => throw const FormatException('Invalid WireSpeaker'),
   };
 }
 

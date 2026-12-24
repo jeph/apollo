@@ -10,6 +10,7 @@ if TYPE_CHECKING:
 
     from apollo_plugin.chat import attachments as media
     from apollo_plugin.chat import search
+    from apollo_plugin.live import call_context as live_context
     from apollo_plugin.phone import domain as phone_domain
     from apollo_plugin.screen import domain as screen_domain
 
@@ -176,7 +177,7 @@ class SendRequest:
     can_show_screen: bool = False
     can_control_phone: bool = False
     from_live: bool = False
-    call_context: str | None = None
+    call_context: tuple[live_context.SpokenTurn, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)

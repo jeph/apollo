@@ -150,7 +150,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     bool canShowScreen = false,
     bool canControlPhone = false,
     bool fromLive = false,
-    String? callContext,
+    List<SpokenTurn> callContext = const [],
     bool resumeUpload = false,
   }) {
     return _runSessionCall((session) async {

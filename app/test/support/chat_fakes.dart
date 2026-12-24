@@ -10,6 +10,7 @@ import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
@@ -45,7 +46,7 @@ final class RecordedChatSend {
     this.canShowScreen = false,
     this.canControlPhone = false,
     this.fromLive = false,
-    this.callContext,
+    this.callContext = const [],
   });
 
   final String conversationId;
@@ -54,7 +55,7 @@ final class RecordedChatSend {
   final bool canShowScreen;
   final bool canControlPhone;
   final bool fromLive;
-  final String? callContext;
+  final List<SpokenTurn> callContext;
   final int? inboxCardId;
   final List<OutgoingAttachment> attachments;
 
@@ -69,7 +70,7 @@ final class RecordedChatSend {
           canShowScreen == other.canShowScreen &&
           canControlPhone == other.canControlPhone &&
           fromLive == other.fromLive &&
-          callContext == other.callContext &&
+          listsEqual(callContext, other.callContext) &&
           listsEqual(attachments, other.attachments);
 
   @override
@@ -81,7 +82,7 @@ final class RecordedChatSend {
     canShowScreen,
     canControlPhone,
     fromLive,
-    callContext,
+    Object.hashAll(callContext),
     Object.hashAll(attachments),
   );
 }
@@ -544,7 +545,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
     bool canShowScreen = false,
     bool canControlPhone = false,
     bool fromLive = false,
-    String? callContext,
+    List<SpokenTurn> callContext = const [],
     bool resumeUpload = false,
   }) async {
     if (resumeUpload) resumedUploads.add(clientMessageId);

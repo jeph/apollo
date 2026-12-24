@@ -1171,7 +1171,7 @@ final class ChatService implements PhoneRequests {
     bool canShowScreen = false,
     bool canControlPhone = false,
     bool fromLive = false,
-    String? callContext,
+    List<SpokenTurn> callContext = const [],
   }) {
     final validatedConversationId = validateConversationId(conversationId);
     final text = validateOutgoingMessageText(rawText, attachments: attachments);
@@ -1888,7 +1888,7 @@ final class ChatService implements PhoneRequests {
     bool canShowScreen = false,
     bool canControlPhone = false,
     bool fromLive = false,
-    String? callContext,
+    List<SpokenTurn> callContext = const [],
   }) async {
     final clientMessageId = validateClientMessageId(
       _idGenerator.nextClientMessageId(),

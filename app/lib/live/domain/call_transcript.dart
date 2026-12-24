@@ -1,7 +1,16 @@
+import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/live/domain/plain_words.dart';
 
-const _maxLength = 1000;
-const _maxLineLength = 500;
+const _maxTextLength = 1000;
+
+// Hermes refuses a request with more or longer turns.
+const _maxTurns = 10;
+const _maxTurnLength = 400;
+
+final _blanks = RegExp(r'[\s\p{Cc}]+', unicode: true);
+
+/// The rest of a word or character that was cut in two.
+final _cutOff = RegExp(r'^(?:\S{0,40} |[\uDC00-\uDFFF])');
 final _endsInWord = RegExp(r'[\p{L}\p{M}\p{N}]$', unicode: true);
 
 /// What the user wants from Hermes, in everything they said since they last
@@ -9,9 +18,8 @@ final _endsInWord = RegExp(r'[\p{L}\p{M}\p{N}]$', unicode: true);
 typedef SpokenRequest = ({
   String text,
 
-  /// The conversation that led to it, one line per turn. Null when the voice
-  /// said nothing in it.
-  String? context,
+  /// The conversation that led to it. Empty when the voice said nothing in it.
+  List<SpokenTurn> context,
 
   /// What the user said since Hermes last asked something, one text per turn.
   List<String> sinceQuestion,
@@ -20,7 +28,7 @@ typedef SpokenRequest = ({
 /// What both said in the call since the last request. A hand-off holds only the
 /// user's last words, and after a question from the voice, that is just "Yes".
 final class CallTranscript {
-  final _turns = <_SpokenTurn>[];
+  final _turns = <_Turn>[];
   int _questionStart = 0;
 
   bool get isUserLast =>
@@ -37,7 +45,7 @@ final class CallTranscript {
   }) {
     final known = _turns.where((turn) => turn.id == turnId).firstOrNull;
     if (known == null) {
-      _turns.add(_SpokenTurn(turnId, text, isUser: isUser));
+      _turns.add(_Turn(turnId, text, isUser: isUser));
     } else {
       known.text = text;
     }
@@ -57,7 +65,7 @@ final class CallTranscript {
       while (said.isNotEmpty && _contains(handedOver, said.last.text)) {
         index = said.removeLast().index;
       }
-      said.add((index: index, text: handedOver.trim()));
+      said.add((index: index, text: _onOneLine(handedOver)));
     }
     final request = (
       text: _newest([for (final turn in said) turn.text])
@@ -83,20 +91,19 @@ final class CallTranscript {
     }
   }
 
-  String? _contextBefore(int end) {
+  List<SpokenTurn> _contextBefore(int end) {
     final before = [
       for (final turn in _turns.take(end))
-        if (_hasWords(turn.rest)) turn,
+        if (_hasWords(turn.rest))
+          (isUser: turn.isUser, text: _ending(turn.rest)),
     ];
-    if (before.every((turn) => turn.isUser)) return null;
-    return _newest([
-      for (final turn in before)
-        '${turn.isUser ? 'User' : 'Voice'}: ${_ending(turn.rest)}',
-    ]).join('\n');
+    if (before.every((turn) => turn.isUser)) return const [];
+    final tooMany = before.length - _maxTurns;
+    return tooMany > 0 ? before.sublist(tooMany) : before;
   }
 }
 
-final class _SpokenTurn {
+final class _Turn {
   new(this.id, this.text, {required this.isUser});
 
   final String id;
@@ -107,8 +114,11 @@ final class _SpokenTurn {
   String taken = '';
 
   String get rest =>
-      text.startsWith(taken) ? text.substring(taken.length).trim() : '';
+      text.startsWith(taken) ? _onOneLine(text.substring(taken.length)) : '';
 }
+
+/// A line break could make the rest of a turn look like another one.
+String _onOneLine(String text) => text.replaceAll(_blanks, ' ').trim();
 
 bool _hasWords(String text) => plainWords(text).isNotEmpty;
 
@@ -121,7 +131,7 @@ String _asSentence(String text) => _endsInWord.hasMatch(text) ? '$text.' : text;
 List<String> _newest(List<String> texts) {
   var start = texts.length - 1;
   var length = texts[start].length;
-  while (start > 0 && length + texts[start - 1].length <= _maxLength) {
+  while (start > 0 && length + texts[start - 1].length <= _maxTextLength) {
     start--;
     length += texts[start].length;
   }
@@ -129,7 +139,7 @@ List<String> _newest(List<String> texts) {
 }
 
 String _ending(String text) {
-  if (text.length <= _maxLineLength) return text;
-  final start = text.indexOf(' ', text.length - _maxLineLength);
-  return start < 0 ? text : '…${text.substring(start + 1)}';
+  if (text.length <= _maxTurnLength) return text;
+  final ending = text.substring(text.length - _maxTurnLength + 1);
+  return '…${ending.replaceFirst(_cutOff, '')}';
 }

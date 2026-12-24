@@ -518,6 +518,11 @@ StepServerEvent stepServerEventFromWire(StepEventParams wire) {
   );
 }
 
+SpokenTurnWire spokenTurnToWire(SpokenTurn turn) => SpokenTurnWire(
+  speaker: turn.isUser ? WireSpeaker.USER : WireSpeaker.VOICE,
+  text: turn.text,
+);
+
 WireScreenError screenErrorToWire(ScreenCaptureFailure reason) {
   return switch (reason) {
     ScreenCaptureFailure.closed => WireScreenError.CLOSED,

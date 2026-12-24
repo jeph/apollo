@@ -1725,7 +1725,10 @@ void main() {
         clientMessageId: 'spoken',
         text: 'Also book a table 🍽',
         fromLive: true,
-        callContext: 'Voice: For how many?',
+        callContext: const [
+          (isUser: true, text: 'A table'),
+          (isUser: false, text: 'For how many?'),
+        ],
       );
       await client.send(
         conversationId: 'trip',
@@ -1739,7 +1742,10 @@ void main() {
           'client_message_id': 'spoken',
           'text': 'Also book a table 🍽',
           'from_live': true,
-          'call_context': 'Voice: For how many?',
+          'call_context': [
+            {'speaker': 'user', 'text': 'A table'},
+            {'speaker': 'voice', 'text': 'For how many?'},
+          ],
         },
         {
           'conversation_id': 'trip',
