@@ -63,6 +63,7 @@ import 'package:apollo/rpc/domain/gateway_connection_service.dart';
 import 'package:apollo/shared/crypto/background_sha256.dart';
 import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
 import 'package:apollo/shared/desktop.dart';
+import 'package:apollo/shared/keyboard.dart';
 import 'package:apollo/shared/microphone.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:apollo/updates/data/github_desktop_releases.dart';
@@ -411,18 +412,23 @@ Future<void> main() async {
       ),
       child: ExternalLinks(
         launch: launch,
-        child: ApolloApp(
-          config: config,
-          appearanceController: appearanceController,
-          windowBuilder: isDesktop ? desktopTitleBar(window) : null,
-          pairingController: pairingController,
-          chatController: chatController,
-          sharedContentReceiver: sharedContentReceiver,
-          push: push,
-          bubbles: bubbles,
-          assistant: assistant,
-          assistantController: assistantController,
-          updates: updates,
+        child: PhysicalKeyboardScope(
+          connected: android
+              ? watchPhysicalKeyboard(const EventChannel('apollo/keyboard'))
+              : null,
+          child: ApolloApp(
+            config: config,
+            appearanceController: appearanceController,
+            windowBuilder: isDesktop ? desktopTitleBar(window) : null,
+            pairingController: pairingController,
+            chatController: chatController,
+            sharedContentReceiver: sharedContentReceiver,
+            push: push,
+            bubbles: bubbles,
+            assistant: assistant,
+            assistantController: assistantController,
+            updates: updates,
+          ),
         ),
       ),
     ),

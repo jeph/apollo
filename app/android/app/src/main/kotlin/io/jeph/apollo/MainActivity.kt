@@ -18,6 +18,7 @@ import io.jeph.apollo.assistant.AssistantPrompts
 import io.jeph.apollo.attachments.StoragePermission
 import io.jeph.apollo.overlay.ApolloApplication
 import io.jeph.apollo.overlay.OverlayHost
+import io.jeph.apollo.overlay.hideFocusHighlight
 import io.jeph.apollo.updates.UpdateHost
 
 private const val CHAT_FRAGMENT = "apollo.chat"
@@ -35,6 +36,9 @@ class ApolloFragment : FlutterFragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         requireActivity().setContentView(view)
+        view.hideFocusHighlight()
+        // Android doesn't send keyboard shortcuts to a view without focus.
+        view.requestFocus()
         setFrameworkHandlesBack(app.frameworkHandlesBack)
     }
 

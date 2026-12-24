@@ -97,6 +97,8 @@ Open Apollo, tap **Pair with Hermes** and scan the QR code. You can also tap **P
 
 On Android, [Google ML Kit](https://developers.google.com/ml-kit/terms) reads the QR code on your device. It sends performance and usage metrics to Google. The scanner does not send camera images or scan results to Google. You can use **Paste pairing code** to skip the scanner.
 
+With a keyboard attached to your phone or tablet, press Return to send and Shift+Return for a new line. The [keyboard shortcuts](docs/DESKTOP.md#keyboard-shortcuts) from the desktop app work too.
+
 Run `hermes apollo devices` to see paired phones. To disconnect one, run `hermes apollo revoke <device-id>`. This leaves the chat history on that phone.
 
 ### Send to Apollo

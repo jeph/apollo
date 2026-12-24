@@ -124,6 +124,32 @@ void main() {
     }
 
     testWidgets(
+      'should leave the covered chat alone and take shortcuts back after it',
+      (tester) async {
+        Future<void> newChatShortcut() async {
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          await tester.sendKeyEvent(LogicalKeyboardKey.keyN);
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+          await settleLiveStreams(tester);
+        }
+
+        await launch(tester);
+        stack.controller.openInbox();
+        await settleLiveStreams(tester);
+        await event(tester, 'visibility', true);
+        await event(tester, 'select', null);
+        await tester.showKeyboard(input);
+        await newChatShortcut();
+        final covered = stack.controller.showingInbox;
+
+        await event(tester, 'visibility', false);
+        await newChatShortcut();
+
+        expect((covered, stack.controller.showingInbox), (true, false));
+      },
+    );
+
+    testWidgets(
       'should fill a wide screen below the row and dismiss above the chat',
       (tester) async {
         tester.view.physicalSize = const Size(1000, 800);

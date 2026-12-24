@@ -21,17 +21,22 @@ On Windows, enable Developer Mode for plugin symlinks. The first build needs int
 2. In Apollo, type or paste the code and press Enter. Each computer needs a fresh code. Desktop pairing never needs a camera. Phones can still scan a QR code.
 3. Send with Enter. Use Shift+Enter for a new line.
 
-| Shortcut | Action |
-| --- | --- |
-| ⌘L | Search conversations |
-| ⌘T | Start a new conversation |
-| ⌘1 to ⌘9 | Open one of your nine most recent conversations |
-| ⌘0 | Open Inbox |
-| ⌘⇧] and ⌘⇧[ | Move down or up through search, Inbox and your conversations, wrapping at either end |
-| ⌘K | Show or hide the sidebar |
-| ⌘, | Open or close Settings |
+### Keyboard shortcuts
 
-On Windows use Ctrl in place of ⌘.
+These also work on phones and tablets with a keyboard attached. The iPhone and iPad use the Mac shortcuts. Android uses the Windows ones.
+
+| Mac, iPhone and iPad | Windows and Android | Action |
+| --- | --- | --- |
+| ⌘L | Ctrl+F or Ctrl+L | Search conversations |
+| ⌘T | Ctrl+N or Ctrl+T | Start a new conversation |
+| ⌘1 to ⌘9 | Ctrl+1 to Ctrl+9 | Open one of your nine most recent conversations |
+| ⌘0 | Ctrl+0 | Open Inbox |
+| ⌘⇧] and ⌘⇧[ | Ctrl+Tab and Ctrl+Shift+Tab | Move down or up through search, Inbox and your conversations, wrapping at either end |
+| ⌘K | Ctrl+K | Show or hide the sidebar, or the conversation list on a phone |
+| ⌘, | Ctrl+, | Open or close Settings |
+| Esc | Esc | Clear the search, then return to the chat |
+| Return | Enter | Send the message |
+| ⇧Return | Shift+Enter | Start a new line |
 
 Click the menu button at the top left of the chat to open Conversations. In wide windows, click the split rectangle beside Apollo to collapse the sidebar. Messages and the composer stay centred in the remaining space. In windows narrower than 800 logical pixels, the list slides over the chat. Click the circular X to close it.
 

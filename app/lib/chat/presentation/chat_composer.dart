@@ -18,6 +18,7 @@ import 'package:apollo/chat/presentation/slash_command_autocomplete.dart';
 import 'package:apollo/chat/presentation/voice_button.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:apollo/shared/desktop.dart';
+import 'package:apollo/shared/keyboard.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -106,6 +107,7 @@ class _ChatComposerState extends State<ChatComposer> {
   late final TextEditingController _textController;
   late final FocusNode _focusNode;
   FocusNode? _localFocus;
+  bool _sendsFromKeyboardApp = false;
   String _previousText = '';
   bool _hasNonBlankText = false;
   late final ValueNotifier<String?> _submittingText;
@@ -150,6 +152,20 @@ class _ChatComposerState extends State<ChatComposer> {
     _textController = TextEditingController(text: _page?.draft);
     _textController.addListener(_handleTextChanged);
     _handleTextChanged();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final attached = PhysicalKeyboardScope.isConnected(context);
+    if (attached == _sendsFromKeyboardApp) return;
+    _sendsFromKeyboardApp = attached;
+    if (!_focusNode.hasFocus) return;
+    // A focused field keeps the Enter action that it opened with.
+    _focusNode.unfocus();
+    scheduleMicrotask(() {
+      if (mounted) _focusNode.requestFocus();
+    });
   }
 
   @override
@@ -351,20 +367,14 @@ class _ChatComposerState extends State<ChatComposer> {
       return KeyEventResult.ignored;
     }
     final value = _textController.value;
-    if (value.isComposingRangeValid && !value.composing.isCollapsed) {
-      return KeyEventResult.skipRemainingHandlers;
-    }
-    final key = event.logicalKey;
-    if (key == LogicalKeyboardKey.escape &&
+    if (isComposing(value)) return KeyEventResult.skipRemainingHandlers;
+    if (event.logicalKey == LogicalKeyboardKey.escape &&
         _attachments.isEmpty &&
         _slashSuggestions.isNotEmpty) {
       setState(() => _slashSuggestions = const []);
       return KeyEventResult.handled;
     }
-    if (key != LogicalKeyboardKey.enter &&
-        key != LogicalKeyboardKey.numpadEnter) {
-      return KeyEventResult.ignored;
-    }
+    if (!isHardwareEnter(event)) return KeyEventResult.ignored;
     final keyboard = HardwareKeyboard.instance;
     if (keyboard.isAltPressed ||
         keyboard.isMetaPressed ||
@@ -599,6 +609,15 @@ class _ChatComposerState extends State<ChatComposer> {
                 minLines: 1,
                 maxLines: 5,
                 keyboardType: TextInputType.multiline,
+                textInputAction: _sendsFromKeyboardApp
+                    ? TextInputAction.send
+                    : null,
+                onEditingComplete: _sendsFromKeyboardApp
+                    ? _textController.clearComposing
+                    : null,
+                onSubmitted: _sendsFromKeyboardApp
+                    ? (_) => unawaited(_submit())
+                    : null,
                 textCapitalization: TextCapitalization.sentences,
                 contentInsertionConfiguration: ContentInsertionConfiguration(
                   onContentInserted: _attachFromKeyboard,
@@ -660,20 +679,21 @@ class _ChatComposerState extends State<ChatComposer> {
       child: child,
     );
 
-    if (!isDesktop) return box(input);
     return Focus(
       canRequestFocus: false,
       onKeyEvent: _handleKey,
-      child: AttachmentDropTarget(
-        canDrop: () => _canAttach && _focusNode.canRequestFocus,
-        onDrop: _attach,
-        child: ListenableBuilder(
-          listenable: _focusNode,
-          builder: (context, child) =>
-              box(child!, focused: _focusNode.hasFocus),
-          child: input,
-        ),
-      ),
+      child: !isDesktop
+          ? box(input)
+          : AttachmentDropTarget(
+              canDrop: () => _canAttach && _focusNode.canRequestFocus,
+              onDrop: _attach,
+              child: ListenableBuilder(
+                listenable: _focusNode,
+                builder: (context, child) =>
+                    box(child!, focused: _focusNode.hasFocus),
+                child: input,
+              ),
+            ),
     );
   }
 }

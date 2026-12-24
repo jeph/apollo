@@ -22,6 +22,7 @@ import 'package:apollo/overlay/presentation/bubble_layer.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
 import 'package:apollo/shared/desktop.dart';
+import 'package:apollo/shared/keyboard.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageTransition;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
@@ -75,8 +76,8 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     LogicalKeyboardKey.digit9,
   ];
   late final ValueNotifier<_GatewaySnapshot> _gatewaySnapshot;
-  final FocusNode? _searchFocus = isDesktop ? FocusNode() : null;
-  FocusNode? _composerFocus = isDesktop ? FocusNode() : null;
+  final _searchFocus = FocusNode();
+  final _composerFocus = <ChatPage, FocusNode>{};
   bool _phone = true;
   bool _sidebar = false;
   bool _defaultSplit = false;
@@ -226,8 +227,10 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     _destinationUpdate?.cancel();
     _removeBackEntries();
     _gatewaySnapshot.dispose();
-    _searchFocus?.dispose();
-    _composerFocus?.dispose();
+    _searchFocus.dispose();
+    for (final focus in _composerFocus.values) {
+      focus.dispose();
+    }
     unawaited(widget.chatController.detachGateway());
     super.dispose();
   }
@@ -346,13 +349,11 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     final previous = controller.previousPages;
     final pageChanged = _currentPage != controller.page;
     if (!pageChanged && previous.length == _entries.length) return;
-    if (pageChanged && isDesktop) {
-      // Reusing a focused node skips the new field's text input connection.
-      final previousFocus = _currentPage == null ? null : _composerFocus;
-      if (previousFocus != null) _composerFocus = FocusNode();
+    if (pageChanged) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        previousFocus?.dispose();
-        _focusComposer();
+        if (!mounted) return;
+        _disposeUnusedComposerFocus();
+        if (isUsingKeyboard) _focusComposer();
       });
     }
     _currentPage = controller.page;
@@ -408,40 +409,65 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     _notifyBackAvailability();
   }
 
+  void _disposeUnusedComposerFocus() {
+    final page = widget.chatController.page;
+    _composerFocus.removeWhere((other, focus) {
+      // A page that is still sliding away keeps its composer.
+      if (other == page || focus.parent != null) return false;
+      focus.dispose();
+      return true;
+    });
+  }
+
   void _focusComposer() {
     if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
-    final focus = _composerFocus;
+    final focus = _composerFocus[widget.chatController.page];
     if (focus != null && focus.parent != null && focus.canRequestFocus) {
       focus.requestFocus();
     } else {
-      _searchFocus?.unfocus();
+      _searchFocus.unfocus();
     }
   }
 
+  void _focusComposerAfterFrame() =>
+      WidgetsBinding.instance.addPostFrameCallback((_) => _focusComposer());
+
+  bool get _listOpen => _phone ? _listRoute?.isActive ?? false : _sidebar;
+
+  bool get _listDismissible => _listOpen && (_phone || !_defaultSplit);
+
+  bool get _listCoversChat => _listDismissible && (_phone || isDesktop);
+
   void _setSidebar({required bool open, bool focusSearch = true}) {
-    if (!isDesktop) FocusManager.instance.primaryFocus?.unfocus();
+    if (!isUsingKeyboard) FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _sidebar = open);
     _syncSidebarEntry(open && (!isDesktop || !_defaultSplit));
-    if (!isDesktop) return;
+    if (!isUsingKeyboard) return;
     if (!open) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _focusComposer());
+      _focusComposerAfterFrame();
     } else if (focusSearch) {
-      _searchFocus?.requestFocus();
+      _searchFocus.requestFocus();
     }
   }
 
   void _dismissSidebar() => _setSidebar(open: false);
 
-  void _toggleSidebar() =>
-      _setSidebar(open: !_sidebar, focusSearch: !_defaultSplit);
+  void _closeList() {
+    if (!_phone) return _dismissSidebar();
+    Navigator.of(context).pop();
+    _focusComposerAfterFrame();
+  }
+
+  void _toggleList() {
+    if (_listOpen) return _closeList();
+    if (_phone) return _openConversations(context);
+    _setSidebar(open: true, focusSearch: !_defaultSplit);
+  }
 
   void _focusSearch() {
-    if (!_sidebar) {
-      _setSidebar(open: true);
-      return;
-    }
-    final focus = _searchFocus!..requestFocus();
-    if (focus.context case final field?) {
+    if (!_listOpen) return _openConversations(context);
+    _searchFocus.requestFocus();
+    if (_searchFocus.context case final field?) {
       Actions.maybeInvoke(
         field,
         const SelectAllTextIntent(SelectionChangedCause.keyboard),
@@ -452,8 +478,8 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   void _selectPage(VoidCallback open) {
     final previous = widget.chatController.page;
     open();
-    if (!_defaultSplit && _sidebar) {
-      _dismissSidebar();
+    if (_listCoversChat) {
+      _closeList();
     } else if (widget.chatController.page == previous) {
       _focusComposer();
     }
@@ -475,7 +501,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     final activeId = controller.activeConversationId;
     final active = chats.indexWhere((chat) => chat.id == activeId);
     final int current;
-    if (_searchFocus!.hasFocus) {
+    if (_searchFocus.hasFocus) {
       current = search;
     } else if (controller.showingInbox) {
       current = inbox;
@@ -495,54 +521,43 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     }
   }
 
-  SingleActivator _shortcut(LogicalKeyboardKey key, {bool shift = false}) {
-    final mac = defaultTargetPlatform == TargetPlatform.macOS;
-    return SingleActivator(
-      key,
-      meta: mac,
-      control: !mac,
-      shift: shift,
-      includeRepeats: false,
-    );
-  }
-
-  Widget _desktopShortcuts(Widget child) {
+  Map<ShortcutActivator, VoidCallback> _shortcuts() {
     final controller = widget.chatController;
-    return CallbackShortcuts(
-      bindings: {
-        _shortcut(LogicalKeyboardKey.keyL): _focusSearch,
-        _shortcut(LogicalKeyboardKey.keyK): _toggleSidebar,
-        _shortcut(LogicalKeyboardKey.keyT): () =>
-            _selectPage(controller.startNewConversation),
-        _shortcut(LogicalKeyboardKey.digit0): () =>
-            _selectPage(controller.openInbox),
-        for (final (index, key) in _recentChatKeys.indexed)
-          _shortcut(key): () => _openRecentChat(index),
-        // macOS reports the shifted character and Windows the unshifted one.
-        for (final key in const [
-          LogicalKeyboardKey.bracketLeft,
-          LogicalKeyboardKey.braceLeft,
-        ])
-          _shortcut(key, shift: true): () => _cycle(-1),
-        for (final key in const [
-          LogicalKeyboardKey.bracketRight,
-          LogicalKeyboardKey.braceRight,
-        ])
-          _shortcut(key, shift: true): () => _cycle(1),
-        _shortcut(LogicalKeyboardKey.comma): () => _openSettings(context),
-        const SingleActivator(
-          LogicalKeyboardKey.escape,
-          includeRepeats: false,
-        ): () {
-          if (_sidebar && !_defaultSplit) {
-            _dismissSidebar();
-          } else if (_searchFocus!.hasFocus) {
-            _focusComposer();
-          }
-        },
+    void startChat() => _selectPage(controller.startNewConversation);
+    void next() => _cycle(1);
+    void previous() => _cycle(-1);
+    return {
+      appShortcut(LogicalKeyboardKey.keyL): _focusSearch,
+      appShortcut(LogicalKeyboardKey.keyK): _toggleList,
+      appShortcut(LogicalKeyboardKey.keyT): startChat,
+      appShortcut(LogicalKeyboardKey.digit0): () =>
+          _selectPage(controller.openInbox),
+      for (final (index, key) in _recentChatKeys.indexed)
+        appShortcut(key): () => _openRecentChat(index),
+      if (usesCommandKey) ...{
+        // Apple platforms can report the shifted or the unshifted character.
+        appShortcut(LogicalKeyboardKey.bracketRight, shift: true): next,
+        appShortcut(LogicalKeyboardKey.braceRight, shift: true): next,
+        appShortcut(LogicalKeyboardKey.bracketLeft, shift: true): previous,
+        appShortcut(LogicalKeyboardKey.braceLeft, shift: true): previous,
+      } else ...{
+        appShortcut(LogicalKeyboardKey.keyF): _focusSearch,
+        appShortcut(LogicalKeyboardKey.keyN): startChat,
+        appShortcut(LogicalKeyboardKey.tab): next,
+        appShortcut(LogicalKeyboardKey.tab, shift: true): previous,
       },
-      child: FocusScope(autofocus: true, child: child),
-    );
+      appShortcut(LogicalKeyboardKey.comma): () => _openSettings(context),
+      const SingleActivator(
+        LogicalKeyboardKey.escape,
+        includeRepeats: false,
+      ): () {
+        if (_listDismissible) {
+          _closeList();
+        } else if (_searchFocus.hasFocus) {
+          _focusComposer();
+        }
+      },
+    };
   }
 
   void _openConversations(BuildContext context, {bool animated = true}) {
@@ -558,7 +573,10 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     final route = PageRouteBuilder<void>(
       transitionDuration: duration,
       reverseTransitionDuration: duration,
-      pageBuilder: (context, _, _) => _conversations(context, sidebar: false),
+      pageBuilder: (context, _, _) => KeyboardShortcuts(
+        bindings: _shortcuts(),
+        child: _conversations(context, sidebar: false),
+      ),
       transitionsBuilder: (_, animation, _, child) => SlideTransition(
         position: animation.drive(
           Tween(
@@ -575,6 +593,10 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
         if (_listRoute == route) _listRoute = null;
       }),
     );
+    if (!isUsingKeyboard) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _listRoute == route) _searchFocus.requestFocus();
+    });
   }
 
   Widget _conversations(BuildContext context, {required bool sidebar}) {
@@ -629,19 +651,21 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
             onUnpair: () => _popToRootThen(routeContext, widget.onUnpair),
           ),
         );
-    if (isDesktop) {
-      showDialog<void>(
-        context: context,
-        builder: (routeContext) => CallbackShortcuts(
-          bindings: {
-            _shortcut(LogicalKeyboardKey.comma): () =>
-                Navigator.of(routeContext).pop(),
-          },
-          child: FocusScope(autofocus: true, child: settings(routeContext)),
-        ),
+    Widget page(BuildContext routeContext) {
+      void close() => Navigator.of(routeContext).pop();
+      return KeyboardShortcuts(
+        bindings: {
+          appShortcut(LogicalKeyboardKey.comma): close,
+          const SingleActivator(LogicalKeyboardKey.escape): close,
+        },
+        child: settings(routeContext),
       );
+    }
+
+    if (isDesktop) {
+      showDialog<void>(context: context, builder: page);
     } else {
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: settings));
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: page));
     }
   }
 
@@ -658,7 +682,10 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
           final pane = ChatDraftScope(
             key: ObjectKey(controller.page),
             page: controller.page,
-            composerFocus: _composerFocus,
+            composerFocus: _composerFocus.putIfAbsent(
+              controller.page,
+              FocusNode.new,
+            ),
             child: _buildPane(context),
           );
           if (isDesktop) return pane;
@@ -690,7 +717,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
         primary: widget.chatController,
         sharedContent: _bubbleShares.stream,
         assistantChat: assistantChat,
-        child: workspace,
+        child: KeyboardShortcuts(bindings: _shortcuts(), child: workspace),
       );
       final assistant = widget.assistantController;
       final ports = widget.assistant;
@@ -703,13 +730,15 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
         builder: layer,
       );
     }
-    final notices = NoticeHost(
-      key: ObjectKey(widget.chatController),
-      showingChat: !isDesktop || !_sidebar || _defaultSplit,
-      controller: widget.chatController,
-      child: workspace,
+    return KeyboardShortcuts(
+      bindings: _shortcuts(),
+      child: NoticeHost(
+        key: ObjectKey(widget.chatController),
+        showingChat: !isDesktop || !_sidebar || _defaultSplit,
+        controller: widget.chatController,
+        child: workspace,
+      ),
     );
-    return isDesktop ? _desktopShortcuts(notices) : notices;
   }
 
   Widget _buildPane(BuildContext context) {

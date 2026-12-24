@@ -3,12 +3,14 @@ package io.jeph.apollo.overlay
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import androidx.core.content.edit
 import com.cloudwebrtc.webrtc.audio.AudioSwitchManager
 import io.flutter.embedding.engine.FlutterEngine
 import io.jeph.apollo.assistant.AssistantHost
 import io.jeph.apollo.attachments.AttachmentHost
 import io.jeph.apollo.control.ControlHost
+import io.jeph.apollo.keyboard.KeyboardHost
 import io.jeph.apollo.live.LiveHost
 import io.jeph.apollo.share.ShareHost
 import io.jeph.apollo.speech.SpeechHost
@@ -24,6 +26,7 @@ open class ApolloApplication : Application() {
     internal val assistant by lazy { AssistantHost(this) }
     internal val control by lazy { ControlHost(this) }
     internal val live by lazy { LiveHost(this) }
+    private val keyboard by lazy { KeyboardHost(this) }
     internal val speech by lazy {
         SpeechHost(this, Executors.newSingleThreadExecutor()).also { speech ->
             speech.onLevel = { assistant.orb.level = it }
@@ -47,6 +50,12 @@ open class ApolloApplication : Application() {
         control.attach(it.dartExecutor.binaryMessenger)
         speech.attach(it.dartExecutor.binaryMessenger)
         live.attach(it.dartExecutor.binaryMessenger)
+        keyboard.attach(it.dartExecutor.binaryMessenger)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        keyboard.update(newConfig)
     }
 
     internal fun claimEngine(): FlutterEngine {
@@ -72,6 +81,7 @@ open class ApolloApplication : Application() {
         control.detach()
         speech.detach()
         live.detach()
+        keyboard.detach()
         chatEngine?.destroy()
         chatEngine = null
         frameworkHandlesBack = false

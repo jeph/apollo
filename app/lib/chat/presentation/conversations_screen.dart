@@ -23,9 +23,9 @@ import 'package:apollo/chat/presentation/message_search_controller.dart';
 import 'package:apollo/chat/presentation/search_result_text.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/shared/desktop.dart';
+import 'package:apollo/shared/keyboard.dart';
 import 'package:apollo/updates/presentation/update_screen.dart';
-import 'package:flutter/foundation.dart'
-    show ValueListenable, defaultTargetPlatform;
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -727,8 +727,27 @@ class _ConversationsSearchBar extends StatelessWidget {
   final FocusNode? focusNode;
   final VoidCallback onClear;
 
+  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
+    if (isComposing(controller.value)) {
+      return KeyEventResult.skipRemainingHandlers;
+    }
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.escape ||
+        !hasQuery) {
+      return KeyEventResult.ignored;
+    }
+    onClear();
+    return KeyEventResult.handled;
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Focus(
+    canRequestFocus: false,
+    onKeyEvent: _handleKey,
+    child: _buildField(context),
+  );
+
+  Widget _buildField(BuildContext context) {
     final colors = context.apolloColors;
     if (isDesktop) {
       final style = ApolloTypography.body(colors).copyWith(fontSize: 13);
@@ -738,61 +757,43 @@ class _ConversationsSearchBar extends StatelessWidget {
       );
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Focus(
-          canRequestFocus: false,
-          onKeyEvent: (_, event) {
-            final value = controller.value;
-            if (value.isComposingRangeValid && !value.composing.isCollapsed) {
-              return KeyEventResult.skipRemainingHandlers;
-            }
-            if (event is KeyDownEvent &&
-                event.logicalKey == LogicalKeyboardKey.escape &&
-                hasQuery) {
-              onClear();
-              return KeyEventResult.handled;
-            }
-            return KeyEventResult.ignored;
-          },
-          child: TextField(
-            controller: controller,
-            focusNode: focusNode,
-            textInputAction: TextInputAction.search,
-            style: style,
-            cursorColor: colors.accent,
-            decoration: InputDecoration(
-              isDense: true,
-              filled: true,
-              fillColor: colors.bg,
-              hintText: 'Search conversations',
-              hintStyle: style.copyWith(color: colors.ink2),
-              contentPadding: const EdgeInsets.symmetric(vertical: 10),
-              prefixIcon: Icon(
-                Icons.search_rounded,
-                size: 18,
-                color: colors.ink2,
-              ),
-              prefixIconConstraints: const BoxConstraints(minWidth: 38),
-              suffixIconConstraints: const BoxConstraints(maxHeight: 36),
-              suffixIcon: hasQuery
-                  ? IconButton(
-                      tooltip: 'Clear search',
-                      onPressed: onClear,
-                      icon: const Icon(Icons.close_rounded, size: 16),
-                    )
-                  : Padding(
-                      padding: const EdgeInsets.only(right: 12),
-                      child: Text(
-                        defaultTargetPlatform == TargetPlatform.macOS
-                            ? '⌘L'
-                            : 'Ctrl L',
-                        style: ApolloTypography.mono(colors)
-                            .copyWith(fontSize: 12),
-                      ),
+        child: TextField(
+          controller: controller,
+          focusNode: focusNode,
+          textInputAction: TextInputAction.search,
+          style: style,
+          cursorColor: colors.accent,
+          decoration: InputDecoration(
+            isDense: true,
+            filled: true,
+            fillColor: colors.bg,
+            hintText: 'Search conversations',
+            hintStyle: style.copyWith(color: colors.ink2),
+            contentPadding: const EdgeInsets.symmetric(vertical: 10),
+            prefixIcon: Icon(
+              Icons.search_rounded,
+              size: 18,
+              color: colors.ink2,
+            ),
+            prefixIconConstraints: const BoxConstraints(minWidth: 38),
+            suffixIconConstraints: const BoxConstraints(maxHeight: 36),
+            suffixIcon: hasQuery
+                ? IconButton(
+                    tooltip: 'Clear search',
+                    onPressed: onClear,
+                    icon: const Icon(Icons.close_rounded, size: 16),
+                  )
+                : Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: Text(
+                      usesCommandKey ? '⌘L' : 'Ctrl+L',
+                      style: ApolloTypography.mono(colors)
+                          .copyWith(fontSize: 12),
                     ),
-              enabledBorder: outline,
-              focusedBorder: outline.copyWith(
-                borderSide: BorderSide(color: colors.accent, width: 2),
-              ),
+                  ),
+            enabledBorder: outline,
+            focusedBorder: outline.copyWith(
+              borderSide: BorderSide(color: colors.accent, width: 2),
             ),
           ),
         ),
@@ -814,6 +815,7 @@ class _ConversationsSearchBar extends StatelessWidget {
             Expanded(
               child: TextField(
                 controller: controller,
+                focusNode: focusNode,
                 textInputAction: TextInputAction.search,
                 style: ApolloTypography.body(colors),
                 cursorColor: colors.accent,

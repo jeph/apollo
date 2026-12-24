@@ -10,6 +10,7 @@ import android.os.Build
 import android.text.InputType
 import android.view.HapticFeedbackConstants
 import android.view.SoundEffectConstants
+import android.view.View
 import android.view.WindowManager.LayoutParams
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
@@ -54,10 +55,7 @@ internal class FlutterPanel(
 
     init {
         surface.isScrollContainer = true
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            // Android would tint the whole window grey when a key press opens it.
-            surface.defaultFocusHighlightEnabled = false
-        }
+        surface.hideFocusHighlight()
         engine.platformChannel.channel.setMethodCallHandler(::platform)
     }
 
@@ -124,6 +122,11 @@ internal class FlutterPanel(
         }
         reply.success(response)
     }
+}
+
+// Android would tint the whole window grey after a key press.
+internal fun View.hideFocusHighlight() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) defaultFocusHighlightEnabled = false
 }
 
 internal fun Context.openLink(uri: Uri): Boolean = try {

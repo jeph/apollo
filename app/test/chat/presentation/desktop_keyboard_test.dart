@@ -1,4 +1,4 @@
-import 'dart:ui' show PointerDeviceKind;
+import 'dart:ui' show KeyData, KeyEventType, PointerDeviceKind;
 
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
@@ -10,6 +10,7 @@ import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
+import 'package:apollo/shared/keyboard.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +25,19 @@ const _desktop = TargetPlatformVariant({
   TargetPlatform.macOS,
   TargetPlatform.windows,
 });
+const _mobile = TargetPlatformVariant({
+  TargetPlatform.iOS,
+  TargetPlatform.android,
+});
+final _everywhere = TargetPlatformVariant({
+  ..._desktop.values,
+  ..._mobile.values,
+});
+
+LogicalKeyboardKey get _modifier => switch (defaultTargetPlatform) {
+  TargetPlatform.macOS || TargetPlatform.iOS => LogicalKeyboardKey.metaLeft,
+  _ => LogicalKeyboardKey.controlLeft,
+};
 final Finder _input = find.byKey(const ValueKey('chat-composer-input'));
 final Finder _list = find.byType(ConversationsScreen);
 final Finder _search = find.descendant(
@@ -47,19 +61,23 @@ Future<void> _pumpComposer(
   List<String> sent, {
   ChatConnectionSnapshot connection = const ChatConnectionSnapshot.connected(),
   bool working = false,
+  ValueNotifier<bool>? physicalKeyboard,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
       theme: ApolloTheme.dark(),
       home: Scaffold(
-        body: ChatComposer(
-          connectionSnapshot: connection,
-          isWorking: working,
-          onStop: () async {},
-          onSubmit: (text, {required attachments}) async {
-            sent.add(text);
-            return true;
-          },
+        body: PhysicalKeyboardScope(
+          connected: physicalKeyboard,
+          child: ChatComposer(
+            connectionSnapshot: connection,
+            isWorking: working,
+            onStop: () async {},
+            onSubmit: (text, {required attachments}) async {
+              sent.add(text);
+              return true;
+            },
+          ),
         ),
       ),
     ),
@@ -136,13 +154,7 @@ void main() {
       await tester.pumpAndSettle();
       await mouse.up();
       await tester.pumpAndSettle();
-      await _chord(
-        tester,
-        Theme.of(tester.element(_input)).platform == TargetPlatform.macOS
-            ? LogicalKeyboardKey.metaLeft
-            : LogicalKeyboardKey.controlLeft,
-        LogicalKeyboardKey.keyC,
-      );
+      await _chord(tester, _modifier, LogicalKeyboardKey.keyC);
     }
 
     testWidgets(
@@ -354,13 +366,7 @@ void main() {
         LogicalKeyboardKey.shiftLeft,
         LogicalKeyboardKey.enter,
       );
-      await _chord(
-        tester,
-        Theme.of(tester.element(_input)).platform == TargetPlatform.macOS
-            ? LogicalKeyboardKey.metaLeft
-            : LogicalKeyboardKey.controlLeft,
-        LogicalKeyboardKey.enter,
-      );
+      await _chord(tester, _modifier, LogicalKeyboardKey.enter);
       expect(sent, isEmpty);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
@@ -426,19 +432,112 @@ void main() {
       variant: _desktop,
     );
 
-    testWidgets('should keep hardware Enter from submitting a mobile draft', (
+    testWidgets(
+      'should send a mobile draft on Enter and break the line on Shift+Enter',
+      (tester) async {
+        final sent = <String>[];
+        await _pumpComposer(tester, sent);
+        await tester.enterText(_input, 'Olá');
+
+        await _chord(
+          tester,
+          LogicalKeyboardKey.shiftLeft,
+          LogicalKeyboardKey.enter,
+        );
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+
+        expect(sent, ['Olá\n']);
+      },
+      variant: _mobile,
+    );
+
+    testWidgets(
+      'should send on Enter while Android marks a word as composing',
+      (tester) async {
+        final sent = <String>[];
+        await _pumpComposer(tester, sent);
+        await tester.showKeyboard(_input);
+        tester.testTextInput.updateEditingValue(
+          const TextEditingValue(
+            text: 'See you',
+            selection: TextSelection.collapsed(offset: 7),
+            composing: TextRange(start: 4, end: 7),
+          ),
+        );
+        await tester.pump();
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+
+        expect(sent, ['See you']);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
+
+    testWidgets(
+      'should let the keyboard app send while a keyboard is attached',
+      (tester) async {
+        final sent = <String>[];
+        final attached = ValueNotifier(false);
+        addTearDown(attached.dispose);
+        await _pumpComposer(tester, sent, physicalKeyboard: attached);
+        await tester.enterText(_input, 'Olá');
+        final before = tester.testTextInput.setClientArgs!['inputAction'];
+
+        attached.value = true;
+        await tester.pump();
+        final after = tester.testTextInput.setClientArgs!['inputAction'];
+        await tester.testTextInput.receiveAction(TextInputAction.send);
+        await tester.pump();
+
+        expect(
+          (before, after),
+          ('TextInputAction.newline', 'TextInputAction.send'),
+        );
+        expect(sent, ['Olá']);
+        expect(tester.widget<TextField>(_input).focusNode!.hasFocus, isTrue);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
+
+    testWidgets('should not send on Enter from an on-screen keyboard', (
       tester,
     ) async {
+      const androidEnterKeyCode = 66;
       final sent = <String>[];
       await _pumpComposer(tester, sent);
       await tester.enterText(_input, 'Keep writing');
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+
+      for (final type in [KeyEventType.down, KeyEventType.up]) {
+        tester.binding.platformDispatcher.onKeyData!(
+          KeyData(
+            timeStamp: Duration.zero,
+            type: type,
+            physical: LogicalKeyboardKey.androidPlane + androidEnterKeyCode,
+            logical: LogicalKeyboardKey.enter.keyId,
+            character: null,
+            synthesized: false,
+          ),
+        );
+      }
+      await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        SystemChannels.keyEvent.name,
+        SystemChannels.keyEvent.codec.encodeMessage(const {
+          'type': 'keydown',
+          'keymap': 'android',
+          'keyCode': androidEnterKeyCode,
+        }),
+        null,
+      );
       await tester.pump();
+
       expect(sent, isEmpty);
-    });
+      expect(find.text('Keep writing'), findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
   });
 
-  group('Desktop chat shortcuts', () {
+  group('Chat shortcuts', () {
     late TestChatStack stack;
     setUp(() async {
       stack = await TestChatStack.open();
@@ -475,10 +574,6 @@ void main() {
       (tester) async {
         await launch(tester, 1100);
         await tester.enterText(_input, 'Keep my draft');
-        final modifier =
-            Theme.of(tester.element(_input)).platform == TargetPlatform.macOS
-            ? LogicalKeyboardKey.metaLeft
-            : LogicalKeyboardKey.controlLeft;
         final messenger = tester.binding.defaultBinaryMessenger;
         addTearDown(
           () =>
@@ -493,8 +588,8 @@ void main() {
           return null;
         });
 
-        await _chord(tester, modifier, LogicalKeyboardKey.keyT);
-        await _chord(tester, modifier, LogicalKeyboardKey.keyV);
+        await _chord(tester, _modifier, LogicalKeyboardKey.keyT);
+        await _chord(tester, _modifier, LogicalKeyboardKey.keyV);
         expect(
           tester.widget<TextField>(_input).controller!.text,
           'Olá — 東京\nSecond line',
@@ -591,34 +686,34 @@ void main() {
       PhysicalKeyboardKey? physicalKey,
       bool shift = false,
     }) async {
-      final modifier = defaultTargetPlatform == TargetPlatform.macOS
-          ? LogicalKeyboardKey.metaLeft
-          : LogicalKeyboardKey.controlLeft;
-      await tester.sendKeyDownEvent(modifier);
+      await tester.sendKeyDownEvent(_modifier);
       if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
       await tester.sendKeyEvent(key, physicalKey: physicalKey);
       if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-      await tester.sendKeyUpEvent(modifier);
+      await tester.sendKeyUpEvent(_modifier);
       await settleLiveStreams(tester);
     }
 
-    Future<void> next(WidgetTester tester) => press(
-      tester,
-      defaultTargetPlatform == TargetPlatform.macOS
-          ? LogicalKeyboardKey.braceRight
-          : LogicalKeyboardKey.bracketRight,
-      physicalKey: PhysicalKeyboardKey.bracketRight,
-      shift: true,
-    );
+    Future<void> next(WidgetTester tester) => switch (defaultTargetPlatform) {
+      TargetPlatform.macOS || TargetPlatform.iOS => press(
+        tester,
+        LogicalKeyboardKey.braceRight,
+        physicalKey: PhysicalKeyboardKey.bracketRight,
+        shift: true,
+      ),
+      _ => press(tester, LogicalKeyboardKey.tab),
+    };
 
-    Future<void> previous(WidgetTester tester) => press(
-      tester,
-      defaultTargetPlatform == TargetPlatform.macOS
-          ? LogicalKeyboardKey.braceLeft
-          : LogicalKeyboardKey.bracketLeft,
-      physicalKey: PhysicalKeyboardKey.bracketLeft,
-      shift: true,
-    );
+    Future<void> previous(WidgetTester tester) =>
+        switch (defaultTargetPlatform) {
+          TargetPlatform.macOS || TargetPlatform.iOS => press(
+            tester,
+            LogicalKeyboardKey.braceLeft,
+            physicalKey: PhysicalKeyboardKey.bracketLeft,
+            shift: true,
+          ),
+          _ => press(tester, LogicalKeyboardKey.tab, shift: true),
+        };
 
     bool hasFocus(WidgetTester tester, Finder field) =>
         tester.widget<TextField>(field).focusNode!.hasFocus;
@@ -651,7 +746,7 @@ void main() {
         expect(forward, ['search', 'inbox', 'chat-1', 'chat-2', 'search']);
         expect(backward, ['chat-2', 'chat-1', 'inbox', 'search']);
       },
-      variant: _desktop,
+      variant: _everywhere,
     );
 
     testWidgets(
@@ -668,7 +763,7 @@ void main() {
 
         expect((after, place(tester)), ('chat-1', 'inbox'));
       },
-      variant: _desktop,
+      variant: _everywhere,
     );
 
     testWidgets('should cycle between search and Inbox without any chats', (
@@ -683,7 +778,7 @@ void main() {
       await previous(tester);
 
       expect((first, second, place(tester)), ('search', 'inbox', 'search'));
-    }, variant: _desktop);
+    }, variant: _everywhere);
 
     testWidgets(
       'should open chats by recency and Inbox by number, even from search',
@@ -701,7 +796,7 @@ void main() {
 
         expect((first, ninth, place(tester)), ('chat-1', 'chat-9', 'inbox'));
       },
-      variant: _desktop,
+      variant: _everywhere,
     );
 
     testWidgets('should stay put when a number has no chat', (tester) async {
@@ -712,7 +807,7 @@ void main() {
       await press(tester, LogicalKeyboardKey.digit3);
 
       expect(place(tester), 'chat-2');
-    }, variant: _desktop);
+    }, variant: _everywhere);
 
     testWidgets('should select the existing query when search is reopened', (
       tester,
@@ -728,7 +823,7 @@ void main() {
         tester.widget<TextField>(_search).controller!.selection,
         const TextSelection(baseOffset: 0, extentOffset: 6),
       );
-    }, variant: _desktop);
+    }, variant: _everywhere);
 
     testWidgets('should open a collapsed sidebar to search', (tester) async {
       await launch(tester, 1100);
@@ -738,7 +833,7 @@ void main() {
       await press(tester, LogicalKeyboardKey.keyL);
 
       expect(place(tester), 'search');
-    }, variant: _desktop);
+    }, variant: _everywhere);
 
     testWidgets(
       'should keep typing in the draft while the wide sidebar toggles',
@@ -753,7 +848,7 @@ void main() {
         expect(_list, findsOneWidget);
         expect(hasFocus(tester, _input), isTrue);
       },
-      variant: _desktop,
+      variant: _everywhere,
     );
 
     testWidgets('should move focus with the sidebar when it covers the chat', (
@@ -773,6 +868,7 @@ void main() {
       tester,
     ) async {
       await launch(tester, 1100);
+      await press(tester, LogicalKeyboardKey.keyT);
       await press(tester, LogicalKeyboardKey.comma);
       expect(find.byType(SettingsScreen), findsOneWidget);
 
@@ -780,6 +876,102 @@ void main() {
 
       expect(find.byType(SettingsScreen), findsNothing);
       expect(hasFocus(tester, _input), isTrue);
-    }, variant: _desktop);
+    }, variant: _everywhere);
+
+    testWidgets(
+      'should start chats and search with the usual Ctrl keys',
+      (tester) async {
+        syncChats(1);
+        await launch(tester, 1100);
+        await press(tester, LogicalKeyboardKey.digit1);
+
+        await press(tester, LogicalKeyboardKey.keyF);
+        final searched = place(tester);
+        await press(tester, LogicalKeyboardKey.keyN);
+
+        expect((searched, place(tester)), ('search', 'new'));
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.windows,
+        TargetPlatform.android,
+      }),
+    );
+
+    testWidgets('should cycle through the full-screen list on a phone', (
+      tester,
+    ) async {
+      syncChats(2);
+      await launch(tester, 400);
+      await press(tester, LogicalKeyboardKey.keyL);
+      final places = <String>[];
+
+      expect(hasFocus(tester, _search), isTrue);
+      for (var i = 0; i < 3; i++) {
+        await next(tester);
+        expect(_list, findsNothing);
+        places.add(
+          stack.controller.showingInbox
+              ? 'inbox'
+              : '${stack.controller.activeConversationId}'
+                    '${hasFocus(tester, _input) ? '' : ' without focus'}',
+        );
+      }
+      await next(tester);
+
+      expect(places, ['inbox', 'chat-1', 'chat-2']);
+      expect(hasFocus(tester, _search), isTrue);
+    }, variant: _mobile);
+
+    testWidgets('should return from the phone list to the draft on Escape', (
+      tester,
+    ) async {
+      await launch(tester, 400);
+      await tester.enterText(_input, 'Book dinner');
+      await press(tester, LogicalKeyboardKey.keyK);
+      await tester.enterText(_search, 'Lunch');
+      await tester.pump();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(_search).controller!.text, isEmpty);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+
+      expect(_list, findsNothing);
+      expect(find.text('Book dinner'), findsOneWidget);
+      expect(hasFocus(tester, _input), isTrue);
+    }, variant: _mobile);
+
+    testWidgets('should answer shortcuts after touch takes the focus away', (
+      tester,
+    ) async {
+      syncChats(1);
+      await launch(tester, 400);
+      await tester.tap(find.byTooltip('Conversations'));
+      await settleLiveStreams(tester);
+      await tester.tap(find.text('Chat 1'));
+      await settleLiveStreams(tester);
+      expect(hasFocus(tester, _input), isFalse);
+
+      await press(tester, LogicalKeyboardKey.keyT);
+
+      expect(stack.controller.activeConversationId, isNull);
+      expect(hasFocus(tester, _input), isTrue);
+    }, variant: _mobile);
+
+    testWidgets('should keep the on-screen keyboard down on touch', (
+      tester,
+    ) async {
+      syncChats(1);
+      await launch(tester, 1100);
+      await press(tester, LogicalKeyboardKey.keyK);
+      await press(tester, LogicalKeyboardKey.keyK);
+
+      await tester.tap(find.text('Chat 1').first);
+      await settleLiveStreams(tester);
+
+      expect(stack.controller.activeConversationId, 'chat-1');
+      expect(hasFocus(tester, _input), isFalse);
+    }, variant: _mobile);
   });
 }

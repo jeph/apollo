@@ -3,6 +3,7 @@ import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/data/shared_content_receiver.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
+import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -78,6 +79,24 @@ void main() {
         'Where?\n\nSão João',
       );
       expect(find.text('To'), findsNothing);
+    });
+
+    testWidgets('should show shared text that arrives over the open list', (
+      tester,
+    ) async {
+      await launch(tester);
+      stack.controller
+        ..openInbox()
+        ..startNewConversation();
+      await settleLiveStreams(tester);
+      await tester.tap(find.byTooltip('Conversations'));
+      await settleLiveStreams(tester);
+
+      await share(tester, 'São João');
+
+      expect(find.byType(ConversationsScreen), findsNothing);
+      expect(find.text('Selected text'), findsOneWidget);
+      expect(stack.controller.page.share?.text, 'São João');
     });
 
     testWidgets('should leave a typed draft alone on an empty share', (
