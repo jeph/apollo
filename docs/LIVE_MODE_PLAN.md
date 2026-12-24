@@ -122,10 +122,14 @@ One reply covers every request in its turn. The phone sees:
 | Background result | A reply outside any turn |
 | Failure | A reply with the error, then `turn failed A` |
 | Question or approval | `prompt`, then `prompt_closed` with a reason |
-| Stopped | `turn stopped`, or `pending_message` with `removed` |
+| Stopped | `turn stopped` for the turn, and `pending_message` with `removed` for each request still waiting |
+| Stopped during a background result | `pending_message` with `removed` for each waiting request, then the reply to the stop request. There is no `turn stopped`, because the phone never saw a turn |
+| Two requests at almost the same time | The second joins the first and shares its reply, or runs next with its own |
 
 - A turn covers the request in `turn started`, each `message user` in it and their `merged_client_message_ids`. `pending_message` alone doesn't count.
 - A turn ends with `finished`, `failed`, `stopped`, or a `turn started` for another request. After a reconnect, the same `turn started` comes again.
+- After a stop, wait for `turn stopped` if a turn is open. It can come after the reply to the stop request. Without an open turn, that reply is the end.
+- Requests run in the order they were made. One made right after a stop waits up to 10 seconds for the stopped turn to end.
 - The reply is the turn's last assistant message. Those without a `message_id` are only status notices.
 
 ### Results without asking
