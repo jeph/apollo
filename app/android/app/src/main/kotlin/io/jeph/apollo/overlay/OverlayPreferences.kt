@@ -13,7 +13,6 @@ import io.jeph.apollo.control.ControlHost
 import io.jeph.apollo.keyboard.KeyboardHost
 import io.jeph.apollo.live.LiveHost
 import io.jeph.apollo.share.ShareHost
-import io.jeph.apollo.speech.SpeechHost
 import java.util.concurrent.Executors
 
 open class ApolloApplication : Application() {
@@ -30,9 +29,6 @@ open class ApolloApplication : Application() {
     internal val control by lazy { ControlHost(this) }
     internal val live by lazy { LiveHost(this) }
     private val keyboard by lazy { KeyboardHost(this) }
-    internal val speech by lazy {
-        SpeechHost(this, Executors.newSingleThreadExecutor()) { assistant.orb.level = it }
-    }
     val overlayPreferences by lazy {
         OverlayPreferences(this).also {
             it.onBubbleChanged = {
@@ -49,7 +45,6 @@ open class ApolloApplication : Application() {
         shares.attach(it.dartExecutor.binaryMessenger)
         assistant.attach(it.dartExecutor.binaryMessenger)
         control.attach(it.dartExecutor.binaryMessenger)
-        speech.attach(it.dartExecutor.binaryMessenger)
         live.attach(it.dartExecutor.binaryMessenger)
         keyboard.attach(it.dartExecutor.binaryMessenger)
     }
@@ -80,7 +75,6 @@ open class ApolloApplication : Application() {
         shares.detach()
         assistant.detach()
         control.detach()
-        speech.detach()
         live.detach()
         keyboard.detach()
         chatEngine?.destroy()
