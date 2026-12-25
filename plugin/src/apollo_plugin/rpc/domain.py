@@ -470,6 +470,8 @@ class StartLiveRequest:
     conversation_id: str
     offer_sdp: str = dataclasses.field(repr=False)
     voice: str | None = None
+    language: str | None = None
+    time_zone: str | None = None
 
 
 @dataclasses.dataclass(frozen=True)

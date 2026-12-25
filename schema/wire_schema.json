@@ -2859,11 +2859,37 @@
           "title": "Conversation Id",
           "type": "string"
         },
+        "language": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Language"
+        },
         "offer_sdp": {
           "maxLength": 65536,
           "minLength": 1,
           "title": "Offer Sdp",
           "type": "string"
+        },
+        "time_zone": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Time Zone"
         },
         "voice": {
           "anyOf": [

@@ -119,6 +119,8 @@ abstract interface class ApolloRpcClient {
     required String conversationId,
     required String offerSdp,
     String? voice,
+    String? language,
+    String? timeZone,
   });
 
   /// Describes the picture, or answers [question] about it. Null when it has

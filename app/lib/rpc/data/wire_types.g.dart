@@ -2337,29 +2337,43 @@ final class SpokenTurnWire {
 final class StartLiveParams {
   StartLiveParams({
     required this.conversationId,
+    this.language,
     required this.offerSdp,
+    this.timeZone,
     this.voice,
   });
 
   final String conversationId;
+  final String? language;
   final String offerSdp;
+  final String? timeZone;
   final String? voice;
 
   factory StartLiveParams.fromJson(Map<String, dynamic> json) {
     if (json.keys.any(
-      (key) => !const {'conversation_id', 'offer_sdp', 'voice'}.contains(key),
+      (key) => !const {
+        'conversation_id',
+        'language',
+        'offer_sdp',
+        'time_zone',
+        'voice',
+      }.contains(key),
     ))
       throw const FormatException('Unexpected field in StartLiveParams');
     return StartLiveParams(
       conversationId: json['conversation_id'] as String,
+      language: json['language'] == null ? null : json['language'] as String,
       offerSdp: json['offer_sdp'] as String,
+      timeZone: json['time_zone'] == null ? null : json['time_zone'] as String,
       voice: json['voice'] == null ? null : json['voice'] as String,
     );
   }
 
   Map<String, dynamic> toJson() => {
     'conversation_id': conversationId,
+    if (language != null) 'language': language,
     'offer_sdp': offerSdp,
+    if (timeZone != null) 'time_zone': timeZone,
     if (voice != null) 'voice': voice,
   };
 }

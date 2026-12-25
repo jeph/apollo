@@ -15,6 +15,7 @@ MAX_LOOK_TEXT_BYTES = 900
 MAX_TOLD_TEXT_LENGTH = 5000
 MAX_SAID_LINES = 50
 MAX_SAID_LINE_LENGTH = 4000
+MAX_LOCALITY_LENGTH = 64
 VOICE_PATTERN = "^[A-Za-z0-9_-]{1,64}$"
 
 
@@ -23,6 +24,8 @@ class Offer:
     conversation_id: str
     sdp: str = dataclasses.field(repr=False)
     voice: str | None = None
+    language: str | None = None
+    time_zone: str | None = None
 
 
 @dataclasses.dataclass(frozen=True)

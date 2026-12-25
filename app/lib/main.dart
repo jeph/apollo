@@ -411,7 +411,14 @@ Future<void> main() async {
               ),
               createVoice: (conversationId) => ChatGptVoiceCall(
                 openLine: WebRtcVoiceLine.open,
-                starter: RpcCallStarter(() => gatewayClient.rpcClient),
+                starter: RpcCallStarter(
+                  () => gatewayClient.rpcClient,
+                  language: () =>
+                      PlatformDispatcher.instance.locale.toLanguageTag(),
+                  timeZone: () =>
+                      const MethodChannel('apollo/time-zone')
+                          .invokeMethod<String>('name'),
+                ),
                 conversationId: conversationId,
                 voice: liveSettings.preferences.voice,
                 startTimer: Timer.new,

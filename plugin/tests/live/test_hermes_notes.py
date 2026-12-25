@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 
@@ -38,6 +39,14 @@ def test_should_tell_hermes_what_was_said_before_a_request(
     told = call_notes.handle_pre_llm_call(platform=platform)
 
     assert told == ({"context": call_context.note(_SPOKEN)} if is_told else None)
+
+
+def test_should_warn_about_misheard_names_when_nothing_was_said_before() -> None:
+    note = call_context.note(())
+
+    assert "misspelled" in note
+    assert "User lines" not in note
+    assert re.fullmatch(call_context.NOTE_PATTERN, note)
 
 
 def test_should_say_who_said_what() -> None:

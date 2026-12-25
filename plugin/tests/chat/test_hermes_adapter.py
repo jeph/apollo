@@ -1269,8 +1269,9 @@ def _message(
     )
 
 
-def _with_note(words: str) -> str:
-    return f"{hermes_persistence.LIVE_STEER_NOTE}\n{words}"
+def _with_notes(words: str, access_note: str | None = None) -> str:
+    notes = [hermes_persistence.LIVE_STEER_NOTE, access_note, live_context.note(())]
+    return "\n".join([*filter(None, notes), words])
 
 
 class TestLiveRequests:
@@ -1291,7 +1292,7 @@ class TestLiveRequests:
             return kind
 
         assert asyncio.run(_exercise()) is chat_domain.PendingKind.STEERING
-        assert gateway.steered_texts == [_with_note(_WORDS)]
+        assert gateway.steered_texts == [_with_notes(_WORDS)]
         assert (gateway.redirects, gateway.queued, gateway.mode) == ([], [], mode)
 
     @pytest.mark.parametrize(
@@ -1353,8 +1354,8 @@ class TestLiveRequests:
 
         assert asyncio.run(_exercise()) == [_WORDS, "Book a table"]
         assert gateway.steered_texts == [
-            _with_note(f"{screen_notes.CONTROL_AVAILABLE}\n{_WORDS}"),
-            _with_note("Book a table"),
+            _with_notes(_WORDS, screen_notes.CONTROL_AVAILABLE),
+            _with_notes("Book a table"),
         ]
 
     def test_should_tell_hermes_what_was_said_in_the_call_without_showing_it(
@@ -1405,7 +1406,10 @@ class TestLiveRequests:
             await adapter.disconnect()
 
         asyncio.run(_exercise())
-        assert gateway.steered_texts == [_with_note(_WORDS), _with_note("Book a table")]
+        assert gateway.steered_texts == [
+            _with_notes(_WORDS),
+            _with_notes("Book a table"),
+        ]
 
     @pytest.mark.parametrize(
         ("outcome", "queued"),
@@ -1450,7 +1454,7 @@ class TestLiveRequests:
 
         asyncio.run(_exercise())
         assert gateway.answers == []
-        assert gateway.steered_texts == [_with_note("Yes")]
+        assert gateway.steered_texts == [_with_notes("Yes")]
 
     def test_should_never_answer_even_if_another_turn_starts_meanwhile(
         self, monkeypatch: pytest.MonkeyPatch

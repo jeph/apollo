@@ -530,12 +530,16 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     required String conversationId,
     required String offerSdp,
     String? voice,
+    String? language,
+    String? timeZone,
   }) => _callTyped(
     WireRequest.startLive(
       StartLiveParams(
         conversationId: conversationId,
         offerSdp: offerSdp,
         voice: voice,
+        language: language,
+        timeZone: timeZone,
       ),
     ).map(startedLiveCallFromWire),
     failureMessage: 'Could not start Live.',

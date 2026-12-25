@@ -6,7 +6,7 @@ import re
 import urllib.parse
 from typing import TYPE_CHECKING, Protocol
 
-from apollo_plugin.live import chatgpt_exchange, domain, voice_prompt
+from apollo_plugin.live import chatgpt_exchange, domain, locality, voice_prompt
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -62,11 +62,12 @@ class ChatGptCalls:
         self._timeout_seconds = timeout_seconds
 
     async def start(self, offer: domain.Offer) -> domain.Call:
-        session = _session(
-            self._model(),
-            offer.voice,
-            voice_prompt.instructions(self._home_time_zone()),
+        instructions = voice_prompt.instructions(
+            language=locality.known_language(offer.language),
+            time_zone=locality.known_time_zone(offer.time_zone)
+            or self._home_time_zone(),
         )
+        session = _session(self._model(), offer.voice, instructions)
         request = {"sdp": offer.sdp, "session": session}
         try:
             async with asyncio.timeout(self._timeout_seconds):

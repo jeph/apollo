@@ -106,6 +106,19 @@ Hermes's own Live prompt hands over every question, so Apollo needs its own.
 
 **The voice has no tools.** It can talk, hand a request to Hermes and ask to see the screen. Everything else, including [phone control](ANDROID_ASSISTANT.md#phone-control), is Hermes's work. A request spoken in Live gives Hermes the same access as one typed in the assistant, under the same settings and limits.
 
+**It checks before it acts.** The voice asks once, by voice, before anything that sends, books, buys, deletes, overwrites or can't be undone, even on your own computer. Opening, creating, building or restarting something goes straight to Hermes.
+
+Hermes's own approvals can't replace that check. They only cover commands it knows to be dangerous, and none at all with `approvals.mode: off` or `/yolo`. Checked in the pinned Hermes image:
+
+| Hermes asks | Hermes doesn't ask |
+| --- | --- |
+| `rm -r`, `find -delete` | `rm report.pdf`, `rm *.jpg`, `rmdir`, moving something to the trash |
+| `git reset --hard`, `git clean -f`, `git push --force` | Overwriting a file with `>` |
+| `brew uninstall`, `docker rm -f` | `sudo apt remove`, `crontab -r`, `kill -9` |
+| Inline Python, AppleScript | Deleting a mail or an appointment with a command-line tool |
+
+So some deletions are confirmed twice: once by voice, and once with the buttons that show the exact command.
+
 GPT-Live can't call tools itself. It hands work either to the app, which is how Apollo reaches Hermes, or to a second OpenAI model that can call tools. A call uses one or the other. The second way starts with the ChatGPT sign-in too: in one test call, the second model answered about a second after the hand-off. Its tools weren't tested. If small things feel slow with Hermes (T21), it could take quick tools and use Hermes as one of them.
 
 ### Asking for something while Hermes works

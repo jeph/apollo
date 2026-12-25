@@ -17,7 +17,8 @@ if TYPE_CHECKING:
 
 _CALLER = "apollo-dev"
 
-HOME_TIME_ZONE = "Europe/Lisbon"
+LANGUAGE = "en-US"
+TIME_ZONE = "Europe/Lisbon"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -36,12 +37,18 @@ class PluginStart:
         self._calls = chatgpt_calls.ChatGptCalls(
             exchange,
             model=lambda: setup.model or chatgpt_calls.DEFAULT_MODEL,
-            home_time_zone=lambda: HOME_TIME_ZONE,
+            home_time_zone=lambda: None,
             now_ms=lambda: int(time.time() * 1000),
         )
 
     async def start(self, offer_sdp: str) -> live_domain.Call:
-        offer = live_domain.Offer("voice-cases", offer_sdp, self._voice)
+        offer = live_domain.Offer(
+            "voice-cases",
+            offer_sdp,
+            self._voice,
+            language=LANGUAGE,
+            time_zone=TIME_ZONE,
+        )
         try:
             return await self._calls.start(offer)
         except live_domain.LiveError as error:

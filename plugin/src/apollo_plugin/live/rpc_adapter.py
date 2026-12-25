@@ -20,6 +20,8 @@ class LiveRpcAdapter:
             conversation_id=request.conversation_id,
             sdp=request.offer_sdp,
             voice=request.voice,
+            language=request.language,
+            time_zone=request.time_zone,
         )
         try:
             call = await self._live.start(offer)

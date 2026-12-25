@@ -6,7 +6,7 @@ import 'package:apollo/rpc/domain/rpc_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final class _FakeRpcClient extends Fake implements ApolloRpcClient {
-  ({String conversationId, String offerSdp, String? voice})? request;
+  Map<String, String?>? request;
   ApolloRpcException? refusal;
 
   @override
@@ -14,12 +14,16 @@ final class _FakeRpcClient extends Fake implements ApolloRpcClient {
     required String conversationId,
     required String offerSdp,
     String? voice,
+    String? language,
+    String? timeZone,
   }) async {
-    request = (
-      conversationId: conversationId,
-      offerSdp: offerSdp,
-      voice: voice,
-    );
+    request = {
+      'conversation': conversationId,
+      'offer': offerSdp,
+      'voice': voice,
+      'language': language,
+      'time zone': timeZone,
+    };
     if (refusal case final refusal?) throw refusal;
     return const StartedLiveCall(callId: 'call', answerSdp: 'the answer');
   }
@@ -31,24 +35,30 @@ void main() {
 
     setUp(() => client = _FakeRpcClient());
 
+    RpcCallStarter starter({ApolloRpcClient? client}) => RpcCallStarter(
+      () => client,
+      language: () => 'pt-PT',
+      timeZone: () async => 'Europe/Lisbon',
+    );
+
     Future<String> start() =>
-        RpcCallStarter(() => client)
+        starter(client: client)
             .answer('the offer', conversationId: 'chat', voice: 'juniper');
 
     test('should return the answer of OpenAI', () async {
       expect(await start(), 'the answer');
-      expect(client.request, (
-        conversationId: 'chat',
-        offerSdp: 'the offer',
-        voice: 'juniper',
-      ));
+      expect(client.request, {
+        'conversation': 'chat',
+        'offer': 'the offer',
+        'voice': 'juniper',
+        'language': 'pt-PT',
+        'time zone': 'Europe/Lisbon',
+      });
     });
 
     test('should be unavailable without a connection to Hermes', () async {
-      final starter = RpcCallStarter(() => null);
-
       await expectLater(
-        starter.answer('the offer', conversationId: 'chat'),
+        starter().answer('the offer', conversationId: 'chat'),
         throwsA(const CallUnavailable()),
       );
     });

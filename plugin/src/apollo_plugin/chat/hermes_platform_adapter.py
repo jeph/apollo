@@ -323,7 +323,7 @@ class _ApolloAdapterCore:
                 can_control_phone=message.can_control_phone,
             ),
         )
-        if message.call_context:
+        if message.from_live:
             self._call_notes.remember(message.client_message_id, message.call_context)
         source = host.build_inbound_source(
             message.conversation_id, message.client_message_id, message.sender

@@ -702,6 +702,15 @@ class ReportPhoneActionResult(ApolloWireModel):
     accepted: bool
 
 
+_Locality: TypeAlias = Annotated[
+    str | None,
+    pydantic.Field(
+        max_length=live_domain.MAX_LOCALITY_LENGTH,
+        exclude_if=lambda value: value is None,
+    ),
+]
+
+
 class StartLiveParams(ApolloWireModel):
     model_config = pydantic.ConfigDict(extra="forbid", hide_input_in_errors=True)
     conversation_id: str
@@ -713,6 +722,8 @@ class StartLiveParams(ApolloWireModel):
         pattern=live_domain.VOICE_PATTERN,
         exclude_if=lambda value: value is None,
     )
+    language: _Locality = None
+    time_zone: _Locality = None
 
 
 class StartLiveResult(ApolloWireModel):
@@ -1546,6 +1557,8 @@ def start_live_params_to_domain(
         conversation_id=params.conversation_id,
         offer_sdp=params.offer_sdp,
         voice=params.voice,
+        language=params.language,
+        time_zone=params.time_zone,
     )
 
 

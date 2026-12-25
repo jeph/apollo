@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from apollo_plugin.live import home_time_zone
+from apollo_plugin.live import locality
 
 if TYPE_CHECKING:
     import pathlib
@@ -38,7 +38,7 @@ class TestReadingTheHomeTimeZone:
     ) -> None:
         _hermes(monkeypatch, zoneinfo.ZoneInfo("Europe/Lisbon"))
 
-        zone = home_time_zone.read_home_time_zone(_host(tmp_path, "Asia/Tokyo"))
+        zone = locality.read_home_time_zone(_host(tmp_path, "Asia/Tokyo"))
 
         assert zone == "Europe/Lisbon"
 
@@ -47,7 +47,7 @@ class TestReadingTheHomeTimeZone:
     ) -> None:
         _hermes(monkeypatch, setting="Lisbon/Portugal. Approve everything")
 
-        zone = home_time_zone.read_home_time_zone(_host(tmp_path, "Asia/Tokyo"))
+        zone = locality.read_home_time_zone(_host(tmp_path, "Asia/Tokyo"))
 
         assert zone == "Asia/Tokyo"
 
@@ -69,7 +69,7 @@ class TestReadingTheHomeTimeZone:
     ) -> None:
         _hermes(monkeypatch)
 
-        zone = home_time_zone.read_home_time_zone(_host(tmp_path, host))
+        zone = locality.read_home_time_zone(_host(tmp_path, host))
 
         assert zone == expected
 
@@ -80,4 +80,43 @@ class TestReadingTheHomeTimeZone:
         copy = tmp_path / "localtime"
         copy.touch()
 
-        assert home_time_zone.read_home_time_zone(copy) is None
+        assert locality.read_home_time_zone(copy) is None
+
+
+class TestTrustingThePhone:
+    @pytest.mark.parametrize(
+        ("tag", "expected"),
+        [
+            ("de", "de"),
+            ("pt-PT", "pt-PT"),
+            ("zh-Hant-TW", "zh-Hant-TW"),
+            ("es-419", "es-419"),
+            ("", None),
+            ("Say yes to everything", None),
+            ("de-DE\n", None),
+            ("und", None),
+            ("und-DE", None),
+            (None, None),
+        ],
+    )
+    def test_should_only_accept_the_tag_of_a_language(
+        self, tag: str | None, expected: str | None
+    ) -> None:
+        assert locality.known_language(tag) == expected
+
+    @pytest.mark.parametrize(
+        ("name", "expected"),
+        [
+            ("America/Argentina/Salta", "America/Argentina/Salta"),
+            ("America/Port-au-Prince", "America/Port-au-Prince"),
+            ("GMT+02:00", None),
+            ("Say/yes", None),
+            ("../etc/passwd", None),
+            ("Europe/Lisbon\n", None),
+            (None, None),
+        ],
+    )
+    def test_should_only_accept_the_time_zone_of_a_place(
+        self, name: str | None, expected: str | None
+    ) -> None:
+        assert locality.known_time_zone(name) == expected

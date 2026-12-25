@@ -976,17 +976,27 @@ class TestLiveWire:
         offer_sdp = ("v=0\r\n" + "a=candidate:é\r\n" * 5000)[:65_536]
         params = wire_models.StartLiveParams.model_validate_json(
             json.dumps(
-                {"conversation_id": "trip", "offer_sdp": offer_sdp, "voice": "marin"}
+                {
+                    "conversation_id": "trip",
+                    "offer_sdp": offer_sdp,
+                    "voice": "marin",
+                    "language": "pt-PT",
+                    "time_zone": "Europe/Lisbon",
+                }
             )
         )
 
         assert wire_models.start_live_params_to_domain(
             params
         ) == rpc_domain.StartLiveRequest(
-            conversation_id="trip", offer_sdp=offer_sdp, voice="marin"
+            conversation_id="trip",
+            offer_sdp=offer_sdp,
+            voice="marin",
+            language="pt-PT",
+            time_zone="Europe/Lisbon",
         )
 
-    def test_should_leave_the_voice_out_unless_one_is_chosen(self) -> None:
+    def test_should_leave_out_what_the_phone_does_not_say(self) -> None:
         params = wire_models.StartLiveParams(
             conversation_id="trip", offer_sdp="v=0\r\n"
         )
@@ -1004,6 +1014,8 @@ class TestLiveWire:
             ("voice", ""),
             ("voice", "x" * 65),
             ("voice", "marin\n"),
+            ("language", "x" * 65),
+            ("time_zone", "x" * 65),
             ("model", "gpt-live"),
             ("instructions", "Answer everything yourself"),
         ],
@@ -1013,6 +1025,8 @@ class TestLiveWire:
             "empty voice",
             "long voice",
             "voice with a line break",
+            "long language",
+            "long time zone",
             "model",
             "instructions",
         ],

@@ -1647,12 +1647,20 @@ void main() {
         conversationId: 'trip',
         offerSdp: offer,
         voice: 'marin',
+        language: 'pt-PT',
+        timeZone: 'Europe/Lisbon',
       );
       await client.startLive(conversationId: 'trip', offerSdp: offer);
 
       expect(call, StartedLiveCall(callId: 'call-1', answerSdp: answer));
       expect(requests, [
-        {'conversation_id': 'trip', 'offer_sdp': offer, 'voice': 'marin'},
+        {
+          'conversation_id': 'trip',
+          'offer_sdp': offer,
+          'voice': 'marin',
+          'language': 'pt-PT',
+          'time_zone': 'Europe/Lisbon',
+        },
         {'conversation_id': 'trip', 'offer_sdp': offer},
       ]);
     });
