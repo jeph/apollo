@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Apollo · Live bubble concepts</title>
+  <link rel="stylesheet" href="mockups.css">
+  <link rel="stylesheet" href="assistant.css">
+  <link rel="stylesheet" href="live.css">
+  <link rel="stylesheet" href="live-bubble.css">
+  <script defer src="assistant-orb.js"></script>
+  <script defer src="live-parts.js"></script>
+  <script defer src="live-bubble-orb.js"></script>
+  <script defer src="live-bubble.js"></script>
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true">
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></symbol>
+    <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+    <symbol id="more" viewBox="0 0 24 24"><path stroke-width="3.5" d="M12 5v.1m0 7v.1m0 7v.1"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+  </svg>
+  <header>
+    <img src="../../app/assets/branding/apollo_dark.png" alt="">
+    <div><small>APOLLO &nbsp; / &nbsp; LIVE MODE</small><h1>What the bubble tells you</h1></div>
+    <nav aria-label="Question">
+      <button data-mode="looks">1 · Live or text</button>
+      <button data-mode="hearing">2 · Hearing you</button>
+      <button data-mode="talking">3 · Talking back</button>
+      <button data-mode="call">In a call</button>
+    </nav>
+  </header>
+  <div class="source" role="group" aria-label="Voice">
+    <button data-source="demo">Demo</button>
+    <button data-source="silent">Silent</button>
+    <button data-source="quiet">Quiet</button>
+    <button data-source="normal">Normal</button>
+    <button data-source="loud">Loud</button>
+    <button data-source="mic">Use my microphone</button>
+    <span class="meter"><i></i></span><output></output>
+  </div>
+  <main></main>
+  <footer></footer>
+</body>
+</html>
