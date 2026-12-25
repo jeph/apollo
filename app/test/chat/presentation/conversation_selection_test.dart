@@ -60,7 +60,6 @@ void main() {
           title: title,
           latestMessageId: 1,
           latestMessagePreview: 'About $id',
-          createdAt: updatedAt,
           updatedAt: updatedAt,
         ),
     ];

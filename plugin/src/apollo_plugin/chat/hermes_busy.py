@@ -36,7 +36,9 @@ class Source(Protocol):
 
 
 class Event(Protocol):
+    text: str
     source: Source
+    message_id: str | None
 
     def get_command(self) -> str | None: ...
 
@@ -262,7 +264,7 @@ async def track_paused_messages(
     runner: object, source: Source, session_key: str
 ) -> None:
     authority = _authority_for_source(runner, source)
-    if authority is None or authority.persistence is None:
+    if authority is None:
         return
 
     def paused_messages() -> list[str]:
@@ -297,7 +299,7 @@ async def track_paused_messages(
 
 async def cancel_queued(runner: object, source: Source, session_key: str) -> bool:
     authority = _authority_for_source(runner, source)
-    if authority is None or authority.persistence is None:
+    if authority is None:
         raise chat_domain.GatewayUnavailableError
     contract = importlib.import_module("gateway.session_contract")
     errors = importlib.import_module("persistence.core.errors")

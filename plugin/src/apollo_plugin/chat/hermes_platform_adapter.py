@@ -67,6 +67,11 @@ class _AdapterHost(Protocol):
     def handle_message(self, event: object) -> Awaitable[object]: ...
 
 
+class PlatformConfig(Protocol):
+    @property
+    def extra(self) -> Mapping[str, object]: ...
+
+
 class _ProcessingOutcome(Protocol):
     @property
     def value(self) -> str: ...
@@ -92,14 +97,14 @@ class _ExecApprovalPrompt(Protocol):
     def smart_denied(self) -> bool: ...
 
     @property
-    def request_id(self) -> str | None: ...
+    def request_id(self) -> str: ...
 
 
 @dataclasses.dataclass(frozen=True)
 class _ClarifyHookCall:
     chat_id: str
     question: str
-    choices: Sequence[object] | None
+    choices: Sequence[str] | None
     clarify_id: str
     session_key: str
 
@@ -210,11 +215,8 @@ class LateBoundTurnDispatcher:
         self._target.remove_session_routes(session_ids)
 
 
-def extract_relay_url_override(platform_config: object) -> str | None:
-    extra = getattr(platform_config, "extra", None)
-    if not isinstance(extra, dict):
-        return None
-    candidate = extra.get("relay_url")
+def extract_relay_url_override(platform_config: PlatformConfig) -> str | None:
+    candidate = platform_config.extra.get("relay_url")
     return candidate if isinstance(candidate, str) else None
 
 
@@ -644,13 +646,11 @@ class _ApolloAdapterCore:
     def _is_internal_stop_anchor(self, message_id: str | None) -> bool:
         return message_id is not None and message_id in self._internal_stop_anchors
 
-    async def on_processing_start(self, event: object) -> None:
-        client_message_id = _extract_client_message_id(event)
+    async def on_processing_start(self, event: hermes_busy.Event) -> None:
+        client_message_id = event.message_id or None
         if self._is_internal_stop_anchor(client_message_id):
             return
-        conversation_id = _extract_conversation_id(event)
-        if conversation_id is None:
-            return
+        conversation_id = event.source.chat_id
         self._resolve_follow_up(conversation_id, client_message_id, None)
         self._processing[conversation_id] = _ProcessingTurn(client_message_id)
         await self._runtime.prompt_service.on_conversation_turn_started(conversation_id)
@@ -747,14 +747,13 @@ class _ApolloAdapterCore:
         if not call.chat_id:
             return self._symbols.send_result_cls(success=False, error=_NO_CONVERSATION)
         prompt_bridge = self._runtime.prompt_bridge
-        flattened_choices = prompts_hermes.flatten_clarify_choices(call.choices)
         prompt = await self._runtime.prompt_service.open_question(
             prompts_domain.OpenQuestionInput(
                 clarify_id=call.clarify_id,
                 conversation_id=call.chat_id,
                 session_key=call.session_key,
                 raw_question=call.question,
-                raw_choices=flattened_choices or None,
+                raw_choices=call.choices,
                 multi_select=prompt_bridge.is_clarify_multi_select(call.clarify_id),
                 extra_skip_hints=prompt_bridge.clarify_skip_hints(),
             ),
@@ -787,9 +786,6 @@ class _ApolloAdapterCore:
         if not prompt.chat_id:
             return self._symbols.send_result_cls(success=False, error=_NO_CONVERSATION)
         prompt_bridge = self._runtime.prompt_bridge
-        request_id = prompt.request_id
-        if request_id is not None:
-            request_id = request_id.strip() or None
         active = await self._runtime.prompt_service.open_approval(
             prompts_domain.OpenApprovalInput(
                 conversation_id=prompt.chat_id,
@@ -799,15 +795,15 @@ class _ApolloAdapterCore:
                     prompts_domain.RawApprovalAction(label, choice, style)
                     for label, choice, style in prompt.actions
                 ),
-                request_id=request_id,
+                request_id=prompt.request_id,
                 raw_reason=prompt.description,
                 smart_denied=prompt.smart_denied,
                 timeout_seconds=prompt_bridge.approval_timeout_seconds(),
                 generic_reasons=prompt_bridge.generic_approval_reasons(),
             ),
         )
-        if request_id is not None and prompt.session_key:
-            self._attach_approval_settle_observer(prompt.session_key, request_id)
+        if prompt.session_key:
+            self._attach_approval_settle_observer(prompt.session_key, prompt.request_id)
         return self._symbols.send_result_cls(
             success=True,
             message_id=active.prompt_id,
@@ -889,7 +885,6 @@ class _ApolloAdapterCore:
                 prompts_domain.OpenModelPickerInput(
                     conversation_id=call.chat_id,
                     session_key=call.session_key,
-                    chat_id=call.chat_id,
                     raw_providers=raw_providers,
                     on_model_selected=call.on_model_selected,
                     current_model=call.current_model,
@@ -926,7 +921,6 @@ class _ApolloAdapterCore:
                 prompts_domain.OpenChoicePickerInput(
                     conversation_id=call.chat_id,
                     session_key=call.session_key,
-                    chat_id=call.chat_id,
                     raw_title=call.title,
                     raw_choices=raw_choices,
                     on_choice_selected=call.on_choice_selected,
@@ -977,10 +971,10 @@ class _ApolloAdapterCore:
     async def on_processing_complete(
         self,
         host: _AdapterHost,
-        event: object,
+        event: hermes_busy.Event,
         outcome: _ProcessingOutcome,
     ) -> None:
-        client_message_id = _extract_client_message_id(event)
+        client_message_id = event.message_id or None
         if client_message_id is not None and self._is_internal_stop_anchor(
             client_message_id
         ):
@@ -988,9 +982,7 @@ class _ApolloAdapterCore:
             if handled is not None:
                 handled.set()
             return
-        conversation_id = _extract_conversation_id(event)
-        if conversation_id is None:
-            return
+        conversation_id = event.source.chat_id
         if client_message_id is not None:
             self._release_media(client_message_id)
         status = map_processing_outcome(outcome)
@@ -1007,9 +999,8 @@ class _ApolloAdapterCore:
             status,
             client_message_id=client_message_id,
         )
-        text = getattr(event, "text", None)
-        if status is chat_domain.TurnStatus.FINISHED and isinstance(text, str):
-            self._runtime.suggest_emoji(conversation_id, text)
+        if status is chat_domain.TurnStatus.FINISHED:
+            self._runtime.suggest_emoji(conversation_id, event.text)
         if not self._runtime.chat_service.has_active_turn(conversation_id):
             await self._runtime.prompt_service.on_conversation_turn_completed(
                 conversation_id,
@@ -1145,7 +1136,7 @@ class _ApolloAdapterMixin:
             sender=sender,
         )
 
-    async def on_processing_start(self, event: object) -> None:
+    async def on_processing_start(self, event: hermes_busy.Event) -> None:
         await self._apollo_core.on_processing_start(event)
 
     async def send(
@@ -1228,7 +1219,7 @@ class _ApolloAdapterMixin:
         self,
         chat_id: str,
         question: str,
-        choices: Sequence[object] | None,
+        choices: Sequence[str] | None,
         clarify_id: str,
         session_key: str,
         metadata: Mapping[str, object] | None = None,
@@ -1314,7 +1305,7 @@ class _ApolloAdapterMixin:
 
     async def on_processing_complete(
         self,
-        event: object,
+        event: hermes_busy.Event,
         outcome: _ProcessingOutcome,
     ) -> None:
         host: Any = self
@@ -1329,7 +1320,7 @@ class _ApolloAdapterMixin:
 
 
 def create_apollo_platform_adapter(
-    platform_config: object,
+    platform_config: PlatformConfig,
     runtime_factory: Callable[[LateBoundTurnDispatcher], PlatformAdapterRuntime],
     *,
     symbols: HermesPlatformSymbols | None = None,
@@ -1360,23 +1351,6 @@ async def _wait_until(is_ready: Callable[[], bool], seconds: float) -> bool:
             return True
         await asyncio.sleep(_POLL_SECONDS)
     return is_ready()
-
-
-def _extract_conversation_id(event: object) -> str | None:
-    source = getattr(event, "source", None)
-    if source is None:
-        return None
-    chat_id = getattr(source, "chat_id", None)
-    if isinstance(chat_id, str) and chat_id:
-        return chat_id
-    return None
-
-
-def _extract_client_message_id(event: object) -> str | None:
-    raw = getattr(event, "message_id", None)
-    if isinstance(raw, str) and raw:
-        return raw
-    return None
 
 
 def _extract_raw_model_picker_models(
@@ -1418,20 +1392,14 @@ def _extract_raw_model_picker_providers(
             item,
             prompt_bridge=prompt_bridge,
         )
-        raw_total = item.get("total_models")
-        total_models = (
-            raw_total
-            if isinstance(raw_total, int) and not isinstance(raw_total, bool)
-            else None
-        )
         raw_plan_line = item.get("plan_line")
         plan_line = raw_plan_line if isinstance(raw_plan_line, str) else None
         extracted.append(
             prompts_domain.RawModelPickerProvider(
                 slug=slug,
                 name=name,
-                is_current=bool(item.get("is_current", False)),
-                total_models=total_models,
+                is_current=item["is_current"],
+                total_models=item["total_models"],
                 plan_line=plan_line,
                 models=models,
             ),
@@ -1454,7 +1422,7 @@ def _extract_raw_choice_picker_options(
             prompts_domain.RawChoicePickerOption(
                 value=value,
                 label=label,
-                is_current=bool(item.get("is_current", False)),
+                is_current=item["is_current"],
             ),
         )
     return tuple(extracted)

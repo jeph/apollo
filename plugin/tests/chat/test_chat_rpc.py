@@ -57,6 +57,12 @@ _FIXED_TIME = dt.datetime(2026, 12, 11, 18, 0, tzinfo=dt.UTC)
 _FIXED_TIME_MS = chat_domain.datetime_to_epoch_ms(_FIXED_TIME)
 _PHONE_A_PSK = bytes([0x11] * 32)
 _PHONE_B_PSK = bytes([0x22] * 32)
+_HELLO = message_codec.encode(
+    jsonrpcclient.request(
+        "hello", {"protocol_version": rpc_domain.PROTOCOL_VERSION}, id="hello"
+    )
+)
+_NOT_HELLO = message_codec.encode(jsonrpcclient.request("unknown", id="unknown"))
 
 
 class _MemoryDataChannel:
@@ -153,15 +159,8 @@ class _InMemoryConversationStore:
     async def get_conversation(
         self,
         conversation_id: str,
-        *,
-        include_history: bool = True,
     ) -> conversations.ConversationSummary | None:
-        summary = self.items.get(conversation_id)
-        if summary is None or include_history:
-            return summary
-        return dataclasses.replace(
-            summary, latest_message_id=None, latest_message_preview=None
-        )
+        return self.items.get(conversation_id)
 
     async def rename_conversation(
         self,
@@ -181,7 +180,7 @@ class _InMemoryConversationStore:
             title=title,
             title_source=conversations.TitleSource.USER,
             latest_message_id=existing.latest_message_id,
-            created_at_ms=existing.created_at_ms,
+            latest_message_preview=existing.latest_message_preview,
             updated_at_ms=existing.updated_at_ms,
         )
         self.items[conversation_id] = updated
@@ -223,7 +222,7 @@ def _device_store(tmp_path: pathlib.Path) -> credentials_domain.SecretsService:
 def _build_rpc_harness(
     tmp_path: pathlib.Path,
     *,
-    choose_emoji: Callable[[str], Awaitable[str | None]] | None = None,
+    choose_emoji: Callable[[str], Awaitable[str | None]] = stubs.UNUSED,
 ) -> _RpcHarness:
     secrets_service = _device_store(tmp_path)
     keypair = secrets_service.ensure_identity()
@@ -256,6 +255,7 @@ def _build_rpc_harness(
     )
     pairing_session = pairing_service.create_pairing_session()
     engine = sqlalchemy_db.create_sqlite_engine(tmp_path / "apollo.db")
+    sqlalchemy_db.initialize_schema(engine, now_ms=lambda: 0)
     dedup_store = sqlalchemy_store.SqlAlchemyClientMessageDedupStore(engine)
     hub = event_broadcaster.SessionEventHub()
     index = sync_adapter.ConversationIndex("test")
@@ -284,9 +284,7 @@ def _build_rpc_harness(
             reads=sqlalchemy_store.SqlAlchemyConversationReadStore(engine),
             emojis=conversations.ConversationEmojis(
                 sqlalchemy_store.SqlAlchemyConversationEmojiStore(engine), choose_emoji
-            )
-            if choose_emoji
-            else None,
+            ),
             clock=lambda: _FIXED_TIME,
             scheduler=flush_scheduler,
             is_turn_active=lambda conv_id: (
@@ -498,16 +496,16 @@ async def _connect_client(
     psk: bytes,
     device_id: str | None,
     session_id: str,
-    handshake_message: bytes | None = None,
+    handshake_message: bytes = _HELLO,
 ) -> tuple[noise_domain.NoiseEncryptedChannel, asyncio.Task[None]]:
     init_transport, resp_transport = _make_channel_pair()
+    mailbox_id = harness.keypair.mailbox_id
     session = harness.handler.admit(
-        relay_domain.AppConnectSignal(
-            session_id=session_id,
-            mailbox_id=harness.keypair.mailbox_id,
-            device_id=device_id,
-            challenge_id=harness.pairing_challenge_id if device_id is None else None,
+        relay_domain.ChallengeConnectSignal(
+            session_id, mailbox_id, harness.pairing_challenge_id
         )
+        if device_id is None
+        else relay_domain.DeviceConnectSignal(session_id, mailbox_id, device_id)
     )
     assert session is not None
     server_task = asyncio.create_task(session(resp_transport))
@@ -519,19 +517,8 @@ async def _connect_client(
         ),
     )
     client_channel, _ = await noise_domain.perform_initiator_handshake(
-        init_transport,
-        cipher,
-        initial_payload=handshake_message or b"",
+        init_transport, cipher, initial_payload=handshake_message
     )
-    if handshake_message is None:
-        hello_req = jsonrpcclient.request_json(
-            rpc_domain.METHOD_HELLO,
-            params={"protocol_version": rpc_domain.PROTOCOL_VERSION},
-            id="hello",
-        )
-        await client_channel.send_message(hello_req.encode("utf-8"))
-        hello_reply = await _recv_json(client_channel)
-        assert hello_reply["result"] == {}
     return client_channel, server_task
 
 
@@ -563,7 +550,7 @@ class TestIncrementalSync:
             store = harness.conversation_store.items
             for key in range(150):
                 store[str(key)] = conversations.ConversationSummary(
-                    str(key), None, None, key + 1, 100, 100
+                    str(key), None, None, key + 1, 100, "Hi"
                 )
             phone = await _connect_client(
                 harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="a"
@@ -613,7 +600,7 @@ class TestIncrementalSync:
             store = harness.conversation_store.items
             for key in ("keep", "rename", "gone"):
                 store[key] = conversations.ConversationSummary(
-                    key, key, None, 1, 100, 100
+                    key, key, None, 1, 100, "Hi"
                 )
             harness.inbox.deliver(title=None, content="Report")
             phone = await _connect_client(
@@ -811,10 +798,10 @@ class TestSyncAlongWithTheHandshake:
             harness = _build_rpc_harness(tmp_path)
             store = harness.conversation_store.items
             store["trip"] = conversations.ConversationSummary(
-                "trip", "Café 🚆", None, 1, 100, 100
+                "trip", "Café 🚆", None, 1, 100, "Hi"
             )
             store["gone"] = conversations.ConversationSummary(
-                "gone", "Old", None, 2, 100, 100
+                "gone", "Old", None, 2, 100, "Hi"
             )
             harness.inbox.deliver(title=None, content="Report")
             asked = await _connect_client(
@@ -853,7 +840,7 @@ class TestSyncAlongWithTheHandshake:
             for key in range(150):
                 harness.conversation_store.items[str(key)] = (
                     conversations.ConversationSummary(
-                        str(key), None, None, key + 1, 100, 100
+                        str(key), None, None, key + 1, 100, "Hi"
                     )
                 )
             phone = await self._connect(harness, inbox_revision=0)
@@ -959,7 +946,7 @@ class TestSyncAlongWithTheHandshake:
             for session_id in ("original", "replayed"):
                 phone, plugin = _make_channel_pair()
                 session = harness.handler.admit(
-                    relay_domain.AppConnectSignal(
+                    relay_domain.DeviceConnectSignal(
                         session_id, harness.keypair.mailbox_id, "phone-a"
                     )
                 )
@@ -989,7 +976,7 @@ class TestScreenOverNoise:
         async def scenario() -> None:
             harness = _build_rpc_harness(tmp_path)
             harness.conversation_store.items["trip"] = (
-                conversations.ConversationSummary("trip", "Trip", None, 1, 100, 200)
+                conversations.ConversationSummary("trip", "Trip", None, 1, 200, "Hi")
             )
             harness.history_store.save(
                 chat_domain.ChatMessageEvent(
@@ -1209,11 +1196,13 @@ class TestInboxReplies:
                     ):
                         async with inbox.reply_to(other.card_id, "thread"):
                             pytest.fail("Two cards claimed the same thread")
-                assert inbox.for_conversation("thread") == dataclasses.replace(
+                replied = dataclasses.replace(
                     card, is_read=True, conversation_id="thread"
                 )
+                assert [
+                    item for _, item in inbox.changes(after_revision=0, limit=2)
+                ] == [other, replied]
                 await inbox.unlink_conversation("thread")
-                assert inbox.for_conversation("thread") is None
                 assert [
                     item for _, item in inbox.changes(after_revision=0, limit=2)
                 ] == [other, dataclasses.replace(card, is_read=True)]
@@ -1236,7 +1225,7 @@ class TestConversationEmojiOverNoise:
         async def scenario() -> None:
             harness = _build_rpc_harness(tmp_path, choose_emoji=choose)
             harness.conversation_store.items["code"] = (
-                conversations.ConversationSummary("code", "Code", None, 15, 100, 200)
+                conversations.ConversationSummary("code", "Code", None, 15, 200, "Hi")
             )
             phone = await _connect_client(
                 harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="a"
@@ -1278,7 +1267,7 @@ class TestConversationReadsOverNoise:
         async def scenario() -> None:
             harness = _build_rpc_harness(tmp_path)
             harness.conversation_store.items["trip"] = (
-                conversations.ConversationSummary("trip", "Trip", None, 15, 100, 200)
+                conversations.ConversationSummary("trip", "Trip", None, 15, 200, "Hi")
             )
             phone = await _connect_client(
                 harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="a"
@@ -1314,9 +1303,8 @@ class TestConversationReadsOverNoise:
                         "conversation_id": "trip",
                         "title": "Trip",
                         "latest_message_id": 15,
-                        "latest_message_preview": None,
+                        "latest_message_preview": "Hi",
                         "last_read_message_id": 15,
-                        "created_at_ms": 100,
                         "updated_at_ms": 200,
                     }
                 ]
@@ -1334,10 +1322,7 @@ class TestConversationReadsOverNoise:
             harness.conversation_store.items.update(
                 {
                     "trip": conversations.ConversationSummary(
-                        "trip", None, None, 7, 100, 200
-                    ),
-                    "empty": conversations.ConversationSummary(
-                        "empty", None, None, None, 100, 200
+                        "trip", None, None, 7, 200, "Hi"
                     ),
                 }
             )
@@ -1349,7 +1334,6 @@ class TestConversationReadsOverNoise:
                 for name, position, code in (
                     ("missing", 1, jsonrpc_adapter.ERROR_CODE_NOT_FOUND),
                     ("bad/id", 1, invalid),
-                    ("empty", 1, invalid),
                     ("trip", 0, invalid),
                     ("trip", True, invalid),
                     ("trip", "5", invalid),
@@ -1388,7 +1372,7 @@ class TestChatRpcOverNoise:
                 psk=_PHONE_B_PSK,
                 device_id="phone-b",
                 session_id="filtered",
-                handshake_message=b"",
+                handshake_message=_NOT_HELLO,
             )
             phone = client[0]
             service = harness.chat_service
@@ -1410,7 +1394,11 @@ class TestChatRpcOverNoise:
                 service.on_tool_finish(
                     "trip",
                     activity.ToolFinishInput(
-                        "search", tool_call_id="call", result="café"
+                        "search",
+                        duration_ms=0,
+                        tool_call_id="call",
+                        arguments="Paris",
+                        result="café",
                     ),
                 )
                 finished = await _recv_json(tablet[0])
@@ -1591,7 +1579,7 @@ class TestChatRpcOverNoise:
 
         with pytest.raises(relay_domain.SessionAdmissionUnavailableError):
             harness.handler.admit(
-                relay_domain.AppConnectSignal(
+                relay_domain.DeviceConnectSignal(
                     "opening", harness.keypair.mailbox_id, "phone-a"
                 )
             )
@@ -1602,7 +1590,7 @@ class TestChatRpcOverNoise:
         async def run() -> None:
             harness = _build_rpc_harness(tmp_path)
             phone, plugin = _make_channel_pair()
-            signal = relay_domain.AppConnectSignal(
+            signal = relay_domain.DeviceConnectSignal(
                 "opening", harness.keypair.mailbox_id, "phone-a"
             )
             session = harness.handler.admit(signal)
@@ -1620,7 +1608,9 @@ class TestChatRpcOverNoise:
                     await plugin.receiving.wait()
                     _device_store(tmp_path).revoke_device("phone-a")
                     with pytest.raises(noise_domain.NoiseHandshakeFailedError):
-                        await noise_domain.perform_initiator_handshake(phone, cipher)
+                        await noise_domain.perform_initiator_handshake(
+                            phone, cipher, initial_payload=_HELLO
+                        )
             finally:
                 await phone.close()
                 await _close_sessions(harness, [(None, task)])
@@ -2243,7 +2233,7 @@ class TestChatRpcOverNoise:
                     psk=_PHONE_B_PSK,
                     device_id="phone-b",
                     session_id="sess-bad-ver",
-                    handshake_message=b"",
+                    handshake_message=_NOT_HELLO,
                 )
                 bad_hello = jsonrpcclient.request_json(
                     rpc_domain.METHOD_HELLO,
@@ -2488,7 +2478,7 @@ class TestChatRpcOverNoise:
                     title="Initial Title",
                     title_source=conversations.TitleSource.DERIVED,
                     latest_message_id=10,
-                    created_at_ms=1_700_000_000_000,
+                    latest_message_preview="Hi",
                     updated_at_ms=1_700_000_005_000,
                 )
             )
@@ -2499,7 +2489,6 @@ class TestChatRpcOverNoise:
                     title_source=conversations.TitleSource.LLM,
                     latest_message_id=20,
                     latest_message_preview="Ready for pickup",
-                    created_at_ms=1_700_000_001_000,
                     updated_at_ms=1_700_000_010_000,
                 )
             )
@@ -2544,15 +2533,13 @@ class TestChatRpcOverNoise:
                             "title": "Other Chat",
                             "latest_message_id": 20,
                             "latest_message_preview": "Ready for pickup",
-                            "created_at_ms": 1_700_000_001_000,
                             "updated_at_ms": 1_700_000_010_000,
                         },
                         {
                             "conversation_id": "conv-1",
                             "title": "Initial Title",
                             "latest_message_id": 10,
-                            "latest_message_preview": None,
-                            "created_at_ms": 1_700_000_000_000,
+                            "latest_message_preview": "Hi",
                             "updated_at_ms": 1_700_000_005_000,
                         },
                     ],
@@ -2622,7 +2609,7 @@ class TestChatRpcOverNoise:
                     title="First",
                     title_source=conversations.TitleSource.DERIVED,
                     latest_message_id=1,
-                    created_at_ms=1_700_000_000_000,
+                    latest_message_preview="Hi",
                     updated_at_ms=1_700_000_000_000,
                 )
             )
@@ -2632,7 +2619,7 @@ class TestChatRpcOverNoise:
                     title="Taken Title",
                     title_source=conversations.TitleSource.LLM,
                     latest_message_id=2,
-                    created_at_ms=1_700_000_000_000,
+                    latest_message_preview="Hi",
                     updated_at_ms=1_700_000_000_000,
                 )
             )
@@ -2972,7 +2959,6 @@ class TestChatRpcOverNoise:
                     "step_id": "thought-turn-act-1",
                     "kind": "thought",
                     "status": "completed",
-                    "timestamp_ms": _FIXED_TIME_MS,
                     "duration_ms": None,
                     "text": "Checking Italian restaurants.",
                     "tool_name": None,
@@ -2986,7 +2972,6 @@ class TestChatRpcOverNoise:
                     "step_id": "call-1",
                     "kind": "tool",
                     "status": "running",
-                    "timestamp_ms": _FIXED_TIME_MS,
                     "duration_ms": None,
                     "text": None,
                     "tool_name": "web_search",
@@ -3027,6 +3012,7 @@ class TestChatRpcOverNoise:
                         tool_name="web_search",
                         tool_call_id="call-1",
                         result='{"results": ["Via Tessa"]}',
+                        arguments='{"query": "pasta"}',
                         duration_ms=1200,
                         turn_id="turn-act",
                     ),
@@ -3060,7 +3046,6 @@ class TestChatRpcOverNoise:
                         "step_id": "call-1",
                         "kind": "tool",
                         "status": "completed",
-                        "timestamp_ms": _FIXED_TIME_MS,
                         "duration_ms": 1200,
                         "text": None,
                         "tool_name": "web_search",

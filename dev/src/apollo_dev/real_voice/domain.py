@@ -132,9 +132,6 @@ class RealCalls:
         self._running: dict[int, _RunningCall] = {}
         self._last_check: _AllowanceCheck | None = None
 
-    def allowance(self, headers: Mapping[str, str]) -> Reply:
-        return self._chatgpt.allowance(headers)
-
     def start(self, request: PluginRequest) -> Reply | UsedShare:
         used = self._check_allowance(request)
         if used.percent >= self._limits.max_used_percent:

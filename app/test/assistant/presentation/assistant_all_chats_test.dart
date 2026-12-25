@@ -39,7 +39,6 @@ void main() {
             conversationId: '$i',
             title: 'Chat $i',
             latestMessageId: 1,
-            createdAt: stack.clock.now(),
             updatedAt: stack.clock.now().subtract(Duration(minutes: i)),
           ),
       ];

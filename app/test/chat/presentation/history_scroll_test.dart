@@ -33,6 +33,7 @@ void main() {
               timeline: const [],
               slashCommands: commands,
               isWorking: active,
+              now: DateTime.utc(2026),
               onOpenMenu: () {},
               onStartNewConversation: () {},
               onSubmitMessage: (_, {required attachments}) async => true,
@@ -78,6 +79,7 @@ void main() {
                   ),
               ],
               isWorking: true,
+              now: DateTime.utc(2026),
               onOpenMenu: () {},
               onStartNewConversation: () {},
               onSubmitMessage: (_, {required attachments}) async => true,
@@ -130,6 +132,7 @@ void main() {
                 ],
                 streamingText: stream,
                 isWorking: true,
+                now: DateTime.utc(2026),
                 onOpenMenu: overlay ? null : () {},
                 onStartNewConversation: () {},
                 onSubmitMessage: (_, {required attachments}) async => true,
@@ -164,6 +167,7 @@ void main() {
             timeline: const [],
             streamingText: stream,
             isWorking: true,
+            now: DateTime.utc(2026),
             onOpenMenu: () {},
             onStartNewConversation: () {},
             onSubmitMessage: (_, {required attachments}) async => true,
@@ -214,14 +218,11 @@ void main() {
             theme: ApolloTheme.dark(),
             builder: withDraftScope,
             home: ConversationScreen(
-              conversation: Conversation(
-                id: 'history',
-                createdAt: time,
-                updatedAt: time,
-              ),
+              conversation: Conversation(id: 'history', updatedAt: time),
               timeline: timeline,
               streamingText: stream,
               isWorking: true,
+              now: time,
               onOpenMenu: () {},
               onStartNewConversation: () {},
               onSubmitMessage: (_, {required attachments}) async => true,
@@ -273,11 +274,10 @@ void main() {
           ),
         );
         final liveSteps = [
-          ActivityStep(
+          const ActivityStep(
             stepId: 'tool-1',
             kind: ActivityStepKind.tool,
             status: ActivityStepStatus.running,
-            timestamp: DateTime.utc(2026),
             toolName: 'web_search',
           ),
         ];
@@ -303,6 +303,7 @@ void main() {
                   conversation: null,
                   timeline: const [],
                   isWorking: true,
+                  now: DateTime.utc(2026),
                   liveActivitySteps: AlwaysStoppedAnimation(liveSteps),
                   activePrompt: currentPrompt,
                   onOpenMenu: () {},
@@ -344,11 +345,10 @@ void main() {
       'streaming text',
       (tester) async {
         final liveSteps = [
-          ActivityStep(
+          const ActivityStep(
             stepId: 'tool-1',
             kind: ActivityStepKind.tool,
             status: ActivityStepStatus.running,
-            timestamp: DateTime.utc(2026),
             toolName: 'web_search',
           ),
         ];
@@ -372,6 +372,7 @@ void main() {
                 conversation: null,
                 timeline: const [],
                 isWorking: true,
+                now: DateTime.utc(2026),
                 liveActivitySteps: AlwaysStoppedAnimation(liveSteps),
                 streamingText: stream,
                 onOpenMenu: () {},

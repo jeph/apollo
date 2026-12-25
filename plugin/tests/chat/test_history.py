@@ -119,7 +119,6 @@ class TestComputePageFingerprint:
             step_id="search",
             kind=activity.StepKind.TOOL,
             status=activity.StepStatus.COMPLETED,
-            timestamp_ms=20,
             result="first",
         )
         reply = _msg(1, chat_domain.MessageRole.ASSISTANT, "done")

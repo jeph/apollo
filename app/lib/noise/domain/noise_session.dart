@@ -45,7 +45,7 @@ final class NoiseSession {
     return _cipher.handshakeHash();
   }
 
-  Future<Uint8List> writeHandshakeMessage([Uint8List? payload]) {
+  Future<Uint8List> writeHandshakeMessage(Uint8List payload) {
     return _cipher.writeHandshakeMessage(payload);
   }
 

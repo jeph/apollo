@@ -8,7 +8,7 @@ Apollo is available under the [MIT License](LICENSE). See [Licensing](#licensing
 
 Your phone and Hermes both connect to the same relay. If you don't have a relay URL yet, [set up the relay](#set-up-the-relay) first.
 
-Apollo requires Hermes 1.0.0 or later. Run `hermes --version` to check your installation. Switch to the profile you use for your assistant before installing the plugin.
+Apollo requires Hermes 1.0.1 or later. Run `hermes --version` to check your installation. Switch to the profile you use for your assistant before installing the plugin.
 
 ```bash
 hermes plugins install jeph/apollo#plugin
@@ -31,7 +31,7 @@ hermes config set plugins.stream_reasoning_deltas true
 
 If Apollo cannot verify the Hermes version or reports a missing API at startup, update to a tagged Hermes release and restart the gateway.
 
-For a non-interactive install, set `APOLLO_RELAY_URL` in the profile's `.env` file first. If you trust the plugin and approve its dependencies, add `--enable --yes-deps` to the install command. Check `hermes plugins install --help` for support in your version of Hermes.
+For a non-interactive install, set `APOLLO_RELAY_URL` in the profile's `.env` file first. If you trust the plugin and approve its dependencies, add `--enable --yes-deps` to the install command.
 
 To install a specific version, use the `hermes plugins install` command in that [release's notes](https://github.com/jeph/apollo/releases). Use the app and relay from the same release.
 
@@ -483,7 +483,7 @@ For anything else about a call, write the scripts as JSON and pass them with `--
 | `steps` | The exact course of the call, instead of `hears` |
 | `results` | What the voice does with each result it gets, in order. After the last entry it decides by itself |
 | `commentary` | The same for messages on the `commentary` channel, which are otherwise never spoken |
-| `refuse` | Refuse the call: `{"as": "not_signed_in"}` or `{"as": "used_up"}`, with optional `resets_at` and `voice_limit_message` |
+| `refuse` | Refuse the call: `{"as": "not_signed_in"}` or `{"as": "used_up"}`, with optional `resets_at` |
 | `answers_after` | Seconds until the call is answered (default `0`) |
 | `interruptible` | Whether speaking stops the voice (default `true`) |
 | `repeat` | Start over after the last step (default `false`, or `true` without `steps` and `hears`) |

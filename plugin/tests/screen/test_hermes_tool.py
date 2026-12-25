@@ -75,7 +75,7 @@ class _Gateway:
 def engine(tmp_path: pathlib.Path) -> Iterator[sqlalchemy.Engine]:
     engine = sqlalchemy_db.create_sqlite_engine(tmp_path / "apollo.db")
     try:
-        sqlalchemy_db.initialize_schema(engine)
+        sqlalchemy_db.initialize_schema(engine, now_ms=lambda: 0)
         yield engine
     finally:
         engine.dispose()

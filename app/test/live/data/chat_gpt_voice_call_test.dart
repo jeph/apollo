@@ -15,16 +15,12 @@ import '../domain/fake_timers.dart';
 import 'fake_voice_line.dart';
 
 final class _FakeCallStarter implements CallStarter {
-  ({String offer, String conversationId, String? voice})? request;
+  ({String offer, String? voice})? request;
   Future<String> Function() reply = () async => 'the answer';
 
   @override
-  Future<String> answer(
-    String offer, {
-    required String conversationId,
-    String? voice,
-  }) {
-    request = (offer: offer, conversationId: conversationId, voice: voice);
+  Future<String> answer(String offer, {String? voice}) {
+    request = (offer: offer, voice: voice);
     return reply();
   }
 }
@@ -59,7 +55,6 @@ void main() {
     call = ChatGptVoiceCall(
       openLine: () => openLine(),
       starter: starter,
-      conversationId: 'chat',
       voice: 'juniper',
       startTimer: timers.start,
       log: FilteringAppLogger(minimumLevel: LogLevel.debug, sink: log),
@@ -83,11 +78,7 @@ void main() {
     test('should be ready once OpenAI has answered the offer', () async {
       await startAndGetReady();
 
-      expect(starter.request, (
-        offer: 'the offer',
-        conversationId: 'chat',
-        voice: 'juniper',
-      ));
+      expect(starter.request, (offer: 'the offer', voice: 'juniper'));
       expect(line.answer, 'the answer');
       expect(line.isMicrophoneOn, isTrue);
       expect(events, const [CallReady()]);

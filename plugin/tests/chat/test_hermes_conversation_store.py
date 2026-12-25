@@ -7,7 +7,7 @@ import types
 from typing import TYPE_CHECKING, Never
 
 import pytest
-from tests.chat import hermes_store
+from tests.chat import hermes_store, stubs
 
 from apollo_plugin.chat import (
     attachments,
@@ -31,7 +31,7 @@ _FAKE_SESSION_WRITE_GUARDED_CLS = type("SessionWriteGuarded", (Exception,), {})
 def messages(tmp_path: pathlib.Path) -> Iterator[message_store.SqlAlchemyMessageStore]:
     engine = sqlalchemy_db.create_sqlite_engine(tmp_path / "apollo.db")
     try:
-        sqlalchemy_db.initialize_schema(engine)
+        sqlalchemy_db.initialize_schema(engine, now_ms=lambda: 0)
         yield message_store.SqlAlchemyMessageStore(engine)
     finally:
         engine.dispose()
@@ -92,11 +92,16 @@ class TestHermesConversationStore:
             ]
         )
         adapter = hermes_conversation_store.HermesConversationStore(
-            tmp_path, persistence=hermes_store.persistence(sessions), messages=messages
+            tmp_path,
+            persistence=hermes_store.persistence(sessions),
+            messages=messages,
+            route_cleaner=stubs.UNUSED,
         )
         messages.save(_reply("new", "Superseded"))
         new = messages.save(_reply("new", "  First\n second  ", 1_700_000_500_000))
         old = messages.save(_reply("old", "Older message"))
+        assert new.message_id is not None
+        assert old.message_id is not None
 
         summaries = asyncio.run(adapter.list_conversations())
 
@@ -107,7 +112,6 @@ class TestHermesConversationStore:
                 title_source=conversations.TitleSource.DERIVED,
                 latest_message_id=new.message_id,
                 latest_message_preview="First second",
-                created_at_ms=1_700_000_000_000,
                 updated_at_ms=1_700_000_500_000,
             ),
             conversations.ConversationSummary(
@@ -116,7 +120,6 @@ class TestHermesConversationStore:
                 title_source=conversations.TitleSource.LLM,
                 latest_message_id=old.message_id,
                 latest_message_preview="Older message",
-                created_at_ms=1_700_000_000_000,
                 updated_at_ms=1_700_000_100_000,
             ),
         )
@@ -127,7 +130,10 @@ class TestHermesConversationStore:
         session = hermes_store.Session("sess", chat_id="ghost", title="Original")
         sessions = hermes_store.Sessions([hermes_store.Entry(session)])
         adapter = hermes_conversation_store.HermesConversationStore(
-            tmp_path, persistence=hermes_store.persistence(sessions), messages=messages
+            tmp_path,
+            persistence=hermes_store.persistence(sessions),
+            messages=messages,
+            route_cleaner=stubs.UNUSED,
         )
 
         assert asyncio.run(adapter.get_conversation("ghost")) is None
@@ -136,34 +142,6 @@ class TestHermesConversationStore:
         assert not asyncio.run(adapter.delete_conversation("ghost"))
         assert sessions.get("sess") == hermes_store.Session(
             "sess", chat_id="ghost", title="Original"
-        )
-
-    def test_should_omit_message_details_while_polling_titles(
-        self, tmp_path: pathlib.Path, messages: message_store.SqlAlchemyMessageStore
-    ) -> None:
-        session = hermes_store.Session(
-            "sess-1",
-            chat_id="conv-1",
-            title="Dinner",
-            title_source=conversations.TitleSource.LLM,
-        )
-        sessions = hermes_store.Sessions([hermes_store.Entry(session)])
-        adapter = hermes_conversation_store.HermesConversationStore(
-            tmp_path, persistence=hermes_store.persistence(sessions), messages=messages
-        )
-        messages.save(_reply("conv-1", "Dinner is booked"))
-
-        metadata = asyncio.run(
-            adapter.get_conversation("conv-1", include_history=False)
-        )
-
-        assert metadata == conversations.ConversationSummary(
-            conversation_id="conv-1",
-            title="Dinner",
-            title_source=conversations.TitleSource.LLM,
-            latest_message_id=None,
-            created_at_ms=1_700_000_000_000,
-            updated_at_ms=1_700_000_100_000,
         )
 
     @pytest.mark.parametrize(
@@ -185,6 +163,7 @@ class TestHermesConversationStore:
             tmp_path,
             persistence=hermes_store.persistence(hermes_store.Sessions([])),
             messages=messages,
+            route_cleaner=stubs.UNUSED,
         )
         saved = messages.save(
             chat_domain.ChatMessageEvent(
@@ -196,6 +175,7 @@ class TestHermesConversationStore:
                 attachments=(attachments.Attachment("file-1", name, mime, 512),),
             )
         )
+        assert saved.message_id is not None
 
         summary = asyncio.run(adapter.get_conversation("files"))
 
@@ -205,7 +185,6 @@ class TestHermesConversationStore:
             title_source=None,
             latest_message_id=saved.message_id,
             latest_message_preview=expected,
-            created_at_ms=1234,
             updated_at_ms=1234,
         )
 
@@ -230,13 +209,13 @@ class TestHermesConversationStore:
             route_cleaner=lambda ids: cleaned_routes.append(tuple(ids)),
         )
         saved = messages.save(_reply("local", "Unsent to Hermes", 1234))
+        assert saved.message_id is not None
         expected = conversations.ConversationSummary(
             conversation_id="local",
             title=None,
             title_source=None,
             latest_message_id=saved.message_id,
             latest_message_preview="Unsent to Hermes",
-            created_at_ms=1234,
             updated_at_ms=1234,
         )
 
@@ -257,9 +236,13 @@ class TestHermesConversationStore:
         )
         sessions = hermes_store.Sessions([hermes_store.Entry(session)])
         adapter = hermes_conversation_store.HermesConversationStore(
-            tmp_path, persistence=hermes_store.persistence(sessions), messages=messages
+            tmp_path,
+            persistence=hermes_store.persistence(sessions),
+            messages=messages,
+            route_cleaner=stubs.UNUSED,
         )
         saved = messages.save(_reply("conv-1", "Latest"))
+        assert saved.message_id is not None
 
         renamed = asyncio.run(adapter.rename_conversation("conv-1", "Renamed Thread"))
 
@@ -269,7 +252,6 @@ class TestHermesConversationStore:
             title_source=conversations.TitleSource.USER,
             latest_message_id=saved.message_id,
             latest_message_preview="Latest",
-            created_at_ms=1_700_000_000_000,
             updated_at_ms=1_700_000_100_000,
         )
         assert asyncio.run(adapter.get_conversation("conv-1")) == renamed
@@ -280,7 +262,10 @@ class TestHermesConversationStore:
         session = hermes_store.Session("sess-1", chat_id="conv-1")
         sessions = hermes_store.Sessions([hermes_store.Entry(session)])
         adapter = hermes_conversation_store.HermesConversationStore(
-            tmp_path, persistence=hermes_store.persistence(sessions), messages=messages
+            tmp_path,
+            persistence=hermes_store.persistence(sessions),
+            messages=messages,
+            route_cleaner=stubs.UNUSED,
         )
         messages.save(_reply("conv-1", "Latest"))
 
@@ -311,10 +296,8 @@ class TestHermesConversationStore:
         retention = types.ModuleType("session_retention")
         vars(retention).update(after_sessions_removed=after_sessions_removed)
         monkeypatch.setitem(sys.modules, retention.__name__, retention)
-        tip = hermes_store.Session(
-            "tip", chat_id="conv-del", session_key="key", parent_session_id="parent"
-        )
-        parent = hermes_store.Session("parent", end_reason="compression", started_at=1)
+        tip = hermes_store.Session("tip", chat_id="conv-del", session_key="key")
+        parent = hermes_store.Session("parent", session_key="key", started_at=1)
         older = hermes_store.Session("older", session_key="key", started_at=2)
         sessions = hermes_store.Sessions(
             [hermes_store.Entry(tip)], related=[parent, older]

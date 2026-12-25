@@ -113,13 +113,13 @@ class ProtocolVersionMismatchScreen extends StatelessWidget {
   const new({
     required this.mismatch,
     required this.onRetry,
-    this.onBack,
+    required this.onBack,
     super.key,
   });
 
   final ProtocolMismatch mismatch;
   final VoidCallback onRetry;
-  final VoidCallback? onBack;
+  final VoidCallback onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -172,14 +172,12 @@ class ProtocolVersionMismatchScreen extends StatelessWidget {
                   onRetry();
                 },
               ),
-              if (onBack != null) ...[
-                const SizedBox(height: 6),
-                ApolloButton(
-                  label: 'Back',
-                  variant: ApolloButtonVariant.quiet,
-                  onPressed: onBack,
-                ),
-              ],
+              const SizedBox(height: 6),
+              ApolloButton(
+                label: 'Back',
+                variant: ApolloButtonVariant.quiet,
+                onPressed: onBack,
+              ),
             ],
           ),
         ),

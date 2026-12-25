@@ -114,12 +114,12 @@ def _parse_app_connect_params(raw_params: object) -> domain.AppConnectSignal:
         msg = "invalid app_connect params"
         raise ControlProtocolError(msg) from exc
     if isinstance(params, wire.DeviceConnect):
-        return domain.AppConnectSignal(
+        return domain.DeviceConnectSignal(
             session_id=params.session_id,
             mailbox_id=params.mailbox_id,
             device_id=params.device_id,
         )
-    return domain.AppConnectSignal(
+    return domain.ChallengeConnectSignal(
         session_id=params.session_id,
         mailbox_id=params.mailbox_id,
         challenge_id=params.challenge_id,

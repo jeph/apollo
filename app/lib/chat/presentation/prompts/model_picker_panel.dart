@@ -12,8 +12,8 @@ class ModelPickerPanel extends StatefulWidget {
   const new({
     required this.picker,
     required this.onRespond,
-    this.isSubmitting = false,
-    this.errorText,
+    required this.isSubmitting,
+    required this.errorText,
     super.key,
   });
 
@@ -241,7 +241,7 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
           key: ValueKey<String>(
             'model-search-match-${match.provider.slug}-${match.model.modelId}',
           ),
-          label: match.model.label,
+          label: match.model.modelId,
           selected: match.isCurrent,
           metaText: _formatCrossProviderMeta(match),
           enabled: !widget.isSubmitting,
@@ -337,7 +337,7 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
         const SizedBox(height: 8),
         _ModelOptionRow(
           key: ValueKey<String>('model-option-${model.modelId}'),
-          label: model.label,
+          label: model.modelId,
           selected: model.isCurrent,
           metaText: _formatModelMeta(model),
           enabled: !widget.isSubmitting,

@@ -77,9 +77,7 @@ class TestStatusDomain:
             relay_url="wss://relay.example.com",
             mailbox_id=keypair.mailbox_id,
             active_sessions=2,
-            reconnect_attempts=0,
             pid=42,
-            updated_at=connected_at,
             connected_at=connected_at,
         )
         runtime_config = plugin_config.PluginRuntimeConfig(

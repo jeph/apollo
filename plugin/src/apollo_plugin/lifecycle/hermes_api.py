@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from types import ModuleType
 
-MINIMUM_VERSION = version.Version("1.0.0")
+MINIMUM_VERSION = version.Version("1.0.1")
 
 
 class UnsupportedHermesError(RuntimeError):

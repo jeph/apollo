@@ -99,7 +99,6 @@ void main() {
               title: id,
               latestMessageId: newest,
               lastReadMessageId: newest,
-              createdAt: DateTime.utc(2026),
               updatedAt: DateTime.utc(2026),
             ),
         ];

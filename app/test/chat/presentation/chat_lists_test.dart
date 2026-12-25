@@ -19,7 +19,7 @@ void main() {
       () async {
         final now = DateTime.utc(2026);
         await stack.conversations.upsert(
-          Conversation(id: 'trip', createdAt: now, updatedAt: now),
+          Conversation(id: 'trip', updatedAt: now),
         );
         await stack.localStore.upsertInboxCards([
           InboxCard(

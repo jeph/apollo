@@ -381,7 +381,6 @@ void main() {
           conversationId: 'lease',
           title: 'Lease',
           latestMessageId: 3000,
-          createdAt: DateTime.utc(2026),
           updatedAt: DateTime.utc(2026, 12),
         ),
       ];
@@ -447,7 +446,6 @@ void main() {
           conversationId: 'lease',
           title: 'Lease',
           latestMessageId: 1040,
-          createdAt: DateTime.utc(2026),
           updatedAt: DateTime.utc(2026, 12),
         ),
       ];
@@ -574,14 +572,12 @@ void main() {
         conversationId: 'conv-1',
         text: 'Already synced',
         createdAt: ts,
-        updatedAt: ts,
       );
       final stillQueued = OutboxMessage(
         clientMessageId: 'msg-2',
         conversationId: 'conv-1',
         text: 'Still pending',
         createdAt: ts.add(const Duration(seconds: 5)),
-        updatedAt: ts.add(const Duration(seconds: 5)),
       );
 
       final timeline = mergeConversationTimeline(
@@ -610,7 +606,6 @@ void main() {
       conversationId: 'trip',
       latestMessageId: 12,
       lastReadMessageId: read,
-      createdAt: stack.clock.now(),
       updatedAt: stack.clock.now(),
     );
 
@@ -753,7 +748,7 @@ void main() {
             ),
           );
         await arrived;
-        pending.complete(ChatSyncSnapshot(conversations: [summary(3)]));
+        pending.complete(syncSnapshot(conversations: [summary(3)]));
         await syncing;
         expect(
           (await stack.conversations.findById('trip'))!.lastReadMessageId,
@@ -778,7 +773,6 @@ void main() {
           conversationId: 'train',
           latestMessageId: 45,
           lastReadMessageId: read,
-          createdAt: stack.clock.now(),
           updatedAt: stack.clock.now(),
         );
         stack.gatewayClient.syncedConversations = [summary(null)];
@@ -1223,7 +1217,6 @@ void main() {
               conversationId: queued.conversationId,
               text: 'Offline prompt',
               createdAt: queued.createdAt,
-              updatedAt: stack.clock.now(),
               attemptCount: 1,
             ),
           ),
@@ -1254,9 +1247,7 @@ void main() {
             text: 'Rejected prompt',
             status: OutboxMessageStatus.failed,
             createdAt: queued.createdAt,
-            updatedAt: stack.clock.now(),
             attemptCount: 1,
-            errorMessage: 'message rejected',
           ),
         ),
       );
@@ -1539,7 +1530,6 @@ void main() {
           conversationId: 'conv-synced',
           title: 'Dinner on Saturday',
           latestMessageId: 4,
-          createdAt: t0.subtract(const Duration(hours: 2)),
           updatedAt: t0.subtract(const Duration(minutes: 5)),
         ),
       ];
@@ -1655,28 +1645,24 @@ void main() {
               conversationId: 'conv-uncached',
               title: 'Never opened',
               latestMessageId: 9,
-              createdAt: t0.subtract(const Duration(hours: 1)),
               updatedAt: t0,
             ),
             ChatConversationSummary(
               conversationId: 'conv-same',
               title: 'Up to date',
               latestMessageId: 5,
-              createdAt: t0.subtract(const Duration(hours: 1)),
               updatedAt: t0,
             ),
             ChatConversationSummary(
               conversationId: 'conv-behind',
               title: 'Behind by 3',
               latestMessageId: 5,
-              createdAt: t0.subtract(const Duration(hours: 1)),
               updatedAt: t0,
             ),
             ChatConversationSummary(
               conversationId: 'conv-rewound',
               title: 'Rewound after /undo',
               latestMessageId: 1,
-              createdAt: t0.subtract(const Duration(hours: 1)),
               updatedAt: t0,
             ),
           ]
@@ -1816,7 +1802,6 @@ void main() {
               conversationId: 'conv-page',
               title: 'Paginated thread',
               latestMessageId: 4,
-              createdAt: t0,
               updatedAt: t0.add(const Duration(seconds: 4)),
             ),
           ]
@@ -1923,7 +1908,7 @@ void main() {
         addTearDown(stack.dispose);
         await stack.service.connect(_buildTarget());
         final time = stack.clock.now();
-        final created = time.subtract(const Duration(hours: 1));
+        final earlier = time.subtract(const Duration(hours: 1));
         final pending = stack.gatewayClient.pendingSync =
             Completer<ChatSyncSnapshot>();
         final syncing = stack.service.syncConversations();
@@ -1941,15 +1926,14 @@ void main() {
         await arrived;
 
         pending.complete(
-          ChatSyncSnapshot(
+          syncSnapshot(
             conversations: [
               ChatConversationSummary(
                 conversationId: 'art',
                 title: 'Gallery',
                 latestMessageId: 4,
                 latestMessagePreview: 'Free on Sunday',
-                createdAt: created,
-                updatedAt: created,
+                updatedAt: earlier,
               ),
             ],
           ),
@@ -1964,8 +1948,7 @@ void main() {
             emoji: '🎨',
             latestMessageId: 4,
             latestMessagePreview: 'Free on Sunday',
-            createdAt: created,
-            updatedAt: created,
+            updatedAt: earlier,
           ),
         );
       },
@@ -1981,7 +1964,6 @@ void main() {
           ChatConversationSummary(
             conversationId: 'trip',
             title: 'Vacation',
-            createdAt: time,
             updatedAt: time,
           ),
         ];
@@ -1995,13 +1977,12 @@ void main() {
         );
 
         pending.complete(
-          ChatSyncSnapshot(
+          syncSnapshot(
             conversations: [
               ChatConversationSummary(
                 conversationId: 'trip',
                 title: 'Vacation',
                 emoji: '🇵🇹',
-                createdAt: time,
                 updatedAt: time,
               ),
             ],
@@ -2015,7 +1996,6 @@ void main() {
             id: 'trip',
             title: 'Lisbon',
             emoji: '🇵🇹',
-            createdAt: time,
             updatedAt: time,
           ),
         );
@@ -2030,7 +2010,6 @@ void main() {
         final time = stack.clock.now();
         final removed = ChatConversationSummary(
           conversationId: 'removed',
-          createdAt: time,
           updatedAt: time,
         );
         stack.gatewayClient.syncedConversations = [
@@ -2038,7 +2017,6 @@ void main() {
           ChatConversationSummary(
             conversationId: 'trip',
             title: 'Lisbon',
-            createdAt: time,
             updatedAt: time,
           ),
         ];
@@ -2075,7 +2053,7 @@ void main() {
             ),
           );
         final live = await arrived;
-        pending.complete(ChatSyncSnapshot(conversations: [removed]));
+        pending.complete(syncSnapshot(conversations: [removed]));
         await syncing;
         expect(await stack.conversations.findById('removed'), isNull);
         expect(await stack.messages.listByConversation('new'), [live]);
@@ -2085,7 +2063,6 @@ void main() {
             id: 'trip',
             title: 'Lisbon',
             emoji: '🇵🇹',
-            createdAt: time,
             updatedAt: time,
           ),
         );
@@ -2159,7 +2136,6 @@ void main() {
             ChatConversationSummary(
               conversationId: 'thread',
               latestMessageId: 2,
-              createdAt: time,
               updatedAt: time,
             ),
           ]
@@ -2210,7 +2186,6 @@ void main() {
                 conversationId: id,
                 title: id,
                 latestMessageId: 2,
-                createdAt: now,
                 updatedAt: now,
               ),
           ]
@@ -2306,7 +2281,6 @@ void main() {
             conversationId: 'conv-cancel',
             title: 'Cancel test',
             latestMessageId: 3,
-            createdAt: t0,
             updatedAt: t0,
           ),
         ]
@@ -2760,13 +2734,12 @@ void main() {
             ),
           )
           ..emitEvent(
-            ChatStepEvent(
+            const ChatStepEvent(
               conversationId: 'conv-other',
               step: ActivityStep(
                 stepId: 'step-other',
                 kind: ActivityStepKind.tool,
                 status: ActivityStepStatus.running,
-                timestamp: stack.clock.now(),
                 toolName: 'web_search',
               ),
             ),
@@ -2801,7 +2774,6 @@ void main() {
         conversationId: 'trip',
         text: 'Book two seats',
         createdAt: DateTime.utc(2026, 3, 1, 10),
-        updatedAt: DateTime.utc(2026, 3, 1, 10),
       );
       await stack.outbox.enqueue(queued);
 

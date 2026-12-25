@@ -45,10 +45,6 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         request.settimeout(idle_seconds)
         super().__init__(request, client_address, server)
 
-    def do_GET(self) -> None:
-        if self._is_meant_for(ssh_adapter.ALLOWANCE_PATH):
-            self._answer(lambda: self._calls.allowance(self._plugin_headers()))
-
     def do_POST(self) -> None:
         body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
         if not self._is_meant_for(ssh_adapter.CALL_PATH, ssh_adapter.LOOK_PATH):
@@ -130,10 +126,6 @@ def _limit_reached(used: domain.UsedShare) -> domain.Reply:
                 "type": "usage_limit_reached",
                 "message": "The limit of apollo-dev is reached",
                 "resets_at": used.resets_at,
-            },
-            "voice_limit_message": {
-                "description": f"{used.percent}% of the allowance is used, "
-                "and test calls stop there."
             },
         },
     )

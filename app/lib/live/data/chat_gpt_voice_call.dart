@@ -25,7 +25,6 @@ final class ChatGptVoiceCall implements VoiceCall {
   new({
     required this._openLine,
     required this._starter,
-    required this._conversationId,
     required this._startTimer,
     required this._log,
     this._voice,
@@ -33,7 +32,6 @@ final class ChatGptVoiceCall implements VoiceCall {
 
   final Future<VoiceLine> Function() _openLine;
   final CallStarter _starter;
-  final String _conversationId;
   final String? _voice;
   final Timer Function(Duration, void Function()) _startTimer;
   final AppLogger _log;
@@ -153,11 +151,7 @@ final class ChatGptVoiceCall implements VoiceCall {
       await line.setVoiceOn(isOn: _isAudible);
       final offer = await line.offer();
       if (_hasEnded) return;
-      final answer = await _starter.answer(
-        offer,
-        conversationId: _conversationId,
-        voice: _voice,
-      );
+      final answer = await _starter.answer(offer, voice: _voice);
       if (_hasEnded) return;
       _watchConnection();
       await line.accept(answer);

@@ -300,7 +300,7 @@
     "Delivery": {
       "enum": [
         "sent",
-        "dead_token",
+        "unregistered",
         "failed"
       ],
       "title": "Delivery",

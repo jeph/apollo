@@ -69,22 +69,16 @@ class InboxDayHeader extends StatelessWidget {
   const new({required this.createdAt, required this.now, super.key});
 
   final DateTime createdAt;
-  final DateTime? now;
+  final DateTime now;
 
-  String get _label {
-    final current = now;
-    if (current != null) {
-      switch (classifyConversationDateBucket(createdAt, now: current)) {
-        case ConversationDateBucket.today:
-          return 'Today';
-        case ConversationDateBucket.yesterday:
-          return 'Yesterday';
-        case ConversationDateBucket.earlier:
-          break;
-      }
-    }
-    return formatLongCalendarDate(createdAt.toLocal());
-  }
+  String get _label =>
+      switch (classifyConversationDateBucket(createdAt, now: now)) {
+        ConversationDateBucket.today => 'Today',
+        ConversationDateBucket.yesterday => 'Yesterday',
+        ConversationDateBucket.earlier => formatLongCalendarDate(
+          createdAt.toLocal(),
+        ),
+      };
 
   @override
   Widget build(BuildContext context) => Padding(

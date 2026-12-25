@@ -18,7 +18,6 @@ from apollo_plugin.chat import (
     hermes_conversation_store,
     hermes_emoji,
     hermes_media,
-    hermes_persistence,
     hermes_platform_adapter,
     hermes_turn_hooks,
     history,
@@ -75,12 +74,6 @@ if TYPE_CHECKING:
     from apollo_plugin.chat import attachments as media
 
 
-PLUGIN_METADATA = lifecycle_domain.PluginMetadata(
-    name=plugin_config.PLUGIN_NAME,
-    version=plugin_config.plugin_version(),
-)
-
-
 @dataclasses.dataclass(frozen=True)
 class _CompositionContext:
     hermes_home: pathlib.Path
@@ -102,10 +95,16 @@ def _now_ms() -> int:
     return chat_domain.datetime_to_epoch_ms(_utc_now())
 
 
+def _open_database(db_path: pathlib.Path) -> sqlalchemy.Engine:
+    engine = sqlalchemy_db.create_sqlite_engine(db_path)
+    sqlalchemy_db.initialize_schema(engine, now_ms=_now_ms)
+    return engine
+
+
 def _save_standalone(db_path: pathlib.Path, content: str) -> inbox_domain.InboxCard:
     engine = sqlalchemy_db.create_sqlite_engine(db_path)
     try:
-        sqlalchemy_db.initialize_schema(engine)
+        sqlalchemy_db.initialize_schema(engine, now_ms=_now_ms)
         return inbox_storage.SqlAlchemyInboxStore(engine).add(
             title=None, content=content, created_at_ms=_now_ms()
         )
@@ -191,9 +190,7 @@ def _build_pushes(
     relay: Callable[[], relay_domain.RelayClient | None],
 ) -> tuple[push_service.PushService, registration.RegistrationService]:
     async def _title(conversation_id: str) -> str | None:
-        summary = await conversation_store.get_conversation(
-            conversation_id, include_history=False
-        )
+        summary = await conversation_store.get_conversation(conversation_id)
         return summary.title if summary is not None else None
 
     async def _send_push(push: push_domain.Push) -> push_domain.Delivery:
@@ -248,7 +245,7 @@ def _build_platform_runtime(
     dispatcher: hermes_platform_adapter.LateBoundTurnDispatcher,
 ) -> hermes_platform_adapter.PlatformAdapterRuntime:
     flush_scheduler = event_broadcaster.AsyncioDeltaFlushScheduler()
-    engine = sqlalchemy_db.create_sqlite_engine(ctx.runtime_config.database_path)
+    engine = _open_database(ctx.runtime_config.database_path)
     dedup_store = sqlalchemy_store.SqlAlchemyClientMessageDedupStore(engine)
     search_service = search.SearchService(index=search_index.SqliteMessageIndex(engine))
     history_store = message_store.SqlAlchemyMessageStore(engine)
@@ -450,9 +447,7 @@ def _compose_surfaces(
     ctx: hermes_adapter.HermesPluginContext,
     request_signed_in: Callable[..., Any] | None,
 ) -> hermes_adapter.HermesSurfaces:
-    hermes_home = plugin_config.resolve_hermes_home(
-        env, hermes_adapter.default_hermes_home()
-    )
+    hermes_home = hermes_adapter.default_hermes_home()
     runtime_config = plugin_config.resolve_runtime_config(
         env, hermes_adapter.default_plugin_data_dir()
     )
@@ -490,11 +485,7 @@ def _compose_surfaces(
         random_bytes=random_bytes,
         relay_resolver=_resolve_relay,
     )
-    turn_hook_bridge = hermes_turn_hooks.HermesTurnHookBridge(
-        session_resolver=hermes_persistence.SessionResolver(
-            hermes_home, persistence=api.persistence
-        ),
-    )
+    turn_hook_bridge = hermes_turn_hooks.HermesTurnHookBridge()
     composition_ctx = _CompositionContext(
         hermes_home=hermes_home,
         api=api,
@@ -536,11 +527,7 @@ def register(
     ctx: hermes_adapter.HermesPluginContext,
     *,
     request_signed_in: Callable[..., Any] | None = None,
-) -> lifecycle_domain.RegistrationStatus:
+) -> None:
     api = hermes_api.load()
-    lifecycle = lifecycle_domain.PluginLifecycle(PLUGIN_METADATA)
-    registrar = hermes_adapter.HermesLifecycleAdapter(ctx)
-    status = lifecycle.activate(registrar)
     surfaces = _compose_surfaces(api, os.environ, ctx, request_signed_in)
     hermes_adapter.register_hermes_surfaces(ctx, surfaces)
-    return status

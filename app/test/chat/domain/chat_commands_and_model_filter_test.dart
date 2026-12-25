@@ -120,19 +120,9 @@ void main() {
           isCurrent: true,
           totalModels: 3,
           models: const [
-            ChatModelPickerModel(
-              modelId: 'claude-opus-4.5',
-              label: 'claude-opus-4.5',
-            ),
-            ChatModelPickerModel(
-              modelId: 'claude-sonnet-4.5',
-              label: 'claude-sonnet-4.5',
-              isCurrent: true,
-            ),
-            ChatModelPickerModel(
-              modelId: 'claude-opus-4.1',
-              label: 'claude-opus-4.1',
-            ),
+            ChatModelPickerModel(modelId: 'claude-opus-4.5'),
+            ChatModelPickerModel(modelId: 'claude-sonnet-4.5', isCurrent: true),
+            ChatModelPickerModel(modelId: 'claude-opus-4.1'),
           ],
         ),
         ChatModelPickerProvider(
@@ -140,18 +130,9 @@ void main() {
           name: 'OpenRouter',
           totalModels: 48,
           models: const [
-            ChatModelPickerModel(
-              modelId: 'anthropic/claude-opus-4.5',
-              label: 'anthropic/claude-opus-4.5',
-            ),
-            ChatModelPickerModel(
-              modelId: 'anthropic/claude-opus-4.1',
-              label: 'anthropic/claude-opus-4.1',
-            ),
-            ChatModelPickerModel(
-              modelId: 'openai/gpt-5',
-              label: 'openai/gpt-5',
-            ),
+            ChatModelPickerModel(modelId: 'anthropic/claude-opus-4.5'),
+            ChatModelPickerModel(modelId: 'anthropic/claude-opus-4.1'),
+            ChatModelPickerModel(modelId: 'openai/gpt-5'),
           ],
         ),
       ],

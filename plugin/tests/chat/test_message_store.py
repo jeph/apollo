@@ -25,7 +25,7 @@ _USER = call_context.Speaker.USER
 def _open_store(path: pathlib.Path) -> Generator[message_store.SqlAlchemyMessageStore]:
     engine = sqlalchemy_db.create_sqlite_engine(path)
     try:
-        sqlalchemy_db.initialize_schema(engine)
+        sqlalchemy_db.initialize_schema(engine, now_ms=lambda: 0)
         yield message_store.SqlAlchemyMessageStore(engine)
     finally:
         engine.dispose()
@@ -65,7 +65,6 @@ class TestSqlAlchemyMessageStore:
                 step_id="step1",
                 kind=activity.StepKind.TOOL,
                 status=activity.StepStatus.FAILED,
-                timestamp_ms=1_700_000_000_002,
                 duration_ms=20,
                 tool_name="lookup",
                 arguments='{"q":"résumé"}',

@@ -2,7 +2,7 @@
   {"method": "message", "params": {"conversation_id": "chat", "role": "user", "content": "Find me a train to Porto", "timestamp_ms": 1798143565942, "message_id": 202, "client_message_id": "A"}},
   {"method": "turn", "params": {"conversation_id": "chat", "status": "started", "timestamp_ms": 1798143565945, "client_message_id": "A"}},
   {"method": "send", "params": {"client_message_id": "A", "text": "Find me a train to Porto", "from_live": false, "pending": false}},
-  {"method": "step", "params": {"conversation_id": "chat", "step_id": "call_ab3d6640", "kind": "tool", "status": "running", "timestamp_ms": 1798143566707, "tool_name": "terminal"}},
+  {"method": "step", "params": {"conversation_id": "chat", "step_id": "call_ab3d6640", "kind": "tool", "status": "running", "tool_name": "terminal"}},
   {"method": "turn", "params": {"conversation_id": "chat", "status": "stopped", "timestamp_ms": 1798143566745, "client_message_id": "A"}},
   {"method": "stop", "params": {"stopped": true}},
   {"method": "message", "params": {"conversation_id": "chat", "role": "user", "content": "What is the weather tomorrow?", "timestamp_ms": 1798143566747, "message_id": 203, "client_message_id": "C"}},

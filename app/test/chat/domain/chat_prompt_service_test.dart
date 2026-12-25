@@ -110,16 +110,13 @@ void main() {
         );
         stack.gatewayClient.emitEvent(ChatPromptClosedEvent(prompt.promptId));
         await cleared;
-        pending.complete(
-          ChatSyncSnapshot(conversations: const [], prompts: [prompt]),
-        );
+        pending.complete(syncSnapshot(prompts: [prompt]));
         await syncing;
         expect(stack.service.openPrompts, isEmpty);
       },
     );
     test(
-      'should replace umbrella clarify step with per-question answered steps '
-      'and persist them on the assistant reply',
+      'should replace umbrella clarify step with per-question answered steps',
       () async {
         final stack = await TestChatStack.open(
           initialTime: DateTime.utc(2026, 12, 12, 18),
@@ -141,9 +138,13 @@ void main() {
               stepId: 'call_clarify_1',
               kind: ActivityStepKind.tool,
               status: ActivityStepStatus.running,
-              timestamp: DateTime.utc(2026, 12, 12, 18, 0, 1),
               toolName: 'clarify',
-              arguments: '{"question":"How many people?"}',
+              arguments: jsonEncode({
+                'questions': [
+                  {'question': 'How many people?'},
+                  {'question': 'Which time?'},
+                ],
+              }),
             ),
           ),
         );
@@ -188,52 +189,35 @@ void main() {
               stepId: 'call_clarify_1',
               kind: ActivityStepKind.tool,
               status: ActivityStepStatus.completed,
-              timestamp: DateTime.utc(2026, 12, 12, 18, 0, 15),
               toolName: 'clarify',
-              result: '{"answers":["Four","7:30 PM"]}',
+              result: jsonEncode({
+                'responses': [
+                  {'status': 'answered', 'user_response': 'Four'},
+                  {'status': 'answered', 'user_response': '7:30 PM'},
+                ],
+                'outcome': 'submitted',
+              }),
             ),
-          ),
-        );
-        stack.gatewayClient.emitEvent(
-          ChatIncomingMessageEvent(
-            IncomingChatMessage(
-              conversationId: 'conv-1',
-              serverMessageId: 2,
-              role: ChatMessageRole.assistant,
-              content: 'Booked Via Tessa for four at 7:30 PM.',
-              createdAt: DateTime.utc(2026, 12, 12, 18, 0, 16),
-            ),
-          ),
-        );
-        stack.gatewayClient.emitEvent(
-          ChatTurnEvent(
-            conversationId: 'conv-1',
-            status: ChatTurnStatus.finished,
-            timestamp: DateTime.utc(2026, 12, 12, 18, 0, 16),
           ),
         );
         await pumpEventQueue();
 
-        final messages = await stack.messages.listByConversation('conv-1');
-        expect(messages, hasLength(1));
         expect(
-          await stack.messages.listSteps(messages.single.localId!),
+          stack.service.liveActivitySteps['conv-1'],
           equals([
-            ActivityStep(
+            const ActivityStep(
               stepId: 'clarify:q1',
               kind: ActivityStepKind.tool,
               status: ActivityStepStatus.completed,
-              timestamp: DateTime.utc(2026, 12, 12, 18, 0, 2),
               durationMs: 6000,
               toolName: 'clarify',
               arguments: '{"question":"How many people?"}',
               result: '{"answer":"Four"}',
             ),
-            ActivityStep(
+            const ActivityStep(
               stepId: 'clarify:q2',
               kind: ActivityStepKind.tool,
               status: ActivityStepStatus.completed,
-              timestamp: DateTime.utc(2026, 12, 12, 18, 0, 10),
               durationMs: 2000,
               toolName: 'clarify',
               arguments: '{"question":"Which time?"}',
@@ -319,10 +303,7 @@ void main() {
         );
         expect(
           jsonDecode(stack.service.liveActivitySteps['conv-1']!.single.result!),
-          equals({
-            'answer': 'Calendar, Weather',
-            'choices': ['Calendar', 'Weather'],
-          }),
+          equals({'answer': 'Calendar, Weather'}),
         );
       },
     );
@@ -363,7 +344,7 @@ void main() {
         );
         expect(
           jsonDecode(stack.service.liveActivitySteps['conv-1']!.single.result!),
-          equals({'answer': 'Skipped', 'skipped': true}),
+          equals({'answer': 'Skipped'}),
         );
       },
     );
@@ -385,13 +366,12 @@ void main() {
           ),
         );
         stack.gatewayClient.emitEvent(
-          ChatStepEvent(
+          const ChatStepEvent(
             conversationId: 'conv-1',
             step: ActivityStep(
               stepId: 'call_term_1',
               kind: ActivityStepKind.tool,
               status: ActivityStepStatus.running,
-              timestamp: DateTime.utc(2026, 12, 12, 18, 0, 5),
               toolName: 'terminal',
               arguments: '{"command":"rm -rf /volume1/backups/2025-11-*"}',
             ),
@@ -688,7 +668,7 @@ void main() {
         ..emitEvent(ChatPromptEvent(second))
         ..emitEvent(closed(first));
       await pumpEventQueue();
-      pending.complete(ChatSyncSnapshot(conversations: const []));
+      pending.complete(syncSnapshot());
       await syncing;
 
       expect(stack.service.openPromptsFor('conv-1'), [second]);

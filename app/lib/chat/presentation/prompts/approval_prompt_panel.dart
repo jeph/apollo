@@ -11,8 +11,8 @@ class ApprovalPromptPanel extends StatelessWidget {
   const new({
     required this.approval,
     required this.onRespond,
-    this.isSubmitting = false,
-    this.errorText,
+    required this.isSubmitting,
+    required this.errorText,
     super.key,
   });
 

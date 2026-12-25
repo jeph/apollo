@@ -83,16 +83,20 @@ def hermes_function(module: str, name: str) -> Callable[..., object]:
     return function
 
 
+def apollo_conversation(session_env: Callable[[str], str | None]) -> str | None:
+    platform = session_env("HERMES_SESSION_PLATFORM")
+    if platform is None or platform.lower() != plugin_config.PLUGIN_NAME:
+        return None
+    return session_env("HERMES_SESSION_CHAT_ID")
+
+
 @dataclasses.dataclass(frozen=True)
 class HermesTurn:
     session_env: Callable[[str], str | None]
     is_interrupted: Callable[[], bool]
 
     def apollo_conversation(self) -> str | None:
-        platform = self.session_env("HERMES_SESSION_PLATFORM")
-        if platform is None or platform.lower() != plugin_config.PLUGIN_NAME:
-            return None
-        return self.session_env("HERMES_SESSION_CHAT_ID")
+        return apollo_conversation(self.session_env)
 
     def wait(self, pending: concurrent.futures.Future[_ResultT]) -> _ResultT | None:
         while not self.is_interrupted():

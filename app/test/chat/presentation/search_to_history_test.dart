@@ -118,7 +118,6 @@ void main() {
               title: title,
               latestMessageId: _newest,
               lastReadMessageId: _newest,
-              createdAt: DateTime.utc(2026),
               updatedAt: DateTime.utc(2026),
             ),
         ];

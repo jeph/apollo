@@ -92,7 +92,7 @@ void main() {
         platform: platform,
         microphone: microphone,
         openChat: (conversationId) => openChat(conversationId),
-        createVoice: (_) => voice,
+        createVoice: () => voice,
         judge: FakeTellingJudge(),
         service: stack.service,
         introduction: introduction,
@@ -208,13 +208,11 @@ void main() {
   }
 
   void microphoneIs({required bool allowed}) {
-    final (:selected, :screenAccess, microphone: _, :open) =
-        platform.currentState;
+    final (:selected, :screenAccess, microphone: _) = platform.currentState;
     platform.currentState = (
       selected: selected,
       screenAccess: screenAccess,
       microphone: allowed,
-      open: open,
     );
   }
 

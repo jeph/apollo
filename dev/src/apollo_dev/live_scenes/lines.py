@@ -13,7 +13,6 @@ if TYPE_CHECKING:
 type VoiceStep = Mapping[str, object]
 
 CUE: VoiceStep = {"do": "wait_for_cue"}
-WAIT_FOR_RESULT: VoiceStep = {"do": "wait_for_result"}
 DROP: VoiceStep = {"do": "drop"}
 STOP_PHRASE = "Hermes, stop."
 

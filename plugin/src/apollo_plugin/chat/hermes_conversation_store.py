@@ -36,7 +36,7 @@ class HermesConversationStore:
         *,
         persistence: hermes_persistence.Persistence,
         messages: message_store.SqlAlchemyMessageStore,
-        route_cleaner: Callable[[Sequence[str]], None] | None = None,
+        route_cleaner: Callable[[Sequence[str]], None],
     ) -> None:
         self._hermes_home = hermes_home
         self._persistence = persistence
@@ -49,12 +49,8 @@ class HermesConversationStore:
     async def get_conversation(
         self,
         conversation_id: str,
-        *,
-        include_history: bool = True,
     ) -> conversations.ConversationSummary | None:
-        summaries = await asyncio.to_thread(
-            self._summaries, conversation_id, include_history=include_history
-        )
+        summaries = await asyncio.to_thread(self._summaries, conversation_id)
         return summaries[0] if summaries else None
 
     async def rename_conversation(
@@ -75,7 +71,7 @@ class HermesConversationStore:
         )
 
     def _summaries(
-        self, conversation_id: str | None = None, *, include_history: bool = True
+        self, conversation_id: str | None = None
     ) -> tuple[conversations.ConversationSummary, ...]:
         latest = self._messages.latest(conversation_id)
         if not latest:
@@ -90,8 +86,7 @@ class HermesConversationStore:
             _LOGGER.warning("failed to read Hermes session metadata: %s", exc)
 
         summaries = [
-            _summary(key, message, sessions.get(key), include_history=include_history)
-            for key, message in latest.items()
+            _summary(key, message, sessions.get(key)) for key, message in latest.items()
         ]
         summaries.sort(key=lambda item: item.updated_at_ms, reverse=True)
         return tuple(summaries)
@@ -130,7 +125,7 @@ class HermesConversationStore:
             msg = f"failed to delete conversation {conversation_id!r}: {exc}"
             raise chat_domain.GatewayUnavailableError(msg) from exc
 
-        if removed_ids and self._route_cleaner is not None:
+        if removed_ids:
             self._route_cleaner(removed_ids)
         self._messages.delete(conversation_id)
         return True
@@ -192,7 +187,7 @@ def _matching_sessions(
     sessions: dict[str, hermes_persistence.SessionRecord] = {}
     for entry in entries:
         session = entry.session
-        conversation_id = hermes_persistence.extract_session_conversation_id(session)
+        conversation_id = session.chat_id
         if conversation_id is None or conversation_id not in latest:
             continue
         if hermes_persistence.is_excluded_session(session):
@@ -207,23 +202,18 @@ def _summary(
     conversation_id: str,
     message: history.HistoryMessage,
     session: hermes_persistence.SessionRecord | None,
-    *,
-    include_history: bool = True,
 ) -> conversations.ConversationSummary:
     title = None
     title_source = None
-    created_at_ms = message.timestamp_ms
     if session is not None:
         title = session.title or None
         title_source = _map_title_source(session.title_source)
-        created_at_ms = min(created_at_ms, round(session.started_at * 1000))
     return conversations.ConversationSummary(
         conversation_id=conversation_id,
         title=title,
         title_source=title_source,
-        latest_message_id=message.message_id if include_history else None,
-        latest_message_preview=_preview(message) if include_history else None,
-        created_at_ms=created_at_ms,
+        latest_message_id=message.message_id,
+        latest_message_preview=_preview(message),
         updated_at_ms=message.timestamp_ms,
     )
 

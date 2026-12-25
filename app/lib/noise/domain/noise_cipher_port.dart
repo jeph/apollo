@@ -78,7 +78,7 @@ void _requireKeyLength(Uint8List bytes, String fieldName) {
 abstract interface class NoiseCipherState {
   bool get handshakeFinished;
 
-  Future<Uint8List> writeHandshakeMessage([Uint8List? payload]);
+  Future<Uint8List> writeHandshakeMessage(Uint8List payload);
 
   Future<Uint8List> readHandshakeMessage(Uint8List message);
 

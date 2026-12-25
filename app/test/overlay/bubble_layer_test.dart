@@ -385,13 +385,12 @@ void main() {
           ),
         )
         ..emitEvent(
-          ChatStepEvent(
+          const ChatStepEvent(
             conversationId: 'trip',
             step: ActivityStep(
               stepId: 'thought',
               kind: ActivityStepKind.thought,
               status: ActivityStepStatus.running,
-              timestamp: now,
               text: 'Compare',
             ),
           ),
@@ -525,7 +524,6 @@ void main() {
             title: 'Tokyo trip',
             latestMessageId: 1,
             lastReadMessageId: 1,
-            createdAt: now,
             updatedAt: now,
           ),
         ];
@@ -633,7 +631,7 @@ void main() {
         expect(stack.gatewayClient.syncCount, 1);
         expect(synced, isFalse);
 
-        pending.complete(ChatSyncSnapshot(conversations: const []));
+        pending.complete(syncSnapshot());
         await settleLiveStreams(tester);
 
         expect(synced, isTrue);

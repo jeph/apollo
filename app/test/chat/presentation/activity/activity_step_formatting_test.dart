@@ -21,7 +21,6 @@ ActivityStep _step({
     stepId: stepId,
     kind: kind,
     status: status,
-    timestamp: DateTime.utc(2026, 12, 10, 19, 26),
     durationMs: durationMs,
     text: text,
     toolName: toolName,
@@ -361,20 +360,6 @@ void main() {
         ),
       );
 
-      final hermesHistoryClarify = _step(
-        stepId: 'call_clarify',
-        toolName: 'clarify',
-        arguments: jsonEncode({
-          'question': 'How many people?',
-          'choices': ['Two', 'Four'],
-        }),
-        result: jsonEncode({'user_response': 'Four'}),
-      );
-      expect(
-        extractStepSummaryDetail(hermesHistoryClarify),
-        equals('How many people? Four'),
-      );
-
       final approvedStep = _step(
         stepId: 'approval:req-1',
         toolName: 'approval',
@@ -418,6 +403,105 @@ void main() {
         result: jsonEncode({'decision': 'Deny', 'choice': 'deny'}),
       );
       expect(formatCompletedStepTitle(deniedStep), equals('Denied command'));
+    });
+  });
+
+  group('Questions Hermes asked', () {
+    ActivityStep asked(
+      List<String> questions, {
+      List<Map<String, Object?>>? responses,
+      String outcome = 'submitted',
+      String? notice,
+    }) => _step(
+      toolName: 'clarify',
+      status: responses == null
+          ? ActivityStepStatus.running
+          : ActivityStepStatus.completed,
+      arguments: jsonEncode({
+        'questions': [
+          for (final question in questions)
+            {
+              'question': question,
+              'choices': ['Two', 'Four'],
+            },
+        ],
+      }),
+      result: responses == null
+          ? null
+          : jsonEncode({
+              'responses': [
+                for (final (index, response) in responses.indexed)
+                  {
+                    'question': questions[index],
+                    'choices_offered': ['Two', 'Four'],
+                    ...response,
+                  },
+              ],
+              'outcome': outcome,
+              'notice': ?notice,
+            }),
+    );
+
+    Map<String, Object?> answered(Object answer) => {
+      'status': 'answered',
+      'user_response': answer,
+    };
+    const skipped = {'status': 'skipped', 'user_response': null};
+    const unanswered = {'status': 'unanswered', 'user_response': null};
+
+    for (final (name, response, answer) in [
+      ('an answer', answered('Four'), 'Four'),
+      ('several picks', answered(['Two', 'Four']), 'Two, Four'),
+      ('a skipped question', skipped, 'Skipped'),
+      ('a question left open', unanswered, 'No answer'),
+    ]) {
+      test('should show $name', () {
+        final step = asked(['How many people?'], responses: [response]);
+        expect(extractStepSummaryDetail(step), 'How many people? $answer');
+        expect(
+          buildStepCopyPayload(step),
+          'Asked you\nclarify\n\n'
+          'Question:\nHow many people?\n\n'
+          'Answer:\n$answer',
+        );
+      });
+    }
+
+    test('should match each answer to its question when time runs out', () {
+      final step = asked(
+        ['How many people?', 'Which day?', 'Which time?'],
+        responses: [answered('Four'), skipped, unanswered],
+        outcome: 'timed_out',
+        notice: '[user did not respond within 1m]',
+      );
+      expect(
+        extractStepSummaryDetail(step),
+        'How many people? Four · Which day? Skipped · Which time? No answer',
+      );
+      expect(
+        buildStepCopyPayload(step),
+        'Asked you\nclarify\n\n'
+        'Questions:\nHow many people?\nWhich day?\nWhich time?\n\n'
+        'Answers:\nFour\nSkipped\nNo answer',
+      );
+    });
+
+    test('should show only the question until Hermes has the answer', () {
+      final step = asked(['How many people?']);
+      expect(extractStepSummaryDetail(step), 'How many people?');
+      expect(extractStepPromptOutcomeSection(step), isNull);
+    });
+
+    test('should not pass off a cancelled call as an answer', () {
+      const result = '[Tool execution cancelled — clarify was skipped.]';
+      final step = _step(
+        toolName: 'clarify',
+        arguments: '{"questions":[{"question":"How many people?"}]}',
+        result: result,
+      );
+      expect(extractStepSummaryDetail(step), 'How many people?');
+      expect(extractStepPromptOutcomeSection(step), isNull);
+      expect(extractStepResult(step), result);
     });
   });
 

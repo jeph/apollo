@@ -32,7 +32,6 @@ final class FakeAssistantPlatform implements AssistantPlatform {
     selected: true,
     screenAccess: true,
     microphone: true,
-    open: false,
   );
   ScreenCapture screen = (image: Uint8List.fromList([1]), app: 'Chrome');
   AssistantFailure? failure;
@@ -50,7 +49,6 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   bool showsBubble = true;
   void Function()? onBubbleRequest;
   AssistantEntrance entrance = (bubble: 7, from: null);
-  int entrances = 0;
   int takeovers = 0;
   final List<OrbPlace> flight = [];
   int closes = 0;
@@ -147,7 +145,6 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   @override
   Future<AssistantEntrance> enter() async {
     _throwFailure();
-    entrances++;
     return entrance;
   }
 

@@ -43,6 +43,7 @@ Future<void> _showReply(
             ),
           ],
           isWorking: false,
+          now: _now,
           onOpenMenu: () {},
           onStartNewConversation: () {},
           onSubmitMessage: (_, {required attachments}) async => true,
@@ -101,7 +102,6 @@ void main() {
                 Conversation(
                   id: 'recent',
                   title: 'Trip planning',
-                  createdAt: _now,
                   updatedAt: _now,
                 ),
               ],

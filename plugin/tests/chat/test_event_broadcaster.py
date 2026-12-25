@@ -49,21 +49,21 @@ class TestSessionEventHubAndPublisher:
     def test_should_send_saved_activity_instead_of_replaying_nested_calls(self) -> None:
         async def run() -> None:
             hub = event_broadcaster.SessionEventHub()
-            publisher = event_broadcaster.RpcChatEventPublisher(hub)
+            publisher = event_broadcaster.RpcChatEventPublisher(
+                hub, invalidate=lambda _id: None
+            )
             phone = _RecordingEventSender()
             await hub.register(phone)
             nested = activity.ActivityStep(
                 "nested",
                 activity.StepKind.TOOL,
                 activity.StepStatus.COMPLETED,
-                1,
                 tool_name="read_file",
             )
             saved = activity.ActivityStep(
                 "parent",
                 activity.StepKind.TOOL,
                 activity.StepStatus.COMPLETED,
-                2,
                 tool_name="execute_code",
                 result="done",
             )
@@ -85,7 +85,6 @@ class TestSessionEventHubAndPublisher:
                         "step_id": "parent",
                         "kind": "tool",
                         "status": "completed",
-                        "timestamp_ms": 2,
                         "tool_name": "execute_code",
                         "result": "done",
                         "text": None,
@@ -103,21 +102,21 @@ class TestSessionEventHubAndPublisher:
     ) -> None:
         async def run() -> None:
             hub = event_broadcaster.SessionEventHub()
-            publisher = event_broadcaster.RpcChatEventPublisher(hub)
+            publisher = event_broadcaster.RpcChatEventPublisher(
+                hub, invalidate=lambda _id: None
+            )
             phone = _RecordingEventSender()
             await hub.register(phone)
             before = activity.ActivityStep(
                 "first",
                 activity.StepKind.THOUGHT,
                 activity.StepStatus.COMPLETED,
-                1,
                 text="Checking",
             )
             after = activity.ActivityStep(
                 "second",
                 activity.StepKind.THOUGHT,
                 activity.StepStatus.COMPLETED,
-                2,
                 text="Filtering",
             )
             await publisher.publish_step(activity.StepEvent("trip", before))
@@ -145,7 +144,6 @@ class TestSessionEventHubAndPublisher:
                         "step_id": "second",
                         "kind": "thought",
                         "status": "completed",
-                        "timestamp_ms": 2,
                         "duration_ms": None,
                         "text": "Filtering",
                         "tool_name": None,
@@ -158,6 +156,35 @@ class TestSessionEventHubAndPublisher:
 
         asyncio.run(run())
 
+    def test_should_keep_missed_activity_through_a_status_notice(self) -> None:
+        async def run() -> None:
+            hub = event_broadcaster.SessionEventHub()
+            publisher = event_broadcaster.RpcChatEventPublisher(
+                hub, invalidate=lambda _id: None
+            )
+            phone = _RecordingEventSender()
+            await hub.register(phone)
+            step = activity.ActivityStep(
+                "search",
+                activity.StepKind.TOOL,
+                activity.StepStatus.COMPLETED,
+                tool_name="web_search",
+            )
+            await publisher.publish_step(activity.StepEvent("trip", step))
+            await publisher.publish_message(
+                chat_domain.ChatMessageEvent(
+                    "trip", chat_domain.MessageRole.ASSISTANT, "Model fallback", 2
+                )
+            )
+            assert [method for method, _ in phone.events] == [rpc_domain.EVENT_MESSAGE]
+            await hub.set_visibility(phone, rpc_domain.SessionVisibility("trip"))
+            assert [method for method, _ in phone.events] == [
+                rpc_domain.EVENT_MESSAGE,
+                rpc_domain.EVENT_ACTIVITY,
+            ]
+
+        asyncio.run(run())
+
     def test_should_stream_step_text_to_watchers_and_replay_the_whole_step_later(
         self,
     ) -> None:
@@ -166,7 +193,9 @@ class TestSessionEventHubAndPublisher:
             list[tuple[str, dict[str, object]]],
         ]:
             hub = event_broadcaster.SessionEventHub()
-            publisher = event_broadcaster.RpcChatEventPublisher(hub)
+            publisher = event_broadcaster.RpcChatEventPublisher(
+                hub, invalidate=lambda _id: None
+            )
             watching = _RecordingEventSender()
             elsewhere = _RecordingEventSender()
             await hub.register(watching)
@@ -176,7 +205,6 @@ class TestSessionEventHubAndPublisher:
                 "reasoning-t-1",
                 activity.StepKind.THOUGHT,
                 activity.StepStatus.RUNNING,
-                5,
                 text="Weighing",
             )
             await publisher.publish_step(activity.StepEvent("trip", started))
@@ -187,7 +215,6 @@ class TestSessionEventHubAndPublisher:
                         "reasoning-t-1",
                         activity.StepKind.THOUGHT,
                         activity.StepStatus.RUNNING,
-                        5,
                         text="Weighing two trains 🚆",
                     ),
                     " two trains 🚆",
@@ -206,7 +233,6 @@ class TestSessionEventHubAndPublisher:
                     "step_id": "reasoning-t-1",
                     "kind": "thought",
                     "status": "running",
-                    "timestamp_ms": 5,
                     "duration_ms": None,
                     "text": "Weighing",
                     "tool_name": None,
@@ -234,7 +260,6 @@ class TestSessionEventHubAndPublisher:
                             "step_id": "reasoning-t-1",
                             "kind": "thought",
                             "status": "running",
-                            "timestamp_ms": 5,
                             "duration_ms": None,
                             "text": "Weighing two trains 🚆",
                             "tool_name": None,
@@ -252,7 +277,9 @@ class TestSessionEventHubAndPublisher:
     ) -> None:
         async def run() -> None:
             hub = event_broadcaster.SessionEventHub()
-            publisher = event_broadcaster.RpcChatEventPublisher(hub)
+            publisher = event_broadcaster.RpcChatEventPublisher(
+                hub, invalidate=lambda _id: None
+            )
             gate = asyncio.Event()
             phone = _SlowEventSender(gate)
             hub.set_catchup_events_factory(
@@ -294,7 +321,9 @@ class TestSessionEventHubAndPublisher:
     ) -> None:
         async def run() -> None:
             hub = event_broadcaster.SessionEventHub()
-            publisher = event_broadcaster.RpcChatEventPublisher(hub)
+            publisher = event_broadcaster.RpcChatEventPublisher(
+                hub, invalidate=lambda _id: None
+            )
             full, preview, background = (_RecordingEventSender() for _ in range(3))
             for phone in (full, preview, background):
                 await hub.register(phone)
@@ -345,7 +374,9 @@ class TestSessionEventHubAndPublisher:
         self,
     ) -> None:
         hub = event_broadcaster.SessionEventHub()
-        publisher = event_broadcaster.RpcChatEventPublisher(hub)
+        publisher = event_broadcaster.RpcChatEventPublisher(
+            hub, invalidate=lambda _id: None
+        )
         healthy_one = _RecordingEventSender()
         failing = _RecordingEventSender(fail_with=ConnectionResetError("closed"))
         healthy_two = _RecordingEventSender()
@@ -486,7 +517,9 @@ class TestSessionEventHubAndPublisher:
     ) -> None:
         async def _scenario() -> list[tuple[str, dict[str, object]]]:
             hub = event_broadcaster.SessionEventHub()
-            publisher = event_broadcaster.RpcChatEventPublisher(hub)
+            publisher = event_broadcaster.RpcChatEventPublisher(
+                hub, invalidate=lambda _id: None
+            )
             snapshots = [
                 chat_domain.ActiveTurnSnapshot(
                     conversation_id="conv-stream",
@@ -584,11 +617,11 @@ class TestSessionEventHubAndPublisher:
 
         assert sorted(ran) == ["fired", "immediate"]
 
-    def test_should_broadcast_conversation_created_updated_and_deleted_events(
-        self,
-    ) -> None:
+    def test_should_broadcast_conversation_updated_and_deleted_events(self) -> None:
         hub = event_broadcaster.SessionEventHub()
-        publisher = event_broadcaster.RpcChatEventPublisher(hub)
+        publisher = event_broadcaster.RpcChatEventPublisher(
+            hub, invalidate=lambda _id: None
+        )
         device = _RecordingEventSender()
 
         async def _emit() -> None:
@@ -599,7 +632,6 @@ class TestSessionEventHubAndPublisher:
                     action=conversations.ConversationEventAction.UPDATED,
                     title="NAS Cleanup",
                     latest_message_id=12,
-                    created_at_ms=1_700_000_000_000,
                     updated_at_ms=1_700_000_005_000,
                     timestamp_ms=1_700_000_006_000,
                 ),
@@ -623,7 +655,6 @@ class TestSessionEventHubAndPublisher:
                     "timestamp_ms": 1_700_000_006_000,
                     "title": "NAS Cleanup",
                     "latest_message_id": 12,
-                    "created_at_ms": 1_700_000_000_000,
                     "updated_at_ms": 1_700_000_005_000,
                 },
             ),
@@ -635,7 +666,6 @@ class TestSessionEventHubAndPublisher:
                     "timestamp_ms": 1_700_000_010_000,
                     "title": None,
                     "latest_message_id": None,
-                    "created_at_ms": None,
                     "updated_at_ms": None,
                 },
             ),

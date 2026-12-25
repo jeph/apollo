@@ -90,9 +90,8 @@ internal class ShareHost(private val context: Context, private val worker: Execu
         failure()
     }
 
-    private fun failure(message: String = READ_FAILED) = SharedBatch(
-        mutableMapOf("error" to message, "files" to emptyList<Any>())
-    )
+    private fun failure(message: String = READ_FAILED) =
+        SharedBatch(mutableMapOf("error" to message))
 
     fun enqueue(batch: SharedBatch, useCurrent: Boolean) {
         if (useCurrent) batch.payload["useCurrent"] = true

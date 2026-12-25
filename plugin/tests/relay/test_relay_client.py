@@ -195,7 +195,7 @@ class TestControlMessageParser:
 
         actual = control_rpc.parse_control_message(raw)
 
-        assert actual == domain.AppConnectSignal(
+        assert actual == domain.DeviceConnectSignal(
             session_id="sess-1",
             mailbox_id="mb-1",
             device_id="dev-1",
@@ -216,7 +216,7 @@ class TestControlMessageParser:
 
         actual = control_rpc.parse_control_message(raw)
 
-        assert actual == domain.AppConnectSignal(
+        assert actual == domain.ChallengeConnectSignal(
             session_id="sess-2",
             mailbox_id="mb-1",
             challenge_id="AAECAwQFBgcICQoLDA0ODw",
@@ -296,14 +296,14 @@ class TestControlMessageParser:
             {"result": {"grant": "g" * 257}},
             {"result": {"grant": "g\n"}},
             {"result": {"grant": "clé"}},
-            {"result": {"grant": "new", "status": "dead_token"}},
-            {"result": {"status": "dead_token", "extra": None}},
+            {"result": {"grant": "new", "status": "unregistered"}},
+            {"result": {"status": "unregistered", "extra": None}},
             {"error": {"code": -32003}, "result": {"grant": "new"}},
             {"error": {"code": -32001, "message": "push disabled"}},
             {"error": {"code": -32002, "message": "busy"}},
             {
-                "error": {"code": -32602, "message": "dead_token"},
-                "result": {"status": "dead_token"},
+                "error": {"code": -32602, "message": "unregistered"},
+                "result": {"status": "unregistered"},
             },
         ],
     )
@@ -317,11 +317,11 @@ class TestControlMessageParser:
         )
 
     @pytest.mark.parametrize("request_id", [None, True, 1.0, "1"])
-    def test_should_ignore_dead_token_replies_without_integer_ids(
+    def test_should_ignore_unregistered_replies_without_integer_ids(
         self, request_id: object
     ) -> None:
         raw = json.dumps(
-            {"jsonrpc": "2.0", "id": request_id, "result": {"status": "dead_token"}}
+            {"jsonrpc": "2.0", "id": request_id, "result": {"status": "unregistered"}}
         )
 
         assert control_rpc.parse_control_message(raw) is None
@@ -474,7 +474,7 @@ class TestRelayProof:
                 with pytest.raises(websockets.exceptions.ConnectionClosedError):
                     await data.recv()
                 assert data.close_code == 1008
-                assert client.active_session_ids() == frozenset()
+                assert client.status().active_sessions == 0
                 assert client.status().state == domain.ConnectionState.CONNECTED
 
         asyncio.run(run())
@@ -674,7 +674,7 @@ class TestRelayPush:
                 first = json.loads(await control.recv())
                 sent = asyncio.create_task(client.send_push(_PUSH))
                 second = json.loads(await control.recv())
-                await _send_result(control, first["id"], "dead_token")
+                await _send_result(control, first["id"], "unregistered")
                 await _send_reply(control, second["id"], {"grant": "issued-grant"})
                 assert await confirmed is None
                 assert await sent == push_domain.Delivery.FAILED
@@ -745,7 +745,7 @@ class TestRelayPush:
                 }
                 assert request["id"] < other["id"]
 
-                await _send_result(control, other["id"], "dead_token")
+                await _send_result(control, other["id"], "unregistered")
                 await control.send(_app_connect(client, "sess-1"))
                 await _send_result(control, request["id"], "sent")
 
@@ -755,11 +755,11 @@ class TestRelayPush:
                 ]
                 data = await sockets.get()
                 await _verify_proof(data, "data", b"sess-1", client.status().mailbox_id)
-                assert client.active_session_ids() == frozenset()
+                assert client.status().active_sessions == 0
                 await data.send("ok")
                 await data.send(b"first app frame")
                 assert await data.recv() == b"first app frame"
-                assert client.active_session_ids() == {"sess-1"}
+                assert client.status().active_sessions == 1
                 assert client.status().mailbox_id not in caplog.text
                 assert "sess-1" not in caplog.text
 
@@ -789,7 +789,7 @@ class TestRelayPush:
 
         asyncio.run(run())
 
-    def test_should_ignore_a_late_dead_token_after_cancellation(self) -> None:
+    def test_should_ignore_a_late_unregistered_after_cancellation(self) -> None:
         async def run() -> None:
             async with _connected_relay() as (client, sockets):
                 control = await sockets.get()
@@ -801,7 +801,7 @@ class TestRelayPush:
 
                 live = asyncio.create_task(client.send_push(_PUSH))
                 new_id = json.loads(await control.recv())["id"]
-                await _send_result(control, old_id, "dead_token")
+                await _send_result(control, old_id, "unregistered")
                 await _send_result(control, new_id, "sent")
 
                 assert await live == push_domain.Delivery.SENT
@@ -915,7 +915,7 @@ class TestWebsocketLimits:
 
                 await data.send(b"still here")
                 assert await data.recv() == b"still here"
-                assert client.active_session_ids() == {"idle"}
+                assert client.status().active_sessions == 1
 
         asyncio.run(run())
 
@@ -972,7 +972,7 @@ class TestRelayClient:
                 await pending.send("ok")
                 await pending.send(b"authenticated")
                 assert await pending.recv() == b"authenticated"
-                assert client.active_session_ids() == {"pending"}
+                assert client.status().active_sessions == 1
                 await pending.close()
                 await _check_push(client, retry)
 
@@ -1007,7 +1007,9 @@ class TestRelayClient:
 
                 return session
 
-            control = FakeControlChannel([domain.AppConnectSignal("first", "mail")])
+            control = FakeControlChannel(
+                [domain.DeviceConnectSignal("first", "mail", "phone")]
+            )
             transport = FakeRelayTransport([control], {"first": StalledClose()})
             client = domain.RelayClient(
                 config=domain.RelayConfig(
@@ -1031,9 +1033,11 @@ class TestRelayClient:
             try:
                 async with asyncio.timeout(1):
                     await closing.wait()
-                    control.push(domain.AppConnectSignal("overflow", "mail"))
+                    control.push(
+                        domain.DeviceConnectSignal("overflow", "mail", "phone")
+                    )
                     await released.wait()
-                    control.push(domain.AppConnectSignal("retry", "mail"))
+                    control.push(domain.DeviceConnectSignal("retry", "mail", "phone"))
                     await recovered.wait()
                 assert transport.data_connections == ["first", "retry"]
                 assert control.rejections == [
@@ -1077,7 +1081,7 @@ class TestRelayClient:
                 config=config,
                 mailbox_id="mb-backoff",
                 transport=transport,
-                admit_session=lambda _signal: domain.drain_data_session,
+                admit_session=_admit_echo,
                 runtime=domain.RelayRuntime(
                     status_sink=sink,
                     clock=lambda: fixed_now,
@@ -1148,14 +1152,14 @@ class TestRelayClient:
             await asyncio.wait_for(sink.reached_target.wait(), timeout=2.0)
 
             control_channel.push(
-                domain.AppConnectSignal(
+                domain.DeviceConnectSignal(
                     session_id="wrong-mb-sess",
                     mailbox_id="other-mailbox",
-                    device_id=None,
+                    device_id="iphone-1",
                 )
             )
             control_channel.push(
-                domain.AppConnectSignal(
+                domain.DeviceConnectSignal(
                     session_id="sess-42",
                     mailbox_id=mailbox_id,
                     device_id="iphone-1",
@@ -1166,7 +1170,7 @@ class TestRelayClient:
             await asyncio.sleep(0.01)
 
             assert handled_signals == [
-                domain.AppConnectSignal(
+                domain.DeviceConnectSignal(
                     session_id="sess-42",
                     mailbox_id=mailbox_id,
                     device_id="iphone-1",
@@ -1176,7 +1180,7 @@ class TestRelayClient:
             assert received_payloads == [b"\x01\x02hello"]
             assert data_channel.sent_bytes == [b"reply:\x01\x02hello"]
             assert data_channel.closed is True
-            assert client.active_session_ids() == frozenset()
+            assert client.status().active_sessions == 0
 
             await client.stop()
 
@@ -1200,14 +1204,18 @@ class TestRelayClient:
                 admitted.set()
 
             def admit(signal: domain.AppConnectSignal) -> domain.DataSession | None:
-                if signal.device_id == "paired-phone":
+                if isinstance(signal, domain.DeviceConnectSignal):
                     return serve
                 if credentials_readable:
                     return None
                 raise domain.SessionAdmissionUnavailableError
 
             control = FakeControlChannel(
-                [domain.AppConnectSignal("stranger", "mail", challenge_id="guess")]
+                [
+                    domain.ChallengeConnectSignal(
+                        "stranger", "mail", challenge_id="guess"
+                    )
+                ]
             )
             transport = FakeRelayTransport([control])
             client = domain.RelayClient(
@@ -1230,7 +1238,7 @@ class TestRelayClient:
                 async with asyncio.timeout(1):
                     await control.rejected.wait()
                     control.push(
-                        domain.AppConnectSignal("phone", "mail", "paired-phone")
+                        domain.DeviceConnectSignal("phone", "mail", "paired-phone")
                     )
                     await admitted.wait()
                 assert control.rejections == [("stranger", rejection)]
@@ -1305,9 +1313,7 @@ class TestFileStatusStore:
             relay_url="ws://relay:8080",
             mailbox_id="mb-live",
             active_sessions=2,
-            reconnect_attempts=0,
             pid=999,
-            updated_at=dt.datetime(2026, 12, 11, 20, 0, tzinfo=UTC),
             connected_at=dt.datetime(2026, 12, 11, 19, 55, tzinfo=UTC),
         )
 
@@ -1330,9 +1336,7 @@ class TestFileStatusStore:
             relay_url="ws://relay:8080",
             mailbox_id="mb-stale",
             active_sessions=3,
-            reconnect_attempts=0,
             pid=99999,
-            updated_at=dt.datetime(2026, 12, 11, 20, 0, tzinfo=UTC),
             connected_at=dt.datetime(2026, 12, 11, 19, 55, tzinfo=UTC),
         )
 

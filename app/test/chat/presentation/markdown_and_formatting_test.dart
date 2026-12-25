@@ -57,20 +57,14 @@ void main() {
           id: 'conv-1',
           title: 'Dinner on Saturday',
           latestMessagePreview: 'Find a table',
-          createdAt: baseTime,
           updatedAt: baseTime,
         );
         final previewOnly = Conversation(
           id: 'conv-2',
           latestMessagePreview: 'Find a table',
-          createdAt: baseTime,
           updatedAt: baseTime,
         );
-        final untitled = Conversation(
-          id: 'conv-3',
-          createdAt: baseTime,
-          updatedAt: baseTime,
-        );
+        final untitled = Conversation(id: 'conv-3', updatedAt: baseTime);
 
         expect(resolveConversationDisplayTitle(titled), 'Dinner on Saturday');
         expect(resolveConversationDisplayTitle(previewOnly), 'Find a table');
@@ -85,31 +79,26 @@ void main() {
       final todayConv = Conversation(
         id: 'conv-today',
         title: 'Dinner',
-        createdAt: DateTime(2026, 12, 10, 16, 2),
         updatedAt: DateTime(2026, 12, 10, 16, 2),
       );
       final yesterdayConv = Conversation(
         id: 'conv-yesterday',
         title: 'Sprinkler',
-        createdAt: DateTime(2026, 12, 9, 10),
         updatedAt: DateTime(2026, 12, 9, 10),
       );
       final weekConv = Conversation(
         id: 'conv-week',
         title: 'Lease',
-        createdAt: DateTime(2026, 12, 7, 9),
         updatedAt: DateTime(2026, 12, 7, 9),
       );
       final olderConv = Conversation(
         id: 'conv-older',
         title: 'Tax prep',
-        createdAt: DateTime(2026, 11, 20, 9),
         updatedAt: DateTime(2026, 11, 20, 9),
       );
       final lastYearConv = Conversation(
         id: 'conv-last-year',
         title: 'Archive',
-        createdAt: DateTime(2025, 10, 5, 9),
         updatedAt: DateTime(2025, 10, 5, 9),
       );
 

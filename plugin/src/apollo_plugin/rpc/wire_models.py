@@ -74,7 +74,6 @@ class WireMessageRole(enum.StrEnum):
 
 
 class WireConversationAction(enum.StrEnum):
-    CREATED = "created"
     UPDATED = "updated"
     DELETED = "deleted"
 
@@ -435,12 +434,11 @@ class ConversationSummaryWire(ApolloWireModel):
     emoji: str | None = pydantic.Field(
         default=None, exclude_if=lambda value: value is None
     )
-    latest_message_id: int | None = None
-    latest_message_preview: str | None = None
+    latest_message_id: int
+    latest_message_preview: str
     last_read_message_id: _MessageId | None = pydantic.Field(
         default=None, exclude_if=lambda value: value is None
     )
-    created_at_ms: int
     updated_at_ms: int
 
 
@@ -477,7 +475,6 @@ class ApprovalPromptWire(ApolloWireModel):
 
 class ModelPickerModelWire(ApolloWireModel):
     model_id: str
-    label: str
     is_current: bool = False
     usage_badge: str | None = None
 
@@ -702,7 +699,6 @@ _AgentName: TypeAlias = Annotated[
 
 class StartLiveParams(ApolloWireModel):
     model_config = pydantic.ConfigDict(extra="forbid", hide_input_in_errors=True)
-    conversation_id: str
     offer_sdp: str = pydantic.Field(
         min_length=1, max_length=live_domain.MAX_SDP_LENGTH, repr=False
     )
@@ -851,7 +847,6 @@ class ActivityStepWire(ApolloWireModel):
     step_id: str
     kind: WireStepKind
     status: WireStepStatus
-    timestamp_ms: int
     duration_ms: int | None = None
     text: str | None = None
     tool_name: str | None = None
@@ -956,7 +951,6 @@ class StepEventParams(ApolloWireModel):
     step_id: str
     kind: WireStepKind
     status: WireStepStatus
-    timestamp_ms: int
     duration_ms: int | None = None
     text: str | None = None
     tool_name: str | None = None
@@ -984,7 +978,6 @@ class ConversationEventParams(ApolloWireModel):
     )
     title: str | None = None
     latest_message_id: int | None = None
-    created_at_ms: int | None = None
     updated_at_ms: int | None = None
 
 
@@ -1232,7 +1225,6 @@ def _conversation_summary_from_domain(
         latest_message_id=summary.latest_message_id,
         latest_message_preview=summary.latest_message_preview,
         last_read_message_id=summary.last_read_message_id,
-        created_at_ms=summary.created_at_ms,
         updated_at_ms=summary.updated_at_ms,
     )
 
@@ -1303,7 +1295,6 @@ def _model_picker_from_domain(
                 models=[
                     ModelPickerModelWire(
                         model_id=model.model_id,
-                        label=model.label,
                         is_current=model.is_current,
                         usage_badge=model.usage_badge,
                     )
@@ -1548,7 +1539,6 @@ def start_live_params_to_domain(
     params: StartLiveParams,
 ) -> rpc_domain.StartLiveRequest:
     return rpc_domain.StartLiveRequest(
-        conversation_id=params.conversation_id,
         offer_sdp=params.offer_sdp,
         voice=params.voice,
         language=params.language,
@@ -1651,7 +1641,6 @@ def _activity_step_from_domain(
         step_id=step.step_id,
         kind=WireStepKind(step.kind.value),
         status=WireStepStatus(step.status.value),
-        timestamp_ms=step.timestamp_ms,
         duration_ms=step.duration_ms,
         text=step.text,
         tool_name=step.tool_name,

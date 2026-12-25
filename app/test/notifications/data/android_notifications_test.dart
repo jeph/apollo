@@ -100,7 +100,7 @@ void main() {
       waiting: true,
     );
 
-    test('should replace a high priority prompt with its timeout', () async {
+    test('should replace an urgent prompt with its timeout', () async {
       const timeout = SystemNotice(
         destination: 'chat-7',
         id: 702,
@@ -136,7 +136,6 @@ void main() {
         allOf(
           containsPair('tag', 'notice:$pairing:chat-7'),
           containsPair('importance', Importance.high.value),
-          containsPair('priority', Priority.high.value),
           containsPair(
             'styleInformation',
             containsPair('bigText', waiting.body),
@@ -148,7 +147,6 @@ void main() {
         allOf(
           containsPair('tag', 'notice:$pairing:chat-7'),
           containsPair('importance', Importance.defaultImportance.value),
-          containsPair('priority', Priority.defaultPriority.value),
         ),
       );
       expect(expiry['channelId'], isNot(prompt['channelId']));

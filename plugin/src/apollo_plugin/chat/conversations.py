@@ -52,7 +52,6 @@ class TitleSource(enum.StrEnum):
 
 
 class ConversationEventAction(enum.StrEnum):
-    CREATED = "created"
     UPDATED = "updated"
     DELETED = "deleted"
 
@@ -70,10 +69,9 @@ class ConversationSummary:
     conversation_id: str
     title: str | None
     title_source: TitleSource | None
-    latest_message_id: int | None
-    created_at_ms: int
+    latest_message_id: int
     updated_at_ms: int
-    latest_message_preview: str | None = dataclasses.field(default=None, repr=False)
+    latest_message_preview: str = dataclasses.field(repr=False)
     last_read_message_id: int | None = None
     emoji: str | None = None
 
@@ -92,7 +90,6 @@ class ConversationEvent:
     timestamp_ms: int
     title: str | None = None
     latest_message_id: int | None = None
-    created_at_ms: int | None = None
     updated_at_ms: int | None = None
     emoji: str | None = None
 
@@ -114,12 +111,6 @@ class DeleteConversationRequest:
 
 
 @dataclasses.dataclass(frozen=True)
-class DeleteConversationResult:
-    conversation_id: str
-    deleted: bool
-
-
-@dataclasses.dataclass(frozen=True)
 class TitlePollingConfig:
     poll_interval: dt.timedelta = DEFAULT_TITLE_POLL_INTERVAL
     post_turn_window: dt.timedelta = DEFAULT_TITLE_POST_TURN_WINDOW
@@ -134,8 +125,6 @@ class ConversationStore(Protocol):
     async def get_conversation(
         self,
         conversation_id: str,
-        *,
-        include_history: bool = True,
     ) -> ConversationSummary | None: ...
 
     async def rename_conversation(
@@ -191,9 +180,9 @@ class ConversationDependencies:
     clock: Callable[[], dt.datetime]
     scheduler: chat_domain.DeltaFlushScheduler
     reads: ConversationReadStore
-    emojis: ConversationEmojis | None = None
-    is_turn_active: Callable[[str], bool] | None = None
-    on_conversation_deleted: Callable[[str], None] | None = None
+    emojis: ConversationEmojis
+    is_turn_active: Callable[[str], bool]
+    on_conversation_deleted: Callable[[str], None]
 
 
 @dataclasses.dataclass
@@ -255,7 +244,7 @@ class ConversationService:
             else:
                 self._record_known_summary(summary)
         reads = self._reads.list_reads()
-        emojis = self._emojis.store.list_emojis() if self._emojis else {}
+        emojis = self._emojis.store.list_emojis()
         if not reads and not emojis:
             return summaries
         return tuple(
@@ -279,8 +268,7 @@ class ConversationService:
             if summary is None:
                 msg = f"conversation {conversation_id!r} not found"
                 raise ConversationNotFoundError(msg)
-            latest = summary.latest_message_id
-            if latest is None or through_id > latest:
+            if through_id > summary.latest_message_id:
                 msg = "through_id is outside the conversation history"
                 raise chat_domain.InvalidChatParamsError(msg)
             result = self._reads.advance(conversation_id, through_id)
@@ -305,7 +293,6 @@ class ConversationService:
                 action=ConversationEventAction.UPDATED,
                 title=resolved_title,
                 latest_message_id=summary.latest_message_id,
-                created_at_ms=summary.created_at_ms,
                 updated_at_ms=summary.updated_at_ms,
                 timestamp_ms=self._now_ms(),
             ),
@@ -315,30 +302,26 @@ class ConversationService:
     async def delete_conversation(
         self,
         request: DeleteConversationRequest,
-    ) -> DeleteConversationResult:
+    ) -> bool:
         conversation_id = chat_domain.validate_conversation_id(
             request.conversation_id,
         )
         async with self._mutation_lock(conversation_id):
-            if self._is_turn_active is not None and self._is_turn_active(
-                conversation_id
-            ):
+            if self._is_turn_active(conversation_id):
                 msg = "cannot delete a conversation while Hermes is responding"
                 raise ConversationConflictError(msg)
 
             self._cancel_poller(conversation_id)
             if not await self._store.delete_conversation(conversation_id):
-                return DeleteConversationResult(conversation_id, deleted=False)
+                return False
             self._reads.delete(conversation_id)
             if job := self._emoji_jobs.pop(conversation_id, None):
                 job.cancel()
-            if self._emojis:
-                self._emojis.store.delete(conversation_id)
+            self._emojis.store.delete(conversation_id)
 
         self._known_titles.pop(conversation_id, None)
         self._settled_conversations.discard(conversation_id)
-        if self._on_conversation_deleted is not None:
-            self._on_conversation_deleted(conversation_id)
+        self._on_conversation_deleted(conversation_id)
         await self._event_publisher.publish_conversation(
             ConversationEvent(
                 conversation_id=conversation_id,
@@ -346,10 +329,7 @@ class ConversationService:
                 timestamp_ms=self._now_ms(),
             ),
         )
-        return DeleteConversationResult(
-            conversation_id=conversation_id,
-            deleted=True,
-        )
+        return True
 
     def on_turn_started(self, conversation_id: str) -> None:
         self._reset_polling(conversation_id, post_turn=False)
@@ -358,28 +338,25 @@ class ConversationService:
         self._reset_polling(conversation_id, post_turn=True)
 
     def suggest_emoji(self, conversation_id: str, text: str) -> None:
-        emojis = self._emojis
-        if self._closed or not emojis or conversation_id in self._emoji_jobs:
+        if self._closed or conversation_id in self._emoji_jobs:
             return
         topic = text.strip()
         if not topic or topic.startswith("/") or _GREETING.fullmatch(topic):
             return
         excerpt = topic[:_MAX_TOPIC_LENGTH]
         self._emoji_jobs[conversation_id] = self._scheduler.schedule_later(
-            0, lambda: self._generate_emoji(emojis, conversation_id, excerpt)
+            0, lambda: self._generate_emoji(conversation_id, excerpt)
         )
 
-    async def _generate_emoji(
-        self, emojis: ConversationEmojis, conversation_id: str, excerpt: str
-    ) -> None:
+    async def _generate_emoji(self, conversation_id: str, excerpt: str) -> None:
         job = self._emoji_jobs[conversation_id]
         try:
-            if not emojis.store.claim(conversation_id):
+            if not self._emojis.store.claim(conversation_id):
                 return
-            choice = await emojis.choose(excerpt)
+            choice = await self._emojis.choose(excerpt)
             if choice is None or self._emoji_jobs.get(conversation_id) is not job:
                 return
-            if emojis.store.save(conversation_id, choice):
+            if self._emojis.store.save(conversation_id, choice):
                 await self._event_publisher.publish_conversation(
                     ConversationEvent(
                         conversation_id=conversation_id,
@@ -433,9 +410,7 @@ class ConversationService:
         poller.timer = None
         poller.poll_immediately = False
         try:
-            summary = await self._store.get_conversation(
-                conversation_id, include_history=False
-            )
+            summary = await self._store.get_conversation(conversation_id)
             if summary is not None and self._pollers.get(conversation_id) is poller:
                 await self._handle_polled_summary(summary)
         finally:
@@ -447,25 +422,18 @@ class ConversationService:
         summary: ConversationSummary,
     ) -> None:
         conversation_id = summary.conversation_id
-        is_new = conversation_id not in self._known_titles
         previous = self._known_titles.get(conversation_id)
         self._record_known_summary(summary)
 
         if previous == summary.title:
             return
 
-        action = (
-            ConversationEventAction.CREATED
-            if is_new
-            else ConversationEventAction.UPDATED
-        )
         await self._event_publisher.publish_conversation(
             ConversationEvent(
                 conversation_id=conversation_id,
-                action=action,
+                action=ConversationEventAction.UPDATED,
                 title=summary.title,
                 latest_message_id=summary.latest_message_id,
-                created_at_ms=summary.created_at_ms,
                 updated_at_ms=summary.updated_at_ms,
                 timestamp_ms=self._now_ms(),
             ),

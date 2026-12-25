@@ -104,7 +104,6 @@ type Reaction = Speak | Ignore | CutOff | TalkOver
 @dataclasses.dataclass(frozen=True)
 class UsedUp:
     resets_at: int | None = None
-    voice_limit_message: str | None = None
 
 
 @dataclasses.dataclass(frozen=True)

@@ -91,7 +91,6 @@ void main() {
           stepId: 's$i',
           kind: ActivityStepKind.thought,
           status: ActivityStepStatus.completed,
-          timestamp: time,
           text: 'résumé $i',
         ),
     ],
@@ -116,7 +115,6 @@ void main() {
           ChatConversationSummary(
             conversationId: 'c3',
             latestMessageId: 2,
-            createdAt: time,
             updatedAt: time.add(const Duration(seconds: 2)),
           ),
         ],
@@ -147,7 +145,6 @@ void main() {
           int latest = 1,
         }) => ChatConversationSummary(
           conversationId: 'c$index',
-          createdAt: time,
           updatedAt: time.add(const Duration(seconds: 1)),
           latestMessageId: latest,
           title: title,
@@ -301,7 +298,6 @@ void main() {
             stepId: 'tool-$i',
             kind: ActivityStepKind.tool,
             status: ActivityStepStatus.completed,
-            timestamp: time,
             toolName: 'read_file',
             arguments: '{"path":"réservations_$i.md"}',
             result: '東京 🗼 $i ${'x' * 64000}',

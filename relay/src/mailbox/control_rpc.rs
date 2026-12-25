@@ -194,7 +194,7 @@ pub(super) fn encode_push_response(
         Ok(Response::Delivery(delivery)) => {
             let status = match delivery {
                 Delivery::Sent => wire::Delivery::Sent,
-                Delivery::DeadToken => wire::Delivery::DeadToken,
+                Delivery::Unregistered => wire::Delivery::Unregistered,
                 Delivery::Failed => wire::Delivery::Failed,
             };
             encode_success(id, wire::PushResult { status })

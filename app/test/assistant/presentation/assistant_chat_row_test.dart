@@ -46,7 +46,6 @@ void main() {
     emoji: '🍝',
     latestMessageId: 1,
     lastReadMessageId: isUnread ? 0 : 1,
-    createdAt: stack.clock.now(),
     updatedAt: stack.clock.now().subtract(Duration(minutes: age)),
   );
 

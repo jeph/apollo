@@ -53,7 +53,7 @@ final class AssistantLive extends ChangeNotifier {
 
   /// Goes on in the given chat, or in a new one.
   final Future<LiveChat> Function(String? conversationId) _openChat;
-  final VoiceCall Function(String conversationId) _createVoice;
+  final VoiceCall Function() _createVoice;
   final TellingJudge _judge;
   final ChatService _service;
   final LiveIntroductionRepository _introduction;
@@ -349,7 +349,7 @@ final class AssistantLive extends ChangeNotifier {
     final session = LiveSession(
       microphone: _microphone,
       chat: chat,
-      voice: _createVoice(chat.conversationId),
+      voice: _createVoice(),
       judge: _judge,
       phoneAccess: phoneAccess,
       quietTime: _settings.quietTime,

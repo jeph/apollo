@@ -78,7 +78,7 @@ void main() {
           startTimer: timers.start,
           describeStep: (step) => step.toolName ?? '',
         ),
-        createVoice: (_) => voice,
+        createVoice: () => voice,
         judge: FakeTellingJudge(),
         settings: settings,
         startTimer: timers.start,
@@ -129,12 +129,7 @@ void main() {
 
   void refuseMicrophone(MicrophonePermission refusal) => platform
     ..microphoneRefusal = refusal
-    ..currentState = (
-      selected: true,
-      screenAccess: true,
-      microphone: false,
-      open: true,
-    );
+    ..currentState = (selected: true, screenAccess: true, microphone: false);
 
   group('The Live button', () {
     testWidgets('should start a call without sending the draft', (

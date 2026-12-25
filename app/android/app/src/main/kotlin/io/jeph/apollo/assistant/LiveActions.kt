@@ -6,7 +6,7 @@ import io.jeph.apollo.R
 import io.jeph.apollo.assistant.orb.BubbleLook
 import io.jeph.apollo.assistant.orb.LiveLook
 
-internal fun liveDescription(agentName: String, live: BubbleLook, sharing: SharingLook? = null) =
+internal fun liveDescription(agentName: String, live: BubbleLook, sharing: SharingLook?) =
     buildString {
         append("$agentName Live")
         when (live.look) {

@@ -5,7 +5,6 @@ import 'package:meta/meta.dart';
 enum ScreenShareRefusal {
   /// The user said no to Android's question, or closed it.
   declined,
-  background,
   unavailable,
 }
 

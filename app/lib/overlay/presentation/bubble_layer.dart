@@ -16,14 +16,14 @@ class BubbleLayer extends StatefulWidget {
     required this.controller,
     required this.primary,
     required this.child,
-    this.sharedContent,
+    required this.sharedContent,
     this.assistantChat,
     super.key,
   });
   final BubbleController controller;
   final ChatController primary;
   final Widget child;
-  final Stream<SharedContent>? sharedContent;
+  final Stream<SharedContent> sharedContent;
 
   /// The chat in the assistant sheet while the sheet covers this layer.
   final ChatController? assistantChat;
@@ -48,7 +48,7 @@ final class _BubbleLayerState extends State<BubbleLayer>
   bool _scheduled = false;
   bool _covered = false;
   BubbleController get _host => widget.controller;
-  StreamSubscription<SharedContent>? _shares;
+  late final StreamSubscription<SharedContent> _shares;
   ChatController get _chat =>
       _visible ? _overlay ?? widget.primary : widget.primary;
   String? get _selected => switch (_overlay) {
@@ -67,7 +67,7 @@ final class _BubbleLayerState extends State<BubbleLayer>
     WidgetsBinding.instance.addObserver(this);
     _host.addListener(_visibilityChanged);
     _selections = _host.selections.listen(_tapBubble);
-    _shares = widget.sharedContent?.listen((content) {
+    _shares = widget.sharedContent.listen((content) {
       _opening = null;
       _openPanel().routeSharedContent(content);
     });
@@ -87,7 +87,7 @@ final class _BubbleLayerState extends State<BubbleLayer>
     widget.primary.visibility.overlay(null, expanded: false);
     widget.primary.removeListener(_scheduleRender);
     unawaited(_selections.cancel());
-    unawaited(_shares?.cancel());
+    unawaited(_shares.cancel());
     unawaited(_closures.cancel());
     unawaited(_deletions.cancel());
     unawaited(_syncChanges.cancel());

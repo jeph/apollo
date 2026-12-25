@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.live import domain
 from apollo_plugin.rpc import domain as rpc_domain
 
@@ -13,7 +12,6 @@ class LiveRpcAdapter:
         self, request: rpc_domain.StartLiveRequest
     ) -> rpc_domain.StartLiveResponse:
         offer = domain.Offer(
-            conversation_id=request.conversation_id,
             sdp=request.offer_sdp,
             voice=request.voice,
             language=request.language,
@@ -22,8 +20,6 @@ class LiveRpcAdapter:
         )
         try:
             call = await self._live.start(offer)
-        except chat_domain.InvalidChatParamsError as exc:
-            raise rpc_domain.InvalidParamsError(exc.details) from exc
         except domain.LiveError as exc:
             raise _rpc_error(exc) from exc
         return rpc_domain.StartLiveResponse(call.answer_sdp)

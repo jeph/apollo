@@ -2,35 +2,27 @@ from __future__ import annotations
 
 import dataclasses
 import http.client
-import pathlib
 import urllib.parse
-from importlib import metadata as importlib_metadata
 from typing import TYPE_CHECKING
 
 from apollo_plugin.relay import domain as relay_domain
 
 if TYPE_CHECKING:
+    import pathlib
     from collections.abc import Mapping
 
 PLUGIN_NAME = "apollo"
-PLUGIN_DIST_NAME = "apollo-plugin"
 
 APOLLO_RELAY_URL_ENV = "APOLLO_RELAY_URL"
 APOLLO_RELAY_ACCESS_ENV = "APOLLO_RELAY_PASSWORD"
 APOLLO_ALLOW_INSECURE_WS_ENV = "APOLLO_ALLOW_INSECURE_WS"
 APOLLO_LIVE_DEV_URL_ENV = "APOLLO_LIVE_DEV_URL"
-APOLLO_DATA_DIR_ENV = "APOLLO_DATA_DIR"
-HERMES_HOME_ENV = "HERMES_HOME"
 
 PLUGIN_DATA_SUBDIR = "plugin-data"
 SECRETS_FILENAME = "secrets.json"
 STATUS_FILENAME = "relay_status.json"
 PAIRING_CHALLENGE_FILENAME = "pairing_challenge.json"
 DATABASE_FILENAME = "apollo.db"
-
-
-def plugin_version() -> str:
-    return importlib_metadata.version(PLUGIN_DIST_NAME)
 
 
 def non_blank(raw: str | None) -> str | None:
@@ -145,10 +137,10 @@ class PluginRuntimeConfig:
 
 def resolve_runtime_config(
     env: Mapping[str, str],
-    default_data_dir: pathlib.Path,
+    data_dir: pathlib.Path,
 ) -> PluginRuntimeConfig:
     return PluginRuntimeConfig(
-        data_dir=_resolve_data_dir(env, default_data_dir),
+        data_dir=data_dir,
         raw_relay_url=env.get(APOLLO_RELAY_URL_ENV),
         allow_insecure_ws=env.get(APOLLO_ALLOW_INSECURE_WS_ENV) == "1",
         limits=_relay_limits(env),
@@ -159,31 +151,3 @@ def resolve_runtime_config(
 
 def plugin_data_dir_under(hermes_home: pathlib.Path) -> pathlib.Path:
     return hermes_home / PLUGIN_DATA_SUBDIR / PLUGIN_NAME
-
-
-def _hermes_home_override(env: Mapping[str, str]) -> pathlib.Path | None:
-    raw = non_blank(env.get(HERMES_HOME_ENV))
-    return None if raw is None else pathlib.Path(raw).expanduser()
-
-
-def resolve_hermes_home(
-    env: Mapping[str, str],
-    default_hermes_home: pathlib.Path,
-) -> pathlib.Path:
-    override = _hermes_home_override(env)
-    return default_hermes_home if override is None else override
-
-
-def _resolve_data_dir(
-    env: Mapping[str, str],
-    default_data_dir: pathlib.Path,
-) -> pathlib.Path:
-    explicit_dir = non_blank(env.get(APOLLO_DATA_DIR_ENV))
-    if explicit_dir is not None:
-        return pathlib.Path(explicit_dir).expanduser()
-
-    hermes_home = _hermes_home_override(env)
-    if hermes_home is not None:
-        return plugin_data_dir_under(hermes_home)
-
-    return default_data_dir

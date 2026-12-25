@@ -164,12 +164,10 @@ void main() {
             models: const [
               ChatModelPickerModel(
                 modelId: 'claude-opus-4.5',
-                label: 'claude-opus-4.5',
                 usageBadge: '3×',
               ),
               ChatModelPickerModel(
                 modelId: 'claude-sonnet-4.5',
-                label: 'claude-sonnet-4.5',
                 isCurrent: true,
               ),
             ],
@@ -179,10 +177,7 @@ void main() {
             name: 'OpenRouter',
             totalModels: 48,
             models: const [
-              ChatModelPickerModel(
-                modelId: 'anthropic/claude-opus-4.5',
-                label: 'anthropic/claude-opus-4.5',
-              ),
+              ChatModelPickerModel(modelId: 'anthropic/claude-opus-4.5'),
             ],
           ),
         ],
@@ -315,11 +310,7 @@ void main() {
                 totalModels: 128,
                 isCurrent: true,
                 models: const [
-                  ChatModelPickerModel(
-                    modelId: label,
-                    label: label,
-                    usageBadge: '2×',
-                  ),
+                  ChatModelPickerModel(modelId: label, usageBadge: '2×'),
                 ],
               ),
             ],
@@ -863,7 +854,6 @@ void main() {
             conversation: Conversation(
               id: 'conv-1',
               title: 'Deliveries',
-              createdAt: now,
               updatedAt: now,
             ),
             timeline: [
@@ -879,6 +869,7 @@ void main() {
               ),
             ],
             isWorking: false,
+            now: now,
             failedTurn: const FailedTurnState(
               conversationId: 'conv-1',
               error: 'Usage limit reached',

@@ -26,6 +26,7 @@ final class NativeUpdates implements UpdatePlatform {
               'checks': final bool checks,
               'downloads': final bool downloads,
               'allowed': final bool allowed,
+              'checking': final bool checking,
               'phase': final String phase,
             } &&
             final Map<Object?, Object?> data) {
@@ -43,7 +44,7 @@ final class NativeUpdates implements UpdatePlatform {
           downloads: downloads,
           allowed: allowed,
           checked: timestamp('checked'),
-          checking: data['checking'] == true,
+          checking: checking,
           nextManualCheck: timestamp('nextManualCheck'),
           version: data['version'] as String?,
           size: data['size'] as int?,

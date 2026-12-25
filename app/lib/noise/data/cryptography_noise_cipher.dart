@@ -136,20 +136,19 @@ final class CryptographyNoiseCipherState implements NoiseCipherState {
   }
 
   @override
-  Future<Uint8List> writeHandshakeMessage([Uint8List? payload]) async {
+  Future<Uint8List> writeHandshakeMessage(Uint8List payload) async {
     _requireHandshakeInProgress();
-    final messagePayload = payload ?? Uint8List(0);
-    if (messagePayload.length > noiseMaxPlaintextBytes) {
+    if (payload.length > noiseMaxPlaintextBytes) {
       throw MessageTooLargeException(
-        'handshake payload size ${messagePayload.length} exceeds maximum '
+        'handshake payload size ${payload.length} exceeds maximum '
         '$noiseMaxPlaintextBytes bytes',
       );
     }
 
     if (_role == NoiseRole.initiator) {
-      return await _writeInitiatorMessage1(messagePayload);
+      return await _writeInitiatorMessage1(payload);
     }
-    return await _writeResponderMessage2(messagePayload);
+    return await _writeResponderMessage2(payload);
   }
 
   @override

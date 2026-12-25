@@ -142,7 +142,6 @@ class TestHermesPromptBridgeMenus:
                     resolve_gateway_clarify=lambda _cid, _resp: True,
                     get_pending_clarify=lambda _cid: None,
                     clarify_skipped_sentinel="skip",
-                    resolve_gateway_approval=lambda _sk, _choice: 1,
                     resolve_gateway_approval_card=lambda _sk, _choice, _rid: 1,
                     ack_gateway_approval=lambda _s, _r: False,
                     observe_gateway_settle=lambda _sk, _rid, _cb: True,
@@ -196,10 +195,7 @@ class TestHermesPromptBridgeMenus:
 
             warning = await bridge.check_model_selection("opus", provider="anthropic")
             assert warning == prompts_domain.ModelSelectionWarning(
-                kind="cost",
                 title="Expensive Model Warning",
-                model="opus",
-                provider="anthropic",
                 message="Costs more",
             )
             assert (
@@ -230,7 +226,9 @@ async def _build_menu_harness() -> tuple[
     event_broadcaster.AsyncioDeltaFlushScheduler,
 ]:
     hub = event_broadcaster.SessionEventHub()
-    publisher = event_broadcaster.RpcChatEventPublisher(hub)
+    publisher = event_broadcaster.RpcChatEventPublisher(
+        hub, invalidate=lambda _id: None
+    )
     scheduler = event_broadcaster.AsyncioDeltaFlushScheduler()
     sender = _RecordingEventSender()
     await hub.register(sender)
@@ -271,7 +269,6 @@ async def _build_menu_harness() -> tuple[
             resolve_gateway_clarify=lambda _cid, _resp: True,
             get_pending_clarify=lambda _cid: None,
             clarify_skipped_sentinel="skip",
-            resolve_gateway_approval=lambda _sk, _choice: 1,
             resolve_gateway_approval_card=lambda _sk, _choice, _rid: 1,
             ack_gateway_approval=lambda _s, _r: False,
             observe_gateway_settle=lambda _sk, _rid, _cb: True,
@@ -401,6 +398,7 @@ class TestPlatformAdapterMenuHooksIntegration:
             assert model_send.message_id == "model_picker:m-1"
 
             event_obj = types.SimpleNamespace(
+                text="/model",
                 source=types.SimpleNamespace(chat_id="conv-1"),
                 message_id="cmd-1",
             )
@@ -429,13 +427,11 @@ class TestPlatformAdapterMenuHooksIntegration:
                                 "models": [
                                     {
                                         "model_id": "fake-gpt",
-                                        "label": "fake-gpt",
                                         "is_current": True,
                                         "usage_badge": None,
                                     },
                                     {
                                         "model_id": "fake-gpt-pro",
-                                        "label": "fake-gpt-pro",
                                         "is_current": False,
                                         "usage_badge": None,
                                     },

@@ -15,7 +15,6 @@ if TYPE_CHECKING:
     from apollo_fake_voice.looks import desk as looks_desk
 
 CALLS_PATH = "/backend-api/codex/realtime/calls"
-USAGE_PATH = "/backend-api/wham/usage"
 
 _REQUIRED_QUERY = {"intent": "quicksilver", "architecture": "avas"}
 _MAX_REQUEST_BYTES = 2 * 1024 * 1024
@@ -33,7 +32,6 @@ def create_app(
         [
             web.get("/health", handlers.health),
             web.post(CALLS_PATH, handlers.start_call),
-            web.get(USAGE_PATH, handlers.usage),
             web.post("/_control/queue", handlers.queue),
             web.post("/_control/usage", handlers.set_usage),
             web.post("/_control/reset", handlers.reset),
@@ -103,9 +101,6 @@ class _Handlers:
             case desk.RefusedAsNotSignedIn():
                 return chatgpt_errors.not_signed_in()
 
-    async def usage(self, _request: web.Request) -> web.Response:
-        return web.json_response(_usage_body(self._desk.usage()))
-
     async def queue(self, request: web.Request) -> web.Response:
         payload = json_fields.parse_object(await request.read())
         queued = self._desk.enqueue(control_messages.parse_scripts(payload))
@@ -135,9 +130,7 @@ class _Handlers:
 
 def _used_up_body(refused: desk.RefusedAsUsedUp) -> dict[str, object]:
     usage = refused.usage
-    description = refused.voice_limit_message or (
-        f"Voice is unavailable until usage resets in {_duration(usage)}."
-    )
+    description = f"Voice is unavailable until usage resets in {_duration(usage)}."
     return {
         **chatgpt_errors.used_up_body(usage),
         "voice_limit_message": {

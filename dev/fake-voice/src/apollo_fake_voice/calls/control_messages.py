@@ -122,10 +122,7 @@ def _parse_talk_over(source: JsonObject) -> scripts.TalkOver:
 
 def _parse_used_up(source: JsonObject) -> scripts.UsedUp:
     return scripts.UsedUp(
-        resets_at=json_fields.read_optional_whole_number(source, "resets_at"),
-        voice_limit_message=json_fields.read_optional_text(
-            source, "voice_limit_message"
-        ),
+        resets_at=json_fields.read_optional_whole_number(source, "resets_at")
     )
 
 
@@ -150,7 +147,7 @@ _REACTIONS: json_fields.Kinds[scripts.Reaction] = {
 }
 
 REFUSALS: json_fields.Kinds[scripts.Refusal] = {
-    "used_up": ({"resets_at", "voice_limit_message"}, _parse_used_up),
+    "used_up": ({"resets_at"}, _parse_used_up),
     "not_signed_in": (set(), lambda _: scripts.NotSignedIn()),
 }
 

@@ -6,7 +6,7 @@ import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/drift.dart';
 
 const _roleUser = 'user';
-const storedAssistantRole = 'assistant';
+const _roleAssistant = 'assistant';
 const _roleSteers = 'user_steers';
 
 const _outboxStatusPending = 'pending';
@@ -28,7 +28,7 @@ const _stepStatusFailed = 'failed';
   }
   final role = switch (message.role) {
     ChatMessageRole.user => _roleUser,
-    ChatMessageRole.assistant => storedAssistantRole,
+    ChatMessageRole.assistant => _roleAssistant,
   };
   return (role: role, content: message.content);
 }
@@ -36,7 +36,7 @@ const _stepStatusFailed = 'failed';
 ChatMessageRole chatMessageRoleFromStorage(String raw) {
   return switch (raw) {
     _roleUser || _roleSteers => ChatMessageRole.user,
-    storedAssistantRole => ChatMessageRole.assistant,
+    _roleAssistant => ChatMessageRole.assistant,
     _ => throw FormatException('Unknown stored chat message role: $raw'),
   };
 }
@@ -72,7 +72,6 @@ Conversation conversationFromRow(ConversationRow row) {
     latestMessageId: row.latestMessageId,
     lastReadMessageId: row.lastReadMessageId,
     latestMessagePreview: row.latestMessagePreview,
-    createdAt: fromUtcEpochMs(row.createdAtMs),
     updatedAt: fromUtcEpochMs(row.updatedAtMs),
   );
 }
@@ -85,7 +84,6 @@ ConversationsTableCompanion conversationToCompanion(Conversation conversation) {
     latestMessageId: Value(conversation.latestMessageId),
     lastReadMessageId: Value(conversation.lastReadMessageId),
     latestMessagePreview: Value(conversation.latestMessagePreview),
-    createdAtMs: toUtcEpochMs(conversation.createdAt),
     updatedAtMs: toUtcEpochMs(conversation.updatedAt),
   );
 }
@@ -127,7 +125,6 @@ ActivityStep activityStepFromRow(ActivityStepRow row) {
     stepId: row.stepId,
     kind: activityStepKindFromStorage(row.kind),
     status: activityStepStatusFromStorage(row.status),
-    timestamp: fromUtcEpochMs(row.timestampMs),
     durationMs: row.durationMs,
     text: row.textContent,
     toolName: row.toolName,
@@ -148,7 +145,6 @@ ActivityStepsTableCompanion activityStepToCompanion({
     stepId: step.stepId,
     kind: activityStepKindToStorage(step.kind),
     status: activityStepStatusToStorage(step.status),
-    timestampMs: toUtcEpochMs(step.timestamp),
     durationMs: Value(step.durationMs),
     textContent: Value(step.text),
     toolName: Value(step.toolName),
@@ -167,7 +163,7 @@ String? encodeMessageAttachments(List<ChatAttachment> attachments) {
         'name': file.name,
         'mimeType': file.mimeType,
         'sizeBytes': file.sizeBytes,
-        if (file.inlineImage) 'inlineImage': true,
+        'inlineImage': file.inlineImage,
       },
   ]);
 }
@@ -183,7 +179,7 @@ List<ChatAttachment> decodeMessageAttachments(String? encoded) {
           name: file['name']! as String,
           mimeType: file['mimeType']! as String,
           sizeBytes: file['sizeBytes']! as int,
-          inlineImage: file['inlineImage'] as bool? ?? false,
+          inlineImage: file['inlineImage']! as bool,
         );
       })
       .toList(growable: false);
@@ -277,9 +273,7 @@ OutboxMessage outboxMessageFromRow(
     attachments: attachments,
     status: outboxStatusFromStorage(row.status),
     attemptCount: row.attemptCount,
-    errorMessage: row.errorMessage,
     createdAt: fromUtcEpochMs(row.createdAtMs),
-    updatedAt: fromUtcEpochMs(row.updatedAtMs),
   );
 }
 
@@ -296,9 +290,7 @@ OutboxMessagesTableCompanion outboxMessageToCompanion(OutboxMessage message) {
     content: message.text,
     hasAttachments: message.attachments.isNotEmpty,
     status: outboxStatusToStorage(message.status),
-    errorMessage: Value(message.errorMessage),
     attemptCount: message.attemptCount,
     createdAtMs: toUtcEpochMs(message.createdAt),
-    updatedAtMs: toUtcEpochMs(message.updatedAt),
   );
 }

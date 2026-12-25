@@ -33,6 +33,7 @@ void main() {
         'checks': true,
         'downloads': false,
         'allowed': false,
+        'checking': false,
         'phase': 'idle',
       };
     });
@@ -316,6 +317,7 @@ void main() {
               pluginProtocolVersion: 2,
             ),
             onRetry: () => fail('Unexpected gateway check'),
+            onBack: () => fail('Unexpected back'),
           ),
         ),
       );

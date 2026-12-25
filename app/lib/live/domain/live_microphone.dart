@@ -1,6 +1,6 @@
 import 'package:meta/meta.dart';
 
-enum LiveMicrophoneRefusal { permission, inUse, call, background, unavailable }
+enum LiveMicrophoneRefusal { permission, inUse, call, unavailable }
 
 @immutable
 sealed class LiveMicrophoneEvent {

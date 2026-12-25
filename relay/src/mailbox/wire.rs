@@ -79,8 +79,8 @@ pub(super) struct ConfirmPushResult<'a> {
 pub(super) enum Delivery {
     #[serde(rename = "sent")]
     Sent,
-    #[serde(rename = "dead_token")]
-    DeadToken,
+    #[serde(rename = "unregistered")]
+    Unregistered,
     #[serde(rename = "failed")]
     Failed,
 }

@@ -8,9 +8,8 @@ from typing import TYPE_CHECKING, Any
 from apollo_plugin.prompts import domain as prompts_domain
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Sequence
+    from collections.abc import Awaitable, Callable
 
-_CHOICE_DICT_KEYS = ("label", "description", "text", "title")
 _I18N_KEY_SKIP_HINT = "gateway.clarify.skip_hint"
 _I18N_KEY_CLARIFY_CANCELLED = "gateway.clarify.cancelled"
 _I18N_KEY_CLARIFY_EXPIRED = "gateway.clarify.expired"
@@ -29,7 +28,6 @@ class HermesPromptSymbols:
     resolve_gateway_clarify: Callable[[str, str], bool]
     get_pending_clarify: Callable[[str], object | None]
     clarify_skipped_sentinel: str
-    resolve_gateway_approval: Callable[..., int]
     resolve_gateway_approval_card: Callable[..., int]
     ack_gateway_approval: Callable[[str, str], bool]
     observe_gateway_settle: Callable[[str, str, Callable[[str], None]], bool]
@@ -41,7 +39,7 @@ class HermesPromptSymbols:
     clear_slash_confirm: Callable[..., bool]
     clear_if_stale_slash_confirm: Callable[..., bool]
     slash_confirm_default_timeout: int
-    combined_selection_warning: Callable[..., object | None]
+    combined_selection_warning: Callable[..., Any]
     get_provider_label: Callable[[str], str]
     picker_row_suffix: Callable[[object, str], str]
 
@@ -61,7 +59,6 @@ def _load_hermes_prompt_symbols() -> HermesPromptSymbols:
         resolve_gateway_clarify=clarify_mod.resolve_gateway_clarify,
         get_pending_clarify=clarify_mod.get_pending,
         clarify_skipped_sentinel=str(clarify_mod.SKIPPED),
-        resolve_gateway_approval=gate_mod.resolve_gateway_approval,
         resolve_gateway_approval_card=gate_mod.resolve_gateway_approval_card,
         ack_gateway_approval=gate_mod.ack_gateway_approval,
         observe_gateway_settle=gate_mod.observe_gateway_settle,
@@ -77,43 +74,6 @@ def _load_hermes_prompt_symbols() -> HermesPromptSymbols:
         get_provider_label=providers_mod.get_label,
         picker_row_suffix=usage_mod.picker_row_suffix,
     )
-
-
-def flatten_clarify_choices(
-    raw_choices: Sequence[object] | None,
-) -> tuple[str, ...]:
-    if raw_choices is None:
-        return ()
-    flattened: list[str] = []
-    for item in raw_choices:
-        text = _flatten_choice_item(item)
-        if text:
-            flattened.append(text)
-    return tuple(flattened)
-
-
-def _first_choice_dict_text(item: dict[object, object]) -> str:
-    for key in _CHOICE_DICT_KEYS:
-        value = item.get(key)
-        if not isinstance(value, str):
-            continue
-        cleaned = value.strip()
-        if cleaned:
-            return cleaned
-    return ""
-
-
-def _flatten_choice_item(item: object) -> str:
-    if item is None:
-        return ""
-    if isinstance(item, str):
-        return item.strip()
-    if isinstance(item, dict):
-        return _first_choice_dict_text(item)
-    if isinstance(item, (list, tuple)):
-        parts = [_flatten_choice_item(part) for part in item]
-        return " ".join(part for part in parts if part).strip()
-    return str(item).strip()
 
 
 def map_approval_settle_reason(
@@ -157,17 +117,11 @@ class HermesPromptBridge:
         session_key: str,
         choice: prompts_domain.ApprovalDecision,
         *,
-        request_id: str | None,
+        request_id: str,
     ) -> bool:
-        symbols = self._get_symbols()
-        if request_id is not None:
-            resolved = symbols.resolve_gateway_approval_card(
-                session_key,
-                choice.value,
-                request_id,
-            )
-            return resolved > 0
-        resolved = symbols.resolve_gateway_approval(session_key, choice.value)
+        resolved = self._get_symbols().resolve_gateway_approval_card(
+            session_key, choice.value, request_id
+        )
         return resolved > 0
 
     def is_approval_pending(self, session_key: str, request_id: str) -> bool:
@@ -178,28 +132,14 @@ class HermesPromptBridge:
         return bool(getattr(pending, "multi_select", False))
 
     def clarify_skip_hints(self) -> tuple[str, ...]:
-        translated = self._safe_translate(_I18N_KEY_SKIP_HINT)
-        if translated is not None:
-            return (translated,)
-        return ()
+        return (self._translate(_I18N_KEY_SKIP_HINT),)
 
     def generic_approval_reasons(self) -> tuple[str, ...]:
-        try:
-            default_reason = self._get_symbols().ea_default_reason_text()
-        except (AttributeError, LookupError, RuntimeError, TypeError):
-            return ()
-        if isinstance(default_reason, str) and default_reason.strip():
-            return (default_reason.strip(),)
-        return ()
+        return (self._get_symbols().ea_default_reason_text(),)
 
     def approval_timeout_seconds(self) -> int | None:
-        try:
-            timeout = self._get_symbols().approval_timeout_seconds()
-        except (AttributeError, LookupError, RuntimeError, TypeError):
-            return None
-        if isinstance(timeout, int) and not isinstance(timeout, bool) and timeout > 0:
-            return timeout
-        return None
+        timeout = self._get_symbols().approval_timeout_seconds()
+        return timeout if timeout > 0 else None
 
     def observe_approval_settle(
         self,
@@ -225,25 +165,20 @@ class HermesPromptBridge:
             return prompts_domain.PromptCloseReason.CANCELLED
 
         stripped = notice.strip()
-        cancelled_text = self._safe_translate(_I18N_KEY_CLARIFY_CANCELLED)
+        cancelled_text = self._translate(_I18N_KEY_CLARIFY_CANCELLED)
         if stripped == cancelled_text:
             return prompts_domain.PromptCloseReason.CANCELLED
 
-        expired_text = self._safe_translate(_I18N_KEY_CLARIFY_EXPIRED)
+        expired_text = self._translate(_I18N_KEY_CLARIFY_EXPIRED)
         if stripped == expired_text:
             return prompts_domain.PromptCloseReason.TIMED_OUT
 
-        answered_skip = self._safe_translate(
-            _I18N_KEY_CLARIFY_ANSWERED, response="skip"
-        )
-        if (
-            answered_skip is not None
-            and stripped.casefold() == answered_skip.casefold()
-        ):
+        answered_skip = self._translate(_I18N_KEY_CLARIFY_ANSWERED, response="skip")
+        if stripped.casefold() == answered_skip.casefold():
             return prompts_domain.PromptCloseReason.SKIPPED
 
-        answered_prefix = self._safe_translate(_I18N_KEY_CLARIFY_ANSWERED, response="")
-        if answered_prefix is not None and stripped.startswith(answered_prefix):
+        answered_prefix = self._translate(_I18N_KEY_CLARIFY_ANSWERED, response="")
+        if stripped.startswith(answered_prefix):
             return prompts_domain.PromptCloseReason.ANSWERED
 
         return prompts_domain.PromptCloseReason.CANCELLED
@@ -270,11 +205,9 @@ class HermesPromptBridge:
         self,
         session_key: str,
         *,
-        confirm_id: str | None = None,
-    ) -> bool:
-        return bool(
-            self._get_symbols().clear_slash_confirm(session_key, confirm_id=confirm_id)
-        )
+        confirm_id: str,
+    ) -> None:
+        self._get_symbols().clear_slash_confirm(session_key, confirm_id=confirm_id)
 
     def is_slash_confirm_pending(
         self,
@@ -295,25 +228,16 @@ class HermesPromptBridge:
 
     def slash_confirm_action_labels(self) -> tuple[str, str, str]:
         return (
-            self._safe_translate(_I18N_KEY_SLASH_CONFIRM_ONCE)
-            or prompts_domain.DEFAULT_SLASH_CONFIRM_APPROVE_ONCE_LABEL,
-            self._safe_translate(_I18N_KEY_SLASH_CONFIRM_ALWAYS)
-            or prompts_domain.DEFAULT_SLASH_CONFIRM_ALWAYS_APPROVE_LABEL,
-            self._safe_translate(_I18N_KEY_SLASH_CONFIRM_CANCEL)
-            or prompts_domain.DEFAULT_SLASH_CONFIRM_CANCEL_LABEL,
+            self._translate(_I18N_KEY_SLASH_CONFIRM_ONCE),
+            self._translate(_I18N_KEY_SLASH_CONFIRM_ALWAYS),
+            self._translate(_I18N_KEY_SLASH_CONFIRM_CANCEL),
         )
 
     def model_warning_confirm_label(self) -> str:
-        return (
-            self._safe_translate(_I18N_KEY_PICKER_SWITCH_ANYWAY)
-            or prompts_domain.DEFAULT_MODEL_WARNING_CONFIRM_LABEL
-        )
+        return self._translate(_I18N_KEY_PICKER_SWITCH_ANYWAY)
 
     def cancel_label(self) -> str:
-        return (
-            self._safe_translate(_I18N_KEY_SLASH_CONFIRM_CANCEL)
-            or prompts_domain.DEFAULT_SLASH_CONFIRM_CANCEL_LABEL
-        )
+        return self._translate(_I18N_KEY_SLASH_CONFIRM_CANCEL)
 
     def provider_display_name(self, provider_slug: str) -> str | None:
         cleaned = provider_slug.strip()
@@ -333,22 +257,16 @@ class HermesPromptBridge:
         provider_row: object,
         model_id: str,
     ) -> str | None:
-        suffix_fn = self._get_symbols().picker_row_suffix
-        try:
-            rendered = suffix_fn(provider_row, model_id)
-        except (AttributeError, LookupError, RuntimeError, TypeError):
-            return None
-        if isinstance(rendered, str) and rendered.strip():
-            return rendered.strip()
-        return None
+        return (
+            self._get_symbols().picker_row_suffix(provider_row, model_id).strip()
+            or None
+        )
 
     def is_usage_limit_offer_title(self, raw_title: str) -> bool:
         title, _ = prompts_domain.split_choice_picker_title(raw_title)
         if not title:
             return False
-        offer_title = self._safe_translate(_I18N_KEY_USAGE_LIMIT_TITLE)
-        if offer_title is None:
-            return False
+        offer_title = self._translate(_I18N_KEY_USAGE_LIMIT_TITLE)
         return title.casefold() == offer_title.casefold()
 
     async def check_model_selection(
@@ -357,42 +275,14 @@ class HermesPromptBridge:
         *,
         provider: str,
     ) -> prompts_domain.ModelSelectionWarning | None:
-        guard_fn = self._get_symbols().combined_selection_warning
-        try:
-            warning = await asyncio.to_thread(guard_fn, model_id, provider=provider)
-        except (
-            AttributeError,
-            KeyError,
-            LookupError,
-            OSError,
-            RuntimeError,
-            TypeError,
-        ):
-            return None
+        warning = await asyncio.to_thread(
+            self._get_symbols().combined_selection_warning, model_id, provider=provider
+        )
         if warning is None:
             return None
-        message = str(getattr(warning, "message", "") or "").strip()
-        if not message:
-            return None
         return prompts_domain.ModelSelectionWarning(
-            kind=str(getattr(warning, "kind", "") or "warning"),
-            title=str(
-                getattr(warning, "title", "")
-                or prompts_domain.DEFAULT_MODEL_GUARD_CONFIRM_TITLE,
-            ),
-            model=str(getattr(warning, "model", model_id) or model_id),
-            provider=str(getattr(warning, "provider", provider) or provider),
-            message=message,
+            title=warning.title, message=warning.message
         )
 
-    def _safe_translate(self, key: str, **kwargs: object) -> str | None:
-        try:
-            rendered = self._get_symbols().translate(key, **kwargs)
-        except (AttributeError, LookupError, RuntimeError, TypeError):
-            return None
-        if not isinstance(rendered, str):
-            return None
-        stripped = rendered.strip()
-        if not stripped or stripped == key:
-            return None
-        return stripped
+    def _translate(self, key: str, **kwargs: object) -> str:
+        return self._get_symbols().translate(key, **kwargs).strip()

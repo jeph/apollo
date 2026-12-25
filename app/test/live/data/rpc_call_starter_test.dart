@@ -10,7 +10,6 @@ final class _FakeRpcClient extends Fake implements ApolloRpcClient {
 
   @override
   Future<String> startLive({
-    required String conversationId,
     required String offerSdp,
     required String language,
     required String agentName,
@@ -18,7 +17,6 @@ final class _FakeRpcClient extends Fake implements ApolloRpcClient {
     String? timeZone,
   }) async {
     request = {
-      'conversation': conversationId,
       'offer': offerSdp,
       'voice': voice,
       'language': language,
@@ -44,13 +42,11 @@ void main() {
     );
 
     Future<String> start() =>
-        starter(client: client)
-            .answer('the offer', conversationId: 'chat', voice: 'juniper');
+        starter(client: client).answer('the offer', voice: 'juniper');
 
     test('should return the answer of OpenAI', () async {
       expect(await start(), 'the answer');
       expect(client.request, {
-        'conversation': 'chat',
         'offer': 'the offer',
         'voice': 'juniper',
         'language': 'pt-PT',
@@ -61,7 +57,7 @@ void main() {
 
     test('should be unavailable without a connection to Hermes', () async {
       await expectLater(
-        starter().answer('the offer', conversationId: 'chat'),
+        starter().answer('the offer'),
         throwsA(const CallUnavailable()),
       );
     });

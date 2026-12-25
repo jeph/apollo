@@ -41,9 +41,9 @@ class LiveMicrophoneTest {
     fun shouldEndTheServiceWhenAndroidKeepsItInTheBackground() {
         microphone.start(answers::add)
 
-        assertFalse(microphone.serviceStarted(Refusal.BACKGROUND))
+        assertFalse(microphone.serviceStarted(Refusal.UNAVAILABLE))
 
-        assertEquals(listOf<Refusal?>(Refusal.BACKGROUND), answers)
+        assertEquals(listOf<Refusal?>(Refusal.UNAVAILABLE), answers)
         assertFalse(audio.isOpen)
     }
 

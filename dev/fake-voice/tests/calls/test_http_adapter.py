@@ -49,7 +49,6 @@ class TestStart:
                     "refuse": {
                         "as": "used_up",
                         "resets_at": RESETS_AT,
-                        "voice_limit_message": "Voice is back tomorrow.",
                     }
                 }
             )
@@ -60,10 +59,6 @@ class TestStart:
         assert status == 429
         assert phones.field(body, "error", "type") == "usage_limit_reached"
         assert phones.field(body, "error", "resets_at") == RESETS_AT
-        assert (
-            phones.field(body, "voice_limit_message", "description")
-            == "Voice is back tomorrow."
-        )
         assert (call["state"], call["ended_by"]) == ("refused", "used_up")
         assert retried == 400
 
@@ -123,8 +118,7 @@ class TestUsage:
     ) -> None:
         async with phones.phone_at_fake() as phone:
             spent = {"used_percent": 100, "resets_at": RESETS_AT}
-            await phone.http.post("/_control/usage", json=spent)
-            async with phone.http.get(http_adapter.USAGE_PATH) as response:
+            async with phone.http.post("/_control/usage", json=spent) as response:
                 usage = await response.json()
             statuses = [(await start(phone))[0] for _ in range(2)]
 

@@ -408,7 +408,7 @@ Future<void> main() async {
           startTimer: Timer.new,
           describeStep: formatLiveActivityLabel,
         ),
-        createVoice: (conversationId) => ChatGptVoiceCall(
+        createVoice: () => ChatGptVoiceCall(
           openLine: () => WebRtcVoiceLine.open(
             loudness: const EventChannel('apollo/live-loudness'),
           ),
@@ -420,7 +420,6 @@ Future<void> main() async {
                     .invokeMethod<String>('name'),
             agentName: () => agent.name,
           ),
-          conversationId: conversationId,
           voice: liveSettings.preferences.voice,
           startTimer: Timer.new,
           log: logger,
@@ -470,7 +469,8 @@ Future<void> main() async {
       launch: launch,
     );
     updates = DesktopUpdates(
-      installedVersion: () => window.invokeMethod<String>('appVersion'),
+      installedVersion: () async =>
+          (await window.invokeMethod<String>('appVersion'))!,
       store: SharedPreferencesUpdateStore(preferences),
       latestRelease: releases.latest,
       packages: releases,

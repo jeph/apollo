@@ -27,7 +27,6 @@ void main() {
           conversationId: 'trip',
           title: 'Trip',
           latestMessageId: 1,
-          createdAt: now,
           updatedAt: now,
         ),
       ];

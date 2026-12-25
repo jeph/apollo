@@ -24,23 +24,21 @@ enum ActivityStepStatus { running, completed, failed }
 
 @immutable
 final class ActivityStep {
-  new({
+  const new({
     required this.stepId,
     required this.kind,
     required this.status,
-    required DateTime timestamp,
     this.durationMs,
     this.text,
     this.toolName,
     this.arguments,
     this.result,
     this.error,
-  }) : timestamp = timestamp.toUtc();
+  });
 
   final String stepId;
   final ActivityStepKind kind;
   final ActivityStepStatus status;
-  final DateTime timestamp;
   final int? durationMs;
   final String? text;
   final String? toolName;
@@ -55,7 +53,6 @@ final class ActivityStep {
             other.stepId == stepId &&
             other.kind == kind &&
             other.status == status &&
-            other.timestamp == timestamp &&
             other.durationMs == durationMs &&
             other.text == text &&
             other.toolName == toolName &&
@@ -69,7 +66,6 @@ final class ActivityStep {
     stepId,
     kind,
     status,
-    timestamp,
     durationMs,
     text,
     toolName,
@@ -88,7 +84,6 @@ final class ActivityStep {
 final class Conversation {
   new({
     required String id,
-    required DateTime createdAt,
     required DateTime updatedAt,
     this.title,
     this.emoji,
@@ -96,7 +91,6 @@ final class Conversation {
     this.lastReadMessageId,
     this.latestMessagePreview,
   }) : id = validateConversationId(id),
-       createdAt = createdAt.toUtc(),
        updatedAt = updatedAt.toUtc();
 
   final String id;
@@ -105,7 +99,6 @@ final class Conversation {
   final int? latestMessageId;
   final int? lastReadMessageId;
   final String? latestMessagePreview;
-  final DateTime createdAt;
   final DateTime updatedAt;
 
   bool get hasUnread =>
@@ -122,7 +115,6 @@ final class Conversation {
             other.latestMessageId == latestMessageId &&
             other.lastReadMessageId == lastReadMessageId &&
             other.latestMessagePreview == latestMessagePreview &&
-            other.createdAt == createdAt &&
             other.updatedAt == updatedAt);
   }
 
@@ -134,7 +126,6 @@ final class Conversation {
     latestMessageId,
     lastReadMessageId,
     latestMessagePreview,
-    createdAt,
     updatedAt,
   );
 
@@ -330,9 +321,8 @@ final class IncomingChatMessage {
   final List<ActivityStep>? steps;
   final List<String> mergedClientMessageIds;
 
-  ChatMessage toMessage({int? localId}) {
+  ChatMessage toMessage() {
     return ChatMessage(
-      localId: localId,
       conversationId: conversationId,
       serverMessageId: serverMessageId,
       clientMessageId: clientMessageId,
@@ -342,22 +332,6 @@ final class IncomingChatMessage {
       spokenLines: spokenLines,
       createdAt: createdAt,
       steps: steps ?? const [],
-      attachments: attachments,
-    );
-  }
-
-  IncomingChatMessage withSteps(List<ActivityStep> nextSteps) {
-    return IncomingChatMessage(
-      conversationId: conversationId,
-      serverMessageId: serverMessageId,
-      clientMessageId: clientMessageId,
-      role: role,
-      content: content,
-      createdAt: createdAt,
-      steps: nextSteps,
-      mergedClientMessageIds: mergedClientMessageIds,
-      steeringParts: steeringParts,
-      spokenLines: spokenLines,
       attachments: attachments,
     );
   }
@@ -421,7 +395,6 @@ final class OutboxMessage {
     required String conversationId,
     required String text,
     required DateTime createdAt,
-    required DateTime updatedAt,
     List<OutgoingAttachment> attachments = const [],
     this.inboxCardId,
     this.canShowScreen = false,
@@ -431,15 +404,13 @@ final class OutboxMessage {
     List<SpokenLine> spokenLines = const [],
     this.status = OutboxMessageStatus.pending,
     this.attemptCount = 0,
-    this.errorMessage,
   }) : clientMessageId = validateClientMessageId(clientMessageId),
        conversationId = validateConversationId(conversationId),
        text = validateOutgoingMessageText(text, attachments: attachments),
        attachments = List.unmodifiable(attachments),
        callContext = List.unmodifiable(callContext),
        spokenLines = List.unmodifiable(spokenLines),
-       createdAt = createdAt.toUtc(),
-       updatedAt = updatedAt.toUtc() {
+       createdAt = createdAt.toUtc() {
     if (inboxCardId case final id? when id <= 0) {
       throw ArgumentError.value(id, 'inboxCardId', 'must be positive');
     }
@@ -475,9 +446,7 @@ final class OutboxMessage {
   final List<SpokenLine> spokenLines;
   final OutboxMessageStatus status;
   final int attemptCount;
-  final String? errorMessage;
   final DateTime createdAt;
-  final DateTime updatedAt;
 
   @override
   bool operator ==(Object other) {
@@ -495,9 +464,7 @@ final class OutboxMessage {
             listsEqual(spokenLines, other.spokenLines) &&
             other.status == status &&
             other.attemptCount == attemptCount &&
-            other.errorMessage == errorMessage &&
-            other.createdAt == createdAt &&
-            other.updatedAt == updatedAt);
+            other.createdAt == createdAt);
   }
 
   @override
@@ -514,9 +481,7 @@ final class OutboxMessage {
     Object.hashAll(spokenLines),
     status,
     attemptCount,
-    errorMessage,
     createdAt,
-    updatedAt,
   );
 
   @override
@@ -525,7 +490,7 @@ final class OutboxMessage {
       'conversationId: $conversationId, inboxCardId: $inboxCardId, '
       'canShowScreen: $canShowScreen, canControlPhone: $canControlPhone, '
       'fromLive: $fromLive, status: $status, '
-      'attemptCount: $attemptCount, errorMessage: $errorMessage)';
+      'attemptCount: $attemptCount)';
 }
 
 @immutable

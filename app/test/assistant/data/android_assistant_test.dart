@@ -19,7 +19,6 @@ void main() {
       'selected': true,
       'screenAccess': 'granted',
       'microphone': 'needed',
-      'open': false,
     };
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -74,7 +73,6 @@ void main() {
           selected: true,
           screenAccess: true,
           microphone: false,
-          open: false,
         ));
         expect(calls, [isMethodCall(method, arguments: null)]);
       });
@@ -96,7 +94,6 @@ void main() {
       {...closedState, 'selected': 'yes'},
       {...closedState, 'screenAccess': 'maybe'},
       {...closedState, 'microphone': true},
-      {...closedState, 'open': null},
     ]) {
       test('should fail on the malformed state $malformed', () async {
         answer(() => malformed);
@@ -591,8 +588,8 @@ void main() {
       ]);
     });
 
-    test('should not report an opening when resume is absent', () async {
-      answer(() => {...closedState, 'open': true, 'chat': null});
+    test('should not report an opening when Android has none', () async {
+      answer(() => closedState);
 
       await assistant.state();
 

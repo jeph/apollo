@@ -173,7 +173,6 @@ void main() {
               conversationId: 'conv-long',
               title: 'Long thread',
               latestMessageId: 24,
-              createdAt: DateTime(2026, 12, 10, 18),
               updatedAt: DateTime(2026, 12, 10, 18, 24),
             ),
           ]
@@ -637,18 +636,16 @@ void main() {
       await settleLiveStreams(tester);
       stack.controller.openConversation('travel');
       final now = stack.clock.now();
-      final search = ActivityStep(
+      const search = ActivityStep(
         stepId: 'search',
         kind: ActivityStepKind.tool,
         status: ActivityStepStatus.completed,
-        timestamp: now,
         toolName: 'web_search',
       );
-      final calendar = ActivityStep(
+      const calendar = ActivityStep(
         stepId: 'calendar',
         kind: ActivityStepKind.tool,
         status: ActivityStepStatus.completed,
-        timestamp: now,
         toolName: 'calendar_check',
       );
       void message(
@@ -683,13 +680,15 @@ void main() {
             timestamp: now,
           ),
         )
-        ..emitEvent(ChatStepEvent(conversationId: 'travel', step: search));
+        ..emitEvent(
+          const ChatStepEvent(conversationId: 'travel', step: search),
+        );
       pending('filter', 'Direct only', queued: false);
       await settleLiveStreams(tester, settleAnimations: false);
       expect(find.text('Done · 1 step'), findsNothing);
       message('Direct only', id: 'filter', serverId: 2, steps: [search]);
       stack.gatewayClient.emitEvent(
-        ChatStepEvent(conversationId: 'travel', step: calendar),
+        const ChatStepEvent(conversationId: 'travel', step: calendar),
       );
       await settleLiveStreams(tester, settleAnimations: false);
       expect(stack.controller.activeLiveActivitySteps?.value, [calendar]);
@@ -820,13 +819,12 @@ void main() {
           ),
         )
         ..emitEvent(
-          ChatStepEvent(
+          const ChatStepEvent(
             conversationId: 'travel',
             step: ActivityStep(
               stepId: 'route',
               kind: ActivityStepKind.tool,
               status: ActivityStepStatus.running,
-              timestamp: now,
               toolName: 'search',
             ),
           ),
@@ -1441,7 +1439,6 @@ void main() {
             conversationId: 'conv-scroll',
             title: 'Long thread',
             latestMessageId: 16,
-            createdAt: baseTime,
             updatedAt: baseTime.add(const Duration(minutes: 16)),
           ),
         ]
@@ -1635,7 +1632,6 @@ void main() {
             conversationId: 'conv-long',
             title: 'Long thread',
             latestMessageId: 24,
-            createdAt: DateTime(2026, 12, 10, 18),
             updatedAt: DateTime(2026, 12, 10, 18, 24),
           ),
         ]
@@ -1946,7 +1942,6 @@ void main() {
             title: 'Lisbon in March',
             latestMessageId: 2,
             latestMessagePreview: 'A checked bag is €35 each way.',
-            createdAt: offlineTime.subtract(const Duration(minutes: 10)),
             updatedAt: offlineTime.subtract(const Duration(minutes: 5)),
           ),
         );
@@ -2151,7 +2146,6 @@ void main() {
           ..syncedConversations = [
             ChatConversationSummary(
               conversationId: 'conv-1',
-              createdAt: stack.clock.now(),
               updatedAt: stack.clock.now(),
               latestMessageId: 2,
             ),
@@ -2215,7 +2209,6 @@ void main() {
               title: 'Lisbon in March',
               latestMessageId: 1,
               latestMessagePreview: 'A checked bag is €35 each way.',
-              createdAt: offlineTime.subtract(const Duration(minutes: 10)),
               updatedAt: offlineTime.subtract(const Duration(minutes: 5)),
             ),
           );
@@ -2234,7 +2227,6 @@ void main() {
               conversationId: 'conv-scale',
               text: 'Add a checked bag for the way back.',
               createdAt: offlineTime.add(const Duration(minutes: 1)),
-              updatedAt: offlineTime.add(const Duration(minutes: 1)),
             ),
           );
           await scaledStack.outbox.enqueue(
@@ -2243,9 +2235,7 @@ void main() {
               conversationId: 'conv-scale',
               text: 'Also book seat 12A ✈️',
               status: OutboxMessageStatus.failed,
-              errorMessage: 'rejected',
               createdAt: offlineTime.add(const Duration(minutes: 2)),
-              updatedAt: offlineTime.add(const Duration(minutes: 2)),
             ),
           );
         });

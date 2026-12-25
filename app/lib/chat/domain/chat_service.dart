@@ -816,7 +816,7 @@ final class ChatService implements PhoneRequests {
     ({
       List<ChatConversationSummary> summaries,
       Set<String>? deleted,
-      String? cursor,
+      String cursor,
     })?
   >
   _syncPages(
@@ -1270,7 +1270,7 @@ final class ChatService implements PhoneRequests {
     if (existing == null || existing.status != OutboxMessageStatus.failed) {
       return;
     }
-    await _outbox.markPending(validatedId, updatedAt: _clock.now());
+    await _outbox.markPending(validatedId);
     if (_isGatewayConnected) {
       await flushOutbox();
       return;
@@ -1280,12 +1280,8 @@ final class ChatService implements PhoneRequests {
 
   /// Keeps a message that isn't on its way yet from being sent, unless the user
   /// retries it. Returns false for any other.
-  Future<bool> cancelUnsent(String clientMessageId, {required String reason}) =>
-      _outbox.cancelPending(
-        clientMessageId,
-        errorMessage: reason,
-        updatedAt: _clock.now(),
-      );
+  Future<bool> cancelUnsent(String clientMessageId) =>
+      _outbox.cancelPending(clientMessageId);
 
   Future<OutboxMessage> retryFailedTurn(String conversationId) async {
     final validatedId = validateConversationId(conversationId);
@@ -1427,7 +1423,7 @@ final class ChatService implements PhoneRequests {
     if (trigger == _ConnectTrigger.replace) await _gatewayClient.disconnect();
     if (trigger == _ConnectTrigger.attach ||
         trigger == _ConnectTrigger.replace) {
-      await _outbox.resetInFlightToPending(updatedAt: _clock.now());
+      await _outbox.resetInFlightToPending();
     }
     if (trigger != _ConnectTrigger.automatic) await _refreshNetwork(target);
     if (_isTargetStale(target) ||
@@ -1453,7 +1449,7 @@ final class ChatService implements PhoneRequests {
       }
       _cancelReconnectTimer();
       _showConnected();
-      await _outbox.resetInFlightToPending(updatedAt: _clock.now());
+      await _outbox.resetInFlightToPending();
       if (_isTargetStale(target) || !_isGatewayConnected) return;
       await _catchUp();
     } on ChatGatewayUnavailableException catch (error) {
@@ -1539,10 +1535,7 @@ final class ChatService implements PhoneRequests {
   }
 
   Future<void> dispatchOutboxMessage(OutboxMessage message) async {
-    final isWaiting = await _outbox.markSending(
-      message.clientMessageId,
-      updatedAt: _clock.now(),
-    );
+    final isWaiting = await _outbox.markSending(message.clientMessageId);
     if (!isWaiting) return;
     try {
       final receipt = await _gatewayClient.sendMessage(
@@ -1580,24 +1573,13 @@ final class ChatService implements PhoneRequests {
         ),
       );
       _requireHistoryCheck(message.conversationId);
-    } on ChatSendRejectedException catch (error) {
-      await _outbox.markFailed(
-        message.clientMessageId,
-        errorMessage: error.message,
-        updatedAt: _clock.now(),
-      );
-    } on ChatUnauthorizedException catch (error) {
-      await _outbox.markFailed(
-        message.clientMessageId,
-        errorMessage: error.message,
-        updatedAt: _clock.now(),
-      );
+    } on ChatSendRejectedException {
+      await _outbox.markFailed(message.clientMessageId);
+    } on ChatUnauthorizedException {
+      await _outbox.markFailed(message.clientMessageId);
     } on ChatGatewayUnavailableException catch (error) {
       _isOutboxHeld = true;
-      await _outbox.markPending(
-        message.clientMessageId,
-        updatedAt: _clock.now(),
-      );
+      await _outbox.markPending(message.clientMessageId);
       if (_isGatewayConnected) {
         _scheduleOutboxRetry(message.attemptCount + 1);
       } else if (_connectTask == null && _activeTarget != null) {
@@ -1950,7 +1932,6 @@ final class ChatService implements PhoneRequests {
     List<SpokenTurn> callContext = const [],
     List<SpokenLine> spokenLines = const [],
   }) async {
-    final timestamp = _clock.now().toUtc();
     final outboxMessage = OutboxMessage(
       inboxCardId: inboxCardId,
       clientMessageId: _idGenerator.nextClientMessageId(),
@@ -1962,18 +1943,14 @@ final class ChatService implements PhoneRequests {
       callContext: callContext,
       spokenLines: spokenLines,
       text: text,
-      createdAt: timestamp,
-      updatedAt: timestamp,
+      createdAt: _clock.now(),
     );
     if (inboxCardId == null &&
         _activeTurnConversations.contains(conversationId)) {
       await _outbox.enqueue(outboxMessage);
       return outboxMessage;
     }
-    await _localStore.enqueueLocalMessage(
-      outboxMessage: outboxMessage,
-      conversationCreatedAt: timestamp,
-    );
+    await _localStore.enqueueLocalMessage(outboxMessage);
     if (inboxCardId != null) {
       _setConversationHistoryState(
         conversationId,
@@ -2016,7 +1993,7 @@ final class ChatService implements PhoneRequests {
         _backgroundSuspended) {
       return;
     }
-    unawaited(_outbox.resetInFlightToPending(updatedAt: _clock.now()));
+    unawaited(_outbox.resetInFlightToPending());
     _markUnreachable(reason: ChatUnreachableReason.hermes);
     if (_connectTask != null) return;
     if (_network == ChatNetwork.offline) {
@@ -2027,7 +2004,7 @@ final class ChatService implements PhoneRequests {
   }
 
   Future<void> _flushAfterExternalReconnect() async {
-    await _outbox.resetInFlightToPending(updatedAt: _clock.now());
+    await _outbox.resetInFlightToPending();
     try {
       await _catchUp();
     } on ChatException {
@@ -2186,13 +2163,7 @@ final class ChatService implements PhoneRequests {
           _inFlightHistoryOps[message.conversationId]?.liveIds.add(id);
           _liveArrivals[(message.conversationId, id)] = ++_liveMessageCount;
         }
-        final liveSteps = message.role == ChatMessageRole.assistant
-            ? _liveActivitySteps[message.conversationId]
-            : null;
-        final messageToRecord = message.steps == null && liveSteps != null
-            ? message.withSteps(liveSteps)
-            : message;
-        final stored = await _localStore.recordServerMessage(messageToRecord);
+        final stored = await _localStore.recordServerMessage(message);
         if (!_recordedMessagesController.isClosed) {
           _recordedMessagesController.add(stored);
         }
@@ -2202,8 +2173,7 @@ final class ChatService implements PhoneRequests {
         for (final id in message.mergedClientMessageIds) {
           _removePending(message.conversationId, id);
         }
-        if (message.role == ChatMessageRole.assistant ||
-            message.steps != null) {
+        if (message.steps != null) {
           _clearStreamingDraft(message.conversationId);
           _clearLiveActivitySteps(message.conversationId);
         }
@@ -2381,7 +2351,6 @@ final class ChatService implements PhoneRequests {
         stepId: previous.stepId,
         kind: previous.kind,
         status: previous.status,
-        timestamp: previous.timestamp,
         text: '${previous.text ?? ''}$delta',
       ),
       mergeExisting: true,
@@ -2408,7 +2377,6 @@ final class ChatService implements PhoneRequests {
               stepId: step.stepId,
               kind: step.kind,
               status: step.status,
-              timestamp: step.timestamp,
               durationMs: step.durationMs ?? previous.durationMs,
               text: step.text ?? previous.text,
               toolName: step.toolName ?? previous.toolName,
@@ -2703,14 +2671,12 @@ final class ChatService implements PhoneRequests {
       },
       ChatMultiChoiceResponse(:final choices) => <String, Object?>{
         stepFieldAnswer: choices.join(', '),
-        stepFieldChoices: choices,
       },
       ChatFreeTextResponse(:final text) => <String, Object?>{
         stepFieldAnswer: text.trim(),
       },
       ChatSkipQuestionResponse() => <String, Object?>{
         stepFieldAnswer: skippedPromptAnswerLabel,
-        stepFieldSkipped: true,
       },
       ChatApprovalDecisionResponse() ||
       ChatModelSelectionResponse() ||
@@ -2725,7 +2691,6 @@ final class ChatService implements PhoneRequests {
       stepId: prompt.promptId,
       kind: ActivityStepKind.tool,
       status: ActivityStepStatus.completed,
-      timestamp: prompt.timestamp,
       durationMs: durationMs,
       toolName: clarifyToolName,
       arguments: jsonEncode(<String, Object?>{
@@ -2754,7 +2719,6 @@ final class ChatService implements PhoneRequests {
       stepId: prompt.promptId,
       kind: ActivityStepKind.tool,
       status: ActivityStepStatus.completed,
-      timestamp: prompt.timestamp,
       durationMs: durationMs,
       toolName: approvalToolName,
       arguments: jsonEncode(arguments),
@@ -2863,6 +2827,5 @@ MessageWindow _attachPage(
 bool _isRunningRawClarifyStep(ActivityStep step) {
   return step.kind == ActivityStepKind.tool &&
       step.status == ActivityStepStatus.running &&
-      step.toolName?.trim().toLowerCase() == clarifyToolName &&
-      !step.stepId.startsWith(clarifyPromptIdPrefix);
+      step.toolName?.trim().toLowerCase() == clarifyToolName;
 }

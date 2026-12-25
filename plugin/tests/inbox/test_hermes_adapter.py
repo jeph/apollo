@@ -94,7 +94,6 @@ class TestCronTitle:
         [
             ({"job_id": "a1", "notify": True}, "Daily news"),
             ({"job_id": "deleted"}, None),
-            ({"job_id": "unnamed"}, None),
             ({"job_id": 123}, None),
             (None, None),
         ],
@@ -105,7 +104,7 @@ class TestCronTitle:
         metadata: dict[str, object] | None,
         expected: str | None,
     ) -> None:
-        jobs = {"a1": {"name": "Daily news"}, "unnamed": {"name": "  "}}
+        jobs = {"a1": {"name": "Daily news"}}
         module = types.ModuleType("cron.jobs")
         monkeypatch.setattr(module, "get_job", jobs.get, raising=False)
         monkeypatch.setitem(sys.modules, "cron.jobs", module)

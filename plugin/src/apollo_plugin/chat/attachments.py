@@ -36,22 +36,15 @@ class Chunk:
     file_sha256: str | None = None
 
 
-@dataclasses.dataclass(frozen=True)
-class Message:
-    text: str
-    attachments: tuple[Attachment, ...]
-
-
 class Store(Protocol):
     async def append(
         self,
         conversation_id: str,
         key: str | None,
-        text: str,
         uploads: tuple[Upload, ...],
-    ) -> Message: ...
+    ) -> tuple[Attachment, ...]: ...
 
-    def lookup(self, conversation_id: str, key: str) -> Message | None: ...
+    def lookup(self, conversation_id: str, key: str) -> tuple[Attachment, ...]: ...
 
     async def read(self, attachment_id: str, offset: int) -> Chunk | None: ...
 

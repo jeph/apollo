@@ -45,7 +45,6 @@ void main() {
     selected: true,
     screenAccess: allowed,
     microphone: true,
-    open: true,
   );
 
   setUp(() async {
@@ -167,7 +166,6 @@ void main() {
         ChatConversationSummary(
           conversationId: 'conv-1',
           latestMessageId: 1,
-          createdAt: stack.clock.now(),
           updatedAt: stack.clock.now(),
         ),
       ];

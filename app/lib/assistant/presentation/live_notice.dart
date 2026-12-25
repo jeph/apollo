@@ -138,7 +138,7 @@ LiveNotice? liveNotice(
       detail: null,
       remedy: null,
     ),
-    LiveMicrophoneRefusal.background || LiveMicrophoneRefusal.unavailable => (
+    LiveMicrophoneRefusal.unavailable => (
       icon: Icons.mic_off_outlined,
       title: 'Live couldn’t use the microphone',
       detail: null,

@@ -11,17 +11,9 @@ _VOICE = "Cove"
 
 
 def _read_chat(play: stage.Stage) -> None:
-    small_talk = "It is going very well today, thank you for asking me that."
-    play.script_voice(
-        lines.CUE,
-        lines.user_says("How is it going?"),
-        lines.voice_says(small_talk),
-        *lines.asks(lines.PARCEL_REQUEST),
-    )
+    play.script_voice(*lines.asks(lines.PARCEL_REQUEST))
     play.script_hermes(lines.answers(lines.PARCEL_ANSWER))
     play.start_live()
-    play.cue()
-    play.hear(small_talk)
     play.cue()
     play.hear(lines.PARCEL_ANSWER)
     play.see_bubble("listening")
@@ -32,7 +24,6 @@ def _read_chat(play: stage.Stage) -> None:
     play.open_newest_chat()
     play.see(lines.PARCEL_REQUEST)
     play.see(lines.PARCEL_ANSWER)
-    play.must_not_see(small_talk)
     play.shoot("chat")
 
 
@@ -104,7 +95,7 @@ CHAPTER = domain.Chapter(
         domain.Scene(
             "chat-afterwards",
             (
-                "The chat has the request and the result, but no small talk",
+                "The chat has the request and the result",
                 "A told result is not unread",
             ),
             _read_chat,

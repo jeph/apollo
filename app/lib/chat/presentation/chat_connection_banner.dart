@@ -17,7 +17,7 @@ class ChatConnectionOverlay extends StatelessWidget {
   });
 
   final ChatConnectionSnapshot snapshot;
-  final DateTime? now;
+  final DateTime now;
   final Widget child;
 
   @override
@@ -42,7 +42,7 @@ class ChatConnectionBanner extends StatelessWidget {
   const new({required this.snapshot, required this.now, super.key});
 
   final ChatConnectionSnapshot snapshot;
-  final DateTime? now;
+  final DateTime now;
 
   @override
   Widget build(BuildContext context) => snapshot.isInterrupted
@@ -54,7 +54,7 @@ class _ConnectionNotice extends StatefulWidget {
   const new({required this.snapshot, required this.now});
 
   final ChatConnectionSnapshot snapshot;
-  final DateTime? now;
+  final DateTime now;
 
   @override
   State<_ConnectionNotice> createState() => _ConnectionNoticeState();
@@ -69,9 +69,8 @@ class _ConnectionNoticeState extends State<_ConnectionNotice> {
     final since = widget.snapshot.disconnectedSince;
     final elapsed = since == null
         ? Duration.zero
-        : widget.now?.difference(since);
-    final remaining =
-        ChatConnectionLabel.warningDelay - (elapsed ?? Duration.zero);
+        : widget.now.difference(since);
+    final remaining = ChatConnectionLabel.warningDelay - elapsed;
     if (remaining > Duration.zero) {
       _timer = Timer(remaining, () => setState(() => _timer = null));
     }

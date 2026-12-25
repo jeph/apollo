@@ -193,8 +193,7 @@ internal class AssistantHost(private val app: ApolloApplication) {
     private fun state(): Map<String, Any> = mapOf(
         "selected" to access.selected,
         "screenAccess" to if (access.screen) "granted" else "needed",
-        "microphone" to if (access.microphone) "granted" else "needed",
-        "open" to openings.open
+        "microphone" to if (access.microphone) "granted" else "needed"
     )
 }
 

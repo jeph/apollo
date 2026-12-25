@@ -65,10 +65,9 @@ class PluginStart:
 
     async def start(self, offer_sdp: str) -> live_domain.Call:
         offer = live_domain.Offer(
-            "voice-cases",
-            offer_sdp,
-            self._voice,
+            sdp=offer_sdp,
             language=LANGUAGE,
+            voice=self._voice,
             time_zone=TIME_ZONE,
         )
         try:

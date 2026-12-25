@@ -77,9 +77,7 @@ def _encode_snapshot(snapshot: domain.RelayStatusSnapshot) -> dict[str, Any]:
         "relay_url": snapshot.relay_url,
         "mailbox_id": snapshot.mailbox_id,
         "active_sessions": snapshot.active_sessions,
-        "reconnect_attempts": snapshot.reconnect_attempts,
         "pid": snapshot.pid,
-        "updated_at": snapshot.updated_at.isoformat(),
         "connected_at": (
             snapshot.connected_at.isoformat()
             if snapshot.connected_at is not None
@@ -102,9 +100,7 @@ def _decode_snapshot(payload: object) -> domain.RelayStatusSnapshot:
         relay_url=_require_str(payload, "relay_url"),
         mailbox_id=_require_str(payload, "mailbox_id"),
         active_sessions=_require_int(payload, "active_sessions"),
-        reconnect_attempts=_require_int(payload, "reconnect_attempts"),
         pid=_require_int(payload, "pid"),
-        updated_at=_require_timestamp(payload, "updated_at"),
         connected_at=_optional_timestamp(payload, "connected_at"),
         last_error=_optional_str(payload, "last_error"),
     )
@@ -129,14 +125,6 @@ def _require_int(payload: dict[str, Any], key: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         raise _InvalidStatusPayloadError
     return value
-
-
-def _require_timestamp(payload: dict[str, Any], key: str) -> dt.datetime:
-    raw = _require_str(payload, key)
-    try:
-        return dt.datetime.fromisoformat(raw)
-    except ValueError as exc:
-        raise _InvalidStatusPayloadError from exc
 
 
 def _optional_timestamp(payload: dict[str, Any], key: str) -> dt.datetime | None:

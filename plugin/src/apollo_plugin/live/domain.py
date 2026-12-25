@@ -3,8 +3,6 @@ from __future__ import annotations
 import dataclasses
 from typing import TYPE_CHECKING, Protocol
 
-from apollo_plugin.chat import domain as chat_domain
-
 if TYPE_CHECKING:
     from apollo_plugin.live import call_context
 
@@ -24,10 +22,9 @@ VOICE_PATTERN = "^[A-Za-z0-9_-]{1,64}$"
 
 @dataclasses.dataclass(frozen=True)
 class Offer:
-    conversation_id: str
     sdp: str = dataclasses.field(repr=False)
+    language: str
     voice: str | None = None
-    language: str | None = None
     time_zone: str | None = None
     agent_name: str = DEFAULT_AGENT_NAME
 
@@ -125,7 +122,6 @@ class LiveService:
         self._judge = judge
 
     async def start(self, offer: Offer) -> Call:
-        chat_domain.validate_conversation_id(offer.conversation_id)
         if self._calls is None:
             raise UnavailableError
         return await self._calls.start(offer)

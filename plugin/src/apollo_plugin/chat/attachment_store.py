@@ -31,7 +31,6 @@ class AttachmentRow(sqlalchemy_db.ApolloSqlBase):
     )
     conversation_id: sa_orm.Mapped[str]
     message_key: sa_orm.Mapped[str]
-    caption: sa_orm.Mapped[str | None]
     name: sa_orm.Mapped[str]
     mime_type: sa_orm.Mapped[str]
     size_bytes: sa_orm.Mapped[int]
@@ -41,29 +40,27 @@ class AttachmentRow(sqlalchemy_db.ApolloSqlBase):
     )
 
 
-def _load_messages(
-    session: sa_orm.Session, conversation_id: str, key: str | None = None
-) -> dict[str, attachments.Message]:
-    query = sqlalchemy.select(AttachmentRow).where(
-        AttachmentRow.conversation_id == conversation_id
+def _load(
+    session: sa_orm.Session, conversation_id: str, key: str
+) -> tuple[attachments.Attachment, ...]:
+    query = (
+        sqlalchemy.select(AttachmentRow)
+        .where(
+            AttachmentRow.conversation_id == conversation_id,
+            AttachmentRow.message_key == key,
+        )
+        .order_by(AttachmentRow.row_id)
     )
-    if key is not None:
-        query = query.where(AttachmentRow.message_key == key)
-    messages: dict[str, attachments.Message] = {}
-    for row in session.scalars(query.order_by(AttachmentRow.row_id)):
-        existing = messages.get(row.message_key)
-        item = attachments.Attachment(
+    return tuple(
+        attachments.Attachment(
             row.attachment_id,
             row.name,
             row.mime_type,
             row.size_bytes,
             inline_image=row.inline_image,
         )
-        messages[row.message_key] = attachments.Message(
-            text=existing.text if existing else (row.caption or ""),
-            attachments=(*existing.attachments, item) if existing else (item,),
-        )
-    return messages
+        for row in session.scalars(query)
+    )
 
 
 def _sha256(blob: sqlite3.Blob) -> str:
@@ -94,17 +91,16 @@ class SqlAlchemyAttachmentStore:
         self,
         conversation_id: str,
         key: str | None,
-        text: str,
         uploads: tuple[attachments.Upload, ...],
-    ) -> attachments.Message:
+    ) -> tuple[attachments.Attachment, ...]:
         task = asyncio.create_task(
-            asyncio.to_thread(self._append, conversation_id, key, text, uploads)
+            asyncio.to_thread(self._append, conversation_id, key, uploads)
         )
         try:
             return await asyncio.shield(task)
         except asyncio.CancelledError:
             saved = await task
-            ids = [item.id for item in saved.attachments[-len(uploads) :]]
+            ids = [item.id for item in saved[-len(uploads) :]]
             with self._transaction() as session:
                 session.execute(
                     sqlalchemy.delete(AttachmentRow).where(
@@ -117,17 +113,11 @@ class SqlAlchemyAttachmentStore:
         self,
         conversation_id: str,
         key: str | None,
-        text: str,
         uploads: tuple[attachments.Upload, ...],
-    ) -> attachments.Message:
+    ) -> tuple[attachments.Attachment, ...]:
         with self._transaction() as session:
             session.execute(sqlalchemy.text("BEGIN IMMEDIATE"))
-            previous = (
-                _load_messages(session, conversation_id, key).get(key)
-                if key is not None
-                else None
-            )
-            existing = previous.attachments if previous else ()
+            existing = _load(session, conversation_id, key) if key is not None else ()
             if not attachments.fits_message(uploads, existing):
                 msg = "Invalid attachment or message attachment limit exceeded"
                 raise chat_domain.InvalidChatParamsError(msg)
@@ -147,7 +137,6 @@ class SqlAlchemyAttachmentStore:
                         attachment_id=item.id,
                         conversation_id=conversation_id,
                         message_key=key,
-                        caption=None if items else text,
                         name=item.name,
                         mime_type=item.mime_type,
                         size_bytes=item.size_bytes,
@@ -156,13 +145,13 @@ class SqlAlchemyAttachmentStore:
                     )
                 )
                 items.append(item)
-            return attachments.Message(
-                text=previous.text if previous else text, attachments=tuple(items)
-            )
+            return tuple(items)
 
-    def lookup(self, conversation_id: str, key: str) -> attachments.Message | None:
+    def lookup(
+        self, conversation_id: str, key: str
+    ) -> tuple[attachments.Attachment, ...]:
         with self._transaction() as session:
-            return _load_messages(session, conversation_id, key).get(key)
+            return _load(session, conversation_id, key)
 
     async def read(self, attachment_id: str, offset: int) -> attachments.Chunk | None:
         return await asyncio.to_thread(self._read, attachment_id, offset)

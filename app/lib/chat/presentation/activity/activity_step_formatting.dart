@@ -407,12 +407,12 @@ ActivityStepInputSection? extractStepInputSection(ActivityStep step) {
       final query? => ActivityStepInputSection(label: 'Query', content: query),
       null => null,
     },
-    _ToolCategory.clarify => switch (_extractClarifyQuestion(parsedMap)) {
-      final question? => ActivityStepInputSection(
-        label: 'Question',
-        content: question,
+    _ToolCategory.clarify => switch (_extractClarifyQuestions(parsedMap)) {
+      [] => null,
+      final questions => ActivityStepInputSection(
+        label: questions.length == 1 ? 'Question' : 'Questions',
+        content: questions.join('\n'),
       ),
-      null => null,
     },
     _ToolCategory.approval => switch (_firstNonEmptyString(parsedMap, const [
       stepFieldCommand,
@@ -435,12 +435,12 @@ ActivityStepInputSection? extractStepInputSection(ActivityStep step) {
 
 ActivityStepInputSection? extractStepPromptOutcomeSection(ActivityStep step) {
   return switch (_classifyTool(step.toolName)) {
-    _ToolCategory.clarify => switch (_extractClarifyAnswer(step.result)) {
-      final answer? => ActivityStepInputSection(
-        label: 'Answer',
-        content: answer,
+    _ToolCategory.clarify => switch (_extractClarifyAnswers(step.result)) {
+      [] => null,
+      final answers => ActivityStepInputSection(
+        label: answers.length == 1 ? 'Answer' : 'Answers',
+        content: answers.join('\n'),
       ),
-      null => null,
     },
     _ToolCategory.approval => switch (_extractApprovalDecisionLabel(
       step.result,
@@ -891,15 +891,13 @@ String _formatApprovalCompletedTitle(ActivityStep step) {
 }
 
 String? _extractClarifySummaryDetail(ActivityStep step) {
-  final parsedArgs = _tryDecodeJsonMap(step.arguments);
-  final question = parsedArgs == null
-      ? _collapseWhitespace(step.arguments)
-      : _extractClarifyQuestion(parsedArgs);
-  final answer = _extractClarifyAnswer(step.result);
-  if (question != null && answer != null) {
-    return '$question $answer';
-  }
-  return question ?? answer;
+  final questions = _extractClarifyQuestions(_tryDecodeJsonMap(step.arguments));
+  final answers = _extractClarifyAnswers(step.result);
+  final parts = [
+    for (final (index, question) in questions.indexed)
+      [question, ?answers.elementAtOrNull(index)].join(' '),
+  ];
+  return parts.isEmpty ? null : parts.join(' · ');
 }
 
 String? _extractApprovalSummaryDetail(ActivityStep step) {
@@ -914,79 +912,41 @@ String? _extractApprovalSummaryDetail(ActivityStep step) {
   return command ?? decision;
 }
 
-String? _extractClarifyQuestion(Map<String, Object?> args) {
-  final direct = _firstNonEmptyString(args, const [
-    stepFieldQuestion,
-    'prompt',
-  ]);
-  if (direct != null) {
-    return direct;
-  }
-  if (args['questions'] case final List<Object?> questions) {
-    for (final item in questions) {
-      final nested = _extractQuestionEntry(item);
-      if (nested != null) {
-        return nested;
-      }
-    }
-  }
-  return null;
-}
+/// Hermes asks several questions in one step. A step the app records for an
+/// answer given here holds one.
+List<String> _extractClarifyQuestions(Map<String, Object?>? args) =>
+    switch (args) {
+      {'questions': final List<Object?> questions} => [
+        for (final item in questions)
+          if (item case {stepFieldQuestion: final String question})
+            ?_collapseWhitespace(question),
+      ],
+      {stepFieldQuestion: final String question} => [
+        ?_collapseWhitespace(question),
+      ],
+      _ => const [],
+    };
 
-String? _extractQuestionEntry(Object? item) {
-  if (item is! Map<Object?, Object?>) {
-    return null;
-  }
-  return _firstNonEmptyString(_castStringKeyMap(item), const [
-    stepFieldQuestion,
-    'prompt',
-  ]);
-}
+/// The answers in the order of [_extractClarifyQuestions].
+List<String> _extractClarifyAnswers(String? rawResult) =>
+    switch (_tryDecodeJsonMap(rawResult)) {
+      {'responses': final List<Object?> responses} => [
+        for (final response in responses) _formatClarifyResponse(response),
+      ],
+      {stepFieldAnswer: final String answer} => [?_collapseWhitespace(answer)],
+      _ => const [],
+    };
 
-String? _extractClarifyAnswer(String? rawResult) {
-  if (!hasNonEmptyText(rawResult)) {
-    return null;
-  }
-  final parsed = _tryDecodeJsonMap(rawResult);
-  if (parsed == null) {
-    return _collapseWhitespace(rawResult);
-  }
-  if (parsed[stepFieldSkipped] == true) {
-    return skippedPromptAnswerLabel;
-  }
-  final direct = _firstNonEmptyString(parsed, const [
-    stepFieldAnswer,
-    'user_response',
-    'response',
-  ]);
-  if (direct != null) {
-    return direct;
-  }
-  if (parsed[stepFieldChoices] case final List<Object?> choices) {
-    final labels = [for (final item in choices) ?_formatScalarValue(item)];
-    if (labels.isNotEmpty) {
-      return labels.join(', ');
-    }
-  }
-  if (parsed['answers'] case final List<Object?> answers) {
-    final parts = [for (final item in answers) ?_extractAnswerEntry(item)];
-    if (parts.isNotEmpty) {
-      return parts.join(', ');
-    }
-  }
-  return null;
-}
-
-String? _extractAnswerEntry(Object? item) {
-  if (item is Map<Object?, Object?>) {
-    return _firstNonEmptyString(_castStringKeyMap(item), const [
-      stepFieldAnswer,
-      'response',
-      'user_response',
-    ]);
-  }
-  return _formatScalarValue(item);
-}
+String _formatClarifyResponse(Object? response) =>
+    switch (response) {
+      {'user_response': final String answer} => _collapseWhitespace(answer),
+      {'user_response': final List<Object?> answers} => _collapseWhitespace(
+        answers.join(', '),
+      ),
+      {'status': 'skipped'} => skippedPromptAnswerLabel,
+      _ => null,
+    } ??
+    unansweredPromptLabel;
 
 String? _extractApprovalDecisionLabel(String? rawResult) {
   final parsed = _tryDecodeJsonMap(rawResult);

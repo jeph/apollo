@@ -19,11 +19,9 @@ RECOMMENDED_CHOICE_SUFFIX = "(Recommended)"
 DEFAULT_GENERIC_APPROVAL_REASON = "dangerous command"
 
 DEFAULT_PICKER_TIMEOUT_SECONDS = 120
-DEFAULT_SLASH_CONFIRM_TITLE = "Confirm"
 DEFAULT_SLASH_CONFIRM_APPROVE_ONCE_LABEL = "Approve Once"
 DEFAULT_SLASH_CONFIRM_ALWAYS_APPROVE_LABEL = "Always Approve"
 DEFAULT_SLASH_CONFIRM_CANCEL_LABEL = "Cancel"
-DEFAULT_MODEL_GUARD_CONFIRM_TITLE = "Confirm Model Switch"
 DEFAULT_MODEL_WARNING_CONFIRM_LABEL = "Switch anyway"
 
 CLARIFY_PROMPT_ID_PREFIX = "clarify:"
@@ -134,7 +132,6 @@ class ApprovalPrompt:
 @dataclasses.dataclass(frozen=True)
 class ModelPickerModel:
     model_id: str
-    label: str
     is_current: bool = False
     usage_badge: str | None = None
 
@@ -187,10 +184,7 @@ class SlashConfirmPrompt:
 
 @dataclasses.dataclass(frozen=True)
 class ModelSelectionWarning:
-    kind: str
     title: str
-    model: str
-    provider: str
     message: str
 
 
@@ -245,7 +239,7 @@ class OpenApprovalInput:
     session_key: str
     command: str
     raw_actions: Sequence[RawApprovalAction]
-    request_id: str | None = None
+    request_id: str
     raw_reason: str | None = None
     smart_denied: bool = False
     timeout_seconds: int | None = None
@@ -261,9 +255,9 @@ class RawModelPickerModel:
 @dataclasses.dataclass(frozen=True)
 class RawModelPickerProvider:
     slug: str
+    total_models: int
     name: str = ""
     is_current: bool = False
-    total_models: int | None = None
     plan_line: str | None = None
     models: Sequence[RawModelPickerModel] = ()
 
@@ -272,13 +266,11 @@ class RawModelPickerProvider:
 class OpenModelPickerInput:
     conversation_id: str
     session_key: str
-    chat_id: str
     raw_providers: Sequence[RawModelPickerProvider]
     on_model_selected: Callable[[str, str, str], Awaitable[str | None]]
     current_model: str | None = None
     current_provider: str | None = None
     current_provider_name: str | None = None
-    timeout_seconds: int = DEFAULT_PICKER_TIMEOUT_SECONDS
     warning_confirm_label: str = DEFAULT_MODEL_WARNING_CONFIRM_LABEL
     cancel_label: str = DEFAULT_SLASH_CONFIRM_CANCEL_LABEL
 
@@ -294,12 +286,10 @@ class RawChoicePickerOption:
 class OpenChoicePickerInput:
     conversation_id: str
     session_key: str
-    chat_id: str
     raw_title: str
     raw_choices: Sequence[RawChoicePickerOption]
     on_choice_selected: Callable[[str, str], Awaitable[str | None]]
     is_offer: bool = False
-    timeout_seconds: int = DEFAULT_PICKER_TIMEOUT_SECONDS
 
 
 @dataclasses.dataclass(frozen=True)
@@ -339,7 +329,7 @@ class ApprovalResolver(Protocol):
         session_key: str,
         choice: ApprovalDecision,
         *,
-        request_id: str | None,
+        request_id: str,
     ) -> bool: ...
 
     def is_approval_pending(self, session_key: str, request_id: str) -> bool: ...
@@ -357,8 +347,8 @@ class SlashConfirmResolver(Protocol):
         self,
         session_key: str,
         *,
-        confirm_id: str | None = None,
-    ) -> bool: ...
+        confirm_id: str,
+    ) -> None: ...
 
     def is_slash_confirm_pending(
         self,
@@ -420,7 +410,6 @@ class _PendingPromptEntry:
     prompt: ActivePrompt
     session_key: str
     hermes_id: str | None
-    chat_id: str = ""
     on_model_selected: Callable[[str, str, str], Awaitable[str | None]] | None = None
     on_choice_selected: Callable[[str, str], Awaitable[str | None]] | None = None
     on_deferred_confirm: Callable[[], Awaitable[str | None]] | None = None
@@ -643,10 +632,7 @@ class PromptService:
 
     async def open_approval(self, spec: OpenApprovalInput) -> ActivePrompt:
         conversation_id = _validate_conversation_id(spec.conversation_id)
-        raw_prompt_id = build_approval_prompt_id(
-            spec.request_id if spec.request_id is not None else self._id_factory(),
-        )
-        prompt_id = validate_prompt_id(raw_prompt_id)
+        prompt_id = validate_prompt_id(build_approval_prompt_id(spec.request_id))
         command = activity.truncate_utf8_text(
             spec.command,
             max_bytes=MAX_PROMPT_TEXT_BYTES,
@@ -709,12 +695,11 @@ class PromptService:
             prompt=prompt,
             session_key=spec.session_key,
             hermes_id=None,
-            chat_id=spec.chat_id,
             on_model_selected=spec.on_model_selected,
             warning_confirm_label=spec.warning_confirm_label,
             cancel_label=spec.cancel_label,
         )
-        self._store_with_timeout(entry, timeout_seconds=spec.timeout_seconds)
+        self._store_with_timeout(entry, timeout_seconds=DEFAULT_PICKER_TIMEOUT_SECONDS)
         await self._event_publisher.publish_prompt(prompt)
         return prompt
 
@@ -744,10 +729,9 @@ class PromptService:
             prompt=prompt,
             session_key=spec.session_key,
             hermes_id=None,
-            chat_id=spec.chat_id,
             on_choice_selected=spec.on_choice_selected,
         )
-        self._store_with_timeout(entry, timeout_seconds=spec.timeout_seconds)
+        self._store_with_timeout(entry, timeout_seconds=DEFAULT_PICKER_TIMEOUT_SECONDS)
         await self._event_publisher.publish_prompt(prompt)
         return prompt
 
@@ -759,7 +743,7 @@ class PromptService:
             raise InvalidPromptParamsError(msg)
 
         title = activity.truncate_utf8_text(
-            spec.title.strip() or DEFAULT_SLASH_CONFIRM_TITLE,
+            spec.title.strip(),
             max_bytes=MAX_PROMPT_TEXT_BYTES,
         )
         message = activity.truncate_utf8_text(
@@ -875,9 +859,10 @@ class PromptService:
         if entry.prompt.kind is PromptKind.QUESTION:
             return True
         # The approval of a background subagent goes on waiting after the turn.
-        return entry.prompt.kind is PromptKind.APPROVAL and (
-            entry.hermes_id is None
-            or not self._approval_resolver.is_approval_pending(
+        return (
+            entry.prompt.kind is PromptKind.APPROVAL
+            and entry.hermes_id is not None
+            and not self._approval_resolver.is_approval_pending(
                 entry.session_key, entry.hermes_id
             )
         )
@@ -955,7 +940,7 @@ class PromptService:
         request: RespondPromptRequest,
     ) -> None:
         approval = entry.prompt.approval
-        if approval is None:
+        if approval is None or entry.hermes_id is None:
             msg = "approval prompt state is incomplete"
             raise PromptConflictError(msg)
         decision = _resolve_approval_decision(approval, request)
@@ -1017,13 +1002,15 @@ class PromptService:
             await self._open_model_guard_confirm(
                 entry,
                 warning=warning,
-                on_confirm=lambda: on_selected(entry.chat_id, model_id, provider_slug),
+                on_confirm=lambda: on_selected(
+                    entry.prompt.conversation_id, model_id, provider_slug
+                ),
             )
             return
 
         reply_text = await self._invoke_menu_callback(
             entry.prompt,
-            lambda: on_selected(entry.chat_id, model_id, provider_slug),
+            lambda: on_selected(entry.prompt.conversation_id, model_id, provider_slug),
         )
         await self._publish_closed(entry.prompt, reason=PromptCloseReason.ANSWERED)
         await self._publish_reply_text(entry.prompt.conversation_id, reply_text)
@@ -1047,7 +1034,7 @@ class PromptService:
         self._pop_entry(entry.prompt.prompt_id)
         reply_text = await self._invoke_menu_callback(
             entry.prompt,
-            lambda: on_selected(entry.chat_id, selected_value),
+            lambda: on_selected(entry.prompt.conversation_id, selected_value),
         )
         await self._publish_closed(entry.prompt, reason=PromptCloseReason.ANSWERED)
         await self._publish_reply_text(entry.prompt.conversation_id, reply_text)
@@ -1130,7 +1117,7 @@ class PromptService:
             timestamp_ms=self._now_ms(),
             slash_confirm=SlashConfirmPrompt(
                 title=activity.truncate_utf8_text(
-                    warning.title.strip() or DEFAULT_MODEL_GUARD_CONFIRM_TITLE,
+                    warning.title,
                     max_bytes=MAX_PROMPT_TEXT_BYTES,
                 ),
                 message=activity.truncate_utf8_text(
@@ -1428,17 +1415,12 @@ def _build_model_picker_providers(
             raw.models,
             current_model=current_model if is_current_provider else None,
         )
-        total_models = (
-            raw.total_models
-            if raw.total_models is not None and raw.total_models >= len(models)
-            else len(models)
-        )
         providers.append(
             ModelPickerProvider(
                 slug=raw.slug,
                 name=raw.name or raw.slug,
                 is_current=is_current_provider,
-                total_models=total_models,
+                total_models=max(raw.total_models, len(models)),
                 plan_line=text.normalize_optional_text(raw.plan_line),
                 models=models,
             ),
@@ -1460,7 +1442,6 @@ def _build_model_picker_models(
         models.append(
             ModelPickerModel(
                 model_id=raw.model_id,
-                label=raw.model_id,
                 is_current=raw.model_id == current_model,
                 usage_badge=raw.usage_badge,
             ),
@@ -1640,6 +1621,4 @@ def _resolve_slash_confirm_decision(
 def _prompt_id_for_hermes_id(kind: PromptKind, hermes_id: str) -> str:
     if kind is PromptKind.QUESTION:
         return build_clarify_prompt_id(hermes_id)
-    if kind is PromptKind.SLASH_CONFIRM:
-        return build_slash_confirm_prompt_id(hermes_id)
     return build_approval_prompt_id(hermes_id)

@@ -126,7 +126,6 @@ abstract interface class ApolloRpcClient {
   Future<MessageMatchPage> search(String query, {int? beforeId});
 
   Future<String> startLive({
-    required String conversationId,
     required String offerSdp,
     required String language,
     required String agentName,

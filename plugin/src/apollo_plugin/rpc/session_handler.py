@@ -167,7 +167,7 @@ class NoiseRpcSessionHandler:
         self,
         signal: relay_domain.AppConnectSignal,
     ) -> _ResolvedSessionAuth | None:
-        if signal.device_id is not None:
+        if isinstance(signal, relay_domain.DeviceConnectSignal):
             device = self.secrets_provider.get_device(signal.device_id)
             if device is None:
                 self.on_device_revoked(signal.device_id)
@@ -183,8 +183,6 @@ class NoiseRpcSessionHandler:
                 ),
             )
 
-        if signal.challenge_id is None:
-            return None
         challenge = self.pairing_challenge_provider.active_challenge()
         if challenge is None or not hmac.compare_digest(
             challenge.challenge_id.encode(), signal.challenge_id.encode()

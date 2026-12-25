@@ -28,7 +28,7 @@ def _stores(tmp_path: pathlib.Path) -> Iterator[_Stores]:
     first = sqlalchemy_db.create_sqlite_engine(db_path)
     second = sqlalchemy_db.create_sqlite_engine(db_path)
     try:
-        sqlalchemy_db.initialize_schema(first)
+        sqlalchemy_db.initialize_schema(first, now_ms=lambda: 0)
         yield (
             sqlalchemy_store.SqlAlchemyInboxStore(first),
             sqlalchemy_store.SqlAlchemyInboxStore(second),

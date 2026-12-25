@@ -579,19 +579,17 @@ void main() {
         selected: true,
         screenAccess: false,
         microphone: true,
-        open: true,
       );
       await open(tester);
       await ask(tester, 'What is this?');
       await hermes(
         tester,
-        ChatStepEvent(
+        const ChatStepEvent(
           conversationId: 'conv-1',
           step: ActivityStep(
             stepId: 'look',
             kind: ActivityStepKind.tool,
             status: ActivityStepStatus.completed,
-            timestamp: stack.clock.now(),
             toolName: 'look_at_screen',
             result: '{"error": "Its screen access is turned off."}',
           ),
@@ -747,12 +745,7 @@ void main() {
         await tester.runAsync(() async {
           for (final id in ids) {
             await stack.conversations.upsert(
-              Conversation(
-                id: id,
-                title: id,
-                createdAt: stack.clock.now(),
-                updatedAt: stack.clock.now(),
-              ),
+              Conversation(id: id, title: id, updatedAt: stack.clock.now()),
             );
           }
         });

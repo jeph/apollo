@@ -3,42 +3,37 @@ import 'dart:io';
 
 part 'wire_models.dart';
 
-const _defaultSchemaPath = '../schema/wire_schema.json';
-const _defaultOutputPath = 'lib/rpc/data/wire_types.g.dart';
+const _schemaPath = '../schema/wire_schema.json';
+const _outputPath = 'lib/rpc/data/wire_types.g.dart';
 
 Future<void> main(List<String> args) async {
   final checkOnly = args.contains('--check');
-  final schemaPath = _optionValue(args, '--schema') ?? _defaultSchemaPath;
-  final outputPath = _optionValue(args, '--output') ?? _defaultOutputPath;
 
-  final schemaFile = File(schemaPath);
-  if (!schemaFile.existsSync()) {
-    stderr.writeln('Wire schema file not found: $schemaPath');
+  if (!File(_schemaPath).existsSync()) {
+    stderr.writeln('Wire schema file not found: $_schemaPath');
     exitCode = 1;
     return;
   }
 
-  final generated = await _generateFormattedDart(schemaFile.path);
-  final outputFile = File(outputPath);
+  final generated = await _generateFormattedDart(_schemaPath);
+  final outputFile = File(_outputPath);
 
   if (checkOnly) {
     exitCode = await _checkSync(
       outputFile: outputFile,
       expectedContent: generated,
-      schemaPath: schemaPath,
     );
     return;
   }
 
   outputFile.parent.createSync(recursive: true);
   await outputFile.writeAsString(generated);
-  stdout.writeln('Generated $outputPath from $schemaPath.');
+  stdout.writeln('Generated $_outputPath from $_schemaPath.');
 }
 
 Future<int> _checkSync({
   required File outputFile,
   required String expectedContent,
-  required String schemaPath,
 }) async {
   if (!outputFile.existsSync()) {
     stderr.writeln(
@@ -51,20 +46,13 @@ Future<int> _checkSync({
   if (current != expectedContent) {
     stderr.writeln(
       'Generated wire types at ${outputFile.path} are out of date with '
-      '$schemaPath. Run `dart run tool/generate_wire_types.dart` to regenerate.',
+      '$_schemaPath. Run `dart run tool/generate_wire_types.dart` to '
+      'regenerate.',
     );
     return 1;
   }
-  stdout.writeln('Wire types are in sync with $schemaPath.');
+  stdout.writeln('Wire types are in sync with $_schemaPath.');
   return 0;
-}
-
-String? _optionValue(List<String> args, String flag) {
-  final index = args.indexOf(flag);
-  if (index == -1 || index + 1 >= args.length) {
-    return null;
-  }
-  return args[index + 1];
 }
 
 Future<String> _generateFormattedDart(String schemaPath) async {

@@ -43,6 +43,7 @@ Widget _chat({
         ],
         streamingText: streamingText,
         isWorking: streamingText != null,
+        now: DateTime.utc(2026),
         onOpenMenu: () {},
         onStartNewConversation: () {},
         onSubmitMessage: (_, {required attachments}) async => true,

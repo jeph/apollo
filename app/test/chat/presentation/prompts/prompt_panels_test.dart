@@ -39,7 +39,6 @@ Conversation _conversation({String title = 'Dinner on Saturday'}) {
   return Conversation(
     id: 'conv-1',
     title: title,
-    createdAt: DateTime.utc(2026, 12, 12, 10),
     updatedAt: DateTime.utc(2026, 12, 12, 10),
   );
 }
@@ -135,6 +134,7 @@ Future<void> _pumpPromptScreen(
         conversation: _conversation(title: title),
         timeline: const [],
         isWorking: true,
+        now: DateTime.utc(2026, 12, 12, 10),
         activePrompt: prompt,
         connectionSnapshot: connectionSnapshot,
         isRespondingToPrompt: isRespondingToPrompt,
@@ -953,6 +953,7 @@ void main() {
                 conversation: stack.controller.activeConversation,
                 timeline: stack.controller.activeTimeline,
                 isWorking: stack.controller.isActiveConversationWorking,
+                now: stack.clock.now(),
                 liveActivitySteps: stack.controller.activeLiveActivitySteps,
                 activePrompt: stack.controller.activePrompt,
                 isRespondingToPrompt: stack.controller.isActivePromptResponding,
@@ -1016,6 +1017,17 @@ void main() {
               role: ChatMessageRole.assistant,
               content: 'Booked Via Tessa at 7:30 PM.',
               createdAt: DateTime.utc(2026, 12, 12, 10, 0, 5),
+              steps: const [
+                ActivityStep(
+                  stepId: 'clarify:q1',
+                  kind: ActivityStepKind.tool,
+                  status: ActivityStepStatus.completed,
+                  durationMs: 4000,
+                  toolName: 'clarify',
+                  arguments: '{"question":"Which time?"}',
+                  result: '{"answer":"7:30 PM"}',
+                ),
+              ],
             ),
           ),
         );

@@ -314,7 +314,7 @@ final class HermesLiveChat implements LiveChat {
     for (final message in await _service.watchOutbox(conversationId).first) {
       final messageId = message.clientMessageId;
       if (!open.contains(messageId)) continue;
-      if (await _service.cancelUnsent(messageId, reason: 'Stopped')) {
+      if (await _service.cancelUnsent(messageId)) {
         _follower.dropRequest(messageId);
       } else {
         isOneOnItsWay = true;

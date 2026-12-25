@@ -93,7 +93,6 @@ void main() {
 
     for (final (refusal, problem) in const [
       (ScreenShareRefusal.declined, null),
-      (ScreenShareRefusal.background, SharingProblem.unavailable),
       (ScreenShareRefusal.unavailable, SharingProblem.unavailable),
     ]) {
       test('should be over when refused as ${refusal.name}', () async {
@@ -456,7 +455,9 @@ void main() {
     test('should go on after one that failed by chance', () async {
       await share();
       await android([_picture(1)]);
-      reader.notes[1]!.completeError(const LookFailure(LookProblem.tooSlow));
+      reader.notes[1]!.completeError(
+        const LookFailure(LookProblem.unavailable),
+      );
       await pumpEventQueue();
 
       await android([const ScreenChanged(), _picture(2)]);

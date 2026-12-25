@@ -38,7 +38,6 @@ void main() {
             'step_id': 'tool-1',
             'kind': 'tool',
             'status': 'completed',
-            'timestamp_ms': 1700000001000,
             'duration_ms': 1800,
             'text': null,
             'tool_name': 'web_search',
@@ -57,7 +56,6 @@ void main() {
                 stepId: 'tool-1',
                 kind: RpcStepKind.tool,
                 status: RpcStepStatus.completed,
-                timestampMs: 1700000001000,
                 durationMs: 1800,
                 toolName: 'web_search',
                 arguments: '{"query":"pasta"}',
@@ -74,7 +72,6 @@ void main() {
             'step_id': 'thought-1',
             'kind': 'thought',
             'status': 'running',
-            'timestamp_ms': 1700000000500,
             'duration_ms': null,
             'text': 'Checking nearby options…',
             'tool_name': null,
@@ -93,7 +90,6 @@ void main() {
                 stepId: 'thought-1',
                 kind: RpcStepKind.thought,
                 status: RpcStepStatus.running,
-                timestampMs: 1700000000500,
                 text: 'Checking nearby options…',
               ),
             ),
@@ -138,7 +134,6 @@ void main() {
                   'step_id': 'thought-1',
                   'kind': 'thought',
                   'status': 'completed',
-                  'timestamp_ms': 1700000001000,
                   'duration_ms': 1200,
                   'text': 'Compare options',
                   'tool_name': null,
@@ -150,7 +145,6 @@ void main() {
                   'step_id': 'tool-1',
                   'kind': 'tool',
                   'status': 'failed',
-                  'timestamp_ms': 1700000001500,
                   'duration_ms': 400,
                   'text': null,
                   'tool_name': 'terminal',
@@ -181,7 +175,6 @@ void main() {
                     stepId: 'thought-1',
                     kind: RpcStepKind.thought,
                     status: RpcStepStatus.completed,
-                    timestampMs: 1700000001000,
                     durationMs: 1200,
                     text: 'Compare options',
                   ),
@@ -189,7 +182,6 @@ void main() {
                     stepId: 'tool-1',
                     kind: RpcStepKind.tool,
                     status: RpcStepStatus.failed,
-                    timestampMs: 1700000001500,
                     durationMs: 400,
                     toolName: 'terminal',
                     arguments: '{"command":"ls"}',
@@ -216,24 +208,20 @@ void main() {
         final localStore = DriftChatLocalStore(db);
 
         final t0 = DateTime.utc(2026, 12, 10, 19, 26);
-        await conversations.upsert(
-          Conversation(id: 'conv-1', createdAt: t0, updatedAt: t0),
-        );
+        await conversations.upsert(Conversation(id: 'conv-1', updatedAt: t0));
 
         final steps = [
-          ActivityStep(
+          const ActivityStep(
             stepId: 'thought-1',
             kind: ActivityStepKind.thought,
             status: ActivityStepStatus.completed,
-            timestamp: t0,
             durationMs: 2500,
             text: 'Check local places 🍝',
           ),
-          ActivityStep(
+          const ActivityStep(
             stepId: 'tool-1',
             kind: ActivityStepKind.tool,
             status: ActivityStepStatus.completed,
-            timestamp: t0.add(const Duration(seconds: 3)),
             durationMs: 1200,
             toolName: 'web_search',
             arguments: '{"query":"pasta"}',
@@ -321,12 +309,11 @@ void main() {
           role: ChatMessageRole.assistant,
           content: 'Updated report',
           createdAt: time,
-          steps: [
+          steps: const [
             ActivityStep(
               stepId: 'saved',
               kind: ActivityStepKind.tool,
               status: ActivityStepStatus.completed,
-              timestamp: time,
               toolName: 'run',
             ),
           ],
@@ -380,7 +367,6 @@ void main() {
           ..syncedConversations = [
             ChatConversationSummary(
               conversationId: 'cached',
-              createdAt: time,
               updatedAt: time,
               latestMessageId: 42,
             ),
@@ -423,13 +409,12 @@ void main() {
           ),
         )
         ..emitEvent(
-          ChatStepEvent(
+          const ChatStepEvent(
             conversationId: 'conv-1',
             step: ActivityStep(
               stepId: 'reasoning-1',
               kind: ActivityStepKind.thought,
               status: ActivityStepStatus.running,
-              timestamp: t0,
               text: 'Compare',
             ),
           ),
@@ -459,142 +444,208 @@ void main() {
 
       expect(stack.service.liveActivitySteps, {
         'conv-1': [
-          ActivityStep(
+          const ActivityStep(
             stepId: 'reasoning-1',
             kind: ActivityStepKind.thought,
             status: ActivityStepStatus.running,
-            timestamp: t0,
             text: 'Compare both routes\n\n日本 🚆',
           ),
         ],
       });
     });
 
-    test(
-      'should merge live step updates by stepId, attach them to assistant '
-      'messages on arrival, and clear live state on turn end or disconnect',
-      () async {
-        final stack = await TestChatStack.open();
-        addTearDown(stack.dispose);
-        final t0 = stack.clock.now();
-        await stack.service.connect(_buildGatewayTarget());
+    test('should keep live steps and the draft through a status notice and '
+        'save the steps only with the reply', () async {
+      final stack = await TestChatStack.open();
+      addTearDown(stack.dispose);
+      final t0 = stack.clock.now();
+      const search = ActivityStep(
+        stepId: 'search',
+        kind: ActivityStepKind.tool,
+        status: ActivityStepStatus.completed,
+        toolName: 'web_search',
+      );
+      await stack.service.connect(_buildGatewayTarget());
+      stack.gatewayClient
+        ..emitEvent(
+          ChatTurnEvent(
+            conversationId: 'conv-1',
+            status: ChatTurnStatus.started,
+            timestamp: t0,
+          ),
+        )
+        ..emitEvent(const ChatStepEvent(conversationId: 'conv-1', step: search))
+        ..emitEvent(
+          const ChatDeltaEvent(conversationId: 'conv-1', delta: 'Three '),
+        )
+        ..emitEvent(
+          ChatIncomingMessageEvent(
+            IncomingChatMessage(
+              conversationId: 'conv-1',
+              role: ChatMessageRole.assistant,
+              content: 'Model fallback',
+              createdAt: t0.add(const Duration(seconds: 1)),
+            ),
+          ),
+        )
+        ..emitEvent(
+          const ChatDeltaEvent(conversationId: 'conv-1', delta: 'spots'),
+        );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
 
-        stack.gatewayClient.emitEvent(
-          ChatStepEvent(
+      expect(stack.service.liveActivitySteps, {
+        'conv-1': [search],
+      });
+      expect(stack.service.streamingDrafts['conv-1']?.text, 'Three spots');
+
+      stack.gatewayClient.emitEvent(
+        ChatIncomingMessageEvent(
+          IncomingChatMessage(
+            conversationId: 'conv-1',
+            serverMessageId: 1,
+            role: ChatMessageRole.assistant,
+            content: 'Three spots',
+            createdAt: t0.add(const Duration(seconds: 2)),
+            steps: const [search],
+          ),
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      expect(stack.service.liveActivitySteps, isEmpty);
+      expect(stack.service.streamingDrafts, isEmpty);
+      final saved = await stack.messages.listByConversation('conv-1');
+      expect(
+        {
+          for (final message in saved)
+            message.content: await stack.messages.listSteps(message.localId!),
+        },
+        {
+          'Model fallback': <ActivityStep>[],
+          'Three spots': [search],
+        },
+      );
+    });
+
+    test('should merge live step updates by stepId, save the steps of the '
+        'reply, and clear live state on turn end or disconnect', () async {
+      final stack = await TestChatStack.open();
+      addTearDown(stack.dispose);
+      final t0 = stack.clock.now();
+      await stack.service.connect(_buildGatewayTarget());
+
+      stack.gatewayClient.emitEvent(
+        const ChatStepEvent(
+          conversationId: 'conv-1',
+          step: ActivityStep(
+            stepId: 'stray-step',
+            kind: ActivityStepKind.thought,
+            status: ActivityStepStatus.completed,
+            text: 'Ignored when no turn is active',
+          ),
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(stack.service.liveActivitySteps, isEmpty);
+
+      stack.gatewayClient
+        ..emitEvent(
+          ChatTurnEvent(
+            conversationId: 'conv-1',
+            status: ChatTurnStatus.started,
+            timestamp: t0,
+          ),
+        )
+        ..emitEvent(
+          const ChatStepEvent(
             conversationId: 'conv-1',
             step: ActivityStep(
-              stepId: 'stray-step',
-              kind: ActivityStepKind.thought,
+              stepId: 'tool-1',
+              kind: ActivityStepKind.tool,
+              status: ActivityStepStatus.running,
+              toolName: 'web_search',
+              arguments: '{"query":"pasta near home"}',
+            ),
+          ),
+        )
+        ..emitEvent(
+          const ChatStepEvent(
+            conversationId: 'conv-1',
+            step: ActivityStep(
+              stepId: 'tool-1',
+              kind: ActivityStepKind.tool,
               status: ActivityStepStatus.completed,
-              timestamp: t0,
-              text: 'Ignored when no turn is active',
+              durationMs: 1800,
+              toolName: 'web_search',
+              result: '{"total":3}',
             ),
           ),
         );
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-        expect(stack.service.liveActivitySteps, isEmpty);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
 
-        stack.gatewayClient
-          ..emitEvent(
-            ChatTurnEvent(
-              conversationId: 'conv-1',
-              status: ChatTurnStatus.started,
-              timestamp: t0,
-            ),
-          )
-          ..emitEvent(
-            ChatStepEvent(
-              conversationId: 'conv-1',
-              step: ActivityStep(
-                stepId: 'tool-1',
-                kind: ActivityStepKind.tool,
-                status: ActivityStepStatus.running,
-                timestamp: t0.add(const Duration(seconds: 1)),
-                toolName: 'web_search',
-                arguments: '{"query":"pasta near home"}',
-              ),
-            ),
-          )
-          ..emitEvent(
-            ChatStepEvent(
-              conversationId: 'conv-1',
-              step: ActivityStep(
-                stepId: 'tool-1',
-                kind: ActivityStepKind.tool,
-                status: ActivityStepStatus.completed,
-                timestamp: t0.add(const Duration(seconds: 3)),
-                durationMs: 1800,
-                toolName: 'web_search',
-                result: '{"total":3}',
-              ),
-            ),
-          );
-        await Future<void>.delayed(const Duration(milliseconds: 20));
+      final live = stack.service.liveActivitySteps['conv-1'];
+      expect(live, isNotNull);
+      expect(live!.length, equals(1));
+      expect(live.single.status, equals(ActivityStepStatus.completed));
+      expect(live.single.arguments, equals('{"query":"pasta near home"}'));
+      expect(live.single.result, equals('{"total":3}'));
+      expect(live.single.durationMs, equals(1800));
 
-        final live = stack.service.liveActivitySteps['conv-1'];
-        expect(live, isNotNull);
-        expect(live!.length, equals(1));
-        expect(live.single.status, equals(ActivityStepStatus.completed));
-        expect(live.single.arguments, equals('{"query":"pasta near home"}'));
-        expect(live.single.result, equals('{"total":3}'));
-        expect(live.single.durationMs, equals(1800));
-
-        stack.gatewayClient
-          ..emitEvent(
-            ChatIncomingMessageEvent(
-              IncomingChatMessage(
-                conversationId: 'conv-1',
-                serverMessageId: 42,
-                role: ChatMessageRole.assistant,
-                content: 'Here are three pasta spots.',
-                createdAt: t0.add(const Duration(seconds: 4)),
-              ),
-            ),
-          )
-          ..emitEvent(
-            ChatTurnEvent(
+      stack.gatewayClient
+        ..emitEvent(
+          ChatIncomingMessageEvent(
+            IncomingChatMessage(
               conversationId: 'conv-1',
-              status: ChatTurnStatus.finished,
-              timestamp: t0.add(const Duration(seconds: 4)),
+              serverMessageId: 42,
+              role: ChatMessageRole.assistant,
+              content: 'Here are three pasta spots.',
+              steps: live,
+              createdAt: t0.add(const Duration(seconds: 4)),
             ),
-          );
-        await Future<void>.delayed(const Duration(milliseconds: 30));
-
-        expect(stack.service.liveActivitySteps, isEmpty);
-        final persisted = await stack.messages.listByConversation('conv-1');
-        final steps = await stack.messages.listSteps(persisted.single.localId!);
-        expect(steps.single.stepId, equals('tool-1'));
-        expect(steps.single.arguments, equals('{"query":"pasta near home"}'));
-
-        stack.gatewayClient
-          ..emitEvent(
-            ChatTurnEvent(
-              conversationId: 'conv-1',
-              status: ChatTurnStatus.started,
-              timestamp: t0.add(const Duration(seconds: 10)),
-            ),
-          )
-          ..emitEvent(
-            ChatStepEvent(
-              conversationId: 'conv-1',
-              step: ActivityStep(
-                stepId: 'tool-2',
-                kind: ActivityStepKind.tool,
-                status: ActivityStepStatus.running,
-                timestamp: t0.add(const Duration(seconds: 11)),
-                toolName: 'terminal',
-              ),
-            ),
-          );
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-        expect(stack.service.liveActivitySteps['conv-1']?.length, equals(1));
-
-        stack.gatewayClient.emitConnectionState(
-          ChatGatewayConnectionState.disconnected,
+          ),
+        )
+        ..emitEvent(
+          ChatTurnEvent(
+            conversationId: 'conv-1',
+            status: ChatTurnStatus.finished,
+            timestamp: t0.add(const Duration(seconds: 4)),
+          ),
         );
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-        expect(stack.service.liveActivitySteps, isEmpty);
-      },
-    );
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+
+      expect(stack.service.liveActivitySteps, isEmpty);
+      final persisted = await stack.messages.listByConversation('conv-1');
+      final steps = await stack.messages.listSteps(persisted.single.localId!);
+      expect(steps.single.stepId, equals('tool-1'));
+      expect(steps.single.arguments, equals('{"query":"pasta near home"}'));
+
+      stack.gatewayClient
+        ..emitEvent(
+          ChatTurnEvent(
+            conversationId: 'conv-1',
+            status: ChatTurnStatus.started,
+            timestamp: t0.add(const Duration(seconds: 10)),
+          ),
+        )
+        ..emitEvent(
+          const ChatStepEvent(
+            conversationId: 'conv-1',
+            step: ActivityStep(
+              stepId: 'tool-2',
+              kind: ActivityStepKind.tool,
+              status: ActivityStepStatus.running,
+              toolName: 'terminal',
+            ),
+          ),
+        );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(stack.service.liveActivitySteps['conv-1']?.length, equals(1));
+
+      stack.gatewayClient.emitConnectionState(
+        ChatGatewayConnectionState.disconnected,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(stack.service.liveActivitySteps, isEmpty);
+    });
   });
 }

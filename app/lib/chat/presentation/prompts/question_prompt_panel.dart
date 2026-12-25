@@ -21,8 +21,8 @@ class QuestionPromptPanel extends StatefulWidget {
   const new({
     required this.question,
     required this.onRespond,
-    this.isSubmitting = false,
-    this.errorText,
+    required this.isSubmitting,
+    required this.errorText,
     super.key,
   });
 

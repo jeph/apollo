@@ -53,7 +53,6 @@ void main() {
           emoji: '📚',
           latestMessageId: 5,
           latestMessagePreview: 'Old preview',
-          createdAt: _utc(10),
           updatedAt: _utc(20),
         ),
       );
@@ -63,7 +62,6 @@ void main() {
           title: 'Newer thread',
           latestMessageId: 12,
           latestMessagePreview: 'New preview',
-          createdAt: _utc(15),
           updatedAt: _utc(30),
         ),
       );
@@ -87,7 +85,6 @@ void main() {
             latestMessageId: 5,
             lastReadMessageId: 5,
             latestMessagePreview: 'Old preview',
-            createdAt: _utc(10),
             updatedAt: _utc(20),
           ),
         ),
@@ -298,11 +295,10 @@ void main() {
       test('should return the messages closest after the cursor, oldest first, '
           'with their steps and attachments', () async {
         final steps = [
-          ActivityStep(
+          const ActivityStep(
             stepId: 'tool-1',
             kind: ActivityStepKind.tool,
             status: ActivityStepStatus.completed,
-            timestamp: _utc(29),
             durationMs: 1200,
             toolName: 'web_search',
             result: '{"total":2}',
@@ -510,41 +506,31 @@ void main() {
           (isUser: false, text: 'Text "Ana"?'),
         ],
         createdAt: _utc(10),
-        updatedAt: _utc(10),
       );
       final second = OutboxMessage(
         clientMessageId: 'out-2',
         conversationId: 'conv-b',
         text: 'Second message',
         createdAt: _utc(20),
-        updatedAt: _utc(20),
       );
       await outbox.enqueue(second);
       await outbox.enqueue(first);
 
       expect(await outbox.listNextPending(), [first, second]);
 
-      await outbox.markSending('out-1', updatedAt: _utc(30));
-      await outbox.markSending('out-2', updatedAt: _utc(31));
-      await outbox.markFailed(
-        'out-2',
-        errorMessage: 'invalid_params: rejected',
-        updatedAt: _utc(32),
-      );
+      await outbox.markSending('out-1');
+      await outbox.markSending('out-2');
+      await outbox.markFailed('out-2');
 
       final sendingFirst = await outbox.findByClientMessageId('out-1');
       expect(sendingFirst!.status, equals(OutboxMessageStatus.sending));
       expect(sendingFirst.attemptCount, equals(1));
-      expect(sendingFirst.errorMessage, isNull);
 
       final failedSecond = await outbox.findByClientMessageId('out-2');
       expect(failedSecond!.status, equals(OutboxMessageStatus.failed));
       expect(failedSecond.attemptCount, equals(1));
-      expect(failedSecond.errorMessage, equals('invalid_params: rejected'));
 
-      final resetCount = await outbox.resetInFlightToPending(
-        updatedAt: _utc(40),
-      );
+      final resetCount = await outbox.resetInFlightToPending();
       expect(resetCount, equals(1));
       expect(
         (await outbox.findByClientMessageId('out-1'))!.status,
@@ -555,10 +541,9 @@ void main() {
         equals(OutboxMessageStatus.failed),
       );
 
-      await outbox.markPending('out-2', updatedAt: _utc(45));
+      await outbox.markPending('out-2');
       final retriedSecond = await outbox.findByClientMessageId('out-2');
       expect(retriedSecond!.status, equals(OutboxMessageStatus.pending));
-      expect(retriedSecond.errorMessage, isNull);
     });
   });
 
@@ -572,12 +557,8 @@ void main() {
         text: 'Find a train',
         spokenLines: const [asked],
         createdAt: _utc(1),
-        updatedAt: _utc(1),
       );
-      await localStore.enqueueLocalMessage(
-        outboxMessage: waiting,
-        conversationCreatedAt: _utc(1),
-      );
+      await localStore.enqueueLocalMessage(waiting);
       expect(await outbox.findByClientMessageId('one'), waiting);
 
       for (final (id, conversationId) in [(4, 'trip'), (5, 'other')]) {
@@ -657,13 +638,9 @@ void main() {
           conversationId: 'conv-offline',
           text: 'Sent while offline 🚀\n```dart\nfinal x = 1;\n```',
           createdAt: _utc(10),
-          updatedAt: _utc(10),
         );
 
-        await localStore.enqueueLocalMessage(
-          outboxMessage: offlineMessage,
-          conversationCreatedAt: _utc(10),
-        );
+        await localStore.enqueueLocalMessage(offlineMessage);
 
         final localConv = await conversations.findById('conv-offline');
         expect(localConv, isNotNull);
@@ -701,7 +678,6 @@ void main() {
             conversationId: 'conv-offline',
             text: 'Still unsent',
             createdAt: _utc(20),
-            updatedAt: _utc(20),
           ),
         );
 
@@ -722,36 +698,31 @@ void main() {
     group('Assistant replies', () {
       final time = _utc(10);
       final liveSteps = [
-        ActivityStep(
+        const ActivityStep(
           stepId: 'nested',
           kind: ActivityStepKind.tool,
           status: ActivityStepStatus.completed,
-          timestamp: _utc(8),
           toolName: 'lookup',
         ),
       ];
       final historySteps = [
-        ActivityStep(
+        const ActivityStep(
           stepId: 'saved',
           kind: ActivityStepKind.thought,
           status: ActivityStepStatus.completed,
-          timestamp: _utc(1),
           text: 'Check the report',
         ),
       ];
       IncomingChatMessage reply({
-        int? id,
-        int lag = 0,
-        String? clientId,
+        required int id,
         List<ChatAttachment> attachments = const [],
         List<ActivityStep>? steps,
       }) => IncomingChatMessage(
         conversationId: 'report',
         serverMessageId: id,
-        clientMessageId: clientId,
         role: ChatMessageRole.assistant,
         content: 'Done',
-        createdAt: time.add(Duration(milliseconds: lag)),
+        createdAt: time,
         attachments: attachments,
         steps: steps,
       );
@@ -811,84 +782,6 @@ void main() {
           );
         },
       );
-
-      test(
-        'should keep replies separated by a new turn in the same page',
-        () async {
-          final live = await localStore.recordServerMessage(
-            reply(lag: 210, steps: liveSteps),
-          );
-          await localStore.recordHistoryBatch([
-            reply(id: 2, steps: historySteps),
-            IncomingChatMessage(
-              conversationId: 'report',
-              serverMessageId: 3,
-              role: ChatMessageRole.user,
-              content: 'Again',
-              createdAt: time.add(const Duration(milliseconds: 100)),
-            ),
-          ]);
-
-          final rows = await messages.listByConversation('report');
-          expect(rows.map((row) => row.serverMessageId), [2, 3, null]);
-          expect(rows.last, live);
-        },
-      );
-
-      test(
-        'should keep repeated real replies when a delivery is ambiguous',
-        () async {
-          final live = await localStore.recordServerMessage(
-            reply(lag: 210, steps: liveSteps),
-          );
-          await localStore.recordHistoryBatch([
-            reply(id: 2, steps: historySteps),
-            reply(id: 3, lag: 100, steps: historySteps),
-          ]);
-
-          final rows = await messages.listByConversation('report');
-          expect(rows.map((row) => row.serverMessageId), [2, 3, null]);
-          expect(rows.last, live);
-        },
-      );
-
-      test('should preserve both plausible live deliveries', () async {
-        final first = await messages.upsert(reply(lag: 210, steps: liveSteps));
-        final second = await messages.upsert(reply(lag: 310, steps: liveSteps));
-        final saved = await messages.upsert(reply(id: 2, steps: historySteps));
-
-        expect(await messages.listByConversation('report'), [
-          saved,
-          first,
-          second,
-        ]);
-      });
-
-      for (final (description, other) in [
-        ('an earlier reply', reply(lag: -210, steps: liveSteps)),
-        ('an ephemeral notice without activity', reply(lag: 210)),
-        (
-          'an unrelated file',
-          reply(lag: 210, steps: liveSteps, attachments: const [photo]),
-        ),
-        (
-          'a reply with its own client ID',
-          reply(lag: 210, clientId: 'delivery', steps: liveSteps),
-        ),
-        ('a later reply', reply(lag: 4500, steps: liveSteps)),
-      ]) {
-        test('should preserve $description with identical text', () async {
-          final live = await messages.upsert(other);
-          final saved = await messages.upsert(
-            reply(id: 2, steps: historySteps),
-          );
-
-          expect(
-            await messages.listByConversation('report'),
-            unorderedEquals([live, saved]),
-          );
-        });
-      }
     });
 
     test('should restore file-only uploads in order after a restart and '
@@ -903,7 +796,6 @@ void main() {
         clientMessageId: 'client',
         text: '',
         createdAt: _utc(10),
-        updatedAt: _utc(10),
         attachments: [
           OutgoingAttachment(
             name: photo.name,
@@ -920,12 +812,8 @@ void main() {
       );
       final first = ApolloDatabase(NativeDatabase(file));
       try {
-        await DriftChatLocalStore(first).enqueueLocalMessage(
-          outboxMessage: upload,
-          conversationCreatedAt: _utc(10),
-        );
-        await DriftOutboxRepository(first)
-            .markSending('client', updatedAt: _utc(11));
+        await DriftChatLocalStore(first).enqueueLocalMessage(upload);
+        await DriftOutboxRepository(first).markSending('client');
       } finally {
         await first.close();
       }
@@ -933,13 +821,12 @@ void main() {
       final reopened = ApolloDatabase(NativeDatabase(file));
       addTearDown(reopened.close);
       final queue = DriftOutboxRepository(reopened);
-      await queue.resetInFlightToPending(updatedAt: _utc(12));
+      await queue.resetInFlightToPending();
       final pending = OutboxMessage(
         conversationId: 'thread',
         clientMessageId: 'client',
         text: '',
         createdAt: _utc(10),
-        updatedAt: _utc(12),
         attemptCount: 1,
         attachments: upload.attachments,
       );
@@ -1055,7 +942,6 @@ void main() {
             conversationId: 'conv-disk',
             text: 'Durable unsent message café',
             createdAt: _utc(105),
-            updatedAt: _utc(105),
           ),
         );
       } finally {
@@ -1099,14 +985,12 @@ void main() {
       );
 
       await localStore.enqueueLocalMessage(
-        outboxMessage: OutboxMessage(
+        OutboxMessage(
           clientMessageId: 'out-local-only',
           conversationId: 'conv-local-outbox',
           text: 'Queued offline thread',
           createdAt: _utc(150),
-          updatedAt: _utc(150),
         ),
-        conversationCreatedAt: _utc(150),
       );
 
       final result = await localStore.reconcileSyncedConversations([
@@ -1115,14 +999,12 @@ void main() {
           title: 'Updated title',
           latestMessageId: 6,
           latestMessagePreview: 'Synced preview text',
-          createdAt: _utc(100),
           updatedAt: _utc(200),
         ),
         ChatConversationSummary(
           conversationId: 'conv-new-remote',
           title: 'Started on another phone',
           latestMessageId: 2,
-          createdAt: _utc(210),
           updatedAt: _utc(220),
         ),
       ]);
@@ -1156,7 +1038,6 @@ void main() {
             conversationId: 'trip',
             latestMessageId: 8,
             lastReadMessageId: 2,
-            createdAt: _utc(1),
             updatedAt: _utc(8),
           ),
         ], nextCursor: 'one');
@@ -1186,7 +1067,6 @@ void main() {
         ChatConversationSummary summary(String id) => ChatConversationSummary(
           conversationId: id,
           title: 'Thread $id',
-          createdAt: _utc(10),
           updatedAt: _utc(20),
         );
         await localStore.reconcileSyncedConversations([
@@ -1200,12 +1080,8 @@ void main() {
           conversationId: 'offline',
           text: 'Not sent',
           createdAt: _utc(30),
-          updatedAt: _utc(30),
         );
-        await localStore.enqueueLocalMessage(
-          outboxMessage: queued,
-          conversationCreatedAt: _utc(30),
-        );
+        await localStore.enqueueLocalMessage(queued);
 
         final result = await localStore.reconcileSyncedConversations(
           [summary('new')],
@@ -1240,7 +1116,6 @@ void main() {
               conversationId: 'dinner',
               latestMessageId: id,
               latestMessagePreview: preview,
-              createdAt: _utc(100),
               updatedAt: _utc(150),
             );
 
@@ -1262,14 +1137,12 @@ void main() {
 
     test('should keep an offline reply in the preview during sync', () async {
       await localStore.enqueueLocalMessage(
-        outboxMessage: OutboxMessage(
+        OutboxMessage(
           clientMessageId: 'reply',
           conversationId: 'dinner',
           text: 'Seven works for me.',
           createdAt: _utc(150),
-          updatedAt: _utc(150),
         ),
-        conversationCreatedAt: _utc(100),
       );
 
       await localStore.reconcileSyncedConversations([
@@ -1277,7 +1150,6 @@ void main() {
           conversationId: 'dinner',
           latestMessageId: 4,
           latestMessagePreview: 'Does seven work?',
-          createdAt: _utc(100),
           updatedAt: _utc(120),
         ),
       ]);
@@ -1296,7 +1168,6 @@ void main() {
             latestMessageId: 7,
             lastReadMessageId: 5,
             latestMessagePreview: 'Seven works.',
-            createdAt: _utc(10),
             updatedAt: _utc(20),
           ),
         );
@@ -1319,19 +1190,44 @@ void main() {
             latestMessageId: 7,
             lastReadMessageId: 5,
             latestMessagePreview: 'Seven works.',
-            createdAt: _utc(10),
             updatedAt: _utc(20),
           ),
         );
       },
     );
 
+    test('should keep a chat unread when an older title event arrives after a '
+        'new message', () async {
+      await conversations.upsert(
+        Conversation(
+          id: 'dinner',
+          latestMessageId: 7,
+          lastReadMessageId: 6,
+          updatedAt: _utc(20),
+        ),
+      );
+
+      await localStore.applyConversationEvent(
+        ChatConversationEvent(
+          conversationId: 'dinner',
+          action: ChatConversationAction.updated,
+          title: 'Friday',
+          latestMessageId: 6,
+          updatedAt: _utc(15),
+          timestamp: _utc(30),
+        ),
+      );
+
+      final dinner = await conversations.findById('dinner');
+      expect(dinner!.title, 'Friday');
+      expect(dinner.hasUnread, isTrue);
+    });
+
     test('should keep the emoji on a later sync without one', () async {
       await localStore.reconcileSyncedConversations([
         ChatConversationSummary(
           conversationId: 'trip',
           emoji: '🇵🇹',
-          createdAt: _utc(10),
           updatedAt: _utc(20),
         ),
       ]);
@@ -1340,7 +1236,6 @@ void main() {
         ChatConversationSummary(
           conversationId: 'trip',
           title: 'Lisbon',
-          createdAt: _utc(10),
           updatedAt: _utc(30),
         ),
       ]);
@@ -1351,7 +1246,6 @@ void main() {
           id: 'trip',
           title: 'Lisbon',
           emoji: '🇵🇹',
-          createdAt: _utc(10),
           updatedAt: _utc(30),
         ),
       );
@@ -1362,24 +1256,21 @@ void main() {
       await localStore.applyConversationEvent(
         ChatConversationEvent(
           conversationId: 'conv-live',
-          action: ChatConversationAction.created,
+          action: ChatConversationAction.updated,
           title: 'Initial title',
           emoji: '🎨',
           latestMessageId: 1,
-          createdAt: _utc(100),
           updatedAt: _utc(100),
           timestamp: _utc(100),
         ),
       );
       await localStore.enqueueLocalMessage(
-        outboxMessage: OutboxMessage(
+        OutboxMessage(
           clientMessageId: 'out-live-1',
           conversationId: 'conv-live',
           text: 'Pending follow-up',
           createdAt: _utc(110),
-          updatedAt: _utc(110),
         ),
-        conversationCreatedAt: _utc(100),
       );
 
       await localStore.applyConversationEvent(
@@ -1414,14 +1305,12 @@ void main() {
       'items, and reconcile pages in place without touching older pages',
       () async {
         await localStore.enqueueLocalMessage(
-          outboxMessage: OutboxMessage(
+          OutboxMessage(
             clientMessageId: 'out-delta-3',
             conversationId: 'conv-hist',
             text: 'User turn 3',
             createdAt: _utc(30),
-            updatedAt: _utc(30),
           ),
-          conversationCreatedAt: _utc(10),
         );
 
         await localStore.recordHistoryBatch([
@@ -1553,12 +1442,7 @@ void main() {
     test('should not re-emit unchanged conversation list when identical '
         'metadata is written', () async {
       await conversations.upsert(
-        Conversation(
-          id: 'conv-1',
-          title: 'One',
-          createdAt: _utc(1),
-          updatedAt: _utc(1),
-        ),
+        Conversation(id: 'conv-1', title: 'One', updatedAt: _utc(1)),
       );
 
       final emissions = <List<Conversation>>[];
@@ -1568,12 +1452,7 @@ void main() {
       expect(emissions, hasLength(1));
 
       await conversations.upsert(
-        Conversation(
-          id: 'conv-1',
-          title: 'One',
-          createdAt: _utc(1),
-          updatedAt: _utc(1),
-        ),
+        Conversation(id: 'conv-1', title: 'One', updatedAt: _utc(1)),
       );
       await Future<void>.delayed(const Duration(milliseconds: 50));
       expect(emissions, hasLength(1));

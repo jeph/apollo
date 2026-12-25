@@ -99,14 +99,12 @@ def _call(
 def _start(
     calls: domain.CallStarter | None,
     *,
-    conversation_id: str = "trip",
     paired: bool = True,
 ) -> dict[str, Any]:
     return _call(
         domain.LiveService(calls),
         "start_live",
         {
-            "conversation_id": conversation_id,
             "offer_sdp": _LARGE_OFFER,
             "voice": "marin",
             "language": "pt-PT",
@@ -129,7 +127,6 @@ class TestStartingACall:
         }
         assert calls.offers == [
             domain.Offer(
-                conversation_id="trip",
                 sdp=_LARGE_OFFER,
                 voice="marin",
                 language="pt-PT",
@@ -211,17 +208,6 @@ class TestStartingACall:
         reply = _start(_Calls(domain.RefusedError(f" {'é' * 5000}\n")))
 
         assert reply["error"]["data"]["provider_message"] == "é" * 300
-
-    @pytest.mark.parametrize("conversation_id", ["", "../trip", "inbox"])
-    def test_should_not_start_a_call_for_an_invalid_conversation(
-        self, conversation_id: str
-    ) -> None:
-        calls = _Calls(domain.Call(call_id="call-1", answer_sdp=_LARGE_ANSWER))
-
-        reply = _start(calls, conversation_id=conversation_id)
-
-        assert reply["error"]["data"]["reason"] == "invalid_params"
-        assert calls.offers == []
 
     def test_should_refuse_an_unpaired_phone(self) -> None:
         reply = _start(None, paired=False)
@@ -380,13 +366,14 @@ class _SlowCalls:
         self.abandoned = False
 
     async def start(self, offer: domain.Offer) -> domain.Call:
+        del offer
         self.started.set()
         try:
             await self.finish.wait()
         except asyncio.CancelledError:
             self.abandoned = True
             raise
-        return domain.Call(call_id=offer.conversation_id, answer_sdp="v=0")
+        return domain.Call(call_id="call-1", answer_sdp="v=0")
 
     async def status(self) -> domain.Status:
         return _STATUS
@@ -416,7 +403,6 @@ def _serve(channel: _PhoneChannel, service: domain.LiveService) -> asyncio.Task[
 
 
 _SMALL_START: dict[str, object] = {
-    "conversation_id": "trip",
     "offer_sdp": "v=0",
     "language": "en-US",
     "agent_name": "Apollo",

@@ -139,15 +139,9 @@ final class ChatApprovalPrompt {
 
 @immutable
 final class ChatModelPickerModel {
-  const new({
-    required this.modelId,
-    required this.label,
-    this.isCurrent = false,
-    this.usageBadge,
-  });
+  const new({required this.modelId, this.isCurrent = false, this.usageBadge});
 
   final String modelId;
-  final String label;
   final bool isCurrent;
   final String? usageBadge;
 
@@ -156,13 +150,12 @@ final class ChatModelPickerModel {
     return identical(this, other) ||
         (other is ChatModelPickerModel &&
             other.modelId == modelId &&
-            other.label == label &&
             other.isCurrent == isCurrent &&
             other.usageBadge == usageBadge);
   }
 
   @override
-  int get hashCode => Object.hash(modelId, label, isCurrent, usageBadge);
+  int get hashCode => Object.hash(modelId, isCurrent, usageBadge);
 }
 
 @immutable
@@ -536,9 +529,9 @@ final class ChatCancelPromptResponse extends ChatPromptResponse {
 final class ChatSyncSnapshot {
   new({
     required List<ChatConversationSummary> conversations,
-    this.conversationCursor,
-    this.inboxRevision = 0,
-    this.resetConversations = true,
+    required this.conversationCursor,
+    required this.inboxRevision,
+    required this.resetConversations,
     this.continuation,
     List<String> deletedConversationIds = const [],
     List<String> closedPromptIds = const [],
@@ -552,7 +545,7 @@ final class ChatSyncSnapshot {
        deletedConversationIds = List.unmodifiable(deletedConversationIds),
        closedPromptIds = List.unmodifiable(closedPromptIds);
 
-  final String? conversationCursor;
+  final String conversationCursor;
   final int inboxRevision;
   final bool resetConversations;
   final int? continuation;

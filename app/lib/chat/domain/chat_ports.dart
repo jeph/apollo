@@ -26,7 +26,7 @@ abstract interface class ChatConnectivity {
   Stream<ChatNetwork> get changes;
 }
 
-enum ChatConversationAction { created, updated, deleted }
+enum ChatConversationAction { updated, deleted }
 
 @immutable
 final class ChatConnectionSnapshot {
@@ -178,15 +178,13 @@ final class ChatSendReceipt {
 final class ChatConversationSummary {
   new({
     required this.conversationId,
-    required DateTime createdAt,
     required DateTime updatedAt,
     this.title,
     this.emoji,
     this.latestMessageId,
     this.lastReadMessageId,
     this.latestMessagePreview,
-  }) : createdAt = createdAt.toUtc(),
-       updatedAt = updatedAt.toUtc();
+  }) : updatedAt = updatedAt.toUtc();
 
   final String conversationId;
   final String? title;
@@ -194,7 +192,6 @@ final class ChatConversationSummary {
   final int? latestMessageId;
   final int? lastReadMessageId;
   final String? latestMessagePreview;
-  final DateTime createdAt;
   final DateTime updatedAt;
 
   @override
@@ -207,7 +204,6 @@ final class ChatConversationSummary {
             other.latestMessageId == latestMessageId &&
             other.lastReadMessageId == lastReadMessageId &&
             other.latestMessagePreview == latestMessagePreview &&
-            other.createdAt == createdAt &&
             other.updatedAt == updatedAt);
   }
 
@@ -219,7 +215,6 @@ final class ChatConversationSummary {
     latestMessageId,
     lastReadMessageId,
     latestMessagePreview,
-    createdAt,
     updatedAt,
   );
 }
@@ -513,10 +508,8 @@ final class ChatConversationEvent extends ChatGatewayEvent {
     this.title,
     this.emoji,
     this.latestMessageId,
-    DateTime? createdAt,
     DateTime? updatedAt,
   }) : timestamp = timestamp.toUtc(),
-       createdAt = createdAt?.toUtc(),
        updatedAt = updatedAt?.toUtc();
 
   final String conversationId;
@@ -525,7 +518,6 @@ final class ChatConversationEvent extends ChatGatewayEvent {
   final String? title;
   final String? emoji;
   final int? latestMessageId;
-  final DateTime? createdAt;
   final DateTime? updatedAt;
 
   bool get isEmojiOnly =>
@@ -533,7 +525,6 @@ final class ChatConversationEvent extends ChatGatewayEvent {
       emoji != null &&
       title == null &&
       latestMessageId == null &&
-      createdAt == null &&
       updatedAt == null;
 
   @override
@@ -546,7 +537,6 @@ final class ChatConversationEvent extends ChatGatewayEvent {
             other.title == title &&
             other.emoji == emoji &&
             other.latestMessageId == latestMessageId &&
-            other.createdAt == createdAt &&
             other.updatedAt == updatedAt);
   }
 
@@ -558,7 +548,6 @@ final class ChatConversationEvent extends ChatGatewayEvent {
     title,
     emoji,
     latestMessageId,
-    createdAt,
     updatedAt,
   );
 }

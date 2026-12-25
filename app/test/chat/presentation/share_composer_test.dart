@@ -132,7 +132,6 @@ void main() {
             Conversation(
               id: 'lisbon',
               title: 'Lisbon in March',
-              createdAt: now,
               updatedAt: now,
             ),
           ),

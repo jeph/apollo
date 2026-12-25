@@ -87,7 +87,7 @@ void main() {
       look = QuickLook(reader, notePatience: const Duration(milliseconds: 200));
       expect(
         await look.describe(_picture(1)),
-        const NoNote(problem: LookProblem.tooSlow),
+        const NoNote(problem: LookProblem.unavailable),
       );
 
       final next = look.describe(_picture(2));
@@ -137,7 +137,7 @@ void main() {
 
       expect(
         await look.answer('When does it leave?', _picture(1)),
-        const ForHermes(problem: LookProblem.tooSlow),
+        const ForHermes(problem: LookProblem.unavailable),
       );
     });
   });

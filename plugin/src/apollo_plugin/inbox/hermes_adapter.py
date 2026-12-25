@@ -55,12 +55,9 @@ def cron_title(metadata: Mapping[str, object] | None) -> str | None:
     try:
         jobs = importlib.import_module("cron.jobs")
         job = jobs.get_job(job_id)
-    except (ImportError, OSError, RuntimeError):
+    except (OSError, RuntimeError):
         return None
-    name: object = job.get("name") if job is not None else None
-    if not isinstance(name, str):
-        return None
-    return str.strip(name) or None
+    return str(job["name"]) if job is not None else None
 
 
 def unwrap_cron_response(content: str, metadata: Mapping[str, object] | None) -> str:

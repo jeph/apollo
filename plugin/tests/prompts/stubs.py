@@ -10,7 +10,6 @@ SYMBOLS = hermes_adapter.HermesPromptSymbols(
     resolve_gateway_clarify=lambda _id, _response: True,
     get_pending_clarify=lambda _id: None,
     clarify_skipped_sentinel="\x00skipped",
-    resolve_gateway_approval=lambda *_args: 1,
     resolve_gateway_approval_card=lambda *_args: 1,
     ack_gateway_approval=lambda _session, _request: False,
     observe_gateway_settle=lambda _session, _request, _observer: True,

@@ -14,7 +14,6 @@ ActivityStep _step(
   stepId: 'phone',
   kind: ActivityStepKind.tool,
   status: status,
-  timestamp: DateTime.utc(2026, 12, 24),
   toolName: toolName,
   arguments: arguments,
   result: result,

@@ -34,7 +34,7 @@ final class DesktopUpdates implements UpdatePlatform {
     required this.now,
   });
 
-  final Future<String?> Function() installedVersion;
+  final Future<String> Function() installedVersion;
   final DesktopUpdateStore store;
   final Future<DesktopRelease?> Function(String installed) latestRelease;
   final DesktopPackages packages;
@@ -63,11 +63,7 @@ final class DesktopUpdates implements UpdatePlatform {
   }
 
   Future<void> _load() async {
-    final version = await installedVersion();
-    if (version == null || version.isEmpty) {
-      throw const UpdateFailure('Couldn’t read the installed Apollo version.');
-    }
-    _installed = version.split('+').first;
+    _installed = (await installedVersion()).split('+').first;
     final saved = await store.load();
     if (saved == null) return;
     _checks = saved.checks;

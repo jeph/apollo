@@ -31,7 +31,6 @@ final class RpcScreenReader implements ScreenReader {
       throw LookFailure(switch (error) {
         LiveNotSignedInRpcException() => LookProblem.notSignedIn,
         LiveUsedUpRpcException() => LookProblem.usedUp,
-        LiveTooSlowRpcException() => LookProblem.tooSlow,
         _ => LookProblem.unavailable,
       });
     }

@@ -59,7 +59,7 @@ void main() {
         final stack = await TestChatStack.open();
         addTearDown(stack.dispose);
         stack.gatewayClient.commandsError =
-            const ChatGatewayUnavailableException('unsupported');
+            const ChatGatewayUnavailableException('offline');
 
         await stack.service.connect(_testGatewayTarget());
         await Future<void>.delayed(Duration.zero);
@@ -90,12 +90,7 @@ void main() {
               name: 'Anthropic',
               isCurrent: true,
               totalModels: 1,
-              models: const [
-                ChatModelPickerModel(
-                  modelId: 'claude-opus-4.5',
-                  label: 'claude-opus-4.5',
-                ),
-              ],
+              models: const [ChatModelPickerModel(modelId: 'claude-opus-4.5')],
             ),
           ],
         ),
@@ -171,10 +166,7 @@ void main() {
                 name: 'Anthropic',
                 totalModels: 1,
                 models: const [
-                  ChatModelPickerModel(
-                    modelId: 'claude-opus-4.5',
-                    label: 'claude-opus-4.5',
-                  ),
+                  ChatModelPickerModel(modelId: 'claude-opus-4.5'),
                 ],
               ),
             ],

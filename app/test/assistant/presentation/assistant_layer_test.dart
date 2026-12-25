@@ -436,7 +436,7 @@ void main() {
       tester,
     ) async {
       AssistantState access({required bool allowed}) =>
-          (selected: true, screenAccess: allowed, microphone: true, open: true);
+          (selected: true, screenAccess: allowed, microphone: true);
       platform.currentState = access(allowed: false);
       await launch(tester);
       await askInTrip(tester);

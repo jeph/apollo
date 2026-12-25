@@ -17,7 +17,6 @@ const _usedTypes = {
   'turn.delta',
   'turn.done',
   'delegation.created',
-  'session.usage.updated',
   'error',
 };
 
@@ -124,16 +123,9 @@ final class ChatGptEvents {
         },
       }:
         _onHandedOver(id, content);
-      case {
-        'type': 'session.usage.updated',
-        'usage': {'audio_duration_ms': final int milliseconds},
-      }:
-        _emit(AllowanceUsed(Duration(milliseconds: milliseconds)));
       case {'type': 'session.closed'}:
         _onClosed(message['reason']);
-      case {
-        'type': 'session.context.appended' || 'delegation.context.appended',
-      }:
+      case {'type': 'session.context.appended'}:
         _onTextAccepted();
       case {'type': 'error', 'error': final Map<String, dynamic> error}:
         _onError(error);

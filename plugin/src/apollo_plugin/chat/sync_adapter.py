@@ -98,7 +98,6 @@ def _summary(item: conversations.ConversationSummary) -> rpc.ConversationSummary
         latest_message_id=item.latest_message_id,
         latest_message_preview=item.latest_message_preview,
         last_read_message_id=item.last_read_message_id,
-        created_at_ms=item.created_at_ms,
         updated_at_ms=item.updated_at_ms,
     )
 

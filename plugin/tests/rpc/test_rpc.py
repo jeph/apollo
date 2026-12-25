@@ -48,6 +48,11 @@ _TURNS = (
 _CHALLENGE = "x" * 42 + "8"
 _BEGIN = {"fid": _PUSH_FID, "request_id": _PUSH_REQUEST}
 _CONFIRM = {**_BEGIN, "challenge": _CHALLENGE}
+_HELLO = message_codec.encode(
+    jsonrpcclient.request(
+        "hello", {"protocol_version": rpc_domain.PROTOCOL_VERSION}, id="hello"
+    )
+)
 
 
 class _MemoryDataChannel:
@@ -217,11 +222,14 @@ async def _open_noise_pair(
             local_static_private_key=keypair.private_key,
         ),
     )
-    (init_ch, _), resp_ch = await asyncio.gather(
-        noise_domain.perform_initiator_handshake(init_transport, init_cipher),
-        noise_domain.perform_responder_handshake(resp_transport, resp_cipher),
+    initiator = noise_domain.NoiseSession(init_cipher)
+    responder = noise_domain.NoiseSession(resp_cipher)
+    responder.read_handshake_message(initiator.write_handshake_message(b""))
+    initiator.read_handshake_message(responder.write_handshake_message(b""))
+    return (
+        noise_domain.NoiseEncryptedChannel(init_transport, initiator),
+        noise_domain.NoiseEncryptedChannel(resp_transport, responder),
     )
-    return init_ch, resp_ch
 
 
 async def _send_rpc(
@@ -998,7 +1006,6 @@ class TestLiveWire:
         params = wire_models.StartLiveParams.model_validate_json(
             json.dumps(
                 {
-                    "conversation_id": "trip",
                     "offer_sdp": offer_sdp,
                     "voice": "marin",
                     "language": "pt-PT",
@@ -1011,7 +1018,6 @@ class TestLiveWire:
         assert wire_models.start_live_params_to_domain(
             params
         ) == rpc_domain.StartLiveRequest(
-            conversation_id="trip",
             offer_sdp=offer_sdp,
             voice="marin",
             language="pt-PT",
@@ -1021,14 +1027,12 @@ class TestLiveWire:
 
     def test_should_leave_out_what_the_phone_does_not_say(self) -> None:
         params = wire_models.StartLiveParams(
-            conversation_id="trip",
             offer_sdp="v=0\r\n",
             language="pt-PT",
             agent_name="Jarvis",
         )
 
         assert params.model_dump(mode="json") == {
-            "conversation_id": "trip",
             "offer_sdp": "v=0\r\n",
             "language": "pt-PT",
             "agent_name": "Jarvis",
@@ -1071,7 +1075,6 @@ class TestLiveWire:
         with pytest.raises(pydantic.ValidationError, match=field) as exc_info:
             wire_models.StartLiveParams.model_validate(
                 {
-                    "conversation_id": "trip",
                     "offer_sdp": "v=0 192.0.2.7",
                     "language": "pt-PT",
                     "agent_name": "Jarvis",
@@ -1149,7 +1152,7 @@ class TestLiveWire:
             ({"from_live": True}, True, ()),
             ({}, False, ()),
         ],
-        ids=["with what was said", "from Live", "from an app without Live"],
+        ids=["with what was said", "from Live", "typed"],
     )
     def test_should_say_whether_a_message_came_from_live(
         self,
@@ -1830,7 +1833,7 @@ class TestNoiseRpcSessionHandler:
                 secrets_service=secrets,
                 limits=relay_domain.RelayLimits(noise_handshake_timeout_seconds=0.01),
             )
-            signal = relay_domain.AppConnectSignal(
+            signal = relay_domain.DeviceConnectSignal(
                 "silent-session", keypair.mailbox_id, device.device_id
             )
             phone, plugin = _make_channel_pair()
@@ -1873,7 +1876,7 @@ class TestNoiseRpcSessionHandler:
             handler = _make_session_handler(secrets_service=secrets_service)
 
             init_transport, resp_transport = _make_channel_pair()
-            signal = relay_domain.AppConnectSignal(
+            signal = relay_domain.DeviceConnectSignal(
                 session_id="sess-1",
                 mailbox_id=keypair.mailbox_id,
                 device_id="phone-1",
@@ -1890,16 +1893,10 @@ class TestNoiseRpcSessionHandler:
                     remote_static_public_key=keypair.public_key,
                 ),
             )
-            init_ch, _ = await noise_domain.perform_initiator_handshake(
-                init_transport,
-                init_cipher,
+            init_ch, reply = await noise_domain.perform_initiator_handshake(
+                init_transport, init_cipher, initial_payload=_HELLO
             )
-            reply = await _send_rpc(
-                init_ch,
-                rpc_domain.METHOD_HELLO,
-                {"protocol_version": rpc_domain.PROTOCOL_VERSION},
-            )
-            assert reply["result"] == {}
+            assert message_codec.decode(reply)["result"] == {}
 
             await init_ch.close()
             await handler_task
@@ -1941,7 +1938,7 @@ class TestNoiseRpcSessionHandler:
             )
             handler = _make_session_handler(secrets_service=secrets_service)
             init_transport, resp_transport = _make_channel_pair()
-            signal = relay_domain.AppConnectSignal(
+            signal = relay_domain.DeviceConnectSignal(
                 session_id="sess-1", mailbox_id=keypair.mailbox_id, device_id="phone-1"
             )
             handler_task = asyncio.create_task(
@@ -1987,7 +1984,7 @@ class TestNoiseRpcSessionHandler:
                 clock=lambda: dt.datetime.now(tz=dt.UTC),
             )
             handler = _make_session_handler(secrets_service=secrets_service)
-            signal = relay_domain.AppConnectSignal(
+            signal = relay_domain.DeviceConnectSignal(
                 session_id="sess-unknown",
                 mailbox_id=keypair.mailbox_id,
                 device_id="revoked-phone",
@@ -2027,7 +2024,7 @@ class TestNoiseRpcSessionHandler:
             pairing_challenge_provider=pairing_service,
         )
         before_issue = handler.admit(
-            relay_domain.AppConnectSignal(
+            relay_domain.ChallengeConnectSignal(
                 session_id="sess-early",
                 mailbox_id=keypair.mailbox_id,
                 challenge_id="AAECAwQFBgcICQoLDA0ODw",
@@ -2035,40 +2032,29 @@ class TestNoiseRpcSessionHandler:
         )
         issued = pairing_service.create_pairing_session()
 
-        anonymous = handler.admit(
-            relay_domain.AppConnectSignal(
-                session_id="sess-anonymous",
-                mailbox_id=keypair.mailbox_id,
-            )
-        )
         guessed = handler.admit(
-            relay_domain.AppConnectSignal(
+            relay_domain.ChallengeConnectSignal(
                 session_id="sess-guess",
                 mailbox_id=keypair.mailbox_id,
                 challenge_id=issued.token.challenge_id[:-1] + "é",
             )
         )
         as_device = handler.admit(
-            relay_domain.AppConnectSignal(
+            relay_domain.DeviceConnectSignal(
                 session_id="sess-device",
                 mailbox_id=keypair.mailbox_id,
                 device_id=issued.token.challenge_id,
             )
         )
         scanned = handler.admit(
-            relay_domain.AppConnectSignal(
+            relay_domain.ChallengeConnectSignal(
                 session_id="sess-scanned",
                 mailbox_id=keypair.mailbox_id,
                 challenge_id=issued.token.challenge_id,
             )
         )
 
-        assert (before_issue, anonymous, guessed, as_device) == (
-            None,
-            None,
-            None,
-            None,
-        )
+        assert (before_issue, guessed, as_device) == (None, None, None)
         assert scanned is not None
 
     def test_should_refuse_wrong_psk_during_handshake(self) -> None:
@@ -2092,7 +2078,7 @@ class TestNoiseRpcSessionHandler:
             )
             handler = _make_session_handler(secrets_service=secrets_service)
             init_transport, resp_transport = _make_channel_pair()
-            signal = relay_domain.AppConnectSignal(
+            signal = relay_domain.DeviceConnectSignal(
                 session_id="sess-bad-psk",
                 mailbox_id=keypair.mailbox_id,
                 device_id="phone-1",
@@ -2111,8 +2097,7 @@ class TestNoiseRpcSessionHandler:
             )
             with pytest.raises(noise_domain.NoiseHandshakeFailedError):
                 await noise_domain.perform_initiator_handshake(
-                    init_transport,
-                    wrong_cipher,
+                    init_transport, wrong_cipher, initial_payload=_HELLO
                 )
             await handler_task
             assert resp_transport.closed is True
@@ -2153,7 +2138,7 @@ class TestNoiseRpcSessionHandler:
             )
 
             init_transport, resp_transport = _make_channel_pair()
-            pair_signal = relay_domain.AppConnectSignal(
+            pair_signal = relay_domain.ChallengeConnectSignal(
                 session_id="sess-pair-1",
                 mailbox_id=keypair.mailbox_id,
                 challenge_id=issued.token.challenge_id,
@@ -2170,17 +2155,10 @@ class TestNoiseRpcSessionHandler:
                     remote_static_public_key=issued.payload.public_key,
                 ),
             )
-            init_ch, _ = await noise_domain.perform_initiator_handshake(
-                init_transport,
-                init_cipher,
+            init_ch, hello_reply = await noise_domain.perform_initiator_handshake(
+                init_transport, init_cipher, initial_payload=_HELLO
             )
-            hello_reply = await _send_rpc(
-                init_ch,
-                rpc_domain.METHOD_HELLO,
-                {"protocol_version": rpc_domain.PROTOCOL_VERSION},
-                request_id=1,
-            )
-            assert hello_reply["result"] == {}
+            assert message_codec.decode(hello_reply)["result"] == {}
 
             denied = await _send_rpc(
                 init_ch,
@@ -2219,7 +2197,7 @@ class TestNoiseRpcSessionHandler:
             await handler_task
 
             replay = handler.admit(
-                relay_domain.AppConnectSignal(
+                relay_domain.ChallengeConnectSignal(
                     session_id="sess-pair-replay",
                     mailbox_id=keypair.mailbox_id,
                     challenge_id=issued.token.challenge_id,
@@ -2228,7 +2206,7 @@ class TestNoiseRpcSessionHandler:
             assert replay is None
 
             device_init, device_resp = _make_channel_pair()
-            device_signal = relay_domain.AppConnectSignal(
+            device_signal = relay_domain.DeviceConnectSignal(
                 session_id="sess-device-1",
                 mailbox_id=keypair.mailbox_id,
                 device_id=device_id,
@@ -2243,17 +2221,10 @@ class TestNoiseRpcSessionHandler:
                     remote_static_public_key=keypair.public_key,
                 ),
             )
-            device_ch, _ = await noise_domain.perform_initiator_handshake(
-                device_init,
-                device_cipher,
+            device_ch, device_hello = await noise_domain.perform_initiator_handshake(
+                device_init, device_cipher, initial_payload=_HELLO
             )
-            device_hello = await _send_rpc(
-                device_ch,
-                rpc_domain.METHOD_HELLO,
-                {"protocol_version": rpc_domain.PROTOCOL_VERSION},
-                request_id=4,
-            )
-            assert device_hello["result"] == {}
+            assert message_codec.decode(device_hello)["result"] == {}
 
             await device_ch.close()
             await device_task
@@ -2306,7 +2277,7 @@ class TestNoiseRpcSessionHandler:
             )
 
             init_transport, resp_transport = _make_channel_pair()
-            signal = relay_domain.AppConnectSignal(
+            signal = relay_domain.DeviceConnectSignal(
                 session_id="sess-paired-abuse",
                 mailbox_id=keypair.mailbox_id,
                 device_id="phone-existing",
@@ -2323,8 +2294,7 @@ class TestNoiseRpcSessionHandler:
                 ),
             )
             init_ch, _ = await noise_domain.perform_initiator_handshake(
-                init_transport,
-                init_cipher,
+                init_transport, init_cipher, initial_payload=_HELLO
             )
             pair_reply = await _send_rpc(
                 init_ch,
@@ -2379,7 +2349,7 @@ class TestNoiseRpcSessionHandler:
             factory = noiseprotocol_adapter.NoiseProtocolCipherFactory()
 
             bad_init, bad_resp = _make_channel_pair()
-            bad_signal = relay_domain.AppConnectSignal(
+            bad_signal = relay_domain.ChallengeConnectSignal(
                 session_id="sess-wrong-psk",
                 mailbox_id=keypair.mailbox_id,
                 challenge_id=issued.token.challenge_id,
@@ -2393,13 +2363,15 @@ class TestNoiseRpcSessionHandler:
                 ),
             )
             with pytest.raises(noise_domain.NoiseHandshakeFailedError):
-                await noise_domain.perform_initiator_handshake(bad_init, wrong_cipher)
+                await noise_domain.perform_initiator_handshake(
+                    bad_init, wrong_cipher, initial_payload=_HELLO
+                )
             await bad_task
 
             assert pairing_service.active_token() == issued.token
 
             good_init, good_resp = _make_channel_pair()
-            good_signal = relay_domain.AppConnectSignal(
+            good_signal = relay_domain.ChallengeConnectSignal(
                 session_id="sess-good-pair",
                 mailbox_id=keypair.mailbox_id,
                 challenge_id=issued.token.challenge_id,
@@ -2413,8 +2385,7 @@ class TestNoiseRpcSessionHandler:
                 ),
             )
             good_ch, _ = await noise_domain.perform_initiator_handshake(
-                good_init,
-                good_cipher,
+                good_init, good_cipher, initial_payload=_HELLO
             )
             pair_reply = await _send_rpc(
                 good_ch,
@@ -2428,7 +2399,7 @@ class TestNoiseRpcSessionHandler:
             pairing_service.revoke_device("Pixel 9")
 
             revoked = handler.admit(
-                relay_domain.AppConnectSignal(
+                relay_domain.DeviceConnectSignal(
                     session_id="sess-revoked",
                     mailbox_id=keypair.mailbox_id,
                     device_id=paired_id,

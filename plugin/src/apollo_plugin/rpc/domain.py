@@ -235,10 +235,9 @@ class StopResponse:
 class ConversationSummary:
     conversation_id: str
     title: str | None
-    latest_message_id: int | None
-    created_at_ms: int
+    latest_message_id: int
     updated_at_ms: int
-    latest_message_preview: str | None = dataclasses.field(repr=False)
+    latest_message_preview: str = dataclasses.field(repr=False)
     last_read_message_id: int | None = None
     emoji: str | None = None
 
@@ -282,7 +281,6 @@ class ApprovalPrompt:
 @dataclasses.dataclass(frozen=True)
 class ModelPickerModel:
     model_id: str
-    label: str
     is_current: bool = False
     usage_badge: str | None = None
 
@@ -451,7 +449,6 @@ class ReportPhoneActionResponse:
 
 @dataclasses.dataclass(frozen=True)
 class StartLiveRequest:
-    conversation_id: str
     offer_sdp: str = dataclasses.field(repr=False)
     language: str
     agent_name: str
@@ -524,7 +521,6 @@ class ActivityStep:
     step_id: str
     kind: StepKind
     status: StepStatus
-    timestamp_ms: int
     duration_ms: int | None = None
     text: str | None = None
     tool_name: str | None = None

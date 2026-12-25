@@ -32,7 +32,6 @@ OutboxMessage _reply(int cardId, String thread) => OutboxMessage(
   inboxCardId: cardId,
   text: 'Tell me more',
   createdAt: DateTime.utc(2026, 12, 7, 13),
-  updatedAt: DateTime.utc(2026, 12, 7, 13),
 );
 
 void main() {
@@ -56,10 +55,8 @@ void main() {
 
     tearDown(() => db.close());
 
-    Future<void> enqueue(OutboxMessage reply) => store.enqueueLocalMessage(
-      outboxMessage: reply,
-      conversationCreatedAt: reply.createdAt,
-    );
+    Future<void> enqueue(OutboxMessage reply) =>
+        store.enqueueLocalMessage(reply);
 
     test(
       'should merge updates by card ID and keep other pages in order',
@@ -329,19 +326,13 @@ void main() {
             conversationId: 'append',
             latestMessageId: 4,
             lastReadMessageId: 1,
-            createdAt: time,
             updatedAt: time,
           ),
-          ChatConversationSummary(
-            conversationId: 'rewind',
-            createdAt: time,
-            updatedAt: time,
-          ),
+          ChatConversationSummary(conversationId: 'rewind', updatedAt: time),
           ChatConversationSummary(
             conversationId: 'confirmed',
             latestMessageId: 7,
             lastReadMessageId: 7,
-            createdAt: time,
             updatedAt: time,
           ),
         ], nextCursor: 'opaque+token/==');
@@ -399,10 +390,7 @@ void main() {
           final store = DriftChatLocalStore(db);
           await store.upsertInboxCards([_card(13)]);
           await store.markInboxRead(13);
-          await store.enqueueLocalMessage(
-            outboxMessage: reply,
-            conversationCreatedAt: reply.createdAt,
-          );
+          await store.enqueueLocalMessage(reply);
         } finally {
           await db.close();
         }

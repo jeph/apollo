@@ -57,7 +57,7 @@ class SignedInExchange:
             auth: Any = importlib.import_module("hermes_cli.auth_codex")
             # Unlike `get_codex_auth_status`, this never writes to the stored sign-in.
             auth.resolve_codex_runtime_credentials(read_only=True)
-        except (*_HERMES_ERRORS, ImportError, AttributeError) as error:
+        except _HERMES_ERRORS as error:
             if getattr(error, "relogin_required", False):
                 return False
             if getattr(error, "code", None) == _RATE_LIMITED_CODE:

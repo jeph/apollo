@@ -173,8 +173,8 @@ private struct FileRequest: Sendable {
 }
 
 extension SharePayloadStore {
-  static func safeFilename(_ name: String?, fallback: String) -> String {
-    let component = name?.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last ?? ""
+  static func safeFilename(_ name: String, fallback: String) -> String {
+    let component = name.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last ?? ""
     let scalars = component.unicodeScalars.filter {
       !CharacterSet.controlCharacters.contains($0) && $0 != ":"
     }

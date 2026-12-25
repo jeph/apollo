@@ -389,20 +389,6 @@ void main() {
     });
   });
 
-  group('Allowance', () {
-    test('should report the voice time used so far', () {
-      receive([
-        {
-          'type': 'session.usage.updated',
-          'usage': {'audio_duration_ms': 11600, 'backend_model_usage': <int>[]},
-          'usage_limit': {'status': null, 'reset_seconds': null},
-        },
-      ]);
-
-      expect(events, const [AllowanceUsed(Duration(milliseconds: 11600))]);
-    });
-  });
-
   group('Ending', () {
     for (final (reason, end) in const [
       ('client_request', HungUp()),

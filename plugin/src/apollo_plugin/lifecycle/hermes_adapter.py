@@ -54,14 +54,12 @@ _REQUIRED_DEPENDENCIES: tuple[tuple[str, str], ...] = (
 class HermesPluginContext(Protocol):
     def get_config(self, key: str) -> object: ...
 
-    def on_unload(self, callback: Callable[[], None]) -> object: ...
-
     def register_platform(
         self,
         *,
         name: str,
         label: str,
-        adapter_factory: Callable[[object], object],
+        adapter_factory: Callable[[hermes_platform_adapter.PlatformConfig], object],
         check_fn: Callable[[], bool],
         **entry_kwargs: object,
     ) -> object: ...
@@ -144,7 +142,9 @@ def register_hermes_surfaces(
     ctx: HermesPluginContext,
     surfaces: HermesSurfaces,
 ) -> None:
-    def _validate_config(platform_config: object) -> bool:
+    def _validate_config(
+        platform_config: hermes_platform_adapter.PlatformConfig,
+    ) -> bool:
         override = hermes_platform_adapter.extract_relay_url_override(platform_config)
         return surfaces.runtime_config.relay_for(override) is not None
 
@@ -261,11 +261,3 @@ def _register_call_notes(ctx: HermesPluginContext) -> None:
     call_notes = live_notes.HermesCallNotes(hermes_turn_hooks.read_hermes_session_env)
     ctx.register_platform_handler(plugin_config.PLUGIN_NAME, call_notes.attach)
     ctx.register_hook(HOOK_PRE_LLM_CALL, call_notes.handle_pre_llm_call)
-
-
-class HermesLifecycleAdapter:
-    def __init__(self, ctx: HermesPluginContext) -> None:
-        self._ctx = ctx
-
-    def register_unload_handler(self, callback: Callable[[], None]) -> None:
-        self._ctx.on_unload(callback)

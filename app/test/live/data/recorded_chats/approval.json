@@ -2,7 +2,7 @@
   {"method": "message", "params": {"conversation_id": "chat", "role": "user", "content": "Delete the folder", "timestamp_ms": 1798143529580, "message_id": 178, "client_message_id": "A"}},
   {"method": "turn", "params": {"conversation_id": "chat", "status": "started", "timestamp_ms": 1798143529624, "client_message_id": "A"}},
   {"method": "send", "params": {"client_message_id": "A", "text": "Delete the folder", "from_live": false, "pending": false}},
-  {"method": "step", "params": {"conversation_id": "chat", "step_id": "call_7d65569d", "kind": "tool", "status": "running", "timestamp_ms": 1798143529756, "tool_name": "terminal"}},
+  {"method": "step", "params": {"conversation_id": "chat", "step_id": "call_7d65569d", "kind": "tool", "status": "running", "tool_name": "terminal"}},
   {"method": "prompt", "params": {"prompt_id": "approval:9c490e915c78447b90118d366d0030a4", "conversation_id": "chat", "kind": "approval", "timestamp_ms": 1798143529816, "approval": {"command": "rm -rf /tmp/apollo-t7-folder", "reason": "delete in root path", "actions": [{"label": "Allow Once", "choice": "once", "style": "primary"}, {"label": "Allow Session", "choice": "session", "style": "secondary"}, {"label": "Always Allow", "choice": "always", "style": "secondary"}, {"label": "Deny", "choice": "deny", "style": "danger"}], "timeout_seconds": 300}}},
   {"method": "pending_message", "params": {"conversation_id": "chat", "client_message_id": "Y", "text": "Yes", "is_queued": false, "removed": false, "attachments": []}},
   {"method": "send", "params": {"client_message_id": "Y", "text": "Yes", "from_live": true, "pending": true}},
@@ -10,7 +10,7 @@
   {"method": "send", "params": {"client_message_id": "B", "text": "Also check the weather", "from_live": true, "pending": true}},
   {"method": "prompt_closed", "params": {"prompt_id": "approval:9c490e915c78447b90118d366d0030a4"}},
   {"method": "respond", "params": {}},
-  {"method": "step", "params": {"conversation_id": "chat", "step_id": "call_7d65569d", "kind": "tool", "status": "completed", "timestamp_ms": 1798143529756, "tool_name": "terminal"}},
+  {"method": "step", "params": {"conversation_id": "chat", "step_id": "call_7d65569d", "kind": "tool", "status": "completed", "tool_name": "terminal"}},
   {"method": "message", "params": {"conversation_id": "chat", "role": "user", "content": "Yes\nAlso check the weather", "timestamp_ms": 1798143532019, "message_id": 179, "client_message_id": "Y", "merged_client_message_ids": ["B"], "steering_lines": [1]}},
   {"method": "message", "params": {"conversation_id": "chat", "role": "assistant", "content": "Fake LLM reply.", "timestamp_ms": 1798143532151, "message_id": 180}},
   {"method": "turn", "params": {"conversation_id": "chat", "status": "finished", "timestamp_ms": 1798143532157, "client_message_id": "A"}}

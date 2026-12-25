@@ -252,11 +252,7 @@ final class _Call {
   }) async {
     gateway
       ..syncedConversations = [
-        ChatConversationSummary(
-          conversationId: _chat,
-          createdAt: _now,
-          updatedAt: _now,
-        ),
+        ChatConversationSummary(conversationId: _chat, updatedAt: _now),
       ]
       ..onFetchHistory = (request) async {
         beforeAnswer?.call();
@@ -830,7 +826,6 @@ There is a file in the chat: times.csv.''',
         prepare: (gateway) => gateway.syncedConversations = [
           ChatConversationSummary(
             conversationId: _chat,
-            createdAt: _now,
             updatedAt: _now,
             latestMessageId: 7,
             lastReadMessageId: 5,
@@ -1995,7 +1990,6 @@ failure for "Stop all that"
           stepId: step,
           kind: ActivityStepKind.tool,
           status: ActivityStepStatus.running,
-          timestamp: _now,
           arguments: step,
         ),
       ),

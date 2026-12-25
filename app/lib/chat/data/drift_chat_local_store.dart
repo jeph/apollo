@@ -208,10 +208,7 @@ final class DriftChatLocalStore implements ChatLocalStore {
   }
 
   @override
-  Future<void> enqueueLocalMessage({
-    required OutboxMessage outboxMessage,
-    required DateTime conversationCreatedAt,
-  }) {
+  Future<void> enqueueLocalMessage(OutboxMessage outboxMessage) {
     return _db.transaction(() async {
       if (outboxMessage.inboxCardId case final cardId?) {
         await _inbox.linkReply(cardId, outboxMessage.conversationId);
@@ -225,7 +222,6 @@ final class DriftChatLocalStore implements ChatLocalStore {
           outboxMessage.attachments,
         ),
         activityAt: outboxMessage.createdAt,
-        conversationCreatedAt: conversationCreatedAt,
       );
     });
   }
@@ -283,13 +279,13 @@ final class DriftChatLocalStore implements ChatLocalStore {
         final updated = updatedDuringSync.contains(id);
         if (updated && previous == null) return;
         final local = previous?.lastReadMessageId;
-        final remote = _furthestRead(
+        final remote = _furthest(
           readsDuringSync[id],
           summary == null
               ? previous?.remoteReadMessageId
               : summary.lastReadMessageId,
         );
-        final read = _furthestRead(local, remote);
+        final read = _furthest(local, remote);
         if (read != null) {
           readPositions[id] = read;
           if (read != remote) pendingReads[id] = read;
@@ -372,7 +368,7 @@ final class DriftChatLocalStore implements ChatLocalStore {
     });
   }
 
-  int? _furthestRead(int? first, int? second) {
+  int? _furthest(int? first, int? second) {
     if (first == null) return second;
     if (second == null) return first;
     return math.max(first, second);
@@ -400,7 +396,6 @@ final class DriftChatLocalStore implements ChatLocalStore {
       latestMessagePreview: hasPendingOutbox
           ? existing?.latestMessagePreview
           : summary.latestMessagePreview,
-      createdAtMs: toUtcEpochMs(summary.createdAt),
       updatedAtMs: effectiveUpdatedAtMs,
     );
   }
@@ -426,7 +421,6 @@ final class DriftChatLocalStore implements ChatLocalStore {
                 title: Value(event.title),
                 emoji: Value(event.emoji),
                 latestMessageId: Value(event.latestMessageId),
-                createdAtMs: toUtcEpochMs(event.createdAt ?? event.timestamp),
                 updatedAtMs: toUtcEpochMs(event.updatedAt ?? event.timestamp),
               ),
             );
@@ -437,10 +431,13 @@ final class DriftChatLocalStore implements ChatLocalStore {
       final nextUpdatedAtMs = eventUpdatedAt == null
           ? null
           : math.max(existing.updatedAtMs, toUtcEpochMs(eventUpdatedAt));
+      final latestMessageId = _furthest(
+        existing.latestMessageId,
+        event.latestMessageId,
+      );
       if ((event.title ?? existing.title) == existing.title &&
           (event.emoji ?? existing.emoji) == existing.emoji &&
-          (event.latestMessageId ?? existing.latestMessageId) ==
-              existing.latestMessageId &&
+          latestMessageId == existing.latestMessageId &&
           (nextUpdatedAtMs ?? existing.updatedAtMs) == existing.updatedAtMs) {
         return;
       }
@@ -450,7 +447,7 @@ final class DriftChatLocalStore implements ChatLocalStore {
         ConversationsTableCompanion(
           title: Value.absentIfNull(event.title),
           emoji: Value.absentIfNull(event.emoji),
-          latestMessageId: Value.absentIfNull(event.latestMessageId),
+          latestMessageId: Value(latestMessageId),
           updatedAtMs: Value.absentIfNull(nextUpdatedAtMs),
         ),
       );

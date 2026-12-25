@@ -77,13 +77,13 @@ def _start(
     reply: chatgpt_exchange.Reply,
 ) -> domain.Call:
     return asyncio.run(
-        _calls(_Exchange(reply)).start(domain.Offer("trip", sdp=_OFFER_SDP))
+        _calls(_Exchange(reply)).start(domain.Offer(sdp=_OFFER_SDP, language="en-US"))
     )
 
 
 def _requested_voice(voice: str | None) -> object:
     exchange = _Exchange(_answer())
-    offer = domain.Offer("trip", sdp=_OFFER_SDP, voice=voice)
+    offer = domain.Offer(sdp=_OFFER_SDP, language="en-US", voice=voice)
     asyncio.run(_calls(exchange).start(offer))
     return exchange.requests[0]["session"]["audio"]["output"]["voice"]
 
@@ -119,7 +119,9 @@ class TestStartingACall:
         exchange = _Exchange(_answer())
 
         asyncio.run(
-            _calls(exchange).start(domain.Offer("trip", sdp=_OFFER_SDP, voice="sol"))
+            _calls(exchange).start(
+                domain.Offer(sdp=_OFFER_SDP, language="en-US", voice="sol")
+            )
         )
 
         (request,) = exchange.requests
@@ -150,7 +152,7 @@ class TestStartingACall:
             (None, "Europe/Lisbon", "Europe/Lisbon", "None"),
             (None, None, "Hermes", "None"),
         ],
-        ids=["phone", "unknown to the plugin", "old phone", "nothing known"],
+        ids=["phone", "unknown to the plugin", "not sent", "nothing known"],
     )
     def test_should_prefer_the_time_zone_of_the_phone(
         self,
@@ -160,7 +162,8 @@ class TestStartingACall:
         unexpected: str,
     ) -> None:
         instructions = _instructions(
-            domain.Offer("trip", sdp=_OFFER_SDP, time_zone=phone_zone), home_zone
+            domain.Offer(sdp=_OFFER_SDP, language="en-US", time_zone=phone_zone),
+            home_zone,
         )
 
         assert expected in instructions
@@ -172,13 +175,13 @@ class TestStartingACall:
     def test_should_name_the_language_of_the_phone_but_no_other_text(
         self, language: str, *, is_told: bool
     ) -> None:
-        offer = domain.Offer("trip", sdp=_OFFER_SDP, language=language)
+        offer = domain.Offer(sdp=_OFFER_SDP, language=language)
 
         assert (language in _instructions(offer)) == is_told
 
     @pytest.mark.parametrize("agent_name", ["Apollo", "Jarvis", "執事 🤖"])
     def test_should_tell_the_voice_the_name_of_the_agent(self, agent_name: str) -> None:
-        offer = domain.Offer("trip", sdp=_OFFER_SDP, agent_name=agent_name)
+        offer = domain.Offer(sdp=_OFFER_SDP, language="en-US", agent_name=agent_name)
 
         assert _instructions(offer).startswith(
             f"You are {agent_name}, the voice of the user's assistant on their phone."
@@ -225,7 +228,7 @@ class TestAnswersThatAreNoCall:
         async def start() -> None:
             try:
                 await _calls(exchange, timeout_seconds=0.02).start(
-                    domain.Offer("trip", sdp=_OFFER_SDP)
+                    domain.Offer(sdp=_OFFER_SDP, language="en-US")
                 )
             finally:
                 exchange.release.set()

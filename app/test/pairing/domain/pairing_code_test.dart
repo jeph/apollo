@@ -123,6 +123,7 @@ void main() {
         await buildValidPairingCodeUri(challengeId: 'AAECAwQFBgcICQoLDA0ODw=='),
         await buildValidPairingCodeUri(challengeId: 'AAECAwQFBgcICQoLDA0O'),
         await buildValidPairingCodeUri(challengeId: 'not a challenge!'),
+        await buildValidPairingCodeUri(challengeId: 'défi-AQIDBAUGBwgJCgsMDQ'),
       ];
 
       for (final code in codes) {
@@ -178,7 +179,11 @@ void main() {
     );
 
     test('should reject malformed, empty, or wrong-scheme inputs', () async {
+      final valid = await buildValidPairingCodeUri();
       for (final invalid in [
+        valid.replaceFirst('pair?', 'pair/extra?'),
+        '$valid#fragment',
+        valid.replaceFirst('v=1', 'v=one'),
         '',
         '   ',
         'https://example.com',
@@ -189,6 +194,7 @@ void main() {
         await expectLater(
           PairingCode.parse(invalid, allowCleartextRelay: true, sha256: sha256),
           throwsA(isA<InvalidPairingCodeException>()),
+          reason: invalid,
         );
       }
     });

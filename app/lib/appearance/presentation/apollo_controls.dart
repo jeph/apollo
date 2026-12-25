@@ -153,11 +153,11 @@ class ApolloRoundIconButton extends StatelessWidget {
 
 @immutable
 final class ApolloSegmentOption<T> {
-  const new({required this.value, required this.label, this.icon});
+  const new({required this.value, required this.label, required this.icon});
 
   final T value;
   final String label;
-  final IconData? icon;
+  final IconData icon;
 }
 
 class ApolloSegmentedControl<T> extends StatelessWidget {
@@ -230,10 +230,8 @@ class _SegmentItem<T> extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                if (option.icon != null) ...[
-                  Icon(option.icon, size: 16, color: foreground),
-                  const SizedBox(width: 8),
-                ],
+                Icon(option.icon, size: 16, color: foreground),
+                const SizedBox(width: 8),
                 Flexible(
                   child: Text(
                     option.label,

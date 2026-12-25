@@ -112,7 +112,7 @@ async fn classify(response: Response, token: Arc<str>) -> Result<Delivery, Retry
         }
         StatusCode::NOT_FOUND => {
             if has_fcm_error(response, "UNREGISTERED").await {
-                return Ok(Delivery::DeadToken);
+                return Ok(Delivery::Unregistered);
             }
             Ok(Delivery::Failed)
         }
@@ -184,7 +184,7 @@ mod fcm_delivery {
 
         let result = classify(response.into(), Arc::from("bearer")).await;
 
-        assert_eq!(result.ok(), Some(Delivery::DeadToken));
+        assert_eq!(result.ok(), Some(Delivery::Unregistered));
         Ok(())
     }
 

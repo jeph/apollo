@@ -132,6 +132,6 @@ final class QuickLook {
   Future<String?> _inTime(Future<String?> look, Duration patience) =>
       look.timeout(
         patience,
-        onTimeout: () => throw const LookFailure(LookProblem.tooSlow),
+        onTimeout: () => throw const LookFailure(LookProblem.unavailable),
       );
 }

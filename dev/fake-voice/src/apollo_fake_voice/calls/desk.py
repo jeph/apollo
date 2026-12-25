@@ -135,7 +135,6 @@ class Answered:
 @dataclasses.dataclass(frozen=True)
 class RefusedAsUsedUp:
     usage: Usage
-    voice_limit_message: str | None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -196,7 +195,7 @@ class VoiceDesk:
                 call.refuse("used_up")
                 self.calls.append(call)
                 spent = Allowance(USED_UP_PERCENT, used_up.resets_at)
-                return RefusedAsUsedUp(self.usage(spent), used_up.voice_limit_message)
+                return RefusedAsUsedUp(self.usage(spent))
             case scripts.NotSignedIn():
                 call.refuse("not_signed_in")
                 self.calls.append(call)

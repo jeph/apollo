@@ -93,6 +93,7 @@ void main() {
         'checks': true,
         'downloads': false,
         'allowed': false,
+        'checking': false,
         'phase': 'idle',
       };
       messenger.setMockMethodCallHandler(channel, (call) async {
@@ -160,11 +161,7 @@ void main() {
         'once Hermes unpairs it', (tester) async {
       await tester.runAsync(() async {
         await chatStack.conversations.upsert(
-          Conversation(
-            id: 'trip',
-            createdAt: DateTime.utc(2026),
-            updatedAt: DateTime.utc(2026),
-          ),
+          Conversation(id: 'trip', updatedAt: DateTime.utc(2026)),
         );
         await pumpEventQueue();
       });
@@ -825,6 +822,7 @@ void main() {
           'checks': true,
           'downloads': false,
           'allowed': false,
+          'checking': false,
           'phase': 'idle',
           'checked': 1797105600000,
         };

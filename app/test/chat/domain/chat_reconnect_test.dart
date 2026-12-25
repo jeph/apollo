@@ -171,8 +171,7 @@ void main() {
     );
 
     test('should say how far it has synced when it reconnects', () async {
-      client.onSync = (revision, _, _, _) async => ChatSyncSnapshot(
-        conversations: const [],
+      client.onSync = (revision, _, _, _) async => syncSnapshot(
         conversationCursor: 'epoch:9',
         inboxRevision: revision + 3,
       );
@@ -595,7 +594,7 @@ void main() {
 
       expect(client.syncCount, 1);
       expect(client.sentMessages.single.text, 'Written offline');
-      sync.complete(ChatSyncSnapshot(conversations: const []));
+      sync.complete(syncSnapshot());
       await connected;
       expect(client.sentMessages, hasLength(1));
       expect(await stack.outbox.listNextPending(), isEmpty);
@@ -614,10 +613,8 @@ void main() {
       final receipt = Completer<ChatSendReceipt>();
       client
         ..onSendMessage = ((_) => receipt.future)
-        ..onSync = (_, _, _, _) async => ChatSyncSnapshot(
-          conversations: const [],
-          deletedConversationIds: const ['conv-1'],
-        );
+        ..onSync = (_, _, _, _) async =>
+            syncSnapshot(deletedConversationIds: const ['conv-1']);
 
       final connected = stack.service.connect(_target());
       await pumpEventQueue();

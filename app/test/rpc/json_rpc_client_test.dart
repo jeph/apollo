@@ -38,7 +38,6 @@ const Map<String, Object> _completedTool = {
   'step_id': 's',
   'kind': 'tool',
   'status': 'completed',
-  'timestamp_ms': 40,
   'tool_name': 'search',
   'result': 'café',
 };
@@ -298,11 +297,7 @@ void main() {
       );
       await _until(() => checks.length == 3);
       expect(checks, [quiet, waiting, quiet]);
-      reply.complete({
-        'conversation_id': 'trip',
-        'client_message_id': 'photo',
-        'deduplicated': false,
-      });
+      reply.complete({'deduplicated': false});
       await sent;
 
       expect(checks, [quiet, waiting, quiet, waiting]);
@@ -380,13 +375,12 @@ void main() {
   });
 
   group('Session visibility over Noise', () {
-    final completed = ChatStepEvent(
+    const completed = ChatStepEvent(
       conversationId: 'trip',
       step: ActivityStep(
         stepId: 's',
         kind: ActivityStepKind.tool,
         status: ActivityStepStatus.completed,
-        timestamp: DateTime.fromMillisecondsSinceEpoch(40),
         toolName: 'search',
         result: 'café',
       ),
@@ -900,28 +894,30 @@ void main() {
             'conversation_id': 'thread',
           });
 
-        final incoming = IncomingChatMessage(
-          conversationId: 'thread',
-          serverMessageId: 7,
-          role: ChatMessageRole.assistant,
-          content: '',
-          createdAt: DateTime.utc(2023, 11, 14, 22, 13, 20, 123),
-          attachments: const [
-            ChatAttachment(
-              id: '0123456789abcdef0123456789abcdef',
-              name: 'café.png',
-              mimeType: 'image/png',
-              sizeBytes: 3,
-              inlineImage: true,
-            ),
-          ],
-        );
-        expect(await event, ChatIncomingMessageEvent(incoming));
+        IncomingChatMessage incoming({List<ActivityStep>? steps}) =>
+            IncomingChatMessage(
+              conversationId: 'thread',
+              serverMessageId: 7,
+              role: ChatMessageRole.assistant,
+              content: '',
+              createdAt: DateTime.utc(2023, 11, 14, 22, 13, 20, 123),
+              steps: steps,
+              attachments: const [
+                ChatAttachment(
+                  id: '0123456789abcdef0123456789abcdef',
+                  name: 'café.png',
+                  mimeType: 'image/png',
+                  sizeBytes: 3,
+                  inlineImage: true,
+                ),
+              ],
+            );
+        expect(await event, ChatIncomingMessageEvent(incoming()));
         final page = await gateway.client.fetchHistory(
           conversationId: 'thread',
           limit: 25,
         );
-        expect(page.messages, [incoming.withSteps(const [])]);
+        expect(page.messages, [incoming(steps: const [])]);
         expect(downloads, isEmpty);
         expect(
           await _download(
@@ -1751,16 +1747,19 @@ void main() {
   });
 
   group('Conversation emoji over Noise', () {
-    test('should sync chats with set, null and omitted emoji', () async {
-      const timestamps = {'created_at_ms': 1000, 'updated_at_ms': 2000};
+    test('should sync chats with and without an emoji', () async {
+      const latest = {
+        'latest_message_id': 1,
+        'latest_message_preview': 'Hi',
+        'updated_at_ms': 2000,
+      };
       final gateway = await connectChat((peer) {
         peer.registerMethod(
           rpcMethodSync,
           (json_rpc_2.Parameters _) => const {
             'conversations': [
-              {'conversation_id': 'trip', 'emoji': '🇵🇹', ...timestamps},
-              {'conversation_id': 'new', 'emoji': null, ...timestamps},
-              {'conversation_id': 'no-emoji', ...timestamps},
+              {'conversation_id': 'trip', 'emoji': '🇵🇹', ...latest},
+              {'conversation_id': 'no-emoji', ...latest},
             ],
             'prompts': <Object>[],
             ...emptySyncMetadata,
@@ -1771,8 +1770,9 @@ void main() {
       ChatConversationSummary summary(String id, {String? emoji}) =>
           ChatConversationSummary(
             conversationId: id,
+            latestMessageId: 1,
+            latestMessagePreview: 'Hi',
             emoji: emoji,
-            createdAt: DateTime.utc(1970, 1, 1, 0, 0, 1),
             updatedAt: DateTime.utc(1970, 1, 1, 0, 0, 2),
           );
 
@@ -1780,7 +1780,6 @@ void main() {
 
       expect(snapshot.conversations, [
         summary('trip', emoji: '🇵🇹'),
-        summary('new'),
         summary('no-emoji'),
       ]);
     });
@@ -1852,7 +1851,6 @@ void main() {
       });
 
       final received = await client.startLive(
-        conversationId: 'trip',
         offerSdp: offer,
         voice: 'marin',
         language: 'pt-PT',
@@ -1860,7 +1858,6 @@ void main() {
         agentName: 'Señor Bot',
       );
       await client.startLive(
-        conversationId: 'trip',
         offerSdp: offer,
         language: 'en-US',
         agentName: 'Hermes',
@@ -1869,19 +1866,13 @@ void main() {
       expect(received, answer);
       expect(requests, [
         {
-          'conversation_id': 'trip',
           'offer_sdp': offer,
           'voice': 'marin',
           'language': 'pt-PT',
           'time_zone': 'Europe/Lisbon',
           'agent_name': 'Señor Bot',
         },
-        {
-          'conversation_id': 'trip',
-          'offer_sdp': offer,
-          'language': 'en-US',
-          'agent_name': 'Hermes',
-        },
+        {'offer_sdp': offer, 'language': 'en-US', 'agent_name': 'Hermes'},
       ]);
     });
 
@@ -2026,7 +2017,6 @@ void main() {
 
         await expectLater(
           client.startLive(
-            conversationId: 'trip',
             offerSdp: offer,
             language: 'en-US',
             agentName: 'Hermes',
@@ -2233,14 +2223,14 @@ void main() {
               {
                 'conversation_id': 'trip',
                 'latest_message_id': 57,
+                'latest_message_preview': 'Hi',
                 'last_read_message_id': 42,
-                'created_at_ms': 1000,
                 'updated_at_ms': 2000,
               },
               {
                 'conversation_id': 'unread',
                 'latest_message_id': 11,
-                'created_at_ms': 1000,
+                'latest_message_preview': 'Hi',
                 'updated_at_ms': 2000,
               },
             ],
@@ -2268,7 +2258,7 @@ void main() {
       final gateway = await connectChat((peer) {
         peer.registerMethod('read_inbox', (json_rpc_2.Parameters params) {
           calls.add(params.asMap);
-          return {'through_id': 42};
+          return const <String, Object>{};
         });
       });
       await gateway.client.readInbox(throughId: 42);
@@ -2537,7 +2527,6 @@ void main() {
                 'step_id': 'lookup',
                 'kind': 'tool',
                 'status': 'completed',
-                'timestamp_ms': 1700000000400,
                 'tool_name': 'search',
               },
             ],
@@ -2572,7 +2561,6 @@ void main() {
                 stepId: 'lookup',
                 kind: RpcStepKind.tool,
                 status: RpcStepStatus.completed,
-                timestampMs: 1700000000400,
                 toolName: 'search',
               ),
             ],
@@ -2751,7 +2739,6 @@ void main() {
                     'title': 'Lisbon in March 🇵🇹',
                     'latest_message_id': 7,
                     'latest_message_preview': 'Take the tram to Belém.',
-                    'created_at_ms': 1700000000000,
                     'updated_at_ms': 1700000500000,
                   },
                 ],
@@ -2820,7 +2807,6 @@ void main() {
         'action': 'updated',
         'title': 'Lisbon Trip 🇵🇹',
         'latest_message_id': 8,
-        'created_at_ms': 1700000000000,
         'updated_at_ms': 1700000600000,
         'timestamp_ms': 1700000600000,
       });
@@ -2831,13 +2817,14 @@ void main() {
         equals(
           SyncSnapshot(
             conversationCursor: 'epoch:1',
+            inboxRevision: 0,
+            resetConversations: true,
             conversations: const [
               RpcConversationSummary(
                 conversationId: 'conv-1',
                 title: 'Lisbon in March 🇵🇹',
                 latestMessageId: 7,
                 latestMessagePreview: 'Take the tram to Belém.',
-                createdAtMs: 1700000000000,
                 updatedAtMs: 1700000500000,
               ),
             ],
@@ -2875,7 +2862,6 @@ void main() {
             action: RpcConversationAction.updated,
             title: 'Lisbon Trip 🇵🇹',
             latestMessageId: 8,
-            createdAtMs: 1700000000000,
             updatedAtMs: 1700000600000,
             timestampMs: 1700000600000,
           ),
@@ -3349,7 +3335,6 @@ void main() {
                 'models': [
                   {
                     'model_id': 'claude-sonnet-4.5',
-                    'label': 'claude-sonnet-4.5',
                     'is_current': true,
                     'usage_badge': '1×',
                   },

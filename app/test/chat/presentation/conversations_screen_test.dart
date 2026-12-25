@@ -77,7 +77,6 @@ void main() {
             title: title,
             latestMessageId: 200,
             latestMessagePreview: preview,
-            createdAt: now,
             updatedAt: now,
           ),
       ];
@@ -260,7 +259,6 @@ void main() {
               conversationId: 'chat-$id',
               title: 'Chat $id',
               latestMessageId: id,
-              createdAt: now,
               updatedAt: now,
             ),
         ]
@@ -413,7 +411,6 @@ void main() {
             conversationId: title.split(' ').first,
             title: title,
             latestMessageId: 1,
-            createdAt: stack.clock.now(),
             updatedAt: stack.clock.now(),
           ),
       ];
@@ -444,7 +441,6 @@ void main() {
             title: title,
             latestMessageId: 1,
             latestMessagePreview: preview,
-            createdAt: now.subtract(Duration(minutes: minutes)),
             updatedAt: now.subtract(Duration(minutes: minutes)),
           ),
       ];
@@ -481,7 +477,6 @@ void main() {
           title: 'Dinner plans',
           latestMessageId: 5,
           latestMessagePreview: 'Table for two at seven.',
-          createdAt: now,
           updatedAt: now,
         ),
         ChatConversationSummary(
@@ -489,7 +484,6 @@ void main() {
           title: 'Tokyo trip',
           latestMessageId: 9,
           latestMessagePreview: 'Meet at 新宿駅.',
-          createdAt: now,
           updatedAt: now,
         ),
       ];
@@ -527,7 +521,6 @@ void main() {
               title: 'Android dictionaries',
               latestMessageId: 5,
               latestMessagePreview: message,
-              createdAt: now,
               updatedAt: now,
             ),
           ];
@@ -589,7 +582,6 @@ void main() {
             title: id,
             latestMessageId: 1,
             latestMessagePreview: deriveMessagePreview(message),
-            createdAt: now,
             updatedAt: now,
           ),
       ];
@@ -768,7 +760,6 @@ void main() {
               conversationId: 'row-$i',
               title: 'Chat $i',
               latestMessageId: 1,
-              createdAt: stack.clock.now(),
               updatedAt: stack.clock.now().subtract(Duration(minutes: i)),
             ),
         ];
@@ -813,7 +804,6 @@ void main() {
               title: 'Travel plans',
               emoji: '🗺️',
               latestMessageId: 1,
-              createdAt: now,
               updatedAt: now,
             ),
         ];
@@ -923,13 +913,12 @@ void main() {
           AppLifecycleState.inactive,
         );
         stack.gatewayClient.emitEvent(
-          ChatStepEvent(
+          const ChatStepEvent(
             conversationId: 'Dinner',
             step: ActivityStep(
               stepId: 'search',
               kind: ActivityStepKind.tool,
               status: ActivityStepStatus.running,
-              timestamp: stack.clock.now(),
               toolName: 'web_search',
               arguments: '{"query":"pasta"}',
             ),
@@ -1065,7 +1054,6 @@ void main() {
             conversationId: 'thread-$i',
             title: 'Chat $i',
             latestMessageId: i + 1,
-            createdAt: now,
             updatedAt: now.add(Duration(minutes: i)),
           ),
       ];
@@ -1886,7 +1874,6 @@ void main() {
             conversationId: 'dinner',
             title: 'Dinner on Saturday',
             latestMessageId: 1,
-            createdAt: now,
             updatedAt: now,
           ),
         ];
@@ -1954,21 +1941,18 @@ void main() {
             conversationId: 'conv-today',
             title: 'Dinner on Saturday',
             latestMessageId: 2,
-            createdAt: DateTime(2026, 12, 10, 18),
             updatedAt: DateTime(2026, 12, 10, 19, 20),
           ),
           ChatConversationSummary(
             conversationId: 'conv-yesterday',
             title: 'Sprinkler schedule',
             latestMessageId: 1,
-            createdAt: DateTime(2026, 12, 9, 14),
             updatedAt: DateTime(2026, 12, 9, 15),
           ),
           ChatConversationSummary(
             conversationId: 'conv-earlier',
             title: 'Lease renewal questions',
             latestMessageId: 3,
-            createdAt: DateTime(2026, 12, 7, 10),
             updatedAt: DateTime(2026, 12, 7, 10),
           ),
         ];
@@ -2064,7 +2048,6 @@ void main() {
             title: 'Lisbon in March',
             emoji: '🚋',
             latestMessageId: 1,
-            createdAt: DateTime(2026, 12, 10, 16),
             updatedAt: DateTime(2026, 12, 10, 16),
           ),
         ];
@@ -2137,7 +2120,6 @@ void main() {
             conversationId: 'conv-open',
             title: 'Active thread',
             latestMessageId: 1,
-            createdAt: DateTime(2026, 12, 10, 16),
             updatedAt: DateTime(2026, 12, 10, 16),
           ),
         ];
@@ -2195,7 +2177,6 @@ void main() {
             title: 'A very long conversation title with 日本語 and 🚀✨🎉 ' * 2,
             emoji: '👩🏽‍🚀',
             latestMessageId: 1,
-            createdAt: DateTime(2026, 12, 10, 16),
             updatedAt: DateTime(2026, 12, 10, 16),
           ),
         ];

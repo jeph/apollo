@@ -134,9 +134,9 @@ class ScreenService:
         upload = media.Upload(_PICTURE_NAME, _PICTURE_MIME_TYPE, jpeg)
         try:
             saved = await self._attachments.append(
-                conversation_id, media.screen_key(request_id), "", (upload,)
+                conversation_id, media.screen_key(request_id), (upload,)
             )
         except chat_domain.GatewayUnavailableError as exc:
             _LOGGER.warning("failed to store a screen picture: %s", exc)
             return None
-        return saved.attachments[0].id
+        return saved[0].id

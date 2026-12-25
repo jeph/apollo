@@ -134,6 +134,7 @@ void main() {
                 ),
             ],
             isWorking: false,
+            now: DateTime.utc(2026, 12, 10),
             onOpenMenu: () {},
             onStartNewConversation: () {},
             onSubmitMessage: (_, {required attachments}) async => true,
@@ -388,6 +389,7 @@ void main() {
                 conversation: null,
                 timeline: const [],
                 isWorking: false,
+                now: DateTime.utc(2026, 12, 10),
                 activePrompt: prompt,
                 onOpenMenu: () {},
                 onStartNewConversation: () {},
@@ -677,7 +679,6 @@ void main() {
           ChatConversationSummary(
             conversationId: 'chat-$rank',
             title: 'Chat $rank',
-            createdAt: now,
             updatedAt: now.subtract(Duration(minutes: rank)),
           ),
       ];

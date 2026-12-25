@@ -89,7 +89,9 @@ _completeHandshakeWithPeer(
       ),
     ),
   );
-  final hs1 = await session.writeHandshakeMessage(initialPayload);
+  final hs1 = await session.writeHandshakeMessage(
+    initialPayload ?? Uint8List(0),
+  );
   final hsResponse = await peer.sendFramesAndReadReply([hs1]);
   final hs2 = hexToBytes(hsResponse['hs2']! as String);
   final pythonHash = hexToBytes(hsResponse['handshake_hash']! as String);
@@ -284,7 +286,7 @@ void main() {
             ),
           );
 
-          final hs1 = await session.writeHandshakeMessage();
+          final hs1 = await session.writeHandshakeMessage(Uint8List(0));
           final response = await peer.sendFramesAndReadReply([hs1]);
           expect(response['handshake_error'], isA<String>());
         } finally {

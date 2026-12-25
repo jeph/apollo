@@ -34,21 +34,17 @@ void main() {
         addTearDown(stack.dispose);
         final summary = ChatConversationSummary(
           conversationId: 'keep',
-          createdAt: stack.clock.now(),
           updatedAt: stack.clock.now(),
         );
-        stack.gatewayClient.onSync = (_, _, _, _) async => ChatSyncSnapshot(
-          conversations: [summary],
-          conversationCursor: 'a:1',
-        );
+        stack.gatewayClient.onSync = (_, _, _, _) async =>
+            syncSnapshot(conversations: [summary], conversationCursor: 'a:1');
         await stack.service.connect(target);
         stack.gatewayClient.onSync = (revision, cursor, _, continuation) async {
           expect(cursor, 'a:1');
           if (continuation != null) {
             throw const ChatGatewayUnavailableException('interrupted');
           }
-          return ChatSyncSnapshot(
-            conversations: const [],
+          return syncSnapshot(
             conversationCursor: 'a:2',
             inbox: [card(1)],
             inboxRevision: 1,
@@ -65,8 +61,7 @@ void main() {
         ));
         stack.gatewayClient.onSync = (revision, cursor, _, continuation) async {
           expect((revision, cursor, continuation), (1, 'a:1', null));
-          return ChatSyncSnapshot(
-            conversations: const [],
+          return syncSnapshot(
             conversationCursor: 'a:2',
             resetConversations: false,
             inbox: [card(2)],
@@ -91,9 +86,7 @@ void main() {
       );
       stack.gatewayClient.emitEvent(ChatInboxEvent(card: linked));
       await arrived;
-      pending.complete(
-        ChatSyncSnapshot(conversations: const [], inbox: [card(6), card(7)]),
-      );
+      pending.complete(syncSnapshot(inbox: [card(6), card(7)]));
       await syncing;
       expect(await stack.service.watchInbox().first, [linked, card(7)]);
     });

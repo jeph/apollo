@@ -69,8 +69,7 @@ void main() {
 
     for (final (reply, reason) in [
       ('declined', ScreenShareRefusal.declined),
-      ('background', ScreenShareRefusal.background),
-      ('something new', ScreenShareRefusal.unavailable),
+      ('unavailable', ScreenShareRefusal.unavailable),
     ]) {
       test('should refuse with $reason when Android says $reply', () async {
         answer((_) => reply);

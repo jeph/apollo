@@ -38,8 +38,8 @@ class ConversationScreen extends StatefulWidget {
     required this.onOpenMenu,
     required this.onStartNewConversation,
     required this.onSubmitMessage,
+    required this.now,
     this.inboxCard,
-    this.now,
     this.connectionSnapshot = const ChatConnectionSnapshot.connected(),
     this.streamingText,
     this.liveActivitySteps,
@@ -134,7 +134,7 @@ class ConversationScreen extends StatefulWidget {
   final Conversation? conversation;
   final ValueChanged<bool>? onBottomChanged;
   final InboxCard? inboxCard;
-  final DateTime? now;
+  final DateTime now;
   final List<ChatTimelineEntry> timeline;
   final ChatConnectionSnapshot connectionSnapshot;
   final ValueListenable<String>? streamingText;

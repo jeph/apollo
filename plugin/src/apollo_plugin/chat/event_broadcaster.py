@@ -306,19 +306,15 @@ class SessionEventHub:
         key = params.get("conversation_id")
         if not isinstance(key, str):
             return ((method, params),)
-        if method == rpc_domain.EVENT_TURN or (
-            method == rpc_domain.EVENT_CONVERSATION
-            and params.get("action") == wire_models.WireConversationAction.DELETED
+        if (
+            method == rpc_domain.EVENT_TURN
+            or (method == rpc_domain.EVENT_MESSAGE and "activity" in params)
+            or (
+                method == rpc_domain.EVENT_CONVERSATION
+                and params.get("action") == wire_models.WireConversationAction.DELETED
+            )
         ):
             slot.clear(key)
-        if method == rpc_domain.EVENT_MESSAGE and (
-            params.get("role") == wire_models.WireMessageRole.ASSISTANT
-            or "activity" in params
-        ):
-            history = [] if "activity" in params else slot.activity(key)
-            slot.clear(key)
-            history.append((method, params))
-            return history
         if key == visibility.conversation_id or method not in (
             rpc_domain.EVENT_STEP,
             rpc_domain.EVENT_DELTA,
@@ -449,7 +445,7 @@ class AsyncioDeltaFlushScheduler:
 
 class RpcChatEventPublisher:
     def __init__(
-        self, hub: SessionEventHub, *, invalidate: Callable[[str], None] | None = None
+        self, hub: SessionEventHub, *, invalidate: Callable[[str], None]
     ) -> None:
         self._hub = hub
         self._invalidate = invalidate
@@ -484,8 +480,7 @@ class RpcChatEventPublisher:
                 _pending_payload(event).model_dump(mode="json"),
             )
             return
-        if self._invalidate is not None:
-            self._invalidate(event.conversation_id)
+        self._invalidate(event.conversation_id)
         event_id = None
         if (
             event.role == chat_domain.MessageRole.ASSISTANT
@@ -542,8 +537,7 @@ class RpcChatEventPublisher:
         self,
         event: conversations.ConversationEvent,
     ) -> None:
-        if self._invalidate is not None:
-            self._invalidate(event.conversation_id)
+        self._invalidate(event.conversation_id)
         wire_payload = wire_models.ConversationEventParams(
             conversation_id=event.conversation_id,
             action=wire_models.WireConversationAction(event.action.value),
@@ -551,7 +545,6 @@ class RpcChatEventPublisher:
             title=event.title,
             emoji=event.emoji,
             latest_message_id=event.latest_message_id,
-            created_at_ms=event.created_at_ms,
             updated_at_ms=event.updated_at_ms,
         )
         await self._hub.broadcast(
@@ -734,7 +727,6 @@ def _step_event_wire_payload(
         step_id=step.step_id,
         kind=wire_models.WireStepKind(step.kind.value),
         status=wire_models.WireStepStatus(step.status.value),
-        timestamp_ms=step.timestamp_ms,
         duration_ms=step.duration_ms,
         text=step.text,
         tool_name=step.tool_name,

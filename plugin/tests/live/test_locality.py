@@ -96,11 +96,10 @@ class TestTrustingThePhone:
             ("de-DE\n", None),
             ("und", None),
             ("und-DE", None),
-            (None, None),
         ],
     )
     def test_should_only_accept_the_tag_of_a_language(
-        self, tag: str | None, expected: str | None
+        self, tag: str, expected: str | None
     ) -> None:
         assert locality.known_language(tag) == expected
 

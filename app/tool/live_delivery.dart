@@ -37,7 +37,6 @@ Future<void> main() async {
     voice: ChatGptVoiceCall(
       openLine: () async => line,
       starter: const _StartedElsewhere(),
-      conversationId: chat.conversationId,
       startTimer: Timer.new,
       log: const FilteringAppLogger(
         minimumLevel: LogLevel.info,
@@ -365,11 +364,7 @@ final class _StartedElsewhere implements CallStarter {
   const new();
 
   @override
-  Future<String> answer(
-    String offer, {
-    required String conversationId,
-    String? voice,
-  }) async => '';
+  Future<String> answer(String offer, {String? voice}) async => '';
 }
 
 final class _RemoteLog implements LogSink {

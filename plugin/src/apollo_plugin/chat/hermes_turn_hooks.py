@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import collections
 import contextvars
 import dataclasses
 import importlib
@@ -13,12 +12,12 @@ from apollo_plugin.chat import activity, hermes_persistence
 from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.phone import tool_result as phone_result
 from apollo_plugin.screen import tool_result as screen_result
+from apollo_plugin.shared import hermes_tool
 
 if TYPE_CHECKING:
     import asyncio
     from collections.abc import Callable
 
-DEFAULT_SESSION_CACHE_CAPACITY = 256
 _TEXT_DELTA_KIND = "text"
 _REASONING_DELTA_KIND = "reasoning"
 _HERMES_TOOL_STATUS_ERROR = "error"
@@ -93,10 +92,6 @@ class TurnHookSink(Protocol):
     ) -> None: ...
 
 
-class SessionConversationResolver(Protocol):
-    def resolve_conversation_id(self, session_id: str) -> str | None: ...
-
-
 def read_hermes_session_env(name: str) -> str | None:
     context = importlib.import_module("gateway.session_context")
     return str(context.get_session_env(name, "")) or None
@@ -125,19 +120,12 @@ class HermesTurnHookBridge:
     def __init__(
         self,
         *,
-        session_resolver: SessionConversationResolver | None = None,
         session_env_reader: Callable[[str], str | None] = read_hermes_session_env,
-        cache_capacity: int = DEFAULT_SESSION_CACHE_CAPACITY,
     ) -> None:
-        self._session_resolver = session_resolver
         self._session_env_reader = session_env_reader
-        self._cache_capacity = cache_capacity
         self._lock = threading.Lock()
         self._running_agent: Callable[[str], object | None] | None = None
         self._binding: tuple[asyncio.AbstractEventLoop, TurnHookSink] | None = None
-        self._session_cache: collections.OrderedDict[str, str] = (
-            collections.OrderedDict()
-        )
 
     def bind(
         self,
@@ -169,7 +157,7 @@ class HermesTurnHookBridge:
         delta = payload.get("delta")
         if not isinstance(delta, str) or not delta:
             return
-        conversation_id = self._resolve_conversation_id(payload.get("session_id"))
+        conversation_id = self._conversation_id()
         if conversation_id is None:
             return
         self._dispatch(
@@ -188,7 +176,7 @@ class HermesTurnHookBridge:
         if not isinstance(delta, str) or not delta:
             return
 
-        conversation_id = self._resolve_conversation_id(payload.get("session_id"))
+        conversation_id = self._conversation_id()
         if conversation_id is None:
             return
 
@@ -202,7 +190,7 @@ class HermesTurnHookBridge:
     def handle_stream_end(self, **payload: object) -> None:
         if not _is_apollo_surface(payload.get("surface")):
             return
-        conversation_id = self._resolve_conversation_id(payload.get("session_id"))
+        conversation_id = self._conversation_id()
         if conversation_id is None:
             return
 
@@ -217,19 +205,17 @@ class HermesTurnHookBridge:
         )
         self._dispatch(_dispatch_stream_end, event)
 
-    def handle_api_request_error(self, **payload: object) -> None:
+    def handle_api_request_error(
+        self, *, error: Mapping[str, str], **payload: object
+    ) -> None:
         conversation_id = self._api_conversation_id(payload)
         if conversation_id is None:
             return
 
-        reason = _extract_non_empty_str(payload.get("reason"))
-        status_code = _extract_optional_int(payload.get("status_code"))
         turn_id = _extract_non_empty_str(payload.get("turn_id"))
         api_call_count = _extract_positive_int(payload.get("api_call_count"))
-        message = _format_api_error_message(
-            error_obj=payload.get("error"),
-            reason=reason,
-            status_code=status_code,
+        message = (
+            chat_domain.normalize_turn_error_message(error["message"]) or error["type"]
         )
         failure = chat_domain.TurnFailure(
             source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
@@ -318,7 +304,7 @@ class HermesTurnHookBridge:
         if not isinstance(text, str) or not text.strip():
             return
 
-        conversation_id = self._resolve_conversation_id(payload.get("session_id"))
+        conversation_id = self._conversation_id()
         if conversation_id is None:
             return
 
@@ -326,7 +312,7 @@ class HermesTurnHookBridge:
         self._dispatch(_dispatch_interim_message, conversation_id, text, turn_id)
 
     def handle_tool_start(self, **payload: object) -> None:
-        conversation_id = self._resolve_tool_conversation_id(payload.get("session_id"))
+        conversation_id = self._conversation_id()
         if conversation_id is None:
             return
         tool_name = _extract_non_empty_str(payload.get("tool_name"))
@@ -341,8 +327,8 @@ class HermesTurnHookBridge:
         )
         self._dispatch(_dispatch_tool_start, conversation_id, tool_start)
 
-    def handle_post_tool_call(self, **payload: object) -> None:
-        conversation_id = self._resolve_tool_conversation_id(payload.get("session_id"))
+    def handle_post_tool_call(self, *, duration_ms: int, **payload: object) -> None:
+        conversation_id = self._conversation_id()
         if conversation_id is None:
             return
         tool_name = _extract_non_empty_str(payload.get("tool_name"))
@@ -359,7 +345,7 @@ class HermesTurnHookBridge:
             result=activity.serialize_tool_payload(
                 _step_result(tool_name, payload.get("result"))
             ),
-            duration_ms=_extract_non_negative_int(payload.get("duration_ms")),
+            duration_ms=max(0, duration_ms),
             failed=failed,
             error=(error_message or error_type) if failed else None,
             turn_id=_extract_non_empty_str(payload.get("turn_id")),
@@ -385,79 +371,12 @@ class HermesTurnHookBridge:
             return
 
     def _api_conversation_id(self, payload: Mapping[str, object]) -> str | None:
-        platform = _extract_non_empty_str(payload.get("platform"))
-        if platform is None:
-            platform = self._session_env_reader("HERMES_SESSION_PLATFORM")
-        if platform is None or platform.lower() != plugin_config.PLUGIN_NAME:
+        if not _is_apollo_surface(payload.get("platform")):
             return None
-        return self._resolve_conversation_id(payload.get("session_id"))
+        return self._conversation_id()
 
-    def _resolve_tool_conversation_id(self, raw_session_id: object) -> str | None:
-        env_platform = self._session_env_reader("HERMES_SESSION_PLATFORM")
-        if (
-            env_platform is not None
-            and env_platform.lower() != plugin_config.PLUGIN_NAME
-        ):
-            return None
-        return self._resolve_conversation_id(
-            raw_session_id,
-            require_explicit_platform=True,
-        )
-
-    def _resolve_conversation_id(
-        self,
-        raw_session_id: object,
-        *,
-        require_explicit_platform: bool = False,
-    ) -> str | None:
-        session_id = _extract_non_empty_str(raw_session_id)
-        from_context = self._read_conversation_from_context(
-            require_explicit_platform=require_explicit_platform,
-        )
-        if from_context is not None:
-            if session_id is not None:
-                self._remember_session(session_id, from_context)
-            return from_context
-
-        if session_id is None:
-            return None
-
-        cached = self._lookup_cached_session(session_id)
-        if cached is not None:
-            return cached
-
-        if self._session_resolver is None:
-            return None
-        resolved = self._session_resolver.resolve_conversation_id(session_id)
-        if resolved is not None:
-            self._remember_session(session_id, resolved)
-        return resolved
-
-    def _read_conversation_from_context(
-        self,
-        *,
-        require_explicit_platform: bool = False,
-    ) -> str | None:
-        platform = self._session_env_reader("HERMES_SESSION_PLATFORM")
-        if require_explicit_platform and platform is None:
-            return None
-        if platform is not None and platform.lower() != plugin_config.PLUGIN_NAME:
-            return None
-        return self._session_env_reader("HERMES_SESSION_CHAT_ID")
-
-    def _lookup_cached_session(self, session_id: str) -> str | None:
-        with self._lock:
-            cached = self._session_cache.get(session_id)
-            if cached is not None:
-                self._session_cache.move_to_end(session_id)
-            return cached
-
-    def _remember_session(self, session_id: str, conversation_id: str) -> None:
-        with self._lock:
-            self._session_cache[session_id] = conversation_id
-            self._session_cache.move_to_end(session_id)
-            while len(self._session_cache) > self._cache_capacity:
-                self._session_cache.popitem(last=False)
+    def _conversation_id(self) -> str | None:
+        return hermes_tool.apollo_conversation(self._session_env_reader)
 
 
 def _is_apollo_surface(raw_surface: object) -> bool:
@@ -488,60 +407,8 @@ def _extract_non_empty_str(raw: object) -> str | None:
     return stripped or None
 
 
-def _extract_optional_int(raw: object) -> int | None:
-    if isinstance(raw, int) and not isinstance(raw, bool):
-        return raw
-    return None
-
-
 def _extract_positive_int(raw: object) -> int | None:
-    value = _extract_optional_int(raw)
-    if value is None or value <= 0:
-        return None
-    return value
-
-
-def _extract_non_negative_int(raw: object) -> int | None:
-    value = _extract_optional_int(raw)
-    if value is None or value < 0:
-        return None
-    return value
-
-
-def _extract_error_text(error_obj: object) -> str | None:
-    if not isinstance(error_obj, Mapping):
-        return None
-    for key in ("message", "type"):
-        raw = error_obj.get(key)
-        if not isinstance(raw, str):
-            continue
-        normalized = chat_domain.normalize_turn_error_message(raw)
-        if normalized is not None:
-            return normalized
-    return None
-
-
-def _format_api_error_message(
-    *,
-    error_obj: object,
-    reason: str | None,
-    status_code: int | None,
-) -> str:
-    extracted = _extract_error_text(error_obj)
-    if extracted is not None:
-        return extracted
-
-    parts: list[str] = []
-    if status_code is not None:
-        parts.append(f"HTTP {status_code}")
-    if reason is not None:
-        parts.append(reason)
-    if parts:
-        return (
-            chat_domain.normalize_turn_error_message(": ".join(parts))
-            or chat_domain.DEFAULT_API_ERROR_MESSAGE
-        )
-    return chat_domain.DEFAULT_API_ERROR_MESSAGE
+    return raw if isinstance(raw, int) and raw > 0 else None
 
 
 def _dispatch_guidance(

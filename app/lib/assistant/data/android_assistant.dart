@@ -235,7 +235,6 @@ final class AndroidAssistant implements AssistantPlatform {
       'selected': final bool selected,
       'screenAccess': final String screenAccess && ('granted' || 'needed'),
       'microphone': final String microphone && ('granted' || 'needed'),
-      'open': final bool open,
     }) {
       if (result
           case {
@@ -243,14 +242,13 @@ final class AndroidAssistant implements AssistantPlatform {
             'startsOver': final bool startsOver,
             'chat': final String? chat,
           }
-          when open && !_openingReported) {
+          when !_openingReported) {
         _reportOpening(resume, startsOver, chat);
       }
       return (
         selected: selected,
         screenAccess: screenAccess == 'granted',
         microphone: microphone == 'granted',
-        open: open,
       );
     }
     throw AssistantFailure.failed;

@@ -142,7 +142,8 @@ configure<com.android.build.api.dsl.ApplicationExtension> {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            // Debug signing keeps local release builds runnable until release signing keys exist.
+            // Debug signing keeps local release builds runnable. The release workflow signs with the
+            // real key.
             signingConfig = signingConfigs.getByName("debug")
         }
     }

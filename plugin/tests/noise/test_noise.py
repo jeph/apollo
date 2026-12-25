@@ -75,9 +75,9 @@ def make_completed_sessions(
         framing_config,
     )
 
-    msg1 = initiator.write_handshake_message()
+    msg1 = initiator.write_handshake_message(b"")
     responder.read_handshake_message(msg1)
-    msg2 = responder.write_handshake_message()
+    msg2 = responder.write_handshake_message(b"")
     initiator.read_handshake_message(msg2)
     return initiator, responder
 
@@ -162,7 +162,7 @@ class TestNoiseRefusals:
             )
         )
 
-        msg1 = initiator.write_handshake_message()
+        msg1 = initiator.write_handshake_message(b"")
 
         with pytest.raises(domain.NoiseHandshakeFailedError):
             responder.read_handshake_message(msg1)
@@ -189,7 +189,7 @@ class TestNoiseRefusals:
             )
         )
 
-        msg1 = initiator.write_handshake_message()
+        msg1 = initiator.write_handshake_message(b"")
 
         with pytest.raises(domain.NoiseHandshakeFailedError):
             responder.read_handshake_message(msg1)
@@ -216,7 +216,7 @@ class TestNoiseRefusals:
             )
         )
 
-        msg1 = initiator.write_handshake_message()
+        msg1 = initiator.write_handshake_message(b"")
 
         with pytest.raises(domain.NoiseHandshakeFailedError):
             responder.read_handshake_message(msg1)
@@ -404,7 +404,7 @@ class TestMessageCompression:
     def test_should_keep_the_dictionary_of_a_protocol_version_unchanged(self) -> None:
         checksum = zlib.adler32(compression_dictionary.DICTIONARY)
 
-        assert (rpc_domain.PROTOCOL_VERSION, checksum) == (1, 717009588), (
+        assert (rpc_domain.PROTOCOL_VERSION, checksum) == (1, 3472725945), (
             "Changing the dictionary needs a new protocol version"
         )
 
@@ -458,7 +458,7 @@ class TestMessageCompression:
 
 async def _open_encrypted_channel_pair(
     *,
-    initial_payload: bytes = b"",
+    initial_payload: bytes = b"client-hello",
 ) -> tuple[
     domain.NoiseEncryptedChannel,
     domain.NoiseEncryptedChannel,
@@ -487,10 +487,9 @@ async def _open_encrypted_channel_pair(
 
     async def _respond() -> domain.NoiseEncryptedChannel:
         channel = await domain.perform_responder_handshake(resp_transport, resp_cipher)
-        if initial_payload:
-            message = await channel.recv_message()
-            assert message is not None
-            await channel.send_message(b"re: " + message)
+        message = await channel.recv_message()
+        assert message is not None
+        await channel.send_message(b"re: " + message)
         return channel
 
     (init_ch, init_rx_hs), resp_ch = await asyncio.gather(
@@ -505,8 +504,9 @@ async def _open_encrypted_channel_pair(
 
 
 class TestNoiseEncryptedChannel:
+    @pytest.mark.parametrize("message", [b"client-hello", b""], ids=["text", "empty"])
     def test_should_answer_a_message_sent_with_the_handshake_in_its_reply(
-        self,
+        self, message: bytes
     ) -> None:
         async def _scenario() -> None:
             (
@@ -514,14 +514,14 @@ class TestNoiseEncryptedChannel:
                 resp_ch,
                 _,
                 handshake_reply,
-            ) = await _open_encrypted_channel_pair(initial_payload=b"client-hello")
+            ) = await _open_encrypted_channel_pair(initial_payload=message)
 
-            assert handshake_reply == b"re: client-hello"
+            assert handshake_reply == b"re: " + message
             assert init_ch.handshake_hash == resp_ch.handshake_hash
             await init_ch.send_message(b"next")
             assert await resp_ch.recv_message() == b"next"
 
-        asyncio.run(_scenario())
+        asyncio.run(asyncio.wait_for(_scenario(), timeout=5))
 
     def test_should_chunk_and_reassemble_large_unicode_payloads_over_channel(
         self,

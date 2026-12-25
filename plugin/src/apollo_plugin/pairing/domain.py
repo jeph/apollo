@@ -6,12 +6,13 @@ from typing import TYPE_CHECKING, Protocol
 from urllib import parse as urllib_parse
 
 from apollo_plugin.credentials import domain as credentials_domain
-from apollo_plugin.relay import domain as relay_domain
 from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.shared import base64url
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from apollo_plugin.relay import domain as relay_domain
 
 PAIRING_URI_SCHEME = "apollo"
 PAIRING_URI_HOST = "pair"
@@ -31,17 +32,6 @@ _PARAM_PUBLIC_KEY = "pk"
 _PARAM_PSK = "psk"
 _PARAM_CHALLENGE = "challenge"
 _PARAM_RELAY_ACCESS = "relay_password"
-_REQUIRED_PARAMS = frozenset(
-    {
-        _PARAM_VERSION,
-        _PARAM_RELAY,
-        _PARAM_MAILBOX,
-        _PARAM_PUBLIC_KEY,
-        _PARAM_PSK,
-        _PARAM_CHALLENGE,
-    }
-)
-_OPTIONAL_PARAMS = frozenset({_PARAM_RELAY_ACCESS})
 _MAX_DEVICE_ID_ATTEMPTS = 4
 
 
@@ -55,10 +45,6 @@ class RelayNotConfiguredError(PairingError):
             "Apollo relay URL is not configured. "
             "Set APOLLO_RELAY_URL or configure relay_url before pairing."
         )
-
-
-class InvalidPairingCodeError(ValueError):
-    pass
 
 
 class PairingTokenStoreError(ValueError):
@@ -86,21 +72,10 @@ class AmbiguousDeviceError(PairingError):
         )
 
 
-def _decode_b64url_key(raw: str, field: credentials_domain.KeyField) -> bytes:
-    try:
-        decoded = base64url.decode(raw)
-        credentials_domain.require_key_length(field, decoded)
-    except ValueError as exc:
-        msg = f"invalid {field.value}: {exc}"
-        raise InvalidPairingCodeError(msg) from exc
-    return decoded
-
-
 @dataclasses.dataclass(frozen=True)
 class PairingToken:
     challenge_id: str
     pairing_secret: bytes
-    created_at: dt.datetime
     expires_at: dt.datetime
 
     def __post_init__(self) -> None:
@@ -111,14 +86,8 @@ class PairingToken:
             credentials_domain.KeyField.PAIRING_PSK,
             self.pairing_secret,
         )
-        if self.created_at.tzinfo is None:
-            msg = "created_at must be timezone-aware"
-            raise ValueError(msg)
         if self.expires_at.tzinfo is None:
             msg = "expires_at must be timezone-aware"
-            raise ValueError(msg)
-        if self.expires_at <= self.created_at:
-            msg = "expires_at must be after created_at"
             raise ValueError(msg)
 
     def is_expired(self, now: dt.datetime) -> bool:
@@ -127,7 +96,6 @@ class PairingToken:
 
 @dataclasses.dataclass(frozen=True)
 class PairingPayload:
-    version: int
     relay_url: str
     mailbox_id: str
     public_key: bytes
@@ -135,37 +103,9 @@ class PairingPayload:
     challenge_id: str
     relay_password: str | None = dataclasses.field(default=None, repr=False)
 
-    def __post_init__(self) -> None:
-        if self.version != PAIRING_CODE_VERSION:
-            msg = f"unsupported pairing code version: {self.version}"
-            raise InvalidPairingCodeError(msg)
-        try:
-            normalized_relay = relay_domain.normalize_relay_url(self.relay_url)
-        except relay_domain.RelayConfigError as exc:
-            raise InvalidPairingCodeError(str(exc)) from exc
-        object.__setattr__(self, "relay_url", normalized_relay)
-        try:
-            credentials_domain.require_key_length(
-                credentials_domain.KeyField.PUBLIC_KEY,
-                self.public_key,
-            )
-            credentials_domain.require_key_length(
-                credentials_domain.KeyField.PAIRING_PSK,
-                self.pairing_secret,
-            )
-        except credentials_domain.InvalidKeyLengthError as exc:
-            raise InvalidPairingCodeError(str(exc)) from exc
-        expected_mailbox = credentials_domain.derive_mailbox_id(self.public_key)
-        if self.mailbox_id != expected_mailbox:
-            msg = "mailbox_id does not match public_key"
-            raise InvalidPairingCodeError(msg)
-        if not _is_challenge_id(self.challenge_id):
-            msg = "invalid challenge_id"
-            raise InvalidPairingCodeError(msg)
-
     def encode_code(self) -> str:
         params = [
-            (_PARAM_VERSION, str(self.version)),
+            (_PARAM_VERSION, str(PAIRING_CODE_VERSION)),
             (_PARAM_RELAY, self.relay_url),
             (_PARAM_MAILBOX, self.mailbox_id),
             (_PARAM_PUBLIC_KEY, base64url.encode_nopad(self.public_key)),
@@ -176,83 +116,6 @@ class PairingPayload:
             params.append((_PARAM_RELAY_ACCESS, self.relay_password))
         query = urllib_parse.urlencode(params, quote_via=urllib_parse.quote)
         return f"{PAIRING_URI_SCHEME}://{PAIRING_URI_HOST}?{query}"
-
-    @classmethod
-    def decode_code(cls, raw: str) -> PairingPayload:
-        trimmed = raw.strip()
-        if not trimmed:
-            msg = "pairing code must not be empty"
-            raise InvalidPairingCodeError(msg)
-
-        parsed = urllib_parse.urlsplit(trimmed)
-        if parsed.scheme != PAIRING_URI_SCHEME or parsed.netloc != PAIRING_URI_HOST:
-            msg = "pairing code must start with apollo://pair"
-            raise InvalidPairingCodeError(msg)
-        if parsed.path not in ("", "/") or parsed.fragment:
-            msg = "pairing code contains unexpected path or fragment"
-            raise InvalidPairingCodeError(msg)
-
-        params = _parse_pairing_query(parsed.query)
-        try:
-            version = int(params[_PARAM_VERSION])
-        except ValueError as exc:
-            msg = "pairing code version must be an integer"
-            raise InvalidPairingCodeError(msg) from exc
-
-        public_key = _decode_b64url_key(
-            params[_PARAM_PUBLIC_KEY],
-            credentials_domain.KeyField.PUBLIC_KEY,
-        )
-        pairing_secret = _decode_b64url_key(
-            params[_PARAM_PSK],
-            credentials_domain.KeyField.PAIRING_PSK,
-        )
-        return cls(
-            version=version,
-            relay_url=params[_PARAM_RELAY],
-            mailbox_id=params[_PARAM_MAILBOX],
-            public_key=public_key,
-            pairing_secret=pairing_secret,
-            challenge_id=params[_PARAM_CHALLENGE],
-            relay_password=params.get(_PARAM_RELAY_ACCESS),
-        )
-
-
-def _is_challenge_id(raw: str) -> bool:
-    try:
-        decoded = base64url.decode(raw)
-    except ValueError:
-        return False
-    return (
-        len(decoded) == CHALLENGE_ID_BYTE_LENGTH
-        and base64url.encode_nopad(decoded) == raw
-    )
-
-
-def _parse_pairing_query(query: str) -> dict[str, str]:
-    try:
-        raw_params = urllib_parse.parse_qs(
-            query,
-            strict_parsing=True,
-            keep_blank_values=True,
-        )
-    except ValueError as exc:
-        msg = f"malformed pairing code query: {exc}"
-        raise InvalidPairingCodeError(msg) from exc
-
-    missing = sorted(_REQUIRED_PARAMS.difference(raw_params))
-    if missing:
-        msg = f"pairing code missing required parameters: {', '.join(missing)}"
-        raise InvalidPairingCodeError(msg)
-
-    result: dict[str, str] = {}
-    for key in _REQUIRED_PARAMS | (_OPTIONAL_PARAMS & raw_params.keys()):
-        values = raw_params[key]
-        if len(values) != 1 or not values[0]:
-            msg = f"pairing code parameter '{key}' must have a single non-empty value"
-            raise InvalidPairingCodeError(msg)
-        result[key] = values[0]
-    return result
 
 
 @dataclasses.dataclass(frozen=True)
@@ -336,13 +199,11 @@ class PairingService:
             pairing_secret=self._random_bytes.token_bytes(
                 credentials_domain.KEY_BYTE_LENGTH,
             ),
-            created_at=now,
             expires_at=now + dt.timedelta(seconds=ttl_seconds),
         )
         self._token_store.save(token)
 
         payload = PairingPayload(
-            version=PAIRING_CODE_VERSION,
             relay_url=relay.relay_url,
             mailbox_id=keypair.mailbox_id,
             public_key=keypair.public_key,

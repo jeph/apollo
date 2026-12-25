@@ -11,7 +11,7 @@ import types
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from tests.chat import hermes_store, messages, stubs
+from tests.chat import messages, stubs
 
 from apollo_plugin.chat import (
     activity,
@@ -1682,33 +1682,3 @@ class TestLiveRequests:
 
         assert not asyncio.run(_exercise()).deduplicated
         assert gateway.adapter.handled_events[-1].text == _WORDS
-
-
-class TestSessionResolver:
-    def test_should_resolve_apollo_conversation_id_from_session_id(
-        self,
-        tmp_path: pathlib.Path,
-    ) -> None:
-        records = {
-            "sess-apollo": hermes_store.Session(
-                session_id="sess-apollo",
-                source="apollo",
-                chat_id="conv-stream",
-            ),
-            "sess-discord": hermes_store.Session(
-                session_id="sess-discord",
-                source="discord",
-                chat_id="chan-99",
-            ),
-        }
-
-        sessions = hermes_store.Sessions(
-            [hermes_store.Entry(session) for session in records.values()]
-        )
-        reader = hermes_persistence.SessionResolver(
-            tmp_path, persistence=hermes_store.persistence(sessions)
-        )
-
-        assert reader.resolve_conversation_id("sess-apollo") == "conv-stream"
-        assert reader.resolve_conversation_id("sess-discord") is None
-        assert reader.resolve_conversation_id("sess-missing") is None

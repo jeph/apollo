@@ -277,33 +277,17 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   new({
     this.sendError,
     this.connectError,
-    this.stopError,
-    this.respondError,
-    this.syncError,
-    this.commandsError,
-    this.renameError,
-    this.deleteError,
-    this.stopResult = true,
-    List<ChatConversationSummary>? syncedConversations,
     List<ChatActivePrompt>? syncedPrompts,
     List<InboxCard> syncedInbox = const [],
-    List<SlashCommand>? availableCommands,
-  }) : syncedConversations = syncedConversations == null
-           ? <ChatConversationSummary>[]
-           : List<ChatConversationSummary>.of(syncedConversations),
-       syncedPrompts = syncedPrompts == null
+  }) : syncedPrompts = syncedPrompts == null
            ? <ChatActivePrompt>[]
            : List<ChatActivePrompt>.of(syncedPrompts),
-       syncedInbox = List<InboxCard>.of(syncedInbox),
-       availableCommands = availableCommands == null
-           ? <SlashCommand>[]
-           : List<SlashCommand>.of(availableCommands);
+       syncedInbox = List<InboxCard>.of(syncedInbox);
 
   ChatException? sendError;
   ChatException? connectError;
   ChatException? stopError;
   ChatException? respondError;
-  ChatException? syncError;
   Completer<void>? pendingConnect;
   Completer<ChatSyncSnapshot>? pendingSync;
   Future<ChatSyncSnapshot> Function(int, String?, List<String>, int?)? onSync;
@@ -319,8 +303,8 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   HistoryFetchHandler? onFetchHistory;
   SendMessageHandler? onSendMessage;
   PromptRespondHandler? onRespondToPrompt;
-  bool stopResult;
-  List<ChatConversationSummary> syncedConversations;
+  bool stopResult = true;
+  List<ChatConversationSummary> syncedConversations = [];
   List<ChatActivePrompt> syncedPrompts;
   List<InboxCard> syncedInbox;
   final pushRequests = <({String fid, String requestId})>[];
@@ -336,7 +320,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   final conversationReads = <({String conversationId, int throughId})>[];
   ChatException? readConversationError;
   ChatException? readInboxError;
-  List<SlashCommand> availableCommands;
+  List<SlashCommand> availableCommands = [];
   Completer<bool>? pendingStopCompleter;
   int fetchCommandsCount = 0;
 
@@ -377,7 +361,6 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   Set<String> previews = const {};
   bool awaitingReply = false;
   String? screenConversation;
-  String? tellingConversation;
   bool canControlPhone = false;
   final sharedScreens = <({String requestId, SharedScreen screen})>[];
   final refusedScreens = <({String requestId, ScreenCaptureFailure reason})>[];
@@ -406,7 +389,6 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
     this.previews = previews;
     screenConversation = screenConversationId;
     this.canControlPhone = canControlPhone;
-    tellingConversation = tellingConversationId;
   }
 
   @override
@@ -706,10 +688,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
     if (pendingSync case final pending?) {
       return await pending.future;
     }
-    if (syncError != null) {
-      throw syncError!;
-    }
-    return ChatSyncSnapshot(
+    return syncSnapshot(
       conversations: syncedConversations,
       prompts: syncedPrompts
           .where((prompt) => !knownPromptIds.contains(prompt.promptId))
@@ -832,6 +811,28 @@ final class FixedChatClock implements ChatClock {
     current = current.add(delta);
   }
 }
+
+ChatSyncSnapshot syncSnapshot({
+  List<ChatConversationSummary> conversations = const [],
+  String conversationCursor = 'epoch:1',
+  int inboxRevision = 0,
+  bool resetConversations = true,
+  int? continuation,
+  List<String> deletedConversationIds = const [],
+  List<String> closedPromptIds = const [],
+  List<ChatActivePrompt> prompts = const [],
+  List<InboxCard> inbox = const [],
+}) => ChatSyncSnapshot(
+  conversations: conversations,
+  conversationCursor: conversationCursor,
+  inboxRevision: inboxRevision,
+  resetConversations: resetConversations,
+  continuation: continuation,
+  deletedConversationIds: deletedConversationIds,
+  closedPromptIds: closedPromptIds,
+  prompts: prompts,
+  inbox: inbox,
+);
 
 Future<T> _runInPlace<T>(ApolloDatabase db, DatabaseTask<T> task) => task(db);
 

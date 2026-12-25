@@ -203,7 +203,7 @@ impl PushService {
                 preview,
             } => {
                 let Some(fid) = self.keys.destination(mailbox, device.as_str(), &grant) else {
-                    return Ok(Action::Respond(Response::Delivery(Delivery::DeadToken)));
+                    return Ok(Action::Respond(Response::Delivery(Delivery::Unregistered)));
                 };
                 let mailbox_key = Sha256::digest(mailbox).into();
                 let destination = Sha256::digest(&fid).into();

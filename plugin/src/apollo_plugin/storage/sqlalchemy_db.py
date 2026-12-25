@@ -9,6 +9,7 @@ from sqlalchemy import orm as sa_orm
 if TYPE_CHECKING:
     import pathlib
     import sqlite3
+    from collections.abc import Callable
 
 SCHEMA_VERSION = 1
 
@@ -40,9 +41,22 @@ def create_sqlite_engine(db_path: pathlib.Path) -> sqlalchemy.Engine:
     return engine
 
 
+def _start_ids_after(connection: sqlalchemy.Connection, row_id: int) -> None:
+    """Paired devices remember the last IDs they read, even without this database."""
+    for table in ApolloSqlBase.metadata.tables.values():
+        if table.dialect_options["sqlite"]["autoincrement"]:
+            connection.execute(
+                sqlalchemy.text(
+                    "INSERT INTO sqlite_sequence (name, seq) VALUES (:name, :row_id)"
+                ),
+                {"name": table.name, "row_id": row_id},
+            )
+
+
 def initialize_schema(
     engine: sqlalchemy.Engine,
     *,
+    now_ms: Callable[[], int],
     schema_version: int = SCHEMA_VERSION,
 ) -> None:
     with engine.begin() as connection:
@@ -50,10 +64,15 @@ def initialize_schema(
         current_version = connection.execute(
             sqlalchemy.text("PRAGMA user_version")
         ).scalar_one()
-        existing_tables = sqlalchemy.inspect(connection).get_table_names()
+        is_outdated = current_version != schema_version
 
-        if existing_tables and current_version != schema_version:
+        if is_outdated:
             ApolloSqlBase.metadata.drop_all(connection)
 
         ApolloSqlBase.metadata.create_all(connection)
-        connection.execute(sqlalchemy.text(f"PRAGMA user_version = {schema_version}"))
+
+        if is_outdated:
+            _start_ids_after(connection, now_ms())
+            connection.execute(
+                sqlalchemy.text(f"PRAGMA user_version = {schema_version}")
+            )

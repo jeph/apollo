@@ -93,6 +93,7 @@ Future<ValueNotifier<_Window>> _open(
       onBottomChanged: onBottomChanged,
       streamingText: reply,
       isWorking: reply != null,
+      now: DateTime.utc(2026),
       failedTurn: failedTurn,
       onOpenMenu: () {},
       onStartNewConversation: () {},

@@ -161,7 +161,6 @@ class ClientMessageRow(sqlalchemy_db.ApolloSqlBase):
 class SqlAlchemyClientMessageDedupStore:
     def __init__(self, engine: sqlalchemy.Engine) -> None:
         self._engine = engine
-        sqlalchemy_db.initialize_schema(self._engine)
 
     def try_record(self, client_message_id: str, created_at: dt.datetime) -> bool:
         statement = (

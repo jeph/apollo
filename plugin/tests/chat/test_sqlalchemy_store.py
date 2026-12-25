@@ -19,7 +19,7 @@ class TestSqlAlchemyConversationReadStore:
         path = tmp_path / "apollo.db"
         engine = sqlalchemy_db.create_sqlite_engine(path)
         try:
-            sqlalchemy_db.initialize_schema(engine)
+            sqlalchemy_db.initialize_schema(engine, now_ms=lambda: 0)
             store = sqlalchemy_store.SqlAlchemyConversationReadStore(engine)
             store.advance("one", 12)
             store.advance("two", 8)
@@ -29,7 +29,7 @@ class TestSqlAlchemyConversationReadStore:
 
         engine = sqlalchemy_db.create_sqlite_engine(path)
         try:
-            sqlalchemy_db.initialize_schema(engine)
+            sqlalchemy_db.initialize_schema(engine, now_ms=lambda: 0)
             store = sqlalchemy_store.SqlAlchemyConversationReadStore(engine)
             assert store.advance("one", 10) == conversations.ConversationRead(
                 "one", 2**34, advanced=False
@@ -44,7 +44,7 @@ class TestSqlAlchemyConversationReadStore:
         engine = sqlalchemy_db.create_sqlite_engine(tmp_path / "apollo.db")
         barrier = threading.Barrier(4, timeout=3)
         try:
-            sqlalchemy_db.initialize_schema(engine)
+            sqlalchemy_db.initialize_schema(engine, now_ms=lambda: 0)
             store = sqlalchemy_store.SqlAlchemyConversationReadStore(engine)
 
             def submit(through_id: int) -> conversations.ConversationRead:
@@ -78,7 +78,7 @@ class TestConversationEmojiStore:
         path = tmp_path / "apollo.db"
         engine = sqlalchemy_db.create_sqlite_engine(path)
         try:
-            sqlalchemy_db.initialize_schema(engine)
+            sqlalchemy_db.initialize_schema(engine, now_ms=lambda: 0)
             store = sqlalchemy_store.SqlAlchemyConversationEmojiStore(engine)
             assert store.claim("weather")
             assert store.claim("unavailable")
@@ -101,6 +101,14 @@ class TestConversationEmojiStore:
             engine.dispose()
 
 
+def _open_dedup_store(
+    db_path: pathlib.Path,
+) -> sqlalchemy_store.SqlAlchemyClientMessageDedupStore:
+    engine = sqlalchemy_db.create_sqlite_engine(db_path)
+    sqlalchemy_db.initialize_schema(engine, now_ms=lambda: 0)
+    return sqlalchemy_store.SqlAlchemyClientMessageDedupStore(engine)
+
+
 class TestSqlAlchemyClientMessageDedupStore:
     def test_should_persist_dedup_ids_across_restarts_and_reject_duplicates(
         self,
@@ -109,18 +117,14 @@ class TestSqlAlchemyClientMessageDedupStore:
         db_path = tmp_path / "apollo.db"
         now = dt.datetime(2026, 12, 11, 16, 0, tzinfo=dt.UTC)
 
-        store_one = sqlalchemy_store.SqlAlchemyClientMessageDedupStore(
-            sqlalchemy_db.create_sqlite_engine(db_path),
-        )
+        store_one = _open_dedup_store(db_path)
         try:
             assert store_one.try_record("msg-1", now) is True
             assert store_one.try_record("msg-1", now) is False
         finally:
             store_one.close()
 
-        store_two = sqlalchemy_store.SqlAlchemyClientMessageDedupStore(
-            sqlalchemy_db.create_sqlite_engine(db_path),
-        )
+        store_two = _open_dedup_store(db_path)
         try:
             assert store_two.try_record("msg-1", now) is False
             assert store_two.try_record("msg-2", now) is True
@@ -133,9 +137,7 @@ class TestSqlAlchemyClientMessageDedupStore:
     ) -> None:
         db_path = tmp_path / "apollo.db"
         base = dt.datetime(2026, 12, 11, 16, 0, tzinfo=dt.UTC)
-        store = sqlalchemy_store.SqlAlchemyClientMessageDedupStore(
-            sqlalchemy_db.create_sqlite_engine(db_path),
-        )
+        store = _open_dedup_store(db_path)
         try:
             assert store.try_record("msg-old", base - dt.timedelta(days=10))
             assert store.try_record("msg-new", base)

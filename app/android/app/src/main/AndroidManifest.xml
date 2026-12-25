@@ -50,7 +50,7 @@
             </intent-filter>
         </activity>
         <activity-alias
-            android:name=".share.AskHermes"
+            android:name=".share.AskApollo"
             android:targetActivity=".share.ShareActivity"
             android:exported="true"
             android:label="Ask Apollo">
@@ -158,9 +158,6 @@
         <meta-data
             android:name="firebase_messaging_installation_id_enabled"
             android:value="true" />
-        <meta-data
-            android:name="firebase_analytics_collection_enabled"
-            android:value="false" />
     </application>
     <queries>
         <intent>

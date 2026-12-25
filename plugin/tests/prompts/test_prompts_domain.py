@@ -34,9 +34,7 @@ class _RecordingApprovalResolver:
     def __init__(self, *, succeed: bool = True) -> None:
         self.succeed = succeed
         self.pending: set[str] = set()
-        self.decisions: list[
-            tuple[str, prompts_domain.ApprovalDecision, str | None]
-        ] = []
+        self.decisions: list[tuple[str, prompts_domain.ApprovalDecision, str]] = []
 
     def is_approval_pending(self, session_key: str, request_id: str) -> bool:
         del session_key
@@ -47,7 +45,7 @@ class _RecordingApprovalResolver:
         session_key: str,
         choice: prompts_domain.ApprovalDecision,
         *,
-        request_id: str | None,
+        request_id: str,
     ) -> bool:
         self.decisions.append((session_key, choice, request_id))
         return self.succeed

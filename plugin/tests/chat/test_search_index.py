@@ -48,7 +48,7 @@ class _Chats:
 def _open(path: pathlib.Path) -> Generator[_Chats]:
     engine = sqlalchemy_db.create_sqlite_engine(path)
     try:
-        sqlalchemy_db.initialize_schema(engine)
+        sqlalchemy_db.initialize_schema(engine, now_ms=lambda: 0)
         yield _Chats(
             message_store.SqlAlchemyMessageStore(engine),
             search_index.SqliteMessageIndex(engine),
@@ -170,7 +170,9 @@ class TestSqliteMessageIndex:
             chats.say("old", "Fly to Porto")
         engine = sqlalchemy_db.create_sqlite_engine(path)
         sqlalchemy_db.initialize_schema(
-            engine, schema_version=sqlalchemy_db.SCHEMA_VERSION + 1
+            engine,
+            now_ms=lambda: 0,
+            schema_version=sqlalchemy_db.SCHEMA_VERSION + 1,
         )
         chats = _Chats(
             message_store.SqlAlchemyMessageStore(engine),

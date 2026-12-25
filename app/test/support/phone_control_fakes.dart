@@ -21,7 +21,6 @@ final class FakePhoneControl implements PhoneControlPlatform {
     target: 'Add alarm',
     elements: '[2] button "Save"',
   );
-  PhoneControlFailure? actionFailure;
 
   /// Keeps an action waiting, like a pause does, until it is completed or
   /// [end] is called.
@@ -70,7 +69,6 @@ final class FakePhoneControl implements PhoneControlPlatform {
     required String task,
   }) async {
     performed.add((action: action, task: task));
-    if (actionFailure case final failure?) throw failure;
     return await pendingAction?.future ?? result;
   }
 

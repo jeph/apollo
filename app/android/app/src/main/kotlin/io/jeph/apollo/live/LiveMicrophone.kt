@@ -1,6 +1,6 @@
 package io.jeph.apollo.live
 
-internal enum class Refusal { PERMISSION, BACKGROUND, CALL }
+internal enum class Refusal { PERMISSION, CALL, UNAVAILABLE }
 
 /** A brief interruption ends by itself. After a lasting one, audio has to be asked for again. */
 internal enum class Interruption { BRIEF, LASTING }

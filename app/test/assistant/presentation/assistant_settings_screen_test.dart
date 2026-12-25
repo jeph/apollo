@@ -86,12 +86,7 @@ void main() {
         .value;
 
     AssistantState needing({bool selected = true, bool screenAccess = true}) =>
-        (
-          selected: selected,
-          screenAccess: screenAccess,
-          microphone: true,
-          open: false,
-        );
+        (selected: selected, screenAccess: screenAccess, microphone: true);
 
     testWidgets('should show everything ready once Android is set up', (
       tester,
@@ -286,7 +281,6 @@ void main() {
           selected: selected,
           screenAccess: true,
           microphone: true,
-          open: false,
         );
         await pump(tester);
         expect(switchIn(tester, 'Keep the bubble'), isFalse);

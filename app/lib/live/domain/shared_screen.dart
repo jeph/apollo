@@ -209,7 +209,7 @@ final class SharedScreen {
     final lasting = switch (problem) {
       LookProblem.notSignedIn => SharingProblem.notSignedIn,
       LookProblem.usedUp => SharingProblem.usedUp,
-      LookProblem.tooSlow || LookProblem.unavailable || null => null,
+      LookProblem.unavailable || null => null,
     };
     if (lasting != null) _end(NotSharing(problem: lasting));
   }

@@ -48,7 +48,6 @@ void main() {
             latestMessageId: 1,
             lastReadMessageId: 1,
             latestMessagePreview: 'All set for $id',
-            createdAt: now,
             updatedAt: now.subtract(Duration(minutes: index)),
           ),
       ];
@@ -124,7 +123,6 @@ void main() {
           stepId: id,
           kind: ActivityStepKind.thought,
           status: status,
-          timestamp: stack.clock.now(),
           text: text,
         ),
       ),
@@ -144,7 +142,6 @@ void main() {
           stepId: id,
           kind: ActivityStepKind.tool,
           status: status,
-          timestamp: stack.clock.now(),
           toolName: 'web_search',
           arguments: '{"query":"$query"}',
         ),

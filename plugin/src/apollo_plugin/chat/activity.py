@@ -26,7 +26,6 @@ class ActivityStep:
     step_id: str
     kind: StepKind
     status: StepStatus
-    timestamp_ms: int
     duration_ms: int | None = None
     text: str | None = None
     tool_name: str | None = None
@@ -59,10 +58,10 @@ class ToolStartInput:
 @dataclasses.dataclass(frozen=True)
 class ToolFinishInput:
     tool_name: str
+    duration_ms: int
     tool_call_id: str | None = None
     arguments: str | None = None
     result: str | None = None
-    duration_ms: int | None = None
     failed: bool = False
     error: str | None = None
     turn_id: str | None = None

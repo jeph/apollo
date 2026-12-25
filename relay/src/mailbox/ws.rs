@@ -332,7 +332,7 @@ impl ControlState {
         let counter = match &response {
             Err(PushError::Busy) => Some(&self.activity.busy),
             Ok(PushResponse::Issued(_)) => Some(&self.activity.issued),
-            Ok(PushResponse::Delivery(Delivery::DeadToken)) | Err(PushError::InvalidProof) => {
+            Ok(PushResponse::Delivery(Delivery::Unregistered)) | Err(PushError::InvalidProof) => {
                 Some(&self.activity.rejected)
             }
             _ => None,
@@ -1833,7 +1833,7 @@ mod mailbox_ws {
         );
         let notify = |credential: &str| json!({"jsonrpc":"2.0","method":"push","id":3,"params":{"device_id":DEVICE,"grant":credential,"kind":"reply","conversation_id":"thread"}});
         send_json(&mut other, &notify(grant)).await?;
-        let dead = json!({"jsonrpc":"2.0","id":3,"result":{"status":"dead_token"}});
+        let dead = json!({"jsonrpc":"2.0","id":3,"result":{"status":"unregistered"}});
         assert_eq!(read_json_text(&mut other).await?, dead);
         let mut altered = grant.to_owned().into_bytes();
         let byte = altered.get_mut(10).ok_or("truncated grant")?;
@@ -1949,7 +1949,7 @@ mod mailbox_ws {
     }
 
     #[tokio::test]
-    async fn should_correlate_out_of_order_push_results_without_echoing_tokens()
+    async fn should_correlate_out_of_order_push_results_without_echoing_grants()
     -> Result<(), Box<dyn Error>> {
         let (relay, mut attempts) = TestRelay::with_push().await?;
         let mut control = relay.control().await?;
@@ -2001,12 +2001,12 @@ mod mailbox_ws {
                 "jsonrpc": "2.0", "id": 19, "result": {"status": "sent"}
             })
         );
-        old.send(Delivery::DeadToken)
+        old.send(Delivery::Unregistered)
             .map_err(|_| "old push cancelled")?;
         assert_eq!(
             read_json_text(&mut control).await?,
             json!({
-                "jsonrpc": "2.0", "id": "old-device", "result": {"status": "dead_token"}
+                "jsonrpc": "2.0", "id": "old-device", "result": {"status": "unregistered"}
             })
         );
         relay.stop().await

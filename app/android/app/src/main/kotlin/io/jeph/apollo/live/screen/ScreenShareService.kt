@@ -20,7 +20,7 @@ class ScreenShareService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val hasEntered = entersForeground(ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-        val refusal = if (hasEntered) null else ScreenRefusal.BACKGROUND
+        val refusal = if (hasEntered) null else ScreenRefusal.UNAVAILABLE
         if (!share.serviceStarted(refusal)) stopSelf(startId)
         return START_NOT_STICKY
     }
@@ -36,7 +36,7 @@ internal class ForegroundSharing(private val context: Context) : SharingService 
 
     override fun start(): ScreenRefusal? {
         val isStarted = startsInForeground { context.startForegroundService(intent) }
-        return if (isStarted) null else ScreenRefusal.BACKGROUND
+        return if (isStarted) null else ScreenRefusal.UNAVAILABLE
     }
 
     override fun stop() {

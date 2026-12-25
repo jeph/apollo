@@ -103,14 +103,11 @@ class _RecordingTurnHookSink:
         self.tool_finishes.append((conversation_id, tool_finish))
 
 
-class _CountingResolver:
-    def __init__(self, mapping: dict[str, str]) -> None:
-        self._mapping = mapping
-        self.calls: list[str] = []
-
-    def resolve_conversation_id(self, session_id: str) -> str | None:
-        self.calls.append(session_id)
-        return self._mapping.get(session_id)
+def _apollo_env(conversation_id: str) -> dict[str, str]:
+    return {
+        "HERMES_SESSION_PLATFORM": "apollo",
+        "HERMES_SESSION_CHAT_ID": conversation_id,
+    }
 
 
 class TestHermesTurnHookBridge:
@@ -120,7 +117,7 @@ class TestHermesTurnHookBridge:
             agent = types.SimpleNamespace(
                 _current_turn_id="draw", _stream_callback=None
             )
-            env = {"HERMES_SESSION_KEY": "session", "HERMES_SESSION_CHAT_ID": "trip"}
+            env = {"HERMES_SESSION_KEY": "session", **_apollo_env("trip")}
             bridge = hermes_turn_hooks.HermesTurnHookBridge(session_env_reader=env.get)
             bridge.bind(
                 asyncio.get_running_loop(), sink, running_agent={"session": agent}.get
@@ -151,8 +148,7 @@ class TestHermesTurnHookBridge:
         async def run() -> list[tuple[str, tuple[str, ...], str | None]]:
             sink = _RecordingTurnHookSink()
             bridge = hermes_turn_hooks.HermesTurnHookBridge(
-                session_resolver=_CountingResolver({"session": "trip"}),
-                session_env_reader=lambda _name: None,
+                session_env_reader=_apollo_env("trip").get
             )
             bridge.bind(asyncio.get_running_loop(), sink)
             origin = (
@@ -188,10 +184,8 @@ class TestHermesTurnHookBridge:
     ) -> None:
         async def _exercise() -> list[tuple[str, str, str | None]]:
             sink = _RecordingTurnHookSink()
-            resolver = _CountingResolver({"sess-1": "conv-1"})
             bridge = hermes_turn_hooks.HermesTurnHookBridge(
-                session_resolver=resolver,
-                session_env_reader=lambda _name: None,
+                session_env_reader=_apollo_env("conv-1").get
             )
             bridge.bind(asyncio.get_running_loop(), sink)
 
@@ -232,8 +226,7 @@ class TestHermesTurnHookBridge:
         async def _exercise() -> list[tuple[str, str, str | None, int | None]]:
             sink = _RecordingTurnHookSink()
             bridge = hermes_turn_hooks.HermesTurnHookBridge(
-                session_resolver=_CountingResolver({"sess-1": "conv-1"}),
-                session_env_reader=lambda _name: None,
+                session_env_reader=_apollo_env("conv-1").get
             )
             bridge.bind(asyncio.get_running_loop(), sink)
             bridge.handle_stream_delta(
@@ -276,78 +269,13 @@ class TestHermesTurnHookBridge:
             ("conv-1", "…", None, None),
         ]
 
-    def test_should_prefer_session_context_and_fall_back_to_cached_resolver(
-        self,
-    ) -> None:
-        async def _exercise() -> tuple[list[tuple[str, str, str | None]], list[str]]:
-            sink = _RecordingTurnHookSink()
-            env_values: dict[str, str] = {
-                "HERMES_SESSION_PLATFORM": "apollo",
-                "HERMES_SESSION_CHAT_ID": "conv-ctx",
-            }
-            resolver = _CountingResolver(
-                {"sess-2": "conv-db-2", "sess-3": "conv-db-3"},
-            )
-            bridge = hermes_turn_hooks.HermesTurnHookBridge(
-                session_resolver=resolver,
-                session_env_reader=env_values.get,
-                cache_capacity=2,
-            )
-            bridge.bind(asyncio.get_running_loop(), sink)
-
-            bridge.handle_stream_delta(
-                surface="apollo",
-                session_id="sess-1",
-                delta="from-context",
-                kind="text",
-            )
-            env_values.clear()
-            bridge.handle_stream_delta(
-                surface="apollo",
-                session_id="sess-1",
-                delta="from-cache",
-                kind="text",
-            )
-            bridge.handle_stream_delta(
-                surface="apollo",
-                session_id="sess-2",
-                delta="from-db-first",
-                kind="text",
-            )
-            bridge.handle_stream_delta(
-                surface="apollo",
-                session_id="sess-2",
-                delta="from-db-cached",
-                kind="text",
-            )
-            bridge.handle_stream_delta(
-                surface="apollo",
-                session_id="sess-3",
-                delta="evicts-oldest",
-                kind="text",
-            )
-            await asyncio.sleep(0)
-            return sink.deltas, resolver.calls
-
-        received, calls = asyncio.run(_exercise())
-
-        assert received == [
-            ("conv-ctx", "from-context", None),
-            ("conv-ctx", "from-cache", None),
-            ("conv-db-2", "from-db-first", None),
-            ("conv-db-2", "from-db-cached", None),
-            ("conv-db-3", "evicts-oldest", None),
-        ]
-        assert calls == ["sess-2", "sess-3"]
-
     def test_should_deliver_deltas_in_fifo_order_from_worker_thread_and_ignore_unbound(
         self,
     ) -> None:
         async def _exercise() -> list[tuple[str, str, str | None]]:
             sink = _RecordingTurnHookSink()
             bridge = hermes_turn_hooks.HermesTurnHookBridge(
-                session_resolver=_CountingResolver({"sess-t": "conv-thread"}),
-                session_env_reader=lambda _name: None,
+                session_env_reader=_apollo_env("conv-thread").get
             )
             bridge.handle_stream_delta(
                 surface="apollo",
@@ -401,8 +329,7 @@ class TestHermesTurnHookBridge:
         ]:
             sink = _RecordingTurnHookSink()
             bridge = hermes_turn_hooks.HermesTurnHookBridge(
-                session_resolver=_CountingResolver({"sess-1": "conv-1"}),
-                session_env_reader=lambda _name: None,
+                session_env_reader=_apollo_env("conv-1").get
             )
             bridge.bind(asyncio.get_running_loop(), sink)
 
@@ -438,18 +365,13 @@ class TestHermesTurnHookBridge:
             ("conv-1", True, None, "turn-7", 2),
         ]
 
-    def test_should_forward_api_request_error_and_format_fallbacks_cleanly(
+    def test_should_forward_api_request_error_and_name_its_type_without_a_message(
         self,
     ) -> None:
         async def _exercise() -> list[tuple[str, chat_domain.TurnFailure]]:
             sink = _RecordingTurnHookSink()
-            env_values: dict[str, str] = {
-                "HERMES_SESSION_PLATFORM": "apollo",
-                "HERMES_SESSION_CHAT_ID": "conv-err",
-            }
             bridge = hermes_turn_hooks.HermesTurnHookBridge(
-                session_resolver=_CountingResolver({"sess-1": "conv-fallback"}),
-                session_env_reader=env_values.get,
+                session_env_reader=_apollo_env("conv-err").get
             )
             bridge.bind(asyncio.get_running_loop(), sink)
 
@@ -472,16 +394,6 @@ class TestHermesTurnHookBridge:
                 },
             )
             bridge.handle_api_request_error(
-                platform="",
-                session_id="sess-1",
-                turn_id="turn-1",
-                api_call_count=2,
-                status_code=429,
-                reason="rate_limit",
-                retryable=False,
-                error={"type": "   ", "message": ""},
-            )
-            bridge.handle_api_request_error(
                 platform="apollo",
                 session_id="sess-1",
                 turn_id="turn-1",
@@ -492,14 +404,11 @@ class TestHermesTurnHookBridge:
                 platform="apollo",
                 session_id="sess-1",
                 turn_id="turn-1",
-                api_call_count=4,
-            )
-            bridge.handle_api_request_error(
-                platform="apollo",
-                session_id="sess-1",
-                turn_id="turn-1",
                 api_call_count=5,
-                error={"message": "x" * (chat_domain.MAX_TURN_ERROR_LENGTH + 1)},
+                error={
+                    "type": "APIStatusError",
+                    "message": "x" * (activity.MAX_ERROR_MESSAGE_LENGTH + 1),
+                },
             )
             await asyncio.sleep(0)
             return sink.api_errors
@@ -520,15 +429,6 @@ class TestHermesTurnHookBridge:
                 "conv-err",
                 chat_domain.TurnFailure(
                     source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
-                    message="HTTP 429: rate_limit",
-                    turn_id="turn-1",
-                    api_call_count=2,
-                ),
-            ),
-            (
-                "conv-err",
-                chat_domain.TurnFailure(
-                    source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
                     message="ContentPolicyBlocked",
                     turn_id="turn-1",
                     api_call_count=3,
@@ -538,16 +438,7 @@ class TestHermesTurnHookBridge:
                 "conv-err",
                 chat_domain.TurnFailure(
                     source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
-                    message=chat_domain.DEFAULT_API_ERROR_MESSAGE,
-                    turn_id="turn-1",
-                    api_call_count=4,
-                ),
-            ),
-            (
-                "conv-err",
-                chat_domain.TurnFailure(
-                    source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
-                    message="x" * (chat_domain.MAX_TURN_ERROR_LENGTH - 1) + "…",
+                    message="x" * (activity.MAX_ERROR_MESSAGE_LENGTH - 1) + "…",
                     turn_id="turn-1",
                     api_call_count=5,
                 ),
@@ -558,8 +449,7 @@ class TestHermesTurnHookBridge:
         async def _exercise() -> list[tuple[str, str | None, int | None]]:
             sink = _RecordingTurnHookSink()
             bridge = hermes_turn_hooks.HermesTurnHookBridge(
-                session_resolver=_CountingResolver({"sess-ok": "conv-ok"}),
-                session_env_reader=lambda _name: None,
+                session_env_reader=_apollo_env("conv-ok").get
             )
             bridge.bind(asyncio.get_running_loop(), sink)
 
@@ -586,8 +476,7 @@ class TestHermesTurnHookBridge:
         async def _exercise() -> list[tuple[str, str, str | None]]:
             sink = _RecordingTurnHookSink()
             bridge = hermes_turn_hooks.HermesTurnHookBridge(
-                session_resolver=_CountingResolver({"sess-1": "conv-1"}),
-                session_env_reader=lambda _name: None,
+                session_env_reader=_apollo_env("conv-1").get
             )
             bridge.bind(asyncio.get_running_loop(), sink)
 
@@ -628,10 +517,8 @@ class TestHermesTurnHookBridge:
         ]:
             sink = _RecordingTurnHookSink()
             env_values: dict[str, str] = {}
-            resolver = _CountingResolver({"sess-apollo": "conv-apollo"})
             bridge = hermes_turn_hooks.HermesTurnHookBridge(
-                session_resolver=resolver,
-                session_env_reader=env_values.get,
+                session_env_reader=env_values.get
             )
             bridge.bind(asyncio.get_running_loop(), sink)
 
@@ -646,7 +533,7 @@ class TestHermesTurnHookBridge:
                 turn_id="turn-ignored",
             )
 
-            env_values.clear()
+            env_values.update(_apollo_env("conv-apollo"))
             bridge.handle_tool_start(
                 tool_name="web_search",
                 args={"query": "pasta 🍝"},
@@ -805,14 +692,16 @@ class TestHermesTurnHookBridge:
     ) -> None:
         async def finish_tool() -> list[tuple[str, activity.ToolFinishInput]]:
             sink = _RecordingTurnHookSink()
-            env = {
-                "HERMES_SESSION_PLATFORM": "apollo",
-                "HERMES_SESSION_CHAT_ID": "trip",
-            }
-            bridge = hermes_turn_hooks.HermesTurnHookBridge(session_env_reader=env.get)
+            bridge = hermes_turn_hooks.HermesTurnHookBridge(
+                session_env_reader=_apollo_env("trip").get
+            )
             bridge.bind(asyncio.get_running_loop(), sink)
             bridge.handle_post_tool_call(
-                tool_name=tool_name, tool_call_id="call-1", status="ok", result=result
+                tool_name=tool_name,
+                tool_call_id="call-1",
+                status="ok",
+                result=result,
+                duration_ms=0,
             )
             await asyncio.sleep(0)
             return sink.tool_finishes
@@ -821,7 +710,10 @@ class TestHermesTurnHookBridge:
             (
                 "trip",
                 activity.ToolFinishInput(
-                    tool_name=tool_name, tool_call_id="call-1", result=shown
+                    tool_name=tool_name,
+                    tool_call_id="call-1",
+                    result=shown,
+                    duration_ms=0,
                 ),
             )
         ]

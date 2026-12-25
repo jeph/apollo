@@ -166,7 +166,7 @@ class ConversationRpcAdapter:
         request: rpc_domain.DeleteRequest,
     ) -> rpc_domain.DeleteResponse:
         try:
-            result = await self._conversation_service.delete_conversation(
+            deleted = await self._conversation_service.delete_conversation(
                 conversations.DeleteConversationRequest(
                     conversation_id=request.conversation_id,
                 ),
@@ -178,8 +178,8 @@ class ConversationRpcAdapter:
         except chat_domain.GatewayUnavailableError as exc:
             raise rpc_domain.GatewayUnavailableError(exc.details) from exc
 
-        if result.deleted:
-            await self._inbox.unlink_conversation(result.conversation_id)
+        if deleted:
+            await self._inbox.unlink_conversation(request.conversation_id)
         return rpc_domain.DeleteResponse()
 
 
@@ -264,7 +264,6 @@ def _history_response(page: history.HistoryPage) -> rpc_domain.HistoryResponse:
                         step_id=step.step_id,
                         kind=rpc_domain.StepKind(step.kind.value),
                         status=rpc_domain.StepStatus(step.status.value),
-                        timestamp_ms=step.timestamp_ms,
                         duration_ms=step.duration_ms,
                         text=step.text,
                         tool_name=step.tool_name,

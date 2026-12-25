@@ -37,7 +37,7 @@ def _turn(role: str, transcript: str, kind: str = "turn.done") -> Mapping[str, o
 
 def _append(channel: str, text: str) -> Mapping[str, object]:
     return {
-        "type": "delegation.context.append",
+        "type": "session.context.append",
         "channel": channel,
         "content": [{"type": "input_text", "text": text}],
     }

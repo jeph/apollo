@@ -53,7 +53,6 @@ def active_prompt_to_rpc(
                     models=tuple(
                         rpc_domain.ModelPickerModel(
                             model_id=model.model_id,
-                            label=model.label,
                             is_current=model.is_current,
                             usage_badge=model.usage_badge,
                         )

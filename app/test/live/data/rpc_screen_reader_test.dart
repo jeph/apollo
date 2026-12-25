@@ -62,7 +62,7 @@ void main() {
         LookProblem.usedUp,
       ),
       (const GatewayUnavailableRpcException('Off'), LookProblem.unavailable),
-      (const LiveTooSlowRpcException('Slow'), LookProblem.tooSlow),
+      (const LiveTooSlowRpcException('Slow'), LookProblem.unavailable),
       (const LiveRefusedRpcException('Refused'), LookProblem.unavailable),
       (const LiveUnavailableRpcException('Down'), LookProblem.unavailable),
       (const RpcTransportException('Gone'), LookProblem.unavailable),

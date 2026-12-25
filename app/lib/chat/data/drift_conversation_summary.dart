@@ -10,11 +10,9 @@ Future<void> syncConversationActivity(
   required String conversationId,
   required String content,
   required DateTime activityAt,
-  DateTime? conversationCreatedAt,
   int? serverMessageId,
 }) async {
   final activityMs = toUtcEpochMs(activityAt);
-  final createdAtMs = toUtcEpochMs(conversationCreatedAt ?? activityAt);
   final preview = deriveMessagePreview(content);
   final existing = await (db.select(
     db.conversationsTable,
@@ -28,7 +26,6 @@ Future<void> syncConversationActivity(
             id: conversationId,
             latestMessageId: Value(serverMessageId),
             latestMessagePreview: Value(preview),
-            createdAtMs: createdAtMs,
             updatedAtMs: activityMs,
           ),
         );

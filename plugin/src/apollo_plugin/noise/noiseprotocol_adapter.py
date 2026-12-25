@@ -42,7 +42,7 @@ class NoiseProtocolCipherState:
     def handshake_finished(self) -> bool:
         return bool(self._connection.handshake_finished)
 
-    def write_handshake_message(self, payload: bytes = b"") -> bytes:
+    def write_handshake_message(self, payload: bytes) -> bytes:
         self._require_handshake_in_progress()
         if len(payload) > domain.NOISE_MAX_PLAINTEXT_BYTES:
             msg = (

@@ -66,7 +66,6 @@ List<PersistedMessageEntry> _questions(String chat, DateTime time, int count) =>
     ];
 
 List<ActivityStep> _sampleDinnerSteps() {
-  final base = DateTime.utc(2026, 12, 10, 19, 26);
   final searchResultJson = jsonEncode({
     'total': 8,
     'results': [
@@ -83,11 +82,10 @@ List<ActivityStep> _sampleDinnerSteps() {
     ],
   });
   return [
-    ActivityStep(
+    const ActivityStep(
       stepId: 'thought-1',
       kind: ActivityStepKind.thought,
       status: ActivityStepStatus.completed,
-      timestamp: base,
       durationMs: 3000,
       text:
           'They want a table for four this Saturday around 7:30, somewhere '
@@ -99,7 +97,6 @@ List<ActivityStep> _sampleDinnerSteps() {
       stepId: 'tool-1',
       kind: ActivityStepKind.tool,
       status: ActivityStepStatus.completed,
-      timestamp: base.add(const Duration(seconds: 3)),
       durationMs: 1800,
       toolName: 'web_search',
       arguments:
@@ -111,27 +108,24 @@ List<ActivityStep> _sampleDinnerSteps() {
       stepId: 'tool-2',
       kind: ActivityStepKind.tool,
       status: ActivityStepStatus.completed,
-      timestamp: base.add(const Duration(seconds: 5)),
       durationMs: 4100,
       toolName: 'web_extract',
       arguments: extractArgsJson,
       result: '{"pages":3}',
     ),
-    ActivityStep(
+    const ActivityStep(
       stepId: 'tool-3',
       kind: ActivityStepKind.tool,
       status: ActivityStepStatus.completed,
-      timestamp: base.add(const Duration(seconds: 9)),
       durationMs: 600,
       toolName: 'calendar_check',
       arguments: '{"date":"Sat 12 Dec"}',
       result: '{"events":[]}',
     ),
-    ActivityStep(
+    const ActivityStep(
       stepId: 'thought-2',
       kind: ActivityStepKind.thought,
       status: ActivityStepStatus.completed,
-      timestamp: base.add(const Duration(seconds: 10)),
       durationMs: 2200,
       text: 'All three fit; rank by walk',
     ),
@@ -169,7 +163,6 @@ void main() {
         final conversation = Conversation(
           id: 'conv-live',
           title: 'Dinner on Saturday',
-          createdAt: t0,
           updatedAt: t0,
         );
         final timeline = _questions('conv-live', t0, 20);
@@ -180,6 +173,7 @@ void main() {
               conversation: conversation,
               timeline: timeline,
               isWorking: true,
+              now: t0,
               onOpenMenu: () {},
               onStartNewConversation: () {},
               onSubmitMessage: (_, {required attachments}) async => true,
@@ -196,11 +190,10 @@ void main() {
         final reply = ValueNotifier('Three places have a table…');
         addTearDown(reply.dispose);
         final liveSteps = [
-          ActivityStep(
+          const ActivityStep(
             stepId: 'tool-search',
             kind: ActivityStepKind.tool,
             status: ActivityStepStatus.running,
-            timestamp: t0.add(const Duration(seconds: 2)),
             toolName: 'web_search',
             arguments: '{"query":"pasta near home"}',
           ),
@@ -212,6 +205,7 @@ void main() {
               conversation: conversation,
               timeline: timeline,
               isWorking: true,
+              now: t0,
               liveActivitySteps: AlwaysStoppedAnimation(liveSteps),
               streamingText: reply,
               onOpenMenu: () {},
@@ -251,7 +245,6 @@ void main() {
         final conversation = Conversation(
           id: 'conv-think',
           title: 'Trains',
-          createdAt: t0,
           updatedAt: t0,
         );
         ActivityStep thinking(String text, {int? durationMs}) => ActivityStep(
@@ -260,7 +253,6 @@ void main() {
           status: durationMs == null
               ? ActivityStepStatus.running
               : ActivityStepStatus.completed,
-          timestamp: t0,
           durationMs: durationMs,
           text: text,
         );
@@ -271,6 +263,7 @@ void main() {
                 conversation: conversation,
                 timeline: _questions('conv-think', t0, 1),
                 isWorking: true,
+                now: t0,
                 liveActivitySteps: AlwaysStoppedAnimation([step]),
                 onOpenMenu: () {},
                 onStartNewConversation: () {},
@@ -357,7 +350,6 @@ void main() {
         final conversation = Conversation(
           id: 'conv-think',
           title: 'Trains',
-          createdAt: t0,
           updatedAt: t0,
         );
         final reply = ValueNotifier('');
@@ -372,6 +364,7 @@ void main() {
                 conversation: conversation,
                 timeline: _questions('conv-think', t0, 1),
                 isWorking: true,
+                now: t0,
                 streamingText: streamingText,
                 liveActivitySteps: AlwaysStoppedAnimation([step]),
                 onOpenMenu: () {},
@@ -384,11 +377,10 @@ void main() {
         }
 
         await show(
-          ActivityStep(
+          const ActivityStep(
             stepId: 'reasoning-1',
             kind: ActivityStepKind.thought,
             status: ActivityStepStatus.running,
-            timestamp: t0,
             text: 'Compare both routes.',
           ),
         );
@@ -401,11 +393,10 @@ void main() {
 
         reply.value = 'Take the Hikari.';
         await show(
-          ActivityStep(
+          const ActivityStep(
             stepId: 'reasoning-1',
             kind: ActivityStepKind.thought,
             status: ActivityStepStatus.completed,
-            timestamp: t0,
             durationMs: 3100,
             text: 'Compare both routes. Hikari is covered by the pass.',
           ),
@@ -445,7 +436,6 @@ void main() {
                 stepId: 'thought-$i',
                 kind: ActivityStepKind.thought,
                 status: ActivityStepStatus.completed,
-                timestamp: time,
               ),
           ];
           await tester.pumpWidget(
@@ -466,6 +456,7 @@ void main() {
                   ),
                 ],
                 isWorking: false,
+                now: time,
                 onOpenMenu: () {},
                 onStartNewConversation: () {},
                 onSubmitMessage: (_, {required attachments}) async => true,
@@ -498,11 +489,10 @@ void main() {
       tester,
     ) async {
       final time = DateTime.utc(2026, 12, 10);
-      final calendar = ActivityStep(
+      const calendar = ActivityStep(
         stepId: 'calendar',
         kind: ActivityStepKind.tool,
         status: ActivityStepStatus.completed,
-        timestamp: time,
         toolName: 'calendar_check',
       );
 
@@ -511,11 +501,7 @@ void main() {
           _wrapTestApp(
             ConversationScreen(
               key: ValueKey(id),
-              conversation: Conversation(
-                id: id,
-                createdAt: time,
-                updatedAt: time,
-              ),
+              conversation: Conversation(id: id, updatedAt: time),
               timeline: [
                 PersistedMessageEntry(
                   ChatMessage(
@@ -524,17 +510,17 @@ void main() {
                     role: ChatMessageRole.assistant,
                     content: 'Your calendar is clear.',
                     createdAt: time,
-                    steps: [calendar],
+                    steps: const [calendar],
                   ),
                 ),
               ],
               isWorking: true,
+              now: time,
               liveActivitySteps: AlwaysStoppedAnimation([
                 ActivityStep(
                   stepId: liveId,
                   kind: ActivityStepKind.tool,
                   status: ActivityStepStatus.running,
-                  timestamp: time,
                   toolName: 'web_search',
                 ),
               ]),
@@ -580,7 +566,6 @@ void main() {
         final conversation = Conversation(
           id: 'conv-dinner',
           title: 'Dinner on Saturday',
-          createdAt: t0,
           updatedAt: t0,
         );
         final timeline = [
@@ -613,6 +598,7 @@ void main() {
               conversation: conversation,
               timeline: timeline,
               isWorking: false,
+              now: t0,
               onOpenMenu: () {},
               onStartNewConversation: () {},
               onSubmitMessage: (_, {required attachments}) async => true,
@@ -716,11 +702,10 @@ void main() {
       'without layout overflow in light theme',
       (tester) async {
         final t0 = DateTime.utc(2026, 12, 10, 19, 26);
-        final longToolStep = ActivityStep(
+        const longToolStep = ActivityStep(
           stepId: 'failed-long',
           kind: ActivityStepKind.tool,
           status: ActivityStepStatus.failed,
-          timestamp: t0,
           durationMs: 75000,
           toolName:
               'mcp__super_long_server_name__extremely_verbose_tool_identifier',
@@ -738,7 +723,7 @@ void main() {
               role: ChatMessageRole.assistant,
               content: 'Could not reach the tool.',
               createdAt: t0,
-              steps: [longToolStep],
+              steps: const [longToolStep],
             ),
           ),
         ];
@@ -749,11 +734,11 @@ void main() {
               conversation: Conversation(
                 id: 'conv-edge',
                 title: 'Edge case',
-                createdAt: t0,
                 updatedAt: t0,
               ),
               timeline: timeline,
               isWorking: false,
+              now: t0,
               onOpenMenu: () {},
               onStartNewConversation: () {},
               onSubmitMessage: (_, {required attachments}) async => true,
@@ -810,7 +795,6 @@ void main() {
             id: 'conv-1',
             title: 'Dinner on Saturday',
             latestMessagePreview: 'Find pasta',
-            createdAt: t0,
             updatedAt: t0,
           ),
         );
@@ -823,13 +807,12 @@ void main() {
             ),
           )
           ..emitEvent(
-            ChatStepEvent(
+            const ChatStepEvent(
               conversationId: 'conv-1',
               step: ActivityStep(
                 stepId: 'tool-1',
                 kind: ActivityStepKind.tool,
                 status: ActivityStepStatus.running,
-                timestamp: t0.add(const Duration(seconds: 1)),
                 toolName: 'web_search',
                 arguments: '{"query":"pasta near home"}',
               ),
@@ -872,17 +855,15 @@ void main() {
       stepId: 'look',
       kind: ActivityStepKind.tool,
       status: status,
-      timestamp: time,
       toolName: 'look_at_screen',
       arguments: '{}',
       result: result,
     );
 
-    final thought = ActivityStep(
+    const thought = ActivityStep(
       stepId: 'thought',
       kind: ActivityStepKind.thought,
       status: ActivityStepStatus.completed,
-      timestamp: time,
       text: 'I need to see it.',
     );
 
@@ -905,6 +886,7 @@ void main() {
                 ),
               ],
               isWorking: false,
+              now: DateTime.utc(2026, 12, 10),
               onOpenMenu: () {},
               onStartNewConversation: () {},
               onSubmitMessage: (_, {required attachments}) async => true,
@@ -971,11 +953,10 @@ void main() {
       tester,
     ) async {
       await show(tester, [
-        ActivityStep(
+        const ActivityStep(
           stepId: 'tap',
           kind: ActivityStepKind.tool,
           status: ActivityStepStatus.completed,
-          timestamp: time,
           toolName: 'phone_tap',
           arguments: '{"element": 4711}',
           result: '{"error": "Do not retry.", "reason": "forbidden"}',

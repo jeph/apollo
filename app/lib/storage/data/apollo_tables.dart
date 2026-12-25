@@ -20,8 +20,6 @@ class ConversationsTable extends Table {
 
   TextColumn get latestMessagePreview => text().nullable()();
 
-  IntColumn get createdAtMs => integer()();
-
   IntColumn get updatedAtMs => integer()();
 
   @override
@@ -88,8 +86,6 @@ class ActivityStepsTable extends Table {
 
   TextColumn get status => text()();
 
-  IntColumn get timestampMs => integer()();
-
   IntColumn get durationMs => integer().nullable()();
 
   TextColumn get textContent => text().nullable()();
@@ -140,13 +136,9 @@ class OutboxMessagesTable extends Table {
 
   TextColumn get status => text()();
 
-  TextColumn get errorMessage => text().nullable()();
-
   IntColumn get attemptCount => integer()();
 
   IntColumn get createdAtMs => integer()();
-
-  IntColumn get updatedAtMs => integer()();
 
   @override
   Set<Column<Object>> get primaryKey => {clientMessageId};

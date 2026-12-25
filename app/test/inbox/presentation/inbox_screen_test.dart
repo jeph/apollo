@@ -228,11 +228,7 @@ void main() {
       'should show one seed before the oldest page and honor renames',
       (tester) async {
         final card = _card(1, title: 'Backup check', conversationId: 'thread');
-        final thread = Conversation(
-          id: 'thread',
-          createdAt: _now,
-          updatedAt: _now,
-        );
+        final thread = Conversation(id: 'thread', updatedAt: _now);
         final timeline = [
           PersistedMessageEntry(
             ChatMessage(
@@ -259,7 +255,6 @@ void main() {
               conversation: Conversation(
                 id: 'thread',
                 title: '[Replying to maintenance]',
-                createdAt: _now,
                 updatedAt: _now,
               ),
               timeline: timeline,

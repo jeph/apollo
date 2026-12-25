@@ -171,44 +171,6 @@ class TestHermesCommandRegistryAdapter:
             ),
         )
 
-    def test_should_fall_back_gracefully_when_hermes_helpers_raise(self) -> None:
-        raw_cmd = _FakeCommandDef(
-            name="status",
-            description="Show status",
-            aliases=(),
-            args_hint="",
-            subcommands=(),
-        )
-
-        def _raise_gates() -> set[str]:
-            msg = "unavailable"
-            raise RuntimeError(msg)
-
-        def _raise_plugins() -> list[tuple[str, str, str]]:
-            msg = "unavailable"
-            raise RuntimeError(msg)
-
-        adapter = commands_hermes.HermesCommandRegistryAdapter(
-            symbols=commands_hermes.HermesCommandSymbols(
-                command_registry=[raw_cmd],
-                is_gateway_available=lambda _cmd, _ov: True,
-                resolve_config_gates=_raise_gates,
-                iter_plugin_command_entries=_raise_plugins,
-            ),
-        )
-
-        commands = adapter.list_commands()
-
-        assert commands == (
-            commands_domain.SlashCommand(
-                name="status",
-                description="Show status",
-                aliases=(),
-                args_hint=None,
-                subcommands=(),
-            ),
-        )
-
 
 class TestCommandsRpcAdapter:
     def test_should_return_unauthorized_when_commands_handler_is_absent(

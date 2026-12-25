@@ -45,7 +45,6 @@ private fun Service.liveNotification(): Notification {
         .setContentTitle("Live is on")
         .setContentText("$agentName can hear you while you use other apps.")
         .addAction(0, "Hang up", hangUp)
-        .setPriority(NotificationCompat.PRIORITY_LOW)
         .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         .setSmallIcon(R.drawable.ic_apollo_bubble)
         .setContentIntent(openApp)

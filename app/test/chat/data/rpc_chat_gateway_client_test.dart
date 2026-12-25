@@ -322,15 +322,13 @@ void main() {
           'step_id': 'look',
           'kind': 'tool',
           'status': 'running',
-          'timestamp_ms': 1000,
         },
-        ChatStepEvent(
+        const ChatStepEvent(
           conversationId: 'trip',
           step: ActivityStep(
             stepId: 'look',
             kind: ActivityStepKind.tool,
             status: ActivityStepStatus.running,
-            timestamp: timestamp,
           ),
         ),
       ),
@@ -402,7 +400,8 @@ void main() {
         'id', () async {
       const chat = {
         'conversation_id': 'trip',
-        'created_at_ms': 1000,
+        'latest_message_id': 1,
+        'latest_message_preview': 'Hi',
         'updated_at_ms': 1000,
       };
       final gateway = await connectChat((peer) {
@@ -422,7 +421,8 @@ void main() {
       expect(snapshot.conversations, [
         ChatConversationSummary(
           conversationId: 'trip',
-          createdAt: timestamp,
+          latestMessageId: 1,
+          latestMessagePreview: 'Hi',
           updatedAt: timestamp,
         ),
       ]);

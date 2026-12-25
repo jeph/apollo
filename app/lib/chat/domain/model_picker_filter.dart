@@ -94,6 +94,5 @@ String formatCrossProviderSearchSummary(int modelCount, int providerCount) {
 }
 
 bool _modelMatchesQuery(ChatModelPickerModel model, String query) {
-  return model.modelId.toLowerCase().contains(query) ||
-      model.label.toLowerCase().contains(query);
+  return model.modelId.toLowerCase().contains(query);
 }

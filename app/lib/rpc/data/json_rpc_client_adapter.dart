@@ -599,7 +599,6 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
 
   @override
   Future<String> startLive({
-    required String conversationId,
     required String offerSdp,
     required String language,
     required String agentName,
@@ -608,7 +607,6 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   }) => _callTyped(
     WireRequest.startLive(
       StartLiveParams(
-        conversationId: conversationId,
         offerSdp: offerSdp,
         voice: voice,
         language: language,

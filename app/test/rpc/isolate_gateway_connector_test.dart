@@ -848,11 +848,7 @@ void main() {
           })
           ..registerMethod(
             'send',
-            (json_rpc_2.Parameters params) => {
-              'conversation_id': 'trip',
-              'client_message_id': 'photo',
-              'deduplicated': false,
-            },
+            (json_rpc_2.Parameters _) => const {'deduplicated': false},
           )
           ..registerMethod('get_attachment', (json_rpc_2.Parameters params) {
             final offset = params['offset'].asInt;

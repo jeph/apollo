@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ ! -f Casks/apollo.rb ]]; then exit 0; fi
 git add Casks/apollo.rb
 if git diff --cached --quiet; then exit 0; fi
 git config user.name 'github-actions[bot]'

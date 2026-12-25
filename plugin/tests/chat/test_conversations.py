@@ -6,7 +6,7 @@ import datetime as dt
 from typing import TYPE_CHECKING
 
 import pytest
-from tests.chat import read_store
+from tests.chat import read_store, stubs
 
 from apollo_plugin.chat import conversations
 from apollo_plugin.chat import domain as chat_domain
@@ -116,8 +116,6 @@ class _FakeConversationStore:
     async def get_conversation(
         self,
         conversation_id: str,
-        *,
-        include_history: bool = True,
     ) -> conversations.ConversationSummary | None:
         self.get_calls.append(conversation_id)
         summary = self.items.get(conversation_id)
@@ -125,11 +123,7 @@ class _FakeConversationStore:
             self.get_started.set()
         if self.get_gate is not None:
             await self.get_gate.wait()
-        if summary is None or include_history:
-            return summary
-        return dataclasses.replace(
-            summary, latest_message_id=None, latest_message_preview=None
-        )
+        return summary
 
     async def rename_conversation(
         self,
@@ -147,7 +141,7 @@ class _FakeConversationStore:
             title=title,
             title_source=conversations.TitleSource.USER,
             latest_message_id=existing.latest_message_id,
-            created_at_ms=existing.created_at_ms,
+            latest_message_preview=existing.latest_message_preview,
             updated_at_ms=existing.updated_at_ms,
         )
         self.items[conversation_id] = updated
@@ -181,7 +175,7 @@ def _summary(
     *,
     title: str | None = None,
     title_source: conversations.TitleSource | None = None,
-    latest_message_id: int | None = None,
+    latest_message_id: int = 1,
     updated_at_ms: int = 1_700_000_000_000,
 ) -> conversations.ConversationSummary:
     return conversations.ConversationSummary(
@@ -189,7 +183,7 @@ def _summary(
         title=title,
         title_source=title_source,
         latest_message_id=latest_message_id,
-        created_at_ms=1_700_000_000_000,
+        latest_message_preview="",
         updated_at_ms=updated_at_ms,
     )
 
@@ -234,12 +228,14 @@ class TestConversationSyncRenameDelete:
             reads = read_store.MemoryReadStore()
             reads.advance("other", 10)
             service = conversations.ConversationService(
-                conversations.ConversationDependencies(
-                    store=store,
+                dataclasses.replace(
+                    stubs.conversation_dependencies(
+                        store=store,
+                        event_publisher=_RecordingEventPublisher(),
+                        clock=_FakeClock(dt.datetime(2026, 12, 12, tzinfo=dt.UTC)),
+                        scheduler=_FakeScheduler(),
+                    ),
                     reads=reads,
-                    event_publisher=_RecordingEventPublisher(),
-                    clock=_FakeClock(dt.datetime(2026, 12, 12, tzinfo=dt.UTC)),
-                    scheduler=_FakeScheduler(),
                 )
             )
             store.get_gate = asyncio.Event()
@@ -286,9 +282,8 @@ class TestConversationSyncRenameDelete:
             },
         )
         service = conversations.ConversationService(
-            conversations.ConversationDependencies(
+            stubs.conversation_dependencies(
                 store=store,
-                reads=read_store.MemoryReadStore(),
                 event_publisher=publisher,
                 clock=clock,
                 scheduler=scheduler,
@@ -335,9 +330,8 @@ class TestConversationSyncRenameDelete:
             },
         )
         service = conversations.ConversationService(
-            conversations.ConversationDependencies(
+            stubs.conversation_dependencies(
                 store=store,
-                reads=read_store.MemoryReadStore(),
                 event_publisher=publisher,
                 clock=clock,
                 scheduler=scheduler,
@@ -366,7 +360,6 @@ class TestConversationSyncRenameDelete:
                 action=conversations.ConversationEventAction.UPDATED,
                 title="Weekend NAS plan 🚀",
                 latest_message_id=4,
-                created_at_ms=1_700_000_000_000,
                 updated_at_ms=1_700_000_005_000,
                 timestamp_ms=chat_domain.datetime_to_epoch_ms(clock.now),
             ),
@@ -391,13 +384,13 @@ class TestConversationSyncRenameDelete:
             },
         )
         service = conversations.ConversationService(
-            conversations.ConversationDependencies(
-                store=store,
-                reads=read_store.MemoryReadStore(),
-                event_publisher=publisher,
-                clock=clock,
-                scheduler=scheduler,
-                is_turn_active=lambda _: False,
+            dataclasses.replace(
+                stubs.conversation_dependencies(
+                    store=store,
+                    event_publisher=publisher,
+                    clock=clock,
+                    scheduler=scheduler,
+                ),
                 on_conversation_deleted=cleared.append,
             ),
         )
@@ -417,14 +410,8 @@ class TestConversationSyncRenameDelete:
             ),
         )
 
-        assert deleted == conversations.DeleteConversationResult(
-            conversation_id="conv-del",
-            deleted=True,
-        )
-        assert missing == conversations.DeleteConversationResult(
-            conversation_id="conv-del",
-            deleted=False,
-        )
+        assert deleted
+        assert not missing
         assert cleared == ["conv-del"]
         assert publisher.events == [
             conversations.ConversationEvent(
@@ -440,12 +427,13 @@ class TestConversationSyncRenameDelete:
         publisher = _RecordingEventPublisher()
         store = _FakeConversationStore({"conv-busy": _summary("conv-busy")})
         service = conversations.ConversationService(
-            conversations.ConversationDependencies(
-                store=store,
-                reads=read_store.MemoryReadStore(),
-                event_publisher=publisher,
-                clock=clock,
-                scheduler=scheduler,
+            dataclasses.replace(
+                stubs.conversation_dependencies(
+                    store=store,
+                    event_publisher=publisher,
+                    clock=clock,
+                    scheduler=scheduler,
+                ),
                 is_turn_active=lambda cid: cid == "conv-busy",
             ),
         )
@@ -473,9 +461,8 @@ class TestTitlePollingLifecycle:
             publisher = _RecordingEventPublisher()
             store = _FakeConversationStore()
             service = conversations.ConversationService(
-                conversations.ConversationDependencies(
+                stubs.conversation_dependencies(
                     store=store,
-                    reads=read_store.MemoryReadStore(),
                     event_publisher=publisher,
                     clock=clock,
                     scheduler=scheduler,
@@ -502,10 +489,9 @@ class TestTitlePollingLifecycle:
             assert len(publisher.events) == 1
             assert publisher.events[0] == conversations.ConversationEvent(
                 conversation_id="conv-new",
-                action=conversations.ConversationEventAction.CREATED,
+                action=conversations.ConversationEventAction.UPDATED,
                 title="Free up space on NAS",
-                latest_message_id=None,
-                created_at_ms=1_700_000_000_000,
+                latest_message_id=1,
                 updated_at_ms=2_000,
                 timestamp_ms=chat_domain.datetime_to_epoch_ms(clock.now),
             )
@@ -529,8 +515,7 @@ class TestTitlePollingLifecycle:
                 conversation_id="conv-new",
                 action=conversations.ConversationEventAction.UPDATED,
                 title="NAS Cleanup Plan",
-                latest_message_id=None,
-                created_at_ms=1_700_000_000_000,
+                latest_message_id=2,
                 updated_at_ms=3_000,
                 timestamp_ms=chat_domain.datetime_to_epoch_ms(clock.now),
             )
@@ -567,9 +552,8 @@ class TestTitlePollingLifecycle:
                 },
             )
             service = conversations.ConversationService(
-                conversations.ConversationDependencies(
+                stubs.conversation_dependencies(
                     store=store,
-                    reads=read_store.MemoryReadStore(),
                     event_publisher=publisher,
                     clock=clock,
                     scheduler=scheduler,
@@ -584,7 +568,7 @@ class TestTitlePollingLifecycle:
             service.on_turn_completed("conv-fast")
             assert await scheduler.flush_soon() == 1
             assert publisher.events[-1].action is (
-                conversations.ConversationEventAction.CREATED
+                conversations.ConversationEventAction.UPDATED
             )
             assert scheduler.pending_timer_count() == 1
 
@@ -623,8 +607,11 @@ class TestTitlePollingLifecycle:
             )
             store = _FakeConversationStore({"conv-late": initial})
             service = conversations.ConversationService(
-                conversations.ConversationDependencies(
-                    store, publisher, clock, scheduler, read_store.MemoryReadStore()
+                stubs.conversation_dependencies(
+                    store=store,
+                    event_publisher=publisher,
+                    clock=clock,
+                    scheduler=scheduler,
                 )
             )
             await service.sync_conversations()
@@ -648,7 +635,7 @@ class TestTitlePollingLifecycle:
                     conversation_id="conv-late",
                     action=conversations.ConversationEventAction.UPDATED,
                     title="Storage plan",
-                    created_at_ms=initial.created_at_ms,
+                    latest_message_id=98,
                     updated_at_ms=initial.updated_at_ms,
                     timestamp_ms=chat_domain.datetime_to_epoch_ms(clock.now),
                 )
@@ -664,8 +651,11 @@ class TestTitlePollingLifecycle:
             publisher = _RecordingEventPublisher()
             store = _FakeConversationStore()
             service = conversations.ConversationService(
-                conversations.ConversationDependencies(
-                    store, publisher, clock, scheduler, read_store.MemoryReadStore()
+                stubs.conversation_dependencies(
+                    store=store,
+                    event_publisher=publisher,
+                    clock=clock,
+                    scheduler=scheduler,
                 )
             )
             service.on_turn_completed("conv-next")
@@ -704,8 +694,11 @@ class TestTitlePollingLifecycle:
             store.get_started = asyncio.Event()
             store.get_gate = asyncio.Event()
             service = conversations.ConversationService(
-                conversations.ConversationDependencies(
-                    store, publisher, clock, scheduler, read_store.MemoryReadStore()
+                stubs.conversation_dependencies(
+                    store=store,
+                    event_publisher=publisher,
+                    clock=clock,
+                    scheduler=scheduler,
                 )
             )
             await service.sync_conversations()
@@ -732,7 +725,6 @@ class TestTitlePollingLifecycle:
                     action=conversations.ConversationEventAction.UPDATED,
                     title=final.title,
                     latest_message_id=21,
-                    created_at_ms=final.created_at_ms,
                     updated_at_ms=final.updated_at_ms,
                     timestamp_ms=chat_domain.datetime_to_epoch_ms(clock.now),
                 )
@@ -751,8 +743,11 @@ class TestTitlePollingLifecycle:
             store.get_started = asyncio.Event()
             store.get_gate = asyncio.Event()
             service = conversations.ConversationService(
-                conversations.ConversationDependencies(
-                    store, publisher, clock, scheduler, read_store.MemoryReadStore()
+                stubs.conversation_dependencies(
+                    store=store,
+                    event_publisher=publisher,
+                    clock=clock,
+                    scheduler=scheduler,
                 )
             )
             service.on_turn_started("conv-finishing")
@@ -773,9 +768,9 @@ class TestTitlePollingLifecycle:
             assert publisher.events == [
                 conversations.ConversationEvent(
                     conversation_id="conv-finishing",
-                    action=conversations.ConversationEventAction.CREATED,
+                    action=conversations.ConversationEventAction.UPDATED,
                     title=final.title,
-                    created_at_ms=final.created_at_ms,
+                    latest_message_id=final.latest_message_id,
                     updated_at_ms=final.updated_at_ms,
                     timestamp_ms=chat_domain.datetime_to_epoch_ms(clock.now),
                 )
@@ -801,9 +796,8 @@ class TestTitlePollingLifecycle:
             store.get_started = asyncio.Event()
             store.get_gate = asyncio.Event()
             service = conversations.ConversationService(
-                conversations.ConversationDependencies(
+                stubs.conversation_dependencies(
                     store=store,
-                    reads=read_store.MemoryReadStore(),
                     event_publisher=publisher,
                     clock=clock,
                     scheduler=scheduler,

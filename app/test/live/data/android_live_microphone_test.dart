@@ -74,9 +74,8 @@ void main() {
 
     for (final (answer, reason) in [
       ('permission', LiveMicrophoneRefusal.permission),
-      ('background', LiveMicrophoneRefusal.background),
       ('call', LiveMicrophoneRefusal.call),
-      ('something new', LiveMicrophoneRefusal.unavailable),
+      ('unavailable', LiveMicrophoneRefusal.unavailable),
     ]) {
       test('should refuse with $reason when Android says $answer', () async {
         answerStart(() => answer);

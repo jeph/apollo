@@ -277,7 +277,6 @@ void main() {
                 'step_id': 's1',
                 'kind': 'thought',
                 'status': 'running',
-                'timestamp_ms': 1700000000000,
               },
               {'step_id': 's2'},
             ],

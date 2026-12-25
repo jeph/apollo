@@ -130,9 +130,9 @@ _makeCompletedSessions({FramingConfig? framingConfig}) async {
     framingConfig: framingConfig,
   );
 
-  final msg1 = await initiator.writeHandshakeMessage();
+  final msg1 = await initiator.writeHandshakeMessage(Uint8List(0));
   await responder.readHandshakeMessage(msg1);
-  final msg2 = await responder.writeHandshakeMessage();
+  final msg2 = await responder.writeHandshakeMessage(Uint8List(0));
   await initiator.readHandshakeMessage(msg2);
   return (initiator: initiator, responder: responder);
 }
@@ -157,7 +157,7 @@ void main() {
         ),
       );
 
-      final msg1 = await initiator.writeHandshakeMessage();
+      final msg1 = await initiator.writeHandshakeMessage(Uint8List(0));
 
       await expectLater(
         responder.readHandshakeMessage(msg1),
@@ -186,7 +186,7 @@ void main() {
         ),
       );
 
-      final msg1 = await initiator.writeHandshakeMessage();
+      final msg1 = await initiator.writeHandshakeMessage(Uint8List(0));
 
       await expectLater(
         responder.readHandshakeMessage(msg1),
@@ -216,7 +216,7 @@ void main() {
         ),
       );
 
-      final msg1 = await initiator.writeHandshakeMessage();
+      final msg1 = await initiator.writeHandshakeMessage(Uint8List(0));
 
       await expectLater(
         responder.readHandshakeMessage(msg1),

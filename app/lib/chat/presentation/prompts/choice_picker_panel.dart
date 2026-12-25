@@ -129,8 +129,8 @@ class ChoicePickerPanel extends StatelessWidget {
   const new({
     required this.picker,
     required this.onRespond,
-    this.isSubmitting = false,
-    this.errorText,
+    required this.isSubmitting,
+    required this.errorText,
     super.key,
   });
 

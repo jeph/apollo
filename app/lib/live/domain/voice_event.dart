@@ -81,20 +81,6 @@ final class RequestHandedOver extends VoiceEvent {
   int get hashCode => Object.hash(id, text);
 }
 
-/// How much voice time this call has used so far.
-final class AllowanceUsed extends VoiceEvent {
-  const new(this.voiceTime);
-
-  final Duration voiceTime;
-
-  @override
-  bool operator ==(Object other) =>
-      other is AllowanceUsed && voiceTime == other.voiceTime;
-
-  @override
-  int get hashCode => voiceTime.hashCode;
-}
-
 final class CallEnded extends VoiceEvent {
   const new(this.reason);
 

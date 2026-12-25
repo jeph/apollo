@@ -111,7 +111,7 @@ fn valid_preview(data: &str) -> bool {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Delivery {
     Sent,
-    DeadToken,
+    Unregistered,
     Failed,
 }
 

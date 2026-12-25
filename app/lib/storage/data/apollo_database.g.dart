@@ -79,17 +79,6 @@ class $ConversationsTableTable extends ConversationsTable
         type: DriftSqlType.string,
         requiredDuringInsert: false,
       );
-  static const VerificationMeta _createdAtMsMeta = const VerificationMeta(
-    'createdAtMs',
-  );
-  @override
-  late final GeneratedColumn<int> createdAtMs = GeneratedColumn<int>(
-    'created_at_ms',
-    aliasedName,
-    false,
-    type: DriftSqlType.int,
-    requiredDuringInsert: true,
-  );
   static const VerificationMeta _updatedAtMsMeta = const VerificationMeta(
     'updatedAtMs',
   );
@@ -110,7 +99,6 @@ class $ConversationsTableTable extends ConversationsTable
     lastReadMessageId,
     remoteReadMessageId,
     latestMessagePreview,
-    createdAtMs,
     updatedAtMs,
   ];
   @override
@@ -178,17 +166,6 @@ class $ConversationsTableTable extends ConversationsTable
         ),
       );
     }
-    if (data.containsKey('created_at_ms')) {
-      context.handle(
-        _createdAtMsMeta,
-        createdAtMs.isAcceptableOrUnknown(
-          data['created_at_ms']!,
-          _createdAtMsMeta,
-        ),
-      );
-    } else if (isInserting) {
-      context.missing(_createdAtMsMeta);
-    }
     if (data.containsKey('updated_at_ms')) {
       context.handle(
         _updatedAtMsMeta,
@@ -237,10 +214,6 @@ class $ConversationsTableTable extends ConversationsTable
         DriftSqlType.string,
         data['${effectivePrefix}latest_message_preview'],
       ),
-      createdAtMs: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}created_at_ms'],
-      )!,
       updatedAtMs: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}updated_at_ms'],
@@ -262,7 +235,6 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
   final int? lastReadMessageId;
   final int? remoteReadMessageId;
   final String? latestMessagePreview;
-  final int createdAtMs;
   final int updatedAtMs;
   const ConversationRow({
     required this.id,
@@ -272,7 +244,6 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
     this.lastReadMessageId,
     this.remoteReadMessageId,
     this.latestMessagePreview,
-    required this.createdAtMs,
     required this.updatedAtMs,
   });
   @override
@@ -297,7 +268,6 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
     if (!nullToAbsent || latestMessagePreview != null) {
       map['latest_message_preview'] = Variable<String>(latestMessagePreview);
     }
-    map['created_at_ms'] = Variable<int>(createdAtMs);
     map['updated_at_ms'] = Variable<int>(updatedAtMs);
     return map;
   }
@@ -323,7 +293,6 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
       latestMessagePreview: latestMessagePreview == null && nullToAbsent
           ? const Value.absent()
           : Value(latestMessagePreview),
-      createdAtMs: Value(createdAtMs),
       updatedAtMs: Value(updatedAtMs),
     );
   }
@@ -345,7 +314,6 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
       latestMessagePreview: serializer.fromJson<String?>(
         json['latestMessagePreview'],
       ),
-      createdAtMs: serializer.fromJson<int>(json['createdAtMs']),
       updatedAtMs: serializer.fromJson<int>(json['updatedAtMs']),
     );
   }
@@ -360,7 +328,6 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
       'lastReadMessageId': serializer.toJson<int?>(lastReadMessageId),
       'remoteReadMessageId': serializer.toJson<int?>(remoteReadMessageId),
       'latestMessagePreview': serializer.toJson<String?>(latestMessagePreview),
-      'createdAtMs': serializer.toJson<int>(createdAtMs),
       'updatedAtMs': serializer.toJson<int>(updatedAtMs),
     };
   }
@@ -373,7 +340,6 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
     Value<int?> lastReadMessageId = const Value.absent(),
     Value<int?> remoteReadMessageId = const Value.absent(),
     Value<String?> latestMessagePreview = const Value.absent(),
-    int? createdAtMs,
     int? updatedAtMs,
   }) => ConversationRow(
     id: id ?? this.id,
@@ -391,7 +357,6 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
     latestMessagePreview: latestMessagePreview.present
         ? latestMessagePreview.value
         : this.latestMessagePreview,
-    createdAtMs: createdAtMs ?? this.createdAtMs,
     updatedAtMs: updatedAtMs ?? this.updatedAtMs,
   );
   ConversationRow copyWithCompanion(ConversationsTableCompanion data) {
@@ -411,9 +376,6 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
       latestMessagePreview: data.latestMessagePreview.present
           ? data.latestMessagePreview.value
           : this.latestMessagePreview,
-      createdAtMs: data.createdAtMs.present
-          ? data.createdAtMs.value
-          : this.createdAtMs,
       updatedAtMs: data.updatedAtMs.present
           ? data.updatedAtMs.value
           : this.updatedAtMs,
@@ -430,7 +392,6 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
           ..write('lastReadMessageId: $lastReadMessageId, ')
           ..write('remoteReadMessageId: $remoteReadMessageId, ')
           ..write('latestMessagePreview: $latestMessagePreview, ')
-          ..write('createdAtMs: $createdAtMs, ')
           ..write('updatedAtMs: $updatedAtMs')
           ..write(')'))
         .toString();
@@ -445,7 +406,6 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
     lastReadMessageId,
     remoteReadMessageId,
     latestMessagePreview,
-    createdAtMs,
     updatedAtMs,
   );
   @override
@@ -459,7 +419,6 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
           other.lastReadMessageId == this.lastReadMessageId &&
           other.remoteReadMessageId == this.remoteReadMessageId &&
           other.latestMessagePreview == this.latestMessagePreview &&
-          other.createdAtMs == this.createdAtMs &&
           other.updatedAtMs == this.updatedAtMs);
 }
 
@@ -471,7 +430,6 @@ class ConversationsTableCompanion extends UpdateCompanion<ConversationRow> {
   final Value<int?> lastReadMessageId;
   final Value<int?> remoteReadMessageId;
   final Value<String?> latestMessagePreview;
-  final Value<int> createdAtMs;
   final Value<int> updatedAtMs;
   final Value<int> rowid;
   const ConversationsTableCompanion({
@@ -482,7 +440,6 @@ class ConversationsTableCompanion extends UpdateCompanion<ConversationRow> {
     this.lastReadMessageId = const Value.absent(),
     this.remoteReadMessageId = const Value.absent(),
     this.latestMessagePreview = const Value.absent(),
-    this.createdAtMs = const Value.absent(),
     this.updatedAtMs = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -494,11 +451,9 @@ class ConversationsTableCompanion extends UpdateCompanion<ConversationRow> {
     this.lastReadMessageId = const Value.absent(),
     this.remoteReadMessageId = const Value.absent(),
     this.latestMessagePreview = const Value.absent(),
-    required int createdAtMs,
     required int updatedAtMs,
     this.rowid = const Value.absent(),
   }) : id = Value(id),
-       createdAtMs = Value(createdAtMs),
        updatedAtMs = Value(updatedAtMs);
   static Insertable<ConversationRow> custom({
     Expression<String>? id,
@@ -508,7 +463,6 @@ class ConversationsTableCompanion extends UpdateCompanion<ConversationRow> {
     Expression<int>? lastReadMessageId,
     Expression<int>? remoteReadMessageId,
     Expression<String>? latestMessagePreview,
-    Expression<int>? createdAtMs,
     Expression<int>? updatedAtMs,
     Expression<int>? rowid,
   }) {
@@ -522,7 +476,6 @@ class ConversationsTableCompanion extends UpdateCompanion<ConversationRow> {
         'remote_read_message_id': remoteReadMessageId,
       if (latestMessagePreview != null)
         'latest_message_preview': latestMessagePreview,
-      if (createdAtMs != null) 'created_at_ms': createdAtMs,
       if (updatedAtMs != null) 'updated_at_ms': updatedAtMs,
       if (rowid != null) 'rowid': rowid,
     });
@@ -536,7 +489,6 @@ class ConversationsTableCompanion extends UpdateCompanion<ConversationRow> {
     Value<int?>? lastReadMessageId,
     Value<int?>? remoteReadMessageId,
     Value<String?>? latestMessagePreview,
-    Value<int>? createdAtMs,
     Value<int>? updatedAtMs,
     Value<int>? rowid,
   }) {
@@ -548,7 +500,6 @@ class ConversationsTableCompanion extends UpdateCompanion<ConversationRow> {
       lastReadMessageId: lastReadMessageId ?? this.lastReadMessageId,
       remoteReadMessageId: remoteReadMessageId ?? this.remoteReadMessageId,
       latestMessagePreview: latestMessagePreview ?? this.latestMessagePreview,
-      createdAtMs: createdAtMs ?? this.createdAtMs,
       updatedAtMs: updatedAtMs ?? this.updatedAtMs,
       rowid: rowid ?? this.rowid,
     );
@@ -580,9 +531,6 @@ class ConversationsTableCompanion extends UpdateCompanion<ConversationRow> {
         latestMessagePreview.value,
       );
     }
-    if (createdAtMs.present) {
-      map['created_at_ms'] = Variable<int>(createdAtMs.value);
-    }
     if (updatedAtMs.present) {
       map['updated_at_ms'] = Variable<int>(updatedAtMs.value);
     }
@@ -602,7 +550,6 @@ class ConversationsTableCompanion extends UpdateCompanion<ConversationRow> {
           ..write('lastReadMessageId: $lastReadMessageId, ')
           ..write('remoteReadMessageId: $remoteReadMessageId, ')
           ..write('latestMessagePreview: $latestMessagePreview, ')
-          ..write('createdAtMs: $createdAtMs, ')
           ..write('updatedAtMs: $updatedAtMs, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -1286,17 +1233,6 @@ class $ActivityStepsTableTable extends ActivityStepsTable
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _timestampMsMeta = const VerificationMeta(
-    'timestampMs',
-  );
-  @override
-  late final GeneratedColumn<int> timestampMs = GeneratedColumn<int>(
-    'timestamp_ms',
-    aliasedName,
-    false,
-    type: DriftSqlType.int,
-    requiredDuringInsert: true,
-  );
   static const VerificationMeta _durationMsMeta = const VerificationMeta(
     'durationMs',
   );
@@ -1367,7 +1303,6 @@ class $ActivityStepsTableTable extends ActivityStepsTable
     stepId,
     kind,
     status,
-    timestampMs,
     durationMs,
     textContent,
     toolName,
@@ -1435,17 +1370,6 @@ class $ActivityStepsTableTable extends ActivityStepsTable
       );
     } else if (isInserting) {
       context.missing(_statusMeta);
-    }
-    if (data.containsKey('timestamp_ms')) {
-      context.handle(
-        _timestampMsMeta,
-        timestampMs.isAcceptableOrUnknown(
-          data['timestamp_ms']!,
-          _timestampMsMeta,
-        ),
-      );
-    } else if (isInserting) {
-      context.missing(_timestampMsMeta);
     }
     if (data.containsKey('duration_ms')) {
       context.handle(
@@ -1523,10 +1447,6 @@ class $ActivityStepsTableTable extends ActivityStepsTable
         DriftSqlType.string,
         data['${effectivePrefix}status'],
       )!,
-      timestampMs: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}timestamp_ms'],
-      )!,
       durationMs: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}duration_ms'],
@@ -1567,7 +1487,6 @@ class ActivityStepRow extends DataClass implements Insertable<ActivityStepRow> {
   final String stepId;
   final String kind;
   final String status;
-  final int timestampMs;
   final int? durationMs;
   final String? textContent;
   final String? toolName;
@@ -1581,7 +1500,6 @@ class ActivityStepRow extends DataClass implements Insertable<ActivityStepRow> {
     required this.stepId,
     required this.kind,
     required this.status,
-    required this.timestampMs,
     this.durationMs,
     this.textContent,
     this.toolName,
@@ -1598,7 +1516,6 @@ class ActivityStepRow extends DataClass implements Insertable<ActivityStepRow> {
     map['step_id'] = Variable<String>(stepId);
     map['kind'] = Variable<String>(kind);
     map['status'] = Variable<String>(status);
-    map['timestamp_ms'] = Variable<int>(timestampMs);
     if (!nullToAbsent || durationMs != null) {
       map['duration_ms'] = Variable<int>(durationMs);
     }
@@ -1628,7 +1545,6 @@ class ActivityStepRow extends DataClass implements Insertable<ActivityStepRow> {
       stepId: Value(stepId),
       kind: Value(kind),
       status: Value(status),
-      timestampMs: Value(timestampMs),
       durationMs: durationMs == null && nullToAbsent
           ? const Value.absent()
           : Value(durationMs),
@@ -1662,7 +1578,6 @@ class ActivityStepRow extends DataClass implements Insertable<ActivityStepRow> {
       stepId: serializer.fromJson<String>(json['stepId']),
       kind: serializer.fromJson<String>(json['kind']),
       status: serializer.fromJson<String>(json['status']),
-      timestampMs: serializer.fromJson<int>(json['timestampMs']),
       durationMs: serializer.fromJson<int?>(json['durationMs']),
       textContent: serializer.fromJson<String?>(json['textContent']),
       toolName: serializer.fromJson<String?>(json['toolName']),
@@ -1681,7 +1596,6 @@ class ActivityStepRow extends DataClass implements Insertable<ActivityStepRow> {
       'stepId': serializer.toJson<String>(stepId),
       'kind': serializer.toJson<String>(kind),
       'status': serializer.toJson<String>(status),
-      'timestampMs': serializer.toJson<int>(timestampMs),
       'durationMs': serializer.toJson<int?>(durationMs),
       'textContent': serializer.toJson<String?>(textContent),
       'toolName': serializer.toJson<String?>(toolName),
@@ -1698,7 +1612,6 @@ class ActivityStepRow extends DataClass implements Insertable<ActivityStepRow> {
     String? stepId,
     String? kind,
     String? status,
-    int? timestampMs,
     Value<int?> durationMs = const Value.absent(),
     Value<String?> textContent = const Value.absent(),
     Value<String?> toolName = const Value.absent(),
@@ -1712,7 +1625,6 @@ class ActivityStepRow extends DataClass implements Insertable<ActivityStepRow> {
     stepId: stepId ?? this.stepId,
     kind: kind ?? this.kind,
     status: status ?? this.status,
-    timestampMs: timestampMs ?? this.timestampMs,
     durationMs: durationMs.present ? durationMs.value : this.durationMs,
     textContent: textContent.present ? textContent.value : this.textContent,
     toolName: toolName.present ? toolName.value : this.toolName,
@@ -1730,9 +1642,6 @@ class ActivityStepRow extends DataClass implements Insertable<ActivityStepRow> {
       stepId: data.stepId.present ? data.stepId.value : this.stepId,
       kind: data.kind.present ? data.kind.value : this.kind,
       status: data.status.present ? data.status.value : this.status,
-      timestampMs: data.timestampMs.present
-          ? data.timestampMs.value
-          : this.timestampMs,
       durationMs: data.durationMs.present
           ? data.durationMs.value
           : this.durationMs,
@@ -1755,7 +1664,6 @@ class ActivityStepRow extends DataClass implements Insertable<ActivityStepRow> {
           ..write('stepId: $stepId, ')
           ..write('kind: $kind, ')
           ..write('status: $status, ')
-          ..write('timestampMs: $timestampMs, ')
           ..write('durationMs: $durationMs, ')
           ..write('textContent: $textContent, ')
           ..write('toolName: $toolName, ')
@@ -1774,7 +1682,6 @@ class ActivityStepRow extends DataClass implements Insertable<ActivityStepRow> {
     stepId,
     kind,
     status,
-    timestampMs,
     durationMs,
     textContent,
     toolName,
@@ -1792,7 +1699,6 @@ class ActivityStepRow extends DataClass implements Insertable<ActivityStepRow> {
           other.stepId == this.stepId &&
           other.kind == this.kind &&
           other.status == this.status &&
-          other.timestampMs == this.timestampMs &&
           other.durationMs == this.durationMs &&
           other.textContent == this.textContent &&
           other.toolName == this.toolName &&
@@ -1808,7 +1714,6 @@ class ActivityStepsTableCompanion extends UpdateCompanion<ActivityStepRow> {
   final Value<String> stepId;
   final Value<String> kind;
   final Value<String> status;
-  final Value<int> timestampMs;
   final Value<int?> durationMs;
   final Value<String?> textContent;
   final Value<String?> toolName;
@@ -1822,7 +1727,6 @@ class ActivityStepsTableCompanion extends UpdateCompanion<ActivityStepRow> {
     this.stepId = const Value.absent(),
     this.kind = const Value.absent(),
     this.status = const Value.absent(),
-    this.timestampMs = const Value.absent(),
     this.durationMs = const Value.absent(),
     this.textContent = const Value.absent(),
     this.toolName = const Value.absent(),
@@ -1837,7 +1741,6 @@ class ActivityStepsTableCompanion extends UpdateCompanion<ActivityStepRow> {
     required String stepId,
     required String kind,
     required String status,
-    required int timestampMs,
     this.durationMs = const Value.absent(),
     this.textContent = const Value.absent(),
     this.toolName = const Value.absent(),
@@ -1848,8 +1751,7 @@ class ActivityStepsTableCompanion extends UpdateCompanion<ActivityStepRow> {
        stepOrder = Value(stepOrder),
        stepId = Value(stepId),
        kind = Value(kind),
-       status = Value(status),
-       timestampMs = Value(timestampMs);
+       status = Value(status);
   static Insertable<ActivityStepRow> custom({
     Expression<int>? localId,
     Expression<int>? messageLocalId,
@@ -1857,7 +1759,6 @@ class ActivityStepsTableCompanion extends UpdateCompanion<ActivityStepRow> {
     Expression<String>? stepId,
     Expression<String>? kind,
     Expression<String>? status,
-    Expression<int>? timestampMs,
     Expression<int>? durationMs,
     Expression<String>? textContent,
     Expression<String>? toolName,
@@ -1872,7 +1773,6 @@ class ActivityStepsTableCompanion extends UpdateCompanion<ActivityStepRow> {
       if (stepId != null) 'step_id': stepId,
       if (kind != null) 'kind': kind,
       if (status != null) 'status': status,
-      if (timestampMs != null) 'timestamp_ms': timestampMs,
       if (durationMs != null) 'duration_ms': durationMs,
       if (textContent != null) 'text_content': textContent,
       if (toolName != null) 'tool_name': toolName,
@@ -1889,7 +1789,6 @@ class ActivityStepsTableCompanion extends UpdateCompanion<ActivityStepRow> {
     Value<String>? stepId,
     Value<String>? kind,
     Value<String>? status,
-    Value<int>? timestampMs,
     Value<int?>? durationMs,
     Value<String?>? textContent,
     Value<String?>? toolName,
@@ -1904,7 +1803,6 @@ class ActivityStepsTableCompanion extends UpdateCompanion<ActivityStepRow> {
       stepId: stepId ?? this.stepId,
       kind: kind ?? this.kind,
       status: status ?? this.status,
-      timestampMs: timestampMs ?? this.timestampMs,
       durationMs: durationMs ?? this.durationMs,
       textContent: textContent ?? this.textContent,
       toolName: toolName ?? this.toolName,
@@ -1934,9 +1832,6 @@ class ActivityStepsTableCompanion extends UpdateCompanion<ActivityStepRow> {
     }
     if (status.present) {
       map['status'] = Variable<String>(status.value);
-    }
-    if (timestampMs.present) {
-      map['timestamp_ms'] = Variable<int>(timestampMs.value);
     }
     if (durationMs.present) {
       map['duration_ms'] = Variable<int>(durationMs.value);
@@ -1968,7 +1863,6 @@ class ActivityStepsTableCompanion extends UpdateCompanion<ActivityStepRow> {
           ..write('stepId: $stepId, ')
           ..write('kind: $kind, ')
           ..write('status: $status, ')
-          ..write('timestampMs: $timestampMs, ')
           ..write('durationMs: $durationMs, ')
           ..write('textContent: $textContent, ')
           ..write('toolName: $toolName, ')
@@ -2118,17 +2012,6 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _errorMessageMeta = const VerificationMeta(
-    'errorMessage',
-  );
-  @override
-  late final GeneratedColumn<String> errorMessage = GeneratedColumn<String>(
-    'error_message',
-    aliasedName,
-    true,
-    type: DriftSqlType.string,
-    requiredDuringInsert: false,
-  );
   static const VerificationMeta _attemptCountMeta = const VerificationMeta(
     'attemptCount',
   );
@@ -2151,17 +2034,6 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _updatedAtMsMeta = const VerificationMeta(
-    'updatedAtMs',
-  );
-  @override
-  late final GeneratedColumn<int> updatedAtMs = GeneratedColumn<int>(
-    'updated_at_ms',
-    aliasedName,
-    false,
-    type: DriftSqlType.int,
-    requiredDuringInsert: true,
-  );
   @override
   List<GeneratedColumn> get $columns => [
     clientMessageId,
@@ -2175,10 +2047,8 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
     content,
     hasAttachments,
     status,
-    errorMessage,
     attemptCount,
     createdAtMs,
-    updatedAtMs,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2298,15 +2168,6 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
     } else if (isInserting) {
       context.missing(_statusMeta);
     }
-    if (data.containsKey('error_message')) {
-      context.handle(
-        _errorMessageMeta,
-        errorMessage.isAcceptableOrUnknown(
-          data['error_message']!,
-          _errorMessageMeta,
-        ),
-      );
-    }
     if (data.containsKey('attempt_count')) {
       context.handle(
         _attemptCountMeta,
@@ -2328,17 +2189,6 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
       );
     } else if (isInserting) {
       context.missing(_createdAtMsMeta);
-    }
-    if (data.containsKey('updated_at_ms')) {
-      context.handle(
-        _updatedAtMsMeta,
-        updatedAtMs.isAcceptableOrUnknown(
-          data['updated_at_ms']!,
-          _updatedAtMsMeta,
-        ),
-      );
-    } else if (isInserting) {
-      context.missing(_updatedAtMsMeta);
     }
     return context;
   }
@@ -2393,10 +2243,6 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
         DriftSqlType.string,
         data['${effectivePrefix}status'],
       )!,
-      errorMessage: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}error_message'],
-      ),
       attemptCount: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}attempt_count'],
@@ -2404,10 +2250,6 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
       createdAtMs: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}created_at_ms'],
-      )!,
-      updatedAtMs: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}updated_at_ms'],
       )!,
     );
   }
@@ -2431,10 +2273,8 @@ class OutboxMessageRow extends DataClass
   final String content;
   final bool hasAttachments;
   final String status;
-  final String? errorMessage;
   final int attemptCount;
   final int createdAtMs;
-  final int updatedAtMs;
   const OutboxMessageRow({
     required this.clientMessageId,
     required this.conversationId,
@@ -2447,10 +2287,8 @@ class OutboxMessageRow extends DataClass
     required this.content,
     required this.hasAttachments,
     required this.status,
-    this.errorMessage,
     required this.attemptCount,
     required this.createdAtMs,
-    required this.updatedAtMs,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2472,12 +2310,8 @@ class OutboxMessageRow extends DataClass
     map['content'] = Variable<String>(content);
     map['has_attachments'] = Variable<bool>(hasAttachments);
     map['status'] = Variable<String>(status);
-    if (!nullToAbsent || errorMessage != null) {
-      map['error_message'] = Variable<String>(errorMessage);
-    }
     map['attempt_count'] = Variable<int>(attemptCount);
     map['created_at_ms'] = Variable<int>(createdAtMs);
-    map['updated_at_ms'] = Variable<int>(updatedAtMs);
     return map;
   }
 
@@ -2500,12 +2334,8 @@ class OutboxMessageRow extends DataClass
       content: Value(content),
       hasAttachments: Value(hasAttachments),
       status: Value(status),
-      errorMessage: errorMessage == null && nullToAbsent
-          ? const Value.absent()
-          : Value(errorMessage),
       attemptCount: Value(attemptCount),
       createdAtMs: Value(createdAtMs),
-      updatedAtMs: Value(updatedAtMs),
     );
   }
 
@@ -2526,10 +2356,8 @@ class OutboxMessageRow extends DataClass
       content: serializer.fromJson<String>(json['content']),
       hasAttachments: serializer.fromJson<bool>(json['hasAttachments']),
       status: serializer.fromJson<String>(json['status']),
-      errorMessage: serializer.fromJson<String?>(json['errorMessage']),
       attemptCount: serializer.fromJson<int>(json['attemptCount']),
       createdAtMs: serializer.fromJson<int>(json['createdAtMs']),
-      updatedAtMs: serializer.fromJson<int>(json['updatedAtMs']),
     );
   }
   @override
@@ -2547,10 +2375,8 @@ class OutboxMessageRow extends DataClass
       'content': serializer.toJson<String>(content),
       'hasAttachments': serializer.toJson<bool>(hasAttachments),
       'status': serializer.toJson<String>(status),
-      'errorMessage': serializer.toJson<String?>(errorMessage),
       'attemptCount': serializer.toJson<int>(attemptCount),
       'createdAtMs': serializer.toJson<int>(createdAtMs),
-      'updatedAtMs': serializer.toJson<int>(updatedAtMs),
     };
   }
 
@@ -2566,10 +2392,8 @@ class OutboxMessageRow extends DataClass
     String? content,
     bool? hasAttachments,
     String? status,
-    Value<String?> errorMessage = const Value.absent(),
     int? attemptCount,
     int? createdAtMs,
-    int? updatedAtMs,
   }) => OutboxMessageRow(
     clientMessageId: clientMessageId ?? this.clientMessageId,
     conversationId: conversationId ?? this.conversationId,
@@ -2586,10 +2410,8 @@ class OutboxMessageRow extends DataClass
     content: content ?? this.content,
     hasAttachments: hasAttachments ?? this.hasAttachments,
     status: status ?? this.status,
-    errorMessage: errorMessage.present ? errorMessage.value : this.errorMessage,
     attemptCount: attemptCount ?? this.attemptCount,
     createdAtMs: createdAtMs ?? this.createdAtMs,
-    updatedAtMs: updatedAtMs ?? this.updatedAtMs,
   );
   OutboxMessageRow copyWithCompanion(OutboxMessagesTableCompanion data) {
     return OutboxMessageRow(
@@ -2620,18 +2442,12 @@ class OutboxMessageRow extends DataClass
           ? data.hasAttachments.value
           : this.hasAttachments,
       status: data.status.present ? data.status.value : this.status,
-      errorMessage: data.errorMessage.present
-          ? data.errorMessage.value
-          : this.errorMessage,
       attemptCount: data.attemptCount.present
           ? data.attemptCount.value
           : this.attemptCount,
       createdAtMs: data.createdAtMs.present
           ? data.createdAtMs.value
           : this.createdAtMs,
-      updatedAtMs: data.updatedAtMs.present
-          ? data.updatedAtMs.value
-          : this.updatedAtMs,
     );
   }
 
@@ -2649,10 +2465,8 @@ class OutboxMessageRow extends DataClass
           ..write('content: $content, ')
           ..write('hasAttachments: $hasAttachments, ')
           ..write('status: $status, ')
-          ..write('errorMessage: $errorMessage, ')
           ..write('attemptCount: $attemptCount, ')
-          ..write('createdAtMs: $createdAtMs, ')
-          ..write('updatedAtMs: $updatedAtMs')
+          ..write('createdAtMs: $createdAtMs')
           ..write(')'))
         .toString();
   }
@@ -2670,10 +2484,8 @@ class OutboxMessageRow extends DataClass
     content,
     hasAttachments,
     status,
-    errorMessage,
     attemptCount,
     createdAtMs,
-    updatedAtMs,
   );
   @override
   bool operator ==(Object other) =>
@@ -2690,10 +2502,8 @@ class OutboxMessageRow extends DataClass
           other.content == this.content &&
           other.hasAttachments == this.hasAttachments &&
           other.status == this.status &&
-          other.errorMessage == this.errorMessage &&
           other.attemptCount == this.attemptCount &&
-          other.createdAtMs == this.createdAtMs &&
-          other.updatedAtMs == this.updatedAtMs);
+          other.createdAtMs == this.createdAtMs);
 }
 
 class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
@@ -2708,10 +2518,8 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
   final Value<String> content;
   final Value<bool> hasAttachments;
   final Value<String> status;
-  final Value<String?> errorMessage;
   final Value<int> attemptCount;
   final Value<int> createdAtMs;
-  final Value<int> updatedAtMs;
   final Value<int> rowid;
   const OutboxMessagesTableCompanion({
     this.clientMessageId = const Value.absent(),
@@ -2725,10 +2533,8 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     this.content = const Value.absent(),
     this.hasAttachments = const Value.absent(),
     this.status = const Value.absent(),
-    this.errorMessage = const Value.absent(),
     this.attemptCount = const Value.absent(),
     this.createdAtMs = const Value.absent(),
-    this.updatedAtMs = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   OutboxMessagesTableCompanion.insert({
@@ -2743,10 +2549,8 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     required String content,
     required bool hasAttachments,
     required String status,
-    this.errorMessage = const Value.absent(),
     required int attemptCount,
     required int createdAtMs,
-    required int updatedAtMs,
     this.rowid = const Value.absent(),
   }) : clientMessageId = Value(clientMessageId),
        conversationId = Value(conversationId),
@@ -2757,8 +2561,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
        hasAttachments = Value(hasAttachments),
        status = Value(status),
        attemptCount = Value(attemptCount),
-       createdAtMs = Value(createdAtMs),
-       updatedAtMs = Value(updatedAtMs);
+       createdAtMs = Value(createdAtMs);
   static Insertable<OutboxMessageRow> custom({
     Expression<String>? clientMessageId,
     Expression<String>? conversationId,
@@ -2771,10 +2574,8 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     Expression<String>? content,
     Expression<bool>? hasAttachments,
     Expression<String>? status,
-    Expression<String>? errorMessage,
     Expression<int>? attemptCount,
     Expression<int>? createdAtMs,
-    Expression<int>? updatedAtMs,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2789,10 +2590,8 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
       if (content != null) 'content': content,
       if (hasAttachments != null) 'has_attachments': hasAttachments,
       if (status != null) 'status': status,
-      if (errorMessage != null) 'error_message': errorMessage,
       if (attemptCount != null) 'attempt_count': attemptCount,
       if (createdAtMs != null) 'created_at_ms': createdAtMs,
-      if (updatedAtMs != null) 'updated_at_ms': updatedAtMs,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2809,10 +2608,8 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     Value<String>? content,
     Value<bool>? hasAttachments,
     Value<String>? status,
-    Value<String?>? errorMessage,
     Value<int>? attemptCount,
     Value<int>? createdAtMs,
-    Value<int>? updatedAtMs,
     Value<int>? rowid,
   }) {
     return OutboxMessagesTableCompanion(
@@ -2827,10 +2624,8 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
       content: content ?? this.content,
       hasAttachments: hasAttachments ?? this.hasAttachments,
       status: status ?? this.status,
-      errorMessage: errorMessage ?? this.errorMessage,
       attemptCount: attemptCount ?? this.attemptCount,
       createdAtMs: createdAtMs ?? this.createdAtMs,
-      updatedAtMs: updatedAtMs ?? this.updatedAtMs,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2871,17 +2666,11 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     if (status.present) {
       map['status'] = Variable<String>(status.value);
     }
-    if (errorMessage.present) {
-      map['error_message'] = Variable<String>(errorMessage.value);
-    }
     if (attemptCount.present) {
       map['attempt_count'] = Variable<int>(attemptCount.value);
     }
     if (createdAtMs.present) {
       map['created_at_ms'] = Variable<int>(createdAtMs.value);
-    }
-    if (updatedAtMs.present) {
-      map['updated_at_ms'] = Variable<int>(updatedAtMs.value);
     }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
@@ -2903,10 +2692,8 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
           ..write('content: $content, ')
           ..write('hasAttachments: $hasAttachments, ')
           ..write('status: $status, ')
-          ..write('errorMessage: $errorMessage, ')
           ..write('attemptCount: $attemptCount, ')
           ..write('createdAtMs: $createdAtMs, ')
-          ..write('updatedAtMs: $updatedAtMs, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -4368,7 +4155,6 @@ typedef $$ConversationsTableTableCreateCompanionBuilder =
       Value<int?> lastReadMessageId,
       Value<int?> remoteReadMessageId,
       Value<String?> latestMessagePreview,
-      required int createdAtMs,
       required int updatedAtMs,
       Value<int> rowid,
     });
@@ -4381,7 +4167,6 @@ typedef $$ConversationsTableTableUpdateCompanionBuilder =
       Value<int?> lastReadMessageId,
       Value<int?> remoteReadMessageId,
       Value<String?> latestMessagePreview,
-      Value<int> createdAtMs,
       Value<int> updatedAtMs,
       Value<int> rowid,
     });
@@ -4462,11 +4247,6 @@ class $$ConversationsTableTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<int> get createdAtMs => $composableBuilder(
-    column: $table.createdAtMs,
-    builder: (column) => ColumnFilters(column),
-  );
-
   ColumnFilters<int> get updatedAtMs => $composableBuilder(
     column: $table.updatedAtMs,
     builder: (column) => ColumnFilters(column),
@@ -4542,11 +4322,6 @@ class $$ConversationsTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<int> get createdAtMs => $composableBuilder(
-    column: $table.createdAtMs,
-    builder: (column) => ColumnOrderings(column),
-  );
-
   ColumnOrderings<int> get updatedAtMs => $composableBuilder(
     column: $table.updatedAtMs,
     builder: (column) => ColumnOrderings(column),
@@ -4588,11 +4363,6 @@ class $$ConversationsTableTableAnnotationComposer
 
   GeneratedColumn<String> get latestMessagePreview => $composableBuilder(
     column: $table.latestMessagePreview,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<int> get createdAtMs => $composableBuilder(
-    column: $table.createdAtMs,
     builder: (column) => column,
   );
 
@@ -4667,7 +4437,6 @@ class $$ConversationsTableTableTableManager
                 Value<int?> lastReadMessageId = const Value.absent(),
                 Value<int?> remoteReadMessageId = const Value.absent(),
                 Value<String?> latestMessagePreview = const Value.absent(),
-                Value<int> createdAtMs = const Value.absent(),
                 Value<int> updatedAtMs = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ConversationsTableCompanion(
@@ -4678,7 +4447,6 @@ class $$ConversationsTableTableTableManager
                 lastReadMessageId: lastReadMessageId,
                 remoteReadMessageId: remoteReadMessageId,
                 latestMessagePreview: latestMessagePreview,
-                createdAtMs: createdAtMs,
                 updatedAtMs: updatedAtMs,
                 rowid: rowid,
               ),
@@ -4691,7 +4459,6 @@ class $$ConversationsTableTableTableManager
                 Value<int?> lastReadMessageId = const Value.absent(),
                 Value<int?> remoteReadMessageId = const Value.absent(),
                 Value<String?> latestMessagePreview = const Value.absent(),
-                required int createdAtMs,
                 required int updatedAtMs,
                 Value<int> rowid = const Value.absent(),
               }) => ConversationsTableCompanion.insert(
@@ -4702,7 +4469,6 @@ class $$ConversationsTableTableTableManager
                 lastReadMessageId: lastReadMessageId,
                 remoteReadMessageId: remoteReadMessageId,
                 latestMessagePreview: latestMessagePreview,
-                createdAtMs: createdAtMs,
                 updatedAtMs: updatedAtMs,
                 rowid: rowid,
               ),
@@ -5281,7 +5047,6 @@ typedef $$ActivityStepsTableTableCreateCompanionBuilder =
       required String stepId,
       required String kind,
       required String status,
-      required int timestampMs,
       Value<int?> durationMs,
       Value<String?> textContent,
       Value<String?> toolName,
@@ -5297,7 +5062,6 @@ typedef $$ActivityStepsTableTableUpdateCompanionBuilder =
       Value<String> stepId,
       Value<String> kind,
       Value<String> status,
-      Value<int> timestampMs,
       Value<int?> durationMs,
       Value<String?> textContent,
       Value<String?> toolName,
@@ -5369,11 +5133,6 @@ class $$ActivityStepsTableTableFilterComposer
 
   ColumnFilters<String> get status => $composableBuilder(
     column: $table.status,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<int> get timestampMs => $composableBuilder(
-    column: $table.timestampMs,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5465,11 +5224,6 @@ class $$ActivityStepsTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<int> get timestampMs => $composableBuilder(
-    column: $table.timestampMs,
-    builder: (column) => ColumnOrderings(column),
-  );
-
   ColumnOrderings<int> get durationMs => $composableBuilder(
     column: $table.durationMs,
     builder: (column) => ColumnOrderings(column),
@@ -5547,11 +5301,6 @@ class $$ActivityStepsTableTableAnnotationComposer
 
   GeneratedColumn<String> get status =>
       $composableBuilder(column: $table.status, builder: (column) => column);
-
-  GeneratedColumn<int> get timestampMs => $composableBuilder(
-    column: $table.timestampMs,
-    builder: (column) => column,
-  );
 
   GeneratedColumn<int> get durationMs => $composableBuilder(
     column: $table.durationMs,
@@ -5638,7 +5387,6 @@ class $$ActivityStepsTableTableTableManager
                 Value<String> stepId = const Value.absent(),
                 Value<String> kind = const Value.absent(),
                 Value<String> status = const Value.absent(),
-                Value<int> timestampMs = const Value.absent(),
                 Value<int?> durationMs = const Value.absent(),
                 Value<String?> textContent = const Value.absent(),
                 Value<String?> toolName = const Value.absent(),
@@ -5652,7 +5400,6 @@ class $$ActivityStepsTableTableTableManager
                 stepId: stepId,
                 kind: kind,
                 status: status,
-                timestampMs: timestampMs,
                 durationMs: durationMs,
                 textContent: textContent,
                 toolName: toolName,
@@ -5668,7 +5415,6 @@ class $$ActivityStepsTableTableTableManager
                 required String stepId,
                 required String kind,
                 required String status,
-                required int timestampMs,
                 Value<int?> durationMs = const Value.absent(),
                 Value<String?> textContent = const Value.absent(),
                 Value<String?> toolName = const Value.absent(),
@@ -5682,7 +5428,6 @@ class $$ActivityStepsTableTableTableManager
                 stepId: stepId,
                 kind: kind,
                 status: status,
-                timestampMs: timestampMs,
                 durationMs: durationMs,
                 textContent: textContent,
                 toolName: toolName,
@@ -5768,10 +5513,8 @@ typedef $$OutboxMessagesTableTableCreateCompanionBuilder =
       required String content,
       required bool hasAttachments,
       required String status,
-      Value<String?> errorMessage,
       required int attemptCount,
       required int createdAtMs,
-      required int updatedAtMs,
       Value<int> rowid,
     });
 typedef $$OutboxMessagesTableTableUpdateCompanionBuilder =
@@ -5787,10 +5530,8 @@ typedef $$OutboxMessagesTableTableUpdateCompanionBuilder =
       Value<String> content,
       Value<bool> hasAttachments,
       Value<String> status,
-      Value<String?> errorMessage,
       Value<int> attemptCount,
       Value<int> createdAtMs,
-      Value<int> updatedAtMs,
       Value<int> rowid,
     });
 
@@ -5902,11 +5643,6 @@ class $$OutboxMessagesTableTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<String> get errorMessage => $composableBuilder(
-    column: $table.errorMessage,
-    builder: (column) => ColumnFilters(column),
-  );
-
   ColumnFilters<int> get attemptCount => $composableBuilder(
     column: $table.attemptCount,
     builder: (column) => ColumnFilters(column),
@@ -5914,11 +5650,6 @@ class $$OutboxMessagesTableTableFilterComposer
 
   ColumnFilters<int> get createdAtMs => $composableBuilder(
     column: $table.createdAtMs,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<int> get updatedAtMs => $composableBuilder(
-    column: $table.updatedAtMs,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6013,11 +5744,6 @@ class $$OutboxMessagesTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<String> get errorMessage => $composableBuilder(
-    column: $table.errorMessage,
-    builder: (column) => ColumnOrderings(column),
-  );
-
   ColumnOrderings<int> get attemptCount => $composableBuilder(
     column: $table.attemptCount,
     builder: (column) => ColumnOrderings(column),
@@ -6025,11 +5751,6 @@ class $$OutboxMessagesTableTableOrderingComposer
 
   ColumnOrderings<int> get createdAtMs => $composableBuilder(
     column: $table.createdAtMs,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<int> get updatedAtMs => $composableBuilder(
-    column: $table.updatedAtMs,
     builder: (column) => ColumnOrderings(column),
   );
 }
@@ -6092,11 +5813,6 @@ class $$OutboxMessagesTableTableAnnotationComposer
   GeneratedColumn<String> get status =>
       $composableBuilder(column: $table.status, builder: (column) => column);
 
-  GeneratedColumn<String> get errorMessage => $composableBuilder(
-    column: $table.errorMessage,
-    builder: (column) => column,
-  );
-
   GeneratedColumn<int> get attemptCount => $composableBuilder(
     column: $table.attemptCount,
     builder: (column) => column,
@@ -6104,11 +5820,6 @@ class $$OutboxMessagesTableTableAnnotationComposer
 
   GeneratedColumn<int> get createdAtMs => $composableBuilder(
     column: $table.createdAtMs,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<int> get updatedAtMs => $composableBuilder(
-    column: $table.updatedAtMs,
     builder: (column) => column,
   );
 
@@ -6186,10 +5897,8 @@ class $$OutboxMessagesTableTableTableManager
                 Value<String> content = const Value.absent(),
                 Value<bool> hasAttachments = const Value.absent(),
                 Value<String> status = const Value.absent(),
-                Value<String?> errorMessage = const Value.absent(),
                 Value<int> attemptCount = const Value.absent(),
                 Value<int> createdAtMs = const Value.absent(),
-                Value<int> updatedAtMs = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => OutboxMessagesTableCompanion(
                 clientMessageId: clientMessageId,
@@ -6203,10 +5912,8 @@ class $$OutboxMessagesTableTableTableManager
                 content: content,
                 hasAttachments: hasAttachments,
                 status: status,
-                errorMessage: errorMessage,
                 attemptCount: attemptCount,
                 createdAtMs: createdAtMs,
-                updatedAtMs: updatedAtMs,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -6222,10 +5929,8 @@ class $$OutboxMessagesTableTableTableManager
                 required String content,
                 required bool hasAttachments,
                 required String status,
-                Value<String?> errorMessage = const Value.absent(),
                 required int attemptCount,
                 required int createdAtMs,
-                required int updatedAtMs,
                 Value<int> rowid = const Value.absent(),
               }) => OutboxMessagesTableCompanion.insert(
                 clientMessageId: clientMessageId,
@@ -6239,10 +5944,8 @@ class $$OutboxMessagesTableTableTableManager
                 content: content,
                 hasAttachments: hasAttachments,
                 status: status,
-                errorMessage: errorMessage,
                 attemptCount: attemptCount,
                 createdAtMs: createdAtMs,
-                updatedAtMs: updatedAtMs,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

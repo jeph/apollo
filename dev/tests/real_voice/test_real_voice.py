@@ -451,16 +451,13 @@ class TestStartingACall:
         assert (started, looked, openai.received) == (400, 400, [])
 
     @pytest.mark.parametrize("name", ["evil.example", "evil.example:18000", ""])
-    @pytest.mark.parametrize(
-        ("method", "path"),
-        [("POST", _START_PATH), ("POST", _LOOK_PATH), ("GET", _ALLOWANCE_PATH)],
-    )
+    @pytest.mark.parametrize("path", [_START_PATH, _LOOK_PATH])
     def test_should_not_answer_under_a_foreign_host_name(
-        self, bridge: _Bridge, openai: _OpenAi, method: str, path: str, name: str
+        self, bridge: _Bridge, openai: _OpenAi, path: str, name: str
     ) -> None:
         headers = {**_PLUGIN_HEADERS, "Host": name}
 
-        status, _, _ = bridge.ask(method, path, headers, b"{}")
+        status, _, _ = bridge.ask("POST", path, headers, b"{}")
 
         assert (status, openai.received) == (403, [])
 
@@ -468,9 +465,11 @@ class TestStartingACall:
     def test_should_answer_under_its_own_names(
         self, bridge: _Bridge, name: str
     ) -> None:
-        status, _, _ = bridge.ask("GET", _ALLOWANCE_PATH, {"Host": name})
+        headers = {**_PLUGIN_HEADERS, "Host": name}
 
-        assert status == 200
+        status, _, _ = bridge.ask("POST", _START_PATH, headers, b"{}")
+
+        assert status == 201
 
     @pytest.mark.parametrize(
         "action", ["sys.exit(1)", "sys.exit(255)", "print('Welcome!')"]
@@ -567,17 +566,6 @@ class TestLookingAtTheScreen:
         assert bridge.reports == ["ChatGPT refused a look with HTTP 400."]
 
 
-class TestAskingForTheAllowance:
-    def test_should_return_it_without_who_owns_it(self, bridge: _Bridge) -> None:
-        status, _, body = bridge.ask("GET", _ALLOWANCE_PATH, _PLUGIN_HEADERS)
-
-        assert status == 200
-        assert json.loads(body) == {
-            "plan_type": "pro",
-            "rate_limit": {"primary_window": _window(3), "secondary_window": None},
-        }
-
-
 class TestEndingACall:
     def test_should_hang_up_when_the_time_is_over(
         self, bridge: _Bridge, openai: _OpenAi
@@ -648,7 +636,7 @@ class TestEndingACall:
                 bridge.start()
                 idle.connect(("127.0.0.1", port))
                 idle.sendall(b"POST / HTTP/1.1\r\nContent-Length: 9\r\n\r\n")
-                bridge.ask("GET", "/", {})
+                bridge.ask("POST", "/", {})
                 os.kill(os.getpid(), stop)
 
             http_adapter.serve(

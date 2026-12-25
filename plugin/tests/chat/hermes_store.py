@@ -33,8 +33,6 @@ class Session:
     source: str = "apollo"
     chat_id: str | None = None
     session_key: str | None = None
-    parent_session_id: str | None = None
-    end_reason: str | None = None
     started_at: float = 1_700_000_000.0
     hidden: bool = False
     archived: bool = False

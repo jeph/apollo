@@ -10,14 +10,23 @@ IncomingChatMessage _incoming({required int? serverMessageId}) =>
       createdAt: DateTime.utc(2026, 12, 10),
     );
 
+ChatMessage _saved({required int localId, required int? serverMessageId}) =>
+    ChatMessage(
+      localId: localId,
+      conversationId: 'conv-1',
+      serverMessageId: serverMessageId,
+      role: ChatMessageRole.assistant,
+      content: 'Table booked',
+      createdAt: DateTime.utc(2026, 12, 10),
+    );
+
 void main() {
   group('ChatMessage identity', () {
     test(
       'should stay the same once a message fetched from Hermes is saved',
       () {
-        final incoming = _incoming(serverMessageId: 42);
-        final unsaved = incoming.toMessage();
-        final saved = incoming.toMessage(localId: 7);
+        final unsaved = _incoming(serverMessageId: 42).toMessage();
+        final saved = _saved(localId: 7, serverMessageId: 42);
 
         expect(unsaved.localId, isNull);
         expect(unsaved.identity, saved.identity);
@@ -29,8 +38,7 @@ void main() {
     );
 
     test('should not confuse a local ID with an equal server ID', () {
-      final recordedLocally = _incoming(serverMessageId: null)
-          .toMessage(localId: 42);
+      final recordedLocally = _saved(localId: 42, serverMessageId: null);
       final fromHermes = _incoming(serverMessageId: 42).toMessage();
 
       expect(recordedLocally.identity, isNot(fromHermes.identity));

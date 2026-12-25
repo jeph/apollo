@@ -78,7 +78,6 @@ def _encode_token(token: domain.PairingToken) -> dict[str, Any]:
         "version": PAIRING_TOKEN_SCHEMA_VERSION,
         "challenge_id": token.challenge_id,
         "pairing_secret": base64url.encode_padded(token.pairing_secret),
-        "created_at": token.created_at.isoformat(),
         "expires_at": token.expires_at.isoformat(),
     }
 
@@ -94,14 +93,12 @@ def _decode_token(payload: object) -> domain.PairingToken:
 
     challenge_id = _require_str(payload, "challenge_id")
     raw_secret = _require_str(payload, "pairing_secret")
-    created_at = _require_timestamp(payload, "created_at")
     expires_at = _require_timestamp(payload, "expires_at")
     try:
         pairing_secret = base64url.decode(raw_secret)
         return domain.PairingToken(
             challenge_id=challenge_id,
             pairing_secret=pairing_secret,
-            created_at=created_at,
             expires_at=expires_at,
         )
     except ValueError as exc:

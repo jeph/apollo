@@ -356,10 +356,6 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
             latestMessageId: item.latestMessageId,
             latestMessagePreview: item.latestMessagePreview,
             lastReadMessageId: item.lastReadMessageId,
-            createdAt: DateTime.fromMillisecondsSinceEpoch(
-              item.createdAtMs,
-              isUtc: true,
-            ),
             updatedAt: DateTime.fromMillisecondsSinceEpoch(
               item.updatedAtMs,
               isUtc: true,
@@ -800,7 +796,6 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
                   .map(
                     (model) => ChatModelPickerModel(
                       modelId: model.modelId,
-                      label: model.label,
                       isCurrent: model.isCurrent,
                       usageBadge: model.usageBadge,
                     ),
@@ -860,7 +855,6 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     return ChatConversationEvent(
       conversationId: event.conversationId,
       action: switch (event.action) {
-        RpcConversationAction.created => ChatConversationAction.created,
         RpcConversationAction.updated => ChatConversationAction.updated,
         RpcConversationAction.deleted => ChatConversationAction.deleted,
       },
@@ -871,12 +865,6 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       title: event.title,
       emoji: event.emoji,
       latestMessageId: event.latestMessageId,
-      createdAt: event.createdAtMs == null
-          ? null
-          : DateTime.fromMillisecondsSinceEpoch(
-              event.createdAtMs!,
-              isUtc: true,
-            ),
       updatedAt: event.updatedAtMs == null
           ? null
           : DateTime.fromMillisecondsSinceEpoch(
@@ -923,10 +911,6 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
         RpcStepStatus.completed => ActivityStepStatus.completed,
         RpcStepStatus.failed => ActivityStepStatus.failed,
       },
-      timestamp: DateTime.fromMillisecondsSinceEpoch(
-        step.timestampMs,
-        isUtc: true,
-      ),
       durationMs: step.durationMs,
       text: step.text,
       toolName: step.toolName,

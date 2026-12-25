@@ -28,7 +28,7 @@ class _FakeApprovalResolver:
         session_key: str,
         choice: prompts_domain.ApprovalDecision,
         *,
-        request_id: str | None,
+        request_id: str,
     ) -> bool:
         del session_key, choice, request_id
         return True
@@ -52,7 +52,7 @@ class _FakeSlashConfirmResolver:
         self.resolve_calls: list[
             tuple[str, str, prompts_domain.SlashConfirmDecision]
         ] = []
-        self.clear_calls: list[tuple[str, str | None]] = []
+        self.clear_calls: list[tuple[str, str]] = []
 
     async def resolve_slash_confirm(
         self,
@@ -73,11 +73,10 @@ class _FakeSlashConfirmResolver:
         self,
         session_key: str,
         *,
-        confirm_id: str | None = None,
-    ) -> bool:
+        confirm_id: str,
+    ) -> None:
         self.clear_calls.append((session_key, confirm_id))
         self.pending = False
-        return True
 
     def is_slash_confirm_pending(
         self,
@@ -261,7 +260,6 @@ class TestModelPickerPrompt:
                 prompts_domain.OpenModelPickerInput(
                     conversation_id="conv-1",
                     session_key="apollo:dm:conv-1",
-                    chat_id="conv-1",
                     current_model="claude-sonnet-4.5",
                     current_provider="anthropic",
                     current_provider_name="Anthropic",
@@ -313,13 +311,11 @@ class TestModelPickerPrompt:
                         models=(
                             prompts_domain.ModelPickerModel(
                                 model_id="claude-opus-4.5",
-                                label="claude-opus-4.5",
                                 is_current=False,
                                 usage_badge="3\u00d7",
                             ),
                             prompts_domain.ModelPickerModel(
                                 model_id="claude-sonnet-4.5",
-                                label="claude-sonnet-4.5",
                                 is_current=True,
                                 usage_badge="1\u00d7",
                             ),
@@ -334,7 +330,6 @@ class TestModelPickerPrompt:
                         models=(
                             prompts_domain.ModelPickerModel(
                                 model_id="anthropic/claude-opus-4.5",
-                                label="anthropic/claude-opus-4.5",
                                 is_current=False,
                                 usage_badge=None,
                             ),
@@ -369,10 +364,7 @@ class TestModelPickerPrompt:
         async def _scenario() -> None:
             guard = _FakeModelGuard(
                 warning=prompts_domain.ModelSelectionWarning(
-                    kind="cost",
                     title="Expensive Model Warning",
-                    model="claude-opus-4.5",
-                    provider="anthropic",
                     message="This model costs 5\u00d7 more per token.",
                 ),
             )
@@ -393,11 +385,11 @@ class TestModelPickerPrompt:
                 prompts_domain.OpenModelPickerInput(
                     conversation_id="conv-1",
                     session_key="apollo:dm:conv-1",
-                    chat_id="conv-1",
                     raw_providers=(
                         prompts_domain.RawModelPickerProvider(
                             slug="anthropic",
                             name="Anthropic",
+                            total_models=1,
                             models=(
                                 prompts_domain.RawModelPickerModel(
                                     model_id="claude-opus-4.5",
@@ -477,11 +469,11 @@ class TestModelPickerPrompt:
                 prompts_domain.OpenModelPickerInput(
                     conversation_id="conv-1",
                     session_key="apollo:dm:conv-1",
-                    chat_id="conv-1",
                     raw_providers=(
                         prompts_domain.RawModelPickerProvider(
                             slug="anthropic",
                             name="Anthropic",
+                            total_models=1,
                             models=(
                                 prompts_domain.RawModelPickerModel(
                                     model_id="claude-sonnet-4.5",
@@ -543,7 +535,6 @@ class TestChoicePickerPrompt:
                 prompts_domain.OpenChoicePickerInput(
                     conversation_id="conv-limit",
                     session_key="apollo:dm:conv-limit",
-                    chat_id="conv-limit",
                     raw_title="Keep going on another model:",
                     raw_choices=(
                         prompts_domain.RawChoicePickerOption(
@@ -852,7 +843,6 @@ class TestMenuLifecycleAndTimeouts:
                 prompts_domain.OpenChoicePickerInput(
                     conversation_id="conv-1",
                     session_key="apollo:dm:conv-1",
-                    chat_id="conv-1",
                     raw_title="Reasoning",
                     raw_choices=(prompts_domain.RawChoicePickerOption(value="high"),),
                     on_choice_selected=_noop,
@@ -862,7 +852,6 @@ class TestMenuLifecycleAndTimeouts:
                 prompts_domain.OpenChoicePickerInput(
                     conversation_id="conv-2",
                     session_key="apollo:dm:conv-2",
-                    chat_id="conv-2",
                     raw_title="Fast",
                     raw_choices=(prompts_domain.RawChoicePickerOption(value="fast"),),
                     on_choice_selected=_noop,
@@ -872,7 +861,6 @@ class TestMenuLifecycleAndTimeouts:
                 prompts_domain.OpenChoicePickerInput(
                     conversation_id="conv-1",
                     session_key="apollo:dm:conv-1",
-                    chat_id="conv-1",
                     raw_title="Fast",
                     raw_choices=(prompts_domain.RawChoicePickerOption(value="fast"),),
                     on_choice_selected=_noop,

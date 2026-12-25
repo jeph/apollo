@@ -6,6 +6,7 @@ import io
 import json
 import stat
 from typing import TYPE_CHECKING
+from urllib import parse as urllib_parse
 
 import pytest
 
@@ -84,7 +85,6 @@ class TestFilePairingTokenStore:
         token = pairing_domain.PairingToken(
             challenge_id="chal-123",
             pairing_secret=bytes([0x5E] * 32),
-            created_at=created,
             expires_at=created + dt.timedelta(minutes=5),
         )
 
@@ -110,7 +110,6 @@ class TestFilePairingTokenStore:
         newer = pairing_domain.PairingToken(
             challenge_id="chal-new",
             pairing_secret=bytes([0x6F] * 32),
-            created_at=created,
             expires_at=created + dt.timedelta(minutes=5),
         )
         store.save(newer)
@@ -128,7 +127,6 @@ class TestFilePairingTokenStore:
         expired = pairing_domain.PairingToken(
             challenge_id="chal-exp",
             pairing_secret=bytes([0x7A] * 32),
-            created_at=created,
             expires_at=created + dt.timedelta(minutes=5),
         )
         store.save(expired)
@@ -155,7 +153,6 @@ class TestQrcodeTerminalRenderer:
     ) -> None:
         keypair = crypto_adapter.X25519KeyPairGenerator().generate()
         code = pairing_domain.PairingPayload(
-            version=pairing_domain.PAIRING_CODE_VERSION,
             relay_url="wss://relay.example.com",
             mailbox_id=keypair.mailbox_id,
             public_key=keypair.public_key,
@@ -200,8 +197,8 @@ class TestPairingCli:
         code_line = next(
             line for line in rendered.splitlines() if line.startswith("apollo://pair?")
         )
-        decoded = pairing_domain.PairingPayload.decode_code(code_line)
-        assert decoded.relay_url == "wss://relay.example.com"
+        params = urllib_parse.parse_qs(urllib_parse.urlsplit(code_line).query)
+        assert params["relay"] == ["wss://relay.example.com"]
 
     def test_should_emit_json_for_apollo_pair_json_flag(
         self,
@@ -224,7 +221,7 @@ class TestPairingCli:
         payload = json.loads(stdout.getvalue())
         assert payload["relay_url"] == "wss://relay.example.com"
         assert payload["ttl_seconds"] == pairing_domain.DEFAULT_PAIRING_TTL_SECONDS
-        assert pairing_domain.PairingPayload.decode_code(payload["pairing_code"])
+        assert payload["pairing_code"].startswith("apollo://pair?v=1&")
 
     def test_should_return_error_exit_code_when_pair_run_without_relay_url(
         self,

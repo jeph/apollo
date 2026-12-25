@@ -10,7 +10,7 @@ import types
 from typing import TYPE_CHECKING, Any
 
 import jsonrpcclient
-from tests.chat import messages, read_store, stubs
+from tests.chat import messages, stubs
 from tests.prompts import stubs as prompt_stubs
 
 from apollo_plugin.chat import (
@@ -72,8 +72,8 @@ class _FakeExecApprovalPrompt:
     command: str
     description: str
     smart_denied: bool
+    request_id: str
     metadata: dict[str, Any] | None = None
-    request_id: str | None = None
 
 
 class _FakeBasePlatformAdapter:
@@ -161,7 +161,7 @@ class _StubConversationStore:
                 title="Dinner on Saturday",
                 title_source=conversations.TitleSource.LLM,
                 latest_message_id=4,
-                created_at_ms=_FIXED_TIME_MS,
+                latest_message_preview="Booked",
                 updated_at_ms=_FIXED_TIME_MS,
             ),
         )
@@ -169,10 +169,8 @@ class _StubConversationStore:
     async def get_conversation(
         self,
         conversation_id: str,
-        *,
-        include_history: bool = True,
     ) -> conversations.ConversationSummary | None:
-        del conversation_id, include_history
+        del conversation_id
         return None
 
     async def rename_conversation(
@@ -184,8 +182,8 @@ class _StubConversationStore:
             conversation_id=conversation_id,
             title=title,
             title_source=conversations.TitleSource.USER,
-            latest_message_id=None,
-            created_at_ms=_FIXED_TIME_MS,
+            latest_message_id=4,
+            latest_message_preview="Booked",
             updated_at_ms=_FIXED_TIME_MS,
         )
 
@@ -264,7 +262,9 @@ class _Harness:
             ),
         )
         self.event_hub = event_broadcaster.SessionEventHub()
-        self.event_publisher = event_broadcaster.RpcChatEventPublisher(self.event_hub)
+        self.event_publisher = event_broadcaster.RpcChatEventPublisher(
+            self.event_hub, invalidate=lambda _id: None
+        )
         self.flush_scheduler = event_broadcaster.AsyncioDeltaFlushScheduler()
         self.prompt_service = prompts_domain.PromptService(
             dataclasses.replace(
@@ -364,9 +364,8 @@ class _Harness:
             clock=lambda: _FIXED_TIME,
         )
         conv_svc = conversations.ConversationService(
-            conversations.ConversationDependencies(
+            stubs.conversation_dependencies(
                 store=_StubConversationStore(),
-                reads=read_store.MemoryReadStore(),
                 event_publisher=self.event_publisher,
                 clock=lambda: _FIXED_TIME,
                 scheduler=self.flush_scheduler,
@@ -414,7 +413,7 @@ class _Harness:
         psk: bytes,
     ) -> tuple[noise_domain.NoiseEncryptedChannel, asyncio.Task[None]]:
         client_wire, server_wire = _make_channel_pair()
-        signal = relay_domain.AppConnectSignal(
+        signal = relay_domain.DeviceConnectSignal(
             session_id=f"sess-{device_id}",
             mailbox_id=self.mailbox_id,
             device_id=device_id,
@@ -429,17 +428,14 @@ class _Harness:
                 remote_static_public_key=self.server_public_key,
             ),
         )
-        client_channel, _ = await noise_domain.perform_initiator_handshake(
-            client_wire,
-            cipher,
-        )
-        hello_reply = await _rpc_call(
-            client_channel,
+        hello = jsonrpcclient.request_json(
             rpc_domain.METHOD_HELLO,
-            {"protocol_version": rpc_domain.PROTOCOL_VERSION},
-            request_id=1,
+            params={"protocol_version": rpc_domain.PROTOCOL_VERSION},
         )
-        assert "result" in hello_reply
+        client_channel, reply = await noise_domain.perform_initiator_handshake(
+            client_wire, cipher, initial_payload=hello.encode()
+        )
+        assert "result" in json.loads(reply)
         return client_channel, server_task
 
 

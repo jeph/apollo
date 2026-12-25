@@ -279,13 +279,12 @@ void main() {
     test('should not redraw the sheet for every part of a thought', () async {
       await ask('Which stop?');
       await hermes(
-        ChatStepEvent(
+        const ChatStepEvent(
           conversationId: 'conv-1',
           step: ActivityStep(
             stepId: 'thought',
             kind: ActivityStepKind.thought,
             status: ActivityStepStatus.running,
-            timestamp: stack.clock.now(),
             text: 'The tram',
           ),
         ),
@@ -512,11 +511,7 @@ void main() {
 
     test('should show a new chat once the last one was deleted', () async {
       await stack.conversations.upsert(
-        Conversation(
-          id: 'trip',
-          createdAt: stack.clock.now(),
-          updatedAt: stack.clock.now(),
-        ),
+        Conversation(id: 'trip', updatedAt: stack.clock.now()),
       );
       await open();
       assistant.openConversation('trip');
@@ -606,7 +601,6 @@ void main() {
         await stack.conversations.upsert(
           Conversation(
             id: id,
-            createdAt: stack.clock.now(),
             updatedAt: stack.clock.now().add(Duration(hours: index % 2)),
           ),
         );
@@ -1130,7 +1124,6 @@ void main() {
           await stack.conversations.upsert(
             Conversation(
               id: id,
-              createdAt: stack.clock.now(),
               updatedAt: stack.clock.now().subtract(Duration(hours: index)),
             ),
           );
@@ -1428,7 +1421,6 @@ void main() {
         ChatConversationSummary(
           conversationId: 'conv-1',
           latestMessageId: 1,
-          createdAt: stack.clock.now(),
           updatedAt: stack.clock.now(),
         ),
       ];
@@ -1445,7 +1437,6 @@ void main() {
         selected: true,
         screenAccess: true,
         microphone: true,
-        open: true,
       );
       await ask('What is this?');
       assistant.openConversation('trip');
@@ -1458,7 +1449,6 @@ void main() {
         ChatConversationSummary(
           conversationId: 'conv-1',
           latestMessageId: 1,
-          createdAt: stack.clock.now(),
           updatedAt: stack.clock.now(),
         ),
       ];
@@ -1510,7 +1500,7 @@ void main() {
 
   group('Looks at the screen', () {
     void androidAllowsScreen({required bool allowed}) => platform.currentState =
-        (selected: true, screenAccess: allowed, microphone: true, open: true);
+        (selected: true, screenAccess: allowed, microphone: true);
 
     SharedScreen seen() => (
       image: platform.screen.image,
@@ -1522,13 +1512,12 @@ void main() {
         hermes(ChatScreenRequestEvent(requestId: id, conversationId: chat));
 
     Future<void> failToLook() => hermes(
-      ChatStepEvent(
+      const ChatStepEvent(
         conversationId: 'conv-1',
         step: ActivityStep(
           stepId: 'look',
           kind: ActivityStepKind.tool,
           status: ActivityStepStatus.completed,
-          timestamp: stack.clock.now(),
           toolName: 'look_at_screen',
           result: '{"error": "Its screen access is turned off."}',
         ),
@@ -2015,13 +2004,12 @@ void main() {
       androidAllowsScreen(allowed: false);
       await ask('What is this?');
       await hermes(
-        ChatStepEvent(
+        const ChatStepEvent(
           conversationId: 'conv-1',
           step: ActivityStep(
             stepId: 'look',
             kind: ActivityStepKind.tool,
             status: ActivityStepStatus.running,
-            timestamp: stack.clock.now(),
             toolName: 'look_at_screen',
           ),
         ),

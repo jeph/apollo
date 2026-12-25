@@ -19,7 +19,7 @@ class Kind(enum.StrEnum):
 
 class Delivery(enum.StrEnum):
     SENT = "sent"
-    UNREGISTERED = "dead_token"
+    UNREGISTERED = "unregistered"
     FAILED = "failed"
 
 

@@ -10,8 +10,8 @@ _HOST_ZONE = pathlib.Path("/etc/localtime")
 _LANGUAGE = re.compile(r"(?!und\b)[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?")
 
 
-def known_language(tag: str | None) -> str | None:
-    return tag if tag is not None and _LANGUAGE.fullmatch(tag) else None
+def known_language(tag: str) -> str | None:
+    return tag if _LANGUAGE.fullmatch(tag) else None
 
 
 def known_time_zone(name: str | None) -> str | None:

@@ -18,16 +18,11 @@ final class RpcCallStarter implements CallStarter {
   final String Function() _agentName;
 
   @override
-  Future<String> answer(
-    String offer, {
-    required String conversationId,
-    String? voice,
-  }) async {
+  Future<String> answer(String offer, {String? voice}) async {
     final client = _client();
     if (client == null) throw const CallUnavailable();
     try {
       return await client.startLive(
-        conversationId: conversationId,
         offerSdp: offer,
         voice: voice,
         language: _language(),

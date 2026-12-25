@@ -27,20 +27,6 @@ def _fake_translate(key: str, **kwargs: object) -> str:
 
 
 class TestHermesPromptHelpers:
-    def test_should_flatten_string_dict_and_sequence_clarify_choices(self) -> None:
-        flattened = prompts_hermes.flatten_clarify_choices(
-            [
-                " 7:30 PM (Recommended) ",
-                {"label": "7:15 PM"},
-                {"description": "7:45 PM"},
-                ["8:00", "PM"],
-                None,
-                {"name": "ignored"},
-            ],
-        )
-
-        assert flattened == ("7:30 PM (Recommended)", "7:15 PM", "7:45 PM", "8:00 PM")
-
     def test_should_map_approval_settle_reasons_to_prompt_close_reasons(self) -> None:
         assert (
             prompts_hermes.map_approval_settle_reason("timeout")
@@ -66,7 +52,6 @@ class TestHermesPromptBridge:
     ) -> None:
         clarify_calls: list[tuple[str, str]] = []
         card_calls: list[tuple[str, str, str]] = []
-        fallback_calls: list[tuple[str, str]] = []
         observers: list[tuple[str, str, Callable[[str], None]]] = []
 
         def _resolve_clarify(clarify_id: str, response: str) -> bool:
@@ -77,10 +62,6 @@ class TestHermesPromptBridge:
             if clarify_id == "c-multi":
                 return types.SimpleNamespace(multi_select=True)
             return types.SimpleNamespace(multi_select=False)
-
-        def _resolve_approval(session_key: str, choice: str) -> int:
-            fallback_calls.append((session_key, choice))
-            return 1
 
         def _resolve_approval_card(
             session_key: str,
@@ -104,7 +85,6 @@ class TestHermesPromptBridge:
                 resolve_gateway_clarify=_resolve_clarify,
                 get_pending_clarify=_get_pending,
                 clarify_skipped_sentinel="\x00skipped",
-                resolve_gateway_approval=_resolve_approval,
                 resolve_gateway_approval_card=_resolve_approval_card,
                 ack_gateway_approval=lambda _s, request: request == "req-1",
                 observe_gateway_settle=_observe_settle,
@@ -131,16 +111,7 @@ class TestHermesPromptBridge:
             )
             is True
         )
-        assert (
-            bridge.resolve_approval(
-                "apollo:dm:conv-1",
-                prompts_domain.ApprovalDecision.DENY,
-                request_id=None,
-            )
-            is True
-        )
         assert card_calls == [("apollo:dm:conv-1", "once", "req-1")]
-        assert fallback_calls == [("apollo:dm:conv-1", "deny")]
 
         assert bridge.is_approval_pending("s", "req-1") is True
         assert bridge.is_approval_pending("s", "req-2") is False

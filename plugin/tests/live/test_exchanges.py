@@ -196,13 +196,6 @@ class TestSignInCheck:
         assert hermes.requests == [((), {"read_only": True})]
         assert _SIGN_IN not in caplog.text
 
-    def test_should_not_guess_when_hermes_cannot_be_asked(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setitem(sys.modules, "hermes_cli.auth_codex", None)
-
-        assert _signed_in(_Hermes(None)).is_signed_in() is None
-
 
 class _Server(http.server.ThreadingHTTPServer):
     reply_status = 201
@@ -305,7 +298,7 @@ class TestChoosingWhereRequestsGo:
             port=server.server_port, request_signed_in=hermes.request_signed_in
         )
 
-        call = asyncio.run(live.start(domain.Offer("trip", sdp="v=0")))
+        call = asyncio.run(live.start(domain.Offer(sdp="v=0", language="en-US")))
         with pytest.raises(domain.UnavailableError):
             asyncio.run(live.look(domain.Look(jpeg=b"picture")))
 
@@ -321,7 +314,7 @@ class TestChoosingWhereRequestsGo:
         live = _service(request_signed_in=hermes.request_signed_in)
 
         with pytest.raises(domain.NotSignedInError):
-            asyncio.run(live.start(domain.Offer("trip", sdp="v=0")))
+            asyncio.run(live.start(domain.Offer(sdp="v=0", language="en-US")))
         with pytest.raises(domain.NotSignedInError):
             asyncio.run(live.look(domain.Look(jpeg=b"picture")))
 
@@ -356,7 +349,7 @@ class TestModelSettings:
 
         settings["live_model"] = setting
         with pytest.raises(domain.NotSignedInError):
-            asyncio.run(live.start(domain.Offer("trip", sdp="v=0")))
+            asyncio.run(live.start(domain.Offer(sdp="v=0", language="en-US")))
         settings["live_look_model"] = setting
         with pytest.raises(domain.NotSignedInError):
             asyncio.run(live.look(domain.Look(jpeg=b"picture")))

@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING, Any
 import apollo_plugin
 
 if TYPE_CHECKING:
-    from apollo_plugin.lifecycle import domain as lifecycle_domain
     from apollo_plugin.lifecycle import hermes_adapter
 
 __all__ = ["register"]
@@ -19,7 +18,5 @@ def _request_signed_in(*args: object, **kwargs: object) -> object:
     return requests.credentialed_provider_request(*args, **kwargs)
 
 
-def register(
-    ctx: hermes_adapter.HermesPluginContext,
-) -> lifecycle_domain.RegistrationStatus:
-    return apollo_plugin.register(ctx, request_signed_in=_request_signed_in)
+def register(ctx: hermes_adapter.HermesPluginContext) -> None:
+    apollo_plugin.register(ctx, request_signed_in=_request_signed_in)

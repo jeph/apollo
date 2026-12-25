@@ -1021,7 +1021,6 @@ void main() {
         stepId: 'look',
         kind: ActivityStepKind.tool,
         status: ActivityStepStatus.completed,
-        timestamp: stack.clock.now(),
         toolName: 'look_at_screen',
         result: jsonEncode({
           'app': 'Chrome',

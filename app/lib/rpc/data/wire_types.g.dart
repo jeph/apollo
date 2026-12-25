@@ -62,7 +62,6 @@ final class ActivityStepWire {
     required this.status,
     required this.stepId,
     required this.text,
-    required this.timestampMs,
     required this.toolName,
   });
 
@@ -74,7 +73,6 @@ final class ActivityStepWire {
   final WireStepStatus status;
   final String stepId;
   final String? text;
-  final int timestampMs;
   final String? toolName;
 
   factory ActivityStepWire.fromJson(Map<String, dynamic> json) {
@@ -89,7 +87,6 @@ final class ActivityStepWire {
       status: WireStepStatus.fromJson(json['status']),
       stepId: json['step_id'] as String,
       text: json['text'] == null ? null : json['text'] as String,
-      timestampMs: json['timestamp_ms'] as int,
       toolName: json['tool_name'] == null ? null : json['tool_name'] as String,
     );
   }
@@ -103,7 +100,6 @@ final class ActivityStepWire {
     'status': status.toJson(),
     'step_id': stepId,
     'text': text,
-    'timestamp_ms': timestampMs,
     'tool_name': toolName,
   };
 }
@@ -519,7 +515,6 @@ final class ConversationEventParams {
   ConversationEventParams({
     required this.action,
     required this.conversationId,
-    required this.createdAtMs,
     this.emoji,
     required this.latestMessageId,
     required this.timestampMs,
@@ -529,7 +524,6 @@ final class ConversationEventParams {
 
   final WireConversationAction action;
   final String conversationId;
-  final int? createdAtMs;
   final String? emoji;
   final int? latestMessageId;
   final int timestampMs;
@@ -540,9 +534,6 @@ final class ConversationEventParams {
     return ConversationEventParams(
       action: WireConversationAction.fromJson(json['action']),
       conversationId: json['conversation_id'] as String,
-      createdAtMs: json['created_at_ms'] == null
-          ? null
-          : json['created_at_ms'] as int,
       emoji: json['emoji'] == null ? null : json['emoji'] as String,
       latestMessageId: json['latest_message_id'] == null
           ? null
@@ -558,7 +549,6 @@ final class ConversationEventParams {
   Map<String, dynamic> toJson() => {
     'action': action.toJson(),
     'conversation_id': conversationId,
-    'created_at_ms': createdAtMs,
     if (emoji != null) 'emoji': emoji,
     'latest_message_id': latestMessageId,
     'timestamp_ms': timestampMs,
@@ -633,7 +623,6 @@ final class ConversationReadEventParams {
 final class ConversationSummaryWire {
   ConversationSummaryWire({
     required this.conversationId,
-    required this.createdAtMs,
     this.emoji,
     this.lastReadMessageId,
     required this.latestMessageId,
@@ -643,28 +632,22 @@ final class ConversationSummaryWire {
   });
 
   final String conversationId;
-  final int createdAtMs;
   final String? emoji;
   final int? lastReadMessageId;
-  final int? latestMessageId;
-  final String? latestMessagePreview;
+  final int latestMessageId;
+  final String latestMessagePreview;
   final String? title;
   final int updatedAtMs;
 
   factory ConversationSummaryWire.fromJson(Map<String, dynamic> json) {
     return ConversationSummaryWire(
       conversationId: json['conversation_id'] as String,
-      createdAtMs: json['created_at_ms'] as int,
       emoji: json['emoji'] == null ? null : json['emoji'] as String,
       lastReadMessageId: json['last_read_message_id'] == null
           ? null
           : json['last_read_message_id'] as int,
-      latestMessageId: json['latest_message_id'] == null
-          ? null
-          : json['latest_message_id'] as int,
-      latestMessagePreview: json['latest_message_preview'] == null
-          ? null
-          : json['latest_message_preview'] as String,
+      latestMessageId: json['latest_message_id'] as int,
+      latestMessagePreview: json['latest_message_preview'] as String,
       title: json['title'] == null ? null : json['title'] as String,
       updatedAtMs: json['updated_at_ms'] as int,
     );
@@ -672,7 +655,6 @@ final class ConversationSummaryWire {
 
   Map<String, dynamic> toJson() => {
     'conversation_id': conversationId,
-    'created_at_ms': createdAtMs,
     if (emoji != null) 'emoji': emoji,
     if (lastReadMessageId != null) 'last_read_message_id': lastReadMessageId,
     'latest_message_id': latestMessageId,
@@ -1177,20 +1159,17 @@ final class MessageEventParams {
 final class ModelPickerModelWire {
   ModelPickerModelWire({
     required this.isCurrent,
-    required this.label,
     required this.modelId,
     required this.usageBadge,
   });
 
   final bool isCurrent;
-  final String label;
   final String modelId;
   final String? usageBadge;
 
   factory ModelPickerModelWire.fromJson(Map<String, dynamic> json) {
     return ModelPickerModelWire(
       isCurrent: json['is_current'] as bool,
-      label: json['label'] as String,
       modelId: json['model_id'] as String,
       usageBadge: json['usage_badge'] == null
           ? null
@@ -1200,7 +1179,6 @@ final class ModelPickerModelWire {
 
   Map<String, dynamic> toJson() => {
     'is_current': isCurrent,
-    'label': label,
     'model_id': modelId,
     'usage_badge': usageBadge,
   };
@@ -2286,7 +2264,6 @@ final class SpokenTurnWire {
 final class StartLiveParams {
   StartLiveParams({
     required this.agentName,
-    required this.conversationId,
     required this.language,
     required this.offerSdp,
     this.timeZone,
@@ -2294,7 +2271,6 @@ final class StartLiveParams {
   });
 
   final String agentName;
-  final String conversationId;
   final String language;
   final String offerSdp;
   final String? timeZone;
@@ -2304,7 +2280,6 @@ final class StartLiveParams {
     if (json.keys.any(
       (key) => !const {
         'agent_name',
-        'conversation_id',
         'language',
         'offer_sdp',
         'time_zone',
@@ -2314,7 +2289,6 @@ final class StartLiveParams {
       throw const FormatException('Unexpected field in StartLiveParams');
     return StartLiveParams(
       agentName: json['agent_name'] as String,
-      conversationId: json['conversation_id'] as String,
       language: json['language'] as String,
       offerSdp: json['offer_sdp'] as String,
       timeZone: json['time_zone'] == null ? null : json['time_zone'] as String,
@@ -2324,7 +2298,6 @@ final class StartLiveParams {
 
   Map<String, dynamic> toJson() => {
     'agent_name': agentName,
-    'conversation_id': conversationId,
     'language': language,
     'offer_sdp': offerSdp,
     if (timeZone != null) 'time_zone': timeZone,
@@ -2381,7 +2354,6 @@ final class StepEventParams {
     required this.status,
     required this.stepId,
     required this.text,
-    required this.timestampMs,
     required this.toolName,
   });
 
@@ -2394,7 +2366,6 @@ final class StepEventParams {
   final WireStepStatus status;
   final String stepId;
   final String? text;
-  final int timestampMs;
   final String? toolName;
 
   factory StepEventParams.fromJson(Map<String, dynamic> json) {
@@ -2410,7 +2381,6 @@ final class StepEventParams {
       status: WireStepStatus.fromJson(json['status']),
       stepId: json['step_id'] as String,
       text: json['text'] == null ? null : json['text'] as String,
-      timestampMs: json['timestamp_ms'] as int,
       toolName: json['tool_name'] == null ? null : json['tool_name'] as String,
     );
   }
@@ -2425,7 +2395,6 @@ final class StepEventParams {
     'status': status.toJson(),
     'step_id': stepId,
     'text': text,
-    'timestamp_ms': timestampMs,
     'tool_name': toolName,
   };
 }
@@ -2802,7 +2771,6 @@ final class VisibilityParams {
 }
 
 enum WireConversationAction {
-  CREATED('created'),
   UPDATED('updated'),
   DELETED('deleted');
 
@@ -2810,7 +2778,6 @@ enum WireConversationAction {
   final String value;
   String toJson() => value;
   factory WireConversationAction.fromJson(Object? json) => switch (json) {
-    'created' => WireConversationAction.CREATED,
     'updated' => WireConversationAction.UPDATED,
     'deleted' => WireConversationAction.DELETED,
     _ => throw const FormatException('Invalid WireConversationAction'),
@@ -3058,7 +3025,7 @@ enum WireTurnStatus {
 }
 
 const rpcCompressionDictionary =
-    "\"reason\":\"invalid_params\",\"details\":\"gateway_unavailable\"unauthorized\"error\":{\"code\":-32602,\"message\":\"Invalid params\",\"data\":{\"reason\":\"not_found\",\"current_model\":\"\",\"current_provider_name\":\"\",\"providers\":[{\"slug\":\"\",\"name\":\"\",\"is_current\":false,\"total_models\":\"plan_line\":\"\",\"models\":[{\"model_id\":\"\",\"label\":\"\",\"is_current\":false}\"model_picker\",\"choice_picker\",\"slash_confirm\",\"timeout_seconds\":300\"command\":\"\",\"reason\":\"\",\"actions\":[{\"label\":\"\",\"choice\":\"\",\"style\":\"\"question\":{\"question\":\"\",\"choices\":[{\"label\":\"\",\"recommended\":false}],\"multi_select\":false},\"approval\":null{\"commands\":[{\"name\":\"\",\"description\":\"\",\"aliases\":[],\"args_hint\":\"\",\"subcommands\":[]},{\"name\":\"\"method\":\"phone_action\",\"action\":{\"kind\":\"tap\",\"app\":\"\",\"element\":\"method\":\"report_phone_action\",\"params\":{\"app\":\"\",\"elements\":\"\",\"request_id\":\"\"method\":\"screen_request\",\"params\":{\"request_id\":\"\",\"picture\":true,\"method\":\"share_screen\",\"params\":{\"app\":\"\",\"request_id\":\"\"method\":\"respond\",\"params\":{\"choice\":\"\",\"conversation_id\":\"\",\"prompt_id\":\"\"method\":\"start_live\",\"params\":{\"offer_sdp\":\"\\r\\na=\"method\":\"look_at_screen\",\"params\":{\"method\":\"live_status\"\"method\":\"rename\",\"params\":{\"method\":\"delete\",\"params\":{\"method\":\"stop\"\"method\":\"search\",\"params\":{\"before_id\":,\"query\":\"{\"matches\":[{\"conversation_id\":\"\",\"message_id\":,\"role\":\"user\",\"timestamp_ms\":\"match_count\":1,\"snippet\":[{\"text\":\"\",\"matched\":false},{\"text\":\"\",\"matched\":true}\"method\":\"read_inbox\",\"params\":{\"through_id\":\"method\":\"prompt_closed\",\"params\":{\"prompt_id\":\"\"method\":\"prompt\",\"params\":{\"event_id\":\"\",\"prompt_id\":\"\",\"conversation_id\":\"\"method\":\"inbox\",\"params\":{\"card_id\":,\"title\":null,\"content\":\"\",\"created_at_ms\":\"is_read\":false,\"conversation_id\":null}\"method\":\"pending_message\",\"params\":{\"conversation_id\":\"\",\"client_message_id\":\"\"text\":\"\",\"is_queued\":false,\"removed\":false}\"method\":\"get_attachment\",\"params\":{\"id\":\"\",\"offset\":\"file_sha256\":\"\",\"method\":\"upload_offset\"\"method\":\"upload_chunk\",\"params\":{\"client_message_id\":\"\",\"offset\":{\"jsonrpc\":\"2.0\",\"result\":{\"next_offset\":\"attachments\":[{\"id\":\"\",\"name\":\"\",\"mime_type\":\"image/jpeg\",\"size_bytes\":\"inline_image\":true}],\"inline_image\":false,\"sha256\":\"\"method\":\"send\",\"params\":{\"can_control_phone\":true,\"can_show_screen\":true,\"client_message_id\":\"\",\"conversation_id\":\"\",\"from_live\":true,\"text\":\"{\"jsonrpc\":\"2.0\",\"result\":{\"deduplicated\":false},\"id\":\"method\":\"sync\",\"params\":{\"conversation_cursor\":\"\",\"inbox_revision\":\"known_prompt_ids\":[]},\"id\":{\"jsonrpc\":\"2.0\",\"method\":\"synced\",\"params\":{\"result\":{\"conversation_cursor\":\"\"inbox_revision\":0,\"reset_conversations\":false,\"deleted_conversation_ids\":[],\"closed_prompt_ids\":[],\"conversations\":[],\"prompts\":[],\"inbox\":[]}}\"method\":\"history\",\"params\":{\"after_id\":,\"conversation_id\":\"\",\"fingerprint\":\"v1:\"limit\":50},\"id\":{\"jsonrpc\":\"2.0\",\"result\":{\"messages\":[{\"message_id\":\"role\":\"user\",\"content\":\"\",\"timestamp_ms\":\"steps\":[]}],\"has_more\":false,\"unchanged\":true},\"id\":\"method\":\"visibility\",\"params\":{\"can_control_phone\":true,\"conversation_id\":\"\"previews\":[\"\"],\"screen_conversation_id\":\"\"method\":\"read_conversation\",\"params\":{\"conversation_id\":\"\",\"through_id\":{\"jsonrpc\":\"2.0\",\"method\":\"conversation_read\",\"params\":{\"conversation_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"conversation\",\"params\":{\"conversation_id\":\"\"action\":\"updated\",\"timestamp_ms\":17,\"title\":\"\",\"latest_message_id\":,\"latest_message_preview\":\"\",\"last_read_message_id\":\"created_at_ms\":17,\"updated_at_ms\":17},{\"conversation_id\":\"\",\"title\":\"\",\"emoji\":\"{\"jsonrpc\":\"2.0\",\"method\":\"turn\",\"params\":{\"event_id\":\"\",\"conversation_id\":\"\"status\":\"started\",\"status\":\"finished\",\"timestamp_ms\":17,\"client_message_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"message\",\"params\":{\"event_id\":\"\",\"activity\":{\"steps\":[\"conversation_id\":\"\",\"role\":\"assistant\",\"content\":\"\",\"timestamp_ms\":17,\"message_id\":,\"client_message_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"activity\",\"params\":{\"steps\":[{\"jsonrpc\":\"2.0\",\"method\":\"step\",\"params\":{\"conversation_id\":\"\",\"step_id\":\"\"kind\":\"tool\",\"status\":\"running\",\"timestamp_ms\":17,\"tool_name\":\"\",\"arguments\":\"{\"kind\":\"thought\",\"status\":\"completed\",\"timestamp_ms\":17,\"duration_ms\":\"text\":\"\",\"result\":\"{\\\"\",\"error\":null{\"jsonrpc\":\"2.0\",\"method\":\"step_delta\",\"params\":{\"conversation_id\":\"\"step_id\":\"\",\"delta\":\" the \"}}{\"jsonrpc\":\"2.0\",\"method\":\"delta\",\"params\":{\"conversation_id\":\"\",\"delta\":\"\",\"reset\":false}}";
+    "\"reason\":\"invalid_params\",\"details\":\"gateway_unavailable\"unauthorized\"error\":{\"code\":-32602,\"message\":\"Invalid params\",\"data\":{\"reason\":\"not_found\",\"current_model\":\"\",\"current_provider_name\":\"\",\"providers\":[{\"slug\":\"\",\"name\":\"\",\"is_current\":false,\"total_models\":\"plan_line\":\"\",\"models\":[{\"model_id\":\"\",\"is_current\":false}\"model_picker\",\"choice_picker\",\"slash_confirm\",\"timeout_seconds\":300\"command\":\"\",\"reason\":\"\",\"actions\":[{\"label\":\"\",\"choice\":\"\",\"style\":\"\"question\":{\"question\":\"\",\"choices\":[{\"label\":\"\",\"recommended\":false}],\"multi_select\":false},\"approval\":null{\"commands\":[{\"name\":\"\",\"description\":\"\",\"aliases\":[],\"args_hint\":\"\",\"subcommands\":[]},{\"name\":\"\"method\":\"phone_action\",\"action\":{\"kind\":\"tap\",\"app\":\"\",\"element\":\"method\":\"report_phone_action\",\"params\":{\"app\":\"\",\"elements\":\"\",\"request_id\":\"\"method\":\"screen_request\",\"params\":{\"request_id\":\"\",\"method\":\"share_screen\",\"params\":{\"app\":\"\",\"request_id\":\"\"method\":\"respond\",\"params\":{\"choice\":\"\",\"conversation_id\":\"\",\"prompt_id\":\"\"method\":\"start_live\",\"params\":{\"offer_sdp\":\"\\r\\na=\"method\":\"look_at_screen\",\"params\":{\"method\":\"live_status\"\"method\":\"rename\",\"params\":{\"method\":\"delete\",\"params\":{\"method\":\"stop\"\"method\":\"search\",\"params\":{\"before_id\":,\"query\":\"{\"matches\":[{\"conversation_id\":\"\",\"message_id\":,\"role\":\"user\",\"timestamp_ms\":\"match_count\":1,\"snippet\":[{\"text\":\"\",\"matched\":false},{\"text\":\"\",\"matched\":true}\"method\":\"read_inbox\",\"params\":{\"through_id\":\"method\":\"prompt_closed\",\"params\":{\"prompt_id\":\"\"method\":\"prompt\",\"params\":{\"event_id\":\"\",\"prompt_id\":\"\",\"conversation_id\":\"\"method\":\"inbox\",\"params\":{\"card_id\":,\"title\":null,\"content\":\"\",\"created_at_ms\":\"is_read\":false,\"conversation_id\":null}\"method\":\"pending_message\",\"params\":{\"conversation_id\":\"\",\"client_message_id\":\"\"text\":\"\",\"is_queued\":false,\"removed\":false}\"method\":\"get_attachment\",\"params\":{\"id\":\"\",\"offset\":\"file_sha256\":\"\",\"method\":\"upload_offset\"\"method\":\"upload_chunk\",\"params\":{\"client_message_id\":\"\",\"offset\":{\"jsonrpc\":\"2.0\",\"result\":{\"next_offset\":\"attachments\":[{\"id\":\"\",\"name\":\"\",\"mime_type\":\"image/jpeg\",\"size_bytes\":\"inline_image\":true}],\"inline_image\":false,\"sha256\":\"\"method\":\"send\",\"params\":{\"can_control_phone\":true,\"can_show_screen\":true,\"client_message_id\":\"\",\"conversation_id\":\"\",\"from_live\":true,\"text\":\"{\"jsonrpc\":\"2.0\",\"result\":{\"deduplicated\":false},\"id\":\"method\":\"sync\",\"params\":{\"conversation_cursor\":\"\",\"inbox_revision\":\"known_prompt_ids\":[]},\"id\":{\"jsonrpc\":\"2.0\",\"method\":\"synced\",\"params\":{\"result\":{\"conversation_cursor\":\"\"inbox_revision\":0,\"reset_conversations\":false,\"deleted_conversation_ids\":[],\"closed_prompt_ids\":[],\"conversations\":[],\"prompts\":[],\"inbox\":[]}}\"method\":\"history\",\"params\":{\"after_id\":,\"conversation_id\":\"\",\"fingerprint\":\"v1:\"limit\":50},\"id\":{\"jsonrpc\":\"2.0\",\"result\":{\"messages\":[{\"message_id\":\"role\":\"user\",\"content\":\"\",\"timestamp_ms\":\"steps\":[]}],\"has_more\":false,\"unchanged\":true},\"id\":\"method\":\"visibility\",\"params\":{\"can_control_phone\":true,\"conversation_id\":\"\"previews\":[\"\"],\"screen_conversation_id\":\"\"method\":\"read_conversation\",\"params\":{\"conversation_id\":\"\",\"through_id\":{\"jsonrpc\":\"2.0\",\"method\":\"conversation_read\",\"params\":{\"conversation_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"conversation\",\"params\":{\"conversation_id\":\"\"action\":\"updated\",\"timestamp_ms\":17,\"title\":\"\",\"latest_message_id\":,\"latest_message_preview\":\"\",\"last_read_message_id\":\"updated_at_ms\":17},{\"conversation_id\":\"\",\"title\":\"\",\"emoji\":\"{\"jsonrpc\":\"2.0\",\"method\":\"turn\",\"params\":{\"event_id\":\"\",\"conversation_id\":\"\"status\":\"started\",\"status\":\"finished\",\"timestamp_ms\":17,\"client_message_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"message\",\"params\":{\"event_id\":\"\",\"activity\":{\"steps\":[\"conversation_id\":\"\",\"role\":\"assistant\",\"content\":\"\",\"timestamp_ms\":17,\"message_id\":,\"client_message_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"activity\",\"params\":{\"steps\":[{\"jsonrpc\":\"2.0\",\"method\":\"step\",\"params\":{\"conversation_id\":\"\",\"step_id\":\"\"kind\":\"tool\",\"status\":\"running\",\"tool_name\":\"\",\"arguments\":\"{\"kind\":\"thought\",\"status\":\"completed\",\"duration_ms\":\"text\":\"\",\"result\":\"{\\\"\",\"error\":null{\"jsonrpc\":\"2.0\",\"method\":\"step_delta\",\"params\":{\"conversation_id\":\"\"step_id\":\"\",\"delta\":\" the \"}}{\"jsonrpc\":\"2.0\",\"method\":\"delta\",\"params\":{\"conversation_id\":\"\",\"delta\":\"\",\"reset\":false}}";
 const rpcMethodAck = 'ack';
 const rpcMethodAddSpokenLines = 'add_spoken_lines';
 const rpcMethodBeginPush = 'begin_push';

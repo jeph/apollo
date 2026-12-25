@@ -8,12 +8,7 @@ import 'package:meta/meta.dart';
 
 enum AssistantMood { resting, working }
 
-typedef AssistantState = ({
-  bool selected,
-  bool screenAccess,
-  bool microphone,
-  bool open,
-});
+typedef AssistantState = ({bool selected, bool screenAccess, bool microphone});
 
 /// What came of asking for the microphone. Android no longer asks once it is
 /// [blocked], and only its settings can change that.

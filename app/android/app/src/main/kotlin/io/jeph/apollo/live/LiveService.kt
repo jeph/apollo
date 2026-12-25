@@ -33,7 +33,7 @@ class LiveService : Service() {
 
     private fun enterForeground(): Refusal? {
         val hasEntered = entersForeground(ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-        return if (hasEntered) null else Refusal.BACKGROUND
+        return if (hasEntered) null else Refusal.UNAVAILABLE
     }
 }
 
@@ -44,7 +44,7 @@ internal class ForegroundMicrophone(private val context: Context) : MicrophoneSe
         val permission = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
         if (permission != PackageManager.PERMISSION_GRANTED) return Refusal.PERMISSION
         val isStarted = startsInForeground { context.startForegroundService(intent) }
-        return if (isStarted) null else Refusal.BACKGROUND
+        return if (isStarted) null else Refusal.UNAVAILABLE
     }
 
     override fun stop() {

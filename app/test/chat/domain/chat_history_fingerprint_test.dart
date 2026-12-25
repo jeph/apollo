@@ -163,29 +163,26 @@ void main() {
           role: ChatMessageRole.assistant,
           content: 'Three places nearby.',
           steps: [
-            ActivityStep(
+            const ActivityStep(
               stepId: 'thought-1',
               kind: ActivityStepKind.thought,
               status: ActivityStepStatus.completed,
-              timestamp: DateTime.fromMillisecondsSinceEpoch(2000, isUtc: true),
               durationMs: 3000,
               text: 'Four people, Saturday 7:30 🍝',
             ),
-            ActivityStep(
+            const ActivityStep(
               stepId: 'tool-1',
               kind: ActivityStepKind.tool,
               status: ActivityStepStatus.completed,
-              timestamp: DateTime.fromMillisecondsSinceEpoch(3500, isUtc: true),
               durationMs: 1800,
               toolName: 'web_search',
               arguments: '{"query":"pasta near home"}',
               result: '{"results":[{"title":"Osteria Lume"}]}',
             ),
-            ActivityStep(
+            const ActivityStep(
               stepId: 'tool-2',
               kind: ActivityStepKind.tool,
               status: ActivityStepStatus.failed,
-              timestamp: DateTime.fromMillisecondsSinceEpoch(4200, isUtc: true),
               toolName: 'calendar_check',
               arguments: '{"date":"2026-12-12"}',
               error: 'Calendar API timed out',
@@ -214,11 +211,10 @@ void main() {
           role: ChatMessageRole.assistant,
           content: 'Three places nearby.',
           steps: [
-            ActivityStep(
+            const ActivityStep(
               stepId: 'thought-1',
               kind: ActivityStepKind.thought,
               status: ActivityStepStatus.completed,
-              timestamp: DateTime.fromMillisecondsSinceEpoch(2000, isUtc: true),
               durationMs: 3100,
               text: 'Four people, Saturday 7:30 🍝',
             ),

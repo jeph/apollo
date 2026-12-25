@@ -277,7 +277,6 @@ void main() {
       conversationId: 'trip',
       latestMessageId: 43,
       lastReadMessageId: read,
-      createdAt: stack.clock.now(),
       updatedAt: stack.clock.now(),
     );
 

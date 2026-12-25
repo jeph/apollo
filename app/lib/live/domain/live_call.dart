@@ -150,8 +150,7 @@ final class LiveCall {
       VoiceStartedSpeaking() ||
       VoiceStoppedSpeaking() ||
       UserSaid() ||
-      VoiceSaid() ||
-      AllowanceUsed() => current,
+      VoiceSaid() => current,
     });
   }
 

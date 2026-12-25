@@ -133,7 +133,7 @@ final class ShareDrain {
         return
       } catch {
         if !Task.isCancelled {
-          _ = await deliver(["files": [], "error": "Couldn’t update pending shares."])
+          _ = await deliver(["error": "Couldn’t update pending shares."])
         }
       }
     }
@@ -149,7 +149,7 @@ final class ShareDrain {
     } catch CocoaError.fileReadNoPermission {
       throw CocoaError(.fileReadNoPermission)
     } catch {
-      return ["files": [], "error": (error as? ShareFailure ?? .unreadable).localizedDescription]
+      return ["error": (error as? ShareFailure ?? .unreadable).localizedDescription]
     }
   }
 }

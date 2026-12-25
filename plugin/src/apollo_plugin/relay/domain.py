@@ -7,7 +7,7 @@ import enum
 import logging
 import math
 from collections.abc import Awaitable, Callable, Coroutine
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Protocol, TypeAlias
 from urllib import parse as urllib_parse
 
 from apollo_plugin.push import domain as push_domain
@@ -123,11 +123,20 @@ class RelayConfig:
 
 
 @dataclasses.dataclass(frozen=True)
-class AppConnectSignal:
+class DeviceConnectSignal:
     session_id: str
     mailbox_id: str
-    device_id: str | None = None
-    challenge_id: str | None = None
+    device_id: str
+
+
+@dataclasses.dataclass(frozen=True)
+class ChallengeConnectSignal:
+    session_id: str
+    mailbox_id: str
+    challenge_id: str
+
+
+AppConnectSignal: TypeAlias = DeviceConnectSignal | ChallengeConnectSignal
 
 
 class SessionAdmissionUnavailableError(Exception):
@@ -145,9 +154,7 @@ class RelayStatusSnapshot:
     relay_url: str
     mailbox_id: str
     active_sessions: int
-    reconnect_attempts: int
     pid: int
-    updated_at: dt.datetime
     connected_at: dt.datetime | None = None
     last_error: str | None = None
 
@@ -199,11 +206,6 @@ class RelayRuntime:
     on_connected: Callable[[], None]
 
 
-async def drain_data_session(data_channel: DataChannel) -> None:
-    while await data_channel.recv_bytes() is not None:
-        pass
-
-
 class RelayClient:
     def __init__(
         self,
@@ -236,15 +238,10 @@ class RelayClient:
             relay_url=self._config.relay_url,
             mailbox_id=self._mailbox_id,
             active_sessions=len(self._active_sessions),
-            reconnect_attempts=self._reconnect_attempts,
             pid=self._runtime.pid,
-            updated_at=self._runtime.clock(),
             connected_at=self._connected_at,
             last_error=self._last_error,
         )
-
-    def active_session_ids(self) -> frozenset[str]:
-        return frozenset(self._active_sessions)
 
     def start(self) -> None:
         self._connected_event.clear()

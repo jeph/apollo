@@ -14,8 +14,5 @@ cask "apollo" do
 
   uninstall quit: "io.jeph.apollo"
 
-  zap trash: [
-    "~/Library/Containers/io.jeph.apollo",
-    "~/Library/Preferences/io.jeph.apollo.plist",
-  ]
+  zap trash: "~/Library/Containers/io.jeph.apollo"
 end

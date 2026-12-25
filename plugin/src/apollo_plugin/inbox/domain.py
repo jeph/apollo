@@ -92,9 +92,6 @@ class InboxService:
             created_at_ms=self._now_ms(),
         )
 
-    def for_conversation(self, conversation_id: str) -> InboxCard | None:
-        return self._store.get_by_conversation(conversation_id)
-
     def changes(
         self, *, after_revision: int, limit: int
     ) -> tuple[tuple[int, InboxCard], ...]:

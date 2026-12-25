@@ -27,7 +27,6 @@ ActivityStep _search(String result) => ActivityStep(
   stepId: 'search',
   kind: ActivityStepKind.tool,
   status: ActivityStepStatus.completed,
-  timestamp: _time,
   toolName: 'web_search',
   arguments: '{"query":"ristorante 🍝"}',
   result: result,
@@ -143,7 +142,6 @@ void main() {
               conversationId: chat,
               title: chat,
               latestMessageId: 3,
-              createdAt: _time,
               updatedAt: _time,
             ),
         ];

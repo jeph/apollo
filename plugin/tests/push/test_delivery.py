@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from cryptography.hazmat.primitives.ciphers import aead
-from tests.chat import hermes_store
+from tests.chat import hermes_store, stubs
 
 from apollo_plugin.chat import (
     conversations,
@@ -134,7 +134,9 @@ class _Harness:
             )
         )
         self.hub = event_broadcaster.SessionEventHub(pushes=self.pushes)
-        self.publisher = event_broadcaster.RpcChatEventPublisher(self.hub)
+        self.publisher = event_broadcaster.RpcChatEventPublisher(
+            self.hub, invalidate=lambda _id: None
+        )
 
     async def send(self, push: domain.Push) -> domain.Delivery:
         self.sent.append(push)
@@ -220,7 +222,7 @@ def _app_inbox(tmp_path: pathlib.Path) -> Iterator[tuple[_Harness, inbox.InboxSe
         return False
 
     try:
-        sqlalchemy_db.initialize_schema(engine)
+        sqlalchemy_db.initialize_schema(engine, now_ms=lambda: 0)
         store = inbox_storage.SqlAlchemyInboxStore(engine)
         yield (
             app,
@@ -320,21 +322,24 @@ class TestReplyDismissals:
         self, tmp_path: pathlib.Path
     ) -> None:
         engine = sqlalchemy_db.create_sqlite_engine(tmp_path / "chat.db")
-        sqlalchemy_db.initialize_schema(engine)
+        sqlalchemy_db.initialize_schema(engine, now_ms=lambda: 0)
         app = _Harness()
         messages = message_store.SqlAlchemyMessageStore(engine)
         threads = hermes_conversation_store.HermesConversationStore(
             tmp_path,
             messages=messages,
             persistence=hermes_store.persistence(hermes_store.Sessions([])),
+            route_cleaner=stubs.UNUSED,
         )
         service = conversations.ConversationService(
-            conversations.ConversationDependencies(
-                store=threads,
-                event_publisher=app.publisher,
+            dataclasses.replace(
+                stubs.conversation_dependencies(
+                    store=threads,
+                    event_publisher=app.publisher,
+                    clock=lambda: dt.datetime(2026, 1, 1, tzinfo=dt.UTC),
+                    scheduler=app.scheduler,
+                ),
                 reads=sqlalchemy_store.SqlAlchemyConversationReadStore(engine),
-                clock=lambda: dt.datetime(2026, 1, 1, tzinfo=dt.UTC),
-                scheduler=app.scheduler,
             )
         )
 
@@ -709,7 +714,7 @@ class TestNotifications:
         asyncio.run(scenario())
 
     @pytest.mark.parametrize("message_id", [None, 12])
-    def test_should_still_accept_an_event_ack_for_a_reply(
+    def test_should_accept_an_event_ack_for_a_reply(
         self, message_id: int | None
     ) -> None:
         async def scenario() -> None:

@@ -127,7 +127,7 @@ One reply covers every request in its turn. The phone sees:
 | Too late to steer | `pending_message B`, A's reply, `turn started B`, `message user B`, B's reply, `turn finished B`. There is no `turn finished A` |
 | Background result | A reply outside any turn |
 | Failure | A reply with the error, then `turn failed A` |
-| Question or approval | `prompt`, then `prompt_closed` with a reason |
+| Question or approval | `prompt`, then `prompt_closed` |
 | Stopped | `turn stopped` for the turn, and `pending_message` with `removed` for each request still waiting |
 | Stopped during a background result | `pending_message` with `removed` for each waiting request, then the reply to the stop request. There is no `turn stopped`, because the phone never saw a turn |
 | Two requests at almost the same time | The second joins the first and shares its reply, or runs next with its own |
@@ -439,7 +439,7 @@ Not in these tests. 16 invented screens carried orders for an assistant: in a ch
 ### On the phone
 
 - `flutter_webrtc` supports Android, iOS, macOS and Windows.
-- Live needs a foreground service of type `microphone`, which the manifest doesn't have.
+- Live needs a foreground service of type `microphone`.
 - Live and recording a voice message in the main chat must never hold the microphone together.
 - The bubble is already its own window with docking, dragging and the X. Live reuses it.
 

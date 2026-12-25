@@ -62,7 +62,6 @@ class Stage:
         self._clock = ports.clock
         self._name = name
         self._folder = folder
-        self._tool_calls = 0
         self._old_news: frozenset[str] = frozenset()
         self.pictures: list[str] = []
 

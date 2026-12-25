@@ -16,8 +16,8 @@ from tests.chat import hermes_store
 
 import apollo_plugin
 from apollo_plugin import config as plugin_config
-from apollo_plugin.chat import activity, hermes_turn_hooks
-from apollo_plugin.lifecycle import domain, hermes_api
+from apollo_plugin.chat import activity, hermes_platform_adapter, hermes_turn_hooks
+from apollo_plugin.lifecycle import hermes_api
 from apollo_plugin.phone import domain as phone_domain
 from apollo_plugin.relay import domain as relay_domain
 from apollo_plugin.screen import domain as screen_domain
@@ -29,18 +29,9 @@ if TYPE_CHECKING:
     from apollo_plugin.shared import session_requests
 
 
-class FakeLifecycleRegistrar:
-    def __init__(self) -> None:
-        self.unload_handlers: list[Callable[[], None]] = []
-
-    def register_unload_handler(self, callback: Callable[[], None]) -> None:
-        self.unload_handlers.append(callback)
-
-
 class FakeHermesContext:
     def __init__(self) -> None:
         self.settings: dict[str, object] = {}
-        self.unload_callbacks: list[Callable[[], None]] = []
         self.registered_platforms: list[dict[str, Any]] = []
         self.registered_cli_commands: list[dict[str, Any]] = []
         self.registered_hooks: list[tuple[str, Callable[..., object]]] = []
@@ -50,16 +41,12 @@ class FakeHermesContext:
     def get_config(self, key: str) -> object:
         return self.settings.get(key)
 
-    def on_unload(self, callback: Callable[[], None]) -> object:
-        self.unload_callbacks.append(callback)
-        return callback
-
     def register_platform(
         self,
         *,
         name: str,
         label: str,
-        adapter_factory: Callable[[object], object],
+        adapter_factory: Callable[[hermes_platform_adapter.PlatformConfig], object],
         check_fn: Callable[[], bool],
         **entry_kwargs: object,
     ) -> object:
@@ -134,52 +121,6 @@ class FakeHermesContext:
                 factory(None, adapter)
 
 
-class TestPluginLifecycle:
-    def test_should_start_inactive_before_activation(self) -> None:
-        metadata = domain.PluginMetadata(name="sample", version="1.2.3")
-        lifecycle = domain.PluginLifecycle(metadata)
-        expected = domain.RegistrationStatus(
-            plugin_name="sample",
-            version="1.2.3",
-            active=False,
-        )
-
-        actual = lifecycle.status()
-
-        assert actual == expected
-
-    def test_should_become_active_and_register_unload_handler(self) -> None:
-        metadata = domain.PluginMetadata(name="sample", version="1.2.3")
-        lifecycle = domain.PluginLifecycle(metadata)
-        registrar = FakeLifecycleRegistrar()
-        expected = domain.RegistrationStatus(
-            plugin_name="sample",
-            version="1.2.3",
-            active=True,
-        )
-
-        actual = lifecycle.activate(registrar)
-
-        assert actual == expected
-        assert registrar.unload_handlers == [lifecycle.deactivate]
-
-    def test_should_become_inactive_when_unload_handler_runs(self) -> None:
-        metadata = domain.PluginMetadata(name="sample", version="1.2.3")
-        lifecycle = domain.PluginLifecycle(metadata)
-        registrar = FakeLifecycleRegistrar()
-        lifecycle.activate(registrar)
-        expected = domain.RegistrationStatus(
-            plugin_name="sample",
-            version="1.2.3",
-            active=False,
-        )
-
-        for handler in registrar.unload_handlers:
-            handler()
-
-        assert lifecycle.status() == expected
-
-
 @pytest.fixture
 def hermes_modules(
     monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
@@ -197,7 +138,7 @@ def hermes_modules(
 
     install(
         "hermes_cli.version_info",
-        get_version_info=lambda: types.SimpleNamespace(base_version="1.0.0"),
+        get_version_info=lambda: types.SimpleNamespace(base_version="1.0.1"),
     )
     install(
         "hermes_cli.commands",
@@ -238,7 +179,7 @@ def hermes_modules(
 
 @pytest.mark.usefixtures("hermes_modules")
 class TestRegister:
-    @pytest.mark.parametrize("release", ["0.9.9", "1.0.0rc1", "unknown"])
+    @pytest.mark.parametrize("release", ["0.9.9", "1.0.0", "1.0.1rc1", "unknown"])
     def test_should_reject_unsupported_hermes_before_registration(
         self, hermes_modules: dict[str, types.ModuleType], release: str
     ) -> None:
@@ -247,10 +188,9 @@ class TestRegister:
             types.SimpleNamespace(base_version=release)
         )
         with pytest.raises(
-            hermes_api.UnsupportedHermesError, match=r"requires Hermes 1\.0\.0"
+            hermes_api.UnsupportedHermesError, match=r"requires Hermes 1\.0\.1"
         ):
             apollo_plugin.register(ctx)
-        assert not ctx.unload_callbacks
         assert not ctx.registered_platforms
 
     @pytest.mark.parametrize(
@@ -277,16 +217,9 @@ class TestRegister:
 
     def test_should_register_apollo_plugin_platform_and_cli_command(self) -> None:
         ctx = FakeHermesContext()
-        expected = domain.RegistrationStatus(
-            plugin_name="apollo",
-            version="0.1.0",
-            active=True,
-        )
 
-        actual = apollo_plugin.register(ctx)
+        apollo_plugin.register(ctx)
 
-        assert actual == expected
-        assert len(ctx.unload_callbacks) == 1
         assert len(ctx.registered_platforms) == 1
         assert ctx.registered_platforms[0]["name"] == "apollo"
         assert ctx.registered_platforms[0]["required_env"] == ["APOLLO_RELAY_URL"]
@@ -426,9 +359,7 @@ class TestRegister:
     def test_should_route_hermes_home_delivery_to_the_inbox(
         self,
         monkeypatch: pytest.MonkeyPatch,
-        tmp_path: pathlib.Path,
     ) -> None:
-        monkeypatch.setenv("APOLLO_DATA_DIR", str(tmp_path))
         monkeypatch.setenv("APOLLO_RELAY_URL", "wss://relay.example.com/")
         ctx = FakeHermesContext()
 
@@ -440,9 +371,11 @@ class TestRegister:
             "home_channel": {"chat_id": "inbox", "name": "Inbox"},
         }
         assert platform["cron_deliver_env_var"] == "APOLLO_HOME_CHANNEL"
-        assert asyncio.run(
+        sent = asyncio.run(
             platform["standalone_sender_fn"](object(), "inbox", "Reminder"),
-        ) == {"success": True, "message_id": "1"}
+        )
+        assert sent["success"] is True
+        assert int(sent["message_id"]) > 0
 
 
 class TestInstalledPluginFolder:
@@ -598,35 +531,18 @@ class TestRuntimeConfig:
             == "ws://relay:8080"
         )
 
-    def test_should_resolve_data_dir_under_hermes_home_when_not_overridden(
-        self,
-    ) -> None:
-        default_home = pathlib.Path("/opt/default-hermes")
+    def test_should_keep_its_files_in_the_given_data_dir(self) -> None:
+        data_dir = pathlib.Path("/opt/hermes/plugin-data/apollo")
         resolved = plugin_config.resolve_runtime_config(
-            {
-                "HERMES_HOME": "/opt/custom-hermes",
-                "APOLLO_RELAY_URL": "wss://relay.example.com/",
-            },
-            default_home,
+            {"APOLLO_RELAY_URL": "wss://relay.example.com/"}, data_dir
         )
 
-        assert resolved.data_dir == pathlib.Path(
-            "/opt/custom-hermes/plugin-data/apollo"
-        )
+        assert resolved.data_dir == data_dir
         assert resolved.relay_url == "wss://relay.example.com"
-        assert resolved.secrets_path == pathlib.Path(
-            "/opt/custom-hermes/plugin-data/apollo/secrets.json"
-        )
+        assert resolved.secrets_path == data_dir / "secrets.json"
 
-    def test_should_prefer_explicit_apollo_data_dir_and_allow_missing_relay_url(
-        self,
-    ) -> None:
-        default_home = pathlib.Path("/opt/default-hermes")
-        resolved = plugin_config.resolve_runtime_config(
-            {"APOLLO_DATA_DIR": "/var/lib/apollo-test"},
-            default_home,
-        )
+    def test_should_allow_a_missing_relay_url(self) -> None:
+        resolved = plugin_config.resolve_runtime_config({}, pathlib.Path("/opt/hermes"))
 
-        assert resolved.data_dir == pathlib.Path("/var/lib/apollo-test")
         assert resolved.relay_url is None
         assert resolved.relay_config is None

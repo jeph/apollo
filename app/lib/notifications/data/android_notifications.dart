@@ -67,7 +67,6 @@ final class AndroidNotifications {
           importance: notice.waiting
               ? Importance.high
               : Importance.defaultImportance,
-          priority: notice.waiting ? Priority.high : Priority.defaultPriority,
           category: AndroidNotificationCategory.message,
           visibility: NotificationVisibility.private,
           styleInformation: BigTextStyleInformation(notice.body),

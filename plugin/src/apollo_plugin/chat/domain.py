@@ -24,8 +24,6 @@ DEFAULT_DELTA_BATCH_INTERVAL = dt.timedelta(milliseconds=64)
 
 DEFAULT_DELTA_BATCH_MAX_BYTES = 4096
 DEFAULT_REPLY_HOLD_CHARS = 200
-MAX_TURN_ERROR_LENGTH = activity.MAX_ERROR_MESSAGE_LENGTH
-DEFAULT_API_ERROR_MESSAGE = "API request failed"
 DEFAULT_STREAM_ERROR_MESSAGE = "Response stream interrupted"
 _COMPLETED_TURN_ID_HISTORY_SIZE = 128
 STEER_COMMAND = "/steer"
@@ -442,7 +440,7 @@ class ChatService:
         previous = (
             self._attachments.lookup(conversation_id, key)
             if request.attachments
-            else None
+            else ()
         )
         now = self._clock()
         self._dedup_store.prune_older_than(now - DEFAULT_DEDUP_RETENTION)
@@ -452,13 +450,13 @@ class ChatService:
         )
         if (
             not inserted
-            or previous is not None
+            or previous
             or self._messages.contains_client(client_message_id)
         ):
             return SendMessageResult(
                 deduplicated=True,
                 pending=client_message_id in self._pending_messages,
-                attachments=previous.attachments if previous else (),
+                attachments=previous,
             )
 
         inbound = InboundChatMessage(
@@ -484,7 +482,7 @@ class ChatService:
             await self._event_publisher.publish_message(event)
         return SendMessageResult(
             deduplicated=False,
-            attachments=saved.attachments if saved else (),
+            attachments=saved,
             pending=is_pending,
         )
 
@@ -494,10 +492,10 @@ class ChatService:
         key: str,
         card_id: int | None,
         now: dt.datetime,
-    ) -> tuple[media.Message | None, ChatMessageEvent | None]:
+    ) -> tuple[tuple[media.Attachment, ...], ChatMessageEvent | None]:
         client_id = inbound.client_message_id
         self._dispatches[client_id] = asyncio.Event()
-        saved: media.Message | None = None
+        saved: tuple[media.Attachment, ...] = ()
         turn = None
         try:
             saved = await self._save_uploads(inbound, key)
@@ -508,7 +506,7 @@ class ChatService:
                 content=payload or inbound.text,
                 timestamp_ms=datetime_to_epoch_ms(now),
                 client_message_id=client_id,
-                attachments=saved.attachments if saved else (),
+                attachments=saved,
                 spoken_lines=inbound.spoken_lines,
             )
             self._submitting[client_id] = event
@@ -556,15 +554,11 @@ class ChatService:
 
     async def _save_uploads(
         self, inbound: InboundChatMessage, key: str
-    ) -> media.Message | None:
+    ) -> tuple[media.Attachment, ...]:
         if not inbound.attachments:
-            return None
-        caption = inbound.follow_up_text
+            return ()
         return await self._attachments.append(
-            inbound.conversation_id,
-            key,
-            inbound.text if caption is None else caption,
-            inbound.attachments,
+            inbound.conversation_id, key, inbound.attachments
         )
 
     async def download_attachment(
@@ -954,7 +948,6 @@ class ChatService:
             step_id=step_id,
             kind=activity.StepKind.THOUGHT,
             status=activity.StepStatus.COMPLETED,
-            timestamp_ms=self._now_ms(),
             text=activity.truncate_utf8_text(text.strip()),
         )
         self._record_and_enqueue_step(conversation_id, turn, step)
@@ -991,7 +984,6 @@ class ChatService:
             step_id=step_id,
             kind=activity.StepKind.TOOL,
             status=activity.StepStatus.RUNNING,
-            timestamp_ms=self._now_ms(),
             tool_name=tool_start.tool_name,
             arguments=arguments,
         )
@@ -1009,7 +1001,7 @@ class ChatService:
         if turn is None or turn.stream_sealed:
             return
 
-        step = _build_finished_tool_step(turn, tool_finish, now_ms=self._now_ms())
+        step = _build_finished_tool_step(turn, tool_finish)
         self._record_and_enqueue_step(conversation_id, turn, step)
 
     def on_stream_end(
@@ -1174,13 +1166,11 @@ class ChatService:
         key = (
             media.assistant_key(reply.attachments[0].id) if reply.attachments else None
         )
-        saved = await self._attachments.append(
-            conversation_id, key, reply.content, (upload,)
-        )
+        saved = await self._attachments.append(conversation_id, key, (upload,))
         updated = self._messages.save(
             dataclasses.replace(
                 reply,
-                attachments=saved.attachments,
+                attachments=saved,
                 is_update=reply.message_id is not None,
             )
         )
@@ -1571,7 +1561,6 @@ def _reasoning_step(reasoning: _ReasoningStream, text: str) -> activity.Activity
             if reasoning.is_open
             else activity.StepStatus.COMPLETED
         ),
-        timestamp_ms=reasoning.started_ms,
         duration_ms=reasoning.duration_ms,
         text=text,
     )
@@ -1609,26 +1598,16 @@ def _resolve_tool_finish_step_id(
 def _build_finished_tool_step(
     turn: _ActiveTurnState,
     tool_finish: activity.ToolFinishInput,
-    *,
-    now_ms: int,
 ) -> activity.ActivityStep:
     step_id = _resolve_tool_finish_step_id(
         turn,
         tool_name=tool_finish.tool_name,
         tool_call_id=tool_finish.tool_call_id,
     )
-    existing = _lookup_turn_step(turn, step_id)
-    started_ms = existing.timestamp_ms if existing is not None else now_ms
-    if tool_finish.duration_ms is not None:
-        duration_ms: int | None = tool_finish.duration_ms
-    elif existing is not None:
-        duration_ms = max(0, now_ms - started_ms)
-    else:
-        duration_ms = None
     arguments = (
         activity.truncate_utf8_text(tool_finish.arguments)
         if tool_finish.arguments is not None
-        else (existing.arguments if existing is not None else None)
+        else None
     )
     result = (
         activity.truncate_utf8_text(tool_finish.result)
@@ -1647,8 +1626,7 @@ def _build_finished_tool_step(
         step_id=step_id,
         kind=activity.StepKind.TOOL,
         status=status,
-        timestamp_ms=started_ms,
-        duration_ms=duration_ms,
+        duration_ms=tool_finish.duration_ms,
         tool_name=tool_finish.tool_name,
         arguments=arguments,
         result=result,

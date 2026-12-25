@@ -151,7 +151,6 @@ void main() {
             conversationId: 'old',
             title: 'Original gateway',
             latestMessageId: 1,
-            createdAt: DateTime.utc(2026, 12, 10, 12),
             updatedAt: DateTime.utc(2026, 12, 10, 12),
           ),
         ];
@@ -464,7 +463,6 @@ void main() {
             conversationId: 'conv-old',
             title: 'Old Hermes chat',
             latestMessageId: 1,
-            createdAt: DateTime.utc(2026, 12, 10, 12),
             updatedAt: DateTime.utc(2026, 12, 10, 12),
           ),
         ];
@@ -541,7 +539,6 @@ void main() {
             conversationId: 'conv-erase',
             title: 'Secret chat',
             latestMessageId: 1,
-            createdAt: DateTime.utc(2026, 12, 10, 12),
             updatedAt: DateTime.utc(2026, 12, 10, 12),
           ),
         ];

@@ -84,11 +84,11 @@ class ScreenShareTest {
 
     @Test
     fun shouldSayThatAndroidRefusedTheService() {
-        service.refusal = ScreenRefusal.BACKGROUND
+        service.refusal = ScreenRefusal.UNAVAILABLE
         share.start(answers::add)
         prompt.answer?.invoke("whole screen")
 
-        assertEquals(listOf(ScreenRefusal.BACKGROUND), answers)
+        assertEquals(listOf(ScreenRefusal.UNAVAILABLE), answers)
     }
 
     @Test

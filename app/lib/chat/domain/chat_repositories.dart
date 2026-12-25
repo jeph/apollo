@@ -70,30 +70,16 @@ abstract interface class OutboxRepository {
   Future<void> enqueue(OutboxMessage message);
 
   /// Returns false when the message isn't waiting to be sent anymore.
-  Future<bool> markSending(
-    String clientMessageId, {
-    required DateTime updatedAt,
-  });
+  Future<bool> markSending(String clientMessageId);
 
-  Future<void> markPending(
-    String clientMessageId, {
-    required DateTime updatedAt,
-  });
+  Future<void> markPending(String clientMessageId);
 
-  Future<void> markFailed(
-    String clientMessageId, {
-    required String errorMessage,
-    required DateTime updatedAt,
-  });
+  Future<void> markFailed(String clientMessageId);
 
   /// Fails a message that isn't on its way yet. Returns false for any other.
-  Future<bool> cancelPending(
-    String clientMessageId, {
-    required String errorMessage,
-    required DateTime updatedAt,
-  });
+  Future<bool> cancelPending(String clientMessageId);
 
-  Future<int> resetInFlightToPending({required DateTime updatedAt});
+  Future<int> resetInFlightToPending();
 
   Future<void> remove(String clientMessageId);
 
@@ -140,10 +126,7 @@ abstract interface class ChatLocalStore {
     Set<int> liveServerIds = const {},
   });
 
-  Future<void> enqueueLocalMessage({
-    required OutboxMessage outboxMessage,
-    required DateTime conversationCreatedAt,
-  });
+  Future<void> enqueueLocalMessage(OutboxMessage outboxMessage);
 
   Future<ConversationSyncResult> reconcileSyncedConversations(
     List<ChatConversationSummary> summaries, {

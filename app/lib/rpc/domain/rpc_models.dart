@@ -83,7 +83,7 @@ enum RpcTurnStatus { started, finished, stopped, failed }
 
 enum RpcMessageRole { user, assistant }
 
-enum RpcConversationAction { created, updated, deleted }
+enum RpcConversationAction { updated, deleted }
 
 enum RpcStepKind { thought, tool }
 
@@ -93,22 +93,20 @@ enum RpcStepStatus { running, completed, failed }
 final class RpcConversationSummary {
   const new({
     required this.conversationId,
-    required this.createdAtMs,
     required this.updatedAtMs,
+    required this.latestMessageId,
+    required this.latestMessagePreview,
     this.title,
     this.emoji,
-    this.latestMessageId,
     this.lastReadMessageId,
-    this.latestMessagePreview,
   });
 
   final String conversationId;
   final String? title;
   final String? emoji;
-  final int? latestMessageId;
+  final int latestMessageId;
   final int? lastReadMessageId;
-  final String? latestMessagePreview;
-  final int createdAtMs;
+  final String latestMessagePreview;
   final int updatedAtMs;
 
   @override
@@ -121,7 +119,6 @@ final class RpcConversationSummary {
             other.latestMessageId == latestMessageId &&
             other.lastReadMessageId == lastReadMessageId &&
             other.latestMessagePreview == latestMessagePreview &&
-            other.createdAtMs == createdAtMs &&
             other.updatedAtMs == updatedAtMs);
   }
 
@@ -133,7 +130,6 @@ final class RpcConversationSummary {
     latestMessageId,
     lastReadMessageId,
     latestMessagePreview,
-    createdAtMs,
     updatedAtMs,
   );
 
@@ -269,15 +265,9 @@ final class RpcApprovalPrompt {
 
 @immutable
 final class RpcModelPickerModel {
-  const new({
-    required this.modelId,
-    required this.label,
-    this.isCurrent = false,
-    this.usageBadge,
-  });
+  const new({required this.modelId, this.isCurrent = false, this.usageBadge});
 
   final String modelId;
-  final String label;
   final bool isCurrent;
   final String? usageBadge;
 
@@ -286,13 +276,12 @@ final class RpcModelPickerModel {
     return identical(this, other) ||
         (other is RpcModelPickerModel &&
             other.modelId == modelId &&
-            other.label == label &&
             other.isCurrent == isCurrent &&
             other.usageBadge == usageBadge);
   }
 
   @override
-  int get hashCode => Object.hash(modelId, label, isCurrent, usageBadge);
+  int get hashCode => Object.hash(modelId, isCurrent, usageBadge);
 
   @override
   String toString() =>
@@ -594,9 +583,9 @@ final class RpcActivePrompt {
 final class SyncSnapshot {
   new({
     required List<RpcConversationSummary> conversations,
-    this.conversationCursor,
-    this.inboxRevision = 0,
-    this.resetConversations = true,
+    required this.conversationCursor,
+    required this.inboxRevision,
+    required this.resetConversations,
     this.continuation,
     List<String> deletedConversationIds = const [],
     List<String> closedPromptIds = const [],
@@ -608,7 +597,7 @@ final class SyncSnapshot {
        deletedConversationIds = List.unmodifiable(deletedConversationIds),
        closedPromptIds = List.unmodifiable(closedPromptIds);
 
-  final String? conversationCursor;
+  final String conversationCursor;
   final int inboxRevision;
   final bool resetConversations;
   final int? continuation;
@@ -661,7 +650,6 @@ final class RpcActivityStep {
     required this.stepId,
     required this.kind,
     required this.status,
-    required this.timestampMs,
     this.durationMs,
     this.text,
     this.toolName,
@@ -673,7 +661,6 @@ final class RpcActivityStep {
   final String stepId;
   final RpcStepKind kind;
   final RpcStepStatus status;
-  final int timestampMs;
   final int? durationMs;
   final String? text;
   final String? toolName;
@@ -688,7 +675,6 @@ final class RpcActivityStep {
             other.stepId == stepId &&
             other.kind == kind &&
             other.status == status &&
-            other.timestampMs == timestampMs &&
             other.durationMs == durationMs &&
             other.text == text &&
             other.toolName == toolName &&
@@ -702,7 +688,6 @@ final class RpcActivityStep {
     stepId,
     kind,
     status,
-    timestampMs,
     durationMs,
     text,
     toolName,
@@ -1112,7 +1097,6 @@ final class ConversationServerEvent extends RpcServerEvent {
     this.title,
     this.emoji,
     this.latestMessageId,
-    this.createdAtMs,
     this.updatedAtMs,
   });
 
@@ -1122,7 +1106,6 @@ final class ConversationServerEvent extends RpcServerEvent {
   final String? title;
   final String? emoji;
   final int? latestMessageId;
-  final int? createdAtMs;
   final int? updatedAtMs;
 
   @override
@@ -1135,7 +1118,6 @@ final class ConversationServerEvent extends RpcServerEvent {
             other.title == title &&
             other.emoji == emoji &&
             other.latestMessageId == latestMessageId &&
-            other.createdAtMs == createdAtMs &&
             other.updatedAtMs == updatedAtMs);
   }
 
@@ -1147,7 +1129,6 @@ final class ConversationServerEvent extends RpcServerEvent {
     title,
     emoji,
     latestMessageId,
-    createdAtMs,
     updatedAtMs,
   );
 

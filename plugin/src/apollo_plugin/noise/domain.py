@@ -251,7 +251,7 @@ class NoiseCipherState(Protocol):
     @property
     def handshake_finished(self) -> bool: ...
 
-    def write_handshake_message(self, payload: bytes = b"") -> bytes: ...
+    def write_handshake_message(self, payload: bytes) -> bytes: ...
 
     def read_handshake_message(self, message: bytes) -> bytes: ...
 
@@ -288,7 +288,7 @@ class NoiseSession:
         self._require_handshake_finished()
         return self._cipher.handshake_hash()
 
-    def write_handshake_message(self, payload: bytes = b"") -> bytes:
+    def write_handshake_message(self, payload: bytes) -> bytes:
         return self._cipher.write_handshake_message(payload)
 
     def read_handshake_message(self, message: bytes) -> bytes:
@@ -316,7 +316,7 @@ class NoiseEncryptedChannel:
         transport: relay_domain.DataChannel,
         session: NoiseSession,
         *,
-        handshake_message: bytes = b"",
+        handshake_message: bytes | None = None,
     ) -> None:
         self._transport = transport
         self._session = session
@@ -337,8 +337,8 @@ class NoiseEncryptedChannel:
             await self._transport.send_bytes(frame)
 
     async def recv_message(self) -> bytes | None:
-        if self._handshake_message:
-            message, self._handshake_message = self._handshake_message, b""
+        if self._handshake_message is not None:
+            message, self._handshake_message = self._handshake_message, None
             return message
         while (ciphertext := await self._transport.recv_bytes()) is not None:
             assembled = self._session.decrypt_frame(ciphertext)
@@ -366,12 +366,9 @@ async def perform_responder_handshake(
         raise NoiseHandshakeFailedError(msg)
 
     handshake_message = session.read_handshake_message(initial_message)
-    channel = NoiseEncryptedChannel(
+    return NoiseEncryptedChannel(
         transport, session, handshake_message=handshake_message
     )
-    if not handshake_message:
-        await channel.send_message(b"")
-    return channel
 
 
 async def perform_initiator_handshake(
@@ -379,7 +376,7 @@ async def perform_initiator_handshake(
     cipher: NoiseCipherState,
     *,
     framing_config: FramingConfig = DEFAULT_FRAMING_CONFIG,
-    initial_payload: bytes = b"",
+    initial_payload: bytes,
 ) -> tuple[NoiseEncryptedChannel, bytes]:
     session = NoiseSession(cipher, framing_config)
     first_message = session.write_handshake_message(initial_payload)

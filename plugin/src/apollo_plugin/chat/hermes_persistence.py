@@ -3,7 +3,6 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import json
-import logging
 import re
 from typing import TYPE_CHECKING, Protocol
 
@@ -18,11 +17,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterator, Sequence
     from typing import TypeAlias
 
-_LOGGER = logging.getLogger(__name__)
 STEER_DISPLAY_KIND = "steer"
 SESSION_QUERY_PAGE_SIZE = 500
-_MAX_PARENT_CHAIN_HOPS = 100
-_COMPRESSION_END_REASON = "compression"
 LIVE_STEER_NOTE = (
     "[Apollo: The user said this in a live call while you were working. Finish what "
     "you have not finished yet and do this too, unless they are changing or "
@@ -49,12 +45,7 @@ class SteeringMessage:
 def steering_from_content(
     content: str, conversation_id: str, *, marked: bool
 ) -> SteeringMessage | None:
-    if marked:
-        if content.startswith("[OUT-OF-BAND USER MESSAGE"):
-            content = content.partition("\n")[2].removesuffix(
-                "\n[/OUT-OF-BAND USER MESSAGE]"
-            )
-    elif not _STEER_ORIGIN.match(content):
+    if not marked and not _STEER_ORIGIN.match(content):
         return None
     ids: list[str] = []
 
@@ -98,12 +89,6 @@ class SessionRecord(Protocol):
     def chat_id(self) -> str | None: ...
 
     @property
-    def source(self) -> str: ...
-
-    @property
-    def parent_session_id(self) -> str | None: ...
-
-    @property
     def started_at(self) -> float: ...
 
     @property
@@ -117,9 +102,6 @@ class SessionRecord(Protocol):
 
     @property
     def hidden(self) -> bool: ...
-
-    @property
-    def end_reason(self) -> str | None: ...
 
 
 class SessionEntry(Protocol):
@@ -204,37 +186,8 @@ class Store:
         return self.handle.sessions
 
 
-class SessionResolver:
-    def __init__(self, hermes_home: pathlib.Path, *, persistence: Persistence) -> None:
-        self._hermes_home = hermes_home
-        self._persistence = persistence
-
-    def resolve_conversation_id(self, session_id: str) -> str | None:
-        try:
-            with self._persistence.open_reader(self._hermes_home) as store:
-                session = store.sessions.get(session_id)
-                if session is None:
-                    return None
-                return extract_session_conversation_id(session)
-        except FileNotFoundError:
-            return None
-        except OSError as exc:
-            _LOGGER.warning(
-                "failed to resolve Hermes session %s to Apollo conversation: %s",
-                session_id,
-                exc,
-            )
-            return None
-
-
 def is_excluded_session(session: SessionRecord) -> bool:
     return session.hidden or session.archived
-
-
-def extract_session_conversation_id(session: SessionRecord) -> str | None:
-    if session.source and session.source.lower() != plugin_config.PLUGIN_NAME:
-        return None
-    return session.chat_id
 
 
 def extract_text_content(raw_content: object) -> str:
@@ -263,7 +216,7 @@ def collect_conversation_sessions(
     session_keys: set[str] = set()
     for entry in entries:
         session = entry.session
-        if extract_session_conversation_id(session) != conversation_id:
+        if session.chat_id != conversation_id:
             continue
         sessions_by_id[session.session_id] = session
         key = session.session_key
@@ -273,8 +226,6 @@ def collect_conversation_sessions(
     for session_key in session_keys:
         for related in _sessions_for_key(store, session_key):
             sessions_by_id.setdefault(related.session_id, related)
-
-    _expand_parent_sessions(store, conversation_id, sessions_by_id)
 
     ordered = sorted(
         sessions_by_id.values(),
@@ -306,42 +257,6 @@ def _sessions_for_key(store: Store, session_key: str) -> Iterator[SessionRecord]
         if len(batch) < SESSION_QUERY_PAGE_SIZE:
             return
         offset += len(batch)
-
-
-def _expand_parent_sessions(
-    store: Store,
-    conversation_id: str,
-    sessions_by_id: dict[str, SessionRecord],
-) -> None:
-    pending = list(sessions_by_id.values())
-    hops = 0
-    while pending and hops < _MAX_PARENT_CHAIN_HOPS:
-        session = pending.pop()
-        parent_id = session.parent_session_id
-        if parent_id is None or not parent_id or parent_id in sessions_by_id:
-            continue
-        hops += 1
-        parent = store.sessions.get(parent_id)
-        if parent is None or not _parent_belongs_to_conversation(
-            parent,
-            conversation_id,
-        ):
-            continue
-        sessions_by_id[parent_id] = parent
-        pending.append(parent)
-
-
-def _parent_belongs_to_conversation(
-    parent: SessionRecord,
-    conversation_id: str,
-) -> bool:
-    parent_conv_id = extract_session_conversation_id(parent)
-    if parent_conv_id is not None:
-        return parent_conv_id == conversation_id
-    return (
-        parent.source.lower() == plugin_config.PLUGIN_NAME
-        and parent.end_reason == _COMPRESSION_END_REASON
-    )
 
 
 def _session_chronological_sort_key(session: SessionRecord) -> tuple[float, str]:

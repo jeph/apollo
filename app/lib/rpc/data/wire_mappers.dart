@@ -64,7 +64,6 @@ RpcConversationSummary conversationSummaryFromWire(
     latestMessageId: wire.latestMessageId,
     lastReadMessageId: wire.lastReadMessageId,
     latestMessagePreview: wire.latestMessagePreview,
-    createdAtMs: wire.createdAtMs,
     updatedAtMs: wire.updatedAtMs,
   );
 }
@@ -135,7 +134,6 @@ RpcModelPickerPrompt _modelPickerPromptFromWire(ModelPickerPromptWire wire) {
                 .map(
                   (model) => RpcModelPickerModel(
                     modelId: model.modelId,
-                    label: model.label,
                     isCurrent: model.isCurrent,
                     usageBadge: model.usageBadge,
                   ),
@@ -296,7 +294,6 @@ RpcActivityStep activityStepFromWire(ActivityStepWire wire) {
     stepId: wire.stepId,
     kind: _stepKindFromWire(wire.kind),
     status: _stepStatusFromWire(wire.status),
-    timestampMs: wire.timestampMs,
     durationMs: wire.durationMs,
     text: wire.text,
     toolName: wire.toolName,
@@ -355,7 +352,6 @@ ConversationServerEvent conversationServerEventFromWire(
   return ConversationServerEvent(
     conversationId: wire.conversationId,
     action: switch (wire.action) {
-      WireConversationAction.CREATED => RpcConversationAction.created,
       WireConversationAction.UPDATED => RpcConversationAction.updated,
       WireConversationAction.DELETED => RpcConversationAction.deleted,
     },
@@ -363,7 +359,6 @@ ConversationServerEvent conversationServerEventFromWire(
     title: wire.title,
     emoji: wire.emoji,
     latestMessageId: wire.latestMessageId,
-    createdAtMs: wire.createdAtMs,
     updatedAtMs: wire.updatedAtMs,
   );
 }
@@ -418,7 +413,6 @@ StepServerEvent stepServerEventFromWire(StepEventParams wire) {
       stepId: wire.stepId,
       kind: _stepKindFromWire(wire.kind),
       status: _stepStatusFromWire(wire.status),
-      timestampMs: wire.timestampMs,
       durationMs: wire.durationMs,
       text: wire.text,
       toolName: wire.toolName,

@@ -1,6 +1,6 @@
 package io.jeph.apollo.live.screen
 
-internal enum class ScreenRefusal { DECLINED, BACKGROUND, UNAVAILABLE }
+internal enum class ScreenRefusal { DECLINED, UNAVAILABLE }
 
 internal enum class ScreenEnd { STOPPED, LOCKED, SCREENSHOT }
 

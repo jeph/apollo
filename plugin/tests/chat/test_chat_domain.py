@@ -790,7 +790,7 @@ class TestChatServiceStreamingAndStop:
     ) -> None:
         async def _scenario() -> None:
             engine = sqlalchemy_db.create_sqlite_engine(tmp_path / "media.db")
-            sqlalchemy_db.initialize_schema(engine)
+            sqlalchemy_db.initialize_schema(engine, now_ms=lambda: 0)
             ids = iter(["a" * 32, "b" * 32])
             publisher = _RecordingPublisher()
             log = messages.MemoryMessages()
@@ -1407,7 +1407,7 @@ class TestChatServiceTurnFailure:
         self,
     ) -> None:
         service, _, _, publisher, _ = _build_service()
-        long_error = "错误 🚨 " + ("x" * (chat_domain.MAX_TURN_ERROR_LENGTH + 40))
+        long_error = "错误 🚨 " + ("x" * (activity.MAX_ERROR_MESSAGE_LENGTH + 40))
 
         async def _scenario() -> None:
             await service.on_turn_started("conv-edge", client_message_id="msg-1")
@@ -1454,7 +1454,7 @@ class TestChatServiceTurnFailure:
             status=chat_domain.TurnStatus.FAILED,
             timestamp_ms=_FIXED_TIME_MS,
             client_message_id="msg-1",
-            error="错误 🚨 " + ("x" * (chat_domain.MAX_TURN_ERROR_LENGTH - 6)) + "…",
+            error="错误 🚨 " + ("x" * (activity.MAX_ERROR_MESSAGE_LENGTH - 6)) + "…",
         )
 
         assert publisher.turns[3] == chat_domain.TurnEvent(
@@ -1534,6 +1534,7 @@ class TestChatServiceTurnFailure:
                 activity.ToolFinishInput(
                     tool_name="web_search",
                     tool_call_id="call-1",
+                    arguments='{"query": "pasta"}',
                     result='{"results": ["Via Tessa"]}',
                     duration_ms=1800,
                     turn_id="t-1",
@@ -1564,14 +1565,12 @@ class TestChatServiceTurnFailure:
                         step_id="thought-t-1-1",
                         kind=activity.StepKind.THOUGHT,
                         status=activity.StepStatus.COMPLETED,
-                        timestamp_ms=_FIXED_TIME_MS + 200,
                         text="Checking places...",
                     ),
                     activity.ActivityStep(
                         step_id="call-1",
                         kind=activity.StepKind.TOOL,
                         status=activity.StepStatus.RUNNING,
-                        timestamp_ms=_FIXED_TIME_MS + 400,
                         tool_name="web_search",
                         arguments='{"query": "pasta"}',
                     ),
@@ -1597,7 +1596,6 @@ class TestChatServiceTurnFailure:
                     step_id="thought-t-1-1",
                     kind=activity.StepKind.THOUGHT,
                     status=activity.StepStatus.COMPLETED,
-                    timestamp_ms=_FIXED_TIME_MS + 200,
                     text="Checking places...",
                 ),
             ),
@@ -1607,7 +1605,6 @@ class TestChatServiceTurnFailure:
                     step_id="call-1",
                     kind=activity.StepKind.TOOL,
                     status=activity.StepStatus.RUNNING,
-                    timestamp_ms=_FIXED_TIME_MS + 400,
                     tool_name="web_search",
                     arguments='{"query": "pasta"}',
                 ),
@@ -1618,7 +1615,6 @@ class TestChatServiceTurnFailure:
                     step_id="call-1",
                     kind=activity.StepKind.TOOL,
                     status=activity.StepStatus.COMPLETED,
-                    timestamp_ms=_FIXED_TIME_MS + 400,
                     duration_ms=1800,
                     tool_name="web_search",
                     arguments='{"query": "pasta"}',
@@ -1660,6 +1656,7 @@ class TestChatServiceTurnFailure:
                 activity.ToolFinishInput(
                     tool_name="terminal",
                     tool_call_id=None,
+                    arguments='{"command": "false"}',
                     result='{"exit_code": 1}',
                     duration_ms=0,
                     failed=True,
@@ -1678,7 +1675,6 @@ class TestChatServiceTurnFailure:
                     step_id="tool-t-2-1",
                     kind=activity.StepKind.TOOL,
                     status=activity.StepStatus.RUNNING,
-                    timestamp_ms=_FIXED_TIME_MS,
                     tool_name="terminal",
                     arguments='{"command": "false"}',
                 ),
@@ -1689,7 +1685,6 @@ class TestChatServiceTurnFailure:
                     step_id="tool-t-2-1",
                     kind=activity.StepKind.TOOL,
                     status=activity.StepStatus.FAILED,
-                    timestamp_ms=_FIXED_TIME_MS,
                     duration_ms=0,
                     tool_name="terminal",
                     arguments='{"command": "false"}',
@@ -1704,7 +1699,6 @@ def _thinking(
     step_id: str,
     text: str,
     *,
-    started_ms: int,
     duration_ms: int | None = None,
 ) -> activity.ActivityStep:
     return activity.ActivityStep(
@@ -1715,7 +1709,6 @@ def _thinking(
             if duration_ms is None
             else activity.StepStatus.COMPLETED
         ),
-        timestamp_ms=started_ms,
         duration_ms=duration_ms,
         text=text,
     )
@@ -1910,7 +1903,6 @@ class TestChatServiceReasoning:
         streamed = _thinking(
             "reasoning-t-1-1",
             "Compare both routes 🚆",
-            started_ms=_FIXED_TIME_MS,
         )
         assert snapshots == [
             chat_domain.ActiveTurnSnapshot(
@@ -1930,7 +1922,7 @@ class TestChatServiceReasoning:
             ),
             activity.StepEvent(
                 "trip",
-                _thinking("reasoning-t-1-1", "Compare ", started_ms=_FIXED_TIME_MS),
+                _thinking("reasoning-t-1-1", "Compare "),
             ),
             activity.StepDeltaEvent("trip", streamed, "both routes 🚆"),
             activity.StepEvent(
@@ -1938,7 +1930,6 @@ class TestChatServiceReasoning:
                 _thinking(
                     "reasoning-t-1-1",
                     "Compare both routes 🚆",
-                    started_ms=_FIXED_TIME_MS,
                     duration_ms=1050,
                 ),
             ),
@@ -1948,7 +1939,6 @@ class TestChatServiceReasoning:
                     step_id="call-1",
                     kind=activity.StepKind.TOOL,
                     status=activity.StepStatus.RUNNING,
-                    timestamp_ms=_FIXED_TIME_MS + 1050,
                     tool_name="web_search",
                     arguments='{"query": "trains"}',
                 ),
@@ -1987,33 +1977,30 @@ class TestChatServiceReasoning:
         first = _thinking(
             "reasoning-t-1-1",
             "Plan A (late)",
-            started_ms=_FIXED_TIME_MS,
             duration_ms=200,
         )
         second = _thinking(
             "reasoning-t-1-2",
             "Plan B",
-            started_ms=_FIXED_TIME_MS + 200,
             duration_ms=300,
         )
         assert publisher.timeline[2:] == [
             activity.StepEvent(
                 "trip",
-                _thinking("reasoning-t-1-1", "Plan A", started_ms=_FIXED_TIME_MS),
+                _thinking("reasoning-t-1-1", "Plan A"),
             ),
             activity.StepEvent(
                 "trip",
                 _thinking(
                     "reasoning-t-1-1",
                     "Plan A",
-                    started_ms=_FIXED_TIME_MS,
                     duration_ms=200,
                 ),
             ),
             activity.StepDeltaEvent("trip", first, " (late)"),
             activity.StepEvent(
                 "trip",
-                _thinking("reasoning-t-1-2", "Plan B", started_ms=_FIXED_TIME_MS + 200),
+                _thinking("reasoning-t-1-2", "Plan B"),
             ),
             activity.StepEvent("trip", second),
             publisher.messages[-1],
@@ -2040,11 +2027,11 @@ class TestChatServiceReasoning:
         assert publisher.timeline[1:4] == [
             activity.StepEvent(
                 "trip",
-                _thinking("reasoning-t-1-1", opening, started_ms=_FIXED_TIME_MS),
+                _thinking("reasoning-t-1-1", opening),
             ),
             activity.StepDeltaEvent(
                 "trip",
-                _thinking("reasoning-t-1-1", capped, started_ms=_FIXED_TIME_MS),
+                _thinking("reasoning-t-1-1", capped),
                 f"{'b' * 5_533}…",
             ),
             activity.StepEvent(
@@ -2052,7 +2039,6 @@ class TestChatServiceReasoning:
                 _thinking(
                     "reasoning-t-1-1",
                     capped,
-                    started_ms=_FIXED_TIME_MS,
                     duration_ms=0,
                 ),
             ),
@@ -2078,14 +2064,13 @@ class TestChatServiceReasoning:
         assert publisher.steps == [
             activity.StepEvent(
                 "trip",
-                _thinking("reasoning-t-1-1", opening, started_ms=_FIXED_TIME_MS),
+                _thinking("reasoning-t-1-1", opening),
             ),
             activity.StepEvent(
                 "trip",
                 _thinking(
                     "reasoning-t-1-1",
                     f"{'a' * 65_533}…",
-                    started_ms=_FIXED_TIME_MS,
                 ),
             ),
         ]

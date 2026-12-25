@@ -22,7 +22,6 @@ _HTTPX_HEADERS = {
     "Accept-Encoding": "gzip, deflate",
     "Connection": "keep-alive",
 }
-_ALLOWANCE_FIELDS = ("plan_type", "rate_limit", "additional_rate_limits", "model_usage")
 _ERROR_FIELDS = ("error", "status", "detail", "voice_limit_message")
 _REMOTE_SECONDS = 15
 _SSH_SECONDS = 25
@@ -77,7 +76,7 @@ class SshChatGpt:
             _Route("request", "GET", ALLOWANCE_PATH),
             headers=_pick(headers, _IDENTITY_HEADERS),
             body="",
-            keep=(*_ALLOWANCE_FIELDS, *_ERROR_FIELDS),
+            keep=("rate_limit",),
         )
 
     def hang_up(self, call: domain.StartedCall) -> domain.HangUp:

@@ -49,8 +49,8 @@ Map<String, Object?> _page(
 Map<String, Object?> _conversation(String title, int updatedAtMs) => {
   'conversation_id': 'trip',
   'title': title,
-  'latest_message_id': null,
-  'created_at_ms': 1700000000000,
+  'latest_message_id': 1,
+  'latest_message_preview': 'Hi',
   'updated_at_ms': updatedAtMs,
 };
 

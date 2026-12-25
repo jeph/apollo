@@ -39,7 +39,7 @@ class HermesCommandRegistryAdapter:
 
     def list_commands(self) -> tuple[commands_domain.SlashCommand, ...]:
         symbols = self._symbols
-        config_overrides = self._safe_resolve_config_gates(symbols)
+        config_overrides = symbols.resolve_config_gates()
         commands: list[commands_domain.SlashCommand] = []
 
         for cmd in symbols.command_registry:
@@ -60,7 +60,11 @@ class HermesCommandRegistryAdapter:
                 ),
             )
 
-        for plugin_name, plugin_desc, plugin_args in self._safe_plugin_entries(symbols):
+        for (
+            plugin_name,
+            plugin_desc,
+            plugin_args,
+        ) in symbols.iter_plugin_command_entries():
             cleaned_name = plugin_name.strip()
             cleaned_desc = plugin_desc.strip()
             if not cleaned_name or not cleaned_desc:
@@ -74,21 +78,3 @@ class HermesCommandRegistryAdapter:
             )
 
         return tuple(commands)
-
-    def _safe_resolve_config_gates(
-        self,
-        symbols: HermesCommandSymbols,
-    ) -> set[str]:
-        try:
-            return set(symbols.resolve_config_gates())
-        except (AttributeError, LookupError, RuntimeError, TypeError):
-            return set()
-
-    def _safe_plugin_entries(
-        self,
-        symbols: HermesCommandSymbols,
-    ) -> tuple[tuple[str, str, str], ...]:
-        try:
-            return tuple(symbols.iter_plugin_command_entries())
-        except (AttributeError, LookupError, RuntimeError, TypeError):
-            return ()

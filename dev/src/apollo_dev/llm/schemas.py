@@ -162,11 +162,6 @@ class RecordedRequestsResponseDto(pydantic.BaseModel):
     requests: tuple[RecordedRequestDto, ...]
 
 
-def parse_tool_call_json(raw_json: str) -> domain.ToolCall:
-    dto = fakes_schemas.parse_json(ToolCallInputDto, raw_json, "Invalid tool call JSON")
-    return dto.to_domain()
-
-
 def parse_reply_fields(raw_fields: dict[str, object]) -> domain.ScriptedReply:
     try:
         dto = ScriptedReplyInputDto.model_validate(raw_fields)

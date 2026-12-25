@@ -208,7 +208,7 @@ void main() {
     );
 
     test('should stop before following a redirect outside GitHub', () async {
-      redirect = 'https://github.com.example.org/update.dmg';
+      redirect = 'https://github.com.example.org/update.zip';
       final updates = app();
       await updates.status();
       await updates.run(UpdateAction.check);

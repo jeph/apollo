@@ -35,11 +35,19 @@ class AssistantBubbleTest {
     fun shouldSayWhetherALiveCallIsMutedAndHermesIsWorking() {
         assertEquals(
             "Jarvis Live, listening",
-            liveDescription("Jarvis", BubbleLook(LiveLook.LISTENING, isHermesWorking = false))
+            liveDescription(
+                "Jarvis",
+                BubbleLook(LiveLook.LISTENING, isHermesWorking = false),
+                sharing = null
+            )
         )
         assertEquals(
             "Jarvis Live, muted, Hermes is working",
-            liveDescription("Jarvis", BubbleLook(LiveLook.MUTED, isHermesWorking = true))
+            liveDescription(
+                "Jarvis",
+                BubbleLook(LiveLook.MUTED, isHermesWorking = true),
+                sharing = null
+            )
         )
     }
 
