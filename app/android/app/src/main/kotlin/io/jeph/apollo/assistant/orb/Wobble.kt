@@ -12,9 +12,7 @@ internal class Wobble(private val stiffness: Float, private val friction: Float)
     private var speedX = 0f
     private var speedY = 0f
 
-    /** Whether it has come to rest at its target. */
-    var settled = true
-        private set
+    private var settled = true
     val still get() = settled && x == 0f && y == 0f
 
     fun advance(targetX: Float, targetY: Float, seconds: Float) {

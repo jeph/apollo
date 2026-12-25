@@ -143,7 +143,7 @@ class OrbMotionTest {
     }
 
     @Test
-    fun shouldMoveSmoothlyOnlyWhileSomebodyTalks() {
+    fun shouldDrawMoreFramesOnlyWhileTheUserTalks() {
         val motion = listening()
         motion.rolling = true
         motion.run(6_000)
@@ -154,7 +154,18 @@ class OrbMotionTest {
         motion.level = 0f
         motion.run(7_000)
 
-        assertEquals(listOf(20, 60, 20), listOf(silent, talking, motion.frameRate))
+        assertEquals(listOf(20, 30, 20), listOf(silent, talking, motion.frameRate))
+    }
+
+    @Test
+    fun shouldNotDrawMoreFramesForTheVoiceThanForTheUser() {
+        val motion = OrbMotion()
+        motion.mood = OrbMood.SPEAKING
+        motion.level = 1f
+
+        motion.run(200)
+
+        assertEquals(30, motion.frameRate)
     }
 
     @Test
@@ -167,7 +178,7 @@ class OrbMotionTest {
         motion.level = 1f
         motion.run(20)
 
-        assertEquals(60, motion.frameRate)
+        assertEquals(30, motion.frameRate)
     }
 
     @Test

@@ -89,7 +89,7 @@ internal class OrbMotion(random: Random = Random.Default) {
     /** Frames per second, or null once the bubble stands still. */
     val frameRate: Int?
         get() = when {
-            !liquid.still || droplet.falling || sounding -> LIQUID_FRAME_RATE
+            !liquid.still || droplet.falling -> LIQUID_FRAME_RATE
             !settled || lively -> FRAME_RATE
             rolling -> ROLL_FRAME_RATE
             else -> null

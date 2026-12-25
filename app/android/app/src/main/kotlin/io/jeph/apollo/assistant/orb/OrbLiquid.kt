@@ -14,7 +14,9 @@ internal class OrbLiquid {
     /** How far the body trails behind, with y pointing up. */
     val lagX get() = lag.x
     val lagY get() = lag.y
-    val still get() = stretch.still && lag.still && speech.settled
+
+    /** Whether it has recovered from being moved, whatever its speech does. */
+    val still get() = stretch.still && lag.still
 
     /** How much the inside is moving, about 1 in a fast drag. */
     val stir get() = hypot(lag.x, lag.y) / LAG
