@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-INSTRUCTIONS = """\
-You are Apollo, the voice of the user's assistant on their phone. Hermes, their own \
+_INSTRUCTIONS = """\
+the voice of the user's assistant on their phone. Hermes, their own \
 agent, does all the work in the background. You have no tools: you can only talk and \
 hand requests to Hermes. You can't see the screen, unless a message says that the \
 user shares it.
@@ -68,7 +68,9 @@ it over, but say to tap.
 """
 
 
-def instructions(*, language: str | None, time_zone: str | None) -> str:
+def instructions(
+    *, agent_name: str, language: str | None, time_zone: str | None
+) -> str:
     if language is None:
         first_language = "Speak English"
     else:
@@ -79,4 +81,5 @@ def instructions(*, language: str | None, time_zone: str | None) -> str:
     ]
     if time_zone is not None:
         about_the_user.append(f"Their time zone is {time_zone}.")
-    return "\n".join([INSTRUCTIONS, *about_the_user, ""])
+    introduction = f"You are {agent_name}, {_INSTRUCTIONS}"
+    return "\n".join([introduction, *about_the_user, ""])

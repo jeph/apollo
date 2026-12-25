@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:apollo/agent/presentation/agent_name_scope.dart';
 import 'package:apollo/appearance/presentation/ambient_animation.dart';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
+import 'package:apollo/appearance/presentation/apollo_logo.dart';
 import 'package:apollo/appearance/presentation/apollo_radii.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
@@ -855,11 +857,11 @@ class _ConversationsHeader extends StatelessWidget {
         padding: const EdgeInsets.only(left: 20, right: 14),
         child: Row(
           children: [
-            const _ApolloLogo(size: 24),
+            const ApolloLogo(size: 24),
             const SizedBox(width: 9),
             Expanded(
               child: Text(
-                'Apollo',
+                context.agentName,
                 style: ApolloTypography.barTitle(colors).copyWith(
                   fontSize: 17,
                   letterSpacing: -0.6,
@@ -1118,32 +1120,12 @@ class _ConversationsSearchBar extends StatelessWidget {
   }
 }
 
-class _ApolloLogo extends StatelessWidget {
-  const new({required this.size, this.brightness});
-
-  final double size;
-  final Brightness? brightness;
-
-  @override
-  Widget build(BuildContext context) {
-    final background = brightness ?? Theme.of(context).brightness;
-    return Image.asset(
-      background == Brightness.dark
-          ? 'assets/branding/apollo_dark.png'
-          : 'assets/branding/apollo_light.png',
-      width: size,
-      height: size,
-      excludeFromSemantics: true,
-    );
-  }
-}
-
 class _InboxAvatar extends StatelessWidget {
   const new();
 
   @override
   Widget build(BuildContext context) {
-    if (isDesktop) return const _ApolloLogo(size: 20);
+    if (isDesktop) return const ApolloLogo(size: 20);
     return Container(
       width: 44,
       height: 44,
@@ -1153,7 +1135,7 @@ class _InboxAvatar extends StatelessWidget {
         borderRadius: BorderRadius.circular(13),
         border: Border.all(color: ApolloColors.mocha.line),
       ),
-      child: const _ApolloLogo(size: 28, brightness: Brightness.dark),
+      child: const ApolloLogo(size: 28, brightness: Brightness.dark),
     );
   }
 }

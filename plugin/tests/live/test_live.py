@@ -36,16 +36,18 @@ class _Calls:
 class _Screens:
     def __init__(self, outcome: str | domain.LiveError | None) -> None:
         self._outcome = outcome
-        self.looks: list[tuple[str | None, bytes]] = []
+        self.looks: list[domain.Look] = []
 
-    async def describe(self, jpeg: bytes) -> str | None:
-        return self._look(None, jpeg)
+    async def describe(self, jpeg: bytes, *, agent_name: str) -> str | None:
+        return self._look(domain.Look(jpeg, agent_name=agent_name))
 
-    async def answer(self, question: str, jpeg: bytes) -> str | None:
-        return self._look(question, jpeg)
+    async def answer(
+        self, question: str, jpeg: bytes, *, agent_name: str
+    ) -> str | None:
+        return self._look(domain.Look(jpeg, question, agent_name))
 
-    def _look(self, question: str | None, jpeg: bytes) -> str | None:
-        self.looks.append((question, jpeg))
+    def _look(self, look: domain.Look) -> str | None:
+        self.looks.append(look)
         if isinstance(self._outcome, domain.LiveError):
             raise self._outcome
         return self._outcome
@@ -253,7 +255,18 @@ class TestLookingAtTheScreen:
         )
 
         assert reply["result"] == ({} if text is None else {"text": text})
-        assert screens.looks == [("What does she want?", _LARGE_JPEG)]
+        assert screens.looks == [domain.Look(_LARGE_JPEG, "What does she want?")]
+
+    def test_should_look_for_the_agent_by_the_name_the_user_gave_it(self) -> None:
+        screens = _Screens("A chat")
+
+        _call(
+            domain.LiveService(None, screens),
+            "look_at_screen",
+            {"data": _LARGE_JPEG, "agent_name": "Jarvis"},
+        )
+
+        assert screens.looks == [domain.Look(_LARGE_JPEG, agent_name="Jarvis")]
 
     @pytest.mark.parametrize(
         ("error", "reason"),
@@ -391,12 +404,14 @@ class _SlowScreens:
     def __init__(self) -> None:
         self.finish = asyncio.Event()
 
-    async def describe(self, jpeg: bytes) -> str | None:
+    async def describe(self, jpeg: bytes, *, agent_name: str) -> str | None:
         await self.finish.wait()
-        return f"{len(jpeg)} bytes"
+        return f"{len(jpeg)} bytes for {agent_name}"
 
-    async def answer(self, question: str, jpeg: bytes) -> str | None:
-        raise AssertionError(question, jpeg)
+    async def answer(
+        self, question: str, jpeg: bytes, *, agent_name: str
+    ) -> str | None:
+        raise AssertionError(question, jpeg, agent_name)
 
 
 def _serve(channel: _PhoneChannel, service: domain.LiveService) -> asyncio.Task[None]:

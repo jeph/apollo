@@ -5,6 +5,7 @@ import android.graphics.Rect
 import android.util.Log
 import android.view.WindowManager
 import io.jeph.apollo.R
+import io.jeph.apollo.agent.agentName
 import io.jeph.apollo.assistant.orb.OrbPlace
 import io.jeph.apollo.overlay.OVERLAY_TYPE
 import io.jeph.apollo.overlay.fitSafeArea
@@ -37,9 +38,7 @@ internal class ApprovalCard(
     private val frame = ApprovalFrame(context).apply {
         onCovered = { shown?.let(::showCovered) }
     }
-    private val params = floatingWindow(OVERLAY_TYPE).apply {
-        title = context.getString(R.string.live_approval_window)
-    }
+    private val params = floatingWindow(OVERLAY_TYPE)
     private var shown: Look? = null
     private var content: ApprovalContent? = null
     val window get() = frame.takeIf { it.isAttachedToWindow }
@@ -106,6 +105,7 @@ internal class ApprovalCard(
         params.fitSafeArea()
         if (frame.parent != null) return windows.updateViewLayout(frame, params)
         frame.rest()
+        params.title = context.getString(R.string.live_approval_window, context.agentName)
         try {
             windows.addView(frame, params)
         } catch (error: WindowManager.BadTokenException) {

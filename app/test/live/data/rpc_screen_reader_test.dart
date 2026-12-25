@@ -7,13 +7,17 @@ import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final class _FakeRpcClient extends Fake implements ApolloRpcClient {
-  final looks = <(Uint8List, String?)>[];
+  final looks = <(Uint8List, String?, String?)>[];
   String? text;
   ApolloRpcException? refusal;
 
   @override
-  Future<String?> lookAtScreen(Uint8List jpeg, {String? question}) async {
-    looks.add((jpeg, question));
+  Future<String?> lookAtScreen(
+    Uint8List jpeg, {
+    String? question,
+    String? agentName,
+  }) async {
+    looks.add((jpeg, question, agentName));
     if (refusal case final refusal?) throw refusal;
     return text;
   }
@@ -27,7 +31,7 @@ void main() {
 
     setUp(() {
       client = _FakeRpcClient();
-      reader = RpcScreenReader(() => client);
+      reader = RpcScreenReader(() => client, agentName: () => 'Jarvis');
     });
 
     test('should describe a picture and answer a question about it', () async {
@@ -38,12 +42,15 @@ void main() {
         await reader.answer('What is my balance?', jpeg),
         'The balance is 12 euros.',
       );
-      expect(client.looks, [(jpeg, null), (jpeg, 'What is my balance?')]);
+      expect(client.looks, [
+        (jpeg, null, 'Jarvis'),
+        (jpeg, 'What is my balance?', 'Jarvis'),
+      ]);
     });
 
     test('should be unavailable without a connection to Hermes', () async {
       await expectLater(
-        RpcScreenReader(() => null).describe(jpeg),
+        RpcScreenReader(() => null, agentName: () => null).describe(jpeg),
         throwsA(const LookFailure(LookProblem.unavailable)),
       );
     });

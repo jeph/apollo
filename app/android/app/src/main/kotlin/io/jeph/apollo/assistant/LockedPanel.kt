@@ -9,6 +9,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat.Type
 import androidx.core.view.doOnLayout
 import io.jeph.apollo.R
+import io.jeph.apollo.agent.agentName
 import io.jeph.apollo.overlay.HomeSwipeLayout
 import io.jeph.apollo.overlay.useAppFont
 
@@ -25,10 +26,9 @@ internal abstract class LockedPanel(context: Context) : HomeSwipeLayout(context)
         card.isFocusable = false
         card.alpha = 0f
         card.doOnLayout { it.translationY = it.height.toFloat() }
-        ViewCompat.setAccessibilityPaneTitle(
-            card,
-            context.getString(R.string.assistant_locked_title)
-        )
+        val title = context.getString(R.string.assistant_locked_title, context.agentName)
+        findViewById<TextView>(R.id.assistant_locked_title).text = title
+        ViewCompat.setAccessibilityPaneTitle(card, title)
         ViewCompat.setScreenReaderFocusable(findViewById(R.id.assistant_locked_message), true)
         useFont(R.id.assistant_locked_title, "SemiBold")
         useFont(R.id.assistant_locked_detail, "Regular")

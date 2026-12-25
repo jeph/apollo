@@ -27,6 +27,7 @@ Future<AssistantLive> idleLive(
   screen: null,
   startTimer: Timer.new,
   now: DateTime.now,
+  agentName: () => 'Apollo',
 );
 
 Future<LiveSettingsPorts> memoryLiveSettings() async => (

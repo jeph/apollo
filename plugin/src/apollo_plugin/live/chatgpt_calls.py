@@ -63,6 +63,7 @@ class ChatGptCalls:
 
     async def start(self, offer: domain.Offer) -> domain.Call:
         instructions = voice_prompt.instructions(
+            agent_name=offer.agent_name,
             language=locality.known_language(offer.language),
             time_zone=locality.known_time_zone(offer.time_zone)
             or self._home_time_zone(),

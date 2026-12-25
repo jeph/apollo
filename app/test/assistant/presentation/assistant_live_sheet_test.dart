@@ -82,6 +82,7 @@ void main() {
         settings: settings,
         startTimer: timers.start,
         now: () => DateTime(2026, 12, 24, 9),
+        agentName: () => 'Apollo',
       ),
     );
     await assistant.initialize();

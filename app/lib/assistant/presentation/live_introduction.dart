@@ -1,3 +1,4 @@
+import 'package:apollo/agent/presentation/agent_name_scope.dart';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
@@ -53,7 +54,7 @@ class LiveIntroduction extends StatelessWidget {
                       header: true,
                       liveRegion: true,
                       child: Text(
-                        'Talk live with Apollo',
+                        'Talk live with ${context.agentName}',
                         style: ApolloTypography.title(context.apolloColors),
                       ),
                     ),

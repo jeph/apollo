@@ -716,6 +716,16 @@ _Locality: TypeAlias = Annotated[
 ]
 
 
+_AgentName: TypeAlias = Annotated[
+    str | None,
+    pydantic.Field(
+        max_length=live_domain.MAX_AGENT_NAME_LENGTH,
+        pattern=live_domain.AGENT_NAME_PATTERN,
+        exclude_if=lambda value: value is None,
+    ),
+]
+
+
 class StartLiveParams(ApolloWireModel):
     model_config = pydantic.ConfigDict(extra="forbid", hide_input_in_errors=True)
     conversation_id: str
@@ -729,6 +739,7 @@ class StartLiveParams(ApolloWireModel):
     )
     language: _Locality = None
     time_zone: _Locality = None
+    agent_name: _AgentName = None
 
 
 class StartLiveResult(ApolloWireModel):
@@ -748,6 +759,7 @@ class LookAtScreenParams(ApolloWireModel):
         repr=False,
         exclude_if=lambda value: value is None,
     )
+    agent_name: _AgentName = None
 
 
 class LookAtScreenResult(ApolloWireModel):
@@ -1552,6 +1564,7 @@ def start_live_params_to_domain(
         voice=params.voice,
         language=params.language,
         time_zone=params.time_zone,
+        agent_name=params.agent_name,
     )
 
 
@@ -1697,7 +1710,9 @@ def look_at_screen_params_to_domain(
     params: LookAtScreenParams,
 ) -> rpc_domain.LookAtScreenRequest:
     return rpc_domain.LookAtScreenRequest(
-        jpeg=_checked_jpeg(params.data), question=params.question
+        jpeg=_checked_jpeg(params.data),
+        question=params.question,
+        agent_name=params.agent_name,
     )
 
 

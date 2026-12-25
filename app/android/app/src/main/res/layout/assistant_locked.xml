@@ -43,7 +43,6 @@
                     android:id="@+id/assistant_locked_title"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/assistant_locked_title"
                     android:textColor="@color/assistant_ink"
                     android:textSize="14sp" />
                 <TextView

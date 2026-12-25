@@ -51,6 +51,31 @@ def _for_the_first_time(play: stage.Stage) -> None:
     play.shoot("listening")
 
 
+def _with_a_renamed_agent(play: stage.Stage) -> None:
+    play.set_introduced(value=False)
+    play.restart_apollo()
+    play.name_agent("Jarvis")
+    play.shoot("settings")
+    play.restart_apollo()
+    play.open_card()
+    play.see("Ask Jarvis")
+    play.shoot("card")
+    play.tap("Talk live")
+    play.see("Talk live with Jarvis")
+    play.shoot("introduction")
+    play.tap("Start Live")
+    play.see("Jarvis Live, listening")
+    play.see_call("active")
+    play.check(
+        "the voice to be told that it is Jarvis",
+        passed=play.voice_instructions().startswith("You are Jarvis,"),
+    )
+    play.lock()
+    play.hold_power()
+    play.see("Unlock to ask Jarvis")
+    play.shoot("locked")
+
+
 def _with_the_power_button(play: stage.Stage) -> None:
     play.set_preference(app_preferences.OPENS_IN_LIVE, value=True)
     play.restart_apollo()
@@ -210,6 +235,15 @@ CHAPTER = domain.Chapter(
                 "Start Live asks for the microphone, and then the call starts",
             ),
             _for_the_first_time,
+        ),
+        domain.Scene(
+            "start-renamed",
+            (
+                "The card, the first-call text and the bubble use the agent's new name",
+                "The voice is told that this is its name",
+                "The lock screen asks to unlock with that name",
+            ),
+            _with_a_renamed_agent,
         ),
         domain.Scene(
             "start-power-button",

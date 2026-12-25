@@ -51,7 +51,7 @@ internal class CollapsedBubble : DockedBubble {
             selected
         }
         contentDescription = buildString {
-            append("Open ${front.title}")
+            append("Open ${front.name(context)}")
             if (front.status == BubbleStatus.WORKING) append(", working")
             if (unread > 0) append(", $unread unread")
         }

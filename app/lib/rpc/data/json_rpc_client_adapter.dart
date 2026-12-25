@@ -606,6 +606,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     String? voice,
     String? language,
     String? timeZone,
+    String? agentName,
   }) => _callTyped(
     WireRequest.startLive(
       StartLiveParams(
@@ -614,17 +615,26 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
         voice: voice,
         language: language,
         timeZone: timeZone,
+        agentName: agentName,
       ),
     ).map(startedLiveCallFromWire),
     failureMessage: 'Could not start Live.',
   );
 
   @override
-  Future<String?> lookAtScreen(Uint8List jpeg, {String? question}) async {
+  Future<String?> lookAtScreen(
+    Uint8List jpeg, {
+    String? question,
+    String? agentName,
+  }) async {
     _checkPictureSize(jpeg);
     return await _callTyped(
       WireRequest.lookAtScreen(
-        LookAtScreenParams(data: jpeg, question: question),
+        LookAtScreenParams(
+          data: jpeg,
+          question: question,
+          agentName: agentName,
+        ),
       ).map((result) => result.text),
       failureMessage: 'Could not look at the screen.',
     );

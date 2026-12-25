@@ -78,6 +78,7 @@ class TestPluginStart:
         assert server.sessions == [
             _session(
                 voice_prompt.instructions(
+                    agent_name=live_domain.DEFAULT_AGENT_NAME,
                     language=start_adapter.LANGUAGE,
                     time_zone=start_adapter.TIME_ZONE,
                 ),

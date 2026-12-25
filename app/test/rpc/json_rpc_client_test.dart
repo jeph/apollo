@@ -1887,6 +1887,7 @@ void main() {
         voice: 'marin',
         language: 'pt-PT',
         timeZone: 'Europe/Lisbon',
+        agentName: 'Señor Bot',
       );
       await client.startLive(conversationId: 'trip', offerSdp: offer);
 
@@ -1898,6 +1899,7 @@ void main() {
           'voice': 'marin',
           'language': 'pt-PT',
           'time_zone': 'Europe/Lisbon',
+          'agent_name': 'Señor Bot',
         },
         {'conversation_id': 'trip', 'offer_sdp': offer},
       ]);
@@ -1950,10 +1952,17 @@ void main() {
       });
 
       expect(await client.lookAtScreen(jpeg), 'Settings ⚙️');
-      expect(await client.lookAtScreen(jpeg, question: 'Call her.'), isNull);
+      expect(
+        await client.lookAtScreen(
+          jpeg,
+          question: 'Call her.',
+          agentName: 'Señor Bot',
+        ),
+        isNull,
+      );
       expect(requests, [
         {'data': jpeg},
-        {'data': jpeg, 'question': 'Call her.'},
+        {'data': jpeg, 'question': 'Call her.', 'agent_name': 'Señor Bot'},
       ]);
       await expectLater(
         client.lookAtScreen(Uint8List(maxScreenCaptureBytes + 1)),

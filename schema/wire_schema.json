@@ -1254,6 +1254,20 @@
     "LookAtScreenParams": {
       "additionalProperties": false,
       "properties": {
+        "agent_name": {
+          "anyOf": [
+            {
+              "maxLength": 32,
+              "pattern": "^\\S+( \\S+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Agent Name"
+        },
         "data": {
           "format": "binary",
           "maxLength": 1048576,
@@ -2888,6 +2902,20 @@
     "StartLiveParams": {
       "additionalProperties": false,
       "properties": {
+        "agent_name": {
+          "anyOf": [
+            {
+              "maxLength": 32,
+              "pattern": "^\\S+( \\S+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Agent Name"
+        },
         "conversation_id": {
           "title": "Conversation Id",
           "type": "string"

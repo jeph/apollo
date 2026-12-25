@@ -22,6 +22,7 @@ class LiveRpcAdapter:
             voice=request.voice,
             language=request.language,
             time_zone=request.time_zone,
+            agent_name=request.agent_name or domain.DEFAULT_AGENT_NAME,
         )
         try:
             call = await self._live.start(offer)
@@ -36,7 +37,11 @@ class LiveRpcAdapter:
     async def handle_look_at_screen(
         self, request: rpc_domain.LookAtScreenRequest
     ) -> rpc_domain.LookAtScreenResponse:
-        look = domain.Look(jpeg=request.jpeg, question=request.question)
+        look = domain.Look(
+            jpeg=request.jpeg,
+            question=request.question,
+            agent_name=request.agent_name or domain.DEFAULT_AGENT_NAME,
+        )
         try:
             text = await self._live.look(look)
         except domain.LiveError as exc:

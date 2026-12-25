@@ -37,11 +37,11 @@ const LiveNotice microphoneBlockedNotice = (
   remedy: LiveRemedy.openSettings,
 );
 
-const LiveNotice bubbleBlockedNotice = (
+LiveNotice bubbleBlockedNotice(String agentName) => (
   icon: Icons.bubble_chart_outlined,
   title: 'Live needs its bubble',
   detail:
-      'It shows that Apollo listens, and lets you mute and hang up. Allow '
+      'It shows that $agentName listens, and lets you mute and hang up. Allow '
       '“Display over other apps” in Android’s settings.',
   remedy: LiveRemedy.allowBubble,
 );
@@ -58,6 +58,7 @@ LiveNotice? liveNotice(
   required ChatConnectionSnapshot connection,
   required bool isUnpaired,
   required DateTime now,
+  required String agentName,
 }) => switch (end) {
   HungUp() || WentQuiet() => null,
   TimeLimitReached() => (
@@ -129,7 +130,7 @@ LiveNotice? liveNotice(
     LiveMicrophoneRefusal.permission => (
       icon: Icons.mic_off_outlined,
       title: 'Live needs the microphone',
-      detail: 'Otherwise Apollo can’t hear you.',
+      detail: 'Otherwise $agentName can’t hear you.',
       remedy: LiveRemedy.allowMicrophone,
     ),
     LiveMicrophoneRefusal.inUse => (

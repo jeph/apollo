@@ -26,6 +26,7 @@ In Live you talk with an OpenAI voice in real time. It handles small talk itself
 - The sheet closes once the voice listens. Opening it again ends the call.
 - Speak any language. The voice starts in your phone's language and then follows yours.
 - **Voice** in the same settings has nine voices. Your choice counts from the next call.
+- The voice calls itself Apollo, or whatever you enter in **Settings → Agent name**. That counts from the next call too.
 
 ### The bubble
 
@@ -116,7 +117,7 @@ If [phone control](#phone-control) is on, Hermes can use other apps during a cal
 | What | Where it goes |
 | --- | --- |
 | The sound of the call, in both directions | Directly between the phone and OpenAI. It doesn't pass through the relay or Hermes |
-| The voice's instructions, your choice of voice, the phone's language and time zone | From your Hermes computer to OpenAI when a call starts |
+| The voice's instructions, your choice of voice, the agent's name, the phone's language and time zone | From your Hermes computer to OpenAI when a call starts |
 | Hermes's results and questions, and during longer work the step it is on, such as a search, a file name or a command | To the phone, and from there to OpenAI, so that the voice can tell you |
 | Pictures of a shared screen | Through the relay, encrypted, to your Hermes computer and from there to OpenAI |
 | An interrupted result, your request for it and what was said since | The same way, for the check whether you heard it |

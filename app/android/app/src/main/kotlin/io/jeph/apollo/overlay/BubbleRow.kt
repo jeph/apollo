@@ -179,10 +179,11 @@ private class BubbleButton(context: Context) : Button(context, null, 0) {
         text = null
         status = face.status
         if (status != BubbleStatus.WORKING) spinner.stop()
+        val name = face.name(context)
         contentDescription = when (status) {
-            BubbleStatus.IDLE -> face.title
-            BubbleStatus.WORKING -> "${face.title}, working"
-            BubbleStatus.UNREAD -> "${face.title}, unread"
+            BubbleStatus.IDLE -> name
+            BubbleStatus.WORKING -> "$name, working"
+            BubbleStatus.UNREAD -> "$name, unread"
         }
         invalidate()
     }

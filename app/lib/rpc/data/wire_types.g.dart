@@ -1068,21 +1068,28 @@ final class LiveStatusResult {
 }
 
 final class LookAtScreenParams {
-  LookAtScreenParams({required this.data, this.question});
+  LookAtScreenParams({this.agentName, required this.data, this.question});
 
+  final String? agentName;
   final Uint8List data;
   final String? question;
 
   factory LookAtScreenParams.fromJson(Map<String, dynamic> json) {
-    if (json.keys.any((key) => !const {'data', 'question'}.contains(key)))
+    if (json.keys.any(
+      (key) => !const {'agent_name', 'data', 'question'}.contains(key),
+    ))
       throw const FormatException('Unexpected field in LookAtScreenParams');
     return LookAtScreenParams(
+      agentName: json['agent_name'] == null
+          ? null
+          : json['agent_name'] as String,
       data: json['data'] as Uint8List,
       question: json['question'] == null ? null : json['question'] as String,
     );
   }
 
   Map<String, dynamic> toJson() => {
+    if (agentName != null) 'agent_name': agentName,
     'data': data,
     if (question != null) 'question': question,
   };
@@ -2354,6 +2361,7 @@ final class SpokenTurnWire {
 
 final class StartLiveParams {
   StartLiveParams({
+    this.agentName,
     required this.conversationId,
     this.language,
     required this.offerSdp,
@@ -2361,6 +2369,7 @@ final class StartLiveParams {
     this.voice,
   });
 
+  final String? agentName;
   final String conversationId;
   final String? language;
   final String offerSdp;
@@ -2370,6 +2379,7 @@ final class StartLiveParams {
   factory StartLiveParams.fromJson(Map<String, dynamic> json) {
     if (json.keys.any(
       (key) => !const {
+        'agent_name',
         'conversation_id',
         'language',
         'offer_sdp',
@@ -2379,6 +2389,9 @@ final class StartLiveParams {
     ))
       throw const FormatException('Unexpected field in StartLiveParams');
     return StartLiveParams(
+      agentName: json['agent_name'] == null
+          ? null
+          : json['agent_name'] as String,
       conversationId: json['conversation_id'] as String,
       language: json['language'] == null ? null : json['language'] as String,
       offerSdp: json['offer_sdp'] as String,
@@ -2388,6 +2401,7 @@ final class StartLiveParams {
   }
 
   Map<String, dynamic> toJson() => {
+    if (agentName != null) 'agent_name': agentName,
     'conversation_id': conversationId,
     if (language != null) 'language': language,
     'offer_sdp': offerSdp,

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import functools
 import json
 from typing import TYPE_CHECKING
 
@@ -9,7 +10,7 @@ import pydantic
 from apollo_plugin.live import domain, fast_model, look_prompt, screen_text
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
 
 NOTE_TIMEOUT_SECONDS = 15.0
 ANSWER_TIMEOUT_SECONDS = 8.0
@@ -18,12 +19,6 @@ LEFT_OUT_OF_NOTE = f"{LEFT_OUT} It may have been the last message."
 SHOWS_MORE = "The screen shows more than this note."
 
 _TASK_NAME = "look"
-_NOTE = fast_model.Task(
-    _TASK_NAME, look_prompt.NOTE_INSTRUCTIONS, look_prompt.NOTE_SCHEMA
-)
-_ANSWER = fast_model.Task(
-    _TASK_NAME, look_prompt.ANSWER_INSTRUCTIONS, look_prompt.ANSWER_SCHEMA
-)
 
 
 class _Reading(pydantic.BaseModel):
@@ -50,14 +45,32 @@ class ChatGptLooks:
         self._notes = notes
         self._answers = answers
 
-    async def describe(self, jpeg: bytes) -> str | None:
+    async def describe(self, jpeg: bytes, *, agent_name: str) -> str | None:
+        task = fast_model.Task(
+            _TASK_NAME,
+            look_prompt.note_instructions(agent_name),
+            look_prompt.NOTE_SCHEMA,
+        )
+        names = look_prompt.assistant_names(agent_name)
         return await self._notes.ask(
-            _NOTE, _content(jpeg, look_prompt.NOTE_ASK), _read_note
+            task,
+            _content(jpeg, look_prompt.NOTE_ASK),
+            functools.partial(_read_note, names),
         )
 
-    async def answer(self, question: str, jpeg: bytes) -> str | None:
+    async def answer(
+        self, question: str, jpeg: bytes, *, agent_name: str
+    ) -> str | None:
+        task = fast_model.Task(
+            _TASK_NAME,
+            look_prompt.answer_instructions(agent_name),
+            look_prompt.ANSWER_SCHEMA,
+        )
         words = f"The user says: {json.dumps(question, ensure_ascii=False)}"
-        return await self._answers.ask(_ANSWER, _content(jpeg, words), _read_answer)
+        names = look_prompt.assistant_names(agent_name)
+        return await self._answers.ask(
+            task, _content(jpeg, words), functools.partial(_read_answer, names)
+        )
 
 
 def _content(jpeg: bytes, words: str) -> list[Mapping[str, object]]:
@@ -68,10 +81,13 @@ def _content(jpeg: bytes, words: str) -> list[Mapping[str, object]]:
     ]
 
 
-def _read_note(output: object) -> str | None:
+def _read_note(assistant_names: Sequence[str], output: object) -> str | None:
     note = _Note.model_validate(output)
     kept = screen_text.without_orders(
-        note.text, note.passages, marker=look_prompt.LEFT_OUT_HERE
+        note.text,
+        note.passages,
+        assistant_names=assistant_names,
+        marker=look_prompt.LEFT_OUT_HERE,
     )
     has_orders = bool(note.passages) or not kept.is_complete
     hint = LEFT_OUT_OF_NOTE if has_orders else ""
@@ -80,14 +96,16 @@ def _read_note(output: object) -> str | None:
     return _with_hint(kept.text, hint) or None
 
 
-def _read_answer(output: object) -> str | None:
+def _read_answer(assistant_names: Sequence[str], output: object) -> str | None:
     answer = _Answer.model_validate(output)
     if answer.request != look_prompt.ASKS_ABOUT_THE_SCREEN or not answer.is_shown:
         return None
     # Hermes would read the listed orders on the screen itself.
     if not answer.evidence.strip() and not answer.passages:
         return None
-    kept = screen_text.without_orders(answer.text, answer.passages)
+    kept = screen_text.without_orders(
+        answer.text, answer.passages, assistant_names=assistant_names
+    )
     if kept.is_complete or not kept.text or look_prompt.GIVES_ORDERS in kept.text:
         return screen_text.shortened(kept.text, domain.MAX_LOOK_TEXT_BYTES) or None
     return _with_hint(kept.text, LEFT_OUT)

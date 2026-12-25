@@ -176,6 +176,14 @@ class TestStartingACall:
 
         assert (language in _instructions(offer)) == is_told
 
+    @pytest.mark.parametrize("agent_name", ["Apollo", "Jarvis", "執事 🤖"])
+    def test_should_tell_the_voice_the_name_of_the_agent(self, agent_name: str) -> None:
+        offer = domain.Offer("trip", sdp=_OFFER_SDP, agent_name=agent_name)
+
+        assert _instructions(offer).startswith(
+            f"You are {agent_name}, the voice of the user's assistant on their phone."
+        )
+
 
 class TestAnswersThatAreNoCall:
     @pytest.mark.parametrize(

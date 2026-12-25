@@ -11,6 +11,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import androidx.core.view.ViewCompat
 import io.jeph.apollo.R
+import io.jeph.apollo.agent.agentName
 import io.jeph.apollo.overlay.OVERLAY_TYPE
 import io.jeph.apollo.overlay.fitSafeArea
 import io.jeph.apollo.overlay.floatingWindow
@@ -40,7 +41,6 @@ internal class SharingButton(
         }
     }
     private val params = floatingWindow(OVERLAY_TYPE).apply {
-        title = context.getString(R.string.live_sharing_window)
         flags = flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
     }
     private var shown: Pair<SharingOffer, Boolean>? = null
@@ -68,6 +68,7 @@ internal class SharingButton(
         params.fitSafeArea()
         if (frame.parent != null) return windows.updateViewLayout(frame, params)
         frame.alpha = spot.alpha
+        params.title = context.getString(R.string.live_sharing_window, context.agentName)
         try {
             windows.addView(frame, params)
         } catch (error: WindowManager.BadTokenException) {

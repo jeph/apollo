@@ -43,6 +43,7 @@ final class AssistantLive extends ChangeNotifier {
     required this._screen,
     required this._startTimer,
     required this._now,
+    required this._agentName,
   }) {
     _followConnection(_service.connectionSnapshot);
     _connections = _service.watchConnectionSnapshot().listen(_followConnection);
@@ -63,6 +64,7 @@ final class AssistantLive extends ChangeNotifier {
   final LiveScreen? _screen;
   final Timer Function(Duration, void Function()) _startTimer;
   final DateTime Function() _now;
+  final String Function() _agentName;
 
   final _messageIds = <String>{};
   LiveSession? _session;
@@ -233,7 +235,7 @@ final class AssistantLive extends ChangeNotifier {
           ? await _platform.requestBubble()
           : await _platform.canShowBubble();
       if (!showsBubble) {
-        _show(bubbleBlockedNotice);
+        _show(bubbleBlockedNotice(_agentName()));
         return false;
       }
       if ((await _platform.state()).microphone) return true;
@@ -269,6 +271,7 @@ final class AssistantLive extends ChangeNotifier {
     connection: _service.connectionSnapshot,
     isUnpaired: _service.refusedDeviceId != null,
     now: _now(),
+    agentName: _agentName(),
   );
 
   Future<void> _call(

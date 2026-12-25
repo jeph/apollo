@@ -24,6 +24,7 @@ BRIEF_SECONDS = 1.0
 
 _ACTIVITY = f"{APP}/io.jeph.apollo.MainActivity"
 _ACCESSIBILITY = f"{APP}/io.jeph.apollo.control.ApolloAccessibilityService"
+_ASSISTANT_ROLE = "android.app.role.ASSISTANT"
 _KEY_ASSISTANT = 219
 _KEY_WAKE = 224
 _KEY_SLEEP = 223
@@ -84,16 +85,21 @@ class Stage:
         self.shell("settings put secure stylus_handwriting_enabled 0")
         self.shell("settings delete secure enabled_accessibility_services")
         self.wake()
+        # Android restarts its assistant at once, which would write old settings back.
+        self.shell(f"cmd role remove-role-holder {_ASSISTANT_ROLE} {APP}")
         self.kill_apollo()
         self._hermes.finish_work()
         self._llm.reset()
         self.allow_microphone()
         self.allow_bubble(is_allowed=True)
-        self.shell(f"cmd role add-role-holder android.app.role.ASSISTANT {APP}")
         self.set_preference(app_preferences.OPENS_IN_LIVE, value=False)
         self.set_preference(app_preferences.HANGS_UP_WHEN_QUIET, value=True)
+        self._run_as_app(
+            app_preferences.forget_assistant_text_command(app_preferences.AGENT_NAME)
+        )
         self._run_as_app(f"rm -f {app_preferences.APP_FILE}")
         self.set_introduced(value=True)
+        self.shell(f"cmd role add-role-holder {_ASSISTANT_ROLE} {APP}")
         self._old_news = self._news()
         self._start_apollo()
 
@@ -134,6 +140,16 @@ class Stage:
 
     def open_apollo(self) -> None:
         self.shell(f"am start -W -n {_ACTIVITY}")
+
+    def name_agent(self, name: str) -> None:
+        self.open_apollo()
+        self.tap("Conversations")
+        self.tap("Settings")
+        self.tap("Agent name")
+        self.see("Save")
+        self.shell(f"input text {shlex.quote(name)}")
+        self.tap("Save")
+        self.see(name)
 
     def open_newest_chat(self) -> None:
         self.open_apollo()
@@ -322,6 +338,9 @@ class Stage:
 
     def call(self) -> voice_domain.VoiceCall:
         return self._voice.call()
+
+    def voice_instructions(self) -> str:
+        return str(self.call().session.get("instructions"))
 
     def calls(self) -> int:
         return len(self._voice.calls())

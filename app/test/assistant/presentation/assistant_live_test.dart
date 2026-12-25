@@ -98,6 +98,7 @@ void main() {
         screen: (share: screen, reader: FakeScreenReader()),
         startTimer: timers.start,
         now: () => now,
+        agentName: () => 'Jarvis',
       ),
     );
     await assistant.initialize();
@@ -436,6 +437,7 @@ void main() {
       await tapLive();
 
       expect(assistant.liveNotice?.remedy, LiveRemedy.allowBubble);
+      expect(assistant.liveNotice?.detail, contains('Jarvis listens'));
       expect(assistant.isLive, isFalse);
       expect(platform.microphoneRequests, 0);
     });

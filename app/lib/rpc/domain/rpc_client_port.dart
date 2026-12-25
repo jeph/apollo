@@ -125,11 +125,17 @@ abstract interface class ApolloRpcClient {
     String? voice,
     String? language,
     String? timeZone,
+    String? agentName,
   });
 
   /// Describes the picture, or answers [question] about it. Null when it has
-  /// nothing to tell, or when the question isn't one for the picture.
-  Future<String?> lookAtScreen(Uint8List jpeg, {String? question});
+  /// nothing to tell, or when the question isn't one for the picture. Text in
+  /// it that gives orders to [agentName] is left out.
+  Future<String?> lookAtScreen(
+    Uint8List jpeg, {
+    String? question,
+    String? agentName,
+  });
 
   Future<LiveStatus> liveStatus();
 

@@ -4,12 +4,21 @@ import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 
 final class RpcCallStarter implements CallStarter {
-  const new(this._client, {required this._language, required this._timeZone});
+  const new(
+    this._client, {
+    required this._language,
+    required this._timeZone,
+    required this._agentName,
+  });
 
   /// Returns null while the phone isn't connected to Hermes.
   final ApolloRpcClient? Function() _client;
   final String Function() _language;
   final Future<String?> Function() _timeZone;
+
+  /// Returns null for the default name. Plugins from before agents had names
+  /// refuse requests with one.
+  final String? Function() _agentName;
 
   @override
   Future<String> answer(
@@ -26,6 +35,7 @@ final class RpcCallStarter implements CallStarter {
         voice: voice,
         language: _language(),
         timeZone: await _timeZone(),
+        agentName: _agentName(),
       );
       return call.answerSdp;
     } on ApolloRpcException catch (error) {

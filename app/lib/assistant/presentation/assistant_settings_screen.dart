@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/agent/presentation/agent_name_scope.dart';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_setting_row.dart';
@@ -200,7 +201,7 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
     return ApolloSettingRow(
       icon: Icons.chat_bubble_outline_rounded,
       title: 'Default assistant',
-      description: 'Hold the power button to ask Apollo',
+      description: 'Hold the power button to ask ${context.agentName}',
       error: loadError ?? (selected ? null : _errors[_Request.openSettings]),
       value: selected ? 'On' : null,
       action: loadError != null
@@ -214,7 +215,7 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
   Widget _liveRow() => ApolloSettingRow(
     icon: Icons.graphic_eq_rounded,
     title: 'Live',
-    description: 'Talk with Apollo in real time',
+    description: 'Talk with ${context.agentName} in real time',
     onTap: () => Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => LiveSettingsScreen(

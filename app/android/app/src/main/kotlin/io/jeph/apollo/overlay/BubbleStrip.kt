@@ -19,6 +19,7 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
+import io.jeph.apollo.agent.agentName
 import kotlin.math.abs
 
 class BubbleStrip(context: Context) : FrameLayout(context) {
@@ -109,9 +110,9 @@ class BubbleStrip(context: Context) : FrameLayout(context) {
         badge.isVisible = row.launcher.isVisible && unread > 0
         badge.text = badgeText(unread)
         row.launcher.contentDescription = if (unread > 0) {
-            "Apollo, all conversations, $unread unread"
+            "${context.agentName}, all conversations, $unread unread"
         } else {
-            "Apollo, all conversations"
+            "${context.agentName}, all conversations"
         }
     }
 

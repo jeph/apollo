@@ -9,6 +9,7 @@ OPENS_IN_LIVE = "apollo.live.opens_in_live"
 HANGS_UP_WHEN_QUIET = "apollo.live.hangs_up_when_quiet"
 INTRODUCED = "apollo.live.introduced"
 CONTROLS_PHONE = "apollo.phone_control.enabled"
+AGENT_NAME = "apollo.agent_name"
 
 _ENTRY = b"\x0a"
 _KEY = b"\x0a"
@@ -24,6 +25,11 @@ def assistant_command(name: str, *, value: bool) -> str:
         f"echo '<map></map>' > {ASSISTANT_FILE}; }}; "
         f"sed -i -e 's|{old}||' -e 's|</map>|{entry}</map>|' {ASSISTANT_FILE}"
     )
+
+
+def forget_assistant_text_command(name: str) -> str:
+    entry = f'<string name="{name}">[^<]*</string>'
+    return f"[ ! -f {ASSISTANT_FILE} ] || sed -i -e 's|{entry}||' {ASSISTANT_FILE}"
 
 
 def app_command(name: str, *, value: bool) -> str:

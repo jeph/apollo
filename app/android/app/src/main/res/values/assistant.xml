@@ -6,7 +6,7 @@
     <color name="assistant_ink_soft">#6c6f85</color>
     <color name="assistant_accent">#8839ef</color>
     <color name="assistant_accent_ink">#ffffff</color>
-    <string name="assistant_locked_title">Unlock to ask Apollo</string>
+    <string name="assistant_locked_title">Unlock to ask %1$s</string>
     <string name="assistant_locked_detail">Your chats stay hidden until then.</string>
     <string name="assistant_locked_unlock">Unlock</string>
     <string name="assistant_locked_close">Close</string>

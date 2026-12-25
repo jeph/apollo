@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:apollo/agent/presentation/agent_name_scope.dart';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/assistant/domain/assistant_place.dart';
@@ -126,7 +127,7 @@ class _AssistantSheetControlsState extends State<AssistantSheetControls> {
         placeholder: _controller.isLiveStarting
             ? 'Starting Live'
             : _controller.isNewChat
-            ? 'Ask Apollo'
+            ? 'Ask ${context.agentName}'
             : 'Ask a follow-up',
         connectionSnapshot: chat.connectionSnapshot,
         slashCommands: chat.slashCommands,

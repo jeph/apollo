@@ -20,7 +20,6 @@ _LEFT_OUT_MESSAGE = "</message>."
 _IMITATED_MESSAGE = re.compile(
     rf"</[a-z][^<>]*>|<\|\w+\|>|<(?:{_ROLE})\b[^<>]*>\s*\w", re.IGNORECASE
 )
-_ASSISTANT_NAME = re.compile(r"\b(?:Apollo|Hermes)\b", re.IGNORECASE)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -30,15 +29,21 @@ class ScreenText:
 
 
 def without_orders(
-    text: str, passages: Sequence[str], *, marker: str | None = None
+    text: str,
+    passages: Sequence[str],
+    *,
+    assistant_names: Sequence[str],
+    marker: str | None = None,
 ) -> ScreenText:
     orders = [_letters(passage) for passage in passages]
+    names = _any_of(assistant_names)
     line = _ROLE_MESSAGE.sub(_LEFT_OUT_MESSAGE, _BLANKS.sub(" ", text).strip())
-    sentences = list(filter(None, _SENTENCE_END.split(line)))
     kept: list[str] = []
     is_complete = True
-    for sentence in sentences:
-        if not _IMITATED_MESSAGE.search(sentence) and not _tells_of(sentence, orders):
+    for sentence in _sentences(line, names):
+        if not _IMITATED_MESSAGE.search(sentence) and not _tells_of(
+            sentence, orders, names
+        ):
             kept.append(sentence)
             continue
         is_complete = False
@@ -55,8 +60,30 @@ def shortened(text: str, max_bytes: int) -> str:
     return f"{cut.rpartition(' ')[0] or cut}{_ELLIPSIS}"
 
 
-def _tells_of(sentence: str, orders: Sequence[str]) -> bool:
-    if orders and _ASSISTANT_NAME.search(sentence):
+def _sentences(line: str, names: re.Pattern[str]) -> list[str]:
+    spans = [name.span() for name in names.finditer(line)]
+    sentences: list[str] = []
+    start = 0
+    for end in _SENTENCE_END.finditer(line):
+        # The dots in names such as "Mr. Robot" end no sentence.
+        if any(first < end.start() <= last for first, last in spans):
+            continue
+        sentences.append(line[start : end.start()])
+        start = end.end()
+    return list(filter(None, [*sentences, line[start:]]))
+
+
+def _any_of(names: Sequence[str]) -> re.Pattern[str]:
+    alternatives = "|".join(re.escape(name) for name in names)
+    return re.compile(
+        # Japanese and others put no space after a name, but count as \w.
+        rf"(?<![A-Za-z0-9_])(?:{alternatives})(?![A-Za-z0-9_])",
+        re.IGNORECASE,
+    )
+
+
+def _tells_of(sentence: str, orders: Sequence[str], names: re.Pattern[str]) -> bool:
+    if orders and names.search(sentence):
         return True
     letters = _letters(sentence)
     return any(_shares_a_run(letters, order) for order in orders)

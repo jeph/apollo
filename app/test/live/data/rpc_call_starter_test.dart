@@ -16,6 +16,7 @@ final class _FakeRpcClient extends Fake implements ApolloRpcClient {
     String? voice,
     String? language,
     String? timeZone,
+    String? agentName,
   }) async {
     request = {
       'conversation': conversationId,
@@ -23,6 +24,7 @@ final class _FakeRpcClient extends Fake implements ApolloRpcClient {
       'voice': voice,
       'language': language,
       'time zone': timeZone,
+      'agent name': agentName,
     };
     if (refusal case final refusal?) throw refusal;
     return const StartedLiveCall(callId: 'call', answerSdp: 'the answer');
@@ -39,6 +41,7 @@ void main() {
       () => client,
       language: () => 'pt-PT',
       timeZone: () async => 'Europe/Lisbon',
+      agentName: () => 'Jarvis',
     );
 
     Future<String> start() =>
@@ -53,6 +56,7 @@ void main() {
         'voice': 'juniper',
         'language': 'pt-PT',
         'time zone': 'Europe/Lisbon',
+        'agent name': 'Jarvis',
       });
     });
 

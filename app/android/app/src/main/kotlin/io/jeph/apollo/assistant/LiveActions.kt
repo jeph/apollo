@@ -6,18 +6,19 @@ import io.jeph.apollo.R
 import io.jeph.apollo.assistant.orb.BubbleLook
 import io.jeph.apollo.assistant.orb.LiveLook
 
-internal fun liveDescription(live: BubbleLook, sharing: SharingLook? = null) = buildString {
-    append("Apollo Live")
-    when (live.look) {
-        LiveLook.RESTING -> Unit
-        LiveLook.LISTENING -> append(", listening")
-        LiveLook.TALKING -> append(", talking")
-        LiveLook.RESULT_NEXT -> append(", has a result")
-        LiveLook.MUTED -> append(", muted")
+internal fun liveDescription(agentName: String, live: BubbleLook, sharing: SharingLook? = null) =
+    buildString {
+        append("$agentName Live")
+        when (live.look) {
+            LiveLook.RESTING -> Unit
+            LiveLook.LISTENING -> append(", listening")
+            LiveLook.TALKING -> append(", talking")
+            LiveLook.RESULT_NEXT -> append(", has a result")
+            LiveLook.MUTED -> append(", muted")
+        }
+        if (live.isHermesWorking) append(", Hermes is working")
+        if (sharing?.state == SharingState.ON) append(", sees your screen")
     }
-    if (live.isHermesWorking) append(", Hermes is working")
-    if (sharing?.state == SharingState.ON) append(", sees your screen")
-}
 
 internal fun AccessibilityNodeInfo.nameLiveActions(live: BubbleLook, sharing: String?) {
     val mute = if (live.look == LiveLook.MUTED) "Unmute" else "Mute"

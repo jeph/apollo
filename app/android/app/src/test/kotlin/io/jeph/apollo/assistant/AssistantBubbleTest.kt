@@ -11,32 +11,35 @@ class AssistantBubbleTest {
     fun shouldNameTheLastChatUnlessTheNewsMayBeFromAnother() {
         assertEquals(
             "Lunch, working",
-            bubbleDescription("Lunch", OrbMood.WORKING, needsAnswer = false)
+            bubbleDescription("Jarvis", "Lunch", OrbMood.WORKING, needsAnswer = false)
         )
         assertEquals(
-            "Apollo, something new",
-            bubbleDescription("Lunch", OrbMood.UNREAD, needsAnswer = false)
+            "Jarvis, something new",
+            bubbleDescription("Jarvis", "Lunch", OrbMood.UNREAD, needsAnswer = false)
         )
         assertEquals(
-            "Apollo, needs your answer",
-            bubbleDescription("Lunch", OrbMood.UNREAD, needsAnswer = true)
+            "Jarvis, needs your answer",
+            bubbleDescription("Jarvis", "Lunch", OrbMood.UNREAD, needsAnswer = true)
         )
         assertEquals(
             "Lunch",
-            bubbleDescription("Lunch", OrbMood.RESTING, needsAnswer = false)
+            bubbleDescription("Jarvis", "Lunch", OrbMood.RESTING, needsAnswer = false)
         )
-        assertEquals("Apollo", bubbleDescription(null, OrbMood.RESTING, needsAnswer = false))
+        assertEquals(
+            "Jarvis",
+            bubbleDescription("Jarvis", null, OrbMood.RESTING, needsAnswer = false)
+        )
     }
 
     @Test
     fun shouldSayWhetherALiveCallIsMutedAndHermesIsWorking() {
         assertEquals(
-            "Apollo Live, listening",
-            liveDescription(BubbleLook(LiveLook.LISTENING, isHermesWorking = false))
+            "Jarvis Live, listening",
+            liveDescription("Jarvis", BubbleLook(LiveLook.LISTENING, isHermesWorking = false))
         )
         assertEquals(
-            "Apollo Live, muted, Hermes is working",
-            liveDescription(BubbleLook(LiveLook.MUTED, isHermesWorking = true))
+            "Jarvis Live, muted, Hermes is working",
+            liveDescription("Jarvis", BubbleLook(LiveLook.MUTED, isHermesWorking = true))
         )
     }
 
@@ -45,12 +48,12 @@ class AssistantBubbleTest {
         val muted = BubbleLook(LiveLook.MUTED, isHermesWorking = false)
 
         assertEquals(
-            "Apollo Live, muted, sees your screen",
-            liveDescription(muted, SharingLook(SharingState.ON))
+            "Jarvis Live, muted, sees your screen",
+            liveDescription("Jarvis", muted, SharingLook(SharingState.ON))
         )
         assertEquals(
-            "Apollo Live, muted",
-            liveDescription(muted, SharingLook(SharingState.ASKING))
+            "Jarvis Live, muted",
+            liveDescription("Jarvis", muted, SharingLook(SharingState.ASKING))
         )
     }
 }

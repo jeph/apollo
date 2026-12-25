@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:apollo/agent/presentation/agent_name_entry.dart';
+import 'package:apollo/agent/presentation/agent_name_scope.dart';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_radii.dart';
@@ -128,6 +130,7 @@ class SettingsScreen extends StatelessWidget {
           onCheckConnection: onCheckConnection,
         ),
         _AppearanceSection(controller: appearanceController),
+        const AgentNameEntry(),
         if (bubbles case final controller?)
           _BubbleSection(controller: controller),
         if (assistant case final ports?) _AssistantEntry(ports: ports),
@@ -255,7 +258,7 @@ class _AssistantEntry extends StatelessWidget {
           contentPadding: const EdgeInsets.symmetric(horizontal: 20),
           title: Text('Assistant', style: ApolloTypography.body(colors)),
           subtitle: Text(
-            'Ask Apollo from any app',
+            'Ask ${context.agentName} from any app',
             style: ApolloTypography.caption(colors),
           ),
           trailing: Icon(Icons.chevron_right_rounded, color: colors.ink2),

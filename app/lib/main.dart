@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'dart:io' show Platform;
 import 'dart:math';
 
+import 'package:apollo/agent/data/shared_preferences_agent_name_repository.dart';
+import 'package:apollo/agent/presentation/agent_name_controller.dart';
+import 'package:apollo/agent/presentation/agent_name_scope.dart';
 import 'package:apollo/app.dart';
 import 'package:apollo/appearance/data/shared_preferences_appearance_repository.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
@@ -329,12 +332,18 @@ Future<void> main() async {
         : null,
   );
 
+  final agent = AgentNameController(
+    SharedPreferencesAgentNameRepository(
+      android ? openAssistantFile() : preferences,
+    ),
+  );
   final shelf = android
       ? ChatShelf.load(SharedPreferencesChatShelf(preferences))
       : null;
-  final (pairingController, _, _) = await (
+  final (pairingController, _, _, _) = await (
     _loadPairing(config, gatewayConnectionService, sha256),
     appearanceController.load(),
+    agent.load(),
     bubbles?.initialize() ?? Future<void>.value(),
   ).wait;
   if (pairingController.state is PairingReady) await chatLists;
@@ -405,6 +414,7 @@ Future<void> main() async {
             timeZone: () =>
                 const MethodChannel('apollo/time-zone')
                     .invokeMethod<String>('name'),
+            agentName: () => agent.customName,
           ),
           conversationId: conversationId,
           voice: liveSettings.preferences.voice,
@@ -417,10 +427,14 @@ Future<void> main() async {
         settings: liveSettings,
         screen: (
           share: AndroidScreenShare(const MethodChannel('apollo/live-screen')),
-          reader: RpcScreenReader(() => gatewayClient.rpcClient),
+          reader: RpcScreenReader(
+            () => gatewayClient.rpcClient,
+            agentName: () => agent.customName,
+          ),
         ),
         startTimer: Timer.new,
         now: DateTime.now,
+        agentName: () => agent.name,
       ),
     );
     await assistantController.initialize();
@@ -498,27 +512,30 @@ Future<void> main() async {
             device:
                 '${config.appName} on ${Platform.operatingSystem} '
                 '${Platform.operatingSystemVersion}',
-            child: ApolloApp(
-              config: config,
-              appearanceController: appearanceController,
-              windowBuilder: isDesktop ? desktopTitleBar(window) : null,
-              pairingController: pairingController,
-              chatController: chatController,
-              sharedContentReceiver: sharedContentReceiver,
-              push: isDesktop
-                  ? null
-                  : _startPush(
-                      gateway: pairingController.currentGateway,
-                      client: gatewayClient,
-                      chat: chatService,
-                      connections: gatewayConnectionService,
-                      preferences: preferences,
-                      sha256: sha256,
-                    ),
-              bubbles: bubbles,
-              assistant: assistant,
-              assistantController: assistantController,
-              updates: updates,
+            child: AgentNameScope(
+              notifier: agent,
+              child: ApolloApp(
+                config: config,
+                appearanceController: appearanceController,
+                windowBuilder: isDesktop ? desktopTitleBar(window) : null,
+                pairingController: pairingController,
+                chatController: chatController,
+                sharedContentReceiver: sharedContentReceiver,
+                push: isDesktop
+                    ? null
+                    : _startPush(
+                        gateway: pairingController.currentGateway,
+                        client: gatewayClient,
+                        chat: chatService,
+                        connections: gatewayConnectionService,
+                        preferences: preferences,
+                        sha256: sha256,
+                      ),
+                bubbles: bubbles,
+                assistant: assistant,
+                assistantController: assistantController,
+                updates: updates,
+              ),
             ),
           ),
         ),

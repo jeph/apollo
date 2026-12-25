@@ -126,6 +126,13 @@ With a keyboard attached to your phone or tablet, press Return to send and Shift
 
 Run `hermes apollo devices` to see paired phones. To disconnect one, run `hermes apollo revoke <device-id>`. This leaves the chat history on that phone.
 
+### Name your agent
+
+If your agent goes by another name, such as Jarvis, open **Settings → Agent name** and enter it. Apollo then uses it wherever it means the agent, such as **Ask Jarvis**, and the voice in Live introduces itself with it. The app itself is still called Apollo. Each phone or computer has its own setting, and leaving it empty brings back the default.
+
+- The name doesn't change how Hermes answers typed messages. Give Hermes its persona on the Hermes machine.
+- To use the name in Live, update Apollo's plugin first. Older plugins refuse calls with a name.
+
 ### Send to Apollo
 
 On Android, share a link, photo, PDF or selected text and choose **Send to Apollo**. You can also choose **Ask Apollo** in supported text selection menus. An open bubble keeps its conversation. A collapsed bubble opens a new chat. Otherwise the draft opens in the app.

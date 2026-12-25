@@ -474,6 +474,7 @@ class StartLiveRequest:
     voice: str | None = None
     language: str | None = None
     time_zone: str | None = None
+    agent_name: str | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -486,6 +487,7 @@ class StartLiveResponse:
 class LookAtScreenRequest:
     jpeg: bytes = dataclasses.field(repr=False)
     question: str | None = dataclasses.field(default=None, repr=False)
+    agent_name: str | None = None
 
 
 @dataclasses.dataclass(frozen=True)

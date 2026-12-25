@@ -7,6 +7,7 @@ import android.content.res.Configuration
 import androidx.core.content.edit
 import com.cloudwebrtc.webrtc.audio.AudioSwitchManager
 import io.flutter.embedding.engine.FlutterEngine
+import io.jeph.apollo.agent.agentName
 import io.jeph.apollo.assistant.AssistantHost
 import io.jeph.apollo.attachments.AttachmentHost
 import io.jeph.apollo.control.ControlHost
@@ -107,9 +108,11 @@ internal data class BubbleFace(
         else -> 0xff6c6f85.toInt()
     }
 
+    fun name(context: Context) = if (id == "") "${context.agentName} conversations" else title
+
     companion object {
         const val GLYPH_SIZE = 32f
-        val LAUNCHER = BubbleFace("", "Apollo conversations", "")
+        val LAUNCHER = BubbleFace("", "", "")
         val NEW_CHAT = BubbleFace(null, "New conversation", "")
     }
 }

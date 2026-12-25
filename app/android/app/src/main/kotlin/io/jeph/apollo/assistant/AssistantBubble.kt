@@ -16,6 +16,7 @@ import androidx.core.graphics.withScale
 import androidx.core.os.bundleOf
 import androidx.core.view.ViewCompat
 import io.jeph.apollo.R
+import io.jeph.apollo.agent.agentName
 import io.jeph.apollo.assistant.orb.LiveLook
 import io.jeph.apollo.assistant.orb.OrbMood
 import io.jeph.apollo.assistant.orb.OrbPlace
@@ -30,13 +31,19 @@ import io.jeph.apollo.overlay.safeArea
 
 private const val START_POSITION = 0.7f
 
-internal fun bubbleDescription(title: String?, mood: OrbMood, needsAnswer: Boolean) = when (mood) {
+internal fun bubbleDescription(
+    agentName: String,
+    title: String?,
+    mood: OrbMood,
+    needsAnswer: Boolean
+) = when (mood) {
     // The news may be from another chat than the last one, or from the Inbox.
-    OrbMood.UNREAD -> if (needsAnswer) "Apollo, needs your answer" else "Apollo, something new"
+    OrbMood.UNREAD ->
+        if (needsAnswer) "$agentName, needs your answer" else "$agentName, something new"
 
-    OrbMood.WORKING -> "${title ?: "Apollo"}, working"
+    OrbMood.WORKING -> "${title ?: agentName}, working"
 
-    else -> title ?: "Apollo"
+    else -> title ?: agentName
 }
 
 /** A call goes on over other apps. Its bubble then stays for what Hermes still does after it. */
@@ -153,8 +160,9 @@ internal class AssistantBubble(
         app.assistant.orb.mood = mood
         livePlace?.rest(app.overlayPreferences.activityVisible, screen.height() / density)
         view().apply {
-            contentDescription = look?.live?.let { liveDescription(it, look?.sharing) }
-                ?: bubbleDescription(look?.title, mood, memory.needsAnswer)
+            val agentName = app.agentName
+            contentDescription = look?.live?.let { liveDescription(agentName, it, look?.sharing) }
+                ?: bubbleDescription(agentName, look?.title, mood, memory.needsAnswer)
             show()
             invalidate()
         }

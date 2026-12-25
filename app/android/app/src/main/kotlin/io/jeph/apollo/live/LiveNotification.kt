@@ -12,6 +12,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import io.jeph.apollo.MainActivity
 import io.jeph.apollo.R
+import io.jeph.apollo.agent.agentName
 
 private const val TAG = "LiveService"
 private const val CHANNEL_ID = "apollo_live"
@@ -42,7 +43,7 @@ private fun Service.liveNotification(): Notification {
     )
     return NotificationCompat.Builder(this, CHANNEL_ID)
         .setContentTitle("Live is on")
-        .setContentText("Apollo can hear you while you use other apps.")
+        .setContentText("$agentName can hear you while you use other apps.")
         .addAction(0, "Hang up", hangUp)
         .setPriority(NotificationCompat.PRIORITY_LOW)
         .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
