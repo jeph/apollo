@@ -663,7 +663,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - [x] **T22 Remove speech, Dart.** Everything under [What Live replaces](#what-live-replaces) in the app. Turns Live on.
 - [x] **T23 Remove speech, Android.** The native half. Apollo can still be the default assistant, and voice messages in the main chat still work.
 - [x] **T24 Guides.** The assistant guide, README and design document. The release notes say that this plugin update asks to use the ChatGPT sign-in, so Hermes doesn't install it by itself.
-- [ ] **T25 Real phone.** Jeph updates the plugin on his own Hermes. First check that the plugin's own ChatGPT sign-in starts a call, because no earlier test can. Then, with Jeph: speaker, wired and Bluetooth, interruptions, a phone call arriving, locking the screen, a lost connection and a long call. Live isn't released before this.
+- [x] **T25 Real phone.** Dropped by Jeph. The emulator tests stand in for it. What only a real phone can show is listed in the [guide](ANDROID_ASSISTANT.md#still-to-test).
 
 ### Changes
 
@@ -688,3 +688,4 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - **2026-12-24.** Not every request can steer. T7 found cases where Hermes would lose the answer, so those run next instead.
 - **2026-12-24.** T21 can't test the plugin's own sign-in, because only the production Hermes has one. T4 now checks the exact request, and T25 checks the sign-in itself.
 - **2026-12-24.** The run through every flow showed that Hermes's results are pushed as notifications while the voice is telling them, because telling takes longer than the three seconds the plugin waits. The test setups have no push service, so no earlier test showed it. T38 fixes it.
+- **2026-12-24.** Jeph dropped the test on his phone. The plugin's own sign-in, which T25 would have checked first, moves to T21 and the emulator.
