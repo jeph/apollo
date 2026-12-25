@@ -6,6 +6,9 @@ import 'package:apollo/live/domain/voice_event.dart';
 import 'package:apollo/phone_control/domain/phone_bridge.dart';
 import 'package:meta/meta.dart';
 
+/// What the user allows Hermes on this phone at the moment.
+typedef PhoneAccess = ({bool canShowScreen, bool canControlPhone});
+
 /// The approval that waits in the chat of the call.
 typedef LiveApproval = ({
   String promptId,
@@ -51,9 +54,9 @@ abstract interface class LiveChat {
   /// Every request gets one [RequestFinished] at some point, also when Hermes
   /// fails or never receives it.
   ///
-  /// [canShowScreen] and [canControlPhone] are what the user allows now, as for
-  /// a message from the assistant. They only tell Hermes what to expect: it can
-  /// use the phone while [PhoneTaskChanged] says so.
+  /// [access] is what the user allows now, as for a message from the assistant.
+  /// It only tells Hermes what to expect: it can use the phone while
+  /// [PhoneTaskChanged] says so.
   ///
   /// Waits for the voice's next words, for up to 1.5 seconds or until it has
   /// finished a [SpokenSignal]. What isn't an answer to a question from Hermes
@@ -62,8 +65,7 @@ abstract interface class LiveChat {
   Future<String?> handOver({
     required String requestId,
     required String text,
-    required bool canShowScreen,
-    required bool canControlPhone,
+    required PhoneAccess access,
     required LookFirst lookFirst,
   });
 

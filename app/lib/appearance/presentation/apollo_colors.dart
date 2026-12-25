@@ -84,45 +84,7 @@ final class ApolloColors extends ThemeExtension<ApolloColors> {
   final Color scrim;
 
   @override
-  ApolloColors copyWith({
-    Color? bg,
-    Color? raise,
-    Color? sunk,
-    Color? popSunk,
-    Color? halo,
-    Color? ink,
-    Color? ink2,
-    Color? ink3,
-    Color? line,
-    Color? line2,
-    Color? accent,
-    Color? accentInk,
-    Color? wash,
-    Color? alert,
-    Color? bubble,
-    Color? bubbleInk,
-    Color? scrim,
-  }) {
-    return ApolloColors(
-      bg: bg ?? this.bg,
-      raise: raise ?? this.raise,
-      sunk: sunk ?? this.sunk,
-      popSunk: popSunk ?? this.popSunk,
-      halo: halo ?? this.halo,
-      ink: ink ?? this.ink,
-      ink2: ink2 ?? this.ink2,
-      ink3: ink3 ?? this.ink3,
-      line: line ?? this.line,
-      line2: line2 ?? this.line2,
-      accent: accent ?? this.accent,
-      accentInk: accentInk ?? this.accentInk,
-      wash: wash ?? this.wash,
-      alert: alert ?? this.alert,
-      bubble: bubble ?? this.bubble,
-      bubbleInk: bubbleInk ?? this.bubbleInk,
-      scrim: scrim ?? this.scrim,
-    );
-  }
+  ApolloColors copyWith() => this;
 
   @override
   ApolloColors lerp(covariant ApolloColors other, double t) {

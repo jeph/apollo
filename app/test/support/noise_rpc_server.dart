@@ -39,7 +39,20 @@ GatewayConnectionService connectionServiceOver(
   log: quietLogger,
 );
 
-final class _ServerConnector implements WebSocketTransportConnector {
+final class FakeConnector implements WebSocketTransportConnector {
+  const new(this._connect);
+
+  final Future<BinaryTransportChannel> Function(Uri uri) _connect;
+
+  @override
+  Future<BinaryTransportChannel> connect(
+    Uri uri, {
+    required Uint8List handshake,
+    String? relayPassword,
+  }) => _connect(uri);
+}
+
+final class ServerConnector implements WebSocketTransportConnector {
   const new(this._serve);
 
   final void Function(BinaryTransportChannel server) _serve;
@@ -120,7 +133,7 @@ connectChat(
     ),
   );
   final client = RpcChatGatewayClient(
-    connectionService: connectionServiceOver(_ServerConnector(serve)),
+    connectionService: connectionServiceOver(ServerConnector(serve)),
   );
   final target = ChatGatewayTarget(
     relayUri: Uri.parse('ws://127.0.0.1:8080'),

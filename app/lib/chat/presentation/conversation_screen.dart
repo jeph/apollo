@@ -14,6 +14,7 @@ import 'package:apollo/chat/presentation/attachments/attachment_card.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_connection_banner.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
+import 'package:apollo/chat/presentation/chat_controls.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/chat_top_bar.dart';
 import 'package:apollo/chat/presentation/chat_visibility.dart';
@@ -499,7 +500,7 @@ class _ConversationScreenState extends State<ConversationScreen>
     );
   }
 
-  Widget _buildRow(_ConversationListRow row) {
+  Widget _buildRow(_ConversationListRow row, {required bool isFirst}) {
     return switch (row) {
       _OlderHistoryRow() => _olderHistoryIndicator,
       _InboxSeedRow(:final card) => Column(
@@ -532,7 +533,7 @@ class _ConversationScreenState extends State<ConversationScreen>
       _TimelineEntryRow() => _TimelineItem(
         key: _MessageKey(row.entry.stableKey, row.fromEnd),
         entry: row.entry,
-        isFirst: row.isFirst,
+        isFirst: isFirst,
         showDaySeparator: row.showDaySeparator && !widget.hugsMessages,
         onRetryOutboxMessage: widget.connectionSnapshot.isRelayUnreachable
             ? null
@@ -540,19 +541,18 @@ class _ConversationScreenState extends State<ConversationScreen>
         loadActivitySteps: widget.loadActivitySteps,
         highlight: _isFocused(row.entry) ? _focusFade : null,
       ),
-      _LiveActivityTailRow(:final steps, :final activePrompt, :final isFirst) =>
-        Padding(
-          key: _liveActivityKey,
-          padding: EdgeInsets.only(top: isFirst ? 0 : 12),
-          child: SelectionContainer.disabled(
-            child: LiveActivityLine(
-              key: PageStorageKey(widget.conversation?.id),
-              steps: steps ?? noLiveActivitySteps,
-              activePrompt: activePrompt,
-            ),
+      _LiveActivityTailRow(:final steps, :final activePrompt) => Padding(
+        key: _liveActivityKey,
+        padding: EdgeInsets.only(top: isFirst ? 0 : 12),
+        child: SelectionContainer.disabled(
+          child: LiveActivityLine(
+            key: PageStorageKey(widget.conversation?.id),
+            steps: steps ?? noLiveActivitySteps,
+            activePrompt: activePrompt,
           ),
         ),
-      _StreamingTailRow(:final streamingText, :final isFirst) => Padding(
+      ),
+      _StreamingTailRow(:final streamingText) => Padding(
         padding: EdgeInsets.only(top: isFirst ? 0 : 12),
         child: VisibleChatBuilder(
           key: ValueKey((widget.conversation?.id, streamingText)),
@@ -568,11 +568,7 @@ class _ConversationScreenState extends State<ConversationScreen>
           ),
         ),
       ),
-      _FailedTurnTailRow(
-        :final failedTurn,
-        :final showFallbackError,
-        :final isFirst,
-      ) =>
+      _FailedTurnTailRow(:final failedTurn, :final showFallbackError) =>
         Padding(
           padding: EdgeInsets.only(top: isFirst ? 0 : 14),
           child: _FailedTurnRetrySection(
@@ -738,7 +734,8 @@ class _ConversationScreenState extends State<ConversationScreen>
               isStreaming: widget.streamingText != null,
               delegate: SliverChildBuilderDelegate(
                 (context, index) {
-                  final row = _buildRow(rows[rows.length - 1 - index]);
+                  final rowIndex = rows.length - 1 - index;
+                  final row = _buildRow(rows[rowIndex], isFirst: rowIndex == 0);
                   return isDesktop
                       ? _SelectableRow(key: row.key, child: row)
                       : row;
@@ -1094,17 +1091,8 @@ class _RenderTopAlignedSliver extends RenderProxySliver {
       ),
     );
 
-    geometry = SliverGeometry(
-      scrollExtent: childGeometry.scrollExtent,
+    geometry = childGeometry.copyWith(
       paintOrigin: childGeometry.paintOrigin + shift,
-      paintExtent: childGeometry.paintExtent,
-      layoutExtent: childGeometry.layoutExtent,
-      maxPaintExtent: childGeometry.maxPaintExtent,
-      maxScrollObstructionExtent: childGeometry.maxScrollObstructionExtent,
-      hitTestExtent: childGeometry.hitTestExtent,
-      visible: childGeometry.visible,
-      hasVisualOverflow: childGeometry.hasVisualOverflow,
-      cacheExtent: childGeometry.cacheExtent,
     );
   }
 }
@@ -1629,41 +1617,32 @@ final class _TimelineEntryRow extends _ConversationListRow {
   const new({
     required this.entry,
     required this.fromEnd,
-    required this.isFirst,
     required this.showDaySeparator,
   });
 
   final ChatTimelineEntry entry;
   final int fromEnd;
-  final bool isFirst;
   final bool showDaySeparator;
 }
 
 final class _StreamingTailRow extends _ConversationListRow {
-  const new({required this.streamingText, required this.isFirst});
+  const new({required this.streamingText});
 
   final ValueListenable<String> streamingText;
-  final bool isFirst;
 }
 
 final class _LiveActivityTailRow extends _ConversationListRow {
-  const new({required this.steps, required this.isFirst, this.activePrompt});
+  const new({required this.steps, this.activePrompt});
 
   final ValueListenable<List<ActivityStep>>? steps;
   final ChatActivePrompt? activePrompt;
-  final bool isFirst;
 }
 
 final class _FailedTurnTailRow extends _ConversationListRow {
-  const new({
-    required this.failedTurn,
-    required this.showFallbackError,
-    required this.isFirst,
-  });
+  const new({required this.failedTurn, required this.showFallbackError});
 
   final FailedTurnState failedTurn;
   final bool showFallbackError;
-  final bool isFirst;
 }
 
 final class _ConversationRows {
@@ -1721,7 +1700,6 @@ final class _ConversationRows {
     return _TimelineEntryRow(
       entry: entry,
       fromEnd: timeline.length - 1 - index,
-      isFirst: rowIndex == 0,
       showDaySeparator:
           previous == null || !isSameLocalDay(previous, entry.createdAt),
     );
@@ -1769,20 +1747,16 @@ _ConversationRows _buildConversationRows({
       _LiveActivityTailRow(
         steps: liveActivitySteps,
         activePrompt: turnBoundPrompt,
-        isFirst: rows.isEmpty,
       ),
     );
   }
   if (streamingText != null) {
-    rows.add(
-      _StreamingTailRow(streamingText: streamingText, isFirst: rows.isEmpty),
-    );
+    rows.add(_StreamingTailRow(streamingText: streamingText));
   } else if (!showActivity && failedTurn != null && activePrompt == null) {
     rows.add(
       _FailedTurnTailRow(
         failedTurn: failedTurn,
         showFallbackError: !hasAssistantFailureText,
-        isFirst: rows.isEmpty,
       ),
     );
   }
@@ -2304,7 +2278,6 @@ class _FailedTurnRetrySection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    final retryColor = onRetry == null ? colors.ink3 : colors.ink;
     final fallbackMessage =
         failedTurn.error ??
         "Something went wrong and I couldn't finish this reply.";
@@ -2319,29 +2292,13 @@ class _FailedTurnRetrySection extends StatelessWidget {
           ),
           const SizedBox(height: 12),
         ],
-        Material(
-          color: colors.sunk,
-          borderRadius: BorderRadius.circular(20),
-          child: ApolloInkWell(
-            key: const ValueKey<String>('retry-failed-turn-button'),
-            onTap: onRetry == null ? null : () => unawaited(onRetry!()),
-            borderRadius: BorderRadius.circular(20),
-            child: Container(
-              height: 40,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.refresh_rounded, size: 16, color: retryColor),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Try again',
-                    style: ApolloTypography.segmentLabel(retryColor),
-                  ),
-                ],
-              ),
-            ),
-          ),
+        PillButton(
+          key: const ValueKey<String>('retry-failed-turn-button'),
+          icon: Icons.refresh_rounded,
+          label: 'Try again',
+          background: colors.sunk,
+          foreground: onRetry == null ? colors.ink3 : colors.ink,
+          onPressed: onRetry == null ? null : () => unawaited(onRetry!()),
         ),
       ],
     );

@@ -11,11 +11,7 @@ final _fidPattern = RegExp(r'^[a-zA-Z0-9_-]{22}$');
 
 bool validInstallationId(String fid) => _fidPattern.hasMatch(fid);
 
-bool validPushNonce(String value) {
-  if (value.length != 43) return false;
-  final bytes = tryDecodeBase64UrlFixedLength(value, _nonceBytes);
-  return bytes != null && encodeBase64UrlNoPad(bytes) == value;
-}
+bool validPushNonce(String value) => isCanonicalBase64Url(value, _nonceBytes);
 
 String newPushRequestId(Random random) {
   final bytes = Uint8List(_nonceBytes);

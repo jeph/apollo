@@ -1,11 +1,7 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
-import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
-import 'package:apollo/assistant/domain/chat_shelf.dart';
-import 'package:apollo/assistant/domain/last_assistant_view.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_live.dart';
 import 'package:apollo/assistant/presentation/assistant_sheet.dart';
@@ -24,12 +20,10 @@ import '../../live/domain/fake_screen_share.dart';
 import '../../live/domain/fake_telling_judge.dart';
 import '../../live/domain/fake_timers.dart';
 import '../../live/domain/fake_voice_call.dart';
-import '../../support/appearance_fakes.dart';
 import '../../support/assistant_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/chat_widget_helpers.dart';
 import '../../support/live_fakes.dart';
-import '../../support/phone_control_fakes.dart';
 
 void main() {
   late TestChatStack stack;
@@ -53,18 +47,9 @@ void main() {
     voice = FakeVoiceCall();
     settings = await LiveSettings.load(MemoryLivePreferencesRepository());
     final timers = FakeTimers();
-    assistant = AssistantController(
-      createChat: stack.controller.createView,
-      platform: platform,
-      preferences: MemoryAssistantPreferencesRepository(),
-      isPaired: () => true,
-      shelf: await ChatShelf.load(MemoryChatShelfRepository()),
-      lastView: await LastAssistantView.load(MemoryAssistantViewRepository()),
-      appearance: AppearanceController(
-        repository: MemoryAppearanceRepository(),
-      ),
-      phoneControl: FakePhoneControl(),
-      phoneControlPreferences: MemoryPhoneControlPreferencesRepository(),
+    assistant = await buildTestAssistant(
+      stack,
+      platform,
       live: AssistantLive(
         platform: platform,
         microphone: microphone,
@@ -87,15 +72,7 @@ void main() {
       ),
     );
     await assistant.initialize();
-    await stack.service.connect(
-      ChatGatewayTarget(
-        relayUri: Uri.parse('wss://relay.test'),
-        mailboxId: 'mailbox',
-        deviceId: 'phone',
-        deviceSecret: Uint8List(32),
-        pluginPublicKey: Uint8List(32),
-      ),
-    );
+    await stack.service.connect(testGatewayTarget());
     await pumpEventQueue();
   });
   tearDown(() async {

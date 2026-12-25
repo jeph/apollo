@@ -14,18 +14,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../support/chat_fakes.dart';
 import '../../../support/chat_widget_helpers.dart';
-import '../../../support/pairing_fakes.dart';
-
-ChatGatewayTarget _buildGatewayTarget() {
-  final gateway = buildTestPairedGateway();
-  return ChatGatewayTarget(
-    relayUri: gateway.relayUri,
-    mailboxId: gateway.mailboxId,
-    deviceId: gateway.deviceId,
-    deviceSecret: gateway.deviceSecret,
-    pluginPublicKey: gateway.pluginPublicKey,
-  );
-}
 
 Widget _wrapTestApp(
   Widget child, {
@@ -788,9 +776,9 @@ void main() {
         final stack = await TestChatStack.open();
         addTearDown(stack.dispose);
         final t0 = stack.clock.now();
-        await stack.controller.attachGateway(_buildGatewayTarget());
+        await stack.controller.attachGateway(testGatewayTarget());
         await stack.service.waitForBackgroundSync();
-        await stack.conversations.upsert(
+        await stack.db.saveConversation(
           Conversation(
             id: 'conv-1',
             title: 'Dinner on Saturday',

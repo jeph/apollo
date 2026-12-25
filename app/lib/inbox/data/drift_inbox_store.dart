@@ -1,6 +1,6 @@
-import 'package:apollo/chat/data/drift_chat_mappers.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
+import 'package:apollo/shared/utc_epoch.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/drift.dart';
 

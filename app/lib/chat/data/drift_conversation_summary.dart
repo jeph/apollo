@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
-import 'package:apollo/chat/data/drift_chat_mappers.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/shared/utc_epoch.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/drift.dart';
 

@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
@@ -7,16 +5,6 @@ import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/chat_fakes.dart';
-
-ChatGatewayTarget _testGatewayTarget() {
-  return ChatGatewayTarget(
-    relayUri: Uri.parse('ws://127.0.0.1:8080'),
-    mailboxId: 'mbx-menu',
-    deviceId: 'dev-menu',
-    deviceSecret: Uint8List.fromList(List<int>.filled(32, 0x11)),
-    pluginPublicKey: Uint8List.fromList(List<int>.filled(32, 0x22)),
-  );
-}
 
 void main() {
   group('ChatService slash commands and menu prompts', () {
@@ -38,7 +26,7 @@ void main() {
           ),
         ];
 
-        await stack.service.connect(_testGatewayTarget());
+        await stack.service.connect(testGatewayTarget());
         await Future<void>.delayed(Duration.zero);
 
         expect(stack.gatewayClient.fetchCommandsCount, 1);
@@ -61,7 +49,7 @@ void main() {
         stack.gatewayClient.commandsError =
             const ChatGatewayUnavailableException('offline');
 
-        await stack.service.connect(_testGatewayTarget());
+        await stack.service.connect(testGatewayTarget());
         await Future<void>.delayed(Duration.zero);
 
         expect(stack.service.connectionSnapshot.isConnected, isTrue);
@@ -73,7 +61,7 @@ void main() {
         'conversation working', () async {
       final stack = await TestChatStack.open();
       addTearDown(stack.dispose);
-      await stack.service.connect(_testGatewayTarget());
+      await stack.service.connect(testGatewayTarget());
 
       final now = DateTime.utc(2026, 12, 12, 12);
       final modelPrompt = ChatActivePrompt(
@@ -132,12 +120,12 @@ void main() {
             title: 'Expensive Model Warning',
             message: 'This model costs 5x more.',
             actions: const [
-              ChatSlashConfirmAction(
+              ChatPromptAction(
                 label: 'Switch anyway',
                 choice: 'once',
                 style: ChatPromptActionStyle.danger,
               ),
-              ChatSlashConfirmAction(
+              ChatPromptAction(
                 label: 'Cancel',
                 choice: 'cancel',
                 style: ChatPromptActionStyle.secondary,
@@ -150,7 +138,7 @@ void main() {
             stack.gatewayClient.emitEvent(ChatPromptEvent(guardPrompt));
           }
         };
-        await stack.service.connect(_testGatewayTarget());
+        await stack.service.connect(testGatewayTarget());
 
         final modelPrompt = ChatActivePrompt(
           promptId: 'model_picker:mp-2',
@@ -195,7 +183,7 @@ void main() {
 
         await stack.service.respondToPrompt(
           promptId: guardPrompt.promptId,
-          response: const ChatSlashConfirmDecisionResponse('once'),
+          response: const ChatSingleChoiceResponse('once'),
         );
 
         expect(
@@ -215,7 +203,7 @@ void main() {
       () async {
         final stack = await TestChatStack.open();
         addTearDown(stack.dispose);
-        await stack.service.connect(_testGatewayTarget());
+        await stack.service.connect(testGatewayTarget());
 
         final offerPrompt = ChatActivePrompt(
           promptId: 'choice_picker:cp-1',

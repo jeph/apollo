@@ -233,12 +233,12 @@ void main() {
             reason: ' recursive delete ',
             timeoutSeconds: 90,
             actions: const [
-              ChatApprovalAction(
+              ChatPromptAction(
                 label: 'Allow Once',
                 choice: 'once',
                 style: ChatPromptActionStyle.primary,
               ),
-              ChatApprovalAction(
+              ChatPromptAction(
                 label: 'Deny',
                 choice: 'deny',
                 style: ChatPromptActionStyle.danger,
@@ -395,23 +395,18 @@ void main() {
       });
     }
 
-    for (final (code, failure) in [
-      ('unavailable', AssistantFailure.unavailable),
-      ('other', AssistantFailure.failed),
-    ]) {
-      test('should report $failure for the error code $code', () async {
-        answer(() => throw PlatformException(code: code));
+    test('should fail when Android reports an error', () async {
+      answer(() => throw PlatformException(code: 'unavailable'));
 
-        await expectLater(assistant.openAssistantSettings(), throwsA(failure));
-        await expectLater(assistant.close(), throwsA(failure));
-      });
-    }
-
-    test('should be unavailable when Android has no assistant host', () async {
       await expectLater(
-        assistant.state(),
-        throwsA(AssistantFailure.unavailable),
+        assistant.openAssistantSettings(),
+        throwsA(AssistantFailure.failed),
       );
+      await expectLater(assistant.close(), throwsA(AssistantFailure.failed));
+    });
+
+    test('should fail when Android has no assistant host', () async {
+      await expectLater(assistant.state(), throwsA(AssistantFailure.failed));
     });
 
     for (final app in ['Chrome', null]) {

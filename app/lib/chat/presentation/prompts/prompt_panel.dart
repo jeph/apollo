@@ -124,24 +124,6 @@ Widget? promptErrorText(BuildContext context, String? message) {
   );
 }
 
-InputDecoration promptInputDecoration(
-  BuildContext context, {
-  required String hint,
-  required TextStyle style,
-}) => InputDecoration(
-  isDense: true,
-  filled: false,
-  border: InputBorder.none,
-  enabledBorder: InputBorder.none,
-  focusedBorder: InputBorder.none,
-  disabledBorder: InputBorder.none,
-  visualDensity: VisualDensity.standard,
-  contentPadding: EdgeInsets.zero,
-  hintText: hint,
-  hintStyle: style.copyWith(color: context.apolloColors.ink3),
-  maintainHintSize: false,
-);
-
 class PromptOptionRow extends StatelessWidget {
   const new({
     required this.selected,
@@ -202,6 +184,35 @@ class PromptOptionRow extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class PromptHeader extends StatelessWidget {
+  const new({required this.label, required this.dismissButton, super.key});
+
+  final String label;
+  final PromptHeaderButton dismissButton;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        children: [
+          const ApolloHermesDot(),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              label,
+              style: ApolloTypography.sectionLabel(colors)
+                  .copyWith(color: colors.ink2),
+            ),
+          ),
+          dismissButton,
+        ],
       ),
     );
   }

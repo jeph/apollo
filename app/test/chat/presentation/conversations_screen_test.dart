@@ -4,7 +4,6 @@ import 'dart:ui' as ui;
 import 'package:apollo/appearance/presentation/ambient_animation.dart';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
-import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
@@ -25,34 +24,22 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../support/appearance_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/chat_widget_helpers.dart';
-import '../../support/pairing_fakes.dart';
 
 Widget _buildShell({
   required TestChatStack stack,
   ThemeData? theme,
   VoidCallback? onPairDifferentGateway,
   VoidCallback? onUnpair,
-}) {
-  final appearanceController = AppearanceController(
-    repository: MemoryAppearanceRepository(),
-  );
-  return AmbientScope(
-    child: MaterialApp(
-      theme: theme ?? ApolloTheme.dark(),
-      home: ChatShell(
-        appearanceController: appearanceController,
-        chatController: stack.controller,
-        gateway: buildTestPairedGateway(),
-        onCheckConnection: () {},
-        onPairDifferentGateway: onPairDifferentGateway ?? () {},
-        onUnpair: onUnpair ?? () {},
-      ),
-    ),
-  );
-}
+}) => AmbientScope(
+  child: buildChatShell(
+    stack,
+    theme: theme,
+    onPairDifferentGateway: onPairDifferentGateway,
+    onUnpair: onUnpair,
+  ),
+);
 
 void main() {
   group('Message search', () {
@@ -72,8 +59,8 @@ void main() {
           ('gym', 'Gym membership', 'See you there'),
           ('notice', 'Notice board', 'Pinned'),
         ])
-          ChatConversationSummary(
-            conversationId: id,
+          Conversation(
+            id: id,
             title: title,
             latestMessageId: 200,
             latestMessagePreview: preview,
@@ -255,8 +242,8 @@ void main() {
       stack.gatewayClient
         ..syncedConversations = [
           for (var id = 1; id <= 120; id++)
-            ChatConversationSummary(
-              conversationId: 'chat-$id',
+            Conversation(
+              id: 'chat-$id',
               title: 'Chat $id',
               latestMessageId: id,
               updatedAt: now,
@@ -407,8 +394,8 @@ void main() {
     void seedThreads() {
       stack.gatewayClient.syncedConversations = [
         for (final title in ['Dinner plans', 'Lease renewal'])
-          ChatConversationSummary(
-            conversationId: title.split(' ').first,
+          Conversation(
+            id: title.split(' ').first,
             title: title,
             latestMessageId: 1,
             updatedAt: stack.clock.now(),
@@ -436,8 +423,8 @@ void main() {
           ('shopping', 'Shopping', 'Buy somthing fresh.', 5),
           ('weekend', 'Weekend', 'Check the forecast.', 1),
         ])
-          ChatConversationSummary(
-            conversationId: id,
+          Conversation(
+            id: id,
             title: title,
             latestMessageId: 1,
             latestMessagePreview: preview,
@@ -472,15 +459,15 @@ void main() {
     ) async {
       final now = stack.clock.now();
       stack.gatewayClient.syncedConversations = [
-        ChatConversationSummary(
-          conversationId: 'dinner',
+        Conversation(
+          id: 'dinner',
           title: 'Dinner plans',
           latestMessageId: 5,
           latestMessagePreview: 'Table for two at seven.',
           updatedAt: now,
         ),
-        ChatConversationSummary(
-          conversationId: 'trains',
+        Conversation(
+          id: 'trains',
           title: 'Tokyo trip',
           latestMessageId: 9,
           latestMessagePreview: 'Meet at 新宿駅.',
@@ -516,8 +503,8 @@ void main() {
             ]),
           );
           stack.gatewayClient.syncedConversations = [
-            ChatConversationSummary(
-              conversationId: 'dictionary',
+            Conversation(
+              id: 'dictionary',
               title: 'Android dictionaries',
               latestMessageId: 5,
               latestMessagePreview: message,
@@ -577,8 +564,8 @@ void main() {
           ('literal', '2 * 3 and file_name.txt [draft]'),
           ('image', '- ![Beach](https://example.org/beach.png) **today**'),
         ])
-          ChatConversationSummary(
-            conversationId: id,
+          Conversation(
+            id: id,
             title: id,
             latestMessageId: 1,
             latestMessagePreview: deriveMessagePreview(message),
@@ -756,8 +743,8 @@ void main() {
       final client = stack.gatewayClient
         ..syncedConversations = [
           for (var i = 0; i < 25; i++)
-            ChatConversationSummary(
-              conversationId: 'row-$i',
+            Conversation(
+              id: 'row-$i',
               title: 'Chat $i',
               latestMessageId: 1,
               updatedAt: stack.clock.now().subtract(Duration(minutes: i)),
@@ -799,8 +786,8 @@ void main() {
         final now = stack.clock.now();
         stack.gatewayClient.syncedConversations = [
           for (final id in ['trip-1', 'trip-2'])
-            ChatConversationSummary(
-              conversationId: id,
+            Conversation(
+              id: id,
               title: 'Travel plans',
               emoji: '🗺️',
               latestMessageId: 1,
@@ -1050,8 +1037,8 @@ void main() {
       final now = stack.clock.now();
       stack.gatewayClient.syncedConversations = [
         for (var i = 0; i < 24; i++)
-          ChatConversationSummary(
-            conversationId: 'thread-$i',
+          Conversation(
+            id: 'thread-$i',
             title: 'Chat $i',
             latestMessageId: i + 1,
             updatedAt: now.add(Duration(minutes: i)),
@@ -1869,8 +1856,8 @@ void main() {
       (tester) async {
         final now = stack.clock.now();
         stack.gatewayClient.syncedConversations = [
-          ChatConversationSummary(
-            conversationId: 'dinner',
+          Conversation(
+            id: 'dinner',
             title: 'Dinner on Saturday',
             latestMessageId: 1,
             updatedAt: now,
@@ -1935,20 +1922,20 @@ void main() {
       (tester) async {
         final now = DateTime(2026, 12, 10, 19, 26);
         stack.gatewayClient.syncedConversations = [
-          ChatConversationSummary(
-            conversationId: 'conv-today',
+          Conversation(
+            id: 'conv-today',
             title: 'Dinner on Saturday',
             latestMessageId: 2,
             updatedAt: DateTime(2026, 12, 10, 19, 20),
           ),
-          ChatConversationSummary(
-            conversationId: 'conv-yesterday',
+          Conversation(
+            id: 'conv-yesterday',
             title: 'Sprinkler schedule',
             latestMessageId: 1,
             updatedAt: DateTime(2026, 12, 9, 15),
           ),
-          ChatConversationSummary(
-            conversationId: 'conv-earlier',
+          Conversation(
+            id: 'conv-earlier',
             title: 'Lease renewal questions',
             latestMessageId: 3,
             updatedAt: DateTime(2026, 12, 7, 10),
@@ -2041,8 +2028,8 @@ void main() {
       'server conflict errors inline',
       (tester) async {
         stack.gatewayClient.syncedConversations = [
-          ChatConversationSummary(
-            conversationId: 'conv-1',
+          Conversation(
+            id: 'conv-1',
             title: 'Lisbon in March',
             emoji: '🚋',
             latestMessageId: 1,
@@ -2099,12 +2086,7 @@ void main() {
         expect(find.text('🚋'), findsNothing);
         expect(
           stack.gatewayClient.renameRequests.last,
-          equals(
-            const RecordedChatRename(
-              conversationId: 'conv-1',
-              title: 'Lisbon Spring 🇵🇹',
-            ),
-          ),
+          equals((conversationId: 'conv-1', title: 'Lisbon Spring 🇵🇹')),
         );
       },
     );
@@ -2114,8 +2096,8 @@ void main() {
       'Hermes refuses',
       (tester) async {
         stack.gatewayClient.syncedConversations = [
-          ChatConversationSummary(
-            conversationId: 'conv-open',
+          Conversation(
+            id: 'conv-open',
             title: 'Active thread',
             latestMessageId: 1,
             updatedAt: DateTime(2026, 12, 10, 16),
@@ -2170,8 +2152,8 @@ void main() {
       'and at 2x text scale with long Unicode titles',
       (tester) async {
         stack.gatewayClient.syncedConversations = [
-          ChatConversationSummary(
-            conversationId: 'conv-long',
+          Conversation(
+            id: 'conv-long',
             title: 'A very long conversation title with 日本語 and 🚀✨🎉 ' * 2,
             emoji: '👩🏽‍🚀',
             latestMessageId: 1,

@@ -6,10 +6,9 @@ import 'package:apollo/live/domain/voice_event.dart';
 /// Finds the moments when nobody talks. The end of the user's turn is only
 /// reported when the voice next speaks, so this goes by sounds and words.
 final class ConversationPause {
-  new({required this._startTimer, required this._rules});
+  new({required this._startTimer});
 
   final Timer Function(Duration, void Function()) _startTimer;
-  final DeliveryRules _rules;
 
   Duration _length = Duration.zero;
   void Function()? _onPause;
@@ -59,7 +58,7 @@ final class ConversationPause {
   }
 
   void hearMicrophone(double level) {
-    if (level < _rules.soundLevel || _isMicrophoneNoisy) return;
+    if (level < DeliveryRules.soundLevel || _isMicrophoneNoisy) return;
     _hasSoundSinceWords = true;
     if (_wordsTimer == null) _expectWords();
     _onUserSound();
@@ -72,7 +71,10 @@ final class ConversationPause {
 
   void _expectWords() {
     _wordsTimer?.cancel();
-    _wordsTimer = _startTimer(_rules.longestSoundWithoutWords, _onNoWords);
+    _wordsTimer = _startTimer(
+      DeliveryRules.longestSoundWithoutWords,
+      _onNoWords,
+    );
   }
 
   void _onNoWords() {
@@ -86,11 +88,15 @@ final class ConversationPause {
   void _restart() {
     _timer?.cancel();
     if (_onPause == null || _isVoiceTalking) return;
-    final isAnswerLikely = _isUserUnanswered && _length < _rules.answerPause;
-    _timer = _startTimer(isAnswerLikely ? _rules.answerPause : _length, () {
-      final onPause = _onPause;
-      _onPause = null;
-      onPause?.call();
-    });
+    final isAnswerLikely =
+        _isUserUnanswered && _length < DeliveryRules.answerPause;
+    _timer = _startTimer(
+      isAnswerLikely ? DeliveryRules.answerPause : _length,
+      () {
+        final onPause = _onPause;
+        _onPause = null;
+        onPause?.call();
+      },
+    );
   }
 }

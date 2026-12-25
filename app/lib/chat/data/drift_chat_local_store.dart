@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:apollo/chat/data/drift_chat_mappers.dart';
 import 'package:apollo/chat/data/drift_conversation_summary.dart';
 import 'package:apollo/chat/data/drift_message_repository.dart';
 import 'package:apollo/chat/data/drift_outbox_repository.dart';
@@ -10,6 +9,7 @@ import 'package:apollo/chat/domain/chat_repositories.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/inbox/data/drift_inbox_store.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
+import 'package:apollo/shared/utc_epoch.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/drift.dart';
 
@@ -218,7 +218,7 @@ final class DriftChatLocalStore implements ChatLocalStore {
 
   @override
   Future<ConversationSyncResult> reconcileSyncedConversations(
-    List<ChatConversationSummary> summaries, {
+    List<Conversation> summaries, {
     String? nextCursor,
     Set<String>? deletedConversationIds,
     Set<String> updatedDuringSync = const {},
@@ -241,7 +241,7 @@ final class DriftChatLocalStore implements ChatLocalStore {
       final query = _db.select(conversations).addColumns([cachedId, pending]);
       if (deletedConversationIds != null) {
         final affected = summaries
-            .map((summary) => summary.conversationId)
+            .map((summary) => summary.id)
             .followedBy(deletedConversationIds)
             .followedBy(readsDuringSync.keys);
         final latest = conversations.latestMessageId;
@@ -260,11 +260,7 @@ final class DriftChatLocalStore implements ChatLocalStore {
       final pendingReads = <String, int>{};
       final readPositions = <String, int>{};
 
-      void merge(
-        String id,
-        TypedResult? row,
-        ChatConversationSummary? summary,
-      ) {
+      void merge(String id, TypedResult? row, Conversation? summary) {
         final previous = row?.readTable(conversations);
         final updated = updatedDuringSync.contains(id);
         if (updated && previous == null) return;
@@ -320,7 +316,7 @@ final class DriftChatLocalStore implements ChatLocalStore {
       }
 
       for (final summary in summaries) {
-        final id = summary.conversationId;
+        final id = summary.id;
         merge(id, existing.remove(id), summary);
       }
 
@@ -365,7 +361,7 @@ final class DriftChatLocalStore implements ChatLocalStore {
   }
 
   ConversationRow _syncedConversation({
-    required ChatConversationSummary summary,
+    required Conversation summary,
     required ConversationRow? existing,
     required String? emoji,
     required int? lastReadMessageId,
@@ -377,7 +373,7 @@ final class DriftChatLocalStore implements ChatLocalStore {
         ? math.max(existing.updatedAtMs, summaryUpdatedAtMs)
         : summaryUpdatedAtMs;
     return ConversationRow(
-      id: summary.conversationId,
+      id: summary.id,
       title: summary.title,
       emoji: emoji,
       latestMessageId: summary.latestMessageId,

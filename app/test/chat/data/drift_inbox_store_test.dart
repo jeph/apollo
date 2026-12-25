@@ -4,7 +4,6 @@ import 'package:apollo/chat/data/drift_chat_local_store.dart';
 import 'package:apollo/chat/data/drift_conversation_repository.dart';
 import 'package:apollo/chat/data/drift_outbox_repository.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
-import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/native.dart';
@@ -322,15 +321,15 @@ void main() {
           message('rewind', 3),
         ]);
         await store.reconcileSyncedConversations([
-          ChatConversationSummary(
-            conversationId: 'append',
+          Conversation(
+            id: 'append',
             latestMessageId: 4,
             lastReadMessageId: 1,
             updatedAt: time,
           ),
-          ChatConversationSummary(conversationId: 'rewind', updatedAt: time),
-          ChatConversationSummary(
-            conversationId: 'confirmed',
+          Conversation(id: 'rewind', updatedAt: time),
+          Conversation(
+            id: 'confirmed',
             latestMessageId: 7,
             lastReadMessageId: 7,
             updatedAt: time,

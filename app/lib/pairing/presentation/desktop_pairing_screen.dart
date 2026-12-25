@@ -8,6 +8,7 @@ import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/pairing/presentation/pairing_widgets.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
 import 'package:apollo/shared/desktop.dart';
+import 'package:apollo/shared/keyboard.dart';
 import 'package:apollo/updates/presentation/update_screen.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
@@ -391,9 +392,7 @@ class _DesktopPairingScreenState extends State<DesktopPairingScreen> {
     return Focus(
       canRequestFocus: false,
       onKeyEvent: (_, event) {
-        if ((event.logicalKey != LogicalKeyboardKey.enter &&
-                event.logicalKey != LogicalKeyboardKey.numpadEnter) ||
-            !_code.value.composing.isCollapsed) {
+        if (!isHardwareEnter(event) || isComposing(_code.value)) {
           return KeyEventResult.ignored;
         }
         if (event is KeyDownEvent) unawaited(_submit());

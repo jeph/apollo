@@ -20,7 +20,6 @@ import 'package:apollo/assistant/domain/last_assistant_view.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_live.dart';
 import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
-import 'package:apollo/chat/data/dart_chat_delay_scheduler.dart';
 import 'package:apollo/chat/data/drift_chat_local_store.dart';
 import 'package:apollo/chat/data/drift_conversation_repository.dart';
 import 'package:apollo/chat/data/drift_message_repository.dart';
@@ -33,7 +32,6 @@ import 'package:apollo/chat/data/native_voice_recorder.dart';
 import 'package:apollo/chat/data/random_chat_id_generator.dart';
 import 'package:apollo/chat/data/rpc_chat_gateway_client.dart';
 import 'package:apollo/chat/data/shared_content_receiver.dart';
-import 'package:apollo/chat/data/system_chat_clock.dart';
 import 'package:apollo/chat/domain/attachment_cache.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
@@ -206,7 +204,7 @@ Future<PushService?> _startPush({
       chat: chat,
       unregister: RpcPushRevocation(connectionService: connections).unregister,
       newRequestId: () => newPushRequestId(random),
-      now: const SystemChatClock().now,
+      now: _utcNow,
     );
     await push.restore(gateway);
     return push;
@@ -214,6 +212,8 @@ Future<PushService?> _startPush({
     return null;
   }
 }
+
+DateTime _utcNow() => DateTime.now().toUtc();
 
 Future<void> main() async {
   // Flutter pins the first registered license above the alphabetical list.
@@ -262,7 +262,7 @@ Future<void> main() async {
   final android = defaultTargetPlatform == TargetPlatform.android;
   final attachmentStore = FileAttachmentStore(
     cacheDirectory: getApplicationCacheDirectory,
-    clock: const SystemChatClock(),
+    now: _utcNow,
   );
   final idGenerator = RandomChatIdGenerator();
   final chatService = ChatService(
@@ -277,8 +277,8 @@ Future<void> main() async {
       store: attachmentStore,
     ),
     idGenerator: idGenerator,
-    clock: const SystemChatClock(),
-    delayScheduler: const DartChatDelayScheduler(),
+    now: _utcNow,
+    startTimer: Timer.new,
     connectivity: NativeChatConnectivity(Connectivity()),
   );
   final chatController = ChatController(service: chatService);
@@ -320,7 +320,7 @@ Future<void> main() async {
   final files = NativeAttachmentFiles(
     FilePickerPlatform.instance,
     camera: ImagePicker(),
-    clock: const SystemChatClock(),
+    now: _utcNow,
     clearTemporaryFiles: !isDesktop,
     storage: isDesktop
         ? const DesktopDownloads(getDownloadsDirectory)
@@ -501,7 +501,7 @@ Future<void> main() async {
       recorder: NativeVoiceRecorder(
         microphone: microphone,
         pausePlayback: playback.pause,
-        clock: const SystemChatClock(),
+        now: _utcNow,
         temporaryDirectory: voiceDirectory,
         createRecorder: AudioRecorder.new,
         onMicrophoneUse: android

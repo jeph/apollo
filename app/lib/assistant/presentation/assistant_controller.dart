@@ -405,12 +405,14 @@ final class AssistantController extends ChangeNotifier {
     return await _live.start(
       conversationId: () =>
           _place == AssistantPlace.chat ? _chat.activeConversationId : null,
-      phoneAccess: () => (
-        canShowScreen: _mayShowScreen,
-        canControlPhone: _phone.canControlPhone,
+      callbacks: (
+        phoneAccess: () => (
+          canShowScreen: _mayShowScreen,
+          canControlPhone: _phone.canControlPhone,
+        ),
+        onRequestSent: _followLiveRequest,
+        onStopAsked: _followLiveStop,
       ),
-      onRequestSent: _followLiveRequest,
-      onStopAsked: _followLiveStop,
       allowsBubble: allowsBubble,
     );
   }

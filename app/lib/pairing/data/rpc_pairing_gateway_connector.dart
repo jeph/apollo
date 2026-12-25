@@ -29,7 +29,7 @@ final class RpcPairingGatewayConnector implements PairingGatewayConnector {
       remoteStaticPublicKey: code.pluginPublicKey,
     );
     try {
-      return await connected.client.pair(deviceName: deviceName);
+      return await connected.pair(deviceName: deviceName);
     } finally {
       await connected.close();
     }

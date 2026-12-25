@@ -114,14 +114,6 @@ final class ChatReconnectPolicy {
   }
 }
 
-abstract interface class ChatTimerHandle {
-  void cancel();
-}
-
-abstract interface class ChatDelayScheduler {
-  ChatTimerHandle schedule(Duration delay, void Function() callback);
-}
-
 @immutable
 final class ChatGatewayTarget {
   const new({
@@ -168,51 +160,6 @@ final class ChatSendReceipt {
 }
 
 @immutable
-final class ChatConversationSummary {
-  new({
-    required this.conversationId,
-    required DateTime updatedAt,
-    this.title,
-    this.emoji,
-    this.latestMessageId,
-    this.lastReadMessageId,
-    this.latestMessagePreview,
-  }) : updatedAt = updatedAt.toUtc();
-
-  final String conversationId;
-  final String? title;
-  final String? emoji;
-  final int? latestMessageId;
-  final int? lastReadMessageId;
-  final String? latestMessagePreview;
-  final DateTime updatedAt;
-
-  @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatConversationSummary &&
-            other.conversationId == conversationId &&
-            other.title == title &&
-            other.emoji == emoji &&
-            other.latestMessageId == latestMessageId &&
-            other.lastReadMessageId == lastReadMessageId &&
-            other.latestMessagePreview == latestMessagePreview &&
-            other.updatedAt == updatedAt);
-  }
-
-  @override
-  int get hashCode => Object.hash(
-    conversationId,
-    title,
-    emoji,
-    latestMessageId,
-    lastReadMessageId,
-    latestMessagePreview,
-    updatedAt,
-  );
-}
-
-@immutable
 final class ChatHistoryPage {
   new({
     required List<IncomingChatMessage> messages,
@@ -223,18 +170,6 @@ final class ChatHistoryPage {
   final List<IncomingChatMessage> messages;
   final bool hasMore;
   final bool unchanged;
-
-  @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatHistoryPage &&
-            other.hasMore == hasMore &&
-            other.unchanged == unchanged &&
-            listsEqual(other.messages, messages));
-  }
-
-  @override
-  int get hashCode => Object.hash(Object.hashAll(messages), hasMore, unchanged);
 }
 
 @immutable
@@ -392,17 +327,6 @@ final class ChatSpokenLinesEvent extends ChatGatewayEvent {
   final String conversationId;
   final int messageId;
   final List<SpokenLine> lines;
-
-  @override
-  bool operator ==(Object other) =>
-      other is ChatSpokenLinesEvent &&
-      other.conversationId == conversationId &&
-      other.messageId == messageId &&
-      listsEqual(lines, other.lines);
-
-  @override
-  int get hashCode =>
-      Object.hash(conversationId, messageId, Object.hashAll(lines));
 }
 
 @immutable
@@ -654,19 +578,31 @@ abstract interface class PushChannel {
   Future<void> clearPush();
 }
 
+/// What the phone shows of the chats, and what Hermes may use it for.
+@immutable
+final class VisibleChats {
+  const new({
+    required this.conversationId,
+    required this.previews,
+    this.screenConversationId,
+    this.canControlPhone = false,
+    this.tellingConversationId,
+  });
+
+  final String? conversationId;
+  final Set<String> previews;
+  final String? screenConversationId;
+  final bool canControlPhone;
+  final String? tellingConversationId;
+}
+
 abstract interface class ChatGatewayClient implements PhoneAnswers {
   void setAwaitingReply({required bool awaiting});
 
   /// Closes the connection within seconds if Hermes can no longer be reached.
   void checkConnection();
 
-  void setVisibility({
-    required String? conversationId,
-    required Set<String> previews,
-    String? screenConversationId,
-    bool canControlPhone = false,
-    String? tellingConversationId,
-  });
+  void setVisibility(VisibleChats visible);
 
   Stream<ChatGatewayEvent> get events;
 
@@ -681,19 +617,7 @@ abstract interface class ChatGatewayClient implements PhoneAnswers {
     required String deviceId,
   });
 
-  Future<ChatSendReceipt> sendMessage({
-    required String conversationId,
-    required String clientMessageId,
-    required String text,
-    int? inboxCardId,
-    List<OutgoingAttachment> attachments = const [],
-    bool canShowScreen = false,
-    bool canControlPhone = false,
-    bool fromLive = false,
-    List<SpokenTurn> callContext = const [],
-    List<SpokenLine> spokenLines = const [],
-    bool resumeUpload = false,
-  });
+  Future<ChatSendReceipt> sendMessage(OutboxMessage message);
 
   /// Adds to the newest message of the chat, if there is one.
   Future<void> addSpokenLines({
@@ -769,8 +693,4 @@ abstract interface class ChatIdGenerator {
   String nextConversationId();
 
   String nextClientMessageId();
-}
-
-abstract interface class ChatClock {
-  DateTime now();
 }

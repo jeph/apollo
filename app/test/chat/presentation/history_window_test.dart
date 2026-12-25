@@ -45,7 +45,7 @@ _Window _window({
 
 int _variedLines(int id) => id % 11 == 0 ? 40 : 1 + id * 7 % 9;
 
-const _failedTurn = FailedTurnState(conversationId: 'history');
+const FailedTurnState _failedTurn = (error: null);
 
 int _oneLine(int id) => 1;
 

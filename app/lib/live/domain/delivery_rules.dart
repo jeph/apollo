@@ -1,71 +1,53 @@
 /// Chosen after real calls on 2026-12-24, unless noted otherwise.
-final class DeliveryRules {
-  const new({
-    this.gap = const Duration(milliseconds: 700),
-    this.answerPause = const Duration(seconds: 3),
-    this.retryPause = const Duration(seconds: 3),
-    this.skippedAfter = const Duration(seconds: 6),
-    this.toldShare = 0.6,
-    this.toldShareOfSummary = 0.25,
-    this.toldShareInSilence = 0.15,
-    this.longWordsInSummary = 20,
-    this.fewestOwnWords = 2,
-    this.longestToldInFull = 300,
-    this.longestExcerpt = 4000,
-    this.longestJudgement = const Duration(seconds: 3),
-    this.mostJudgements = 5,
-    this.soundLevel = 0.02,
-    this.longestSoundWithoutWords = const Duration(seconds: 3),
-  });
-
+abstract final class DeliveryRules {
   /// How long nobody may talk before the voice gets something to tell.
-  final Duration gap;
+  static const gap = Duration(milliseconds: 700);
 
   /// The same after the user's words, because the voice may still answer them.
-  final Duration answerPause;
+  static const answerPause = Duration(seconds: 3);
 
   /// The same before the voice is asked again, after the user interrupted it or
   /// it talked about something else.
-  final Duration retryPause;
+  static const retryPause = Duration(seconds: 3);
 
   /// In silence, the voice starts to tell a result within 2 seconds or not at
   /// all.
-  final Duration skippedAfter;
+  static const skippedAfter = Duration(seconds: 6);
 
   /// How much of the news must be recognized in what the voice said, so that it
   /// told the news whatever else it said.
-  final double toldShare;
-  final double toldShareOfSummary;
+  static const toldShare = 0.6;
+  static const toldShareOfSummary = 0.25;
 
   /// Enough when the user was silent and no other news fits better. A telling
   /// in other words had 0.33, and one that confused two results had 0.07.
-  final double toldShareInSilence;
+  static const toldShareInSilence = 0.15;
 
   /// However long the result is, a summary has only about this many words to
   /// recognize it by.
-  final int longWordsInSummary;
+  static const longWordsInSummary = 20;
 
   /// With fewer words that aren't in the request too, news can't be told apart
   /// from "I'm still looking".
-  final int fewestOwnWords;
+  static const fewestOwnWords = 2;
 
   /// In characters. The voice reads about 15 of them in a second.
-  final int longestToldInFull;
+  static const longestToldInFull = 300;
 
   /// In characters. Every talk shares some words with a very long result, so
   /// only its beginning and end count. Not measured.
-  final int longestExcerpt;
+  static const longestExcerpt = 4000;
 
   /// The model needs 1.6 seconds in the median and rarely more than 2.
-  final Duration longestJudgement;
+  static const longestJudgement = Duration(seconds: 3);
 
   /// For each result.
-  final int mostJudgements;
+  static const mostJudgements = 5;
 
   /// From 0 to 1. Not measured on a phone.
-  final double soundLevel;
+  static const soundLevel = 0.02;
 
   /// Sound without recognized words is noise after this. Words arrive up to
   /// 1.5 seconds late.
-  final Duration longestSoundWithoutWords;
+  static const longestSoundWithoutWords = Duration(seconds: 3);
 }

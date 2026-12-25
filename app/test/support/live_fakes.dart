@@ -1,17 +1,27 @@
 import 'dart:async';
 
+import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
+import 'package:apollo/assistant/domain/assistant_preferences.dart';
+import 'package:apollo/assistant/domain/chat_shelf.dart';
+import 'package:apollo/assistant/domain/last_assistant_view.dart';
+import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_live.dart';
 import 'package:apollo/assistant/presentation/live_settings_screen.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
 import 'package:apollo/live/domain/live_settings.dart';
 import 'package:apollo/live/domain/live_setup.dart';
+import 'package:apollo/phone_control/domain/phone_control.dart';
+import 'package:apollo/phone_control/domain/phone_control_preferences.dart';
 
 import '../live/domain/fake_live_microphone.dart';
 import '../live/domain/fake_screen_reader.dart';
 import '../live/domain/fake_screen_share.dart';
 import '../live/domain/fake_telling_judge.dart';
+import 'appearance_fakes.dart';
 import 'assistant_fakes.dart';
+import 'chat_fakes.dart';
+import 'phone_control_fakes.dart';
 
 /// For an assistant that nobody talks to.
 Future<AssistantLive> idleLive(
@@ -68,3 +78,24 @@ final class FakeLiveSetup implements LiveSetupSource {
     return setup;
   }
 }
+
+Future<AssistantController> buildTestAssistant(
+  TestChatStack stack,
+  FakeAssistantPlatform platform, {
+  AssistantPreferencesRepository? preferences,
+  PhoneControlPlatform? phoneControl,
+  PhoneControlPreferencesRepository? phoneControlPreferences,
+  AssistantLive? live,
+}) async => AssistantController(
+  createChat: stack.controller.createView,
+  platform: platform,
+  preferences: preferences ?? MemoryAssistantPreferencesRepository(),
+  isPaired: () => true,
+  shelf: await ChatShelf.load(MemoryChatShelfRepository()),
+  lastView: await LastAssistantView.load(MemoryAssistantViewRepository()),
+  appearance: AppearanceController(repository: MemoryAppearanceRepository()),
+  phoneControl: phoneControl ?? FakePhoneControl(),
+  phoneControlPreferences:
+      phoneControlPreferences ?? MemoryPhoneControlPreferencesRepository(),
+  live: live ?? await idleLive(platform, stack.service),
+);

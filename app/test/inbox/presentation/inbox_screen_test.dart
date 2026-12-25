@@ -1,6 +1,5 @@
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
-import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
@@ -10,7 +9,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../support/chat_fakes.dart';
 import '../../support/chat_widget_helpers.dart';
-import '../../support/pairing_fakes.dart';
 
 final _now = DateTime(2026, 12, 12, 15);
 
@@ -300,17 +298,8 @@ void main() {
     testWidgets('should show the latest preview and only count unread cards', (
       tester,
     ) async {
-      final gateway = buildTestPairedGateway();
       await tester.runAsync(
-        () => stack.controller.attachGateway(
-          ChatGatewayTarget(
-            relayUri: gateway.relayUri,
-            mailboxId: gateway.mailboxId,
-            deviceId: gateway.deviceId,
-            deviceSecret: gateway.deviceSecret,
-            pluginPublicKey: gateway.pluginPublicKey,
-          ),
-        ),
+        () => stack.controller.attachGateway(testGatewayTarget()),
       );
       var opened = false;
       await tester.pumpWidget(

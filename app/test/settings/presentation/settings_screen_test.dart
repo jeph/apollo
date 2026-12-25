@@ -3,6 +3,7 @@ import 'package:apollo/appearance/domain/appearance_mode.dart';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/config/domain/app_environment.dart';
@@ -147,8 +148,8 @@ void main() {
         );
         await pairing.load();
         chatStack.gatewayClient.syncedConversations = [
-          ChatConversationSummary(
-            conversationId: 'old',
+          Conversation(
+            id: 'old',
             title: 'Original gateway',
             latestMessageId: 1,
             updatedAt: DateTime.utc(2026, 12, 10, 12),
@@ -459,8 +460,8 @@ void main() {
       'cancel, and clear old local conversations when pairing a new gateway',
       (tester) async {
         chatStack.gatewayClient.syncedConversations = [
-          ChatConversationSummary(
-            conversationId: 'conv-old',
+          Conversation(
+            id: 'conv-old',
             title: 'Old Hermes chat',
             latestMessageId: 1,
             updatedAt: DateTime.utc(2026, 12, 10, 12),
@@ -535,8 +536,8 @@ void main() {
       'should confirm before unpairing and clear local data and credentials',
       (tester) async {
         chatStack.gatewayClient.syncedConversations = [
-          ChatConversationSummary(
-            conversationId: 'conv-erase',
+          Conversation(
+            id: 'conv-erase',
             title: 'Secret chat',
             latestMessageId: 1,
             updatedAt: DateTime.utc(2026, 12, 10, 12),

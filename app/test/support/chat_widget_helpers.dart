@@ -1,10 +1,46 @@
+import 'package:apollo/appearance/presentation/apollo_theme.dart';
+import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/chat/domain/shared_content.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
+import 'package:apollo/chat/presentation/chat_shell.dart';
+import 'package:apollo/overlay/presentation/bubble_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'appearance_fakes.dart';
+import 'chat_fakes.dart';
+import 'pairing_fakes.dart';
+
 Widget withDraftScope(BuildContext _, Widget? child) =>
     ChatDraftScope(page: ChatPage(), child: child!);
+
+Widget buildChatShell(
+  TestChatStack stack, {
+  ThemeData? theme,
+  VoidCallback? onPairDifferentGateway,
+  VoidCallback? onUnpair,
+  BubbleController? bubbles,
+  SharedContentReceiver? sharedContentReceiver,
+}) {
+  final appearance = AppearanceController(
+    repository: MemoryAppearanceRepository(),
+  );
+  addTearDown(appearance.dispose);
+  return MaterialApp(
+    theme: theme ?? ApolloTheme.dark(),
+    home: ChatShell(
+      appearanceController: appearance,
+      chatController: stack.controller,
+      gateway: buildTestPairedGateway(),
+      onCheckConnection: () {},
+      onPairDifferentGateway: onPairDifferentGateway ?? () {},
+      onUnpair: onUnpair ?? () {},
+      bubbles: bubbles,
+      sharedContentReceiver: sharedContentReceiver,
+    ),
+  );
+}
 
 void usePhoneSize() {
   final view =

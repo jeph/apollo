@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'package:apollo/config/domain/app_logger.dart';
-import 'package:apollo/config/domain/log_level.dart';
 import 'package:apollo/live/data/chat_gpt_voice_call.dart';
 import 'package:apollo/live/data/voice_line.dart';
 import 'package:apollo/live/domain/call_end.dart';
@@ -11,6 +9,7 @@ import 'package:apollo/live/domain/voice_call.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/recording_log_sink.dart';
 import '../domain/fake_timers.dart';
 import 'fake_voice_line.dart';
 
@@ -25,13 +24,6 @@ final class _FakeCallStarter implements CallStarter {
   }
 }
 
-final class _RecordingLogSink implements LogSink {
-  final messages = <String>[];
-
-  @override
-  void write(LogEntry entry) => messages.add(entry.message);
-}
-
 const _started = {'type': 'session.started'};
 const _close = {'type': 'session.close'};
 const _result = Telling(kind: NewsKind.result, text: 'All done.');
@@ -42,7 +34,7 @@ void main() {
   late FakeTimers timers;
   late Future<VoiceLine> Function() openLine;
   late ChatGptVoiceCall call;
-  late _RecordingLogSink log;
+  late RecordingLogSink log;
   late List<VoiceEvent> events;
 
   setUp(() {
@@ -51,13 +43,13 @@ void main() {
     timers = FakeTimers();
     openLine = () async => line;
     events = [];
-    log = _RecordingLogSink();
+    log = RecordingLogSink();
     call = ChatGptVoiceCall(
       openLine: () => openLine(),
       starter: starter,
       voice: 'juniper',
       startTimer: timers.start,
-      log: FilteringAppLogger(minimumLevel: LogLevel.debug, sink: log),
+      log: log.logger,
     );
   });
 
@@ -148,7 +140,7 @@ void main() {
 
       expect(events, const [CallEnded(CallUnavailable())]);
       expect(line.isClosed, isTrue);
-      expect(log.messages, [
+      expect(log.entries.map((entry) => entry.message), [
         'No working line to OpenAI in time (connected: false, ready: false)',
       ]);
     });
@@ -160,7 +152,7 @@ void main() {
       timers.elapse(const Duration(seconds: 15));
       await pumpEventQueue();
 
-      expect(log.messages, [
+      expect(log.entries.map((entry) => entry.message), [
         'No working line to OpenAI in time (connected: true, ready: false)',
       ]);
     });
@@ -276,7 +268,7 @@ void main() {
       await pumpEventQueue();
 
       expect(events, const [CallEnded(CallUnavailable())]);
-      expect(log.messages, [
+      expect(log.entries.map((entry) => entry.message), [
         'The line to OpenAI closed (connected: false, ready: false)',
       ]);
     });

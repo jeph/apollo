@@ -66,7 +66,7 @@ void main() {
 
     FileAttachmentStore store() => FileAttachmentStore(
       cacheDirectory: () async => root,
-      clock: clock,
+      now: clock.now,
       diskLimit: 5,
     );
 
@@ -202,7 +202,7 @@ void main() {
           download: gateway.downloadAttachment,
           store: FileAttachmentStore(
             cacheDirectory: () async => throw const FileSystemException(),
-            clock: clock,
+            now: clock.now,
           ),
         );
         expect(await cache.load(_note), note);

@@ -5,6 +5,7 @@ import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
+import 'package:apollo/chat/presentation/chat_controls.dart';
 import 'package:apollo/chat/presentation/external_links.dart';
 import 'package:apollo/shared/clipboard_copy_feedback.dart';
 import 'package:flutter/foundation.dart';
@@ -138,8 +139,11 @@ class _ActivityStepDetailSheetState extends State<ActivityStepDetailSheet>
                   const SizedBox(height: 16),
                   Align(
                     alignment: AlignmentDirectional.centerStart,
-                    child: _CopyChip(
-                      copied: isCopied,
+                    child: PillButton(
+                      icon: isCopied ? Icons.check_rounded : Icons.copy_rounded,
+                      label: isCopied ? 'Copied' : 'Copy',
+                      background: isCopied ? colors.wash : colors.popSunk,
+                      foreground: isCopied ? colors.accent : colors.ink,
                       onPressed: () =>
                           unawaited(copyTextWithFeedback(copyPayload)),
                     ),
@@ -163,7 +167,6 @@ class _DetailSheetHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    final title = formatCompletedStepTitle(step);
     final subtitle = formatStepDetailSubtitle(step);
     final iconColor = switch (resolveActivityStepStatus(step)) {
       ActivityStepStatus.failed => colors.alert,
@@ -173,43 +176,13 @@ class _DetailSheetHeader extends StatelessWidget {
 
     return Row(
       children: [
-        Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            color: colors.popSunk,
-            shape: BoxShape.circle,
-          ),
-          alignment: Alignment.center,
-          child: Icon(activityStepIconData(step), size: 20, color: iconColor),
-        ),
-        const SizedBox(width: 12),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: ApolloTypography.body(colors).copyWith(
-                  fontSize: 17,
-                  height: 22 / 17,
-                  fontWeight: FontWeight.w600,
-                ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              if (subtitle.isNotEmpty)
-                Text(
-                  subtitle,
-                  style: ApolloTypography.mono(colors).copyWith(
-                    fontSize: 12.5,
-                    height: 17 / 12.5,
-                    color: colors.ink3,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-            ],
+          child: IconHeader(
+            icon: activityStepIconData(step),
+            iconColor: iconColor,
+            title: formatCompletedStepTitle(step),
+            subtitle: subtitle.isEmpty ? null : subtitle,
+            truncates: true,
           ),
         ),
         const SizedBox(width: 8),
@@ -244,11 +217,10 @@ class _ThoughtDetailBody extends StatelessWidget {
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
       children: [
-        for (var i = 0; i < paragraphs.length; i++) ...[
-          if (i > 0) const SizedBox(height: 10),
-          SelectableText(paragraphs[i], style: textStyle),
-        ],
+        for (final paragraph in paragraphs)
+          SelectableText(paragraph, style: textStyle),
       ],
     );
   }
@@ -288,25 +260,25 @@ class _ToolDetailBody extends StatelessWidget {
         if (inputSection != null) ...[
           _SectionHeading(label: inputSection.label),
           const SizedBox(height: 7),
-          _PopupCodeBox(text: inputSection.content),
+          CodeBox(text: inputSection.content),
         ],
         if (approvalReason != null) ...[
           if (inputSection != null) const SizedBox(height: 16),
           const _SectionHeading(label: 'Why it was flagged'),
           const SizedBox(height: 7),
-          _PopupCodeBox(text: approvalReason),
+          CodeBox(text: approvalReason),
         ],
         if (hasError) ...[
           if (hasPrecedingSection) const SizedBox(height: 16),
           _SectionHeading(label: 'Error', color: colors.alert),
           const SizedBox(height: 7),
-          _PopupCodeBox(text: error, textColor: colors.alert),
+          CodeBox(text: error, textColor: colors.alert),
         ],
         if (promptOutcome != null) ...[
           if (hasPrecedingSection || hasError) const SizedBox(height: 16),
           _SectionHeading(label: promptOutcome.label),
           const SizedBox(height: 7),
-          _PopupCodeBox(text: promptOutcome.content),
+          CodeBox(text: promptOutcome.content),
         ] else if (result != null) ...[
           if (hasPrecedingSection || hasError) const SizedBox(height: 16),
           if (extractStructuredResults(result)
@@ -319,7 +291,7 @@ class _ToolDetailBody extends StatelessWidget {
           ] else ...[
             const _SectionHeading(label: 'Result'),
             const SizedBox(height: 7),
-            _PopupCodeBox(text: formatPrettyJsonOrRaw(result)),
+            CodeBox(text: formatPrettyJsonOrRaw(result)),
           ],
         ],
       ],
@@ -340,34 +312,6 @@ class _SectionHeading extends StatelessWidget {
       label,
       style: ApolloTypography.sectionLabel(colors)
           .copyWith(color: color ?? colors.ink3),
-    );
-  }
-}
-
-class _PopupCodeBox extends StatelessWidget {
-  const new({required this.text, this.textColor});
-
-  final String text;
-  final Color? textColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.apolloColors;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: colors.popSunk,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: SelectableText(
-        text,
-        style: ApolloTypography.mono(colors).copyWith(
-          fontSize: 13,
-          height: 20 / 13,
-          color: textColor ?? colors.ink,
-        ),
-      ),
     );
   }
 }
@@ -442,43 +386,6 @@ class _ResultRow extends StatelessWidget {
       child: ApolloInkWell(
         onTap: () => unawaited(ExternalLinks.open(context, destination)),
         child: row,
-      ),
-    );
-  }
-}
-
-class _CopyChip extends StatelessWidget {
-  const new({required this.copied, required this.onPressed});
-
-  final bool copied;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.apolloColors;
-    final foreground = copied ? colors.accent : colors.ink;
-    final icon = copied ? Icons.check_rounded : Icons.copy_rounded;
-    final label = copied ? 'Copied' : 'Copy';
-    return Material(
-      color: copied ? colors.wash : colors.popSunk,
-      borderRadius: BorderRadius.circular(20),
-      child: ApolloInkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: onPressed,
-        child: SizedBox(
-          height: 40,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 16, color: foreground),
-                const SizedBox(width: 8),
-                Text(label, style: ApolloTypography.segmentLabel(foreground)),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

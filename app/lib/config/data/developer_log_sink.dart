@@ -6,11 +6,6 @@ import 'package:apollo/config/domain/log_level.dart';
 final class DeveloperLogSink implements LogSink {
   const new();
 
-  static const _debugLevel = 500;
-  static const _infoLevel = 800;
-  static const _warningLevel = 900;
-  static const _errorLevel = 1000;
-
   @override
   void write(LogEntry entry) {
     developer.log(
@@ -24,10 +19,10 @@ final class DeveloperLogSink implements LogSink {
 
   int _numericLevel(LogLevel level) {
     return switch (level) {
-      LogLevel.debug => _debugLevel,
-      LogLevel.info => _infoLevel,
-      LogLevel.warning => _warningLevel,
-      LogLevel.error => _errorLevel,
+      LogLevel.debug => 500,
+      LogLevel.info => 800,
+      LogLevel.warning => 900,
+      LogLevel.error => 1000,
     };
   }
 }

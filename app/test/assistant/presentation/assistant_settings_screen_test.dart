@@ -181,7 +181,7 @@ void main() {
     ) async {
       platform.currentState = needing(selected: false);
       await pump(tester);
-      platform.failure = AssistantFailure.unavailable;
+      platform.failure = AssistantFailure.failed;
 
       await tester.tap(find.text('Open settings'));
       await tester.pump();

@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
@@ -87,22 +85,22 @@ ChatActivePrompt _fourButtonApprovalPrompt() {
       reason: 'recursive delete',
       timeoutSeconds: 300,
       actions: const [
-        ChatApprovalAction(
+        ChatPromptAction(
           label: 'Allow Once',
           choice: 'once',
           style: ChatPromptActionStyle.primary,
         ),
-        ChatApprovalAction(
+        ChatPromptAction(
           label: 'Allow Session',
           choice: 'session',
           style: ChatPromptActionStyle.secondary,
         ),
-        ChatApprovalAction(
+        ChatPromptAction(
           label: 'Always Allow',
           choice: 'always',
           style: ChatPromptActionStyle.secondary,
         ),
-        ChatApprovalAction(
+        ChatPromptAction(
           label: 'Deny',
           choice: 'deny',
           style: ChatPromptActionStyle.danger,
@@ -210,15 +208,7 @@ void main() {
         syncedPrompts: [_singleSelectPrompt()],
       );
       addTearDown(stack.dispose);
-      await stack.controller.attachGateway(
-        ChatGatewayTarget(
-          relayUri: Uri.parse('wss://relay.example.test'),
-          mailboxId: 'mailbox-1',
-          deviceId: 'device-1',
-          deviceSecret: Uint8List(32),
-          pluginPublicKey: Uint8List(32),
-        ),
-      );
+      await stack.controller.attachGateway(testGatewayTarget());
       stack.controller.openConversation('conv-1');
       await tester.pumpWidget(
         _wrapScreen(
@@ -752,12 +742,12 @@ void main() {
                 '&& docker system prune --all --volumes --force',
             timeoutSeconds: 300,
             actions: const [
-              ChatApprovalAction(
+              ChatPromptAction(
                 label: 'Allow Once',
                 choice: 'once',
                 style: ChatPromptActionStyle.primary,
               ),
-              ChatApprovalAction(
+              ChatPromptAction(
                 label: 'Deny',
                 choice: 'deny',
                 style: ChatPromptActionStyle.danger,
@@ -801,7 +791,7 @@ void main() {
         content: ChatApprovalPrompt(
           command: command,
           actions: const [
-            ChatApprovalAction(
+            ChatPromptAction(
               label: 'Allow Once',
               choice: 'once',
               style: ChatPromptActionStyle.primary,
@@ -814,15 +804,7 @@ void main() {
     Future<TestChatStack> openChat(WidgetTester tester) async {
       final stack = await TestChatStack.open();
       addTearDown(stack.dispose);
-      await stack.service.connect(
-        ChatGatewayTarget(
-          relayUri: Uri.parse('wss://relay.example.com'),
-          mailboxId: 'mailbox-1',
-          deviceId: 'device-1',
-          deviceSecret: Uint8List.fromList(List<int>.filled(32, 1)),
-          pluginPublicKey: Uint8List.fromList(List<int>.filled(32, 2)),
-        ),
-      );
+      await stack.service.connect(testGatewayTarget());
       stack.controller.openConversation('conv-1');
       await tester.pumpWidget(
         _wrapScreen(
@@ -927,15 +909,7 @@ void main() {
           initialTime: DateTime.utc(2026, 12, 12, 10),
         );
         addTearDown(stack.dispose);
-        await stack.service.connect(
-          ChatGatewayTarget(
-            relayUri: Uri.parse('wss://relay.example.com'),
-            mailboxId: 'mailbox-1',
-            deviceId: 'device-1',
-            deviceSecret: Uint8List.fromList(List<int>.filled(32, 1)),
-            pluginPublicKey: Uint8List.fromList(List<int>.filled(32, 2)),
-          ),
-        );
+        await stack.service.connect(testGatewayTarget());
         stack.controller.openConversation('conv-1');
 
         await tester.pumpWidget(

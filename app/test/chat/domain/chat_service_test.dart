@@ -18,18 +18,6 @@ import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/chat_fakes.dart';
-import '../../support/pairing_fakes.dart';
-
-ChatGatewayTarget _buildTarget() {
-  final gateway = buildTestPairedGateway();
-  return ChatGatewayTarget(
-    relayUri: gateway.relayUri,
-    mailboxId: gateway.mailboxId,
-    deviceId: gateway.deviceId,
-    deviceSecret: gateway.deviceSecret,
-    pluginPublicKey: gateway.pluginPublicKey,
-  );
-}
 
 void main() {
   group('RandomChatIdGenerator', () {
@@ -91,7 +79,7 @@ void main() {
       await stack.messages.upsert(message(9));
       stack.gatewayClient.onSearch = (_, _) =>
           (matches: [match(3)], hasMore: false);
-      await stack.service.connect(_buildTarget());
+      await stack.service.connect(testGatewayTarget());
 
       final result = await stack.service.searchMessages('notice');
 
@@ -110,7 +98,7 @@ void main() {
     });
 
     test('should search this device when Hermes cannot search', () async {
-      await stack.service.connect(_buildTarget());
+      await stack.service.connect(testGatewayTarget());
       await stack.messages.upsert(message(9));
       stack.gatewayClient.searchError = const ChatGatewayUnavailableException(
         'Method not found',
@@ -123,7 +111,7 @@ void main() {
     });
 
     test('should continue from the oldest match shown', () async {
-      await stack.service.connect(_buildTarget());
+      await stack.service.connect(testGatewayTarget());
       stack.gatewayClient.onSearch = (_, beforeId) => beforeId == null
           ? (matches: [match(9), match(7)], hasMore: true)
           : (matches: [match(3)], hasMore: false);
@@ -144,7 +132,7 @@ void main() {
     });
 
     test('should keep shown matches when older ones fail', () async {
-      await stack.service.connect(_buildTarget());
+      await stack.service.connect(testGatewayTarget());
       stack.gatewayClient.searchError = const ChatGatewayUnavailableException(
         'Relay closed',
       );
@@ -244,7 +232,7 @@ void main() {
     setUp(() async {
       newest = 3000;
       stack = await TestChatStack.open();
-      await stack.service.connect(_buildTarget());
+      await stack.service.connect(testGatewayTarget());
       stack.gatewayClient.onFetchHistory = serve;
     });
     tearDown(() => stack.dispose());
@@ -256,12 +244,20 @@ void main() {
 
       expect(window, fetchedWindow(976, 1025));
       expect(stack.gatewayClient.historyRequests, const [
-        RecordedHistoryFetch(
+        (
           conversationId: 'lease',
+          afterId: null,
           beforeId: 1001,
           limit: 25,
+          fingerprint: null,
         ),
-        RecordedHistoryFetch(conversationId: 'lease', afterId: 1000, limit: 25),
+        (
+          conversationId: 'lease',
+          afterId: 1000,
+          beforeId: null,
+          limit: 25,
+          fingerprint: null,
+        ),
       ]);
       expect(idsOf(await saved()), ids(990, 1010));
     });
@@ -331,14 +327,13 @@ void main() {
 
       await stack.service.loadOlderHistory('lease');
 
-      expect(
-        stack.gatewayClient.historyRequests.last,
-        const RecordedHistoryFetch(
-          conversationId: 'lease',
-          beforeId: 976,
-          limit: 50,
-        ),
-      );
+      expect(stack.gatewayClient.historyRequests.last, (
+        conversationId: 'lease',
+        afterId: null,
+        beforeId: 976,
+        limit: 50,
+        fingerprint: null,
+      ));
       expect(idsOf(await saved()), ids(926, 1060));
     });
 
@@ -377,8 +372,8 @@ void main() {
         'up', () async {
       await stack.messages.upsertAll(range(1010, 1060));
       stack.gatewayClient.syncedConversations = [
-        ChatConversationSummary(
-          conversationId: 'lease',
+        Conversation(
+          id: 'lease',
           title: 'Lease',
           latestMessageId: 3000,
           updatedAt: DateTime.utc(2026, 12),
@@ -442,14 +437,14 @@ void main() {
       await stack.service.disconnect();
       final opened = await stack.service.openWindowAround('lease', 1000);
       stack.gatewayClient.syncedConversations = [
-        ChatConversationSummary(
-          conversationId: 'lease',
+        Conversation(
+          id: 'lease',
           title: 'Lease',
           latestMessageId: 1040,
           updatedAt: DateTime.utc(2026, 12),
         ),
       ];
-      await stack.service.connect(_buildTarget());
+      await stack.service.connect(testGatewayTarget());
       newest = 1060;
 
       final complete = await stack.service.extendNewer('lease', opened!);
@@ -511,7 +506,7 @@ void main() {
       final opened = await stack.service.openWindowAround('lease', 1000);
       duringNextFetch(() async {
         await stack.service.disconnect();
-        await stack.service.connect(_buildTarget());
+        await stack.service.connect(testGatewayTarget());
       });
 
       final extended = await stack.service.extendNewer('lease', opened!);
@@ -602,8 +597,8 @@ void main() {
       addTearDown(stack.dispose);
     });
 
-    ChatConversationSummary summary(int? read) => ChatConversationSummary(
-      conversationId: 'trip',
+    Conversation summary(int? read) => Conversation(
+      id: 'trip',
       latestMessageId: 12,
       lastReadMessageId: read,
       updatedAt: stack.clock.now(),
@@ -616,7 +611,7 @@ void main() {
         await stack.service.markRead('trip', 7);
         expect(stack.gatewayClient.conversationReads, isEmpty);
         stack.gatewayClient.syncedConversations = [summary(5)];
-        await stack.service.connect(_buildTarget());
+        await stack.service.connect(testGatewayTarget());
         expect(
           (await stack.conversations.findById('trip'))!.lastReadMessageId,
           7,
@@ -637,7 +632,7 @@ void main() {
       'should recover a failed read on sync without reading a newer reply',
       () async {
         stack.gatewayClient.syncedConversations = [summary(5)];
-        await stack.service.connect(_buildTarget());
+        await stack.service.connect(testGatewayTarget());
         stack.gatewayClient.readConversationError =
             const ChatGatewayUnavailableException('offline');
         await stack.service.markRead('trip', 8);
@@ -653,7 +648,7 @@ void main() {
 
     test('should retry only the furthest read while still connected', () async {
       stack.gatewayClient.syncedConversations = [summary(5)];
-      await stack.service.connect(_buildTarget());
+      await stack.service.connect(testGatewayTarget());
       stack.gatewayClient.readConversationError =
           const ChatGatewayUnavailableException('busy');
       await stack.service.markRead('trip', 7);
@@ -673,7 +668,7 @@ void main() {
 
     test('should stop retrying when another device reads further', () async {
       stack.gatewayClient.syncedConversations = [summary(5)];
-      await stack.service.connect(_buildTarget());
+      await stack.service.connect(testGatewayTarget());
       stack.gatewayClient.readConversationError =
           const ChatGatewayUnavailableException('busy');
       await stack.service.markRead('trip', 7);
@@ -696,7 +691,7 @@ void main() {
 
     test('should never send a pending read to a replacement gateway', () async {
       stack.gatewayClient.syncedConversations = [summary(5)];
-      await stack.service.connect(_buildTarget());
+      await stack.service.connect(testGatewayTarget());
       stack.gatewayClient.readConversationError =
           const ChatGatewayUnavailableException('busy');
       await stack.service.markRead('trip', 8);
@@ -706,7 +701,7 @@ void main() {
       stack.gatewayClient
         ..readConversationError = null
         ..syncedConversations = [summary(null)];
-      await stack.service.connect(_buildTarget());
+      await stack.service.connect(testGatewayTarget());
       retry.callback();
 
       expect(stack.gatewayClient.conversationReads, [
@@ -718,7 +713,7 @@ void main() {
     test(
       'should keep a live read that arrives before the first summary',
       () async {
-        await stack.service.connect(_buildTarget());
+        await stack.service.connect(testGatewayTarget());
         final pending = stack.gatewayClient.pendingSync =
             Completer<ChatSyncSnapshot>();
         final syncing = stack.service.syncConversations();
@@ -769,14 +764,14 @@ void main() {
       () async {
         final stack = await TestChatStack.open();
         addTearDown(stack.dispose);
-        ChatConversationSummary summary(int? read) => ChatConversationSummary(
-          conversationId: 'train',
+        Conversation summary(int? read) => Conversation(
+          id: 'train',
           latestMessageId: 45,
           lastReadMessageId: read,
           updatedAt: stack.clock.now(),
         );
         stack.gatewayClient.syncedConversations = [summary(null)];
-        await stack.service.connect(_buildTarget());
+        await stack.service.connect(testGatewayTarget());
         final next = stack.service
             .watchConversation('train')
             .firstWhere((c) => c?.hasUnread == false);
@@ -795,7 +790,7 @@ void main() {
     setUp(() async {
       stack = await TestChatStack.open();
       addTearDown(stack.dispose);
-      await stack.service.connect(_buildTarget());
+      await stack.service.connect(testGatewayTarget());
     });
 
     test('should reach current listeners and never late ones', () async {
@@ -882,7 +877,7 @@ void main() {
       () async {
         final stack = await TestChatStack.open();
         addTearDown(stack.dispose);
-        await stack.service.connect(_buildTarget());
+        await stack.service.connect(testGatewayTarget());
         final item = await stack.service.enqueueMessage(
           conversationId: 'trip',
           rawText: 'Direct only',
@@ -925,7 +920,7 @@ void main() {
         'omits their metadata', () async {
       final stack = await TestChatStack.open();
       addTearDown(stack.dispose);
-      await stack.service.connect(_buildTarget());
+      await stack.service.connect(testGatewayTarget());
       stack.gatewayClient.onSendMessage = (request) async =>
           ChatSendReceipt(deduplicated: true);
       final queued = await stack.service.enqueueNewConversation(
@@ -964,7 +959,7 @@ void main() {
         sendError: const ChatSendRejectedException('refused'),
       );
       addTearDown(stack.dispose);
-      await stack.service.connect(_buildTarget());
+      await stack.service.connect(testGatewayTarget());
       final upload = OutgoingAttachment(
         name: photo.name,
         mimeType: photo.mimeType,
@@ -1094,7 +1089,7 @@ void main() {
         final stack = TestChatStack.create();
         addTearDown(stack.dispose);
 
-        await stack.service.connect(_buildTarget());
+        await stack.service.connect(testGatewayTarget());
         final turnSequence = expectLater(
           stack.service.watchActiveTurnConversations(),
           emitsInOrder([
@@ -1258,11 +1253,11 @@ void main() {
       final stack = TestChatStack.create();
       addTearDown(stack.dispose);
 
-      await stack.service.connect(_buildTarget());
+      await stack.service.connect(testGatewayTarget());
       final t0 = stack.clock.now();
       final t1 = t0.add(const Duration(milliseconds: 400));
 
-      final draftSnapshots = <Map<String, StreamingDraft>>[];
+      final draftSnapshots = <Map<String, String>>[];
       final sub = stack.service.watchStreamingDrafts().listen(
         draftSnapshots.add,
       );
@@ -1321,25 +1316,10 @@ void main() {
       expect(
         draftSnapshots,
         equals([
-          {
-            'conv-1': const StreamingDraft(
-              conversationId: 'conv-1',
-              text: 'Hello ',
-            ),
-          },
-          {
-            'conv-1': const StreamingDraft(
-              conversationId: 'conv-1',
-              text: 'Hello 🌍 café',
-            ),
-          },
-          {
-            'conv-1': const StreamingDraft(
-              conversationId: 'conv-1',
-              text: 'Hello 🌍 café — synced',
-            ),
-          },
-          <String, StreamingDraft>{},
+          {'conv-1': 'Hello '},
+          {'conv-1': 'Hello 🌍 café'},
+          {'conv-1': 'Hello 🌍 café — synced'},
+          <String, String>{},
         ]),
       );
       expect(stack.service.streamingDrafts, isEmpty);
@@ -1355,7 +1335,7 @@ void main() {
       }) async {
         final stack = TestChatStack.create();
         addTearDown(stack.dispose);
-        await stack.service.connect(_buildTarget());
+        await stack.service.connect(testGatewayTarget());
         final now = stack.clock.now();
         stack.gatewayClient
           ..emitEvent(
@@ -1370,8 +1350,10 @@ void main() {
           );
         await Future<void>.delayed(const Duration(milliseconds: 10));
         stack.service.setVisibility(
-          conversationId: openConversationId,
-          previews: {'conv-1'},
+          VisibleChats(
+            conversationId: openConversationId,
+            previews: const {'conv-1'},
+          ),
         );
         stack.gatewayClient.emitEvent(
           ChatDeltaEvent(
@@ -1381,7 +1363,7 @@ void main() {
           ),
         );
         await Future<void>.delayed(const Duration(milliseconds: 10));
-        return stack.service.streamingDrafts['conv-1']?.text;
+        return stack.service.streamingDrafts['conv-1'];
       }
 
       for (final openConversationId in [null, 'conv-2']) {
@@ -1427,7 +1409,7 @@ void main() {
       final stack = TestChatStack.create();
       addTearDown(stack.dispose);
 
-      await stack.service.connect(_buildTarget());
+      await stack.service.connect(testGatewayTarget());
       final t0 = stack.clock.now();
       stack.gatewayClient
         ..emitEvent(
@@ -1442,10 +1424,7 @@ void main() {
         );
       await Future<void>.delayed(const Duration(milliseconds: 10));
       expect(stack.service.activeTurnConversations, equals({'conv-1'}));
-      expect(
-        stack.service.streamingDrafts['conv-1']?.text,
-        equals('Before drop'),
-      );
+      expect(stack.service.streamingDrafts['conv-1'], equals('Before drop'));
 
       stack.gatewayClient.emitConnectionState(
         ChatGatewayConnectionState.disconnected,
@@ -1473,7 +1452,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 10));
       expect(stack.service.activeTurnConversations, equals({'conv-1'}));
       expect(
-        stack.service.streamingDrafts['conv-1']?.text,
+        stack.service.streamingDrafts['conv-1'],
         equals('Before drop + catch-up'),
       );
     });
@@ -1483,7 +1462,7 @@ void main() {
       final stack = TestChatStack.create();
       addTearDown(stack.dispose);
 
-      await stack.service.connect(_buildTarget());
+      await stack.service.connect(testGatewayTarget());
       final t0 = stack.clock.now();
       stack.gatewayClient
         ..emitEvent(
@@ -1526,8 +1505,8 @@ void main() {
       final t0 = stack.clock.now();
 
       stack.gatewayClient.syncedConversations = [
-        ChatConversationSummary(
-          conversationId: 'conv-synced',
+        Conversation(
+          id: 'conv-synced',
           title: 'Dinner on Saturday',
           latestMessageId: 4,
           updatedAt: t0.subtract(const Duration(minutes: 5)),
@@ -1539,7 +1518,7 @@ void main() {
       );
       addTearDown(sub.cancel);
 
-      await stack.service.connect(_buildTarget());
+      await stack.service.connect(testGatewayTarget());
 
       expect(stack.gatewayClient.syncCount, equals(1));
       final synced = await stack.conversations.findById('conv-synced');
@@ -1551,12 +1530,7 @@ void main() {
       );
       expect(
         stack.gatewayClient.renameRequests,
-        equals([
-          const RecordedChatRename(
-            conversationId: 'conv-synced',
-            title: 'Saturday Dinner 🍝',
-          ),
-        ]),
+        equals([(conversationId: 'conv-synced', title: 'Saturday Dinner 🍝')]),
       );
       expect(
         (await stack.conversations.findById('conv-synced'))!.title,
@@ -1641,26 +1615,26 @@ void main() {
 
         stack.gatewayClient
           ..syncedConversations = [
-            ChatConversationSummary(
-              conversationId: 'conv-uncached',
+            Conversation(
+              id: 'conv-uncached',
               title: 'Never opened',
               latestMessageId: 9,
               updatedAt: t0,
             ),
-            ChatConversationSummary(
-              conversationId: 'conv-same',
+            Conversation(
+              id: 'conv-same',
               title: 'Up to date',
               latestMessageId: 5,
               updatedAt: t0,
             ),
-            ChatConversationSummary(
-              conversationId: 'conv-behind',
+            Conversation(
+              id: 'conv-behind',
               title: 'Behind by 3',
               latestMessageId: 5,
               updatedAt: t0,
             ),
-            ChatConversationSummary(
-              conversationId: 'conv-rewound',
+            Conversation(
+              id: 'conv-rewound',
               title: 'Rewound after /undo',
               latestMessageId: 1,
               updatedAt: t0,
@@ -1724,7 +1698,7 @@ void main() {
             fail('Unexpected history fetch: $request');
           };
 
-        await stack.service.connect(_buildTarget());
+        await stack.service.connect(testGatewayTarget());
         await stack.service.waitForBackgroundSync();
 
         expect(
@@ -1798,8 +1772,8 @@ void main() {
 
         stack.gatewayClient
           ..syncedConversations = [
-            ChatConversationSummary(
-              conversationId: 'conv-page',
+            Conversation(
+              id: 'conv-page',
               title: 'Paginated thread',
               latestMessageId: 4,
               updatedAt: t0.add(const Duration(seconds: 4)),
@@ -1848,7 +1822,7 @@ void main() {
             fail('Unexpected history request: $request');
           };
 
-        await stack.service.connect(_buildTarget());
+        await stack.service.connect(testGatewayTarget());
         await stack.service.reconcileConversationOnOpen('conv-page');
 
         expect(
@@ -1906,7 +1880,7 @@ void main() {
       () async {
         final stack = await TestChatStack.open();
         addTearDown(stack.dispose);
-        await stack.service.connect(_buildTarget());
+        await stack.service.connect(testGatewayTarget());
         final time = stack.clock.now();
         final earlier = time.subtract(const Duration(hours: 1));
         final pending = stack.gatewayClient.pendingSync =
@@ -1928,8 +1902,8 @@ void main() {
         pending.complete(
           syncSnapshot(
             conversations: [
-              ChatConversationSummary(
-                conversationId: 'art',
+              Conversation(
+                id: 'art',
                 title: 'Gallery',
                 latestMessageId: 4,
                 latestMessagePreview: 'Free on Sunday',
@@ -1961,13 +1935,9 @@ void main() {
         addTearDown(stack.dispose);
         final time = stack.clock.now();
         stack.gatewayClient.syncedConversations = [
-          ChatConversationSummary(
-            conversationId: 'trip',
-            title: 'Vacation',
-            updatedAt: time,
-          ),
+          Conversation(id: 'trip', title: 'Vacation', updatedAt: time),
         ];
-        await stack.service.connect(_buildTarget());
+        await stack.service.connect(testGatewayTarget());
         final pending = stack.gatewayClient.pendingSync =
             Completer<ChatSyncSnapshot>();
         final syncing = stack.service.syncConversations();
@@ -1979,8 +1949,8 @@ void main() {
         pending.complete(
           syncSnapshot(
             conversations: [
-              ChatConversationSummary(
-                conversationId: 'trip',
+              Conversation(
+                id: 'trip',
                 title: 'Vacation',
                 emoji: '🇵🇹',
                 updatedAt: time,
@@ -2008,19 +1978,12 @@ void main() {
         final stack = await TestChatStack.open();
         addTearDown(stack.dispose);
         final time = stack.clock.now();
-        final removed = ChatConversationSummary(
-          conversationId: 'removed',
-          updatedAt: time,
-        );
+        final removed = Conversation(id: 'removed', updatedAt: time);
         stack.gatewayClient.syncedConversations = [
           removed,
-          ChatConversationSummary(
-            conversationId: 'trip',
-            title: 'Lisbon',
-            updatedAt: time,
-          ),
+          Conversation(id: 'trip', title: 'Lisbon', updatedAt: time),
         ];
-        await stack.service.connect(_buildTarget());
+        await stack.service.connect(testGatewayTarget());
         final pending = stack.gatewayClient.pendingSync =
             Completer<ChatSyncSnapshot>();
         final syncing = stack.service.syncConversations();
@@ -2082,7 +2045,7 @@ void main() {
           role: ChatMessageRole.assistant,
           createdAt: time,
         );
-        await stack.service.connect(_buildTarget());
+        await stack.service.connect(testGatewayTarget());
         final started = Completer<void>();
         final pending = Completer<ChatHistoryPage>();
         stack.gatewayClient.onFetchHistory = (_) {
@@ -2133,17 +2096,13 @@ void main() {
         final pending = Completer<ChatHistoryPage>();
         stack.gatewayClient
           ..syncedConversations = [
-            ChatConversationSummary(
-              conversationId: 'thread',
-              latestMessageId: 2,
-              updatedAt: time,
-            ),
+            Conversation(id: 'thread', latestMessageId: 2, updatedAt: time),
           ]
           ..onFetchHistory = (_) {
             started.complete();
             return pending.future;
           };
-        await stack.service.connect(_buildTarget());
+        await stack.service.connect(testGatewayTarget());
         await started.future;
         stack.gatewayClient.syncedConversations = [];
         await stack.service.syncConversations();
@@ -2182,8 +2141,8 @@ void main() {
         stack.gatewayClient
           ..syncedConversations = [
             for (final id in ids)
-              ChatConversationSummary(
-                conversationId: id,
+              Conversation(
+                id: id,
                 title: id,
                 latestMessageId: 2,
                 updatedAt: now,
@@ -2191,7 +2150,7 @@ void main() {
           ]
           ..onFetchHistory = (request) =>
               (fetches[request.conversationId] = Completer()).future;
-        await stack.service.connect(_buildTarget());
+        await stack.service.connect(testGatewayTarget());
         await pumpEventQueue();
       });
 
@@ -2277,8 +2236,8 @@ void main() {
       final fetchGate = Completer<ChatHistoryPage>();
       stack.gatewayClient
         ..syncedConversations = [
-          ChatConversationSummary(
-            conversationId: 'conv-cancel',
+          Conversation(
+            id: 'conv-cancel',
             title: 'Cancel test',
             latestMessageId: 3,
             updatedAt: t0,
@@ -2291,7 +2250,7 @@ void main() {
           return fetchGate.future;
         };
 
-      await stack.service.connect(_buildTarget());
+      await stack.service.connect(testGatewayTarget());
       await fetchStarted.future;
       await stack.service.disconnect();
 
@@ -2332,7 +2291,7 @@ void main() {
         );
         addTearDown(stack.dispose);
 
-        await stack.service.connect(_buildTarget());
+        await stack.service.connect(testGatewayTarget());
 
         final firstDisconnectedAt = DateTime.utc(2026, 12, 10, 19, 21);
         expect(
@@ -2410,7 +2369,7 @@ void main() {
         );
         addTearDown(stack.dispose);
 
-        await stack.service.connect(_buildTarget());
+        await stack.service.connect(testGatewayTarget());
 
         final first = await stack.service.enqueueNewConversation(
           'First offline message 🧳',
@@ -2518,7 +2477,7 @@ void main() {
       final stack = TestChatStack.create();
       addTearDown(stack.dispose);
 
-      await stack.service.connect(_buildTarget());
+      await stack.service.connect(testGatewayTarget());
       stack.gatewayClient.sendError = const ChatSendRejectedException(
         'invalid params',
       );
@@ -2572,7 +2531,7 @@ void main() {
       final stack = TestChatStack.create();
       addTearDown(stack.dispose);
 
-      await stack.service.connect(_buildTarget());
+      await stack.service.connect(testGatewayTarget());
       stack.gatewayClient
         ..emitEvent(
           ChatTurnEvent(
@@ -2595,12 +2554,7 @@ void main() {
 
       expect(
         stack.service.failedTurns,
-        equals({
-          'conv-fail': const FailedTurnState(
-            conversationId: 'conv-fail',
-            error: 'HTTP 500: upstream failure',
-          ),
-        }),
+        equals({'conv-fail': (error: 'HTTP 500: upstream failure')}),
       );
 
       stack.gatewayClient.emitConnectionState(
@@ -2633,7 +2587,7 @@ void main() {
       final stack = await TestChatStack.open();
       addTearDown(stack.dispose);
 
-      await stack.service.connect(_buildTarget());
+      await stack.service.connect(testGatewayTarget());
       expect(stack.gatewayClient.connectedTargets, hasLength(1));
       expect(stack.gatewayClient.disconnectCount, 0);
 
@@ -2662,7 +2616,7 @@ void main() {
         final stack = await TestChatStack.open();
         addTearDown(stack.dispose);
 
-        await stack.service.connect(_buildTarget());
+        await stack.service.connect(testGatewayTarget());
         stack.service.setForeground(active: false, suspendConnection: true);
         expect(stack.delayScheduler.pending, hasLength(1));
 
@@ -2680,7 +2634,7 @@ void main() {
         final stack = await TestChatStack.open();
         addTearDown(stack.dispose);
 
-        await stack.service.connect(_buildTarget());
+        await stack.service.connect(testGatewayTarget());
         final disconnectGate = Completer<void>();
         stack.gatewayClient.disconnectGate = disconnectGate;
 
@@ -2710,7 +2664,7 @@ void main() {
         final stack = await TestChatStack.open();
         addTearDown(stack.dispose);
 
-        await stack.service.connect(_buildTarget());
+        await stack.service.connect(testGatewayTarget());
         stack.controller.openConversation('conv-active');
         await Future<void>.delayed(const Duration(milliseconds: 20));
 

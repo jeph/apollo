@@ -1,10 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
-import 'package:apollo/assistant/domain/chat_shelf.dart';
-import 'package:apollo/assistant/domain/last_assistant_view.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
@@ -13,7 +10,6 @@ import 'package:apollo/phone_control/domain/phone_bridge.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../support/appearance_fakes.dart';
 import '../../support/assistant_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/live_fakes.dart';
@@ -31,15 +27,7 @@ void main() {
   late AssistantController assistant;
   late int lastMessageId;
 
-  Future<void> connect() => stack.service.connect(
-    ChatGatewayTarget(
-      relayUri: Uri.parse('wss://relay.test'),
-      mailboxId: 'mailbox',
-      deviceId: 'phone',
-      deviceSecret: Uint8List(32),
-      pluginPublicKey: Uint8List(32),
-    ),
-  );
+  Future<void> connect() => stack.service.connect(testGatewayTarget());
 
   void androidAllowsScreen({required bool allowed}) => platform.currentState = (
     selected: true,
@@ -54,19 +42,12 @@ void main() {
     control = FakePhoneControl(enabled: true);
     controlPreferences = MemoryPhoneControlPreferencesRepository(enabled: true);
     lastMessageId = 0;
-    assistant = AssistantController(
-      createChat: stack.controller.createView,
-      platform: platform,
+    assistant = await buildTestAssistant(
+      stack,
+      platform,
       preferences: preferences,
-      isPaired: () => true,
-      shelf: await ChatShelf.load(MemoryChatShelfRepository()),
-      lastView: await LastAssistantView.load(MemoryAssistantViewRepository()),
-      appearance: AppearanceController(
-        repository: MemoryAppearanceRepository(),
-      ),
       phoneControl: control,
       phoneControlPreferences: controlPreferences,
-      live: await idleLive(platform, stack.service),
     );
     await assistant.initialize();
     await connect();
@@ -163,8 +144,8 @@ void main() {
     stack.gatewayClient
       ..connectError = null
       ..syncedConversations = [
-        ChatConversationSummary(
-          conversationId: 'conv-1',
+        Conversation(
+          id: 'conv-1',
           latestMessageId: 1,
           updatedAt: stack.clock.now(),
         ),

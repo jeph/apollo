@@ -195,8 +195,7 @@ final class _Replay {
     final handOver = _chat.handOver(
       requestId: requestId,
       text: text,
-      canShowScreen: true,
-      canControlPhone: true,
+      access: (canShowScreen: true, canControlPhone: true),
       lookFirst: (_, {required needsScreen}) async => const ForHermes(),
     );
     _chat.hear(

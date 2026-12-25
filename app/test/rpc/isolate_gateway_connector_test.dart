@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:apollo/chat/data/rpc_chat_gateway_client.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
@@ -862,16 +863,19 @@ void main() {
       await client.connect(hermes.chatTarget);
 
       await client.sendMessage(
-        conversationId: 'trip',
-        clientMessageId: 'photo',
-        text: '',
-        attachments: [
-          OutgoingAttachment(
-            name: 'photo.jpg',
-            mimeType: 'image/jpeg',
-            bytes: bytes,
-          ),
-        ],
+        OutboxMessage(
+          conversationId: 'trip',
+          clientMessageId: 'photo',
+          text: '',
+          attachments: [
+            OutgoingAttachment(
+              name: 'photo.jpg',
+              mimeType: 'image/jpeg',
+              bytes: bytes,
+            ),
+          ],
+          createdAt: DateTime.utc(2026, 12, 10),
+        ),
       );
       final downloaded = BytesBuilder();
       await client.downloadAttachment(

@@ -160,7 +160,7 @@ void main() {
     testWidgets('should send the assistant to the app and forget its chats '
         'once Hermes unpairs it', (tester) async {
       await tester.runAsync(() async {
-        await chatStack.conversations.upsert(
+        await chatStack.db.saveConversation(
           Conversation(id: 'trip', updatedAt: DateTime.utc(2026)),
         );
         await pumpEventQueue();

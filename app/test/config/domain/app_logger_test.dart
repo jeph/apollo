@@ -2,19 +2,12 @@ import 'package:apollo/config/domain/app_logger.dart';
 import 'package:apollo/config/domain/log_level.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-final class _RecordingLogSink implements LogSink {
-  final List<LogEntry> entries = [];
-
-  @override
-  void write(LogEntry entry) {
-    entries.add(entry);
-  }
-}
+import '../../support/recording_log_sink.dart';
 
 void main() {
   group('FilteringAppLogger', () {
     test('should emit all log levels when minimum level is debug', () {
-      final sink = _RecordingLogSink();
+      final sink = RecordingLogSink();
       final logger = FilteringAppLogger(
         minimumLevel: LogLevel.debug,
         sink: sink,
@@ -46,7 +39,7 @@ void main() {
     });
 
     test('should suppress debug and info entries when minimum is warning', () {
-      final sink = _RecordingLogSink();
+      final sink = RecordingLogSink();
       FilteringAppLogger(minimumLevel: LogLevel.warning, sink: sink)
         ..debug('debug msg', tag: 'net')
         ..info('info msg', tag: 'app')

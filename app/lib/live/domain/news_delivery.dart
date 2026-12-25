@@ -20,8 +20,7 @@ final class NewsDelivery {
     required this._voice,
     required this._judge,
     required this._startTimer,
-    this._rules = const DeliveryRules(),
-  }) : _pause = ConversationPause(startTimer: _startTimer, rules: _rules) {
+  }) : _pause = ConversationPause(startTimer: _startTimer) {
     _subscriptions = [
       _call.events.listen(_onEvent, onDone: () => unawaited(_onEnd())),
       _call.states.listen(_followHold),
@@ -33,7 +32,6 @@ final class NewsDelivery {
   final VoiceCall _voice;
   final TellingJudge _judge;
   final Timer Function(Duration, void Function()) _startTimer;
-  final DeliveryRules _rules;
   final ConversationPause _pause;
   late final List<StreamSubscription<void>> _subscriptions;
 
@@ -149,7 +147,7 @@ final class NewsDelivery {
       _pause.stopWaiting();
       return;
     }
-    _pause.waitFor(_rules.gap, _tellNext);
+    _pause.waitFor(DeliveryRules.gap, _tellNext);
   }
 
   /// Nobody hears the voice meanwhile, so what it was telling is told again.
@@ -164,7 +162,7 @@ final class NewsDelivery {
       _waitForGap();
     } else {
       _turnIdBeforeTelling = _turnId;
-      _pause.waitFor(_rules.retryPause, () => _tellMissed(outstanding));
+      _pause.waitFor(DeliveryRules.retryPause, () => _tellMissed(outstanding));
     }
   }
 
@@ -174,7 +172,7 @@ final class NewsDelivery {
   }
 
   void _tellNext() {
-    final next = GivenNews(_queue.removeFirst(), _rules);
+    final next = GivenNews(_queue.removeFirst());
     _outstanding = next;
     _judgement = null;
     _showWhetherResultIsNext();
@@ -188,7 +186,7 @@ final class NewsDelivery {
     _wasAnswered = false;
     _turnIdBeforeTelling = _turnId;
     unawaited(_voice.say(given.tell(reason)));
-    _pause.waitFor(_rules.skippedAfter, () => _onNotTold(given));
+    _pause.waitFor(DeliveryRules.skippedAfter, () => _onNotTold(given));
   }
 
   void _onNotTold(GivenNews given) {
@@ -298,7 +296,7 @@ final class NewsDelivery {
         (outstanding.isBeingFinished || outstanding.shareIn(words) != 0)) {
       outstanding.isPartlyHeard = true;
     }
-    _pause.waitFor(_rules.retryPause, () => _onNotTold(outstanding));
+    _pause.waitFor(DeliveryRules.retryPause, () => _onNotTold(outstanding));
     unawaited(_settleOnceTold(outstanding));
   }
 
@@ -312,7 +310,7 @@ final class NewsDelivery {
 
   Future<bool> _judgeInTime(GivenNews given) async {
     final late = Completer<bool?>();
-    final timer = _startTimer(_rules.longestJudgement, late.complete);
+    final timer = _startTimer(DeliveryRules.longestJudgement, late.complete);
     final verdict = await Future.any([
       _judge.wasTold(
         given.excerpt,
@@ -334,16 +332,16 @@ final class NewsDelivery {
       return !_settled.any((other) => _isAbout(other, words));
     }
     final needed = given.isSummary
-        ? _rules.toldShareOfSummary
-        : _rules.toldShare;
+        ? DeliveryRules.toldShareOfSummary
+        : DeliveryRules.toldShare;
     if (shareHeard >= needed) return true;
     return share > 0 &&
-        shareHeard >= _rules.toldShareInSilence &&
+        shareHeard >= DeliveryRules.toldShareInSilence &&
         !_isAboutOther(given, words);
   }
 
   bool _isAbout(GivenNews given, Set<String> words) =>
-      (given.shareIn(words) ?? 0) >= _rules.toldShare;
+      (given.shareIn(words) ?? 0) >= DeliveryRules.toldShare;
 
   /// Two results can share a name, so the words must fit this one better than
   /// any other that they are enough for.

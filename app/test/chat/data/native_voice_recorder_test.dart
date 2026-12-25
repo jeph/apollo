@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:apollo/chat/data/native_voice_recorder.dart';
-import 'package:apollo/chat/data/system_chat_clock.dart';
 import 'package:apollo/chat/domain/voice_recorder.dart';
 import 'package:apollo/shared/microphone.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,7 +19,7 @@ void main() {
       recorder = _Recorder();
       voice = NativeVoiceRecorder(
         microphone: microphone,
-        clock: const SystemChatClock(),
+        now: DateTime.now,
         temporaryDirectory: () async => folder,
         createRecorder: () => recorder,
         pausePlayback: () async {},

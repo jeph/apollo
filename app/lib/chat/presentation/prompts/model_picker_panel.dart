@@ -5,6 +5,7 @@ import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/model_picker_filter.dart';
+import 'package:apollo/chat/presentation/chat_controls.dart';
 import 'package:apollo/chat/presentation/prompts/prompt_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -188,7 +189,7 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
             'model-search-match-${match.provider.slug}-${match.model.modelId}',
           ),
           label: match.model.modelId,
-          selected: match.isCurrent,
+          selected: match.provider.isCurrent && match.model.isCurrent,
           metaText: _formatCrossProviderMeta(match),
           enabled: !widget.isSubmitting,
           onTap: () => unawaited(
@@ -242,11 +243,11 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
             enabled: !widget.isSubmitting,
             style: style,
             textAlignVertical: TextAlignVertical.center,
-            cursorColor: colors.accent,
-            decoration: promptInputDecoration(
+            decoration: borderlessInputDecoration(
               context,
               hint: 'Enter model name',
               style: style,
+              maintainHintSize: false,
             ),
             onSubmitted: (_) => unawaited(
               _selectModel(
@@ -423,11 +424,11 @@ class _MenuSearchField extends StatelessWidget {
               enabled: enabled,
               style: style,
               textAlignVertical: TextAlignVertical.center,
-              cursorColor: colors.accent,
-              decoration: promptInputDecoration(
+              decoration: borderlessInputDecoration(
                 context,
                 hint: placeholder,
                 style: style,
+                maintainHintSize: false,
               ),
             ),
           ),

@@ -214,12 +214,7 @@ void main() {
         expect(formatStepDetailSubtitle(search), equals('web_search · 1.8s'));
         expect(
           extractStepInputSection(search),
-          equals(
-            const ActivityStepInputSection(
-              label: 'Query',
-              content: 'pasta restaurant table for four',
-            ),
-          ),
+          equals((label: 'Query', content: 'pasta restaurant table for four')),
         );
 
         final structured = extractStructuredResults(search.result!);
@@ -228,19 +223,20 @@ void main() {
         expect(
           structured.items,
           equals([
-            ActivityStepResultItem(
+            (
               title: 'Osteria Lume',
               subtitle: 'osterialume.example',
               destination: Uri.parse('https://www.osterialume.example/book'),
             ),
-            ActivityStepResultItem(
+            (
               title: 'Via Tessa',
               subtitle: 'viatessa.example',
               destination: Uri.parse('https://viatessa.example/menu'),
             ),
-            const ActivityStepResultItem(
+            (
               title: 'Pasta Fiore',
               subtitle: 'pastafiore.example',
+              destination: null,
             ),
           ]),
         );
@@ -274,12 +270,7 @@ void main() {
         );
         expect(
           extractStepInputSection(plainTool),
-          equals(
-            const ActivityStepInputSection(
-              label: 'Input',
-              content: 'ls -la /tmp',
-            ),
-          ),
+          equals((label: 'Input', content: 'ls -la /tmp')),
         );
         expect(extractStructuredResults(plainTool.result!), isNull);
 
@@ -304,7 +295,7 @@ void main() {
         equals(ActivityStepIconKind.question),
       );
       expect(
-        formatActivePromptLiveLabel(questionPrompt),
+        questionPrompt.kind.waitingLabel,
         equals('Waiting for your answer'),
       );
 
@@ -321,10 +312,7 @@ void main() {
         resolveActivePromptIconKind(approvalPrompt),
         equals(ActivityStepIconKind.terminal),
       );
-      expect(
-        formatActivePromptLiveLabel(approvalPrompt),
-        equals('Waiting for your OK'),
-      );
+      expect(approvalPrompt.kind.waitingLabel, equals('Waiting for your OK'));
 
       final clarifyStep = _step(
         stepId: 'clarify:q-1',
@@ -344,18 +332,11 @@ void main() {
       );
       expect(
         extractStepInputSection(clarifyStep),
-        equals(
-          const ActivityStepInputSection(
-            label: 'Question',
-            content: 'Which time?',
-          ),
-        ),
+        equals((label: 'Question', content: 'Which time?')),
       );
       expect(
         extractStepPromptOutcomeSection(clarifyStep),
-        equals(
-          const ActivityStepInputSection(label: 'Answer', content: '7:30 PM'),
-        ),
+        equals((label: 'Answer', content: '7:30 PM')),
       );
 
       final approvedStep = _step(
@@ -386,12 +367,7 @@ void main() {
       );
       expect(
         extractStepPromptOutcomeSection(approvedStep),
-        equals(
-          const ActivityStepInputSection(
-            label: 'Decision',
-            content: 'Allow Once',
-          ),
-        ),
+        equals((label: 'Decision', content: 'Allow Once')),
       );
 
       final deniedStep = _step(

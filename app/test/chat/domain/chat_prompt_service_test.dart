@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
@@ -9,16 +8,6 @@ import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/chat_fakes.dart';
-
-ChatGatewayTarget _gatewayTarget() {
-  return ChatGatewayTarget(
-    relayUri: Uri.parse('wss://relay.example.com'),
-    mailboxId: 'mailbox-1',
-    deviceId: 'device-1',
-    deviceSecret: Uint8List.fromList(List<int>.filled(32, 1)),
-    pluginPublicKey: Uint8List.fromList(List<int>.filled(32, 2)),
-  );
-}
 
 ChatActivePrompt _questionPrompt({
   required String promptId,
@@ -58,22 +47,22 @@ ChatActivePrompt _approvalPrompt({
       command: command,
       reason: reason,
       actions: const [
-        ChatApprovalAction(
+        ChatPromptAction(
           label: 'Allow Once',
           choice: 'once',
           style: ChatPromptActionStyle.primary,
         ),
-        ChatApprovalAction(
+        ChatPromptAction(
           label: 'Allow Session',
           choice: 'session',
           style: ChatPromptActionStyle.secondary,
         ),
-        ChatApprovalAction(
+        ChatPromptAction(
           label: 'Always Allow',
           choice: 'always',
           style: ChatPromptActionStyle.secondary,
         ),
-        ChatApprovalAction(
+        ChatPromptAction(
           label: 'Deny',
           choice: 'deny',
           style: ChatPromptActionStyle.danger,
@@ -95,7 +84,7 @@ void main() {
         );
         final stack = await TestChatStack.open(syncedPrompts: [prompt]);
         addTearDown(stack.dispose);
-        await stack.service.connect(_gatewayTarget());
+        await stack.service.connect(testGatewayTarget());
         await stack.service.syncConversations();
         expect(stack.service.openPrompts, {
           'conv-1': [prompt],
@@ -120,7 +109,7 @@ void main() {
           initialTime: DateTime.utc(2026, 12, 12, 18),
         );
         addTearDown(stack.dispose);
-        await stack.service.connect(_gatewayTarget());
+        await stack.service.connect(testGatewayTarget());
 
         stack.gatewayClient.emitEvent(
           ChatTurnEvent(
@@ -232,7 +221,7 @@ void main() {
       final stack = await TestChatStack.open();
       addTearDown(stack.dispose);
       stack.gatewayClient.onRespondToPrompt = (_) => respondCompleter.future;
-      await stack.service.connect(_gatewayTarget());
+      await stack.service.connect(testGatewayTarget());
 
       final firstPrompt = _questionPrompt(
         promptId: 'clarify:q1',
@@ -265,7 +254,7 @@ void main() {
           initialTime: DateTime.utc(2026, 12, 12, 18, 0, 5),
         );
         addTearDown(stack.dispose);
-        await stack.service.connect(_gatewayTarget());
+        await stack.service.connect(testGatewayTarget());
 
         stack.gatewayClient.emitEvent(
           ChatPromptEvent(
@@ -313,7 +302,7 @@ void main() {
           initialTime: DateTime.utc(2026, 12, 12, 18, 0, 5),
         );
         addTearDown(stack.dispose);
-        await stack.service.connect(_gatewayTarget());
+        await stack.service.connect(testGatewayTarget());
 
         stack.gatewayClient.emitEvent(
           ChatPromptEvent(
@@ -354,7 +343,7 @@ void main() {
           initialTime: DateTime.utc(2026, 12, 12, 18, 0, 5),
         );
         addTearDown(stack.dispose);
-        await stack.service.connect(_gatewayTarget());
+        await stack.service.connect(testGatewayTarget());
 
         stack.gatewayClient.emitEvent(
           ChatTurnEvent(
@@ -418,7 +407,7 @@ void main() {
         final stack = await TestChatStack.open(syncedPrompts: [syncedPrompt]);
         addTearDown(stack.dispose);
 
-        await stack.service.connect(_gatewayTarget());
+        await stack.service.connect(testGatewayTarget());
 
         expect(stack.service.openPromptsFor('conv-1'), [syncedPrompt]);
         expect(stack.service.activeTurnConversations, contains('conv-1'));
@@ -430,7 +419,7 @@ void main() {
       () async {
         final stack = await TestChatStack.open();
         addTearDown(stack.dispose);
-        await stack.service.connect(_gatewayTarget());
+        await stack.service.connect(testGatewayTarget());
         final awaiting = <bool>[];
         Future<void> after(ChatGatewayEvent event) async {
           stack.gatewayClient.emitEvent(event);
@@ -465,7 +454,7 @@ void main() {
       final syncedPrompt = _approvalPrompt(promptId: 'approval:synced');
       final stack = await TestChatStack.open(syncedPrompts: [syncedPrompt]);
       addTearDown(stack.dispose);
-      await stack.service.connect(_gatewayTarget());
+      await stack.service.connect(testGatewayTarget());
 
       stack.gatewayClient.respondError =
           const ChatConversationConflictException('prompt already answered');
@@ -486,7 +475,7 @@ void main() {
       () async {
         final stack = await TestChatStack.open();
         addTearDown(stack.dispose);
-        await stack.service.connect(_gatewayTarget());
+        await stack.service.connect(testGatewayTarget());
 
         final livePrompt = _questionPrompt(
           promptId: 'clarify:remote',
@@ -529,7 +518,7 @@ void main() {
     Future<TestChatStack> open(List<ChatGatewayEvent> events) async {
       final stack = await TestChatStack.open();
       addTearDown(stack.dispose);
-      await stack.service.connect(_gatewayTarget());
+      await stack.service.connect(testGatewayTarget());
       events.forEach(stack.gatewayClient.emitEvent);
       await pumpEventQueue();
       return stack;

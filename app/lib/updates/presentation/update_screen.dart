@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
-import 'package:apollo/appearance/presentation/apollo_radii.dart';
+import 'package:apollo/appearance/presentation/apollo_settings_page.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/updates/domain/update_platform.dart';
@@ -79,31 +79,30 @@ class UpdatesEntry extends StatelessWidget {
     final colors = context.apolloColors;
     return Padding(
       padding: const EdgeInsets.only(top: 22),
-      child: Material(
-        color: colors.sunk,
-        borderRadius: ApolloRadii.cardBorder,
-        clipBehavior: Clip.antiAlias,
-        child: ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-          title: Text('Updates', style: ApolloTypography.body(colors)),
-          subtitle: Text(
-            _summary(view),
-            style: ApolloTypography.caption(colors),
+      child: ApolloGroupedCard(
+        rows: [
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+            title: Text('Updates', style: ApolloTypography.body(colors)),
+            subtitle: Text(
+              _summary(view),
+              style: ApolloTypography.caption(colors),
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 8,
+              children: [
+                if (view.status?.version != null)
+                  Badge(
+                    backgroundColor: colors.accent,
+                    smallSize: _updateDotSize,
+                  ),
+                Icon(Icons.chevron_right_rounded, color: colors.ink2),
+              ],
+            ),
+            onTap: view.open,
           ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 8,
-            children: [
-              if (view.status?.version != null)
-                Badge(
-                  backgroundColor: colors.accent,
-                  smallSize: _updateDotSize,
-                ),
-              Icon(Icons.chevron_right_rounded, color: colors.ink2),
-            ],
-          ),
-          onTap: view.open,
-        ),
+        ],
       ),
     );
   }
@@ -116,98 +115,80 @@ class _UpdateScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final view = UpdateScope.maybeOf(context)!;
     final colors = context.apolloColors;
-    if (isDesktop) {
-      return Dialog(
-        insetPadding: const EdgeInsets.all(22),
-        constraints: const BoxConstraints(maxWidth: 480),
-        child: _content(context, view, colors),
-      );
-    }
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Updates'),
-        leadingWidth: 68,
-        leading: Center(
-          child: ApolloRoundIconButton(
-            tooltip: 'Back',
-            onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.chevron_left_rounded),
-          ),
-        ),
-      ),
-      body: SafeArea(child: _content(context, view, colors)),
-    );
-  }
-
-  Widget _content(BuildContext context, UpdateView view, ApolloColors colors) =>
-      ListView(
-        shrinkWrap: isDesktop,
-        padding: isDesktop
-            ? const EdgeInsets.all(24)
-            : const EdgeInsets.fromLTRB(14, 22, 14, 24),
-        children: [
-          if (isDesktop) ...[
-            Row(
-              children: [
-                Expanded(
-                  child: Text('Updates', style: ApolloTypography.title(colors)),
-                ),
-                ApolloRoundIconButton(
-                  tooltip: 'Close',
-                  transparent: true,
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close),
-                ),
-              ],
+    final content = [
+      if (view.status case final status?) ...[
+        ApolloGroupedCard(
+          rows: [
+            ApolloInfoRow(
+              label: 'Installed',
+              value: status.installed,
+              isMono: true,
             ),
-            const SizedBox(height: 14),
+            ApolloInfoRow(
+              label: 'Last checked',
+              value: _checked(context, status.checked),
+            ),
           ],
-          if (view.status case final status?) ...[
-            ApolloGroupedCard(
-              rows: [
-                ApolloInfoRow(
-                  label: 'Installed',
-                  value: status.installed,
-                  isMono: true,
-                ),
-                ApolloInfoRow(
-                  label: 'Last checked',
-                  value: _checked(context, status.checked),
-                ),
-              ],
+        ),
+        const SizedBox(height: 14),
+        _Release(view: view, status: status),
+        const SizedBox(height: 22),
+        _Preferences(view: view, status: status),
+        if (status.notes case final notes? when notes.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 22, 12, 8),
+            child: Text(
+              'Release notes',
+              style: ApolloTypography.sectionLabel(colors),
             ),
-            const SizedBox(height: 14),
-            _Release(view: view, status: status),
-            const SizedBox(height: 22),
-            _Preferences(view: view, status: status),
-            if (status.notes case final notes? when notes.isNotEmpty) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 22, 12, 8),
-                child: Text(
-                  'Release notes',
-                  style: ApolloTypography.sectionLabel(colors),
-                ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: SelectableText(
+              notes,
+              style: ApolloTypography.message(colors),
+            ),
+          ),
+        ],
+      ] else if (view.error case final error?) ...[
+        Text(
+          error,
+          style: ApolloTypography.body(colors).copyWith(color: colors.alert),
+        ),
+        const SizedBox(height: 14),
+        ApolloButton(label: 'Retry', onPressed: view.refresh),
+      ] else
+        const Center(child: CircularProgressIndicator()),
+    ];
+    if (!isDesktop) {
+      return ApolloSettingsPage(title: 'Updates', children: content);
+    }
+    return Dialog(
+      insetPadding: const EdgeInsets.all(22),
+      constraints: const BoxConstraints(maxWidth: 480),
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.all(24),
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text('Updates', style: ApolloTypography.title(colors)),
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: SelectableText(
-                  notes,
-                  style: ApolloTypography.message(colors),
-                ),
+              ApolloRoundIconButton(
+                tooltip: 'Close',
+                transparent: true,
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.close),
               ),
             ],
-          ] else if (view.error case final error?) ...[
-            Text(
-              error,
-              style: ApolloTypography.body(colors)
-                  .copyWith(color: colors.alert),
-            ),
-            const SizedBox(height: 14),
-            ApolloButton(label: 'Retry', onPressed: view.refresh),
-          ] else
-            const Center(child: CircularProgressIndicator()),
+          ),
+          const SizedBox(height: 14),
+          ...content,
         ],
-      );
+      ),
+    );
+  }
 
   String _checked(BuildContext context, DateTime? checked) {
     if (checked == null) return 'Never';

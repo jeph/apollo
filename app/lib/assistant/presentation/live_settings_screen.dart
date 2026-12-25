@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_setting_row.dart';
-import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/appearance/presentation/apollo_settings_page.dart';
 import 'package:apollo/assistant/presentation/live_notice.dart';
 import 'package:apollo/assistant/presentation/live_voice_screen.dart';
 import 'package:apollo/live/domain/live_settings.dart';
@@ -112,38 +112,17 @@ class _LiveSettingsScreenState extends State<LiveSettingsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Live'),
-      leadingWidth: 68,
-      leading: Center(
-        child: ApolloRoundIconButton(
-          tooltip: 'Back',
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.chevron_left_rounded),
-        ),
+  Widget build(BuildContext context) => ApolloSettingsPage(
+    title: 'Live',
+    children: [
+      ApolloGroupedCard(rows: [_signInRow(), _voiceRow()]),
+      const SizedBox(height: 18),
+      ApolloGroupedCard(rows: [_openInLiveRow(), _quietRow()]),
+      const ApolloSettingsNote(
+        'Live counts toward your ChatGPT plan. Work that Hermes does '
+        'uses the model you chose for Hermes.',
       ),
-    ),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 22, 14, 24),
-        children: [
-          ApolloGroupedCard(rows: [_signInRow(), _voiceRow()]),
-          const SizedBox(height: 18),
-          ApolloGroupedCard(rows: [_openInLiveRow(), _quietRow()]),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
-            child: Text(
-              'Live counts toward your ChatGPT plan. Work that Hermes does '
-              'uses the model you chose for Hermes.',
-              textAlign: TextAlign.center,
-              style: ApolloTypography.caption(context.apolloColors)
-                  .copyWith(color: context.apolloColors.ink2),
-            ),
-          ),
-        ],
-      ),
-    ),
+    ],
   );
 
   Widget _signInRow() {

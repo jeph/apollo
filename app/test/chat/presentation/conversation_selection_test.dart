@@ -1,11 +1,9 @@
 import 'dart:async';
 import 'dart:ui' show PointerDeviceKind;
 
-import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
-import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
-import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/chat/presentation/conversation_selection_bar.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
@@ -14,10 +12,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../support/appearance_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/chat_widget_helpers.dart';
-import '../../support/pairing_fakes.dart';
 
 const _phone = Size(390, 844);
 const _unfolded = Size(890, 626);
@@ -55,8 +51,8 @@ void main() {
         ('lease', 'Lease renewal', DateTime(2026, 12, 7, 10)),
         ('router', 'Router keeps dropping', DateTime(2026, 12, 5, 10)),
       ])
-        ChatConversationSummary(
-          conversationId: id,
+        Conversation(
+          id: id,
           title: title,
           latestMessageId: 1,
           latestMessagePreview: 'About $id',
@@ -93,23 +89,7 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    final appearance = AppearanceController(
-      repository: MemoryAppearanceRepository(),
-    );
-    addTearDown(appearance.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: ApolloTheme.dark(),
-        home: ChatShell(
-          appearanceController: appearance,
-          chatController: stack.controller,
-          gateway: buildTestPairedGateway(),
-          onCheckConnection: () {},
-          onPairDifferentGateway: () {},
-          onUnpair: () {},
-        ),
-      ),
-    );
+    await tester.pumpWidget(buildChatShell(stack));
     await settleLiveStreams(tester);
     if (_list.evaluate().isNotEmpty) return;
     await tester.tap(

@@ -125,7 +125,7 @@ final class PairingCode {
     final pluginPublicKey = _decodeFixedKey(rawPublicKey, 'public key');
     final pairingSecret = _decodeFixedKey(rawPsk, 'pairing secret');
     final challengeId = _requireSingleParam(params, pairingParamChallenge);
-    if (!_isChallengeId(challengeId)) {
+    if (!isCanonicalBase64Url(challengeId, pairingChallengeIdByteLength)) {
       throw const InvalidPairingCodeException(
         'Pairing code challenge is invalid.',
       );
@@ -152,14 +152,6 @@ final class PairingCode {
       challengeId: challengeId,
       relayPassword: relayPassword,
     );
-  }
-
-  static bool _isChallengeId(String raw) {
-    final bytes = tryDecodeBase64UrlFixedLength(
-      raw,
-      pairingChallengeIdByteLength,
-    );
-    return bytes != null && encodeBase64UrlNoPad(bytes) == raw;
   }
 
   static String _requireSingleParam(

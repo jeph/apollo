@@ -31,7 +31,7 @@ final class _ReadDelivery {
 
   final int throughId;
   int attempts = 0;
-  ChatTimerHandle? retry;
+  Timer? retry;
 }
 
 final class _HistoryQueue {
@@ -55,20 +55,22 @@ typedef _WindowPageLoader = Future<_WindowPage> Function(
   required int limit,
 });
 
+typedef _AnsweredPrompt = ({
+  String toolName,
+  Map<String, Object?> arguments,
+  Map<String, Object?> result,
+});
+
 final class _StreamingDraftBuffer {
-  new({
-    required this.conversationId,
-    required String initialText,
-    required this.generation,
-  }) : hasNonWhitespace = initialText.trimLeft().isNotEmpty {
+  new({required String initialText, required this.generation})
+    : hasNonWhitespace = initialText.trimLeft().isNotEmpty {
     _buffer.write(initialText);
   }
 
-  final String conversationId;
   final StringBuffer _buffer = StringBuffer();
   final int generation;
   bool hasNonWhitespace;
-  StreamingDraft? _cached;
+  String? _cached;
 
   void append(String delta) {
     _buffer.write(delta);
@@ -78,10 +80,7 @@ final class _StreamingDraftBuffer {
     _cached = null;
   }
 
-  StreamingDraft toDraft() => _cached ??= StreamingDraft(
-    conversationId: conversationId,
-    text: _buffer.toString(),
-  );
+  String get text => _cached ??= _buffer.toString();
 }
 
 final class ChatService implements PhoneRequests {
@@ -93,8 +92,8 @@ final class ChatService implements PhoneRequests {
     required this._gatewayClient,
     required this._attachments,
     required this._idGenerator,
-    required this._clock,
-    required this._delayScheduler,
+    required this._now,
+    required this._startTimer,
     required this._connectivity,
     this._reconnectPolicy = const ChatReconnectPolicy(),
     this._backgroundDisconnectDelay = defaultBackgroundDisconnectDelay,
@@ -108,8 +107,8 @@ final class ChatService implements PhoneRequests {
   final ChatGatewayClient _gatewayClient;
   final AttachmentCache _attachments;
   final ChatIdGenerator _idGenerator;
-  final ChatClock _clock;
-  final ChatDelayScheduler _delayScheduler;
+  final DateTime Function() _now;
+  final Timer Function(Duration, void Function()) _startTimer;
   final ChatConnectivity _connectivity;
   final ChatReconnectPolicy _reconnectPolicy;
   final Duration _backgroundDisconnectDelay;
@@ -156,9 +155,8 @@ final class ChatService implements PhoneRequests {
       StreamController<Set<String>>.broadcast();
   final StreamController<Set<String>> _stoppingTurnsController =
       StreamController<Set<String>>.broadcast();
-  final StreamController<Map<String, StreamingDraft>>
-  _streamingDraftsController =
-      StreamController<Map<String, StreamingDraft>>.broadcast();
+  final StreamController<Map<String, String>> _streamingDraftsController =
+      StreamController<Map<String, String>>.broadcast();
   final StreamController<Map<String, List<ActivityStep>>>
   _liveActivityStepsController =
       StreamController<Map<String, List<ActivityStep>>>.broadcast();
@@ -186,7 +184,7 @@ final class ChatService implements PhoneRequests {
   ChatGatewayTarget? _activeTarget;
   ChatConnectionSnapshot _connectionSnapshot =
       const ChatConnectionSnapshot.initial();
-  ChatTimerHandle? _reconnectTimer;
+  Timer? _reconnectTimer;
   int _reconnectAttempt = 0;
   Future<void>? _connectTask;
   StreamSubscription<ChatNetwork>? _networkSubscription;
@@ -195,14 +193,14 @@ final class ChatService implements PhoneRequests {
   bool _networkChangedDuringConnect = false;
   bool _foreground = true;
   bool _backgroundSuspended = false;
-  ChatTimerHandle? _backgroundDisconnectTimer;
+  Timer? _backgroundDisconnectTimer;
   Future<void>? _backgroundDisconnectFuture;
   String? _refusedDeviceId;
   ChatVersionMismatch? _versionMismatch;
   Future<void>? _pendingEventQueue;
   Future<void>? _backgroundSyncFuture;
   Future<void>? _outboxFlushFuture;
-  ChatTimerHandle? _outboxRetryTimer;
+  Timer? _outboxRetryTimer;
   Completer<void> _outboxWake = Completer<void>();
   final _outboxSends = <String, _OutboxSend>{};
   bool _isOutboxHeld = false;
@@ -214,23 +212,11 @@ final class ChatService implements PhoneRequests {
   String? _openConversationId;
   bool _disposed = false;
 
-  void setVisibility({
-    required String? conversationId,
-    required Set<String> previews,
-    String? screenConversationId,
-    bool canControlPhone = false,
-    String? tellingConversationId,
-  }) {
-    _openConversationId = conversationId;
-    _gatewayClient.setVisibility(
-      conversationId: conversationId,
-      previews: previews,
-      screenConversationId: screenConversationId,
-      canControlPhone: canControlPhone,
-      tellingConversationId: tellingConversationId,
-    );
+  void setVisibility(VisibleChats visible) {
+    _openConversationId = visible.conversationId;
+    _gatewayClient.setVisibility(visible);
     if (_disposed) return;
-    _heldNotices.startFor(tellingConversationId).forEach(_notices.add);
+    _heldNotices.startFor(visible.tellingConversationId).forEach(_notices.add);
   }
 
   /// What Hermes sent, in order, each once it has had its effect on the chats.
@@ -390,14 +376,13 @@ final class ChatService implements PhoneRequests {
   Set<String> get stoppingConversations =>
       Set<String>.unmodifiable(_stoppingConversations);
 
-  Stream<Map<String, StreamingDraft>> watchStreamingDrafts() =>
+  /// The reply so far in each chat that Hermes is writing in.
+  Stream<Map<String, String>> watchStreamingDrafts() =>
       _streamingDraftsController.stream;
 
-  Map<String, StreamingDraft> get streamingDrafts =>
-      Map<String, StreamingDraft>.unmodifiable({
-        for (final entry in _streamingDrafts.entries)
-          entry.key: entry.value.toDraft(),
-      });
+  Map<String, String> get streamingDrafts => Map<String, String>.unmodifiable({
+    for (final entry in _streamingDrafts.entries) entry.key: entry.value.text,
+  });
 
   bool hasVisibleStreamingDraft(String conversationId) =>
       _streamingDrafts[conversationId]?.hasNonWhitespace ?? false;
@@ -521,7 +506,7 @@ final class ChatService implements PhoneRequests {
         ++delivery.attempts,
         foreground: _foreground,
       );
-      delivery.retry = _delayScheduler.schedule(
+      delivery.retry = _startTimer(
         delay,
         () => unawaited(_deliverRead(id, delivery)),
       );
@@ -562,13 +547,10 @@ final class ChatService implements PhoneRequests {
   ChatGatewayConnectionState get connectionState =>
       _gatewayClient.connectionState;
 
-  DateTime now() => _clock.now();
+  DateTime now() => _now();
 
   Future<void> waitForBackgroundSync() async {
-    final pending = _backgroundSyncFuture;
-    if (pending != null) {
-      await pending;
-    }
+    await _backgroundSyncFuture;
   }
 
   Future<void> waitForSend(String conversationId) async {
@@ -576,10 +558,7 @@ final class ChatService implements PhoneRequests {
   }
 
   Future<void> waitForOutboxFlush() async {
-    final pending = _outboxFlushFuture;
-    if (pending != null) {
-      await pending;
-    }
+    await _outboxFlushFuture;
   }
 
   Future<void> connect(ChatGatewayTarget target) async {
@@ -622,7 +601,7 @@ final class ChatService implements PhoneRequests {
           _backgroundDisconnectTimer != null) {
         return;
       }
-      _backgroundDisconnectTimer = _delayScheduler.schedule(
+      _backgroundDisconnectTimer = _startTimer(
         _backgroundDisconnectDelay,
         () => unawaited(_suspendInBackground()),
       );
@@ -797,13 +776,7 @@ final class ChatService implements PhoneRequests {
     }
   }
 
-  Future<
-    ({
-      List<ChatConversationSummary> summaries,
-      Set<String>? deleted,
-      String cursor,
-    })?
-  >
+  Future<({List<Conversation> summaries, Set<String>? deleted, String cursor})?>
   _syncPages(
     bool Function() isCurrent,
     Set<int> updates,
@@ -811,7 +784,7 @@ final class ChatService implements PhoneRequests {
   ) async {
     final position = await _localStore.syncPosition();
     var revision = position.inboxRevision;
-    final summaries = <ChatConversationSummary>[];
+    final summaries = <Conversation>[];
     final deleted = <String>{};
     int? continuation;
     while (isCurrent()) {
@@ -1155,10 +1128,7 @@ final class ChatService implements PhoneRequests {
     _eventsSubscription = null;
     await _connectionSubscription?.cancel();
     _connectionSubscription = null;
-    final pending = _pendingEventQueue;
-    if (pending != null) {
-      await pending;
-    }
+    await _pendingEventQueue;
     _clearAllLiveState();
     _clearAllFailedTurns();
     _clearAllHistoryStates();
@@ -1300,7 +1270,7 @@ final class ChatService implements PhoneRequests {
       _recordAnsweredPromptStep(
         prompt: prompt,
         response: response,
-        answeredAt: _clock.now().toUtc(),
+        answeredAt: _now().toUtc(),
       );
       _closePrompt(promptId);
       return true;
@@ -1510,19 +1480,7 @@ final class ChatService implements PhoneRequests {
     final isWaiting = await _outbox.markSending(message.clientMessageId);
     if (!isWaiting) return;
     try {
-      final receipt = await _gatewayClient.sendMessage(
-        conversationId: message.conversationId,
-        clientMessageId: message.clientMessageId,
-        text: message.text,
-        inboxCardId: message.inboxCardId,
-        attachments: message.attachments,
-        canShowScreen: message.canShowScreen,
-        canControlPhone: message.canControlPhone,
-        fromLive: message.fromLive,
-        callContext: message.callContext,
-        spokenLines: message.spokenLines,
-        resumeUpload: message.attemptCount > 0,
-      );
+      final receipt = await _gatewayClient.sendMessage(message);
       if (receipt.pending) {
         await _outbox.remove(message.clientMessageId);
         return;
@@ -1572,8 +1530,8 @@ final class ChatService implements PhoneRequests {
       attempt,
       foreground: _foreground,
     );
-    late final ChatTimerHandle timer;
-    timer = _delayScheduler.schedule(delay, () {
+    late final Timer timer;
+    timer = _startTimer(delay, () {
       if (!identical(timer, _outboxRetryTimer)) return;
       _outboxRetryTimer = null;
       if (_isGatewayConnected) unawaited(flushOutbox());
@@ -1913,7 +1871,7 @@ final class ChatService implements PhoneRequests {
       callContext: callContext,
       spokenLines: spokenLines,
       text: text,
-      createdAt: _clock.now(),
+      createdAt: _now(),
     );
     _clearFailedTurn(conversationId);
     if (inboxCardId == null &&
@@ -1992,7 +1950,7 @@ final class ChatService implements PhoneRequests {
         state: ChatGatewayConnectionState.disconnected,
         unreachableReason: reason,
         disconnectedSince:
-            _connectionSnapshot.disconnectedSince ?? _clock.now().toUtc(),
+            _connectionSnapshot.disconnectedSince ?? _now().toUtc(),
         detail: detail,
       ),
     );
@@ -2031,8 +1989,8 @@ final class ChatService implements PhoneRequests {
 
   void _scheduleReconnect(ChatGatewayTarget target, {required Duration delay}) {
     _cancelReconnectTimer();
-    late final ChatTimerHandle timer;
-    timer = _delayScheduler.schedule(delay, () {
+    late final Timer timer;
+    timer = _startTimer(delay, () {
       if (!identical(timer, _reconnectTimer)) return;
       _reconnectTimer = null;
       unawaited(_attemptConnect(target, _ConnectTrigger.automatic));
@@ -2203,9 +2161,7 @@ final class ChatService implements PhoneRequests {
     }
     _clearConversationLiveState(conversationId);
     if (event.status == ChatTurnStatus.failed) {
-      _setFailedTurn(
-        FailedTurnState(conversationId: conversationId, error: event.error),
-      );
+      _setFailedTurn(conversationId, (error: event.error));
       return;
     }
     _clearFailedTurn(conversationId);
@@ -2230,14 +2186,13 @@ final class ChatService implements PhoneRequests {
     if (reset &&
         existing != null &&
         conversationId != _openConversationId &&
-        isPreviewOf(delta, existing.toDraft().text)) {
+        isPreviewOf(delta, existing.text)) {
       return;
     }
     if (existing != null && !reset) {
       existing.append(delta);
     } else {
       _streamingDrafts[conversationId] = _StreamingDraftBuffer(
-        conversationId: conversationId,
         initialText: delta,
         generation: _nextDraftGeneration++,
       );
@@ -2379,11 +2334,11 @@ final class ChatService implements PhoneRequests {
     }
   }
 
-  void _setFailedTurn(FailedTurnState next) {
-    if (_failedTurns[next.conversationId] == next) {
+  void _setFailedTurn(String conversationId, FailedTurnState next) {
+    if (_failedTurns[conversationId] == next) {
       return;
     }
-    _failedTurns[next.conversationId] = next;
+    _failedTurns[conversationId] = next;
     _emitFailedTurns();
   }
 
@@ -2450,9 +2405,7 @@ final class ChatService implements PhoneRequests {
   ) {
     return switch (response) {
       ChatSingleChoiceResponse(:final choice) ||
-      ChatApprovalDecisionResponse(:final choice) ||
-      ChatChoiceSelectionResponse(value: final choice) ||
-      ChatSlashConfirmDecisionResponse(
+      ChatApprovalDecisionResponse(
         :final choice,
       ) => _gatewayClient.respondToPrompt(
         promptId: prompt.promptId,
@@ -2547,12 +2500,17 @@ final class ChatService implements PhoneRequests {
     required ChatPromptResponse response,
     required DateTime answeredAt,
   }) {
-    final step = _buildAnsweredPromptStep(
-      prompt: prompt,
-      response: response,
-      answeredAt: answeredAt,
-    );
-    if (step == null) {
+    final answer = switch (prompt.content) {
+      final ChatQuestionPrompt question => _describeAnswer(question, response),
+      final ChatApprovalPrompt approval => _describeDecision(
+        approval,
+        response,
+      ),
+      ChatModelPickerPrompt() ||
+      ChatChoicePickerPrompt() ||
+      ChatSlashConfirmPrompt() => null,
+    };
+    if (answer == null) {
       return;
     }
     final conversationId = prompt.conversationId;
@@ -2560,9 +2518,18 @@ final class ChatService implements PhoneRequests {
     final baseSteps = prompt.kind == ChatPromptKind.question
         ? _suppressRunningClarifySteps(conversationId)
         : null;
+    final elapsedMs = answeredAt.difference(prompt.timestamp).inMilliseconds;
     _upsertLiveStep(
       conversationId,
-      step,
+      ActivityStep(
+        stepId: prompt.promptId,
+        kind: ActivityStepKind.tool,
+        status: ActivityStepStatus.completed,
+        durationMs: elapsedMs < 0 ? 0 : elapsedMs,
+        toolName: answer.toolName,
+        arguments: jsonEncode(answer.arguments),
+        result: jsonEncode(answer.result),
+      ),
       mergeExisting: false,
       baseSteps: baseSteps,
     );
@@ -2584,96 +2551,45 @@ final class ChatService implements PhoneRequests {
     return retained;
   }
 
-  ActivityStep? _buildAnsweredPromptStep({
-    required ChatActivePrompt prompt,
-    required ChatPromptResponse response,
-    required DateTime answeredAt,
-  }) {
-    final elapsedMs = answeredAt.difference(prompt.timestamp).inMilliseconds;
-    final durationMs = elapsedMs < 0 ? 0 : elapsedMs;
-
-    return switch (prompt.content) {
-      final ChatQuestionPrompt question => _buildAnsweredQuestionStep(
-        prompt: prompt,
-        question: question,
-        response: response,
-        durationMs: durationMs,
-      ),
-      final ChatApprovalPrompt approval => _buildAnsweredApprovalStep(
-        prompt: prompt,
-        approval: approval,
-        response: response,
-        durationMs: durationMs,
-      ),
-      ChatModelPickerPrompt() ||
-      ChatChoicePickerPrompt() ||
-      ChatSlashConfirmPrompt() => null,
-    };
-  }
-
-  ActivityStep? _buildAnsweredQuestionStep({
-    required ChatActivePrompt prompt,
-    required ChatQuestionPrompt question,
-    required ChatPromptResponse response,
-    required int durationMs,
-  }) {
-    final answerResult = switch (response) {
-      ChatSingleChoiceResponse(:final choice) => <String, Object?>{
-        stepFieldAnswer: choice,
-      },
-      ChatMultiChoiceResponse(:final choices) => <String, Object?>{
-        stepFieldAnswer: choices.join(', '),
-      },
-      ChatFreeTextResponse(:final text) => <String, Object?>{
-        stepFieldAnswer: text.trim(),
-      },
-      ChatSkipQuestionResponse() => <String, Object?>{
-        stepFieldAnswer: skippedPromptAnswerLabel,
-      },
+  _AnsweredPrompt? _describeAnswer(
+    ChatQuestionPrompt question,
+    ChatPromptResponse response,
+  ) {
+    final answer = switch (response) {
+      ChatSingleChoiceResponse(:final choice) => choice,
+      ChatMultiChoiceResponse(:final choices) => choices.join(', '),
+      ChatFreeTextResponse(:final text) => text.trim(),
+      ChatSkipQuestionResponse() => skippedPromptAnswerLabel,
       ChatApprovalDecisionResponse() ||
       ChatModelSelectionResponse() ||
-      ChatChoiceSelectionResponse() ||
-      ChatSlashConfirmDecisionResponse() ||
       ChatCancelPromptResponse() => null,
     };
-    if (answerResult == null) {
+    if (answer == null) {
       return null;
     }
-    return ActivityStep(
-      stepId: prompt.promptId,
-      kind: ActivityStepKind.tool,
-      status: ActivityStepStatus.completed,
-      durationMs: durationMs,
+    return (
       toolName: clarifyToolName,
-      arguments: jsonEncode(<String, Object?>{
-        stepFieldQuestion: question.question,
-      }),
-      result: jsonEncode(answerResult),
+      arguments: {stepFieldQuestion: question.question},
+      result: {stepFieldAnswer: answer},
     );
   }
 
-  ActivityStep? _buildAnsweredApprovalStep({
-    required ChatActivePrompt prompt,
-    required ChatApprovalPrompt approval,
-    required ChatPromptResponse response,
-    required int durationMs,
-  }) {
+  _AnsweredPrompt? _describeDecision(
+    ChatApprovalPrompt approval,
+    ChatPromptResponse response,
+  ) {
     if (response is! ChatApprovalDecisionResponse) return null;
     final arguments = <String, Object?>{
       stepFieldCommand: approval.command,
       stepFieldReason: ?approvalReason(approval),
     };
-    return ActivityStep(
-      stepId: prompt.promptId,
-      kind: ActivityStepKind.tool,
-      status: ActivityStepStatus.completed,
-      durationMs: durationMs,
+    return (
       toolName: approvalToolName,
-      arguments: jsonEncode(arguments),
-      result: jsonEncode(<String, Object?>{
+      arguments: arguments,
+      result: {
         stepFieldDecision: response.label,
         stepFieldChoice: response.choice,
-      }),
+      },
     );
   }
 

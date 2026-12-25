@@ -44,9 +44,9 @@ void main() {
   });
 
   group('DriftConversationRepository', () {
-    test('should upsert, order by updatedAt descending, update title, and '
+    test('should order by updatedAt descending, update title, and '
         'track monotonic read watermarks', () async {
-      await conversations.upsert(
+      await db.saveConversation(
         Conversation(
           id: 'conv-older',
           title: 'Older thread',
@@ -56,7 +56,7 @@ void main() {
           updatedAt: _utc(20),
         ),
       );
-      await conversations.upsert(
+      await db.saveConversation(
         Conversation(
           id: 'conv-newer',
           title: 'Newer thread',
@@ -994,15 +994,15 @@ void main() {
       );
 
       final result = await localStore.reconcileSyncedConversations([
-        ChatConversationSummary(
-          conversationId: 'conv-keep',
+        Conversation(
+          id: 'conv-keep',
           title: 'Updated title',
           latestMessageId: 6,
           latestMessagePreview: 'Synced preview text',
           updatedAt: _utc(200),
         ),
-        ChatConversationSummary(
-          conversationId: 'conv-new-remote',
+        Conversation(
+          id: 'conv-new-remote',
           title: 'Started on another phone',
           latestMessageId: 2,
           updatedAt: _utc(220),
@@ -1034,8 +1034,8 @@ void main() {
       'should remember live read confirmations for omitted threads',
       () async {
         await localStore.reconcileSyncedConversations([
-          ChatConversationSummary(
-            conversationId: 'trip',
+          Conversation(
+            id: 'trip',
             latestMessageId: 8,
             lastReadMessageId: 2,
             updatedAt: _utc(8),
@@ -1064,11 +1064,8 @@ void main() {
     test(
       'should only delete explicit, unprotected threads from a delta',
       () async {
-        ChatConversationSummary summary(String id) => ChatConversationSummary(
-          conversationId: id,
-          title: 'Thread $id',
-          updatedAt: _utc(20),
-        );
+        Conversation summary(String id) =>
+            Conversation(id: id, title: 'Thread $id', updatedAt: _utc(20));
         await localStore.reconcileSyncedConversations([
           summary('omitted'),
           summary('deleted'),
@@ -1111,13 +1108,12 @@ void main() {
     test(
       'should refresh and clear previews without marking messages read',
       () async {
-        ChatConversationSummary summary(int? id, String? preview) =>
-            ChatConversationSummary(
-              conversationId: 'dinner',
-              latestMessageId: id,
-              latestMessagePreview: preview,
-              updatedAt: _utc(150),
-            );
+        Conversation summary(int? id, String? preview) => Conversation(
+          id: 'dinner',
+          latestMessageId: id,
+          latestMessagePreview: preview,
+          updatedAt: _utc(150),
+        );
 
         await localStore.reconcileSyncedConversations([summary(1, 'Six?')]);
         await conversations.markRead('dinner', lastReadMessageId: 1);
@@ -1146,8 +1142,8 @@ void main() {
       );
 
       await localStore.reconcileSyncedConversations([
-        ChatConversationSummary(
-          conversationId: 'dinner',
+        Conversation(
+          id: 'dinner',
           latestMessageId: 4,
           latestMessagePreview: 'Does seven work?',
           updatedAt: _utc(120),
@@ -1161,7 +1157,7 @@ void main() {
     test(
       'should apply an emoji without changing activity or read state',
       () async {
-        await conversations.upsert(
+        await db.saveConversation(
           Conversation(
             id: 'dinner',
             title: 'Friday',
@@ -1198,7 +1194,7 @@ void main() {
 
     test('should keep a chat unread when an older title event arrives after a '
         'new message', () async {
-      await conversations.upsert(
+      await db.saveConversation(
         Conversation(
           id: 'dinner',
           latestMessageId: 7,
@@ -1225,19 +1221,11 @@ void main() {
 
     test('should keep the emoji on a later sync without one', () async {
       await localStore.reconcileSyncedConversations([
-        ChatConversationSummary(
-          conversationId: 'trip',
-          emoji: '🇵🇹',
-          updatedAt: _utc(20),
-        ),
+        Conversation(id: 'trip', emoji: '🇵🇹', updatedAt: _utc(20)),
       ]);
 
       await localStore.reconcileSyncedConversations([
-        ChatConversationSummary(
-          conversationId: 'trip',
-          title: 'Lisbon',
-          updatedAt: _utc(30),
-        ),
+        Conversation(id: 'trip', title: 'Lisbon', updatedAt: _utc(30)),
       ]);
 
       expect(
@@ -1441,7 +1429,7 @@ void main() {
   group('DriftConversationRepository watch deduplication', () {
     test('should not re-emit unchanged conversation list when identical '
         'metadata is written', () async {
-      await conversations.upsert(
+      await db.saveConversation(
         Conversation(id: 'conv-1', title: 'One', updatedAt: _utc(1)),
       );
 
@@ -1451,7 +1439,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 50));
       expect(emissions, hasLength(1));
 
-      await conversations.upsert(
+      await db.saveConversation(
         Conversation(id: 'conv-1', title: 'One', updatedAt: _utc(1)),
       );
       await Future<void>.delayed(const Duration(milliseconds: 50));

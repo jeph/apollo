@@ -2,23 +2,13 @@ import 'dart:convert';
 
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/shared/utc_epoch.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/drift.dart';
 
 const _roleUser = 'user';
 const _roleAssistant = 'assistant';
 const _roleSteers = 'user_steers';
-
-const _outboxStatusPending = 'pending';
-const _outboxStatusSending = 'sending';
-const _outboxStatusFailed = 'failed';
-
-const _stepKindThought = 'thought';
-const _stepKindTool = 'tool';
-
-const _stepStatusRunning = 'running';
-const _stepStatusCompleted = 'completed';
-const _stepStatusFailed = 'failed';
 
 ({String role, String content}) messageBodyToStorage(
   IncomingChatMessage message,
@@ -41,29 +31,6 @@ ChatMessageRole chatMessageRoleFromStorage(String raw) {
   };
 }
 
-String outboxStatusToStorage(OutboxMessageStatus status) {
-  return switch (status) {
-    OutboxMessageStatus.pending => _outboxStatusPending,
-    OutboxMessageStatus.sending => _outboxStatusSending,
-    OutboxMessageStatus.failed => _outboxStatusFailed,
-  };
-}
-
-OutboxMessageStatus outboxStatusFromStorage(String raw) {
-  return switch (raw) {
-    _outboxStatusPending => OutboxMessageStatus.pending,
-    _outboxStatusSending => OutboxMessageStatus.sending,
-    _outboxStatusFailed => OutboxMessageStatus.failed,
-    _ => throw FormatException('Unknown stored outbox status: $raw'),
-  };
-}
-
-int toUtcEpochMs(DateTime timestamp) =>
-    timestamp.toUtc().millisecondsSinceEpoch;
-
-DateTime fromUtcEpochMs(int epochMs) =>
-    DateTime.fromMillisecondsSinceEpoch(epochMs, isUtc: true);
-
 Conversation conversationFromRow(ConversationRow row) {
   return Conversation(
     id: row.id,
@@ -76,55 +43,11 @@ Conversation conversationFromRow(ConversationRow row) {
   );
 }
 
-ConversationsTableCompanion conversationToCompanion(Conversation conversation) {
-  return ConversationsTableCompanion.insert(
-    id: conversation.id,
-    title: Value(conversation.title),
-    emoji: Value.absentIfNull(conversation.emoji),
-    latestMessageId: Value(conversation.latestMessageId),
-    lastReadMessageId: Value(conversation.lastReadMessageId),
-    latestMessagePreview: Value(conversation.latestMessagePreview),
-    updatedAtMs: toUtcEpochMs(conversation.updatedAt),
-  );
-}
-
-String activityStepKindToStorage(ActivityStepKind kind) {
-  return switch (kind) {
-    ActivityStepKind.thought => _stepKindThought,
-    ActivityStepKind.tool => _stepKindTool,
-  };
-}
-
-ActivityStepKind activityStepKindFromStorage(String raw) {
-  return switch (raw) {
-    _stepKindThought => ActivityStepKind.thought,
-    _stepKindTool => ActivityStepKind.tool,
-    _ => throw FormatException('Unknown stored activity step kind: $raw'),
-  };
-}
-
-String activityStepStatusToStorage(ActivityStepStatus status) {
-  return switch (status) {
-    ActivityStepStatus.running => _stepStatusRunning,
-    ActivityStepStatus.completed => _stepStatusCompleted,
-    ActivityStepStatus.failed => _stepStatusFailed,
-  };
-}
-
-ActivityStepStatus activityStepStatusFromStorage(String raw) {
-  return switch (raw) {
-    _stepStatusRunning => ActivityStepStatus.running,
-    _stepStatusCompleted => ActivityStepStatus.completed,
-    _stepStatusFailed => ActivityStepStatus.failed,
-    _ => throw FormatException('Unknown stored activity step status: $raw'),
-  };
-}
-
 ActivityStep activityStepFromRow(ActivityStepRow row) {
   return ActivityStep(
     stepId: row.stepId,
-    kind: activityStepKindFromStorage(row.kind),
-    status: activityStepStatusFromStorage(row.status),
+    kind: ActivityStepKind.values.byName(row.kind),
+    status: ActivityStepStatus.values.byName(row.status),
     durationMs: row.durationMs,
     text: row.textContent,
     toolName: row.toolName,
@@ -143,8 +66,8 @@ ActivityStepsTableCompanion activityStepToCompanion({
     messageLocalId: messageLocalId,
     stepOrder: stepOrder,
     stepId: step.stepId,
-    kind: activityStepKindToStorage(step.kind),
-    status: activityStepStatusToStorage(step.status),
+    kind: step.kind.name,
+    status: step.status.name,
     durationMs: Value(step.durationMs),
     textContent: Value(step.text),
     toolName: Value(step.toolName),
@@ -271,7 +194,7 @@ OutboxMessage outboxMessageFromRow(
     spokenLines: _spokenLinesFromJson(row.spokenLinesJson),
     text: row.content,
     attachments: attachments,
-    status: outboxStatusFromStorage(row.status),
+    status: OutboxMessageStatus.values.byName(row.status),
     attemptCount: row.attemptCount,
     createdAt: fromUtcEpochMs(row.createdAtMs),
   );
@@ -289,7 +212,7 @@ OutboxMessagesTableCompanion outboxMessageToCompanion(OutboxMessage message) {
     spokenLinesJson: Value(spokenLinesToJson(message.spokenLines)),
     content: message.text,
     hasAttachments: message.attachments.isNotEmpty,
-    status: outboxStatusToStorage(message.status),
+    status: message.status.name,
     attemptCount: message.attemptCount,
     createdAtMs: toUtcEpochMs(message.createdAt),
   );

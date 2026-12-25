@@ -31,7 +31,7 @@ class LiveActivityLine extends StatelessWidget {
           'live-prompt:${prompt.promptId}:${prompt.kind.name}',
         ),
         icon: activityStepIconDataForKind(resolveActivePromptIconKind(prompt)),
-        label: formatActivePromptLiveLabel(prompt),
+        label: prompt.kind.waitingLabel,
         failed: false,
       );
     }

@@ -31,6 +31,30 @@ extension StoredMessages on MessageRepository {
       (await watchByConversation(id, limit: 10000).first).messages;
 }
 
+extension SavedConversations on ApolloDatabase {
+  Future<void> saveConversation(Conversation conversation) async {
+    await into(conversationsTable).insertOnConflictUpdate(
+      ConversationsTableCompanion.insert(
+        id: conversation.id,
+        title: Value(conversation.title),
+        emoji: Value.absentIfNull(conversation.emoji),
+        latestMessageId: Value(conversation.latestMessageId),
+        lastReadMessageId: Value(conversation.lastReadMessageId),
+        latestMessagePreview: Value(conversation.latestMessagePreview),
+        updatedAtMs: conversation.updatedAt.millisecondsSinceEpoch,
+      ),
+    );
+  }
+}
+
+ChatGatewayTarget testGatewayTarget() => ChatGatewayTarget(
+  relayUri: Uri.parse('wss://relay.example.com'),
+  mailboxId: 'mailbox-1',
+  deviceId: 'device-1',
+  deviceSecret: Uint8List(32),
+  pluginPublicKey: Uint8List(32),
+);
+
 typedef PhoneReport = ({
   String requestId,
   PhoneControlError? error,
@@ -96,42 +120,13 @@ final class RecordedChatSend {
   );
 }
 
-@immutable
-final class RecordedHistoryFetch {
-  const new({
-    required this.conversationId,
-    required this.limit,
-    this.afterId,
-    this.beforeId,
-    this.fingerprint,
-  });
-
-  final String conversationId;
-  final int? afterId;
-  final int? beforeId;
-  final int limit;
-  final String? fingerprint;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is RecordedHistoryFetch &&
-          conversationId == other.conversationId &&
-          afterId == other.afterId &&
-          beforeId == other.beforeId &&
-          limit == other.limit &&
-          fingerprint == other.fingerprint;
-
-  @override
-  int get hashCode =>
-      Object.hash(conversationId, afterId, beforeId, limit, fingerprint);
-
-  @override
-  String toString() =>
-      'RecordedHistoryFetch(conversationId: $conversationId, '
-      'afterId: $afterId, beforeId: $beforeId, limit: $limit, '
-      'fingerprint: $fingerprint)';
-}
+typedef RecordedHistoryFetch = ({
+  String conversationId,
+  int? afterId,
+  int? beforeId,
+  int limit,
+  String? fingerprint,
+});
 
 typedef HistoryFetchHandler = Future<ChatHistoryPage> Function(
   RecordedHistoryFetch request,
@@ -150,10 +145,16 @@ final class ScheduledDelayEntry {
   bool fired = false;
 }
 
-final class _ManualChatTimerHandle implements ChatTimerHandle {
+final class _ManualTimer implements Timer {
   const new(this._entry);
 
   final ScheduledDelayEntry _entry;
+
+  @override
+  bool get isActive => !_entry.cancelled && !_entry.fired;
+
+  @override
+  int get tick => _entry.fired ? 1 : 0;
 
   @override
   void cancel() {
@@ -161,18 +162,17 @@ final class _ManualChatTimerHandle implements ChatTimerHandle {
   }
 }
 
-final class ManualChatDelayScheduler implements ChatDelayScheduler {
+final class ManualChatDelayScheduler {
   final List<ScheduledDelayEntry> entries = <ScheduledDelayEntry>[];
 
   List<ScheduledDelayEntry> get pending => entries
       .where((entry) => !entry.cancelled && !entry.fired)
       .toList(growable: false);
 
-  @override
-  ChatTimerHandle schedule(Duration delay, void Function() callback) {
+  Timer startTimer(Duration delay, void Function() callback) {
     final entry = ScheduledDelayEntry(delay: delay, callback: callback);
     entries.add(entry);
-    return _ManualChatTimerHandle(entry);
+    return _ManualTimer(entry);
   }
 
   bool fireNext() {
@@ -187,23 +187,7 @@ final class ManualChatDelayScheduler implements ChatDelayScheduler {
   }
 }
 
-@immutable
-final class RecordedChatRename {
-  const new({required this.conversationId, required this.title});
-
-  final String conversationId;
-  final String title;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is RecordedChatRename &&
-          conversationId == other.conversationId &&
-          title == other.title;
-
-  @override
-  int get hashCode => Object.hash(conversationId, title);
-}
+typedef RecordedChatRename = ({String conversationId, String title});
 
 @immutable
 final class RecordedPromptResponse {
@@ -228,33 +212,17 @@ final class RecordedPromptResponse {
   final bool cancel;
 
   @override
-  bool operator ==(Object other) {
-    if (identical(this, other)) {
-      return true;
-    }
-    if (other is! RecordedPromptResponse ||
-        other.promptId != promptId ||
-        other.conversationId != conversationId ||
-        other.choice != choice ||
-        other.provider != provider ||
-        other.text != text ||
-        other.skip != skip ||
-        other.cancel != cancel ||
-        (other.choices == null) != (choices == null)) {
-      return false;
-    }
-    if (choices != null) {
-      if (other.choices!.length != choices!.length) {
-        return false;
-      }
-      for (var i = 0; i < choices!.length; i++) {
-        if (other.choices![i] != choices![i]) {
-          return false;
-        }
-      }
-    }
-    return true;
-  }
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RecordedPromptResponse &&
+          promptId == other.promptId &&
+          conversationId == other.conversationId &&
+          choice == other.choice &&
+          listsEqual(choices, other.choices) &&
+          provider == other.provider &&
+          text == other.text &&
+          skip == other.skip &&
+          cancel == other.cancel;
 
   @override
   int get hashCode => Object.hash(
@@ -304,7 +272,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   SendMessageHandler? onSendMessage;
   PromptRespondHandler? onRespondToPrompt;
   bool stopResult = true;
-  List<ChatConversationSummary> syncedConversations = [];
+  List<Conversation> syncedConversations = [];
   List<ChatActivePrompt> syncedPrompts;
   List<InboxCard> syncedInbox;
   final pushRequests = <({String fid, String requestId})>[];
@@ -378,17 +346,11 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   void checkConnection() => connectionChecks++;
 
   @override
-  void setVisibility({
-    required String? conversationId,
-    required Set<String> previews,
-    String? screenConversationId,
-    bool canControlPhone = false,
-    String? tellingConversationId,
-  }) {
-    visibleConversation = conversationId;
-    this.previews = previews;
-    screenConversation = screenConversationId;
-    this.canControlPhone = canControlPhone;
+  void setVisibility(VisibleChats visible) {
+    visibleConversation = visible.conversationId;
+    previews = visible.previews;
+    screenConversation = visible.screenConversationId;
+    canControlPhone = visible.canControlPhone;
   }
 
   @override
@@ -548,31 +510,19 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   }
 
   @override
-  Future<ChatSendReceipt> sendMessage({
-    required String conversationId,
-    required String clientMessageId,
-    required String text,
-    int? inboxCardId,
-    List<OutgoingAttachment> attachments = const [],
-    bool canShowScreen = false,
-    bool canControlPhone = false,
-    bool fromLive = false,
-    List<SpokenTurn> callContext = const [],
-    List<SpokenLine> spokenLines = const [],
-    bool resumeUpload = false,
-  }) async {
-    if (resumeUpload) resumedUploads.add(clientMessageId);
+  Future<ChatSendReceipt> sendMessage(OutboxMessage message) async {
+    if (message.attemptCount > 0) resumedUploads.add(message.clientMessageId);
     final recorded = RecordedChatSend(
-      attachments: attachments,
-      canShowScreen: canShowScreen,
-      canControlPhone: canControlPhone,
-      fromLive: fromLive,
-      callContext: callContext,
-      spokenLines: spokenLines,
-      inboxCardId: inboxCardId,
-      conversationId: conversationId,
-      clientMessageId: clientMessageId,
-      text: text,
+      attachments: message.attachments,
+      canShowScreen: message.canShowScreen,
+      canControlPhone: message.canControlPhone,
+      fromLive: message.fromLive,
+      callContext: message.callContext,
+      spokenLines: message.spokenLines,
+      inboxCardId: message.inboxCardId,
+      conversationId: message.conversationId,
+      clientMessageId: message.clientMessageId,
+      text: message.text,
     );
     sentMessages.add(recorded);
     final handler = onSendMessage;
@@ -708,7 +658,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
     int? beforeId,
     String? fingerprint,
   }) async {
-    final request = RecordedHistoryFetch(
+    final request = (
       conversationId: conversationId,
       afterId: afterId,
       beforeId: beforeId,
@@ -743,9 +693,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
     required String conversationId,
     required String title,
   }) async {
-    renameRequests.add(
-      RecordedChatRename(conversationId: conversationId, title: title),
-    );
+    renameRequests.add((conversationId: conversationId, title: title));
     if (renameError != null) {
       throw renameError!;
     }
@@ -798,13 +746,12 @@ final class SequentialChatIdGenerator implements ChatIdGenerator {
   String nextClientMessageId() => 'msg-${++_messageCounter}';
 }
 
-final class FixedChatClock implements ChatClock {
+final class FixedChatClock {
   new([DateTime? initial])
     : current = (initial ?? DateTime.utc(2026, 12, 10, 19, 26)).toUtc();
 
   DateTime current;
 
-  @override
   DateTime now() => current;
 
   void advance(Duration delta) {
@@ -813,7 +760,7 @@ final class FixedChatClock implements ChatClock {
 }
 
 ChatSyncSnapshot syncSnapshot({
-  List<ChatConversationSummary> conversations = const [],
+  List<Conversation> conversations = const [],
   String conversationCursor = 'epoch:1',
   int inboxRevision = 0,
   bool resetConversations = true,
@@ -871,7 +818,6 @@ final class TestChatStack {
     List<ChatActivePrompt>? syncedPrompts,
     List<InboxCard> syncedInbox = const [],
     ChatReconnectPolicy reconnectPolicy = const ChatReconnectPolicy(),
-    Duration backgroundDisconnectDelay = defaultBackgroundDisconnectDelay,
     int historyPageSize = defaultMessagePageSize,
     DatabaseTaskRunner runInBackground = _runInPlace,
   }) {
@@ -910,11 +856,10 @@ final class TestChatStack {
         store: attachmentStore,
       ),
       idGenerator: idGenerator,
-      clock: clock,
+      now: clock.now,
       connectivity: connectivity,
-      delayScheduler: delayScheduler,
+      startTimer: delayScheduler.startTimer,
       reconnectPolicy: reconnectPolicy,
-      backgroundDisconnectDelay: backgroundDisconnectDelay,
       historyPageSize: historyPageSize,
     );
     final controller = ChatController(service: service);
@@ -943,7 +888,6 @@ final class TestChatStack {
     List<ChatActivePrompt>? syncedPrompts,
     List<InboxCard> syncedInbox = const [],
     ChatReconnectPolicy reconnectPolicy = const ChatReconnectPolicy(),
-    Duration backgroundDisconnectDelay = defaultBackgroundDisconnectDelay,
     int historyPageSize = defaultMessagePageSize,
     DatabaseTaskRunner runInBackground = _runInPlace,
   }) async {
@@ -955,7 +899,6 @@ final class TestChatStack {
       syncedPrompts: syncedPrompts,
       syncedInbox: syncedInbox,
       reconnectPolicy: reconnectPolicy,
-      backgroundDisconnectDelay: backgroundDisconnectDelay,
       historyPageSize: historyPageSize,
       runInBackground: runInBackground,
     );
@@ -975,18 +918,9 @@ final class TestChatStack {
   final ManualChatDelayScheduler delayScheduler;
   final ChatService service;
   final ChatController controller;
-  bool _controllerDisposed = false;
-
-  void disposeController() {
-    if (_controllerDisposed) {
-      return;
-    }
-    _controllerDisposed = true;
-    controller.dispose();
-  }
 
   Future<void> dispose() async {
-    disposeController();
+    controller.dispose();
     await service.dispose();
     await gatewayClient.dispose();
     await db.close();

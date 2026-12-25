@@ -117,20 +117,14 @@ class PairingScreenBody extends StatelessWidget {
 }
 
 class PairingHeaderBlock extends StatelessWidget {
-  const new({
-    required this.title,
-    required this.subtitle,
-    this.onDarkCamera = false,
-    super.key,
-  });
+  const new({required this.title, required this.subtitle, super.key});
 
   final String title;
   final String subtitle;
-  final bool onDarkCamera;
 
   @override
   Widget build(BuildContext context) {
-    final colors = onDarkCamera ? ApolloColors.mocha : context.apolloColors;
+    final colors = context.apolloColors;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Column(
@@ -156,17 +150,15 @@ class ApolloStatusDisc extends StatelessWidget {
   const new({
     required this.icon,
     this.tone = ApolloStatusDiscTone.accent,
-    this.onDarkCamera = false,
     super.key,
   });
 
   final IconData icon;
   final ApolloStatusDiscTone tone;
-  final bool onDarkCamera;
 
   @override
   Widget build(BuildContext context) {
-    final colors = onDarkCamera ? ApolloColors.mocha : context.apolloColors;
+    final colors = context.apolloColors;
     final style = switch (tone) {
       ApolloStatusDiscTone.accent => (
         background: colors.accent,
@@ -270,14 +262,13 @@ class DesktopGatewayCard extends StatelessWidget {
 }
 
 class ApolloInlineCodeChip extends StatelessWidget {
-  const new(this.text, {this.onDarkCamera = false, super.key});
+  const new(this.text, {super.key});
 
   final String text;
-  final bool onDarkCamera;
 
   @override
   Widget build(BuildContext context) {
-    final colors = onDarkCamera ? ApolloColors.mocha : context.apolloColors;
+    final colors = context.apolloColors;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
@@ -294,18 +285,16 @@ class ApolloCommandHint extends StatelessWidget {
     required this.prefix,
     required this.command,
     required this.suffix,
-    this.onDarkCamera = false,
     super.key,
   });
 
   final String prefix;
   final String command;
   final String suffix;
-  final bool onDarkCamera;
 
   @override
   Widget build(BuildContext context) {
-    final colors = onDarkCamera ? ApolloColors.mocha : context.apolloColors;
+    final colors = context.apolloColors;
     final hintStyle = ApolloTypography.body(colors)
         .copyWith(fontSize: 14, height: 21 / 14, color: colors.ink2);
 
@@ -316,7 +305,7 @@ class ApolloCommandHint extends StatelessWidget {
           TextSpan(text: prefix),
           WidgetSpan(
             alignment: PlaceholderAlignment.middle,
-            child: ApolloInlineCodeChip(command, onDarkCamera: onDarkCamera),
+            child: ApolloInlineCodeChip(command),
           ),
           TextSpan(text: suffix),
         ],

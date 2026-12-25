@@ -4,7 +4,7 @@ import 'package:apollo/agent/presentation/agent_name_scope.dart';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_setting_row.dart';
-import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/appearance/presentation/apollo_settings_page.dart';
 import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
@@ -154,45 +154,23 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
       (_maySeeScreen ?? false) && !(_state?.screenAccess ?? true);
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Assistant'),
-      leadingWidth: 68,
-      leading: Center(
-        child: ApolloRoundIconButton(
-          tooltip: 'Back',
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.chevron_left_rounded),
+  Widget build(BuildContext context) => ApolloSettingsPage(
+    title: 'Assistant',
+    children: [
+      ApolloGroupedCard(
+        rows: [_assistantRow(), _liveRow(), _bubbleRow(), _screenRow()],
+      ),
+      const ApolloSettingsNote(
+        'Android doesn’t let apps ask for this role. Apollo opens the '
+        'right settings page and you pick it there.',
+      ),
+      if (_maySeeScreen case final maySeeScreen? when _state?.selected ?? false)
+        PhoneControlSection(
+          ports: widget.ports.phoneControl,
+          seesScreen: maySeeScreen,
+          onTurnOnScreen: _turnOnScreen,
         ),
-      ),
-    ),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 22, 14, 24),
-        children: [
-          ApolloGroupedCard(
-            rows: [_assistantRow(), _liveRow(), _bubbleRow(), _screenRow()],
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
-            child: Text(
-              'Android doesn’t let apps ask for this role. Apollo opens the '
-              'right settings page and you pick it there.',
-              textAlign: TextAlign.center,
-              style: ApolloTypography.caption(context.apolloColors)
-                  .copyWith(color: context.apolloColors.ink2),
-            ),
-          ),
-          if (_maySeeScreen case final maySeeScreen?
-              when _state?.selected ?? false)
-            PhoneControlSection(
-              ports: widget.ports.phoneControl,
-              seesScreen: maySeeScreen,
-              onTurnOnScreen: _turnOnScreen,
-            ),
-        ],
-      ),
-    ),
+    ],
   );
 
   Widget _assistantRow() {

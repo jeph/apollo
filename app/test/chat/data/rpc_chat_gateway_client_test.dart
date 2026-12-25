@@ -7,10 +7,8 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
-import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/notifications/data/rpc_push_revocation.dart';
 import 'package:apollo/rpc/data/wire_types.g.dart';
-import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,57 +17,6 @@ import 'package:json_rpc_2/json_rpc_2.dart' as json_rpc_2;
 import '../../support/memory_transport.dart';
 import '../../support/noise_rpc_server.dart';
 import '../../support/pairing_fakes.dart';
-
-final class _FakeConnector implements WebSocketTransportConnector {
-  const new(this._connect);
-
-  final Future<BinaryTransportChannel> Function(Uri uri) _connect;
-
-  @override
-  Future<BinaryTransportChannel> connect(
-    Uri uri, {
-    required Uint8List handshake,
-    String? relayPassword,
-  }) => _connect(uri);
-}
-
-/// Reaches a Hermes that speaks a newer version of the protocol.
-final class _NewerHermesConnector implements WebSocketTransportConnector {
-  const new(this._privateKey, this._target);
-
-  final Uint8List _privateKey;
-  final ChatGatewayTarget _target;
-
-  @override
-  Future<BinaryTransportChannel> connect(
-    Uri uri, {
-    required Uint8List handshake,
-    String? relayPassword,
-  }) async {
-    final (client, server) = makeChannelPair();
-    unawaited(
-      startFakeNoiseRpcServer(
-        transport: server,
-        responderPrivateKey: _privateKey,
-        psk: _target.deviceSecret,
-        registerHandlers: (peer) => peer.registerMethod(
-          'hello',
-          (json_rpc_2.Parameters _) => throw json_rpc_2.RpcException(
-            rpcErrorUnsupportedProtocolVersion,
-            'Update Apollo',
-            data: {
-              'reason': rpcReasonUnsupportedProtocolVersion,
-              'details': 'Update Apollo',
-              'protocol_version': 77,
-            },
-          ),
-        ),
-      ),
-    );
-    await client.sendBytes(handshake);
-    return client;
-  }
-}
 
 ChatGatewayTarget _buildGatewayTarget(Uint8List publicKey) {
   return ChatGatewayTarget(
@@ -117,7 +64,7 @@ void main() {
       final gateway = buildTestPairedGateway();
       final revocation = RpcPushRevocation(
         connectionService: connectionServiceOver(
-          _FakeConnector(
+          FakeConnector(
             (uri) async => throw RpcTransportException('Failed to reach $uri'),
           ),
         ),
@@ -142,7 +89,7 @@ void main() {
       final keys = await generateX25519KeyPair();
       final client = RpcChatGatewayClient(
         connectionService: connectionServiceOver(
-          _FakeConnector(
+          FakeConnector(
             (uri) async => throw RpcTransportException(
               'failed to connect to relay $uri: Connection refused',
             ),
@@ -166,7 +113,7 @@ void main() {
       final keys = await generateX25519KeyPair();
       final client = RpcChatGatewayClient(
         connectionService: connectionServiceOver(
-          _FakeConnector((_) async {
+          FakeConnector((_) async {
             final (clientChannel, serverChannel) = makeChannelPair();
             clientChannel.closeCode = relayCloseCodeAppRefused;
             await serverChannel.close();
@@ -186,7 +133,27 @@ void main() {
       final target = _buildGatewayTarget(keys.publicKey);
       final client = RpcChatGatewayClient(
         connectionService: connectionServiceOver(
-          _NewerHermesConnector(keys.privateKey, target),
+          ServerConnector(
+            (server) => unawaited(
+              startFakeNoiseRpcServer(
+                transport: server,
+                responderPrivateKey: keys.privateKey,
+                psk: target.deviceSecret,
+                registerHandlers: (peer) => peer.registerMethod(
+                  'hello',
+                  (json_rpc_2.Parameters _) => throw json_rpc_2.RpcException(
+                    rpcErrorUnsupportedProtocolVersion,
+                    'Update Apollo',
+                    data: {
+                      'reason': rpcReasonUnsupportedProtocolVersion,
+                      'details': 'Update Apollo',
+                      'protocol_version': 77,
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
       );
 
@@ -217,7 +184,7 @@ void main() {
         ]) {
           final client = RpcChatGatewayClient(
             connectionService: connectionServiceOver(
-              _FakeConnector((_) async {
+              FakeConnector((_) async {
                 final (clientChannel, serverChannel) = makeChannelPair();
                 clientChannel.closeCode = closeCode;
                 await serverChannel.close();
@@ -412,8 +379,8 @@ void main() {
       final snapshot = await gateway.client.sync();
 
       expect(snapshot.conversations, [
-        ChatConversationSummary(
-          conversationId: 'trip',
+        Conversation(
+          id: 'trip',
           latestMessageId: 1,
           latestMessagePreview: 'Hi',
           updatedAt: timestamp,

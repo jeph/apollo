@@ -1,11 +1,8 @@
 import 'dart:math';
 
-import 'package:apollo/appearance/presentation/apollo_theme.dart';
-import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/message_search.dart';
-import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
 import 'package:apollo/chat/presentation/message_search_controller.dart';
@@ -13,10 +10,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../support/appearance_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/chat_widget_helpers.dart';
-import '../../support/pairing_fakes.dart';
 
 const _newest = 2500;
 const _titles = {'lease': 'Lease renewal', 'gym': 'Gym membership'};
@@ -113,8 +108,8 @@ void main() {
         ..onSearch = findMessage
         ..syncedConversations = [
           for (final MapEntry(key: id, value: title) in _titles.entries)
-            ChatConversationSummary(
-              conversationId: id,
+            Conversation(
+              id: id,
               title: title,
               latestMessageId: _newest,
               lastReadMessageId: _newest,
@@ -125,21 +120,7 @@ void main() {
     tearDown(() => stack.dispose());
 
     Future<void> launch(WidgetTester tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: ApolloTheme.dark(),
-          home: ChatShell(
-            appearanceController: AppearanceController(
-              repository: MemoryAppearanceRepository(),
-            ),
-            chatController: stack.controller,
-            gateway: buildTestPairedGateway(),
-            onCheckConnection: () {},
-            onPairDifferentGateway: () {},
-            onUnpair: () {},
-          ),
-        ),
-      );
+      await tester.pumpWidget(buildChatShell(stack));
       await settleLiveStreams(tester);
     }
 

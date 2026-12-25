@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:apollo/chat/domain/attachment_files.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
-import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -14,7 +13,7 @@ final class NativeAttachmentFiles implements AttachmentFiles {
   const new(
     this._picker, {
     required this.camera,
-    required this.clock,
+    required this.now,
     required this.clearTemporaryFiles,
     required this.storage,
     required this.screenshot,
@@ -23,7 +22,7 @@ final class NativeAttachmentFiles implements AttachmentFiles {
 
   final ImagePicker camera;
   final Future<Uint8List?> Function()? screenshot;
-  final ChatClock clock;
+  final DateTime Function() now;
   final bool clearTemporaryFiles;
   final AttachmentStorage storage;
 
@@ -101,7 +100,7 @@ final class NativeAttachmentFiles implements AttachmentFiles {
       [
         (
           name:
-              'screenshot-${clock.now().millisecondsSinceEpoch}'
+              'screenshot-${now().millisecondsSinceEpoch}'
               '.${isJpeg ? 'jpg' : 'png'}',
           length: () async => bytes.length,
           readAsBytes: () async => bytes,
@@ -135,7 +134,7 @@ final class NativeAttachmentFiles implements AttachmentFiles {
       return await readAttachments(
         [
           (
-            name: 'photo-${clock.now().millisecondsSinceEpoch}.jpg',
+            name: 'photo-${now().millisecondsSinceEpoch}.jpg',
             length: photo.length,
             readAsBytes: photo.readAsBytes,
           ),

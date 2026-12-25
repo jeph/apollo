@@ -17,6 +17,7 @@ import 'package:apollo/chat/presentation/activity/activity_step_detail_sheet.dar
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_widgets.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
+import 'package:apollo/chat/presentation/chat_controls.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/chat_header_icons.dart';
 import 'package:apollo/chat/presentation/chat_visibility.dart';
@@ -405,19 +406,40 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
   Widget _emptyMessage(List<Conversation> conversations) {
     if (conversations.isEmpty) {
-      return _EmptyConversationsMessage(
-        onStartNewConversation: widget.onStartNewConversation,
+      return _CenteredMessage(
+        title: 'No conversations yet',
+        detail: 'Start a new conversation to talk with Hermes.',
+        children: [
+          const SizedBox(height: 24),
+          SizedBox(
+            width: 240,
+            child: ApolloButton(
+              label: 'New conversation',
+              icon: const ChatHeaderIcon.compose(),
+              variant: ApolloButtonVariant.soft,
+              onPressed: widget.onStartNewConversation,
+            ),
+          ),
+        ],
       );
     }
     final searched = _messageSearch.result;
     if (_messageSearch.isSearching || searched == null) {
       return const _SearchingIndicator();
     }
-    return _NoSearchMatchesView(
-      query: _searchQuery.trim(),
-      warning: searched.reach == MessageSearchReach.deviceOnly
-          ? _partialSearchWarning(!_isConnected)
-          : null,
+    return _CenteredMessage(
+      title: 'No matching conversations',
+      detail: 'Nothing matched "${_searchQuery.trim()}".',
+      children: [
+        if (searched.reach == MessageSearchReach.deviceOnly) ...[
+          const SizedBox(height: 8),
+          Text(
+            _partialSearchWarning(!_isConnected),
+            style: ApolloTypography.caption(context.apolloColors),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ],
     );
   }
 
@@ -1025,7 +1047,6 @@ class _ConversationsSearchBar extends StatelessWidget {
           focusNode: focusNode,
           textInputAction: TextInputAction.search,
           style: style,
-          cursorColor: colors.accent,
           decoration: InputDecoration(
             isDense: true,
             filled: true,
@@ -1081,20 +1102,10 @@ class _ConversationsSearchBar extends StatelessWidget {
                 focusNode: focusNode,
                 textInputAction: TextInputAction.search,
                 style: ApolloTypography.body(colors),
-                cursorColor: colors.accent,
-                decoration: InputDecoration(
-                  hintText: 'Search',
-                  hintStyle: ApolloTypography.body(colors)
-                      .copyWith(color: colors.ink3),
-                  isDense: true,
-                  filled: false,
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  disabledBorder: InputBorder.none,
-                  errorBorder: InputBorder.none,
-                  focusedErrorBorder: InputBorder.none,
-                  contentPadding: EdgeInsets.zero,
+                decoration: borderlessInputDecoration(
+                  context,
+                  hint: 'Search',
+                  style: ApolloTypography.body(colors),
                 ),
               ),
             ),
@@ -1317,7 +1328,7 @@ class _ConversationListTileState extends State<_ConversationListTile> {
     if (match != null) return MessageMatchSnippet(match: match);
     if (prompt != null) {
       return _ConversationPreviewLine(
-        text: formatActivePromptLiveLabel(prompt),
+        text: prompt.kind.waitingLabel,
         plain: true,
         isWorking: isDesktop,
         isUnread: isUnread,
@@ -1669,10 +1680,16 @@ class _ConversationPreviewLine extends StatelessWidget {
   }
 }
 
-class _EmptyConversationsMessage extends StatelessWidget {
-  const new({required this.onStartNewConversation});
+class _CenteredMessage extends StatelessWidget {
+  const new({
+    required this.title,
+    required this.detail,
+    required this.children,
+  });
 
-  final VoidCallback onStartNewConversation;
+  final String title;
+  final String detail;
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
@@ -1684,26 +1701,17 @@ class _EmptyConversationsMessage extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'No conversations yet',
+              title,
               style: ApolloTypography.title(colors),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
             Text(
-              'Start a new conversation to talk with Hermes.',
+              detail,
               style: ApolloTypography.rowValue(colors),
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 24),
-            SizedBox(
-              width: 240,
-              child: ApolloButton(
-                label: 'New conversation',
-                icon: const ChatHeaderIcon.compose(),
-                variant: ApolloButtonVariant.soft,
-                onPressed: onStartNewConversation,
-              ),
-            ),
+            ...children,
           ],
         ),
       ),
@@ -1813,47 +1821,6 @@ class _RetryMoreResults extends StatelessWidget {
   }
 }
 
-class _NoSearchMatchesView extends StatelessWidget {
-  const new({required this.query, required this.warning});
-
-  final String query;
-  final String? warning;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.apolloColors;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'No matching conversations',
-              style: ApolloTypography.title(colors),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Nothing matched "$query".',
-              style: ApolloTypography.rowValue(colors),
-              textAlign: TextAlign.center,
-            ),
-            if (warning case final warning?) ...[
-              const SizedBox(height: 8),
-              Text(
-                warning,
-                style: ApolloTypography.caption(colors),
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _RenameConversationDialog extends StatefulWidget {
   const new({required this.initialTitle, required this.onSubmit});
 
@@ -1915,10 +1882,6 @@ class _RenameConversationDialogState extends State<_RenameConversationDialog> {
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
     return AlertDialog(
-      backgroundColor: colors.raise,
-      shape: const RoundedRectangleBorder(
-        borderRadius: ApolloRadii.dialogBorder,
-      ),
       title: Text('Rename conversation', style: ApolloTypography.title(colors)),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1937,13 +1900,8 @@ class _RenameConversationDialogState extends State<_RenameConversationDialog> {
               }
             },
             style: ApolloTypography.body(colors),
-            cursorColor: colors.accent,
             decoration: InputDecoration(
               hintText: 'Conversation title',
-              hintStyle: ApolloTypography.body(colors)
-                  .copyWith(color: colors.ink3),
-              filled: true,
-              fillColor: colors.sunk,
               counterStyle: ApolloTypography.caption(colors),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(18),

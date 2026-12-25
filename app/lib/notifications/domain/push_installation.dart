@@ -1,7 +1,6 @@
-import 'dart:async';
-
 import 'package:apollo/notifications/domain/push_binding.dart';
 import 'package:apollo/notifications/domain/push_messaging.dart';
+import 'package:pool/pool.dart';
 
 final class PushState {
   const new({
@@ -31,8 +30,8 @@ final class PushInstallation {
   final PushMessaging messaging;
   final PushBinding binding;
   final Future<void> Function(PushState) _save;
-  final _writes = _Queue();
-  final _firebase = _Queue();
+  final _writes = Pool(1);
+  final _firebase = Pool(1);
   PushState _state;
   PushState? _saved;
 
@@ -44,7 +43,7 @@ final class PushInstallation {
 
   Future<void> _update(PushState value) {
     _state = value;
-    return _writes.run(() async {
+    return _writes.withResource(() async {
       if (_saved == value) return;
       await _save(value);
       _saved = value;
@@ -70,15 +69,15 @@ final class PushInstallation {
     await messaging.clearNotifications();
   }
 
-  Future<void> cleanup() => _firebase.run(() async {
+  Future<void> cleanup() => _firebase.withResource(() async {
     if (!cleanupPending) return;
     await _update(_state);
     await messaging.disable();
     await _update(PushState(pairing: pairing, retired: _state.retired));
   });
 
-  Future<String?> register(String expectedPairing) => _firebase.run(() async {
-    bool current() => !cleanupPending && pairing == expectedPairing;
+  Future<String?> register(String expected) => _firebase.withResource(() async {
+    bool current() => !cleanupPending && pairing == expected;
     if (!current()) return null;
     final fid = await messaging.installationId();
     if (!validInstallationId(fid)) throw const MessagingUnavailable();
@@ -106,24 +105,8 @@ final class PushInstallation {
     return current() ? fid : null;
   });
 
-  Future<bool> matches(String fid) => _firebase.run(() async {
+  Future<bool> matches(String fid) => _firebase.withResource(() async {
     if (enabledPairing == null) return false;
     return fid == await messaging.installationId();
   });
-}
-
-final class _Queue {
-  Future<void> _tail = Future.value();
-
-  Future<T> run<T>(Future<T> Function() action) async {
-    final previous = _tail;
-    final done = Completer<void>();
-    _tail = done.future;
-    await previous;
-    try {
-      return await action();
-    } finally {
-      done.complete();
-    }
-  }
 }

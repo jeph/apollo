@@ -1,26 +1,10 @@
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:meta/meta.dart';
 
-@immutable
-final class ModelPickerSearchMatch {
-  const new({required this.provider, required this.model});
-
-  final ChatModelPickerProvider provider;
-  final ChatModelPickerModel model;
-
-  bool get isCurrent => provider.isCurrent && model.isCurrent;
-
-  @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ModelPickerSearchMatch &&
-            other.provider == provider &&
-            other.model == model);
-  }
-
-  @override
-  int get hashCode => Object.hash(provider, model);
-}
+typedef ModelPickerSearchMatch = ({
+  ChatModelPickerProvider provider,
+  ChatModelPickerModel model,
+});
 
 @immutable
 final class ModelPickerCrossProviderSearchResult {
@@ -50,7 +34,7 @@ ModelPickerCrossProviderSearchResult searchModelPickerAcrossProviders(
     final previousCount = matches.length;
     for (final model in provider.models) {
       if (providerMatches || _modelMatchesQuery(model, query)) {
-        matches.add(ModelPickerSearchMatch(provider: provider, model: model));
+        matches.add((provider: provider, model: model));
       }
     }
     if (matches.length > previousCount) {

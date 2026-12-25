@@ -489,52 +489,7 @@ final class OutboxMessage {
       'attemptCount: $attemptCount)';
 }
 
-@immutable
-final class StreamingDraft {
-  const new({required this.conversationId, required this.text});
-
-  final String conversationId;
-  final String text;
-
-  @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is StreamingDraft &&
-            other.conversationId == conversationId &&
-            other.text == text);
-  }
-
-  @override
-  int get hashCode => Object.hash(conversationId, text);
-
-  @override
-  String toString() =>
-      'StreamingDraft(conversationId: $conversationId, '
-      'length: ${text.length})';
-}
-
-@immutable
-final class FailedTurnState {
-  const new({required this.conversationId, this.error});
-
-  final String conversationId;
-  final String? error;
-
-  @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is FailedTurnState &&
-            other.conversationId == conversationId &&
-            other.error == error);
-  }
-
-  @override
-  int get hashCode => Object.hash(conversationId, error);
-
-  @override
-  String toString() =>
-      'FailedTurnState(conversationId: $conversationId, error: $error)';
-}
+typedef FailedTurnState = ({String? error});
 
 @immutable
 sealed class ChatTimelineEntry {

@@ -6,7 +6,6 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:flutter/semantics.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -35,13 +34,13 @@ void main() {
   });
   tearDown(() => stack.dispose());
 
-  ChatConversationSummary summary(
+  Conversation summary(
     String id, {
     String? title,
     int age = 0,
     bool isUnread = false,
-  }) => ChatConversationSummary(
-    conversationId: id,
+  }) => Conversation(
+    id: id,
     title: title ?? 'Chat $id',
     emoji: '🍝',
     latestMessageId: 1,
@@ -51,23 +50,13 @@ void main() {
 
   Future<void> connect(
     WidgetTester tester,
-    List<ChatConversationSummary> chats, {
+    List<Conversation> chats, {
     List<InboxCard> inbox = const [],
   }) async {
     stack.gatewayClient
       ..syncedConversations = chats
       ..syncedInbox = inbox;
-    await tester.runAsync(
-      () => stack.service.connect(
-        ChatGatewayTarget(
-          relayUri: Uri.parse('wss://relay.test'),
-          mailboxId: 'mailbox',
-          deviceId: 'phone',
-          deviceSecret: Uint8List(32),
-          pluginPublicKey: Uint8List(32),
-        ),
-      ),
-    );
+    await tester.runAsync(() => stack.service.connect(testGatewayTarget()));
     await settleLiveStreams(tester);
   }
 

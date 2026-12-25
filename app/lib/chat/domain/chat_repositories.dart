@@ -11,8 +11,6 @@ abstract interface class ConversationRepository {
 
   Future<Conversation?> findById(String conversationId);
 
-  Future<void> upsert(Conversation conversation);
-
   Future<void> updateTitle(String conversationId, {required String title});
 
   Future<void> markRead(
@@ -49,10 +47,6 @@ abstract interface class MessageRepository {
   Future<List<ActivityStep>> listSteps(int messageLocalId);
 
   Future<List<MessageMatch>> search(String query);
-
-  Future<ChatMessage> upsert(IncomingChatMessage message);
-
-  Future<void> upsertAll(List<IncomingChatMessage> messages);
 }
 
 abstract interface class OutboxRepository {
@@ -82,8 +76,6 @@ abstract interface class OutboxRepository {
   Future<int> resetInFlightToPending();
 
   Future<void> remove(String clientMessageId);
-
-  Future<void> deleteByConversation(String conversationId);
 }
 
 typedef HistorySync = ({String conversationId, int cachedId, int? serverId});
@@ -129,7 +121,7 @@ abstract interface class ChatLocalStore {
   Future<void> enqueueLocalMessage(OutboxMessage outboxMessage);
 
   Future<ConversationSyncResult> reconcileSyncedConversations(
-    List<ChatConversationSummary> summaries, {
+    List<Conversation> summaries, {
     String? nextCursor,
     Set<String>? deletedConversationIds,
     Set<String> updatedDuringSync = const {},

@@ -6,7 +6,6 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/activity/phone_action_formatting.dart';
 import 'package:apollo/chat/presentation/external_links.dart';
-import 'package:flutter/foundation.dart';
 
 const defaultLiveActivityLabel = 'Thinking';
 
@@ -41,54 +40,18 @@ enum _ToolCategory {
   other,
 }
 
-@immutable
-final class ActivityStepInputSection {
-  const new({required this.label, required this.content});
+typedef ActivityStepInputSection = ({String label, String content});
 
-  final String label;
-  final String content;
+typedef ActivityStepResultItem = ({
+  String title,
+  String? subtitle,
+  Uri? destination,
+});
 
-  @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ActivityStepInputSection &&
-            other.label == label &&
-            other.content == content);
-  }
-
-  @override
-  int get hashCode => Object.hash(label, content);
-}
-
-@immutable
-final class ActivityStepResultItem {
-  const new({required this.title, this.subtitle, this.destination});
-
-  final String title;
-  final String? subtitle;
-  final Uri? destination;
-
-  @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ActivityStepResultItem &&
-            other.title == title &&
-            other.subtitle == subtitle &&
-            other.destination == destination);
-  }
-
-  @override
-  int get hashCode => Object.hash(title, subtitle, destination);
-}
-
-@immutable
-final class ActivityStepStructuredResults {
-  new({required List<ActivityStepResultItem> items, required this.totalCount})
-    : items = List<ActivityStepResultItem>.unmodifiable(items);
-
-  final List<ActivityStepResultItem> items;
-  final int totalCount;
-}
+typedef ActivityStepStructuredResults = ({
+  List<ActivityStepResultItem> items,
+  int totalCount,
+});
 
 /// `picture` is null when Hermes shared none or its details are unusable.
 typedef ScreenLook = ({
@@ -102,14 +65,11 @@ const int _maxDisplayedResultItems = 8;
 
 bool hasNonEmptyText(String? value) => value != null && value.trim().isNotEmpty;
 
-ActivityStep? resolveCurrentLiveActivityStep(List<ActivityStep> steps) {
-  for (var i = steps.length - 1; i >= 0; i--) {
-    if (steps[i].status == ActivityStepStatus.running) {
-      return steps[i];
-    }
-  }
-  return steps.lastOrNull;
-}
+ActivityStep? resolveCurrentLiveActivityStep(List<ActivityStep> steps) =>
+    steps.reversed
+        .where((step) => step.status == ActivityStepStatus.running)
+        .firstOrNull ??
+    steps.lastOrNull;
 
 ScreenLook? resolveScreenLook(ActivityStep step) {
   if (step.toolName != lookAtScreenToolName) return null;
@@ -199,9 +159,6 @@ ActivityStepIconKind resolveActivePromptIconKind(ChatActivePrompt prompt) {
     ChatPromptKind.slashConfirm => ActivityStepIconKind.tool,
   };
 }
-
-String formatActivePromptLiveLabel(ChatActivePrompt prompt) =>
-    prompt.kind.waitingLabel;
 
 String formatCompletedActivitySummary(int count) {
   final unit = count == 1 ? 'step' : 'steps';
@@ -381,6 +338,9 @@ String? extractStepError(ActivityStep step) {
 String? extractStepResult(ActivityStep step) =>
     !_usesPhone(step) && hasNonEmptyText(step.result) ? step.result : null;
 
+ActivityStepInputSection? _section(String label, String? content) =>
+    content == null ? null : (label: label, content: content);
+
 ActivityStepInputSection? extractStepInputSection(ActivityStep step) {
   if (_usesPhone(step)) return null;
   final rawArgs = step.arguments?.trim();
@@ -389,7 +349,7 @@ ActivityStepInputSection? extractStepInputSection(ActivityStep step) {
   }
   final parsedMap = _tryDecodeJsonMap(rawArgs);
   if (parsedMap == null) {
-    return ActivityStepInputSection(label: 'Input', content: rawArgs!);
+    return (label: 'Input', content: rawArgs!);
   }
   if (parsedMap.length == 1) {
     final single = _singleArgumentInputSection(parsedMap.entries.first);
@@ -398,56 +358,40 @@ ActivityStepInputSection? extractStepInputSection(ActivityStep step) {
     }
   }
   final categorySection = switch (_classifyTool(step.toolName)) {
-    _ToolCategory.webSearch => switch (_firstNonEmptyString(parsedMap, const [
-      'query',
-    ])) {
-      final query? => ActivityStepInputSection(label: 'Query', content: query),
-      null => null,
-    },
+    _ToolCategory.webSearch => _section(
+      'Query',
+      _firstNonEmptyString(parsedMap, const ['query']),
+    ),
     _ToolCategory.clarify => switch (_extractClarifyQuestions(parsedMap)) {
       [] => null,
-      final questions => ActivityStepInputSection(
+      final questions => (
         label: questions.length == 1 ? 'Question' : 'Questions',
         content: questions.join('\n'),
       ),
     },
-    _ToolCategory.approval => switch (_firstNonEmptyString(parsedMap, const [
-      stepFieldCommand,
-      'cmd',
-    ])) {
-      final command? => ActivityStepInputSection(
-        label: 'Command',
-        content: command,
-      ),
-      null => null,
-    },
+    _ToolCategory.approval => _section(
+      'Command',
+      _firstNonEmptyString(parsedMap, const [stepFieldCommand, 'cmd']),
+    ),
     _ => null,
   };
   return categorySection ??
-      ActivityStepInputSection(
-        label: 'Input',
-        content: formatPrettyJsonOrRaw(rawArgs!),
-      );
+      (label: 'Input', content: formatPrettyJsonOrRaw(rawArgs!));
 }
 
 ActivityStepInputSection? extractStepPromptOutcomeSection(ActivityStep step) {
   return switch (_classifyTool(step.toolName)) {
     _ToolCategory.clarify => switch (_extractClarifyAnswers(step.result)) {
       [] => null,
-      final answers => ActivityStepInputSection(
+      final answers => (
         label: answers.length == 1 ? 'Answer' : 'Answers',
         content: answers.join('\n'),
       ),
     },
-    _ToolCategory.approval => switch (_extractApprovalDecisionLabel(
-      step.result,
-    )) {
-      final decision? => ActivityStepInputSection(
-        label: 'Decision',
-        content: decision,
-      ),
-      null => null,
-    },
+    _ToolCategory.approval => _section(
+      'Decision',
+      _extractApprovalDecisionLabel(step.result),
+    ),
     _ => null,
   };
 }
@@ -490,7 +434,7 @@ ActivityStepStructuredResults? extractStructuredResults(String rawResult) {
       : items;
   final declaredTotal = _extractDeclaredTotal(decoded);
   final total = declaredTotal ?? items.length;
-  return ActivityStepStructuredResults(
+  return (
     items: visibleItems,
     totalCount: total < items.length ? items.length : total,
   );
@@ -643,21 +587,15 @@ ActivityStepInputSection? _singleArgumentInputSection(
   final key = entry.key.toLowerCase();
   final value = entry.value;
   if (value is String) {
-    final trimmed = value.trim();
-    return switch (key) {
-      'query' ||
-      'q' => ActivityStepInputSection(label: 'Query', content: trimmed),
-      'command' ||
-      'cmd' => ActivityStepInputSection(label: 'Command', content: trimmed),
-      'question' => ActivityStepInputSection(
-        label: 'Question',
-        content: trimmed,
-      ),
-      'url' => ActivityStepInputSection(label: 'URL', content: trimmed),
-      'path' ||
-      'file_path' => ActivityStepInputSection(label: 'Path', content: trimmed),
+    final label = switch (key) {
+      'query' || 'q' => 'Query',
+      'command' || 'cmd' => 'Command',
+      'question' => 'Question',
+      'url' => 'URL',
+      'path' || 'file_path' => 'Path',
       _ => null,
     };
+    return label == null ? null : (label: label, content: value.trim());
   }
   if (key != 'urls' || value is! List<Object?>) {
     return null;
@@ -666,7 +604,7 @@ ActivityStepInputSection? _singleArgumentInputSection(
   if (lines.isEmpty) {
     return null;
   }
-  return ActivityStepInputSection(label: 'URLs', content: lines.join('\n'));
+  return (label: 'URLs', content: lines.join('\n'));
 }
 
 List<Object?>? _extractResultList(Object? decoded) {
@@ -716,7 +654,7 @@ ActivityStepResultItem? _parseResultItem(Object? element) {
           'source',
         ])
       : href;
-  return ActivityStepResultItem(
+  return (
     title: title,
     subtitle: subtitle == null ? null : _extractHost(subtitle) ?? subtitle,
     destination: destination,
@@ -749,14 +687,8 @@ String _normalizeToolName(String? raw) {
   return trimmed;
 }
 
-bool _matchesAny(String value, List<String> needles) {
-  for (final needle in needles) {
-    if (value.contains(needle)) {
-      return true;
-    }
-  }
-  return false;
-}
+bool _matchesAny(String value, List<String> needles) =>
+    needles.any(value.contains);
 
 String? _humanizeToolName(String? raw) {
   final words = _normalizeToolName(raw)

@@ -10,7 +10,6 @@ import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/chat_fakes.dart';
-import '../../support/pairing_fakes.dart';
 
 const _wifi = ChatNetwork(1);
 const _mobile = ChatNetwork(2);
@@ -33,22 +32,11 @@ final class _Connectivity implements ChatConnectivity {
   }
 }
 
-ChatGatewayTarget _target() {
-  final gateway = buildTestPairedGateway();
-  return ChatGatewayTarget(
-    relayUri: gateway.relayUri,
-    mailboxId: gateway.mailboxId,
-    deviceId: gateway.deviceId,
-    deviceSecret: gateway.deviceSecret,
-    pluginPublicKey: gateway.pluginPublicKey,
-  );
-}
-
 Future<void> _settle() => Future<void>.delayed(Duration.zero);
 
 Future<int> _attemptsInOneHour(TestChatStack stack) async {
   stack.gatewayClient.connectError = _unavailable;
-  await stack.service.connect(_target());
+  await stack.service.connect(testGatewayTarget());
   var remaining = const Duration(hours: 1);
   final scheduler = stack.delayScheduler;
   while (scheduler.pending.isNotEmpty) {
@@ -122,7 +110,7 @@ void main() {
       'should coalesce flapping and ignore stale timers and duplicate reports',
       () async {
         client.connectError = _unavailable;
-        await stack.service.connect(_target());
+        await stack.service.connect(testGatewayTarget());
         final backoff = scheduler.pending.single;
         network.report(ChatNetwork.offline);
         expect(scheduler.pending, isEmpty);
@@ -157,7 +145,7 @@ void main() {
       'should expedite handoffs but keep backoff on duplicate reports',
       () async {
         client.connectError = _unavailable;
-        await stack.service.connect(_target());
+        await stack.service.connect(testGatewayTarget());
         network.report(_mobile);
         expect(
           scheduler.pending.single.delay,
@@ -175,7 +163,7 @@ void main() {
         conversationCursor: 'epoch:9',
         inboxRevision: revision + 3,
       );
-      await stack.service.connect(_target());
+      await stack.service.connect(testGatewayTarget());
       client.emitConnectionState(ChatGatewayConnectionState.disconnected);
       await _settle();
       scheduler.fireNext();
@@ -188,7 +176,7 @@ void main() {
     });
 
     test('should check the connection whenever the network changes', () async {
-      await stack.service.connect(_target());
+      await stack.service.connect(testGatewayTarget());
       final checks = <int>[];
       for (final next in [
         _wifi,
@@ -209,7 +197,7 @@ void main() {
 
     test('should have no connection to check while reconnecting', () async {
       client.connectError = _unavailable;
-      await stack.service.connect(_target());
+      await stack.service.connect(testGatewayTarget());
 
       network.report(_mobile);
 
@@ -219,7 +207,7 @@ void main() {
 
     test('should recover from a missed network event on user retry', () async {
       network.current = ChatNetwork.offline;
-      await stack.service.connect(_target());
+      await stack.service.connect(testGatewayTarget());
       await stack.service.reconnectNow();
       expect(client.connectedTargets, isEmpty);
       network.current = _wifi;
@@ -230,7 +218,7 @@ void main() {
 
     test('should ignore stale checks and retry if monitoring fails', () async {
       client.connectError = _unavailable;
-      await stack.service.connect(_target());
+      await stack.service.connect(testGatewayTarget());
       final check = network.pending = Completer<ChatNetwork>();
       final reconnect = stack.service.reconnectNow();
       network.report(ChatNetwork.offline);
@@ -249,7 +237,7 @@ void main() {
       'should retry once after a network handoff during a failed connection',
       () async {
         client.connectError = _unavailable;
-        await stack.service.connect(_target());
+        await stack.service.connect(testGatewayTarget());
         final pending = client.pendingConnect = Completer<void>();
         scheduler.fireNext();
         network
@@ -280,7 +268,7 @@ void main() {
       'should cancel automatic recovery and release monitoring on detach',
       () async {
         client.connectError = _unavailable;
-        await stack.service.connect(_target());
+        await stack.service.connect(testGatewayTarget());
         network.report(_mobile);
         final timer = scheduler.pending.single;
         await stack.service.disconnect();
@@ -294,7 +282,7 @@ void main() {
 
     test('should ignore an attempt finishing after disposal', () async {
       client.connectError = _unavailable;
-      await stack.service.connect(_target());
+      await stack.service.connect(testGatewayTarget());
       final pending = client.pendingConnect = Completer<void>();
       scheduler.fireNext();
       await stack.service.dispose();
@@ -312,7 +300,7 @@ void main() {
       'should keep unauthorized sessions stopped until a new attachment',
       () async {
         client.connectError = const ChatUnauthorizedException('revoked');
-        await stack.service.connect(_target());
+        await stack.service.connect(testGatewayTarget());
         network
           ..report(ChatNetwork.offline)
           ..report(_mobile);
@@ -324,7 +312,7 @@ void main() {
         expect(client.connectedTargets, hasLength(1));
         expect(stack.service.connectionSnapshot.detail, 'revoked');
         client.connectError = null;
-        await stack.service.connect(_target());
+        await stack.service.connect(testGatewayTarget());
         expect(stack.service.connectionSnapshot.isConnected, isTrue);
       },
     );
@@ -339,14 +327,14 @@ void main() {
         'too old',
         mismatch: mismatch,
       );
-      await stack.service.connect(_target());
+      await stack.service.connect(testGatewayTarget());
       expect(stack.service.versionMismatch, (
-        deviceId: _target().deviceId,
+        deviceId: testGatewayTarget().deviceId,
         mismatch: mismatch,
       ));
 
       client.connectError = null;
-      await stack.service.connect(_target());
+      await stack.service.connect(testGatewayTarget());
       expect(stack.service.versionMismatch, isNull);
       expect(stack.service.connectionSnapshot.isConnected, isTrue);
     });
@@ -364,7 +352,7 @@ void main() {
             pluginProtocolVersion: 7,
           ),
         );
-        await stack.service.connect(_target());
+        await stack.service.connect(testGatewayTarget());
         expect(stack.service.versionMismatch, isNotNull);
 
         client.connectError = null;
@@ -388,7 +376,7 @@ void main() {
           conversationId: 'conv-1',
           rawText: 'Second',
         );
-        await stack.service.connect(_target());
+        await stack.service.connect(testGatewayTarget());
         const first = RecordedChatSend(
           conversationId: 'conv-1',
           clientMessageId: 'msg-1',
@@ -448,7 +436,7 @@ void main() {
       }
 
       Future<void> connect() async {
-        unawaited(stack.service.connect(_target()));
+        unawaited(stack.service.connect(testGatewayTarget()));
         await pumpEventQueue();
       }
 
@@ -589,7 +577,7 @@ void main() {
       final sync = client.pendingSync = Completer<ChatSyncSnapshot>();
       await stack.service.enqueueNewConversation('Written offline');
 
-      final connected = stack.service.connect(_target());
+      final connected = stack.service.connect(testGatewayTarget());
       await pumpEventQueue();
 
       expect(client.syncCount, 1);
@@ -602,7 +590,7 @@ void main() {
 
     test('should keep a queued message when its chat was deleted elsewhere '
         'before the sync finishes', () async {
-      await stack.service.connect(_target());
+      await stack.service.connect(testGatewayTarget());
       await stack.controller.submitMessage('Hello');
       await stack.service.waitForOutboxFlush();
       await stack.service.disconnect();
@@ -616,7 +604,7 @@ void main() {
         ..onSync = (_, _, _, _) async =>
             syncSnapshot(deletedConversationIds: const ['conv-1']);
 
-      final connected = stack.service.connect(_target());
+      final connected = stack.service.connect(testGatewayTarget());
       await pumpEventQueue();
       receipt.complete(ChatSendReceipt(deduplicated: false));
       await connected;
@@ -626,7 +614,7 @@ void main() {
     });
 
     test('should cancel a pending send retry on disconnect', () async {
-      await stack.service.connect(_target());
+      await stack.service.connect(testGatewayTarget());
       client.sendError = const ChatGatewayUnavailableException('Busy');
       await stack.controller.submitMessage('Keep this queued');
       await stack.service.waitForOutboxFlush();
@@ -647,7 +635,7 @@ void main() {
     test(
       'should retire a scheduled retry when a new send drains the queue',
       () async {
-        await stack.service.connect(_target());
+        await stack.service.connect(testGatewayTarget());
         client.sendError = const ChatGatewayUnavailableException('Busy');
         await stack.controller.submitMessage('First');
         await stack.service.waitForOutboxFlush();
@@ -673,7 +661,7 @@ void main() {
       'should expedite sends and preserve offline IDs, order and files',
       () async {
         client.connectError = _unavailable;
-        await stack.service.connect(_target());
+        await stack.service.connect(testGatewayTarget());
         final file = OutgoingAttachment(
           name: 'café.bin',
           mimeType: 'application/octet-stream',

@@ -40,13 +40,6 @@ final class DriftConversationRepository implements ConversationRepository {
   }
 
   @override
-  Future<void> upsert(Conversation conversation) async {
-    await _db
-        .into(_db.conversationsTable)
-        .insertOnConflictUpdate(conversationToCompanion(conversation));
-  }
-
-  @override
   Future<void> updateTitle(
     String conversationId, {
     required String title,

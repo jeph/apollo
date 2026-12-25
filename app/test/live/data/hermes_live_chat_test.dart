@@ -16,7 +16,6 @@ import 'package:apollo/live/domain/voice_event.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/chat_fakes.dart';
-import '../../support/pairing_fakes.dart';
 import '../domain/fake_timers.dart';
 import 'live_chat_events.dart';
 
@@ -38,17 +37,6 @@ int _limit(String type, String field, String limit) {
       (_wireTypes[type] as Map<String, dynamic>)['properties']
           as Map<String, dynamic>;
   return (properties[field] as Map<String, dynamic>)[limit] as int;
-}
-
-ChatGatewayTarget _target() {
-  final gateway = buildTestPairedGateway();
-  return ChatGatewayTarget(
-    relayUri: gateway.relayUri,
-    mailboxId: gateway.mailboxId,
-    deviceId: gateway.deviceId,
-    deviceSecret: gateway.deviceSecret,
-    pluginPublicKey: gateway.pluginPublicKey,
-  );
 }
 
 ChatGatewayEvent _turn(ChatTurnStatus status, String? messageId) =>
@@ -117,7 +105,7 @@ ChatActivePrompt _approvalOf(String id, String command) => ChatActivePrompt(
   content: ChatApprovalPrompt(
     command: command,
     actions: const [
-      ChatApprovalAction(
+      ChatPromptAction(
         label: 'Allow Once',
         choice: 'once',
         style: ChatPromptActionStyle.primary,
@@ -145,7 +133,7 @@ final class _Call {
     final stack = await TestChatStack.open(connectError: connectError);
     addTearDown(stack.dispose);
     prepare?.call(stack.gatewayClient);
-    await stack.service.connect(_target());
+    await stack.service.connect(testGatewayTarget());
     await pumpEventQueue();
     final timers = FakeTimers();
     final live = await HermesLiveChat.open(
@@ -198,8 +186,7 @@ final class _Call {
   Future<String?> handOverOnly(String requestId, String text) => live.handOver(
     requestId: requestId,
     text: text,
-    canShowScreen: true,
-    canControlPhone: true,
+    access: (canShowScreen: true, canControlPhone: true),
     lookFirst: (question, {required needsScreen}) {
       looks.add((question: question, needsScreen: needsScreen));
       return look(question);
@@ -249,9 +236,7 @@ final class _Call {
     void Function()? beforeAnswer,
   }) async {
     gateway
-      ..syncedConversations = [
-        ChatConversationSummary(conversationId: _chat, updatedAt: _now),
-      ]
+      ..syncedConversations = [Conversation(id: _chat, updatedAt: _now)]
       ..onFetchHistory = (request) async {
         beforeAnswer?.call();
         return ChatHistoryPage(
@@ -285,9 +270,11 @@ final class _Call {
   }
 
   void tell(String? conversationId) => stack.service.setVisibility(
-    conversationId: null,
-    previews: const {},
-    tellingConversationId: conversationId,
+    VisibleChats(
+      conversationId: null,
+      previews: const {},
+      tellingConversationId: conversationId,
+    ),
   );
 
   void report(String newsId, NewsOutcome outcome) =>
@@ -821,8 +808,8 @@ There is a file in the chat: times.csv.''',
     test('should leave what was unread before the call', () async {
       final call = await _Call.start(
         prepare: (gateway) => gateway.syncedConversations = [
-          ChatConversationSummary(
-            conversationId: _chat,
+          Conversation(
+            id: _chat,
             updatedAt: _now,
             latestMessageId: 7,
             lastReadMessageId: 5,

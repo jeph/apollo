@@ -14,17 +14,6 @@ final class FramingConfig {
 
   final int maxChunkPayloadBytes;
   final int maxMessageBytes;
-
-  @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is FramingConfig &&
-            other.maxChunkPayloadBytes == maxChunkPayloadBytes &&
-            other.maxMessageBytes == maxMessageBytes);
-  }
-
-  @override
-  int get hashCode => Object.hash(maxChunkPayloadBytes, maxMessageBytes);
 }
 
 const defaultFramingConfig = FramingConfig();

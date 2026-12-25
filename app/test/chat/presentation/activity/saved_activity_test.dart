@@ -1,19 +1,15 @@
 import 'dart:async';
 
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
-import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_widgets.dart';
-import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../support/appearance_fakes.dart';
 import '../../../support/chat_fakes.dart';
 import '../../../support/chat_widget_helpers.dart';
-import '../../../support/pairing_fakes.dart';
 
 final _time = DateTime.utc(2026, 12, 10, 19, 26);
 
@@ -237,21 +233,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: ApolloTheme.dark(),
-        home: ChatShell(
-          appearanceController: AppearanceController(
-            repository: MemoryAppearanceRepository(),
-          ),
-          chatController: stack.controller,
-          gateway: buildTestPairedGateway(),
-          onCheckConnection: () {},
-          onPairDifferentGateway: () {},
-          onUnpair: () {},
-        ),
-      ),
-    );
+    await tester.pumpWidget(buildChatShell(stack));
     await settleLiveStreams(tester);
     stack.controller.openConversation('dinner');
     await settleLiveStreams(tester, settleAnimations: false);

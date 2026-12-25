@@ -30,7 +30,7 @@ final class RpcPushRevocation {
       remoteStaticPublicKey: gateway.pluginPublicKey,
     );
     try {
-      await connected.client.clearPush();
+      await connected.clearPush();
     } finally {
       await connected.close();
     }

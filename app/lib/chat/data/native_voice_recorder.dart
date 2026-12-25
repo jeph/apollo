@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:apollo/chat/domain/chat_attachment.dart';
-import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/voice_recorder.dart';
 import 'package:apollo/shared/microphone.dart';
 import 'package:record/record.dart';
@@ -9,7 +8,7 @@ import 'package:record/record.dart';
 final class NativeVoiceRecorder implements VoiceRecorder {
   const new({
     required this.microphone,
-    required this.clock,
+    required this.now,
     required this.temporaryDirectory,
     required this.createRecorder,
     required this.pausePlayback,
@@ -17,7 +16,7 @@ final class NativeVoiceRecorder implements VoiceRecorder {
   });
 
   final Microphone microphone;
-  final ChatClock clock;
+  final DateTime Function() now;
   final Future<Directory> Function() temporaryDirectory;
   final AudioRecorder Function() createRecorder;
   final Future<void> Function() pausePlayback;
@@ -44,7 +43,7 @@ final class NativeVoiceRecorder implements VoiceRecorder {
       }
       await pausePlayback();
       folder = await (await temporaryDirectory()).createTemp('voice-');
-      final name = voiceMemoName(clock.now());
+      final name = voiceMemoName(now());
       final file = File.fromUri(folder.uri.resolve(name));
       await recorder.start(
         const RecordConfig(bitRate: 64000, numChannels: 1),

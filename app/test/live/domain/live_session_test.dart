@@ -141,8 +141,7 @@ void main() {
         (
           requestId: 'table',
           text: 'Find a table for two.',
-          canShowScreen: true,
-          canControlPhone: false,
+          access: (canShowScreen: true, canControlPhone: false),
         ),
       ]);
       expect(sent, ['message-table']);

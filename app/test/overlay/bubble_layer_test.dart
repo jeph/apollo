@@ -1,14 +1,11 @@
 import 'dart:async';
 
 import 'package:apollo/appearance/presentation/ambient_animation.dart';
-import 'package:apollo/appearance/presentation/apollo_theme.dart';
-import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/data/shared_content_receiver.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
-import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/chat/presentation/conversation_avatar.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
@@ -20,10 +17,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../support/appearance_fakes.dart';
 import '../support/chat_fakes.dart';
 import '../support/chat_widget_helpers.dart';
-import '../support/pairing_fakes.dart';
 
 void main() {
   group('Floating chat', () {
@@ -103,24 +98,12 @@ void main() {
         publishDestinations: false,
       );
       addTearDown(receiver.dispose);
-      final appearance = AppearanceController(
-        repository: MemoryAppearanceRepository(),
-      );
-      addTearDown(appearance.dispose);
       await tester.pumpWidget(
         AmbientScope(
-          child: MaterialApp(
-            theme: ApolloTheme.dark(),
-            home: ChatShell(
-              appearanceController: appearance,
-              chatController: stack.controller,
-              gateway: buildTestPairedGateway(),
-              onCheckConnection: () {},
-              onPairDifferentGateway: () {},
-              onUnpair: () {},
-              bubbles: bubbles,
-              sharedContentReceiver: receiver,
-            ),
+          child: buildChatShell(
+            stack,
+            bubbles: bubbles,
+            sharedContentReceiver: receiver,
           ),
         ),
       );
@@ -518,8 +501,8 @@ void main() {
       (tester) async {
         final now = stack.clock.now();
         stack.gatewayClient.syncedConversations = [
-          ChatConversationSummary(
-            conversationId: 'trip',
+          Conversation(
+            id: 'trip',
             title: 'Tokyo trip',
             latestMessageId: 1,
             lastReadMessageId: 1,

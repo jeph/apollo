@@ -9,16 +9,10 @@ void main() {
     setUp(() async {
       sent = [];
       visibility = ChatVisibility(
-        ({
-          required conversationId,
-          required previews,
-          required screenConversationId,
-          required canControlPhone,
-          required tellingConversationId,
-        }) => sent.add((
-          reading: conversationId,
-          screen: screenConversationId,
-          control: canControlPhone,
+        (visible) => sent.add((
+          reading: visible.conversationId,
+          screen: visible.screenConversationId,
+          control: visible.canControlPhone,
         )),
       )..primary('main', foreground: true);
       await pumpEventQueue();

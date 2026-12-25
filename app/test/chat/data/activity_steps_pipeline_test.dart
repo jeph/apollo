@@ -1,5 +1,4 @@
 import 'package:apollo/chat/data/drift_chat_local_store.dart';
-import 'package:apollo/chat/data/drift_conversation_repository.dart';
 import 'package:apollo/chat/data/drift_message_repository.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
@@ -11,20 +10,8 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/chat_fakes.dart';
-import '../../support/pairing_fakes.dart';
 
 ApolloDatabase _openInMemoryDb() => ApolloDatabase(NativeDatabase.memory());
-
-ChatGatewayTarget _buildGatewayTarget() {
-  final gateway = buildTestPairedGateway();
-  return ChatGatewayTarget(
-    relayUri: gateway.relayUri,
-    mailboxId: gateway.mailboxId,
-    deviceId: gateway.deviceId,
-    deviceSecret: gateway.deviceSecret,
-    pluginPublicKey: gateway.pluginPublicKey,
-  );
-}
 
 void main() {
   group('RPC step event and history wire mappers', () {
@@ -203,12 +190,11 @@ void main() {
       () async {
         final db = _openInMemoryDb();
         addTearDown(db.close);
-        final conversations = DriftConversationRepository(db);
         final messages = DriftMessageRepository(db);
         final localStore = DriftChatLocalStore(db);
 
         final t0 = DateTime.utc(2026, 12, 10, 19, 26);
-        await conversations.upsert(Conversation(id: 'conv-1', updatedAt: t0));
+        await db.saveConversation(Conversation(id: 'conv-1', updatedAt: t0));
 
         final steps = [
           const ActivityStep(
@@ -365,18 +351,14 @@ void main() {
         final time = stack.clock.now();
         stack.gatewayClient
           ..syncedConversations = [
-            ChatConversationSummary(
-              conversationId: 'cached',
-              updatedAt: time,
-              latestMessageId: 42,
-            ),
+            Conversation(id: 'cached', updatedAt: time, latestMessageId: 42),
           ]
           ..onFetchHistory = (request) async => ChatHistoryPage(
             unchanged: true,
             hasMore: false,
             messages: const [],
           );
-        await stack.service.connect(_buildGatewayTarget());
+        await stack.service.connect(testGatewayTarget());
 
         await stack.service.reconcileConversationOnOpen('cached');
 
@@ -398,7 +380,7 @@ void main() {
       final stack = await TestChatStack.open();
       addTearDown(stack.dispose);
       final t0 = stack.clock.now();
-      await stack.service.connect(_buildGatewayTarget());
+      await stack.service.connect(testGatewayTarget());
 
       stack.gatewayClient
         ..emitEvent(
@@ -465,7 +447,7 @@ void main() {
         status: ActivityStepStatus.completed,
         toolName: 'web_search',
       );
-      await stack.service.connect(_buildGatewayTarget());
+      await stack.service.connect(testGatewayTarget());
       stack.gatewayClient
         ..emitEvent(
           ChatTurnEvent(
@@ -496,7 +478,7 @@ void main() {
       expect(stack.service.liveActivitySteps, {
         'conv-1': [search],
       });
-      expect(stack.service.streamingDrafts['conv-1']?.text, 'Three spots');
+      expect(stack.service.streamingDrafts['conv-1'], 'Three spots');
 
       stack.gatewayClient.emitEvent(
         ChatIncomingMessageEvent(
@@ -532,7 +514,7 @@ void main() {
       final stack = await TestChatStack.open();
       addTearDown(stack.dispose);
       final t0 = stack.clock.now();
-      await stack.service.connect(_buildGatewayTarget());
+      await stack.service.connect(testGatewayTarget());
 
       stack.gatewayClient.emitEvent(
         const ChatStepEvent(

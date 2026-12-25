@@ -1,10 +1,6 @@
 import 'dart:async';
-import 'dart:typed_data';
 
-import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
-import 'package:apollo/assistant/domain/chat_shelf.dart';
-import 'package:apollo/assistant/domain/last_assistant_view.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_live.dart';
 import 'package:apollo/assistant/presentation/live_notice.dart';
@@ -32,7 +28,6 @@ import '../../live/domain/fake_screen_share.dart';
 import '../../live/domain/fake_telling_judge.dart';
 import '../../live/domain/fake_timers.dart';
 import '../../live/domain/fake_voice_call.dart';
-import '../../support/appearance_fakes.dart';
 import '../../support/assistant_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/live_fakes.dart';
@@ -74,16 +69,9 @@ void main() {
       describeStep: (step) => step.toolName ?? '',
     );
     settings = await LiveSettings.load(MemoryLivePreferencesRepository());
-    assistant = AssistantController(
-      createChat: stack.controller.createView,
-      platform: platform,
-      preferences: MemoryAssistantPreferencesRepository(),
-      isPaired: () => true,
-      shelf: await ChatShelf.load(MemoryChatShelfRepository()),
-      lastView: await LastAssistantView.load(MemoryAssistantViewRepository()),
-      appearance: AppearanceController(
-        repository: MemoryAppearanceRepository(),
-      ),
+    assistant = await buildTestAssistant(
+      stack,
+      platform,
       phoneControl: phone,
       phoneControlPreferences: MemoryPhoneControlPreferencesRepository(
         enabled: true,
@@ -104,15 +92,7 @@ void main() {
       ),
     );
     await assistant.initialize();
-    await stack.service.connect(
-      ChatGatewayTarget(
-        relayUri: Uri.parse('wss://relay.test'),
-        mailboxId: 'mailbox',
-        deviceId: 'phone',
-        deviceSecret: Uint8List(32),
-        pluginPublicKey: Uint8List(32),
-      ),
-    );
+    await stack.service.connect(testGatewayTarget());
     await pumpEventQueue();
   });
   tearDown(() async {
@@ -827,9 +807,11 @@ void main() {
       addTearDown(subscription.cancel);
       assistant.addListener(
         () => stack.service.setVisibility(
-          conversationId: null,
-          previews: const {},
-          tellingConversationId: assistant.tellingConversationId,
+          VisibleChats(
+            conversationId: null,
+            previews: const {},
+            tellingConversationId: assistant.tellingConversationId,
+          ),
         ),
       );
       await open();
@@ -890,7 +872,7 @@ void main() {
             content: ChatApprovalPrompt(
               command: 'rm old',
               actions: const [
-                ChatApprovalAction(
+                ChatPromptAction(
                   label: 'Allow Once',
                   choice: 'once',
                   style: ChatPromptActionStyle.primary,

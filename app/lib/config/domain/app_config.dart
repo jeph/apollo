@@ -66,11 +66,4 @@ final class AppConfig {
     allowCleartextRelay,
     showDebugBanner,
   );
-
-  @override
-  String toString() =>
-      'AppConfig(environment: $environment, appName: $appName, appId: $appId, '
-      'minimumLogLevel: $minimumLogLevel, '
-      'allowCleartextRelay: $allowCleartextRelay, '
-      'showDebugBanner: $showDebugBanner)';
 }

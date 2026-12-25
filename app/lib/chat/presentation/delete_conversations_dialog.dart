@@ -1,5 +1,4 @@
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
-import 'package:apollo/appearance/presentation/apollo_radii.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:material_ui/material_ui.dart';
@@ -34,10 +33,6 @@ class DeleteConversationsDialog extends StatelessWidget {
     final device = isDesktop ? 'this computer' : 'this phone';
     return AlertDialog(
       constraints: _width,
-      backgroundColor: colors.raise,
-      shape: const RoundedRectangleBorder(
-        borderRadius: ApolloRadii.dialogBorder,
-      ),
       title: Text(
         deleting.length == 1
             ? 'Delete conversation?'

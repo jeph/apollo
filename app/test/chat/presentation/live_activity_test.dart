@@ -1,19 +1,14 @@
-import 'package:apollo/appearance/presentation/apollo_theme.dart';
-import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_detail_sheet.dart';
-import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../support/appearance_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/chat_widget_helpers.dart';
-import '../../support/pairing_fakes.dart';
 
 const _phone = Size(390, 844);
 const _wide = Size(1200, 800);
@@ -42,8 +37,8 @@ void main() {
           ('trip', 'Trip to Kyoto'),
           ('dinner', 'Dinner plans'),
         ].indexed)
-          ChatConversationSummary(
-            conversationId: id,
+          Conversation(
+            id: id,
             title: title,
             latestMessageId: 1,
             lastReadMessageId: 1,
@@ -64,23 +59,7 @@ void main() {
         ],
         hasMore: false,
       );
-      final appearance = AppearanceController(
-        repository: MemoryAppearanceRepository(),
-      );
-      addTearDown(appearance.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: ApolloTheme.dark(),
-          home: ChatShell(
-            appearanceController: appearance,
-            chatController: stack.controller,
-            gateway: buildTestPairedGateway(),
-            onCheckConnection: () {},
-            onPairDifferentGateway: () {},
-            onUnpair: () {},
-          ),
-        ),
-      );
+      await tester.pumpWidget(buildChatShell(stack));
       await settleLiveStreams(tester);
     }
 

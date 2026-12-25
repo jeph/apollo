@@ -6,7 +6,6 @@ import 'package:apollo/chat/data/drift_conversation_repository.dart';
 import 'package:apollo/chat/data/drift_message_repository.dart';
 import 'package:apollo/chat/domain/chat_history_fingerprint.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
-import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/shared/crypto/sha256_digest.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:crypto/crypto.dart';
@@ -112,8 +111,8 @@ void main() {
       ]);
       await store.reconcileSyncedConversations(
         [
-          ChatConversationSummary(
-            conversationId: 'c3',
+          Conversation(
+            id: 'c3',
             latestMessageId: 2,
             updatedAt: time.add(const Duration(seconds: 2)),
           ),
@@ -139,16 +138,13 @@ void main() {
       'should read cached IDs together and write only changed summaries',
       () async {
         final conversations = DriftConversationRepository(db);
-        ChatConversationSummary summary(
-          int index, {
-          String? title,
-          int latest = 1,
-        }) => ChatConversationSummary(
-          conversationId: 'c$index',
-          updatedAt: time.add(const Duration(seconds: 1)),
-          latestMessageId: latest,
-          title: title,
-        );
+        Conversation summary(int index, {String? title, int latest = 1}) =>
+            Conversation(
+              id: 'c$index',
+              updatedAt: time.add(const Duration(seconds: 1)),
+              latestMessageId: latest,
+              title: title,
+            );
         final summaries = List.generate(100, summary);
         await messages.upsertAll([
           for (var i = 0; i < 100; i++) message('c$i', 1),

@@ -1,45 +1,19 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
-import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
-import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/chat/presentation/chat_top_bar.dart';
 import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../support/appearance_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/chat_widget_helpers.dart';
-import '../../support/pairing_fakes.dart';
-
-Widget _buildShell({
-  required TestChatStack stack,
-  ThemeData? theme,
-  VoidCallback? onUnpair,
-}) {
-  final appearanceController = AppearanceController(
-    repository: MemoryAppearanceRepository(),
-  );
-  return MaterialApp(
-    theme: theme ?? ApolloTheme.dark(),
-    home: ChatShell(
-      appearanceController: appearanceController,
-      chatController: stack.controller,
-      gateway: buildTestPairedGateway(),
-      onCheckConnection: () {},
-      onPairDifferentGateway: () {},
-      onUnpair: onUnpair ?? () {},
-    ),
-  );
-}
 
 Future<TestChatStack> _openStack(
   WidgetTester tester, {
@@ -116,7 +90,7 @@ void main() {
     testWidgets('should never warn for a one-second disconnect', (
       tester,
     ) async {
-      await tester.pumpWidget(_buildShell(stack: stack));
+      await tester.pumpWidget(buildChatShell(stack));
       await settleLiveStreams(tester);
       stack.gatewayClient.emitConnectionState(
         ChatGatewayConnectionState.disconnected,
@@ -139,7 +113,7 @@ void main() {
     testWidgets(
       'should float connection notices without moving the new chat screen',
       (tester) async {
-        await tester.pumpWidget(_buildShell(stack: stack));
+        await tester.pumpWidget(buildChatShell(stack));
         await settleLiveStreams(tester);
         final greeting = find.text('Good evening');
         final greetingRect = tester.getRect(greeting);
@@ -169,8 +143,8 @@ void main() {
         await _cacheThread(tester, stack, 'conv-long', messageCount: 24);
         stack.gatewayClient
           ..syncedConversations = [
-            ChatConversationSummary(
-              conversationId: 'conv-long',
+            Conversation(
+              id: 'conv-long',
               title: 'Long thread',
               latestMessageId: 24,
               updatedAt: DateTime(2026, 12, 10, 18, 24),
@@ -181,7 +155,7 @@ void main() {
             hasMore: false,
             messages: const [],
           );
-        await tester.pumpWidget(_buildShell(stack: stack));
+        await tester.pumpWidget(buildChatShell(stack));
         await settleLiveStreams(tester);
         stack.controller.openConversation('conv-long');
         await settleLiveStreams(tester);
@@ -216,7 +190,7 @@ void main() {
             'relay offline',
             reason: ChatUnreachableReason.relay,
           );
-        await tester.pumpWidget(_buildShell(stack: stack));
+        await tester.pumpWidget(buildChatShell(stack));
         await settleLiveStreams(tester, settleAnimations: false);
         expect(find.text('Connecting…'), findsOneWidget);
         await tester.pump(const Duration(seconds: 3));
@@ -240,7 +214,7 @@ void main() {
         );
         stack.gatewayClient.connectError =
             const ChatGatewayUnavailableException('offline');
-        await tester.pumpWidget(_buildShell(stack: stack));
+        await tester.pumpWidget(buildChatShell(stack));
         await settleLiveStreams(tester);
         tester.binding
           ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
@@ -273,7 +247,7 @@ void main() {
           conversationId: null,
         );
         stack.gatewayClient.syncedInbox = [card];
-        await tester.pumpWidget(_buildShell(stack: stack));
+        await tester.pumpWidget(buildChatShell(stack));
         await settleLiveStreams(tester);
 
         Future<void> openInbox() async {
@@ -315,7 +289,7 @@ void main() {
       'should create conversation from New Conversation, show live Drift '
       'updates, render Markdown replies, and reopen from recent list',
       (tester) async {
-        await tester.pumpWidget(_buildShell(stack: stack));
+        await tester.pumpWidget(buildChatShell(stack));
         await settleLiveStreams(tester);
 
         expect(find.text('Thursday Dec 10'), findsOneWidget);
@@ -422,7 +396,7 @@ void main() {
     testWidgets('should send a follow-up only once on two taps', (
       tester,
     ) async {
-      await tester.pumpWidget(_buildShell(stack: stack));
+      await tester.pumpWidget(buildChatShell(stack));
       await settleLiveStreams(tester);
       stack.controller.openConversation('travel');
       await settleLiveStreams(tester);
@@ -540,7 +514,7 @@ void main() {
         'offline',
       );
 
-      await tester.pumpWidget(_buildShell(stack: stack));
+      await tester.pumpWidget(buildChatShell(stack));
       await settleLiveStreams(tester);
 
       await tester.enterText(find.byType(TextField), 'Queued offline note');
@@ -555,7 +529,7 @@ void main() {
     testWidgets(
       'should show validation error when outgoing message exceeds UTF-8 limit',
       (tester) async {
-        await tester.pumpWidget(_buildShell(stack: stack));
+        await tester.pumpWidget(buildChatShell(stack));
         await settleLiveStreams(tester);
 
         final oversized = 'a' * (maxOutgoingMessageTextBytes + 1);
@@ -573,7 +547,7 @@ void main() {
     testWidgets(
       'should swap Stop for Send and pass plain text during a live reply',
       (tester) async {
-        await tester.pumpWidget(_buildShell(stack: stack));
+        await tester.pumpWidget(buildChatShell(stack));
         await settleLiveStreams(tester);
         stack.controller.openConversation('travel');
         stack.gatewayClient
@@ -632,7 +606,7 @@ void main() {
     testWidgets('should keep activity on each side of a confirmed steer', (
       tester,
     ) async {
-      await tester.pumpWidget(_buildShell(stack: stack));
+      await tester.pumpWidget(buildChatShell(stack));
       await settleLiveStreams(tester);
       stack.controller.openConversation('travel');
       final now = stack.clock.now();
@@ -746,7 +720,7 @@ void main() {
 
     testWidgets('should show a Live call as it was said, without touching what '
         'Hermes is writing', (tester) async {
-      await tester.pumpWidget(_buildShell(stack: stack));
+      await tester.pumpWidget(buildChatShell(stack));
       await settleLiveStreams(tester);
       stack.controller.openConversation('travel');
       final now = stack.clock.now();
@@ -806,7 +780,7 @@ void main() {
     testWidgets('should move only the steers added to context into chat', (
       tester,
     ) async {
-      await tester.pumpWidget(_buildShell(stack: stack));
+      await tester.pumpWidget(buildChatShell(stack));
       await settleLiveStreams(tester);
       stack.controller.openConversation('travel');
       final now = stack.clock.now();
@@ -915,7 +889,7 @@ void main() {
     testWidgets(
       'should bound pending previews and restore the entire queued draft',
       (tester) async {
-        await tester.pumpWidget(_buildShell(stack: stack));
+        await tester.pumpWidget(buildChatShell(stack));
         await settleLiveStreams(tester);
         stack.controller.openConversation('travel');
         await settleLiveStreams(tester);
@@ -950,7 +924,7 @@ void main() {
     testWidgets(
       'should restore an edit to the original chat after switching away',
       (tester) async {
-        await tester.pumpWidget(_buildShell(stack: stack));
+        await tester.pumpWidget(buildChatShell(stack));
         await settleLiveStreams(tester);
         stack.controller.openConversation('travel');
         await settleLiveStreams(tester);
@@ -977,7 +951,7 @@ void main() {
       tester,
     ) async {
       tester.view.physicalSize = const Size(320, 480);
-      await tester.pumpWidget(_buildShell(stack: stack));
+      await tester.pumpWidget(buildChatShell(stack));
       await settleLiveStreams(tester);
       stack.controller.openConversation('travel');
       await settleLiveStreams(tester);
@@ -999,7 +973,7 @@ void main() {
     testWidgets(
       'should protect drafts and leave refused edits out of the composer',
       (tester) async {
-        await tester.pumpWidget(_buildShell(stack: stack));
+        await tester.pumpWidget(buildChatShell(stack));
         await settleLiveStreams(tester);
         stack.controller.openConversation('travel');
         await settleLiveStreams(tester);
@@ -1031,7 +1005,7 @@ void main() {
       'should render streaming Markdown deltas incrementally, reconcile '
       'cleanly on final message, and show Stop while Hermes works',
       (tester) async {
-        await tester.pumpWidget(_buildShell(stack: stack));
+        await tester.pumpWidget(buildChatShell(stack));
         await settleLiveStreams(tester);
 
         await tester.enterText(
@@ -1135,7 +1109,7 @@ void main() {
         'buffered text or rebuilding the composer on each chunk', (
       tester,
     ) async {
-      await tester.pumpWidget(_buildShell(stack: stack));
+      await tester.pumpWidget(buildChatShell(stack));
       await settleLiveStreams(tester);
       await tester.enterText(find.byType(TextField), 'Explain this');
       await tester.pump();
@@ -1178,7 +1152,7 @@ void main() {
     testWidgets(
       'should send stop RPC and restore the microphone when the turn stops',
       (tester) async {
-        await tester.pumpWidget(_buildShell(stack: stack));
+        await tester.pumpWidget(buildChatShell(stack));
         await settleLiveStreams(tester);
 
         await tester.enterText(find.byType(TextField), 'Run long task');
@@ -1261,7 +1235,7 @@ void main() {
         );
       });
 
-      await tester.pumpWidget(_buildShell(stack: stack));
+      await tester.pumpWidget(buildChatShell(stack));
       await settleLiveStreams(tester);
 
       final t0 = stack.clock.now();
@@ -1301,7 +1275,7 @@ void main() {
       'should show inline composer error when stopTurn fails while keeping '
       'Stop button actionable',
       (tester) async {
-        await tester.pumpWidget(_buildShell(stack: stack));
+        await tester.pumpWidget(buildChatShell(stack));
         await settleLiveStreams(tester);
 
         await tester.enterText(find.byType(TextField), 'Stop error check');
@@ -1367,7 +1341,7 @@ void main() {
           await tester.pumpWidget(
             MediaQuery(
               data: const MediaQueryData(textScaler: TextScaler.linear(2)),
-              child: _buildShell(stack: stack, theme: theme),
+              child: buildChatShell(stack, theme: theme),
             ),
           );
           await settleLiveStreams(tester);
@@ -1435,8 +1409,8 @@ void main() {
       final olderPageGate = Completer<ChatHistoryPage>();
       paginatedStack.gatewayClient
         ..syncedConversations = [
-          ChatConversationSummary(
-            conversationId: 'conv-scroll',
+          Conversation(
+            id: 'conv-scroll',
             title: 'Long thread',
             latestMessageId: 16,
             updatedAt: baseTime.add(const Duration(minutes: 16)),
@@ -1461,22 +1435,14 @@ void main() {
         };
 
       await tester.runAsync(() async {
-        await paginatedStack.service.connect(
-          ChatGatewayTarget(
-            relayUri: Uri.parse('wss://relay.example.com'),
-            mailboxId: 'mbx-1',
-            deviceId: 'dev-1',
-            deviceSecret: Uint8List(32),
-            pluginPublicKey: Uint8List(32),
-          ),
-        );
+        await paginatedStack.service.connect(testGatewayTarget());
       });
 
       tester.view.physicalSize = const Size(390, 500);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
 
-      await tester.pumpWidget(_buildShell(stack: paginatedStack));
+      await tester.pumpWidget(buildChatShell(paginatedStack));
       await settleLiveStreams(tester);
 
       paginatedStack.controller.openConversation('conv-scroll');
@@ -1568,7 +1534,7 @@ void main() {
       );
       await _cacheThread(tester, offline, 'conv-long', messageCount: 24);
       _useShortPhone(tester);
-      await tester.pumpWidget(_buildShell(stack: offline));
+      await tester.pumpWidget(buildChatShell(offline));
       await settleLiveStreams(tester);
 
       offline.controller.openConversation('conv-long');
@@ -1601,7 +1567,7 @@ void main() {
         );
         await _cacheThread(tester, offline, 'conv-long', messageCount: 24);
         _useShortPhone(tester);
-        await tester.pumpWidget(_buildShell(stack: offline));
+        await tester.pumpWidget(buildChatShell(offline));
         await settleLiveStreams(tester);
         offline.controller.openConversation('conv-long');
         await settleLiveStreams(tester);
@@ -1628,8 +1594,8 @@ void main() {
       final olderPage = Completer<ChatHistoryPage>();
       online.gatewayClient
         ..syncedConversations = [
-          ChatConversationSummary(
-            conversationId: 'conv-long',
+          Conversation(
+            id: 'conv-long',
             title: 'Long thread',
             latestMessageId: 24,
             updatedAt: DateTime(2026, 12, 10, 18, 24),
@@ -1644,7 +1610,7 @@ void main() {
           );
         };
       _useShortPhone(tester);
-      await tester.pumpWidget(_buildShell(stack: online));
+      await tester.pumpWidget(buildChatShell(online));
       await settleLiveStreams(tester);
       online.controller.openConversation('conv-long');
       await settleLiveStreams(tester);
@@ -1690,7 +1656,7 @@ void main() {
         ]),
       );
       _useShortPhone(tester);
-      await tester.pumpWidget(_buildShell(stack: offline));
+      await tester.pumpWidget(buildChatShell(offline));
       await settleLiveStreams(tester);
       final seed = find.byKey(const ValueKey<String>('inbox-thread-seed'));
 
@@ -1718,7 +1684,7 @@ void main() {
       await _cacheThread(tester, offline, 'conv-long', messageCount: 24);
       await _cacheThread(tester, offline, 'conv-other', messageCount: 2);
       _useShortPhone(tester);
-      await tester.pumpWidget(_buildShell(stack: offline));
+      await tester.pumpWidget(buildChatShell(offline));
       await settleLiveStreams(tester);
       offline.controller.openConversation('conv-long');
       await settleLiveStreams(tester);
@@ -1748,7 +1714,7 @@ void main() {
       await _cacheThread(tester, offline, 'conv-long', messageCount: 24);
       await _cacheThread(tester, offline, 'conv-other', messageCount: 2);
       _useShortPhone(tester);
-      await tester.pumpWidget(_buildShell(stack: offline));
+      await tester.pumpWidget(buildChatShell(offline));
       await settleLiveStreams(tester);
       offline.controller.openConversation('conv-long');
       await settleLiveStreams(tester);
@@ -1803,7 +1769,7 @@ void main() {
       await tester.runAsync(
         () => offline.localStore.recordServerMessage(question()),
       );
-      await tester.pumpWidget(_buildShell(stack: offline));
+      await tester.pumpWidget(buildChatShell(offline));
       offline.controller.openConversation('conv-gain');
       await settleLiveStreams(tester);
       await tester.drag(find.byType(CustomScrollView), const Offset(0, 100));
@@ -1848,7 +1814,7 @@ void main() {
       await _cacheThread(tester, offline, 'conv-long', messageCount: 24);
       await _cacheThread(tester, offline, 'conv-other', messageCount: 2);
       _useShortPhone(tester);
-      await tester.pumpWidget(_buildShell(stack: offline));
+      await tester.pumpWidget(buildChatShell(offline));
       await settleLiveStreams(tester);
       offline.controller.openConversation('conv-long');
       await settleLiveStreams(tester);
@@ -1883,7 +1849,7 @@ void main() {
               'relay offline',
               reason: ChatUnreachableReason.relay,
             );
-        await tester.pumpWidget(_buildShell(stack: stack));
+        await tester.pumpWidget(buildChatShell(stack));
         await settleLiveStreams(tester);
 
         final banner = find.text("Can't reach the relay");
@@ -1936,7 +1902,7 @@ void main() {
         );
         addTearDown(offlineStack.dispose);
 
-        await offlineStack.conversations.upsert(
+        await offlineStack.db.saveConversation(
           Conversation(
             id: 'conv-lisbon',
             title: 'Lisbon in March',
@@ -1964,7 +1930,7 @@ void main() {
           ),
         ]);
 
-        await tester.pumpWidget(_buildShell(stack: offlineStack));
+        await tester.pumpWidget(buildChatShell(offlineStack));
         await settleLiveStreams(tester);
 
         expect(find.text('Hermes is out of reach'), findsOneWidget);
@@ -2032,7 +1998,7 @@ void main() {
           'message rejected',
         );
 
-        await tester.pumpWidget(_buildShell(stack: stack));
+        await tester.pumpWidget(buildChatShell(stack));
         await settleLiveStreams(tester);
 
         await tester.enterText(
@@ -2075,7 +2041,7 @@ void main() {
     testWidgets(
       'should show Try again button on failed turn and send /retry on tap',
       (tester) async {
-        await tester.pumpWidget(_buildShell(stack: stack));
+        await tester.pumpWidget(buildChatShell(stack));
         await settleLiveStreams(tester);
 
         await tester.enterText(
@@ -2144,8 +2110,8 @@ void main() {
 
         stack.gatewayClient
           ..syncedConversations = [
-            ChatConversationSummary(
-              conversationId: 'conv-1',
+            Conversation(
+              id: 'conv-1',
               updatedAt: stack.clock.now(),
               latestMessageId: 2,
             ),
@@ -2203,7 +2169,7 @@ void main() {
         addTearDown(scaledStack.dispose);
 
         await tester.runAsync(() async {
-          await scaledStack.conversations.upsert(
+          await scaledStack.db.saveConversation(
             Conversation(
               id: 'conv-scale',
               title: 'Lisbon in March',
@@ -2256,7 +2222,7 @@ void main() {
                 size: Size(390, 844),
                 textScaler: TextScaler.linear(2),
               ),
-              child: _buildShell(stack: scaledStack, theme: theme),
+              child: buildChatShell(scaledStack, theme: theme),
             ),
           );
           await settleLiveStreams(tester);

@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:apollo/appearance/domain/appearance_mode.dart';
-import 'package:apollo/assistant/domain/bubble_approval.dart';
+import 'package:apollo/live/domain/live_chat.dart';
 import 'package:apollo/live/domain/live_state.dart';
 import 'package:apollo/live/domain/screen_sharing.dart';
 import 'package:meta/meta.dart';
@@ -35,7 +35,7 @@ enum ScreenCaptureFailure implements Exception {
   failed,
 }
 
-enum AssistantFailure implements Exception { unavailable, failed }
+enum AssistantFailure implements Exception { failed }
 
 @immutable
 sealed class AssistantEvent {
@@ -177,7 +177,7 @@ abstract interface class AssistantPlatform {
     required bool keepsBubble,
     required OrbPlace? seat,
     required BubbleLook? live,
-    required BubbleApproval? approval,
+    required LiveApproval? approval,
     required ScreenSharing? sharing,
   });
 

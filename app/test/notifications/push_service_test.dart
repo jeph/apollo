@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:apollo/app.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/config/domain/app_config.dart';
@@ -271,8 +272,8 @@ void main() {
       await settleLiveStreams(tester);
     }
 
-    ChatConversationSummary summary(int? read) => ChatConversationSummary(
-      conversationId: 'trip',
+    Conversation summary(int? read) => Conversation(
+      id: 'trip',
       latestMessageId: 43,
       lastReadMessageId: read,
       updatedAt: stack.clock.now(),

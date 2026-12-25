@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
-import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
@@ -135,19 +134,21 @@ class ChoicePickerPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
     final parsed = parseChoicePickerHeader(picker);
-    final dismissLabel = picker.isOffer ? 'Not now' : 'Cancel';
 
     return Column(
       key: const ValueKey<String>('choice-picker-panel'),
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _ChoicePickerHeader(
+        PromptHeader(
           label: parsed.headerLabel,
-          dismissLabel: dismissLabel,
-          isSubmitting: isSubmitting,
-          onCancel: () =>
-              unawaited(onRespond(const ChatCancelPromptResponse())),
+          dismissButton: PromptHeaderButton(
+            key: const ValueKey<String>('choice-picker-cancel-button'),
+            label: picker.isOffer ? 'Not now' : 'Cancel',
+            onTap: isSubmitting
+                ? null
+                : () => unawaited(onRespond(const ChatCancelPromptResponse())),
+          ),
         ),
         const SizedBox(height: 10),
         Padding(
@@ -183,50 +184,10 @@ class ChoicePickerPanel extends StatelessWidget {
             option: option,
             enabled: !isSubmitting,
             onTap: () =>
-                unawaited(onRespond(ChatChoiceSelectionResponse(option.value))),
+                unawaited(onRespond(ChatSingleChoiceResponse(option.value))),
           ),
         ],
       ],
-    );
-  }
-}
-
-class _ChoicePickerHeader extends StatelessWidget {
-  const new({
-    required this.label,
-    required this.dismissLabel,
-    required this.isSubmitting,
-    required this.onCancel,
-  });
-
-  final String label;
-  final String dismissLabel;
-  final bool isSubmitting;
-  final VoidCallback onCancel;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.apolloColors;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Row(
-        children: [
-          const ApolloHermesDot(),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              label,
-              style: ApolloTypography.sectionLabel(colors)
-                  .copyWith(color: colors.ink2),
-            ),
-          ),
-          PromptHeaderButton(
-            key: const ValueKey<String>('choice-picker-cancel-button'),
-            label: dismissLabel,
-            onTap: isSubmitting ? null : onCancel,
-          ),
-        ],
-      ),
     );
   }
 }

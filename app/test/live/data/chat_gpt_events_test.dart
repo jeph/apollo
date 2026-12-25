@@ -7,14 +7,8 @@ import 'package:apollo/live/domain/call_end.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/recording_log_sink.dart';
 import '../domain/fake_timers.dart';
-
-final class _RecordingLogSink implements LogSink {
-  final entries = <LogEntry>[];
-
-  @override
-  void write(LogEntry entry) => entries.add(entry);
-}
 
 const Map<String, Object?> _started = {
   'type': 'session.started',
@@ -70,7 +64,7 @@ void main() {
   late int accepted;
   late int dropped;
   late FakeTimers timers;
-  late _RecordingLogSink log;
+  late RecordingLogSink log;
   late ChatGptEvents chatGpt;
 
   setUp(() {
@@ -78,13 +72,13 @@ void main() {
     accepted = 0;
     dropped = 0;
     timers = FakeTimers();
-    log = _RecordingLogSink();
+    log = RecordingLogSink();
     chatGpt = ChatGptEvents(
       emit: events.add,
       onTextAccepted: () => accepted++,
       onTooManyTokens: () => dropped++,
       startTimer: timers.start,
-      log: FilteringAppLogger(minimumLevel: LogLevel.debug, sink: log),
+      log: log.logger,
     );
   });
 

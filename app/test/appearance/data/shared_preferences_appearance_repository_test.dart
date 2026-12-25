@@ -32,6 +32,23 @@ void main() {
       expect(await repository.load(), equals(AppearanceMode.light));
     });
 
+    for (final (stored, mode) in [
+      ('auto', AppearanceMode.auto),
+      ('light', AppearanceMode.light),
+      ('dark', AppearanceMode.dark),
+    ]) {
+      test('should keep reading a saved "$stored" preference', () async {
+        final prefs = SharedPreferencesAsync();
+        await prefs.setString('apollo.appearance_mode', stored);
+
+        expect(
+          await SharedPreferencesAppearanceRepository(preferences: prefs)
+              .load(),
+          equals(mode),
+        );
+      });
+    }
+
     test(
       'should fall back to auto when stored string is unrecognized',
       () async {

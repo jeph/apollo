@@ -1,6 +1,5 @@
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
-import 'package:meta/meta.dart';
 
 const List<String> _weekdayNames = [
   'Monday',
@@ -10,16 +9,6 @@ const List<String> _weekdayNames = [
   'Friday',
   'Saturday',
   'Sunday',
-];
-
-const List<String> _shortWeekdayNames = [
-  'Mon',
-  'Tue',
-  'Wed',
-  'Thu',
-  'Fri',
-  'Sat',
-  'Sun',
 ];
 
 const List<String> _shortMonthNames = [
@@ -37,22 +26,20 @@ const List<String> _shortMonthNames = [
   'Dec',
 ];
 
-enum ConversationDateBucket { today, yesterday, earlier }
+enum ConversationDateBucket {
+  today('Today'),
+  yesterday('Yesterday'),
+  earlier('Earlier');
 
-@immutable
-final class ConversationDateSection {
-  new({required this.bucket, required List<Conversation> conversations})
-    : conversations = List<Conversation>.unmodifiable(conversations);
+  new(this.label);
 
-  final ConversationDateBucket bucket;
-  final List<Conversation> conversations;
-
-  String get label => switch (bucket) {
-    ConversationDateBucket.today => 'Today',
-    ConversationDateBucket.yesterday => 'Yesterday',
-    ConversationDateBucket.earlier => 'Earlier',
-  };
+  final String label;
 }
+
+typedef ConversationDateSection = ({
+  String label,
+  List<Conversation> conversations,
+});
 
 String formatTimeOfDayGreeting(DateTime localTime) {
   final hour = localTime.hour;
@@ -95,7 +82,7 @@ String formatConversationListTimestamp(
   }
   final dayDifference = _localCalendarDayDifference(local, localNow);
   if (dayDifference >= 1 && dayDifference <= 6) {
-    return _shortWeekdayNames[local.weekday - 1];
+    return _weekdayNames[local.weekday - 1].substring(0, 3);
   }
   final month = _shortMonthNames[local.month - 1];
   if (local.year != localNow.year) {
@@ -125,35 +112,18 @@ List<ConversationDateSection> groupConversationsByDate(
   List<Conversation> conversations, {
   required DateTime now,
 }) {
-  final today = <Conversation>[];
-  final yesterday = <Conversation>[];
-  final earlier = <Conversation>[];
+  final sections = <ConversationDateBucket, List<Conversation>>{};
   for (final conversation in conversations) {
-    switch (classifyConversationDateBucket(conversation.updatedAt, now: now)) {
-      case ConversationDateBucket.today:
-        today.add(conversation);
-      case ConversationDateBucket.yesterday:
-        yesterday.add(conversation);
-      case ConversationDateBucket.earlier:
-        earlier.add(conversation);
-    }
+    final bucket = classifyConversationDateBucket(
+      conversation.updatedAt,
+      now: now,
+    );
+    (sections[bucket] ??= []).add(conversation);
   }
-  return <ConversationDateSection>[
-    if (today.isNotEmpty)
-      ConversationDateSection(
-        bucket: ConversationDateBucket.today,
-        conversations: today,
-      ),
-    if (yesterday.isNotEmpty)
-      ConversationDateSection(
-        bucket: ConversationDateBucket.yesterday,
-        conversations: yesterday,
-      ),
-    if (earlier.isNotEmpty)
-      ConversationDateSection(
-        bucket: ConversationDateBucket.earlier,
-        conversations: earlier,
-      ),
+  return [
+    for (final bucket in ConversationDateBucket.values)
+      if (sections[bucket] case final conversations?)
+        (label: bucket.label, conversations: conversations),
   ];
 }
 

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
+import 'package:apollo/appearance/presentation/apollo_settings_page.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -44,35 +45,12 @@ class _LiveVoiceScreenState extends State<LiveVoiceScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Voice'),
-      leadingWidth: 68,
-      leading: Center(
-        child: ApolloRoundIconButton(
-          tooltip: 'Back',
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.chevron_left_rounded),
-        ),
-      ),
-    ),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 22, 14, 24),
-        children: [
-          ApolloGroupedCard(rows: widget.voices.map(_row).toList()),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
-            child: Text(
-              'You hear it from your next Live call.',
-              textAlign: TextAlign.center,
-              style: ApolloTypography.caption(context.apolloColors)
-                  .copyWith(color: context.apolloColors.ink2),
-            ),
-          ),
-        ],
-      ),
-    ),
+  Widget build(BuildContext context) => ApolloSettingsPage(
+    title: 'Voice',
+    children: [
+      ApolloGroupedCard(rows: widget.voices.map(_row).toList()),
+      const ApolloSettingsNote('You hear it from your next Live call.'),
+    ],
   );
 
   Widget _row(String voice) {

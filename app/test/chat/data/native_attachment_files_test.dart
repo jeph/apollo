@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:apollo/chat/data/native_attachment_files.dart';
-import 'package:apollo/chat/data/system_chat_clock.dart';
 import 'package:apollo/chat/domain/attachment_files.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:file_picker/file_picker.dart';
@@ -88,7 +87,7 @@ void main() {
       final files = NativeAttachmentFiles(
         FilePickerPlatform.instance,
         camera: ImagePicker(),
-        clock: const SystemChatClock(),
+        now: DateTime.now,
         clearTemporaryFiles: false,
         storage: DesktopDownloads(() async => folder),
         screenshot: null,
@@ -146,7 +145,7 @@ void main() {
         final files = NativeAttachmentFiles(
           FilePickerPlatform.instance,
           camera: ImagePicker(),
-          clock: const SystemChatClock(),
+          now: DateTime.now,
           clearTemporaryFiles: false,
           storage: DesktopDownloads(() async => downloads),
           screenshot: null,

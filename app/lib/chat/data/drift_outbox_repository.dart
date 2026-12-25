@@ -69,20 +69,17 @@ final class DriftOutboxRepository implements OutboxRepository {
     Set<String> busyConversations = const {},
     bool canUpload = true,
   }) async {
-    final pendingStatus = outboxStatusToStorage(OutboxMessageStatus.pending);
     final table = _db.outboxMessagesTable;
     final unacceptedReplies = _db.selectOnly(table)
       ..addColumns([table.conversationId])
       ..where(
         table.inboxCardId.isNotNull() &
-            table.status
-                .equals(outboxStatusToStorage(OutboxMessageStatus.sending))
-                .not(),
+            table.status.equals(OutboxMessageStatus.sending.name).not(),
       );
     final query = _selectOrderedOutbox()
       ..where(
         (row) =>
-            row.status.equals(pendingStatus) &
+            row.status.equals(OutboxMessageStatus.pending.name) &
             (row.inboxCardId.isNotNull() |
                 row.conversationId.isNotInQuery(unacceptedReplies)),
       );
@@ -134,7 +131,7 @@ final class DriftOutboxRepository implements OutboxRepository {
   Future<bool> markSending(String clientMessageId) async {
     final changed = await _updatePending(clientMessageId).write(
       OutboxMessagesTableCompanion.custom(
-        status: Variable(outboxStatusToStorage(OutboxMessageStatus.sending)),
+        status: Variable(OutboxMessageStatus.sending.name),
         attemptCount: _db.outboxMessagesTable.attemptCount + const Constant(1),
       ),
     );
@@ -144,11 +141,10 @@ final class DriftOutboxRepository implements OutboxRepository {
   UpdateStatement<$OutboxMessagesTableTable, OutboxMessageRow> _updatePending(
     String clientMessageId,
   ) {
-    final pendingStatus = outboxStatusToStorage(OutboxMessageStatus.pending);
     return _db.update(_db.outboxMessagesTable)..where(
       (table) =>
           table.clientMessageId.equals(clientMessageId) &
-          table.status.equals(pendingStatus),
+          table.status.equals(OutboxMessageStatus.pending.name),
     );
   }
 
@@ -174,15 +170,13 @@ final class DriftOutboxRepository implements OutboxRepository {
   }
 
   OutboxMessagesTableCompanion _withStatus(OutboxMessageStatus status) =>
-      OutboxMessagesTableCompanion(
-        status: Value(outboxStatusToStorage(status)),
-      );
+      OutboxMessagesTableCompanion(status: Value(status.name));
 
   @override
   Future<int> resetInFlightToPending() {
-    final sendingStatus = outboxStatusToStorage(OutboxMessageStatus.sending);
-    return (_db.update(_db.outboxMessagesTable)
-          ..where((table) => table.status.equals(sendingStatus)))
+    return (_db.update(_db.outboxMessagesTable)..where(
+          (table) => table.status.equals(OutboxMessageStatus.sending.name),
+        ))
         .write(_withStatus(OutboxMessageStatus.pending));
   }
 
@@ -193,7 +187,6 @@ final class DriftOutboxRepository implements OutboxRepository {
     )..where((table) => table.clientMessageId.equals(clientMessageId))).go();
   }
 
-  @override
   Future<void> deleteByConversation(String conversationId) async {
     await (_db.delete(
       _db.outboxMessagesTable,

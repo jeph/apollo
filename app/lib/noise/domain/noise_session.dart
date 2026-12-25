@@ -7,34 +7,19 @@ import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/noise/domain/noise_framing.dart';
 
 final class NoiseSession {
-  factory({
-    required NoiseCipherState cipher,
-    required MessageCompressor compressor,
-    FramingConfig? framingConfig,
-  }) {
-    final resolvedConfig = framingConfig ?? defaultFramingConfig;
-    return NoiseSession._(
-      cipher: cipher,
-      compressor: compressor,
-      framingConfig: resolvedConfig,
-      reassembler: FrameReassembler(
-        compressor: compressor,
-        config: resolvedConfig,
-      ),
-    );
-  }
-
-  new _({
+  new({
     required this._cipher,
     required this._compressor,
-    required this._framingConfig,
-    required this._reassembler,
-  });
+    FramingConfig? framingConfig,
+  }) : _framingConfig = framingConfig ?? defaultFramingConfig;
 
   final NoiseCipherState _cipher;
   final MessageCompressor _compressor;
   final FramingConfig _framingConfig;
-  final FrameReassembler _reassembler;
+  late final _reassembler = FrameReassembler(
+    compressor: _compressor,
+    config: _framingConfig,
+  );
 
   bool get handshakeFinished => _cipher.handshakeFinished;
 

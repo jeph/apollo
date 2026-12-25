@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:apollo/chat/data/drift_message_repository.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
@@ -15,13 +14,7 @@ import '../../support/chat_fakes.dart';
 
 final _time = DateTime.utc(2026, 12, 10, 19, 26);
 
-final _target = ChatGatewayTarget(
-  relayUri: Uri.parse('wss://relay.example.test'),
-  mailboxId: 'mailbox-1',
-  deviceId: 'device-1',
-  deviceSecret: Uint8List(32),
-  pluginPublicKey: Uint8List(32),
-);
+final ChatGatewayTarget _target = testGatewayTarget();
 
 ActivityStep _search(String result) => ActivityStep(
   stepId: 'search',
@@ -138,8 +131,8 @@ void main() {
         ..onFetchHistory = serve
         ..syncedConversations = [
           for (final chat in ['dinner', 'trains'])
-            ChatConversationSummary(
-              conversationId: chat,
+            Conversation(
+              id: chat,
               title: chat,
               latestMessageId: 3,
               updatedAt: _time,

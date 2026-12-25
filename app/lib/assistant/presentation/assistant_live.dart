@@ -31,6 +31,16 @@ const _loudDecibels = -10.0;
 const _faintVoice = 0.1;
 const _quietDecibels = -45.0;
 
+typedef LiveCallbacks = ({
+  PhoneAccess Function() phoneAccess,
+
+  /// Gets the IDs of the chat and of the message in it.
+  void Function(String conversationId, String messageId) onRequestSent,
+
+  /// Gets the IDs of the chat and of everything that was sent in the call.
+  void Function(String conversationId, Set<String> messageIds) onStopAsked,
+});
+
 /// Joins a Live call to the assistant's bubble and sheet. The card is for text
 /// and Live is only the bubble, so opening the sheet ends the call.
 final class AssistantLive extends ChangeNotifier {
@@ -160,16 +170,9 @@ final class AssistantLive extends ChangeNotifier {
   /// If not, the open card or Apollo says why or asks for what is missing.
   /// Without either nothing happens. [allowsBubble] first leads to Android's
   /// setting for it.
-  ///
-  /// [onRequestSent] gets the IDs of the chat and of the message in it, and
-  /// [onStopAsked] those of everything that was sent in the call.
   Future<bool> start({
     required String? Function() conversationId,
-    required PhoneAccess Function() phoneAccess,
-    required void Function(String conversationId, String messageId)
-    onRequestSent,
-    required void Function(String conversationId, Set<String> messageIds)
-    onStopAsked,
+    required LiveCallbacks callbacks,
     bool allowsBubble = false,
   }) async {
     if (_isOn || _isPreparing || _isIntroducing) return false;
@@ -184,14 +187,7 @@ final class AssistantLive extends ChangeNotifier {
       _isPreparing = false;
       _changed();
     }
-    unawaited(
-      _call(
-        conversationId(),
-        phoneAccess: phoneAccess,
-        onRequestSent: onRequestSent,
-        onStopAsked: onStopAsked,
-      ),
-    );
+    unawaited(_call(conversationId(), callbacks));
     return true;
   }
 
@@ -256,26 +252,14 @@ final class AssistantLive extends ChangeNotifier {
     agentName: _agentName(),
   );
 
-  Future<void> _call(
-    String? conversationId, {
-    required PhoneAccess Function() phoneAccess,
-    required void Function(String conversationId, String messageId)
-    onRequestSent,
-    required void Function(String conversationId, Set<String> messageIds)
-    onStopAsked,
-  }) async {
+  Future<void> _call(String? conversationId, LiveCallbacks callbacks) async {
     _isOn = true;
     _startsMuted = false;
     _hasClosedSheet = false;
     _messageIds.clear();
     _changed();
     try {
-      final end = await _run(
-        conversationId,
-        phoneAccess: phoneAccess,
-        onRequestSent: onRequestSent,
-        onStopAsked: onStopAsked,
-      );
+      final end = await _run(conversationId, callbacks);
       _allowanceBackAt = end is UsedUp ? end.resetsAt : null;
       _notice = _noticeOf(end);
       if (_notice != null) _openSheet();
@@ -336,14 +320,7 @@ final class AssistantLive extends ChangeNotifier {
     _changed();
   }
 
-  Future<CallEnd> _run(
-    String? conversationId, {
-    required PhoneAccess Function() phoneAccess,
-    required void Function(String conversationId, String messageId)
-    onRequestSent,
-    required void Function(String conversationId, Set<String> messageIds)
-    onStopAsked,
-  }) async {
+  Future<CallEnd> _run(String? conversationId, LiveCallbacks callbacks) async {
     if (!await _connect()) {
       return _isHungUp ? const HungUp() : const CallUnavailable();
     }
@@ -358,16 +335,17 @@ final class AssistantLive extends ChangeNotifier {
       chat: chat,
       voice: _createVoice(),
       judge: _judge,
-      phoneAccess: phoneAccess,
+      phoneAccess: callbacks.phoneAccess,
       quietTime: _settings.quietTime,
       screen: _screen,
       startTimer: _startTimer,
       onChanged: _followSession,
       onRequestSent: (messageId) {
         _messageIds.add(messageId);
-        onRequestSent(chat.conversationId, messageId);
+        callbacks.onRequestSent(chat.conversationId, messageId);
       },
-      onStopAsked: () => onStopAsked(chat.conversationId, _messageIds),
+      onStopAsked: () =>
+          callbacks.onStopAsked(chat.conversationId, _messageIds),
     );
     _session = session;
     _isTelling = true;

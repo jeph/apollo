@@ -5,12 +5,7 @@ import 'package:apollo/live/domain/news.dart';
 import 'package:apollo/live/domain/spoken_signal.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 
-typedef HandedOver = ({
-  String requestId,
-  String text,
-  bool canShowScreen,
-  bool canControlPhone,
-});
+typedef HandedOver = ({String requestId, String text, PhoneAccess access});
 
 final class FakeLiveChat implements LiveChat {
   new({this.conversationId = 'chat'});
@@ -48,17 +43,11 @@ final class FakeLiveChat implements LiveChat {
   Future<String?> handOver({
     required String requestId,
     required String text,
-    required bool canShowScreen,
-    required bool canControlPhone,
+    required PhoneAccess access,
     required LookFirst lookFirst,
   }) {
     this.lookFirst = lookFirst;
-    handedOver.add((
-      requestId: requestId,
-      text: text,
-      canShowScreen: canShowScreen,
-      canControlPhone: canControlPhone,
-    ));
+    handedOver.add((requestId: requestId, text: text, access: access));
     return send(requestId);
   }
 

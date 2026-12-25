@@ -2,8 +2,6 @@ import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
-import 'package:apollo/assistant/domain/chat_shelf.dart';
-import 'package:apollo/assistant/domain/last_assistant_view.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_sheet.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
@@ -55,21 +53,13 @@ void main() {
     phoneControl = FakePhoneControl();
     bubbles = BubbleController(const AndroidBubbles(channel));
     await bubbles.initialize();
-    assistant = AssistantController(
-      createChat: stack.controller.createView,
-      platform: platform,
-      preferences: MemoryAssistantPreferencesRepository(),
-      isPaired: () => true,
-      shelf: await ChatShelf.load(MemoryChatShelfRepository()),
-      lastView: await LastAssistantView.load(MemoryAssistantViewRepository()),
-      appearance: AppearanceController(
-        repository: MemoryAppearanceRepository(),
-      ),
+    assistant = await buildTestAssistant(
+      stack,
+      platform,
       phoneControl: phoneControl,
       phoneControlPreferences: MemoryPhoneControlPreferencesRepository(
         enabled: true,
       ),
-      live: await idleLive(platform, stack.service),
     );
     await assistant.initialize();
   });

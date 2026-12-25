@@ -24,30 +24,19 @@ class ChatConnectionOverlay extends StatelessWidget {
   Widget build(BuildContext context) => Stack(
     children: [
       Positioned.fill(child: child),
-      Positioned(
-        top: 0,
-        left: 0,
-        right: 0,
-        child: IgnorePointer(
-          child: Center(
-            child: ChatConnectionBanner(snapshot: snapshot, now: now),
+      if (snapshot.isInterrupted)
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: IgnorePointer(
+            child: Center(
+              child: _ConnectionNotice(snapshot: snapshot, now: now),
+            ),
           ),
         ),
-      ),
     ],
   );
-}
-
-class ChatConnectionBanner extends StatelessWidget {
-  const new({required this.snapshot, required this.now, super.key});
-
-  final ChatConnectionSnapshot snapshot;
-  final DateTime now;
-
-  @override
-  Widget build(BuildContext context) => snapshot.isInterrupted
-      ? _ConnectionNotice(snapshot: snapshot, now: now)
-      : const SizedBox.shrink();
 }
 
 class _ConnectionNotice extends StatefulWidget {

@@ -167,8 +167,7 @@ final class _RemoteChat implements LiveChat {
   Future<String?> handOver({
     required String requestId,
     required String text,
-    required bool canShowScreen,
-    required bool canControlPhone,
+    required PhoneAccess access,
     required LookFirst lookFirst,
   }) async {
     final taken = await _spoken.take(text);

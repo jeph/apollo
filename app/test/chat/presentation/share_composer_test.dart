@@ -1,17 +1,12 @@
-import 'package:apollo/appearance/presentation/apollo_theme.dart';
-import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/data/shared_content_receiver.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
-import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../support/appearance_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/chat_widget_helpers.dart';
-import '../../support/pairing_fakes.dart';
 
 void main() {
   group('Share composer', () {
@@ -24,10 +19,6 @@ void main() {
     });
     tearDown(() => stack.dispose());
     Future<void> launch(WidgetTester tester) async {
-      final appearance = AppearanceController(
-        repository: MemoryAppearanceRepository(),
-      );
-      addTearDown(appearance.dispose);
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         channel,
         (call) async => null,
@@ -38,18 +29,7 @@ void main() {
       );
       addTearDown(receiver.dispose);
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ApolloTheme.dark(),
-          home: ChatShell(
-            appearanceController: appearance,
-            chatController: stack.controller,
-            gateway: buildTestPairedGateway(),
-            onCheckConnection: () {},
-            onPairDifferentGateway: () {},
-            onUnpair: () {},
-            sharedContentReceiver: receiver,
-          ),
-        ),
+        buildChatShell(stack, sharedContentReceiver: receiver),
       );
       await settleLiveStreams(tester);
     }
@@ -128,7 +108,7 @@ void main() {
         await launch(tester);
         final now = stack.controller.now();
         await tester.runAsync(
-          () => stack.conversations.upsert(
+          () => stack.db.saveConversation(
             Conversation(
               id: 'lisbon',
               title: 'Lisbon in March',

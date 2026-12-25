@@ -42,15 +42,7 @@ void main() {
   late int lastMessageId;
   late bool paired;
 
-  Future<void> connect() => stack.service.connect(
-    ChatGatewayTarget(
-      relayUri: Uri.parse('wss://relay.test'),
-      mailboxId: 'mailbox',
-      deviceId: 'phone',
-      deviceSecret: Uint8List(32),
-      pluginPublicKey: Uint8List(32),
-    ),
-  );
+  Future<void> connect() => stack.service.connect(testGatewayTarget());
 
   Future<void> startAssistant() async {
     assistant = AssistantController(
@@ -500,7 +492,7 @@ void main() {
     });
 
     test('should show a new chat once the last one was deleted', () async {
-      await stack.conversations.upsert(
+      await stack.db.saveConversation(
         Conversation(id: 'trip', updatedAt: stack.clock.now()),
       );
       await open();
@@ -588,7 +580,7 @@ void main() {
     test('should be the newest of all until one was used here', () async {
       expect(assistant.lastConversationId, isNull);
       for (final (index, id) in ['older', 'newest', 'old'].indexed) {
-        await stack.conversations.upsert(
+        await stack.db.saveConversation(
           Conversation(
             id: id,
             updatedAt: stack.clock.now().add(Duration(hours: index % 2)),
@@ -843,7 +835,7 @@ void main() {
     });
 
     test('should count as unopened when Android refuses', () async {
-      platform.failure = AssistantFailure.unavailable;
+      platform.failure = AssistantFailure.failed;
       expect(await assistant.openLink(link), isFalse);
     });
   });
@@ -1109,7 +1101,7 @@ void main() {
     group('after closing chats and reopening from the bubble', () {
       Future<void> addChats(List<String> newestFirst) async {
         for (final (index, id) in newestFirst.indexed) {
-          await stack.conversations.upsert(
+          await stack.db.saveConversation(
             Conversation(
               id: id,
               updatedAt: stack.clock.now().subtract(Duration(hours: index)),
@@ -1403,8 +1395,8 @@ void main() {
       await goOffline();
       expect(assistant.needsConnection, isTrue);
       stack.gatewayClient.syncedConversations = [
-        ChatConversationSummary(
-          conversationId: 'conv-1',
+        Conversation(
+          id: 'conv-1',
           latestMessageId: 1,
           updatedAt: stack.clock.now(),
         ),
@@ -1431,8 +1423,8 @@ void main() {
       expect(assistant.screenConversationId, isNull);
 
       stack.gatewayClient.syncedConversations = [
-        ChatConversationSummary(
-          conversationId: 'conv-1',
+        Conversation(
+          id: 'conv-1',
           latestMessageId: 1,
           updatedAt: stack.clock.now(),
         ),

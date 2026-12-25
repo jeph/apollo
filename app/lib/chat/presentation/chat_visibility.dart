@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
@@ -14,14 +15,7 @@ enum ChatSurface { app, bubble, assistant }
 final class ChatVisibility {
   new(this._send);
 
-  final void Function({
-    required String? conversationId,
-    required Set<String> previews,
-    required String? screenConversationId,
-    required bool canControlPhone,
-    required String? tellingConversationId,
-  })
-  _send;
+  final void Function(VisibleChats) _send;
   final _rows = <Object, ({String id, ChatSurface surface})>{};
   String? _primary;
   String? _overlay;
@@ -34,11 +28,9 @@ final class ChatVisibility {
   bool _canControlPhone = false;
   bool _isScreenInUse = false;
   bool _foreground = false;
-  String? _sent;
+  ({String? selected, String? screen, bool canControl, String? telling}) _sent =
+      (selected: null, screen: null, canControl: false, telling: null);
   Set<String> _previews = const {};
-  String? _sentScreen;
-  bool _sentControl = false;
-  String? _sentTelling;
   bool _scheduled = false;
 
   void primary(String? id, {required bool foreground}) {
@@ -130,24 +122,23 @@ final class ChatVisibility {
         ? _screen
         : null;
     final canControl = screen != null && _canControlPhone;
-    if (_sent == selected &&
-        _sentScreen == screen &&
-        _sentControl == canControl &&
-        _sentTelling == _telling &&
-        setEquals(_previews, previews)) {
-      return;
-    }
-    _sent = selected;
-    _sentScreen = screen;
-    _sentControl = canControl;
-    _sentTelling = _telling;
+    final next = (
+      selected: selected,
+      screen: screen,
+      canControl: canControl,
+      telling: _telling,
+    );
+    if (_sent == next && setEquals(_previews, previews)) return;
+    _sent = next;
     _previews = previews;
     _send(
-      conversationId: selected,
-      previews: previews,
-      screenConversationId: screen,
-      canControlPhone: canControl,
-      tellingConversationId: _telling,
+      VisibleChats(
+        conversationId: selected,
+        previews: previews,
+        screenConversationId: screen,
+        canControlPhone: canControl,
+        tellingConversationId: _telling,
+      ),
     );
   }
 }

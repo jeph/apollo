@@ -1,16 +1,11 @@
 import 'dart:async';
 
-import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
-import 'package:apollo/assistant/domain/chat_shelf.dart';
-import 'package:apollo/assistant/domain/last_assistant_view.dart';
-import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/phone_control/data/android_phone_control.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:json_rpc_2/json_rpc_2.dart' as json_rpc_2;
 
-import '../support/appearance_fakes.dart';
 import '../support/assistant_fakes.dart';
 import '../support/chat_fakes.dart';
 import '../support/live_fakes.dart';
@@ -107,21 +102,13 @@ void main() {
       final connection = await connectChat(serve);
       final stack = await TestChatStack.open(gateway: connection.client);
       final platform = FakeAssistantPlatform();
-      final assistant = AssistantController(
-        createChat: stack.controller.createView,
-        platform: platform,
-        preferences: MemoryAssistantPreferencesRepository(),
-        isPaired: () => true,
-        shelf: await ChatShelf.load(MemoryChatShelfRepository()),
-        lastView: await LastAssistantView.load(MemoryAssistantViewRepository()),
-        appearance: AppearanceController(
-          repository: MemoryAppearanceRepository(),
-        ),
+      final assistant = await buildTestAssistant(
+        stack,
+        platform,
         phoneControl: AndroidPhoneControl(channel),
         phoneControlPreferences: MemoryPhoneControlPreferencesRepository(
           enabled: true,
         ),
-        live: await idleLive(platform, stack.service),
       );
       addTearDown(() async {
         assistant.dispose();

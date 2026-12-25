@@ -1,7 +1,7 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:apollo/chat/domain/chat_exceptions.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
@@ -10,13 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../support/chat_fakes.dart';
 
 void main() {
-  final target = ChatGatewayTarget(
-    relayUri: Uri.parse('ws://127.0.0.1:8080'),
-    mailboxId: 'inbox-mailbox',
-    deviceId: 'phone-a',
-    deviceSecret: Uint8List(32),
-    pluginPublicKey: Uint8List(32),
-  );
+  final target = testGatewayTarget();
   InboxCard card(int id, {String? thread}) => InboxCard(
     cardId: id,
     title: null,
@@ -32,10 +26,7 @@ void main() {
       () async {
         final stack = await TestChatStack.open();
         addTearDown(stack.dispose);
-        final summary = ChatConversationSummary(
-          conversationId: 'keep',
-          updatedAt: stack.clock.now(),
-        );
+        final summary = Conversation(id: 'keep', updatedAt: stack.clock.now());
         stack.gatewayClient.onSync = (_, _, _, _) async =>
             syncSnapshot(conversations: [summary], conversationCursor: 'a:1');
         await stack.service.connect(target);

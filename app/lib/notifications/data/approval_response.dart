@@ -106,7 +106,7 @@ final class RpcApprovalResponse {
       remoteStaticPublicKey: gateway.pluginPublicKey,
     );
     try {
-      await connected.client.respond(
+      await connected.respond(
         promptId: action.promptId,
         conversationId: action.conversationId,
         choice: action.decision.name,

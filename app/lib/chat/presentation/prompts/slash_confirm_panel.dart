@@ -1,8 +1,7 @@
 import 'dart:async';
 
-import 'package:apollo/appearance/presentation/apollo_colors.dart';
-import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
+import 'package:apollo/chat/presentation/chat_controls.dart';
 import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
 import 'package:apollo/chat/presentation/prompts/prompt_panel.dart';
 import 'package:material_ui/material_ui.dart';
@@ -59,9 +58,11 @@ class SlashConfirmPanel extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SlashConfirmHeader(
+        IconHeader(
+          icon: Icons.warning_amber_rounded,
           title: displayTitle,
           subtitle: isCommand ? 'command' : null,
+          subtitleHeight: 16,
         ),
         if (bodyMessage.isNotEmpty) ...[
           const SizedBox(height: 10),
@@ -81,61 +82,10 @@ class SlashConfirmPanel extends StatelessWidget {
             onPressed: isSubmitting
                 ? null
                 : () => unawaited(
-                    onRespond(ChatSlashConfirmDecisionResponse(action.choice)),
+                    onRespond(ChatSingleChoiceResponse(action.choice)),
                   ),
           ),
         ],
-      ],
-    );
-  }
-}
-
-class _SlashConfirmHeader extends StatelessWidget {
-  const new({required this.title, this.subtitle});
-
-  final String title;
-  final String? subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.apolloColors;
-    return Row(
-      children: [
-        Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            color: colors.popSunk,
-            shape: BoxShape.circle,
-          ),
-          alignment: Alignment.center,
-          child: Icon(Icons.warning_amber_rounded, size: 20, color: colors.ink),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: ApolloTypography.body(colors).copyWith(
-                  fontSize: 17,
-                  height: 22 / 17,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              if (subtitle != null)
-                Text(
-                  subtitle!,
-                  style: ApolloTypography.mono(colors).copyWith(
-                    fontSize: 12.5,
-                    height: 16 / 12.5,
-                    color: colors.ink3,
-                  ),
-                ),
-            ],
-          ),
-        ),
       ],
     );
   }

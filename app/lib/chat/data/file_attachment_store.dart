@@ -7,11 +7,11 @@ import 'package:apollo/chat/domain/attachment_cache.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
-import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/shared/crypto/background_sha256.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:path_provider/path_provider.dart'
     show MissingPlatformDirectoryException;
+import 'package:pool/pool.dart';
 
 typedef _Transfer = ({
   Future<File> result,
@@ -21,15 +21,15 @@ typedef _Transfer = ({
 final class FileAttachmentStore implements AttachmentStore {
   new({
     required this._cacheDirectory,
-    required this._clock,
+    required this._now,
     this._diskLimit = 500 * 1000 * 1000,
   });
 
   final Future<Directory> Function() _cacheDirectory;
-  final ChatClock _clock;
+  final DateTime Function() _now;
   final int _diskLimit;
   Directory? _directory;
-  Future<void> _tail = Future<void>.value();
+  final _oneAtATime = Pool(1);
   Map<String, int> _sizes = {};
   int _total = 0;
   bool _indexed = false;
@@ -47,24 +47,19 @@ final class FileAttachmentStore implements AttachmentStore {
     _posters[file] = image;
   }
 
-  Future<T> _serialized<T>(Future<T> Function(Directory) operation) async {
-    final previous = _tail;
-    final done = Completer<void>();
-    _tail = done.future;
-    await previous;
-    try {
-      final directory = _directory ??= Directory.fromUri(
-        (await _cacheDirectory()).uri.resolve('attachments/'),
-      );
-      return await operation(directory);
-    } on MissingPlatformDirectoryException {
-      throw const FileSystemException('Cache directory unavailable');
-    } on PlatformException {
-      throw const FileSystemException('Cache directory unavailable');
-    } finally {
-      done.complete();
-    }
-  }
+  Future<T> _serialized<T>(Future<T> Function(Directory) operation) =>
+      _oneAtATime.withResource(() async {
+        try {
+          final directory = _directory ??= Directory.fromUri(
+            (await _cacheDirectory()).uri.resolve('attachments/'),
+          );
+          return await operation(directory);
+        } on MissingPlatformDirectoryException {
+          throw const FileSystemException('Cache directory unavailable');
+        } on PlatformException {
+          throw const FileSystemException('Cache directory unavailable');
+        }
+      });
 
   @override
   Future<Uint8List?> load(
@@ -90,7 +85,7 @@ final class FileAttachmentStore implements AttachmentStore {
   Future<void> _touch(File entry) async {
     final size = _sizes.remove(entry.path);
     if (size != null) _sizes[entry.path] = size;
-    final now = _clock.now().millisecondsSinceEpoch;
+    final now = _now().millisecondsSinceEpoch;
     _lastAccess = now > _lastAccess ? now : _lastAccess + 1;
     try {
       await entry.setLastModified(

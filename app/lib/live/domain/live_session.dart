@@ -15,9 +15,6 @@ import 'package:apollo/live/domain/voice_call.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 import 'package:apollo/phone_control/domain/phone_bridge.dart';
 
-/// What the user allows Hermes on this phone at the moment.
-typedef PhoneAccess = ({bool canShowScreen, bool canControlPhone});
-
 /// A step of hanging up takes a second, or six when the call was still
 /// starting. The bubble must not stay on the screen for one that never ends.
 const longestEndingStep = Duration(seconds: 8);
@@ -196,15 +193,13 @@ final class LiveSession {
 
   Future<void> _handOver(String requestId, String text) async {
     _looking.add(requestId);
-    final (:canShowScreen, :canControlPhone) = _phoneAccess();
     final String? messageId;
     var isOnScreen = false;
     try {
       messageId = await _chat.handOver(
         requestId: requestId,
         text: text,
-        canShowScreen: canShowScreen,
-        canControlPhone: canControlPhone,
+        access: _phoneAccess(),
         lookFirst: (question, {required needsScreen}) async {
           final answer = await _lookFirst(question, needsScreen: needsScreen);
           isOnScreen = answer is SeenOnScreen;

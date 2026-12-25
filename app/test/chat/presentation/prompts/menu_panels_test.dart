@@ -610,7 +610,7 @@ void main() {
         );
         await tester.pump();
 
-        expect(responses, const [ChatChoiceSelectionResponse('high')]);
+        expect(responses, const [ChatSingleChoiceResponse('high')]);
       },
     );
 
@@ -715,12 +715,12 @@ void main() {
                 title: '/undo',
                 message: 'This removes the last exchange from history.',
                 actions: const [
-                  ChatSlashConfirmAction(
+                  ChatPromptAction(
                     label: 'Approve Once',
                     choice: 'once',
                     style: ChatPromptActionStyle.primary,
                   ),
-                  ChatSlashConfirmAction(
+                  ChatPromptAction(
                     label: 'Cancel',
                     choice: 'cancel',
                     style: ChatPromptActionStyle.secondary,
@@ -761,17 +761,17 @@ void main() {
               '⚠️ **Confirm /undo**\n\n'
               'This removes the last user/assistant exchange from history.',
           actions: const [
-            ChatSlashConfirmAction(
+            ChatPromptAction(
               label: 'Approve Once',
               choice: 'once',
               style: ChatPromptActionStyle.primary,
             ),
-            ChatSlashConfirmAction(
+            ChatPromptAction(
               label: 'Always Approve',
               choice: 'always',
               style: ChatPromptActionStyle.secondary,
             ),
-            ChatSlashConfirmAction(
+            ChatPromptAction(
               label: 'Cancel',
               choice: 'cancel',
               style: ChatPromptActionStyle.secondary,
@@ -811,8 +811,8 @@ void main() {
       await tester.pump();
 
       expect(responses, const [
-        ChatSlashConfirmDecisionResponse('always'),
-        ChatSlashConfirmDecisionResponse('cancel'),
+        ChatSingleChoiceResponse('always'),
+        ChatSingleChoiceResponse('cancel'),
       ]);
     });
   });
@@ -861,10 +861,7 @@ void main() {
             ],
             isWorking: false,
             now: now,
-            failedTurn: const FailedTurnState(
-              conversationId: 'conv-1',
-              error: 'Usage limit reached',
-            ),
+            failedTurn: (error: 'Usage limit reached'),
             activePrompt: menuPrompt,
             onOpenMenu: () {},
             onStartNewConversation: () {},

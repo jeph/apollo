@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
-import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
+import 'package:apollo/chat/presentation/chat_controls.dart';
 import 'package:apollo/chat/presentation/prompts/prompt_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -112,10 +112,18 @@ class _QuestionPromptPanelState extends State<QuestionPromptPanel> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _QuestionHeader(
-          isSubmitting: widget.isSubmitting,
-          onSkip: () =>
-              unawaited(widget.onRespond(const ChatSkipQuestionResponse())),
+        PromptHeader(
+          label: 'Hermes asks',
+          dismissButton: PromptHeaderButton(
+            key: const ValueKey<String>('question-skip-button'),
+            label: 'Skip',
+            semanticLabel: 'Skip question',
+            onTap: widget.isSubmitting
+                ? null
+                : () => unawaited(
+                    widget.onRespond(const ChatSkipQuestionResponse()),
+                  ),
+          ),
         ),
         if (question.question.trim().isNotEmpty) ...[
           const SizedBox(height: 8),
@@ -180,40 +188,6 @@ class _QuestionPromptPanelState extends State<QuestionPromptPanel> {
           ),
         ],
       ],
-    );
-  }
-}
-
-class _QuestionHeader extends StatelessWidget {
-  const new({required this.isSubmitting, required this.onSkip});
-
-  final bool isSubmitting;
-  final VoidCallback onSkip;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.apolloColors;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Row(
-        children: [
-          const ApolloHermesDot(),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'Hermes asks',
-              style: ApolloTypography.sectionLabel(colors)
-                  .copyWith(color: colors.ink2),
-            ),
-          ),
-          PromptHeaderButton(
-            key: const ValueKey<String>('question-skip-button'),
-            label: 'Skip',
-            semanticLabel: 'Skip question',
-            onTap: isSubmitting ? null : onSkip,
-          ),
-        ],
-      ),
     );
   }
 }
@@ -299,8 +273,6 @@ class _QuestionFreeTextField extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
     final style = ApolloTypography.body(colors);
-    final buttonBackground = canSend ? colors.accent : colors.line2;
-    final buttonForeground = canSend ? colors.accentInk : colors.ink3;
 
     return Container(
       constraints: const BoxConstraints(minHeight: 50),
@@ -324,43 +296,23 @@ class _QuestionFreeTextField extends StatelessWidget {
                 textCapitalization: TextCapitalization.sentences,
                 style: style,
                 textAlignVertical: TextAlignVertical.center,
-                cursorColor: colors.accent,
-                decoration: promptInputDecoration(
+                decoration: borderlessInputDecoration(
                   context,
                   hint: placeholder,
                   style: style,
+                  maintainHintSize: false,
                 ),
               ),
             ),
           ),
           const SizedBox(width: 8),
-          Tooltip(
-            message: 'Send answer',
-            child: Semantics(
-              button: true,
-              enabled: canSend,
-              label: 'Send answer',
-              child: SizedBox(
-                width: 40,
-                height: 40,
-                child: Material(
-                  color: buttonBackground,
-                  shape: const CircleBorder(),
-                  child: ApolloInkWell(
-                    key: const ValueKey<String>('question-free-text-send'),
-                    onTap: canSend ? onSubmit : null,
-                    customBorder: const CircleBorder(),
-                    child: Center(
-                      child: Icon(
-                        Icons.arrow_upward_rounded,
-                        size: 20,
-                        color: buttonForeground,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+          FilledCircleButton(
+            key: const ValueKey<String>('question-free-text-send'),
+            label: 'Send answer',
+            background: colors.accent,
+            foreground: colors.accentInk,
+            onPressed: canSend ? onSubmit : null,
+            icon: FilledCircleButton.sendIcon,
           ),
         ],
       ),

@@ -88,18 +88,10 @@ final class BubbleController extends ChangeNotifier
 
   Map<String, BubbleThread> _snapshot(Map<String, BubbleThread> threads) {
     final previous = _lastRender?.threads;
-    if (previous == null || previous.length != threads.length) {
-      return Map.of(threads);
-    }
-    final keys = previous.keys.iterator;
-    for (final id in threads.keys) {
-      if (!keys.moveNext() ||
-          keys.current != id ||
-          previous[id] != threads[id]) {
-        return Map.of(threads);
-      }
-    }
-    return previous;
+    final isUnchanged =
+        mapEquals(previous, threads) &&
+        listEquals([...?previous?.keys], [...threads.keys]);
+    return isUnchanged ? previous! : Map.of(threads);
   }
 
   Future<void> _sync(Future<BubbleState> request) async {

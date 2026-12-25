@@ -1,11 +1,8 @@
 import 'dart:async';
 
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
-import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
-import 'package:apollo/assistant/domain/chat_shelf.dart';
-import 'package:apollo/assistant/domain/last_assistant_view.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_row_circle.dart';
 import 'package:apollo/assistant/presentation/assistant_sheet.dart';
@@ -16,16 +13,13 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_connection_banner.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../support/appearance_fakes.dart';
 import '../../support/assistant_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/chat_widget_helpers.dart';
 import '../../support/live_fakes.dart';
-import '../../support/phone_control_fakes.dart';
 
 void main() {
   late TestChatStack stack;
@@ -53,30 +47,9 @@ void main() {
     platform = FakeAssistantPlatform();
     appOpenings = 0;
     lastMessageId = 0;
-    assistant = AssistantController(
-      createChat: stack.controller.createView,
-      platform: platform,
-      preferences: MemoryAssistantPreferencesRepository(),
-      isPaired: () => true,
-      shelf: await ChatShelf.load(MemoryChatShelfRepository()),
-      lastView: await LastAssistantView.load(MemoryAssistantViewRepository()),
-      appearance: AppearanceController(
-        repository: MemoryAppearanceRepository(),
-      ),
-      phoneControl: FakePhoneControl(),
-      phoneControlPreferences: MemoryPhoneControlPreferencesRepository(),
-      live: await idleLive(platform, stack.service),
-    );
+    assistant = await buildTestAssistant(stack, platform);
     await assistant.initialize();
-    await stack.service.connect(
-      ChatGatewayTarget(
-        relayUri: Uri.parse('wss://relay.test'),
-        mailboxId: 'mailbox',
-        deviceId: 'phone',
-        deviceSecret: Uint8List(32),
-        pluginPublicKey: Uint8List(32),
-      ),
-    );
+    await stack.service.connect(testGatewayTarget());
     await pumpEventQueue();
   });
   tearDown(() async {
@@ -499,7 +472,7 @@ void main() {
         approval: ChatApprovalPrompt(
           command: 'rm -rf build',
           actions: const [
-            ChatApprovalAction(
+            ChatPromptAction(
               choice: 'once',
               label: 'Run once',
               style: ChatPromptActionStyle.primary,
@@ -740,7 +713,7 @@ void main() {
         final ids = [for (var i = 0; i < count; i++) 'chat-$i'];
         await tester.runAsync(() async {
           for (final id in ids) {
-            await stack.conversations.upsert(
+            await stack.db.saveConversation(
               Conversation(id: id, title: id, updatedAt: stack.clock.now()),
             );
           }

@@ -5,10 +5,10 @@ import 'package:apollo/appearance/domain/appearance_mode.dart';
 import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
-import 'package:apollo/assistant/domain/bubble_approval.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/domain/last_assistant_view.dart';
 import 'package:apollo/assistant/domain/live_introduction.dart';
+import 'package:apollo/live/domain/live_chat.dart';
 import 'package:apollo/live/domain/live_state.dart';
 import 'package:apollo/live/domain/screen_sharing.dart';
 
@@ -20,7 +20,7 @@ typedef AssistantRender = ({
   bool keepsBubble,
   OrbPlace? seat,
   BubbleLook? live,
-  BubbleApproval? approval,
+  LiveApproval? approval,
   ScreenSharing? sharing,
 });
 
@@ -119,7 +119,7 @@ final class FakeAssistantPlatform implements AssistantPlatform {
     required bool keepsBubble,
     required OrbPlace? seat,
     required BubbleLook? live,
-    required BubbleApproval? approval,
+    required LiveApproval? approval,
     required ScreenSharing? sharing,
   }) async {
     _throwFailure();
@@ -175,7 +175,7 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   @override
   Future<void> openSheet() async {
     _throwFailure();
-    if (refusesSheet) throw AssistantFailure.unavailable;
+    if (refusesSheet) throw AssistantFailure.failed;
     sheetOpenings++;
   }
 

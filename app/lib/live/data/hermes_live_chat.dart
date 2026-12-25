@@ -152,15 +152,13 @@ final class HermesLiveChat implements LiveChat {
   Future<String?> handOver({
     required String requestId,
     required String text,
-    required bool canShowScreen,
-    required bool canControlPhone,
+    required PhoneAccess access,
     required LookFirst lookFirst,
   }) async {
     final handOver = _handOver(
       requestId,
       text,
-      canShowScreen: canShowScreen,
-      canControlPhone: canControlPhone,
+      access: access,
       lookFirst: lookFirst,
     );
     _handOvers.add(handOver);
@@ -174,8 +172,7 @@ final class HermesLiveChat implements LiveChat {
   Future<String?> _handOver(
     String requestId,
     String handedOver, {
-    required bool canShowScreen,
-    required bool canControlPhone,
+    required PhoneAccess access,
     required LookFirst lookFirst,
   }) async {
     final stopsBefore = _stops;
@@ -200,12 +197,7 @@ final class HermesLiveChat implements LiveChat {
       if (answer is ForHermes) await earlier;
       final isStopped = _stops > stopsBefore;
       if (answer is ForHermes && !isStopped) {
-        return await _send(
-          requestId,
-          request,
-          canShowScreen: canShowScreen,
-          canControlPhone: canControlPhone,
-        );
+        return await _send(requestId, request, access);
       }
       if (!isStopped) _keepUnasked(request, answer);
       if (answer is SeenOnScreen && !isStopped) {
@@ -229,18 +221,17 @@ final class HermesLiveChat implements LiveChat {
 
   Future<String> _send(
     String requestId,
-    SpokenRequest request, {
-    required bool canShowScreen,
-    required bool canControlPhone,
-  }) async {
+    SpokenRequest request,
+    PhoneAccess access,
+  ) async {
     final lines = newestLines([..._unsavedLines, ...request.lines]);
     _unsavedLines.clear();
     _hasAskedHermes = true;
     final message = await _service.enqueueMessage(
       conversationId: conversationId,
       rawText: request.text,
-      canShowScreen: canShowScreen,
-      canControlPhone: canControlPhone,
+      canShowScreen: access.canShowScreen,
+      canControlPhone: access.canControlPhone,
       fromLive: true,
       callContext: request.context,
       spokenLines: lines,

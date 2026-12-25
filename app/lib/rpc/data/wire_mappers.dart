@@ -10,6 +10,7 @@ import 'package:apollo/rpc/data/wire_types.g.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
+import 'package:apollo/shared/utc_epoch.dart';
 
 Map<String, dynamic>? tryAsStringKeyedMap(Object? value) =>
     value is Map<String, dynamic> ? value : null;
@@ -107,7 +108,7 @@ RpcApprovalPrompt _approvalPromptFromWire(ApprovalPromptWire wire) {
     reason: wire.reason,
     actions: wire.actions
         .map(
-          (action) => RpcApprovalAction(
+          (action) => RpcPromptAction(
             label: action.label,
             choice: action.choice,
             style: _promptActionStyleFromWire(action.style),
@@ -168,7 +169,7 @@ RpcSlashConfirmPrompt _slashConfirmPromptFromWire(SlashConfirmPromptWire wire) {
     message: wire.message,
     actions: wire.actions
         .map(
-          (action) => RpcSlashConfirmAction(
+          (action) => RpcPromptAction(
             label: action.label,
             choice: action.choice,
             style: _promptActionStyleFromWire(action.style),
@@ -228,10 +229,7 @@ InboxCard _inboxCardFromWire(InboxCardWire wire, {String prefix = ''}) =>
       cardId: wire.cardId,
       title: wire.title,
       content: prefix.isEmpty ? wire.content : '$prefix${wire.content}',
-      createdAt: DateTime.fromMillisecondsSinceEpoch(
-        wire.createdAtMs,
-        isUtc: true,
-      ),
+      createdAt: fromUtcEpochMs(wire.createdAtMs),
       isRead: wire.isRead,
       conversationId: switch (wire.conversationId) {
         final id? when isValidConversationId(id) => id,
@@ -330,7 +328,7 @@ MessageMatch _messageMatchFromWire(ConversationMatchWire match) => MessageMatch(
     WireMessageRole.USER => ChatMessageRole.user,
     WireMessageRole.ASSISTANT => ChatMessageRole.assistant,
   },
-  sentAt: DateTime.fromMillisecondsSinceEpoch(match.timestampMs, isUtc: true),
+  sentAt: fromUtcEpochMs(match.timestampMs),
   matchCount: match.matchCount,
   snippet: [
     for (final part in match.snippet)
@@ -707,7 +705,7 @@ ApolloRpcException mapRpcErrorToDomain({
     rpcReasonLiveNotSignedIn => LiveNotSignedInRpcException(details),
     rpcReasonLiveUsedUp when resetsAtMs != null => LiveUsedUpRpcException(
       details,
-      resetsAt: DateTime.fromMillisecondsSinceEpoch(resetsAtMs, isUtc: true),
+      resetsAt: fromUtcEpochMs(resetsAtMs),
     ),
     rpcReasonLiveRefused => LiveRefusedRpcException(
       details,

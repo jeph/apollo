@@ -4,7 +4,6 @@ import 'package:apollo/agent/presentation/agent_name_entry.dart';
 import 'package:apollo/agent/presentation/agent_name_scope.dart';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
-import 'package:apollo/appearance/presentation/apollo_radii.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/appearance/presentation/appearance_mode_selector.dart';
@@ -84,10 +83,6 @@ class SettingsScreen extends StatelessWidget {
       context: context,
       builder: (dialogContext) => AlertDialog(
         scrollable: isDesktop,
-        backgroundColor: colors.raise,
-        shape: const RoundedRectangleBorder(
-          borderRadius: ApolloRadii.dialogBorder,
-        ),
         title: Text(
           'Unpair this $device?',
           style: ApolloTypography.title(colors),
@@ -250,24 +245,23 @@ class _AssistantEntry extends StatelessWidget {
     final colors = context.apolloColors;
     return Padding(
       padding: const EdgeInsets.only(top: 22),
-      child: Material(
-        color: colors.sunk,
-        borderRadius: ApolloRadii.cardBorder,
-        clipBehavior: Clip.antiAlias,
-        child: ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-          title: Text('Assistant', style: ApolloTypography.body(colors)),
-          subtitle: Text(
-            'Ask ${context.agentName} from any app',
-            style: ApolloTypography.caption(colors),
-          ),
-          trailing: Icon(Icons.chevron_right_rounded, color: colors.ink2),
-          onTap: () => Navigator.of(context).push<void>(
-            MaterialPageRoute<void>(
-              builder: (_) => AssistantSettingsScreen(ports: ports),
+      child: ApolloGroupedCard(
+        rows: [
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+            title: Text('Assistant', style: ApolloTypography.body(colors)),
+            subtitle: Text(
+              'Ask ${context.agentName} from any app',
+              style: ApolloTypography.caption(colors),
+            ),
+            trailing: Icon(Icons.chevron_right_rounded, color: colors.ink2),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(
+                builder: (_) => AssistantSettingsScreen(ports: ports),
+              ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -297,24 +291,23 @@ class _BubbleSection extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SizedBox(height: 22),
-            Material(
-              color: colors.sunk,
-              borderRadius: ApolloRadii.cardBorder,
-              clipBehavior: Clip.antiAlias,
-              child: MergeSemantics(
-                child: ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-                  title: Text(
-                    'Chat bubbles',
-                    style: ApolloTypography.body(colors),
-                  ),
-                  onTap: _toggle,
-                  trailing: ApolloSwitch(
-                    value: controller.enabled,
-                    onChanged: (_) => _toggle(),
+            ApolloGroupedCard(
+              rows: [
+                MergeSemantics(
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+                    title: Text(
+                      'Chat bubbles',
+                      style: ApolloTypography.body(colors),
+                    ),
+                    onTap: _toggle,
+                    trailing: ApolloSwitch(
+                      value: controller.enabled,
+                      onChanged: (_) => _toggle(),
+                    ),
                   ),
                 ),
-              ),
+              ],
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),

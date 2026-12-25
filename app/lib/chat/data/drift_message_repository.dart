@@ -9,6 +9,7 @@ import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
 import 'package:apollo/shared/crypto/sha256_digest.dart';
+import 'package:apollo/shared/utc_epoch.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/drift.dart';
 
@@ -239,7 +240,6 @@ final class DriftMessageRepository implements MessageRepository {
 
   static final _ascii = RegExp(r'^[\x00-\x7F]+$');
 
-  @override
   Future<ChatMessage> upsert(IncomingChatMessage message) {
     return _db.transaction(() async {
       final localId = await _upsertSingle(message);
@@ -250,7 +250,6 @@ final class DriftMessageRepository implements MessageRepository {
     });
   }
 
-  @override
   Future<void> upsertAll(List<IncomingChatMessage> messages) async {
     if (messages.isEmpty) {
       return;
@@ -383,31 +382,21 @@ final class DriftMessageRepository implements MessageRepository {
       return;
     }
 
-    final latestPersisted =
-        await (_db.select(_db.messagesTable)
-              ..where(
-                (table) =>
-                    table.conversationId.equals(conversationId) &
-                    table.serverMessageId.isNotNull(),
-              )
-              ..orderBy([(table) => OrderingTerm.desc(table.serverMessageId)])
-              ..limit(1))
-            .getSingleOrNull();
-
-    final latestAny =
-        latestPersisted ??
+    // Descending order puts messages without a server ID last.
+    final latest =
         await (_db.select(_db.messagesTable)
               ..where((table) => table.conversationId.equals(conversationId))
               ..orderBy([
+                (table) => OrderingTerm.desc(table.serverMessageId),
                 (table) => OrderingTerm.desc(table.createdAtMs),
                 (table) => OrderingTerm.desc(table.localId),
               ])
               ..limit(1))
             .getSingleOrNull();
 
-    final newLatestId = latestPersisted?.serverMessageId;
+    final newLatestId = latest?.serverMessageId;
 
-    final preview = _preview(latestAny);
+    final preview = _preview(latest);
     if (conversation.latestMessageId == newLatestId &&
         conversation.latestMessagePreview == preview) {
       return;

@@ -1,5 +1,4 @@
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
-import 'package:apollo/appearance/presentation/apollo_radii.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -29,10 +28,6 @@ Future<bool> confirmPhoneControl(
     context: context,
     builder: (dialogContext) => AlertDialog(
       scrollable: true,
-      backgroundColor: colors.raise,
-      shape: const RoundedRectangleBorder(
-        borderRadius: ApolloRadii.dialogBorder,
-      ),
       title: Text(
         'Let Hermes control your phone?',
         style: ApolloTypography.title(colors),

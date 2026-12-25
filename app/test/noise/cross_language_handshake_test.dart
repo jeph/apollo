@@ -11,6 +11,7 @@ import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/noise/domain/noise_session.dart';
 import 'package:apollo/rpc/data/noise_gateway_connector.dart';
 import 'package:apollo/rpc/data/rpc_message_codec.dart';
+import 'package:apollo/shared/hex.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'hex_codec.dart';
@@ -33,7 +34,7 @@ final class _PythonNoisePeer {
       'python',
       '../plugin/tests/noise/responder.py',
       mode,
-      bytesToHex(psk),
+      encodeLowerHex(psk),
     ]);
 
     final lines = StreamIterator<String>(
@@ -58,7 +59,7 @@ final class _PythonNoisePeer {
     List<Uint8List> frames,
   ) async {
     for (final frame in frames) {
-      process.stdin.writeln(bytesToHex(frame));
+      process.stdin.writeln(encodeLowerHex(frame));
     }
     await process.stdin.flush();
     expect(await lines.moveNext(), isTrue);

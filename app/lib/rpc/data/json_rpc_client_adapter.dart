@@ -59,7 +59,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   final List<RpcServerEvent> _pendingEvents = <RpcServerEvent>[];
   bool _hasHadListener = false;
   late final Future<void> _listenFuture;
-  Future<void> _stagedSends = Future<void>.value();
+  final _stagedSends = Pool(1);
   final _downloadSlots = Pool(maxInFlightAttachmentChunks);
 
   @override
@@ -246,11 +246,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     }
 
     final files = attachments.toList(growable: false);
-    final previous = _stagedSends;
-    final done = Completer<void>();
-    _stagedSends = done.future;
-    try {
-      await previous;
+    return await _stagedSends.withResource(() async {
       final checksums = _checksums(files)..ignore();
       final uploaded = resumeUpload ? await _uploadOffset(clientMessageId) : 0;
       final chunks = await _uploadChunks(clientMessageId, files, uploaded);
@@ -261,9 +257,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
       ])..ignore();
       await Future.wait(chunks);
       return await receipt;
-    } finally {
-      done.complete();
-    }
+    });
   }
 
   Future<Iterable<Future<void>>> _uploadChunks(

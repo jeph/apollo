@@ -94,23 +94,15 @@ void main() {
         ..onFetchHistory = serve
         ..syncedConversations = [
           for (final id in [_lease, _gym])
-            ChatConversationSummary(
-              conversationId: id,
+            Conversation(
+              id: id,
               title: id,
               latestMessageId: newest,
               lastReadMessageId: newest,
               updatedAt: DateTime.utc(2026),
             ),
         ];
-      await chat.attachGateway(
-        ChatGatewayTarget(
-          relayUri: Uri.parse('wss://relay.example.test'),
-          mailboxId: 'mailbox-1',
-          deviceId: 'device-1',
-          deviceSecret: Uint8List(32),
-          pluginPublicKey: Uint8List(32),
-        ),
-      );
+      await chat.attachGateway(testGatewayTarget());
       await pumpEventQueue();
     });
     tearDown(() => stack.dispose());

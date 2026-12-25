@@ -4,9 +4,7 @@ import 'package:apollo/shared/crypto/sha256_digest.dart';
 import 'package:cryptography/cryptography.dart';
 
 final class CryptographySha256Digest implements Sha256Digest {
-  new({Sha256? algorithm}) : _algorithm = algorithm ?? Sha256();
-
-  final Sha256 _algorithm;
+  final _algorithm = Sha256();
 
   @override
   Future<Uint8List> hash(Uint8List bytes) async {

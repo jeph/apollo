@@ -21,10 +21,9 @@ Set<String> longWordsOf(String text) => {
 
 /// News the voice got to tell, and how much of it the user has heard.
 final class GivenNews {
-  new(this.news, this._rules);
+  new(this.news);
 
   final News news;
-  final DeliveryRules _rules;
 
   /// In the order of the news.
   late final List<String> ownWords = longWordsOf(excerpt)
@@ -52,7 +51,7 @@ final class GivenNews {
   /// even before the voice gets to the news.
   bool get isBeingFinished => lastTelling.reason == TellingReason.wasCutOff;
 
-  bool get isSummary => news.text.length > _rules.longestToldInFull;
+  bool get isSummary => news.text.length > DeliveryRules.longestToldInFull;
 
   /// Null when it went as often as it may, which is once for each reason. After
   /// "hold on", the voice sometimes doesn't finish until it is told that the
@@ -61,7 +60,7 @@ final class GivenNews {
   /// again would only repeat it.
   TellingReason? get nextReason {
     if (isWithdrawn) return null;
-    final isMostlyHeard = (shareHeard ?? 0) >= _rules.toldShare;
+    final isMostlyHeard = (shareHeard ?? 0) >= DeliveryRules.toldShare;
     if (isBeingFinished && (_hasGoneOn || isMostlyHeard)) return null;
     final reason = isPartlyHeard
         ? TellingReason.wasCutOff
@@ -87,13 +86,13 @@ final class GivenNews {
   /// could be missing.
   bool startJudgement() {
     if (isWithdrawn || excerpt.isEmpty) return false;
-    return ++_judgements <= _rules.mostJudgements;
+    return ++_judgements <= DeliveryRules.mostJudgements;
   }
 
   String _excerptOf(String text) {
     final characters = text.runes;
-    if (characters.length <= _rules.longestExcerpt) return text;
-    final half = _rules.longestExcerpt ~/ 2;
+    if (characters.length <= DeliveryRules.longestExcerpt) return text;
+    const half = DeliveryRules.longestExcerpt ~/ 2;
     final start = String.fromCharCodes(characters.take(half));
     final end = String.fromCharCodes(characters.skip(characters.length - half));
     return '$start $end';
@@ -122,9 +121,9 @@ final class GivenNews {
 
   /// Null when the news has too few words to recognize it by.
   double? shareIn(Set<String> words) {
-    if (ownWords.length < _rules.fewestOwnWords) return null;
+    if (ownWords.length < DeliveryRules.fewestOwnWords) return null;
     final expected = isSummary
-        ? math.min(ownWords.length, _rules.longWordsInSummary)
+        ? math.min(ownWords.length, DeliveryRules.longWordsInSummary)
         : ownWords.length;
     return math.min(1, countIn(words) / expected);
   }
@@ -132,7 +131,9 @@ final class GivenNews {
   /// Whether a turn with these words can have been about it at all.
   bool couldBeToldBy(Set<String> words) =>
       (shareIn(words) ?? 0) >=
-      (isSummary ? _rules.toldShareOfSummary : _rules.toldShareInSilence);
+      (isSummary
+          ? DeliveryRules.toldShareOfSummary
+          : DeliveryRules.toldShareInSilence);
 
   int countIn(Set<String> words) =>
       ownWords.where((word) => _isIn(words, word)).length;

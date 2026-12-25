@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
-import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/attachment_files.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
@@ -13,6 +12,7 @@ import 'package:apollo/chat/presentation/attachments/attachment_card.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_drop_target.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_scope.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
+import 'package:apollo/chat/presentation/chat_controls.dart';
 import 'package:apollo/chat/presentation/shared_content_destination_selector.dart';
 import 'package:apollo/chat/presentation/slash_command_autocomplete.dart';
 import 'package:apollo/chat/presentation/voice_button.dart';
@@ -542,18 +542,32 @@ class _ChatComposerState extends State<ChatComposer> {
           ),
   );
 
-  Widget? get _send => _hasDraft
-      ? _SendButton(
-          enabled: _canSend,
+  Widget? _send(ApolloColors colors) => _hasDraft
+      ? FilledCircleButton(
+          key: const ValueKey<String>('send-message'),
+          label: 'Send message',
+          background: colors.accent,
+          foreground: colors.accentInk,
           onPressed: _canSend ? () => unawaited(_submit()) : null,
+          icon: FilledCircleButton.sendIcon,
         )
       : null;
 
-  Widget? _stop(bool canStop) {
+  Widget? _stop(ApolloColors colors, {required bool canStop}) {
     if (!widget.isWorking || widget.onStop == null) return null;
-    return _StopButton(
-      enabled: canStop,
+    return FilledCircleButton(
+      key: const ValueKey<String>('stop-response'),
+      label: 'Stop response',
+      background: colors.bubble,
+      foreground: colors.bubbleInk,
       onPressed: canStop ? () => unawaited(widget.onStop!()) : null,
+      icon: (color) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(3),
+        ),
+        child: const SizedBox(width: 12, height: 12),
+      ),
     );
   }
 
@@ -596,25 +610,15 @@ class _ChatComposerState extends State<ChatComposer> {
             onContentInserted: _attachFromKeyboard,
           ),
           style: inputStyle,
-          cursorColor: colors.accent,
-          decoration: InputDecoration(
-            isDense: true,
-            filled: false,
-            border: InputBorder.none,
-            enabledBorder: InputBorder.none,
-            focusedBorder: InputBorder.none,
-            disabledBorder: InputBorder.none,
-            errorBorder: InputBorder.none,
-            focusedErrorBorder: InputBorder.none,
-            visualDensity: VisualDensity.standard,
-            contentPadding: const EdgeInsets.symmetric(vertical: 6),
-            hintText: _share != null
+          decoration: borderlessInputDecoration(
+            context,
+            hint: _share != null
                 ? 'Ask about this'
                 : _attachments.isEmpty
                 ? widget.placeholder
                 : 'Add a caption',
-            hintStyle: ApolloTypography.message(colors)
-                .copyWith(color: colors.ink3),
+            style: ApolloTypography.message(colors),
+            contentPadding: const EdgeInsets.symmetric(vertical: 6),
           ),
         ),
       ),
@@ -626,7 +630,7 @@ class _ChatComposerState extends State<ChatComposer> {
         const SizedBox(width: 6),
         Expanded(child: field),
         const SizedBox(width: 10),
-        if (_send ?? _stop(canStop) case final action?)
+        if (_send(colors) ?? _stop(colors, canStop: canStop) case final action?)
           action
         else if (widget.offersVoiceMessages)
           VoiceButton(
@@ -876,92 +880,6 @@ class _AttachmentTray extends StatelessWidget {
               ),
             ),
         ],
-      ),
-    );
-  }
-}
-
-class _StopButton extends StatelessWidget {
-  const new({required this.enabled, required this.onPressed});
-
-  final bool enabled;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.apolloColors;
-    final background = enabled ? colors.bubble : colors.line2;
-    final foreground = enabled ? colors.bubbleInk : colors.ink3;
-
-    return Tooltip(
-      message: 'Stop response',
-      child: Semantics(
-        button: true,
-        enabled: enabled,
-        label: 'Stop response',
-        child: SizedBox(
-          width: 40,
-          height: 40,
-          child: Material(
-            color: background,
-            shape: const CircleBorder(),
-            child: ApolloInkWell(
-              onTap: onPressed,
-              customBorder: const CircleBorder(),
-              child: Center(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: foreground,
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                  child: const SizedBox(width: 12, height: 12),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SendButton extends StatelessWidget {
-  const new({required this.enabled, required this.onPressed});
-
-  final bool enabled;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.apolloColors;
-    final background = enabled ? colors.accent : colors.line2;
-    final foreground = enabled ? colors.accentInk : colors.ink3;
-
-    return Tooltip(
-      message: 'Send message',
-      child: Semantics(
-        button: true,
-        enabled: enabled,
-        label: 'Send message',
-        child: SizedBox(
-          width: 40,
-          height: 40,
-          child: Material(
-            color: background,
-            shape: const CircleBorder(),
-            child: ApolloInkWell(
-              onTap: onPressed,
-              customBorder: const CircleBorder(),
-              child: Center(
-                child: Icon(
-                  Icons.arrow_upward_rounded,
-                  size: 20,
-                  color: foreground,
-                ),
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }

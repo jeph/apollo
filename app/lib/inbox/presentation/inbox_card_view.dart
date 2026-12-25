@@ -73,11 +73,10 @@ class InboxDayHeader extends StatelessWidget {
 
   String get _label =>
       switch (classifyConversationDateBucket(createdAt, now: now)) {
-        ConversationDateBucket.today => 'Today',
-        ConversationDateBucket.yesterday => 'Yesterday',
         ConversationDateBucket.earlier => formatLongCalendarDate(
           createdAt.toLocal(),
         ),
+        final bucket => bucket.label,
       };
 
   @override

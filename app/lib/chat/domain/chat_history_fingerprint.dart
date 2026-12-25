@@ -15,10 +15,7 @@ Future<String> computeHistoryPageFingerprint(
     final serverId = message.serverMessageId!;
     final steps = message.steps!;
     final contentBytes = utf8.encode(message.content);
-    final roleWire = switch (message.role) {
-      ChatMessageRole.user => 'user',
-      ChatMessageRole.assistant => 'assistant',
-    };
+    final roleWire = message.role.name;
     builder
       ..add(ascii.encode('$serverId:$roleWire:${contentBytes.length}:'))
       ..add(contentBytes)
@@ -51,20 +48,13 @@ Future<String> computeHistoryPageFingerprint(
 }
 
 void _appendStepFingerprint(BytesBuilder builder, ActivityStep step) {
-  final kindWire = switch (step.kind) {
-    ActivityStepKind.thought => 'thought',
-    ActivityStepKind.tool => 'tool',
-  };
-  final statusWire = switch (step.status) {
-    ActivityStepStatus.running => 'running',
-    ActivityStepStatus.completed => 'completed',
-    ActivityStepStatus.failed => 'failed',
-  };
   final durationPart = step.durationMs == null ? '-' : '${step.durationMs}';
 
   builder.add(ascii.encode('step:'));
   _appendLengthPrefixed(builder, step.stepId);
-  builder.add(ascii.encode(':$kindWire:$statusWire:$durationPart:'));
+  builder.add(
+    ascii.encode(':${step.kind.name}:${step.status.name}:$durationPart:'),
+  );
   for (final fieldValue in <String?>[
     step.text,
     step.toolName,

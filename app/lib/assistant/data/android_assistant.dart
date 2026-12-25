@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:apollo/appearance/domain/appearance_mode.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
-import 'package:apollo/assistant/domain/bubble_approval.dart';
 import 'package:apollo/chat/domain/approval_wording.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/live/domain/live_chat.dart';
 import 'package:apollo/live/domain/live_state.dart';
 import 'package:apollo/live/domain/screen_sharing.dart';
 import 'package:flutter/services.dart';
@@ -59,7 +59,7 @@ final class AndroidAssistant implements AssistantPlatform {
     required bool keepsBubble,
     required OrbPlace? seat,
     required BubbleLook? live,
-    required BubbleApproval? approval,
+    required LiveApproval? approval,
     required ScreenSharing? sharing,
   }) => _invoke('render', {
     'mood': mood.name,
@@ -102,7 +102,7 @@ final class AndroidAssistant implements AssistantPlatform {
     };
   }
 
-  Map<String, Object?> _approval(BubbleApproval approval) {
+  Map<String, Object?> _approval(LiveApproval approval) {
     final prompt = approval.prompt;
     final reason = approvalReason(prompt);
     return {
@@ -264,11 +264,9 @@ final class AndroidAssistant implements AssistantPlatform {
     try {
       return await _channel.invokeMethod<Object?>(method, args);
     } on MissingPluginException {
-      throw AssistantFailure.unavailable;
-    } on PlatformException catch (error) {
-      throw error.code == 'unavailable'
-          ? AssistantFailure.unavailable
-          : AssistantFailure.failed;
+      throw AssistantFailure.failed;
+    } on PlatformException {
+      throw AssistantFailure.failed;
     }
   }
 }

@@ -13,14 +13,11 @@ final class SharedPreferencesAppearanceRepository
   @override
   Future<AppearanceMode> load() async {
     final stored = await _preferences.getString(appearanceModePreferenceKey);
-    return AppearanceMode.fromStorageValue(stored);
+    return AppearanceMode.values.asNameMap()[stored] ?? defaultAppearanceMode;
   }
 
   @override
   Future<void> save(AppearanceMode mode) {
-    return _preferences.setString(
-      appearanceModePreferenceKey,
-      mode.storageValue,
-    );
+    return _preferences.setString(appearanceModePreferenceKey, mode.name);
   }
 }

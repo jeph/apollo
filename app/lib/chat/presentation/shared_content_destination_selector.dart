@@ -6,20 +6,6 @@ import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Returns the chosen conversation id, an empty string for a new chat, or null
-/// when dismissed.
-Future<String?> pickConversation(
-  BuildContext context,
-  ChatController controller, {
-  required String title,
-}) => showModalBottomSheet<String>(
-  context: context,
-  useSafeArea: true,
-  isScrollControlled: true,
-  backgroundColor: context.apolloColors.bg,
-  builder: (_) => _Picker(controller: controller, title: title),
-);
-
 class ShareDestinationButton extends StatelessWidget {
   const new({
     required this.share,
@@ -34,10 +20,12 @@ class ShareDestinationButton extends StatelessWidget {
   Future<void> _choose(BuildContext context) async {
     final controller = share.controller;
     final page = controller.page;
-    final choice = await pickConversation(
-      context,
-      controller,
-      title: 'Send to',
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      backgroundColor: context.apolloColors.bg,
+      builder: (_) => _Picker(controller: controller),
     );
     if (choice == null || !context.mounted || page.share != share) return;
     final error = controller.moveShare(page, choice.isEmpty ? null : choice);
@@ -88,10 +76,10 @@ class ShareDestinationButton extends StatelessWidget {
   }
 }
 
+/// Pops with the chosen conversation id, or an empty string for a new chat.
 class _Picker extends StatefulWidget {
-  const new({required this.controller, required this.title});
+  const new({required this.controller});
   final ChatController controller;
-  final String title;
   @override
   State<_Picker> createState() => _PickerState();
 }
@@ -149,20 +137,16 @@ class _PickerState extends State<_Picker> {
   }
 
   Widget _header() {
-    final colors = context.apolloColors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
             const SizedBox(width: 8),
-            Expanded(
+            const Expanded(
               child: Text(
-                widget.title,
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                ),
+                'Send to',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
               ),
             ),
             IconButton(
@@ -177,13 +161,11 @@ class _PickerState extends State<_Picker> {
           child: TextField(
             onChanged: (value) =>
                 setState(() => _query = value.trim().toLowerCase()),
-            decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search_rounded),
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search_rounded),
               hintText: 'Search conversations',
               isDense: true,
-              filled: true,
-              fillColor: colors.sunk,
-              border: const OutlineInputBorder(
+              border: OutlineInputBorder(
                 borderRadius: BorderRadius.all(Radius.circular(28)),
                 borderSide: BorderSide.none,
               ),
@@ -195,7 +177,10 @@ class _PickerState extends State<_Picker> {
           padding: const EdgeInsets.fromLTRB(12, 18, 0, 6),
           child: Text(
             _query.isEmpty ? 'Recent' : 'Results',
-            style: TextStyle(color: colors.ink2, fontWeight: FontWeight.w600),
+            style: TextStyle(
+              color: context.apolloColors.ink2,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ],

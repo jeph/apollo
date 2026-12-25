@@ -1,5 +1,6 @@
 import 'package:apollo/app.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/config/domain/app_environment.dart';
@@ -23,8 +24,8 @@ void main() {
       addTearDown(stack.dispose);
       final now = stack.clock.now();
       stack.gatewayClient.syncedConversations = [
-        ChatConversationSummary(
-          conversationId: 'trip',
+        Conversation(
+          id: 'trip',
           title: 'Trip',
           latestMessageId: 1,
           updatedAt: now,

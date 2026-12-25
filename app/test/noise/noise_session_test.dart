@@ -1,93 +1,20 @@
 import 'dart:async';
-import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
-import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/noise/domain/noise_cipher_port.dart';
 import 'package:apollo/noise/domain/noise_constants.dart';
 import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/noise/domain/noise_framing.dart';
 import 'package:apollo/noise/domain/noise_session.dart';
 import 'package:apollo/rpc/data/noise_gateway_connector.dart';
-import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-final class _AsyncQueue<T> {
-  final Queue<T> _items = Queue<T>();
-  final Queue<Completer<T>> _waiters = Queue<Completer<T>>();
-
-  void add(T item) {
-    if (_waiters.isNotEmpty) {
-      _waiters.removeFirst().complete(item);
-      return;
-    }
-    _items.addLast(item);
-  }
-
-  Future<T> take() {
-    if (_items.isNotEmpty) {
-      return Future<T>.syncValue(_items.removeFirst());
-    }
-    final completer = Completer<T>();
-    _waiters.addLast(completer);
-    return completer.future;
-  }
-}
-
-final class _MemoryTransportChannel implements BinaryTransportChannel {
-  new({required this._inbound, required this._outbound});
-
-  @override
-  int? get closeCode => null;
-
-  final _AsyncQueue<Uint8List?> _inbound;
-  final _AsyncQueue<Uint8List?> _outbound;
-  final List<Uint8List> sentFrames = [];
-
-  @override
-  Future<Uint8List?> receiveBytes() => _inbound.take();
-
-  @override
-  Future<void> sendBytes(Uint8List payload) async {
-    sentFrames.add(payload);
-    _outbound.add(payload);
-  }
-
-  @override
-  void checkConnectionEvery(Duration interval) {}
-
-  @override
-  void checkConnectionNow(Duration patience) {}
-
-  @override
-  Future<void> close() async {
-    _outbound.add(null);
-  }
-}
-
-(_MemoryTransportChannel, _MemoryTransportChannel) _makeChannelPair() {
-  final aToB = _AsyncQueue<Uint8List?>();
-  final bToA = _AsyncQueue<Uint8List?>();
-  return (
-    _MemoryTransportChannel(inbound: bToA, outbound: aToB),
-    _MemoryTransportChannel(inbound: aToB, outbound: bToA),
-  );
-}
-
-Future<({Uint8List privateKey, Uint8List publicKey})>
-_generateX25519KeyPair() async {
-  final keyPair = await X25519().newKeyPair();
-  final privateKey = Uint8List.fromList(await keyPair.extractPrivateKeyBytes());
-  final publicKey = Uint8List.fromList(
-    (await keyPair.extractPublicKey()).bytes,
-  );
-  return (privateKey: privateKey, publicKey: publicKey);
-}
+import '../support/memory_transport.dart';
 
 Future<NoiseSession> _makePendingResponderSession() async {
-  final keyPair = await _generateX25519KeyPair();
+  final keyPair = await generateX25519KeyPair();
   final factory = CryptographyNoiseCipherFactory();
   return NoiseSession(
     compressor: rpcMessageCompressor(),
@@ -103,7 +30,7 @@ Future<NoiseSession> _makePendingResponderSession() async {
 
 Future<({NoiseSession initiator, NoiseSession responder})>
 _makeCompletedSessions({FramingConfig? framingConfig}) async {
-  final keyPair = await _generateX25519KeyPair();
+  final keyPair = await generateX25519KeyPair();
   final psk = Uint8List.fromList(List<int>.filled(32, 0x42));
   final factory = CryptographyNoiseCipherFactory();
 
@@ -140,7 +67,7 @@ _makeCompletedSessions({FramingConfig? framingConfig}) async {
 void main() {
   group('NoiseSession refusals', () {
     test('should refuse handshake with wrong PSK', () async {
-      final keyPair = await _generateX25519KeyPair();
+      final keyPair = await generateX25519KeyPair();
       final factory = CryptographyNoiseCipherFactory();
       final initiator = await factory.create(
         NoiseHandshakeConfig(
@@ -166,8 +93,8 @@ void main() {
     });
 
     test('should refuse handshake with wrong responder static key', () async {
-      final realKeyPair = await _generateX25519KeyPair();
-      final wrongKeyPair = await _generateX25519KeyPair();
+      final realKeyPair = await generateX25519KeyPair();
+      final wrongKeyPair = await generateX25519KeyPair();
       final psk = Uint8List.fromList(List<int>.filled(32, 0x33));
       final factory = CryptographyNoiseCipherFactory();
 
@@ -195,7 +122,7 @@ void main() {
     });
 
     test('should refuse handshake with mismatched prologue', () async {
-      final keyPair = await _generateX25519KeyPair();
+      final keyPair = await generateX25519KeyPair();
       final psk = Uint8List.fromList(List<int>.filled(32, 0x44));
       final factory = CryptographyNoiseCipherFactory();
 
@@ -238,22 +165,6 @@ void main() {
       );
     });
 
-    test('should refuse replayed transport frames', () async {
-      final sessions = await _makeCompletedSessions();
-      final first = (await sessions.initiator.encryptMessage(
-        Uint8List.fromList(utf8.encode('first')),
-      )).first;
-
-      expect(
-        await sessions.responder.decryptFrame(first),
-        equals(Uint8List.fromList(utf8.encode('first'))),
-      );
-      await expectLater(
-        sessions.responder.decryptFrame(first),
-        throwsA(isA<NoiseAuthenticationException>()),
-      );
-    });
-
     test(
       'should preserve receiver nonce after a rejected transport frame',
       () async {
@@ -265,7 +176,10 @@ void main() {
           Uint8List.fromList(utf8.encode('second')),
         )).first;
 
-        await sessions.responder.decryptFrame(first);
+        expect(
+          await sessions.responder.decryptFrame(first),
+          equals(Uint8List.fromList(utf8.encode('first'))),
+        );
         await expectLater(
           sessions.responder.decryptFrame(first),
           throwsA(isA<NoiseAuthenticationException>()),
@@ -307,10 +221,10 @@ void main() {
     test(
       'should complete handshake and exchange large chunked Unicode payload',
       () async {
-        final keyPair = await _generateX25519KeyPair();
+        final keyPair = await generateX25519KeyPair();
         final psk = Uint8List.fromList(List<int>.filled(32, 0x77));
         final factory = CryptographyNoiseCipherFactory();
-        final (initTransport, respTransport) = _makeChannelPair();
+        final (initTransport, respTransport) = makeChannelPair();
 
         final initCipher = await factory.create(
           NoiseHandshakeConfig(
@@ -378,7 +292,7 @@ void main() {
             maxMessageBytes: 64,
           ),
         );
-        final (initTransport, respTransport) = _makeChannelPair();
+        final (initTransport, respTransport) = makeChannelPair();
         final respChannel = NoiseEncryptedChannel(
           transport: respTransport,
           session: sessions.responder,

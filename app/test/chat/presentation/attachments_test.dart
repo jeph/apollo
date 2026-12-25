@@ -2,8 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:apollo/appearance/presentation/apollo_theme.dart';
-import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/chat/domain/attachment_files.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
@@ -13,17 +11,14 @@ import 'package:apollo/chat/domain/voice_playback.dart';
 import 'package:apollo/chat/domain/voice_recorder.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_card.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_scope.dart';
-import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../support/appearance_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/chat_widget_helpers.dart';
-import '../../support/pairing_fakes.dart';
 
 final class _Playback implements VoicePlayback, VoiceTrack {
   final _positions = StreamController<Duration>.broadcast();
@@ -149,10 +144,6 @@ void main() {
     tearDown(() => stack.dispose());
 
     Future<void> launch(WidgetTester tester, {OpenPdf? openPdf}) async {
-      final appearance = AppearanceController(
-        repository: MemoryAppearanceRepository(),
-      );
-      addTearDown(appearance.dispose);
       await tester.pumpWidget(
         AttachmentScope(
           files: files,
@@ -167,17 +158,7 @@ void main() {
             remember: (_, _) => throw StateError('No frame available'),
             temporaryDirectory: () async => Directory.systemTemp,
           ),
-          child: MaterialApp(
-            theme: ApolloTheme.dark(),
-            home: ChatShell(
-              appearanceController: appearance,
-              chatController: stack.controller,
-              gateway: buildTestPairedGateway(),
-              onCheckConnection: () {},
-              onPairDifferentGateway: () {},
-              onUnpair: () {},
-            ),
-          ),
+          child: buildChatShell(stack),
         ),
       );
       await settleLiveStreams(tester);

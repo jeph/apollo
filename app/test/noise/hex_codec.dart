@@ -7,11 +7,3 @@ Uint8List hexToBytes(String hex) {
   }
   return output;
 }
-
-String bytesToHex(Uint8List bytes) {
-  final buffer = StringBuffer();
-  for (final byte in bytes) {
-    buffer.write(byte.toRadixString(16).padLeft(2, '0'));
-  }
-  return buffer.toString();
-}

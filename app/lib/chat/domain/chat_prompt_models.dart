@@ -1,5 +1,5 @@
 import 'package:apollo/chat/domain/chat_constants.dart';
-import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:meta/meta.dart';
@@ -82,7 +82,7 @@ final class ChatQuestionPrompt extends ChatPromptContent {
 }
 
 @immutable
-final class ChatApprovalAction {
+final class ChatPromptAction {
   const new({required this.label, required this.choice, required this.style});
 
   final String label;
@@ -92,7 +92,7 @@ final class ChatApprovalAction {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
-        (other is ChatApprovalAction &&
+        (other is ChatPromptAction &&
             other.label == label &&
             other.choice == choice &&
             other.style == style);
@@ -103,21 +103,21 @@ final class ChatApprovalAction {
 
   @override
   String toString() =>
-      'ChatApprovalAction(label: $label, choice: $choice, style: $style)';
+      'ChatPromptAction(label: $label, choice: $choice, style: $style)';
 }
 
 @immutable
 final class ChatApprovalPrompt extends ChatPromptContent {
   new({
     required this.command,
-    required List<ChatApprovalAction> actions,
+    required List<ChatPromptAction> actions,
     this.reason,
     this.timeoutSeconds,
-  }) : actions = List<ChatApprovalAction>.unmodifiable(actions);
+  }) : actions = List<ChatPromptAction>.unmodifiable(actions);
 
   final String command;
   final String? reason;
-  final List<ChatApprovalAction> actions;
+  final List<ChatPromptAction> actions;
   final int? timeoutSeconds;
 
   @override
@@ -279,37 +279,16 @@ final class ChatChoicePickerPrompt extends ChatPromptContent {
 }
 
 @immutable
-final class ChatSlashConfirmAction {
-  const new({required this.label, required this.choice, required this.style});
-
-  final String label;
-  final String choice;
-  final ChatPromptActionStyle style;
-
-  @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatSlashConfirmAction &&
-            other.label == label &&
-            other.choice == choice &&
-            other.style == style);
-  }
-
-  @override
-  int get hashCode => Object.hash(label, choice, style);
-}
-
-@immutable
 final class ChatSlashConfirmPrompt extends ChatPromptContent {
   new({
     required this.title,
     required this.message,
-    required List<ChatSlashConfirmAction> actions,
-  }) : actions = List<ChatSlashConfirmAction>.unmodifiable(actions);
+    required List<ChatPromptAction> actions,
+  }) : actions = List<ChatPromptAction>.unmodifiable(actions);
 
   final String title;
   final String message;
-  final List<ChatSlashConfirmAction> actions;
+  final List<ChatPromptAction> actions;
 
   @override
   bool operator ==(Object other) {
@@ -469,38 +448,6 @@ final class ChatModelSelectionResponse extends ChatPromptResponse {
 }
 
 @immutable
-final class ChatChoiceSelectionResponse extends ChatPromptResponse {
-  const new(this.value);
-
-  final String value;
-
-  @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatChoiceSelectionResponse && other.value == value);
-  }
-
-  @override
-  int get hashCode => value.hashCode;
-}
-
-@immutable
-final class ChatSlashConfirmDecisionResponse extends ChatPromptResponse {
-  const new(this.choice);
-
-  final String choice;
-
-  @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatSlashConfirmDecisionResponse && other.choice == choice);
-  }
-
-  @override
-  int get hashCode => choice.hashCode;
-}
-
-@immutable
 final class ChatCancelPromptResponse extends ChatPromptResponse {
   const new();
 
@@ -514,7 +461,7 @@ final class ChatCancelPromptResponse extends ChatPromptResponse {
 @immutable
 final class ChatSyncSnapshot {
   new({
-    required List<ChatConversationSummary> conversations,
+    required List<Conversation> conversations,
     required this.conversationCursor,
     required this.inboxRevision,
     required this.resetConversations,
@@ -523,9 +470,7 @@ final class ChatSyncSnapshot {
     List<String> closedPromptIds = const [],
     List<ChatActivePrompt> prompts = const [],
     List<InboxCard> inbox = const [],
-  }) : conversations = List<ChatConversationSummary>.unmodifiable(
-         conversations,
-       ),
+  }) : conversations = List<Conversation>.unmodifiable(conversations),
        prompts = List<ChatActivePrompt>.unmodifiable(prompts),
        inbox = List<InboxCard>.unmodifiable(inbox),
        deletedConversationIds = List.unmodifiable(deletedConversationIds),
@@ -538,37 +483,7 @@ final class ChatSyncSnapshot {
   final List<String> deletedConversationIds;
   final List<String> closedPromptIds;
 
-  final List<ChatConversationSummary> conversations;
+  final List<Conversation> conversations;
   final List<ChatActivePrompt> prompts;
   final List<InboxCard> inbox;
-
-  @override
-  bool operator ==(Object other) {
-    if (identical(this, other)) {
-      return true;
-    }
-    return other is ChatSyncSnapshot &&
-        conversationCursor == other.conversationCursor &&
-        inboxRevision == other.inboxRevision &&
-        resetConversations == other.resetConversations &&
-        continuation == other.continuation &&
-        listsEqual(deletedConversationIds, other.deletedConversationIds) &&
-        listsEqual(closedPromptIds, other.closedPromptIds) &&
-        listsEqual(conversations, other.conversations) &&
-        listsEqual(prompts, other.prompts) &&
-        listsEqual(inbox, other.inbox);
-  }
-
-  @override
-  int get hashCode => Object.hash(
-    Object.hashAll(conversations),
-    Object.hashAll(prompts),
-    Object.hashAll(inbox),
-    conversationCursor,
-    inboxRevision,
-    resetConversations,
-    continuation,
-    Object.hashAll(deletedConversationIds),
-    Object.hashAll(closedPromptIds),
-  );
 }

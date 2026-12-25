@@ -4,6 +4,7 @@ import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/approval_wording.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
+import 'package:apollo/chat/presentation/chat_controls.dart';
 import 'package:apollo/chat/presentation/prompts/prompt_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -33,9 +34,13 @@ class ApprovalPromptPanel extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _ApprovalHeader(),
+        const IconHeader(
+          icon: Icons.terminal_rounded,
+          title: approvalQuestion,
+          subtitle: 'terminal',
+        ),
         const SizedBox(height: 10),
-        _ApprovalCommandBox(command: approval.command),
+        CodeBox(text: approval.command),
         if (reason != null) ...[
           const SizedBox(height: 10),
           Padding(
@@ -82,7 +87,7 @@ class ApprovalPromptPanel extends StatelessWidget {
     );
   }
 
-  Widget _actionGroup(List<ChatApprovalAction> group) {
+  Widget _actionGroup(List<ChatPromptAction> group) {
     if (group.length == 1) return _actionButton(group.first);
 
     return LayoutBuilder(
@@ -109,7 +114,7 @@ class ApprovalPromptPanel extends StatelessWidget {
     );
   }
 
-  Widget _actionButton(ChatApprovalAction action, {bool compact = false}) {
+  Widget _actionButton(ChatPromptAction action, {bool compact = false}) {
     return PromptActionButton(
       key: ValueKey<String>('approval-action-${action.choice}'),
       label: action.label,
@@ -129,92 +134,21 @@ class ApprovalPromptPanel extends StatelessWidget {
   }
 }
 
-class _ApprovalHeader extends StatelessWidget {
-  const new();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.apolloColors;
-    return Row(
-      children: [
-        Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            color: colors.popSunk,
-            shape: BoxShape.circle,
-          ),
-          alignment: Alignment.center,
-          child: Icon(Icons.terminal_rounded, size: 20, color: colors.ink),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                approvalQuestion,
-                style: ApolloTypography.body(colors).copyWith(
-                  fontSize: 17,
-                  height: 22 / 17,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              Text(
-                'terminal',
-                style: ApolloTypography.mono(colors).copyWith(
-                  fontSize: 12.5,
-                  height: 17 / 12.5,
-                  color: colors.ink3,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ApprovalCommandBox extends StatelessWidget {
-  const new({required this.command});
-
-  final String command;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.apolloColors;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: colors.popSunk,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: SelectableText(
-        command,
-        style: ApolloTypography.mono(colors)
-            .copyWith(fontSize: 13, height: 20 / 13, color: colors.ink),
-      ),
-    );
-  }
-}
-
-List<List<ChatApprovalAction>> _groupApprovalActions(
-  List<ChatApprovalAction> actions,
+List<List<ChatPromptAction>> _groupApprovalActions(
+  List<ChatPromptAction> actions,
 ) {
-  final groups = <List<ChatApprovalAction>>[];
+  final groups = <List<ChatPromptAction>>[];
   var index = 0;
   while (index < actions.length) {
     final current = actions[index];
     if (current.style == ChatPromptActionStyle.secondary &&
         index + 1 < actions.length &&
         actions[index + 1].style == ChatPromptActionStyle.secondary) {
-      groups.add(<ChatApprovalAction>[current, actions[index + 1]]);
+      groups.add(<ChatPromptAction>[current, actions[index + 1]]);
       index += 2;
       continue;
     }
-    groups.add(<ChatApprovalAction>[current]);
+    groups.add(<ChatPromptAction>[current]);
     index += 1;
   }
   return groups;

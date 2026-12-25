@@ -60,6 +60,56 @@ final class _FakeConnector implements WebSocketTransportConnector {
   }
 }
 
+Future<
+  ({RpcChatGatewayClient client, json_rpc_2.Peer peer, List<Object?> updates})
+>
+_connectRecordingVisibility() async {
+  final updates = <Object?>[];
+  final gateway = await connectChat((peer) {
+    peer
+      ..registerMethod(
+        'visibility',
+        (json_rpc_2.Parameters params) => updates.add(params.value),
+      )
+      ..registerMethod(
+        'commands',
+        (json_rpc_2.Parameters _) => {'commands': <Object?>[]},
+      );
+  });
+  return (client: gateway.client, peer: gateway.peer, updates: updates);
+}
+
+Future<({ApolloRpcClient client, json_rpc_2.Peer peer})> _connect(
+  void Function(json_rpc_2.Peer peer) registerHandlers,
+) async {
+  final keyPair = await generateX25519KeyPair();
+  final (clientTransport, serverTransport) = makeChannelPair();
+  final server = startFakeNoiseRpcServer(
+    transport: serverTransport,
+    responderPrivateKey: keyPair.privateKey,
+    psk: Uint8List(32),
+    registerHandlers: (peer) {
+      peer.registerMethod('hello', helloReply);
+      registerHandlers(peer);
+    },
+  );
+  final client = await connectionServiceOver(_FakeConnector(clientTransport))
+      .connectAndNegotiate(
+        target: RelayConnectionTarget.device(
+          relayUri: Uri.parse('wss://relay.example.com'),
+          mailboxId: 'mbx-live',
+          deviceId: 'dev-1',
+        ),
+        psk: Uint8List(32),
+        remoteStaticPublicKey: keyPair.publicKey,
+      );
+  addTearDown(() async {
+    await client.close();
+    await (await server).done;
+  });
+  return (client: client, peer: (await server).peer);
+}
+
 Future<void> _until(bool Function() condition) async {
   while (!condition()) {
     await Future<void>.delayed(const Duration(milliseconds: 1));
@@ -389,24 +439,19 @@ void main() {
     test(
       'should send ordered updates and deliver activity before replies',
       () async {
-        final updates = <Object?>[];
-        final gateway = await connectChat((peer) {
-          peer
-            ..registerMethod(
-              'visibility',
-              (json_rpc_2.Parameters params) => updates.add(params.value),
-            )
-            ..registerMethod(
-              'commands',
-              (json_rpc_2.Parameters _) => {'commands': <Object?>[]},
-            );
-        });
+        final gateway = await _connectRecordingVisibility();
         gateway.client
-          ..setVisibility(conversationId: 'trip', previews: {'train'})
-          ..setVisibility(conversationId: null, previews: {})
-          ..setVisibility(conversationId: 'train', previews: {});
+          ..setVisibility(
+            const VisibleChats(conversationId: 'trip', previews: {'train'}),
+          )
+          ..setVisibility(
+            const VisibleChats(conversationId: null, previews: {}),
+          )
+          ..setVisibility(
+            const VisibleChats(conversationId: 'train', previews: {}),
+          );
         await gateway.client.fetchCommands();
-        expect(updates, [
+        expect(gateway.updates, [
           _nothingVisible,
           {
             'conversation_id': 'trip',
@@ -444,35 +489,30 @@ void main() {
     final jpeg = Uint8List.fromList([0xff, 0xd8, 0xff, 0xe0]);
 
     test('should offer the screen only while it is allowed', () async {
-      final updates = <Object?>[];
-      final gateway = await connectChat((peer) {
-        peer
-          ..registerMethod(
-            'visibility',
-            (json_rpc_2.Parameters params) => updates.add(params.value),
-          )
-          ..registerMethod(
-            'commands',
-            (json_rpc_2.Parameters _) => {'commands': <Object?>[]},
-          );
-      });
+      final gateway = await _connectRecordingVisibility();
 
       gateway.client
         ..setVisibility(
-          conversationId: 'trip',
-          previews: {},
-          screenConversationId: 'trip',
+          const VisibleChats(
+            conversationId: 'trip',
+            previews: {},
+            screenConversationId: 'trip',
+          ),
         )
         ..setVisibility(
-          conversationId: 'trip',
-          previews: {},
-          screenConversationId: 'trip',
-          canControlPhone: true,
+          const VisibleChats(
+            conversationId: 'trip',
+            previews: {},
+            screenConversationId: 'trip',
+            canControlPhone: true,
+          ),
         )
-        ..setVisibility(conversationId: 'trip', previews: {});
+        ..setVisibility(
+          const VisibleChats(conversationId: 'trip', previews: {}),
+        );
       await gateway.client.fetchCommands();
 
-      expect(updates, [
+      expect(gateway.updates, [
         _nothingVisible,
         {
           'conversation_id': 'trip',
@@ -490,18 +530,7 @@ void main() {
     });
 
     test('should say all of it again after reconnecting', () async {
-      final updates = <Object?>[];
-      final gateway = await connectChat((peer) {
-        peer
-          ..registerMethod(
-            'visibility',
-            (json_rpc_2.Parameters params) => updates.add(params.value),
-          )
-          ..registerMethod(
-            'commands',
-            (json_rpc_2.Parameters _) => {'commands': <Object?>[]},
-          );
-      });
+      final gateway = await _connectRecordingVisibility();
       const offer = {
         'conversation_id': null,
         'previews': <String>[],
@@ -510,11 +539,13 @@ void main() {
         'telling_conversation_id': 'trip',
       };
       gateway.client.setVisibility(
-        conversationId: null,
-        previews: {},
-        screenConversationId: 'trip',
-        canControlPhone: true,
-        tellingConversationId: 'trip',
+        const VisibleChats(
+          conversationId: null,
+          previews: {},
+          screenConversationId: 'trip',
+          canControlPhone: true,
+          tellingConversationId: 'trip',
+        ),
       );
       await gateway.client.fetchCommands();
 
@@ -525,26 +556,17 @@ void main() {
       await dropped;
       await gateway.client.fetchCommands();
 
-      expect(updates, [_nothingVisible, offer, offer]);
+      expect(gateway.updates, [_nothingVisible, offer, offer]);
     });
 
     test('should say after reconnecting that a call has ended', () async {
-      final updates = <Object?>[];
-      final gateway = await connectChat((peer) {
-        peer
-          ..registerMethod(
-            'visibility',
-            (json_rpc_2.Parameters params) => updates.add(params.value),
-          )
-          ..registerMethod(
-            'commands',
-            (json_rpc_2.Parameters _) => {'commands': <Object?>[]},
-          );
-      });
+      final gateway = await _connectRecordingVisibility();
       gateway.client.setVisibility(
-        conversationId: null,
-        previews: {},
-        tellingConversationId: 'trip',
+        const VisibleChats(
+          conversationId: null,
+          previews: {},
+          tellingConversationId: 'trip',
+        ),
       );
       await gateway.client.fetchCommands();
 
@@ -553,10 +575,12 @@ void main() {
       );
       await gateway.peer.close();
       await dropped;
-      gateway.client.setVisibility(conversationId: null, previews: {});
+      gateway.client.setVisibility(
+        const VisibleChats(conversationId: null, previews: {}),
+      );
       await gateway.client.fetchCommands();
 
-      expect(updates, [
+      expect(gateway.updates, [
         _nothingVisible,
         {
           'conversation_id': null,
@@ -812,16 +836,19 @@ void main() {
         });
 
         final receipt = await gateway.client.sendMessage(
-          conversationId: 'thread',
-          clientMessageId: 'post',
-          text: '',
-          attachments: [
-            OutgoingAttachment(
-              name: file.name,
-              mimeType: file.mimeType,
-              bytes: Uint8List.fromList([0, 255, 128]),
-            ),
-          ],
+          OutboxMessage(
+            conversationId: 'thread',
+            clientMessageId: 'post',
+            text: '',
+            attachments: [
+              OutgoingAttachment(
+                name: file.name,
+                mimeType: file.mimeType,
+                bytes: Uint8List.fromList([0, 255, 128]),
+              ),
+            ],
+            createdAt: DateTime.utc(2026, 12, 10),
+          ),
         );
 
         expect(requests, [
@@ -981,17 +1008,20 @@ void main() {
             );
         });
         final receipt = await gateway.client.sendMessage(
-          conversationId: 'thread',
-          clientMessageId: 'post',
-          text: 'caption',
-          attachments: [
-            OutgoingAttachment(
-              name: file.name,
-              mimeType: file.mimeType,
-              bytes: bytes,
-              inlineImage: true,
-            ),
-          ],
+          OutboxMessage(
+            conversationId: 'thread',
+            clientMessageId: 'post',
+            text: 'caption',
+            attachments: [
+              OutgoingAttachment(
+                name: file.name,
+                mimeType: file.mimeType,
+                bytes: bytes,
+                inlineImage: true,
+              ),
+            ],
+            createdAt: DateTime.utc(2026, 12, 10),
+          ),
         );
         expect(uploads, [true]);
         final retrieved = await _download(
@@ -1041,22 +1071,25 @@ void main() {
         });
 
         await gateway.client.sendMessage(
-          conversationId: 'thread',
-          clientMessageId: 'post',
-          text: '',
-          attachments: [
-            OutgoingAttachment(
-              name: 'a.bin',
-              mimeType: 'application/octet-stream',
-              bytes: Uint8List(rpcAttachmentChunkBytes),
-            ),
-            OutgoingAttachment(
-              name: 'b.bin',
-              mimeType: 'application/octet-stream',
-              bytes: Uint8List(rpcAttachmentChunkBytes + 3),
-            ),
-          ],
-          resumeUpload: true,
+          OutboxMessage(
+            conversationId: 'thread',
+            clientMessageId: 'post',
+            text: '',
+            attachments: [
+              OutgoingAttachment(
+                name: 'a.bin',
+                mimeType: 'application/octet-stream',
+                bytes: Uint8List(rpcAttachmentChunkBytes),
+              ),
+              OutgoingAttachment(
+                name: 'b.bin',
+                mimeType: 'application/octet-stream',
+                bytes: Uint8List(rpcAttachmentChunkBytes + 3),
+              ),
+            ],
+            attemptCount: 1,
+            createdAt: DateTime.utc(2026, 12, 10),
+          ),
         );
 
         expect(offsets, sent);
@@ -1102,19 +1135,22 @@ void main() {
       });
 
       final receipt = await gateway.client.sendMessage(
-        conversationId: 'thread',
-        clientMessageId: 'post',
-        text: 'caption',
-        inboxCardId: 7,
-        canShowScreen: true,
-        canControlPhone: true,
-        attachments: [
-          OutgoingAttachment(
-            name: file.name,
-            mimeType: file.mimeType,
-            bytes: bytes,
-          ),
-        ],
+        OutboxMessage(
+          conversationId: 'thread',
+          clientMessageId: 'post',
+          text: 'caption',
+          inboxCardId: 7,
+          canShowScreen: true,
+          canControlPhone: true,
+          attachments: [
+            OutgoingAttachment(
+              name: file.name,
+              mimeType: file.mimeType,
+              bytes: bytes,
+            ),
+          ],
+          createdAt: DateTime.utc(2026, 12, 10),
+        ),
       );
       final retrieved = await _download(
         gateway.client,
@@ -1185,10 +1221,13 @@ void main() {
           ),
         ];
         Future<ChatSendReceipt> send(String id) => gateway.client.sendMessage(
-          conversationId: 'thread',
-          clientMessageId: id,
-          text: '',
-          attachments: files,
+          OutboxMessage(
+            conversationId: 'thread',
+            clientMessageId: id,
+            text: '',
+            attachments: files,
+            createdAt: DateTime.utc(2026, 12, 10),
+          ),
         );
 
         final manifest = [
@@ -1246,21 +1285,24 @@ void main() {
 
       await expectLater(
         gateway.client.sendMessage(
-          conversationId: 'thread',
-          clientMessageId: 'post',
-          text: '',
-          attachments: [
-            OutgoingAttachment(
-              name: 'a.txt',
-              mimeType: 'text/plain',
-              bytes: Uint8List.fromList([65]),
-            ),
-            OutgoingAttachment(
-              name: file.name,
-              mimeType: file.mimeType,
-              bytes: Uint8List(rpcAttachmentChunkBytes),
-            ),
-          ],
+          OutboxMessage(
+            conversationId: 'thread',
+            clientMessageId: 'post',
+            text: '',
+            attachments: [
+              OutgoingAttachment(
+                name: 'a.txt',
+                mimeType: 'text/plain',
+                bytes: Uint8List.fromList([65]),
+              ),
+              OutgoingAttachment(
+                name: file.name,
+                mimeType: file.mimeType,
+                bytes: Uint8List(rpcAttachmentChunkBytes),
+              ),
+            ],
+            createdAt: DateTime.utc(2026, 12, 10),
+          ),
         ),
         throwsA(isA<ChatGatewayUnavailableException>()),
       );
@@ -1288,16 +1330,19 @@ void main() {
       });
 
       final receipt = gateway.client.sendMessage(
-        conversationId: 'thread',
-        clientMessageId: 'post',
-        text: '',
-        attachments: [
-          OutgoingAttachment(
-            name: file.name,
-            mimeType: file.mimeType,
-            bytes: Uint8List(chunks * rpcAttachmentChunkBytes),
-          ),
-        ],
+        OutboxMessage(
+          conversationId: 'thread',
+          clientMessageId: 'post',
+          text: '',
+          attachments: [
+            OutgoingAttachment(
+              name: file.name,
+              mimeType: file.mimeType,
+              bytes: Uint8List(chunks * rpcAttachmentChunkBytes),
+            ),
+          ],
+          createdAt: DateTime.utc(2026, 12, 10),
+        ),
       );
       await _until(() => receipts.length == maxInFlightAttachmentChunks);
       await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -1767,14 +1812,13 @@ void main() {
           },
         );
       });
-      ChatConversationSummary summary(String id, {String? emoji}) =>
-          ChatConversationSummary(
-            conversationId: id,
-            latestMessageId: 1,
-            latestMessagePreview: 'Hi',
-            emoji: emoji,
-            updatedAt: DateTime.utc(1970, 1, 1, 0, 0, 2),
-          );
+      Conversation summary(String id, {String? emoji}) => Conversation(
+        id: id,
+        latestMessageId: 1,
+        latestMessagePreview: 'Hi',
+        emoji: emoji,
+        updatedAt: DateTime.utc(1970, 1, 1, 0, 0, 2),
+      );
 
       final snapshot = await gateway.client.sync();
 
@@ -1809,41 +1853,9 @@ void main() {
     final offer = 'v=0\r\n${'a=candidate:1 1 udp 1 192.0.2.7 9\r\n' * 1500}';
     final answer = 'v=0\r\n${'a=candidate:2 1 udp 1 192.0.2.8 9\r\n' * 3000}';
 
-    Future<ApolloRpcClient> connect(
-      void Function(json_rpc_2.Peer peer) registerHandlers,
-    ) async {
-      final keyPair = await generateX25519KeyPair();
-      final (clientTransport, serverTransport) = makeChannelPair();
-      final server = startFakeNoiseRpcServer(
-        transport: serverTransport,
-        responderPrivateKey: keyPair.privateKey,
-        psk: Uint8List(32),
-        registerHandlers: (peer) {
-          peer.registerMethod('hello', helloReply);
-          registerHandlers(peer);
-        },
-      );
-      final connected =
-          await connectionServiceOver(_FakeConnector(clientTransport))
-              .connectAndNegotiate(
-                target: RelayConnectionTarget.device(
-                  relayUri: Uri.parse('wss://relay.example.com'),
-                  mailboxId: 'mbx-live',
-                  deviceId: 'dev-1',
-                ),
-                psk: Uint8List(32),
-                remoteStaticPublicKey: keyPair.publicKey,
-              );
-      addTearDown(() async {
-        await connected.close();
-        await (await server).done;
-      });
-      return connected.client;
-    }
-
     test('should exchange large connection descriptions', () async {
       final requests = <Object?>[];
-      final client = await connect((peer) {
+      final (:client, peer: _) = await _connect((peer) {
         peer.registerMethod('start_live', (json_rpc_2.Parameters params) {
           requests.add(params.value);
           return {'answer_sdp': answer};
@@ -1878,7 +1890,7 @@ void main() {
 
     test('should ask whether the user heard a result', () async {
       final requests = <Object?>[];
-      final client = await connect((peer) {
+      final (:client, peer: _) = await _connect((peer) {
         peer.registerMethod('check_telling', (json_rpc_2.Parameters params) {
           requests.add(params.value);
           return {'is_told': requests.length == 1};
@@ -1913,7 +1925,7 @@ void main() {
     test('should send a large picture and read what is on it', () async {
       final jpeg = Uint8List(maxScreenCaptureBytes)..fillRange(0, 9, 0xff);
       final requests = <Object?>[];
-      final client = await connect((peer) {
+      final (:client, peer: _) = await _connect((peer) {
         peer.registerMethod('look_at_screen', (json_rpc_2.Parameters params) {
           requests.add(params.value);
           return params.asMap.containsKey('question')
@@ -1949,7 +1961,7 @@ void main() {
 
     for (final isSignedIn in [true, false, null]) {
       test('should read a sign-in that is $isSignedIn', () async {
-        final client = await connect((peer) {
+        final (:client, peer: _) = await _connect((peer) {
           peer.registerMethod(
             'live_status',
             (json_rpc_2.Parameters _) => {
@@ -2005,7 +2017,7 @@ void main() {
       ),
     ]) {
       test('should tell the app that a call failed with $reason', () async {
-        final client = await connect((peer) {
+        final (:client, peer: _) = await _connect((peer) {
           peer.registerMethod('start_live', (json_rpc_2.Parameters _) {
             throw json_rpc_2.RpcException(
               -32010,
@@ -2028,7 +2040,7 @@ void main() {
 
     test('should mark only the messages that come from Live', () async {
       final sent = <Object?>[];
-      final client = await connect((peer) {
+      final (:client, peer: _) = await _connect((peer) {
         peer.registerMethod('send', (json_rpc_2.Parameters params) {
           sent.add(params.value);
           return {'deduplicated': false};
@@ -2243,11 +2255,7 @@ void main() {
       final snapshot = await gateway.client.sync();
       expect(
         snapshot.conversations.map(
-          (item) => (
-            item.conversationId,
-            item.latestMessageId,
-            item.lastReadMessageId,
-          ),
+          (item) => (item.id, item.latestMessageId, item.lastReadMessageId),
         ),
         [('trip', 57, 42), ('unread', 11, null)],
       );
@@ -2282,10 +2290,13 @@ void main() {
         });
         await expectLater(
           gateway.client.sendMessage(
-            conversationId: 'conv-42',
-            clientMessageId: 'msg-7',
-            text: 'When?',
-            inboxCardId: 42,
+            OutboxMessage(
+              conversationId: 'conv-42',
+              clientMessageId: 'msg-7',
+              text: 'When?',
+              inboxCardId: 42,
+              createdAt: DateTime.utc(2026, 12, 10),
+            ),
           ),
           throwsA(isA<ChatSendRejectedException>()),
         );
@@ -2400,7 +2411,7 @@ void main() {
           ),
         );
 
-        final credentials = await connected.client.pair(
+        final credentials = await connected.pair(
           deviceName: 'Jeph’s iPhone 🚀',
         );
         expect(
@@ -2419,7 +2430,7 @@ void main() {
           utf8.encode(largeText).length,
           greaterThan(noiseMaxMessageBytes),
         );
-        final eventFuture = connected.client.events.first;
+        final eventFuture = connected.events.first;
         server.peer.sendNotification(rpcEventDelta, {
           'conversation_id': 'conv-1',
           'delta': largeText,
@@ -2437,56 +2448,33 @@ void main() {
 
     test('should call send RPC and stream typed turn and message events while '
         'dropping malformed events over Noise', () async {
-      final keyPair = await generateX25519KeyPair();
-      final psk = Uint8List.fromList(List<int>.filled(32, 0x33));
-      final (clientTransport, serverTransport) = makeChannelPair();
+      final (client: connected, :peer) = await _connect((peer) {
+        peer
+          ..registerMethod(rpcMethodSend, (json_rpc_2.Parameters params) {
+            expect(params['conversation_id'].asString, equals('conv-alpha'));
+            expect(params['client_message_id'].asString, equals('msg-1'));
+            expect(params['text'].asString, equals('Hello Hermes! 🚀'));
+            expect(params.asMap, isNot(contains('inbox_card_id')));
+            expect(params.asMap, isNot(contains('attachments')));
+            return {'deduplicated': false};
+          })
+          ..registerMethod(rpcMethodStop, (json_rpc_2.Parameters params) {
+            expect(params['conversation_id'].asString, equals('conv-alpha'));
+            return {'stopped': true};
+          });
+      });
 
-      final serverFuture = startFakeNoiseRpcServer(
-        transport: serverTransport,
-        responderPrivateKey: keyPair.privateKey,
-        psk: psk,
-        registerHandlers: (peer) {
-          peer
-            ..registerMethod(rpcMethodHello, helloReply)
-            ..registerMethod(rpcMethodSend, (json_rpc_2.Parameters params) {
-              expect(params['conversation_id'].asString, equals('conv-alpha'));
-              expect(params['client_message_id'].asString, equals('msg-1'));
-              expect(params['text'].asString, equals('Hello Hermes! 🚀'));
-              expect(params.asMap, isNot(contains('inbox_card_id')));
-              expect(params.asMap, isNot(contains('attachments')));
-              return {'deduplicated': false};
-            })
-            ..registerMethod(rpcMethodStop, (json_rpc_2.Parameters params) {
-              expect(params['conversation_id'].asString, equals('conv-alpha'));
-              return {'stopped': true};
-            });
-        },
-      );
-
-      final service = connectionServiceOver(_FakeConnector(clientTransport));
-
-      final connected = await service.connectAndNegotiate(
-        target: RelayConnectionTarget.device(
-          relayUri: Uri.parse('ws://127.0.0.1:8080'),
-          mailboxId: 'mbx-abc',
-          deviceId: 'dev-1',
-        ),
-        psk: psk,
-        remoteStaticPublicKey: keyPair.publicKey,
-      );
-      final server = await serverFuture;
-
-      final receipt = await connected.client.send(
+      final receipt = await connected.send(
         conversationId: 'conv-alpha',
         clientMessageId: 'msg-1',
         text: 'Hello Hermes! 🚀',
       );
       expect(receipt, equals(const SendReceipt(deduplicated: false)));
 
-      expect(await connected.client.stop(conversationId: 'conv-alpha'), isTrue);
+      expect(await connected.stop(conversationId: 'conv-alpha'), isTrue);
 
-      final collectedEventsFuture = connected.client.events.take(4).toList();
-      server.peer
+      final collectedEventsFuture = connected.events.take(4).toList();
+      peer
         ..sendNotification(rpcEventTurn, {
           'conversation_id': 'conv-alpha',
           'status': 'started',
@@ -2568,9 +2556,6 @@ void main() {
           ),
         ]),
       );
-
-      await connected.close();
-      await server.done;
     });
 
     test('should buffer catch-up events sent immediately after hello until the '
@@ -2619,7 +2604,7 @@ void main() {
       final server = await serverFuture;
 
       await Future<void>.delayed(const Duration(milliseconds: 20));
-      final eventsFuture = connected.client.events.take(3).toList();
+      final eventsFuture = connected.events.take(3).toList();
       server.peer.sendNotification(rpcEventDelta, {
         'conversation_id': 'conv-catchup',
         'delta': ' + live tail',
@@ -2720,89 +2705,64 @@ void main() {
 
     test('should exchange sync, rename, delete, conversation events, and map '
         'not_found and conflict errors over Noise', () async {
-      final keyPair = await generateX25519KeyPair();
-      final psk = Uint8List.fromList(List<int>.filled(32, 0x61));
-      final (clientTransport, serverTransport) = makeChannelPair();
+      final (client: connected, :peer) = await _connect((peer) {
+        peer
+          ..registerMethod(rpcMethodSync, (json_rpc_2.Parameters _) {
+            return {
+              'conversations': [
+                {
+                  'conversation_id': 'conv-1',
+                  'title': 'Lisbon in March 🇵🇹',
+                  'latest_message_id': 7,
+                  'latest_message_preview': 'Take the tram to Belém.',
+                  'updated_at_ms': 1700000500000,
+                },
+              ],
+              'prompts': <Object>[],
+              ...emptySyncMetadata,
+              'inbox': <Object>[],
+            };
+          })
+          ..registerMethod(rpcMethodRename, (json_rpc_2.Parameters params) {
+            final id = params['conversation_id'].asString;
+            final title = params['title'].asString;
+            if (id == 'missing') {
+              throw json_rpc_2.RpcException(
+                -32005,
+                'Not found',
+                data: {
+                  'reason': 'not_found',
+                  'details': 'conversation not found',
+                },
+              );
+            }
+            if (title == 'Duplicate') {
+              throw json_rpc_2.RpcException(
+                -32006,
+                'Conflict',
+                data: {'reason': 'conflict', 'details': 'title already in use'},
+              );
+            }
+            return {'title': title};
+          })
+          ..registerMethod(rpcMethodDelete, (json_rpc_2.Parameters params) {
+            final id = params['conversation_id'].asString;
+            if (id == 'busy') {
+              throw json_rpc_2.RpcException(
+                -32006,
+                'Conflict',
+                data: {
+                  'reason': 'conflict',
+                  'details': 'conversation is active',
+                },
+              );
+            }
+            return const <String, Object>{};
+          });
+      });
 
-      final serverFuture = startFakeNoiseRpcServer(
-        transport: serverTransport,
-        responderPrivateKey: keyPair.privateKey,
-        psk: psk,
-        registerHandlers: (peer) {
-          peer
-            ..registerMethod(rpcMethodHello, helloReply)
-            ..registerMethod(rpcMethodSync, (json_rpc_2.Parameters _) {
-              return {
-                'conversations': [
-                  {
-                    'conversation_id': 'conv-1',
-                    'title': 'Lisbon in March 🇵🇹',
-                    'latest_message_id': 7,
-                    'latest_message_preview': 'Take the tram to Belém.',
-                    'updated_at_ms': 1700000500000,
-                  },
-                ],
-                'prompts': <Object>[],
-                ...emptySyncMetadata,
-                'inbox': <Object>[],
-              };
-            })
-            ..registerMethod(rpcMethodRename, (json_rpc_2.Parameters params) {
-              final id = params['conversation_id'].asString;
-              final title = params['title'].asString;
-              if (id == 'missing') {
-                throw json_rpc_2.RpcException(
-                  -32005,
-                  'Not found',
-                  data: {
-                    'reason': 'not_found',
-                    'details': 'conversation not found',
-                  },
-                );
-              }
-              if (title == 'Duplicate') {
-                throw json_rpc_2.RpcException(
-                  -32006,
-                  'Conflict',
-                  data: {
-                    'reason': 'conflict',
-                    'details': 'title already in use',
-                  },
-                );
-              }
-              return {'title': title};
-            })
-            ..registerMethod(rpcMethodDelete, (json_rpc_2.Parameters params) {
-              final id = params['conversation_id'].asString;
-              if (id == 'busy') {
-                throw json_rpc_2.RpcException(
-                  -32006,
-                  'Conflict',
-                  data: {
-                    'reason': 'conflict',
-                    'details': 'conversation is active',
-                  },
-                );
-              }
-              return const <String, Object>{};
-            });
-        },
-      );
-
-      final service = connectionServiceOver(_FakeConnector(clientTransport));
-      final connected = await service.connectAndNegotiate(
-        target: RelayConnectionTarget.device(
-          relayUri: Uri.parse('ws://127.0.0.1:8080'),
-          mailboxId: 'mbx-sync',
-          deviceId: 'dev-1',
-        ),
-        psk: psk,
-        remoteStaticPublicKey: keyPair.publicKey,
-      );
-      final server = await serverFuture;
-
-      final eventsFuture = connected.client.events.take(1).toList();
-      server.peer.sendNotification(rpcEventConversation, {
+      final eventsFuture = connected.events.take(1).toList();
+      peer.sendNotification(rpcEventConversation, {
         'conversation_id': 'conv-1',
         'action': 'updated',
         'title': 'Lisbon Trip 🇵🇹',
@@ -2811,7 +2771,7 @@ void main() {
         'timestamp_ms': 1700000600000,
       });
 
-      final snapshot = await connected.client.sync();
+      final snapshot = await connected.sync();
       expect(
         snapshot,
         equals(
@@ -2832,24 +2792,24 @@ void main() {
         ),
       );
 
-      final renamed = await connected.client.rename(
+      final renamed = await connected.rename(
         conversationId: 'conv-1',
         title: 'Lisbon Trip 🇵🇹',
       );
       expect(renamed, equals('Lisbon Trip 🇵🇹'));
 
       await expectLater(
-        connected.client.rename(conversationId: 'missing', title: 'Anything'),
+        connected.rename(conversationId: 'missing', title: 'Anything'),
         throwsA(isA<NotFoundRpcException>()),
       );
       await expectLater(
-        connected.client.rename(conversationId: 'conv-1', title: 'Duplicate'),
+        connected.rename(conversationId: 'conv-1', title: 'Duplicate'),
         throwsA(isA<ConflictRpcException>()),
       );
 
-      await connected.client.delete(conversationId: 'conv-1');
+      await connected.delete(conversationId: 'conv-1');
       await expectLater(
-        connected.client.delete(conversationId: 'busy'),
+        connected.delete(conversationId: 'busy'),
         throwsA(isA<ConflictRpcException>()),
       );
 
@@ -2867,87 +2827,60 @@ void main() {
           ),
         ]),
       );
-
-      await connected.close();
-      await server.done;
     });
 
     test('should exchange history delta, page, fingerprint unchanged, and '
         'not-found errors over Noise', () async {
-      final keyPair = await generateX25519KeyPair();
-      final psk = Uint8List.fromList(List<int>.filled(32, 0x44));
-      final (clientTransport, serverTransport) = makeChannelPair();
-      final connector = _FakeConnector(clientTransport);
       final observedRequests = <Map<String, Object?>>[];
 
-      final serverFuture = startFakeNoiseRpcServer(
-        transport: serverTransport,
-        responderPrivateKey: keyPair.privateKey,
-        psk: psk,
-        registerHandlers: (peer) {
-          peer
-            ..registerMethod(rpcMethodHello, helloReply)
-            ..registerMethod(rpcMethodHistory, (json_rpc_2.Parameters params) {
-              final raw = Map<String, Object?>.from(
-                params.asMap.cast<String, Object?>(),
-              );
-              observedRequests.add(raw);
-              if (raw['conversation_id'] == 'missing') {
-                throw json_rpc_2.RpcException(
-                  -32005,
-                  'conversation not found',
-                  data: const {
-                    'reason': 'not_found',
-                    'details': 'conversation not found',
-                  },
-                );
-              }
-              if (raw['fingerprint'] == 'v1:matching-fp') {
-                return {
-                  'unchanged': true,
-                  'has_more': true,
-                  'messages': const <Object?>[],
-                };
-              }
-              return {
-                'unchanged': false,
-                'has_more': raw['after_id'] != null,
-                'messages': [
-                  {
-                    'message_id': 11,
-                    'role': 'user',
-                    'content': 'Delta hello 🇵🇹',
-                    'timestamp_ms': 1700000011000,
-                    'client_message_id': 'c-11',
-                    'steps': const <Object?>[],
-                  },
-                  {
-                    'message_id': 12,
-                    'role': 'assistant',
-                    'content': 'Delta reply ✨',
-                    'timestamp_ms': 1700000012000,
-                    'steps': const <Object?>[],
-                  },
-                ],
-              };
-            });
-        },
-      );
+      final (client: connected, peer: _) = await _connect((peer) {
+        peer.registerMethod(rpcMethodHistory, (json_rpc_2.Parameters params) {
+          final raw = Map<String, Object?>.from(
+            params.asMap.cast<String, Object?>(),
+          );
+          observedRequests.add(raw);
+          if (raw['conversation_id'] == 'missing') {
+            throw json_rpc_2.RpcException(
+              -32005,
+              'conversation not found',
+              data: const {
+                'reason': 'not_found',
+                'details': 'conversation not found',
+              },
+            );
+          }
+          if (raw['fingerprint'] == 'v1:matching-fp') {
+            return {
+              'unchanged': true,
+              'has_more': true,
+              'messages': const <Object?>[],
+            };
+          }
+          return {
+            'unchanged': false,
+            'has_more': raw['after_id'] != null,
+            'messages': [
+              {
+                'message_id': 11,
+                'role': 'user',
+                'content': 'Delta hello 🇵🇹',
+                'timestamp_ms': 1700000011000,
+                'client_message_id': 'c-11',
+                'steps': const <Object?>[],
+              },
+              {
+                'message_id': 12,
+                'role': 'assistant',
+                'content': 'Delta reply ✨',
+                'timestamp_ms': 1700000012000,
+                'steps': const <Object?>[],
+              },
+            ],
+          };
+        });
+      });
 
-      final service = connectionServiceOver(connector);
-
-      final connected = await service.connectAndNegotiate(
-        target: RelayConnectionTarget.device(
-          relayUri: Uri.parse('wss://relay.example.com'),
-          mailboxId: 'mbx-hist',
-          deviceId: 'dev-hist',
-        ),
-        psk: psk,
-        remoteStaticPublicKey: keyPair.publicKey,
-      );
-      final server = await serverFuture;
-
-      final deltaPage = await connected.client.history(
+      final deltaPage = await connected.history(
         conversationId: 'conv-1',
         afterId: 10,
         limit: 25,
@@ -2977,7 +2910,7 @@ void main() {
         ),
       );
 
-      final unchangedPage = await connected.client.history(
+      final unchangedPage = await connected.history(
         conversationId: 'conv-1',
         beforeId: 11,
         limit: 25,
@@ -2991,7 +2924,7 @@ void main() {
       );
 
       await expectLater(
-        connected.client.history(conversationId: 'missing', limit: 25),
+        connected.history(conversationId: 'missing', limit: 25),
         throwsA(isA<NotFoundRpcException>()),
       );
 
@@ -3021,73 +2954,48 @@ void main() {
           },
         ]),
       );
-
-      await connected.close();
-      await server.done;
     });
 
     test('should exchange prompt events, sync active prompts, and serialize '
         'respond RPC cleanly', () async {
-      final keyPair = await generateX25519KeyPair();
-      final psk = Uint8List.fromList(List<int>.filled(32, 0x55));
-      final (clientTransport, serverTransport) = makeChannelPair();
-      final connector = _FakeConnector(clientTransport);
       final observedRespondCalls = <Map<String, Object?>>[];
 
-      final serverFuture = startFakeNoiseRpcServer(
-        transport: serverTransport,
-        responderPrivateKey: keyPair.privateKey,
-        psk: psk,
-        registerHandlers: (peer) {
-          peer
-            ..registerMethod(rpcMethodHello, helloReply)
-            ..registerMethod(rpcMethodSync, (json_rpc_2.Parameters _) {
-              return {
-                'conversations': const <Object?>[],
-                ...emptySyncMetadata,
-                'inbox': const <Object?>[],
-                'prompts': [
-                  {
-                    'prompt_id': 'clarify:q-sync',
-                    'conversation_id': 'conv-1',
-                    'kind': 'question',
-                    'timestamp_ms': 1700000000000,
-                    'question': {
-                      'question': 'Which time should I book?',
-                      'choices': [
-                        {'label': '7:30 PM', 'recommended': true},
-                        {'label': '7:45 PM', 'recommended': false},
-                      ],
-                      'multi_select': false,
-                    },
-                    'approval': null,
+      final (client: connected, :peer) = await _connect((peer) {
+        peer
+          ..registerMethod(rpcMethodSync, (json_rpc_2.Parameters _) {
+            return {
+              'conversations': const <Object?>[],
+              ...emptySyncMetadata,
+              'inbox': const <Object?>[],
+              'prompts': [
+                {
+                  'prompt_id': 'clarify:q-sync',
+                  'conversation_id': 'conv-1',
+                  'kind': 'question',
+                  'timestamp_ms': 1700000000000,
+                  'question': {
+                    'question': 'Which time should I book?',
+                    'choices': [
+                      {'label': '7:30 PM', 'recommended': true},
+                      {'label': '7:45 PM', 'recommended': false},
+                    ],
+                    'multi_select': false,
                   },
-                ],
-              };
-            })
-            ..registerMethod(rpcMethodRespond, (json_rpc_2.Parameters params) {
-              final payload = Map<String, Object?>.from(
-                params.asMap.cast<String, Object?>(),
-              );
-              observedRespondCalls.add(payload);
-              return const <String, Object>{};
-            });
-        },
-      );
+                  'approval': null,
+                },
+              ],
+            };
+          })
+          ..registerMethod(rpcMethodRespond, (json_rpc_2.Parameters params) {
+            final payload = Map<String, Object?>.from(
+              params.asMap.cast<String, Object?>(),
+            );
+            observedRespondCalls.add(payload);
+            return const <String, Object>{};
+          });
+      });
 
-      final service = connectionServiceOver(connector);
-      final connected = await service.connectAndNegotiate(
-        target: RelayConnectionTarget.device(
-          relayUri: Uri.parse('wss://relay.example.com'),
-          mailboxId: 'mbx-prompts',
-          deviceId: 'dev-1',
-        ),
-        psk: psk,
-        remoteStaticPublicKey: keyPair.publicKey,
-      );
-      final server = await serverFuture;
-
-      final synced = await connected.client.sync();
+      final synced = await connected.sync();
       expect(
         synced.prompts,
         equals([
@@ -3107,17 +3015,17 @@ void main() {
         ]),
       );
 
-      await connected.client.respond(
+      await connected.respond(
         promptId: 'clarify:q-sync',
         conversationId: 'conv-1',
         choice: '7:30 PM',
       );
-      await connected.client.respond(
+      await connected.respond(
         promptId: 'clarify:q-multi',
         conversationId: 'conv-1',
         choices: const ['Calendar', 'Weather'],
       );
-      await connected.client.respond(
+      await connected.respond(
         promptId: 'clarify:q-skip',
         conversationId: 'conv-1',
         skip: true,
@@ -3160,27 +3068,28 @@ void main() {
       );
 
       final receivedEvents = <RpcServerEvent>[];
-      final sub = connected.client.events.listen(receivedEvents.add);
+      final sub = connected.events.listen(receivedEvents.add);
 
-      server.peer.sendNotification(rpcEventPrompt, {
-        'prompt_id': 'approval:req-1',
-        'conversation_id': 'conv-1',
-        'kind': 'approval',
-        'timestamp_ms': 1700000005000,
-        'question': null,
-        'approval': {
-          'command': 'rm -rf /volume1/backups/2025-11-*',
-          'reason': 'recursive delete',
-          'actions': [
-            {'label': 'Allow Once', 'choice': 'once', 'style': 'primary'},
-            {'label': 'Deny', 'choice': 'deny', 'style': 'danger'},
-          ],
-          'timeout_seconds': 300,
-        },
-      });
-      server.peer.sendNotification(rpcEventPromptClosed, {
-        'prompt_id': 'approval:req-1',
-      });
+      peer
+        ..sendNotification(rpcEventPrompt, {
+          'prompt_id': 'approval:req-1',
+          'conversation_id': 'conv-1',
+          'kind': 'approval',
+          'timestamp_ms': 1700000005000,
+          'question': null,
+          'approval': {
+            'command': 'rm -rf /volume1/backups/2025-11-*',
+            'reason': 'recursive delete',
+            'actions': [
+              {'label': 'Allow Once', 'choice': 'once', 'style': 'primary'},
+              {'label': 'Deny', 'choice': 'deny', 'style': 'danger'},
+            ],
+            'timeout_seconds': 300,
+          },
+        })
+        ..sendNotification(rpcEventPromptClosed, {
+          'prompt_id': 'approval:req-1',
+        });
 
       await Future<void>.delayed(const Duration(milliseconds: 50));
       expect(
@@ -3196,12 +3105,12 @@ void main() {
                 command: 'rm -rf /volume1/backups/2025-11-*',
                 reason: 'recursive delete',
                 actions: const [
-                  RpcApprovalAction(
+                  RpcPromptAction(
                     label: 'Allow Once',
                     choice: 'once',
                     style: RpcPromptActionStyle.primary,
                   ),
-                  RpcApprovalAction(
+                  RpcPromptAction(
                     label: 'Deny',
                     choice: 'deny',
                     style: RpcPromptActionStyle.danger,
@@ -3216,65 +3125,41 @@ void main() {
       );
 
       await sub.cancel();
-      await connected.close();
-      await server.done;
     });
 
     test('should fetch commands, send provider in respond, and decode '
         'menu prompt events', () async {
-      final keyPair = await generateX25519KeyPair();
-      final psk = Uint8List.fromList(List<int>.filled(32, 0x55));
-      final (clientTransport, serverTransport) = makeChannelPair();
       final receivedRespondParams = <Map<String, dynamic>>[];
 
-      final serverFuture = startFakeNoiseRpcServer(
-        transport: serverTransport,
-        responderPrivateKey: keyPair.privateKey,
-        psk: psk,
-        registerHandlers: (peer) {
-          peer
-            ..registerMethod(rpcMethodHello, helloReply)
-            ..registerMethod(rpcMethodCommands, (json_rpc_2.Parameters _) {
-              return {
-                'commands': [
-                  {
-                    'name': 'model',
-                    'description': 'Switch model',
-                    'aliases': <String>[],
-                    'args_hint': '[model]',
-                    'subcommands': <String>[],
-                  },
-                  {
-                    'name': 'reload',
-                    'description': 'Reload MCP or skills',
-                    'aliases': <String>[],
-                    'args_hint': null,
-                    'subcommands': ['mcp', 'skills'],
-                  },
-                ],
-              };
-            })
-            ..registerMethod(rpcMethodRespond, (json_rpc_2.Parameters params) {
-              receivedRespondParams.add(Map.from(params.asMap));
-              return const <String, Object>{};
-            });
-        },
-      );
+      final (client: connected, :peer) = await _connect((peer) {
+        peer
+          ..registerMethod(rpcMethodCommands, (json_rpc_2.Parameters _) {
+            return {
+              'commands': [
+                {
+                  'name': 'model',
+                  'description': 'Switch model',
+                  'aliases': <String>[],
+                  'args_hint': '[model]',
+                  'subcommands': <String>[],
+                },
+                {
+                  'name': 'reload',
+                  'description': 'Reload MCP or skills',
+                  'aliases': <String>[],
+                  'args_hint': null,
+                  'subcommands': ['mcp', 'skills'],
+                },
+              ],
+            };
+          })
+          ..registerMethod(rpcMethodRespond, (json_rpc_2.Parameters params) {
+            receivedRespondParams.add(Map.from(params.asMap));
+            return const <String, Object>{};
+          });
+      });
 
-      final service = connectionServiceOver(_FakeConnector(clientTransport));
-
-      final connected = await service.connectAndNegotiate(
-        target: RelayConnectionTarget.device(
-          relayUri: Uri.parse('ws://127.0.0.1:8080'),
-          mailboxId: 'mbx-abc',
-          deviceId: 'dev-1',
-        ),
-        psk: psk,
-        remoteStaticPublicKey: keyPair.publicKey,
-      );
-      final server = await serverFuture;
-
-      final commands = await connected.client.commands();
+      final commands = await connected.commands();
       expect(
         commands,
         equals([
@@ -3291,7 +3176,7 @@ void main() {
         ]),
       );
 
-      await connected.client.respond(
+      await connected.respond(
         promptId: 'model_picker:mp-1',
         conversationId: 'conv-1',
         provider: 'anthropic',
@@ -3312,9 +3197,9 @@ void main() {
       );
 
       final receivedEvents = <RpcServerEvent>[];
-      final sub = connected.client.events.listen(receivedEvents.add);
+      final sub = connected.events.listen(receivedEvents.add);
 
-      server.peer
+      peer
         ..sendNotification(rpcEventPrompt, {
           'prompt_id': 'model_picker:mp-1',
           'conversation_id': 'conv-1',
@@ -3402,8 +3287,6 @@ void main() {
       );
 
       await sub.cancel();
-      await connected.close();
-      await server.done;
     });
   });
 }

@@ -26,14 +26,12 @@ class PairingExpiredScreen extends StatelessWidget {
                   ApolloStatusDisc(
                     icon: Icons.schedule,
                     tone: ApolloStatusDiscTone.quiet,
-                    onDarkCamera: true,
                   ),
                   SizedBox(height: 48),
                   PairingHeaderBlock(
                     title: 'This code has expired',
                     subtitle:
                         'A pairing code lasts a few minutes and works once.',
-                    onDarkCamera: true,
                   ),
                 ],
               ),
@@ -48,7 +46,6 @@ class PairingExpiredScreen extends StatelessWidget {
                     prefix: 'Run ',
                     command: 'hermes apollo pair',
                     suffix: ' again to get one.',
-                    onDarkCamera: true,
                   ),
                 ],
               ),

@@ -1,9 +1,9 @@
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/presentation/assistant_all_chats.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -35,24 +35,14 @@ void main() {
       ..syncedInbox = inbox
       ..syncedConversations = [
         for (var i = 0; i < chats; i++)
-          ChatConversationSummary(
-            conversationId: '$i',
+          Conversation(
+            id: '$i',
             title: 'Chat $i',
             latestMessageId: 1,
             updatedAt: stack.clock.now().subtract(Duration(minutes: i)),
           ),
       ];
-    await tester.runAsync(
-      () => stack.service.connect(
-        ChatGatewayTarget(
-          relayUri: Uri.parse('wss://relay.test'),
-          mailboxId: 'mailbox',
-          deviceId: 'phone',
-          deviceSecret: Uint8List(32),
-          pluginPublicKey: Uint8List(32),
-        ),
-      ),
-    );
+    await tester.runAsync(() => stack.service.connect(testGatewayTarget()));
     await settleLiveStreams(tester);
   }
 

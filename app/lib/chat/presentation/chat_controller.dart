@@ -140,7 +140,7 @@ final class ChatController extends ChangeNotifier {
       _slashCommands = _service.commands,
       _failedTurns = _service.failedTurns,
       _historyStates = _service.historyStates {
-    _inboxSub = _service.watchInbox().listen((cards) {
+    _listen(_service.watchInbox(), (cards) {
       final activeId = _activeConversationId;
       final previousCard = _threadCards[activeId];
       _inboxCards = cards;
@@ -151,7 +151,7 @@ final class ChatController extends ChangeNotifier {
       final nextCard = _threadCards[activeId];
       _notify(list: true, pane: showingInbox || previousCard != nextCard);
     });
-    _conversationsSub = _service.watchConversations().listen((items) {
+    _listen(_service.watchConversations(), (items) {
       _conversations = items;
       final unread = <String>{};
       for (final item in items) {
@@ -164,10 +164,10 @@ final class ChatController extends ChangeNotifier {
       _unread = unread;
       _notify(list: true, pane: _page._isNew);
     });
-    _pendingSub = _service.pendingChanges.listen((id) {
+    _listen(_service.pendingChanges, (id) {
       if (_activeConversationId == id) _notify(pane: true);
     });
-    _activeTurnsSub = _service.watchActiveTurnConversations().listen((active) {
+    _listen(_service.watchActiveTurnConversations(), (active) {
       final activeId = _activeConversationId;
       final activeChanged =
           _activeTurnConversations.contains(activeId) !=
@@ -178,9 +178,7 @@ final class ChatController extends ChangeNotifier {
       }
       _notify(list: true, pane: activeChanged);
     });
-    _stoppingTurnsSub = _service.watchStoppingConversations().listen((
-      stopping,
-    ) {
+    _listen(_service.watchStoppingConversations(), (stopping) {
       final activeId = _activeConversationId;
       final activeChanged =
           _stoppingConversations.contains(activeId) !=
@@ -189,14 +187,10 @@ final class ChatController extends ChangeNotifier {
       _notify(pane: activeChanged);
     });
     _updateStreamingDrafts(_service.streamingDrafts);
-    _streamingDraftsSub = _service.watchStreamingDrafts().listen(
-      _updateStreamingDrafts,
-    );
+    _listen(_service.watchStreamingDrafts(), _updateStreamingDrafts);
     _updateLiveActivitySteps(_service.liveActivitySteps);
-    _liveActivityStepsSub = _service.watchLiveActivitySteps().listen(
-      _updateLiveActivitySteps,
-    );
-    _openPromptsSub = _service.watchOpenPrompts().listen((prompts) {
+    _listen(_service.watchLiveActivitySteps(), _updateLiveActivitySteps);
+    _listen(_service.watchOpenPrompts(), (prompts) {
       final previous = _activeOpenPrompts;
       _openPrompts = prompts;
       _seenPrompts.removeWhere(
@@ -208,38 +202,32 @@ final class ChatController extends ChangeNotifier {
       }
       _notify(list: true, pane: !listsEqual(next, previous));
     });
-    _respondingPromptIdsSub = _service.watchRespondingPromptIds().listen((ids) {
+    _listen(_service.watchRespondingPromptIds(), (ids) {
       final promptId = activePrompt?.promptId;
       final changed =
           _respondingPromptIds.contains(promptId) != ids.contains(promptId);
       _respondingPromptIds = ids;
       _notify(pane: changed);
     });
-    _commandsSub = _service.watchCommands().listen((commands) {
+    _listen(_service.watchCommands(), (commands) {
       _slashCommands = commands;
       _notify(pane: true);
     });
-    _failedTurnsSub = _service.watchFailedTurns().listen((failed) {
+    _listen(_service.watchFailedTurns(), (failed) {
       final activeId = _activeConversationId;
       final changed = _failedTurns[activeId] != failed[activeId];
       _failedTurns = failed;
       _notify(pane: changed);
     });
-    _historyStatesSub = _service.watchHistoryStates().listen((states) {
+    _listen(_service.watchHistoryStates(), (states) {
       final activeId = _activeConversationId;
       final changed = _historyStates[activeId] != states[activeId];
       _historyStates = states;
       _notify(pane: changed);
     });
-    _recordedMessagesSub = _service.watchRecordedMessages().listen(
-      _handleRecordedMessage,
-    );
-    _deletedConversationsSub = _service.watchDeletedConversations().listen(
-      _handleDeletedConversation,
-    );
-    _connectionSnapshotSub = _service.watchConnectionSnapshot().listen((
-      snapshot,
-    ) {
+    _listen(_service.watchRecordedMessages(), _handleRecordedMessage);
+    _listen(_service.watchDeletedConversations(), _handleDeletedConversation);
+    _listen(_service.watchConnectionSnapshot(), (snapshot) {
       final wasConnected = _connectionSnapshot.isConnected;
       _connectionSnapshot = snapshot;
       _notify(list: true, pane: true);
@@ -266,25 +254,10 @@ final class ChatController extends ChangeNotifier {
     notifyListeners();
   }
 
-  late final StreamSubscription<List<InboxCard>> _inboxSub;
-  late final StreamSubscription<List<Conversation>> _conversationsSub;
-  late final StreamSubscription<String> _pendingSub;
-  late final StreamSubscription<Set<String>> _activeTurnsSub;
-  late final StreamSubscription<Set<String>> _stoppingTurnsSub;
-  late final StreamSubscription<Map<String, StreamingDraft>>
-  _streamingDraftsSub;
-  late final StreamSubscription<Map<String, List<ActivityStep>>>
-  _liveActivityStepsSub;
-  late final StreamSubscription<Map<String, List<ChatActivePrompt>>>
-  _openPromptsSub;
-  late final StreamSubscription<Set<String>> _respondingPromptIdsSub;
-  late final StreamSubscription<List<SlashCommand>> _commandsSub;
-  late final StreamSubscription<Map<String, FailedTurnState>> _failedTurnsSub;
-  late final StreamSubscription<Map<String, ConversationHistoryState>>
-  _historyStatesSub;
-  late final StreamSubscription<ChatMessage> _recordedMessagesSub;
-  late final StreamSubscription<String> _deletedConversationsSub;
-  late final StreamSubscription<ChatConnectionSnapshot> _connectionSnapshotSub;
+  final _subscriptions = <StreamSubscription<void>>[];
+
+  void _listen<T>(Stream<T> stream, void Function(T) onData) =>
+      _subscriptions.add(stream.listen(onData));
 
   static const _recentThreadLimit = 10;
 
@@ -1171,11 +1144,14 @@ final class ChatController extends ChangeNotifier {
 
   Future<void> retryOutboxMessage(String clientMessageId) async {
     if (_service.connectionSnapshot.isRelayUnreachable) return;
-    if (_composerError != null) {
-      _composerError = null;
-      _notify(pane: true);
-    }
+    _clearComposerError();
     await _service.retryOutboxMessage(clientMessageId);
+  }
+
+  void _clearComposerError() {
+    if (_composerError == null) return;
+    _composerError = null;
+    _notify(pane: true);
   }
 
   Future<void> retryActiveFailedTurn() async {
@@ -1183,10 +1159,7 @@ final class ChatController extends ChangeNotifier {
     if (activeId == null || _service.connectionSnapshot.isRelayUnreachable) {
       return;
     }
-    if (_composerError != null) {
-      _composerError = null;
-      _notify(pane: true);
-    }
+    _clearComposerError();
     await _service.retryFailedTurn(activeId);
   }
 
@@ -1195,10 +1168,7 @@ final class ChatController extends ChangeNotifier {
     if (activeId == null || _service.connectionSnapshot.isUnreachable) {
       return false;
     }
-    if (_composerError != null) {
-      _composerError = null;
-      _notify(pane: true);
-    }
+    _clearComposerError();
     try {
       return await _service.stopTurn(activeId);
     } on ChatException catch (error) {
@@ -1310,17 +1280,14 @@ final class ChatController extends ChangeNotifier {
     );
   }
 
-  void _updateStreamingDrafts(Map<String, StreamingDraft> drafts) {
+  void _updateStreamingDrafts(Map<String, String> drafts) {
     var listChanged = false;
     var paneChanged = false;
     final activeId = _activeConversationId;
     _streamingText.removeWhere((id, text) {
       final draft = drafts[id];
       if (draft != null && _service.hasVisibleStreamingDraft(id)) {
-        text.update(
-          draft.text,
-          generation: _service.streamingDraftGeneration(id),
-        );
+        text.update(draft, generation: _service.streamingDraftGeneration(id));
         return false;
       }
       text.dispose();
@@ -1328,14 +1295,13 @@ final class ChatController extends ChangeNotifier {
       if (id == activeId) paneChanged = true;
       return true;
     });
-    for (final draft in drafts.values) {
-      final id = draft.conversationId;
+    for (final MapEntry(key: id, value: draft) in drafts.entries) {
       if (_streamingText.containsKey(id) ||
           !_service.hasVisibleStreamingDraft(id)) {
         continue;
       }
       _streamingText[id] = StreamingTextNotifier(
-        draft.text,
+        draft,
         generation: _service.streamingDraftGeneration(id),
       );
       listChanged = true;
@@ -1398,27 +1364,15 @@ final class ChatController extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
-    unawaited(_inboxSub.cancel());
-    unawaited(_conversationsSub.cancel());
-    unawaited(_pendingSub.cancel());
-    unawaited(_activeTurnsSub.cancel());
-    unawaited(_stoppingTurnsSub.cancel());
-    unawaited(_streamingDraftsSub.cancel());
+    for (final subscription in _subscriptions) {
+      unawaited(subscription.cancel());
+    }
     for (final text in _streamingText.values) {
       text.dispose();
     }
-    unawaited(_liveActivityStepsSub.cancel());
     for (final steps in _liveActivitySteps.values) {
       steps.dispose();
     }
-    unawaited(_openPromptsSub.cancel());
-    unawaited(_respondingPromptIdsSub.cancel());
-    unawaited(_commandsSub.cancel());
-    unawaited(_failedTurnsSub.cancel());
-    unawaited(_historyStatesSub.cancel());
-    unawaited(_recordedMessagesSub.cancel());
-    unawaited(_deletedConversationsSub.cancel());
-    unawaited(_connectionSnapshotSub.cancel());
 
     _clearActiveConversationState();
     _conversationListChanges.dispose();

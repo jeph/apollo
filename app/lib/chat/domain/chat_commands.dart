@@ -48,34 +48,11 @@ final class SlashCommand {
       'subcommands: ${subcommands.length})';
 }
 
-@immutable
-final class SlashCommandSuggestion {
-  const new({
-    required this.command,
-    required this.displayCommand,
-    required this.insertText,
-    required this.description,
-  });
-
-  final SlashCommand command;
-  final String displayCommand;
-  final String insertText;
-  final String description;
-
-  @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is SlashCommandSuggestion &&
-            other.command == command &&
-            other.displayCommand == displayCommand &&
-            other.insertText == insertText &&
-            other.description == description);
-  }
-
-  @override
-  int get hashCode =>
-      Object.hash(command, displayCommand, insertText, description);
-}
+typedef SlashCommandSuggestion = ({
+  String displayCommand,
+  String insertText,
+  String description,
+});
 
 bool isSlashCommandText(String raw) {
   final trimmed = raw.trim();
@@ -167,8 +144,7 @@ List<SlashCommandSuggestion> _filterSubcommandSuggestions(
     final prefix = lowerSub.startsWith(query);
     if (!prefix && !lowerSub.contains(query)) continue;
     final display = '/${parent.name} $subcommand';
-    final suggestion = SlashCommandSuggestion(
-      command: parent,
+    final suggestion = (
       displayCommand: display,
       insertText: display,
       description: parent.description,
@@ -191,8 +167,7 @@ SlashCommand? _findCommandByToken(List<SlashCommand> commands, String token) {
 
 SlashCommandSuggestion _suggestionForCommand(SlashCommand command) {
   final display = '/${command.name}';
-  return SlashCommandSuggestion(
-    command: command,
+  return (
     displayCommand: display,
     insertText: command.expectsArguments ? '$display ' : display,
     description: command.description,

@@ -18,7 +18,7 @@ void main() {
       'should have the stored chats and cards once they are loaded',
       () async {
         final now = DateTime.utc(2026);
-        await stack.conversations.upsert(
+        await stack.db.saveConversation(
           Conversation(id: 'trip', updatedAt: now),
         );
         await stack.localStore.upsertInboxCards([

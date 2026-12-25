@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_preview.dart';
+import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
@@ -341,7 +342,8 @@ class _VideoPreviewState extends State<VideoPreview>
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
-                '${_time(value.position)} / ${_time(value.duration)}',
+                '${formatVoiceDuration(value.position)} / '
+                '${formatVoiceDuration(value.duration)}',
                 style: const TextStyle(color: Colors.white, fontSize: 12),
               ),
             ),
@@ -363,9 +365,4 @@ class _VideoPreviewState extends State<VideoPreview>
       ),
     ),
   );
-}
-
-String _time(Duration time) {
-  final seconds = time.inSeconds.remainder(60).toString().padLeft(2, '0');
-  return '${time.inMinutes}:$seconds';
 }
