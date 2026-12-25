@@ -65,19 +65,27 @@ internal class PlayingCells(private val columns: Int, private val rows: Int) {
         }
     }
 
-    private inline fun near(cell: Int, matches: (Int) -> Boolean): Boolean {
-        val reach = ScreenRules.PLAYING_REACH
-        val row = cell / columns
-        val column = cell % columns
-        for (y in maxOf(row - reach, 0)..minOf(row + reach, rows - 1)) {
-            for (x in maxOf(column - reach, 0)..minOf(column + reach, columns - 1)) {
-                if (matches(y * columns + x)) return true
-            }
-        }
-        return false
-    }
+    private inline fun near(cell: Int, matches: (Int) -> Boolean) =
+        isAnyNear(cell, columns, rows, matches)
 
     private companion object {
         const val NEVER = Long.MIN_VALUE / 2
     }
+}
+
+internal inline fun isAnyNear(
+    cell: Int,
+    columns: Int,
+    rows: Int,
+    matches: (Int) -> Boolean
+): Boolean {
+    val reach = ScreenRules.PLAYING_REACH
+    val row = cell / columns
+    val column = cell % columns
+    for (y in maxOf(row - reach, 0)..minOf(row + reach, rows - 1)) {
+        for (x in maxOf(column - reach, 0)..minOf(column + reach, columns - 1)) {
+            if (matches(y * columns + x)) return true
+        }
+    }
+    return false
 }

@@ -26,6 +26,12 @@ internal object ScreenRules {
     const val PLAYING_AFTER_MS = 3_000L
     const val PAUSED_AFTER_MS = 1_500L
 
+    /**
+     * The longest wait for what came back before. The dock of a new phone needs 700 ms, and
+     * [STILL_AFTER_MS] more until it counts as still.
+     */
+    const val BACK_AFTER_MS = 1_200L
+
     /** Shares of the screen: a line of text is a change, a blinking cursor doesn't even move it. */
     const val CHANGED_SHARE = 0.006f
     const val MOVING_SHARE = 0.002f

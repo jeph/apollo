@@ -163,4 +163,97 @@ class ScreenChangesTest {
 
         assertEquals(listOf(5 to STILL), found)
     }
+
+    /** What was found on a real screen, with the time in milliseconds. */
+    private fun show(
+        screen: RecordedScreen,
+        until: Int = screen.length,
+        startAt: Int = 0,
+        with: DrawnScreen.(time: Int) -> DrawnScreen = { this }
+    ) = show((until - startAt) / 100) { frame ->
+        val time = startAt + frame * 100
+        screen.at(time.toLong()).with(time).sample()
+    }.map { (frame, found) -> startAt + frame * 100 to found }
+
+    @Test
+    fun shouldTakeOnlyOneMorePictureWhileTheDockOfANewPhoneHops() {
+        for (startAt in 0..90 step 10) {
+            val changes = ScreenChanges()
+            val launcher = RecordedScreen("launcher")
+
+            val found = (startAt..launcher.length step 100).mapNotNull { time ->
+                changes.look(launcher.at(time.toLong()).sample(), time.toLong())
+                    .takeIf { it != ScreenFinding.NOTHING }
+            }
+
+            assertEquals("from $startAt ms", listOf(STILL, CHANGED, STILL), found)
+        }
+    }
+
+    @Test
+    fun shouldReportAnAppThatOpensOverTheHoppingDockAtOnce() {
+        val opened = DrawnScreen().withText(BODY)
+
+        val found = show(RecordedScreen("launcher")) { time -> if (time < 5_000) this else opened }
+
+        assertEquals(listOf(5_000 to CHANGED, 5_400 to STILL), found.takeLast(2))
+    }
+
+    @Test
+    fun shouldReportWhatAppearsWhereTheDockHops() {
+        val message = PictureArea(80, 1300, 640, 1420)
+
+        val found = show(RecordedScreen("launcher")) { time ->
+            if (time < 5_000) this else withText(message)
+        }.filter { (time, _) -> time >= 5_000 }
+
+        assertEquals(listOf(CHANGED, STILL), found.map { it.second })
+        assertEquals(true, found.first().first <= 6_500)
+    }
+
+    @Test
+    fun shouldTakeOnlyOneMorePictureOfAPageWithASpinnerAndAHoppingBanner() {
+        val found = show(RecordedScreen("page")).map { it.second }
+
+        assertEquals(listOf(STILL, CHANGED, STILL), found)
+    }
+
+    @Test
+    fun shouldReportANewMessageInAChat() {
+        val found = show(RecordedScreen("chat"))
+
+        assertEquals(listOf(STILL, CHANGED, STILL), found.map { it.second })
+    }
+
+    /** Shows the article [from] pixels down, moving on for as long as it scrolls. */
+    private fun scroll(from: Int, scrolling: Int, frames: Int) = show(frames) {
+        DrawnScreen().withText(BODY, scrolled = from + minOf(it, scrolling) * 60).sample()
+    }
+
+    @Test
+    fun shouldReportScrollingAtOnceAfterALongScrollInTheSamePlace() {
+        show(10, article)
+
+        val long = scroll(from = 0, scrolling = 60, frames = 100)
+        val short = scroll(from = 3_600, scrolling = 10, frames = 40)
+        val longest = scroll(from = 4_200, scrolling = 100, frames = 140)
+
+        assertEquals(listOf(1 to CHANGED, 34 to STILL, 76 to CHANGED, 80 to STILL), long)
+        assertEquals(listOf(1 to CHANGED, 14 to STILL), short)
+        assertEquals(listOf(1 to CHANGED, 34 to STILL, 116 to CHANGED, 120 to STILL), longest)
+    }
+
+    @Test
+    fun shouldReportScrollingSoonWhereAListSprangBack() {
+        fun list(scrolled: Int) = DrawnScreen().withText(BODY, scrolled = 600 + scrolled).sample()
+        show(10) { list(0) }
+        val sprung = show(40) { list(if (it <= 5) it * 20 else 0) }
+
+        val first = show(50) { list(minOf(it, 20) * 60) }
+        val second = show(30) { list(1_200 + minOf(it, 20) * 60) }
+
+        assertEquals(listOf(CHANGED, STILL), sprung.map { it.second })
+        assertEquals(listOf(13 to CHANGED, 24 to STILL), first)
+        assertEquals(listOf(1 to CHANGED, 24 to STILL), second)
+    }
 }
