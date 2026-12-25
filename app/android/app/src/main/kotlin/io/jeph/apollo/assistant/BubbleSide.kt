@@ -13,31 +13,24 @@ internal class BubbleSide(
 ) {
     private val card = ApprovalCard(context, onApproval) { onGesture(BubbleGesture.DOUBLE_TAP) }
     private val button = SharingButton(context, onGesture, ::closeOffer)
-    private var sharing: SharingLook? = null
-    private var offer: SharingOffer? = null
+    private val offer = OpenOffer()
     val windows get() = listOfNotNull(card.window, button.window)
 
     fun show(look: AssistantLook, spot: CardSpot) {
-        if (look.sharing != sharing) offer = look.sharing?.problem?.offer()
-        sharing = look.sharing
-        if (look.approval == null) {
-            card.hide()
-            offer?.let { button.show(it, look.dark, spot) } ?: button.hide()
-        } else {
-            button.hide()
-            card.show(look.approval, look.dark, spot)
-        }
+        val open = offer.follow(look.sharing, isHermesAsking = look.approval != null)
+        if (open == null) button.hide() else button.show(open, look.dark, spot)
+        if (look.approval == null) card.hide() else card.show(look.approval, look.dark, spot)
     }
 
     /** Whether there is something to offer. A question of Hermes comes first. */
     fun offerSharing(look: AssistantLook): Boolean {
-        if (look.approval != null) return false
-        offer = look.sharing?.offer(context)
-        return offer != null
+        val next = look.sharing?.takeIf { look.approval == null }?.offer(context) ?: return false
+        offer.open(next)
+        return true
     }
 
     private fun closeOffer() {
-        offer = null
+        offer.close()
         button.hide()
     }
 

@@ -5,7 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class LiveTapsTest {
-    private val taps = LiveTaps(doubleTapMs = 300, longPressMs = 400)
+    private val taps = LiveTaps(doubleTapMs = 300, longPressMs = { 400 })
 
     @Test
     fun shouldReportTheFirstTapAtOnceAndTheSecondAsADoubleTap() {

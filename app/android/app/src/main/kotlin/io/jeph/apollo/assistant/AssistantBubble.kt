@@ -165,7 +165,7 @@ internal class AssistantBubble(
         ownPlace = DockPlace(rightEdge = chats?.rightEdge != true, START_POSITION)
         val taps = LiveTaps(
             ViewConfiguration.getDoubleTapTimeout(),
-            ViewConfiguration.getLongPressTimeout()
+            ViewConfiguration::getLongPressTimeout
         )
         return object : DockedBubble(context) {
             // The bubble is only transparent while Android takes a picture of the screen.

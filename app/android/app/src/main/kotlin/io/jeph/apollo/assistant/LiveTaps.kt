@@ -10,13 +10,13 @@ internal enum class BubbleGesture(val wireName: String) {
 }
 
 /** Reports the first tap at once, and the second one of a double tap as such. */
-internal class LiveTaps(private val doubleTapMs: Int, private val longPressMs: Int) {
+internal class LiveTaps(private val doubleTapMs: Int, private val longPressMs: () -> Int) {
     private var lastTap: Long? = null
 
     /** Someone who holds the bubble and lets go without moving it changed their mind. */
     fun gesture(pressed: Long, released: Long): BubbleGesture? {
         val gesture = when {
-            released - pressed >= longPressMs -> null
+            released - pressed >= longPressMs() -> null
             lastTap?.let { pressed - it <= doubleTapMs } == true -> BubbleGesture.DOUBLE_TAP
             else -> BubbleGesture.TAP
         }

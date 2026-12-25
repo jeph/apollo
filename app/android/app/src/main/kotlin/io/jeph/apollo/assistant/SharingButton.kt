@@ -1,6 +1,5 @@
 package io.jeph.apollo.assistant
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Log
 import android.view.LayoutInflater
@@ -31,15 +30,14 @@ internal class SharingButton(
         requireNotNull(context.getSystemService(AccessibilityManager::class.java))
     private val leave = Runnable { onLeft() }
     private val frame = object : FrameLayout(context) {
-        // A touch elsewhere is not a click on the button.
-        @SuppressLint("ClickableViewAccessibility")
-        override fun onTouchEvent(event: MotionEvent): Boolean {
-            if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) onLeft()
-            return true
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+                onLeft()
+                return true
+            }
+            // The window is only transparent while Android takes a picture of the screen.
+            return alpha == 0f || super.dispatchTouchEvent(event)
         }
-
-        // The window is only transparent while Android takes a picture of the screen.
-        override fun onInterceptTouchEvent(event: MotionEvent) = alpha == 0f
     }
     private val params = floatingWindow(OVERLAY_TYPE).apply {
         title = context.getString(R.string.live_sharing_window)
