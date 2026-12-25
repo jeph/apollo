@@ -208,7 +208,7 @@ void main() {
         expect(await store.watchInbox().first, [
           _card(5, conversationId: 'first'),
         ]);
-        expect(await outbox.listPending(), [first]);
+        expect(await outbox.listNextPending(), [first]);
         final threads = await DriftConversationRepository(db).watchAll().first;
         expect(threads.map((thread) => thread.id), ['first']);
       },
@@ -220,7 +220,7 @@ void main() {
         throwsA(isA<InboxReplyUnavailableException>()),
       );
 
-      expect(await outbox.listPending(), isEmpty);
+      expect(await outbox.listNextPending(), isEmpty);
       expect(await DriftConversationRepository(db).watchAll().first, isEmpty);
     });
 
@@ -250,7 +250,7 @@ void main() {
             createdAt: reply.createdAt,
           ),
         );
-        expect(await outbox.listPending(), isEmpty);
+        expect(await outbox.listNextPending(), isEmpty);
         expect(await store.watchInbox().first, [
           _card(6, conversationId: 'local'),
         ]);
@@ -271,7 +271,7 @@ void main() {
         final next = _reply(5, 'replacement');
         await enqueue(next);
 
-        expect(await outbox.listPending(), [next]);
+        expect(await outbox.listNextPending(), [next]);
         expect(await store.watchInbox().first, [
           _card(5, conversationId: 'replacement'),
         ]);
@@ -288,7 +288,7 @@ void main() {
       await store.clearCache();
 
       expect(await store.watchInbox().first, isEmpty);
-      expect(await outbox.listPending(), [reply]);
+      expect(await outbox.listNextPending(), [reply]);
       expect(await store.pendingInboxRead(), 9);
       await store.upsertInboxCards([_card(9)]);
       expect(await store.watchInbox().first, [
@@ -298,7 +298,7 @@ void main() {
       await store.clearAll();
 
       expect(await store.watchInbox().first, isEmpty);
-      expect(await outbox.listPending(), isEmpty);
+      expect(await outbox.listNextPending(), isEmpty);
       expect(await store.pendingInboxRead(), isNull);
     });
   });
@@ -418,7 +418,9 @@ void main() {
         expect(await store.watchInbox().first, [
           _card(13, isRead: true, conversationId: 'queued'),
         ]);
-        expect(await DriftOutboxRepository(reopened).listPending(), [reply]);
+        expect(await DriftOutboxRepository(reopened).listNextPending(), [
+          reply,
+        ]);
       },
     );
   });

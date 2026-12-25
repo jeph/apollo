@@ -70,7 +70,10 @@ final class DriftOutboxRepository implements OutboxRepository {
   }
 
   @override
-  Future<List<OutboxMessage>> listPending() async {
+  Future<List<OutboxMessage>> listNextPending({
+    Set<String> busyConversations = const {},
+    bool canUpload = true,
+  }) async {
     final pendingStatus = outboxStatusToStorage(OutboxMessageStatus.pending);
     final table = _db.outboxMessagesTable;
     final unacceptedReplies = _db.selectOnly(table)
@@ -88,8 +91,18 @@ final class DriftOutboxRepository implements OutboxRepository {
             (row.inboxCardId.isNotNull() |
                 row.conversationId.isNotInQuery(unacceptedReplies)),
       );
-    final rows = await query.get();
-    return await _hydrate(rows, {});
+    final claimed = {...busyConversations};
+    var isUploadFree = canUpload;
+    final next = <OutboxMessageRow>[];
+    for (final row in await query.get()) {
+      if (!claimed.add(row.conversationId)) continue;
+      if (row.hasAttachments) {
+        if (!isUploadFree) continue;
+        isUploadFree = false;
+      }
+      next.add(row);
+    }
+    return await _hydrate(next, {});
   }
 
   @override

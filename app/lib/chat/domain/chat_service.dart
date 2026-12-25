@@ -21,8 +21,6 @@ import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 
-enum _OutboxDispatchOutcome { sent, rejected, unavailable }
-
 typedef ChatVersionMismatch = ({String deviceId, ProtocolMismatch mismatch});
 
 enum _ConnectTrigger { attach, replace, immediate, automatic }
@@ -41,6 +39,8 @@ final class _HistoryQueue {
   bool missedChange = false;
   bool deleted = false;
 }
+
+typedef _OutboxSend = ({Future<void> done, bool isUpload});
 
 typedef _WindowPage = ({
   List<ChatMessage> messages,
@@ -206,7 +206,9 @@ final class ChatService implements PhoneRequests {
   Future<void>? _backgroundSyncFuture;
   Future<void>? _outboxFlushFuture;
   ChatTimerHandle? _outboxRetryTimer;
-  bool _outboxFlushPending = false;
+  Completer<void> _outboxWake = Completer<void>();
+  final _outboxSends = <String, _OutboxSend>{};
+  bool _isOutboxHeld = false;
   int _connectionGeneration = 0;
   int _backgroundSyncGeneration = 0;
   int _liveMessageCount = 0;
@@ -568,6 +570,10 @@ final class ChatService implements PhoneRequests {
     if (pending != null) {
       await pending;
     }
+  }
+
+  Future<void> waitForSend(String conversationId) async {
+    await _outboxSends[conversationId]?.done;
   }
 
   Future<void> waitForOutboxFlush() async {
@@ -1230,10 +1236,6 @@ final class ChatService implements PhoneRequests {
     );
   }
 
-  Future<void> dispatchOutboxMessage(OutboxMessage message) async {
-    await _dispatchSingleOutboxMessage(message);
-  }
-
   Future<void> flushOutbox({bool userInitiated = false}) {
     if (_disposed) {
       return Future<void>.value();
@@ -1243,15 +1245,10 @@ final class ChatService implements PhoneRequests {
       _scheduleReconnectIfNeeded();
       return Future<void>.value();
     }
-    final activeFlush = _outboxFlushFuture;
-    if (activeFlush != null) {
-      _outboxFlushPending = true;
-      return activeFlush;
-    }
     _cancelOutboxRetry();
-    return _outboxFlushFuture = _runOutboxFlushLoop().whenComplete(() {
-      _outboxFlushFuture = null;
-    });
+    _isOutboxHeld = false;
+    _wakeOutbox();
+    return _outboxFlushFuture ??= _runOutboxFlushLoop();
   }
 
   Future<void> retryOutboxMessage(String clientMessageId) async {
@@ -1489,37 +1486,53 @@ final class ChatService implements PhoneRequests {
     }
   }
 
-  Future<void> _runOutboxFlushLoop() async {
-    do {
-      _outboxFlushPending = false;
-      if (_disposed || !_isGatewayConnected) {
-        return;
-      }
-      final pending = await _outbox.listPending();
-      for (final message in pending) {
-        if (_disposed || !_isGatewayConnected) {
-          return;
-        }
-        final outcome = await _dispatchSingleOutboxMessage(message);
-        if (message.inboxCardId != null &&
-            outcome == _OutboxDispatchOutcome.sent) {
-          _outboxFlushPending = true;
-        }
-        if (outcome == _OutboxDispatchOutcome.unavailable) {
-          return;
-        }
-      }
-    } while (_outboxFlushPending);
+  bool get _canSendOutbox =>
+      !_disposed && _isGatewayConnected && !_isOutboxHeld;
+
+  void _wakeOutbox() {
+    if (!_outboxWake.isCompleted) _outboxWake.complete();
   }
 
-  Future<_OutboxDispatchOutcome> _dispatchSingleOutboxMessage(
-    OutboxMessage message,
-  ) async {
+  Future<void> _runOutboxFlushLoop() async {
+    try {
+      while (true) {
+        final wake = _outboxWake = Completer<void>();
+        await _startOutboxSends();
+        if (_outboxSends.isEmpty && !wake.isCompleted) return;
+        await wake.future;
+      }
+    } finally {
+      _outboxFlushFuture = null;
+    }
+  }
+
+  Future<void> _startOutboxSends() async {
+    if (!_canSendOutbox) return;
+    final messages = await _outbox.listNextPending(
+      busyConversations: _outboxSends.keys.toSet(),
+      canUpload: !_outboxSends.values.any((send) => send.isUpload),
+    );
+    if (!_canSendOutbox) return;
+    messages.forEach(_startOutboxSend);
+  }
+
+  void _startOutboxSend(OutboxMessage message) {
+    final done = dispatchOutboxMessage(message).whenComplete(() {
+      _outboxSends.remove(message.conversationId);
+      _wakeOutbox();
+    });
+    _outboxSends[message.conversationId] = (
+      done: done,
+      isUpload: message.attachments.isNotEmpty,
+    );
+  }
+
+  Future<void> dispatchOutboxMessage(OutboxMessage message) async {
     final isWaiting = await _outbox.markSending(
       message.clientMessageId,
       updatedAt: _clock.now(),
     );
-    if (!isWaiting) return _OutboxDispatchOutcome.rejected;
+    if (!isWaiting) return;
     try {
       final receipt = await _gatewayClient.sendMessage(
         conversationId: message.conversationId,
@@ -1535,9 +1548,9 @@ final class ChatService implements PhoneRequests {
       );
       if (receipt.pending) {
         await _outbox.remove(message.clientMessageId);
-        return _OutboxDispatchOutcome.sent;
+        return;
       }
-      if (!receipt.deduplicated) return _OutboxDispatchOutcome.sent;
+      if (!receipt.deduplicated) return;
       if (receipt.attachments.length != message.attachments.length) {
         throw const ChatSendRejectedException(
           'Hermes could not confirm all attachments.',
@@ -1554,22 +1567,20 @@ final class ChatService implements PhoneRequests {
         ),
       );
       _requireHistoryCheck(message.conversationId);
-      return _OutboxDispatchOutcome.sent;
     } on ChatSendRejectedException catch (error) {
       await _outbox.markFailed(
         message.clientMessageId,
         errorMessage: error.message,
         updatedAt: _clock.now(),
       );
-      return _OutboxDispatchOutcome.rejected;
     } on ChatUnauthorizedException catch (error) {
       await _outbox.markFailed(
         message.clientMessageId,
         errorMessage: error.message,
         updatedAt: _clock.now(),
       );
-      return _OutboxDispatchOutcome.rejected;
     } on ChatGatewayUnavailableException catch (error) {
+      _isOutboxHeld = true;
       await _outbox.markPending(
         message.clientMessageId,
         updatedAt: _clock.now(),
@@ -1580,7 +1591,6 @@ final class ChatService implements PhoneRequests {
         _markUnreachable(reason: error.reason, detail: error.message);
         _scheduleReconnectIfNeeded();
       }
-      return _OutboxDispatchOutcome.unavailable;
     }
   }
 

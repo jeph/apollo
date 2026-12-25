@@ -64,7 +64,12 @@ abstract interface class OutboxRepository {
 
   Stream<List<OutboxMessage>> watchByConversation(String conversationId);
 
-  Future<List<OutboxMessage>> listPending();
+  /// The oldest waiting message of each chat that isn't busy. At most one has
+  /// attachments, because Hermes keeps one unfinished upload per device.
+  Future<List<OutboxMessage>> listNextPending({
+    Set<String> busyConversations = const {},
+    bool canUpload = true,
+  });
 
   Future<OutboxMessage?> findByClientMessageId(String clientMessageId);
 

@@ -1886,7 +1886,7 @@ void main() {
         expect(await stack.controller.submitMessage(draft), isFalse);
         expect(stack.controller.activeConversationId, isNull);
         expect(stack.controller.conversations, isEmpty);
-        expect(await tester.runAsync(stack.outbox.listPending), isEmpty);
+        expect(await tester.runAsync(stack.outbox.listNextPending), isEmpty);
 
         stack.gatewayClient.connectError = null;
         expect(stack.delayScheduler.fireNext(), isTrue);
@@ -2141,7 +2141,7 @@ void main() {
         await stack.controller.retryActiveFailedTurn();
         await settleLiveStreams(tester);
         expect(find.text('Try again'), findsOneWidget);
-        expect(await tester.runAsync(stack.outbox.listPending), isEmpty);
+        expect(await tester.runAsync(stack.outbox.listNextPending), isEmpty);
 
         stack.gatewayClient.connectError = null;
         expect(stack.delayScheduler.fireNext(), isTrue);

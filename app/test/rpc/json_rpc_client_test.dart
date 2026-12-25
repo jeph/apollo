@@ -1327,6 +1327,53 @@ void main() {
       },
     );
 
+    test('should share the chunks in flight between files so that messages '
+        'do not wait behind all of them', () async {
+      final waiting = <String, List<Completer<Map<String, Object?>>>>{};
+      int inFlight() => waiting.values.fold(0, (sum, it) => sum + it.length);
+      final gateway = await connectChat((peer) {
+        peer.registerMethod('get_attachment', (json_rpc_2.Parameters params) {
+          final reply = Completer<Map<String, Object?>>();
+          (waiting[params['id'].asString] ??= []).add(reply);
+          return reply.future;
+        });
+      });
+      final photos = [for (final letter in 'abcdef'.split('')) letter * 32];
+
+      final downloads = Future.wait([
+        for (final id in photos)
+          _download(
+            gateway.client,
+            ChatAttachment(
+              id: id,
+              name: 'photo.jpg',
+              mimeType: 'image/jpeg',
+              sizeBytes: 2 * rpcAttachmentChunkBytes,
+            ),
+          ),
+      ]);
+      var answered = 0;
+      while (answered < photos.length * 2) {
+        final left = photos.length * 2 - answered;
+        final expected = left < maxInFlightAttachmentChunks
+            ? left
+            : maxInFlightAttachmentChunks;
+        await _until(() => inFlight() >= expected);
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+        expect(inFlight(), expected);
+        waiting.values.firstWhere((it) => it.isNotEmpty).removeAt(0).complete({
+          'data': Uint8List(rpcAttachmentChunkBytes),
+          'file_sha256': _checksum,
+        });
+        answered++;
+      }
+
+      expect(
+        (await downloads).map((bytes) => bytes.length),
+        everyElement(2 * rpcAttachmentChunkBytes),
+      );
+    });
+
     test('should reject a truncated final chunk', () async {
       final gateway = await connectChat((peer) {
         peer.registerMethod('get_attachment', (json_rpc_2.Parameters params) {

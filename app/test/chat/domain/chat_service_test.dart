@@ -2436,8 +2436,9 @@ void main() {
           rawText: 'Second offline message',
         );
         stack.clock.advance(const Duration(seconds: 10));
-        final third = await stack.service.enqueueNewConversation(
-          'Third message in another thread',
+        final third = await stack.service.enqueueMessage(
+          conversationId: first.conversationId,
+          rawText: 'Third offline message',
         );
 
         await stack.service.flushOutbox();
@@ -2528,7 +2529,7 @@ void main() {
             RecordedChatSend(
               conversationId: third.conversationId,
               clientMessageId: third.clientMessageId,
-              text: 'Third message in another thread',
+              text: 'Third offline message',
             ),
           ]),
         );

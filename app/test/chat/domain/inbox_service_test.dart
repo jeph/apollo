@@ -192,7 +192,7 @@ void main() {
         await stack.localStore.upsertInboxCards([card(2, thread: 'remote')]);
         expect(await stack.controller.submitMessage('Hello'), isFalse);
         expect(stack.controller.composerError, contains('Inbox'));
-        expect(await stack.outbox.listPending(), isEmpty);
+        expect(await stack.outbox.listNextPending(), isEmpty);
         expect(await stack.conversations.watchAll().first, isEmpty);
       },
     );

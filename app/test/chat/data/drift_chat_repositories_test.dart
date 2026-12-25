@@ -523,7 +523,7 @@ void main() {
       await outbox.enqueue(second);
       await outbox.enqueue(first);
 
-      expect(await outbox.listPending(), [first, second]);
+      expect(await outbox.listNextPending(), [first, second]);
 
       await outbox.markSending('out-1', updatedAt: _utc(30));
       await outbox.markSending('out-2', updatedAt: _utc(31));
@@ -667,12 +667,12 @@ void main() {
         expect(await conversations.watchAll().first, isEmpty);
         expect(await messages.listByConversation('conv-offline'), isEmpty);
         expect(
-          (await outbox.listPending()).map((m) => m.clientMessageId),
+          (await outbox.listNextPending()).map((m) => m.clientMessageId),
           equals(['client-msg-2']),
         );
 
         await localStore.clearAll();
-        expect(await outbox.listPending(), isEmpty);
+        expect(await outbox.listNextPending(), isEmpty);
       },
     );
 
@@ -906,7 +906,7 @@ void main() {
         attemptCount: 1,
         attachments: upload.attachments,
       );
-      expect(await queue.listPending(), [pending]);
+      expect(await queue.listNextPending(), [pending]);
       expect(await queue.watchByConversation('thread').first, [pending]);
       expect(
         (await DriftConversationRepository(reopened).findById('thread'))
@@ -1031,7 +1031,7 @@ void main() {
             .listByConversation('conv-disk');
         expect(storedMessages.single.content, equals(largeBody));
         final storedOutbox = await DriftOutboxRepository(reopenedDb)
-            .listPending();
+            .listNextPending();
         expect(storedOutbox.single.text, equals('Durable unsent message café'));
       } finally {
         await reopenedDb.close();
@@ -1192,7 +1192,7 @@ void main() {
           'new',
           'omitted',
         ]);
-        expect(await outbox.listPending(), [queued]);
+        expect(await outbox.listNextPending(), [queued]);
       },
     );
 

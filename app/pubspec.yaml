@@ -40,6 +40,7 @@ dependencies:
   mobile_scanner: ^7.5.1
   path_provider: ^2.1.7
   pdfx: ^2.11.1
+  pool: ^1.5.3
   re_highlight: ^0.0.3
   record: ^7.2.0
   shared_preferences: ^2.5.6

@@ -276,7 +276,7 @@ final class HermesLiveChat implements LiveChat {
     _follower.askToStop();
     _showPhoneTask();
     final isOneOnItsWay = await _holdBackUnsent();
-    if (isOneOnItsWay) await _service.waitForOutboxFlush();
+    if (isOneOnItsWay) await _service.waitForSend(conversationId);
     try {
       final hasStopped = await _service.stopTurn(conversationId);
       _emit(

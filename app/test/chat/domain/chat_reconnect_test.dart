@@ -418,11 +418,179 @@ void main() {
             text: 'Second',
           ),
         ]);
-        expect(await stack.outbox.listPending(), isEmpty);
+        expect(await stack.outbox.listNextPending(), isEmpty);
         expect(client.connectedTargets, hasLength(1));
         expect(scheduler.pending, isEmpty);
       },
     );
+
+    group('Sending to several chats', () {
+      final photo = OutgoingAttachment(
+        name: 'photo.jpg',
+        mimeType: 'image/jpeg',
+        bytes: Uint8List(8),
+      );
+      late Map<String, Completer<void>> replies;
+
+      List<String> sent() => [
+        for (final message in client.sentMessages)
+          '${message.conversationId}: ${message.text}',
+      ];
+
+      Future<void> write(
+        String conversationId,
+        String text, {
+        bool hasPhoto = false,
+      }) async {
+        stack.clock.advance(const Duration(seconds: 1));
+        await stack.service.enqueueMessage(
+          conversationId: conversationId,
+          rawText: text,
+          attachments: [if (hasPhoto) photo],
+        );
+      }
+
+      Future<void> connect() async {
+        unawaited(stack.service.connect(_target()));
+        await pumpEventQueue();
+      }
+
+      setUp(() {
+        replies = {};
+        client.onSendMessage = (request) async {
+          await replies[request.text]?.future;
+          return ChatSendReceipt(
+            conversationId: request.conversationId,
+            clientMessageId: request.clientMessageId,
+            deduplicated: false,
+          );
+        };
+      });
+
+      test('should pass an upload in another chat but keep each chat in '
+          'order', () async {
+        final upload = replies['Photo'] = Completer<void>();
+        await write('trip', 'Photo', hasPhoto: true);
+        await write('trip', 'What is this?');
+        await write('work', 'Hello');
+        await write('work', 'Anyone there?');
+
+        await connect();
+        expect(sent(), ['trip: Photo', 'work: Hello', 'work: Anyone there?']);
+
+        upload.complete();
+        await stack.service.waitForOutboxFlush();
+        expect(sent().last, 'trip: What is this?');
+        expect(client.sentMessages, hasLength(4));
+      });
+
+      test('should send a message written during an upload in another '
+          'chat', () async {
+        final upload = replies['Photo'] = Completer<void>();
+        await write('trip', 'Photo', hasPhoto: true);
+        await connect();
+
+        await write('trip', 'What is this?');
+        await write('work', 'Hello');
+        unawaited(stack.service.flushOutbox(userInitiated: true));
+        await pumpEventQueue();
+        expect(sent(), ['trip: Photo', 'work: Hello']);
+
+        upload.complete();
+        await stack.service.waitForOutboxFlush();
+        expect(sent().last, 'trip: What is this?');
+      });
+
+      test('should upload to one chat at a time, oldest first', () async {
+        final first = replies['First photo'] = Completer<void>();
+        final second = replies['Second photo'] = Completer<void>();
+        await write('trip', 'First photo', hasPhoto: true);
+        await write('work', 'Second photo', hasPhoto: true);
+        await write('work', 'Seen it?');
+        await write('home', 'Hello');
+
+        await connect();
+        expect(sent(), ['trip: First photo', 'home: Hello']);
+
+        first.complete();
+        await pumpEventQueue();
+        expect(sent().last, 'work: Second photo');
+        expect(client.sentMessages, hasLength(3));
+
+        second.complete();
+        await stack.service.waitForOutboxFlush();
+        expect(sent().last, 'work: Seen it?');
+      });
+
+      test('should retry a busy chat in order while another uploads', () async {
+        final upload = replies['Photo'] = Completer<void>();
+        final busy = replies['Hello'] = Completer<void>();
+        await write('trip', 'Photo', hasPhoto: true);
+        await write('work', 'Hello');
+        await write('work', 'Anyone there?');
+        await connect();
+        busy.completeError(const ChatGatewayUnavailableException('Busy'));
+        await pumpEventQueue();
+        expect(sent(), ['trip: Photo', 'work: Hello']);
+        expect(scheduler.pending.single.delay, const Duration(seconds: 1));
+
+        replies.remove('Hello');
+        scheduler.fireNext();
+        await pumpEventQueue();
+        expect(sent().skip(2), ['work: Hello', 'work: Anyone there?']);
+
+        upload.complete();
+        await stack.service.waitForOutboxFlush();
+        expect(await stack.outbox.listNextPending(), isEmpty);
+      });
+
+      test('should resume the interrupted upload before a newer one', () async {
+        final upload = replies['First photo'] = Completer<void>();
+        await write('trip', 'First photo', hasPhoto: true);
+        await write('trip', 'What is this?');
+        await write('work', 'Second photo', hasPhoto: true);
+        await connect();
+        client.emitConnectionState(ChatGatewayConnectionState.disconnected);
+        upload.completeError(_unavailable);
+        await pumpEventQueue();
+        expect(sent(), ['trip: First photo']);
+
+        replies.remove('First photo');
+        scheduler.fireNext();
+        await pumpEventQueue();
+        await stack.service.waitForOutboxFlush();
+
+        expect(sent()[1], 'trip: First photo');
+        expect(
+          sent().skip(2),
+          unorderedEquals(['trip: What is this?', 'work: Second photo']),
+        );
+      });
+
+      test(
+        'should wait only for the message on its way in that chat',
+        () async {
+          final upload = replies['Photo'] = Completer<void>();
+          final hello = replies['Hello'] = Completer<void>();
+          await write('trip', 'Photo', hasPhoto: true);
+          await write('work', 'Hello');
+          await connect();
+
+          var isSent = false;
+          final waiting = stack.service
+              .waitForSend('work')
+              .then((_) => isSent = true);
+          await pumpEventQueue();
+          expect(isSent, isFalse);
+
+          hello.complete();
+          await waiting;
+          expect(upload.isCompleted, isFalse);
+          upload.complete();
+          await stack.service.waitForOutboxFlush();
+        },
+      );
+    });
 
     test('should send queued messages while the sync is running', () async {
       final sync = client.pendingSync = Completer<ChatSyncSnapshot>();
@@ -436,7 +604,7 @@ void main() {
       sync.complete(ChatSyncSnapshot(conversations: const []));
       await connected;
       expect(client.sentMessages, hasLength(1));
-      expect(await stack.outbox.listPending(), isEmpty);
+      expect(await stack.outbox.listNextPending(), isEmpty);
     });
 
     test('should keep a queued message when its chat was deleted elsewhere '
@@ -485,7 +653,7 @@ void main() {
 
       expect(client.sentMessages, hasLength(1));
       expect(
-        (await stack.outbox.listPending()).single.text,
+        (await stack.outbox.listNextPending()).single.text,
         'Keep this queued',
       );
       expect(scheduler.pending, isEmpty);

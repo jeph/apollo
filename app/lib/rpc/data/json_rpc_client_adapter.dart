@@ -17,6 +17,7 @@ import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 import 'package:apollo/shared/crypto/background_sha256.dart';
 import 'package:json_rpc_2/json_rpc_2.dart' as json_rpc_2;
+import 'package:pool/pool.dart';
 import 'package:stream_channel/stream_channel.dart';
 
 const _sendAttachmentsFailure = 'Could not send attachments.';
@@ -53,6 +54,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   bool _hasHadListener = false;
   late final Future<void> _listenFuture;
   Future<void> _stagedSends = Future<void>.value();
+  final _downloadSlots = Pool(maxInFlightAttachmentChunks);
 
   @override
   Stream<RpcServerEvent> get events => _eventsController.stream;
@@ -349,11 +351,13 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     final GetAttachmentResult result;
     _pendingDownloads++;
     try {
-      result = await _callTyped(
-        WireRequest.getAttachment(
-          GetAttachmentParams(id: attachment.id, offset: offset),
+      result = await _downloadSlots.withResource(
+        () => _callTyped(
+          WireRequest.getAttachment(
+            GetAttachmentParams(id: attachment.id, offset: offset),
+          ),
+          failureMessage: 'Could not retrieve the attachment.',
         ),
-        failureMessage: 'Could not retrieve the attachment.',
       );
     } finally {
       _pendingDownloads--;
