@@ -347,9 +347,7 @@ CHAPTER = domain.Chapter(
         ),
         domain.OpenScene(
             "app-swiped-away",
-            (
-                "Swiping Apollo out of the recent apps leaves the call and its bubble on",
-            ),
+            ("Swiping Apollo out of the recent apps keeps the call and its bubble",),
             "By hand: the launcher's recent apps have no stable place to swipe",
         ),
         domain.OpenScene(
