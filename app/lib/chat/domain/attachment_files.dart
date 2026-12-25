@@ -49,9 +49,7 @@ Future<List<OutgoingAttachment>> readAttachments(
     result.add(
       OutgoingAttachment(
         name: file.name,
-        mimeType: mime != null && isValidAttachmentMimeType(mime)
-            ? mime
-            : 'application/octet-stream',
+        mimeType: mime ?? 'application/octet-stream',
         bytes: bytes,
         inlineImage:
             source != AttachmentSource.files &&

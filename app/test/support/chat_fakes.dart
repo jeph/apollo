@@ -827,6 +827,16 @@ final class FixedChatClock implements ChatClock {
 
 Future<T> _runInPlace<T>(ApolloDatabase db, DatabaseTask<T> task) => task(db);
 
+final class _UnknownConnectivity implements ChatConnectivity {
+  const new();
+
+  @override
+  Stream<ChatNetwork> get changes => const Stream.empty();
+
+  @override
+  Future<ChatNetwork> check() => Future.syncValue(ChatNetwork.unknown);
+}
+
 final class TestChatStack {
   new _({
     required this.db,
@@ -846,12 +856,12 @@ final class TestChatStack {
     ChatGatewayClient? gateway,
     DateTime? initialTime,
     AttachmentStore? attachmentStore,
-    ChatConnectivity? connectivity,
+    ChatConnectivity connectivity = const _UnknownConnectivity(),
     ChatException? sendError,
     ChatException? connectError,
     List<ChatActivePrompt>? syncedPrompts,
     List<InboxCard> syncedInbox = const [],
-    ChatReconnectPolicy reconnectPolicy = const ChatReconnectPolicy.standard(),
+    ChatReconnectPolicy reconnectPolicy = const ChatReconnectPolicy(),
     Duration backgroundDisconnectDelay = defaultBackgroundDisconnectDelay,
     int historyPageSize = defaultMessagePageSize,
     DatabaseTaskRunner runInBackground = _runInPlace,
@@ -927,7 +937,7 @@ final class TestChatStack {
     ChatException? connectError,
     List<ChatActivePrompt>? syncedPrompts,
     List<InboxCard> syncedInbox = const [],
-    ChatReconnectPolicy reconnectPolicy = const ChatReconnectPolicy.standard(),
+    ChatReconnectPolicy reconnectPolicy = const ChatReconnectPolicy(),
     Duration backgroundDisconnectDelay = defaultBackgroundDisconnectDelay,
     int historyPageSize = defaultMessagePageSize,
     DatabaseTaskRunner runInBackground = _runInPlace,

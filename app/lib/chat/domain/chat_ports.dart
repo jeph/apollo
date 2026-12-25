@@ -107,29 +107,10 @@ final class ChatConnectionSnapshot {
 
 @immutable
 final class ChatReconnectPolicy {
-  new({
+  const new({
     this.initialDelay = defaultInitialReconnectDelay,
     this.maxDelay = defaultMaxReconnectDelay,
-  }) {
-    if (initialDelay <= Duration.zero) {
-      throw ArgumentError.value(
-        initialDelay,
-        'initialDelay',
-        'must be positive',
-      );
-    }
-    if (maxDelay < initialDelay) {
-      throw ArgumentError.value(
-        maxDelay,
-        'maxDelay',
-        'must be at least initialDelay',
-      );
-    }
-  }
-
-  const new standard()
-    : initialDelay = defaultInitialReconnectDelay,
-      maxDelay = defaultMaxReconnectDelay;
+  });
 
   final Duration initialDelay;
   final Duration maxDelay;

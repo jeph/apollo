@@ -2341,8 +2341,8 @@ void main() {
             'TCP connection refused',
             reason: ChatUnreachableReason.relay,
           ),
-          reconnectPolicy: ChatReconnectPolicy(
-            maxDelay: const Duration(seconds: 4),
+          reconnectPolicy: const ChatReconnectPolicy(
+            maxDelay: Duration(seconds: 4),
           ),
         );
         addTearDown(stack.dispose);

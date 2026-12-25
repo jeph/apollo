@@ -97,11 +97,11 @@ final class ChatService implements PhoneRequests {
     required this._idGenerator,
     required this._clock,
     required this._delayScheduler,
-    this._connectivity,
-    this._reconnectPolicy = const ChatReconnectPolicy.standard(),
+    required this._connectivity,
+    this._reconnectPolicy = const ChatReconnectPolicy(),
     this._backgroundDisconnectDelay = defaultBackgroundDisconnectDelay,
-    int historyPageSize = defaultMessagePageSize,
-  }) : _historyPageSize = _validateHistoryPageSize(historyPageSize);
+    this._historyPageSize = defaultMessagePageSize,
+  });
 
   final ConversationRepository _conversations;
   final MessageRepository _messages;
@@ -112,7 +112,7 @@ final class ChatService implements PhoneRequests {
   final ChatIdGenerator _idGenerator;
   final ChatClock _clock;
   final ChatDelayScheduler _delayScheduler;
-  final ChatConnectivity? _connectivity;
+  final ChatConnectivity _connectivity;
   final ChatReconnectPolicy _reconnectPolicy;
   final Duration _backgroundDisconnectDelay;
   final int _historyPageSize;
@@ -560,7 +560,7 @@ final class ChatService implements PhoneRequests {
     if (previous != null) await previous;
     if (_isTargetStale(target)) return;
     _ensureEventsSubscribed();
-    _networkSubscription ??= _connectivity?.changes.listen(
+    _networkSubscription ??= _connectivity.changes.listen(
       _networkChanged,
       onError: (Object _) => _networkChanged(ChatNetwork.unknown),
       onDone: () => _networkChanged(ChatNetwork.unknown),
@@ -638,10 +638,7 @@ final class ChatService implements PhoneRequests {
   }
 
   Future<void> _resumeFromBackground(Future<void>? disconnectInFlight) async {
-    final pendingDisconnect = disconnectInFlight ?? _backgroundDisconnectFuture;
-    if (pendingDisconnect != null) {
-      await pendingDisconnect;
-    }
+    if (disconnectInFlight != null) await disconnectInFlight;
     if (_disposed || !_foreground || _backgroundSuspended) {
       return;
     }
@@ -673,10 +670,8 @@ final class ChatService implements PhoneRequests {
   }
 
   Future<void> _refreshNetwork(ChatGatewayTarget target) async {
-    final connectivity = _connectivity;
-    if (connectivity == null) return;
     final revision = ++_networkRevision;
-    final network = await connectivity.check();
+    final network = await _connectivity.check();
     if (_isTargetStale(target) || revision != _networkRevision) return;
     _networkChanged(network);
   }
@@ -1159,14 +1154,13 @@ final class ChatService implements PhoneRequests {
       _attachments.load(attachment);
 
   Future<OutboxMessage> enqueueNewConversation(
-    String rawText, {
+    String text, {
     int? inboxCardId,
     List<OutgoingAttachment> attachments = const [],
     bool canShowScreen = false,
     bool canControlPhone = false,
   }) {
-    final text = validateOutgoingMessageText(rawText, attachments: attachments);
-    return _enqueueValidatedMessage(
+    return _enqueueMessage(
       conversationId: _idGenerator.nextConversationId(),
       text: text,
       inboxCardId: inboxCardId,
@@ -1188,7 +1182,7 @@ final class ChatService implements PhoneRequests {
     final validatedConversationId = validateConversationId(conversationId);
     final text = validateOutgoingMessageText(rawText, attachments: attachments);
     _clearFailedTurn(validatedConversationId);
-    return _enqueueValidatedMessage(
+    return _enqueueMessage(
       conversationId: validatedConversationId,
       text: text,
       attachments: attachments,
@@ -1218,14 +1212,9 @@ final class ChatService implements PhoneRequests {
       return activeFlush;
     }
     _cancelOutboxRetry();
-    late final Future<void> runFuture;
-    runFuture = _runOutboxFlushLoop().whenComplete(() {
-      if (identical(_outboxFlushFuture, runFuture)) {
-        _outboxFlushFuture = null;
-      }
+    return _outboxFlushFuture = _runOutboxFlushLoop().whenComplete(() {
+      _outboxFlushFuture = null;
     });
-    _outboxFlushFuture = runFuture;
-    return runFuture;
   }
 
   Future<void> retryOutboxMessage(String clientMessageId) async {
@@ -1254,7 +1243,7 @@ final class ChatService implements PhoneRequests {
   Future<OutboxMessage> retryFailedTurn(String conversationId) async {
     final validatedId = validateConversationId(conversationId);
     _clearFailedTurn(validatedId);
-    final queued = await _enqueueValidatedMessage(
+    final queued = await _enqueueMessage(
       conversationId: validatedId,
       text: retryTurnCommandText,
     );
@@ -1277,9 +1266,8 @@ final class ChatService implements PhoneRequests {
       }
       return receipt.stopped;
     } finally {
-      if (_stoppingConversations.remove(validatedId)) {
-        _emitStoppingConversations();
-      }
+      _stoppingConversations.remove(validatedId);
+      _emitStoppingConversations();
     }
   }
 
@@ -1317,9 +1305,7 @@ final class ChatService implements PhoneRequests {
   }
 
   Future<void> refreshCommands() async {
-    if (_disposed || !_isGatewayConnected) {
-      return;
-    }
+    if (_disposed) return;
     try {
       final fetched = await _gatewayClient.fetchCommands();
       if (_disposed) {
@@ -1891,7 +1877,7 @@ final class ChatService implements PhoneRequests {
         _backgroundSyncGeneration == backgroundGeneration;
   }
 
-  Future<OutboxMessage> _enqueueValidatedMessage({
+  Future<OutboxMessage> _enqueueMessage({
     required String conversationId,
     required String text,
     int? inboxCardId,
@@ -1967,11 +1953,7 @@ final class ChatService implements PhoneRequests {
       return;
     }
     unawaited(_outbox.resetInFlightToPending(updatedAt: _clock.now()));
-    _markUnreachable(
-      reason:
-          _connectionSnapshot.unreachableReason ?? ChatUnreachableReason.hermes,
-      detail: _connectionSnapshot.detail,
-    );
+    _markUnreachable(reason: ChatUnreachableReason.hermes);
     if (_connectTask != null) return;
     if (_network == ChatNetwork.offline) {
       _pauseOffline();
@@ -2036,15 +2018,11 @@ final class ChatService implements PhoneRequests {
   }
 
   void _scheduleReconnect(ChatGatewayTarget target, {required Duration delay}) {
-    if (_isTargetStale(target)) {
-      return;
-    }
     _cancelReconnectTimer();
     late final ChatTimerHandle timer;
     timer = _delayScheduler.schedule(delay, () {
       if (!identical(timer, _reconnectTimer)) return;
       _reconnectTimer = null;
-      if (_isTargetStale(target) || _refusedDeviceId != null) return;
       unawaited(_attemptConnect(target, _ConnectTrigger.automatic));
     });
     _reconnectTimer = timer;
@@ -2151,8 +2129,7 @@ final class ChatService implements PhoneRequests {
         final liveSteps = message.role == ChatMessageRole.assistant
             ? _liveActivitySteps[message.conversationId]
             : null;
-        final messageToRecord =
-            message.steps == null && liveSteps != null && liveSteps.isNotEmpty
+        final messageToRecord = message.steps == null && liveSteps != null
             ? message.withSteps(liveSteps)
             : message;
         final stored = await _localStore.recordServerMessage(messageToRecord);
@@ -2834,15 +2811,4 @@ bool _isRunningRawClarifyStep(ActivityStep step) {
       step.status == ActivityStepStatus.running &&
       step.toolName?.trim().toLowerCase() == clarifyToolName &&
       !step.stepId.startsWith(clarifyPromptIdPrefix);
-}
-
-int _validateHistoryPageSize(int pageSize) {
-  if (pageSize < 1 || pageSize > maxMessagePageSize) {
-    throw ArgumentError.value(
-      pageSize,
-      'historyPageSize',
-      'must be between 1 and $maxMessagePageSize',
-    );
-  }
-  return pageSize;
 }
