@@ -19,6 +19,7 @@ import 'package:apollo/chat/presentation/chat_top_bar.dart';
 import 'package:apollo/chat/presentation/chat_visibility.dart';
 import 'package:apollo/chat/presentation/chat_workspace.dart';
 import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
+import 'package:apollo/chat/presentation/markdown/progressive_column.dart';
 import 'package:apollo/chat/presentation/prompts/prompt_panel.dart';
 import 'package:apollo/chat/presentation/sidebar_reflow.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
@@ -185,6 +186,12 @@ class _ConversationScreenState extends State<ConversationScreen>
   bool _newerLoadAttempted = false;
   Object? _pendingJump;
   final GlobalKey<State<StatefulWidget>> _timelineKey = GlobalKey();
+  // A kept row has no place in the list, which breaks the order of a selection
+  // that spans several messages. Only desktop has those.
+  final RetainedMarkdown? _retainedReplies = isDesktop
+      ? null
+      : RetainedMarkdown();
+  bool _savedWhileFilling = false;
   double? _loadingOffset;
   ChatActivePrompt? _interruptedPrompt;
   Timer? _promptPauseTimer;
@@ -360,6 +367,7 @@ class _ConversationScreenState extends State<ConversationScreen>
       widget.reachesNewest && offset > 0 ? _list?.bookmark(rows, offset) : null,
       identifier: key,
     );
+    _savedWhileFilling = _list?.isFilling ?? false;
   }
 
   void _savePositionAfterLayout(_ConversationRows rows, _HistoryKey key) {
@@ -743,14 +751,19 @@ class _ConversationScreenState extends State<ConversationScreen>
       child: NotificationListener<ScrollNotification>(
         onNotification: (event) => _handleScrollNotification(event, rows, key),
         child: ScrollNotificationObserver(
-          child: isDesktop ? SelectionArea(child: history) : history,
+          child: MarkdownHistoryScope(
+            retained: _retainedReplies,
+            child: isDesktop ? SelectionArea(child: history) : history,
+          ),
         ),
       ),
     );
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: (event) {
         if (event.depth != 0) return false;
-        if (!widget.reachesNewest && key != null) _savePosition(rows, key, 0);
+        if (key != null && (!widget.reachesNewest || _savedWhileFilling)) {
+          _savePosition(rows, key, event.metrics.extentBefore);
+        }
         _updateNewestEnd();
         return false;
       },
@@ -995,6 +1008,7 @@ typedef _Bookmark = ({_MessageKey? message, double offset});
 
 typedef _ReadingPosition = ({
   RenderBox message,
+  double start,
   double end,
   double height,
   double hidden,
@@ -1129,7 +1143,7 @@ class _HistoryList extends SliverList {
   }
 }
 
-class _HistorySliver extends RenderSliverList {
+class _HistorySliver extends RenderSliverList implements ProgressiveViewport {
   new({required super.childManager, required this.streamingOffset});
 
   final ValueGetter<double> streamingOffset;
@@ -1138,6 +1152,10 @@ class _HistorySliver extends RenderSliverList {
 
   _ReadingPosition? _reading;
   _NewerRows? _newerRows;
+  final _filling = <RenderProgressiveColumn>{};
+  ({RenderBox row, double extent})? _measured;
+  bool _rewraps = false;
+  bool _resumeScheduled = false;
 
   _MessageKey? windowEnd;
   bool lostWindowEnd = false;
@@ -1149,7 +1167,83 @@ class _HistorySliver extends RenderSliverList {
       ? super.constraints
       : super.constraints.copyWith(remainingCacheExtent: double.infinity);
 
+  bool _measuresWholeRows = false;
+
+  bool get isFilling => _filling.any((column) => column.attached);
+
   double _end(RenderBox child) => childScrollOffset(child)! + child.size.height;
+
+  bool _isInList(RenderBox? row) =>
+      row?.parent == this &&
+      !(row!.parentData! as SliverMultiBoxAdaptorParentData).keptAlive;
+
+  RenderBox _rowOf(RenderObject descendant) {
+    var row = descendant;
+    while (row.parent != this) {
+      row = row.parent!;
+    }
+    return row as RenderBox;
+  }
+
+  // SliverList measures each row before it lays out the next one, and a row's
+  // descendants aren't allowed to read the size of another row.
+  @override
+  double paintExtentOf(RenderBox child) {
+    final extent = super.paintExtentOf(child);
+    _measured = (row: child, extent: extent);
+    return extent;
+  }
+
+  @override
+  double extentNeeded(RenderProgressiveColumn column) {
+    if (_rewraps) return 0;
+    if (restore != null) return double.infinity;
+    final row = _rowOf(column);
+    final newer = childBefore(row);
+    // The rows above are already in place, so a row that comes in below them
+    // has to get its final height at once.
+    final isBelowPlacedRow = newer != null && newer != _measured?.row;
+    if (_measuresWholeRows || isBelowPlacedRow) return double.infinity;
+    final start = childScrollOffset(newer ?? row);
+    if (start == null) return double.infinity;
+    final newerExtent = newer == null ? 0 : _measured!.extent;
+    return constraints.scrollOffset +
+        constraints.cacheOrigin +
+        constraints.remainingCacheExtent -
+        start -
+        newerExtent;
+  }
+
+  @override
+  void columnGrew(RenderProgressiveColumn column, double extent) {
+    final row = _rowOf(column);
+    if (_reading?.message != row) return;
+    _shiftReadingPosition(extent, grownRow: row);
+  }
+
+  @override
+  void resumeLater(RenderProgressiveColumn column) {
+    _filling.add(column);
+    if (_resumeScheduled) return;
+    _resumeScheduled = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _resumeScheduled = false;
+      for (final column in _filling) {
+        if (column.attached) column.resume();
+      }
+    });
+  }
+
+  void _refill() {
+    if (_filling.isEmpty) return;
+    final columns = _filling.toList();
+    _filling.clear();
+    invokeLayoutCallback<SliverConstraints>((_) {
+      for (final column in columns) {
+        if (column.attached) column.markNeedsLayout();
+      }
+    });
+  }
 
   RenderBox? get _firstVisible {
     for (var child = firstChild; child != null; child = childAfter(child)) {
@@ -1183,6 +1277,7 @@ class _HistorySliver extends RenderSliverList {
         constraints.scrollOffset + constraints.remainingPaintExtent;
     _reading = (
       message: message,
+      start: childScrollOffset(message)!,
       end: end,
       height: message.size.height,
       hidden: math.max(0, end - viewportTop),
@@ -1190,11 +1285,13 @@ class _HistorySliver extends RenderSliverList {
     );
   }
 
-  void _shiftReadingPosition(double delta) {
+  void _shiftReadingPosition(double delta, {RenderBox? grownRow}) {
     final reading = _reading;
     if (reading == null) return;
+    final startDelta = reading.message == grownRow ? 0 : delta;
     _reading = (
       message: reading.message,
+      start: reading.start + startDelta,
       end: reading.end + delta,
       height: reading.height,
       hidden: reading.hidden,
@@ -1215,10 +1312,56 @@ class _HistorySliver extends RenderSliverList {
     );
   }
 
+  /// Puts the message being read back in place after its index changed. The
+  /// framework gives each moved row the offset of the row it replaces, and
+  /// builds new rows at the indexes that the moved ones left.
+  double _movedRowsCorrection() {
+    final reading = _reading;
+    if (reading == null ||
+        !_isInList(reading.message) ||
+        reading.width != constraints.crossAxisExtent) {
+      return 0;
+    }
+    final message = reading.message;
+    if (childScrollOffset(message) == reading.start) return 0;
+
+    var first = message;
+    for (
+      var newer = childBefore(first);
+      newer != null && indexOf(newer) + 1 == indexOf(first);
+      newer = childBefore(first)
+    ) {
+      first = newer;
+    }
+    final reachesNewest = indexOf(first) == 0;
+    if (!reachesNewest) first = message;
+    while (firstChild != first) {
+      collectGarbage(1, 0);
+    }
+
+    final childConstraints = constraints.asBoxConstraints();
+    var start = reachesNewest ? 0.0 : reading.start;
+    _measuresWholeRows = true;
+    for (var row = first; row != message; row = childAfter(row)!) {
+      row.layout(childConstraints, parentUsesSize: true);
+      _setScrollOffset(row, start);
+      start += row.size.height;
+    }
+    _measuresWholeRows = false;
+    _setScrollOffset(message, start);
+    final moved = start - reading.start;
+    _shiftReadingPosition(moved);
+    return moved;
+  }
+
+  void _setScrollOffset(RenderBox row, double offset) =>
+      (row.parentData! as SliverMultiBoxAdaptorParentData).layoutOffset =
+          offset;
+
   double _replacedWindowCorrection() {
     if (!lostWindowEnd) return 0;
     lostWindowEnd = false;
-    if (_reading?.message.parent == this) return 0;
+    if (_isInList(_reading?.message)) return 0;
     _reading = null;
     collectGarbage(childCount, 0);
     return -_pixels;
@@ -1227,11 +1370,11 @@ class _HistorySliver extends RenderSliverList {
   double _newerRowsCorrection() {
     final newer = _newerRows;
     _newerRows = null;
-    if (newer == null || newer.firstOld.parent != this) return 0;
+    if (newer == null || !_isInList(newer.firstOld)) return 0;
     while (firstChild != newer.firstOld) {
       collectGarbage(1, 0);
     }
-    if (newer.lastOld.parent == this) {
+    if (_isInList(newer.lastOld)) {
       while (lastChild != newer.lastOld) {
         collectGarbage(0, 1);
       }
@@ -1260,8 +1403,7 @@ class _HistorySliver extends RenderSliverList {
       start = newer.firstOldStart + added;
     }
     for (var child = firstChild; child != null; child = childAfter(child)) {
-      (child.parentData! as SliverMultiBoxAdaptorParentData).layoutOffset =
-          start;
+      _setScrollOffset(child, start);
       start += child.size.height;
     }
     if (_reading?.width == constraints.crossAxisExtent) {
@@ -1312,7 +1454,7 @@ class _HistorySliver extends RenderSliverList {
   }
 
   double _replyCorrection() {
-    if (restore != null) return 0;
+    if (restore != null || windowEnd != null) return 0;
     final reply = firstChild;
     if (reply == null || indexOf(reply) != 0 || !reply.hasSize) return 0;
     final pixels = streamingOffset();
@@ -1323,7 +1465,7 @@ class _HistorySliver extends RenderSliverList {
     final height = reply.size.height;
     reply.layout(constraints.asBoxConstraints(), parentUsesSize: true);
     final delta = reply.size.height - height;
-    _shiftReadingPosition(delta);
+    _shiftReadingPosition(delta, grownRow: reply);
     return math.max(-pixels, delta);
   }
 
@@ -1331,7 +1473,7 @@ class _HistorySliver extends RenderSliverList {
     final reading = _reading;
     if (restore != null ||
         reading == null ||
-        reading.message.parent != this ||
+        !_isInList(reading.message) ||
         reading.width == constraints.crossAxisExtent) {
       return 0;
     }
@@ -1341,11 +1483,13 @@ class _HistorySliver extends RenderSliverList {
     // width. Measure up to that message first so the cache follows the reader.
     final childConstraints = constraints.asBoxConstraints();
     var end = childScrollOffset(firstChild!)!;
+    _rewraps = true;
     for (var child = firstChild; child != null; child = childAfter(child)) {
       child.layout(childConstraints, parentUsesSize: true);
       end += child.size.height;
       if (child == reading.message) break;
     }
+    _rewraps = false;
     final growth = reading.message.size.height / reading.height;
     final moved = end - reading.end - reading.hidden * (growth - 1);
     return math.max(-_pixels, moved);
@@ -1353,10 +1497,16 @@ class _HistorySliver extends RenderSliverList {
 
   @override
   void performLayout() {
+    _refill();
     final windowCorrection =
         _replacedWindowCorrection() + _newerRowsCorrection();
     if (windowCorrection != 0) {
       geometry = SliverGeometry(scrollOffsetCorrection: windowCorrection);
+      return;
+    }
+    final movedRowsCorrection = _movedRowsCorrection();
+    if (movedRowsCorrection != 0) {
+      geometry = SliverGeometry(scrollOffsetCorrection: movedRowsCorrection);
       return;
     }
     final rewrapCorrection = _rewrapCorrection();
@@ -1384,7 +1534,7 @@ class _HistorySliver extends RenderSliverList {
     final reading = _reading;
     _reading = null;
     if (reading == null ||
-        reading.message.parent != this ||
+        !_isInList(reading.message) ||
         geometry?.scrollOffsetCorrection != null) {
       return;
     }

@@ -238,6 +238,24 @@ int answer(int x) => x + 42;
       );
       expect(identical(firstHit, secondHit), isTrue);
     });
+
+    for (final (language, code) in [
+      ('html', '<style>a { color: red; }</style>'),
+      ('toml', '[server]\nport = 80'),
+      ('golang', 'func main() { return nil }'),
+      ('haskell', 'main = putStrLn "hi"'),
+    ]) {
+      test('should color $language code in a new highlighter', () {
+        final span = ApolloCodeHighlighter().highlight(
+          code: code,
+          baseStyle: const TextStyle(fontSize: 13),
+          brightness: Brightness.dark,
+          language: language,
+        );
+        expect(span.toPlainText(), code);
+        expect(_collectSpanColors(span).length, greaterThanOrEqualTo(3));
+      });
+    }
   });
 
   group('ApolloMarkdownBody', () {

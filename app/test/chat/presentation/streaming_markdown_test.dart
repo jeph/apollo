@@ -107,6 +107,35 @@ void main() {
       }
     });
 
+    testWidgets('should look like the finished reply after every character of '
+        'nested lists, tasks, tables and footnotes', (tester) async {
+      const source =
+          '7. Seven\n8. **Eight**\n   - Café\n   - 日本語\n9. Nine\n\n'
+          '- [x] Done\n- [ ] Open\n\n| A | B |\n| - | -: |\n| x | |\n\n'
+          'Note[^1]\n\n[^1]: Footnote';
+      for (var end = 1; end <= source.length; end++) {
+        await tester.pumpWidget(_comparison(source.substring(0, end)));
+        final replies = find.byType(ApolloMarkdownBody);
+        expect(
+          _rendered(tester, replies.first),
+          _rendered(tester, replies.last),
+          reason: source.substring(0, end),
+        );
+      }
+    });
+
+    testWidgets('should keep the finished items of an open list built while '
+        'the next item arrives', (tester) async {
+      await tester.pumpWidget(_reply('3. Three\n4. Fo'));
+      final first = tester.widget<Text>(find.text('Three'));
+
+      await tester.pumpWidget(_reply('3. Three\n4. Four\n5. Five'));
+
+      expect(tester.widget<Text>(find.text('Three')), same(first));
+      expect(find.text('5.'), findsOneWidget);
+      expect(find.text('Five'), findsOneWidget);
+    });
+
     testWidgets('should resolve late reference definitions across sections '
         'and discard them on replacement', (tester) async {
       final opened = <Uri>[];

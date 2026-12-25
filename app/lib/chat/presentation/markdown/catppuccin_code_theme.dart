@@ -3,6 +3,35 @@ import 'dart:collection';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:re_highlight/languages/all.dart';
+import 'package:re_highlight/languages/bash.dart';
+import 'package:re_highlight/languages/c.dart';
+import 'package:re_highlight/languages/cpp.dart';
+import 'package:re_highlight/languages/csharp.dart';
+import 'package:re_highlight/languages/css.dart';
+import 'package:re_highlight/languages/dart.dart';
+import 'package:re_highlight/languages/diff.dart';
+import 'package:re_highlight/languages/dockerfile.dart';
+import 'package:re_highlight/languages/go.dart';
+import 'package:re_highlight/languages/graphql.dart';
+import 'package:re_highlight/languages/ini.dart';
+import 'package:re_highlight/languages/java.dart';
+import 'package:re_highlight/languages/javascript.dart';
+import 'package:re_highlight/languages/json.dart';
+import 'package:re_highlight/languages/kotlin.dart';
+import 'package:re_highlight/languages/markdown.dart';
+import 'package:re_highlight/languages/objectivec.dart';
+import 'package:re_highlight/languages/php.dart';
+import 'package:re_highlight/languages/plaintext.dart';
+import 'package:re_highlight/languages/powershell.dart';
+import 'package:re_highlight/languages/python.dart';
+import 'package:re_highlight/languages/ruby.dart';
+import 'package:re_highlight/languages/rust.dart';
+import 'package:re_highlight/languages/shell.dart';
+import 'package:re_highlight/languages/sql.dart';
+import 'package:re_highlight/languages/swift.dart';
+import 'package:re_highlight/languages/typescript.dart';
+import 'package:re_highlight/languages/xml.dart';
+import 'package:re_highlight/languages/yaml.dart';
 import 'package:re_highlight/re_highlight.dart';
 
 const defaultHighlightCacheCapacity = 64;
@@ -162,14 +191,47 @@ Map<String, TextStyle> buildCatppuccinCodeTheme({
   };
 }
 
+/// Each common language, with the languages that can appear inside it.
+final _commonLanguages = <String, (Mode Function(), List<String>)>{
+  'bash': (() => langBash, const []),
+  'c': (() => langC, const []),
+  'cpp': (() => langCpp, const []),
+  'csharp': (() => langCsharp, const []),
+  'css': (() => langCss, const []),
+  'dart': (() => langDart, const ['markdown']),
+  'diff': (() => langDiff, const []),
+  'dockerfile': (() => langDockerfile, const ['bash']),
+  'go': (() => langGo, const []),
+  'graphql': (() => langGraphql, const []),
+  'ini': (() => langIni, const []),
+  'java': (() => langJava, const []),
+  'javascript': (() => langJavascript, const ['css', 'graphql', 'xml']),
+  'json': (() => langJson, const []),
+  'kotlin': (() => langKotlin, const []),
+  'markdown': (() => langMarkdown, const ['xml']),
+  'objectivec': (() => langObjectivec, const []),
+  'php': (() => langPhp, const []),
+  'plaintext': (() => langPlaintext, const []),
+  'powershell': (() => langPowershell, const []),
+  'python': (() => langPython, const []),
+  'ruby': (() => langRuby, const []),
+  'rust': (() => langRust, const []),
+  'shell': (() => langShell, const ['bash']),
+  'sql': (() => langSql, const []),
+  'swift': (() => langSwift, const []),
+  'typescript': (() => langTypescript, const ['css', 'graphql', 'xml']),
+  'xml': (() => langXml, const ['css', 'javascript']),
+  'yaml': (() => langYaml, const ['ruby']),
+};
+
 final class ApolloCodeHighlighter {
-  new({this._cacheCapacity = defaultHighlightCacheCapacity})
-    : _engine = Highlight()..registerLanguages(builtinAllLanguages);
+  new({this._cacheCapacity = defaultHighlightCacheCapacity});
 
   static final ApolloCodeHighlighter shared = ApolloCodeHighlighter();
 
   final int _cacheCapacity;
-  final Highlight _engine;
+  final _engine = Highlight();
+  bool _loadedAll = false;
   final LinkedHashMap<_HighlightCacheKey, TextSpan> _cache =
       LinkedHashMap<_HighlightCacheKey, TextSpan>();
 
@@ -188,9 +250,7 @@ final class ApolloCodeHighlighter {
   }) {
     final resolvedBase = plainStyle(baseStyle, brightness);
     final normalized = normalizeLanguageName(language);
-    if (code.isEmpty ||
-        normalized == null ||
-        _engine.getLanguage(normalized) == null) {
+    if (code.isEmpty || normalized == null || !_load(normalized)) {
       return TextSpan(text: code, style: resolvedBase);
     }
 
@@ -221,6 +281,21 @@ final class ApolloCodeHighlighter {
     return span;
   }
 
+  /// Registering all 190 languages takes most of a frame, so that only happens
+  /// for a language that isn't common.
+  bool _load(String language) {
+    if (_engine.getLanguage(language) != null) return true;
+    if (_commonLanguages[language] case (final mode, final embedded)?) {
+      _engine.registerLanguage(language, mode());
+      embedded.forEach(_load);
+      return true;
+    }
+    if (_loadedAll) return false;
+    _loadedAll = true;
+    _engine.registerLanguages(builtinAllLanguages);
+    return _engine.getLanguage(language) != null;
+  }
+
   static String? normalizeLanguageName(String? raw) {
     if (raw == null) {
       return null;
@@ -242,6 +317,14 @@ final class ApolloCodeHighlighter {
       'cs' => 'csharp',
       'rb' => 'ruby',
       'html' => 'xml',
+      'c#' => 'csharp',
+      'c++' => 'cpp',
+      'console' => 'shell',
+      'docker' => 'dockerfile',
+      'golang' => 'go',
+      'patch' => 'diff',
+      'text' || 'txt' => 'plaintext',
+      'toml' => 'ini',
       _ => trimmed,
     };
   }

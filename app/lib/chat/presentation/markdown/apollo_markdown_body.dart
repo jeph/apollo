@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -8,11 +9,12 @@ import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/presentation/clipboard_copy_feedback.dart';
 import 'package:apollo/chat/presentation/external_links.dart';
 import 'package:apollo/chat/presentation/markdown/catppuccin_code_theme.dart';
+import 'package:apollo/chat/presentation/markdown/markdown_blocks.dart';
+import 'package:apollo/chat/presentation/markdown/progressive_column.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
-
-final md.ExtensionSet _extensionSet = md.ExtensionSet.gitHubFlavored;
 
 class ApolloMarkdownBody extends StatelessWidget {
   const new({
@@ -34,17 +36,140 @@ class ApolloMarkdownBody extends StatelessWidget {
   static const paragraphPadding = EdgeInsets.only(bottom: 8);
 
   @override
-  Widget build(BuildContext context) {
-    if (streaming) return _StreamingMarkdown(body: this);
-    return _section(data);
+  Widget build(BuildContext context) => streaming
+      ? _StreamingMarkdown(body: this)
+      : _CompletedMarkdown(body: this);
+
+  _MarkdownBlock _block(md.Element node, {bool openCode = false}) =>
+      _MarkdownBlock(
+        node: node,
+        selectable: selectable,
+        openCode: openCode,
+        highlighter: highlighter,
+      );
+}
+
+/// Marks a list of messages that is read from the bottom up. Long messages in
+/// it appear over several frames, and [retained] keeps them for the way back.
+class MarkdownHistoryScope extends InheritedWidget {
+  const new({required this.retained, required super.child, super.key});
+
+  final RetainedMarkdown? retained;
+
+  static MarkdownHistoryScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MarkdownHistoryScope>();
+
+  @override
+  bool updateShouldNotify(MarkdownHistoryScope oldWidget) =>
+      retained != oldWidget.retained;
+}
+
+/// The long messages that stay built after they scroll out of view.
+final class RetainedMarkdown {
+  new({this.capacity = _defaultCapacity});
+
+  static const _defaultCapacity = 60000;
+  static const _minLength = 1000;
+
+  final int capacity;
+  final _messages = LinkedHashMap<_CompletedMarkdownState, int>.identity();
+  int _length = 0;
+
+  void _add(_CompletedMarkdownState message) {
+    final length = message.widget.body.data.length;
+    if (length < _minLength) return;
+    _remove(message);
+    _messages[message] = length;
+    _length += length;
+    message._retain(true);
+    while (_length > capacity && _messages.length > 1) {
+      final oldest = _messages.keys.first;
+      _remove(oldest);
+      oldest._retain(false);
+    }
   }
 
-  Widget _section(String source, {bool live = false}) => _MarkdownSection(
-    data: source,
-    selectable: selectable,
-    streaming: live,
-    highlighter: highlighter,
-  );
+  void _remove(_CompletedMarkdownState message) =>
+      _length -= _messages.remove(message) ?? 0;
+}
+
+class _CompletedMarkdown extends StatefulWidget {
+  const new({required this.body});
+
+  final ApolloMarkdownBody body;
+
+  @override
+  State<_CompletedMarkdown> createState() => _CompletedMarkdownState();
+}
+
+class _CompletedMarkdownState extends State<_CompletedMarkdown>
+    with AutomaticKeepAliveClientMixin {
+  late List<Widget> _blocks;
+  RetainedMarkdown? _retainedMarkdown;
+  bool _isRetained = false;
+
+  @override
+  bool get wantKeepAlive => _isRetained;
+
+  @override
+  void initState() {
+    super.initState();
+    _parse();
+  }
+
+  @override
+  void didUpdateWidget(_CompletedMarkdown oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final old = oldWidget.body;
+    final body = widget.body;
+    if (body.data != old.data ||
+        body.selectable != old.selectable ||
+        body.highlighter != old.highlighter) {
+      _parse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _retainedMarkdown?._remove(this);
+    super.dispose();
+  }
+
+  void _parse() => _blocks = [
+    for (final node in parseMarkdownBlocks(widget.body.data))
+      widget.body._block(node),
+  ];
+
+  void _handleComplete() {
+    if (mounted) _retainedMarkdown?._add(this);
+  }
+
+  void _retain(bool value) {
+    _isRetained = value;
+    updateKeepAlive();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final history = MarkdownHistoryScope.maybeOf(context);
+    _retainedMarkdown = history?.retained;
+    if (history == null) return _MarkdownColumn(children: _blocks);
+    return ProgressiveColumn(
+      spacing: ApolloMarkdownBody._blockSpacing,
+      onComplete: _handleComplete,
+      children: _blocks,
+    );
+  }
+}
+
+class _MarkdownColumn extends Column {
+  const new({required super.children})
+    : super(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: ApolloMarkdownBody._blockSpacing,
+      );
 }
 
 class _StreamingMarkdown extends StatefulWidget {
@@ -62,8 +187,8 @@ class _StreamingMarkdownState extends State<_StreamingMarkdown> {
     multiLine: true,
   );
   static final _referenceDefinition = RegExp(r'(?:^|\n)[ ]{0,3}\[[^\]\n]+\]:');
-  static final _content = RegExp(r'\S');
-  final _stable = <Widget>[];
+  var _blocks = <_MarkdownBlock>[];
+  var _settled = 0;
   var _start = 0;
   var _hasDefinitions = false;
 
@@ -85,7 +210,8 @@ class _StreamingMarkdownState extends State<_StreamingMarkdown> {
     if (body.selectable != old.selectable ||
         body.highlighter != old.highlighter ||
         (!isKnownAppend && !body.data.startsWith(old.data))) {
-      _stable.clear();
+      _blocks = [];
+      _settled = 0;
       _start = 0;
       _hasDefinitions = false;
       _update(0);
@@ -95,6 +221,11 @@ class _StreamingMarkdownState extends State<_StreamingMarkdown> {
   }
 
   void _update(int previousLength) {
+    _settleFinished(previousLength);
+    _replaceFrom(_settled, widget.body.data.substring(_start), live: true);
+  }
+
+  void _settleFinished(int previousLength) {
     final data = widget.body.data;
     if (_hasDefinitions) return;
     final lineStart = previousLength <= 0
@@ -103,7 +234,7 @@ class _StreamingMarkdownState extends State<_StreamingMarkdown> {
     // Link and footnote definitions can change any earlier block.
     if (_referenceDefinition.hasMatch(data.substring(lineStart))) {
       _hasDefinitions = true;
-      _stable.clear();
+      _settled = 0;
       _start = 0;
       return;
     }
@@ -127,7 +258,7 @@ class _StreamingMarkdownState extends State<_StreamingMarkdown> {
     final parser = md.BlockParser([
       for (final line in lines) md.Line(line),
       if (fence) md.Line(''),
-    ], md.Document(extensionSet: _extensionSet, encodeHtml: false));
+    ], newMarkdownDocument());
     final blocks = parser.parseLines();
     if (blocks.isEmpty || parser.currentSyntax is! md.EmptyBlockSyntax) {
       return false;
@@ -136,75 +267,156 @@ class _StreamingMarkdownState extends State<_StreamingMarkdown> {
       return false;
     }
     final end = fence ? boundary.end : boundary.start + 1;
-    _stable.add(widget.body._section(data.substring(_start, end)));
+    _settled = _replaceFrom(_settled, data.substring(_start, end), live: false);
     _start = end;
     return true;
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final data = widget.body.data;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: ApolloMarkdownBody._blockSpacing,
-      children: [
-        ..._stable,
-        if (_start == 0 || data.indexOf(_content, _start) >= 0)
-          widget.body._section(
-            _start == 0 ? data : data.substring(_start),
-            live: true,
-          ),
-      ],
-    );
+  int _replaceFrom(int index, String source, {required bool live}) {
+    final nodes = parseMarkdownBlocks(source);
+    _blocks = [
+      ..._blocks.take(index),
+      for (final (offset, node) in nodes.indexed)
+        _reuse(
+          _blocks.elementAtOrNull(index + offset),
+          node,
+          openCode: live && _containsCode(node),
+        ),
+      if (!live) ..._blocks.skip(index + nodes.length),
+    ];
+    return index + nodes.length;
   }
+
+  _MarkdownBlock _reuse(
+    _MarkdownBlock? previous,
+    md.Element node, {
+    required bool openCode,
+  }) =>
+      previous != null &&
+          previous.openCode == openCode &&
+          sameMarkdown(previous.node, node)
+      ? previous
+      : widget.body._block(node, openCode: openCode);
+
+  static bool _containsCode(md.Node node) =>
+      node is md.Element &&
+      (node.tag == 'pre' || (node.children?.any(_containsCode) ?? false));
+
+  @override
+  Widget build(BuildContext context) => _MarkdownColumn(
+    children: [for (final block in _blocks) RepaintBoundary(child: block)],
+  );
 }
 
-class _MarkdownSection extends StatelessWidget {
+class _MarkdownBlock extends StatefulWidget {
   const new({
-    required this.data,
+    required this.node,
     required this.selectable,
-    required this.streaming,
+    required this.openCode,
     required this.highlighter,
   });
 
-  final String data;
+  final md.Element node;
   final bool selectable;
-  final bool streaming;
+  final bool openCode;
   final ApolloCodeHighlighter? highlighter;
 
+  @override
+  State<_MarkdownBlock> createState() => _MarkdownBlockState();
+}
+
+class _MarkdownBlockState extends State<_MarkdownBlock>
+    implements MarkdownBuilderDelegate {
   static final _styles = Expando<MarkdownStyleSheet>();
+
+  final _links = <TapGestureRecognizer>[];
+
+  @override
+  void dispose() {
+    _disposeLinks();
+    super.dispose();
+  }
+
+  void _disposeLinks() {
+    for (final link in _links) {
+      link.dispose();
+    }
+    _links.clear();
+  }
+
+  @override
+  GestureRecognizer createLink(String text, String? href, String title) {
+    final link = TapGestureRecognizer()
+      ..onTap = () => unawaited(ExternalLinks.openHref(context, href));
+    _links.add(link);
+    return link;
+  }
+
+  @override
+  TextSpan formatText(MarkdownStyleSheet styleSheet, String code) =>
+      TextSpan(style: styleSheet.code, text: code);
 
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    final brightness = Theme.of(context).brightness;
     final selectLocally =
-        selectable && SelectionContainer.maybeOf(context) == null;
-
-    return MarkdownBody(
-      data: data,
+        widget.selectable && SelectionContainer.maybeOf(context) == null;
+    _disposeLinks();
+    final children = MarkdownBuilder(
+      delegate: this,
       selectable: selectLocally,
+      styleSheet: _styleSheet(context, colors),
+      imageDirectory: null,
+      imageBuilder: null,
+      checkboxBuilder: null,
+      bulletBuilder: null,
+      paddingBuilders: const {},
+      fitContent: true,
+      listItemCrossAxisAlignment: MarkdownListItemCrossAxisAlignment.baseline,
       contextMenuBuilder: (_, state) =>
           AdaptiveTextSelectionToolbar.editableText(editableTextState: state),
       softLineBreak: true,
-      extensionSet: _extensionSet,
-      styleSheet: _styles[colors] ??= _buildStyleSheet(colors),
-      onTapLink: (_, href, _) =>
-          unawaited(ExternalLinks.openHref(context, href)),
-      builders: <String, MarkdownElementBuilder>{
+      builders: {
         'pre': _CodeBlockElementBuilder(
           colors: colors,
-          brightness: brightness,
-          highlighter: highlighter,
-          streaming: streaming,
+          brightness: Theme.of(context).brightness,
+          highlighter: widget.highlighter,
+          streaming: widget.openCode,
           selectable: selectLocally,
         ),
       },
+    ).build([widget.node]);
+    if (children.length == 1) return children.single;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: children,
     );
   }
 
-  static MarkdownStyleSheet _buildStyleSheet(ApolloColors colors) {
+  static MarkdownStyleSheet _styleSheet(
+    BuildContext context,
+    ApolloColors colors,
+  ) {
+    final textScaler = MediaQuery.textScalerOf(context);
+    final cached = _styles[colors];
+    if (cached != null && cached.textScaler == textScaler) return cached;
+    return _styles[colors] = _buildStyleSheet(colors, textScaler);
+  }
+
+  static MarkdownStyleSheet _buildStyleSheet(
+    ApolloColors colors,
+    TextScaler textScaler,
+  ) {
+    TextStyle block(TextStyle style, {double letterSpacing = 0.25}) =>
+        TextStyle(
+          inherit: false,
+          letterSpacing: letterSpacing,
+          textBaseline: TextBaseline.alphabetic,
+          leadingDistribution: TextLeadingDistribution.even,
+          decoration: TextDecoration.none,
+        ).merge(style);
+
     final body = ApolloTypography.message(colors);
     final strong = ApolloTypography.body(colors)
         .copyWith(fontWeight: FontWeight.w600);
@@ -212,7 +424,8 @@ class _MarkdownSection extends StatelessWidget {
         .copyWith(backgroundColor: colors.sunk);
 
     return MarkdownStyleSheet(
-      p: body,
+      textScaler: textScaler,
+      p: block(body),
       pPadding: ApolloMarkdownBody.paragraphPadding,
       a: body.copyWith(
         color: colors.accent,
@@ -225,34 +438,45 @@ class _MarkdownSection extends StatelessWidget {
         color: colors.ink2,
         decoration: TextDecoration.lineThrough,
       ),
-      h1: ApolloTypography.title(colors)
-          .copyWith(fontSize: 24, height: 32 / 24, fontWeight: FontWeight.w700),
+      h1: block(
+        ApolloTypography.title(
+          colors,
+        ).copyWith(fontSize: 24, height: 32 / 24, fontWeight: FontWeight.w700),
+      ),
       h1Padding: const EdgeInsets.only(top: 12, bottom: 6),
-      h2: ApolloTypography.title(colors)
-          .copyWith(fontSize: 20, height: 28 / 20, fontWeight: FontWeight.w700),
+      h2: block(
+        ApolloTypography.title(
+          colors,
+        ).copyWith(fontSize: 20, height: 28 / 20, fontWeight: FontWeight.w700),
+      ),
       h2Padding: const EdgeInsets.only(top: 12, bottom: 6),
-      h3: ApolloTypography.title(colors).copyWith(
-        fontSize: 17.5,
-        height: 24 / 17.5,
-        fontWeight: FontWeight.w600,
+      h3: block(
+        ApolloTypography.title(colors).copyWith(
+          fontSize: 17.5,
+          height: 24 / 17.5,
+          fontWeight: FontWeight.w600,
+        ),
       ),
       h3Padding: const EdgeInsets.only(top: 10, bottom: 4),
-      h4: strong,
-      h5: strong.copyWith(color: colors.ink2),
-      h6: ApolloTypography.sectionLabel(colors),
-      code: inlineCode,
+      h4: block(strong, letterSpacing: 0.5),
+      h4Padding: EdgeInsets.zero,
+      h5: block(strong.copyWith(color: colors.ink2), letterSpacing: 0.5),
+      h5Padding: EdgeInsets.zero,
+      h6: block(ApolloTypography.sectionLabel(colors), letterSpacing: 0.5),
+      h6Padding: EdgeInsets.zero,
+      code: block(inlineCode),
       codeblockDecoration: const BoxDecoration(),
       codeblockPadding: EdgeInsets.zero,
-      blockquote: body.copyWith(color: colors.ink2),
+      checkbox: TextStyle(fontSize: 14, color: colors.accent),
+      blockquote: block(body.copyWith(color: colors.ink2)),
       blockquotePadding: const EdgeInsets.fromLTRB(14, 8, 12, 8),
       blockquoteDecoration: BoxDecoration(
         color: colors.raise,
         border: Border(left: BorderSide(color: colors.accent, width: 3)),
         borderRadius: const BorderRadius.horizontal(right: Radius.circular(10)),
       ),
-      listBullet: body.copyWith(
-        color: colors.ink2,
-        fontWeight: FontWeight.w600,
+      listBullet: block(
+        body.copyWith(color: colors.ink2, fontWeight: FontWeight.w600),
       ),
       listIndent: 20,
       listBulletPadding: const EdgeInsets.only(right: 6),
@@ -260,8 +484,9 @@ class _MarkdownSection extends StatelessWidget {
       horizontalRuleDecoration: BoxDecoration(
         border: Border(top: BorderSide(color: colors.line)),
       ),
+      tableHeadAlign: TextAlign.center,
       tableHead: body.copyWith(fontSize: 14.5, fontWeight: FontWeight.w600),
-      tableBody: body.copyWith(fontSize: 14.5),
+      tableBody: block(body.copyWith(fontSize: 14.5)),
       tableBorder: TableBorder.all(
         color: colors.line2,
         borderRadius: BorderRadius.circular(12),
@@ -291,9 +516,6 @@ final class _CodeBlockElementBuilder extends MarkdownElementBuilder {
   final ApolloCodeHighlighter? highlighter;
   final bool streaming;
   final bool selectable;
-
-  @override
-  bool isBlockElement() => true;
 
   @override
   Widget? visitElementAfterWithContext(
