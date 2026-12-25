@@ -2,7 +2,7 @@
 
 The [README](../README.md#use-apollo-as-the-android-assistant) explains how to set it up.
 
-Hold the power button over any app. A small Apollo sheet opens with what it showed last: a chat, a new chat with the keyboard up, or the list of chats. The first time, that is a new chat. Type and read the answer in place, or tap **Live** and talk. Live needs no sheet: the app underneath stays in view, and Apollo's bubble floats over it.
+Hold the power button over any app. A small Apollo sheet opens in a new chat with the keyboard up. If the assistant's bubble is still on the screen, the sheet opens with what it showed last instead. Type and read the answer in place, or tap **Live** and talk. Live needs no sheet: the app underneath stays in view, and Apollo's bubble floats over it.
 
 ![The sheet with its Live button at the top, the bubble in a Live call, and an approval beside it](mockups/renders/assistant-live.png)
 
@@ -243,9 +243,11 @@ Apollo refuses these. Hermes has to leave them to you.
 
 - On a phone, the card reaches the sides and the bottom of the screen. On a wide screen, such as an unfolded foldable or a tablet, it floats with a small gap around it.
 - Above the card is a row. Apollo's bubble starts a new chat, and the last button opens all chats and the Inbox. Tap either again, or the chat that is open, to close the sheet. A tap outside it, also on an empty spot of the row, does the same.
-- Between them are the chats you started or opened in the assistant, like chat bubbles. The row lines up at the right, and another chat goes right before the last button. Once it doesn't fit, drag it sideways to reach either end. The bubble and the last button scroll along, and one comes back into sight when you open its place. If an unread chat would be out of sight, the row starts at the newest one.
+- Between them are the chats you started or opened in the assistant, like chat bubbles. They stay as long as the assistant's bubble does.
+- The row lines up at the right, and another chat goes right before the last button. Once it doesn't fit, drag it sideways to reach either end. The bubble and the last button scroll along, and one comes back into sight when you open its place. If an unread chat would be out of sight, the row starts at the newest one.
 - A turning ring means Hermes is working in that chat, a dot means there is a new reply, and an outline marks the open chat.
-- The sheet opens where you left it, also after Apollo restarts and after you dropped the bubble on the X. That can be a chat, a new chat, All chats or the Inbox. If that chat was deleted or you took it out of the row, a new one opens.
+- While the bubble is on the screen, the sheet opens where you left it. That can be a chat, a new chat, All chats or the Inbox. If that chat was deleted or you took it out of the row, a new one opens.
+- If the bubble wasn't on the screen, because you dropped it on the X for example, the power button starts over with a new chat and no others beside it. The earlier ones are still in All chats.
 - Text and attachments you haven't sent wait in their own chat, also in a new one, until Apollo restarts.
 - If the connection takes longer than a second, the sheet says "Connecting…" in place of the chat's title. It tells you at once when Hermes or the relay can't be reached.
 - To take a chat out of the row, drag it down onto the X. It stays in All chats and comes back when you open it there, or when it has something new and you tap the bubble. News in a chat outside the row shows as a dot on the last button.
@@ -254,7 +256,7 @@ Apollo refuses these. Hermes has to leave them to you.
 - Images, GIFs and stickers from your keyboard are attached like files.
 - If Hermes is still working, a new message stops that work first, whatever Hermes's `/busy` mode is. If Hermes asked a question that takes text, the message answers it. Approvals and choices need a tap, and until then a message stays in the text field.
 - The button with two arrows opens the same chat, or the list of chats, in Apollo itself.
-- Closing the sheet doesn't stop Hermes. The bubble changes when the reply arrives.
+- Closing the sheet doesn't stop Hermes. If the bubble is still there, it changes when the reply arrives.
 - With Apollo itself on screen, the power button starts a new chat in the app, or a Live call if **Open in Live** is on.
 - On a locked phone, Apollo asks you to unlock before showing chats or taking a question. A swipe-only lock screen counts as locked.
 - Turning the screen off closes the sheet. A Live call goes on.
@@ -271,7 +273,7 @@ The assistant has one animated bubble in the logo's colours. Chat bubbles keep t
 | Swirls | Hermes works |
 | Has a small droplet | Something is new, or Hermes waits for your answer |
 
-When you close the assistant after asking something, in a new chat or an earlier one, the bubble waits at the edge of the screen. If you open the assistant with the power button and close it without asking anything, the bubble goes away, even if it was there before. It stays while Hermes still works on an earlier question.
+When you close the assistant after asking something, in a new chat or an earlier one, the bubble waits at the edge of the screen. It also stays after you add a chat to the row by opening it from All chats. If you open the assistant with the power button and only look around, also in the chats of the row, the bubble goes away when you close it, even if it was there before. Hermes still finishes an earlier question.
 
 - There it swirls while Hermes works on your last question. A small droplet means that one of your chats or the Inbox has something new, or that Hermes still waits for your answer in your last chat. That one stays until the question is answered, here or on another device.
 - Tap it to open the newest of those chats or the Inbox. When there is nothing new, or while the bubble swirls, it opens what the assistant showed last. Before you first open the assistant, it opens the newest of all your chats.

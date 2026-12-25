@@ -36,6 +36,7 @@ typedef _Look = ({bool coversNavigationBar, OrbPlace? seat});
 typedef _Frame = ({
   AssistantMood mood,
   String? title,
+  bool keepsBubble,
   AppearanceMode appearance,
   _Look look,
   BubbleLook? live,
@@ -143,7 +144,7 @@ final class AssistantController extends ChangeNotifier {
   bool _isOpen = false;
 
   /// False once the gesture opened the assistant, until something is asked or
-  /// answered.
+  /// answered, or another chat joins the row.
   bool _keepsBubble = true;
   bool _isOpeningLive = false;
   bool _asksInApp = false;
@@ -151,8 +152,8 @@ final class AssistantController extends ChangeNotifier {
   int _asked = 0;
   AssistantPlace _place = AssistantPlace.chat;
 
-  /// Whether [_chat] and [_place] are the last view. They aren't after a start
-  /// or once the bubble was dismissed, until the assistant opens again.
+  /// Whether [_chat] and [_place] are the last view. They aren't after a start,
+  /// until the assistant opens again.
   bool _showsLastView = false;
   bool _offersScreenAccess = false;
   bool _mayShowScreen = false;
@@ -355,7 +356,6 @@ final class AssistantController extends ChangeNotifier {
   }
 
   String? get _title {
-    if (!_keepsBubble) return null;
     final chat = _edgeChat;
     if (chat != _chat || !_hasUnusedChat) {
       return resolveConversationDisplayTitle(chat.activeConversation);
@@ -552,6 +552,7 @@ final class AssistantController extends ChangeNotifier {
   }
 
   void openConversation(String id, {int? messageId}) {
+    if (!shelf.contains(id)) _keepsBubble = true;
     if (_chat.activeConversationId == id && messageId == null) {
       _shelve(_chat);
       showPlace(AssistantPlace.chat);
@@ -614,10 +615,15 @@ final class AssistantController extends ChangeNotifier {
     final opensLiveChat = _live.opensChat;
     _live.receive(event);
     switch (event) {
-      case AssistantOpened(:final resume, :final conversationId):
+      case AssistantOpened(
+        :final resume,
+        :final startsOver,
+        :final conversationId,
+      ):
         if (opensLiveChat) _place = AssistantPlace.chat;
         _open(
           resume: resume,
+          startsOver: startsOver,
           conversationId: opensLiveChat ? null : conversationId,
         );
       case AssistantClosed():
@@ -660,7 +666,6 @@ final class AssistantController extends ChangeNotifier {
     _askedMessageIds.removeAll(_spokenMessageIds);
     _spokenMessageIds.clear();
     _showChat(_createChat());
-    _showsLastView = false;
     _errands.removeWhere((errand) {
       if (_isPending(errand)) return false;
       _dropErrand(errand);
@@ -687,7 +692,16 @@ final class AssistantController extends ChangeNotifier {
     _changed();
   }
 
-  void _open({required bool resume, required String? conversationId}) {
+  void _emptyRow() {
+    shelf.empty();
+    _lastId = null;
+  }
+
+  void _open({
+    required bool resume,
+    required bool startsOver,
+    required String? conversationId,
+  }) {
     if (!_isPaired()) {
       unawaited(openApp());
       return;
@@ -695,13 +709,14 @@ final class AssistantController extends ChangeNotifier {
     final wasOpen = _isOpen;
     if (!wasOpen) {
       _openings++;
-      _keepsBubble = resume || (_keepsBubble && needsConnection);
+      _keepsBubble = resume;
     }
     _isOpen = true;
     _asksInApp = false;
     _rendered = null;
     _mayOfferScreenAccess = false;
     unawaited(_prepareScreenAccess());
+    if (startsOver) _emptyRow();
     if (!resume && _startsWithGesture) {
       _isOpeningLive = true;
       startNewChat();
@@ -709,6 +724,8 @@ final class AssistantController extends ChangeNotifier {
       return;
     }
     switch (conversationId) {
+      case null when startsOver:
+        startNewChat();
       case null:
         _showLastView();
       case inboxConversationId:
@@ -1128,6 +1145,7 @@ final class AssistantController extends ChangeNotifier {
     final frame = (
       mood: mood,
       title: _title,
+      keepsBubble: _keepsBubble,
       appearance: _appearance.mode,
       look: look,
       live: live,
@@ -1146,6 +1164,7 @@ final class AssistantController extends ChangeNotifier {
         appearance: frame.appearance,
         coversNavigationBar: frame.look.coversNavigationBar,
         title: frame.title,
+        keepsBubble: frame.keepsBubble,
         seat: frame.look.seat,
         live: frame.live,
         approval: frame.approval,

@@ -62,16 +62,17 @@ internal class AssistantSheet(
 
     fun open(resume: Boolean) {
         val appears = !assistant.openings.open
+        val startsOver = appears && !resume && !assistant.bubble.kept
         // Dart has to cover the app before the lifecycle lets it draw again.
-        assistant.openings.opened(resume)
+        assistant.openings.opened(resume, startsOver)
         when {
-            appears -> appear(resume)
+            appears -> appear(resume, startsOver)
             handover.givingBack -> stay()
             else -> prompts.end()
         }
     }
 
-    private fun appear(resume: Boolean) {
+    private fun appear(resume: Boolean, startsOver: Boolean) {
         landing = false
         val waiting = orb.place ?: assistant.bubble.place
         val rest = assistant.bubble.sheetSeat
@@ -80,7 +81,7 @@ internal class AssistantSheet(
         window.setTouchable(true)
         // While Flutter starts, the keyboard would cover the waiting bubble. Dart asks for it if no
         // Live call starts.
-        window.opensWithKeyboard(!cold && assistant.bubble.opensToType(resume))
+        window.opensWithKeyboard(!cold && assistant.bubble.opensToType(resume, startsOver))
         window.matchBars(app, assistant.bubble.look)
         if (cold) orb.appear(waiting, rest) else waiting?.let(orb::hold)
         container.afterFrame {

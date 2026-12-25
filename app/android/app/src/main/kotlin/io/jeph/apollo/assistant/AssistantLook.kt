@@ -29,6 +29,7 @@ internal class AssistantLook(
     val appearance: Appearance,
     val coversNavigationBar: Boolean,
     val title: String?,
+    val keepsBubble: Boolean,
     val seat: OrbPlace?,
     val live: BubbleLook?,
     val approval: LiveApproval? = null,
@@ -36,6 +37,8 @@ internal class AssistantLook(
     /** Null while the call can't share the screen. */
     val sharing: SharingLook? = null
 ) {
+    val keepsChat get() = title != null && keepsBubble
+
     fun endsCallOf(previous: AssistantLook?) = previous?.live != null && live == null
 }
 
@@ -46,6 +49,7 @@ internal fun MethodCall.assistantLook() = AssistantLook(
     ),
     coversNavigationBar = requireNotNull(argument("coversNavigationBar")),
     title = argument("title"),
+    keepsBubble = requireNotNull(argument("keepsBubble")),
     seat = argument<Map<String, Number>>("seat")?.toOrbPlace(),
     live = argument<Map<String, Any>>("live")?.let {
         BubbleLook(

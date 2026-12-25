@@ -44,13 +44,30 @@ class AssistantLookTest {
         assertFalse(outsideCall.endsCallOf(null))
     }
 
-    private fun render(live: Map<String, Any>?) = MethodCall(
+    @Test
+    fun shouldKeepAChatOnlyWhenThereIsOneAndItWasUsed() {
+        assertEquals(
+            listOf(true, false, false),
+            listOf(
+                render(title = "Lunch", keepsBubble = true),
+                render(title = "Lunch", keepsBubble = false),
+                render(title = null, keepsBubble = true)
+            ).map { it.keepsChat }
+        )
+    }
+
+    private fun render(
+        live: Map<String, Any>? = null,
+        title: String? = null,
+        keepsBubble: Boolean = false
+    ) = MethodCall(
         "render",
         mapOf(
             "mood" to "resting",
             "appearance" to "auto",
             "coversNavigationBar" to false,
-            "title" to null,
+            "title" to title,
+            "keepsBubble" to keepsBubble,
             "seat" to null,
             "live" to live
         )

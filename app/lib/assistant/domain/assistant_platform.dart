@@ -48,9 +48,17 @@ sealed class AssistantEvent {
 }
 
 final class AssistantOpened extends AssistantEvent {
-  const new({required this.resume, this.conversationId});
+  const new({
+    required this.resume,
+    this.startsOver = false,
+    this.conversationId,
+  });
 
   final bool resume;
+
+  /// The bubble wasn't on the screen, so a new chat opens and no earlier chats
+  /// come along.
+  final bool startsOver;
 
   /// The chat to open, `inboxConversationId` for the Inbox, or null for what
   /// the sheet showed last.
@@ -60,10 +68,11 @@ final class AssistantOpened extends AssistantEvent {
   bool operator ==(Object other) =>
       other is AssistantOpened &&
       resume == other.resume &&
+      startsOver == other.startsOver &&
       conversationId == other.conversationId;
 
   @override
-  int get hashCode => Object.hash(resume, conversationId);
+  int get hashCode => Object.hash(resume, startsOver, conversationId);
 }
 
 /// The assistant gesture was used while Apollo itself was in front.
@@ -150,9 +159,10 @@ abstract interface class AssistantPlatform {
 
   /// The bubble's cards follow [appearance] while the sheet is closed.
   ///
-  /// Without a [title] or a [live] look, the bubble leaves with the sheet
-  /// unless the user wants to keep it. Without a [live] look, it also leaves
-  /// once Apollo is opened, until the sheet opens again.
+  /// Unless there is a [live] look or the user wants to keep it, the bubble
+  /// only stays after the sheet with a [title] and [keepsBubble]. Hermes can
+  /// finish its work in that chat without the bubble. Without a [live] look, it
+  /// also leaves once Apollo is opened, until the sheet opens again.
   ///
   /// [live] is null outside a Live call. During one, the bubble at the edge of
   /// the screen shows it instead of [mood] and news, and [approval] beside it.
@@ -166,6 +176,7 @@ abstract interface class AssistantPlatform {
     required AppearanceMode appearance,
     required bool coversNavigationBar,
     required String? title,
+    required bool keepsBubble,
     required OrbPlace? seat,
     required BubbleLook? live,
     required BubbleApproval? approval,

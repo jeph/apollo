@@ -13,6 +13,8 @@ class AssistantOpeningsTest {
 
     private fun askForState() = openings.report { log += "state" to it }
 
+    private fun AssistantOpenings.opened(resume: Boolean) = opened(resume, startsOver = false)
+
     @Test
     fun shouldAnnounceEachOpeningAndClosingOnceDartIsRunning() {
         askForState()
@@ -40,7 +42,37 @@ class AssistantOpeningsTest {
         askForState()
 
         assertEquals(
-            listOf<Any?>("state" to mapOf("resume" to true, "open" to true, "chat" to "travel")),
+            listOf<Any?>("state" to opening(resume = true, chat = "travel")),
+            log
+        )
+    }
+
+    @Test
+    fun shouldTellWhenTheAssistantStartsOver() {
+        askForState()
+        openings.opened(resume = false, startsOver = true)
+        openings.closed()
+        openings.opened(resume = false, startsOver = false)
+
+        assertEquals(
+            listOf(
+                "state" to null,
+                "opened" to opening(resume = false, startsOver = true),
+                CLOSED,
+                OPENED
+            ),
+            log
+        )
+    }
+
+    @Test
+    fun shouldStillStartOverAfterASecondGestureBeforeDartStarted() {
+        openings.opened(resume = false, startsOver = true)
+        openings.opened(resume = false, startsOver = false)
+        askForState()
+
+        assertEquals(
+            listOf<Any?>("state" to opening(resume = false, startsOver = true)),
             log
         )
     }
@@ -83,10 +115,16 @@ class AssistantOpeningsTest {
     }
 
     private companion object {
-        val OPENED = "opened" to mapOf("resume" to false, "open" to true, "chat" to null)
-        val RESUMED = "opened" to mapOf("resume" to true, "open" to true, "chat" to "lunch")
-        val REQUESTED_IN_APP =
-            "opened" to mapOf("resume" to false, "open" to false, "chat" to null)
+        val OPENED = "opened" to opening(resume = false)
+        val RESUMED = "opened" to opening(resume = true, chat = "lunch")
+        val REQUESTED_IN_APP = "opened" to opening(resume = false, open = false)
         val CLOSED = "closed" to null
+
+        fun opening(
+            resume: Boolean,
+            startsOver: Boolean = false,
+            open: Boolean = true,
+            chat: String? = null
+        ) = mapOf("resume" to resume, "startsOver" to startsOver, "open" to open, "chat" to chat)
     }
 }

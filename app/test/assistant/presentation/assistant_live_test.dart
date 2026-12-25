@@ -612,14 +612,14 @@ void main() {
       );
       await android(const AssistantClosed());
       assistant.layout(coversNavigationBar: true, seat: null);
-      final before = platform.renders.last.title;
+      final before = platform.renders.last.keepsBubble;
 
       await open();
       await hear(const CallEnded(UsedUp()));
       await android(const AssistantClosed());
 
-      expect(before, 'Which stop?');
-      expect(platform.renders.last.title, isNull);
+      expect(before, isTrue);
+      expect(platform.renders.last.keepsBubble, isFalse);
     });
 
     test('should keep the bubble after a call that Hermes was asked '
@@ -632,6 +632,7 @@ void main() {
 
       expect(bubble(), isNull);
       expect(platform.renders.last.title, isNotNull);
+      expect(platform.renders.last.keepsBubble, isTrue);
     });
 
     test('should talk in Apollo as well', () async {

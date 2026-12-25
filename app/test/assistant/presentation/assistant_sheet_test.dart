@@ -205,12 +205,12 @@ void main() {
           choices: const [ChatPromptChoice(label: 'Downhill')],
         ),
       );
-      expect(platform.renders.last.title, isNull);
+      expect(platform.renders.last.keepsBubble, isFalse);
 
       await tester.tap(find.text('Downhill'));
       await settle(tester);
 
-      expect(platform.renders.last.title, isNotNull);
+      expect(platform.renders.last.keepsBubble, isTrue);
     });
 
     testWidgets('should stay once a failed turn is tried again', (
@@ -219,12 +219,12 @@ void main() {
       await lookAtEarlierChat(tester);
       await turn(tester, ChatTurnStatus.started);
       await turn(tester, ChatTurnStatus.failed);
-      expect(platform.renders.last.title, isNull);
+      expect(platform.renders.last.keepsBubble, isFalse);
 
       await tester.tap(find.text('Try again'));
       await settle(tester);
 
-      expect(platform.renders.last.title, isNotNull);
+      expect(platform.renders.last.keepsBubble, isTrue);
     });
   });
 

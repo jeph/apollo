@@ -216,6 +216,7 @@ void main() {
           appearance: AppearanceMode.auto,
           coversNavigationBar: true,
           title: 'First question',
+          keepsBubble: true,
           seat: _seat,
           live: null,
           approval: null,
@@ -482,24 +483,31 @@ void main() {
       });
     }
 
-    test('should show the same after the bubble was dismissed', () async {
+    for (final (name, show) in [
+      ('a chat', () => assistant.openConversation('trip')),
+      ('the list', () => assistant.showPlace(AssistantPlace.allChats)),
+    ]) {
+      test('should show a new chat instead of $name when it starts '
+          'over', () async {
+        await open();
+        show();
+        await close();
+        await android(const AssistantOpened(resume: false, startsOver: true));
+
+        expect(view(), newChatView);
+        expect(views.stored, newChatView);
+      });
+    }
+
+    test('should start over after a restart', () async {
       await open();
       assistant.openConversation('trip');
       await close();
-      await android(const AssistantDismissed());
-      await open();
+      await restartAssistant();
+      await android(const AssistantOpened(resume: false, startsOver: true));
 
-      expect(view(), (place: AssistantPlace.chat, conversationId: 'trip'));
-    });
-
-    test('should show the list after the bubble was dismissed there', () async {
-      await open();
-      assistant.showPlace(AssistantPlace.allChats);
-      await close();
-      await android(const AssistantDismissed());
-      await open();
-
-      expect(assistant.place, AssistantPlace.allChats);
+      expect(view(), newChatView);
+      expect(shelf.ids, isEmpty);
     });
 
     test('should show a new chat once the last one was deleted', () async {
@@ -513,7 +521,7 @@ void main() {
       await open();
       assistant.openConversation('trip');
       await close();
-      await android(const AssistantDismissed());
+      await restartAssistant();
       await stack.service.deleteConversation('trip');
       await pumpEventQueue();
       await open();
@@ -624,7 +632,72 @@ void main() {
     });
   });
 
+  group('The row of chats', () {
+    Future<void> askAndClose(String text) async {
+      await ask(text);
+      await finishTurn('Portas do Sol');
+      await close();
+    }
+
+    Future<void> startOver() =>
+        android(const AssistantOpened(resume: false, startsOver: true));
+
+    test('should be kept while the bubble was on the screen', () async {
+      await askAndClose('Which stop?');
+      await open(resume: true);
+      await close();
+      await open();
+
+      expect(shelf.ids, ['conv-1']);
+    });
+
+    test('should be empty when the assistant starts over', () async {
+      await askAndClose('Which stop?');
+      await startOver();
+
+      expect(shelf.ids, isEmpty);
+      expect(assistant.isNewChat, isTrue);
+      expect(assistant.lastConversationId, isNull);
+    });
+
+    test('should leave its chats among all chats when the assistant starts '
+        'over', () async {
+      await askAndClose('Which stop?');
+      await startOver();
+
+      expect(assistant.chat.conversations.map((chat) => chat.id), ['conv-1']);
+    });
+
+    test('should fill again with the chats opened since', () async {
+      await askAndClose('Which stop?');
+      await startOver();
+      assistant.openConversation('conv-1');
+      await close();
+      await open(resume: true);
+
+      expect(shelf.ids, ['conv-1']);
+      expect(assistant.chat.activeConversationId, 'conv-1');
+    });
+
+    test(
+      'should stay empty when Hermes finishes an earlier question',
+      () async {
+        await ask('Which stop?');
+        await close();
+        await startOver();
+        await finishTurn('Portas do Sol');
+
+        expect(shelf.ids, isEmpty);
+      },
+    );
+  });
+
   group('The bubble after closing the assistant', () {
+    bool stays() {
+      final last = platform.renders.last;
+      return last.title != null && last.keepsBubble;
+    }
+
     Future<void> askAndClose(String text) async {
       await ask(text);
       await finishTurn('Portas do Sol');
@@ -634,7 +707,7 @@ void main() {
     test('should stay after a question in a new chat', () async {
       await askAndClose('Which stop?');
 
-      expect(platform.renders.last.title, isNotNull);
+      expect(stays(), isTrue);
     });
 
     test('should stay when closed right after sending', () async {
@@ -643,16 +716,16 @@ void main() {
       platform.emit(const AssistantClosed());
       await pumpEventQueue();
 
-      expect(platform.renders.last.title, isNotNull);
+      expect(stays(), isTrue);
     });
 
     test('should leave when nothing was asked', () async {
       await askAndClose('Which stop?');
       await open();
-      expect(platform.renders.last.title, isNull);
+      expect(stays(), isFalse);
       await close();
 
-      expect(platform.renders.last.title, isNull);
+      expect(stays(), isFalse);
     });
 
     test('should leave when an earlier chat was only looked at', () async {
@@ -661,7 +734,29 @@ void main() {
       assistant.openConversation('conv-1');
       await close();
 
-      expect(platform.renders.last.title, isNull);
+      expect(stays(), isFalse);
+    });
+
+    test('should stay when a chat from outside the row was opened', () async {
+      await askAndClose('Which stop?');
+      shelf.remove('conv-1');
+      await open();
+      assistant.openConversation('conv-1');
+      await close();
+
+      expect(stays(), isTrue);
+    });
+
+    test('should leave again the next time that nothing was asked', () async {
+      await askAndClose('Which stop?');
+      shelf.remove('conv-1');
+      await open();
+      assistant.openConversation('conv-1');
+      await close();
+      await open();
+      await close();
+
+      expect(stays(), isFalse);
     });
 
     test('should leave when a message was typed but not sent', () async {
@@ -670,7 +765,7 @@ void main() {
       assistant.chat.page.draft = 'And the way back?';
       await close();
 
-      expect(platform.renders.last.title, isNull);
+      expect(stays(), isFalse);
       await open();
       expect(assistant.chat.page.draft, 'And the way back?');
     });
@@ -683,7 +778,7 @@ void main() {
       await send('And the way back?');
       await close();
 
-      expect(platform.renders.last.title, isNotNull);
+      expect(stays(), isTrue);
     });
 
     test('should stay when it was tapped only to read a reply', () async {
@@ -691,18 +786,34 @@ void main() {
       await open(resume: true, chat: 'conv-1');
       await close();
 
-      expect(platform.renders.last.title, isNotNull);
+      expect(stays(), isTrue);
     });
 
-    test('should stay through the reply when Hermes still worked', () async {
+    test('should leave while Hermes finishes an earlier question', () async {
       await ask('Which stop?');
       await close();
       await open();
       await close();
-      await finishTurn('Portas do Sol');
 
-      expect(platform.renders.last.title, isNotNull);
+      expect(stays(), isFalse);
+      expect(platform.renders.last.title, 'Which stop?');
+      expect(platform.renders.last.mood, AssistantMood.working);
+      expect(assistant.needsConnection, isTrue);
     });
+
+    test(
+      'should not come back with the reply to an earlier question',
+      () async {
+        await ask('Which stop?');
+        await close();
+        await open();
+        await close();
+        await finishTurn('Portas do Sol');
+
+        expect(stays(), isFalse);
+        expect(platform.renders.last.mood, AssistantMood.resting);
+      },
+    );
 
     test('should not come back when a chat from elsewhere was working '
         'the next time', () async {
@@ -715,7 +826,7 @@ void main() {
       await open();
       await close();
 
-      expect(platform.renders.last.title, isNull);
+      expect(stays(), isFalse);
     });
   });
 

@@ -56,6 +56,7 @@ final class AndroidAssistant implements AssistantPlatform {
     required AppearanceMode appearance,
     required bool coversNavigationBar,
     required String? title,
+    required bool keepsBubble,
     required OrbPlace? seat,
     required BubbleLook? live,
     required BubbleApproval? approval,
@@ -65,6 +66,7 @@ final class AndroidAssistant implements AssistantPlatform {
     'appearance': appearance.name,
     'coversNavigationBar': coversNavigationBar,
     'title': title,
+    'keepsBubble': keepsBubble,
     'seat': seat == null ? null : _placeMap(seat),
     'live': live == null
         ? null
@@ -190,9 +192,14 @@ final class AndroidAssistant implements AssistantPlatform {
     switch ((call.method, call.arguments)) {
       case (
         'opened',
-        {'resume': final bool resume, 'open': true, 'chat': final String? chat},
+        {
+          'resume': final bool resume,
+          'startsOver': final bool startsOver,
+          'open': true,
+          'chat': final String? chat,
+        },
       ):
-        _reportOpening(resume, chat);
+        _reportOpening(resume, startsOver, chat);
       case ('opened', {'open': false}):
         _events.add(const AssistantRequestedInApp());
       case ('closed', null):
@@ -208,11 +215,12 @@ final class AndroidAssistant implements AssistantPlatform {
     }
   }
 
-  void _reportOpening(bool resume, String? chat) {
+  void _reportOpening(bool resume, bool startsOver, String? chat) {
     _openingReported = true;
     _events.add(
       AssistantOpened(
         resume: resume,
+        startsOver: startsOver,
         conversationId:
             chat != null &&
                 (chat == inboxConversationId || isValidConversationId(chat))
@@ -230,9 +238,14 @@ final class AndroidAssistant implements AssistantPlatform {
       'microphone': final String microphone && ('granted' || 'needed'),
       'open': final bool open,
     }) {
-      if (result case {'resume': final bool resume, 'chat': final String? chat}
+      if (result
+          case {
+            'resume': final bool resume,
+            'startsOver': final bool startsOver,
+            'chat': final String? chat,
+          }
           when open && !_openingReported) {
-        _reportOpening(resume, chat);
+        _reportOpening(resume, startsOver, chat);
       }
       return (
         selected: selected,

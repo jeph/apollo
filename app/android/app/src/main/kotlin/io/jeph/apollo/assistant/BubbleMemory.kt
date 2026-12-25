@@ -29,9 +29,13 @@ internal class BubbleMemory(stored: Map<String, *>) {
     /** The bubble's distance from the right of the screen when the sheet last closed, in dp. */
     val seatFromRight = stored[SEAT_FROM_RIGHT] as Float?
 
-    /** Whether the chat with this title or a Live call still needs Apollo. */
-    fun holdsChat(title: String?, isLive: Boolean, isWorking: Boolean) =
-        isLive || (title != null && (isWorking || !dismissed))
+    /** Whether the bubble waits at the edge of the screen. A call never goes without it. */
+    fun showsBubble(isLive: Boolean, keepsChat: Boolean) =
+        isLive || stays || (keepsChat && !dismissed)
+
+    /** Whether a chat or a Live call still needs Apollo, if only until Hermes is done. */
+    fun holdsChat(isLive: Boolean, keepsChat: Boolean, isWorking: Boolean) =
+        isLive || isWorking || (keepsChat && !dismissed)
 
     /**
      * What a tap opens, or null for what the sheet showed last. The bubble shows no news while

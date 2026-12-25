@@ -41,6 +41,18 @@ void main() {
           null,
         );
 
+    Map<String, Object?> opening({
+      required bool resume,
+      bool startsOver = false,
+      bool open = true,
+      String? chat,
+    }) => {
+      'resume': resume,
+      'startsOver': startsOver,
+      'open': open,
+      'chat': chat,
+    };
+
     setUp(() {
       calls = [];
       events = [];
@@ -101,6 +113,7 @@ void main() {
         appearance: AppearanceMode.dark,
         coversNavigationBar: true,
         title: 'Trip',
+        keepsBubble: true,
         seat: (centerX: 540, centerY: 900.5, diameter: 320),
         live: null,
         approval: null,
@@ -115,6 +128,7 @@ void main() {
             'appearance': 'dark',
             'coversNavigationBar': true,
             'title': 'Trip',
+            'keepsBubble': true,
             'seat': {'centerX': 540.0, 'centerY': 900.5, 'diameter': 320.0},
             'live': null,
             'approval': null,
@@ -132,6 +146,7 @@ void main() {
         appearance: AppearanceMode.auto,
         coversNavigationBar: false,
         title: null,
+        keepsBubble: false,
         seat: null,
         live: null,
         approval: null,
@@ -146,6 +161,7 @@ void main() {
             'appearance': 'auto',
             'coversNavigationBar': false,
             'title': null,
+            'keepsBubble': false,
             'seat': null,
             'live': null,
             'approval': null,
@@ -163,6 +179,7 @@ void main() {
         appearance: AppearanceMode.auto,
         coversNavigationBar: false,
         title: null,
+        keepsBubble: false,
         seat: null,
         live: (look: LiveLook.resultNext, isHermesWorking: false),
         approval: null,
@@ -177,6 +194,7 @@ void main() {
             'appearance': 'auto',
             'coversNavigationBar': false,
             'title': null,
+            'keepsBubble': false,
             'seat': null,
             'live': {'look': 'resultNext', 'isHermesWorking': false},
             'approval': null,
@@ -208,6 +226,7 @@ void main() {
         appearance: AppearanceMode.auto,
         coversNavigationBar: false,
         title: null,
+        keepsBubble: false,
         seat: null,
         live: (look: LiveLook.listening, isHermesWorking: true),
         approval: (
@@ -299,6 +318,7 @@ void main() {
           appearance: AppearanceMode.auto,
           coversNavigationBar: false,
           title: null,
+          keepsBubble: false,
           seat: null,
           live: (look: LiveLook.listening, isHermesWorking: false),
           approval: null,
@@ -454,7 +474,7 @@ void main() {
     });
 
     test('should deliver sheet events in order', () async {
-      await send('opened', {'resume': true, 'open': true, 'chat': 'trip'});
+      await send('opened', opening(resume: true, chat: 'trip'));
       await send('closed');
       await send('dismissed');
 
@@ -486,7 +506,7 @@ void main() {
     });
 
     test('should deliver a tap that opens the Inbox', () async {
-      await send('opened', {'resume': true, 'open': true, 'chat': 'inbox'});
+      await send('opened', opening(resume: true, chat: 'inbox'));
 
       expect(events, const [
         AssistantOpened(resume: true, conversationId: 'inbox'),
@@ -495,9 +515,9 @@ void main() {
 
     test('should tell a gesture over another app from one in Apollo at '
         'once', () async {
-      unawaited(send('opened', {'resume': false, 'open': true, 'chat': null}));
+      unawaited(send('opened', opening(resume: false)));
       unawaited(send('closed'));
-      unawaited(send('opened', {'resume': false, 'open': false, 'chat': null}));
+      unawaited(send('opened', opening(resume: false, open: false)));
 
       expect(calls, isEmpty);
       expect(events, [
@@ -507,9 +527,15 @@ void main() {
       ]);
     });
 
+    test('should tell when the assistant starts over', () async {
+      await send('opened', opening(resume: false, startsOver: true));
+
+      expect(events, const [AssistantOpened(resume: false, startsOver: true)]);
+    });
+
     test('should report a second gesture while the sheet is open', () async {
-      await send('opened', {'resume': false, 'open': true, 'chat': null});
-      await send('opened', {'resume': false, 'open': true, 'chat': null});
+      await send('opened', opening(resume: false));
+      await send('opened', opening(resume: false));
 
       expect(events, const [
         AssistantOpened(resume: false),
@@ -519,7 +545,7 @@ void main() {
 
     test('should ignore malformed and unknown calls', () async {
       await send('opened');
-      await send('opened', {'resume': 'yes', 'open': true, 'chat': null});
+      await send('opened', {...opening(resume: true), 'resume': 'yes'});
       await send('closed', 1);
       await send('gesture', 'swipe');
       await send('gesture');
@@ -530,9 +556,7 @@ void main() {
     });
 
     test('should report an opening from before Dart started once', () async {
-      answer(
-        () => {...closedState, 'open': true, 'resume': true, 'chat': 'trip'},
-      );
+      answer(() => {...closedState, ...opening(resume: true, chat: 'trip')});
 
       await assistant.state();
       await assistant.state();
@@ -543,20 +567,16 @@ void main() {
     });
 
     test('should not repeat an opening that Android already sent', () async {
-      answer(
-        () => {...closedState, 'open': true, 'resume': false, 'chat': null},
-      );
+      answer(() => {...closedState, ...opening(resume: false)});
 
-      await send('opened', {'resume': false, 'open': true, 'chat': null});
+      await send('opened', opening(resume: false));
       await assistant.state();
 
       expect(events, const [AssistantOpened(resume: false)]);
     });
 
     test('should report the next opening after the sheet closes', () async {
-      answer(
-        () => {...closedState, 'open': true, 'resume': false, 'chat': null},
-      );
+      answer(() => {...closedState, ...opening(resume: false)});
       await assistant.state();
 
       await send('closed');

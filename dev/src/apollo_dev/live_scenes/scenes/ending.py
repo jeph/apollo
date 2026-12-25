@@ -125,7 +125,7 @@ def _with_work_left(play: stage.Stage) -> None:
         "the result as unread in the chat", lambda: play.new_unread_chats() == 1
     )
     play.hold_power()
-    play.see(lines.PARCEL_ANSWER)
+    play.see("All chats, something new")
     play.shoot("card")
 
 
@@ -310,7 +310,7 @@ CHAPTER = domain.Chapter(
             "hang-up-before-result",
             (
                 "Hermes goes on after the call ended",
-                "The result is unread, and the card opens with it",
+                "The result is unread, and the card marks All chats",
             ),
             _with_work_left,
         ),

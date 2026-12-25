@@ -1,5 +1,8 @@
 package io.jeph.apollo.assistant
 
+/** [startsOver] when the bubble wasn't on the screen, so that no earlier chats come along. */
+private data class Opening(val resume: Boolean, val startsOver: Boolean)
+
 internal class AssistantOpenings(
     private val send: (method: String, arguments: Any?) -> Unit,
     private val lastChat: () -> String?
@@ -8,14 +11,14 @@ internal class AssistantOpenings(
         private set
     var heard = false
         private set
-    private var missed: Boolean? = null
+    private var missed: Opening? = null
 
-    fun opened(resume: Boolean) {
+    fun opened(resume: Boolean, startsOver: Boolean) {
         open = true
-        announce(resume)
+        announce(Opening(resume, startsOver || missed?.startsOver == true))
     }
 
-    fun requestedInApp() = announce(resume = false)
+    fun requestedInApp() = announce(Opening(resume = false, startsOver = false))
 
     fun closed() {
         open = false
@@ -23,21 +26,22 @@ internal class AssistantOpenings(
     }
 
     fun report(reply: (opening: Map<String, Any?>?) -> Unit) {
-        val resume = missed
+        val opening = missed
         missed = null
         heard = true
-        if (open || resume == null) return reply(resume?.let(::opening))
+        if (open || opening == null) return reply(opening?.let(::arguments))
         reply(null)
-        announce(resume)
+        announce(opening)
     }
 
-    private fun announce(resume: Boolean) {
-        if (heard) send("opened", opening(resume)) else missed = resume
+    private fun announce(opening: Opening) {
+        if (heard) send("opened", arguments(opening)) else missed = opening
     }
 
-    private fun opening(resume: Boolean) = mapOf(
-        RESUME to resume,
+    private fun arguments(opening: Opening) = mapOf(
+        RESUME to opening.resume,
+        "startsOver" to opening.startsOver,
         "open" to open,
-        "chat" to if (resume) lastChat() else null
+        "chat" to if (opening.resume) lastChat() else null
     )
 }

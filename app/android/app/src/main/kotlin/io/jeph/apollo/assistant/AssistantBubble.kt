@@ -50,8 +50,9 @@ internal fun AssistantBubble.appLeft() {
 }
 
 /** Whether the sheet opens with a new chat to type in. [resume] is a tap on the bubble. */
-internal fun AssistantBubble.opensToType(resume: Boolean) =
-    showedNewChat && if (resume) look?.live == null && chat == null else !opensInLive
+internal fun AssistantBubble.opensToType(resume: Boolean, startsOver: Boolean) =
+    (startsOver || showedNewChat) &&
+        if (resume) look?.live == null && chat == null else !opensInLive
 
 internal class AssistantBubble(
     private val app: ApolloApplication,
@@ -90,20 +91,17 @@ internal class AssistantBubble(
         }
     private val allowed get() = service != null && Settings.canDrawOverlays(app)
 
+    private val isLive get() = look?.live != null
+    private val keepsChat get() = look?.keepsChat == true
+
     /**
      * Something was asked in the assistant or a Live call is on. Only that keeps Flutter and screen
      * looks going, and without the bubble until Hermes is done.
      */
     val holdsChat
-        get() = allowed && memory.holdsChat(
-            look?.title,
-            isLive = look?.live != null,
-            isWorking = working
-        )
-
-    /** Dropped on the X, or Apollo was opened. A call never goes without its bubble. */
-    val putAway get() = memory.dismissed && look?.live == null
-    val kept get() = !putAway && (holdsChat || (allowed && memory.stays))
+        get() = allowed &&
+            memory.holdsChat(isLive, keepsChat, isWorking = working && look?.title != null)
+    val kept get() = allowed && memory.showsBubble(isLive, keepsChat)
     var dismissed
         get() = memory.dismissed
         set(value) {

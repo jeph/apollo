@@ -81,7 +81,7 @@ internal class AssistantHost(private val app: ApolloApplication) {
         orb.mood = if (openSheet == null) bubble.mood else look.mood
         if (openSheet != null) bubble.dismissed = false
         // Posted, because Dart still waits for the answer to this look.
-        if (callEnded || bubble.putAway) main.post(::afterWork)
+        if (callEnded || !bubble.holdsChat) main.post(::afterWork)
     }
 
     private fun afterWork() {

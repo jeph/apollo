@@ -56,6 +56,18 @@ void main() {
       expect(repository.stored, isNull);
     });
 
+    test('should stay empty after a restart once it was emptied', () async {
+      shelf
+        ..add('trip')
+        ..add('lunch')
+        ..empty();
+
+      final restarted = await ChatShelf.load(repository);
+
+      expect(restarted.ids, isEmpty);
+      expect(restarted.wasUsed, isTrue);
+    });
+
     test('should know after a restart that the user emptied it', () async {
       expect(shelf.wasUsed, isFalse);
       shelf

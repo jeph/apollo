@@ -83,33 +83,43 @@ class BubbleMemoryTest {
     }
 
     @Test
-    fun shouldHoldAChatUntilDismissedButALiveCallAlways() {
+    fun shouldShowTheBubbleOfAKeptChatUntilDismissedButOfALiveCallAlways() {
         val shown = BubbleMemory(emptyMap<String, Any>())
         val dismissed = BubbleMemory(mapOf("dismissed" to true))
 
         assertEquals(
             listOf(true, false, true),
             listOf(
-                shown.holdsChat("Lunch", isLive = false, isWorking = false),
-                shown.holdsChat(null, isLive = false, isWorking = false),
-                shown.holdsChat(null, isLive = true, isWorking = false)
+                shown.showsBubble(isLive = false, keepsChat = true),
+                shown.showsBubble(isLive = false, keepsChat = false),
+                shown.showsBubble(isLive = true, keepsChat = false)
             )
         )
         assertEquals(
             listOf(false, true),
             listOf(
-                dismissed.holdsChat("Lunch", isLive = false, isWorking = false),
-                dismissed.holdsChat("Lunch", isLive = true, isWorking = false)
+                dismissed.showsBubble(isLive = false, keepsChat = true),
+                dismissed.showsBubble(isLive = true, keepsChat = true)
             )
         )
     }
 
     @Test
-    fun shouldHoldADismissedChatWhileHermesWorks() {
+    fun shouldShowTheBubbleWithoutAKeptChatWhenItAlwaysStays() {
+        val always = BubbleMemory(mapOf("always" to true, "paired" to true))
+
+        assertTrue(always.showsBubble(isLive = false, keepsChat = false))
+    }
+
+    @Test
+    fun shouldHoldAChatWithoutItsBubbleOnlyWhileHermesWorks() {
+        val shown = BubbleMemory(emptyMap<String, Any>())
         val dismissed = BubbleMemory(mapOf("dismissed" to true))
 
-        assertTrue(dismissed.holdsChat("Lunch", isLive = false, isWorking = true))
-        assertFalse(dismissed.holdsChat(null, isLive = false, isWorking = true))
+        assertTrue(shown.holdsChat(isLive = false, keepsChat = false, isWorking = true))
+        assertFalse(shown.holdsChat(isLive = false, keepsChat = false, isWorking = false))
+        assertTrue(dismissed.holdsChat(isLive = false, keepsChat = true, isWorking = true))
+        assertFalse(dismissed.holdsChat(isLive = false, keepsChat = true, isWorking = false))
     }
 
     @Test
