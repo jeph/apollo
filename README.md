@@ -160,6 +160,10 @@ services:
       - caddy_data:/data
       - caddy_config:/config
 
+networks:
+  default:
+    enable_ipv6: true
+
 volumes:
   caddy_data:
   caddy_config:
@@ -187,9 +191,11 @@ relay.example.com {
 }
 ```
 
+Keep `enable_ipv6`, which needs Docker Engine 27 or later. Without it, Docker makes all IPv6 clients look like one address, so they share a rate limit and one of them can lock out the rest. When adding it to an existing setup, run `docker compose down` before `docker compose up -d`. Otherwise Caddy may no longer find the relay.
+
 This assumes clients connect directly to Caddy. Caddy overwrites `X-Real-IP` with the connecting address. The relay accepts exactly one client IP from a trusted proxy. Other connections use the socket address for rate limiting, even if they send that header.
 
-If you already run a reverse proxy, deploy only the relay on the proxy's Docker network. Keep port 8080 private. Set `RELAY_TRUSTED_PROXIES` to the proxy's service name or fixed IP and use the `header_up` line above. Forward all paths and WebSocket upgrades without a browser login. Exclude relay URLs from access and error logs because the paths and query strings contain routing identifiers.
+If you already run a reverse proxy, deploy only the relay on the proxy's Docker network. Enable IPv6 on that network if clients can reach the proxy over IPv6. Keep port 8080 private. Set `RELAY_TRUSTED_PROXIES` to the proxy's service name or fixed IP and use the `header_up` line above. Forward all paths and WebSocket upgrades without a browser login. Exclude relay URLs from access and error logs because the paths and query strings contain routing identifiers.
 
 Allow at least 60 seconds of WebSocket inactivity in both directions with the default relay settings. The relay pings quiet data connections after 30 seconds and can wait up to 45 seconds between probes after a pong. Traffic in both directions can replace probes. Control pings stay 30 seconds apart. For a shorter proxy timeout, set `RELAY_PING_INTERVAL_MS` comfortably below it. An explicit interval also caps the gap on quiet data connections. `RELAY_LIVENESS_TIMEOUT_MS` (default `90000`) must exceed the ping interval. Only incoming frames renew that deadline.
 
