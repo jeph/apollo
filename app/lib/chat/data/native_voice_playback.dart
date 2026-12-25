@@ -3,80 +3,52 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:apollo/chat/domain/voice_playback.dart';
-import 'package:audio_waveforms/audio_waveforms.dart';
-import 'package:audioplayers/audioplayers.dart' as windows;
-import 'package:flutter/services.dart' show PlatformException;
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/services.dart' show MethodChannel;
+
+/// Asking Android for audio focus would interrupt a Live call.
+final voiceAudio = AudioContext(
+  android: const AudioContextAndroid(
+    contentType: AndroidContentType.speech,
+    audioFocus: AndroidAudioFocus.none,
+  ),
+);
 
 abstract base class _Playback implements VoicePlayback {
-  _ExclusiveTrack? _active;
+  new({required this.createPlayer});
+
+  final AudioPlayer Function() createPlayer;
+  _Track? _active;
 
   @override
   Future<void> pause() async {
     await _active?.pause();
   }
-}
 
-abstract base class _ExclusiveTrack implements VoiceTrack {
-  new(this.owner);
-
-  final _Playback owner;
-  bool _closed = false;
-
-  @override
-  Future<void> play() async {
-    if (_closed) return;
-    final previous = owner._active;
-    owner._active = this;
-    if (previous != null && previous != this) await previous.pause();
-    if (!_closed && owner._active == this) await startPlayer();
-  }
-
-  @override
-  Future<void> pause() async {
-    if (owner._active == this) owner._active = null;
-    if (!_closed) await pausePlayer();
-  }
-
-  @override
-  Future<void> close() async {
-    _closed = true;
-    if (owner._active == this) owner._active = null;
-    await disposePlayer();
-  }
-
-  Future<void> startPlayer();
-  Future<void> pausePlayer();
-  Future<void> disposePlayer();
-}
-
-final class WindowsVoicePlayback extends _Playback {
-  new({required this.createPlayer});
-
-  final windows.AudioPlayer Function() createPlayer;
-
-  @override
-  Future<VoiceTrack> open(Uint8List bytes) async {
+  Future<(AudioPlayer, Duration)> _prepare(Source source) async {
     final player = createPlayer();
     var ready = false;
     try {
-      await player.setReleaseMode(windows.ReleaseMode.stop);
-      await player.setSourceBytes(bytes);
+      await player.setReleaseMode(ReleaseMode.stop);
+      await player.setSource(source);
       final duration = await player.getDuration();
       if (duration == null || duration <= Duration.zero) {
         throw const FormatException('Invalid audio');
       }
       ready = true;
-      return _WindowsTrack(this, player, duration);
+      return (player, duration);
     } finally {
       if (!ready) await player.dispose();
     }
   }
 }
 
-final class _WindowsTrack extends _ExclusiveTrack {
-  new(super.owner, this.player, this.duration);
+base class _Track implements VoiceTrack {
+  new(this.owner, this.player, this.duration);
 
-  final windows.AudioPlayer player;
+  final _Playback owner;
+  final AudioPlayer player;
+  bool _closed = false;
 
   @override
   final Duration duration;
@@ -88,28 +60,54 @@ final class _WindowsTrack extends _ExclusiveTrack {
   Stream<Duration> get positions => player.onPositionChanged;
 
   @override
-  Stream<bool> get playing => player.onPlayerStateChanged.map(
-    (state) => state == windows.PlayerState.playing,
-  );
+  Stream<bool> get playing =>
+      player.onPlayerStateChanged.map((state) => state == PlayerState.playing);
 
   @override
-  Future<void> startPlayer() => player.resume();
+  Future<void> play() async {
+    if (_closed) return;
+    final previous = owner._active;
+    owner._active = this;
+    if (previous != null && previous != this) await previous.pause();
+    if (!_closed && owner._active == this) await player.resume();
+  }
 
   @override
-  Future<void> pausePlayer() => player.pause();
+  Future<void> pause() async {
+    if (owner._active == this) owner._active = null;
+    if (!_closed) await player.pause();
+  }
 
   @override
   Future<void> seek(Duration position) => player.seek(position);
 
   @override
-  Future<void> disposePlayer() => player.dispose();
+  Future<void> close() async {
+    _closed = true;
+    if (owner._active == this) owner._active = null;
+    await player.dispose();
+  }
+}
+
+final class WindowsVoicePlayback extends _Playback {
+  new({required super.createPlayer});
+
+  @override
+  Future<VoiceTrack> open(Uint8List bytes) async {
+    final (player, duration) = await _prepare(BytesSource(bytes));
+    return _Track(this, player, duration);
+  }
 }
 
 final class NativeVoicePlayback extends _Playback {
-  new({required this.temporaryDirectory, required this.createPlayer});
+  new(
+    this._channel, {
+    required this.temporaryDirectory,
+    required super.createPlayer,
+  });
 
+  final MethodChannel _channel;
   final Future<Directory> Function() temporaryDirectory;
-  final PlayerController Function() createPlayer;
   late final Future<Directory> _cache = _emptyCache();
 
   Future<void> clearInterruptedPlayback() => _cache;
@@ -131,46 +129,34 @@ final class NativeVoicePlayback extends _Playback {
     await cache.create(recursive: true);
     final folder = await cache.createTemp();
     final file = File.fromUri(folder.uri.resolve('audio.m4a'));
-    final player = createPlayer();
     var ready = false;
     try {
       await file.writeAsBytes(bytes);
-      await player.preparePlayer(path: file.path, shouldExtractWaveform: false);
-      if (player.maxDuration <= 0) throw const FormatException('Invalid audio');
-      await player.setFinishMode(finishMode: FinishMode.pause);
-      final samples = await _waveform(player, file.path);
+      final (player, duration) = await _prepare(DeviceFileSource(file.path));
+      final samples = await _waveform(file.path, duration);
       ready = true;
-      return _Track(this, player, folder, samples);
-    } on String catch (error) {
-      throw FormatException(error);
+      return _FileTrack(this, player, duration, folder, samples);
     } finally {
-      if (!ready) {
-        player.dispose();
-        await folder.delete(recursive: true);
-      }
+      if (!ready) await folder.delete(recursive: true);
     }
   }
-}
 
-Future<List<double>> _waveform(PlayerController player, String path) async {
-  try {
-    return await player.waveformExtraction.extractWaveformData(
-      path: path,
-      noOfSamples: (player.maxDuration / 350).round().clamp(7, 13),
-    );
-  } on PlatformException {
-    return const [];
+  Future<List<double>> _waveform(String path, Duration duration) async {
+    final levels = await _channel.invokeListMethod<double>('read', {
+      'path': path,
+      'bars': (duration.inMilliseconds / 350).round().clamp(7, 13),
+    });
+    return levels!;
   }
 }
 
-final class _Track extends _ExclusiveTrack {
-  new(super.owner, this.player, this.folder, this.samples) {
-    _completion = player.onCompletion.listen(
+final class _FileTrack extends _Track {
+  new(super.owner, super.player, super.duration, this.folder, this.samples) {
+    _completion = player.onPlayerComplete.listen(
       (_) => unawaited(seek(Duration.zero)),
     );
   }
 
-  final PlayerController player;
   final Directory folder;
   late final StreamSubscription<void> _completion;
 
@@ -178,38 +164,9 @@ final class _Track extends _ExclusiveTrack {
   final List<double> samples;
 
   @override
-  Duration get duration => Duration(milliseconds: player.maxDuration);
-
-  @override
-  Stream<Duration> get positions =>
-      player.onCurrentDurationChanged.map((ms) => Duration(milliseconds: ms));
-
-  @override
-  Stream<bool> get playing =>
-      player.onPlayerStateChanged.map((s) => s.isPlaying);
-
-  @override
-  Future<void> startPlayer() async {
-    try {
-      await player.startPlayer();
-    } on String catch (error) {
-      throw FileSystemException(error);
-    }
-  }
-
-  @override
-  Future<void> pausePlayer() async {
-    if (player.playerState.isPlaying) await player.pausePlayer();
-  }
-
-  @override
-  Future<void> seek(Duration position) =>
-      player.seekTo(position.inMilliseconds);
-
-  @override
-  Future<void> disposePlayer() async {
+  Future<void> close() async {
     await _completion.cancel();
-    player.dispose();
+    await super.close();
     await folder.delete(recursive: true);
   }
 }

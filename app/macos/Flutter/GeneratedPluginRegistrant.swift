@@ -5,7 +5,6 @@
 import FlutterMacOS
 import Foundation
 
-import audio_waveforms
 import audioplayers_darwin
 import connectivity_plus
 import desktop_drop
@@ -25,7 +24,6 @@ import url_launcher_macos
 import video_player_avfoundation
 
 func RegisterGeneratedPlugins(registry: FlutterPluginRegistry) {
-  AudioWaveformsPlugin.register(with: registry.registrar(forPlugin: "AudioWaveformsPlugin"))
   AudioplayersDarwinPlugin.register(with: registry.registrar(forPlugin: "AudioplayersDarwinPlugin"))
   ConnectivityPlusPlugin.register(with: registry.registrar(forPlugin: "ConnectivityPlusPlugin"))
   DesktopDropPlugin.register(with: registry.registrar(forPlugin: "DesktopDropPlugin"))

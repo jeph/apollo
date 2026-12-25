@@ -13,6 +13,7 @@ import io.jeph.apollo.control.ControlHost
 import io.jeph.apollo.keyboard.KeyboardHost
 import io.jeph.apollo.live.LiveHost
 import io.jeph.apollo.share.ShareHost
+import io.jeph.apollo.voice.VoiceWaveformHost
 import java.util.concurrent.Executors
 
 open class ApolloApplication : Application() {
@@ -29,6 +30,7 @@ open class ApolloApplication : Application() {
     internal val control by lazy { ControlHost(this) }
     internal val live by lazy { LiveHost(this) }
     private val keyboard by lazy { KeyboardHost(this) }
+    private val voice by lazy { VoiceWaveformHost(Executors.newSingleThreadExecutor()) }
     val overlayPreferences by lazy {
         OverlayPreferences(this).also {
             it.onBubbleChanged = {
@@ -47,6 +49,7 @@ open class ApolloApplication : Application() {
         control.attach(it.dartExecutor.binaryMessenger)
         live.attach(it.dartExecutor.binaryMessenger)
         keyboard.attach(it.dartExecutor.binaryMessenger)
+        voice.attach(it.dartExecutor.binaryMessenger)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

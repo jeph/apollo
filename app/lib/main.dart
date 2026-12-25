@@ -91,8 +91,7 @@ import 'package:apollo/updates/data/native_updates.dart';
 import 'package:apollo/updates/data/shared_preferences_update_store.dart';
 import 'package:apollo/updates/domain/desktop_updates.dart';
 import 'package:apollo/updates/domain/update_platform.dart';
-import 'package:audio_waveforms/audio_waveforms.dart' show PlayerController;
-import 'package:audioplayers/audioplayers.dart' show AudioPlayer;
+import 'package:audioplayers/audioplayers.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -292,13 +291,15 @@ Future<void> main() async {
   final voiceDirectory = isDesktop
       ? getApplicationCacheDirectory
       : getTemporaryDirectory;
+  if (android) unawaited(AudioPlayer.global.setAudioContext(voiceAudio));
   final VoicePlayback playback;
   if (defaultTargetPlatform == TargetPlatform.windows) {
     playback = WindowsVoicePlayback(createPlayer: AudioPlayer.new);
   } else {
     final native = NativeVoicePlayback(
+      const MethodChannel('apollo/voice-waveform'),
       temporaryDirectory: voiceDirectory,
-      createPlayer: PlayerController.new,
+      createPlayer: AudioPlayer.new,
     );
     unawaited(native.clearInterruptedPlayback());
     playback = native;

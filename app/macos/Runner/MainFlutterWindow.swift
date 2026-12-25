@@ -24,6 +24,7 @@ class MainFlutterWindow: NSWindow {
     setFrameAutosaveName("Apollo")
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    VoiceWaveform.register(with: flutterViewController.engine.binaryMessenger)
     updates = MacUpdates(
       messenger: flutterViewController.engine.binaryMessenger,
       defaults: .standard,

@@ -46,6 +46,7 @@ import firebase_messaging
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     AttachmentChannel.register(with: engineBridge.pluginRegistry)
+    VoiceWaveform.register(with: engineBridge.applicationRegistrar.messenger())
     let notifications = FlutterMethodChannel(
       name: "apollo/notifications",
       binaryMessenger: engineBridge.applicationRegistrar.messenger()

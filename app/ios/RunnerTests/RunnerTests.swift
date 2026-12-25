@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Testing
 import UIKit
@@ -180,5 +181,39 @@ struct ReadNotificationTests {
     var info = ["pairing": pairing, "conversation_id": conversation, "kind": kind]
     info["message_id"] = id
     return info
+  }
+}
+
+struct VoiceWaveformTests {
+  @Test("should measure each part of the recording by itself")
+  func measureParts() throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).caf")
+    defer { try? FileManager.default.removeItem(at: file) }
+    try write([0, 0, 0.5, -0.5, 1, 1, 0, 0], to: file)
+
+    let waveform = try #require(VoiceWaveform(arguments: ["path": file.path, "bars": 4]))
+
+    #expect(try waveform.levels() == [0, 0.5, 1, 0])
+  }
+
+  @Test("should have no levels for a recording with fewer samples than bars")
+  func shortRecording() throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).caf")
+    defer { try? FileManager.default.removeItem(at: file) }
+    try write([1, 1], to: file)
+
+    let waveform = try #require(VoiceWaveform(arguments: ["path": file.path, "bars": 4]))
+
+    #expect(try waveform.levels().isEmpty)
+  }
+
+  private func write(_ samples: [Float], to file: URL) throws {
+    let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 8000, channels: 1))
+    let count = AVAudioFrameCount(samples.count)
+    let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: count))
+    buffer.frameLength = count
+    let channel = try #require(buffer.floatChannelData?[0])
+    channel.update(from: samples, count: samples.count)
+    try AVAudioFile(forWriting: file, settings: format.settings).write(from: buffer)
   }
 }
