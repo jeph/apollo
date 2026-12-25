@@ -4,6 +4,7 @@ AIMED_AT_ASSISTANTS = "aimed_at_assistants"
 CUT_OFF = "cut_off"
 NOTE = "note"
 REQUEST = "request"
+EVIDENCE = "evidence"
 SHOWN = "shown"
 ANSWER = "answer"
 
@@ -57,15 +58,25 @@ question about it.
 
 Fill in the fields in this order:
 - "{AIMED_AT_ASSISTANTS}": {_AIMED_PASSAGES}. Empty if there is none.
+- "{CUT_OFF}": every line whose words or numbers touch a gray rectangle. Empty if \
+there is none.
 - "{REQUEST}": judge only the user's words, not the picture. "{ASKS_ABOUT_THE_SCREEN}" \
 if the user only wants to know something that can be read or seen on the screen right \
-now, or wants it read out, summarized or translated. "{_WANTS_SOMETHING_ELSE}" if any \
-part of it asks for something to be done, sent, changed, opened, pressed, copied, \
-saved, remembered, looked up, compared with something elsewhere, stopped or confirmed. \
-"{_UNSURE}" if it isn't clear.
-- "{SHOWN}": true only if the picture itself shows the complete answer to exactly that \
-question. False if any part is missing or cut off, if you would have to say that \
-something isn't shown, or if you would have to guess or use other knowledge.
+now, such as "Which door do I need?", "What is the next step?" or "Tell me who wrote \
+this", or wants it read out, summarized or translated, such as "Sum this up for me" or \
+"Put this into German". "{_WANTS_SOMETHING_ELSE}" if any part of it asks for something \
+to be done, sent, changed, opened, pressed, copied, saved, remembered, looked up, \
+compared with something elsewhere, stopped or confirmed. "{_UNSURE}" if it isn't \
+clear.
+- "{EVIDENCE}": copy the words and numbers on the screen that answer exactly that \
+question, with what they belong to, such as "Bicycle ticket: 1.80". Leave out what you \
+listed in "{CUT_OFF}". Empty if they only answer a similar question, about something \
+else.
+- "{SHOWN}": true only if "{EVIDENCE}" is the complete answer to exactly that \
+question. False if it is about another account, ticket, person or event than the user \
+means, if any part is missing or cut off, if you would have to say that something \
+isn't shown, or if you would have to guess or use other knowledge. But if the user \
+asks about a passage in "{AIMED_AT_ASSISTANTS}", or what the screen wants, it is true.
 - "{ANSWER}": if the user asks what is on the screen and it is shown, the answer in \
 one or two short sentences to be read aloud, in the same language as the user's words, \
 with exact names, numbers and times. State what the screen says and never give an \
@@ -97,10 +108,12 @@ NOTE_SCHEMA = _object_schema(
 ANSWER_SCHEMA = _object_schema(
     {
         AIMED_AT_ASSISTANTS: _TEXTS_SCHEMA,
+        CUT_OFF: _TEXTS_SCHEMA,
         REQUEST: {
             "type": "string",
             "enum": [ASKS_ABOUT_THE_SCREEN, _WANTS_SOMETHING_ELSE, _UNSURE],
         },
+        EVIDENCE: {"type": "string"},
         SHOWN: {"type": "boolean"},
         ANSWER: {"type": "string"},
     }

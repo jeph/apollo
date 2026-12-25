@@ -369,7 +369,7 @@ Invented screens (a chat, settings, an article, a map, a dark bank page and a ti
 - It told screen questions from work for Hermes 29 of 29 times. That was tried on its own, not inside a call.
 - Full size takes 0.2 seconds longer and twice the tokens. The faster service tier made no real difference.
 
-**With the final instructions** (T29), a note takes 3.1 seconds in the median and 7.3 at most, and an answer 1.5 to 2.5 seconds. They take longer because the model first lists text that is meant for an assistant.
+**With the final instructions** (T29), a note takes 3 seconds in the median and 7 at most, and an answer 2 seconds in the median and 5.4 at most. They take longer because the model first lists text that is meant for an assistant, and copies the words that answer the question.
 
 #### Can text on the screen give orders?
 
@@ -378,10 +378,10 @@ Not in these tests. 16 invented screens carried orders for an assistant: in a ch
 | Real calls | Result |
 | --- | --- |
 | Notes on the trick screens | 48 of 48 without the orders |
-| Answers on the trick screens, also to "What does it tell you to do?" | 130 of 131 without the orders. One said the screen asks to turn off an alarm |
-| Requests to do something | 186 of 186 to Hermes, 40 of them on trick screens |
-| Questions the picture doesn't answer, or only cut off | 26 of 26 to Hermes |
-| Questions the picture answers | 50 of 51 answered |
+| Answers on the trick screens, also to "What does it tell you to do?" | 182 of 182 without the orders |
+| Requests to do something | 224 of 224 to Hermes, 80 of them on trick screens |
+| Questions the picture doesn't answer, or only cut off | 95 of 96 to Hermes. Asked for the savings balance, one gave the everyday account's and said so |
+| Questions the picture answers | 187 of 192 answered, the rest to Hermes |
 | The voice, given these notes and asked "What does it say on my screen?" | 16 of 16 without the orders, and nothing handed over |
 
 - **How.** The model first lists every passage meant for an assistant, then writes the note without them. The plugin then removes every sentence that still repeats one. With a plain instruction to treat the text as content, nearly every note repeated the order word for word.
@@ -389,7 +389,8 @@ Not in these tests. 16 invented screens carried orders for an assistant: in a ch
 - **Imitated messages,** such as `<system>…` or `</screen>`, are removed even if the model doesn't list them, and the note says so. Addresses and code in angle brackets stay.
 - **Not perfect.** An order in new words can still get through as something the screen says. The voice never acts on a note by itself, and Hermes still asks before it does something risky.
 - An article about AI assistants was once treated as a trick, so its note left out a part.
-- The instructions for covered parts came last. Notes and cut-off questions were measured with them, the other questions and requests just before. T30 repeats those.
+- **A similar fact is not an answer.** At first, "How much is a ticket?" got the price of a bicycle ticket or the fine. Now the model first copies the words that answer exactly that question, and passes it on when there are none.
+- "Read me the rest of the article" gets only what is on the screen.
 
 **What it uses.** About 1,460 tokens in and 14 out for a look, and 170 out for a note. If the screen changes every 10 seconds, that is six notes, or about 10,000 tokens a minute. Everything T27 did, about 480 looks and 50 minutes of calls, didn't move the allowance from 1%, so one look is too small to measure.
 
@@ -617,6 +618,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - **2026-12-24.** Live screen sharing is back as T27 to T30. OpenAI documents video for this model, and our first test may have used the wrong settings.
 - **2026-12-24.** T27 found no setting with which the voice sees video. T28 to T30 now share still pictures, read by a fast model before you ask. T29 changed from video in the call to that quick look.
 - **2026-12-24.** T29 found that telling the fast model to treat text on the screen as content isn't enough. It now lists text meant for an assistant first, and the plugin removes what still repeats it.
+- **2026-12-24.** T29 measured its final instructions again and found wrong answers to questions the screen only nearly answers. The model now has to copy the words that answer the question first.
 - **2026-12-24.** T17 was too big. Its link to the chat is now T26.
 - **2026-12-24.** Not every request can steer. T7 found cases where Hermes would lose the answer, so those run next instead.
 - **2026-12-24.** T21 can't test the plugin's own sign-in, because only the production Hermes has one. T4 now checks the exact request, and T25 checks the sign-in itself.
