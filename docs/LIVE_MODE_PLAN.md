@@ -560,7 +560,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - [x] **T5 Wire contract.** A request to start a call, its errors (not signed in, used up with the reset time, refused) and a mark on messages that come from Live. Schemas and generated code included.
 - [x] **T6 Start a call.** The plugin adds the ChatGPT sign-in and returns the answer. Default model, override and a development address for the fake or the bridge. A slow start must not hold up the phone's other requests.
 - [x] **T7 Always steer.** Requests from Live steer whatever the `/busy` mode is. "Stop" ends the work.
-- [ ] **T8 Voice prompt.** What the voice answers itself, what it hands over, and enough context to hear names right. It repeats the details and waits for a yes before it hands over anything that sends, buys or deletes. Tuned with real calls.
+- [x] **T8 Voice prompt.** What the voice answers itself, what it hands over, and enough context to hear names right. It repeats the details and waits for a yes before it hands over anything that sends, buys or deletes. Tuned with real calls.
 - [ ] **T36 Language and names.** The phone sends its language and time zone with the call, so that the voice starts in the right language and hears local names better. Hermes learns that names were heard, not typed, and may be misspelled.
 
 **App** (Dart)
