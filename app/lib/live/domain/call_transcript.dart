@@ -13,8 +13,14 @@ final _blanks = RegExp(r'[\s\p{Cc}]+', unicode: true);
 final _cutOff = RegExp(r'^(?:\S{0,40} |[\uDC00-\uDFFF])');
 final _endsInWord = RegExp(r'[\p{L}\p{M}\p{N}]$', unicode: true);
 
+/// A whole sentence and no question, so not one that was cut off either.
+final _statement = RegExp(
+  r"""^[^?？؟]*[.!。！][\p{Pe}\p{Pf}\p{Pi}"']*$""",
+  unicode: true,
+);
+
 /// What the user wants from Hermes, in everything they said since they last
-/// wanted something.
+/// wanted something or the voice answered them itself.
 typedef SpokenRequest = ({
   String text,
 
@@ -73,9 +79,12 @@ final class CallTranscript {
       }
       said.add((index: index, text: _onOneLine(handedOver)));
     }
+    final answered = _lastAnswerBefore(said.last.index);
     final request = (
-      text: _newest([for (final turn in said) turn.text])
-          .reduce((before, next) => '${_asSentence(before)} $next'),
+      text: _newest([
+        for (final turn in said)
+          if (turn.index > answered) turn.text,
+      ]).reduce((before, next) => '${_asSentence(before)} $next'),
       context: _contextBefore(said.last.index),
       sinceQuestion: [
         for (final turn in said)
@@ -96,6 +105,12 @@ final class CallTranscript {
       _questionStart--;
     }
   }
+
+  /// A question from the voice is about the request, so that is no answer.
+  int _lastAnswerBefore(int end) => _turns.lastIndexWhere(
+    (turn) => !turn.isUser && _statement.hasMatch(turn.rest),
+    end - 1,
+  );
 
   List<SpokenTurn> _contextBefore(int end) {
     final before = [

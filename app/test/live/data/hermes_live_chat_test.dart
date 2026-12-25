@@ -980,6 +980,45 @@ There is a file in the chat: times.csv.''',
       ]);
     });
 
+    for (final answer in ['Lisbon.', 'They call it “Lisboa.”', '里斯本。']) {
+      test('should not ask Hermes again after "$answer"', () async {
+        final call = await _Call.start();
+        call
+          ..userSays('What is the capital of Portugal')
+          ..voiceSays(answer);
+
+        await call.ask('item_1', 'Find a train there');
+
+        final sent = call.gateway.sentMessages.single;
+        expect(sent.text, 'Find a train there');
+        expect(sent.callContext, [
+          (isUser: true, text: 'What is the capital of Portugal'),
+          (isUser: false, text: answer),
+        ]);
+      });
+    }
+
+    const unanswered = {
+      'asks back': 'Sure. To Porto?',
+      'asks back in Chinese': '好的。去波尔图吗？',
+      'is cut off': 'Sure, to Por—',
+    };
+    for (final MapEntry(key: how, value: said) in unanswered.entries) {
+      test('should stay one request when the voice $how', () async {
+        final call = await _Call.start();
+        call
+          ..userSays('Find a train')
+          ..voiceSays(said);
+
+        await call.ask('item_1', 'To Porto.');
+
+        expect(
+          call.gateway.sentMessages.single.text,
+          'Find a train. To Porto.',
+        );
+      });
+    }
+
     const lineBreaks = ['\n', '\r\n', '\v', '\u0085', '\u2028', '\u2029'];
     for (final lineBreak in lineBreaks) {
       final name = lineBreak.codeUnits.map((unit) => unit.toRadixString(16));
@@ -1030,7 +1069,7 @@ There is a file in the chat: times.csv.''',
       for (var i = 0; i < 100; i++) {
         call
           ..userSays('Tell me fact number $i')
-          ..voiceSays('Here is fact $i.');
+          ..voiceSays('Is it fact $i?');
       }
 
       await call.ask('item_1', 'Text it to Ana.');
@@ -1043,7 +1082,7 @@ There is a file in the chat: times.csv.''',
         isUser: true,
         text: 'Tell me fact number 95',
       ));
-      expect(sent.callContext.last, (isUser: false, text: 'Here is fact 99.'));
+      expect(sent.callContext.last, (isUser: false, text: 'Is it fact 99?'));
     });
 
     final longTurns = {
@@ -1119,6 +1158,18 @@ There is a file in the chat: times.csv.''',
         'result for "When does it leave?"\n→ It leaves at 14:31.',
         'finished item_1',
       ]);
+    });
+
+    test('should be looked up without what the voice has answered', () async {
+      final call = await _Call.start();
+      call
+        ..look = ((_) async => seen)
+        ..userSays('When does the first one leave?')
+        ..voiceSays('At 14:02.');
+
+      await call.ask('item_1', 'And this one?');
+
+      expect(call.looks, [(question: 'And this one?', needsScreen: false)]);
     });
 
     test('should go to Hermes when the screen has no answer', () async {
