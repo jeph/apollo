@@ -11,7 +11,7 @@ WORKDIR /app
 COPY LICENSE ./
 COPY src ./src
 
-RUN useradd --system --no-create-home --uid 10001 fakellm
+RUN useradd --no-create-home --uid 10001 fakellm
 
 EXPOSE 8000
 USER fakellm

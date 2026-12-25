@@ -27,7 +27,7 @@ COPY LICENSE ./
 COPY --from=dependencies /app/.venv ./.venv
 COPY src ./src
 
-RUN useradd --system --no-create-home --uid 10001 fakevoice
+RUN useradd --no-create-home --uid 10001 fakevoice
 
 EXPOSE 8000
 EXPOSE 40000-40019/udp
