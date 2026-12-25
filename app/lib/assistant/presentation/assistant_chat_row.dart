@@ -20,6 +20,10 @@ const double _pitch = AssistantRowCircle.size + _gap;
 const double _chatsInset = _edge + AssistantRowCircle.size + 2;
 const double _lead = _gap - 2;
 const double _fadeWidth = 14;
+
+/// Keeps the edge of the fade's mask off the chats. Between two pixels it hides
+/// only a part of what is there, which would show as a thin line.
+const double _maskMargin = 1;
 const double _shadow = 12;
 
 /// How much of the next chat is in sight beside the open one.
@@ -281,8 +285,8 @@ class _AssistantChatRowState extends State<AssistantChatRow>
       clipBehavior: Clip.none,
       children: [
         Positioned(
-          left: _chatsInset,
-          right: _chatsInset,
+          left: _chatsInset - _maskMargin,
+          right: _chatsInset - _maskMargin,
           top: 0,
           bottom: -_shadow,
           // Scrolling needs the whole width, but a tap between or beside the
@@ -375,7 +379,10 @@ class _AssistantChatRowState extends State<AssistantChatRow>
       builder: (context, child) => ShaderMask(
         blendMode: BlendMode.dstIn,
         shaderCallback: _fade,
-        child: child,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: _maskMargin),
+          child: child,
+        ),
       ),
       child: ScrollConfiguration(
         behavior: ScrollConfiguration.of(context)
@@ -413,10 +420,11 @@ class _AssistantChatRowState extends State<AssistantChatRow>
     Color edge(double hidden) => Colors.white.withValues(
       alpha: 1 - (hidden / _fadeWidth).clamp(0, 1).toDouble(),
     );
-    final share = _fadeWidth / bounds.width;
+    final start = _maskMargin / bounds.width;
+    final end = (_maskMargin + _fadeWidth) / bounds.width;
     return LinearGradient(
       colors: [edge(before), Colors.white, Colors.white, edge(after)],
-      stops: [0, share, 1 - share, 1],
+      stops: [start, end, 1 - end, 1 - start],
     ).createShader(bounds);
   }
 
