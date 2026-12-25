@@ -678,7 +678,7 @@ bash dev/check-scripts.sh
 pwsh -NoProfile -File dev/check-powershell.ps1
 (cd plugin && uv run ruff format --check && uv run ruff check && uv run ty check && uv run pytest)
 (cd relay && cargo fmt --check && cargo clippy --all-targets --all-features -- -D warnings && cargo test)
-(cd app && dart format --output=none --set-exit-if-changed . && dart analyze --fatal-infos && flutter test)
+(cd app && dart format --output=none --set-exit-if-changed lib test integration_test tool && dart analyze --fatal-infos && flutter test)
 (cd app && flutter build apk --config-only --flavor prod --release && cd android && ./gradlew androidQuality)
 (cd dev && uv run ruff format --check && uv run ruff check && uv run ty check && uv run pytest)
 (cd dev/fake-llm && uv run ruff format --check && uv run ruff check && uv run ty check && uv run pytest)

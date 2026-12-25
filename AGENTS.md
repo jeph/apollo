@@ -22,7 +22,7 @@
   - `cargo fmt --check`
   - `cargo clippy --all-targets --all-features -- -D warnings`
 - `app/` — Mobile client (Flutter / Dart, `dart format`, `dart analyze`, `very_good_analysis`):
-  - `dart format --output=none --set-exit-if-changed .`
+  - `dart format --output=none --set-exit-if-changed lib test integration_test tool`
   - `dart analyze --fatal-infos`
 - `app/android/` — Native Android (Kotlin, JDK 21). From `app/`, run `flutter build apk --config-only --release --flavor prod` to prepare the Gradle wrapper and the release plugin list. Leave out `--no-pub`, or test-only plugins stay in that list and break the release build. Then from `app/android/` run
   - `./gradlew androidQuality` for ktlint, Detekt, Android Lint on dev debug and prod release, and all native JUnit tests. Kotlin compiler, Detekt and Android Lint warnings fail the build.
