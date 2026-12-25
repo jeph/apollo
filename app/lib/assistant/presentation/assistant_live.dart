@@ -26,6 +26,9 @@ const longestConnecting = Duration(seconds: 10);
 
 /// Speech is rarely louder than this, and hardly heard below [_quietDecibels].
 const _loudDecibels = -10.0;
+
+/// The bubble never moves fully for a voice that has only been fainter.
+const _faintVoice = 0.1;
 const _quietDecibels = -45.0;
 
 /// Joins a Live call to the assistant's bubble and sheet. The card is for text
@@ -66,6 +69,10 @@ final class AssistantLive extends ChangeNotifier {
   final _messageIds = <String>{};
   LiveSession? _session;
   bool _isTelling = false;
+  double _microphoneLevel = 0;
+  double _voiceLevel = 0;
+  double _loudestVoice = _faintVoice;
+  double _shownLoudness = 0;
   bool _isOn = false;
   bool _isHungUp = false;
 
@@ -367,20 +374,35 @@ final class AssistantLive extends ChangeNotifier {
     _changed();
     if (_startsMuted) session.toggleMute();
     if (_isHungUp) session.hangUp();
-    final levels = session.microphoneLevel
-        .map(_loudness)
-        .distinct()
-        .listen(
-          (loudness) =>
-              unawaited(_request(() => _platform.showLoudness(loudness))),
-        );
+    _microphoneLevel = _voiceLevel = 0;
+    _loudestVoice = _faintVoice;
+    final microphoneLevels = session.microphoneLevel.listen((level) {
+      _microphoneLevel = level;
+      _showLoudness();
+    });
+    final voiceLevels = session.voiceLevel.listen((level) {
+      _voiceLevel = level;
+      _loudestVoice = math.max(_loudestVoice, level);
+      _showLoudness();
+    });
     try {
       return await session.run();
     } finally {
       _isTelling = false;
       _changed();
-      unawaited(levels.cancel());
+      unawaited(microphoneLevels.cancel());
+      unawaited(voiceLevels.cancel());
     }
+  }
+
+  void _showLoudness() {
+    final isTalking = look?.look == LiveLook.talking;
+    final loudness = isTalking
+        ? _voiceLevel / _loudestVoice
+        : _loudness(_microphoneLevel);
+    if (loudness == _shownLoudness) return;
+    _shownLoudness = loudness;
+    unawaited(_request(() => _platform.showLoudness(loudness)));
   }
 
   Future<bool> _connect() async {
@@ -415,6 +437,7 @@ final class AssistantLive extends ChangeNotifier {
       _hasClosedSheet = true;
       unawaited(_request(_platform.close));
     }
+    _showLoudness();
     _changed();
   }
 

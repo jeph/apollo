@@ -18,7 +18,11 @@ internal class LiveHost(app: ApolloApplication) {
     val consent = ScreenConsent(app)
     val microphone = LiveMicrophone(ForegroundMicrophone(app), VoiceCallAudio(app), ::send)
     private val timeZoneChannel = TimeZoneChannel()
-    private val loudnessChannel = LoudnessChannel()
+    private val loudnessChannels = listOf(
+        // Without the echo of the voice.
+        LoudnessChannel("apollo/live-microphone-loudness") { it.capturePostProcessing },
+        LoudnessChannel("apollo/live-voice-loudness") { it.renderPreProcessing }
+    )
     private val screenChannel = ScreenShareChannel { screenShare }
     val screenShare: ScreenShare<Intent> = ScreenShare(
         consent,
@@ -34,7 +38,7 @@ internal class LiveHost(app: ApolloApplication) {
         }
         screenChannel.attach(messenger)
         timeZoneChannel.attach(messenger)
-        loudnessChannel.attach(engine)
+        loudnessChannels.forEach { it.attach(engine) }
     }
 
     fun detach() {
@@ -42,7 +46,7 @@ internal class LiveHost(app: ApolloApplication) {
         channel = null
         screenChannel.detach()
         timeZoneChannel.detach()
-        loudnessChannel.detach()
+        loudnessChannels.forEach(LoudnessChannel::detach)
         microphone.stop()
     }
 

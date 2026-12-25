@@ -44,8 +44,8 @@ It is the assistant's bubble as it is today. Its size (64 dp) and shape don't ch
 
 | Look | Meaning |
 | --- | --- |
-| Glows and moves with your voice | Listening. Same as today |
-| Sends out ripples | Talking. Same as today |
+| A light glows inside it. Its edge ripples while you talk, higher the louder you are | Listening |
+| Stretches tall with every word | Talking |
 | A droplet circles it | Hermes is working. You can keep talking |
 | The droplet falls in | Hermes has finished, and the voice is about to tell you |
 | Gone for a moment | Hermes is taking a picture of the screen. Same as today |

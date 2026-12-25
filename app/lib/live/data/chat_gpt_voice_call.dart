@@ -47,13 +47,15 @@ final class ChatGptVoiceCall implements VoiceCall {
     log: _log,
   );
   late final _texts = VoiceTexts((message) => unawaited(_send(message)));
-  final _levels = StreamController<double>.broadcast();
+  final _microphoneLevels = StreamController<double>.broadcast();
+  final _voiceLevels = StreamController<double>.broadcast();
   final _ended = Completer<void>();
 
   Future<VoiceLine>? _opening;
   VoiceLine? _line;
   StreamSubscription<LineEvent>? _lineEvents;
-  StreamSubscription<double>? _measuring;
+  StreamSubscription<double>? _measuringMicrophone;
+  StreamSubscription<double>? _measuringVoice;
   Timer? _withoutConnection;
   bool _isConnected = false;
   bool _isReady = false;
@@ -66,7 +68,10 @@ final class ChatGptVoiceCall implements VoiceCall {
   Stream<VoiceEvent> start() => _events.stream;
 
   @override
-  Stream<double> get microphoneLevel => _levels.stream;
+  Stream<double> get microphoneLevel => _microphoneLevels.stream;
+
+  @override
+  Stream<double> get voiceLevel => _voiceLevels.stream;
 
   @override
   Future<void> setMuted({required bool muted}) async {
@@ -226,9 +231,10 @@ final class ChatGptVoiceCall implements VoiceCall {
     if (event is CallReady) {
       _isReady = true;
       _watchConnection();
-      _measuring ??= _line?.microphoneLevel.listen(
-        (level) => _levels.add(_isMuted ? 0 : level),
+      _measuringMicrophone ??= _line?.microphoneLevel.listen(
+        (level) => _microphoneLevels.add(_isMuted ? 0 : level),
       );
+      _measuringVoice ??= _line?.voiceLevel.listen(_voiceLevels.add);
     }
     if (event is! CallEnded) return;
     _ended.complete();
@@ -238,8 +244,10 @@ final class ChatGptVoiceCall implements VoiceCall {
   }
 
   Future<void> _release() async {
-    unawaited(_measuring?.cancel());
-    unawaited(_levels.close());
+    unawaited(_measuringMicrophone?.cancel());
+    unawaited(_measuringVoice?.cancel());
+    unawaited(_microphoneLevels.close());
+    unawaited(_voiceLevels.close());
     unawaited(_lineEvents?.cancel());
     final VoiceLine? line;
     try {

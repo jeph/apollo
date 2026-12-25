@@ -31,6 +31,9 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
 
     protected open val ignoresTouch get() = false
     protected open val hangsUp get() = false
+
+    /** How much of the screen beside the docked bubble it can draw on, in dp from its centre. */
+    protected open val reach get() = DOCK_REACH
     val dragged get() = dock.dragging
 
     /** The bubble was docked, or the user started to drag it. */
@@ -70,7 +73,10 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
         private val avoided: () -> DockPlace? = { null }
     ) {
         private val windows = requireNotNull(context.getSystemService(WindowManager::class.java))
-        private val window = floatingWindow()
+        private val window = floatingWindow().apply {
+            // Keeps the bubble in place when only its glow reaches out of the safe area.
+            flags = flags or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        }
         private val slop = ViewConfiguration.get(context).scaledTouchSlop
         private var screen = Rect()
         private val screenWidth get() = screen.width()
@@ -137,11 +143,12 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
         fun reposition() {
             stopTracking()
             screen = windows.safeArea()
-            window.width = (BUBBLE_DIAMETER * density).roundToInt()
-            window.height = (inset * 2).roundToInt()
+            val middle = maxOf(inset, reach * density)
+            window.width = ((BUBBLE_DIAMETER + reach - DOCK_REACH) * density).roundToInt()
+            window.height = (middle * 2).roundToInt()
             window.x = if (rightEdge) screenWidth - window.width else 0
-            window.y = (dockY - inset).roundToInt()
-            place(dockX - window.x, inset, rightEdge)
+            window.y = (dockY - middle).roundToInt()
+            place(dockX - window.x, middle, rightEdge)
             if (parent != null) windows.updateViewLayout(this@DockedBubble, window)
             onPlaced()
         }
@@ -149,7 +156,7 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
         fun captureAnchor() {
             val location = IntArray(2)
             getLocationOnScreen(location)
-            home().anchor.set(location[0] + dockX - window.x, location[1] + inset)
+            home().anchor.set(location[0] + dockX - window.x, location[1] + window.height / 2f)
         }
 
         fun detectTap(event: MotionEvent): Boolean {

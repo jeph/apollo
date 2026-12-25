@@ -34,8 +34,8 @@ In Live you talk with an OpenAI voice in real time. It handles small talk itself
 
 | Look | Meaning |
 | --- | --- |
-| Glows and moves with your voice | Apollo listens |
-| Sends out ripples | The voice is talking |
+| A light glows inside it. Its edge ripples while you talk, higher the louder you are | Apollo listens |
+| Stretches tall with every word | The voice is talking |
 | A droplet circles it | Hermes is working. You can keep talking |
 | The droplet falls into it | A result is about to be told |
 | Gray with a crossed-out microphone | You're muted, or something else has the sound |
@@ -48,7 +48,7 @@ In Live you talk with an OpenAI voice in real time. It handles small talk itself
 
 Results are still told while you're muted. With TalkBack, the bubble has these buttons and **Open chat** as actions with a name. **Hang up and remove bubble** does what the X does.
 
-Swiping Apollo out of the recent apps doesn't end the call. The bubble stays until you hang up. Afterwards the assistant's own bubble can still be there until you next open the assistant and close it without asking anything. It looks much the same, but nothing is listening.
+Swiping Apollo out of the recent apps doesn't end the call. The bubble stays until you hang up. Afterwards the assistant's own bubble can still be there until you next open the assistant and close it without asking anything. Without the light inside, nothing is listening.
 
 ### While Hermes works
 

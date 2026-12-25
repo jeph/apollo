@@ -320,6 +320,9 @@ final class _RemoteLine implements VoiceLine {
       Stream.periodic(const Duration(milliseconds: 100), (_) => level);
 
   @override
+  Stream<double> get voiceLevel => const Stream.empty();
+
+  @override
   Future<void> silence() async {}
 
   @override

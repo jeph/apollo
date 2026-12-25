@@ -6,29 +6,27 @@ import android.graphics.Paint
 import android.graphics.RuntimeShader
 import io.jeph.apollo.R
 import io.jeph.apollo.overlay.BUBBLE_RADIUS
-import io.jeph.apollo.overlay.DOCK_REACH
-
-/** Any further out, the window of a docked bubble would cut the glow off in a straight line. */
-private const val GLOW_REACH = ORB_BODY_RATIO * DOCK_REACH / BUBBLE_RADIUS
 
 internal class OrbPainter(resources: Resources) {
     private val shader = RuntimeShader(
         resources.openRawResource(R.raw.assistant_orb).bufferedReader().use { it.readText() }
     ).apply {
         setFloatUniform("bodyRatio", ORB_BODY_RATIO)
-        setFloatUniform("glowReach", GLOW_REACH)
     }
     private val paint = Paint().also { it.shader = shader }
 
-    fun draw(canvas: Canvas, side: Float, motion: OrbMotion) {
+    /** Beyond [reach] dp the window of a docked bubble would cut the glow off in a straight line. */
+    fun draw(canvas: Canvas, side: Float, motion: OrbMotion, reach: Int) {
         shader.setFloatUniform("side", side)
+        shader.setFloatUniform("glowReach", ORB_BODY_RATIO * reach / BUBBLE_RADIUS)
         shader.setFloatUniform("time", motion.time)
         shader.setFloatUniform("flow", motion.flow)
         shader.setFloatUniform("swirl", motion.swirl)
         shader.setFloatUniform("sway", motion.sway)
+        shader.setFloatUniform("lantern", motion.lantern)
         shader.setFloatUniform("heard", motion.heard)
+        shader.setFloatUniform("said", motion.said)
         shader.setFloatUniform("working", motion.working)
-        shader.setFloatUniform("speaking", motion.speaking)
         shader.setFloatUniform("unread", motion.unread)
         shader.setFloatUniform("facing", motion.facing)
         shader.setFloatUniform("unstretch", motion.liquid.unstretch)

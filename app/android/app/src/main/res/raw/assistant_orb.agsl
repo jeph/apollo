@@ -5,9 +5,10 @@ uniform float time;
 uniform float flow;
 uniform float swirl;
 uniform float sway;
+uniform float lantern;
 uniform float heard;
+uniform float said;
 uniform float working;
-uniform float speaking;
 uniform float unread;
 uniform float facing;
 uniform float3 unstretch;
@@ -54,18 +55,24 @@ half4 withDroplet(half4 body, float2 seen, float gap, float pixel) {
 float lumps(float angle) {
     float still = 0.075 * sin(angle * 2.0 + time * 0.3 + 0.4) + 0.055 * sin(angle * 3.0 - time * 0.4 + 1.1)
         + 0.018 * sin(angle * 5.0 + time * 0.5);
-    float voice = heard * (0.12 * sin(angle * 2.0 + time * 3.1) + 0.09 * sin(angle * 3.0 - time * 4.3));
     float tail = length(lag) * cos(3.0 * (angle - atan(lag.y, lag.x + 1e-6)));
-    return sqrt(1.0 + still * (1.0 - 0.6 * heard) + voice + tail);
+    return sqrt(1.0 + still + tail);
+}
+
+float crown(float angle) {
+    float high = pow(0.5 + 0.5 * sin(angle * 9.0 + time * 4.4), 1.3) * (0.65 + 0.35 * sin(angle * 2.0 - time * 3.1));
+    float low = pow(0.5 + 0.5 * sin(angle * 7.0 - time * 5.6 + 1.7), 1.3) * (0.65 + 0.35 * sin(angle * 3.0 + time * 2.3));
+    return heard * (0.33 * high + 0.3 * low - 0.1);
 }
 
 half4 main(float2 position) {
     float2 seen = float2(position.x, side - position.y) / side * 2.0 - 1.0;
     float2 p = float2(dot(unstretch.xy, seen), dot(unstretch.yz, seen));
-    float said = speaking * (0.65 + 0.35 * sin(time * 8.3 + 1.9 * sin(time * 3.7)));
     // Leaves room for the lumps within the bubble's size.
-    float size = 0.96 * bodyRatio * (1.0 + 0.07 * heard + 0.06 * said - 0.05 * working);
-    float radius = size * lumps(atan(p.y, p.x));
+    float size = 0.96 * bodyRatio * (1.0 - 0.05 * working - 0.06 * lantern);
+    float angle = atan(p.y, p.x);
+    float smoothed = size * lumps(angle);
+    float radius = heard > 0.0 ? smoothed + size * crown(angle) : smoothed;
     float d = length(p) - radius;
     float2 bud = normalize(float2(1.06 * facing, 1.0));
     float2 drop = bud * 1.19 * size * lumps(atan(bud.y, bud.x)) * mix(0.5, 1.0, unread)
@@ -75,17 +82,22 @@ half4 main(float2 position) {
     float gap = length(seen - droplet.xy) - droplet.z;
     d = mix(d, melt(d, gap, 0.14), smoothstep(0.0, 0.25, fallen));
 
-    float pixel = 2.4 / side;
+    // The flanks of the crown are steep, which would leave them jagged.
+    float pixel = (2.4 + 2.0 * heard) / side;
     float body = fall(-pixel, pixel, d);
     float room = max(glowReach - length(seen) + d, 0.001);
-    float halo = 0.65 * (heard + said) * pow(1.0 - clamp(d / room, 0.0, 1.0), 2.0);
+    float breath = 0.5 + 0.5 * sin(time * 1.8);
+    float glow = lantern * (0.2 + 0.25 * breath) + 0.6 * heard + 0.45 * said;
+    float faded = 1.0 - clamp(d / min(room, 0.33), 0.0, 1.0);
+    float halo = glow * faded * faded;
     float alpha = max(body, halo);
     if (alpha <= 0.0) {
         return droplet.z > 0.0 ? withDroplet(half4(0.0), seen, gap, pixel) : half4(0.0);
     }
 
-    float2 q = p / radius;
-    float r = length(q);
+    float r = length(p) / radius;
+    float2 inner = p / smoothed;
+    float2 q = inner;
     q -= 2.0 * lag * fall(0.0, 1.0, r);
     q = turn(swirl + (sway + 2.3 * working) * (1.3 - r)) * q;
     float2 eye = 0.24 * float2(sin(flow * 1.1 + 2.0), cos(flow));
@@ -98,10 +110,16 @@ half4 main(float2 position) {
     float3 color = mix(float3(0.33, 0.52, 0.98), float3(0.72, 0.49, 0.97), smoothstep(0.24, 0.74, a));
     color = mix(color, float3(0.99, 0.71, 0.88), smoothstep(0.4, 0.82, b));
     color = mix(color, float3(0.25, 0.17, 0.58), 0.55 * fall(0.3, 0.6, b) * fall(0.2, 1.1, r));
-    color += speaking * (0.1 + 0.2 * said) * sin(r * 15.0 - time * 9.0) * fall(0.25, 1.05, r);
     color = mix(color, color * color, 0.35 * smoothstep(0.2, 0.85, r) * fall(0.85, 1.05, r));
+    if (lantern > 0.0) {
+        float voice = heard + said;
+        color = mix(color, float3(0.3, 0.2, 0.72), 0.5 * lantern * smoothstep(0.2, 0.8, r));
+        float light = (0.8 + 0.35 * breath + 0.35 * voice) * exp(-8.0 * dot(inner, inner));
+        color = mix(color, float3(1.0, 0.9, 0.97), lantern * min(1.0, light));
+        color *= 1.0 + 0.16 * voice;
+    }
     color = mix(color, float3(0.79, 0.71, 1.0), 0.8 * pow(clamp(r, 0.0, 1.0), 7.0));
-    float2 shine = (p / radius - float2(-0.36, 0.48)) * float2x2(0.8, 0.6, -0.6, 0.8);
+    float2 shine = (inner - float2(-0.36, 0.48)) * float2x2(0.8, 0.6, -0.6, 0.8);
     color += 0.75 * fall(0.0, 0.34, length(shine * float2(0.75, 1.5)));
 
     float2 inDrop = (p - drop) / 0.15;

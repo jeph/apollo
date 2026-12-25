@@ -13,6 +13,9 @@ abstract interface class VoiceCall {
   /// listeners.
   Stream<double> get microphoneLevel;
 
+  /// How loud the voice is, from 0 to 1.
+  Stream<double> get voiceLevel;
+
   /// Before [CallReady], this decides whether the microphone starts muted.
   Future<void> setMuted({required bool muted});
 

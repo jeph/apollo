@@ -288,7 +288,7 @@ CHAPTER = domain.Chapter(
         domain.Scene(
             "talk-small-talk",
             (
-                "The bubble sends out ripples while the voice talks, then listens",
+                "The bubble stretches with the words of the voice, then listens",
                 "Hermes gets nothing",
             ),
             _small_talk,

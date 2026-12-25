@@ -410,7 +410,10 @@ Future<void> main() async {
         ),
         createVoice: () => ChatGptVoiceCall(
           openLine: () => WebRtcVoiceLine.open(
-            loudness: const EventChannel('apollo/live-loudness'),
+            microphoneLoudness: const EventChannel(
+              'apollo/live-microphone-loudness',
+            ),
+            voiceLoudness: const EventChannel('apollo/live-voice-loudness'),
           ),
           starter: RpcCallStarter(
             () => gatewayClient.rpcClient,

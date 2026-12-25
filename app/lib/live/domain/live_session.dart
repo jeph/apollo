@@ -106,6 +106,9 @@ final class LiveSession {
   /// How loud the user is, from 0 to 1.
   Stream<double> get microphoneLevel => _voice.microphoneLevel;
 
+  /// How loud the voice is, from 0 to 1.
+  Stream<double> get voiceLevel => _voice.voiceLevel;
+
   /// Completes once the call is over and the microphone is free, whatever went
   /// wrong on the way.
   Future<CallEnd> run() async {

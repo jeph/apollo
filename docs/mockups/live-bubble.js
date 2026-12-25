@@ -9,15 +9,15 @@ const looks = {
   spark: ['Spark', 'In Live the bubble carries the star from Apollo’s logo.', 'The bubble itself stays the same. One more mark beside the droplet and the screen badge.'],
   icon: ['Icon', 'The sound wave from the Live button sits in the middle and moves with the voice.', 'Leaves the least doubt. Muting swaps it for today’s crossed-out microphone.'],
 };
-const recommended = 'ribbons';
-let picked = recommended;
+const chosen = 'lantern';
+let picked = chosen;
 
 const orb = (phase, diameter, look = picked) =>
   `<canvas class="voice-orb" data-phase="${phase}" data-look="${look}" style="--size:${Math.round(diameter * orbReach)}px"></canvas>`;
 const pair = (diameter, look) => orb('text', diameter, look) + orb('idle', diameter, look);
 const choice = ([key, [title, detail, catches]]) => `<button class="option" data-pick="${key}">
   <div class="stage"><div>${pair(104, key)}<p>Text</p><p>Live</p></div><div>${pair(64, key)}</div></div>
-  <div class="words"><b>${title}${recommended === key ? '<em class="pick">Recommended</em>' : ''}</b>${detail}<span>${catches}</span></div></button>`;
+  <div class="words"><b>${title}${chosen === key ? '<em class="pick">Chosen</em>' : ''}</b>${detail}<span>${catches}</span></div></button>`;
 
 const pages = {
   looks: ['Text looks as it does today. Your voice raises the crown and Apollo’s stretches the bubble. Click one to use it in the call.', () =>

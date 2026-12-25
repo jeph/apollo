@@ -8,6 +8,7 @@ import 'package:apollo/live/domain/voice_event.dart';
 final class FakeVoiceCall implements VoiceCall {
   final _events = StreamController<VoiceEvent>(sync: true);
   final _microphoneLevel = StreamController<double>.broadcast(sync: true);
+  final _voiceLevel = StreamController<double>.broadcast(sync: true);
 
   bool isStarted = false;
   bool isMuted = false;
@@ -28,6 +29,8 @@ final class FakeVoiceCall implements VoiceCall {
 
   void hearMicrophone(double level) => _microphoneLevel.add(level);
 
+  void hearVoice(double level) => _voiceLevel.add(level);
+
   @override
   Stream<VoiceEvent> start() {
     isStarted = true;
@@ -36,6 +39,9 @@ final class FakeVoiceCall implements VoiceCall {
 
   @override
   Stream<double> get microphoneLevel => _microphoneLevel.stream;
+
+  @override
+  Stream<double> get voiceLevel => _voiceLevel.stream;
 
   @override
   Future<void> setMuted({required bool muted}) async {

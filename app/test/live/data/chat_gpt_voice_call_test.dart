@@ -446,6 +446,18 @@ void main() {
       expect(alsoHeard, [0.25, 0.75]);
     });
 
+    test('should tell how loud the voice is, also while muted', () async {
+      final voice = <double>[];
+      call.voiceLevel.listen(voice.add);
+      await startAndGetReady();
+
+      await call.setMuted(muted: true);
+      line.hearVoice(0.5);
+      await pumpEventQueue();
+
+      expect(voice, [0.5]);
+    });
+
     test('should not measure before the call is ready', () async {
       await start();
 

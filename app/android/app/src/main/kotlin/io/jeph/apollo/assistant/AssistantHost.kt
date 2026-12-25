@@ -116,7 +116,7 @@ internal class AssistantHost(private val app: ApolloApplication) {
             }
 
             "showLoudness" -> {
-                orb.level = (call.arguments as Number).toFloat()
+                orb.hear((call.arguments as Number).toFloat()) { bubble.window?.invalidate() }
                 reply.success(null)
             }
 

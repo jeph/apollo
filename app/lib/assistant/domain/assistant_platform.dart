@@ -181,8 +181,8 @@ abstract interface class AssistantPlatform {
     required ScreenSharing? sharing,
   });
 
-  /// How loud the user is in a Live call, from 0 to 1. The bubble moves with it
-  /// while it listens.
+  /// How loud whoever talks in a Live call is, from 0 to 1. The bubble moves
+  /// with it.
   Future<void> showLoudness(double loudness);
 
   /// Starts the opening of the sheet.

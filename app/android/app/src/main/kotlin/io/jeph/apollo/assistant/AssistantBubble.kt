@@ -15,6 +15,7 @@ import androidx.core.os.bundleOf
 import androidx.core.view.ViewCompat
 import io.jeph.apollo.R
 import io.jeph.apollo.agent.agentName
+import io.jeph.apollo.assistant.orb.LIVE_REACH
 import io.jeph.apollo.assistant.orb.LiveLook
 import io.jeph.apollo.assistant.orb.OrbMood
 import io.jeph.apollo.assistant.orb.OrbPlace
@@ -211,6 +212,7 @@ internal class AssistantBubble(
             // The bubble is only transparent while Android takes a picture of the screen.
             override val ignoresTouch get() = look?.live != null && alpha == 0f
             override val hangsUp get() = look?.live != null
+            override val reach get() = if (look?.live == null) super.reach else LIVE_REACH
 
             override fun onPlaced() {
                 if (isAttachedToWindow) showSide()
