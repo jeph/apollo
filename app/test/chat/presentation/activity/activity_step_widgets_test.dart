@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../support/chat_fakes.dart';
+import '../../../support/chat_widget_helpers.dart';
 import '../../../support/pairing_fakes.dart';
 
 ChatGatewayTarget _buildGatewayTarget() {
@@ -37,6 +38,7 @@ Widget _wrapTestApp(
       : ApolloTheme.light();
   final app = MaterialApp(
     theme: theme,
+    builder: withDraftScope,
     home: MediaQuery(
       data: MediaQueryData(
         size: const Size(393, 852),

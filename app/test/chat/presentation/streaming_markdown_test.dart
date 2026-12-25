@@ -1,4 +1,5 @@
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
+import 'package:apollo/chat/presentation/external_links.dart';
 import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,19 +8,24 @@ Widget _reply(
   String data, {
   bool streaming = true,
   int? streamGeneration,
-  ApolloMarkdownLinkHandler? onTapLink,
+  List<Uri>? opened,
   Key? key,
-}) => MaterialApp(
-  theme: ApolloTheme.dark(),
-  home: Scaffold(
-    body: SingleChildScrollView(
-      child: ApolloMarkdownBody(
-        key: key,
-        data: data,
-        selectable: !streaming,
-        streaming: streaming,
-        streamGeneration: streamGeneration,
-        onTapLink: onTapLink,
+}) => ExternalLinks(
+  launch: (uri) async {
+    opened?.add(uri);
+    return true;
+  },
+  child: MaterialApp(
+    theme: ApolloTheme.dark(),
+    home: Scaffold(
+      body: SingleChildScrollView(
+        child: ApolloMarkdownBody(
+          key: key,
+          data: data,
+          selectable: !streaming,
+          streaming: streaming,
+          streamGeneration: streamGeneration,
+        ),
       ),
     ),
   ),
@@ -58,18 +64,17 @@ void main() {
     testWidgets('should reuse settled text and keep its links tappable while '
         'rendering each new chunk', (tester) async {
       const prefix = '[Docs](https://example.org)\r\n\r\n';
-      final opened = <String?>[];
-      void open(String _, String? href) => opened.add(href);
-      await tester.pumpWidget(_reply('${prefix}a', onTapLink: open));
+      final opened = <Uri>[];
+      await tester.pumpWidget(_reply('${prefix}a', opened: opened));
       final docs = tester.widget<Text>(find.text('Docs'));
       for (final tail in ['ab', 'abc', 'abc\n\nCafé', 'abc\n\nCafé 日本語']) {
-        await tester.pumpWidget(_reply('$prefix$tail', onTapLink: open));
+        await tester.pumpWidget(_reply('$prefix$tail', opened: opened));
         expect(find.text(tail.split('\n').last), findsOneWidget);
         expect(tester.widget<Text>(find.text('Docs')), same(docs));
       }
       await tester.tap(find.text('Docs'));
       await tester.pump();
-      expect(opened, ['https://example.org']);
+      expect(opened, [Uri.parse('https://example.org')]);
     });
 
     testWidgets('should match full-document text and layout at split fences, '
@@ -104,18 +109,17 @@ void main() {
 
     testWidgets('should resolve late reference definitions across sections '
         'and discard them on replacement', (tester) async {
-      final opened = <String?>[];
-      void open(String _, String? href) => opened.add(href);
+      final opened = <Uri>[];
       const start = '[Guide][ref]\n\nMore\n\n[ref]';
-      await tester.pumpWidget(_reply(start, onTapLink: open));
+      await tester.pumpWidget(_reply(start, opened: opened));
       expect(find.text('[Guide][ref]'), findsOneWidget);
       await tester.pumpWidget(
-        _reply('$start: https://example.org/guide', onTapLink: open),
+        _reply('$start: https://example.org/guide', opened: opened),
       );
       await tester.tap(find.text('Guide'));
       await tester.pump();
-      expect(opened, ['https://example.org/guide']);
-      await tester.pumpWidget(_reply('[Guide][ref]\n\nRetry', onTapLink: open));
+      expect(opened, [Uri.parse('https://example.org/guide')]);
+      await tester.pumpWidget(_reply('[Guide][ref]\n\nRetry', opened: opened));
       expect(find.text('[Guide][ref]'), findsOneWidget);
       expect(find.text('More'), findsNothing);
       await tester.pumpWidget(_reply('Other\n\nA longer replacement'));

@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_radii.dart';
@@ -25,7 +23,6 @@ class PromptPanel extends StatelessWidget {
     this.connectionSnapshot = const ChatConnectionSnapshot.connected(),
     this.isSubmitting = false,
     this.errorText,
-    this.maxHeight,
     super.key,
   });
 
@@ -37,21 +34,10 @@ class PromptPanel extends StatelessWidget {
   final ChatConnectionSnapshot connectionSnapshot;
   final bool isSubmitting;
   final String? errorText;
-  final double? maxHeight;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    final mediaQuery = MediaQuery.of(context);
-    final usableHeight = math.max<double>(
-      0,
-      mediaQuery.size.height -
-          mediaQuery.viewInsets.bottom -
-          mediaQuery.padding.vertical,
-    );
-    final resolvedMaxHeight =
-        maxHeight ?? math.max<double>(200, usableHeight * 0.68);
-
     final disabled = isSubmitting || connectionSnapshot.isUnreachable;
     final content = switch (prompt.kind) {
       ChatPromptKind.question => switch (prompt.question) {
@@ -109,36 +95,33 @@ class PromptPanel extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: resolvedMaxHeight),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
-          child: Material(
-            key: const ValueKey<String>('prompt-panel'),
-            color: colors.raise,
-            shape: RoundedRectangleBorder(
-              borderRadius: ApolloRadii.cardBorder,
-              side: BorderSide(color: colors.line),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (laterCount > 0)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
-                      child: Text(
-                        '$laterCount more after this',
-                        style: ApolloTypography.caption(colors),
-                      ),
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+        child: Material(
+          key: const ValueKey<String>('prompt-panel'),
+          color: colors.raise,
+          shape: RoundedRectangleBorder(
+            borderRadius: ApolloRadii.cardBorder,
+            side: BorderSide(color: colors.line),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (laterCount > 0)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+                    child: Text(
+                      '$laterCount more after this',
+                      style: ApolloTypography.caption(colors),
                     ),
-                  content,
-                ],
-              ),
+                  ),
+                content,
+              ],
             ),
           ),
         ),

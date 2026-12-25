@@ -105,6 +105,7 @@ Future<ValueNotifier<_Window>> _open(
   await tester.pumpWidget(
     MaterialApp(
       theme: ApolloTheme.dark(),
+      builder: withDraftScope,
       home: PageStorage(bucket: storage ?? PageStorageBucket(), child: screen),
     ),
   );

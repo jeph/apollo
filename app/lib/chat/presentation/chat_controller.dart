@@ -36,7 +36,7 @@ final class ShareDraft {
 }
 
 final class ChatPage {
-  new _({this.conversationId, this.reply, this.inbox = false});
+  new({this.conversationId, this.reply, this.inbox = false});
 
   final String? conversationId;
   final InboxCard? reply;
@@ -300,7 +300,7 @@ final class ChatController extends ChangeNotifier {
   Map<String, InboxCard> _threadCards = const {};
   final List<ChatPage>? _history;
   final _savedDrafts = <Object, ChatPage>{};
-  ChatPage _page = ChatPage._();
+  ChatPage _page = ChatPage();
   List<Conversation> _conversations = const [];
   Set<String> _unread = const {};
   final Map<String, Notice> _transientUnread;
@@ -608,10 +608,6 @@ final class ChatController extends ChangeNotifier {
     required String conversationId,
     required String rawTitle,
   }) async {
-    final validationError = conversationTitleValidationError(rawTitle);
-    if (validationError != null) {
-      return validationError;
-    }
     try {
       await _service.renameConversation(
         conversationId: conversationId,
@@ -648,7 +644,7 @@ final class ChatController extends ChangeNotifier {
 
   void openInbox() {
     if (showingInbox) return;
-    _push(ChatPage._(inbox: true));
+    _push(ChatPage(inbox: true));
   }
 
   void openInboxCard(InboxCard card) {
@@ -658,7 +654,7 @@ final class ChatController extends ChangeNotifier {
       return;
     }
     if (_page.reply?.cardId == card.cardId) return;
-    _push(ChatPage._(reply: card));
+    _push(ChatPage(reply: card));
   }
 
   void startNewConversation() {
@@ -666,12 +662,12 @@ final class ChatController extends ChangeNotifier {
       if (_composerError != null || _promptError != null) _show(_page);
       return;
     }
-    _push(ChatPage._());
+    _push(ChatPage());
   }
 
   void openConversation(String conversationId, {int? messageId}) {
     final id = validateConversationId(conversationId);
-    if (_activeConversationId != id) _push(ChatPage._(conversationId: id));
+    if (_activeConversationId != id) _push(ChatPage(conversationId: id));
     if (messageId != null) {
       unawaited(_focusMessage(id, messageId));
     } else if (!reachesNewest) {
@@ -816,7 +812,7 @@ final class ChatController extends ChangeNotifier {
 
   void openLoadedConversation(LoadedConversation conversation) {
     if (_activeConversationId == conversation._id) return;
-    _push(ChatPage._(conversationId: conversation._id), loaded: conversation);
+    _push(ChatPage(conversationId: conversation._id), loaded: conversation);
   }
 
   void _push(ChatPage next, {LoadedConversation? loaded}) {
@@ -853,7 +849,7 @@ final class ChatController extends ChangeNotifier {
           .where((c) => c.cardId == reply.cardId)
           .firstOrNull;
       if (card?.conversationId case final thread?) {
-        _show(ChatPage._(conversationId: thread).._restoreDraft(previous));
+        _show(ChatPage(conversationId: thread).._restoreDraft(previous));
         return;
       }
     }
@@ -1154,9 +1150,9 @@ final class ChatController extends ChangeNotifier {
     if (!_isDisposed && _page == origin) {
       final history = _history;
       if (origin._isNew && history != null && history.isEmpty) {
-        history.add(ChatPage._());
+        history.add(ChatPage());
       }
-      final thread = ChatPage._(conversationId: enqueued.conversationId)
+      final thread = ChatPage(conversationId: enqueued.conversationId)
         .._restoreDraft(origin);
       _show(thread, reconcileOnOpen: false);
     }
@@ -1235,7 +1231,7 @@ final class ChatController extends ChangeNotifier {
     _savedDrafts.clear();
     _recentThreads.clear();
     _readingPlaces.clear();
-    _page = ChatPage._();
+    _page = ChatPage();
     _clearActiveConversationState();
     await _service.clearAllLocalData();
     _notify(list: true, pane: true);
@@ -1258,7 +1254,7 @@ final class ChatController extends ChangeNotifier {
       _page.draftAttachments = const [];
       goBack();
     } else {
-      _show(ChatPage._());
+      _show(ChatPage());
     }
     _forgetThread(conversationId);
   }

@@ -25,6 +25,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: ApolloTheme.dark(),
+          builder: withDraftScope,
           home: ValueListenableBuilder(
             valueListenable: working,
             builder: (context, active, _) => ConversationScreen(
@@ -61,6 +62,7 @@ void main() {
         AmbientScope(
           child: MaterialApp(
             theme: ApolloTheme.dark(),
+            builder: withDraftScope,
             home: ConversationScreen(
               conversation: null,
               timeline: [
@@ -110,6 +112,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             theme: ApolloTheme.dark(),
+            builder: withDraftScope,
             home: Scaffold(
               body: ConversationScreen(
                 conversation: null,
@@ -155,6 +158,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: ApolloTheme.dark(),
+          builder: withDraftScope,
           home: ConversationScreen(
             conversation: null,
             timeline: const [],
@@ -208,6 +212,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             theme: ApolloTheme.dark(),
+            builder: withDraftScope,
             home: ConversationScreen(
               conversation: Conversation(
                 id: 'history',
@@ -291,6 +296,7 @@ void main() {
           AmbientScope(
             child: MaterialApp(
               theme: ApolloTheme.dark(),
+              builder: withDraftScope,
               home: ValueListenableBuilder(
                 valueListenable: activePrompt,
                 builder: (context, currentPrompt, _) => ConversationScreen(
@@ -361,6 +367,7 @@ void main() {
           AmbientScope(
             child: MaterialApp(
               theme: ApolloTheme.dark(),
+              builder: withDraftScope,
               home: ConversationScreen(
                 conversation: null,
                 timeline: const [],

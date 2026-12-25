@@ -163,9 +163,8 @@ Map<String, TextStyle> buildCatppuccinCodeTheme({
 }
 
 final class ApolloCodeHighlighter {
-  new({int cacheCapacity = defaultHighlightCacheCapacity})
-    : _cacheCapacity = cacheCapacity < 1 ? 1 : cacheCapacity,
-      _engine = Highlight()..registerLanguages(builtinAllLanguages);
+  new({this._cacheCapacity = defaultHighlightCacheCapacity})
+    : _engine = Highlight()..registerLanguages(builtinAllLanguages);
 
   static final ApolloCodeHighlighter shared = ApolloCodeHighlighter();
 
@@ -173,14 +172,6 @@ final class ApolloCodeHighlighter {
   final Highlight _engine;
   final LinkedHashMap<_HighlightCacheKey, TextSpan> _cache =
       LinkedHashMap<_HighlightCacheKey, TextSpan>();
-
-  bool supportsLanguage(String? language) {
-    final normalized = normalizeLanguageName(language);
-    if (normalized == null) {
-      return false;
-    }
-    return _engine.getLanguage(normalized) != null;
-  }
 
   static TextStyle plainStyle(TextStyle base, Brightness brightness) =>
       base.copyWith(

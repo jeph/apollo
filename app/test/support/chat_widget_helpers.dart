@@ -1,6 +1,10 @@
-import 'dart:ui';
-
+import 'package:apollo/chat/presentation/chat_composer.dart';
+import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+Widget withDraftScope(BuildContext _, Widget? child) =>
+    ChatDraftScope(page: ChatPage(), child: child!);
 
 void usePhoneSize() {
   final view =

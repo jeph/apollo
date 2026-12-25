@@ -626,7 +626,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     _listRoute = route;
     unawaited(
       Navigator.of(context).push(route).whenComplete(() {
-        if (_listRoute == route) _listRoute = null;
+        _listRoute = null;
         // Unfolding moves the list and what is picked to the sidebar.
         if (mounted && _phone) _selection.clear();
       }),

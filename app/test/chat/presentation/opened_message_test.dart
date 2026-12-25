@@ -459,6 +459,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             theme: ApolloTheme.dark(),
+            builder: withDraftScope,
             home: ListenableBuilder(
               listenable: chat,
               builder: (context, _) => ConversationScreen.fromController(

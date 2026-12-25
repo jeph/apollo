@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../support/chat_fakes.dart';
+import '../../support/chat_widget_helpers.dart';
 import '../../support/pairing_fakes.dart';
 
 final _now = DateTime(2026, 12, 12, 15);
@@ -42,7 +43,8 @@ Widget _inbox(
   onRead: onRead ?? (_) {},
 );
 
-Widget _app(Widget home) => MaterialApp(theme: ApolloTheme.dark(), home: home);
+Widget _app(Widget home) =>
+    MaterialApp(theme: ApolloTheme.dark(), builder: withDraftScope, home: home);
 
 void main() {
   group('InboxScreen', () {

@@ -517,12 +517,8 @@ List<String> splitThoughtParagraphs(String? text) {
 }
 
 String formatPrettyJsonOrRaw(String raw) {
-  final trimmed = raw.trim();
-  if (trimmed.isEmpty) {
-    return raw;
-  }
   try {
-    final decoded = jsonDecode(trimmed);
+    final decoded = jsonDecode(raw.trim());
     return const JsonEncoder.withIndent('  ').convert(decoded);
   } on FormatException {
     return raw;

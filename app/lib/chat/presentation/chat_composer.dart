@@ -107,7 +107,7 @@ class ChatComposer extends StatefulWidget {
 }
 
 class _ChatComposerState extends State<ChatComposer> {
-  late final ChatPage? _page;
+  late final ChatPage _page;
   ShareDraft? _share;
   late final TextEditingController _textController;
   late final FocusNode _focusNode;
@@ -115,13 +115,13 @@ class _ChatComposerState extends State<ChatComposer> {
   bool _sendsFromKeyboardApp = false;
   String _previousText = '';
   bool _hasNonBlankText = false;
-  late final ValueNotifier<String?> _submittingText;
   bool _picking = false;
   String? _localError;
   List<OutgoingAttachment> _attachments = const [];
 
   String? _editingId;
-  bool get _editing => _editingId != null || (_page?.editingQueued ?? false);
+  ValueNotifier<String?> get _submittingText => _page.submittingText;
+  bool get _editing => _editingId != null || _page.editingQueued;
   bool get _busy => _submittingText.value != null || _picking || _editing;
   bool get _canAttach =>
       !_busy &&
@@ -146,15 +146,14 @@ class _ChatComposerState extends State<ChatComposer> {
   @override
   void initState() {
     super.initState();
-    final scope = context.getInheritedWidgetOfExactType<ChatDraftScope>();
-    _page = scope?.page;
-    _share = _page?.share;
-    _submittingText = _page?.submittingText ?? ValueNotifier<String?>(null);
+    final scope = context.getInheritedWidgetOfExactType<ChatDraftScope>()!;
+    _page = scope.page;
+    _share = _page.share;
     _submittingText.addListener(_submissionChanged);
-    _page?.draftFills.addListener(_draftFilled);
-    _focusNode = scope?.composerFocus ?? (_localFocus = FocusNode());
-    _attachments = _page?.draftAttachments ?? const [];
-    _textController = TextEditingController(text: _page?.draft);
+    _page.draftFills.addListener(_draftFilled);
+    _focusNode = scope.composerFocus ?? (_localFocus = FocusNode());
+    _attachments = _page.draftAttachments;
+    _textController = TextEditingController(text: _page.draft);
     _textController.addListener(_handleTextChanged);
     _handleTextChanged();
   }
@@ -176,10 +175,12 @@ class _ChatComposerState extends State<ChatComposer> {
   @override
   void didUpdateWidget(covariant ChatComposer oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_page case final page? when page.share != _share) {
-      _share = page.share;
-      _attachments = page.draftAttachments;
-      if (_textController.text != page.draft) _textController.text = page.draft;
+    if (_page.share != _share) {
+      _share = _page.share;
+      _attachments = _page.draftAttachments;
+      if (_textController.text != _page.draft) {
+        _textController.text = _page.draft;
+      }
       _localError = null;
     }
     if (!_editing && !_hasDraft && _textController.text.isEmpty) {
@@ -194,7 +195,7 @@ class _ChatComposerState extends State<ChatComposer> {
   @override
   void dispose() {
     _submittingText.removeListener(_submissionChanged);
-    _page?.draftFills.removeListener(_draftFilled);
+    _page.draftFills.removeListener(_draftFilled);
     _textController
       ..removeListener(_handleTextChanged)
       ..dispose();
@@ -219,12 +220,12 @@ class _ChatComposerState extends State<ChatComposer> {
       _textController.clear();
       return;
     }
-    final fromUser = nextText != _page?.draft && pending == null;
+    final fromUser = nextText != _page.draft && pending == null;
     final modeChanged =
         nextText.isEmpty != _previousText.isEmpty ||
         nextText.startsWith('/') != _previousText.startsWith('/');
     _previousText = nextText;
-    _page?.draft = nextText;
+    _page.draft = nextText;
     final nextHasText = nextText.trimLeft().isNotEmpty;
     final nextSuggestions = _suggestions(nextText);
     if (nextHasText != _hasNonBlankText ||
@@ -239,15 +240,14 @@ class _ChatComposerState extends State<ChatComposer> {
   }
 
   void _draftFilled() {
-    final page = _page!;
     if (_submittingText.value != null) return;
-    if (_textController.text != page.draft) {
+    if (_textController.text != _page.draft) {
       _textController.value = TextEditingValue(
-        text: page.draft,
-        selection: TextSelection.collapsed(offset: page.draft.length),
+        text: _page.draft,
+        selection: TextSelection.collapsed(offset: _page.draft.length),
       );
     }
-    setState(() => _attachments = page.draftAttachments);
+    setState(() => _attachments = _page.draftAttachments);
   }
 
   Future<void> _editQueued(PendingChatMessage message) async {
@@ -260,7 +260,7 @@ class _ChatComposerState extends State<ChatComposer> {
       final files = await widget.onTakeQueuedMessage!(message);
       if (!mounted || files == null) return;
       _attachments = files;
-      _page?.draftAttachments = files;
+      _page.draftAttachments = files;
       _fillDraft(message.text);
     } finally {
       if (mounted) setState(() => _editingId = null);
@@ -315,7 +315,7 @@ class _ChatComposerState extends State<ChatComposer> {
       final picked = await load(_attachments);
       if (mounted && picked.isNotEmpty) {
         _attachments = [..._attachments, ...picked];
-        _page?.draftAttachments = _attachments;
+        _page.draftAttachments = _attachments;
       }
     } on AttachmentSelectionException catch (error) {
       _localError = error.message;
@@ -336,14 +336,14 @@ class _ChatComposerState extends State<ChatComposer> {
       _share?.files.remove(_attachments[index]);
       _clearEmptyShare();
       _attachments = [..._attachments]..removeAt(index);
-      _page?.draftAttachments = _attachments;
+      _page.draftAttachments = _attachments;
       _localError = null;
     });
   }
 
   void _clearEmptyShare() {
     if (_share?.text == null && (_share?.files.isEmpty ?? false)) {
-      _page?.share = null;
+      _page.share = null;
       _share = null;
     }
   }
@@ -360,7 +360,7 @@ class _ChatComposerState extends State<ChatComposer> {
     if (_busy || _hasDraft) return;
     setState(() {
       _attachments = [clip];
-      _page?.draftAttachments = _attachments;
+      _page.draftAttachments = _attachments;
     });
     unawaited(_submit());
   }
@@ -403,11 +403,9 @@ class _ChatComposerState extends State<ChatComposer> {
   }
 
   void _restorePageDraft() {
-    final page = _page;
-    if (page == null) return;
-    _attachments = page.draftAttachments;
-    if (_textController.text.isEmpty && page.draft.isNotEmpty) {
-      _fillDraft(page.draft);
+    _attachments = _page.draftAttachments;
+    if (_textController.text.isEmpty && _page.draft.isNotEmpty) {
+      _fillDraft(_page.draft);
     }
   }
 
@@ -422,13 +420,13 @@ class _ChatComposerState extends State<ChatComposer> {
     final value = _textController.value;
     final files = _attachments;
     final share = _share;
-    _page?.share = null;
+    _page.share = null;
     _share = null;
     _localError = null;
     _submittingText.value = value.text;
     _textController.clear();
     _attachments = const [];
-    _page?.draftAttachments = const [];
+    _page.draftAttachments = const [];
     var accepted = false;
     try {
       accepted = await widget.onSubmit(
@@ -439,11 +437,11 @@ class _ChatComposerState extends State<ChatComposer> {
       _localError = 'Couldn’t queue this message. Check storage and try again.';
     } finally {
       if (!accepted) {
-        _page?.share = share;
+        _page.share = share;
         _share = share;
         _attachments = files;
-        _page?.draftAttachments = files;
-        if (!mounted && _page?.draft == '') _page?.draft = value.text;
+        _page.draftAttachments = files;
+        if (!mounted && _page.draft == '') _page.draft = value.text;
       }
       _submittingText.value = null;
       if (!accepted && mounted && _textController.text.isEmpty) {
@@ -558,11 +556,9 @@ class _ChatComposerState extends State<ChatComposer> {
           )
         : AttachmentButton(
             enabled: _canAttach,
-            allowScreenshot:
-                context
-                    .dependOnInheritedWidgetOfExactType<ChatDraftScope>()
-                    ?.allowScreenshot ??
-                false,
+            allowScreenshot: context
+                .dependOnInheritedWidgetOfExactType<ChatDraftScope>()!
+                .allowScreenshot,
             onSelected: _pick,
           ),
   );

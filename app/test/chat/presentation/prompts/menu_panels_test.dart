@@ -9,9 +9,12 @@ import 'package:apollo/chat/presentation/prompts/prompt_panel.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../support/chat_widget_helpers.dart';
+
 Widget _wrapScreen(Widget child) {
   return MaterialApp(
     theme: ApolloTheme.dark(),
+    builder: withDraftScope,
     home: Scaffold(body: child),
   );
 }
@@ -856,6 +859,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: ApolloTheme.dark(),
+          builder: withDraftScope,
           home: ConversationScreen(
             conversation: Conversation(
               id: 'conv-1',

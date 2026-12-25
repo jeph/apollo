@@ -313,12 +313,12 @@ enum AttachmentImageSize {
 Widget attachmentImage(
   Uint8List bytes, {
   required Widget onError,
-  String? name,
-  String? mimeType,
+  required String name,
+  required String mimeType,
   AttachmentImageSize size = AttachmentImageSize.full,
   Widget? loading,
 }) {
-  if (_isSvg(name ?? '', mimeType ?? '')) {
+  if (_isSvg(name, mimeType)) {
     return SvgPicture.memory(
       bytes,
       fit: size == AttachmentImageSize.thumbnail

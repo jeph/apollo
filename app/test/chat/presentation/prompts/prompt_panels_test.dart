@@ -22,6 +22,7 @@ Widget _wrapScreen(
 }) {
   return MaterialApp(
     theme: ApolloTheme.dark(),
+    builder: withDraftScope,
     home: MediaQuery(
       data: MediaQueryData(
         size: surfaceSize,

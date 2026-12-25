@@ -196,11 +196,16 @@ int answer(int x) => x + 42;
       expect(latteColors, contains(const Color(0xFF8839EF)));
       expect(latteColors, contains(const Color(0xFF40A02B)));
 
-      expect(ApolloCodeHighlighter.shared.supportsLanguage('py'), isTrue);
-      expect(
-        ApolloCodeHighlighter.shared.supportsLanguage('unknown-lang-xyz'),
-        isFalse,
-      );
+      final [aliasSpan, bashSpan] = [
+        for (final language in ['shellsession', 'bash'])
+          ApolloCodeHighlighter.shared.highlight(
+            code: 'if true; then echo "hi"; fi',
+            baseStyle: baseStyle,
+            brightness: Brightness.dark,
+            language: language,
+          ),
+      ];
+      expect(aliasSpan, bashSpan);
 
       final fallbackSpan = ApolloCodeHighlighter.shared.highlight(
         code: 'plain text',
@@ -286,7 +291,6 @@ int answer(int x) => x + 42;
         String? copiedClipboardText;
         captureClipboard(tester, (text) => copiedClipboardText = text);
 
-        String? tappedHref;
         const markdown = '''
 # Heading One
 
@@ -315,13 +319,10 @@ def greet(name: str) -> str:
         await tester.pumpWidget(
           MaterialApp(
             theme: ApolloTheme.dark(),
-            home: Scaffold(
+            home: const Scaffold(
               body: SingleChildScrollView(
-                padding: const EdgeInsets.all(20),
-                child: ApolloMarkdownBody(
-                  data: markdown,
-                  onTapLink: (_, href) => tappedHref = href,
-                ),
+                padding: EdgeInsets.all(20),
+                child: ApolloMarkdownBody(data: markdown),
               ),
             ),
           ),
@@ -339,7 +340,6 @@ def greet(name: str) -> str:
 
         expect(find.text('Copied'), findsOneWidget);
         expect(copiedClipboardText, contains('def greet(name: str) -> str:'));
-        expect(tappedHref, isNull);
 
         await tester.pump(const Duration(seconds: 3));
         expect(find.text('Copy'), findsOneWidget);

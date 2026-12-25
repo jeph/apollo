@@ -10,6 +10,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/chat_widget_helpers.dart';
+
 const _desktop = TargetPlatformVariant({
   TargetPlatform.macOS,
   TargetPlatform.windows,
@@ -26,6 +28,7 @@ Future<void> _showReply(
       launch: launch,
       child: MaterialApp(
         theme: ApolloTheme.light(),
+        builder: withDraftScope,
         home: ConversationScreen(
           conversation: null,
           timeline: [
@@ -91,6 +94,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             theme: ApolloTheme.dark(),
+            builder: withDraftScope,
             home: NewConversationScreen(
               now: _now,
               recentConversations: [

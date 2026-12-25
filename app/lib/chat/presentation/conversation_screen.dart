@@ -66,7 +66,6 @@ class ConversationScreen extends StatefulWidget {
     this.pendingMessages = const [],
     this.onTakeQueuedMessage,
     this.loadActivitySteps,
-    this.onTapLink,
     this.onBottomChanged,
     this.focus,
     this.isLocatingFocus = false,
@@ -164,7 +163,6 @@ class ConversationScreen extends StatefulWidget {
   final List<PendingChatMessage> pendingMessages;
   final TakeQueuedMessage? onTakeQueuedMessage;
   final LoadActivitySteps? loadActivitySteps;
-  final ApolloMarkdownLinkHandler? onTapLink;
   final MessageFocus? focus;
   final bool isLocatingFocus;
 
@@ -511,7 +509,7 @@ class _ConversationScreenState extends State<ConversationScreen>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           InboxDayHeader(createdAt: card.createdAt, now: widget.now),
-          InboxCardView(card: card, onTapLink: widget.onTapLink),
+          InboxCardView(card: card),
         ],
       ),
       _UsageLimitRow() => Padding(
@@ -543,7 +541,6 @@ class _ConversationScreenState extends State<ConversationScreen>
             ? null
             : widget.onRetryOutboxMessage,
         loadActivitySteps: widget.loadActivitySteps,
-        onTapLink: widget.onTapLink,
         highlight: _isFocused(row.entry) ? _focusFade : null,
       ),
       _LiveActivityTailRow(:final steps, :final activePrompt, :final isFirst) =>
@@ -571,7 +568,6 @@ class _ConversationScreenState extends State<ConversationScreen>
             streamGeneration: streamingText is StreamingTextNotifier
                 ? streamingText.generation
                 : null,
-            onTapLink: widget.onTapLink,
           ),
         ),
       ),
@@ -842,7 +838,6 @@ class _ConversationScreenState extends State<ConversationScreen>
                   isSubmitting:
                       widget.isRespondingToPrompt || _promptPauseTimer != null,
                   errorText: widget.promptError,
-                  maxHeight: maxHeight,
                   onRespond: (response) => onRespond(prompt.promptId, response),
                 ),
               ),
@@ -1608,7 +1603,7 @@ bool _didPrependTimeline(
   List<ChatTimelineEntry> previous,
   List<ChatTimelineEntry> current,
 ) {
-  if (previous.isEmpty || current.length <= previous.length) {
+  if (current.length <= previous.length) {
     return false;
   }
   final oldFirstKey = previous.first.stableKey;
@@ -1649,7 +1644,6 @@ class _TimelineItem extends StatefulWidget {
     this.spokenReply,
     this.onRetryOutboxMessage,
     this.loadActivitySteps,
-    this.onTapLink,
     this.highlight,
     super.key,
   });
@@ -1661,7 +1655,6 @@ class _TimelineItem extends StatefulWidget {
   final SpokenText? spokenReply;
   final Future<void> Function(String clientMessageId)? onRetryOutboxMessage;
   final LoadActivitySteps? loadActivitySteps;
-  final ApolloMarkdownLinkHandler? onTapLink;
 
   @override
   State<_TimelineItem> createState() => _TimelineItemState();
@@ -1677,14 +1670,12 @@ class _TimelineItemState extends State<_TimelineItem> {
         cached.entry != widget.entry ||
         cached.spokenReply != widget.spokenReply ||
         cached.onRetryOutboxMessage != widget.onRetryOutboxMessage ||
-        cached.loadActivitySteps != widget.loadActivitySteps ||
-        cached.onTapLink != widget.onTapLink) {
+        cached.loadActivitySteps != widget.loadActivitySteps) {
       _content = _TimelineEntryWidget(
         entry: widget.entry,
         spokenReply: widget.spokenReply,
         onRetryOutboxMessage: widget.onRetryOutboxMessage,
         loadActivitySteps: widget.loadActivitySteps,
-        onTapLink: widget.onTapLink,
       );
     }
     return Padding(
@@ -1754,14 +1745,12 @@ class _TimelineEntryWidget extends StatelessWidget {
     this.spokenReply,
     this.onRetryOutboxMessage,
     this.loadActivitySteps,
-    this.onTapLink,
   });
 
   final ChatTimelineEntry entry;
   final SpokenText? spokenReply;
   final Future<void> Function(String clientMessageId)? onRetryOutboxMessage;
   final LoadActivitySteps? loadActivitySteps;
-  final ApolloMarkdownLinkHandler? onTapLink;
 
   @override
   Widget build(BuildContext context) {
@@ -1770,7 +1759,6 @@ class _TimelineEntryWidget extends StatelessWidget {
         message: message,
         spokenReply: spokenReply,
         loadActivitySteps: loadActivitySteps,
-        onTapLink: onTapLink,
       ),
       OutboxMessageEntry(:final outboxMessage) => _UserMessageBubble(
         text: outboxMessage.text,
@@ -1789,27 +1777,18 @@ class _TimelineEntryWidget extends StatelessWidget {
 }
 
 class _PersistedMessageBlock extends StatelessWidget {
-  const new({
-    required this.message,
-    this.spokenReply,
-    this.loadActivitySteps,
-    this.onTapLink,
-  });
+  const new({required this.message, this.spokenReply, this.loadActivitySteps});
 
   final ChatMessage message;
   final SpokenText? spokenReply;
   final LoadActivitySteps? loadActivitySteps;
-  final ApolloMarkdownLinkHandler? onTapLink;
 
   Widget _reply() {
     if (spokenReply case SpokenText(:final text, :final end)
         when end > 0 && text == message.content) {
       return _ReplyReadAloud(text: text, end: end);
     }
-    final body = ApolloMarkdownBody(
-      data: message.content,
-      onTapLink: onTapLink,
-    );
+    final body = ApolloMarkdownBody(data: message.content);
     if (isDesktop) return body;
     return SelectionArea(child: _SelectableRow(child: body));
   }

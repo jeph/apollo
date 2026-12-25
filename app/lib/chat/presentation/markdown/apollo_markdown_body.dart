@@ -12,8 +12,6 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 
-typedef ApolloMarkdownLinkHandler = void Function(String text, String? href);
-
 final md.ExtensionSet _extensionSet = md.ExtensionSet.gitHubFlavored;
 
 class ApolloMarkdownBody extends StatelessWidget {
@@ -22,7 +20,6 @@ class ApolloMarkdownBody extends StatelessWidget {
     this.selectable = true,
     this.streaming = false,
     this.streamGeneration,
-    this.onTapLink,
     this.highlighter,
     super.key,
   });
@@ -31,7 +28,6 @@ class ApolloMarkdownBody extends StatelessWidget {
   final bool streaming;
   final int? streamGeneration;
   final bool selectable;
-  final ApolloMarkdownLinkHandler? onTapLink;
   final ApolloCodeHighlighter? highlighter;
 
   static const _blockSpacing = 10.0;
@@ -47,7 +43,6 @@ class ApolloMarkdownBody extends StatelessWidget {
     data: source,
     selectable: selectable,
     streaming: live,
-    onTapLink: onTapLink,
     highlighter: highlighter,
   );
 }
@@ -88,7 +83,6 @@ class _StreamingMarkdownState extends State<_StreamingMarkdown> {
         body.streamGeneration == old.streamGeneration &&
         body.data.length >= old.data.length;
     if (body.selectable != old.selectable ||
-        body.onTapLink != old.onTapLink ||
         body.highlighter != old.highlighter ||
         (!isKnownAppend && !body.data.startsWith(old.data))) {
       _stable.clear();
@@ -171,14 +165,12 @@ class _MarkdownSection extends StatelessWidget {
     required this.data,
     required this.selectable,
     required this.streaming,
-    required this.onTapLink,
     required this.highlighter,
   });
 
   final String data;
   final bool selectable;
   final bool streaming;
-  final ApolloMarkdownLinkHandler? onTapLink;
   final ApolloCodeHighlighter? highlighter;
 
   static final _styles = Expando<MarkdownStyleSheet>();
@@ -198,13 +190,8 @@ class _MarkdownSection extends StatelessWidget {
       softLineBreak: true,
       extensionSet: _extensionSet,
       styleSheet: _styles[colors] ??= _buildStyleSheet(colors),
-      onTapLink: (text, href, _) {
-        if (onTapLink case final handler?) {
-          handler(text, href);
-          return;
-        }
-        unawaited(ExternalLinks.openHref(context, href));
-      },
+      onTapLink: (_, href, _) =>
+          unawaited(ExternalLinks.openHref(context, href)),
       builders: <String, MarkdownElementBuilder>{
         'pre': _CodeBlockElementBuilder(
           colors: colors,

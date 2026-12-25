@@ -20,9 +20,6 @@ class SlashCommandAutocomplete extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (suggestions.isEmpty) {
-      return const SizedBox.shrink();
-    }
     final colors = context.apolloColors;
 
     return Material(

@@ -63,6 +63,7 @@ void main() {
     }) => tester.pumpWidget(
       MaterialApp(
         theme: ApolloTheme.dark(),
+        builder: withDraftScope,
         home: PageStorage(
           bucket: storage ?? PageStorageBucket(),
           child: ConversationScreen(

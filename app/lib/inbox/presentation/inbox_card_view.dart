@@ -8,11 +8,10 @@ import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:material_ui/material_ui.dart';
 
 class InboxCardView extends StatelessWidget {
-  const new({required this.card, this.onOpen, this.onTapLink, super.key});
+  const new({required this.card, this.onOpen, super.key});
 
   final InboxCard card;
   final VoidCallback? onOpen;
-  final ApolloMarkdownLinkHandler? onTapLink;
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +56,7 @@ class InboxCardView extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 6),
-            ApolloMarkdownBody(data: card.content, onTapLink: onTapLink),
+            ApolloMarkdownBody(data: card.content),
             if (onOpen case final open?) _CardAction(card: card, onOpen: open),
           ],
         ),

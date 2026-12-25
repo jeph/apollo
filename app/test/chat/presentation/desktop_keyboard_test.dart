@@ -66,6 +66,7 @@ Future<void> _pumpComposer(
   await tester.pumpWidget(
     MaterialApp(
       theme: ApolloTheme.dark(),
+      builder: withDraftScope,
       home: Scaffold(
         body: PhysicalKeyboardScope(
           connected: physicalKeyboard,
@@ -108,6 +109,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: ApolloTheme.dark(),
+          builder: withDraftScope,
           home: ConversationScreen(
             conversation: null,
             timeline: [
@@ -381,6 +383,7 @@ void main() {
           await tester.pumpWidget(
             MaterialApp(
               theme: ApolloTheme.dark(),
+              builder: withDraftScope,
               home: ConversationScreen(
                 conversation: null,
                 timeline: const [],
