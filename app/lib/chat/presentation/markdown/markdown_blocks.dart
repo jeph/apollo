@@ -34,7 +34,13 @@ Iterable<md.Element> _splitList(md.Element block) sync* {
   }
 }
 
+bool containsTag(md.Node node, String tag) =>
+    node is md.Element &&
+    (node.tag == tag ||
+        (node.children?.any((child) => containsTag(child, tag)) ?? false));
+
 bool sameMarkdown(md.Node a, md.Node b) => switch ((a, b)) {
+  _ when identical(a, b) => true,
   (final md.Text a, final md.Text b) => a.text == b.text,
   (final md.Element a, final md.Element b) =>
     a.tag == b.tag &&

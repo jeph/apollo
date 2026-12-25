@@ -4,8 +4,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
-/// The scrolling ancestor that decides how much of a [ProgressiveColumn] has to
-/// exist in the current frame.
+/// The ancestor that decides how much of a [ProgressiveColumn] has to exist in
+/// the current frame: a list, or a column with this one somewhere inside it.
 abstract interface class ProgressiveViewport {
   /// The height that [column] must cover, measured up from its bottom edge.
   double extentNeeded(RenderProgressiveColumn column);
@@ -19,17 +19,30 @@ abstract interface class ProgressiveViewport {
 /// A column for a reversed list. It builds its children from the last one up,
 /// first as far as the [ProgressiveViewport] above it needs, then a few more on
 /// each following frame, so a tall column never has to fit in a single frame.
+/// A child that contains another [ProgressiveColumn] is finished before the
+/// children above it are built.
 class ProgressiveColumn extends RenderObjectWidget {
   const new({
-    required this.spacing,
     required this.children,
-    required this.onComplete,
+    required this.spacing,
+    required VoidCallback this.onComplete,
     super.key,
-  });
+  }) : _extentPerFrame = _replyExtentPerFrame;
 
+  /// For children that each are as much work as one frame allows, so it adds
+  /// them one by one.
+  const new chunks({required this.children, super.key})
+    : spacing = 0,
+      onComplete = null,
+      _extentPerFrame = 1;
+
+  /// Little enough to leave most of a frame free on a slow phone.
+  static const _replyExtentPerFrame = 240.0;
+
+  final double _extentPerFrame;
   final double spacing;
   final List<Widget> children;
-  final VoidCallback onComplete;
+  final VoidCallback? onComplete;
 
   @override
   RenderObjectElement createElement() => _ProgressiveColumnElement(this);
@@ -37,6 +50,7 @@ class ProgressiveColumn extends RenderObjectWidget {
   @override
   RenderProgressiveColumn createRenderObject(BuildContext context) =>
       RenderProgressiveColumn(
+        extentPerFrame: _extentPerFrame,
         spacing: spacing,
         onComplete: onComplete,
         missing: children.length,
@@ -125,22 +139,25 @@ class _ColumnParentData extends ContainerBoxParentData<RenderBox>;
 class RenderProgressiveColumn extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _ColumnParentData>,
-        RenderBoxContainerDefaultsMixin<RenderBox, _ColumnParentData> {
+        RenderBoxContainerDefaultsMixin<RenderBox, _ColumnParentData>
+    implements ProgressiveViewport {
   new({
+    required this._extentPerFrame,
     required this._spacing,
     required this.onComplete,
     required this._missing,
   });
 
-  /// Little enough to leave most of a frame free on a slow phone.
-  static const _extentPerFrame = 240.0;
-
-  VoidCallback onComplete;
+  final double _extentPerFrame;
+  VoidCallback? onComplete;
   late ValueSetter<int> _buildChild;
+  final _filling = <RenderProgressiveColumn>{};
   int _missing;
   bool _resuming = false;
   bool _completed = false;
   double? _laidOutWidth;
+  double _extent = 0;
+  double _growthInside = 0;
 
   double get spacing => _spacing;
   double _spacing;
@@ -170,20 +187,54 @@ class RenderProgressiveColumn extends RenderBox
     }
   }
 
+  // During layout, [_extent] only covers the children below the current one. A
+  // column inside that child isn't allowed to read their sizes itself.
+  @override
+  double extentNeeded(RenderProgressiveColumn column) =>
+      (_viewport?.extentNeeded(this) ?? double.infinity) - _extent;
+
+  @override
+  void columnGrew(RenderProgressiveColumn column, double extent) {
+    _growthInside += extent;
+    _viewport?.columnGrew(this, extent);
+  }
+
+  @override
+  void resumeLater(RenderProgressiveColumn column) => _filling.add(column);
+
+  bool get _rewrapped =>
+      _laidOutWidth != null && _laidOutWidth != constraints.maxWidth;
+
+  void _refill() {
+    if (_filling.isEmpty) return;
+    final columns = _filling.where((column) => column.attached).toList();
+    _filling.clear();
+    invokeLayoutCallback<BoxConstraints>((_) {
+      for (final column in columns) {
+        column.markNeedsLayout();
+      }
+      if (_resuming && !_rewrapped) columns.lastOrNull?.resume();
+    });
+  }
+
   @override
   void performLayout() {
     final childConstraints = BoxConstraints(maxWidth: constraints.maxWidth);
-    var extent = 0.0;
-    for (var child = firstChild; child != null; child = childAfter(child)) {
-      child.layout(childConstraints, parentUsesSize: true);
-      extent += child.size.height + spacing;
+    _refill();
+    _extent = 0;
+    _growthInside = 0;
+    for (var child = lastChild; child != null; child = childBefore(child)) {
+      _layoutNext(child, childConstraints);
     }
-    if (_missing > 0) extent = _addMissing(extent, childConstraints);
-    if (_missing == 0 && !_completed) {
-      _completed = true;
-      SchedulerBinding.instance.addPostFrameCallback((_) => onComplete());
-    }
+    if (_missing > 0) _addMissing(childConstraints);
+    _resuming = false;
     _laidOutWidth = constraints.maxWidth;
+    if (_missing > 0 || _filling.isNotEmpty) {
+      _viewport?.resumeLater(this);
+    } else if (!_completed) {
+      _completed = true;
+      SchedulerBinding.instance.addPostFrameCallback((_) => onComplete?.call());
+    }
 
     var width = 0.0;
     var top = 0.0;
@@ -192,29 +243,31 @@ class RenderProgressiveColumn extends RenderBox
       top += child.size.height + spacing;
       width = math.max(width, child.size.width);
     }
-    size = constraints.constrain(Size(width, math.max(0, extent - spacing)));
+    size = constraints.constrain(Size(width, math.max(0, _extent - spacing)));
   }
 
-  double _addMissing(double current, BoxConstraints childConstraints) {
+  void _layoutNext(RenderBox child, BoxConstraints childConstraints) {
+    child.layout(childConstraints, parentUsesSize: true);
+    _extent += child.size.height + spacing;
+  }
+
+  void _addMissing(BoxConstraints childConstraints) {
     final viewport = _viewport;
     final needed = viewport?.extentNeeded(this) ?? double.infinity;
-    final rewrapped =
-        _laidOutWidth != null && _laidOutWidth != constraints.maxWidth;
-    final target = _resuming && !rewrapped
-        ? math.max(needed, current + _extentPerFrame)
-        : needed;
-    _resuming = false;
-    var extent = current;
-    while (_missing > 0 && (childCount == 0 || extent < target)) {
+    final previous = _extent;
+    final target = _resuming && !_rewrapped
+        ? previous - _growthInside + _extentPerFrame
+        : 0.0;
+    while (_missing > 0 &&
+        (childCount == 0 ||
+            _extent < needed ||
+            _filling.isEmpty && _extent < target)) {
       invokeLayoutCallback<BoxConstraints>((_) => _buildChild(--_missing));
-      firstChild!.layout(childConstraints, parentUsesSize: true);
-      extent += firstChild!.size.height + spacing;
+      _layoutNext(firstChild!, childConstraints);
     }
-    if (current > 0 && extent > current) {
-      viewport?.columnGrew(this, extent - current);
+    if (previous > 0 && _extent > previous) {
+      viewport?.columnGrew(this, _extent - previous);
     }
-    if (_missing > 0) viewport?.resumeLater(this);
-    return extent;
   }
 
   @override

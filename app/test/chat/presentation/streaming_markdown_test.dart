@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 Widget _reply(
   String data, {
   bool streaming = true,
+  bool? selectable,
   int? streamGeneration,
   List<Uri>? opened,
   Key? key,
@@ -22,7 +23,7 @@ Widget _reply(
         child: ApolloMarkdownBody(
           key: key,
           data: data,
-          selectable: !streaming,
+          selectable: selectable ?? !streaming,
           streaming: streaming,
           streamGeneration: streamGeneration,
         ),
@@ -107,22 +108,38 @@ void main() {
       }
     });
 
-    testWidgets('should look like the finished reply after every character of '
-        'nested lists, tasks, tables and footnotes', (tester) async {
-      const source =
-          '7. Seven\n8. **Eight**\n   - Café\n   - 日本語\n9. Nine\n\n'
-          '- [x] Done\n- [ ] Open\n\n| A | B |\n| - | -: |\n| x | |\n\n'
-          'Note[^1]\n\n[^1]: Footnote';
-      for (var end = 1; end <= source.length; end++) {
-        await tester.pumpWidget(_comparison(source.substring(0, end)));
-        final replies = find.byType(ApolloMarkdownBody);
-        expect(
-          _rendered(tester, replies.first),
-          _rendered(tester, replies.last),
-          reason: source.substring(0, end),
-        );
-      }
-    });
+    for (final (description, source) in [
+      (
+        'nested lists, tasks, tables and footnotes',
+        '7. Seven\n8. **Eight**\n   - Café\n   - 日本語\n9. Nine\n\n'
+            '- [x] Done\n- [ ] Open\n\n| A | B |\n| - | -: |\n| x | |\n\n'
+            'Note[^1]\n\n[^1]: Footnote',
+      ),
+      (
+        'a table that turns into two and then into text',
+        'Menu\n\n| A | B |\n| - | -: |\n| x | |\n| **y** | z |\n| v | w |\n'
+            '| - | - |\n| u | |\n> Quote\n\nEnd',
+      ),
+      (
+        'tables with HTML or nothing above them',
+        '\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n\nMenu\n\n'
+            '<!-- prettier-ignore -->\n| A | B |\n| - | - |\n| x | y |\n'
+            '| z | |\n| v | w |',
+      ),
+    ]) {
+      testWidgets('should look like the finished reply after every character '
+          'of $description', (tester) async {
+        for (var end = 1; end <= source.length; end++) {
+          await tester.pumpWidget(_comparison(source.substring(0, end)));
+          final replies = find.byType(ApolloMarkdownBody);
+          expect(
+            _rendered(tester, replies.first),
+            _rendered(tester, replies.last),
+            reason: source.substring(0, end),
+          );
+        }
+      });
+    }
 
     testWidgets('should keep the finished items of an open list built while '
         'the next item arrives', (tester) async {
@@ -157,6 +174,64 @@ void main() {
       await tester.pumpWidget(_reply(''));
       expect(find.text('Other'), findsNothing);
     });
+
+    testWidgets('should resolve a definition that only the finished reply '
+        'contains', (tester) async {
+      const streamed = 'See [Guide][ref]\n\n| A |\n| - |\n| x |\n| y |';
+      Widget history(Widget reply) =>
+          MarkdownHistoryScope(retained: null, child: reply);
+      await tester.pumpWidget(history(_reply(streamed)));
+      expect(find.text('See [Guide][ref]'), findsOneWidget);
+
+      await tester.pumpWidget(
+        history(
+          _reply(
+            '$streamed\n| z |\n\n[ref]: https://example.org',
+            streaming: false,
+          ),
+        ),
+      );
+
+      expect(find.textContaining('[Guide]'), findsNothing);
+      expect(find.text('See Guide', findRichText: true), findsWidgets);
+      expect(find.text('z', findRichText: true), findsWidgets);
+    });
+
+    for (final (description, source) in [
+      (
+        'HTML directly above a table',
+        'Menu\n\n<!-- prettier-ignore -->\n| A | B |\n| - | - |\n| 1 | 2 |\n'
+            '| 3 | 4 |\n| 5 | 6 |',
+      ),
+      (
+        'definitions in a list',
+        'See [1] and [b].\n\nSources:\n\n- [1]: https://example.org/a\n'
+            '- [ ] [b]: https://example.org/b',
+      ),
+      ('a definition in a quote', 'See [1].\n\n> [1]: https://example.org'),
+      (
+        'a definition split across lines',
+        'See [the guide].\n\nMore\n\n[the\nguide]: https://example.org',
+      ),
+    ]) {
+      testWidgets('should finish like a freshly opened reply with '
+          '$description', (tester) async {
+        Widget history(Widget reply, {Key? key}) =>
+            MarkdownHistoryScope(key: key, retained: null, child: reply);
+        final reply = _reply(source, streaming: false, selectable: false);
+        for (var end = 1; end <= source.length; end++) {
+          await tester.pumpWidget(history(_reply(source.substring(0, end))));
+        }
+        await tester.pumpWidget(history(reply));
+        final body = find.byType(ApolloMarkdownBody);
+        final finished = _rendered(tester, body);
+
+        await tester.pumpWidget(history(reply, key: UniqueKey()));
+
+        expect(finished, isNotEmpty);
+        expect(finished, _rendered(tester, body));
+      });
+    }
 
     testWidgets('should keep diagram columns and formatting unchanged when '
         'more text follows the closing fence', (tester) async {

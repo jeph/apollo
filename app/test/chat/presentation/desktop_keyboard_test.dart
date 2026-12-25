@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show KeyData, KeyEventType, PointerDeviceKind;
 
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
@@ -216,6 +217,50 @@ void main() {
       },
       variant: _desktop,
     );
+
+    for (final (from, to) in [(3, 40), (12, 13), (13, 24), (25, 36), (40, 3)]) {
+      testWidgets(
+        'should copy exactly the dragged lines $from to $to of a tall code '
+        'block',
+        (tester) async {
+          tester.view
+            ..devicePixelRatio = 1
+            ..physicalSize = const Size(1000, 1400);
+          addTearDown(tester.view.reset);
+          final lines = [
+            for (var i = 1; i <= 45; i++)
+              if (i == from || i == to)
+                'line $i'
+              else if (i > 2 && i % 12 < 2)
+                ''
+              else
+                'line $i',
+          ];
+          await showTranscript(tester, ['```text\n${lines.join('\n')}\n```']);
+          Offset lineAt(int number) =>
+              tester.getTopLeft(find.textContaining('line 1\n')) +
+              Offset(1, (number - 1) * 20 + 10);
+          final last = math.max(from, to);
+
+          final mouse = await tester.startGesture(
+            lineAt(from) + Offset(from == last ? 90 : 0, 0),
+            kind: PointerDeviceKind.mouse,
+          );
+          await mouse.moveBy(const Offset(0, 1));
+          await tester.pump();
+          await mouse.moveTo(lineAt(to) + Offset(to == last ? 90 : 0, 0));
+          await tester.pumpAndSettle();
+          await mouse.up();
+          await _chord(tester, _modifier, LogicalKeyboardKey.keyC);
+
+          expect(
+            copied,
+            lines.sublist(math.min(from, to) - 1, last).join('\n'),
+          );
+        },
+        variant: _desktop,
+      );
+    }
 
     testWidgets(
       'should keep the start of a selection when dragging past the viewport',

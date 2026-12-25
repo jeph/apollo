@@ -1,24 +1,10 @@
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
-import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
-import 'package:apollo/chat/presentation/markdown/catppuccin_code_theme.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-
-Set<Color> _collectSpanColors(InlineSpan span) {
-  final colors = <Color>{};
-  span.visitChildren((child) {
-    final color = child.style?.color;
-    if (color != null) {
-      colors.add(color);
-    }
-    return true;
-  });
-  return colors;
-}
 
 void main() {
   group('Chat formatting helpers', () {
@@ -148,103 +134,6 @@ void main() {
         equals('5 Oct 2025'),
       );
     });
-  });
-
-  group('ApolloCodeHighlighter', () {
-    test('should apply Catppuccin Mocha and Latte syntax colors for known '
-        'languages and fall back cleanly for unknown or empty code', () {
-      const sampleDart = '''
-// Greeting helper
-final String greeting = "Hello 🚀";
-int answer(int x) => x + 42;
-''';
-      const baseStyle = TextStyle(
-        fontFamily: apolloMonoFontFamily,
-        fontSize: 13,
-      );
-
-      final mochaSpan = ApolloCodeHighlighter.shared.highlight(
-        code: sampleDart,
-        baseStyle: baseStyle,
-        brightness: Brightness.dark,
-        language: 'dart',
-      );
-      final mochaColors = _collectSpanColors(mochaSpan);
-      expect(mochaColors.length, greaterThanOrEqualTo(4));
-      expect(mochaColors, contains(const Color(0xFFCBA6F7)));
-      expect(mochaColors, contains(const Color(0xFFA6E3A1)));
-
-      final latteSpan = ApolloCodeHighlighter.shared.highlight(
-        code: sampleDart,
-        baseStyle: baseStyle,
-        brightness: Brightness.light,
-        language: 'dart',
-      );
-      final latteColors = _collectSpanColors(latteSpan);
-      expect(latteColors.length, greaterThanOrEqualTo(4));
-      expect(latteColors, contains(const Color(0xFF8839EF)));
-      expect(latteColors, contains(const Color(0xFF40A02B)));
-
-      final [aliasSpan, bashSpan] = [
-        for (final language in ['shellsession', 'bash'])
-          ApolloCodeHighlighter.shared.highlight(
-            code: 'if true; then echo "hi"; fi',
-            baseStyle: baseStyle,
-            brightness: Brightness.dark,
-            language: language,
-          ),
-      ];
-      expect(aliasSpan, bashSpan);
-
-      final fallbackSpan = ApolloCodeHighlighter.shared.highlight(
-        code: 'plain text',
-        baseStyle: baseStyle,
-        brightness: Brightness.dark,
-        language: 'unknown-lang-xyz',
-      );
-      expect(fallbackSpan.toPlainText(), equals('plain text'));
-
-      final emptySpan = ApolloCodeHighlighter.shared.highlight(
-        code: '',
-        baseStyle: baseStyle,
-        brightness: Brightness.dark,
-        language: 'python',
-      );
-      expect(emptySpan.toPlainText(), isEmpty);
-
-      final cachedHighlighter = ApolloCodeHighlighter(cacheCapacity: 2);
-      final firstHit = cachedHighlighter.highlight(
-        code: sampleDart,
-        baseStyle: baseStyle,
-        brightness: Brightness.dark,
-        language: 'dart',
-      );
-      final secondHit = cachedHighlighter.highlight(
-        code: sampleDart,
-        baseStyle: baseStyle,
-        brightness: Brightness.dark,
-        language: 'dart',
-      );
-      expect(identical(firstHit, secondHit), isTrue);
-    });
-
-    for (final (language, code) in [
-      ('html', '<style>a { color: red; }</style>'),
-      ('toml', '[server]\nport = 80'),
-      ('golang', 'func main() { return nil }'),
-      ('haskell', 'main = putStrLn "hi"'),
-    ]) {
-      test('should color $language code in a new highlighter', () {
-        final span = ApolloCodeHighlighter().highlight(
-          code: code,
-          baseStyle: const TextStyle(fontSize: 13),
-          brightness: Brightness.dark,
-          language: language,
-        );
-        expect(span.toPlainText(), code);
-        expect(_collectSpanColors(span).length, greaterThanOrEqualTo(3));
-      });
-    }
   });
 
   group('ApolloMarkdownBody', () {

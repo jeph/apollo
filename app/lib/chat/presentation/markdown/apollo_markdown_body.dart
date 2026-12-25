@@ -1,17 +1,14 @@
-import 'dart:async';
 import 'dart:collection';
-import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
-import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
-import 'package:apollo/chat/presentation/external_links.dart';
-import 'package:apollo/chat/presentation/markdown/catppuccin_code_theme.dart';
+import 'package:apollo/chat/presentation/markdown/code_block.dart';
+import 'package:apollo/chat/presentation/markdown/code_highlighter.dart';
 import 'package:apollo/chat/presentation/markdown/markdown_blocks.dart';
+import 'package:apollo/chat/presentation/markdown/markdown_rendering.dart';
+import 'package:apollo/chat/presentation/markdown/markdown_table.dart';
 import 'package:apollo/chat/presentation/markdown/progressive_column.dart';
-import 'package:apollo/shared/clipboard_copy_feedback.dart';
-import 'package:flutter/gestures.dart';
+import 'package:apollo/chat/presentation/markdown/streamed_markdown.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
@@ -43,6 +40,7 @@ class ApolloMarkdownBody extends StatelessWidget {
   _MarkdownBlock _block(md.Element node, {bool openCode = false}) =>
       _MarkdownBlock(
         node: node,
+        streaming: streaming,
         selectable: selectable,
         openCode: openCode,
         highlighter: highlighter,
@@ -51,27 +49,57 @@ class ApolloMarkdownBody extends StatelessWidget {
 
 /// Marks a list of messages that is read from the bottom up. Long messages in
 /// it appear over several frames, and [retained] keeps them for the way back.
-class MarkdownHistoryScope extends InheritedWidget {
-  const new({required this.retained, required super.child, super.key});
+class MarkdownHistoryScope extends StatefulWidget {
+  const new({required this.retained, required this.child, super.key});
 
   final RetainedMarkdown? retained;
+  final Widget child;
 
-  static MarkdownHistoryScope? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<MarkdownHistoryScope>();
+  static MarkdownHistory? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MarkdownHistory>();
 
   @override
-  bool updateShouldNotify(MarkdownHistoryScope oldWidget) =>
-      retained != oldWidget.retained;
+  State<MarkdownHistoryScope> createState() => _MarkdownHistoryScopeState();
+}
+
+class _MarkdownHistoryScopeState extends State<MarkdownHistoryScope> {
+  final _streamed = LatestStreamedMarkdown();
+
+  @override
+  Widget build(BuildContext context) => MarkdownHistory(
+    retained: widget.retained,
+    streamed: _streamed,
+    child: widget.child,
+  );
+}
+
+class MarkdownHistory extends InheritedWidget {
+  const new({
+    required this.retained,
+    required this.streamed,
+    required super.child,
+    super.key,
+  });
+
+  final RetainedMarkdown? retained;
+  final LatestStreamedMarkdown streamed;
+
+  @override
+  bool updateShouldNotify(MarkdownHistory oldWidget) =>
+      retained != oldWidget.retained || streamed != oldWidget.streamed;
+}
+
+/// The parsed text of the reply that was streamed last. The finished message
+/// takes over from it.
+final class LatestStreamedMarkdown {
+  StreamedMarkdown? latest;
 }
 
 /// The long messages that stay built after they scroll out of view.
 final class RetainedMarkdown {
-  new({this.capacity = _defaultCapacity});
-
-  static const _defaultCapacity = 60000;
+  static const _capacity = 60000;
   static const _minLength = 1000;
 
-  final int capacity;
   final _messages = LinkedHashMap<_CompletedMarkdownState, int>.identity();
   int _length = 0;
 
@@ -82,7 +110,7 @@ final class RetainedMarkdown {
     _messages[message] = length;
     _length += length;
     message._retain(true);
-    while (_length > capacity && _messages.length > 1) {
+    while (_length > _capacity && _messages.length > 1) {
       final oldest = _messages.keys.first;
       _remove(oldest);
       oldest._retain(false);
@@ -135,10 +163,17 @@ class _CompletedMarkdownState extends State<_CompletedMarkdown>
     super.dispose();
   }
 
-  void _parse() => _blocks = [
-    for (final node in parseMarkdownBlocks(widget.body.data))
-      widget.body._block(node),
-  ];
+  void _parse() {
+    final data = widget.body.data;
+    final streamed = context
+        .getInheritedWidgetOfExactType<MarkdownHistory>()
+        ?.streamed
+        .latest;
+    final nodes = streamed != null && data.startsWith(streamed.text)
+        ? (StreamedMarkdown.continuing(streamed)..grow(data)).blocks
+        : parseMarkdownBlocks(data);
+    _blocks = [for (final node in nodes) widget.body._block(node)];
+  }
 
   void _handleComplete() {
     if (mounted) _retainedMarkdown?._add(this);
@@ -182,20 +217,13 @@ class _StreamingMarkdown extends StatefulWidget {
 }
 
 class _StreamingMarkdownState extends State<_StreamingMarkdown> {
-  static final _boundary = RegExp(
-    r'\n\r?\n(?=\S)|^( {0,3}(?:`{3,}|~{3,})[ \t]*)\r?\n',
-    multiLine: true,
-  );
-  static final _referenceDefinition = RegExp(r'(?:^|\n)[ ]{0,3}\[[^\]\n]+\]:');
+  var _markdown = StreamedMarkdown();
   var _blocks = <_MarkdownBlock>[];
-  var _settled = 0;
-  var _start = 0;
-  var _hasDefinitions = false;
 
   @override
   void initState() {
     super.initState();
-    _update(0);
+    _grow();
   }
 
   @override
@@ -210,81 +238,24 @@ class _StreamingMarkdownState extends State<_StreamingMarkdown> {
     if (body.selectable != old.selectable ||
         body.highlighter != old.highlighter ||
         (!isKnownAppend && !body.data.startsWith(old.data))) {
+      _markdown = StreamedMarkdown();
       _blocks = [];
-      _settled = 0;
-      _start = 0;
-      _hasDefinitions = false;
-      _update(0);
+      _grow();
     } else if (body.data.length != old.data.length) {
-      _update(old.data.length);
+      _grow();
     }
   }
 
-  void _update(int previousLength) {
-    _settleFinished(previousLength);
-    _replaceFrom(_settled, widget.body.data.substring(_start), live: true);
-  }
-
-  void _settleFinished(int previousLength) {
-    final data = widget.body.data;
-    if (_hasDefinitions) return;
-    final lineStart = previousLength <= 0
-        ? 0
-        : data.lastIndexOf('\n', previousLength - 1) + 1;
-    // Link and footnote definitions can change any earlier block.
-    if (_referenceDefinition.hasMatch(data.substring(lineStart))) {
-      _hasDefinitions = true;
-      _settled = 0;
-      _start = 0;
-      return;
-    }
-
-    final from = math.max(_start, math.min(lineStart, previousLength - 3));
-    RegExpMatch? previous;
-    RegExpMatch? last;
-    for (final candidate in _boundary.allMatches(data, from)) {
-      previous = last;
-      last = candidate;
-    }
-    if (last == null || _settle(data, last)) return;
-    if (previous != null) _settle(data, previous);
-  }
-
-  bool _settle(String data, RegExpMatch boundary) {
-    // An open fence consumes the extra blank line. A closed top-level fence
-    // leaves it for the parser to recognize as a separate empty block.
-    final fence = boundary[1] != null;
-    final lines = LineSplitter.split(data, _start, boundary.end);
-    final parser = md.BlockParser([
-      for (final line in lines) md.Line(line),
-      if (fence) md.Line(''),
-    ], newMarkdownDocument());
-    final blocks = parser.parseLines();
-    if (blocks.isEmpty || parser.currentSyntax is! md.EmptyBlockSyntax) {
-      return false;
-    }
-    if (fence && parser.previousSyntax is! md.FencedCodeBlockSyntax) {
-      return false;
-    }
-    final end = fence ? boundary.end : boundary.start + 1;
-    _settled = _replaceFrom(_settled, data.substring(_start, end), live: false);
-    _start = end;
-    return true;
-  }
-
-  int _replaceFrom(int index, String source, {required bool live}) {
-    final nodes = parseMarkdownBlocks(source);
+  void _grow() {
+    _markdown.grow(widget.body.data);
     _blocks = [
-      ..._blocks.take(index),
-      for (final (offset, node) in nodes.indexed)
+      for (final (index, node) in _markdown.blocks.indexed)
         _reuse(
-          _blocks.elementAtOrNull(index + offset),
+          _blocks.elementAtOrNull(index),
           node,
-          openCode: live && _containsCode(node),
+          openCode: index >= _markdown.settled && containsTag(node, 'pre'),
         ),
-      if (!live) ..._blocks.skip(index + nodes.length),
     ];
-    return index + nodes.length;
   }
 
   _MarkdownBlock _reuse(
@@ -298,25 +269,26 @@ class _StreamingMarkdownState extends State<_StreamingMarkdown> {
       ? previous
       : widget.body._block(node, openCode: openCode);
 
-  static bool _containsCode(md.Node node) =>
-      node is md.Element &&
-      (node.tag == 'pre' || (node.children?.any(_containsCode) ?? false));
-
   @override
-  Widget build(BuildContext context) => _MarkdownColumn(
-    children: [for (final block in _blocks) RepaintBoundary(child: block)],
-  );
+  Widget build(BuildContext context) {
+    MarkdownHistoryScope.maybeOf(context)?.streamed.latest = _markdown;
+    return _MarkdownColumn(
+      children: [for (final block in _blocks) RepaintBoundary(child: block)],
+    );
+  }
 }
 
 class _MarkdownBlock extends StatefulWidget {
   const new({
     required this.node,
+    required this.streaming,
     required this.selectable,
     required this.openCode,
     required this.highlighter,
   });
 
   final md.Element node;
+  final bool streaming;
   final bool selectable;
   final bool openCode;
   final ApolloCodeHighlighter? highlighter;
@@ -325,67 +297,38 @@ class _MarkdownBlock extends StatefulWidget {
   State<_MarkdownBlock> createState() => _MarkdownBlockState();
 }
 
-class _MarkdownBlockState extends State<_MarkdownBlock>
-    implements MarkdownBuilderDelegate {
+class _MarkdownBlockState extends State<_MarkdownBlock> with MarkdownRendering {
   static final _styles = Expando<MarkdownStyleSheet>();
-
-  final _links = <TapGestureRecognizer>[];
-
-  @override
-  void dispose() {
-    _disposeLinks();
-    super.dispose();
-  }
-
-  void _disposeLinks() {
-    for (final link in _links) {
-      link.dispose();
-    }
-    _links.clear();
-  }
-
-  @override
-  GestureRecognizer createLink(String text, String? href, String title) {
-    final link = TapGestureRecognizer()
-      ..onTap = () => unawaited(ExternalLinks.openHref(context, href));
-    _links.add(link);
-    return link;
-  }
-
-  @override
-  TextSpan formatText(MarkdownStyleSheet styleSheet, String code) =>
-      TextSpan(style: styleSheet.code, text: code);
 
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
+    final styleSheet = _styleSheet(context, colors);
     final selectLocally =
         widget.selectable && SelectionContainer.maybeOf(context) == null;
-    _disposeLinks();
-    final children = MarkdownBuilder(
-      delegate: this,
+    // Text that grows inside a streaming reply would move the text around it.
+    final progressive =
+        !widget.streaming && MarkdownHistoryScope.maybeOf(context) != null;
+    final children = renderMarkdown(
+      withOwnTables(widget.node),
+      styleSheet: styleSheet,
       selectable: selectLocally,
-      styleSheet: _styleSheet(context, colors),
-      imageDirectory: null,
-      imageBuilder: null,
-      checkboxBuilder: null,
-      bulletBuilder: null,
-      paddingBuilders: const {},
-      fitContent: true,
-      listItemCrossAxisAlignment: MarkdownListItemCrossAxisAlignment.baseline,
-      contextMenuBuilder: (_, state) =>
-          AdaptiveTextSelectionToolbar.editableText(editableTextState: state),
-      softLineBreak: true,
       builders: {
-        'pre': _CodeBlockElementBuilder(
+        'pre': CodeBlockElementBuilder(
           colors: colors,
           brightness: Theme.of(context).brightness,
           highlighter: widget.highlighter,
-          streaming: widget.openCode,
+          isOpen: widget.openCode,
           selectable: selectLocally,
+          progressive: progressive,
+        ),
+        TableElementBuilder.tag: TableElementBuilder(
+          styleSheet: styleSheet,
+          selectable: selectLocally,
+          progressive: progressive,
         ),
       },
-    ).build([widget.node]);
+    );
     if (children.length == 1) return children.single;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -491,220 +434,13 @@ class _MarkdownBlockState extends State<_MarkdownBlock>
         color: colors.line2,
         borderRadius: BorderRadius.circular(12),
       ),
-      tableColumnWidth: const IntrinsicColumnWidth(),
+      tableColumnWidth: const FlexColumnWidth(),
       tableCellsPadding: const EdgeInsets.symmetric(
         horizontal: 12,
         vertical: 8,
       ),
       tableCellsDecoration: BoxDecoration(color: colors.raise),
       tablePadding: const EdgeInsets.symmetric(vertical: 4),
-    );
-  }
-}
-
-final class _CodeBlockElementBuilder extends MarkdownElementBuilder {
-  new({
-    required this.colors,
-    required this.brightness,
-    required this.highlighter,
-    required this.streaming,
-    required this.selectable,
-  });
-
-  final ApolloColors colors;
-  final Brightness brightness;
-  final ApolloCodeHighlighter? highlighter;
-  final bool streaming;
-  final bool selectable;
-
-  @override
-  Widget? visitElementAfterWithContext(
-    BuildContext context,
-    md.Element element,
-    TextStyle? preferredStyle,
-    TextStyle? parentStyle,
-  ) {
-    final extracted = _extractCodeBlock(element);
-    return _ApolloCodeBlockCard(
-      code: extracted.code,
-      language: extracted.language,
-      colors: colors,
-      brightness: brightness,
-      highlighter: highlighter,
-      streaming: streaming,
-      selectable: selectable,
-    );
-  }
-
-  ({String code, String? language}) _extractCodeBlock(md.Element preElement) {
-    if (preElement.children case [final md.Element code]
-        when code.tag == 'code') {
-      return (
-        code: _trimSingleTrailingNewline(code.textContent),
-        language: _parseLanguageFromClass(code.attributes['class']),
-      );
-    }
-    return (
-      code: _trimSingleTrailingNewline(preElement.textContent),
-      language: null,
-    );
-  }
-
-  static String? _parseLanguageFromClass(String? rawClass) {
-    if (rawClass == null) {
-      return null;
-    }
-    for (final token in rawClass.split(' ')) {
-      if (token.startsWith('language-') && token.length > 'language-'.length) {
-        return token.substring('language-'.length).trim();
-      }
-    }
-    return null;
-  }
-
-  static String _trimSingleTrailingNewline(String text) {
-    if (text.endsWith('\n')) {
-      return text.substring(0, text.length - 1);
-    }
-    return text;
-  }
-}
-
-class _ApolloCodeBlockCard extends StatefulWidget {
-  const new({
-    required this.code,
-    required this.language,
-    required this.colors,
-    required this.brightness,
-    required this.highlighter,
-    required this.streaming,
-    required this.selectable,
-  });
-
-  final String code;
-  final String? language;
-  final ApolloColors colors;
-  final Brightness brightness;
-  final ApolloCodeHighlighter? highlighter;
-  final bool streaming;
-  final bool selectable;
-
-  @override
-  State<_ApolloCodeBlockCard> createState() => _ApolloCodeBlockCardState();
-}
-
-class _ApolloCodeBlockCardState extends State<_ApolloCodeBlockCard>
-    with ClipboardCopyFeedbackMixin {
-  @override
-  Widget build(BuildContext context) {
-    final colors = widget.colors;
-    final codeStyle = ApolloTypography.mono(colors).copyWith(height: 20 / 13);
-    final highlighted = widget.streaming
-        ? TextSpan(
-            text: widget.code,
-            style: ApolloCodeHighlighter.plainStyle(
-              codeStyle,
-              widget.brightness,
-            ),
-          )
-        : (widget.highlighter ?? ApolloCodeHighlighter.shared).highlight(
-            code: widget.code,
-            baseStyle: codeStyle,
-            brightness: widget.brightness,
-            language: widget.language,
-          );
-    final label = (widget.language == null || widget.language!.trim().isEmpty)
-        ? 'code'
-        : widget.language!.trim();
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Material(
-        color: colors.sunk,
-        borderRadius: BorderRadius.circular(18),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SelectionContainer.disabled(
-              child: _CodeBlockHeader(
-                label: label,
-                copied: isCopied,
-                colors: colors,
-                onCopy: () => unawaited(copyTextWithFeedback(widget.code)),
-              ),
-            ),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-              child: widget.selectable
-                  ? SelectableText.rich(highlighted)
-                  : Text.rich(highlighted),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _CodeBlockHeader extends StatelessWidget {
-  const new({
-    required this.label,
-    required this.copied,
-    required this.colors,
-    required this.onCopy,
-  });
-
-  final String label;
-  final bool copied;
-  final ApolloColors colors;
-  final VoidCallback onCopy;
-
-  @override
-  Widget build(BuildContext context) {
-    final actionColor = copied ? colors.accent : colors.ink2;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: colors.line)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: ApolloTypography.mono(colors)
-                  .copyWith(fontSize: 12, color: colors.ink3),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          ApolloInkWell(
-            onTap: onCopy,
-            borderRadius: BorderRadius.circular(12),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    copied ? Icons.check_rounded : Icons.copy_rounded,
-                    size: 14,
-                    color: actionColor,
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    copied ? 'Copied' : 'Copy',
-                    style: ApolloTypography.caption(colors)
-                        .copyWith(color: actionColor),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

@@ -1013,8 +1013,14 @@ final class _HistoryKey extends ValueKey<(String, bool)> {
   const new(super.value);
 }
 
-/// With `inReply`, the offset is from the top of the reply after the message.
-typedef _Bookmark = ({_MessageKey? message, double offset, bool inReply});
+/// The offset is from the top of the message, or from its bottom with
+/// `fromStart`. With `inReply`, it is from the top of the reply after it.
+typedef _Bookmark = ({
+  _MessageKey? message,
+  double offset,
+  bool fromStart,
+  bool inReply,
+});
 
 typedef _ReadingPosition = ({
   RenderBox message,
@@ -1141,7 +1147,7 @@ class _HistoryList extends SliverList {
       list.restore = (
         index: index,
         offset: saved.offset,
-        fromStart: saved.inReply,
+        fromStart: saved.fromStart,
       );
     }
     return list;
@@ -1190,6 +1196,9 @@ class _HistorySliver extends RenderSliverList implements ProgressiveViewport {
   bool _measuresWholeRows = false;
 
   bool get isFilling => _filling.any((column) => column.attached);
+
+  bool _isFilling(RenderBox row) =>
+      _filling.any((column) => column.attached && _rowOf(column) == row);
 
   double _end(RenderBox child) => childScrollOffset(child)! + child.size.height;
 
@@ -1277,9 +1286,13 @@ class _HistorySliver extends RenderSliverList implements ProgressiveViewport {
     if (child != null) {
       final row = rows[rows.length - 1 - indexOf(child)];
       if (row is _TimelineEntryRow) {
+        // The top of a row that is still being filled moves.
+        final fromStart = _isFilling(child);
+        final edge = fromStart ? childScrollOffset(child)! : _end(child);
         return (
           message: _MessageKey(row.entry.stableKey, row.fromEnd),
-          offset: pixels - _end(child),
+          offset: pixels - edge,
+          fromStart: fromStart,
           inReply: false,
         );
       }
@@ -1287,11 +1300,12 @@ class _HistorySliver extends RenderSliverList implements ProgressiveViewport {
         return (
           message: rows.newestMessage,
           offset: pixels - _end(child),
+          fromStart: true,
           inReply: true,
         );
       }
     }
-    return (message: null, offset: pixels, inReply: false);
+    return (message: null, offset: pixels, fromStart: false, inReply: false);
   }
 
   void keepReadingPosition() {
