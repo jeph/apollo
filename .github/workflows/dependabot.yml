@@ -7,8 +7,13 @@ on:
 
 permissions: {}
 
+concurrency:
+  group: dependabot-retarget-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   retarget:
+    name: Retarget Dependabot pull request
     if: >-
       github.repository == 'jeph/apollo' &&
       github.event.pull_request.user.login == 'dependabot[bot]' &&
@@ -16,7 +21,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions:
-      pull-requests: write
+      pull-requests: write # Change the base branch of the pull request.
     steps:
       - name: Change the pull request base to dev
         env:
