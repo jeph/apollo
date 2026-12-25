@@ -55,7 +55,7 @@ final class NoiseSession {
 
   Future<List<Uint8List>> encryptMessage(Uint8List payload) async {
     _requireHandshakeFinished();
-    final chunks = await encodeMessage(
+    final chunks = encodeMessage(
       payload,
       compressor: _compressor,
       config: _framingConfig,

@@ -49,8 +49,6 @@ import 'package:apollo/live/data/rpc_live_setup.dart';
 import 'package:apollo/live/data/shared_preferences_live_preferences.dart';
 import 'package:apollo/live/data/web_rtc_voice_line.dart';
 import 'package:apollo/live/domain/live_settings.dart';
-import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
-import 'package:apollo/noise/data/zlib_message_compressor.dart';
 import 'package:apollo/notifications/data/android_notifications.dart';
 import 'package:apollo/notifications/data/android_push_handler.dart';
 import 'package:apollo/notifications/data/approval_response.dart';
@@ -71,8 +69,9 @@ import 'package:apollo/pairing/domain/pairing_service.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/phone_control/data/android_phone_control.dart';
 import 'package:apollo/phone_control/data/shared_preferences_phone_control_preferences.dart';
+import 'package:apollo/rpc/data/isolate_gateway_connector.dart';
 import 'package:apollo/rpc/data/json_rpc_client_adapter.dart';
-import 'package:apollo/rpc/data/web_socket_binary_channel.dart';
+import 'package:apollo/rpc/data/noise_gateway_connector.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
 import 'package:apollo/shared/crypto/background_sha256.dart';
 import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
@@ -237,11 +236,9 @@ Future<void> main() async {
   );
 
   final sha256 = CryptographySha256Digest();
-  final gatewayConnectionService = GatewayConnectionService(
-    connector: const WebSocketChannelConnector(),
-    cipherFactory: CryptographyNoiseCipherFactory(),
-    compressor: const ZlibMessageCompressor(),
-    rpcClientFactory: const JsonRpcClientFactory(),
+  const gatewayConnectionService = GatewayConnectionService(
+    connector: IsolateGatewayConnector(webSocketGatewayConnector),
+    rpcClientFactory: JsonRpcClientFactory(),
   );
   final database = ApolloDatabase.open(
     databaseDirectory: isDesktop ? getApplicationSupportDirectory : null,

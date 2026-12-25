@@ -1,17 +1,14 @@
 import 'dart:typed_data';
 
-import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
-import 'package:apollo/noise/data/zlib_message_compressor.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/pairing/data/rpc_pairing_gateway_connector.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
-import 'package:apollo/rpc/data/json_rpc_client_adapter.dart';
-import 'package:apollo/rpc/domain/gateway_connection_service.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/memory_transport.dart';
+import '../../support/noise_rpc_server.dart';
 import '../../support/pairing_fakes.dart';
 
 final class _FakeConnector implements WebSocketTransportConnector {
@@ -33,12 +30,7 @@ Future<GatewaySessionCheck> _verify({int? closeCode, Uint8List? reply}) async {
   if (reply != null) await relay.sendBytes(reply);
   await relay.close();
   return await RpcPairingGatewayConnector(
-    connectionService: GatewayConnectionService(
-      connector: _FakeConnector(client),
-      cipherFactory: CryptographyNoiseCipherFactory(),
-      compressor: const ZlibMessageCompressor(),
-      rpcClientFactory: const JsonRpcClientFactory(),
-    ),
+    connectionService: connectionServiceOver(_FakeConnector(client)),
   ).verifyPairedGateway(buildTestPairedGateway());
 }
 

@@ -6,13 +6,9 @@ import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
-import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
-import 'package:apollo/noise/data/zlib_message_compressor.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/notifications/data/rpc_push_revocation.dart';
-import 'package:apollo/rpc/data/json_rpc_client_adapter.dart';
 import 'package:apollo/rpc/data/wire_types.g.dart';
-import 'package:apollo/rpc/domain/gateway_connection_service.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
@@ -122,13 +118,10 @@ void main() {
     test('should omit the device URI from relay errors', () async {
       final gateway = buildTestPairedGateway();
       final revocation = RpcPushRevocation(
-        connectionService: GatewayConnectionService(
-          connector: _FakeConnector(
+        connectionService: connectionServiceOver(
+          _FakeConnector(
             (uri) async => throw RpcTransportException('Failed to reach $uri'),
           ),
-          cipherFactory: CryptographyNoiseCipherFactory(),
-          compressor: const ZlibMessageCompressor(),
-          rpcClientFactory: const JsonRpcClientFactory(),
         ),
       );
 
@@ -156,15 +149,12 @@ void main() {
         'as relay unreachable', () async {
       final keys = await generateX25519KeyPair();
       final client = RpcChatGatewayClient(
-        connectionService: GatewayConnectionService(
-          connector: _FakeConnector(
+        connectionService: connectionServiceOver(
+          _FakeConnector(
             (uri) async => throw RpcTransportException(
               'failed to connect to relay $uri: Connection refused',
             ),
           ),
-          cipherFactory: CryptographyNoiseCipherFactory(),
-          compressor: const ZlibMessageCompressor(),
-          rpcClientFactory: const JsonRpcClientFactory(),
         ),
       );
 
@@ -183,16 +173,13 @@ void main() {
     test('should tell a refused phone apart from an unreachable one', () async {
       final keys = await generateX25519KeyPair();
       final client = RpcChatGatewayClient(
-        connectionService: GatewayConnectionService(
-          connector: _FakeConnector((_) async {
+        connectionService: connectionServiceOver(
+          _FakeConnector((_) async {
             final (clientChannel, serverChannel) = makeChannelPair();
             clientChannel.closeCode = relayCloseCodeAppRefused;
             await serverChannel.close();
             return clientChannel;
           }),
-          cipherFactory: CryptographyNoiseCipherFactory(),
-          compressor: const ZlibMessageCompressor(),
-          rpcClientFactory: const JsonRpcClientFactory(),
         ),
       );
 
@@ -206,11 +193,8 @@ void main() {
       final keys = await generateX25519KeyPair();
       final target = _buildGatewayTarget(keys.publicKey);
       final client = RpcChatGatewayClient(
-        connectionService: GatewayConnectionService(
-          connector: _NewerHermesConnector(keys.privateKey, target),
-          cipherFactory: CryptographyNoiseCipherFactory(),
-          compressor: const ZlibMessageCompressor(),
-          rpcClientFactory: const JsonRpcClientFactory(),
+        connectionService: connectionServiceOver(
+          _NewerHermesConnector(keys.privateKey, target),
         ),
       );
 
@@ -241,16 +225,13 @@ void main() {
           relayCloseCodeTooManyPendingSessions,
         ]) {
           final client = RpcChatGatewayClient(
-            connectionService: GatewayConnectionService(
-              connector: _FakeConnector((_) async {
+            connectionService: connectionServiceOver(
+              _FakeConnector((_) async {
                 final (clientChannel, serverChannel) = makeChannelPair();
                 clientChannel.closeCode = closeCode;
                 await serverChannel.close();
                 return clientChannel;
               }),
-              cipherFactory: CryptographyNoiseCipherFactory(),
-              compressor: const ZlibMessageCompressor(),
-              rpcClientFactory: const JsonRpcClientFactory(),
             ),
           );
 

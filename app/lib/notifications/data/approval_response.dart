@@ -2,8 +2,6 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:apollo/assistant/data/shared_preferences_assistant_bubble.dart';
-import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
-import 'package:apollo/noise/data/zlib_message_compressor.dart';
 import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/notifications/data/android_device_lock.dart';
 import 'package:apollo/notifications/data/android_notifications.dart';
@@ -12,8 +10,9 @@ import 'package:apollo/notifications/domain/approval_action.dart';
 import 'package:apollo/notifications/domain/push_messaging.dart';
 import 'package:apollo/pairing/data/secure_storage_credential_repository.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
+import 'package:apollo/rpc/data/isolate_gateway_connector.dart';
 import 'package:apollo/rpc/data/json_rpc_client_adapter.dart';
-import 'package:apollo/rpc/data/web_socket_binary_channel.dart';
+import 'package:apollo/rpc/data/noise_gateway_connector.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
@@ -43,12 +42,10 @@ Future<void> receiveApprovalAction(NotificationResponse response) async {
       storage: FlutterSecureStorage(),
     ).load,
     isLocked: androidDeviceLocked,
-    respond: RpcApprovalResponse(
+    respond: const RpcApprovalResponse(
       connectionService: GatewayConnectionService(
-        connector: const WebSocketChannelConnector(),
-        cipherFactory: CryptographyNoiseCipherFactory(),
-        compressor: const ZlibMessageCompressor(),
-        rpcClientFactory: const JsonRpcClientFactory(),
+        connector: IsolateGatewayConnector(webSocketGatewayConnector),
+        rpcClientFactory: JsonRpcClientFactory(),
       ),
     ).respond,
     onClosed: SharedPreferencesAssistantBubble().markAnswered,

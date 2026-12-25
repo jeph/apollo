@@ -45,17 +45,17 @@ final class FramingConfig {
 
 final defaultFramingConfig = FramingConfig();
 
-Future<List<Uint8List>> encodeMessage(
+List<Uint8List> encodeMessage(
   Uint8List payload, {
   required MessageCompressor compressor,
   FramingConfig? config,
-}) async {
+}) {
   final effectiveConfig = config ?? defaultFramingConfig;
   if (payload.length < noiseMinCompressibleBytes ||
       payload.length > effectiveConfig.maxMessageBytes) {
     return encodeChunks(payload, config: effectiveConfig);
   }
-  final compressed = await compressor.compress(payload);
+  final compressed = compressor.compress(payload);
   if (compressed.length >= payload.length) {
     return encodeChunks(payload, config: effectiveConfig);
   }

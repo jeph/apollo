@@ -12,7 +12,6 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
-import 'package:apollo/noise/data/zlib_message_compressor.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/noise/domain/noise_cipher_port.dart';
 import 'package:apollo/noise/domain/noise_constants.dart';
@@ -20,7 +19,6 @@ import 'package:apollo/notifications/data/rpc_push_revocation.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/rpc/data/json_rpc_client_adapter.dart';
 import 'package:apollo/rpc/data/wire_types.g.dart';
-import 'package:apollo/rpc/domain/gateway_connection_service.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
@@ -165,7 +163,7 @@ void main() {
       hermes = json_rpc_2.Peer(channel.foreign);
       checks = [];
       client = JsonRpcClientAdapter(
-        channel.local,
+        jsonDocument.bind(channel.local),
         checkConnectionEvery: checks.add,
       );
       addTearDown(client.close);
@@ -1512,12 +1510,7 @@ void main() {
         },
       );
       final revocation = RpcPushRevocation(
-        connectionService: GatewayConnectionService(
-          connector: connector,
-          cipherFactory: CryptographyNoiseCipherFactory(),
-          compressor: const ZlibMessageCompressor(),
-          rpcClientFactory: const JsonRpcClientFactory(),
-        ),
+        connectionService: connectionServiceOver(connector),
       );
 
       await expectLater(revocation.unregister(gateway), outcome);
@@ -1624,20 +1617,16 @@ void main() {
         },
       );
       final connected =
-          await GatewayConnectionService(
-            connector: _FakeConnector(clientTransport),
-            cipherFactory: CryptographyNoiseCipherFactory(),
-            compressor: const ZlibMessageCompressor(),
-            rpcClientFactory: const JsonRpcClientFactory(),
-          ).connectAndNegotiate(
-            target: RelayConnectionTarget.device(
-              relayUri: Uri.parse('wss://relay.example.com'),
-              mailboxId: 'mbx-live',
-              deviceId: 'dev-1',
-            ),
-            psk: Uint8List(32),
-            remoteStaticPublicKey: keyPair.publicKey,
-          );
+          await connectionServiceOver(_FakeConnector(clientTransport))
+              .connectAndNegotiate(
+                target: RelayConnectionTarget.device(
+                  relayUri: Uri.parse('wss://relay.example.com'),
+                  mailboxId: 'mbx-live',
+                  deviceId: 'dev-1',
+                ),
+                psk: Uint8List(32),
+                remoteStaticPublicKey: keyPair.publicKey,
+              );
       addTearDown(() async {
         await connected.close();
         await (await server).done;
@@ -2151,12 +2140,7 @@ void main() {
           },
         );
 
-        final service = GatewayConnectionService(
-          connector: connector,
-          cipherFactory: CryptographyNoiseCipherFactory(),
-          compressor: const ZlibMessageCompressor(),
-          rpcClientFactory: const JsonRpcClientFactory(),
-        );
+        final service = connectionServiceOver(connector);
 
         final connected = await service.connectAndNegotiate(
           target: RelayConnectionTarget.device(
@@ -2260,12 +2244,7 @@ void main() {
         },
       );
 
-      final service = GatewayConnectionService(
-        connector: _FakeConnector(clientTransport),
-        cipherFactory: CryptographyNoiseCipherFactory(),
-        compressor: const ZlibMessageCompressor(),
-        rpcClientFactory: const JsonRpcClientFactory(),
-      );
+      final service = connectionServiceOver(_FakeConnector(clientTransport));
 
       final connected = await service.connectAndNegotiate(
         target: RelayConnectionTarget.device(
@@ -2438,12 +2417,7 @@ void main() {
         },
       );
 
-      final service = GatewayConnectionService(
-        connector: _FakeConnector(clientTransport),
-        cipherFactory: CryptographyNoiseCipherFactory(),
-        compressor: const ZlibMessageCompressor(),
-        rpcClientFactory: const JsonRpcClientFactory(),
-      );
+      final service = connectionServiceOver(_FakeConnector(clientTransport));
 
       final connected = await service.connectAndNegotiate(
         target: RelayConnectionTarget.device(
@@ -2519,12 +2493,7 @@ void main() {
         },
       );
 
-      final service = GatewayConnectionService(
-        connector: _FakeConnector(clientTransport),
-        cipherFactory: CryptographyNoiseCipherFactory(),
-        compressor: const ZlibMessageCompressor(),
-        rpcClientFactory: const JsonRpcClientFactory(),
-      );
+      final service = connectionServiceOver(_FakeConnector(clientTransport));
 
       await expectLater(
         service.connectAndNegotiate(
@@ -2567,12 +2536,7 @@ void main() {
           await serverTransport.sendBytes(await cipher.writeHandshakeMessage());
         }),
       );
-      final service = GatewayConnectionService(
-        connector: _FakeConnector(clientTransport),
-        cipherFactory: CryptographyNoiseCipherFactory(),
-        compressor: const ZlibMessageCompressor(),
-        rpcClientFactory: const JsonRpcClientFactory(),
-      );
+      final service = connectionServiceOver(_FakeConnector(clientTransport));
 
       await expectLater(
         service.connectAndNegotiate(
@@ -2601,7 +2565,7 @@ void main() {
     ]) {
       test('should refuse a hello reply that is $reason', () {
         expect(
-          () => const JsonRpcClientFactory().decodeHello(utf8.encode(reply)),
+          () => decodeHello(utf8.encode(reply)),
           throwsA(isA<RpcTransportException>()),
         );
       });
@@ -2691,12 +2655,7 @@ void main() {
         },
       );
 
-      final service = GatewayConnectionService(
-        connector: _FakeConnector(clientTransport),
-        cipherFactory: CryptographyNoiseCipherFactory(),
-        compressor: const ZlibMessageCompressor(),
-        rpcClientFactory: const JsonRpcClientFactory(),
-      );
+      final service = connectionServiceOver(_FakeConnector(clientTransport));
       final connected = await service.connectAndNegotiate(
         target: RelayConnectionTarget.device(
           relayUri: Uri.parse('ws://127.0.0.1:8080'),
@@ -2870,12 +2829,7 @@ void main() {
         },
       );
 
-      final service = GatewayConnectionService(
-        connector: connector,
-        cipherFactory: CryptographyNoiseCipherFactory(),
-        compressor: const ZlibMessageCompressor(),
-        rpcClientFactory: const JsonRpcClientFactory(),
-      );
+      final service = connectionServiceOver(connector);
 
       final connected = await service.connectAndNegotiate(
         target: RelayConnectionTarget.device(
@@ -3038,12 +2992,7 @@ void main() {
         },
       );
 
-      final service = GatewayConnectionService(
-        connector: connector,
-        cipherFactory: CryptographyNoiseCipherFactory(),
-        compressor: const ZlibMessageCompressor(),
-        rpcClientFactory: const JsonRpcClientFactory(),
-      );
+      final service = connectionServiceOver(connector);
       final connected = await service.connectAndNegotiate(
         target: RelayConnectionTarget.device(
           relayUri: Uri.parse('https://relay.example.com'),
@@ -3270,12 +3219,7 @@ void main() {
         },
       );
 
-      final service = GatewayConnectionService(
-        connector: _FakeConnector(clientTransport),
-        cipherFactory: CryptographyNoiseCipherFactory(),
-        compressor: const ZlibMessageCompressor(),
-        rpcClientFactory: const JsonRpcClientFactory(),
-      );
+      final service = connectionServiceOver(_FakeConnector(clientTransport));
 
       final connected = await service.connectAndNegotiate(
         target: RelayConnectionTarget.device(

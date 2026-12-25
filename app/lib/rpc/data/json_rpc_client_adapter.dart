@@ -8,9 +8,7 @@ import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/message_search.dart';
-import 'package:apollo/noise/domain/noise_session.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
-import 'package:apollo/rpc/data/noise_stream_channel.dart';
 import 'package:apollo/rpc/data/wire_mappers.dart';
 import 'package:apollo/rpc/data/wire_types.g.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
@@ -24,8 +22,8 @@ import 'package:stream_channel/stream_channel.dart';
 const _sendAttachmentsFailure = 'Could not send attachments.';
 
 final class JsonRpcClientAdapter implements ApolloRpcClient {
-  new(StreamChannel<String> channel, {required this._checkConnectionEvery})
-    : _peer = json_rpc_2.Peer(channel) {
+  new(StreamChannel<Object?> channel, {required this._checkConnectionEvery})
+    : _peer = json_rpc_2.Peer.withoutJson(channel) {
     _updateConnectionCheck();
     _eventsController = StreamController<RpcServerEvent>.broadcast(
       onListen: _flushPendingEvents,
@@ -33,13 +31,6 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     _peer.registerFallback(_handleServerNotification);
     _listenFuture = _peer.listen();
     unawaited(_listenFuture.whenComplete(_closeEvents));
-  }
-
-  factory overNoise(NoiseEncryptedChannel channel) {
-    return JsonRpcClientAdapter(
-      NoiseStringStreamChannel(channel),
-      checkConnectionEvery: channel.checkConnectionEvery,
-    );
   }
 
   final json_rpc_2.Peer _peer;
@@ -751,61 +742,60 @@ final class JsonRpcClientFactory implements ApolloRpcClientFactory {
   const new();
 
   @override
-  Uint8List encodeHello({required int protocolVersion}) {
-    final request = _helloRequest(protocolVersion);
-    return utf8.encode(
-      jsonEncode({
-        'jsonrpc': '2.0',
-        'method': request.method,
-        'params': request.params,
-        'id': 0,
-      }),
+  ApolloRpcClient create(GatewayChannel channel) => JsonRpcClientAdapter(
+    StreamChannel.withCloseGuarantee(channel.messages, channel.sink),
+    checkConnectionEvery: channel.checkConnectionEvery,
+  );
+}
+
+Uint8List encodeHello({required int protocolVersion}) {
+  final request = _helloRequest(protocolVersion);
+  return utf8.encode(
+    jsonEncode({
+      'jsonrpc': '2.0',
+      'method': request.method,
+      'params': request.params,
+      'id': 0,
+    }),
+  );
+}
+
+HelloInfo decodeHello(Uint8List reply) {
+  if (reply.isEmpty) {
+    throw const UnsupportedProtocolVersionException(
+      'The Hermes plugin is too old for this version of Apollo.',
+      minProtocolVersion: lastProtocolVersionWithoutHandshakeHello,
+      maxProtocolVersion: lastProtocolVersionWithoutHandshakeHello,
     );
   }
-
-  @override
-  HelloInfo decodeHello(Uint8List reply) {
-    if (reply.isEmpty) {
-      throw const UnsupportedProtocolVersionException(
-        'The Hermes plugin is too old for this version of Apollo.',
-        minProtocolVersion: lastProtocolVersionWithoutHandshakeHello,
-        maxProtocolVersion: lastProtocolVersionWithoutHandshakeHello,
-      );
-    }
-    final Object? decoded;
-    try {
-      decoded = jsonDecode(utf8.decode(reply));
-    } on FormatException catch (error) {
-      throw RpcTransportException('invalid hello reply: $error');
-    }
-    return switch (decoded) {
-      {
-        'error':
-            {'code': final int code, 'message': final String message} &&
-            final Map<String, dynamic> error,
-      } =>
-        throw mapRpcErrorToDomain(
-          code: code,
-          message: message,
-          data: error['data'],
-        ),
-      {'result': final result} => _decodeResult(
-        _helloRequest(apolloProtocolVersion),
-        result,
+  final Object? decoded;
+  try {
+    decoded = jsonDecode(utf8.decode(reply));
+  } on FormatException catch (error) {
+    throw RpcTransportException('invalid hello reply: $error');
+  }
+  return switch (decoded) {
+    {
+      'error':
+          {'code': final int code, 'message': final String message} &&
+          final Map<String, dynamic> error,
+    } =>
+      throw mapRpcErrorToDomain(
+        code: code,
+        message: message,
+        data: error['data'],
       ),
-      _ => throw const RpcTransportException('invalid hello reply'),
-    };
-  }
-
-  static WireRequest<HelloInfo> _helloRequest(int protocolVersion) =>
-      WireRequest.hello(HelloParams(protocolVersion: protocolVersion))
-          .map(helloInfoFromWire);
-
-  @override
-  ApolloRpcClient create(NoiseEncryptedChannel channel) {
-    return JsonRpcClientAdapter.overNoise(channel);
-  }
+    {'result': final result} => _decodeResult(
+      _helloRequest(apolloProtocolVersion),
+      result,
+    ),
+    _ => throw const RpcTransportException('invalid hello reply'),
+  };
 }
+
+WireRequest<HelloInfo> _helloRequest(int protocolVersion) =>
+    WireRequest.hello(HelloParams(protocolVersion: protocolVersion))
+        .map(helloInfoFromWire);
 
 Future<void> _ignoreShutdownErrors(Future<void> future) async {
   try {

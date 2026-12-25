@@ -1,14 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:isolate';
-import 'dart:typed_data';
 
-import 'package:apollo/noise/domain/noise_constants.dart';
 import 'package:apollo/noise/domain/noise_session.dart';
 import 'package:stream_channel/stream_channel.dart';
-
-Future<Uint8List> _encodeLargeMessage(String message) =>
-    Isolate.run(() => utf8.encode(message));
 
 final class NoiseStringStreamChannel extends StreamChannelMixin<String> {
   new(this._noiseChannel) {
@@ -40,10 +34,7 @@ final class NoiseStringStreamChannel extends StreamChannelMixin<String> {
       if (_closed) {
         return;
       }
-      final encoded = message.length > noiseMaxChunkPayloadBytes
-          ? await _encodeLargeMessage(message)
-          : utf8.encode(message);
-      await _noiseChannel.sendMessage(encoded);
+      await _noiseChannel.sendMessage(utf8.encode(message));
     });
     unawaited(
       _sendChain.catchError((Object error, StackTrace stackTrace) {

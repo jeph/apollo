@@ -132,7 +132,7 @@ void main() {
     test('should shrink repetitive text and restore it exactly', () async {
       final message = utf8.encode('🚀 chat history — 日本語 & café\n' * 9000);
 
-      final frames = await encodeMessage(message, compressor: compressor);
+      final frames = encodeMessage(message, compressor: compressor);
 
       expect(message.length, greaterThan(noiseMaxChunkPayloadBytes * 5));
       expect(frames, hasLength(1));
@@ -143,7 +143,7 @@ void main() {
     test('should restore compressed messages split across frames', () async {
       final message = utf8.encode(base64Encode(_randomBytes(200000)));
 
-      final frames = await encodeMessage(message, compressor: compressor);
+      final frames = encodeMessage(message, compressor: compressor);
 
       final reassembler = _reassembler();
       expect(frames.map((frame) => frame.first), [
@@ -160,12 +160,9 @@ void main() {
       final short = utf8.encode('a' * (noiseMinCompressibleBytes - 1));
       final random = _randomBytes(4096);
 
+      expect(encodeMessage(short, compressor: compressor), encodeChunks(short));
       expect(
-        await encodeMessage(short, compressor: compressor),
-        encodeChunks(short),
-      );
-      expect(
-        await encodeMessage(random, compressor: compressor),
+        encodeMessage(random, compressor: compressor),
         encodeChunks(random),
       );
     });
@@ -177,7 +174,7 @@ void main() {
       );
       final message = Uint8List(100000);
 
-      final frames = await encodeMessage(
+      final frames = encodeMessage(
         message,
         compressor: compressor,
         config: config,
@@ -187,7 +184,7 @@ void main() {
     });
 
     test('should reject a message that expands past the limit', () async {
-      final bomb = await compressor.compress(Uint8List(100001));
+      final bomb = compressor.compress(Uint8List(100001));
       final reassembler = _reassembler(
         config: FramingConfig(
           maxChunkPayloadBytes: 1024,

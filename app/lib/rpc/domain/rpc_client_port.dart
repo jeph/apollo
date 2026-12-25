@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:apollo/assistant/domain/assistant_platform.dart';
@@ -5,7 +6,6 @@ import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
-import 'package:apollo/noise/domain/noise_session.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 
@@ -132,11 +132,28 @@ abstract interface class ApolloRpcClient {
 }
 
 abstract interface class ApolloRpcClientFactory {
-  Uint8List encodeHello({required int protocolVersion});
+  ApolloRpcClient create(GatewayChannel channel);
+}
 
-  HelloInfo decodeHello(Uint8List reply);
+abstract interface class GatewayChannel {
+  HelloInfo get helloInfo;
 
-  ApolloRpcClient create(NoiseEncryptedChannel channel);
+  Uint8List get handshakeHash;
+
+  Stream<Object?> get messages;
+
+  StreamSink<Object?> get sink;
+
+  void checkConnectionEvery(Duration interval);
+}
+
+abstract interface class GatewayConnector {
+  Future<GatewayChannel> connect({
+    required RelayConnectionTarget target,
+    required Uint8List psk,
+    required Uint8List remoteStaticPublicKey,
+    required int protocolVersion,
+  });
 }
 
 abstract interface class WebSocketTransportConnector {

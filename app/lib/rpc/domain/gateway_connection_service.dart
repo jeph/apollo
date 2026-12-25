@@ -1,12 +1,7 @@
 import 'dart:typed_data';
 
-import 'package:apollo/noise/domain/message_compressor.dart';
-import 'package:apollo/noise/domain/noise_cipher_port.dart';
-import 'package:apollo/noise/domain/noise_framing.dart';
-import 'package:apollo/noise/domain/noise_session.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
-import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 
 final class ConnectedGateway {
@@ -24,19 +19,10 @@ final class ConnectedGateway {
 }
 
 final class GatewayConnectionService {
-  const new({
-    required this._connector,
-    required this._cipherFactory,
-    required this._compressor,
-    required this._rpcClientFactory,
-    this._framingConfig,
-  });
+  const new({required this._connector, required this._rpcClientFactory});
 
-  final WebSocketTransportConnector _connector;
-  final NoiseCipherFactory _cipherFactory;
-  final MessageCompressor _compressor;
+  final GatewayConnector _connector;
   final ApolloRpcClientFactory _rpcClientFactory;
-  final FramingConfig? _framingConfig;
 
   Future<ConnectedGateway> connectAndNegotiate({
     required RelayConnectionTarget target,
@@ -44,45 +30,16 @@ final class GatewayConnectionService {
     required Uint8List remoteStaticPublicKey,
     int protocolVersion = apolloProtocolVersion,
   }) async {
-    final handshake = await InitiatorHandshake.start(
-      cipher: await _cipherFactory.create(
-        NoiseHandshakeConfig(
-          role: NoiseRole.initiator,
-          psk: psk,
-          remoteStaticPublicKey: remoteStaticPublicKey,
-        ),
-      ),
-      compressor: _compressor,
-      framingConfig: _framingConfig,
-      initialPayload: _rpcClientFactory.encodeHello(
-        protocolVersion: protocolVersion,
-      ),
+    final channel = await _connector.connect(
+      target: target,
+      psk: psk,
+      remoteStaticPublicKey: remoteStaticPublicKey,
+      protocolVersion: protocolVersion,
     );
-    final transport = await _connector.connect(
-      target.toWebSocketUri(),
-      handshake: handshake.firstMessage,
-      relayPassword: target.relayPassword,
+    return ConnectedGateway(
+      helloInfo: channel.helloInfo,
+      client: _rpcClientFactory.create(channel),
+      handshakeHash: channel.handshakeHash,
     );
-    try {
-      final result = await handshake.complete(transport);
-      return ConnectedGateway(
-        helloInfo: _rpcClientFactory.decodeHello(result.remotePayload),
-        client: _rpcClientFactory.create(result.channel),
-        handshakeHash: result.channel.handshakeHash,
-      );
-    } on Object {
-      final closeCode = transport.closeCode;
-      await transport.close();
-      if (closeCode == relayCloseCodeAppRefused) {
-        throw const UnauthorizedRpcException('Hermes refused this phone');
-      }
-      if (isHermesUnavailableRelayCloseCode(closeCode)) {
-        throw RpcTransportException(
-          'Hermes gateway is currently unavailable (close code $closeCode)',
-          errorCode: closeCode,
-        );
-      }
-      rethrow;
-    }
   }
 }

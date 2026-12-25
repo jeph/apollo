@@ -8,6 +8,7 @@ import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/noise/domain/noise_cipher_port.dart';
 import 'package:apollo/noise/domain/noise_session.dart';
 import 'package:apollo/rpc/data/json_rpc_client_adapter.dart';
+import 'package:apollo/rpc/data/noise_gateway_connector.dart';
 import 'package:apollo/rpc/data/noise_stream_channel.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
@@ -24,6 +25,17 @@ const Map<String, Object> emptySyncMetadata = {
   'deleted_conversation_ids': <String>[],
   'closed_prompt_ids': <String>[],
 };
+
+GatewayConnectionService connectionServiceOver(
+  WebSocketTransportConnector connector,
+) => GatewayConnectionService(
+  connector: NoiseGatewayConnector(
+    connector: connector,
+    cipherFactory: CryptographyNoiseCipherFactory(),
+    compressor: const ZlibMessageCompressor(),
+  ),
+  rpcClientFactory: const JsonRpcClientFactory(),
+);
 
 final class _ServerConnector implements WebSocketTransportConnector {
   const new(this._serve);
@@ -99,12 +111,7 @@ connectChat(void Function(json_rpc_2.Peer peer) registerHandlers) async {
     ),
   );
   final client = RpcChatGatewayClient(
-    connectionService: GatewayConnectionService(
-      connector: _ServerConnector(serve),
-      cipherFactory: CryptographyNoiseCipherFactory(),
-      compressor: const ZlibMessageCompressor(),
-      rpcClientFactory: const JsonRpcClientFactory(),
-    ),
+    connectionService: connectionServiceOver(_ServerConnector(serve)),
   );
   final target = ChatGatewayTarget(
     relayUri: Uri.parse('ws://127.0.0.1:8080'),
