@@ -89,6 +89,7 @@ void main() {
       await assistant.render(
         mood: AssistantMood.speaking,
         dark: true,
+        coversNavigationBar: true,
         title: 'Trip',
         seat: (centerX: 540, centerY: 900.5, diameter: 320),
         live: null,
@@ -101,6 +102,7 @@ void main() {
           arguments: {
             'mood': 'speaking',
             'dark': true,
+            'coversNavigationBar': true,
             'title': 'Trip',
             'seat': {'centerX': 540.0, 'centerY': 900.5, 'diameter': 320.0},
             'live': null,
@@ -116,6 +118,7 @@ void main() {
       await assistant.render(
         mood: AssistantMood.resting,
         dark: false,
+        coversNavigationBar: false,
         title: null,
         seat: null,
         live: null,
@@ -128,6 +131,7 @@ void main() {
           arguments: {
             'mood': 'resting',
             'dark': false,
+            'coversNavigationBar': false,
             'title': null,
             'seat': null,
             'live': null,
@@ -143,6 +147,7 @@ void main() {
       await assistant.render(
         mood: AssistantMood.resting,
         dark: false,
+        coversNavigationBar: false,
         title: null,
         seat: null,
         live: (look: LiveLook.resultNext, isHermesWorking: false),
@@ -155,6 +160,7 @@ void main() {
           arguments: {
             'mood': 'resting',
             'dark': false,
+            'coversNavigationBar': false,
             'title': null,
             'seat': null,
             'live': {'look': 'resultNext', 'isHermesWorking': false},
@@ -170,6 +176,7 @@ void main() {
       await assistant.render(
         mood: AssistantMood.resting,
         dark: false,
+        coversNavigationBar: false,
         title: null,
         seat: null,
         live: (look: LiveLook.listening, isHermesWorking: true),

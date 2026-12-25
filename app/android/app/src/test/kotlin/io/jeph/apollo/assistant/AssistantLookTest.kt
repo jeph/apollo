@@ -46,6 +46,13 @@ class AssistantLookTest {
 
     private fun render(live: Map<String, Any>?) = MethodCall(
         "render",
-        mapOf("mood" to "resting", "dark" to false, "title" to null, "seat" to null, "live" to live)
+        mapOf(
+            "mood" to "resting",
+            "dark" to false,
+            "coversNavigationBar" to false,
+            "title" to null,
+            "seat" to null,
+            "live" to live
+        )
     ).assistantLook()
 }

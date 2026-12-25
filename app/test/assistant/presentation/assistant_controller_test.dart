@@ -67,7 +67,7 @@ void main() {
       shelf: shelf,
       phoneControl: FakePhoneControl(supported: false),
       phoneControlPreferences: MemoryPhoneControlPreferencesRepository(),
-    )..layout(dark: true, seat: _seat);
+    )..layout(dark: true, coversNavigationBar: true, seat: _seat);
     await assistant.initialize();
     await connect();
     await pumpEventQueue();
@@ -212,6 +212,7 @@ void main() {
       expect(platform.renders.last, (
         mood: AssistantMood.resting,
         dark: true,
+        coversNavigationBar: true,
         title: 'First question',
         seat: _seat,
         live: null,
@@ -314,9 +315,9 @@ void main() {
       await close();
       platform.renders.clear();
       assistant
-        ..layout(dark: true, seat: _seat)
-        ..layout(dark: false, seat: _seat)
-        ..layout(dark: false, seat: null);
+        ..layout(dark: true, coversNavigationBar: true, seat: _seat)
+        ..layout(dark: false, coversNavigationBar: true, seat: _seat)
+        ..layout(dark: false, coversNavigationBar: true, seat: null);
       expect(
         [for (final render in platform.renders) (render.dark, render.seat)],
         [(false, _seat), (false, null)],

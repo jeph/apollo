@@ -13,6 +13,7 @@ import 'package:apollo/live/domain/live_state.dart';
 typedef AssistantRender = ({
   AssistantMood mood,
   bool dark,
+  bool coversNavigationBar,
   String? title,
   OrbPlace? seat,
   BubbleLook? live,
@@ -83,6 +84,7 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   Future<void> render({
     required AssistantMood mood,
     required bool dark,
+    required bool coversNavigationBar,
     required String? title,
     required OrbPlace? seat,
     required BubbleLook? live,
@@ -92,6 +94,7 @@ final class FakeAssistantPlatform implements AssistantPlatform {
     renders.add((
       mood: mood,
       dark: dark,
+      coversNavigationBar: coversNavigationBar,
       title: title,
       seat: seat,
       live: live,

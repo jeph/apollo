@@ -17,6 +17,7 @@ import 'package:apollo/assistant/presentation/living_bubble.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
+import 'package:apollo/chat/presentation/chat_workspace.dart';
 import 'package:apollo/chat/presentation/conversation_preview.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/smooth_height.dart';
@@ -172,6 +173,7 @@ class _AssistantSheetState extends State<AssistantSheet>
     _reportedSlide = _remainingSlide;
     _controller.layout(
       dark: Theme.of(context).brightness == Brightness.dark,
+      coversNavigationBar: !_floats,
       seat: _seatPlace(),
     );
   }
@@ -187,6 +189,9 @@ class _AssistantSheetState extends State<AssistantSheet>
       diameter: seat.size.width * ratio,
     );
   }
+
+  bool get _floats =>
+      MediaQuery.sizeOf(context).width >= ChatWorkspace.sidebarBreakpoint;
 
   bool get _bubbleLanded =>
       _flight.isCompleted || (_entrance != null && _origin == null);
@@ -245,10 +250,14 @@ class _AssistantSheetState extends State<AssistantSheet>
     final media = MediaQuery.of(context);
     final safe = media.viewPadding;
     final keyboard = media.viewInsets.bottom;
-    final bottom = math.max(keyboard, safe.bottom) + _margin;
+    final gap = _floats ? _margin : 0.0;
+    final behindNavigationBar = _floats
+        ? 0.0
+        : math.max<double>(0, safe.bottom - keyboard);
+    final bottom = math.max(keyboard, safe.bottom) + gap;
     final spaceBelow = _spaceBelow(context);
     final size = Size(
-      media.size.width - safe.horizontal - 2 * _margin,
+      media.size.width - safe.horizontal - 2 * gap,
       math.max(0, media.size.height - safe.top - _margin - bottom),
     );
     return PopScope<void>(
@@ -266,9 +275,9 @@ class _AssistantSheetState extends State<AssistantSheet>
               onTap: _close,
             ),
             Positioned(
-              left: safe.left + _margin,
-              right: safe.right + _margin,
-              bottom: bottom,
+              left: safe.left + gap,
+              right: safe.right + gap,
+              bottom: bottom - behindNavigationBar,
               child: AnimatedBuilder(
                 animation: _position,
                 builder: (_, child) => Transform.translate(
@@ -289,7 +298,11 @@ class _AssistantSheetState extends State<AssistantSheet>
                     listenable: _controller,
                     builder: (_, _) => CompositedTransformTarget(
                       link: _top,
-                      child: _buildSheet(size, keyboardOpen: keyboard > 0),
+                      child: _buildSheet(
+                        size,
+                        behindNavigationBar: behindNavigationBar,
+                        keyboardOpen: keyboard > 0,
+                      ),
                     ),
                   ),
                 ),
@@ -335,7 +348,11 @@ class _AssistantSheetState extends State<AssistantSheet>
     );
   }
 
-  Widget _buildSheet(Size maxSize, {required bool keyboardOpen}) {
+  Widget _buildSheet(
+    Size maxSize, {
+    required double behindNavigationBar,
+    required bool keyboardOpen,
+  }) {
     const rowHeight = AssistantChatRow.height + _rowGap;
     final showsRow = maxSize.height >= rowHeight + _minCardHeight;
     final cardHeight = maxSize.height - (showsRow ? rowHeight : 0);
@@ -350,7 +367,12 @@ class _AssistantSheetState extends State<AssistantSheet>
         children: [
           if (showsRow)
             Padding(
-              padding: const EdgeInsets.only(bottom: _rowGap),
+              padding: EdgeInsets.fromLTRB(
+                _floats ? 0 : _margin,
+                0,
+                _floats ? 0 : _margin,
+                _rowGap,
+              ),
               child: AssistantChatRow(
                 chat: _controller.chat,
                 openIds: _controller.shelf.ids,
@@ -376,22 +398,35 @@ class _AssistantSheetState extends State<AssistantSheet>
               ),
             ),
           ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: cardHeight),
-            child: _buildCard(cardHeight, keyboardOpen: keyboardOpen),
+            constraints: BoxConstraints(
+              maxHeight: cardHeight + behindNavigationBar,
+            ),
+            child: _buildCard(
+              cardHeight,
+              behindNavigationBar: behindNavigationBar,
+              keyboardOpen: keyboardOpen,
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildCard(double maxHeight, {required bool keyboardOpen}) {
-    const radius = BorderRadius.all(Radius.circular(36));
+  Widget _buildCard(
+    double maxHeight, {
+    required double behindNavigationBar,
+    required bool keyboardOpen,
+  }) {
+    const corner = Radius.circular(36);
+    final radius = _floats
+        ? const BorderRadius.all(corner)
+        : const BorderRadius.vertical(top: corner);
     final chat = _controller.chat;
     final place = _controller.place;
     return DecoratedBox(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         borderRadius: radius,
-        boxShadow: [
+        boxShadow: const [
           BoxShadow(
             color: Color(0x40161326),
             blurRadius: 34,
@@ -474,6 +509,7 @@ class _AssistantSheetState extends State<AssistantSheet>
                 keyboardOpen: keyboardOpen,
               ),
             ),
+            SizedBox(height: behindNavigationBar),
           ],
         ),
       ),

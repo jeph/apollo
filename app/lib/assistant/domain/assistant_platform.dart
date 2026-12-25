@@ -136,6 +136,7 @@ abstract interface class AssistantPlatform {
   Future<void> render({
     required AssistantMood mood,
     required bool dark,
+    required bool coversNavigationBar,
     required String? title,
     required OrbPlace? seat,
     required BubbleLook? live,

@@ -47,11 +47,11 @@ typedef _Draft = ({
   bool dictated,
 });
 
+typedef _Look = ({bool dark, bool coversNavigationBar, OrbPlace? seat});
 typedef _Frame = ({
   AssistantMood mood,
-  bool dark,
   String? title,
-  OrbPlace? seat,
+  _Look look,
   BubbleLook? live,
   LiveApproval? approval,
 });
@@ -176,7 +176,7 @@ final class AssistantController extends ChangeNotifier {
   bool _mayShowScreen = false;
   bool _hasScreenAccess = false;
   bool _mayOfferScreenAccess = false;
-  ({bool dark, OrbPlace? seat})? _look;
+  _Look? _look;
   _Frame? _rendered;
 
   /// Listening, speaking or, when neither, null.
@@ -410,8 +410,12 @@ final class AssistantController extends ChangeNotifier {
     }
   }
 
-  void layout({required bool dark, required OrbPlace? seat}) {
-    _look = (dark: dark, seat: seat);
+  void layout({
+    required bool dark,
+    required bool coversNavigationBar,
+    required OrbPlace? seat,
+  }) {
+    _look = (dark: dark, coversNavigationBar: coversNavigationBar, seat: seat);
     _render();
   }
 
@@ -1339,9 +1343,8 @@ final class AssistantController extends ChangeNotifier {
     if (look == null) return;
     final frame = (
       mood: mood,
-      dark: look.dark,
       title: _title,
-      seat: look.seat,
+      look: look,
       live: _live?.look,
       approval: _live?.approval,
     );
@@ -1354,9 +1357,10 @@ final class AssistantController extends ChangeNotifier {
     try {
       await _platform.render(
         mood: frame.mood,
-        dark: frame.dark,
+        dark: frame.look.dark,
+        coversNavigationBar: frame.look.coversNavigationBar,
         title: frame.title,
-        seat: frame.seat,
+        seat: frame.look.seat,
         live: frame.live,
         approval: frame.approval,
       );

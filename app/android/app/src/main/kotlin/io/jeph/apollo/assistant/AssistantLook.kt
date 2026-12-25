@@ -10,6 +10,7 @@ import java.util.Locale
 internal class AssistantLook(
     val mood: OrbMood,
     val dark: Boolean,
+    val coversNavigationBar: Boolean,
     val title: String?,
     val seat: OrbPlace?,
     val live: BubbleLook?,
@@ -21,6 +22,7 @@ internal class AssistantLook(
 internal fun MethodCall.assistantLook() = AssistantLook(
     mood = OrbMood.valueOf(requireNotNull(argument<String>("mood")).uppercase(Locale.ROOT)),
     dark = requireNotNull(argument("dark")),
+    coversNavigationBar = requireNotNull(argument("coversNavigationBar")),
     title = argument("title"),
     seat = argument<Map<String, Number>>("seat")?.let {
         OrbPlace(

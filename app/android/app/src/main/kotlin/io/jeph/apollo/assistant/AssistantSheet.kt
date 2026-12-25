@@ -17,7 +17,7 @@ import io.jeph.apollo.overlay.changeWith
 internal class AssistantSheet(
     private val app: ApolloApplication,
     private val session: VoiceInteractionSession,
-    private val window: Window,
+    val window: Window,
     private val stage: CaptureStage<Bitmap>,
     private val onClosed: () -> Unit
 ) {
@@ -76,7 +76,7 @@ internal class AssistantSheet(
         window.setTouchable(true)
         // While Flutter starts, the keyboard would cover the waiting bubble.
         window.opensWithKeyboard(!resume && !cold)
-        window.matchBarsToTheme(app)
+        window.matchBars(app, assistant.bubble.look)
         if (cold) orb.appear(waiting, rest) else waiting?.let(orb::hold)
         container.afterFrame {
             if (!assistant.openings.open) return@afterFrame
@@ -219,11 +219,15 @@ private fun Window.opensWithKeyboard(opens: Boolean) = setSoftInputMode(
         }
 )
 
-private fun Window.matchBarsToTheme(context: Context) {
+internal fun Window.matchBars(context: Context, look: AssistantLook?) {
     val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
     val light = night != Configuration.UI_MODE_NIGHT_YES
+    val card = look?.takeIf { it.coversNavigationBar }
     insets.apply {
         isAppearanceLightStatusBars = light
-        isAppearanceLightNavigationBars = light
+        isAppearanceLightNavigationBars = if (card == null) light else !card.dark
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        isNavigationBarContrastEnforced = card == null
     }
 }

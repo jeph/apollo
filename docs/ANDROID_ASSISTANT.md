@@ -115,6 +115,7 @@ Apollo refuses these. Hermes has to leave them to you.
 
 ## Chats
 
+- On a phone, the card reaches the sides and the bottom of the screen. On a wide screen, such as an unfolded foldable or a tablet, it floats with a small gap around it.
 - Above the card is a row. Apollo's bubble starts a new chat, and the last button opens all chats and the Inbox. Tap either again to close the sheet. A tap outside it, also on an empty spot of the row, does the same.
 - Between them are the chats you started or opened in the assistant, like chat bubbles. Drag the row sideways to see more of them.
 - A turning ring means Hermes is working in that chat, a dot means there is a new reply, and an outline marks the open chat.

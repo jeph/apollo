@@ -41,6 +41,7 @@ final class AndroidAssistant implements AssistantPlatform {
   Future<void> render({
     required AssistantMood mood,
     required bool dark,
+    required bool coversNavigationBar,
     required String? title,
     required OrbPlace? seat,
     required BubbleLook? live,
@@ -48,6 +49,7 @@ final class AndroidAssistant implements AssistantPlatform {
   }) => _invoke('render', {
     'mood': mood.name,
     'dark': dark,
+    'coversNavigationBar': coversNavigationBar,
     'title': title,
     'seat': seat == null
         ? null

@@ -83,7 +83,7 @@ void main() {
         startTimer: timers.start,
         now: () => DateTime(2026, 12, 24, 9),
       ),
-    )..layout(dark: false, seat: null);
+    )..layout(dark: false, coversNavigationBar: true, seat: null);
     await assistant.initialize();
     await stack.service.connect(
       ChatGatewayTarget(

@@ -420,7 +420,7 @@ void main() {
       );
       final long = tester.getRect(sheet);
       expect(long.height, greaterThan(short));
-      expect((long.top, long.bottom), (8 + 62 + 5, 836));
+      expect((long.top, long.bottom), (8 + 62 + 5, 844));
       final history = tester.widget<CustomScrollView>(
         find.byType(CustomScrollView),
       );
@@ -527,7 +527,7 @@ void main() {
       tester.view.viewInsets = const FakeViewPadding(bottom: 336);
       await tester.enterText(field, 'Lisboa');
       await settle(tester);
-      expect(tester.getRect(sheet).bottom, 844 - 336 - 8);
+      expect(tester.getRect(sheet).bottom, 844 - 336);
       await tester.tap(find.byTooltip('Send answer'));
       await settle(tester);
       expect(stack.gatewayClient.promptResponses.single.text, 'Lisboa');
@@ -559,7 +559,7 @@ void main() {
       await open(tester);
       tester.view.viewInsets = const FakeViewPadding(bottom: 336);
       await settle(tester);
-      expect(tester.getRect(sheet).bottom, 844 - 336 - 8);
+      expect(tester.getRect(sheet).bottom, 844 - 336);
       await tester.enterText(composer, 'Did my salary arrive?');
       await settle(tester);
       await tester.tap(find.byTooltip('Send message'));
@@ -877,17 +877,57 @@ void main() {
         ),
       );
       await settleLiveStreams(tester, settleAnimations: false);
-      expect(tester.getRect(sheet).bottom, 836);
+      expect(tester.getRect(sheet).bottom, 844);
       await settle(tester);
     });
 
-    testWidgets('should reach almost to the edges of an unfolded phone', (
+    testWidgets('should float above the navigation bar of an unfolded phone', (
       tester,
     ) async {
-      tester.view.physicalSize = const Size(884, 1104);
+      tester.view
+        ..physicalSize = const Size(884, 1104)
+        ..viewPadding = const FakeViewPadding(bottom: 24);
       await open(tester);
       final rect = tester.getRect(sheet);
-      expect((rect.left, rect.right), (8, 876));
+      expect((rect.left, rect.right, rect.bottom), (8, 876, 1104 - 24 - 8));
+      expect(platform.renders.last.coversNavigationBar, isFalse);
+    });
+
+    testWidgets('should fill the edges of a phone and keep the text field '
+        'above the navigation bar', (tester) async {
+      tester.view.viewPadding = const FakeViewPadding(bottom: 48);
+      await open(tester);
+      final rect = tester.getRect(sheet);
+      expect((rect.left, rect.right, rect.bottom), (0, 390, 844));
+      expect(
+        tester.getRect(find.byType(ChatComposer)).bottom,
+        lessThanOrEqualTo(844 - 48),
+      );
+      expect(platform.renders.last.coversNavigationBar, isTrue);
+    });
+
+    testWidgets('should not leave room for the navigation bar above the '
+        'keyboard', (tester) async {
+      tester.view
+        ..viewPadding = const FakeViewPadding(bottom: 48)
+        ..viewInsets = const FakeViewPadding(bottom: 336);
+      await open(tester);
+      expect(tester.getRect(sheet).bottom, 844 - 336);
+      expect(tester.getRect(find.byType(ChatComposer)).bottom, 844 - 336);
+    });
+
+    testWidgets('should follow a phone that is unfolded and folded again', (
+      tester,
+    ) async {
+      await open(tester);
+      tester.view.physicalSize = const Size(884, 1104);
+      await settle(tester);
+      final unfolded = tester.getRect(sheet);
+      expect((unfolded.left, unfolded.right, unfolded.bottom), (8, 876, 1096));
+      tester.view.physicalSize = const Size(390, 844);
+      await settle(tester);
+      final folded = tester.getRect(sheet);
+      expect((folded.left, folded.right, folded.bottom), (0, 390, 844));
     });
 
     testWidgets('should fit a narrow phone with large text', (tester) async {
@@ -908,7 +948,7 @@ void main() {
         approval: ChatApprovalPrompt(command: word, actions: const []),
       );
       final rect = tester.getRect(sheet);
-      expect((rect.left, rect.right), (8, 312));
+      expect((rect.left, rect.right), (0, 320));
       await hermes(
         tester,
         ChatPromptClosedEvent(
@@ -939,7 +979,7 @@ void main() {
       for (var i = 0; i < frames; i++) {
         await tester.pump(frame);
         tops.add(tester.getRect(sheet).top);
-        expect(tester.getRect(sheet).bottom, closeTo(836, 0.01));
+        expect(tester.getRect(sheet).bottom, closeTo(844, 0.01));
       }
       return tops;
     }
@@ -1128,7 +1168,7 @@ void main() {
         tester.view.viewInsets = FakeViewPadding(bottom: inset);
         await tester.pump(frame);
         final rect = tester.getRect(sheet);
-        expect(rect.bottom, 836 - inset);
+        expect(rect.bottom, 844 - inset);
         expect(rect.top, greaterThanOrEqualTo(8));
       }
       await settle(tester);
