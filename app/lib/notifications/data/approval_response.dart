@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:apollo/assistant/data/shared_preferences_assistant_bubble.dart';
+import 'package:apollo/config/data/developer_log_sink.dart';
+import 'package:apollo/config/domain/app_logger.dart';
+import 'package:apollo/config/domain/log_level.dart';
 import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/notifications/data/android_device_lock.dart';
 import 'package:apollo/notifications/data/android_notifications.dart';
@@ -45,7 +48,12 @@ Future<void> receiveApprovalAction(NotificationResponse response) async {
     respond: const RpcApprovalResponse(
       connectionService: GatewayConnectionService(
         connector: IsolateGatewayConnector(webSocketGatewayConnector),
-        rpcClientFactory: JsonRpcClientFactory(),
+        rpcClientFactory: JsonRpcClientFactory(
+          log: FilteringAppLogger(
+            minimumLevel: LogLevel.warning,
+            sink: DeveloperLogSink(),
+          ),
+        ),
       ),
     ).respond,
     onClosed: SharedPreferencesAssistantBubble().markAnswered,

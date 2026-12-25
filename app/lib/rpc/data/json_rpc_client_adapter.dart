@@ -6,7 +6,9 @@ import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/message_search.dart';
+import 'package:apollo/config/domain/app_logger.dart';
 import 'package:apollo/live/domain/telling_judge.dart';
+import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/rpc/data/rpc_message_codec.dart';
 import 'package:apollo/rpc/data/wire_mappers.dart';
@@ -21,12 +23,14 @@ import 'package:pool/pool.dart';
 import 'package:stream_channel/stream_channel.dart';
 
 const _sendAttachmentsFailure = 'Could not send attachments.';
+const _logTag = 'gateway';
 
 final class JsonRpcClientAdapter implements ApolloRpcClient {
   new(
     StreamChannel<Object?> channel, {
     required this._checkConnectionEvery,
     required this._checkConnectionNow,
+    required this._log,
     this._helloSyncFrom,
   }) : _peer = json_rpc_2.Peer.withoutJson(channel) {
     _updateConnectionCheck();
@@ -35,12 +39,13 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     );
     _peer.registerFallback(_handleServerNotification);
     _listenFuture = _peer.listen();
-    unawaited(_listenFuture.whenComplete(_closeEvents));
+    unawaited(_finishWithConnection());
   }
 
   final json_rpc_2.Peer _peer;
   final void Function(Duration interval) _checkConnectionEvery;
   final void Function(Duration patience) _checkConnectionNow;
+  final AppLogger _log;
   final Completer<SyncResult?> _helloSync = Completer<SyncResult?>();
   SyncPosition? _helloSyncFrom;
   List<RpcServerEvent>? _eventsAfterHelloSync;
@@ -750,6 +755,22 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
       ..clear();
   }
 
+  Future<void> _finishWithConnection() async {
+    try {
+      await _listenFuture;
+    } on Object catch (error, stackTrace) {
+      if (!_isDroppedConnection(error)) rethrow;
+      _log.warning(
+        'The connection to Hermes dropped',
+        tag: _logTag,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    } finally {
+      await _closeEvents();
+    }
+  }
+
   Future<void> _closeEvents() async {
     _pendingEvents.clear();
     if (!_helloSync.isCompleted) _helloSync.complete(null);
@@ -758,6 +779,9 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     }
   }
 }
+
+bool _isDroppedConnection(Object error) =>
+    error is TruncatedMessageException || error is RpcTransportException;
 
 void _checkPictureSize(Uint8List jpeg) {
   if (jpeg.length <= maxScreenCaptureBytes) return;
@@ -807,7 +831,9 @@ T _decodeResult<T>(
 }
 
 final class JsonRpcClientFactory implements ApolloRpcClientFactory {
-  const new();
+  const new({required this._log});
+
+  final AppLogger _log;
 
   @override
   ApolloRpcClient create(GatewayChannel channel, {SyncPosition? syncFrom}) =>
@@ -815,6 +841,7 @@ final class JsonRpcClientFactory implements ApolloRpcClientFactory {
         StreamChannel.withCloseGuarantee(channel.messages, channel.sink),
         checkConnectionEvery: channel.checkConnectionEvery,
         checkConnectionNow: channel.checkConnectionNow,
+        log: _log,
         helloSyncFrom: syncFrom,
       );
 }

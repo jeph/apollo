@@ -238,9 +238,9 @@ Future<void> main() async {
   );
 
   final sha256 = CryptographySha256Digest();
-  const gatewayConnectionService = GatewayConnectionService(
-    connector: IsolateGatewayConnector(webSocketGatewayConnector),
-    rpcClientFactory: JsonRpcClientFactory(),
+  final gatewayConnectionService = GatewayConnectionService(
+    connector: const IsolateGatewayConnector(webSocketGatewayConnector),
+    rpcClientFactory: JsonRpcClientFactory(log: logger),
   );
   final database = ApolloDatabase.open(
     databaseDirectory: isDesktop ? getApplicationSupportDirectory : null,

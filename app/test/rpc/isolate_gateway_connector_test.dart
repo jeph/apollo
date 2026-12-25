@@ -34,6 +34,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:json_rpc_2/json_rpc_2.dart' as json_rpc_2;
 
 import '../support/memory_transport.dart';
+import '../support/recording_log_sink.dart';
 
 const _patience = Duration(seconds: 10);
 const _crashInterval = Duration(milliseconds: 1);
@@ -66,6 +67,7 @@ final class _PhoneTransport implements BinaryTransportChannel {
   final WebSocket socket;
   final WebSocketBinaryChannel _channel;
   Uint8List? _handshake;
+  int? framesUntilDrop;
 
   @override
   int? get closeCode => _channel.closeCode;
@@ -78,7 +80,12 @@ final class _PhoneTransport implements BinaryTransportChannel {
   }
 
   @override
-  Future<void> sendBytes(Uint8List payload) => _channel.sendBytes(payload);
+  Future<void> sendBytes(Uint8List payload) async {
+    final framesLeft = framesUntilDrop;
+    if (framesLeft == 0) return await _channel.close();
+    if (framesLeft != null) framesUntilDrop = framesLeft - 1;
+    await _channel.sendBytes(payload);
+  }
 
   @override
   void checkConnectionEvery(Duration interval) =>
@@ -205,9 +212,10 @@ final class _Phone {
       workers: _workers.sendPort,
     ),
   );
+  final log = RecordingLogSink();
   late final service = GatewayConnectionService(
     connector: connector,
-    rpcClientFactory: const JsonRpcClientFactory(),
+    rpcClientFactory: JsonRpcClientFactory(log: log.logger),
   );
 }
 
@@ -364,7 +372,7 @@ Future<void> _connectAndExit((PairedGateway, SendPort) start) async {
   final (gateway, connected) = start;
   await const GatewayConnectionService(
     connector: IsolateGatewayConnector(webSocketGatewayConnector),
-    rpcClientFactory: JsonRpcClientFactory(),
+    rpcClientFactory: JsonRpcClientFactory(log: quietLogger),
   ).connectAndNegotiate(
     target: gateway.toConnectionTarget(),
     psk: gateway.deviceSecret,
@@ -752,6 +760,29 @@ void main() {
       expect(await client.fetchCommands(), isEmpty);
       expect(client.connectionState, ChatGatewayConnectionState.connected);
       expect(hermes.connected, 2);
+    });
+
+    test('should log a connection that drops in the middle of a message and '
+        'reconnect', () async {
+      var hasDropped = false;
+      final hermes = await _Hermes.answering((session) async {
+        if (hasDropped) return await _echo(session);
+        hasDropped = true;
+        session.transport.framesUntilDrop = 1;
+        await session.channel.sendJson(
+          base64Encode(_randomBytes(noiseMaxChunkPayloadBytes * 2)),
+        );
+      });
+      await client.connect(hermes.chatTarget);
+      await _until(
+        () => client.connectionState == ChatGatewayConnectionState.disconnected,
+      );
+
+      await client.connect(hermes.chatTarget);
+      expect(client.connectionState, ChatGatewayConnectionState.connected);
+      await client.disconnect();
+      await _expectReleased(phone, hermes);
+      expect(phone.log.entries.single.error, isA<TruncatedMessageException>());
     });
 
     test('should upload and download a large file intact', () async {

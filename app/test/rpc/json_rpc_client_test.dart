@@ -10,9 +10,12 @@ import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/message_search.dart';
+import 'package:apollo/config/domain/app_logger.dart';
+import 'package:apollo/config/domain/log_level.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/noise/domain/noise_constants.dart';
+import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/notifications/data/rpc_push_revocation.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/rpc/data/json_rpc_client_adapter.dart';
@@ -28,6 +31,7 @@ import 'package:stream_channel/stream_channel.dart';
 
 import '../support/memory_transport.dart';
 import '../support/noise_rpc_server.dart';
+import '../support/recording_log_sink.dart';
 
 const Map<String, Object> _completedTool = {
   'conversation_id': 'trip',
@@ -171,6 +175,7 @@ void main() {
         jsonDocument.bind(channel.local),
         checkConnectionEvery: checks.add,
         checkConnectionNow: urgentChecks.add,
+        log: quietLogger,
       );
       addTearDown(client.close);
     });
@@ -299,6 +304,75 @@ void main() {
       await sent;
 
       expect(checks, [quiet, waiting, quiet, waiting]);
+    });
+  });
+
+  group('The end of a connection', () {
+    late RecordingLogSink log;
+    late List<Object> uncaught;
+
+    Future<void> endWith(Object? error) async {
+      log = RecordingLogSink();
+      uncaught = [];
+      await runZonedGuarded(() async {
+        final channel = StreamChannelController<Object?>();
+        final client = JsonRpcClientAdapter(
+          channel.local,
+          checkConnectionEvery: (_) {},
+          checkConnectionNow: (_) {},
+          log: log.logger,
+        );
+        final commands = expectLater(
+          client.commands(),
+          throwsA(isA<RpcTransportException>()),
+        );
+        final events = expectLater(client.events, emitsDone);
+
+        if (error != null) channel.foreign.sink.addError(error);
+        unawaited(channel.foreign.sink.close());
+        await commands;
+        await events;
+        await pumpEventQueue();
+      }, (error, _) => uncaught.add(error));
+    }
+
+    for (final error in const [
+      TruncatedMessageException('closed mid-message'),
+      RpcTransportException('WebSocket receive failed'),
+    ]) {
+      test('should be logged once when it is a ${error.runtimeType}', () async {
+        await endWith(error);
+
+        final entry = log.entries.single;
+        expect(
+          entry,
+          LogEntry(
+            level: LogLevel.warning,
+            message: 'The connection to Hermes dropped',
+            tag: 'gateway',
+            error: error,
+            stackTrace: entry.stackTrace,
+          ),
+        );
+        expect(uncaught, isEmpty);
+      });
+    }
+
+    test('should not be logged when Hermes closed it cleanly', () async {
+      await endWith(null);
+
+      expect(log.entries, isEmpty);
+      expect(uncaught, isEmpty);
+    });
+
+    test('should stay an uncaught error when a message was tampered '
+        'with', () async {
+      const error = NoiseAuthenticationException('invalid tag');
+
+      await endWith(error);
+
+      expect(uncaught, [error]);
+      expect(log.entries, isEmpty);
     });
   });
 

@@ -18,6 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:json_rpc_2/json_rpc_2.dart' as json_rpc_2;
 
 import 'memory_transport.dart';
+import 'recording_log_sink.dart';
 
 const Map<String, Object> emptySyncMetadata = {
   'conversation_cursor': 'epoch:1',
@@ -35,7 +36,7 @@ GatewayConnectionService connectionServiceOver(
     cipherFactory: CryptographyNoiseCipherFactory(),
     compressor: rpcMessageCompressor(),
   ),
-  rpcClientFactory: const JsonRpcClientFactory(),
+  rpcClientFactory: const JsonRpcClientFactory(log: quietLogger),
 );
 
 final class _ServerConnector implements WebSocketTransportConnector {

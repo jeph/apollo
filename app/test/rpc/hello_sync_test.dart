@@ -12,6 +12,7 @@ import 'package:stream_channel/stream_channel.dart';
 
 import '../support/chat_fakes.dart';
 import '../support/noise_rpc_server.dart';
+import '../support/recording_log_sink.dart';
 
 const SyncPosition _position = (
   conversationCursor: 'epoch:1',
@@ -107,6 +108,7 @@ void main() {
         channel.local,
         checkConnectionEvery: (_) {},
         checkConnectionNow: (_) {},
+        log: quietLogger,
         helloSyncFrom: _position,
       )..events.listen(events.add);
       addTearDown(client.close);
