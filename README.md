@@ -607,7 +607,7 @@ The emulator keeps running in the background after `up` returns. All commands pr
 
 ### Play Live calls on the emulator
 
-`apollo-dev live run` plays Live calls on a task's emulator by itself and checks what the phone shows, what the voice says and what Hermes gets. The fake voice and the fake model are scripted, so nothing leaves your computer. Run the scenes that your change touches, and all of them (over an hour) before a release that changes Live.
+`apollo-dev live run` plays Live calls on a task's emulator by itself and checks what the phone shows, what the voice says and what Hermes gets. The fake voice and the fake model are scripted, so nothing leaves your computer. Run the scenes that your change touches. A release doesn't need a run of all of them, which takes over an hour.
 
 ```bash
 uv run --project dev apollo-dev live list
