@@ -228,12 +228,6 @@ pub enum PendingSessionFailure {
     Rejected(SessionRejection),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[must_use]
-pub enum SessionAttachError {
-    SessionNotFound,
-}
-
 pub trait SessionIdGenerator: Send + Sync {
     fn generate(&self) -> SessionId;
 }
@@ -541,15 +535,15 @@ impl<P> MailboxRegistry<P> {
         mailbox_id: &MailboxId,
         session_id: &SessionId,
         peer: P,
-    ) -> Result<(), (SessionAttachError, P)> {
+    ) -> Result<(), P> {
         let entry = self.state.lock().await.take_pending(mailbox_id, session_id);
 
         let Some(entry) = entry else {
-            return Err((SessionAttachError::SessionNotFound, peer));
+            return Err(peer);
         };
 
         if let Err(Ok(returned_peer)) = entry.peer_tx.send(Ok(peer)) {
-            return Err((SessionAttachError::SessionNotFound, returned_peer));
+            return Err(returned_peer);
         }
         Ok(())
     }
@@ -676,7 +670,6 @@ mod mailbox_registry {
     use super::PairingChallengeId;
     use super::PendingSessionFailure;
     use super::PluginControlCommand;
-    use super::SessionAttachError;
     use super::SessionId;
     use super::SessionIdGenerator;
     use super::SessionRejection;
@@ -842,10 +835,7 @@ mod mailbox_registry {
         let wrong_mailbox = registry
             .attach_plugin_data(&mailbox_b, &pending.session_id, FakePeer(1))
             .await;
-        assert_eq!(
-            wrong_mailbox,
-            Err((SessionAttachError::SessionNotFound, FakePeer(1)))
-        );
+        assert_eq!(wrong_mailbox, Err(FakePeer(1)));
 
         let first_claim = registry
             .attach_plugin_data(&mailbox_a, &pending.session_id, FakePeer(2))
@@ -855,18 +845,12 @@ mod mailbox_registry {
         let second_claim = registry
             .attach_plugin_data(&mailbox_a, &pending.session_id, FakePeer(3))
             .await;
-        assert_eq!(
-            second_claim,
-            Err((SessionAttachError::SessionNotFound, FakePeer(3)))
-        );
+        assert_eq!(second_claim, Err(FakePeer(3)));
 
         let unknown_session = registry
             .attach_plugin_data(&mailbox_a, &SessionId::new("nonexistent")?, FakePeer(4))
             .await;
-        assert_eq!(
-            unknown_session,
-            Err((SessionAttachError::SessionNotFound, FakePeer(4)))
-        );
+        assert_eq!(unknown_session, Err(FakePeer(4)));
         Ok(())
     }
 
@@ -934,10 +918,7 @@ mod mailbox_registry {
         let attach = registry
             .attach_plugin_data(&mailbox, &pending.session_id, FakePeer(5))
             .await;
-        assert_eq!(
-            attach,
-            Err((SessionAttachError::SessionNotFound, FakePeer(5)))
-        );
+        assert_eq!(attach, Err(FakePeer(5)));
         let retry = registry.request_app_session(&mailbox, phone()?).await;
         assert!(retry.is_ok(), "expected slot to open after rejection");
         Ok(())
@@ -987,10 +968,7 @@ mod mailbox_registry {
             .attach_plugin_data(&mailbox, &session_id, FakePeer(9))
             .await;
 
-        assert_eq!(
-            attach,
-            Err((SessionAttachError::SessionNotFound, FakePeer(9)))
-        );
+        assert_eq!(attach, Err(FakePeer(9)));
         Ok(())
     }
 }

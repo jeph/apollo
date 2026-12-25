@@ -46,7 +46,6 @@ use crate::mailbox::domain::PairingChallengeId;
 use crate::mailbox::domain::PendingAppSession;
 use crate::mailbox::domain::PendingSessionFailure;
 use crate::mailbox::domain::PluginControlCommand;
-use crate::mailbox::domain::SessionAttachError;
 use crate::mailbox::domain::SessionId;
 use crate::mailbox::domain::SessionRejection;
 use crate::mailbox::heartbeat::{DataHeartbeat, Heartbeat, Incoming, Tick};
@@ -59,7 +58,7 @@ use crate::push::domain::{Delivery, Push};
 
 const CONTROL_QUEUE_CAPACITY: usize = 32;
 const DELIVERY_BUDGET: Duration = Duration::from_secs(15);
-pub(super) const WRITE_TIMEOUT: Duration = Duration::from_secs(20);
+const WRITE_TIMEOUT: Duration = Duration::from_secs(20);
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 const CLOSE_CODE_AUTHENTICATION_FAILED: u16 = 1008;
 const MAX_CONCURRENT_PUSHES: usize = 64;
@@ -164,13 +163,6 @@ impl RelayClose {
             reason: Utf8Bytes::from_static(self.reason()),
         }
     }
-}
-
-#[derive(Debug)]
-enum RendezvousOutcome {
-    Paired(Box<WebSocket>),
-    CloseApp(RelayClose),
-    AppDisconnected,
 }
 
 #[derive(Debug)]
@@ -553,7 +545,7 @@ async fn control_loop(
     .await
 }
 
-async fn send_frame(writer: &mut (impl Sink<Message> + Unpin), frame: Message) -> bool {
+pub(super) async fn send_frame(writer: &mut (impl Sink<Message> + Unpin), frame: Message) -> bool {
     let Ok(result) = time::timeout(WRITE_TIMEOUT, writer.send(frame)).await else {
         tracing::debug!("websocket write timeout");
         return false;
@@ -598,13 +590,7 @@ async fn drive_control<E>(
                 if let Err(close) = control.enqueue(&outgoing,Message::Ping(Bytes::new())) {return Some(close);}
                 continue;
             }
-            command = commands.recv() => {
-                let Ok(payload) = control_rpc::encode_control_command(&command?) else {
-                    tracing::error!("failed to serialize control command");
-                    continue;
-                };
-                Some(payload)
-            }
+            command = commands.recv() => control_rpc::encode_control_command(&command?).ok(),
             Some(response) = pushes.next() => response,
             frame = reader.next() => {
                 heartbeat.received();
@@ -649,7 +635,7 @@ async fn handle_plugin_data(
             connection.refund_upgrade();
             tracing::debug!("plugin data websocket attached to pending app session");
         }
-        Err((SessionAttachError::SessionNotFound, mut returned_socket)) => {
+        Err(mut returned_socket) => {
             tracing::debug!("plugin data websocket rejected: session not found");
             close_socket(&mut returned_socket, RelayClose::SessionNotFound).await;
         }
@@ -686,19 +672,17 @@ async fn handle_app_data(
     let session_id = pending.session_id.clone();
     tracing::debug!("app session waiting for plugin data websocket");
 
-    let outcome = wait_for_plugin_peer(&mut app_socket, pending, registry.config()).await;
-    let mut plugin_socket = match outcome {
-        RendezvousOutcome::Paired(plugin_socket) => *plugin_socket,
-        RendezvousOutcome::CloseApp(reason) => {
-            registry.cancel_pending_session(&session_id).await;
-            close_socket(&mut app_socket, reason).await;
-            return;
-        }
-        RendezvousOutcome::AppDisconnected => {
-            registry.cancel_pending_session(&session_id).await;
-            return;
-        }
-    };
+    let mut plugin_socket =
+        match wait_for_plugin_peer(&mut app_socket, pending, registry.config()).await {
+            Ok(plugin_socket) => plugin_socket,
+            Err(close) => {
+                registry.cancel_pending_session(&session_id).await;
+                if let Some(reason) = close {
+                    close_socket(&mut app_socket, reason).await;
+                }
+                return;
+            }
+        };
 
     connection.established();
     if !proof::acknowledge(&mut plugin_socket).await {
@@ -717,7 +701,7 @@ async fn wait_for_plugin_peer(
     app_socket: &mut WebSocket,
     pending: PendingAppSession<WebSocket>,
     config: MailboxConfig,
-) -> RendezvousOutcome {
+) -> Result<WebSocket, Option<RelayClose>> {
     let mut peer_rx = pending.peer_rx;
     let timeout = time::sleep(config.connect_timeout);
     tokio::pin!(timeout);
@@ -727,29 +711,29 @@ async fn wait_for_plugin_peer(
             biased;
             peer_result = &mut peer_rx => {
                 return match peer_result {
-                    Ok(Ok(plugin_socket)) => RendezvousOutcome::Paired(Box::new(plugin_socket)),
+                    Ok(Ok(plugin_socket)) => Ok(plugin_socket),
                     Ok(Err(PendingSessionFailure::PluginOffline)) | Err(_) => {
-                        RendezvousOutcome::CloseApp(RelayClose::PluginOffline)
+                        Err(Some(RelayClose::PluginOffline))
                     }
                     Ok(Err(PendingSessionFailure::Rejected(SessionRejection::Unauthorized))) => {
-                        RendezvousOutcome::CloseApp(RelayClose::AppRefused)
+                        Err(Some(RelayClose::AppRefused))
                     }
                     Ok(Err(PendingSessionFailure::Rejected(SessionRejection::Busy))) => {
-                        RendezvousOutcome::CloseApp(RelayClose::SessionLimit)
+                        Err(Some(RelayClose::SessionLimit))
                     }
                 };
             }
             () = &mut timeout => {
-                return RendezvousOutcome::CloseApp(RelayClose::PluginConnectTimeout);
+                return Err(Some(RelayClose::PluginConnectTimeout));
             }
             maybe_message = app_socket.recv() => {
                 match maybe_message {
                     Some(Ok(Message::Binary(_) | Message::Text(_))) => {
-                        return RendezvousOutcome::CloseApp(RelayClose::PrematureFrame);
+                        return Err(Some(RelayClose::PrematureFrame));
                     }
                     Some(Ok(Message::Ping(_) | Message::Pong(_))) => {}
                     Some(Ok(Message::Close(_)) | Err(_)) | None => {
-                        return RendezvousOutcome::AppDisconnected;
+                        return Err(None);
                     }
                 }
             }
@@ -829,21 +813,16 @@ async fn finalize_bridge_close(
             let _ = other_tx
                 .send(Message::Close(sanitize_close_frame(frame)))
                 .await;
-            let _ = other_tx.close().await;
         }
         DirectionEnd::UnsupportedTextFrame => {
             let frame = RelayClose::UnsupportedDataFrame.into_frame();
             let _ = ended_tx.send(Message::Close(Some(frame))).await;
-            let _ = ended_tx.close().await;
-            let _ = other_tx.send(Message::Close(None)).await;
             let _ = other_tx.close().await;
         }
         DirectionEnd::DestinationExpired => {
-            let _ = ended_tx.send(Message::Close(None)).await;
             let _ = ended_tx.close().await;
         }
         DirectionEnd::TransportEnded => {
-            let _ = other_tx.send(Message::Close(None)).await;
             let _ = other_tx.close().await;
         }
     }

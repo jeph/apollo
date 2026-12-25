@@ -106,8 +106,5 @@ async fn handshake<T>(
 }
 
 pub(super) async fn acknowledge(socket: &mut WebSocket) -> bool {
-    matches!(
-        time::timeout(ws::WRITE_TIMEOUT, socket.send(Message::Text("ok".into()))).await,
-        Ok(Ok(()))
-    )
+    ws::send_frame(socket, Message::Text("ok".into())).await
 }
