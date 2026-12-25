@@ -91,9 +91,12 @@ final class GivenNews {
   }
 
   String _excerptOf(String text) {
-    if (text.length <= _rules.longestExcerpt) return text;
+    final characters = text.runes;
+    if (characters.length <= _rules.longestExcerpt) return text;
     final half = _rules.longestExcerpt ~/ 2;
-    return '${text.substring(0, half)} ${text.substring(text.length - half)}';
+    final start = String.fromCharCodes(characters.take(half));
+    final end = String.fromCharCodes(characters.skip(characters.length - half));
+    return '$start $end';
   }
 
   Telling tell(TellingReason reason) {

@@ -1268,6 +1268,15 @@ void main() {
       expect(conversation.judge.judged, hasLength(5));
     });
 
+    test('should not cut an emoji of a very long result in half', () async {
+      await interrupt(
+        News(id: 'party', kind: NewsKind.result, text: 'A${'🎉' * 5000}Z'),
+      );
+
+      final half = '🎉' * 1999;
+      expect(conversation.judge.judged.single.text, 'A$half ${half}Z');
+    });
+
     test('should not have an approval judged', () async {
       await interrupt(_approval);
 
