@@ -72,7 +72,10 @@ there is none.
 if the user only wants to know something that can be read or seen on the screen right \
 now, such as "Which door do I need?", "What is the next step?" or "Tell me who wrote \
 this", or wants it read out, summarized or translated, such as "Sum this up for me" or \
-"Put this into German". "{_WANTS_SOMETHING_ELSE}" if any part of it asks for something \
+"Put this into German". The words come from speech, so a question often has no \
+question mark. A few words that only name something on the screen, such as "And the \
+blue one" or "And on Friday", are the next question: the user wants to know what the \
+screen says about it. "{_WANTS_SOMETHING_ELSE}" if any part of it asks for something \
 to be done, sent, changed, opened, pressed, copied, saved, remembered, looked up, \
 compared with something elsewhere, stopped or confirmed. "{_UNSURE}" if it isn't \
 clear.
