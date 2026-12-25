@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 enum LiveRemedy {
   retry('Try again'),
   allowMicrophone('Allow'),
+  allowBubble('Allow'),
   openSettings('Open settings');
 
   new(this.label);
@@ -34,6 +35,15 @@ const LiveNotice microphoneBlockedNotice = (
   title: 'Android keeps the microphone off for Apollo',
   detail: 'Allow it under Permissions in Android’s settings.',
   remedy: LiveRemedy.openSettings,
+);
+
+const LiveNotice bubbleBlockedNotice = (
+  icon: Icons.bubble_chart_outlined,
+  title: 'Live needs its bubble',
+  detail:
+      'It shows that Apollo listens, and lets you mute and hang up. Allow '
+      '“Display over other apps” in Android’s settings.',
+  remedy: LiveRemedy.allowBubble,
 );
 
 extension LiveNoticeText on LiveNotice {

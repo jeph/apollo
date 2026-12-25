@@ -137,10 +137,7 @@ class _AssistantSheetControlsState extends State<AssistantSheetControls> {
     );
   }
 
-  void _remedy(LiveRemedy remedy) => unawaited(switch (remedy) {
-    LiveRemedy.retry || LiveRemedy.allowMicrophone => _controller.startLive(),
-    LiveRemedy.openSettings => _controller.openAppSettings(),
-  });
+  void _remedy(LiveRemedy remedy) => unawaited(_controller.remedyLive(remedy));
 
   Widget _composer() {
     final chat = _controller.chat;

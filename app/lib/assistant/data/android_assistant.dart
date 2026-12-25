@@ -41,6 +41,11 @@ final class AndroidAssistant implements AssistantPlatform {
   }
 
   @override
+  Future<bool> canShowBubble() => _invokeBool('canShowBubble');
+  @override
+  Future<bool> requestBubble() => _invokeBool('requestBubble');
+
+  @override
   Future<void> openAppSettings() => _invoke('openAppSettings');
 
   @override
@@ -208,6 +213,12 @@ final class AndroidAssistant implements AssistantPlatform {
     }
     throw AssistantFailure.failed;
   }
+
+  Future<bool> _invokeBool(String method) async =>
+      switch (await _invoke(method)) {
+        final bool result => result,
+        _ => throw AssistantFailure.failed,
+      };
 
   Future<Object?> _invoke(String method, [Object? args]) async {
     try {

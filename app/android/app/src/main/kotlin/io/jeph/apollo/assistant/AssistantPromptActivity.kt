@@ -15,6 +15,6 @@ class AssistantPromptActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (!isFinishing) sheet?.hide()
+        if (!isFinishing && !prompts.leadsAway) sheet?.hide()
     }
 }

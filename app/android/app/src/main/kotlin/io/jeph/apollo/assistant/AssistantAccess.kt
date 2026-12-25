@@ -31,12 +31,28 @@ internal class AssistantAccess(private val context: Context) {
         requireNotNull(context.getSystemService(VoiceInteractionManager::class.java))
             .canReadScreenContext()
 
-    fun microphonePrompt(): Intent? {
+    val overlay get() = Settings.canDrawOverlays(context)
+
+    /** Android's screen for it while it is missing, and what to tell Dart afterwards. */
+    fun permission(request: String): Pair<Intent?, (PromptEnd) -> Any> = when (request) {
+        "requestMicrophone" -> microphonePrompt() to ::microphoneAnswer
+        else -> overlayPrompt() to { overlay }
+    }
+
+    private fun overlayPrompt(): Intent? {
+        if (overlay) return null
+        return Intent(
+            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            Uri.fromParts("package", context.packageName, null)
+        )
+    }
+
+    private fun microphonePrompt(): Intent? {
         if (microphone) return null
         return RequestPermission().createIntent(context, Manifest.permission.RECORD_AUDIO)
     }
 
-    fun microphoneAnswer(end: PromptEnd) = when {
+    private fun microphoneAnswer(end: PromptEnd) = when {
         microphone -> "granted"
         end == PromptEnd.MICROPHONE_BLOCKED -> "blocked"
         else -> "denied"

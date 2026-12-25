@@ -133,6 +133,13 @@ abstract interface class AssistantPlatform {
   Future<AssistantState> requestScreenAccess();
   Future<MicrophonePermission> requestMicrophone();
 
+  /// Whether the bubble may float over other apps.
+  Future<bool> canShowBubble();
+
+  /// Leads to Android's setting for the bubble, unless it is allowed already.
+  /// Whether it is allowed afterwards.
+  Future<bool> requestBubble();
+
   /// Shows what Android allows Apollo, which closes the sheet.
   Future<void> openAppSettings();
 

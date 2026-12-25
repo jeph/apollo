@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
@@ -6,9 +7,12 @@ import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_live.dart';
 import 'package:apollo/assistant/presentation/assistant_sheet.dart';
+import 'package:apollo/assistant/presentation/live_question_sheet.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/live/data/hermes_live_chat.dart';
+import 'package:apollo/live/domain/call_end.dart';
 import 'package:apollo/live/domain/live_settings.dart';
+import 'package:apollo/live/domain/voice_event.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -248,6 +252,89 @@ void main() {
       await tap(tester, find.text('Open settings'));
 
       expect(platform.appSettingsOpenings, 1);
+    });
+  });
+
+  group('With Open in Live', () {
+    setUp(
+      () => settings.save((
+        opensInLive: true,
+        voice: null,
+        hangsUpWhenQuiet: true,
+      )),
+    );
+
+    testWidgets('should have no keyboard until it falls back to text', (
+      tester,
+    ) async {
+      await open(tester);
+      final typesWhileStarting = tester.testTextInput.hasAnyClients;
+      voice.emit(const CallEnded(UsedUp()));
+      await settle(tester);
+
+      expect(typesWhileStarting, isFalse);
+      expect(tester.testTextInput.hasAnyClients, isTrue);
+      expect(find.textContaining('used up'), findsOneWidget);
+    });
+
+    testWidgets('should have no keyboard over the introduction', (
+      tester,
+    ) async {
+      introduction.isAccepted = false;
+      await open(tester);
+      final typesMeanwhile = tester.testTextInput.hasAnyClients;
+
+      await tap(tester, find.text('Not now'));
+
+      expect(typesMeanwhile, isFalse);
+      expect(tester.testTextInput.hasAnyClients, isTrue);
+    });
+
+    group('in Apollo', () {
+      Future<void> ask(WidgetTester tester) async {
+        platform.emit(const AssistantRequestedInApp());
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ApolloTheme.light(),
+            home: Builder(
+              builder: (context) => TextButton(
+                onPressed: () =>
+                    unawaited(showLiveQuestion(context, assistant)),
+                child: const Text('Apollo'),
+              ),
+            ),
+          ),
+        );
+        await settle(tester);
+        await tap(tester, find.text('Apollo'));
+      }
+
+      testWidgets('should explain Live before it starts', (tester) async {
+        introduction.isAccepted = false;
+        await ask(tester);
+
+        await tap(tester, find.text('Start Live'));
+
+        expect(microphone.holds, 1);
+        expect(find.text('Start Live'), findsNothing);
+      });
+
+      testWidgets('should say why there is no call until it is put away', (
+        tester,
+      ) async {
+        platform.showsBubble = false;
+        await ask(tester);
+        expect(find.text('Live needs its bubble'), findsOneWidget);
+
+        await tap(tester, find.text('Allow'));
+        expect(find.text('Live needs its bubble'), findsOneWidget);
+        await tester.tapAt(const Offset(20, 20));
+        await settle(tester);
+
+        expect(find.text('Live needs its bubble'), findsNothing);
+        expect(find.text('Apollo'), findsOneWidget);
+        expect(assistant.liveNotice, isNull);
+      });
     });
   });
 }

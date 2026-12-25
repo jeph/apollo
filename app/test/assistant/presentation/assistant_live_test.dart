@@ -404,6 +404,34 @@ void main() {
       });
     }
 
+    test('should start no call that has no bubble', () async {
+      platform.showsBubble = false;
+      microphoneIs(allowed: false);
+
+      await tapLive();
+
+      expect(assistant.liveNotice?.remedy, LiveRemedy.allowBubble);
+      expect(assistant.isLive, isFalse);
+      expect(platform.microphoneRequests, 0);
+    });
+
+    for (final (outcome, isAllowed) in [
+      ('start once the bubble is allowed', true),
+      ('keep the reason when the bubble stays off', false),
+    ]) {
+      test('should $outcome', () async {
+        platform.showsBubble = false;
+        await tapLive();
+        platform.onBubbleRequest = () => platform.showsBubble = isAllowed;
+
+        await assistant.remedyLive(LiveRemedy.allowBubble);
+        await pumpEventQueue();
+
+        expect(assistant.isLive, isAllowed);
+        expect(assistant.liveNotice == null, isAllowed);
+      });
+    }
+
     test('should start no call for a card that was closed meanwhile', () async {
       microphoneIs(allowed: false);
       await open();
@@ -607,6 +635,48 @@ void main() {
 
       expect(microphone.holds, 1);
       expect(requests, isEmpty);
+    });
+
+    test('should let Hermes see the screen in a call from Apollo', () async {
+      await android(const AssistantRequestedInApp());
+      await hear(const CallReady());
+      await say(_table);
+
+      expect(stack.gatewayClient.sentMessages.last.canShowScreen, isTrue);
+    });
+
+    for (final (missing, forbid) in [
+      ('the introduction', () => introduction.isAccepted = false),
+      ('its bubble', () => platform.showsBubble = false),
+    ]) {
+      test('should ask about $missing in Apollo, over a new chat', () async {
+        final requests = <AssistantAppRequest>[];
+        assistant.appRequests.listen(requests.add);
+        forbid();
+
+        await android(const AssistantRequestedInApp());
+        final asked = (assistant.asksInApp, assistant.isLive);
+        await android(const AssistantRequestedInApp());
+
+        expect(asked, (true, false));
+        expect(requests, [(conversationId: null, notice: null)]);
+        assistant.dismissLiveQuestion();
+        expect(
+          (assistant.asksInApp, assistant.isIntroducingLive),
+          (false, false),
+        );
+      });
+    }
+
+    test('should start in Apollo once the bubble is allowed', () async {
+      platform.showsBubble = false;
+      await android(const AssistantRequestedInApp());
+      platform.onBubbleRequest = () => platform.showsBubble = true;
+
+      await assistant.remedyLive(LiveRemedy.allowBubble);
+      await pumpEventQueue();
+
+      expect((assistant.asksInApp, assistant.isLive), (false, true));
     });
 
     test('should go on with a call while Apollo starts a new chat', () async {

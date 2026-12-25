@@ -168,6 +168,7 @@ final class AssistantController extends ChangeNotifier {
 
   bool _isOpen = false;
   bool _isOpeningLive = false;
+  bool _asksInApp = false;
   int _openings = 0;
   int _asked = 0;
   AssistantPlace _place = AssistantPlace.chat;
@@ -248,7 +249,11 @@ final class AssistantController extends ChangeNotifier {
   bool get isLive => _live?.isOn ?? false;
 
   /// The card was opened to talk rather than to type.
-  bool get opensInLive => _isOpeningLive || isLive;
+  bool get opensInLive =>
+      _isOpeningLive || isLive || (_live?.isPreparing ?? false);
+
+  /// Apollo has to show [liveNotice] or the introduction, as no card is open.
+  bool get asksInApp => _asksInApp && (isIntroducingLive || liveNotice != null);
 
   bool get isLiveStarting => _live?.isStarting ?? false;
 
@@ -463,9 +468,21 @@ final class AssistantController extends ChangeNotifier {
 
   /// Starts a Live call in the open chat, or in a new one. False when none
   /// starts: the open card then says why, or first explains Live and asks for
-  /// the microphone. Without a card nothing happens. A voice message has to
-  /// be sent or discarded first.
-  Future<bool> startLive() async {
+  /// the microphone. After [AssistantRequestedInApp], Apollo does so. A voice
+  /// message has to be sent or discarded first.
+  Future<bool> startLive({bool allowsBubble = false}) async {
+    _isOpeningLive = true;
+    try {
+      final starts = await _startLive(allowsBubble: allowsBubble);
+      if (starts) _asksInApp = false;
+      return starts;
+    } finally {
+      _isOpeningLive = false;
+      _changed();
+    }
+  }
+
+  Future<bool> _startLive({required bool allowsBubble}) async {
     final live = _live;
     if (live == null || isLive || isRecording || !_isPaired()) return false;
     final interruptsReply = _voice == AssistantMood.speaking;
@@ -481,6 +498,7 @@ final class AssistantController extends ChangeNotifier {
       ),
       onRequestSent: _followLiveRequest,
       onStopAsked: _followLiveStop,
+      allowsBubble: allowsBubble,
     );
   }
 
@@ -491,9 +509,26 @@ final class AssistantController extends ChangeNotifier {
 
   void declineLiveIntroduction() => _live?.declineIntroduction();
 
-  void hangUpLive() => _live?.hangUp();
+  /// Closes what [asksInApp] is about.
+  void dismissLiveQuestion() {
+    if (!_asksInApp) return;
+    _asksInApp = false;
+    _live?.dismissNotice();
+    declineLiveIntroduction();
+  }
 
-  Future<void> openAppSettings() => _request(_platform.openAppSettings);
+  Future<void> remedyLive(LiveRemedy remedy) async {
+    switch (remedy) {
+      case LiveRemedy.retry || LiveRemedy.allowMicrophone:
+        await startLive();
+      case LiveRemedy.allowBubble:
+        await startLive(allowsBubble: true);
+      case LiveRemedy.openSettings:
+        await _request(_platform.openAppSettings);
+    }
+  }
+
+  void hangUpLive() => _live?.hangUp();
 
   /// Hermes may go on with it after the call, as if it had been typed here.
   void _followLiveRequest(String conversationId, String messageId) {
@@ -712,22 +747,21 @@ final class AssistantController extends ChangeNotifier {
     }
   }
 
-  /// Apollo has no card, so a call that can't start leaves a new chat there.
+  /// If no call starts, a new chat opens there, with the reason above it.
   Future<void> _startInApp() async {
+    if (asksInApp) return;
     if (_startsWithGesture && !isLive) {
+      unawaited(_prepareScreenAccess());
       startNewChat();
       if (await startLive()) return;
+      _asksInApp = true;
     }
-    if (!_isDisposed) _appRequests.add((conversationId: null, notice: null));
+    if (_isDisposed) return;
+    _appRequests.add((conversationId: null, notice: null));
+    _changed();
   }
 
   bool get _startsWithGesture => _live?.startsWithGesture ?? false;
-
-  Future<void> _startWithGesture() async {
-    await startLive();
-    _isOpeningLive = false;
-    _changed();
-  }
 
   void _forgetChat() {
     _showChat(_createChat());
@@ -750,13 +784,14 @@ final class AssistantController extends ChangeNotifier {
       _openings++;
     }
     _isOpen = true;
+    _asksInApp = false;
     _rendered = null;
     _mayOfferScreenAccess = false;
     unawaited(_prepareScreenAccess());
     if (!resume) {
       _isOpeningLive = _startsWithGesture;
       startNewChat();
-      if (_isOpeningLive) unawaited(_startWithGesture());
+      if (_isOpeningLive) unawaited(startLive());
       return;
     }
     if (conversationId == inboxConversationId) {

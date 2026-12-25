@@ -45,6 +45,8 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   MicrophonePermission microphoneRefusal = MicrophonePermission.denied;
   void Function()? onMicrophoneRequest;
   int appSettingsOpenings = 0;
+  bool showsBubble = true;
+  void Function()? onBubbleRequest;
   AssistantEntrance entrance = (bubble: 7, from: null);
   int entrances = 0;
   int takeovers = 0;
@@ -86,6 +88,18 @@ final class FakeAssistantPlatform implements AssistantPlatform {
     return currentState.microphone
         ? MicrophonePermission.granted
         : microphoneRefusal;
+  }
+
+  @override
+  Future<bool> canShowBubble() async {
+    _throwFailure();
+    return showsBubble;
+  }
+
+  @override
+  Future<bool> requestBubble() async {
+    onBubbleRequest?.call();
+    return await canShowBubble();
   }
 
   @override

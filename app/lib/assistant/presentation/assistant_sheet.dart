@@ -115,7 +115,7 @@ class _AssistantSheetState extends State<AssistantSheet>
       _flight.forward();
     }
     // Not earlier, because the keyboard would cover the waiting bubble.
-    _typesWithoutLive = _isNewChat && _controller.opensInLive;
+    _typesWithoutLive = _isNewChat && (_controller.opensInLive || _introducing);
     final types = _isNewChat && !_typesWithoutLive;
     if (types) _focus.requestFocus();
     if (types && _keyboard == 0) {
@@ -155,7 +155,7 @@ class _AssistantSheetState extends State<AssistantSheet>
     _introducing = _controller.isIntroducingLive;
     if (switched) _replaceFocus();
     if (_isNewChat && (switched || _typesWithoutLive)) {
-      _typesWithoutLive = _controller.opensInLive;
+      _typesWithoutLive = _controller.opensInLive || _introducing;
       if (_typesWithoutLive) return;
       _focus.requestFocus();
       if (_keyboard == 0) _waitForKeyboard();

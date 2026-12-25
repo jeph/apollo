@@ -64,6 +64,9 @@ final class AssistantLive extends ChangeNotifier {
   /// What the user chose while the chat was still opening.
   bool _startsMuted = false;
   bool _isSheetOpen = false;
+
+  /// Apollo itself is open, which can say why no call starts as the card does.
+  bool _isInApp = false;
   bool _hasClosedSheet = false;
   bool _isDisposed = false;
 
@@ -112,6 +115,8 @@ final class AssistantLive extends ChangeNotifier {
   /// [declineIntroduction].
   bool get isIntroducing => _isIntroducing;
 
+  bool get isPreparing => _isPreparing;
+
   /// Whether a call would fail as things are.
   bool get isBlocked =>
       _service.connectionSnapshot.hasFailed ||
@@ -133,8 +138,9 @@ final class AssistantLive extends ChangeNotifier {
   }
 
   /// Whether a call goes ahead, which then waits for the connection by itself.
-  /// If not, the open card says why or asks for what is missing. Without a card
-  /// nothing happens.
+  /// If not, the open card or Apollo says why or asks for what is missing.
+  /// Without either nothing happens. [allowsBubble] first leads to Android's
+  /// setting for it.
   ///
   /// [onRequestSent] gets the IDs of the chat and of the message in it, and
   /// [onStopAsked] those of everything that was sent in the call.
@@ -145,13 +151,16 @@ final class AssistantLive extends ChangeNotifier {
     onRequestSent,
     required void Function(String conversationId, Set<String> messageIds)
     onStopAsked,
+    bool allowsBubble = false,
   }) async {
     if (_isOn || _isPreparing || _isIntroducing) return false;
     _isPreparing = true;
     _isHungUp = false;
     _notice = null;
     try {
-      if (!await _prepare() || _isHungUp) return false;
+      if (!await _prepare(allowsBubble: allowsBubble) || _isHungUp) {
+        return false;
+      }
     } finally {
       _isPreparing = false;
       _changed();
@@ -179,18 +188,25 @@ final class AssistantLive extends ChangeNotifier {
 
   void dismissNotice() => _notice = null;
 
-  Future<bool> _prepare() async {
+  Future<bool> _prepare({required bool allowsBubble}) async {
     if (!isSupported) {
       _show(_noticeOf(const NotSupported()));
       return false;
     }
     if (!await _introduction.wasAccepted()) {
-      _isIntroducing = _isSheetOpen;
+      _isIntroducing = _canAsk;
       return false;
     }
     try {
+      final showsBubble = allowsBubble
+          ? await _platform.requestBubble()
+          : await _platform.canShowBubble();
+      if (!showsBubble) {
+        _show(bubbleBlockedNotice);
+        return false;
+      }
       if ((await _platform.state()).microphone) return true;
-      if (!_isSheetOpen) return false;
+      if (!_canAsk) return false;
       switch (await _platform.requestMicrophone()) {
         case MicrophonePermission.granted:
           return true;
@@ -211,8 +227,10 @@ final class AssistantLive extends ChangeNotifier {
     return false;
   }
 
+  bool get _canAsk => _isSheetOpen || _isInApp;
+
   void _show(LiveNotice? notice) {
-    if (_isSheetOpen) _notice = notice;
+    if (_canAsk) _notice = notice;
   }
 
   LiveNotice? _noticeOf(CallEnd end) => liveNotice(
@@ -264,6 +282,7 @@ final class AssistantLive extends ChangeNotifier {
     switch (event) {
       case AssistantOpened():
         _isSheetOpen = true;
+        _isInApp = false;
         _sheetArrived();
         if (_isOn) hangUp();
       case AssistantClosed():
@@ -273,6 +292,7 @@ final class AssistantLive extends ChangeNotifier {
         _isIntroducing = false;
         _notice = null;
       case AssistantRequestedInApp():
+        _isInApp = true;
         _sheetArrived();
       case AssistantDismissed():
         hangUp();

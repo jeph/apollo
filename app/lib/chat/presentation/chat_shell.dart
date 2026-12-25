@@ -4,6 +4,7 @@ import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_layer.dart';
 import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
+import 'package:apollo/assistant/presentation/live_question_sheet.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/shared_content.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
@@ -88,6 +89,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   Timer? _destinationUpdate;
   StreamSubscription<SharedContent>? _sharedContentSub;
   StreamSubscription<AssistantAppRequest>? _assistantRequests;
+  bool _asksAboutLive = false;
   ChatPage? _currentPage;
   bool _onScreen = false;
 
@@ -182,7 +184,9 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
       });
     }
     if (oldWidget.assistantController != widget.assistantController) {
-      oldWidget.assistantController?.removeListener(_updateForeground);
+      oldWidget.assistantController
+        ?..removeListener(_updateForeground)
+        ..removeListener(_askAboutLive);
       unawaited(_assistantRequests?.cancel());
       _listenToAssistant();
     }
@@ -220,7 +224,9 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     widget.chatController.removeListener(_onChatChanged);
     widget.chatController.visibility.primary(null, foreground: false);
     widget.bubbles?.removeListener(_syncBubbleNavigation);
-    widget.assistantController?.removeListener(_updateForeground);
+    widget.assistantController
+      ?..removeListener(_updateForeground)
+      ..removeListener(_askAboutLive);
     unawaited(_assistantRequests?.cancel());
     unawaited(_sharedContentSub?.cancel());
     unawaited(_bubbleShares.close());
@@ -261,7 +267,8 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
 
   void _listenToAssistant() {
     final assistant = widget.assistantController
-      ?..addListener(_updateForeground);
+      ?..addListener(_updateForeground)
+      ..addListener(_askAboutLive);
     _assistantRequests = assistant?.appRequests.listen((request) {
       if (!mounted) return;
       final (:conversationId, :notice) = request;
@@ -276,6 +283,18 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(notice)));
     });
+  }
+
+  void _askAboutLive() {
+    final assistant = widget.assistantController!;
+    if (_asksAboutLive || !assistant.asksInApp) return;
+    _asksAboutLive = true;
+    unawaited(
+      showLiveQuestion(
+        context,
+        assistant,
+      ).whenComplete(() => _asksAboutLive = false),
+    );
   }
 
   void _publishDestinations() {

@@ -179,6 +179,20 @@ void main() {
       ]);
     });
 
+    for (final (method, ask) in [
+      ('canShowBubble', () => assistant.canShowBubble()),
+      ('requestBubble', () => assistant.requestBubble()),
+    ]) {
+      test('should read the answer of $method', () async {
+        for (final isAllowed in [true, false]) {
+          answer(() => isAllowed);
+          expect(await ask(), isAllowed);
+        }
+        answer(() => 'granted');
+        await expectLater(ask(), throwsA(AssistantFailure.failed));
+      });
+    }
+
     test('should send an approval in the words of the chat', () async {
       answer(() => null);
 

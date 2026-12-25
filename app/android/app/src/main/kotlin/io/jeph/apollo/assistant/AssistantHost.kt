@@ -103,8 +103,12 @@ internal class AssistantHost(private val app: ApolloApplication) {
 
             "requestScreenAccess" -> request(access.screenPrompt(), reply) { state() }
 
-            "requestMicrophone" ->
-                request(access.microphonePrompt(), reply, access::microphoneAnswer)
+            "requestMicrophone", "requestBubble" -> {
+                val (prompt, answer) = access.permission(call.method)
+                request(prompt, reply, answer)
+            }
+
+            "canShowBubble" -> reply.success(access.overlay)
 
             "openLink" -> openLink((call.arguments as String).toUri(), reply)
 
