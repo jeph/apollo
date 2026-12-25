@@ -85,7 +85,7 @@ Text in the assistant becomes typing and reading only. Live is the only way to t
 In the code, these go with their tests:
 
 - Android: the `speech/` package and its channel in `OverlayPreferences.kt`. The bubble's `orb.level` stays, and Live feeds it instead.
-- Dart: `speech.dart`, `android_speech.dart`, `assistant_voice_screen.dart`, `microphone_status.dart`, `voice_labels.dart` and `spoken_text.dart`
+- Dart: `speech.dart`, `android_speech.dart`, `assistant_voice_screen.dart`, `microphone_status.dart`, and `voice_labels.dart`. `spoken_text.dart` stays, because Live uses it
 - Dictating, recording and speaking in `AssistantController`, and the matching settings, setup step and saved preferences
 - The Voice section of the [assistant guide](ANDROID_ASSISTANT.md) and the matching parts of the README
 
@@ -657,9 +657,9 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 
 **Replace and finish**
 
-- [ ] **T22 Remove speech, Dart.** Everything under [What Live replaces](#what-live-replaces) in the app. Turns Live on.
-- [ ] **T23 Remove speech, Android.** The native half. Apollo can still be the default assistant, and voice messages in the main chat still work.
-- [ ] **T24 Guides.** The assistant guide, README and design document. The release notes say that this plugin update asks to use the ChatGPT sign-in, so Hermes doesn't install it by itself.
+- [x] **T22 Remove speech, Dart.** Everything under [What Live replaces](#what-live-replaces) in the app. Turns Live on.
+- [x] **T23 Remove speech, Android.** The native half. Apollo can still be the default assistant, and voice messages in the main chat still work.
+- [x] **T24 Guides.** The assistant guide, README and design document. The release notes say that this plugin update asks to use the ChatGPT sign-in, so Hermes doesn't install it by itself.
 - [ ] **T25 Real phone.** Jeph updates the plugin on his own Hermes. First check that the plugin's own ChatGPT sign-in starts a call, because no earlier test can. Then, with Jeph: speaker, wired and Bluetooth, interruptions, a phone call arriving, locking the screen, a lost connection and a long call. Live isn't released before this.
 
 ### Changes
