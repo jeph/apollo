@@ -90,7 +90,7 @@ const callLength = 35;
 
 let mode;
 let source = 'demo';
-let began = 0;
+let began = null;
 let microphone = null;
 let answersFrom = null;
 let quietSince = null;
@@ -145,6 +145,7 @@ function showCall(t, { phase, title, who, text, task }) {
 }
 
 function draw(t, elapsed) {
+  began ??= t;
   const played = t - began;
   let level = 0;
   if (mode === 'call') {
@@ -176,7 +177,7 @@ function show() {
     const [note, body] = pages[mode];
     main.innerHTML = mode === 'call' ? body() : `<section class="selected"><div class="options">${body()}</div></section>`;
     footer.textContent = note;
-    began = performance.now() / 1000;
+    began = null;
   }
   const canvases = mode === 'call' ? main.querySelectorAll('canvas') : [];
   canvases.forEach(canvas => Object.assign(canvas.dataset, { look: picks.looks, hear: picks.hearing, talk: picks.talking }));
@@ -186,7 +187,7 @@ async function listenTo(wanted) {
   closeMicrophone();
   answersFrom = quietSince = null;
   source = wanted;
-  began = performance.now() / 1000;
+  began = null;
   mark();
   if (wanted !== 'mic') return;
   try {
@@ -220,7 +221,7 @@ function frame(now) {
 }
 /** For pictures of the page: moves on by a step that doesn't depend on the clock. */
 document.addEventListener('step', event => {
-  if (!isFrozen) { isFrozen = true; began = previous = 0; }
+  if (!isFrozen) { isFrozen = true; began = null; previous = 0; }
   previous += event.detail;
   draw(previous, event.detail);
 });
