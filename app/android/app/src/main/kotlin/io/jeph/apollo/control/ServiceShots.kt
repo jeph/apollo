@@ -4,19 +4,22 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityService.ScreenshotResult
 import android.accessibilityservice.AccessibilityService.TakeScreenshotCallback
 import android.graphics.Bitmap
-import android.os.Build
 import android.os.SystemClock
 import android.view.Display
-import androidx.annotation.ChecksSdkIntAtLeast
-import androidx.annotation.RequiresApi
+import io.jeph.apollo.assistant.AssistantSheet
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val ATTEMPTS = 3
+private const val SHEET_HIDES_MS = 1_000L
+
+// Android never answers for a window that closes right before its picture is taken.
+private const val SHOT_TAKES_MS = 1_000L
 
 internal sealed interface Shot<out Frame> {
     class Taken<Frame>(val frame: Frame) : Shot<Frame>
@@ -28,8 +31,11 @@ internal sealed interface Shot<out Frame> {
 }
 
 /** Screenshots that the accessibility service takes. Their bitmaps are in graphics memory. */
-@RequiresApi(Build.VERSION_CODES.S)
-internal class ServiceShots(private val service: AccessibilityService, scope: CoroutineScope) {
+internal class ServiceShots(
+    private val service: AccessibilityService,
+    scope: CoroutineScope,
+    private val openSheet: () -> AssistantSheet?
+) {
     private sealed interface Target {
         data object Screen : Target
 
@@ -51,19 +57,46 @@ internal class ServiceShots(private val service: AccessibilityService, scope: Co
     private suspend fun of(target: Target, since: Long): Shot<Bitmap> =
         withContext(Dispatchers.Main.immediate) { shots.of(target, since) }
 
-    private suspend fun take(target: Target): Shot<Bitmap> {
-        var answer = request(target)
+    private suspend fun take(target: Target): Shot<Bitmap> = when (target) {
+        Target.Screen -> withoutSheet { shoot(target) }
+        is Target.Window -> shoot(target)
+    }
+
+    /**
+     * The sheet can't be retouched like the overlays, since Android doesn't list a window that has
+     * a dialog in front of it, and much of it can be behind the sheet.
+     */
+    private suspend fun withoutSheet(shoot: suspend () -> Shot<Bitmap>): Shot<Bitmap> {
+        val stage = openSheet()?.stage ?: return shoot()
+        return try {
+            val isHidden = withTimeoutOrNull(SHEET_HIDES_MS) {
+                suspendCancellableCoroutine { waiting ->
+                    stage.hideApollo { waiting.resume(true) }
+                }
+            }
+            if (isHidden == true) shoot() else Shot.Failed
+        } finally {
+            stage.showApollo()
+        }
+    }
+
+    private suspend fun shoot(target: Target): Shot<Bitmap> {
+        var answer = answer(target)
         var attempts = 1
         while (answer.isTooEarly && attempts < ATTEMPTS) {
             delay(SHOT_INTERVAL_MS)
-            answer = request(target)
+            answer = answer(target)
             attempts++
         }
         return when (answer) {
             is Answer.Taken -> answer.result.toShot()
             is Answer.Refused -> if (answer.isSecret) Shot.Secret else Shot.Failed
+            null -> Shot.Failed
         }
     }
+
+    private suspend fun answer(target: Target): Answer? =
+        withTimeoutOrNull(SHOT_TAKES_MS) { request(target) }
 
     private suspend fun request(target: Target): Answer = suspendCancellableCoroutine { waiting ->
         val callback = object : TakeScreenshotCallback {
@@ -73,10 +106,12 @@ internal class ServiceShots(private val service: AccessibilityService, scope: Co
             override fun onFailure(errorCode: Int) = waiting.resume(Answer.Refused(errorCode))
         }
         val executor = service.mainExecutor
-        if (target is Target.Window && seesSingleWindows) {
-            service.takeScreenshotOfWindow(target.id, executor, callback)
-        } else {
-            service.takeScreenshot(Display.DEFAULT_DISPLAY, executor, callback)
+        when (target) {
+            Target.Screen ->
+                service.takeScreenshot(Display.DEFAULT_DISPLAY, executor, callback)
+
+            is Target.Window ->
+                service.takeScreenshotOfWindow(target.id, executor, callback)
         }
     }
 
@@ -84,18 +119,10 @@ internal class ServiceShots(private val service: AccessibilityService, scope: Co
         Bitmap.wrapHardwareBuffer(buffer, colorSpace)?.let { Shot.Taken(it) } ?: Shot.Failed
     }
 
-    private val Answer.isTooEarly
+    private val Answer?.isTooEarly
         get() = this is Answer.Refused &&
             code == AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT
 
     private val Answer.Refused.isSecret
-        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
-            code == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW
-
-    companion object {
-        /** Older versions only picture the whole screen, where a sheet's shadow hides blackness. */
-        val seesSingleWindows
-            @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-            get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-    }
+        get() = code == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW
 }

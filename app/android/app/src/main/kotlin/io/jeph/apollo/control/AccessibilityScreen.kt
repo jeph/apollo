@@ -1,7 +1,7 @@
 package io.jeph.apollo.control
 
+import android.accessibilityservice.AccessibilityService
 import android.graphics.Rect
-import android.os.Build
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -9,12 +9,19 @@ import android.view.accessibility.AccessibilityWindowInfo
 private const val MAX_NODES = 4_000
 private const val MAX_DEPTH = 100
 private const val MAX_READING_MILLIS = 2_000L
+private const val PREFETCHING = AccessibilityNodeInfo.FLAG_PREFETCH_DESCENDANTS_DEPTH_FIRST
 private val PANEL_PARTS = listOf(
     "$SYSTEM_UI_PACKAGE:id/notification_stack_scroller",
     "$SYSTEM_UI_PACKAGE:id/quick_settings_container"
 )
 
 internal fun handleOf(element: ScreenElement) = element.key as AccessibilityNodeInfo
+
+/** Without this, Android may answer with nodes from before the service watched the screen. */
+internal fun AccessibilityService.freshWindows(): List<AccessibilityWindowInfo> {
+    clearCache()
+    return windows
+}
 
 internal fun captureScreen(
     windows: List<AccessibilityWindowInfo>,
@@ -48,7 +55,7 @@ private fun AccessibilityWindowInfo.importance(): Int = when {
     else -> 0
 }
 
-private fun AccessibilityWindowInfo.area(): ScreenArea =
+internal fun AccessibilityWindowInfo.area(): ScreenArea =
     Rect().also(::getBoundsInScreen).toScreenArea()
 
 internal fun Rect.toScreenArea() = ScreenArea(left, top, right, bottom)
@@ -69,7 +76,7 @@ private class NodeWalk(
         if (window.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD) {
             return ScreenWindow(null, area, window.layer, root = null, WindowKind.KEYBOARD)
         }
-        val root = if (hasBudget()) window.prefetchedRoot() else null
+        val root = if (hasBudget()) window.getRoot(PREFETCHING) else null
         val packageName = root?.packageName?.toString()
         return when {
             // Apollo's own overlay moves away from wherever Apollo touches the screen.
@@ -121,7 +128,7 @@ private class NodeWalk(
         val count = if (isTooDeep) 0 else info.childCount
         return (0 until count).asSequence()
             .takeWhile { hasBudget() }
-            .mapNotNull { info.prefetchedChild(it) }
+            .mapNotNull { info.getChild(it, PREFETCHING) }
             .mapNotNull { read(it, depth, clip, isShown) }
             .toList()
     }
@@ -137,17 +144,3 @@ private class NodeWalk(
 private fun AccessibilityWindowInfo.isPanel(root: AccessibilityNodeInfo?): Boolean =
     type == AccessibilityWindowInfo.TYPE_SYSTEM && root?.packageName == SYSTEM_UI_PACKAGE &&
         PANEL_PARTS.any { root.findAccessibilityNodeInfosByViewId(it).isNotEmpty() }
-
-private fun AccessibilityWindowInfo.prefetchedRoot(): AccessibilityNodeInfo? =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        getRoot(AccessibilityNodeInfo.FLAG_PREFETCH_DESCENDANTS_DEPTH_FIRST)
-    } else {
-        root
-    }
-
-private fun AccessibilityNodeInfo.prefetchedChild(index: Int): AccessibilityNodeInfo? =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        getChild(index, AccessibilityNodeInfo.FLAG_PREFETCH_DESCENDANTS_DEPTH_FIRST)
-    } else {
-        getChild(index)
-    }

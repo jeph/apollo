@@ -2,7 +2,6 @@ package io.jeph.apollo.assistant
 
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -12,7 +11,6 @@ import android.service.voice.VoiceInteractionSession.SHOW_WITH_SCREENSHOT
 import android.view.SurfaceControl
 import android.view.View
 import android.view.WindowManager
-import androidx.annotation.RequiresApi
 import androidx.core.os.bundleOf
 import androidx.core.view.doOnAttach
 import io.jeph.apollo.overlay.afterFrame
@@ -27,7 +25,6 @@ internal fun captureArguments() = bundleOf(CAPTURE to true)
 
 internal val Bundle?.isCapture get() = this?.getBoolean(CAPTURE) == true
 
-@RequiresApi(Build.VERSION_CODES.S)
 internal abstract class SessionStage(private val session: VoiceInteractionSession) :
     CaptureStage<Bitmap> {
     private val main = Handler(Looper.getMainLooper())
@@ -55,7 +52,6 @@ internal abstract class SessionStage(private val session: VoiceInteractionSessio
     }
 }
 
-@RequiresApi(Build.VERSION_CODES.S)
 internal class SheetStage(private val session: VoiceInteractionSession) : SessionStage(session) {
     private var keyboard: KeyboardFade? = null
 
@@ -73,7 +69,6 @@ internal class SheetStage(private val session: VoiceInteractionSession) : Sessio
     override fun onFinished() = Unit
 }
 
-@RequiresApi(Build.VERSION_CODES.S)
 internal class LookStage(
     private val session: VoiceInteractionSession,
     private val bubbles: () -> List<View>,
@@ -100,7 +95,6 @@ internal class LookStage(
     override fun onFinished() = onLookOver()
 }
 
-@RequiresApi(Build.VERSION_CODES.S)
 private fun List<View>.hideFromScreen(onHidden: () -> Unit) {
     var left = size
     forEach { view ->
@@ -111,20 +105,14 @@ private fun List<View>.hideFromScreen(onHidden: () -> Unit) {
     }
 }
 
-@RequiresApi(Build.VERSION_CODES.S)
 private fun View.hideFromScreen(onHidden: () -> Unit) {
     alpha = 0f
     rootView.invalidate()
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-        afterFrames(LATCHING_FRAMES, onHidden)
-        return
-    }
     val commit = SurfaceControl.Transaction()
         .addTransactionCommittedListener(context.mainExecutor) { onHidden() }
     doOnAttach { it.rootSurfaceControl?.applyTransactionOnDraw(commit) }
 }
 
-@get:RequiresApi(Build.VERSION_CODES.S)
 internal val VoiceInteractionSession.content: View
     get() = window.findViewById(android.R.id.content)
 

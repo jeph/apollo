@@ -2,18 +2,15 @@ package io.jeph.apollo.control
 
 import android.content.Context
 import android.graphics.PixelFormat
-import android.os.Build
 import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
-import androidx.annotation.RequiresApi
 import io.jeph.apollo.R
 
 /** Notices every touch of the screen without taking any. One clear pixel, so no picture has it. */
-@RequiresApi(Build.VERSION_CODES.S)
 internal class TouchWatch(
     context: Context,
     private val windows: WindowManager,

@@ -52,25 +52,21 @@ internal class SeenScreen(private val eyes: PhoneEyes) {
     }
 
     /** Describes [sight] to Hermes, unless an app there hides its screen or may do so. */
-    suspend fun share(sight: Sight): ScreenDescription? {
+    suspend fun share(sight: Sight): ScreenDescription {
         val description = sight.screen.description
-        return when (secrecyOf(sight)) {
-            Secrecy.OPEN -> description.also { latest = sight }
-
-            Secrecy.HIDDEN -> {
-                forget()
-                ScreenDescription(description.app, HIDDEN_SCREEN)
-            }
-
-            Secrecy.UNKNOWN -> null
+        if (mayBeHidden(sight)) {
+            forget()
+            return ScreenDescription(description.app, HIDDEN_SCREEN)
         }
+        latest = sight
+        return description
     }
 
-    suspend fun secrecyOf(sight: Sight): Secrecy {
+    suspend fun mayBeHidden(sight: Sight): Boolean {
         val apps = sight.screen.windows
             .filter { it.kind == WindowKind.APP }
             .mapNotNullTo(mutableSetOf()) { it.packageName }
-        return if (apps.isEmpty()) Secrecy.OPEN else eyes.secrecyOf(apps)
+        return apps.isNotEmpty() && eyes.mayHideScreen(apps)
     }
 
     /** A look whose picture is taken beside it, mostly before the look is done. */

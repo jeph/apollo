@@ -16,7 +16,6 @@ import io.flutter.plugin.common.MethodChannel
 import io.jeph.apollo.MainActivity
 import io.jeph.apollo.assistant.orb.AssistantOrb
 import io.jeph.apollo.control.ControlHost
-import io.jeph.apollo.control.PictureStep
 import io.jeph.apollo.overlay.ApolloApplication
 import io.jeph.apollo.overlay.openLink
 
@@ -202,25 +201,13 @@ private fun AssistantHost.capture(
 ) {
     if (openSheet == null && !floating) return reply.failed(CaptureFailure.CLOSED)
     if (!allowed) return reply.failed(CaptureFailure.DENIED)
-    val isTaking = control.takePicture { picture ->
-        if (picture == null) {
-            captureWithoutApollo(reply, control)
-        } else {
-            answer(picture.image, picture.app, reply)
-        }
-    }
-    if (!isTaking) captureWithoutApollo(reply, control)
+    val isTaking = control.takePicture { answer(it.image, it.app, reply) }
+    if (!isTaking) captureWithoutControl(reply)
 }
 
-private fun AssistantHost.captureWithoutApollo(reply: MethodChannel.Result, control: ControlHost) {
-    val sheetOpen = openSheet != null
-    if (!sheetOpen && !floating) return reply.failed(CaptureFailure.CLOSED)
-    control.onPicture(PictureStep.STARTED)
-    captures.request { image, app ->
-        control.onPicture(if (image is Jpeg) PictureStep.TAKEN else PictureStep.FAILED)
-        answer(image, app, reply)
-    }
-    if (!sheetOpen) bubble.service?.showSession(captureArguments(), 0)
+private fun AssistantHost.captureWithoutControl(reply: MethodChannel.Result) {
+    captures.request { image, app -> answer(image, app, reply) }
+    if (openSheet == null) bubble.service?.showSession(captureArguments(), 0)
 }
 
 private fun AssistantHost.answer(image: CapturedImage, app: String?, reply: MethodChannel.Result) =

@@ -15,7 +15,7 @@ internal enum class PhoneError {
 internal data class ScreenDescription(val app: String?, val elements: String)
 
 internal sealed interface PhoneOutcome {
-    data class Done(val target: String?, val screen: ScreenDescription?) : PhoneOutcome
+    data class Done(val target: String?, val screen: ScreenDescription) : PhoneOutcome
 
     data class Refused(
         val error: PhoneError,

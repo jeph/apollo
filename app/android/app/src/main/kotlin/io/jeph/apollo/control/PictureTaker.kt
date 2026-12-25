@@ -12,10 +12,8 @@ internal class PictureTaker(private val scope: CoroutineScope, private val tools
     private val ports = tools.ports
     private var isControlling = false
     private var running = 0
-    val isReady get() = ports.camera.seesPastApollo
 
-    /** Answers null if the picture has to be taken in another way. */
-    fun take(reply: (ScreenPicture?) -> Unit) {
+    fun take(reply: (ScreenPicture) -> Unit) {
         tools.seen.startPicture()
         running++
         watch()
@@ -23,11 +21,13 @@ internal class PictureTaker(private val scope: CoroutineScope, private val tools
             val taking = scope.async { ports.camera.take() }
             val taken = withTimeoutOrNull(ControlTiming.PICTURE_TAKES_MS) { taking.await() }
             taking.cancel()
-            val picture =
-                if (ports.presence.isAway) taken else ScreenPicture(CaptureFailure.CLOSED, null)
+            val picture = when {
+                !ports.presence.isAway -> ScreenPicture(CaptureFailure.CLOSED, null)
+                else -> taken ?: ScreenPicture(CaptureFailure.FAILED, null)
+            }
             running--
             watch()
-            if (picture?.image !is Jpeg) tools.seen.losePicture()
+            if (picture.image !is Jpeg) tools.seen.losePicture()
             reply(picture)
         }
     }

@@ -17,17 +17,10 @@ final class AndroidPhoneControl implements PhoneControlPlatform {
 
   @override
   Future<PhoneControlState> state() async {
-    try {
-      final result = await _channel.invokeMethod<Object?>('state');
-      if (result case {'enabled': final bool enabled}) {
-        return (enabled: enabled);
-      }
-      throw const PhoneControlFailure(PhoneControlError.failed);
-    } on MissingPluginException {
-      throw const PhoneControlFailure(PhoneControlError.failed);
-    } on PlatformException catch (error) {
-      throw _failure(error);
+    if (await _invoke('state') case {'enabled': final bool enabled}) {
+      return (enabled: enabled);
     }
+    throw const PhoneControlFailure(PhoneControlError.failed);
   }
 
   @override
@@ -49,7 +42,7 @@ final class AndroidPhoneControl implements PhoneControlPlatform {
     if (result case {
       'app': final String? app,
       'target': final String? target,
-      'elements': final String? elements,
+      'elements': final String elements,
     }) {
       return (app: app, target: target, elements: elements);
     }

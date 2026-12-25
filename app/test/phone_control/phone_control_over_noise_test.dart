@@ -95,7 +95,11 @@ void main() {
       reports = [];
       screens = [];
       answered = Completer();
-      onPerform = () => {'app': 'Clock', 'target': null, 'elements': null};
+      onPerform = () => {
+        'app': 'Clock',
+        'target': null,
+        'elements': '[1] button "OK"',
+      };
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
             ..setMockMethodCallHandler(channel, (call) async => android(call));

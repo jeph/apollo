@@ -3,9 +3,7 @@ package io.jeph.apollo.assistant
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Insets
-import android.os.Build
 import android.view.WindowManager
-import androidx.annotation.RequiresApi
 import androidx.core.graphics.scale
 import io.jeph.apollo.overlay.SAFE_AREA
 import java.io.ByteArrayOutputStream
@@ -41,14 +39,12 @@ internal fun fittingJpeg(compress: (quality: Int) -> ByteArray?): ByteArray? =
     QUALITIES.asSequence().mapNotNull(compress).firstOrNull { it.size <= MAX_BYTES }
 
 /** What Android itself draws at the edges of the screen, even over an app that hides its own. */
-@RequiresApi(Build.VERSION_CODES.S)
 internal fun WindowManager.systemEdges(resources: Resources): Insets {
     val bars = maximumWindowMetrics.windowInsets.getInsetsIgnoringVisibility(SAFE_AREA)
     val outline = (OUTLINE_DP * resources.displayMetrics.density).toInt()
     return Insets.add(bars, Insets.of(outline, outline, outline, outline))
 }
 
-@RequiresApi(Build.VERSION_CODES.S)
 internal fun Bitmap.toCapturedImage(system: Insets): CapturedImage {
     val ratio = fittedSize(width, height).width.toFloat() / width
     val picture = toPicture() ?: return CaptureFailure.FAILED
@@ -63,7 +59,6 @@ internal fun Bitmap.toCapturedImage(system: Insets): CapturedImage {
     }
 }
 
-@RequiresApi(Build.VERSION_CODES.S)
 private fun Bitmap.isBlackWithin(system: Insets, ratio: Float): Boolean {
     // Scaling blends what Android draws into the row or column beside them.
     val content = PictureArea(
@@ -77,7 +72,6 @@ private fun Bitmap.isBlackWithin(system: Insets, ratio: Float): Boolean {
     }
 }
 
-@RequiresApi(Build.VERSION_CODES.S)
 private fun Bitmap.toPicture(): Bitmap? {
     val readable = if (config == Bitmap.Config.HARDWARE) {
         copy(Bitmap.Config.ARGB_8888, false).also { recycle() } ?: return null

@@ -156,7 +156,7 @@ internal class BubbleWindow(
     }
 }
 
-// Android 12 restricts sending this broadcast. Overlays still receive it for Home and Recents.
+// Android restricts sending this broadcast. Overlays still receive it for Home and Recents.
 private const val SYSTEM_DIALOGS_CLOSED = "android.intent.action.CLOSE_SYSTEM_DIALOGS"
 
 private fun WindowManager.addPanel(panel: FrameLayout, params: WindowParams): Boolean = try {

@@ -89,7 +89,7 @@ final class PerformElementAction extends PhoneAction {
 
 typedef ScreenDescription = ({String? app, String elements});
 
-typedef PhoneActionResult = ({String? app, String? target, String? elements});
+typedef PhoneActionResult = ({String? app, String? target, String elements});
 
 enum PhoneControlError {
   closed,

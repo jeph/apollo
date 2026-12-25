@@ -16,7 +16,7 @@ private class FakeBar : SlidingBar {
         this.onOut = onOut
     }
 
-    override fun removeAtOnce() {
+    override fun remove() {
         moves += "remove"
     }
 }
@@ -35,15 +35,6 @@ class BarSlideTest {
     }
 
     @Test
-    fun shouldNotSlideAroundAPicture() {
-        slide.shown()
-        slide.stepAside()
-        slide.shown()
-
-        assertEquals(listOf("in", "remove"), bar.moves)
-    }
-
-    @Test
     fun shouldTurnAroundWhenItIsNeededAgainWhileItLeaves() {
         slide.shown()
         slide.leave()
@@ -59,25 +50,5 @@ class BarSlideTest {
         repeat(2) { slide.leave() }
 
         assertEquals(listOf("in", "out"), bar.moves)
-    }
-
-    @Test
-    fun shouldDisappearAtOnceForAPictureWhileItLeaves() {
-        slide.shown()
-        slide.leave()
-        slide.stepAside()
-        bar.onOut()
-
-        assertEquals(listOf("in", "out", "remove"), bar.moves)
-    }
-
-    @Test
-    fun shouldSlideInAgainAfterControlEndedDuringAPicture() {
-        slide.shown()
-        slide.stepAside()
-        slide.leave()
-        slide.shown()
-
-        assertEquals(listOf("in", "remove", "in"), bar.moves)
     }
 }

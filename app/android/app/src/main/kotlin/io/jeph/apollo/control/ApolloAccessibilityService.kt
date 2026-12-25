@@ -7,16 +7,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Rect
-import android.os.Build
 import android.view.accessibility.AccessibilityEvent
-import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import io.jeph.apollo.overlay.ApolloApplication
 
 private const val NO_APP = "none"
 
 /** Rests, without an accessibility event from Android, until something watches the screen. */
-@RequiresApi(Build.VERSION_CODES.S)
 class ApolloAccessibilityService : AccessibilityService() {
     private val host get() = (application as ApolloApplication).control
     private var awake: AccessibilityServiceInfo? = null
@@ -69,15 +66,6 @@ class ApolloAccessibilityService : AccessibilityService() {
         if (isWatching == on) return
         isWatching = on
         if (on) serviceInfo = awake else rest()
-    }
-
-    /** Otherwise Android may answer with nodes from before the service watched the screen. */
-    internal fun forgetNodes() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            clearCache()
-        } else {
-            serviceInfo = awake
-        }
     }
 
     /**

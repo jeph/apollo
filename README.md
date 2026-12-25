@@ -535,7 +535,7 @@ uv run --project dev apollo-dev device down my-task
 
 | Command | What it does |
 | --- | --- |
-| `up` | Creates the emulator, boots it and returns when Android is ready. Add `--android 31` for another API level whose system image is installed. The default is 36 |
+| `up` | Creates the emulator, boots it and returns when Android is ready. Add `--android 34` for another API level whose system image is installed. The default is 36 |
 | `install` | Installs this checkout's debug dev build, or the APK you name, and grants its runtime permissions. Add `--no-grant` to test the permission prompts |
 | `pair` | Pairs a freshly installed app with the stack of the same task through the emulator's clipboard, then opens a new chat |
 | `tap` | Finds a button or text by its label and taps it. It looks for a whole label first, then a line of one, then part of one. If several match, choose with `--nth` |

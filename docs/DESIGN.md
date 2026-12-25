@@ -724,7 +724,7 @@ Hermes can operate other Android apps while it works on a question asked in the 
 - Every action returns the list as it is once the screen has settled, but no picture.
 - An element keeps its number while it stays the same. Apps reuse the views of a list for other rows, so a changed name, role or surrounding row gives a new number. An old number is refused as `stale` and nothing is tapped.
 - Points are pixels in the picture that `look_at_screen` returned. Kotlin converts them to the display. A point is refused if the user has touched the screen or another app is there since the last list.
-- If an app hides its screen from pictures, Kotlin never describes it either. Hermes can't work in such an app. On Android 12 and 13 it can't tell while the sheet is open, so it returns no list then.
+- If an app hides its screen from pictures, Kotlin never describes it either. Hermes can't work in such an app.
 - The activity stores the app and the target, never the list. It stores the tool's arguments, so also typed text.
 
 **On the wire.** The protocol version stays 3, as everything is an addition.

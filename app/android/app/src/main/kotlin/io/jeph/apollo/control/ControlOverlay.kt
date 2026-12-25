@@ -2,13 +2,11 @@ package io.jeph.apollo.control
 
 import android.content.Context
 import android.graphics.Rect
-import android.os.Build
 import android.os.SystemClock
 import android.view.ContextThemeWrapper
 import android.view.MotionEvent
 import android.view.View.MeasureSpec
 import android.view.WindowManager
-import androidx.annotation.RequiresApi
 import io.jeph.apollo.R
 import io.jeph.apollo.overlay.safeArea
 import kotlin.math.roundToInt
@@ -24,7 +22,6 @@ internal interface ControlOverlayListener {
 }
 
 /** What floats over other apps while Hermes controls the phone. Main thread only. */
-@RequiresApi(Build.VERSION_CODES.S)
 internal class ControlOverlay(
     private val context: Context,
     private val windows: WindowManager,
@@ -66,12 +63,6 @@ internal class ControlOverlay(
         avoided = null
         status = null
         slide.leave()
-    }
-
-    fun stepAside() {
-        avoided = null
-        status = null
-        slide.stepAside()
     }
 
     /**

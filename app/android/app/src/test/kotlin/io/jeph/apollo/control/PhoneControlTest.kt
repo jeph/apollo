@@ -544,7 +544,6 @@ class PhoneControlTest {
             phone.show(button("Open"), focusedField("Message"))
             val _ = phone.look()
             runCurrent()
-            phone.control.onPicture(PictureStep.TAKEN)
             phone.eyes.hidingApps = setOf(MAIL_APP.packageName)
 
             val answers = phone.perform(action)
@@ -587,7 +586,6 @@ class PhoneControlTest {
         val phone = FakePhone(this)
         val _ = phone.look()
         runCurrent()
-        phone.control.onPicture(PictureStep.TAKEN)
         phone.eyes.hidingApps = setOf(MAIL_APP.packageName)
         val _ = phone.describe()
         runCurrent()

@@ -17,7 +17,6 @@ internal class PhoneControl(private val scope: CoroutineScope, private val tools
     private var session: Session? = null
     private var latest: Job? = null
     private var resting: Job? = null
-    private val cover = PillCover(scope, ports.display) { session?.show() }
 
     val pictures = PictureTaker(scope, tools)
 
@@ -25,7 +24,7 @@ internal class PhoneControl(private val scope: CoroutineScope, private val tools
         if (!ports.presence.isAway) finish(PhoneError.CLOSED, order.task)
         endedTasks[order.task]?.let { return reply(PhoneOutcome.Refused(it)) }
         val session = enter(order.task) ?: Session().also { session = it }
-        val request = Request(isLook = false) { error -> reply(PhoneOutcome.Refused(error)) }
+        val request = Request { error -> reply(PhoneOutcome.Refused(error)) }
         start(request) { previous ->
             val turn = SessionTurn(session, request)
             val outcome = ActionRun(tools, order, turn).outcome {
@@ -39,41 +38,19 @@ internal class PhoneControl(private val scope: CoroutineScope, private val tools
         }
     }
 
-    /** Reads the screen, and keeps the overlay out of the picture that Dart takes with it. */
     fun describe(task: String, reply: (ScreenDescription?) -> Unit) {
         if (!ports.presence.isAway) finish(PhoneError.CLOSED, task)
         if (task in endedTasks) return reply(null)
         val _ = enter(task)
         val listing = tools.seen.startListing()
-        val isFree = requests.isEmpty()
-        if (isFree) coverPicture()
-        val request = Request(isLook = true) { reply(null) }
+        val request = Request { reply(null) }
         start(request) { previous ->
             previous?.join()
-            if (!isFree) coverPicture()
             val sight = listing.look()
             val isReadable = ports.presence.isAway && sight.screen.packageName != null
             val description = if (isReadable) tools.seen.share(sight) else null
             request.finish { reply(description) }
         }
-    }
-
-    fun onPicture(step: PictureStep) {
-        when (step) {
-            PictureStep.STARTED -> {
-                tools.seen.startPicture()
-                if (requests.all { it.isLook }) ports.display.stepAside()
-            }
-
-            PictureStep.TAKEN -> Unit
-
-            PictureStep.FAILED -> tools.seen.losePicture()
-        }
-        cover.takingPicture(step == PictureStep.STARTED)
-    }
-
-    private fun coverPicture() {
-        if (!pictures.isReady) cover.awaitPicture()
     }
 
     /** Ends control for good until the user asks something new, also after a mere look. */
@@ -98,7 +75,6 @@ internal class PhoneControl(private val scope: CoroutineScope, private val tools
         val ended = requests.toList()
         requests.clear()
         session = null
-        cover.lift()
         resting?.cancel()
         ended.forEach { it.job.cancel() }
         tools.seen.forget()
@@ -130,10 +106,7 @@ internal class PhoneControl(private val scope: CoroutineScope, private val tools
         ports.display.watchTouches(on)
     }
 
-    private inner class Request(
-        val isLook: Boolean,
-        private val onAbandoned: (PhoneError) -> Unit
-    ) {
+    private inner class Request(private val onAbandoned: (PhoneError) -> Unit) {
         lateinit var job: Job
         var hasBegun = false
 
@@ -161,7 +134,6 @@ internal class PhoneControl(private val scope: CoroutineScope, private val tools
         var step: String? = null
 
         fun show() {
-            cover.lift()
             val step = step
             when {
                 paused.value -> ports.display.showPaused()
@@ -172,7 +144,7 @@ internal class PhoneControl(private val scope: CoroutineScope, private val tools
         fun pause() {
             if (paused.value) return
             paused.value = true
-            if (!cover.isOn) show()
+            show()
         }
 
         fun resume() {

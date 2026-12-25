@@ -31,8 +31,7 @@ internal class FakeEyes : PhoneEyes {
     var windows = listOf(window(button("Open")))
     var hidingApps = emptySet<String>()
     var isUnderSheet = false
-    var seesThroughSheet = true
-    var onLook: () -> Unit = {}
+    var onLook: suspend () -> Unit = {}
     var isWatching = false
         private set
 
@@ -46,11 +45,7 @@ internal class FakeEyes : PhoneEyes {
         return Sight(lister.list(if (isUnderSheet) capture.underSheet() else capture), phone)
     }
 
-    override suspend fun secrecyOf(packages: Set<String>) = when {
-        isUnderSheet && !seesThroughSheet -> Secrecy.UNKNOWN
-        packages.any { it in hidingApps } -> Secrecy.HIDDEN
-        else -> Secrecy.OPEN
-    }
+    override suspend fun mayHideScreen(packages: Set<String>) = packages.any { it in hidingApps }
 }
 
 internal class FakeHands : PhoneHands {
@@ -106,10 +101,6 @@ internal class FakeDisplay : ControlDisplay {
         shown = null
     }
 
-    override fun stepAside() {
-        shown = null
-    }
-
     override fun watchTouches(on: Boolean) {
         isWatchingTouches = on
     }
@@ -120,8 +111,7 @@ internal class FakeDisplay : ControlDisplay {
 internal val PICTURE = ScreenPicture(Jpeg(byteArrayOf(1)), "Mail")
 
 internal class FakeCamera : PhoneCamera {
-    override var seesPastApollo = false
-    var answer: suspend () -> ScreenPicture? = { PICTURE }
+    var answer: suspend () -> ScreenPicture = { PICTURE }
 
     override suspend fun take() = answer()
 }
@@ -156,8 +146,8 @@ internal class FakePhone(scope: CoroutineScope) {
         return answers
     }
 
-    fun takePicture(): List<ScreenPicture?> {
-        val answers = mutableListOf<ScreenPicture?>()
+    fun takePicture(): List<ScreenPicture> {
+        val answers = mutableListOf<ScreenPicture>()
         control.pictures.take(answers::add)
         return answers
     }
@@ -165,7 +155,7 @@ internal class FakePhone(scope: CoroutineScope) {
     /** Like Dart, which asks for the picture before the list is there. */
     fun look(): List<ScreenDescription?> {
         val answers = describe()
-        control.onPicture(PictureStep.STARTED)
+        val _ = takePicture()
         return answers
     }
 

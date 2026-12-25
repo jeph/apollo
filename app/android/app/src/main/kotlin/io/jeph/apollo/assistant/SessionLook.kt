@@ -1,12 +1,9 @@
 package io.jeph.apollo.assistant
 
-import android.os.Build
 import android.service.voice.VoiceInteractionSession
 import android.service.voice.VoiceInteractionSession.SHOW_WITH_SCREENSHOT
-import androidx.annotation.RequiresApi
 
 /** Shows the session unseen, so that Hermes can look while only the bubble floats. */
-@RequiresApi(Build.VERSION_CODES.S)
 internal class SessionLook(
     private val session: VoiceInteractionSession,
     private val host: AssistantHost,

@@ -5,9 +5,7 @@ import android.accessibilityservice.AccessibilityService.GestureResultCallback
 import android.accessibilityservice.GestureDescription
 import android.accessibilityservice.GestureDescription.StrokeDescription
 import android.graphics.Path
-import android.os.Build
 import android.view.ViewConfiguration
-import androidx.annotation.RequiresApi
 import kotlin.coroutines.resume
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -23,7 +21,6 @@ private const val DRAG_MS = 900L
 private const val DROP_MS = 200L
 private const val NOT_TOUCHED = "Android refused the gesture."
 
-@RequiresApi(Build.VERSION_CODES.S)
 internal class ServiceGestures(private val service: AccessibilityService) {
     private val holdMs get() = ViewConfiguration.getLongPressTimeout() + HOLD_MARGIN_MS
 

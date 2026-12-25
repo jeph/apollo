@@ -6,7 +6,6 @@ import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.Region
-import android.os.Build
 import android.util.Log
 import android.view.Gravity
 import android.view.View
@@ -16,8 +15,6 @@ import android.view.WindowManager.LayoutParams
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
-import androidx.annotation.ChecksSdkIntAtLeast
-import androidx.annotation.RequiresApi
 import androidx.core.view.doOnAttach
 import androidx.core.view.updatePadding
 import io.jeph.apollo.R
@@ -28,7 +25,6 @@ import io.jeph.apollo.overlay.coverCutout
 private const val SLIDE_IN_MS = 200L
 private const val SLIDE_OUT_MS = 150L
 
-@RequiresApi(Build.VERSION_CODES.S)
 internal class OverlayWindow(
     context: Context,
     private val windows: WindowManager,
@@ -68,7 +64,8 @@ internal class OverlayWindow(
         title = context.getString(R.string.phone_control_window)
         setFitInsetsTypes(0)
         coverCutout()
-        if (movesAtOnce) setCanPlayMoveAnimation(false)
+        // A window that is still sliding would be in the way of the next gesture.
+        setCanPlayMoveAnimation(false)
     }
 
     fun shows(content: View) = content.parent === frame
@@ -79,11 +76,11 @@ internal class OverlayWindow(
             frame.removeAllViews()
             frame.addView(content)
         }
-        if (box != place) move(place, if (canLimitTouches) edge else 0)
+        if (box != place) move(place, edge)
     }
 
     private fun move(place: OverlayBox, margin: Int) {
-        val previous = box
+        val isNew = box == null
         box = place
         this.margin = margin
         frame.updatePadding(top = margin, bottom = margin)
@@ -91,21 +88,13 @@ internal class OverlayWindow(
         params.y = place.top - margin
         params.width = place.width
         params.height = place.height + 2 * margin
-        val stays = previous?.left == place.left && previous.top == place.top
-        if (previous != null && (stays || movesAtOnce)) {
+        if (isNew) {
+            add()
+        } else {
             windows.updateViewLayout(frame, params)
             awaitSettling()
-        } else {
-            // Android would slide a moved window, which then still is in the way of the next
-            // gesture.
-            if (previous != null) windows.removeViewImmediate(frame)
-            add()
         }
-        if (canLimitTouches) {
-            frame.limitTouchesTo(
-                Rect(0, margin, place.width, margin + place.height)
-            )
-        }
+        frame.limitTouchesTo(Rect(0, margin, place.width, margin + place.height))
     }
 
     private fun add() = try {
@@ -169,7 +158,7 @@ internal class OverlayWindow(
         if (box != null) windows.updateViewLayout(frame, params)
     }
 
-    override fun removeAtOnce() {
+    override fun remove() {
         onSettled = null
         isEntering = false
         content?.animate()?.cancel()
@@ -185,19 +174,8 @@ internal class OverlayWindow(
             post { if (box != null) onConfigurationChange() }
         }
     }
-
-    private companion object {
-        val canLimitTouches
-            @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.TIRAMISU)
-            get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-
-        val movesAtOnce
-            @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-            get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-    }
 }
 
-@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private fun View.limitTouchesTo(area: Rect) =
     doOnAttach { it.rootSurfaceControl?.setTouchableRegion(Region(area)) }
 

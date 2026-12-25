@@ -17,7 +17,7 @@ internal class AssistantSheet(
     private val app: ApolloApplication,
     private val session: VoiceInteractionSession,
     val window: Window,
-    private val stage: CaptureStage<Bitmap>,
+    val stage: CaptureStage<Bitmap>,
     private val onClosed: () -> Unit
 ) {
     private val assistant = app.assistant
@@ -227,7 +227,5 @@ internal fun Window.matchBars(context: Context, look: AssistantLook?) {
         isAppearanceLightStatusBars = light
         isAppearanceLightNavigationBars = if (card == null) light else !card.dark
     }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        isNavigationBarContrastEnforced = card == null
-    }
+    isNavigationBarContrastEnforced = card == null
 }

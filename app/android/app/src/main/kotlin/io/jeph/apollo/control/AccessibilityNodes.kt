@@ -75,8 +75,7 @@ internal fun AccessibilityNodeInfo.toScreenNode(
 }
 
 private fun AccessibilityNodeInfo.isSelectableText(): Boolean =
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && isTextSelectable &&
-        className == "android.widget.TextView"
+    isTextSelectable && className == "android.widget.TextView"
 
 private fun AccessibilityNodeInfoCompat.checkedState(): CheckedState? = when {
     !isCheckable -> null

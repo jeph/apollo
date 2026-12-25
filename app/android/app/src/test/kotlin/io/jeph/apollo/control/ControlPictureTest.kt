@@ -1,6 +1,9 @@
 package io.jeph.apollo.control
 
+import io.jeph.apollo.assistant.CaptureFailure
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -9,6 +12,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+private const val STEP = "Going to the home screen"
 private val TAP_PLACE =
     PhoneAction.Tap(TapTarget.Point(PicturePoint(350, 700)), TapGesture.TAP)
 
@@ -17,7 +21,6 @@ class ControlPictureTest {
     private fun TestScope.look(phone: FakePhone) {
         val _ = phone.look()
         runCurrent()
-        phone.control.onPicture(PictureStep.TAKEN)
     }
 
     private fun TestScope.phoneInSession(): FakePhone {
@@ -28,57 +31,61 @@ class ControlPictureTest {
     }
 
     @Test
-    fun shouldHideThePillExactlyAsLongAsAPictureTakes() = runTest {
+    fun shouldKeepThePillThroughoutALook() = runTest {
         val phone = phoneInSession()
+        phone.camera.answer = {
+            delay(400)
+            PICTURE
+        }
 
-        val answers = phone.describe()
+        val lists = phone.describe()
+        val pictures = phone.takePicture()
         val whenAsked = phone.display.shown
-        phone.control.onPicture(PictureStep.STARTED)
-        advanceTimeBy(3_000)
+        advanceTimeBy(200)
         val duringPicture = phone.display.shown
-        phone.control.onPicture(PictureStep.TAKEN)
+        advanceUntilIdle()
 
-        assertEquals(null to null, whenAsked to duringPicture)
-        assertEquals("Going to the home screen", phone.display.shown)
-        assertEquals(listOf(OPEN_BUTTON), answers)
+        assertEquals(listOf(STEP, STEP), listOf(whenAsked, duringPicture))
+        assertEquals(listOf(OPEN_BUTTON) to listOf(PICTURE), lists to pictures)
     }
 
     @Test
-    fun shouldHideThePillFromAPictureWithoutAList() = runTest {
+    fun shouldGiveNoPictureOnceThePhoneIsLocked() = runTest {
         val phone = phoneInSession()
+        phone.camera.answer = {
+            delay(100)
+            PICTURE
+        }
 
-        phone.control.onPicture(PictureStep.STARTED)
+        val pictures = phone.takePicture()
+        runCurrent()
+        phone.presence.isAway = false
+        advanceUntilIdle()
 
-        assertEquals(null, phone.display.shown)
+        assertEquals(listOf(ScreenPicture(CaptureFailure.CLOSED, null)), pictures)
     }
 
     @Test
-    fun shouldBringThePillBackSoonWhenNoPictureFollowsTheList() = runTest {
+    fun shouldTellThatThereIsNoPictureBeforeDartStopsWaiting() = runTest {
         val phone = phoneInSession()
+        phone.camera.answer = { awaitCancellation() }
 
-        val _ = phone.describe()
-        advanceTimeBy(ControlTiming.PICTURE_STARTS_MS + 1)
+        val pictures = phone.takePicture()
+        advanceTimeBy(5_000)
 
-        assertEquals("Going to the home screen", phone.display.shown)
+        assertEquals(listOf(ScreenPicture(CaptureFailure.FAILED, null)), pictures)
     }
 
     @Test
-    fun shouldPauseForATouchDuringAPictureWithoutShowingItInThePicture() = runTest {
-        val phone = phoneInSession()
-        val _ = phone.describe()
-        phone.control.onPicture(PictureStep.STARTED)
+    fun shouldWatchTheScreenOnlyWhileAPictureWithoutAListIsTaken() = runTest {
+        val phone = FakePhone(this)
+
+        val _ = phone.takePicture()
+        val duringPicture = phone.eyes.isWatching
         runCurrent()
 
-        val isWatchingTouches = phone.display.isWatchingTouches
-        phone.control.userTouched()
-        val duringPicture = phone.display.shown
-        phone.control.onPicture(PictureStep.TAKEN)
-        val answers = phone.perform(HOME_KEY)
-        runCurrent()
-
-        assertEquals(true to null, isWatchingTouches to duringPicture)
-        assertEquals("Paused", phone.display.shown)
-        assertEquals(emptyList<PhoneOutcome>(), answers)
+        assertEquals(true, duringPicture)
+        phone.assertNothingLeft()
     }
 
     @Test
@@ -196,74 +203,6 @@ class ControlPictureTest {
         assertEquals(emptyList<String>(), phone.hands.done)
     }
 
-    private fun TestScope.phoneSeenThroughTheSheetOnly(): FakePhone {
-        val phone = FakePhone(this)
-        phone.eyes.isUnderSheet = true
-        phone.eyes.seesThroughSheet = false
-        return phone
-    }
-
-    @Test
-    fun shouldGiveNoListWhileItCannotTellWhetherTheAppHidesItsScreen() = runTest {
-        val phone = phoneSeenThroughTheSheetOnly()
-
-        val underSheet = phone.look()
-        runCurrent()
-        phone.control.onPicture(PictureStep.TAKEN)
-        phone.eyes.isUnderSheet = false
-        val afterwards = phone.look()
-        runCurrent()
-
-        assertEquals(listOf<ScreenDescription?>(null), underSheet)
-        assertEquals(listOf(OPEN_BUTTON), afterwards)
-    }
-
-    @Test
-    fun shouldTapAPointOfAPictureThatCameWithoutAList() = runTest {
-        val phone = phoneSeenThroughTheSheetOnly()
-        look(phone)
-        phone.eyes.isUnderSheet = false
-
-        val answers = phone.perform(TAP_PLACE)
-        advanceUntilIdle()
-
-        assertEquals(listOf("TAP at 536,1072"), phone.hands.done)
-        assertEquals(listOf(OPEN_BUTTON), answers.map { (it as PhoneOutcome.Done).screen })
-    }
-
-    @Test
-    fun shouldNotTapAPointThatTheUserTouchedAfterAPictureWithoutAList() = runTest {
-        val phone = phoneSeenThroughTheSheetOnly()
-        look(phone)
-        val isWatchingTouches = phone.display.isWatchingTouches
-        phone.eyes.isUnderSheet = false
-
-        phone.control.userTouched()
-        val answers = phone.perform(TAP_PLACE)
-        advanceUntilIdle()
-
-        assertEquals(true, isWatchingTouches)
-        assertEquals(
-            listOf(PhoneError.STALE),
-            answers.map { (it as PhoneOutcome.Refused).error }
-        )
-    }
-
-    @Test
-    fun shouldOpenAnAppAfterALookWithoutAList() = runTest {
-        val phone = phoneSeenThroughTheSheetOnly()
-        look(phone)
-        phone.eyes.isUnderSheet = false
-
-        val answers = phone.perform(PhoneAction.OpenApp("Maps"))
-        runCurrent()
-        phone.show(button("Open"), packageName = MAPS_APP.packageName)
-        advanceUntilIdle()
-
-        val screen = ScreenDescription("Maps", "[1] button \"Open\"")
-        assertEquals(listOf(PhoneOutcome.Done("Maps", screen)), answers)
-    }
-
     @Test
     fun shouldStopWatchingWhenNoActionFollowsALook() = runTest {
         val phone = phoneAfterListing()
@@ -286,9 +225,8 @@ class ControlPictureTest {
     fun shouldNotTapAPointOfAPictureThatFailed() = runTest {
         val phone = FakePhone(this)
         look(phone)
-        val _ = phone.look()
-        runCurrent()
-        phone.control.onPicture(PictureStep.FAILED)
+        phone.camera.answer = { ScreenPicture(CaptureFailure.BLOCKED, "Mail") }
+        look(phone)
 
         val answers = phone.perform(TAP_PLACE)
         advanceUntilIdle()
@@ -303,9 +241,10 @@ class ControlPictureTest {
     @Test
     fun shouldNotTapAPointWhosePictureFailsBeforeTheListIsThere() = runTest {
         val phone = FakePhone(this)
-        val _ = phone.look()
-        phone.control.onPicture(PictureStep.FAILED)
-        runCurrent()
+        phone.eyes.onLook = { delay(100) }
+        phone.camera.answer = { ScreenPicture(CaptureFailure.FAILED, null) }
+        look(phone)
+        advanceTimeBy(101)
 
         val answers = phone.perform(TAP_PLACE)
         advanceUntilIdle()

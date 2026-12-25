@@ -1,18 +1,15 @@
 package io.jeph.apollo.control
 
 import android.app.KeyguardManager
-import android.os.Build
 import android.os.SystemClock
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
-import androidx.annotation.RequiresApi
 import io.jeph.apollo.overlay.ApolloApplication
 import io.jeph.apollo.overlay.boundsOnScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 
 /** Puts phone control together for as long as Android keeps this service connected. */
-@RequiresApi(Build.VERSION_CODES.S)
 internal fun ApolloAccessibilityService.control(
     app: ApolloApplication,
     scope: CoroutineScope
@@ -25,10 +22,9 @@ internal fun ApolloAccessibilityService.control(
     val listener = SessionControls()
     val overlay = ControlOverlay(this, windows, bubbles, { openSheet() != null }, listener)
     val apps = PackageManagerApps(packageManager, reading)
-    val shots = ServiceShots(this, scope)
-    val apolloBounds = {
-        (bubbles() + listOfNotNull(overlay.reach)).toSet().takeIf { openSheet() == null }
-    }
+    val shots = ServiceShots(this, scope, openSheet)
+    val gaps = SheetGaps(this, reading, openSheet)
+    val overlays = { (bubbles() + listOfNotNull(overlay.reach)).toSet() }
     val ports = ControlPorts(
         eyes = ServiceEyes(
             this,
@@ -36,15 +32,14 @@ internal fun ApolloAccessibilityService.control(
             ScreenLister(apps::labelOf),
             reading,
             ScreenSecrecy(this, shots, reading),
-            openSheet
+            gaps
         ),
         hands = ServiceHands(this, overlay.ownGesture, reading),
         apps = apps,
         display = ServiceDisplay(overlay),
         camera = RetouchingCamera(
-            ServiceCamera(this, windows, shots, reading, apolloBounds, apps::labelOf),
-            SystemClock::uptimeMillis,
-            isSupported = ServiceShots.seesSingleWindows
+            ServiceCamera(this, windows, shots, reading, gaps, overlays, apps::labelOf),
+            SystemClock::uptimeMillis
         ),
         presence = AssistantPresence(
             app.assistant,

@@ -40,7 +40,7 @@ The plugin gives Hermes a tool for looking at the screen. Hermes uses it when a 
 - You can switch chats meanwhile. If Hermes works on several of your questions, it can look for the latest.
 - Access ends when Hermes finishes, you stop it or you dismiss the bubble. A question sent from another device gives none, also when that chat is open in the sheet. Neither does a message Hermes sends on its own.
 - Hermes can't look at a locked phone, with the screen off, or while Apollo itself is in front.
-- When Hermes looks from the bubble, nothing opens. The bubble isn't in the picture and the keyboard stays open. With phone control turned on, on Android 14 and later, the bubble stays on screen. Otherwise, or if that picture fails, it disappears for a moment.
+- When Hermes looks from the bubble, nothing opens. The bubble isn't in the picture and the keyboard stays open. With phone control turned on, the bubble stays on screen. Otherwise it disappears for a moment.
 - **Hermes can see my screen** in Settings turns the tool off.
 - Android 17 asks once whether Apollo may use screen data. Apollo can't skip that prompt.
 - Each look is one still picture. There is no video stream.
@@ -102,7 +102,6 @@ Apollo refuses these. Hermes has to leave them to you.
 
 - **Games and apps that draw their own screen** often have no list. Hermes then has to tap by the picture, which is less exact and needs a model that can read images.
 - **Apps that hide their screen** from screenshots give no picture, and Apollo never describes them to Hermes either. So Hermes can't work in them.
-- **On Android 12 and 13**, Hermes gets no list while the assistant's sheet is open, because Apollo can't tell there whether the app hides its screen. It gets the picture, and the list comes once the sheet has closed.
 - **Fields that apps mark as sensitive** are missing from the list, so Hermes can't type there. Android reveals them only to accessibility services declared as tools for people with disabilities, and Apollo's isn't. A picture can still show them.
 - **Long pages** are cut off in the list. Hermes has to scroll.
 - **Moving content** can change before Hermes gets to tap it. Apollo then refuses the tap and sends a new list.
@@ -183,7 +182,7 @@ Run on 2026-12-23 and 2026-12-24 on Android 17 emulators, with a real Hermes, sc
 ## How Android behaves
 
 - Android refuses an app's request to become the assistant. The user has to choose it in Settings.
-- Android 17 only allows a picture while the assistant has something on screen. With the sheet closed, Apollo shows an invisible window for a moment. With phone control turned on, on Android 14 and later, it takes the picture through the accessibility service instead.
+- Android 17 only allows a picture while the assistant has something on screen. With the sheet closed, Apollo shows an invisible window for a moment. With phone control turned on, it always takes the picture through the accessibility service instead. An open sheet still hides for a moment, because Android doesn't give out an app's screen behind that app's own dialog.
 - Android 16 draws a thin white outline around the screen for about half a second after each picture. Apollo can't turn it off. Android 17 showed none in the tests.
 - Asking for the screenshot alone returned nothing on Android 16. Apollo asks for the app's structure with it and uses only the app's name.
 - After ten refusals, Android 17 stops showing the screen access prompt.

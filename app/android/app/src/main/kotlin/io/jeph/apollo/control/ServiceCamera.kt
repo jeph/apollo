@@ -2,10 +2,8 @@ package io.jeph.apollo.control
 
 import android.graphics.Bitmap
 import android.graphics.Rect
-import android.os.Build
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityWindowInfo
-import androidx.annotation.RequiresApi
 import io.jeph.apollo.assistant.CaptureFailure
 import io.jeph.apollo.assistant.CapturedImage
 import io.jeph.apollo.assistant.systemEdges
@@ -14,23 +12,23 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-@RequiresApi(Build.VERSION_CODES.S)
 internal class ServiceCamera(
     private val service: ApolloAccessibilityService,
     private val windows: WindowManager,
     private val shots: ServiceShots,
     private val reading: CoroutineDispatcher,
-    private val apolloBounds: () -> Set<Rect>?,
+    private val gaps: SheetGaps,
+    private val overlayBounds: () -> Set<Rect>,
     private val appLabel: (packageName: String) -> String?
 ) : CameraParts<Bitmap> {
-    override fun apollo(): Set<ScreenArea>? =
-        apolloBounds()?.mapTo(mutableSetOf()) { it.toScreenArea() }
+    override fun overlays() = overlayBounds().mapTo(mutableSetOf()) { it.toScreenArea() }
+
+    override suspend fun <T> throughSheet(look: suspend () -> T): T = gaps.through { look() }
 
     override suspend fun windows(): List<ShownWindow> {
         val display = windows.maximumWindowMetrics.bounds.toScreenArea()
         return withContext(reading) {
-            service.forgetNodes()
-            service.windows
+            service.freshWindows()
                 .filter { it.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }
                 .map { it.toShownWindow(display) }
         }
@@ -50,11 +48,10 @@ internal class ServiceCamera(
     override fun labelOf(packageName: String) = appLabel(packageName)
 }
 
-@RequiresApi(Build.VERSION_CODES.S)
 private fun AccessibilityWindowInfo.toShownWindow(display: ScreenArea): ShownWindow {
     // Without its root, a window doesn't tell whose it is or where a picture of it belongs.
     val root = root
-    val touchable = bounds.toScreenArea()
+    val touchable = area()
     val area = root?.let { Rect().also(it::getBoundsInScreen).toScreenArea() }
     return ShownWindow(
         id = id,
@@ -67,6 +64,8 @@ private fun AccessibilityWindowInfo.toShownWindow(display: ScreenArea): ShownWin
 
             type == AccessibilityWindowInfo.TYPE_SYSTEM && !isSystemBar(touchable, display) ->
                 ShownWindow.Kind.PANEL
+
+            type == AccessibilityWindowInfo.TYPE_INPUT_METHOD -> ShownWindow.Kind.KEYBOARD
 
             else -> ShownWindow.Kind.OTHER
         },

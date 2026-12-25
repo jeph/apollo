@@ -1,14 +1,11 @@
 package io.jeph.apollo.assistant
 
-import android.os.Build
 import android.os.CancellationSignal
 import android.view.View
 import android.view.WindowInsets.Type
 import android.view.WindowInsetsAnimationControlListener
 import android.view.WindowInsetsAnimationController
-import androidx.annotation.RequiresApi
 
-@RequiresApi(Build.VERSION_CODES.S)
 internal class KeyboardFade(private var onHidden: (() -> Unit)?) :
     WindowInsetsAnimationControlListener {
     private val cancellation = CancellationSignal()

@@ -16,16 +16,19 @@ private val DIALOG_AREA = ScreenArea(100, 1000, 980, 1700)
 private val RETOUCHED = Jpeg(byteArrayOf(1))
 private val MAIL = ShownWindow(1, "com.mail", phone, 1, Kind.ACTIVITY, isFocused = true)
 private val DIALOG = ShownWindow(2, "com.mail", DIALOG_AREA, 2, Kind.ACTIVITY, isFocused = true)
-private val KEYBOARD = ShownWindow(3, "com.keyboard", KEYBOARD_AREA, 3, Kind.OTHER)
+private val KEYBOARD = ShownWindow(3, "com.keyboard", KEYBOARD_AREA, 3, Kind.KEYBOARD)
+private val SHEET = ShownWindow(4, "io.jeph.apollo", phone, 4, Kind.OTHER, isFocused = true)
 
 private class FakeParts(vararg shown: ShownWindow) : CameraParts<String> {
     var shown = shown.toList()
-    var places: Set<ScreenArea>? = setOf(BAR)
+    var places = setOf(BAR)
     val answers = mutableMapOf<Int, Shot<String>>()
     var onScreenShot: () -> Unit = {}
     val developed = mutableListOf<List<Patch<String>>>()
 
-    override fun apollo() = places
+    override fun overlays() = places
+
+    override suspend fun <T> throughSheet(look: suspend () -> T) = look()
 
     override suspend fun windows() = shown
 
@@ -44,7 +47,7 @@ private class FakeParts(vararg shown: ShownWindow) : CameraParts<String> {
     override fun labelOf(packageName: String) = mapOf("com.mail" to "Mail")[packageName]
 }
 
-private fun FakeParts.camera() = RetouchingCamera(this, now = { 0L }, isSupported = true)
+private fun FakeParts.camera() = RetouchingCamera(this, now = { 0L })
 
 class RetouchingCameraTest {
     @Test
@@ -78,13 +81,48 @@ class RetouchingCameraTest {
     }
 
     @Test
-    fun shouldGiveNoPictureWhileItCannotTellWhetherAnAppHidesItsWindow() = runTest {
+    fun shouldTryUntilItCanTellWhetherAnAppHidesItsWindow() = runTest {
         val parts = FakeParts(MAIL, DIALOG)
         parts.answers[DIALOG.id] = Shot.Failed
+        var attempts = 0
+        parts.onScreenShot = {
+            attempts++
+            if (attempts == 5) parts.answers[DIALOG.id] = Shot.Secret
+        }
 
         val picture = parts.camera().take()
 
-        assertEquals(null, picture)
+        assertEquals(5 to ScreenPicture(CaptureFailure.BLOCKED, "Mail"), attempts to picture)
+    }
+
+    @Test
+    fun shouldTryUntilAndroidListsTheAppsUnderTheSheet() = runTest {
+        val parts = FakeParts(SHEET)
+        parts.answers[MAIL.id] = Shot.Secret
+        var attempts = 0
+        parts.onScreenShot = {
+            attempts++
+            if (attempts == 5) parts.shown = listOf(SHEET, MAIL)
+        }
+
+        val picture = parts.camera().take()
+
+        assertEquals(6 to ScreenPicture(CaptureFailure.BLOCKED, "Mail"), attempts to picture)
+    }
+
+    @Test
+    fun shouldOnlyReplaceTheOverlaysWhileTheSheetAndItsKeyboardAreHidden() = runTest {
+        val parts = FakeParts(SHEET, KEYBOARD, MAIL)
+        parts.places = setOf(MOVED_BAR)
+        parts.onScreenShot = { parts.shown = listOf(SHEET, MAIL) }
+
+        val picture = parts.camera().take()
+
+        assertEquals(ScreenPicture(RETOUCHED, "Mail"), picture)
+        assertEquals(
+            listOf(listOf(Patch(MOVED_BAR, listOf(Layer("window 1", phone))))),
+            parts.developed
+        )
     }
 
     @Test
@@ -151,14 +189,5 @@ class RetouchingCameraTest {
         val picture = parts.camera().take()
 
         assertEquals(ScreenPicture(CaptureFailure.CLOSED, null), picture)
-    }
-
-    @Test
-    fun shouldLeaveThePictureToAnotherWayWhileTheSheetIsUp() = runTest {
-        val parts = FakeParts(MAIL)
-        parts.places = null
-        val camera = parts.camera()
-
-        assertEquals(false to null, camera.seesPastApollo to camera.take())
     }
 }

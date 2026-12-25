@@ -3,12 +3,10 @@ package io.jeph.apollo.control
 import android.accessibilityservice.AccessibilityService
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
-import androidx.annotation.RequiresApi
 import androidx.core.net.toUri
 import androidx.core.os.bundleOf
 import kotlinx.coroutines.CoroutineDispatcher
@@ -23,7 +21,6 @@ private const val NO_KEY = "Android refused to press this key."
 // Android waits five seconds for an app before it gives up without knowing what the app did.
 private const val PATIENCE_MS = 4_500L
 
-@RequiresApi(Build.VERSION_CODES.S)
 internal class ServiceHands(
     private val service: AccessibilityService,
     private val own: OwnGesture,

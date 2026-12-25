@@ -10,7 +10,7 @@ void main() {
 
   group('AndroidPhoneControl', () {
     const channel = MethodChannel('apollo/control');
-    const done = {'app': null, 'target': null, 'elements': null};
+    const done = {'app': null, 'target': null, 'elements': '[1] button "OK"'};
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     late AndroidPhoneControl control;

@@ -6,7 +6,8 @@ internal interface PhoneEyes {
 
     suspend fun look(): Sight
 
-    suspend fun secrecyOf(packages: Set<String>): Secrecy
+    /** Whether one of the apps keeps its screen out of pictures, as far as can be told. */
+    suspend fun mayHideScreen(packages: Set<String>): Boolean
 }
 
 internal fun interface PhoneHands {
@@ -33,11 +34,7 @@ internal interface ControlDisplay {
 
     fun showPaused()
 
-    /** For good, until something new is shown. */
     fun hide()
-
-    /** At once and only for a picture, to come back the same way. */
-    fun stepAside()
 
     /** Tells about touches of the user for as long as this is on, whatever is shown. */
     fun watchTouches(on: Boolean)

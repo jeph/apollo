@@ -61,7 +61,9 @@ internal class ActionRun(
         while (true) {
             turn.awaitResume()
             if (!ports.presence.hideSheet()) refuse(PhoneError.FAILED, SHEET_STAYS)
-            if (order.action.worksOnScreen) refuseUnlessOpen(seen.secrecyOf(look()))
+            if (order.action.worksOnScreen && seen.mayBeHidden(look())) {
+                refuse(PhoneError.FORBIDDEN, HIDDEN_SCREEN)
+            }
             val sight = look()
             val plan = tools.planner.plan(order.action, sight, seen.latest, seen.pictured)
             if (previous?.hasTargetOf(plan) == false) refuse(PhoneError.STALE, CHANGED)
@@ -69,12 +71,6 @@ internal class ActionRun(
             if (isClear(plan)) return plan
             previous = plan
         }
-    }
-
-    private fun refuseUnlessOpen(secrecy: Secrecy) = when (secrecy) {
-        Secrecy.OPEN -> Unit
-        Secrecy.HIDDEN -> refuse(PhoneError.FORBIDDEN, HIDDEN_SCREEN)
-        Secrecy.UNKNOWN -> refuse(PhoneError.FAILED, SHEET_STAYS)
     }
 
     private suspend fun isClear(plan: Plan): Boolean {

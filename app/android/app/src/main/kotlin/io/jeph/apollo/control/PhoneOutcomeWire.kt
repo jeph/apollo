@@ -8,9 +8,9 @@ private const val MAX_DETAIL_LENGTH = 500
 internal fun MethodChannel.Result.send(outcome: PhoneOutcome) = when (outcome) {
     is PhoneOutcome.Done -> success(
         mapOf(
-            "app" to outcome.screen?.app,
+            "app" to outcome.screen.app,
             "target" to outcome.target,
-            "elements" to outcome.screen?.elements
+            "elements" to outcome.screen.elements
         )
     )
 

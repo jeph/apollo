@@ -2,13 +2,11 @@ package io.jeph.apollo.control
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.InputMethod
-import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.view.inputmethod.EditorInfo
-import androidx.annotation.RequiresApi
 import androidx.core.os.bundleOf
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.delay
@@ -24,7 +22,6 @@ private val SENDING_ACTIONS = setOf(
 )
 
 /** A text field in another app. Android hides the text of password fields, so it isn't for them. */
-@RequiresApi(Build.VERSION_CODES.S)
 internal class ServiceField(
     private val service: AccessibilityService,
     private val node: AccessibilityNodeInfo,
@@ -67,8 +64,12 @@ internal class ServiceField(
 
     override suspend fun submit(): Boolean = act(AccessibilityAction.ACTION_IME_ENTER)
 
-    override fun keyboard(): FieldKeyboard? =
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) null else connectedKeyboard()
+    override fun keyboard(): FieldKeyboard? {
+        val method = service.inputMethod
+        val editor = method?.currentInputEditorInfo?.takeIf { it.packageName == node.packageName }
+        val input = method?.currentInputConnection
+        return if (editor == null || input == null) null else ServiceKeyboard(input, editor)
+    }
 
     override suspend fun awaitText(isExpected: (String) -> Boolean): Boolean =
         await { isExpected(it.text) }
@@ -81,19 +82,10 @@ internal class ServiceField(
         return false
     }
 
-    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    private fun connectedKeyboard(): FieldKeyboard? {
-        val method = service.inputMethod
-        val editor = method?.currentInputEditorInfo?.takeIf { it.packageName == node.packageName }
-        val input = method?.currentInputConnection
-        return if (editor == null || input == null) null else ServiceKeyboard(input, editor)
-    }
-
     private suspend fun act(action: AccessibilityAction, arguments: Bundle? = null): Boolean =
         withContext(reading) { node.performAction(action.id, arguments) }
 }
 
-@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private class ServiceKeyboard(
     private val input: InputMethod.AccessibilityInputConnection,
     private val editor: EditorInfo

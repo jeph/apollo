@@ -1,23 +1,18 @@
 package io.jeph.apollo.control
 
 import android.graphics.Rect
-import android.os.Build
-import androidx.annotation.RequiresApi
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val FINGER = 24
 
-@RequiresApi(Build.VERSION_CODES.S)
 internal class ServiceDisplay(private val overlay: ControlOverlay) : ControlDisplay {
     override fun showStep(text: String) = overlay.showStep(text)
 
     override fun showPaused() = overlay.showPaused()
 
     override fun hide() = overlay.hide()
-
-    override fun stepAside() = overlay.stepAside()
 
     override fun watchTouches(on: Boolean) = overlay.touches.watch(on)
 

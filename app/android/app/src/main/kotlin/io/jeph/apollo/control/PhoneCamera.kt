@@ -7,19 +7,14 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 
-private const val ATTEMPTS = 3
-
 // The screen may show a window where it was a few frames ago.
 private const val LATCHING_MS = 50L
 
 internal data class ScreenPicture(val image: CapturedImage, val app: String?)
 
-internal interface PhoneCamera {
-    /** Whether Apollo can stay on the screen and still not be in the picture. */
-    val seesPastApollo: Boolean
-
-    /** Returns null if there is no such picture right now. */
-    suspend fun take(): ScreenPicture?
+internal fun interface PhoneCamera {
+    /** Tries until it has a picture, so give it a time limit. */
+    suspend fun take(): ScreenPicture
 }
 
 internal data class ShownWindow(
@@ -30,7 +25,7 @@ internal data class ShownWindow(
     val kind: Kind,
     val isFocused: Boolean = false
 ) {
-    enum class Kind { ACTIVITY, PANEL, OTHER }
+    enum class Kind { ACTIVITY, PANEL, KEYBOARD, OTHER }
 }
 
 /** What the screen shows at [area] under Apollo, from the lowest window to the highest. */
@@ -39,11 +34,15 @@ internal data class Patch<Frame>(val area: ScreenArea, val layers: List<Layer<Fr
 internal data class Layer<Frame>(val frame: Frame, val area: ScreenArea)
 
 internal interface CameraParts<Frame> {
-    /** Where Apollo is on top of other apps, or null while its sheet is up. */
-    fun apollo(): Set<ScreenArea>?
+    /** Where Apollo is on top of other apps, apart from its sheet. */
+    fun overlays(): Set<ScreenArea>
+
+    /** Also lists the windows under the sheet during [look]. */
+    suspend fun <T> throughSheet(look: suspend () -> T): T
 
     suspend fun windows(): List<ShownWindow>
 
+    /** Hides the sheet for the moment of the picture. */
     suspend fun screen(since: Long): Shot<Frame>
 
     suspend fun window(id: Int, since: Long): Shot<Frame>
@@ -56,33 +55,33 @@ internal interface CameraParts<Frame> {
 /** Replaces Apollo in a picture of the whole screen with pictures of the windows behind it. */
 internal class RetouchingCamera<Frame>(
     private val parts: CameraParts<Frame>,
-    private val now: () -> Long,
-    private val isSupported: Boolean
+    private val now: () -> Long
 ) : PhoneCamera {
-    override val seesPastApollo get() = isSupported && parts.apollo() != null
-
-    override suspend fun take(): ScreenPicture? {
-        repeat(ATTEMPTS) {
-            attempt()?.let { return it }
+    override suspend fun take(): ScreenPicture {
+        while (true) {
+            parts.throughSheet { attempt() }?.let { return it }
         }
-        return null
     }
 
     private suspend fun attempt(): ScreenPicture? {
-        val before = parts.apollo() ?: return null
+        val overlays = parts.overlays()
         delay(LATCHING_MS)
-        val exposure = expose(before)
-        val isSteady = parts.apollo() == before && parts.windows().sameAs(exposure.windows)
-        return if (exposure.isTrusted && isSteady) exposure.develop() else null
+        val exposure = expose(overlays)
+        val isSteady = parts.overlays() == overlays && windows().sameAs(exposure.windows)
+        return if (isSteady) exposure.develop() else null
     }
 
-    private suspend fun expose(apollo: Set<ScreenArea>): Exposure<Frame> {
+    private suspend fun windows(): List<ShownWindow> {
         val windows = parts.windows()
+        // The keyboard belongs to the sheet and hides together with it.
+        return if (windows.none { it.isSheet }) windows else windows.filterNot { it.isKeyboard }
+    }
+
+    private suspend fun expose(overlays: Set<ScreenArea>): Exposure<Frame> {
+        val windows = windows()
         val (own, others) = windows.partition { it.isApollo }
-        val covered = apollo + own.map { it.area }
-        val needed = others.filter { window ->
-            window.kind != ShownWindow.Kind.OTHER || covered.any(window.area::overlaps)
-        }
+        val covered = overlays + own.filterNot { it.isSheet }.map { it.area }
+        val needed = others.filter { it.isOfApp || covered.any(it.area::overlaps) }
         val since = now()
         return coroutineScope {
             val screen = async { parts.screen(since) }
@@ -95,13 +94,15 @@ internal class RetouchingCamera<Frame>(
         val front = windows.filter { it.kind == ShownWindow.Kind.ACTIVITY }
             .maxWithOrNull(compareBy({ it.isFocused }, { it.layer }))
         val app = front?.packageName?.let(parts::labelOf)
-        val hidesScreen = shots.any { (window, shot) ->
-            shot is Shot.Secret && window.kind != ShownWindow.Kind.OTHER
-        }
+        val answers = shots.filterKeys { it.isOfApp }.values
         return when {
             front?.isApollo == true -> ScreenPicture(CaptureFailure.CLOSED, null)
-            hidesScreen -> ScreenPicture(CaptureFailure.BLOCKED, app)
-            screen !is Shot.Taken -> null
+
+            Shot.Secret in answers -> ScreenPicture(CaptureFailure.BLOCKED, app)
+
+            // Every app has to answer whether it hides its window.
+            answers.isEmpty() || Shot.Failed in answers || screen !is Shot.Taken -> null
+
             else -> ScreenPicture(parts.develop(screen.frame, patches()), app)
         }
     }
@@ -113,12 +114,6 @@ private class Exposure<Frame>(
     val screen: Shot<Frame>,
     val shots: Map<ShownWindow, Shot<Frame>>
 ) {
-    /** Whether every app has answered if it hides its window. */
-    val isTrusted
-        get() = shots.none { (window, shot) ->
-            shot is Shot.Failed && window.kind != ShownWindow.Kind.OTHER
-        }
-
     fun patches(): List<Patch<Frame>> = covered.map { area ->
         val layers = shots.entries
             // One that doesn't tell whose it is may be Apollo's.
@@ -137,5 +132,12 @@ private fun List<ShownWindow>.sameAs(others: List<ShownWindow>) =
 
 private val ShownWindow.isApollo
     get() = packageName != null && ControlledApp(packageName, packageName).isApollo
+
+private val ShownWindow.isSheet get() = isApollo && kind == ShownWindow.Kind.OTHER
+
+private val ShownWindow.isKeyboard get() = kind == ShownWindow.Kind.KEYBOARD
+
+private val ShownWindow.isOfApp
+    get() = kind == ShownWindow.Kind.ACTIVITY || kind == ShownWindow.Kind.PANEL
 
 private fun ScreenArea.overlaps(other: ScreenArea) = !within(other).isEmpty
