@@ -538,9 +538,9 @@ void main() {
       'a tap outside': (tester) => tester.tapAt(const Offset(195, 100)),
       'the back button': (tester) => tester.binding.handlePopRoute(),
       'a drag down': (tester) =>
-          tester.drag(find.text('Ask Apollo'), const Offset(0, 180)),
+          tester.drag(find.byType(TextField), const Offset(0, 180)),
       'a fling down': (tester) =>
-          tester.fling(find.text('Ask Apollo'), const Offset(0, 60), 1500),
+          tester.fling(find.byType(TextField), const Offset(0, 60), 1500),
     };
     for (final MapEntry(key: name, value: close) in ways.entries) {
       testWidgets('should follow $name', (tester) async {
@@ -631,7 +631,7 @@ void main() {
       await open(tester);
       final before = tester.getRect(sheet);
       await tester.timedDrag(
-        find.text('Ask Apollo'),
+        find.byType(TextField),
         const Offset(0, 40),
         const Duration(seconds: 1),
       );

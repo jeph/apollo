@@ -89,24 +89,28 @@ class TestCacophonyVector:
         vector = json.loads(VECTOR_PATH.read_text(encoding="utf-8"))
         factory = noiseprotocol_adapter.NoiseProtocolCipherFactory()
 
-        initiator = factory.create(
-            domain.NoiseHandshakeConfig(
-                role=domain.NoiseRole.INITIATOR,
-                psk=bytes.fromhex(vector["init_psks"][0]),
-                remote_static_public_key=bytes.fromhex(vector["init_remote_static"]),
-                prologue=bytes.fromhex(vector["init_prologue"]),
-                ephemeral_private_key=bytes.fromhex(vector["init_ephemeral"]),
+        with pytest.warns(UserWarning, match="ephemeral keypairs is already set"):
+            initiator = factory.create(
+                domain.NoiseHandshakeConfig(
+                    role=domain.NoiseRole.INITIATOR,
+                    psk=bytes.fromhex(vector["init_psks"][0]),
+                    remote_static_public_key=bytes.fromhex(
+                        vector["init_remote_static"]
+                    ),
+                    prologue=bytes.fromhex(vector["init_prologue"]),
+                    ephemeral_private_key=bytes.fromhex(vector["init_ephemeral"]),
+                )
             )
-        )
-        responder = factory.create(
-            domain.NoiseHandshakeConfig(
-                role=domain.NoiseRole.RESPONDER,
-                psk=bytes.fromhex(vector["resp_psks"][0]),
-                local_static_private_key=bytes.fromhex(vector["resp_static"]),
-                prologue=bytes.fromhex(vector["resp_prologue"]),
-                ephemeral_private_key=bytes.fromhex(vector["resp_ephemeral"]),
+        with pytest.warns(UserWarning, match="ephemeral keypairs is already set"):
+            responder = factory.create(
+                domain.NoiseHandshakeConfig(
+                    role=domain.NoiseRole.RESPONDER,
+                    psk=bytes.fromhex(vector["resp_psks"][0]),
+                    local_static_private_key=bytes.fromhex(vector["resp_static"]),
+                    prologue=bytes.fromhex(vector["resp_prologue"]),
+                    ephemeral_private_key=bytes.fromhex(vector["resp_ephemeral"]),
+                )
             )
-        )
 
         messages = vector["messages"]
 

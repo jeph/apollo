@@ -60,6 +60,8 @@ void main() {
   late DriftChatLocalStore store;
   late DriftMessageRepository messages;
 
+  setUpAll(() => driftRuntimeOptions.dontWarnAboutMultipleDatabases = true);
+
   setUp(() {
     reads = _Reads();
     db = ApolloDatabase(NativeDatabase.memory().interceptWith(reads));

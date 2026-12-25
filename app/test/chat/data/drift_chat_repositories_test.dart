@@ -11,6 +11,7 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
+import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -27,6 +28,8 @@ void main() {
   late DriftMessageRepository messages;
   late DriftOutboxRepository outbox;
   late DriftChatLocalStore localStore;
+
+  setUpAll(() => driftRuntimeOptions.dontWarnAboutMultipleDatabases = true);
 
   setUp(() {
     db = ApolloDatabase(NativeDatabase.memory());
