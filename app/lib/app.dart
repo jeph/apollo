@@ -20,6 +20,7 @@ import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/pairing/presentation/pairing_error_screens.dart';
 import 'package:apollo/pairing/presentation/pairing_scan_screen.dart';
 import 'package:apollo/pairing/presentation/welcome_screen.dart';
+import 'package:apollo/settings/presentation/settings_screen.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/updates/domain/update_platform.dart';
 import 'package:apollo/updates/presentation/update_scope.dart';
@@ -275,6 +276,11 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _confirmUnpair() async {
+    final context = _navigatorKey.currentContext!;
+    if (await SettingsScreen.confirmUnpair(context)) await _unpairAndErase();
+  }
+
   Future<void> _unpairAndErase() async {
     if (_erasing) return;
     _erasing = true;
@@ -397,7 +403,7 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
               ? widget.pairingController.retryAfterMismatch
               : widget.pairingController.startPairing,
           onBack: pairedGateway != null
-              ? () => unawaited(_unpairAndErase())
+              ? () => unawaited(_confirmUnpair())
               : widget.pairingController.cancelPairing,
         ),
 

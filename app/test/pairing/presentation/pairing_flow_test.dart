@@ -774,6 +774,44 @@ void main() {
       expect(connector.verifications, 0);
     });
 
+    testWidgets('should ask before going back from a version mismatch erases '
+        'the pairing', (tester) async {
+      final repo = MemoryGatewayCredentialRepository(buildTestPairedGateway());
+      chatStack.gatewayClient.connectError = const ChatVersionMismatchException(
+        'upgrade required',
+        mismatch: ProtocolMismatch(
+          appProtocolVersion: apolloProtocolVersion,
+          pluginMinProtocolVersion: apolloProtocolVersion + 1,
+          pluginMaxProtocolVersion: apolloProtocolVersion + 1,
+        ),
+      );
+      final controller = PairingController(
+        service: buildTestPairingService(repository: repo),
+      );
+      await controller.load();
+      await tester.pumpWidget(
+        _buildApp(pairingController: controller, chatStack: chatStack),
+      );
+      await settleLiveStreams(tester);
+      final back = find.text('Back');
+
+      await tester.ensureVisible(back);
+      await tester.tap(back);
+      await tester.pumpAndSettle();
+      expect(find.text('Unpair this phone?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await settleLiveStreams(tester);
+      expect(repo.stored, isNotNull);
+      expect(find.text('Update Apollo to keep talking'), findsOneWidget);
+
+      await tester.tap(back);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Unpair'));
+      await settleLiveStreams(tester);
+      expect(repo.stored, isNull);
+      expect(find.text('A direct line to your Hermes.'), findsOneWidget);
+    });
+
     group('with app updates', () {
       const channel = MethodChannel('apollo/updates');
       late Map<String, Object?> status;
