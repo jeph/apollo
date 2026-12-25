@@ -171,6 +171,9 @@ final class Conversation {
       'lastReadMessageId: $lastReadMessageId, updatedAt: $updatedAt)';
 }
 
+/// Steps left in storage. Rewriting them changes the revision.
+typedef StoredActivity = ({int stepCount, int revision});
+
 @immutable
 final class ChatMessage {
   new({
@@ -183,6 +186,7 @@ final class ChatMessage {
     this.serverMessageId,
     String? clientMessageId,
     List<ActivityStep> steps = const [],
+    this.storedActivity,
     List<ChatAttachment> attachments = const [],
   }) : attachments = List.unmodifiable(attachments),
        steeringParts = steeringParts.isEmpty
@@ -193,7 +197,9 @@ final class ChatMessage {
            ? null
            : validateClientMessageId(clientMessageId),
        createdAt = createdAt.toUtc(),
-       steps = List<ActivityStep>.unmodifiable(steps) {
+       steps = storedActivity == null
+           ? List<ActivityStep>.unmodifiable(steps)
+           : null {
     if (localId == null && serverMessageId == null) {
       throw ArgumentError('A message needs a localId or a serverMessageId');
     }
@@ -208,7 +214,12 @@ final class ChatMessage {
   final List<String> steeringParts;
   final DateTime createdAt;
   final List<ChatAttachment> attachments;
-  final List<ActivityStep> steps;
+  final StoredActivity? storedActivity;
+
+  /// Null when [storedActivity] says what to load.
+  final List<ActivityStep>? steps;
+
+  int get stepCount => storedActivity?.stepCount ?? steps!.length;
 
   String get identity =>
       serverMessageId == null ? 'local:$localId' : 'server:$serverMessageId';
@@ -232,6 +243,7 @@ final class ChatMessage {
         listsEqual(steeringParts, other.steeringParts) &&
         listsEqual(attachments, other.attachments) &&
         other.createdAt == createdAt &&
+        other.storedActivity == storedActivity &&
         listsEqual(other.steps, steps);
   }
 
@@ -246,14 +258,15 @@ final class ChatMessage {
     Object.hashAll(steeringParts),
     createdAt,
     Object.hashAll(attachments),
-    Object.hashAll(steps),
+    storedActivity,
+    steps == null ? null : Object.hashAll(steps!),
   );
 
   @override
   String toString() =>
       'ChatMessage(localId: $localId, conversationId: $conversationId, '
       'serverMessageId: $serverMessageId, clientMessageId: $clientMessageId, '
-      'role: $role, createdAt: $createdAt, steps: ${steps.length})';
+      'role: $role, createdAt: $createdAt, steps: $stepCount)';
 }
 
 @immutable

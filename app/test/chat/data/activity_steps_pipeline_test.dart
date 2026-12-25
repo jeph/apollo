@@ -261,18 +261,19 @@ void main() {
             steps: steps,
           ),
         );
-        expect(inserted.steps, equals(steps));
+        expect(inserted.stepCount, 2);
+        expect(await messages.listSteps(inserted.localId!), equals(steps));
 
         final listed = await messages.listByConversation('conv-1');
-        expect(listed.single.steps, equals(steps));
+        expect(listed.single, inserted);
 
         final paged = await messages.listPage('conv-1');
-        expect(paged.single.steps, equals(steps));
+        expect(paged.single, inserted);
 
         final watched = await messages
             .watchByConversation('conv-1', limit: 50)
             .first;
-        expect(watched.messages.single.steps, equals(steps));
+        expect(watched.messages.single, inserted);
 
         final afterUnspecifiedUpdate = await messages.upsert(
           IncomingChatMessage(
@@ -283,7 +284,7 @@ void main() {
             createdAt: t0.add(const Duration(seconds: 5)),
           ),
         );
-        expect(afterUnspecifiedUpdate.steps, equals(steps));
+        expect(afterUnspecifiedUpdate, inserted);
 
         await localStore.reconcileHistoryPage(
           conversationId: 'conv-1',
@@ -573,12 +574,9 @@ void main() {
 
         expect(stack.service.liveActivitySteps, isEmpty);
         final persisted = await stack.messages.listByConversation('conv-1');
-        expect(persisted.single.steps.length, equals(1));
-        expect(persisted.single.steps.single.stepId, equals('tool-1'));
-        expect(
-          persisted.single.steps.single.arguments,
-          equals('{"query":"pasta near home"}'),
-        );
+        final steps = await stack.messages.listSteps(persisted.single.localId!);
+        expect(steps.single.stepId, equals('tool-1'));
+        expect(steps.single.arguments, equals('{"query":"pasta near home"}'));
 
         stack.gatewayClient
           ..emitEvent(

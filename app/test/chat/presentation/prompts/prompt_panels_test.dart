@@ -960,6 +960,7 @@ void main() {
                 onStartNewConversation: () {},
                 onSubmitMessage: stack.controller.submitMessage,
                 onRespondToPrompt: stack.controller.respondToPrompt,
+                loadActivitySteps: stack.controller.loadActivitySteps,
               ),
             ),
           ),
@@ -1027,7 +1028,7 @@ void main() {
         await tester.pumpAndSettle();
 
         await tester.tap(find.text('Done · 1 step'));
-        await tester.pumpAndSettle();
+        await settleLiveStreams(tester);
 
         expect(find.text('Asked you'), findsOneWidget);
         expect(find.text('Which time? 7:30 PM'), findsOneWidget);

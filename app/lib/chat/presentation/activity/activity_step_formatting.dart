@@ -205,8 +205,7 @@ ActivityStepIconKind resolveActivePromptIconKind(ChatActivePrompt prompt) {
 String formatActivePromptLiveLabel(ChatActivePrompt prompt) =>
     prompt.kind.waitingLabel;
 
-String formatCompletedActivitySummary(List<ActivityStep> steps) {
-  final count = steps.length;
+String formatCompletedActivitySummary(int count) {
   final unit = count == 1 ? 'step' : 'steps';
   return 'Done · $count $unit';
 }

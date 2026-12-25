@@ -155,14 +155,8 @@ void main() {
           extractStepSummaryDetail(failedTool),
           equals('Permission denied exit code 1'),
         );
-        expect(
-          formatCompletedActivitySummary([failedTool]),
-          equals('Done · 1 step'),
-        );
-        expect(
-          formatCompletedActivitySummary([failedTool, runningThought]),
-          equals('Done · 2 steps'),
-        );
+        expect(formatCompletedActivitySummary(1), equals('Done · 1 step'));
+        expect(formatCompletedActivitySummary(2), equals('Done · 2 steps'));
       },
     );
 

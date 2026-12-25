@@ -1,11 +1,15 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:apollo/chat/data/drift_chat_local_store.dart';
 import 'package:apollo/chat/data/drift_conversation_repository.dart';
 import 'package:apollo/chat/data/drift_message_repository.dart';
+import 'package:apollo/chat/domain/chat_history_fingerprint.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/shared/crypto/sha256_digest.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
+import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,10 +17,12 @@ import 'package:flutter_test/flutter_test.dart';
 final class _Reads extends QueryInterceptor {
   int queries = 0;
   int rows = 0;
+  int characters = 0;
 
   void reset() {
     queries = 0;
     rows = 0;
+    characters = 0;
   }
 
   @override
@@ -28,7 +34,20 @@ final class _Reads extends QueryInterceptor {
     final result = await executor.runSelect(statement, args);
     queries++;
     rows += result.length;
+    for (final row in result) {
+      characters += row.values.whereType<String>().join().length;
+    }
     return result;
+  }
+}
+
+final class _CountingDigest implements Sha256Digest {
+  static int hashes = 0;
+
+  @override
+  Future<Uint8List> hash(Uint8List bytes) async {
+    hashes++;
+    return Uint8List.fromList(sha256.convert(bytes).bytes);
   }
 }
 
@@ -184,15 +203,10 @@ void main() {
       addTearDown(snapshots.cancel);
       reads.reset();
       expect(await snapshots.moveNext(), isTrue);
-      expect(reads.rows, 1252);
+      expect(reads.rows, 502);
       expect(snapshots.current.hasOlder, isFalse);
       expect(snapshots.current.messages[2].content, 'live');
-      expect(snapshots.current.messages.last.steps.map((step) => step.stepId), [
-        's0',
-        's1',
-        's2',
-        's3',
-      ]);
+      expect(snapshots.current.messages.last.stepCount, 4);
       reads.reset();
 
       await messages.upsert(message('elsewhere', 1, steps: 12));
@@ -201,10 +215,7 @@ void main() {
 
       expect(reads.rows, lessThanOrEqualTo(8));
       expect(snapshots.current.messages.last.serverMessageId, 251);
-      expect(snapshots.current.messages.last.steps.map((step) => step.stepId), [
-        's0',
-        's1',
-      ]);
+      expect(snapshots.current.messages.last.stepCount, 2);
       expect(
         snapshots.current.messages,
         await messages.listByConversation('thread'),
@@ -266,15 +277,73 @@ void main() {
         expect(shown.messages.map((m) => m.serverMessageId), [
           for (var i = 201; i <= 250; i++) i,
         ]);
-        expect(shown.messages.first.steps.map((step) => step.stepId), [
-          's0',
-          's1',
-          's2',
-          's3',
-        ]);
-        expect(reads.rows, 253);
+        expect(shown.messages.first.stepCount, 4);
+        expect(reads.rows, 103);
       },
     );
+
+    group('with 2 MB of steps', () {
+      final steps = [
+        for (var i = 0; i < 32; i++)
+          ActivityStep(
+            stepId: 'tool-$i',
+            kind: ActivityStepKind.tool,
+            status: ActivityStepStatus.completed,
+            timestamp: time,
+            toolName: 'read_file',
+            arguments: '{"path":"réservations_$i.md"}',
+            result: '東京 🗼 $i ${'x' * 64000}',
+          ),
+      ];
+      final answer = IncomingChatMessage(
+        conversationId: 'thread',
+        serverMessageId: 1,
+        role: ChatMessageRole.assistant,
+        content: 'Booked',
+        createdAt: time,
+        steps: steps,
+      );
+
+      test('should open a chat without reading them and load them '
+          'whole', () async {
+        await messages.upsert(answer);
+        reads.reset();
+
+        final shown =
+            (await messages.watchByConversation('thread', limit: 50).first)
+                .messages
+                .single;
+
+        expect(shown.stepCount, 32);
+        expect(reads.characters, lessThan(100));
+        expect(await messages.listSteps(shown.localId!), steps);
+      });
+
+      test('should fingerprint a saved page away from the isolate that '
+          'asks', () async {
+        final folder = await Directory.systemTemp.createTemp('fingerprint');
+        addTearDown(() => folder.delete(recursive: true));
+        final saved = ApolloDatabase(
+          NativeDatabase.createInBackground(File('${folder.path}/chat.sqlite')),
+        );
+        addTearDown(saved.close);
+        final digest = _CountingDigest();
+        final repository = DriftMessageRepository(saved, sha256: digest);
+        await repository.upsertAll([answer, message('thread', 2)]);
+        final expected = await computeHistoryPageFingerprint([
+          answer.toMessage(),
+          message('thread', 2).toMessage(),
+        ], sha256: digest);
+        _CountingDigest.hashes = 0;
+
+        expect(await repository.describePage('thread', limit: 50), (
+          oldestServerMessageId: 1,
+          fingerprint: expected,
+        ));
+        expect(await repository.describePage('elsewhere', limit: 50), isNull);
+        expect(_CountingDigest.hashes, 0);
+      });
+    });
 
     test('should show a thread that fits the limit as complete', () async {
       await messages.upsertAll([

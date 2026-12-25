@@ -246,7 +246,7 @@ Future<void> main() async {
   final database = ApolloDatabase.open(
     databaseDirectory: isDesktop ? getApplicationSupportDirectory : null,
   );
-  final messageRepository = DriftMessageRepository(database);
+  final messageRepository = DriftMessageRepository(database, sha256: sha256);
   final outboxRepository = DriftOutboxRepository(database);
   final gatewayClient = RpcChatGatewayClient(
     connectionService: gatewayConnectionService,
@@ -274,7 +274,6 @@ Future<void> main() async {
     ),
     idGenerator: idGenerator,
     clock: const SystemChatClock(),
-    sha256: sha256,
     delayScheduler: const DartChatDelayScheduler(),
     connectivity: NativeChatConnectivity(Connectivity()),
   );

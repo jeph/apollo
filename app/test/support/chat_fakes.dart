@@ -19,7 +19,6 @@ import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
-import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
@@ -820,6 +819,8 @@ final class FixedChatClock implements ChatClock {
   }
 }
 
+Future<T> _runInPlace<T>(ApolloDatabase db, DatabaseTask<T> task) => task(db);
+
 final class TestChatStack {
   new _({
     required this.db,
@@ -847,6 +848,7 @@ final class TestChatStack {
     ChatReconnectPolicy reconnectPolicy = const ChatReconnectPolicy.standard(),
     Duration backgroundDisconnectDelay = defaultBackgroundDisconnectDelay,
     int historyPageSize = defaultMessagePageSize,
+    DatabaseTaskRunner runInBackground = _runInPlace,
   }) {
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
     final db = ApolloDatabase(
@@ -856,7 +858,10 @@ final class TestChatStack {
       ),
     );
     final conversations = DriftConversationRepository(db);
-    final messages = DriftMessageRepository(db);
+    final messages = DriftMessageRepository(
+      db,
+      runInBackground: runInBackground,
+    );
     final outbox = DriftOutboxRepository(db);
     final localStore = DriftChatLocalStore(
       db,
@@ -885,7 +890,6 @@ final class TestChatStack {
       ),
       idGenerator: idGenerator,
       clock: clock,
-      sha256: CryptographySha256Digest(),
       connectivity: connectivity,
       delayScheduler: delayScheduler,
       reconnectPolicy: reconnectPolicy,
@@ -920,6 +924,7 @@ final class TestChatStack {
     ChatReconnectPolicy reconnectPolicy = const ChatReconnectPolicy.standard(),
     Duration backgroundDisconnectDelay = defaultBackgroundDisconnectDelay,
     int historyPageSize = defaultMessagePageSize,
+    DatabaseTaskRunner runInBackground = _runInPlace,
   }) async {
     final stack = TestChatStack.create(
       gateway: gateway,
@@ -931,6 +936,7 @@ final class TestChatStack {
       reconnectPolicy: reconnectPolicy,
       backgroundDisconnectDelay: backgroundDisconnectDelay,
       historyPageSize: historyPageSize,
+      runInBackground: runInBackground,
     );
 
     await stack.db.customSelect('SELECT 1').get();

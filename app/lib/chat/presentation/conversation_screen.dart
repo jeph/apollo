@@ -65,6 +65,7 @@ class ConversationScreen extends StatefulWidget {
     this.composerError,
     this.pendingMessages = const [],
     this.onTakeQueuedMessage,
+    this.loadActivitySteps,
     this.onTapLink,
     this.onBottomChanged,
     this.focus,
@@ -120,6 +121,7 @@ class ConversationScreen extends StatefulWidget {
       composerError: controller.composerError,
       pendingMessages: controller.activePendingMessages,
       onTakeQueuedMessage: controller.takeQueuedMessage,
+      loadActivitySteps: controller.loadActivitySteps,
       focus: controller.focus,
       isLocatingFocus: controller.isLocatingFocus,
       hugsMessages: hugsMessages,
@@ -161,6 +163,7 @@ class ConversationScreen extends StatefulWidget {
   final String? composerError;
   final List<PendingChatMessage> pendingMessages;
   final TakeQueuedMessage? onTakeQueuedMessage;
+  final LoadActivitySteps? loadActivitySteps;
   final ApolloMarkdownLinkHandler? onTapLink;
   final MessageFocus? focus;
   final bool isLocatingFocus;
@@ -539,6 +542,7 @@ class _ConversationScreenState extends State<ConversationScreen>
         onRetryOutboxMessage: widget.connectionSnapshot.isRelayUnreachable
             ? null
             : widget.onRetryOutboxMessage,
+        loadActivitySteps: widget.loadActivitySteps,
         onTapLink: widget.onTapLink,
         highlight: _isFocused(row.entry) ? _focusFade : null,
       ),
@@ -1644,6 +1648,7 @@ class _TimelineItem extends StatefulWidget {
     required this.showDaySeparator,
     this.spokenReply,
     this.onRetryOutboxMessage,
+    this.loadActivitySteps,
     this.onTapLink,
     this.highlight,
     super.key,
@@ -1655,6 +1660,7 @@ class _TimelineItem extends StatefulWidget {
   final Animation<double>? highlight;
   final SpokenText? spokenReply;
   final Future<void> Function(String clientMessageId)? onRetryOutboxMessage;
+  final LoadActivitySteps? loadActivitySteps;
   final ApolloMarkdownLinkHandler? onTapLink;
 
   @override
@@ -1671,11 +1677,13 @@ class _TimelineItemState extends State<_TimelineItem> {
         cached.entry != widget.entry ||
         cached.spokenReply != widget.spokenReply ||
         cached.onRetryOutboxMessage != widget.onRetryOutboxMessage ||
+        cached.loadActivitySteps != widget.loadActivitySteps ||
         cached.onTapLink != widget.onTapLink) {
       _content = _TimelineEntryWidget(
         entry: widget.entry,
         spokenReply: widget.spokenReply,
         onRetryOutboxMessage: widget.onRetryOutboxMessage,
+        loadActivitySteps: widget.loadActivitySteps,
         onTapLink: widget.onTapLink,
       );
     }
@@ -1745,12 +1753,14 @@ class _TimelineEntryWidget extends StatelessWidget {
     required this.entry,
     this.spokenReply,
     this.onRetryOutboxMessage,
+    this.loadActivitySteps,
     this.onTapLink,
   });
 
   final ChatTimelineEntry entry;
   final SpokenText? spokenReply;
   final Future<void> Function(String clientMessageId)? onRetryOutboxMessage;
+  final LoadActivitySteps? loadActivitySteps;
   final ApolloMarkdownLinkHandler? onTapLink;
 
   @override
@@ -1759,6 +1769,7 @@ class _TimelineEntryWidget extends StatelessWidget {
       PersistedMessageEntry(:final message) => _PersistedMessageBlock(
         message: message,
         spokenReply: spokenReply,
+        loadActivitySteps: loadActivitySteps,
         onTapLink: onTapLink,
       ),
       OutboxMessageEntry(:final outboxMessage) => _UserMessageBubble(
@@ -1778,10 +1789,16 @@ class _TimelineEntryWidget extends StatelessWidget {
 }
 
 class _PersistedMessageBlock extends StatelessWidget {
-  const new({required this.message, this.spokenReply, this.onTapLink});
+  const new({
+    required this.message,
+    this.spokenReply,
+    this.loadActivitySteps,
+    this.onTapLink,
+  });
 
   final ChatMessage message;
   final SpokenText? spokenReply;
+  final LoadActivitySteps? loadActivitySteps;
   final ApolloMarkdownLinkHandler? onTapLink;
 
   Widget _reply() {
@@ -1799,12 +1816,13 @@ class _PersistedMessageBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final activity = message.steps.isEmpty
+    final activity = message.stepCount == 0
         ? null
         : SelectionContainer.disabled(
             child: CompletedActivityFold(
               key: PageStorageKey((message.conversationId, message.identity)),
-              steps: message.steps,
+              message: message,
+              loadSteps: loadActivitySteps,
             ),
           );
     return switch (message.role) {

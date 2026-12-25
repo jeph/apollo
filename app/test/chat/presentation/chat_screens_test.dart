@@ -718,11 +718,14 @@ void main() {
       );
       await settleLiveStreams(tester);
       final rows = await stack.messages.listByConversation('travel');
-      expect(rows.map((row) => row.steps), [
-        <ActivityStep>[],
-        [search],
-        [calendar],
-      ]);
+      expect(
+        [for (final row in rows) await stack.messages.listSteps(row.localId!)],
+        [
+          <ActivityStep>[],
+          [search],
+          [calendar],
+        ],
+      );
       expect(fold, findsNWidgets(2));
       final ordered = [fold.first, fold.last]
         ..sort(

@@ -158,19 +158,58 @@ class _LiveActivityLabel extends StatelessWidget {
   }
 }
 
-class CompletedActivityFold extends StatelessWidget {
-  const new({required this.steps, super.key});
+typedef LoadActivitySteps = Future<List<ActivityStep>> Function(ChatMessage);
 
-  final List<ActivityStep> steps;
+class CompletedActivityFold extends StatefulWidget {
+  const new({required this.message, this.loadSteps, super.key});
+
+  final ChatMessage message;
+  final LoadActivitySteps? loadSteps;
+
+  @override
+  State<CompletedActivityFold> createState() => _CompletedActivityFoldState();
+}
+
+class _CompletedActivityFoldState extends State<CompletedActivityFold> {
+  late List<ActivityStep>? _steps = widget.message.steps;
+  StoredActivity? _requested;
+
+  @override
+  void didUpdateWidget(covariant CompletedActivityFold oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final message = widget.message;
+    if (message.steps case final steps?) {
+      _steps = steps;
+      _requested = null;
+    } else if (_steps != null || _requested != null) {
+      unawaited(_loadSteps());
+    }
+  }
+
+  Future<void> _loadSteps() async {
+    final activity = widget.message.storedActivity;
+    if (activity == null || activity == _requested) return;
+    _requested = activity;
+    try {
+      final steps = await widget.loadSteps?.call(widget.message);
+      if (mounted && _requested == activity) setState(() => _steps = steps);
+    } on Exception {
+      if (_requested == activity) _requested = null;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    final summary = formatCompletedActivitySummary(steps);
+    final stepCount = widget.message.stepCount;
+    final summary = formatCompletedActivitySummary(stepCount);
 
     return _ExpandableActivitySection(
       key: const ValueKey<String>('completed-activity-fold'),
-      steps: AlwaysStoppedAnimation(steps),
+      steps: AlwaysStoppedAnimation(_steps ?? const []),
+      stepCount: stepCount,
+      expansionId: widget.message.identity,
+      loadSteps: _loadSteps,
       expandHeader: false,
       header: Row(
         mainAxisSize: MainAxisSize.min,
@@ -207,12 +246,26 @@ class _ExpandableActivitySection extends StatefulWidget {
     required this.steps,
     required this.header,
     required this.expandHeader,
+    this.stepCount,
+    this.expansionId,
+    this.loadSteps,
     super.key,
   });
 
   final ValueListenable<List<ActivityStep>> steps;
+
+  /// The number of steps in storage, set for steps that load on demand.
+  final int? stepCount;
+
+  /// The section folds again when this changes. Defaults to the first step's
+  /// ID.
+  final String? expansionId;
   final Widget header;
   final bool expandHeader;
+
+  /// Called when a press on the header may expand the section, so the steps
+  /// are there by the time it does.
+  final VoidCallback? loadSteps;
 
   @override
   State<_ExpandableActivitySection> createState() =>
@@ -221,7 +274,7 @@ class _ExpandableActivitySection extends StatefulWidget {
 
 class _ExpandableActivitySectionState
     extends State<_ExpandableActivitySection> {
-  late String? _expandedStepId =
+  late String? _expandedId =
       PageStorage.maybeOf(context)?.readState(context) as String?;
   ValueNotifier<ActivityStep>? _selectedStep;
 
@@ -229,6 +282,7 @@ class _ExpandableActivitySectionState
   void initState() {
     super.initState();
     widget.steps.addListener(_updateSelectedStep);
+    if (_expanded) widget.loadSteps?.call();
   }
 
   @override
@@ -259,18 +313,23 @@ class _ExpandableActivitySectionState
     if (step != null) selected.value = step;
   }
 
-  String? get _firstStepId => widget.steps.value.firstOrNull?.stepId;
+  String? get _expansionId =>
+      widget.expansionId ?? widget.steps.value.firstOrNull?.stepId;
 
-  bool get _expanded => _firstStepId != null && _firstStepId == _expandedStepId;
+  bool get _expanded => _expansionId != null && _expansionId == _expandedId;
+
+  double get _stepsHeight =>
+      _ActivityStepRow.height * (widget.stepCount ?? widget.steps.value.length);
 
   void _toggleExpanded() {
-    final firstStepId = _firstStepId;
-    if (firstStepId == null) {
+    final expansionId = _expansionId;
+    if (expansionId == null) {
       return;
     }
-    setState(() => _expandedStepId = _expanded ? null : firstStepId);
-    PageStorage.maybeOf(context)?.writeState(context, _expandedStepId);
-    final height = _ActivityStepRow.height * widget.steps.value.length;
+    setState(() => _expandedId = _expanded ? null : expansionId);
+    if (_expanded) widget.loadSteps?.call();
+    PageStorage.maybeOf(context)?.writeState(context, _expandedId);
+    final height = _stepsHeight;
     ActivityResizeNotification(_expanded ? height : -height).dispatch(context);
   }
 
@@ -300,14 +359,14 @@ class _ExpandableActivitySectionState
 
   Widget _buildHeader(ApolloColors colors) => _ActivityRow(
     height: 32,
-    onTap: _firstStepId != null ? _toggleExpanded : null,
+    onTap: _expansionId != null ? _toggleExpanded : null,
     child: Row(
       children: [
         if (widget.expandHeader)
           Expanded(child: widget.header)
         else
           Flexible(child: widget.header),
-        if (_firstStepId != null) ...[
+        if (_expansionId != null) ...[
           const SizedBox(width: 8),
           Icon(
             _expanded
@@ -325,19 +384,24 @@ class _ExpandableActivitySectionState
   Widget build(BuildContext context) {
     return VisibleChatBuilder(
       listenable: widget.steps,
-      select: () => _firstStepId,
+      select: () => _expansionId,
       builder: (context) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildHeader(context.apolloColors),
+          Listener(
+            onPointerDown: (_) => widget.loadSteps?.call(),
+            child: _buildHeader(context.apolloColors),
+          ),
           if (_expanded)
             VisibleChatBuilder(
               listenable: widget.steps,
-              builder: (context) => ActivityStepList(
-                steps: widget.steps.value,
-                selectedStepId: _selectedStep?.value.stepId,
-                onSelectStep: _openStep,
-              ),
+              builder: (context) => widget.steps.value.isEmpty
+                  ? SizedBox(height: _stepsHeight)
+                  : ActivityStepList(
+                      steps: widget.steps.value,
+                      selectedStepId: _selectedStep?.value.stepId,
+                      onSelectStep: _openStep,
+                    ),
             ),
         ],
       ),

@@ -371,10 +371,12 @@ void main() {
             role: ChatMessageRole.assistant,
             content: 'Reply 30',
             createdAt: _utc(30),
-            steps: steps,
+            storedActivity: third.storedActivity,
             attachments: attachments,
           ),
         ]);
+        expect(page.last.stepCount, 1);
+        expect(await messages.listSteps(third.localId!), steps);
       });
 
       test('should return a short page when fewer messages remain', () async {
@@ -827,9 +829,14 @@ void main() {
               content: 'Done',
               createdAt: time,
               attachments: const [photo],
-              steps: historySteps,
+              storedActivity: shown.messages.single.storedActivity,
             ),
           ]);
+          expect(
+            shown.messages.single.storedActivity,
+            isNot(live.storedActivity),
+          );
+          expect(await messages.listSteps(live.localId!), historySteps);
         },
       );
 
@@ -843,7 +850,10 @@ void main() {
           ]);
           final rows = await messages.listByConversation('report');
           expect(rows.map((row) => row.serverMessageId), [2, 3]);
-          expect(rows.map((row) => row.steps), [historySteps, liveSteps]);
+          expect(
+            [for (final row in rows) await messages.listSteps(row.localId!)],
+            [historySteps, liveSteps],
+          );
         },
       );
 

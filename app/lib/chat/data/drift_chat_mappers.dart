@@ -203,6 +203,7 @@ String messageTextFromRow(MessageRow row) {
 ChatMessage chatMessageFromRow(
   MessageRow row, {
   List<ActivityStep> steps = const [],
+  StoredActivity? storedActivity,
 }) {
   return ChatMessage(
     localId: row.localId,
@@ -214,6 +215,7 @@ ChatMessage chatMessageFromRow(
     steeringParts: steeringPartsFromRow(row),
     createdAt: fromUtcEpochMs(row.createdAtMs),
     steps: steps,
+    storedActivity: storedActivity,
     attachments: decodeMessageAttachments(row.attachmentsJson),
   );
 }

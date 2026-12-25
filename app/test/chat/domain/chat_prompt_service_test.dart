@@ -225,7 +225,7 @@ void main() {
         final messages = await stack.messages.listByConversation('conv-1');
         expect(messages, hasLength(1));
         expect(
-          messages.single.steps,
+          await stack.messages.listSteps(messages.single.localId!),
           equals([
             ActivityStep(
               stepId: 'clarify:q1',

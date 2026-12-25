@@ -88,7 +88,7 @@ A chat shows a window of its history, not all of it, and scrolling extends the w
 Changes to older messages. Asking for "everything after" misses a change to a message the app already holds, so two more things cover it:
 
 - While connected, the plugin sends the changed message again under its ID, and the app replaces its copy.
-- When a conversation is opened, the app sends a fingerprint of its cached page. The plugin compares it with the same page in Apollo's database and sends a fresh copy if anything changed. Older pages are checked as the user scrolls.
+- When a conversation is first opened on a connection, the app sends a fingerprint of its cached page. The plugin compares it with the same page in Apollo's database and sends a fresh copy if anything changed. Older pages are checked as the user scrolls.
 
 Files delivered with an existing reply update that message under its original ID. Deleting a conversation removes its history and linked Hermes sessions.
 

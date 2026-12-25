@@ -8,7 +8,6 @@ import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
-import 'package:apollo/chat/domain/chat_history_fingerprint.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
@@ -20,7 +19,6 @@ import 'package:apollo/notifications/domain/notice.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
-import 'package:apollo/shared/crypto/sha256_digest.dart';
 
 enum _OutboxDispatchOutcome { sent, rejected, unavailable }
 
@@ -39,6 +37,7 @@ final class _ReadDelivery {
 final class _HistoryQueue {
   Completer<void>? tail;
   final liveIds = <int>{};
+  bool missedChange = false;
   bool deleted = false;
 }
 
@@ -97,7 +96,6 @@ final class ChatService implements PhoneRequests {
     required this._attachments,
     required this._idGenerator,
     required this._clock,
-    required this._sha256,
     required this._delayScheduler,
     this._connectivity,
     this._reconnectPolicy = const ChatReconnectPolicy.standard(),
@@ -113,7 +111,6 @@ final class ChatService implements PhoneRequests {
   final AttachmentCache _attachments;
   final ChatIdGenerator _idGenerator;
   final ChatClock _clock;
-  final Sha256Digest _sha256;
   final ChatDelayScheduler _delayScheduler;
   final ChatConnectivity? _connectivity;
   final ChatReconnectPolicy _reconnectPolicy;
@@ -314,6 +311,9 @@ final class ChatService implements PhoneRequests {
     limit: atLeast > _historyPageSize ? atLeast : _historyPageSize,
     reachingBackTo: reachingBackTo,
   );
+
+  Future<List<ActivityStep>> loadActivitySteps(ChatMessage message) async =>
+      message.steps ?? await _messages.listSteps(message.localId!);
 
   Stream<List<OutboxMessage>> watchOutbox(String conversationId) =>
       _outbox.watchByConversation(conversationId);
@@ -833,11 +833,14 @@ final class ChatService implements PhoneRequests {
     return null;
   }
 
+  /// Checks the newest page once per connection. Hermes sends every later
+  /// change to it, whether or not the chat is on screen.
   Future<void> reconcileConversationOnOpen(String conversationId) async {
     final validatedId = validateConversationId(conversationId);
     if (_disposed || !_isGatewayConnected) return;
     final generation = _connectionGeneration;
     await _runSerializedHistoryOp(validatedId, () async {
+      if (_hasVerifiedNewestPage(validatedId)) return;
       await _reconcileHistoryPage(validatedId, generation: generation);
     });
   }
@@ -1037,13 +1040,13 @@ final class ChatService implements PhoneRequests {
         if (!_arrivedLiveSinceFetch(message)) message,
     ]);
     _ensureHistoryLoadCurrent(conversationId, generation);
+    _requireHistoryCheck(conversationId);
     if (window.fetched.length == window.messages.length) {
       _setConversationHistoryState(
         conversationId,
         ConversationHistoryState(
           oldestVerifiedServerMessageId: window.messages.first.serverMessageId,
           hasMoreOlder: window.hasOlder,
-          hasVerifiedNewestPage: true,
         ),
       );
     }
@@ -1525,6 +1528,7 @@ final class ChatService implements PhoneRequests {
           createdAt: message.createdAt,
         ),
       );
+      _requireHistoryCheck(message.conversationId);
       return _OutboxDispatchOutcome.sent;
     } on ChatSendRejectedException catch (error) {
       await _outbox.markFailed(
@@ -1651,7 +1655,7 @@ final class ChatService implements PhoneRequests {
 
     if (serverLatestId == null || serverLatestId <= summary.cachedId) {
       await _runSerializedHistoryOp(conversationId, () async {
-        if (!isCurrent()) return;
+        if (!isCurrent() || _hasVerifiedNewestPage(conversationId)) return;
         await _reconcileHistoryPage(
           conversationId,
           generation: connectionGeneration,
@@ -1711,39 +1715,33 @@ final class ChatService implements PhoneRequests {
     bool loadOlder = false,
   }) async {
     if (!_isSyncGenerationCurrent(generation)) return;
-    final current =
-        _historyStates[conversationId] ?? const ConversationHistoryState();
+    final queue = _inFlightHistoryOps[conversationId]!;
     int? beforeId;
     if (loadOlder) {
-      beforeId = await _resolveOlderPageCursor(conversationId, current);
+      beforeId = await _resolveOlderPageCursor(conversationId);
       if (!_isSyncGenerationCurrent(generation)) return;
     }
-    final cached = await _messages.listPage(
+    final saved = await _messages.describePage(
       conversationId,
       beforeServerMessageId: beforeId,
       limit: _historyPageSize,
     );
-    if (!_isSyncGenerationCurrent(generation)) return;
+    if (queue.deleted || !_isSyncGenerationCurrent(generation)) return;
     if (beforeId != null) {
-      if (!current.hasMoreOlder && cached.isEmpty) return;
+      final current = _historyStateOf(conversationId);
+      if (!current.hasMoreOlder && saved == null) return;
       _setConversationHistoryState(
         conversationId,
         current.copyWith(isLoadingOlder: true),
       );
     }
     try {
-      final fingerprint = cached.isEmpty
-          ? null
-          : await computeHistoryPageFingerprint(cached, sha256: _sha256);
-      if (!_isSyncGenerationCurrent(generation)) return;
-
       final page = await _fetchHistoryPageOrNull(
         conversationId: conversationId,
         beforeId: beforeId,
         limit: _historyPageSize,
-        fingerprint: fingerprint,
+        fingerprint: saved?.fingerprint,
       );
-      final queue = _inFlightHistoryOps[conversationId]!;
       if (page == null ||
           !_isSyncGenerationCurrent(generation) ||
           queue.deleted ||
@@ -1762,19 +1760,26 @@ final class ChatService implements PhoneRequests {
         );
         if (queue.deleted || !_isSyncGenerationCurrent(generation)) return;
       }
-      final verifiedId = _oldestVerifiedId(page, cached);
-      if (!loadOlder &&
+      final current = _historyStateOf(conversationId);
+      final savedId = saved?.oldestServerMessageId;
+      final verifiedId = page.unchanged
+          ? savedId
+          : page.messages.firstOrNull?.serverMessageId;
+      final hasVerifiedNewestPage =
+          !queue.missedChange && (!loadOlder || current.hasVerifiedNewestPage);
+      final keepsOlderPages =
+          !loadOlder &&
           current.oldestVerifiedServerMessageId != null &&
-          verifiedId == cached.firstOrNull?.serverMessageId) {
-        return;
-      }
+          verifiedId == savedId;
       _setConversationHistoryState(
         conversationId,
-        ConversationHistoryState(
-          oldestVerifiedServerMessageId: verifiedId ?? beforeId,
-          hasMoreOlder: page.hasMore,
-          hasVerifiedNewestPage: true,
-        ),
+        keepsOlderPages
+            ? current.copyWith(hasVerifiedNewestPage: hasVerifiedNewestPage)
+            : ConversationHistoryState(
+                oldestVerifiedServerMessageId: verifiedId ?? beforeId,
+                hasMoreOlder: page.hasMore,
+                hasVerifiedNewestPage: hasVerifiedNewestPage,
+              ),
       );
     } finally {
       if (beforeId != null) {
@@ -1805,24 +1810,15 @@ final class ChatService implements PhoneRequests {
     }
   }
 
-  Future<int?> _resolveOlderPageCursor(
-    String conversationId,
-    ConversationHistoryState current,
-  ) async {
-    if (current.oldestVerifiedServerMessageId != null) {
-      return current.oldestVerifiedServerMessageId;
-    }
+  Future<int?> _resolveOlderPageCursor(String conversationId) async {
+    final oldestVerifiedId = _historyStateOf(conversationId)
+        .oldestVerifiedServerMessageId;
+    if (oldestVerifiedId != null) return oldestVerifiedId;
     final newestCached = await _messages.listPage(
       conversationId,
       limit: _historyPageSize,
     );
     return newestCached.firstOrNull?.serverMessageId;
-  }
-
-  int? _oldestVerifiedId(ChatHistoryPage page, List<ChatMessage> cached) {
-    return page.unchanged
-        ? cached.firstOrNull?.serverMessageId
-        : page.messages.firstOrNull?.serverMessageId;
   }
 
   void _clearLoadingOlderFlag(
@@ -1855,6 +1851,7 @@ final class ChatService implements PhoneRequests {
     try {
       if (queue.deleted) return null;
       queue.liveIds.clear();
+      queue.missedChange = false;
       return await action();
     } finally {
       if (identical(queue.tail, gate)) {
@@ -2089,7 +2086,15 @@ final class ChatService implements PhoneRequests {
   }
 
   Future<void> _applyEvent(ChatGatewayEvent event) async {
-    await _handleGatewayEvent(event);
+    try {
+      await _handleGatewayEvent(event);
+    } on Object {
+      [
+        ..._inFlightHistoryOps.keys,
+        ..._historyStates.keys,
+      ].forEach(_requireHistoryCheck);
+      rethrow;
+    }
     if (!_appliedEvents.isClosed) _appliedEvents.add(event);
   }
 
@@ -2284,6 +2289,22 @@ final class ChatService implements PhoneRequests {
     }
     _historyStates[conversationId] = next;
     _emitHistoryStates();
+  }
+
+  ConversationHistoryState _historyStateOf(String conversationId) =>
+      _historyStates[conversationId] ?? const ConversationHistoryState();
+
+  bool _hasVerifiedNewestPage(String conversationId) =>
+      _historyStateOf(conversationId).hasVerifiedNewestPage;
+
+  void _requireHistoryCheck(String conversationId) {
+    _inFlightHistoryOps[conversationId]?.missedChange = true;
+    final state = _historyStates[conversationId];
+    if (state == null) return;
+    _setConversationHistoryState(
+      conversationId,
+      state.copyWith(hasVerifiedNewestPage: false),
+    );
   }
 
   void _clearConversationHistoryState(String conversationId) {

@@ -1,18 +1,36 @@
 import 'package:apollo/chat/data/drift_chat_mappers.dart';
 import 'package:apollo/chat/data/drift_conversation_summary.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
+import 'package:apollo/chat/domain/chat_history_fingerprint.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_repositories.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
+import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
+import 'package:apollo/shared/crypto/sha256_digest.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/drift.dart';
 
+typedef DatabaseTask<T> = Future<T> Function(ApolloDatabase db);
+typedef DatabaseTaskRunner = Future<T> Function<T>(
+  ApolloDatabase db,
+  DatabaseTask<T> task,
+);
+
+Future<T> _runInTemporaryIsolate<T>(ApolloDatabase db, DatabaseTask<T> task) =>
+    db.computeWithDatabase(connect: ApolloDatabase.new, computation: task);
+
 final class DriftMessageRepository implements MessageRepository {
-  const new(this._db);
+  new(
+    this._db, {
+    Sha256Digest? sha256,
+    this._runInBackground = _runInTemporaryIsolate,
+  }) : _sha256 = sha256 ?? CryptographySha256Digest();
 
   final ApolloDatabase _db;
+  final Sha256Digest _sha256;
+  final DatabaseTaskRunner _runInBackground;
 
   @override
   Stream<MessageWindow> watchByConversation(
@@ -108,11 +126,28 @@ final class DriftMessageRepository implements MessageRepository {
         'cannot be used together',
       );
     }
+    return await _db.transaction(() async {
+      final rows = await _pageRows(
+        validatedId,
+        beforeServerMessageId: beforeServerMessageId,
+        afterServerMessageId: afterServerMessageId,
+        limit: limit,
+      );
+      return await _withStoredActivity(rows);
+    });
+  }
+
+  Future<List<MessageRow>> _pageRows(
+    String conversationId, {
+    required int? beforeServerMessageId,
+    required int? afterServerMessageId,
+    required int limit,
+  }) async {
     final readsForward = afterServerMessageId != null;
     final query = _db.select(_db.messagesTable)
       ..where(
         (table) => Expression.and([
-          table.conversationId.equals(validatedId),
+          table.conversationId.equals(conversationId),
           table.serverMessageId.isNotNull(),
           if (beforeServerMessageId != null)
             table.serverMessageId.isSmallerThanValue(beforeServerMessageId),
@@ -127,10 +162,72 @@ final class DriftMessageRepository implements MessageRepository {
         ),
       ])
       ..limit(limit);
-    return await _db.transaction(() async {
-      final rows = await query.get();
-      return await _withSteps(readsForward ? rows : rows.reversed);
+    final rows = await query.get();
+    return readsForward ? rows : rows.reversed.toList(growable: false);
+  }
+
+  @override
+  Future<List<ActivityStep>> listSteps(int messageLocalId) async {
+    final steps = await _loadStepsForMessageIds([messageLocalId]);
+    return steps[messageLocalId] ?? const [];
+  }
+
+  @override
+  Future<SavedHistoryPage?> describePage(
+    String conversationId, {
+    required int limit,
+    int? beforeServerMessageId,
+  }) => _runInBackground(
+    _db,
+    _description(
+      validateConversationId(conversationId),
+      beforeServerMessageId: beforeServerMessageId,
+      limit: limit,
+      sha256: _sha256,
+    ),
+  );
+
+  // Static, because an isolate can't receive a closure that holds a database.
+  static DatabaseTask<SavedHistoryPage?> _description(
+    String conversationId, {
+    required int? beforeServerMessageId,
+    required int limit,
+    required Sha256Digest sha256,
+  }) =>
+      (db) => DriftMessageRepository(db, sha256: sha256)._describe(
+        conversationId,
+        beforeServerMessageId: beforeServerMessageId,
+        limit: limit,
+      );
+
+  Future<SavedHistoryPage?> _describe(
+    String conversationId, {
+    required int? beforeServerMessageId,
+    required int limit,
+  }) async {
+    final messages = await _db.transaction(() async {
+      final rows = await _pageRows(
+        conversationId,
+        beforeServerMessageId: beforeServerMessageId,
+        afterServerMessageId: null,
+        limit: limit,
+      );
+      final steps = await _loadStepsForMessageIds([
+        for (final row in rows) row.localId,
+      ]);
+      return [
+        for (final row in rows)
+          chatMessageFromRow(row, steps: steps[row.localId] ?? const []),
+      ];
     });
+    if (messages.isEmpty) return null;
+    return (
+      oldestServerMessageId: messages.first.serverMessageId!,
+      fingerprint: await computeHistoryPageFingerprint(
+        messages,
+        sha256: _sha256,
+      ),
+    );
   }
 
   @override
@@ -173,7 +270,13 @@ final class DriftMessageRepository implements MessageRepository {
 
   @override
   Future<ChatMessage> upsert(IncomingChatMessage message) {
-    return _db.transaction(() => _upsertSingle(message));
+    return _db.transaction(() async {
+      final localId = await _upsertSingle(message);
+      final row = await (_db.select(
+        _db.messagesTable,
+      )..where((table) => table.localId.equals(localId))).getSingle();
+      return (await _withStoredActivity([row])).single;
+    });
   }
 
   @override
@@ -235,7 +338,7 @@ final class DriftMessageRepository implements MessageRepository {
     });
   }
 
-  Future<ChatMessage> _upsertSingle(IncomingChatMessage message) async {
+  Future<int> _upsertSingle(IncomingChatMessage message) async {
     await syncConversationActivity(
       _db,
       conversationId: message.conversationId,
@@ -275,7 +378,7 @@ final class DriftMessageRepository implements MessageRepository {
     return existingByServer ?? existingByClient;
   }
 
-  Future<ChatMessage> _insertNewRow(IncomingChatMessage message) async {
+  Future<int> _insertNewRow(IncomingChatMessage message) async {
     final body = messageBodyToStorage(message);
     final insertedLocalId = await _db
         .into(_db.messagesTable)
@@ -296,10 +399,10 @@ final class DriftMessageRepository implements MessageRepository {
     if (initialSteps.isNotEmpty) {
       await _insertMessageSteps(insertedLocalId, initialSteps);
     }
-    return message.toMessage(localId: insertedLocalId);
+    return insertedLocalId;
   }
 
-  Future<ChatMessage> _updateExistingRow({
+  Future<int> _updateExistingRow({
     required MessageRow existing,
     required IncomingChatMessage incoming,
     required int? serverMessageId,
@@ -319,28 +422,14 @@ final class DriftMessageRepository implements MessageRepository {
     if (next != existing) {
       await _db.update(_db.messagesTable).replace(next);
     }
-    final loaded = await _loadStepsForMessageIds([existing.localId]);
-    final previous = loaded[existing.localId] ?? const <ActivityStep>[];
-    final incomingSteps = incoming.steps;
-    if (incomingSteps != null) {
+    if (incoming.steps case final steps?) {
       await _replaceMessageSteps(
         existing.localId,
-        previous: previous,
-        next: incomingSteps,
+        previous: await listSteps(existing.localId),
+        next: steps,
       );
     }
-    return ChatMessage(
-      localId: existing.localId,
-      conversationId: incoming.conversationId,
-      serverMessageId: serverMessageId,
-      clientMessageId: clientMessageId,
-      role: incoming.role,
-      content: incoming.content,
-      steeringParts: incoming.steeringParts,
-      createdAt: incoming.createdAt,
-      steps: incomingSteps ?? previous,
-      attachments: incoming.attachments,
-    );
+    return existing.localId;
   }
 
   Future<void> _replaceMessageSteps(
@@ -469,7 +558,7 @@ final class DriftMessageRepository implements MessageRepository {
         return _Timeline(
           limit: floor == null ? null : previous.limit,
           floor: floor,
-        ).add(await _withSteps(rows), newest);
+        ).add(await _withStoredActivity(rows), newest);
       }
       // Seek by the autoincrement primary key. The conversation index would
       // scan the entire thread to filter on its trailing local_id column.
@@ -483,7 +572,7 @@ final class DriftMessageRepository implements MessageRepository {
           .map((row) => messages.map(row.data))
           .get();
       return previous.add(
-        await _withSteps(appended.where(previous.reaches)),
+        await _withStoredActivity(appended.where(previous.reaches)),
         newest,
       );
     });
@@ -542,39 +631,60 @@ final class DriftMessageRepository implements MessageRepository {
                 row.createdAtMs.isBiggerOrEqualValue(floor.createdAtMs)));
   }
 
-  Future<List<ChatMessage>> _withSteps(Iterable<MessageRow> rows) async {
+  Future<List<ChatMessage>> _withStoredActivity(
+    Iterable<MessageRow> rows,
+  ) async {
     final localIds = rows.map((row) => row.localId).toList(growable: false);
-    final steps = await _loadStepsForMessageIds(localIds);
+    final activity = await _loadStoredActivity(localIds);
     return [
       for (final row in rows)
-        chatMessageFromRow(row, steps: steps[row.localId] ?? const []),
+        chatMessageFromRow(row, storedActivity: activity[row.localId]),
     ];
   }
 
-  Future<Map<int, List<ActivityStep>>> _loadStepsForMessageIds(
+  Future<Map<int, StoredActivity>> _loadStoredActivity(
     List<int> localIds,
   ) async {
-    if (localIds.isEmpty) {
-      return const {};
-    }
-    final grouped = <int, List<ActivityStep>>{};
+    final steps = _db.activityStepsTable;
+    final stepCount = steps.localId.count();
+    final revision = steps.localId.max();
+    final activity = <int, StoredActivity>{};
     for (
       var offset = 0;
       offset < localIds.length;
       offset += maxMessagePageSize
     ) {
       final ids = localIds.skip(offset).take(maxMessagePageSize);
-      final stepRows =
-          await (_db.select(_db.activityStepsTable)
-                ..where((table) => table.messageLocalId.isIn(ids))
-                ..orderBy([
-                  (table) => OrderingTerm.asc(table.messageLocalId),
-                  (table) => OrderingTerm.asc(table.stepOrder),
-                ]))
+      final rows =
+          await (_db.selectOnly(steps)
+                ..addColumns([steps.messageLocalId, stepCount, revision])
+                ..where(steps.messageLocalId.isIn(ids))
+                ..groupBy([steps.messageLocalId]))
               .get();
-      for (final row in stepRows) {
-        (grouped[row.messageLocalId] ??= []).add(activityStepFromRow(row));
+      for (final row in rows) {
+        activity[row.read(steps.messageLocalId)!] = (
+          stepCount: row.read(stepCount)!,
+          revision: row.read(revision)!,
+        );
       }
+    }
+    return activity;
+  }
+
+  Future<Map<int, List<ActivityStep>>> _loadStepsForMessageIds(
+    List<int> localIds,
+  ) async {
+    final rows =
+        await (_db.select(_db.activityStepsTable)
+              ..where((table) => table.messageLocalId.isIn(localIds))
+              ..orderBy([
+                (table) => OrderingTerm.asc(table.messageLocalId),
+                (table) => OrderingTerm.asc(table.stepOrder),
+              ]))
+            .get();
+    final grouped = <int, List<ActivityStep>>{};
+    for (final row in rows) {
+      (grouped[row.messageLocalId] ??= []).add(activityStepFromRow(row));
     }
     return grouped;
   }

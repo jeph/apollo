@@ -31,6 +31,8 @@ abstract interface class ConversationRepository {
   Future<void> deleteById(String conversationId);
 }
 
+typedef SavedHistoryPage = ({int oldestServerMessageId, String fingerprint});
+
 abstract interface class MessageRepository {
   Stream<MessageWindow> watchByConversation(
     String conversationId, {
@@ -46,6 +48,17 @@ abstract interface class MessageRepository {
     int? afterServerMessageId,
     int limit = defaultMessagePageSize,
   });
+
+  /// Reads and hashes the page away from the caller's isolate. Null when no
+  /// message is saved there.
+  Future<SavedHistoryPage?> describePage(
+    String conversationId, {
+    required int limit,
+    int? beforeServerMessageId,
+  });
+
+  /// The steps behind [ChatMessage.storedActivity].
+  Future<List<ActivityStep>> listSteps(int messageLocalId);
 
   Future<List<MessageMatch>> search(String query);
 

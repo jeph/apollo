@@ -1030,6 +1030,9 @@ final class ChatController extends ChangeNotifier {
     }
   }
 
+  Future<List<ActivityStep>> loadActivitySteps(ChatMessage message) =>
+      _service.loadActivitySteps(message);
+
   Future<Uint8List> downloadAttachment(ChatAttachment attachment) =>
       _service.downloadAttachment(attachment);
 
