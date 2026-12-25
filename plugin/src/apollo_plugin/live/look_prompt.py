@@ -69,16 +69,16 @@ Fill in the fields in this order:
 - "{CUT_OFF}": every line whose words or numbers touch a gray rectangle. Empty if \
 there is none.
 - "{REQUEST}": judge only the user's words, not the picture. "{ASKS_ABOUT_THE_SCREEN}" \
-if the user only wants to know something that can be read or seen on the screen right \
-now, such as "Which door do I need?", "What is the next step?" or "Tell me who wrote \
-this", or wants it read out, summarized or translated, such as "Sum this up for me" or \
-"Put this into German". The words come from speech, so a question often has no \
-question mark. A few words that only name something on the screen, such as "And the \
-blue one" or "And on Friday", are the next question: the user wants to know what the \
-screen says about it. "{_WANTS_SOMETHING_ELSE}" if any part of it asks for something \
-to be done, sent, changed, opened, pressed, copied, saved, remembered, looked up, \
-compared with something elsewhere, stopped or confirmed. "{_UNSURE}" if it isn't \
-clear.
+if the user only wants to know something that can be read, seen or counted on the \
+screen right now, such as "Which door do I need?", "Which one is the last?", "How many \
+are there?" or "Tell me who wrote this", or wants it read out, summarized or \
+translated, such as "Sum this up for me" or "Put this into German". The words come \
+from speech, so a question often has no question mark. A few words that only name \
+something on the screen, such as "And the blue one" or "And on Friday", are the next \
+question: the user wants to know what the screen says about it. \
+"{_WANTS_SOMETHING_ELSE}" if any part of it asks for something to be done, sent, \
+changed, opened, pressed, copied, saved, remembered, looked up, compared with \
+something elsewhere, stopped or confirmed. "{_UNSURE}" if it isn't clear.
 - "{EVIDENCE}": copy the words and numbers on the screen that answer exactly that \
 question, with what they belong to, such as "Bicycle ticket: 1.80". Leave out what you \
 listed in "{CUT_OFF}". Empty if they only answer a similar question, about something \
