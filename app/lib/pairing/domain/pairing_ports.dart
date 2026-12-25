@@ -1,5 +1,6 @@
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/domain/pairing_code.dart';
+import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 import 'package:meta/meta.dart';
 
@@ -10,6 +11,12 @@ final class ProtocolMismatch {
     required this.pluginMinProtocolVersion,
     required this.pluginMaxProtocolVersion,
   });
+
+  new unsupported(
+    UnsupportedProtocolVersionException error, {
+    required this.appProtocolVersion,
+  }) : pluginMinProtocolVersion = error.minProtocolVersion,
+       pluginMaxProtocolVersion = error.maxProtocolVersion;
 
   final int appProtocolVersion;
   final int? pluginMinProtocolVersion;

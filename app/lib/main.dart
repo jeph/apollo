@@ -30,6 +30,7 @@ import 'package:apollo/chat/data/rpc_chat_gateway_client.dart';
 import 'package:apollo/chat/data/shared_content_receiver.dart';
 import 'package:apollo/chat/data/system_chat_clock.dart';
 import 'package:apollo/chat/domain/attachment_cache.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
 import 'package:apollo/chat/domain/voice_playback.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
@@ -62,6 +63,7 @@ import 'package:apollo/overlay/presentation/bubble_controller.dart';
 import 'package:apollo/pairing/data/platform_device_name_provider.dart';
 import 'package:apollo/pairing/data/rpc_pairing_gateway_connector.dart';
 import 'package:apollo/pairing/data/secure_storage_credential_repository.dart';
+import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/domain/pairing_service.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/phone_control/data/android_phone_control.dart';
@@ -71,6 +73,7 @@ import 'package:apollo/rpc/data/web_socket_binary_channel.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
 import 'package:apollo/shared/crypto/background_sha256.dart';
 import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
+import 'package:apollo/shared/crypto/sha256_digest.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/shared/keyboard.dart';
 import 'package:apollo/shared/microphone.dart';
@@ -120,6 +123,86 @@ void _logStart(AppLogger logger, AppConfig config) => logger
     tag: 'bootstrap',
   );
 
+Future<PairingController> _loadPairing(
+  AppConfig config,
+  GatewayConnectionService connections,
+  Sha256Digest sha256,
+) async {
+  final previewGroup = defaultTargetPlatform == TargetPlatform.iOS
+      ? await const MethodChannel('apollo/preview-keychain')
+            .invokeMethod<String>('accessGroup')
+      : null;
+  final controller = PairingController(
+    service: PairingService(
+      credentialRepository: SecureStorageCredentialRepository(
+        storage: FlutterSecureStorage(
+          mOptions: MacOsOptions(
+            accountName: config.appId,
+            usesDataProtectionKeychain: false,
+          ),
+          iOptions: const IOSOptions(
+            accessibility: KeychainAccessibility.unlocked_this_device,
+          ),
+        ),
+        previewGroup: previewGroup,
+      ),
+      gatewayConnector: RpcPairingGatewayConnector(
+        connectionService: connections,
+      ),
+      sha256: sha256,
+      deviceNameProvider: const PlatformDeviceNameProvider(),
+      allowCleartextRelay: config.allowCleartextRelay,
+    ),
+  );
+  await controller.load();
+  return controller;
+}
+
+/// Leaves the first frame alone. Null when the device can't receive pushes.
+Future<PushService?> _startPush({
+  required PairedGateway? gateway,
+  required ChatGatewayClient client,
+  required ChatService chat,
+  required GatewayConnectionService connections,
+  required SharedPreferencesAsync preferences,
+  required Sha256Digest sha256,
+}) async {
+  await WidgetsBinding.instance.endOfFrame;
+  final android = defaultTargetPlatform == TargetPlatform.android;
+  final messaging = await FirebasePushMessaging.initialize(
+    notifications: android
+        ? AndroidNotifications(
+            FlutterLocalNotificationsPlugin(),
+            preferences,
+            onAction: receiveApprovalAction,
+          )
+        : null,
+  );
+  if (messaging == null) return null;
+  if (android) FirebaseMessaging.onBackgroundMessage(receiveBackgroundPush);
+  final random = Random.secure();
+  final consent = PushConsent(preferences);
+  try {
+    final push = PushService(
+      installation: PushInstallation(
+        messaging: messaging,
+        binding: PushBinding(sha256),
+        state: await consent.load(),
+        save: consent.save,
+      ),
+      client: client,
+      chat: chat,
+      unregister: RpcPushRevocation(connectionService: connections).unregister,
+      newRequestId: () => newPushRequestId(random),
+      now: const SystemChatClock().now,
+    );
+    await push.restore(gateway);
+    return push;
+  } on MessagingUnavailable {
+    return null;
+  }
+}
+
 Future<void> main() async {
   // Flutter pins the first registered license above the alphabetical list.
   LicenseRegistry.addLicense(() async* {
@@ -149,7 +232,6 @@ Future<void> main() async {
   final appearanceController = AppearanceController(
     repository: SharedPreferencesAppearanceRepository(preferences: preferences),
   );
-  await appearanceController.load();
 
   final sha256 = CryptographySha256Digest();
   final gatewayConnectionService = GatewayConnectionService(
@@ -158,33 +240,6 @@ Future<void> main() async {
     compressor: const ZlibMessageCompressor(),
     rpcClientFactory: const JsonRpcClientFactory(),
   );
-  final previewGroup = defaultTargetPlatform == TargetPlatform.iOS
-      ? await const MethodChannel('apollo/preview-keychain')
-            .invokeMethod<String>('accessGroup')
-      : null;
-  final pairingService = PairingService(
-    credentialRepository: SecureStorageCredentialRepository(
-      storage: FlutterSecureStorage(
-        mOptions: MacOsOptions(
-          accountName: config.appId,
-          usesDataProtectionKeychain: false,
-        ),
-        iOptions: const IOSOptions(
-          accessibility: KeychainAccessibility.unlocked_this_device,
-        ),
-      ),
-      previewGroup: previewGroup,
-    ),
-    gatewayConnector: RpcPairingGatewayConnector(
-      connectionService: gatewayConnectionService,
-    ),
-    sha256: sha256,
-    deviceNameProvider: const PlatformDeviceNameProvider(),
-    allowCleartextRelay: config.allowCleartextRelay,
-  );
-  final pairingController = PairingController(service: pairingService);
-  await pairingController.load();
-
   final database = ApolloDatabase.open(
     databaseDirectory: isDesktop ? getApplicationSupportDirectory : null,
   );
@@ -194,20 +249,6 @@ Future<void> main() async {
     connectionService: gatewayConnectionService,
   );
   final android = defaultTargetPlatform == TargetPlatform.android;
-  final messaging = isDesktop
-      ? null
-      : await FirebasePushMessaging.initialize(
-          notifications: android
-              ? AndroidNotifications(
-                  FlutterLocalNotificationsPlugin(),
-                  preferences,
-                  onAction: receiveApprovalAction,
-                )
-              : null,
-        );
-  if (android && messaging != null) {
-    FirebaseMessaging.onBackgroundMessage(receiveBackgroundPush);
-  }
   final attachmentStore = FileAttachmentStore(
     cacheDirectory: getApplicationCacheDirectory,
     clock: const SystemChatClock(),
@@ -234,34 +275,8 @@ Future<void> main() async {
     delayScheduler: const DartChatDelayScheduler(),
     connectivity: NativeChatConnectivity(Connectivity()),
   );
-  PushService? push;
-  if (messaging != null) {
-    final random = Random.secure();
-    final binding = PushBinding(sha256);
-    final consent = PushConsent(preferences);
-    final gateway = pairingController.currentGateway;
-    try {
-      push = PushService(
-        installation: PushInstallation(
-          messaging: messaging,
-          binding: binding,
-          state: await consent.load(),
-          save: consent.save,
-        ),
-        client: gatewayClient,
-        chat: chatService,
-        unregister: RpcPushRevocation(
-          connectionService: gatewayConnectionService,
-        ).unregister,
-        newRequestId: () => newPushRequestId(random),
-        now: const SystemChatClock().now,
-      );
-      await push.restore(gateway);
-    } on MessagingUnavailable {
-      push = null;
-    }
-  }
   final chatController = ChatController(service: chatService);
+  final chatLists = chatController.loadLists();
   final sharedContentReceiver = isDesktop
       ? null
       : MethodChannelSharedContentReceiver(
@@ -280,10 +295,10 @@ Future<void> main() async {
     playback = WindowsVoicePlayback(createPlayer: AudioPlayer.new);
   } else {
     final native = NativeVoicePlayback(
-      temporaryDirectory: await voiceDirectory(),
+      temporaryDirectory: voiceDirectory,
       createPlayer: PlayerController.new,
     );
-    await native.clearInterruptedPlayback();
+    unawaited(native.clearInterruptedPlayback());
     playback = native;
   }
   AssistantController? assistantController;
@@ -310,7 +325,16 @@ Future<void> main() async {
         ? (visible) => bubbleChannel.invokeMethod<void>('filePicker', visible)
         : null,
   );
-  await bubbles?.initialize();
+
+  final shelf = android
+      ? ChatShelf.load(SharedPreferencesChatShelf(preferences))
+      : null;
+  final (pairingController, _, _) = await (
+    _loadPairing(config, gatewayConnectionService, sha256),
+    appearanceController.load(),
+    bubbles?.initialize() ?? Future<void>.value(),
+  ).wait;
+  if (pairingController.state is PairingReady) await chatLists;
 
   final platform = android
       ? AndroidAssistant(const MethodChannel('apollo/assistant'))
@@ -360,7 +384,7 @@ Future<void> main() async {
       recorder: recorder(),
       preferences: assistantPreferences,
       isPaired: () => pairingController.state is PairingReady,
-      shelf: await ChatShelf.load(SharedPreferencesChatShelf(preferences)),
+      shelf: await shelf!,
       phoneControl: phoneControl,
       phoneControlPreferences: phoneControlPreferences,
       live: config.hasLiveMode
@@ -464,7 +488,16 @@ Future<void> main() async {
             pairingController: pairingController,
             chatController: chatController,
             sharedContentReceiver: sharedContentReceiver,
-            push: push,
+            push: isDesktop
+                ? null
+                : _startPush(
+                    gateway: pairingController.currentGateway,
+                    client: gatewayClient,
+                    chat: chatService,
+                    connections: gatewayConnectionService,
+                    preferences: preferences,
+                    sha256: sha256,
+                  ),
             bubbles: bubbles,
             assistant: assistant,
             assistantController: assistantController,

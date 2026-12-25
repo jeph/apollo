@@ -181,11 +181,7 @@ void main() {
       final removed = MemoryChatShelfRepository()..stored = ['trip'];
       final pairing = PairingController(
         initialState: PairingReady(buildTestPairedGateway()),
-        service: buildTestPairingService(
-          connector: StubPairingGatewayConnector(
-            onVerify: (_) async => const GatewayRevoked(),
-          ),
-        ),
+        service: buildTestPairingService(),
       );
       final platform = FakeAssistantPlatform();
       final assistant = AssistantController(
@@ -429,17 +425,13 @@ void main() {
 
       testWidgets(
         'should return to code entry when Hermes refuses this phone, even if '
-        'an earlier check found Hermes offline',
+        'it was offline before',
         (tester) async {
           chatStack.gatewayClient.connectError =
               const ChatGatewayUnavailableException('offline');
           final controller = PairingController(
             initialState: PairingReady(buildTestPairedGateway()),
-            service: buildTestPairingService(
-              connector: StubPairingGatewayConnector(
-                onVerify: (_) async => const GatewayUnreachable('offline'),
-              ),
-            ),
+            service: buildTestPairingService(),
           );
           await tester.pumpWidget(
             _buildApp(pairingController: controller, chatStack: chatStack),
@@ -464,19 +456,16 @@ void main() {
           final repo = MemoryGatewayCredentialRepository(
             buildTestPairedGateway(),
           );
+          chatStack.gatewayClient.connectError =
+              const ChatUnauthorizedException('revoked');
           final controller = PairingController(
-            service: buildTestPairingService(
-              repository: repo,
-              connector: StubPairingGatewayConnector(
-                onVerify: (_) async => const GatewayRevoked(),
-              ),
-            ),
+            service: buildTestPairingService(repository: repo),
           );
           await controller.load();
           await tester.pumpWidget(
             _buildApp(pairingController: controller, chatStack: chatStack),
           );
-          await tester.pumpAndSettle();
+          await settleLiveStreams(tester);
           expect(find.textContaining('no longer paired'), findsOneWidget);
           expect(find.textContaining('phone'), findsNothing);
           await tester.enterText(find.byType(TextField), 'private');
@@ -643,20 +632,25 @@ void main() {
         final repo = MemoryGatewayCredentialRepository(
           buildTestPairedGateway(),
         );
-        final service = buildTestPairingService(
-          repository: repo,
-          connector: StubPairingGatewayConnector(
-            onVerify: (_) async => const GatewayRevoked(),
+        chatStack.gatewayClient.connectError = const ChatUnauthorizedException(
+          'revoked',
+        );
+        final connector = StubPairingGatewayConnector();
+        final controller = PairingController(
+          service: buildTestPairingService(
+            repository: repo,
+            connector: connector,
           ),
         );
-        final controller = PairingController(service: service);
 
+        await controller.load();
         await tester.pumpWidget(
           _buildApp(pairingController: controller, chatStack: chatStack),
         );
-        await controller.load();
-        await tester.pumpAndSettle();
+        await settleLiveStreams(tester);
 
+        expect(chatStack.gatewayClient.connectedTargets, hasLength(1));
+        expect(connector.verifications, 0);
         expect(find.text('This phone is no longer paired'), findsOneWidget);
         expect(find.text('Pair again'), findsOneWidget);
         expect(find.text('Erase conversations on this phone'), findsOneWidget);
@@ -678,23 +672,22 @@ void main() {
         final repo = MemoryGatewayCredentialRepository(
           buildTestPairedGateway(),
         );
-        final service = buildTestPairingService(
-          repository: repo,
-          connector: StubPairingGatewayConnector(
-            onVerify: (_) async =>
-                const GatewayUnreachable('Hermes gateway is offline'),
+        final connector = StubPairingGatewayConnector();
+        final controller = PairingController(
+          service: buildTestPairingService(
+            repository: repo,
+            connector: connector,
           ),
         );
-        final controller = PairingController(service: service);
 
+        await controller.load();
         await tester.pumpWidget(
           _buildApp(pairingController: controller, chatStack: chatStack),
         );
-        await controller.load();
-        await tester.pumpAndSettle();
-
         expect(find.text('Ask anything'), findsOneWidget);
         await settleLiveStreams(tester);
+        expect(chatStack.gatewayClient.connectedTargets, hasLength(1));
+        expect(connector.verifications, 0);
         expect(find.text('This phone is no longer paired'), findsNothing);
 
         await tester.tap(find.byTooltip('Settings'));
@@ -702,6 +695,102 @@ void main() {
         expect(find.text('Out of reach'), findsOneWidget);
       },
     );
+
+    testWidgets('should check the pairing on request while connected', (
+      tester,
+    ) async {
+      final connector = StubPairingGatewayConnector(
+        onVerify: (_) async => const GatewayRevoked(),
+      );
+      await tester.pumpWidget(
+        _buildApp(
+          pairingController: PairingController(
+            initialState: PairingReady(buildTestPairedGateway()),
+            service: buildTestPairingService(connector: connector),
+          ),
+          chatStack: chatStack,
+        ),
+      );
+      await settleLiveStreams(tester);
+      expect(connector.verifications, 0);
+
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Online'));
+      await tester.pumpAndSettle();
+
+      expect(connector.verifications, 1);
+      expect(find.text('This phone is no longer paired'), findsOneWidget);
+    });
+
+    testWidgets('should find out while connecting that Hermes is too new and '
+        'return to the chat once a retry succeeds', (tester) async {
+      chatStack.gatewayClient.connectError = const ChatVersionMismatchException(
+        'upgrade required',
+        mismatch: ProtocolMismatch(
+          appProtocolVersion: apolloProtocolVersion,
+          pluginMinProtocolVersion: apolloProtocolVersion + 1,
+          pluginMaxProtocolVersion: apolloProtocolVersion + 1,
+        ),
+      );
+      final connector = StubPairingGatewayConnector();
+      final controller = PairingController(
+        service: buildTestPairingService(
+          repository: MemoryGatewayCredentialRepository(
+            buildTestPairedGateway(),
+          ),
+          connector: connector,
+        ),
+      );
+      final attempts = chatStack.gatewayClient.connectedTargets;
+      final mismatch = find.text('Update Apollo to keep talking');
+      final retry = find.text('Check again');
+
+      await controller.load();
+      await tester.pumpWidget(
+        _buildApp(pairingController: controller, chatStack: chatStack),
+      );
+      await settleLiveStreams(tester);
+      expect(mismatch, findsOneWidget);
+      expect(
+        find.text('protocol ${apolloProtocolVersion + 1}'),
+        findsOneWidget,
+      );
+      expect(attempts, hasLength(1));
+
+      await tester.ensureVisible(retry);
+      await tester.tap(retry);
+      await settleLiveStreams(tester);
+      expect(mismatch, findsOneWidget);
+      expect(attempts, hasLength(2));
+
+      chatStack.gatewayClient.connectError = null;
+      await tester.ensureVisible(retry);
+      await tester.tap(retry);
+      await settleLiveStreams(tester);
+      expect(mismatch, findsNothing);
+      expect(find.text('Ask anything'), findsOneWidget);
+      expect(attempts, hasLength(3));
+      expect(connector.verifications, 0);
+    });
+
+    test('should ignore a version mismatch from an earlier pairing', () {
+      final controller =
+          PairingController(
+            initialState: PairingReady(buildTestPairedGateway(deviceId: 'new')),
+            service: buildTestPairingService(),
+          )..markVersionMismatch(
+            deviceId: 'old',
+            mismatch: const ProtocolMismatch(
+              appProtocolVersion: 5,
+              pluginMinProtocolVersion: 7,
+              pluginMaxProtocolVersion: 8,
+            ),
+          );
+      addTearDown(controller.dispose);
+
+      expect(controller.state, isA<PairingReady>());
+    });
 
     testWidgets(
       'should show protocol version mismatch screen when plugin requires '

@@ -436,6 +436,8 @@ final class ChatController extends ChangeNotifier {
 
   String? get refusedDeviceId => _service.refusedDeviceId;
 
+  ChatVersionMismatch? get versionMismatch => _service.versionMismatch;
+
   ChatConnectionSnapshot get connectionSnapshot => _connectionSnapshot;
 
   /// Is already false when a lost connection takes the active turns away, which
@@ -550,6 +552,19 @@ final class ChatController extends ChangeNotifier {
       _activeConversationId != null && !_window.isKnown;
 
   DateTime now() => _service.now();
+
+  /// Completes once the lists show the chats and cards stored on the device, or
+  /// once they can't. The lists report that failure themselves.
+  Future<void> loadLists() async {
+    try {
+      await (
+        _service.watchConversations().first,
+        _service.watchInbox().first,
+      ).wait;
+    } on Object {
+      return;
+    }
+  }
 
   Future<void> attachGateway(ChatGatewayTarget target) {
     return _service.connect(target);

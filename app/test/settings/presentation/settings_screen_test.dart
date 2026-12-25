@@ -145,7 +145,7 @@ void main() {
             ),
           ),
         );
-        await pairing.load(verifyOnLoad: false);
+        await pairing.load();
         chatStack.gatewayClient.syncedConversations = [
           ChatConversationSummary(
             conversationId: 'old',

@@ -17,6 +17,7 @@ import 'package:apollo/notifications/domain/push_messaging.dart';
 import 'package:apollo/notifications/domain/push_service.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
+import 'package:flutter/widgets.dart' show Placeholder, Widget;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -183,6 +184,7 @@ void main() {
     late PushService push;
     late PushConsent consent;
     late FakeChatGatewayClient client;
+    late Widget Function(Future<PushService?>) buildApp;
     String? revoked;
 
     setUp(() async {
@@ -225,6 +227,7 @@ void main() {
       WidgetTester tester, {
       bool paired = true,
       String pairingId = _pairing,
+      Completer<PushService?>? ready,
     }) async {
       if (paired) {
         await consent.save(PushState(pairing: pairingId, active: _fingerprint));
@@ -241,17 +244,19 @@ void main() {
       );
       addTearDown(appearance.dispose);
       addTearDown(pairing.dispose);
-      await tester.pumpWidget(
-        ApolloApp(
-          config: AppConfig.forEnvironment(
-            AppEnvironment.dev,
-            isReleaseMode: false,
-          ),
-          appearanceController: appearance,
-          pairingController: pairing,
-          chatController: stack.controller,
-          push: push,
+      buildApp = (push) => ApolloApp(
+        config: AppConfig.forEnvironment(
+          AppEnvironment.dev,
+          isReleaseMode: false,
         ),
+        appearanceController: appearance,
+        pairingController: pairing,
+        chatController: stack.controller,
+        push: push,
+        scannerViewBuilder: (_, _) => const Placeholder(),
+      );
+      await tester.pumpWidget(
+        buildApp(ready?.future ?? Future.syncValue(push)),
       );
       await settleLiveStreams(tester);
       if (paired) return;
@@ -742,6 +747,134 @@ void main() {
       ));
       await launch(tester);
       expect(stack.controller.activeConversationId, 'trip');
+    });
+    testWidgets('should open the requested thread once notifications are '
+        'ready after the first frame', (tester) async {
+      messaging.initial = Future.syncValue((
+        pairing: _pairing,
+        destination: 'trip',
+      ));
+      final ready = Completer<PushService?>();
+      await launch(tester, ready: ready);
+      expect(find.text('Ask anything'), findsOneWidget);
+      expect(client.pushRequests, isEmpty);
+
+      ready.complete(push);
+      await settleLiveStreams(tester);
+
+      expect(stack.controller.activeConversationId, 'trip');
+      expect(client.pushRequests, [(fid: _fid, requestId: _id)]);
+      expect(client.connectedTargets, hasLength(1));
+    });
+    testWidgets('should keep the chat opened before notifications are ready', (
+      tester,
+    ) async {
+      final ready = Completer<PushService?>();
+      await launch(tester, ready: ready);
+      stack.controller.openConversation('trip');
+      await settleLiveStreams(tester);
+
+      ready.complete(push);
+      await settleLiveStreams(tester);
+
+      expect(stack.controller.activeConversationId, 'trip');
+      messaging.taps.add(_inbox);
+      await settleLiveStreams(tester);
+      expect(stack.controller.showingInbox, isTrue);
+    });
+    testWidgets('should take back alerts that the sync settled before '
+        'notifications were ready', (tester) async {
+      client
+        ..syncedConversations = [summary(43)]
+        ..syncedPrompts = [prompt('home', ChatPromptKind.approval)];
+      messaging.waiting.addAll({'trip', 'home'});
+      messaging.replies.addAll({'trip': 43, 'home': 3});
+      final ready = Completer<PushService?>();
+      await launch(tester, ready: ready);
+      expect(messaging.waiting, {'trip', 'home'});
+
+      ready.complete(push);
+      await settleLiveStreams(tester);
+
+      expect(messaging.waiting, {'home'});
+      expect(messaging.replies, {'home': 3});
+    });
+    testWidgets('should not register while Apollo is in the background when '
+        'notifications become ready', (tester) async {
+      final ready = Completer<PushService?>();
+      await launch(tester, ready: ready);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      ready.complete(push);
+      await settleLiveStreams(tester);
+      expect(client.pushRequests, isEmpty);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await settleLiveStreams(tester);
+      expect(client.pushRequests, [(fid: _fid, requestId: _id)]);
+    });
+    testWidgets('should drop consent for a phone that Hermes refused before '
+        'notifications were ready', (tester) async {
+      client.connectError = const ChatUnauthorizedException('revoked');
+      final ready = Completer<PushService?>();
+      await launch(tester, ready: ready);
+      await tester.tap(find.text('Pair again'));
+      await tester.pump(const Duration(seconds: 1));
+
+      ready.complete(push);
+      await settleLiveStreams(tester, settleAnimations: false);
+
+      expect((await consent.load()).pairing, isNull);
+      expect(revoked, gateway.deviceId);
+      expect(messaging.clears, 1);
+      expect(client.pushRequests, isEmpty);
+    });
+    testWidgets('should let go of notifications that become ready after the '
+        'app is gone', (tester) async {
+      final ready = Completer<PushService?>();
+      await launch(tester, ready: ready);
+      await tester.pumpWidget(const Placeholder());
+      ready.complete(push);
+      await settleLiveStreams(tester);
+      expect(messaging.taps.hasListener, isFalse);
+      expect(client.pushRequests, isEmpty);
+    });
+    testWidgets('should follow only the new notifications once they replace '
+        'the old ones', (tester) async {
+      await launch(tester);
+      final (oldPush, oldMessaging) = (push, messaging);
+      addTearDown(oldMessaging.dispose);
+      addTearDown(oldPush.dispose);
+      messaging = _Messaging();
+      push = await createService(tester);
+      await push.restore(gateway);
+
+      await tester.pumpWidget(buildApp(Future.syncValue(push)));
+      await settleLiveStreams(tester);
+
+      oldMessaging.taps.add(_inbox);
+      await settleLiveStreams(tester);
+      expect(stack.controller.showingInbox, isFalse);
+      messaging.taps.add(_inbox);
+      await settleLiveStreams(tester);
+      expect(stack.controller.showingInbox, isTrue);
+    });
+    testWidgets('should ask for permission after pairing only once '
+        'notifications are ready', (tester) async {
+      final ready = Completer<PushService?>();
+      await launch(tester, paired: false, ready: ready);
+      expect(find.text('Allow notifications'), findsNothing);
+      ready.complete(push);
+      await tester.pumpAndSettle();
+      expect(find.text('Allow notifications'), findsOneWidget);
+    });
+    testWidgets('should open the chat after pairing without asking when '
+        'Firebase is unavailable', (tester) async {
+      final ready = Completer<PushService?>();
+      await launch(tester, paired: false, ready: ready);
+      ready.complete(null);
+      await settleLiveStreams(tester);
+      expect(find.text('Ask anything'), findsOneWidget);
+      expect(messaging.prompts, 0);
     });
     testWidgets('should open Inbox over another route', (tester) async {
       await launch(tester);

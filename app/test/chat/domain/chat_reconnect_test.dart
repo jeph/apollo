@@ -6,6 +6,7 @@ import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
+import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/chat_fakes.dart';
@@ -280,6 +281,58 @@ void main() {
         expect(stack.service.connectionSnapshot.isConnected, isTrue);
       },
     );
+
+    test('should name the versions of an incompatible Hermes until the next '
+        'attachment', () async {
+      const mismatch = ProtocolMismatch(
+        appProtocolVersion: 5,
+        pluginMinProtocolVersion: 7,
+        pluginMaxProtocolVersion: 8,
+      );
+      client.connectError = const ChatVersionMismatchException(
+        'too old',
+        mismatch: mismatch,
+      );
+      await stack.service.connect(_target());
+      expect(stack.service.versionMismatch, (
+        deviceId: _target().deviceId,
+        mismatch: mismatch,
+      ));
+
+      client.connectError = null;
+      await stack.service.connect(_target());
+      expect(stack.service.versionMismatch, isNull);
+      expect(stack.service.connectionSnapshot.isConnected, isTrue);
+    });
+
+    for (final (name, reconnect) in [
+      ('an automatic', () async => scheduler.fireNext()),
+      ('a manual', () => stack.service.reconnectNow()),
+    ]) {
+      test('should forget an incompatible Hermes after $name reconnect and '
+          'a later disconnect', () async {
+        client.connectError = const ChatVersionMismatchException(
+          'too old',
+          mismatch: ProtocolMismatch(
+            appProtocolVersion: 5,
+            pluginMinProtocolVersion: 7,
+            pluginMaxProtocolVersion: 8,
+          ),
+        );
+        await stack.service.connect(_target());
+        expect(stack.service.versionMismatch, isNotNull);
+
+        client.connectError = null;
+        await reconnect();
+        await _settle();
+        expect(stack.service.connectionSnapshot.isConnected, isTrue);
+
+        client.emitConnectionState(ChatGatewayConnectionState.disconnected);
+        await _settle();
+        expect(stack.service.connectionSnapshot.isConnected, isFalse);
+        expect(stack.service.versionMismatch, isNull);
+      });
+    }
 
     test(
       'should retry temporary send failures in order on the same connection',

@@ -354,7 +354,7 @@ class _DesktopPairingScreenState extends State<DesktopPairingScreen> {
               ),
             if (checkAgain)
               TextButton(
-                onPressed: controller.recheckConnection,
+                onPressed: controller.retryAfterMismatch,
                 child: const Text('Check again'),
               ),
             if (revoked)

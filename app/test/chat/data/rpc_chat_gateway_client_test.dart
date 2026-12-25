@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:apollo/chat/data/rpc_chat_gateway_client.dart';
@@ -10,11 +11,13 @@ import 'package:apollo/noise/data/zlib_message_compressor.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/notifications/data/rpc_push_revocation.dart';
 import 'package:apollo/rpc/data/json_rpc_client_adapter.dart';
+import 'package:apollo/rpc/data/wire_types.g.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:json_rpc_2/json_rpc_2.dart' as json_rpc_2;
 
 import '../../support/memory_transport.dart';
 import '../../support/noise_rpc_server.dart';
@@ -31,6 +34,45 @@ final class _FakeConnector implements WebSocketTransportConnector {
     required Uint8List handshake,
     String? relayPassword,
   }) => _connect(uri);
+}
+
+/// Reaches a Hermes that only speaks newer versions of the protocol.
+final class _NewerHermesConnector implements WebSocketTransportConnector {
+  const new(this._privateKey, this._target);
+
+  final Uint8List _privateKey;
+  final ChatGatewayTarget _target;
+
+  @override
+  Future<BinaryTransportChannel> connect(
+    Uri uri, {
+    required Uint8List handshake,
+    String? relayPassword,
+  }) async {
+    final (client, server) = makeChannelPair();
+    unawaited(
+      startFakeNoiseRpcServer(
+        transport: server,
+        responderPrivateKey: _privateKey,
+        psk: _target.deviceSecret,
+        registerHandlers: (peer) => peer.registerMethod(
+          'hello',
+          (json_rpc_2.Parameters _) => throw json_rpc_2.RpcException(
+            rpcErrorUnsupportedProtocolVersion,
+            'Update Apollo',
+            data: {
+              'reason': rpcReasonUnsupportedProtocolVersion,
+              'details': 'Update Apollo',
+              'min_protocol_version': 77,
+              'max_protocol_version': 78,
+            },
+          ),
+        ),
+      ),
+    );
+    await client.sendBytes(handshake);
+    return client;
+  }
 }
 
 ChatGatewayTarget _buildGatewayTarget(Uint8List publicKey) {
@@ -158,6 +200,35 @@ void main() {
         client.connect(_buildGatewayTarget(keys.publicKey)),
         throwsA(isA<ChatUnauthorizedException>()),
       );
+    });
+
+    test('should name the versions of a Hermes that is too new', () async {
+      final keys = await generateX25519KeyPair();
+      final target = _buildGatewayTarget(keys.publicKey);
+      final client = RpcChatGatewayClient(
+        connectionService: GatewayConnectionService(
+          connector: _NewerHermesConnector(keys.privateKey, target),
+          cipherFactory: CryptographyNoiseCipherFactory(),
+          compressor: const ZlibMessageCompressor(),
+          rpcClientFactory: const JsonRpcClientFactory(),
+        ),
+      );
+
+      await expectLater(
+        client.connect(target),
+        throwsA(
+          isA<ChatVersionMismatchException>().having(
+            (error) => (
+              error.mismatch.appProtocolVersion,
+              error.mismatch.pluginMinProtocolVersion,
+              error.mismatch.pluginMaxProtocolVersion,
+            ),
+            'versions',
+            (apolloProtocolVersion, 77, 78),
+          ),
+        ),
+      );
+      expect(client.connectionState, ChatGatewayConnectionState.disconnected);
     });
 
     test(

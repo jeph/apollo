@@ -56,6 +56,7 @@ final class StubPairingGatewayConnector implements PairingGatewayConnector {
 
   final PairCallback _onPair;
   final VerifyCallback _onVerify;
+  int verifications = 0;
 
   static Future<PairHandshakeResult> _defaultPair(
     PairingCode code,
@@ -103,6 +104,7 @@ final class StubPairingGatewayConnector implements PairingGatewayConnector {
 
   @override
   Future<GatewaySessionCheck> verifyPairedGateway(PairedGateway gateway) {
+    verifications++;
     return _onVerify(gateway);
   }
 }

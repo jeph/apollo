@@ -12,6 +12,7 @@ import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/noise/domain/noise_exceptions.dart';
+import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
@@ -598,6 +599,15 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     } on UnauthorizedRpcException catch (error) {
       _setConnectionState(ChatGatewayConnectionState.disconnected);
       throw ChatUnauthorizedException(error.message);
+    } on UnsupportedProtocolVersionException catch (error) {
+      _setConnectionState(ChatGatewayConnectionState.disconnected);
+      throw ChatVersionMismatchException(
+        error.message,
+        mismatch: ProtocolMismatch.unsupported(
+          error,
+          appProtocolVersion: _protocolVersion,
+        ),
+      );
     } on GatewayUnavailableRpcException catch (error) {
       _setConnectionState(ChatGatewayConnectionState.disconnected);
       throw ChatGatewayUnavailableException(error.message);

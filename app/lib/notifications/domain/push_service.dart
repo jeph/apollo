@@ -115,6 +115,7 @@ final class PushService {
     _syncs = _chat.conversationSyncChanges.listen(
       (_) => unawaited(_dismissAnswered(gateway)),
     );
+    unawaited(_dismissAnswered(gateway));
     _opened = _messaging.opened.listen((tap) {
       if (tap.pairing == _installation.enabledPairing) {
         unawaited(_open(gateway, tap, ++_tap, navigate));

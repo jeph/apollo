@@ -50,10 +50,9 @@ final class RpcPairingGatewayConnector implements PairingGatewayConnector {
       return await _connectAndCheck(gateway);
     } on UnsupportedProtocolVersionException catch (error) {
       return GatewayVersionMismatch(
-        ProtocolMismatch(
+        ProtocolMismatch.unsupported(
+          error,
           appProtocolVersion: _protocolVersion,
-          pluginMinProtocolVersion: error.minProtocolVersion,
-          pluginMaxProtocolVersion: error.maxProtocolVersion,
         ),
       );
     } on UnauthorizedRpcException {

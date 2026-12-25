@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/pairing/domain/pairing_service.dart';
@@ -96,17 +94,9 @@ final class PairingController extends ChangeNotifier {
     PairingWelcome() => null,
   };
 
-  Future<void> load({bool verifyOnLoad = true}) async {
+  Future<void> load() async {
     final stored = await _service.loadPairedGateway();
-    if (stored == null) {
-      _setState(const PairingWelcome());
-      return;
-    }
-
-    _setState(PairingReady(stored));
-    if (verifyOnLoad) {
-      unawaited(recheckConnection());
-    }
+    _setState(stored == null ? const PairingWelcome() : PairingReady(stored));
   }
 
   void startPairing() {
@@ -195,12 +185,27 @@ final class PairingController extends ChangeNotifier {
     }
   }
 
-  Future<void> recheckConnection() async {
+  void markVersionMismatch({
+    required String deviceId,
+    required ProtocolMismatch mismatch,
+  }) {
+    if (_state case PairingReady(:final gateway)
+        when gateway.deviceId == deviceId) {
+      _setState(
+        PairingVersionMismatchState(mismatch: mismatch, pairedGateway: gateway),
+      );
+    }
+  }
+
+  void retryAfterMismatch() {
     if (_state case PairingVersionMismatchState(
       pairedGateway: final gateway?,
     )) {
       _setState(PairingReady(gateway));
     }
+  }
+
+  Future<void> recheckConnection() async {
     final current = _state;
     if (current is! PairingReady || current == _checking) return;
 
@@ -220,12 +225,7 @@ final class PairingController extends ChangeNotifier {
       case GatewayRevoked():
         _setState(PairingRevoked(gateway));
       case GatewayVersionMismatch(:final mismatch):
-        _setState(
-          PairingVersionMismatchState(
-            mismatch: mismatch,
-            pairedGateway: gateway,
-          ),
-        );
+        markVersionMismatch(deviceId: gateway.deviceId, mismatch: mismatch);
     }
   }
 

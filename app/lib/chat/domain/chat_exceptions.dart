@@ -1,4 +1,5 @@
 import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/pairing/domain/pairing_ports.dart';
 
 sealed class ChatException implements Exception {
   const new(this.message);
@@ -6,6 +7,7 @@ sealed class ChatException implements Exception {
   final String message;
 
   String get errorType => switch (this) {
+    ChatVersionMismatchException() => 'ChatVersionMismatchException',
     ChatGatewayUnavailableException() => 'ChatGatewayUnavailableException',
     ChatSendRejectedException() => 'ChatSendRejectedException',
     ChatAttachmentUnavailableException() =>
@@ -23,6 +25,13 @@ final class ChatGatewayUnavailableException extends ChatException {
   const new(super.message, {this.reason = ChatUnreachableReason.hermes});
 
   final ChatUnreachableReason reason;
+}
+
+final class ChatVersionMismatchException
+    extends ChatGatewayUnavailableException {
+  const new(super.message, {required this.mismatch});
+
+  final ProtocolMismatch mismatch;
 }
 
 final class ChatAttachmentUnavailableException extends ChatException {

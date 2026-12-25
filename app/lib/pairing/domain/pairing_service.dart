@@ -85,10 +85,9 @@ final class PairingService {
       );
     } on UnsupportedProtocolVersionException catch (error) {
       return PairingVersionMismatch(
-        ProtocolMismatch(
+        ProtocolMismatch.unsupported(
+          error,
           appProtocolVersion: _protocolVersion,
-          pluginMinProtocolVersion: error.minProtocolVersion,
-          pluginMaxProtocolVersion: error.maxProtocolVersion,
         ),
       );
     } on PairingUnavailableException {

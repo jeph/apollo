@@ -17,11 +17,14 @@ import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/notifications/domain/notice.dart';
+import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:apollo/shared/crypto/sha256_digest.dart';
 
 enum _OutboxDispatchOutcome { sent, rejected, unavailable }
+
+typedef ChatVersionMismatch = ({String deviceId, ProtocolMismatch mismatch});
 
 enum _ConnectTrigger { attach, replace, immediate, automatic }
 
@@ -199,6 +202,7 @@ final class ChatService implements PhoneRequests {
   ChatTimerHandle? _backgroundDisconnectTimer;
   Future<void>? _backgroundDisconnectFuture;
   String? _refusedDeviceId;
+  ChatVersionMismatch? _versionMismatch;
   Future<void>? _pendingEventQueue;
   Future<void>? _backgroundSyncFuture;
   Future<void>? _outboxFlushFuture;
@@ -514,6 +518,8 @@ final class ChatService implements PhoneRequests {
 
   String? get refusedDeviceId => _refusedDeviceId;
 
+  ChatVersionMismatch? get versionMismatch => _versionMismatch;
+
   ChatConnectionSnapshot get connectionSnapshot => _connectionSnapshot;
 
   Stream<ChatGatewayConnectionState> get connectionStates =>
@@ -549,6 +555,7 @@ final class ChatService implements PhoneRequests {
     _cancelReconnectTimer();
     _reconnectAttempt = 0;
     _refusedDeviceId = null;
+    _versionMismatch = null;
     final previous = _connectTask;
     if (previous != null) await previous;
     if (_isTargetStale(target)) return;
@@ -1120,6 +1127,7 @@ final class ChatService implements PhoneRequests {
 
   Future<void> disconnect() async {
     _activeTarget = null;
+    _versionMismatch = null;
     _backgroundSuspended = false;
     _cancelOutboxRetry();
     _cancelBackgroundDisconnectTimer();
@@ -1415,6 +1423,12 @@ final class ChatService implements PhoneRequests {
     } on ChatGatewayUnavailableException catch (error) {
       if (_isTargetStale(target)) {
         return;
+      }
+      if (error is ChatVersionMismatchException) {
+        _versionMismatch = (
+          deviceId: target.deviceId,
+          mismatch: error.mismatch,
+        );
       }
       _markUnreachable(reason: error.reason, detail: error.message);
     } on ChatUnauthorizedException catch (error) {
@@ -2044,9 +2058,14 @@ final class ChatService implements PhoneRequests {
     _reconnectTimer = null;
   }
 
-  void _showConnected() => _setConnectionSnapshot(
-    ChatConnectionSnapshot.connected(canStartLive: _gatewayClient.canStartLive),
-  );
+  void _showConnected() {
+    _versionMismatch = null;
+    _setConnectionSnapshot(
+      ChatConnectionSnapshot.connected(
+        canStartLive: _gatewayClient.canStartLive,
+      ),
+    );
+  }
 
   void _setConnectionSnapshot(ChatConnectionSnapshot next) {
     if (_connectionSnapshot == next) {

@@ -106,26 +106,30 @@ final class _WindowsTrack extends _ExclusiveTrack {
 }
 
 final class NativeVoicePlayback extends _Playback {
-  new({required Directory temporaryDirectory, required this.createPlayer})
-    : _cache = Directory.fromUri(
-        temporaryDirectory.uri.resolve('voice-playback/'),
-      );
+  new({required this.temporaryDirectory, required this.createPlayer});
 
-  final Directory _cache;
+  final Future<Directory> Function() temporaryDirectory;
   final PlayerController Function() createPlayer;
+  late final Future<Directory> _cache = _emptyCache();
 
-  Future<void> clearInterruptedPlayback() async {
+  Future<void> clearInterruptedPlayback() => _cache;
+
+  Future<Directory> _emptyCache() async {
+    final temporary = await temporaryDirectory();
+    final cache = Directory.fromUri(temporary.uri.resolve('voice-playback/'));
     try {
-      await _cache.delete(recursive: true);
-    } on PathNotFoundException {
-      return;
+      await cache.delete(recursive: true);
+    } on FileSystemException {
+      return cache;
     }
+    return cache;
   }
 
   @override
   Future<VoiceTrack> open(Uint8List bytes) async {
-    await _cache.create(recursive: true);
-    final folder = await _cache.createTemp();
+    final cache = await _cache;
+    await cache.create(recursive: true);
+    final folder = await cache.createTemp();
     final file = File.fromUri(folder.uri.resolve('audio.m4a'));
     final player = createPlayer();
     var ready = false;
