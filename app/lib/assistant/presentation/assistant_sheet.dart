@@ -413,6 +413,14 @@ class _AssistantSheetState extends State<AssistantSheet>
     );
   }
 
+  HeightHold? get _heightHold {
+    if (_waitingForKeyboard != null) return HeightHold.keyboard;
+    if (_controller.place != AssistantPlace.chat) return null;
+    final chat = _controller.chat;
+    if (chat.isLoadingMessages) return HeightHold.content;
+    return chat.isFetchingMessages ? HeightHold.moreContent : null;
+  }
+
   Widget _buildCard(
     double maxHeight, {
     required double behindNavigationBar,
@@ -451,11 +459,7 @@ class _AssistantSheetState extends State<AssistantSheet>
             Flexible(
               child: AssistantCardContent(
                 id: (chat, place),
-                held: _waitingForKeyboard != null
-                    ? HeightHold.keyboard
-                    : chat.isLoadingMessages
-                    ? HeightHold.content
-                    : null,
+                held: _heightHold,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,

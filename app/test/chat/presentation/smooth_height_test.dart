@@ -11,6 +11,7 @@ void main() {
       double height, {
       double available = 600,
       Object? subject,
+      HeightHold? held,
     }) async {
       await tester.pumpWidget(
         Center(
@@ -19,6 +20,7 @@ void main() {
             child: SmoothHeight(
               alignment: Alignment.topCenter,
               subject: subject,
+              held: held,
               child: SizedBox(width: 100, height: height),
             ),
           ),
@@ -54,6 +56,40 @@ void main() {
       expect(heights.first, inExclusiveRange(150, 300));
       expect(heights.last, inInclusiveRange(395, 400));
       expect(heights, [...heights]..sort());
+    });
+
+    testWidgets('should grow but not shrink while more content is due', (
+      tester,
+    ) async {
+      const held = HeightHold.moreContent;
+      await show(tester, 200, subject: 'trip');
+      for (var i = 0; i < 40; i++) {
+        expect(await show(tester, 50, subject: 'lunch', held: held), 200);
+      }
+      for (var i = 0; i < 40; i++) {
+        await show(tester, 300, subject: 'lunch', held: held);
+      }
+      expect(await show(tester, 300, subject: 'lunch', held: held), 300);
+
+      for (var i = 0; i < 40; i++) {
+        await show(tester, 50, subject: 'lunch');
+      }
+      expect(await show(tester, 50, subject: 'lunch'), 50);
+    });
+
+    testWidgets('should not jump when more content is due after it was held '
+        'halfway', (tester) async {
+      await show(tester, 100);
+      await show(tester, 500);
+      for (var i = 0; i < 4; i++) {
+        await show(tester, 500);
+      }
+      final halfway = await show(tester, 50, held: HeightHold.content);
+      expect(halfway, inExclusiveRange(110, 490));
+
+      for (var i = 0; i < 10; i++) {
+        expect(await show(tester, 50, held: HeightHold.moreContent), halfway);
+      }
     });
 
     testWidgets('should follow the space it gets while it is full', (

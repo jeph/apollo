@@ -89,6 +89,9 @@ final class _ActiveWindow {
   set history(MessageWindow history) => _history = history;
   bool get isKnown => _history != null;
 
+  /// Whether Hermes has yet to tell if the device lacks messages.
+  bool awaitsCheck = false;
+
   final loading = <_HistoryEnd>{};
   Future<void> lastExtension = Future.value();
 }
@@ -247,9 +250,7 @@ final class ChatController extends ChangeNotifier {
       _notify(list: true, pane: true);
       if (!wasConnected && snapshot.isConnected) {
         final activeId = _activeConversationId;
-        if (activeId != null) {
-          unawaited(_service.reconcileConversationOnOpen(activeId));
-        }
+        if (activeId != null) unawaited(_checkNewestPage(activeId));
       }
     });
   }
@@ -550,6 +551,14 @@ final class ChatController extends ChangeNotifier {
   /// empty conversation stops loading.
   bool get isLoadingMessages =>
       _activeConversationId != null && !_window.isKnown;
+
+  /// Whether the few messages known of the open conversation may only be a part
+  /// of it, which Hermes is about to complete.
+  bool get isFetchingMessages =>
+      _window.awaitsCheck &&
+      _activeMessages.length < _service.historyPageSize &&
+      !_connectionSnapshot.isUnreachable &&
+      _connectionSnapshot.state != ChatGatewayConnectionState.disconnected;
 
   DateTime now() => _service.now();
 
@@ -920,10 +929,32 @@ final class ChatController extends ChangeNotifier {
     _show(_page, loaded: newest);
   }
 
+  Future<void> _checkNewestPage(String conversationId) async {
+    final window = _window;
+    try {
+      await _service.reconcileConversationOnOpen(conversationId);
+    } finally {
+      if (!_isDisposed &&
+          _window == window &&
+          window.awaitsCheck &&
+          isConnected) {
+        // The messages from before the check may still be on their way here.
+        _watchMessages(
+          conversationId,
+          reachingBackTo: _activeMessages
+              .where((message) => message.serverMessageId != null)
+              .firstOrNull,
+          isChecked: true,
+        );
+      }
+    }
+  }
+
   void _watchMessages(
     String conversationId, {
     int atLeast = 0,
     ChatMessage? reachingBackTo,
+    bool isChecked = false,
   }) {
     unawaited(_activeMessagesSub?.cancel());
     _activeMessagesSub = _service
@@ -936,6 +967,7 @@ final class ChatController extends ChangeNotifier {
           _window
             ..history = history
             ..loading.remove(_HistoryEnd.older);
+          if (isChecked) _window.awaitsCheck = false;
           _rememberActiveThread();
           _prunePendingRecordedMessages();
           _rebuildTimeline();
@@ -1017,6 +1049,10 @@ final class ChatController extends ChangeNotifier {
         case final shown?) {
       _window.history = shown;
       _rebuildTimeline();
+    } else {
+      _window.awaitsCheck =
+          reconcileOnOpen &&
+          !(_historyStates[validatedId]?.hasVerifiedNewestPage ?? false);
     }
     _activeConversationSub = _service.watchConversation(validatedId).listen((
       conversation,
@@ -1032,9 +1068,7 @@ final class ChatController extends ChangeNotifier {
     });
 
     _notify(list: true, pane: true);
-    if (reconcileOnOpen) {
-      unawaited(_service.reconcileConversationOnOpen(validatedId));
-    }
+    if (reconcileOnOpen) unawaited(_checkNewestPage(validatedId));
   }
 
   Future<List<ActivityStep>> loadActivitySteps(ChatMessage message) =>

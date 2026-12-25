@@ -1,9 +1,18 @@
+import 'dart:math' as math;
+
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 /// What a [SmoothHeight] can wait for before it follows its child again.
-enum HeightHold { keyboard, content }
+enum HeightHold {
+  keyboard,
+  content,
+
+  /// The child shows something already and is likely to grow. Until then, the
+  /// height can grow with it but not shrink.
+  moreContent,
+}
 
 /// Follows the height of its child softly, without rebuilding the child.
 ///
@@ -23,7 +32,7 @@ class SmoothHeight extends StatefulWidget {
   /// What the child shows. The height changes quickly to that of another one.
   final Object? subject;
 
-  /// Keeps the height as it is until this is null again.
+  /// Keeps the height until this is null again.
   final HeightHold? held;
   final Widget child;
 
@@ -149,14 +158,18 @@ class _RenderSmoothHeight extends RenderAligningShiftedBox {
   @override
   void performLayout() {
     final child = this.child!..layout(constraints, parentUsesSize: true);
-    if (_held case final held? when _target != null) {
+    final mayGrow = _held == HeightHold.moreContent;
+    if (_held case final held? when !mayGrow && _target != null) {
       _height.stop();
       _waitedForKeyboard |= held == HeightHold.keyboard;
       size = constraints.constrain(Size(child.size.width, size.height));
+      _target = size.height;
       alignChild();
       return;
     }
-    final target = child.size.height;
+    final target = mayGrow
+        ? constraints.constrainHeight(math.max(child.size.height, _target ?? 0))
+        : child.size.height;
     final full = target >= constraints.maxHeight;
     if (!animate || _width != constraints.maxWidth || (full && _full)) {
       _height.stop();
@@ -187,7 +200,7 @@ class _RenderSmoothHeight extends RenderAligningShiftedBox {
     );
     _target = target;
     _waitedForKeyboard = false;
-    _switched = false;
+    _switched &= mayGrow;
     _width = constraints.maxWidth;
     _full = full && size.height >= constraints.maxHeight;
     alignChild();

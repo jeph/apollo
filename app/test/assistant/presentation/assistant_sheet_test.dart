@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
@@ -919,6 +922,185 @@ void main() {
 
       expect(heights, everyElement(before));
       await settle(tester);
+    });
+
+    group('for a chat from the list', () {
+      IncomingChatMessage tripMessage(int id, String text) =>
+          IncomingChatMessage(
+            conversationId: 'trip',
+            serverMessageId: id,
+            role: ChatMessageRole.assistant,
+            content: text,
+            createdAt: stack.clock.now(),
+          );
+
+      Future<void> openList(WidgetTester tester) async {
+        await tester.runAsync(() async {
+          for (var i = 0; i < 20; i++) {
+            await stack.messages.upsert(
+              IncomingChatMessage(
+                conversationId: 'chat-$i',
+                serverMessageId: 1000 + i,
+                role: ChatMessageRole.assistant,
+                content: 'Soup',
+                createdAt: stack.clock.now(),
+              ),
+            );
+          }
+        });
+        await open(tester);
+        assistant.showPlace(AssistantPlace.allChats);
+        await settle(tester);
+      }
+
+      /// Opens the chat, then lets Hermes answer with [messages], or fail
+      /// without them.
+      Future<({List<double> waiting, List<double> answered})> openTrip(
+        WidgetTester tester, {
+        required List<IncomingChatMessage>? messages,
+      }) async {
+        final answer = Completer<ChatHistoryPage>();
+        stack.gatewayClient.onFetchHistory = (_) => answer.future;
+        assistant.openConversation('trip');
+        await deliver(tester);
+        final waiting = await tops(tester);
+        if (messages == null) {
+          answer.completeError(
+            const ChatGatewayUnavailableException('No answer'),
+          );
+        } else {
+          answer.complete(
+            ChatHistoryPage(
+              conversationId: 'trip',
+              messages: messages,
+              hasMore: false,
+              unchanged: false,
+              fingerprint: 'v1:trip',
+            ),
+          );
+        }
+        await tester.runAsync(pumpEventQueue);
+        await deliver(tester);
+        return (waiting: waiting, answered: await tops(tester));
+      }
+
+      final progress = find.descendant(
+        of: find.byType(AssistantSheet),
+        matching: find.byType(CircularProgressIndicator),
+      );
+
+      testWidgets('should stay while Hermes sends a long one', (tester) async {
+        await openList(tester);
+        final before = tester.getRect(sheet).top;
+
+        final (:waiting, :answered) = await openTrip(
+          tester,
+          messages: [for (var i = 1; i <= 12; i++) tripMessage(i, stops)],
+        );
+
+        expect([...waiting, ...answered], everyElement(before));
+        expect(inThread(find.textContaining('Portas do Sol')), findsWidgets);
+        await settle(tester);
+      });
+
+      testWidgets('should stay while Hermes completes a long one', (
+        tester,
+      ) async {
+        await tester.runAsync(
+          () => stack.messages.upsert(tripMessage(12, 'Enjoy the view')),
+        );
+        await openList(tester);
+        final before = tester.getRect(sheet).top;
+
+        final (:waiting, :answered) = await openTrip(
+          tester,
+          messages: [
+            for (var i = 1; i < 12; i++) tripMessage(i, stops),
+            tripMessage(12, 'Enjoy the view'),
+          ],
+        );
+
+        expect([...waiting, ...answered], everyElement(before));
+        await settle(tester);
+      });
+
+      testWidgets('should shrink once when Hermes sends a short one', (
+        tester,
+      ) async {
+        await openList(tester);
+        final before = tester.getRect(sheet).top;
+
+        final (:waiting, :answered) = await openTrip(
+          tester,
+          messages: [tripMessage(1, 'Soup')],
+        );
+
+        expect(waiting, everyElement(before));
+        expect(answered.last, greaterThan(before + 60));
+        expectSoft([before, ...answered], maxStep: 250);
+        await settle(tester);
+      });
+
+      testWidgets('should show progress until Hermes answers', (tester) async {
+        await openList(tester);
+        final answer = Completer<ChatHistoryPage>();
+        stack.gatewayClient.onFetchHistory = (_) => answer.future;
+        assistant.openConversation('trip');
+        await deliver(tester);
+        await tops(tester, frames: 10);
+        expect(progress, findsOneWidget);
+
+        answer.completeError(
+          const ChatGatewayUnavailableException('No answer'),
+        );
+        await settle(tester);
+        expect(progress, findsNothing);
+      });
+
+      testWidgets('should shrink when Hermes does not answer', (tester) async {
+        await openList(tester);
+        final before = tester.getRect(sheet).top;
+
+        final (:waiting, :answered) = await openTrip(tester, messages: null);
+
+        expect(waiting, everyElement(before));
+        expect(answered.last, greaterThan(before + 60));
+        await settle(tester);
+      });
+
+      testWidgets('should not wait without a connection', (tester) async {
+        await openList(tester);
+        final before = tester.getRect(sheet).top;
+        stack.gatewayClient.emitConnectionState(
+          ChatGatewayConnectionState.disconnected,
+        );
+        await settle(tester);
+
+        assistant.openConversation('trip');
+        await deliver(tester);
+        final heights = await tops(tester);
+
+        expect(heights.last, greaterThan(before + 60));
+        expect(progress, findsNothing);
+        await settle(tester);
+      });
+
+      testWidgets('should only rise from a new chat to a long one', (
+        tester,
+      ) async {
+        await open(tester);
+        final before = tester.getRect(sheet).top;
+
+        final (:waiting, :answered) = await openTrip(
+          tester,
+          messages: [for (var i = 1; i <= 12; i++) tripMessage(i, stops)],
+        );
+
+        expect(waiting.last, lessThan(before - 20));
+        expect(answered.last, lessThan(waiting.last - 60));
+        expectSoft([before, ...waiting, ...answered], maxStep: 300);
+        await settle(tester);
+      });
     });
 
     testWidgets('should reach the status bar with a long chat', (tester) async {

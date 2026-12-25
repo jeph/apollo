@@ -50,6 +50,7 @@ class ConversationScreen extends StatefulWidget {
     this.promptError,
     this.failedTurn,
     this.isStopping = false,
+    this.isFetchingMessages = false,
     this.isLoadingOlderHistory = false,
     this.canLoadOlderHistory = false,
     this.onLoadOlderHistory,
@@ -98,6 +99,7 @@ class ConversationScreen extends StatefulWidget {
       failedTurn: controller.activeFailedTurn,
       isWorking: controller.isActiveConversationWorking,
       isStopping: controller.isActiveConversationStopping,
+      isFetchingMessages: controller.isFetchingMessages,
       isLoadingOlderHistory: controller.isLoadingOlderHistory,
       canLoadOlderHistory: controller.canLoadOlderHistory,
       onLoadOlderHistory: controller.loadOlderHistory,
@@ -140,6 +142,7 @@ class ConversationScreen extends StatefulWidget {
   final FailedTurnState? failedTurn;
   final bool isWorking;
   final bool isStopping;
+  final bool isFetchingMessages;
   final bool isLoadingOlderHistory;
   final bool canLoadOlderHistory;
   final Future<void> Function()? onLoadOlderHistory;
@@ -684,7 +687,13 @@ class _ConversationScreenState extends State<ConversationScreen>
     if (widget.isLocatingFocus) {
       return const Center(child: _olderHistoryIndicator);
     }
-    if (widget.hugsMessages && rows.isEmpty) return const SizedBox.shrink();
+    if (widget.hugsMessages && rows.isEmpty) {
+      return widget.isFetchingMessages
+          ? const _HistoryLoadingIndicator(
+              key: ValueKey<String>('fetching-messages'),
+            )
+          : const SizedBox.shrink();
+    }
     final inset = ChatColumn.gutter(width) + 20;
     final key = switch (widget.timeline.firstOrNull) {
       PersistedMessageEntry(:final message) => _HistoryKey((
@@ -1788,6 +1797,7 @@ class _HistoryLoadingIndicator extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Center(
+        heightFactor: 1,
         child: SizedBox(
           width: 18,
           height: 18,
