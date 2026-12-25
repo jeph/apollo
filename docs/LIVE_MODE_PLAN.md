@@ -641,7 +641,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - [x] **T30 Share the screen.** Joins the capture, the quick look and the call: the [messages](#messages-while-sharing) that tell the voice what is on the screen or that it can no longer see, sending each hand-off to the quick look or Hermes, starting in the middle of a call, and the voice asking for it. Repeats T27's cases with real calls, plus a screen with text that tries to trick it.
 - [x] **T35 Share screen controls.** As in the [mockup](mockups/renders/live-share-overview.png): the icon next to Live, holding the bubble to share or stop, the badge while sharing, and the line in the first-use card.
 - [x] **T37 After the first real run.** The chat of the call you just ended is in view on the card. An approval you have already answered isn't mentioned any more. The bubble follows a change between light and dark.
-- [ ] **T38 No notification for what the voice tells.** During a call, a result, question or approval that the voice is telling shows no system notification and no banner. One that stays unread does, as soon as that is clear, and also when the call ends or the app dies. The same goes for approvals the bubble is showing.
+- [x] **T38 No notification for what the voice tells.** During a call, a result, question or approval that the voice is telling shows no system notification and no banner. One that stays unread does, as soon as that is clear, and also when the call ends or the app dies. The same goes for approvals the bubble is showing.
 
 **Together**
 
