@@ -51,6 +51,7 @@ class _AssistantSheetState extends State<AssistantSheet>
 
   final GlobalKey _moving = GlobalKey();
   final GlobalKey _seat = GlobalKey();
+  final GlobalKey _bubble = GlobalKey();
   final LayerLink _top = LayerLink();
   FocusNode _focus = FocusNode();
   late final _position = AnimationController(vsync: this);
@@ -64,6 +65,7 @@ class _AssistantSheetState extends State<AssistantSheet>
   double _keyboardBefore = 0;
   bool _typesWithoutLive = false;
   double _reportedSlide = 0;
+  bool _reportsFlight = false;
 
   /// Where the bubble waits for Android once the user has let go of the sheet.
   double? _pinnedSlide;
@@ -78,7 +80,7 @@ class _AssistantSheetState extends State<AssistantSheet>
     super.initState();
     WidgetsBinding.instance
       ..addObserver(this)
-      ..addPostFrameCallback(_reportSeat);
+      ..addPostFrameCallback(_reportPlaces);
     _controller.addListener(_followController);
     unawaited(_enter());
   }
@@ -113,6 +115,7 @@ class _AssistantSheetState extends State<AssistantSheet>
       _flight.value = 1;
     } else {
       _flight.forward();
+      _reportsFlight = _origin != null;
     }
     // Not earlier, because the keyboard would cover the waiting bubble.
     _typesWithoutLive = _isNewChat && (_controller.opensInLive || _introducing);
@@ -177,23 +180,34 @@ class _AssistantSheetState extends State<AssistantSheet>
   }
 
   // Runs after every frame, because the sheet can move without a rebuild.
-  void _reportSeat(Duration _) {
+  void _reportPlaces(Duration _) {
     if (!mounted) return;
-    WidgetsBinding.instance.addPostFrameCallback(_reportSeat);
+    WidgetsBinding.instance.addPostFrameCallback(_reportPlaces);
     if (_pinnedSlide != null) return;
     _reportedSlide = _remainingSlide;
-    _controller.layout(coversNavigationBar: !_floats, seat: _seatPlace());
+    _controller.layout(coversNavigationBar: !_floats, seat: _placeOf(_seat));
+    if (_reportsFlight) _reportFlight();
   }
 
-  OrbPlace? _seatPlace() {
-    final seat = _seat.currentContext?.findRenderObject() as RenderBox?;
-    if (seat == null) return null;
-    final center = seat.localToGlobal(seat.size.center(Offset.zero));
+  void _reportFlight() {
+    // A slow keyboard lets the sheet rise for longer than the bubble flies.
+    _reportsFlight = _flight.isAnimating || _position.isAnimating;
+    final place = _placeOf(_bubble);
+    if (place != null) unawaited(_controller.showFlight(place));
+  }
+
+  OrbPlace? _placeOf(GlobalKey key) {
+    final box = key.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null) return null;
+    final place = MatrixUtils.transformRect(
+      box.getTransformTo(null),
+      Offset.zero & box.size,
+    );
     final ratio = View.of(context).devicePixelRatio;
     return (
-      centerX: center.dx * ratio,
-      centerY: center.dy * ratio,
-      diameter: seat.size.width * ratio,
+      centerX: place.center.dx * ratio,
+      centerY: place.center.dy * ratio,
+      diameter: place.width * ratio,
     );
   }
 
@@ -384,6 +398,7 @@ class _AssistantSheetState extends State<AssistantSheet>
                   slideDistance: () => _remainingSlide,
                   pinnedAt: () => _pinnedSlide,
                   child: LivingBubble(
+                    key: _bubble,
                     texture: _entrance?.bubble,
                     diameter: AssistantRowCircle.size,
                   ),

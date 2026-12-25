@@ -46,13 +46,7 @@ internal fun MethodCall.assistantLook() = AssistantLook(
     ),
     coversNavigationBar = requireNotNull(argument("coversNavigationBar")),
     title = argument("title"),
-    seat = argument<Map<String, Number>>("seat")?.let {
-        OrbPlace(
-            it.getValue("centerX").toFloat(),
-            it.getValue("centerY").toFloat(),
-            it.getValue("diameter").toFloat()
-        )
-    },
+    seat = argument<Map<String, Number>>("seat")?.toOrbPlace(),
     live = argument<Map<String, Any>>("live")?.let {
         BubbleLook(
             look = liveLook(it.getValue("look") as String),
@@ -61,6 +55,12 @@ internal fun MethodCall.assistantLook() = AssistantLook(
     },
     approval = argument<Map<String, Any?>>("approval")?.liveApproval(),
     sharing = argument<Map<String, Any?>>("sharing")?.sharingLook()
+)
+
+internal fun Map<String, Number>.toOrbPlace() = OrbPlace(
+    getValue("centerX").toFloat(),
+    getValue("centerY").toFloat(),
+    getValue("diameter").toFloat()
 )
 
 private fun liveLook(name: String) = when (name) {

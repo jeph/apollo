@@ -1,6 +1,7 @@
 package io.jeph.apollo.assistant
 
 import android.view.View
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.jeph.apollo.assistant.orb.OrbPlace
 
@@ -16,15 +17,26 @@ internal class SheetHandover(private val container: View, private val orb: Sheet
     var seat: OrbPlace? = null
     val givingBack get() = giving != null
 
-    fun handle(method: String, reply: MethodChannel.Result) {
+    fun handle(call: MethodCall, reply: MethodChannel.Result) {
         val card = requireNotNull(card)
-        if (method == "enter") enter(card, reply) else takeOver(card, reply)
+        when (call.method) {
+            "enter" -> enter(card, reply)
+
+            "takeOver" -> takeOver(card, reply)
+
+            "showFlight" -> {
+                card.bubble.fly(requireNotNull(call.arguments<Map<String, Number>>()).toOrbPlace())
+                reply.success(null)
+            }
+        }
     }
 
     private fun enter(card: SheetCard, reply: MethodChannel.Result) {
         orb.freeze()
         card.bubble.live = true
-        reply.success(mapOf("bubble" to card.bubble.id, "from" to orb.place?.toMap()))
+        val from = orb.place
+        from?.let(card.bubble::fly)
+        reply.success(mapOf("bubble" to card.bubble.id, "from" to from?.toMap()))
     }
 
     private fun takeOver(card: SheetCard, reply: MethodChannel.Result) = card.reveal {
@@ -35,6 +47,7 @@ internal class SheetHandover(private val container: View, private val orb: Sheet
     }
 
     fun giveBack(card: SheetCard, place: OrbPlace, onGiven: () -> Unit) {
+        card.bubble.endFlight()
         orb.hold(place)
         val turn = Any()
         giving = turn

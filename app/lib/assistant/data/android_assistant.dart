@@ -65,19 +65,19 @@ final class AndroidAssistant implements AssistantPlatform {
     'appearance': appearance.name,
     'coversNavigationBar': coversNavigationBar,
     'title': title,
-    'seat': seat == null
-        ? null
-        : {
-            'centerX': seat.centerX,
-            'centerY': seat.centerY,
-            'diameter': seat.diameter,
-          },
+    'seat': seat == null ? null : _placeMap(seat),
     'live': live == null
         ? null
         : {'look': live.look.name, 'isHermesWorking': live.isHermesWorking},
     'approval': approval == null ? null : _approval(approval),
     'sharing': sharing == null ? null : _sharing(sharing),
   });
+
+  Map<String, double> _placeMap(OrbPlace place) => {
+    'centerX': place.centerX,
+    'centerY': place.centerY,
+    'diameter': place.diameter,
+  };
 
   Map<String, Object?> _sharing(ScreenSharing sharing) {
     final problem = sharing is NotSharing ? sharing.problem : null;
@@ -151,6 +151,10 @@ final class AndroidAssistant implements AssistantPlatform {
 
   @override
   Future<void> takeOver() => _invoke('takeOver');
+
+  @override
+  Future<void> showFlight(OrbPlace place) =>
+      _invoke('showFlight', _placeMap(place));
 
   @override
   Future<void> close() => _invoke('close');

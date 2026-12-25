@@ -274,7 +274,7 @@ When you close the assistant, the bubble waits at the edge of the screen.
 - Tap it to open the newest of those chats or the Inbox, or your last chat in the row when there is nothing new. If you took every chat out of the row, it opens a new one. Before your first chat in the assistant, it opens the newest of all your chats.
 - **Always show the bubble** in **Settings → Assistant** keeps it there whenever you leave Apollo, with or without chat bubbles. On its own, that gives Hermes no access to the screen.
 - Drag it onto the X to hide it until the next time you open the assistant or Apollo.
-- It moves like a drop of liquid: it stretches while you drag it and wobbles when it stops. It keeps its area, so it never grows.
+- It moves like a drop of liquid: it stretches while you drag it or while it flies into the sheet and back, and wobbles when it stops. It keeps its area, so it never grows.
 
 - A resting bubble never stands still. Its colours roll and its outline shifts slowly, and every 5 to 12 seconds it sloshes or swirls.
 - A resting bubble stops moving in Battery Saver, and on the edge of the screen also while the phone is locked. Every bubble stops when the screen is off or the phone's animations are off.

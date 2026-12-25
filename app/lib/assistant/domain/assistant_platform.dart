@@ -178,6 +178,10 @@ abstract interface class AssistantPlatform {
   /// Shows the sheet and takes Android's own bubble away. Call it when the
   /// sheet has drawn its bubble at the place [enter] reported.
   Future<void> takeOver();
+
+  /// Where the bubble is on its way to its seat, and at last there. Android
+  /// stretches it along the way and lets it wobble when it lands.
+  Future<void> showFlight(OrbPlace place);
   Future<void> close();
 
   /// Opens the sheet with the last chat, as a tap on the bubble does outside a

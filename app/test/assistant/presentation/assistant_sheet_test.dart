@@ -254,6 +254,106 @@ void main() {
     });
   });
 
+  group('The flight of the bubble', () {
+    Future<void> openFromTheEdge(WidgetTester tester) {
+      tester.view
+        ..devicePixelRatio = 2.5
+        ..physicalSize = const Size(390 * 2.5, 844 * 2.5);
+      platform.entrance = (
+        bubble: 7,
+        from: (centerX: 900, centerY: 750, diameter: 160),
+      );
+      return open(tester);
+    }
+
+    testWidgets('should be reported in physical pixels from the edge of the '
+        'screen until it lands', (tester) async {
+      await openFromTheEdge(tester);
+
+      final start = platform.flight.first;
+      expect(start.centerX, closeTo(900, 0.01));
+      expect(start.centerY, closeTo(750, 0.01));
+      expect(start.diameter, closeTo(160, 0.01));
+      final seat = tester.getCenter(bubble) * 2.5;
+      final end = platform.flight.last;
+      expect(end.centerX, closeTo(seat.dx, 0.01));
+      expect(end.centerY, closeTo(seat.dy, 0.01));
+      expect(end.diameter, closeTo(52 * 2.5, 0.01));
+    });
+
+    testWidgets('should be reported up to its end when frames are dropped', (
+      tester,
+    ) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(390, 844);
+      platform
+        ..entrance = (
+          bubble: 7,
+          from: (centerX: 360, centerY: 300, diameter: 64),
+        )
+        ..emit(const AssistantOpened(resume: true));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ApolloTheme.dark(),
+          home: AssistantSheet(controller: assistant, onOpenApp: () {}),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      await tester.pump(const Duration(seconds: 1));
+
+      final seat = tester.getCenter(bubble);
+      final end = platform.flight.last;
+      expect(end.centerX, closeTo(seat.dx, 0.01));
+      expect(end.centerY, closeTo(seat.dy, 0.01));
+      await settle(tester);
+    });
+
+    testWidgets('should not be reported when the bubble was not on the '
+        'screen', (tester) async {
+      platform.entrance = (bubble: 7, from: null);
+
+      await open(tester);
+
+      expect(platform.flight, isEmpty);
+    });
+
+    testWidgets('should not be reported when the sheet moves later', (
+      tester,
+    ) async {
+      await openFromTheEdge(tester);
+      platform.flight.clear();
+      final before = tester.getCenter(bubble);
+
+      final drag = await tester.startGesture(
+        tester.getCenter(find.text('Ask Apollo')),
+      );
+      await drag.moveBy(const Offset(0, 30));
+      await drag.moveBy(const Offset(0, 40));
+      await tester.pump();
+      final during = tester.getCenter(bubble);
+      await drag.up();
+      await settle(tester);
+
+      expect(during.dy, greaterThan(before.dy));
+      expect(platform.flight, isEmpty);
+    });
+
+    testWidgets('should not be reported with animations off', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+
+      await openFromTheEdge(tester);
+
+      expect(platform.flight, isEmpty);
+    });
+  });
+
   group('The text field', () {
     testWidgets('should have the keyboard in a new chat only', (tester) async {
       await open(tester);

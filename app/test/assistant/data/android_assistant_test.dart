@@ -325,6 +325,23 @@ void main() {
       });
     }
 
+    test('should tell Android where the bubble is on its flight', () async {
+      answer(() => null);
+
+      await assistant.showFlight((
+        centerX: 512.5,
+        centerY: 1204.0,
+        diameter: 151.5,
+      ));
+
+      expect(calls, [
+        isMethodCall(
+          'showFlight',
+          arguments: {'centerX': 512.5, 'centerY': 1204.0, 'diameter': 151.5},
+        ),
+      ]);
+    });
+
     test(
       'should ask Android to close and open the sheet and open the app',
       () async {

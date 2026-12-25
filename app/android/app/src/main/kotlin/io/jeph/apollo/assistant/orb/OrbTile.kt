@@ -33,10 +33,12 @@ internal class OrbTile(
     private val frames = FrameLoop(view, ::animate)
     private val onFrame = Runnable(::animate)
     val id get() = texture.id()
+    private var spot: OrbPlace? = null
     var live = false
         set(value) {
             if (field == value) return
             field = value
+            spot = null
             if (value) redraw() else frames.stop()
         }
 
@@ -49,14 +51,27 @@ internal class OrbTile(
 
     /** Also wakes a bubble that has come to rest. */
     fun redraw() {
+        frames.stop()
         view.removeCallbacks(onFrame)
         view.postOnAnimation(onFrame)
+    }
+
+    /** [place] is where the bubble is on the screen, on its way to its seat. */
+    fun fly(place: OrbPlace) {
+        spot = place
+        redraw()
+    }
+
+    /** The sheet may have moved since the landing, which must not look like another flight. */
+    fun endFlight() {
+        spot = null
+        redraw()
     }
 
     private fun animate() {
         if (!live) return
         val now = AnimationUtils.currentAnimationTimeMillis()
-        draw { orb.draw(it, seat, now, frames, still = false, spot = null) }
+        draw { orb.draw(it, seat, now, frames, still = false, spot = spot) }
     }
 
     fun clear() {
