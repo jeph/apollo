@@ -656,13 +656,13 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - [x] **T18 Live button.** In the text field, with the first-use card, the microphone permission and the used-up notice.
 - [x] **T19 Settings.** Sign-in status, voice, **Open in Live** and hanging up when quiet.
 - [x] **T20 Emulator, fake voice.** Every flow in this plan, start to end, including phone control during a call and the failures. Screenshots and a recording.
-- [ ] **T21 Emulator, real voice.** The same main flows with real calls and the `dev/` stack's Hermes. Measures how long you wait for an answer. The bridge adds the sign-in here, not the plugin.
+- [x] **T21 Emulator, real voice.** The same main flows with real calls and the `dev/` stack's Hermes. Measures how long you wait for an answer. The bridge adds the sign-in here, not the plugin.
 
 **Replace and finish**
 
 - [x] **T22 Remove speech, Dart.** Everything under [What Live replaces](#what-live-replaces) in the app. Turns Live on.
 - [x] **T23 Remove speech, Android.** The native half. Apollo can still be the default assistant, and voice messages in the main chat still work.
-- [x] **T24 Guides.** The assistant guide, README and design document. The release notes say that this plugin update asks to use the ChatGPT sign-in, so Hermes doesn't install it by itself.
+- [x] **T24 Guides.** The assistant guide, README and design document. The release notes say that the plugin uses Hermes's ChatGPT sign-in for Live, and that app and plugin are updated together, by hand.
 - [x] **T25 Real phone.** Dropped by Jeph. The emulator tests stand in for it. What only a real phone can show is listed in the [guide](ANDROID_ASSISTANT.md#still-to-test).
 
 ### Changes
@@ -689,3 +689,5 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - **2026-12-24.** T21 can't test the plugin's own sign-in, because only the production Hermes has one. T4 now checks the exact request, and T25 checks the sign-in itself.
 - **2026-12-24.** The run through every flow showed that Hermes's results are pushed as notifications while the voice is telling them, because telling takes longer than the three seconds the plugin waits. The test setups have no push service, so no earlier test showed it. T38 fixes it.
 - **2026-12-24.** Jeph dropped the test on his phone. The plugin's own sign-in, which T25 would have checked first, moves to T21 and the emulator.
+- **2026-12-25.** T21 passed: about 340 real calls, one of 20 minutes. Its last bugs were about sharing the screen: answered questions sent to Hermes again, long tables cut without saying so, and Android's moving home screen. A rule in the app that dropped repeated questions was left out, because it could swallow a question the user still waits for.
+- **2026-12-25.** The plugin's own sign-in was tested with a made-up login and a stand-in for ChatGPT. Its requests are the same as the bridge's, which OpenAI accepted. Signing in a test Hermes with the same account is not an option, because OpenAI may then revoke the first login.
