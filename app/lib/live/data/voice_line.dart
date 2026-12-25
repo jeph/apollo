@@ -46,8 +46,8 @@ abstract interface class VoiceLine {
 
   Future<void> send(String message);
 
-  /// How loud the user is, from 0 to 1.
-  Future<double> microphoneLevel();
+  /// How loud the user is, from 0 to 1, ten times a second.
+  Stream<double> get microphoneLevel;
 
   /// Sends and plays only silence from now on.
   Future<void> silence();

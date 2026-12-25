@@ -412,7 +412,9 @@ Future<void> main() async {
           describeStep: formatLiveActivityLabel,
         ),
         createVoice: (conversationId) => ChatGptVoiceCall(
-          openLine: WebRtcVoiceLine.open,
+          openLine: () => WebRtcVoiceLine.open(
+            loudness: const EventChannel('apollo/live-loudness'),
+          ),
           starter: RpcCallStarter(
             () => gatewayClient.rpcClient,
             language: () => PlatformDispatcher.instance.locale.toLanguageTag(),

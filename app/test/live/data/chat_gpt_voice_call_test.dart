@@ -440,53 +440,34 @@ void main() {
 
     setUp(() => microphone = []);
 
-    Future<void> measure() async {
-      timers.elapse(const Duration(milliseconds: 100));
-      await pumpEventQueue();
-    }
-
-    test('should measure the user ten times a second', () async {
+    test('should tell every listener how loud the user is', () async {
+      final alsoHeard = <double>[];
       call.microphoneLevel.listen(microphone.add);
+      call.microphoneLevel.listen(alsoHeard.add);
       await startAndGetReady();
 
-      line.loudness = 0.25;
-      await measure();
-      line.loudness = 0.75;
-      await measure();
+      line
+        ..hearMicrophone(0.25)
+        ..hearMicrophone(0.75);
+      await pumpEventQueue();
 
       expect(microphone, [0.25, 0.75]);
+      expect(alsoHeard, [0.25, 0.75]);
     });
 
-    test('should measure nothing while nobody listens', () async {
-      await startAndGetReady();
-      final listener = call.microphoneLevel.listen((_) {});
-      await measure();
-      await listener.cancel();
+    test('should not measure before the call is ready', () async {
+      await start();
 
-      await measure();
-      await measure();
-      await measure();
-
-      expect(line.measurements, lessThanOrEqualTo(2));
+      expect(line.isMeasuring, isFalse);
     });
 
     test('should hear nothing from a muted microphone', () async {
       call.microphoneLevel.listen(microphone.add);
       await startAndGetReady();
-      line.loudness = 0.25;
 
       await call.setMuted(muted: true);
-      await measure();
-
-      expect(microphone, [0]);
-    });
-
-    test('should fall silent when it cannot measure', () async {
-      call.microphoneLevel.listen(microphone.add);
-      await startAndGetReady();
-      line.brokenStep = 'microphoneLevel';
-
-      await measure();
+      line.hearMicrophone(0.25);
+      await pumpEventQueue();
 
       expect(microphone, [0]);
     });
@@ -496,10 +477,8 @@ void main() {
       await startAndGetReady();
       line.receive({'type': 'session.closed', 'reason': 'expired'});
 
-      await measure();
-
       expect(await heard, isEmpty);
-      expect(line.measurements, 0);
+      expect(line.isMeasuring, isFalse);
     });
   });
 }

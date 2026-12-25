@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:apollo/config/domain/app_logger.dart';
 import 'package:apollo/live/data/chat_gpt_commands.dart';
 import 'package:apollo/live/data/chat_gpt_events.dart';
-import 'package:apollo/live/data/level_meter.dart';
 import 'package:apollo/live/data/voice_line.dart';
 import 'package:apollo/live/data/voice_texts.dart';
 import 'package:apollo/live/domain/call_end.dart';
@@ -50,15 +49,13 @@ final class ChatGptVoiceCall implements VoiceCall {
     log: _log,
   );
   late final _texts = VoiceTexts((message) => unawaited(_send(message)));
-  late final _meter = LevelMeter(
-    read: _readMicrophoneLevel,
-    startTimer: _startTimer,
-  );
+  final _levels = StreamController<double>.broadcast();
   final _ended = Completer<void>();
 
   Future<VoiceLine>? _opening;
   VoiceLine? _line;
   StreamSubscription<LineEvent>? _lineEvents;
+  StreamSubscription<double>? _measuring;
   Timer? _withoutConnection;
   bool _isConnected = false;
   bool _isReady = false;
@@ -71,7 +68,7 @@ final class ChatGptVoiceCall implements VoiceCall {
   Stream<VoiceEvent> start() => _events.stream;
 
   @override
-  Stream<double> get microphoneLevel => _meter.levels;
+  Stream<double> get microphoneLevel => _levels.stream;
 
   @override
   Future<void> setMuted({required bool muted}) async {
@@ -241,7 +238,9 @@ final class ChatGptVoiceCall implements VoiceCall {
     if (event is CallReady) {
       _isReady = true;
       _watchConnection();
-      _meter.start();
+      _measuring ??= _line?.microphoneLevel.listen(
+        (level) => _levels.add(_isMuted ? 0 : level),
+      );
     }
     if (event is! CallEnded) return;
     _ended.complete();
@@ -251,7 +250,8 @@ final class ChatGptVoiceCall implements VoiceCall {
   }
 
   Future<void> _release() async {
-    _meter.stop();
+    unawaited(_measuring?.cancel());
+    unawaited(_levels.close());
     unawaited(_lineEvents?.cancel());
     final VoiceLine? line;
     try {
@@ -260,12 +260,6 @@ final class ChatGptVoiceCall implements VoiceCall {
       return;
     }
     await line?.close();
-  }
-
-  Future<double> _readMicrophoneLevel() async {
-    final line = _line;
-    if (line == null || _isMuted) return 0;
-    return await line.microphoneLevel();
   }
 
   Future<void> _send(String message) async {

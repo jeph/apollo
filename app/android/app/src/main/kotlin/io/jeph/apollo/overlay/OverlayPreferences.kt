@@ -48,7 +48,7 @@ open class ApolloApplication : Application() {
         shares.attach(it.dartExecutor.binaryMessenger)
         assistant.attach(it.dartExecutor.binaryMessenger)
         control.attach(it.dartExecutor.binaryMessenger)
-        live.attach(it.dartExecutor.binaryMessenger)
+        live.attach(it)
         keyboard.attach(it.dartExecutor.binaryMessenger)
         voice.attach(it.dartExecutor.binaryMessenger)
     }

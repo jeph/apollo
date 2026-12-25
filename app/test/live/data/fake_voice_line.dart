@@ -5,6 +5,7 @@ import 'package:apollo/live/data/voice_line.dart';
 
 final class FakeVoiceLine implements VoiceLine {
   final _events = StreamController<LineEvent>(sync: true);
+  final _microphoneLevel = StreamController<double>.broadcast(sync: true);
 
   final sent = <Object?>[];
   String? answer;
@@ -12,13 +13,15 @@ final class FakeVoiceLine implements VoiceLine {
   bool isVoiceOn = true;
   bool isSilent = false;
   bool isClosed = false;
-  int measurements = 0;
-  double loudness = 0;
 
   /// The step that throws.
   String? brokenStep;
 
+  bool get isMeasuring => _microphoneLevel.hasListener;
+
   void report(LineEvent event) => _events.add(event);
+
+  void hearMicrophone(double level) => _microphoneLevel.add(level);
 
   void receive(Map<String, Object?> message) =>
       report(LineMessage(jsonEncode(message)));
@@ -52,11 +55,7 @@ final class FakeVoiceLine implements VoiceLine {
   }
 
   @override
-  Future<double> microphoneLevel() async {
-    _tryStep('microphoneLevel');
-    measurements++;
-    return loudness;
-  }
+  Stream<double> get microphoneLevel => _microphoneLevel.stream;
 
   @override
   Future<void> silence() async => isSilent = true;

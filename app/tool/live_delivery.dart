@@ -317,7 +317,8 @@ final class _RemoteLine implements VoiceLine {
       _write({'type': 'send', 'message': message});
 
   @override
-  Future<double> microphoneLevel() async => level;
+  Stream<double> get microphoneLevel =>
+      Stream.periodic(const Duration(milliseconds: 100), (_) => level);
 
   @override
   Future<void> silence() async {}

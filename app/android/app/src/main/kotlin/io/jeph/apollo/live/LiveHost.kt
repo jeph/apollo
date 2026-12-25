@@ -1,7 +1,7 @@
 package io.jeph.apollo.live
 
 import android.content.Intent
-import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.jeph.apollo.live.screen.FloatingApollo
@@ -18,6 +18,7 @@ internal class LiveHost(app: ApolloApplication) {
     val consent = ScreenConsent(app)
     val microphone = LiveMicrophone(ForegroundMicrophone(app), VoiceCallAudio(app), ::send)
     private val timeZoneChannel = TimeZoneChannel()
+    private val loudnessChannel = LoudnessChannel()
     private val screenChannel = ScreenShareChannel { screenShare }
     val screenShare: ScreenShare<Intent> = ScreenShare(
         consent,
@@ -26,12 +27,14 @@ internal class LiveHost(app: ApolloApplication) {
         screenChannel::send
     )
 
-    fun attach(messenger: BinaryMessenger) {
+    fun attach(engine: FlutterEngine) {
+        val messenger = engine.dartExecutor.binaryMessenger
         channel = MethodChannel(messenger, "apollo/live-microphone").apply {
             setMethodCallHandler(::handle)
         }
         screenChannel.attach(messenger)
         timeZoneChannel.attach(messenger)
+        loudnessChannel.attach(engine)
     }
 
     fun detach() {
@@ -39,6 +42,7 @@ internal class LiveHost(app: ApolloApplication) {
         channel = null
         screenChannel.detach()
         timeZoneChannel.detach()
+        loudnessChannel.detach()
         microphone.stop()
     }
 

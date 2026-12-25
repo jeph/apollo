@@ -20,9 +20,10 @@ const Map<String, Object> _offerSettings = {
 };
 
 final class WebRtcVoiceLine implements VoiceLine {
-  new _(this._connection);
+  new _(this._connection, this._loudness);
 
   final RTCPeerConnection _connection;
+  final EventChannel _loudness;
   final _events = StreamController<LineEvent>();
   MediaStream? _sound;
   MediaStreamTrack? _microphone;
@@ -30,18 +31,20 @@ final class WebRtcVoiceLine implements VoiceLine {
   MediaStreamTrack? _voice;
   bool _isVoiceOn = true;
 
-  static Future<VoiceLine> open() => _during('open', () async {
-    final line = WebRtcVoiceLine._(
-      await createPeerConnection(_connectionSettings),
-    );
-    try {
-      await line._prepare();
-    } on Object {
-      await line.close();
-      rethrow;
-    }
-    return line;
-  });
+  static Future<VoiceLine> open({required EventChannel loudness}) =>
+      _during('open', () async {
+        final line = WebRtcVoiceLine._(
+          await createPeerConnection(_connectionSettings),
+          loudness,
+        );
+        try {
+          await line._prepare();
+        } on Object {
+          await line.close();
+          rethrow;
+        }
+        return line;
+      });
 
   @override
   Stream<LineEvent> get events => _events.stream;
@@ -103,15 +106,8 @@ final class WebRtcVoiceLine implements VoiceLine {
   );
 
   @override
-  Future<double> microphoneLevel() => _during('microphoneLevel', () async {
-    for (final report in await _connection.getStats()) {
-      if (report.type != 'media-source') continue;
-      if (report.values case {'audioLevel': final num level}) {
-        return level.toDouble();
-      }
-    }
-    return 0;
-  });
+  Stream<double> get microphoneLevel =>
+      _loudness.receiveBroadcastStream().cast<double>();
 
   @override
   Future<void> silence() async {
