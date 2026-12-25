@@ -1,5 +1,7 @@
 # Live mode plan
 
+**This is the plan and its history, not the reference.** The [assistant guide](ANDROID_ASSISTANT.md#live) says how Live works today, and the [design document](DESIGN.md#live) says why.
+
 Status: first real calls work. Building in [tasks](#tasks). Updated on 2026-12-24.
 
 Live mode lets you talk with Apollo in real time. A voice model listens and answers, and passes anything bigger to Hermes. When Hermes finishes, the result goes straight to the voice, which tells you. You never have to ask whether it is done.
@@ -85,7 +87,7 @@ In the code, these go with their tests:
 - Android: the `speech/` package and its channel in `OverlayPreferences.kt`. The bubble's `orb.level` stays, and Live feeds it instead.
 - Dart: `speech.dart`, `android_speech.dart`, `assistant_voice_screen.dart`, `microphone_status.dart`, `voice_labels.dart` and `spoken_text.dart`
 - Dictating, recording and speaking in `AssistantController`, and the matching settings, setup step and saved preferences
-- The Voice section of the [assistant guide](ANDROID_ASSISTANT.md#voice) and the matching parts of the README
+- The Voice section of the [assistant guide](ANDROID_ASSISTANT.md) and the matching parts of the README
 
 Nothing goes before Live works with real calls in the emulator (T21), and the removal ships together with Live. Otherwise the assistant would have no voice at all.
 

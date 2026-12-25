@@ -35,6 +35,31 @@ For a non-interactive install, set `APOLLO_RELAY_URL` in the profile's `.env` fi
 
 To install a specific version, use the `hermes plugins install` command in that [release's notes](https://github.com/jeph/apollo/releases). Use the app and relay from the same release.
 
+### Live and your ChatGPT sign-in
+
+[Live](#use-apollo-as-the-android-assistant), the voice on Android, uses the ChatGPT account that Hermes is signed in to. It needs no API key. Sign in on the Hermes machine with
+
+```bash
+hermes auth add openai-codex
+```
+
+That is why Hermes shows `Uses your sign-in for: openai-codex` when it installs the plugin. Hermes adds the sign-in to the plugin's requests itself, only to OpenAI's addresses. The plugin and the phone never get it. Everything but Live works without it.
+
+The plugin chooses the OpenAI models. To use others, set `plugins.entries.apollo.settings.live_model` for the voice or `live_look_model` in the same place for reading a shared screen, with `hermes config set`.
+
+### Update Apollo
+
+Update the app and the plugin together. After an update that changes how they talk to each other, they don't connect until both have it. The [release notes](https://github.com/jeph/apollo/releases) say when a release has more to do.
+
+1. In the app, wait until your queued messages are sent. An update can clear the phone's copy of your chats, including unsent messages. The chats come back from Hermes.
+2. On the relay's server, put the new digest into `compose.yaml` if you pinned the relay. Then run `docker compose pull` and `docker compose up -d`.
+3. On the Hermes machine, run `hermes plugins update apollo` and answer `y` to let Hermes prepare the Python dependencies. With any other answer, the old version stays.
+4. If Hermes says that the plugin is pinned, run the install command from the release notes with `--force` instead.
+5. Run `hermes gateway restart`, then `hermes apollo status`. Look for `Connection: connected`.
+6. Install the new app on your phones and computers. They stay paired.
+
+Hermes doesn't update this plugin by itself, not even with `/plugins update` or automatic plugin updates.
+
 ### Conversation emoji
 
 Apollo gives each chat a stable color in the conversation list and Android bubbles. After the first successful text turn with a topic, the plugin asks Hermes’s configured model to choose one emoji using up to 500 characters of the message. This extra background request can incur model usage charges. Apollo skips slash commands, empty messages and common greetings.
@@ -111,16 +136,25 @@ Tap **To** to search recent conversations or choose **New chat**. You can add a 
 
 ### Use Apollo as the Android assistant
 
+![Asking Apollo over a web page, a Live call as a bubble over it, and an approval beside the bubble](docs/mockups/renders/assistant-live.png)
+
 1. In Apollo, open **Settings → Assistant** and tap **Open settings**. Choose Apollo as the default digital assistant app. Android has no one-tap prompt for this.
-2. Tap **Allow** for the microphone and screen access.
-3. Tap **Download** if your language is not ready. Speech then works without the internet. On phones without on-device speech recognition, Apollo sends a voice message for Hermes to transcribe.
+2. Under **Hermes can see my screen**, tap **Allow** if Android asks for it.
+3. To talk with Apollo, [sign Hermes in to ChatGPT](#live-and-your-chatgpt-sign-in). **Live** in the same settings shows whether it worked.
 
 Hold the power button, or swipe up from a bottom corner, and ask Apollo. If the power button still opens the power menu, change it in Android under **Settings → System → Gestures**. The name varies by phone.
 
-- The assistant opens with the keyboard up. To talk instead, tap the microphone. Your words wait in the text field until you tap the arrow, which also works while you talk. **Send when I stop talking** in **Settings → Assistant** sends them for you.
+**Live** is a real-time conversation. Tap **Talk live** in the empty text field. The sheet closes and only Apollo's bubble stays, so you can go on using your phone.
+
+- An OpenAI voice answers small talk itself and passes everything else to your Hermes. When Hermes finishes, the voice tells you by itself. You can keep talking meanwhile.
+- Tap the bubble to mute, double-tap it to hang up and open the chat, or drag it onto the X to hang up. Approvals appear beside it and need a tap.
+- Hold the bubble to share your screen and ask about it. While you share, OpenAI gets a picture whenever the screen changes.
+- Your voice goes from the phone straight to OpenAI and counts toward your ChatGPT plan. The guide explains [the cost](docs/ANDROID_ASSISTANT.md#what-it-costs), [what goes where](docs/ANDROID_ASSISTANT.md#privacy) and [what to do when something doesn't work](docs/ANDROID_ASSISTANT.md#when-something-doesnt-work).
+
+You can also type.
+
 - The row above the assistant has the chats you started or opened there. Apollo's bubble in it starts a new chat, and the last button opens all chats and the Inbox. Tap either again to close the assistant. Drag the row sideways to see more chats, or drag a chat down onto the X to take it out of the row.
 - To add a picture of the app under Apollo, tap **+** and choose **Screenshot**.
-- Replies appear as text. To also hear them when you asked by voice, turn on **Read replies aloud** in **Settings → Assistant**, and pick who reads them under **Voice**. Tap the microphone to interrupt.
 - Hermes can look at the app under Apollo when a question needs it, only while it works on something you asked in the assistant. The chat's activity lists each look, and tapping it opens the picture. The picture goes to your model provider and stays in the chat. Turn off **Hermes can see my screen** in **Settings → Assistant** to prevent this.
 - When you close the assistant, its bubble waits at the edge of the screen. A small droplet means that one of your chats or the Inbox has something new, and a tap opens it. Turn on **Always show the bubble** in **Settings → Assistant** to keep it there whenever you leave Apollo.
 

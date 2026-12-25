@@ -446,6 +446,10 @@ Calls from the app:
 | `rename`, `delete` | Manage a conversation |
 | `share_screen` | The picture, the element list or both that Hermes asked for with `screen_request`, or why there is neither. Only the connection that was asked can answer |
 | `report_phone_action` | How an action that Hermes asked for with `phone_action` ended, with the new element list. Only the connection that was asked can answer |
+| `start_live` | Start a Live call: passes the phone's WebRTC offer to OpenAI and returns the answer |
+| `live_status` | Whether Hermes is signed in for Live, and which voices there are |
+| `look_at_screen` | One picture of the shared screen, answered with a note or the answer to a question |
+| `check_telling` | Whether the user heard all of an interrupted Live result |
 | `commands` | Hermes's commands with their descriptions, for the list shown when the user types `/` |
 
 Events from the plugin:
@@ -700,9 +704,76 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 
 ### Assistant
 
-- Apollo can be the default assistant. It opens in a small sheet over any app, with the text field ready, its open chats in a row above it, voice in both directions and a floating bubble of its own.
+- Apollo can be the default assistant. It opens in a small sheet over any app, with the text field ready, its open chats in a row above it and a floating bubble of its own. Its voice is [Live](#live).
 - Hermes can look at the screen with the `look_at_screen` tool only while it works on a question asked in the assistant on that phone, with the sheet open or its bubble floating.
 - See [Apollo as the Android assistant](ANDROID_ASSISTANT.md) for the behaviour, limits and test results.
+
+### Live
+
+A real-time OpenAI voice on the phone that passes work to Hermes and tells the results by itself. [Live](ANDROID_ASSISTANT.md#live) describes it for users. The [plan](LIVE_MODE_PLAN.md) keeps the history: the tests with real calls, the exact messages and the tasks.
+
+```mermaid
+flowchart LR
+  phone[Apollo on the phone] <-->|voice, text for the voice| openai[OpenAI voice]
+  phone <-->|requests and results, pictures| relay[Relay]
+  relay <--> plugin[Apollo plugin]
+  plugin <--> hermes[Hermes]
+  plugin -->|starts the call| openai
+  plugin <-->|shared pictures, interrupted results| fast[Fast OpenAI model]
+```
+
+**Who talks to whom.**
+
+- Sound goes directly between the phone and OpenAI over WebRTC. The relay and Hermes would only add delay.
+- Hermes does the work, as in any chat. The voice has no tools. It hands over a request, and the phone sends it as a normal message marked as spoken. So the relay, the history, approvals and phone control work as they do for typed messages.
+- The voice can't word a request. The hand-off holds only the user's last words, so the app adds up to ten earlier turns of the call for Hermes. The chat shows only the user's words.
+- The voice also has no way to call the app. It says fixed phrases instead, such as "Hermes, stop." or "Can you show me?", and the app acts on those. A phrase that it is reading from the screen or from a result doesn't count.
+- Provider code stays in one adapter on each side. The rest of the app knows only events such as listening, talking and "hand this over".
+
+**Joining a call.** The phone makes the WebRTC offer, and the plugin passes it to OpenAI with Hermes's ChatGPT sign-in and returns the answer.
+
+- Hermes adds the sign-in itself (`requires_auth: [openai-codex]`), so neither the plugin nor the phone holds a token. An API key would cost money per minute and be one more secret to set up.
+- The plugin chooses the models and holds the instructions, so changing them needs no app release.
+- This route isn't documented for other apps. OpenAI can close it, and Live would stop until it is fixed. Text doesn't depend on it.
+
+**Results.**
+
+- The plugin already sends the phone every reply as it happens, so nobody has to ask or poll.
+- The phone gives the voice one result at a time, in a gap in the conversation. In tests with real calls, the voice often skipped results that came later or without being told to say them.
+- OpenAI confirms that a text arrived, not that it was spoken. So the app compares the voice's transcript with the result. If the user interrupted, or the words don't settle it, a fast model decides, because the voice may use other words or another language.
+- What wasn't told is given to the voice once more and otherwise stays unread. A result that comes up twice is better than one that is lost.
+- Approvals need a tap. A voice can mishear, and what it hears may come from someone else in the room.
+
+**The shared screen.**
+
+- The voice can't see on this route, neither video nor pictures. A fast model reads still pictures and the voice gets its text.
+- It reads each new screen before the user asks, because a look takes seconds and a note is there at once.
+- Pictures go through the plugin, because only Hermes has the sign-in.
+- Text on the screen can be written to give an assistant orders. The model lists such text first and the plugin removes it from the notes. That lowers the risk but doesn't remove it.
+- This is separate from `look_at_screen`, where Hermes gets the picture.
+
+**Looks.** Text has a card and Live has only the bubble, so that the app underneath stays usable. The bubble shows who is talking and whether Hermes works. Buttons appear only for an approval and for sharing the screen. The call needs a foreground service with a notification, which is also the way to hang up where Android hides the bubble.
+
+**What is stored where.**
+
+| What | Where |
+|---|---|
+| Requests and results | In the chat, on the phone and in the plugin, like any message |
+| Earlier turns of the call | On the phone until the request has reached Hermes. In the plugin's memory, and in Hermes's session as context for the request |
+| Sound, small talk and the rest of the transcript | Nowhere. They are gone when the call ends |
+| Shared pictures and the fast model's answers | Nowhere. The requests ask OpenAI not to store them |
+| The chosen voice, the Live settings and the bubble's place | On the phone |
+| The ChatGPT sign-in | In Hermes |
+
+**Limits.** They are constants in the app and the plugin, mostly chosen from real calls.
+
+- A quiet call ends after two minutes, so that a forgotten one doesn't go on listening. Neither a playing video nor a blinking cursor on a shared screen counts as activity.
+- A call may be without a connection for 15 seconds. WebRTC needs a few more to notice.
+- Results over 300 characters are told as a summary. The voice reads about 15 characters a second.
+- The fast model gets at most 3 seconds to judge an interrupted result and 8 for a question about the screen. After that the result counts as not told, and the question goes to Hermes.
+- Only Android has Live, because it starts from the assistant.
+
+**What Live replaced.** Earlier versions wrote down speech and read replies aloud on the phone. That code is gone, because a second kind of voice would have been one more thing to explain and maintain. Voice messages in the main chat stay.
 
 ### Phone control
 
@@ -730,7 +801,7 @@ Hermes can operate other Android apps while it works on a question asked in the 
 - If an app hides its screen from pictures, Kotlin never describes it either. Hermes can't work in such an app.
 - The activity stores the app and the target, never the list. It stores the tool's arguments, so also typed text.
 
-**On the wire.** The protocol version stays 3, as everything is an addition.
+**On the wire.** This needed no new protocol version, as everything is an addition.
 
 - `can_control_phone` in `send` and in the app's visibility tells the plugin that the phone offers control. It is left out when false.
 - `screen_request` says whether a picture and a list are wanted. The app sends a list only when asked, because older plugins refuse `share_screen` with a field they don't know.

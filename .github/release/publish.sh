@@ -14,6 +14,10 @@ cat > notes.md << EOF
 \`hermes plugins install jeph/apollo#plugin --ref $GITHUB_SHA\`.
 To change an existing pin, add \`--force\` and restart the gateway after installation.
 
+The plugin uses the ChatGPT sign-in of your Hermes, only for Live on Android.
+
+Update the app and the plugin together. Hermes doesn't update this plugin by itself. [Update Apollo](https://github.com/jeph/apollo/blob/$GITHUB_SHA/README.md#update-apollo) has the steps.
+
 **Relay** · Pull the amd64 or arm64 image with \`docker pull $IMAGE@$DIGEST\` or use \`docker load -i\` with the matching Linux archive.
 
 [Installation and configuration](https://github.com/jeph/apollo/blob/$GITHUB_SHA/README.md)
