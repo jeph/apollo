@@ -27,6 +27,9 @@ internal class ControlHost(private val app: ApolloApplication) {
     private var channel: MethodChannel? = null
     private var connection: Connection? = null
 
+    @get:RequiresApi(Build.VERSION_CODES.S)
+    val overlayBounds get() = connection?.service?.overlayBounds?.invoke()
+
     fun attach(messenger: BinaryMessenger) {
         channel = MethodChannel(messenger, "apollo/control").also {
             it.setMethodCallHandler(::handle)

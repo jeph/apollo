@@ -64,3 +64,10 @@ internal fun WindowManager.safeArea(resources: Resources): Rect {
         bottom -= insets.bottom
     }
 }
+
+internal val View.boundsOnScreen: Rect
+    get() {
+        val corner = IntArray(2)
+        getLocationOnScreen(corner)
+        return Rect(corner[0], corner[1], corner[0] + width, corner[1] + height)
+    }

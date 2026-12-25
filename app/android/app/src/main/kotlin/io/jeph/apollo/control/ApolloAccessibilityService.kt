@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Rect
 import android.os.Build
 import android.view.accessibility.AccessibilityEvent
 import androidx.annotation.RequiresApi
@@ -22,6 +23,9 @@ class ApolloAccessibilityService : AccessibilityService() {
     private var isWatching = false
     internal var onEvent: ((AccessibilityEvent) -> Unit)? = null
     internal var onScreenOff: (() -> Unit)? = null
+
+    /** Where phone control shows something on the display. */
+    internal var overlayBounds: (() -> Rect?)? = null
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             onScreenOff?.invoke()

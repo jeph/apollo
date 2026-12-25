@@ -1,14 +1,13 @@
 package io.jeph.apollo.control
 
 import android.app.KeyguardManager
-import android.graphics.Rect
 import android.os.Build
 import android.os.SystemClock
-import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import androidx.annotation.RequiresApi
 import io.jeph.apollo.overlay.ApolloApplication
+import io.jeph.apollo.overlay.boundsOnScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 
@@ -55,6 +54,7 @@ internal fun ApolloAccessibilityService.control(
     val tools = ControlTools(ports)
     val control = PhoneControl(scope, tools)
     listener.control = control
+    overlayBounds = { overlay.reach }
     onScreenOff = { control.finish(PhoneError.CLOSED) }
     onEvent = { event ->
         when (event.eventType) {
@@ -64,13 +64,6 @@ internal fun ApolloAccessibilityService.control(
     }
     return control
 }
-
-private val View.boundsOnScreen: Rect
-    get() {
-        val corner = IntArray(2)
-        getLocationOnScreen(corner)
-        return Rect(corner[0], corner[1], corner[0] + width, corner[1] + height)
-    }
 
 private class SessionControls : ControlOverlayListener {
     var control: PhoneControl? = null

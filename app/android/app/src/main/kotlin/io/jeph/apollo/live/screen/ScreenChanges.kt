@@ -1,0 +1,79 @@
+package io.jeph.apollo.live.screen
+
+internal enum class ScreenFinding { NOTHING, CHANGED, STILL }
+
+/** Finds out when the screen shows something new, and when that has come to rest. */
+internal class ScreenChanges {
+    private var last: ScreenSample? = null
+    private var pictured: ScreenSample? = null
+    private var playing = PlayingCells(0, 0)
+    private var isPictureDue = true
+    private var changedAt = 0L
+    private var movedAt = 0L
+
+    private val pictureAt
+        get() = minOf(
+            movedAt + ScreenRules.STILL_AFTER_MS,
+            changedAt + ScreenRules.PICTURE_AFTER_MS
+        )
+
+    /** When to look again if no new frame comes, or null if nothing can come of it. */
+    fun nextLook(now: Long): Long? = when {
+        isPictureDue -> pictureAt
+        playing.any -> now + ScreenRules.PAUSED_AFTER_MS
+        else -> null
+    }
+
+    fun look(sample: ScreenSample, now: Long): ScreenFinding {
+        val previous = last?.takeIf(sample::fits)
+        last = sample
+        if (previous == null) {
+            pictured = null
+            playing = PlayingCells(sample.columns, sample.rows)
+            expectPicture(now)
+            return ScreenFinding.NOTHING
+        }
+        follow((0 until sample.cells).filter { sample.hasChanged(it, previous) }, sample, now)
+        return when {
+            !isPictureDue && showsSomethingNew(sample) -> {
+                expectPicture(now)
+                ScreenFinding.CHANGED
+            }
+
+            isPictureDue && now >= pictureAt -> {
+                if (now < movedAt + ScreenRules.STILL_AFTER_MS) playing.addMoving(now)
+                isPictureDue = false
+                pictured = sample
+                ScreenFinding.STILL
+            }
+
+            else -> ScreenFinding.NOTHING
+        }
+    }
+
+    private fun expectPicture(now: Long) {
+        isPictureDue = true
+        changedAt = now
+        movedAt = now
+    }
+
+    private fun follow(moved: List<Int>, sample: ScreenSample, now: Long) {
+        playing.follow(moved, now)
+        val others = moved.filterNot(playing::contains)
+        if (others.size < sample.share(ScreenRules.CHANGED_SHARE)) playing.addTouching(others)
+        val isStirring =
+            others.count { it !in playing } >= sample.share(ScreenRules.MOVING_SHARE)
+        if (isStirring) movedAt = now
+    }
+
+    private fun showsSomethingNew(sample: ScreenSample): Boolean {
+        val pictured = pictured ?: return true
+        val cells = 0 until sample.cells
+        return cells.count { it !in playing && sample.hasChanged(it, pictured) } >=
+            sample.share(ScreenRules.CHANGED_SHARE) ||
+            cells.count { pictured.isCovered(it) && !sample.isCovered(it) } >=
+            sample.share(ScreenRules.UNCOVERED_SHARE)
+    }
+}
+
+private fun ScreenSample.share(share: Float) = cells * share
