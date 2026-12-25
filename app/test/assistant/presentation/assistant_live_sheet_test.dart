@@ -73,6 +73,7 @@ void main() {
           describeStep: (step) => step.toolName ?? '',
         ),
         createVoice: (_) => voice,
+        judge: FakeTellingJudge(),
         settings: settings,
         startTimer: timers.start,
         now: () => DateTime(2026, 12, 24, 9),
