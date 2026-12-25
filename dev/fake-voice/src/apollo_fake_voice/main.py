@@ -62,7 +62,3 @@ def main() -> None:
             serve(settings),
             loop_factory=lambda: media_loop.MediaPortLoop(settings.media_ports),
         )
-
-
-if __name__ == "__main__":
-    main()

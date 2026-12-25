@@ -73,7 +73,7 @@ class _Ear:
         self._heard = heard
         self._pause_seconds = pause_seconds
         self._recorder = av.AudioResampler("s16", "mono", sound.RECORDING_RATE)
-        self._last_speech_at: float | None = None
+        self._last_speech_at = float("-inf")
 
     async def listen(self, track: aiortc.MediaStreamTrack) -> None:
         while True:
@@ -98,11 +98,9 @@ class _Ear:
             self._heard.recording += memoryview(part.planes[0])[:size]
 
     def hearing(self) -> conversation.Hearing:
-        last = self._last_speech_at
         return conversation.Hearing(
             has_audio=self._heard.seconds > 0,
-            is_speaking=last is not None
-            and time.monotonic() - last < self._pause_seconds,
+            is_speaking=time.monotonic() - self._last_speech_at < self._pause_seconds,
         )
 
 
@@ -206,7 +204,7 @@ class _LiveCall:
             await asyncio.sleep(next_tick_at - loop.time())
         self._call.end(talk.ending.reason)
         if talk.ending.how == "dropped":
-            await self._vanish()
+            await channel.transport.transport.transport.stop()
             return
         await asyncio.sleep(_LAST_MESSAGE_SECONDS)
 
@@ -215,10 +213,6 @@ class _LiveCall:
             "failed",
             "closed",
         }
-
-    async def _vanish(self) -> None:
-        if self._peer.sctp is not None:
-            await self._peer.sctp.transport.transport.stop()
 
 
 class WebRtcConnector:

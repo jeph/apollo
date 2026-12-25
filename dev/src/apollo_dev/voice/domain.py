@@ -3,8 +3,6 @@ from __future__ import annotations
 import dataclasses
 from typing import TYPE_CHECKING, Literal, Protocol
 
-from apollo_dev.fakes import domain as fakes_domain
-
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
@@ -135,9 +133,6 @@ class VoiceController:
         return self._client.health()
 
     def queue_scripts(self, scripts: tuple[Mapping[str, object], ...]) -> QueueResult:
-        if not scripts:
-            msg = "At least one script is required."
-            raise fakes_domain.SchemaError(msg)
         return self._client.queue_scripts(scripts)
 
     def queue_look(self, look: Look) -> QueueResult:
@@ -159,11 +154,8 @@ class VoiceController:
         return tuple(call.summarize() for call in self._client.calls())
 
     def call(self, call_id: str | None = None) -> VoiceCall:
-        calls = self._client.calls()
-        if call_id is None and calls:
-            return calls[-1]
-        for call in calls:
-            if call.id == call_id:
+        for call in reversed(self._client.calls()):
+            if call_id is None or call.id == call_id:
                 return call
         msg = (
             "The fake voice has no calls yet."

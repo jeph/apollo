@@ -1,10 +1,8 @@
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import subprocess
-import sys
 from typing import TYPE_CHECKING, TextIO
 
 import pydantic
@@ -38,6 +36,9 @@ class _ComposePsRowDto(pydantic.BaseModel):
     )
 
 
+_PS_ROWS = pydantic.TypeAdapter(list[_ComposePsRowDto])
+
+
 def parse_port_mapping(raw_output: str) -> domain.HostPort:
     lines = [line.strip() for line in raw_output.splitlines() if line.strip()]
     if not lines:
@@ -63,44 +64,17 @@ def parse_port_mapping(raw_output: str) -> domain.HostPort:
     return domain.HostPort(host=cleaned_host, port=port)
 
 
-def _decode_ps_entries(raw_output: str) -> list[Mapping[str, object]]:
-    stripped = raw_output.strip()
-    if stripped.startswith("["):
-        parsed: object = json.loads(stripped)
-        if not isinstance(parsed, list):
-            msg = "Expected a JSON list from docker compose ps."
-            raise domain.CommandFailedError(msg)
-        return [
-            {str(key): value for key, value in item.items()}
-            for item in parsed
-            if isinstance(item, dict)
-        ]
-
-    entries: list[Mapping[str, object]] = []
-    for line in stripped.splitlines():
-        item: object = json.loads(line)
-        if not isinstance(item, dict):
-            msg = f"Expected a JSON object line from docker compose ps, got {line!r}."
-            raise domain.CommandFailedError(msg)
-        entries.append({str(key): value for key, value in item.items()})
-    return entries
-
-
 def _parse_ps_rows(raw_output: str) -> list[_ComposePsRowDto]:
+    stripped = raw_output.strip()
     try:
-        entries = _decode_ps_entries(raw_output)
-    except json.JSONDecodeError as error:
-        msg = f"Failed to parse docker compose ps JSON output: {error}"
+        if stripped.startswith("["):
+            return _PS_ROWS.validate_json(stripped)
+        return [
+            _ComposePsRowDto.model_validate_json(line) for line in stripped.splitlines()
+        ]
+    except pydantic.ValidationError as error:
+        msg = f"Unexpected docker compose ps output: {error}"
         raise domain.CommandFailedError(msg) from error
-
-    rows: list[_ComposePsRowDto] = []
-    for entry in entries:
-        try:
-            rows.append(_ComposePsRowDto.model_validate(entry))
-        except pydantic.ValidationError as error:
-            msg = f"Unexpected docker compose ps row schema: {error}"
-            raise domain.CommandFailedError(msg) from error
-    return rows
 
 
 def parse_compose_ps_output(raw_output: str) -> tuple[domain.ServiceStatus, ...]:
@@ -128,15 +102,9 @@ def parse_media_ports(raw_output: str) -> range | None:
 
 
 class DockerComposeAdapter:
-    def __init__(
-        self,
-        compose_file: pathlib.Path,
-        docker_binary: str | None = None,
-        stderr: TextIO | None = None,
-    ) -> None:
+    def __init__(self, compose_file: pathlib.Path, stderr: TextIO) -> None:
         self._compose_file = compose_file
-        self._docker_binary = docker_binary
-        self._stderr = sys.stderr if stderr is None else stderr
+        self._stderr = stderr
 
     def up(self, project: str, media_ports: range) -> None:
         self._run_streaming_to_stderr(
@@ -160,29 +128,16 @@ class DockerComposeAdapter:
         service: domain.ServiceName,
         container_port: int,
     ) -> domain.HostPort:
-        completed = self._run_captured(
-            project,
-            ("port", service, str(container_port)),
-        )
-        if completed.returncode != 0:
-            detail = completed.stderr.strip() or completed.stdout.strip()
-            msg = (
-                f"Failed to resolve port {container_port} for service {service!r} "
-                f"in project {project!r}: {detail}"
-            )
-            raise domain.EndpointResolutionError(msg)
-        return parse_port_mapping(completed.stdout)
+        failure = f"Failed to resolve port {container_port} for service {service!r}"
+        output = self._read(project, ("port", service, str(container_port)), failure)
+        return parse_port_mapping(output)
 
     def list_services(self, project: str) -> tuple[domain.ServiceStatus, ...]:
         return parse_compose_ps_output(self._list_containers(project))
 
     def _list_containers(self, project: str) -> str:
-        completed = self._run_captured(project, ("ps", "--format", "json"))
-        if completed.returncode != 0:
-            detail = completed.stderr.strip() or completed.stdout.strip()
-            msg = f"docker compose ps failed for project {project!r}: {detail}"
-            raise domain.CommandFailedError(msg)
-        return completed.stdout
+        args = ("ps", "--format", "json")
+        return self._read(project, args, "docker compose ps failed")
 
     def logs(
         self,
@@ -199,16 +154,10 @@ class DockerComposeAdapter:
         return self._run_passthrough(project, (*_EXEC_AS_HERMES, *command))
 
     def read_hermes(self, project: str, command: tuple[str, ...]) -> str:
-        completed = self._run_captured(project, (*_EXEC_AS_HERMES, *command))
-        if completed.returncode != 0:
-            detail = completed.stderr.strip() or completed.stdout.strip()
-            msg = f"{' '.join(command)} failed in project {project!r}: {detail}"
-            raise domain.CommandFailedError(msg)
-        return completed.stdout
+        failure = f"{' '.join(command)} failed"
+        return self._read(project, (*_EXEC_AS_HERMES, *command), failure)
 
     def _resolve_docker_binary(self) -> str:
-        if self._docker_binary is not None:
-            return self._docker_binary
         resolved = shutil.which("docker")
         if resolved is None:
             msg = "Docker CLI ('docker') was not found on PATH."
@@ -245,12 +194,15 @@ class DockerComposeAdapter:
             env=None if settings is None else {**os.environ, **settings},
         )
 
-    def _run_captured(
-        self,
-        project: str,
-        args: tuple[str, ...],
-    ) -> subprocess.CompletedProcess[str]:
-        return self._run_docker(self._compose_argv(project, args), capture_output=True)
+    def _read(self, project: str, args: tuple[str, ...], failure: str) -> str:
+        completed = self._run_docker(
+            self._compose_argv(project, args), capture_output=True
+        )
+        if completed.returncode != 0:
+            detail = completed.stderr.strip() or completed.stdout.strip()
+            msg = f"{failure} in project {project!r}: {detail}"
+            raise domain.CommandFailedError(msg)
+        return completed.stdout
 
     def _run_streaming_to_stderr(
         self,

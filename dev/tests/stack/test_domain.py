@@ -244,15 +244,12 @@ class TestStackController:
         assert url == "http://127.0.0.1:32778"
         assert compose.calls == [("resolve_port", "apollo-smoke", "fake-llm", 8000)]
 
-    def test_should_forward_logs_and_reject_non_positive_tail(self) -> None:
+    def test_should_forward_logs(self) -> None:
         compose = FakeComposeRunner(logs_exit_code=0)
         controller, _, _, _ = _make_controller(compose)
 
         assert controller.logs("smoke", service="hermes", tail=50) == 0
         assert compose.calls == [("logs", "apollo-smoke", "hermes", 50)]
-
-        with pytest.raises(domain.InvalidArgumentError):
-            controller.logs("smoke", tail=0)
 
     def test_should_forward_exec_hermes_and_reject_empty_command(self) -> None:
         compose = FakeComposeRunner(exec_exit_code=7)

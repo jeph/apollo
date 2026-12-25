@@ -38,11 +38,10 @@ class SequentialIdGenerator:
             return f"chatcmpl-fake-{self._counter}"
 
 
-def load_config(env: dict[str, str] | None = None) -> ServerConfig:
-    source = os.environ if env is None else env
-    host = source.get("FAKE_LLM_HOST", DEFAULT_HOST)
-    port = int(source.get("FAKE_LLM_PORT", str(DEFAULT_PORT)))
-    model_id = source.get("FAKE_LLM_MODEL", DEFAULT_MODEL)
+def load_config() -> ServerConfig:
+    host = os.environ.get("FAKE_LLM_HOST", DEFAULT_HOST)
+    port = int(os.environ.get("FAKE_LLM_PORT", str(DEFAULT_PORT)))
+    model_id = os.environ.get("FAKE_LLM_MODEL", DEFAULT_MODEL)
     return ServerConfig(host=host, port=port, model_id=model_id)
 
 
@@ -67,7 +66,3 @@ def main() -> None:
         pass
     finally:
         server.server_close()
-
-
-if __name__ == "__main__":
-    main()

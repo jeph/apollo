@@ -69,18 +69,11 @@ class TurnLog:
         self._ids = ids
         self._current: Turn | None = None
         self._waiting: _WaitingTurn | None = None
-        self._last_user_turn: Turn | None = None
+        self.last_user_turn_id = ""
 
     @property
     def open_role(self) -> events.Role | None:
         return None if self._current is None else self._current.role
-
-    @property
-    def last_user_turn(self) -> Turn:
-        if self._last_user_turn is None:
-            msg = "The user has not said anything yet."
-            raise LookupError(msg)
-        return self._last_user_turn
 
     @property
     def waiting_since_ms(self) -> int | None:
@@ -134,5 +127,5 @@ class TurnLog:
         turn = Turn(self._ids.next_id("turn"), role, span.start_ms, transcript)
         self._current = turn
         if role == "user":
-            self._last_user_turn = turn
+            self.last_user_turn_id = turn.id
         return events.TurnCreated(turn.id, role, transcript, span)

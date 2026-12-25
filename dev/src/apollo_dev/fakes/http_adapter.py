@@ -16,15 +16,12 @@ def _extract_error_detail(body: str) -> str:
     try:
         parsed: object = json.loads(body)
     except json.JSONDecodeError:
-        return body.strip()
-    if not isinstance(parsed, dict):
-        return body.strip()
-    error_obj = parsed.get("error")
-    if isinstance(error_obj, dict):
-        message = error_obj.get("message")
-        if isinstance(message, str) and message:
+        parsed = None
+    match parsed:
+        case {"error": {"message": str(message)}} if message:
             return message
-    return body.strip()
+        case _:
+            return body.strip()
 
 
 class FakeServiceHttp:

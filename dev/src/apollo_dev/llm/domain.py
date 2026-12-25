@@ -3,8 +3,6 @@ from __future__ import annotations
 import dataclasses
 from typing import Protocol
 
-from apollo_dev.fakes import domain as fakes_domain
-
 
 @dataclasses.dataclass(frozen=True)
 class ToolCall:
@@ -84,9 +82,6 @@ class LlmController:
         return self._client.models()
 
     def queue_replies(self, replies: tuple[ScriptedReply, ...]) -> QueueResult:
-        if not replies:
-            msg = "At least one scripted reply is required."
-            raise fakes_domain.SchemaError(msg)
         return self._client.queue_replies(replies)
 
     def recorded_requests(self) -> tuple[RecordedRequest, ...]:

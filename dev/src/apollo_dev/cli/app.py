@@ -132,15 +132,11 @@ def resolve_queue_replies(
     options: parser.LlmQueueOptions,
     stdin: TextIO,
 ) -> tuple[llm_domain.ScriptedReply, ...]:
-    if options.raw_json is not None and options.file_path is not None:
-        msg = "Specify only one of --json or --file."
-        raise parser.UsageError(msg)
-
     fields = _reply_fields(options)
-    if (options.raw_json is not None or options.file_path is not None) and (
-        fields or options.tool_calls
-    ):
-        msg = "Cannot mix --json/--file with single-reply flags."
+    has_flags = bool(fields or options.tool_calls)
+    sources = (options.raw_json is not None, options.file_path is not None, has_flags)
+    if sum(sources) != 1:
+        msg = "Provide exactly one of --json, --file or single-reply flags."
         raise parser.UsageError(msg)
     if options.raw_json is not None:
         return llm_schemas.parse_queue_payload_json(options.raw_json)
@@ -149,13 +145,6 @@ def resolve_queue_replies(
         return llm_schemas.parse_queue_payload_json(payload)
     if options.tool_calls:
         fields["tool_calls"] = _decode_tool_calls(options.tool_calls)
-    if not fields:
-        msg = (
-            "Provide a reply via --content/--reasoning/--tool-call/--status-code, "
-            "or a batch payload via --json or --file."
-        )
-        raise parser.UsageError(msg)
-
     return (llm_schemas.parse_reply_fields(fields),)
 
 

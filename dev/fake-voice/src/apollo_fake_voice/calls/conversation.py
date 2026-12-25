@@ -320,8 +320,6 @@ class Conversation:
             self._stop_voice()
 
     def _stop_voice(self) -> None:
-        if self._utterance is None:
-            return
         self._voice.stop()
         self._audio_lasts_until = self._ticks + _AUDIO_AFTER_CUT_IN
         self._finish_utterance()
@@ -433,13 +431,12 @@ class Conversation:
         for _ in range(_HAND_OVER_DELAY):
             yield
         self._has_unanswered_speech = False
-        turn = self._turns.last_user_turn
         for request in step.requests or (self._last_heard,):
-            self._announce_hand_over(request, turn)
+            self._announce_hand_over(request)
         if step.say:
             yield from self._say(scripts.Say(step.say))
 
-    def _announce_hand_over(self, request: str, turn: turns.Turn) -> None:
+    def _announce_hand_over(self, request: str) -> None:
         item_id = self._ids.next_id("item")
         self._delegation_ids.add(item_id)
         self._results.expect_answer(item_id)
@@ -448,7 +445,7 @@ class Conversation:
                 item_id=item_id,
                 handoff_number=len(self._delegation_ids),
                 request=request,
-                user_turn_id=turn.id,
+                user_turn_id=self._turns.last_user_turn_id,
                 offset_ms=self._elapsed_ms,
             )
         )

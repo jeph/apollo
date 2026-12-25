@@ -16,7 +16,7 @@ class _StrictDto(pydantic.BaseModel):
 
 
 class _ScriptBatchDto(_StrictDto):
-    scripts: tuple[dict[str, Any], ...]
+    scripts: tuple[dict[str, Any], ...] = pydantic.Field(min_length=1)
 
 
 class _HealthDto(_StrictDto):

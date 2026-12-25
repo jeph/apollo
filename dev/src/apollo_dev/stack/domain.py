@@ -250,9 +250,6 @@ class StackController:
         service: ServiceName | None = None,
         tail: int = DEFAULT_LOG_TAIL,
     ) -> int:
-        if tail < 1:
-            msg = f"Log tail count must be at least 1, got {tail}."
-            raise InvalidArgumentError(msg)
         project = project_name(task_id)
         return self._compose.logs(project, service, tail)
 

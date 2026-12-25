@@ -450,11 +450,7 @@ class FakeLlmApplication:
             msg = "Invalid Content-Length header."
             raise InvalidPayloadError(msg) from error
 
-        stream = environ.get("wsgi.input")
-        if stream is None:
-            msg = "Missing request body."
-            raise InvalidPayloadError(msg)
-        raw_bytes = stream.read(length) if length > 0 else b"{}"
+        raw_bytes = environ["wsgi.input"].read(length) if length > 0 else b"{}"
         try:
             parsed: object = json.loads(raw_bytes.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as error:

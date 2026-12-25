@@ -58,23 +58,14 @@ DEFAULT_REPLY = ScriptedReply(content="Fake LLM reply.")
 
 
 def split_chunks(text: str, chunk_size: int) -> tuple[str, ...]:
-    if not text:
-        return ()
-    if chunk_size <= 0 or chunk_size >= len(text):
-        return (text,)
-    return tuple(text[i : i + chunk_size] for i in range(0, len(text), chunk_size))
+    size = chunk_size if chunk_size > 0 else max(len(text), 1)
+    return tuple(text[i : i + size] for i in range(0, len(text), size))
 
 
 class CompletionEngine:
-    def __init__(
-        self,
-        clock: Clock,
-        id_generator: IdGenerator,
-        default_reply: ScriptedReply = DEFAULT_REPLY,
-    ) -> None:
+    def __init__(self, clock: Clock, id_generator: IdGenerator) -> None:
         self._clock = clock
         self._id_generator = id_generator
-        self._default_reply = default_reply
         self._queue: collections.deque[ScriptedReply] = collections.deque()
         self._requests: list[CompletionRequest] = []
         self._lock = threading.Lock()
@@ -96,7 +87,7 @@ class CompletionEngine:
     def handle(self, request: CompletionRequest) -> CompletionResult:
         with self._lock:
             self._requests.append(request)
-            reply = self._queue.popleft() if self._queue else self._default_reply
+            reply = self._queue.popleft() if self._queue else DEFAULT_REPLY
             completion_id = self._id_generator.next_completion_id()
             created = self._clock.now_unix_seconds()
         return CompletionResult(

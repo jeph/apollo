@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, assert_never
+from typing import TYPE_CHECKING
 
 from apollo_fake_voice import json_fields
 from apollo_fake_voice.calls import events
@@ -81,8 +81,6 @@ def _encode_session_news(event: events.SessionNews) -> dict[str, object]:
                 "reason": event.reason,
                 "usage": _encode_usage(event.audio_duration_ms),
             }
-        case _:
-            assert_never(event)
 
 
 def _encode_opening_words(

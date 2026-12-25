@@ -388,7 +388,9 @@ def _build_stack_subcommands(
         choices=stack_domain.VALID_SERVICES,
         default=None,
     )
-    logs_parser.add_argument("--tail", type=int, default=stack_domain.DEFAULT_LOG_TAIL)
+    logs_parser.add_argument(
+        "--tail", type=_positive_int, default=stack_domain.DEFAULT_LOG_TAIL
+    )
 
     exec_parser = stack_sub.add_parser(
         "exec-hermes",
@@ -804,11 +806,8 @@ def _build_live_subcommands(
 def _extract_target(namespace: argparse.Namespace) -> ServiceTarget:
     task_id = namespace.task_id
     url = namespace.url
-    if task_id is None and url is None:
-        msg = "Provide either <task-id> or --url."
-        raise UsageError(msg)
-    if task_id is not None and url is not None:
-        msg = "Provide either <task-id> or --url, not both."
+    if (task_id is None) == (url is None):
+        msg = "Provide exactly one of <task-id> or --url."
         raise UsageError(msg)
     return ServiceTarget(task_id=task_id, url=url)
 
@@ -912,10 +911,7 @@ def _parse_llm_command(namespace: argparse.Namespace) -> LlmCommand:
         )
     if action == "requests":
         return LlmRequestsCommand(compose_file=compose_file, target=target)
-    if action == "reset":
-        return LlmResetCommand(compose_file=compose_file, target=target)
-    msg = f"Unknown llm action: {action!r}."
-    raise UsageError(msg)
+    return LlmResetCommand(compose_file=compose_file, target=target)
 
 
 def _parse_voice_command(namespace: argparse.Namespace) -> VoiceCommand:
@@ -963,15 +959,12 @@ def _parse_voice_command(namespace: argparse.Namespace) -> VoiceCommand:
             target=target,
             call_id=namespace.call_id,
         )
-    if action == "audio":
-        return VoiceAudioCommand(
-            compose_file=compose_file,
-            target=target,
-            call_id=namespace.call_id,
-            output=namespace.output,
-        )
-    msg = f"Unknown voice action: {action!r}."
-    raise UsageError(msg)
+    return VoiceAudioCommand(
+        compose_file=compose_file,
+        target=target,
+        call_id=namespace.call_id,
+        output=namespace.output,
+    )
 
 
 def _parse_real_voice_command(namespace: argparse.Namespace) -> VoiceRealCommand:
