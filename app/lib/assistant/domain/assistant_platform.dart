@@ -152,7 +152,8 @@ abstract interface class AssistantPlatform {
   /// The bubble's cards follow [appearance] while the sheet is closed.
   ///
   /// Without a [title] or a [live] look, the bubble leaves with the sheet
-  /// unless the user wants it always shown.
+  /// unless the user wants to keep it. Without a [live] look, it also leaves
+  /// once Apollo is opened, until the sheet opens again.
   ///
   /// [live] is null outside a Live call. During one, the bubble at the edge of
   /// the screen shows it instead of [mood] and news, and [approval] beside it.

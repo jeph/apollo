@@ -164,7 +164,7 @@ The plugin gives Hermes a tool for looking at the screen. Hermes uses it when a 
 - Hermes can look only while it works on something you asked in the assistant on this phone, with the sheet open or its bubble floating. So you can ask, open another app and let it look at that.
 - Apollo tells Hermes when you start asking from the assistant, and again when you go on in the same chat from Apollo itself or another device. It adds nothing to the messages in between or to other chats. If Hermes tries to look anyway, it is told to carry on without the picture or ask you for a screenshot.
 - You can switch chats meanwhile. If Hermes works on several of your questions, it can look for the latest.
-- Access ends when Hermes finishes, you stop it or you dismiss the bubble. A question sent from another device gives none, also when that chat is open in the sheet. Neither does a message Hermes sends on its own.
+- Access ends when Hermes finishes, you stop it, you dismiss the bubble or you open Apollo. After opening Apollo, Hermes can look again if you use the assistant while it still works. A question sent from another device gives none, also when that chat is open in the sheet. Neither does a message Hermes sends on its own.
 - Hermes can't look at a locked phone, with the screen off, or while Apollo itself is in front.
 - When Hermes looks from the bubble, nothing opens. The bubble isn't in the picture and the keyboard stays open. With phone control turned on, the bubble stays on screen. Otherwise it disappears for a moment.
 - **Hermes can see my screen** in Settings turns the tool off.
@@ -193,7 +193,7 @@ It needs **Hermes can see my screen**. If you turn that off later, Hermes can't 
 - The phone is busy meanwhile. Hermes uses the same screen as you, not a copy in the background.
 - **Touching the screen** pauses Hermes. Tap **Resume** or **Stop** in the bar. Moving Apollo's bubble doesn't pause it.
 - **Stop** ends control until you ask something new. Hermes can still look at the screen and finish its answer.
-- **Dragging the bubble onto the X** ends control and looking. So does opening Apollo, locking the phone or turning the screen off. Hermes can look again once you are back in another app, but it can't control anything until you ask something new. If Hermes had neither looked nor done anything for your question yet, it can still start afterwards.
+- **Dragging the bubble onto the X** ends control and looking. So does opening Apollo, locking the phone or turning the screen off. Hermes can look again once you unlock the phone or, if you opened Apollo, once you use the assistant again. It can't control anything until you ask something new. If Hermes had neither looked nor done anything for your question yet, it can still start then.
 - What was already done stays done. If something is cut short, Hermes is told that it may or may not have happened and to look before it tries again.
 - As with [looking](#screen), a question sent from another device gives Hermes no control.
 
@@ -273,8 +273,9 @@ When you close the assistant after asking something, in a new chat or an earlier
 
 - There it swirls while Hermes works on your last question. A small droplet means that one of your chats or the Inbox has something new, or that Hermes still waits for your answer in your last chat. That one stays until the question is answered, here or on another device.
 - Tap it to open the newest of those chats or the Inbox, or your last chat in the row when there is nothing new. If you took every chat out of the row, it opens a new one. Before your first chat in the assistant, it opens the newest of all your chats.
-- **Always show the bubble** in **Settings → Assistant** keeps it there whenever you leave Apollo, with or without chat bubbles. On its own, that gives Hermes no access to the screen.
-- Drag it onto the X to hide it until the next time you open the assistant or Apollo.
+- **Keep the bubble** in **Settings → Assistant** also keeps it there when you close the assistant without asking anything, with or without chat bubbles. On its own, that gives Hermes no access to the screen.
+- Opening Apollo puts it away, and it doesn't come back when you leave. Only a Live call keeps its bubble, also over Apollo.
+- Drag it onto the X to hide it. Either way, it returns once you use the assistant again.
 - It moves like a drop of liquid: it stretches while you drag it or while it flies into the sheet and back, and wobbles when it stops. It keeps its area, so it never grows.
 
 - A resting bubble never stands still. Its colours roll and its outline shifts slowly, and every 5 to 12 seconds it sloshes or swirls.

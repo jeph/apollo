@@ -31,8 +31,7 @@ enum _Request {
 
 const _screenRule = 'Only while it works on what you asked in the assistant';
 
-const _bubbleRule =
-    'Also after you leave Apollo. Otherwise it appears once you ask something';
+const _bubbleRule = 'Even if you didn’t ask anything, until you open Apollo';
 
 class AssistantSettingsScreen extends StatefulWidget {
   const new({required this.ports, super.key});
@@ -234,7 +233,7 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
     final needsRole = (_bubbleStays ?? false) && !(_state?.selected ?? true);
     return _switchRow(
       icon: Icons.bubble_chart_outlined,
-      title: 'Always show the bubble',
+      title: 'Keep the bubble',
       description: needsRole
           ? '$_bubbleRule. Make Apollo the default assistant first.'
           : _bubbleRule,

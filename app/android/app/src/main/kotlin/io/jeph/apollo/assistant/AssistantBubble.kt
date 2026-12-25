@@ -39,6 +39,11 @@ internal fun bubbleDescription(title: String?, mood: OrbMood, needsAnswer: Boole
     else -> title ?: "Apollo"
 }
 
+/** A call goes on over other apps. Its bubble then stays for what Hermes still does after it. */
+internal fun AssistantBubble.appLeft() {
+    if (look?.live != null) dismissed = false
+}
+
 internal class AssistantBubble(
     private val app: ApolloApplication,
     private val onGesture: (BubbleGesture) -> Unit,
@@ -80,7 +85,7 @@ internal class AssistantBubble(
      * Something was asked in the assistant or a Live call is on. Only that keeps Flutter and screen
      * looks going.
      */
-    val holdsChat get() = allowed && (look?.title != null || look?.live != null)
+    val holdsChat get() = allowed && memory.holdsChat(look?.title, isLive = look?.live != null)
     val kept get() = holdsChat || (allowed && memory.stays)
     var dismissed
         get() = memory.dismissed

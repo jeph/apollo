@@ -289,17 +289,16 @@ void main() {
           open: false,
         );
         await pump(tester);
-        expect(switchIn(tester, 'Always show the bubble'), isFalse);
+        expect(switchIn(tester, 'Keep the bubble'), isFalse);
 
-        await tester.tap(find.text('Always show the bubble'));
+        await tester.tap(find.text('Keep the bubble'));
         await tester.pump();
 
         expect(bubble.alwaysShown, isTrue);
-        expect(switchIn(tester, 'Always show the bubble'), isTrue);
+        expect(switchIn(tester, 'Keep the bubble'), isTrue);
         expect(
           find.text(
-            'Also after you leave Apollo. Otherwise it appears once you ask '
-            'something$hint',
+            'Even if you didn’t ask anything, until you open Apollo$hint',
           ),
           findsOneWidget,
         );
@@ -352,11 +351,11 @@ void main() {
         await pump(tester);
 
         expect(
-          tester.getSemantics(find.text('Always show the bubble')),
+          tester.getSemantics(find.text('Keep the bubble')),
           isSemantics(
             label:
-                'Always show the bubble\nAlso after you leave Apollo. '
-                'Otherwise it appears once you ask something',
+                'Keep the bubble\nEven if you didn’t ask anything, '
+                'until you open Apollo',
             hasToggledState: true,
             isToggled: false,
             hasTapAction: true,

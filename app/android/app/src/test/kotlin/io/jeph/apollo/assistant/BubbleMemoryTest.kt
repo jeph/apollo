@@ -56,6 +56,28 @@ class BubbleMemoryTest {
     }
 
     @Test
+    fun shouldHoldAChatUntilDismissedButALiveCallAlways() {
+        val shown = BubbleMemory(emptyMap<String, Any>())
+        val dismissed = BubbleMemory(mapOf("dismissed" to true))
+
+        assertEquals(
+            listOf(true, false, true),
+            listOf(
+                shown.holdsChat("Lunch", isLive = false),
+                shown.holdsChat(null, isLive = false),
+                shown.holdsChat(null, isLive = true)
+            )
+        )
+        assertEquals(
+            listOf(false, true),
+            listOf(
+                dismissed.holdsChat("Lunch", isLive = false),
+                dismissed.holdsChat("Lunch", isLive = true)
+            )
+        )
+    }
+
+    @Test
     fun shouldStayOnlyWhenWantedPairedAndNotRemoved() {
         val wanted = mapOf("always" to true, "paired" to true)
 
