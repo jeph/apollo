@@ -12,6 +12,9 @@ class SystemClock:
     def monotonic_seconds(self) -> float:
         return time.monotonic()
 
+    def sleep(self, seconds: float) -> None:
+        time.sleep(seconds)
+
     def call_later(self, seconds: float, run: Callable[[], None]) -> threading.Timer:
         timer = threading.Timer(seconds, run)
         timer.start()

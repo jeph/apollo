@@ -15,6 +15,7 @@ DEFAULT_MAX_SECONDS = 120
 DEFAULT_MAX_USED_PERCENT = 80
 
 _HANG_UP_ATTEMPTS = 3
+_SECONDS_BETWEEN_ATTEMPTS = 2
 _LOOKS_CHECK_ALLOWANCE_EVERY_SECONDS = 60
 _SUCCESS = range(200, 300)
 _CALL_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
@@ -67,6 +68,8 @@ class UsedShare:
 class HangUp(enum.Enum):
     CLOSED = "closed"
     ALREADY_OVER = "already over"
+    # About a minute after the end, OpenAI answers as if the call had never been.
+    FORGOTTEN = "over for a while"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -91,6 +94,8 @@ class Timer(Protocol):
 
 class Clock(Protocol):
     def monotonic_seconds(self) -> float: ...
+
+    def sleep(self, seconds: float) -> None: ...
 
     def call_later(self, seconds: float, run: Callable[[], None]) -> Timer: ...
 
@@ -202,15 +207,22 @@ class RealCalls:
             self._report(f"Call {number}: {outcome.value}.")
 
     def _try_to_hang_up(self, call: StartedCall) -> HangUp | None:
+        """Ask again about a forgotten call, because an outage may look the same."""
+        outcome = None
         for _ in range(_HANG_UP_ATTEMPTS):
+            if outcome is HangUp.FORGOTTEN:
+                self._clock.sleep(_SECONDS_BETWEEN_ATTEMPTS)
             try:
-                return self._chatgpt.hang_up(call)
+                outcome = self._chatgpt.hang_up(call)
             except HangUpRefusedError as error:
                 self._report(f"ChatGPT refused to hang up: {error}")
                 return None
             except (NotSignedInError, LoginHostError) as error:
                 self._report(f"Hanging up failed: {error}")
-        return None
+                outcome = None
+            if outcome not in (None, HangUp.FORGOTTEN):
+                break
+        return outcome
 
 
 def _call_id(reply: Reply) -> str:

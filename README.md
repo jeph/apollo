@@ -526,6 +526,7 @@ Keep the first command running while you test. It prints when a call starts and 
 
 - Ask the owner of the login first, and keep calls short.
 - The login never leaves its host. A small script reads it there for each request, sends the request to OpenAI and returns only the answer. It stores nothing, never renews the login and doesn't touch Hermes itself. When the login has expired, sign in again on that host.
+- When a call reaches its time limit, the command says how it went: `closed` means that it was still running, `already over` and `over for a while` that it had ended before.
 - If you see `MAY STILL BE RUNNING`, or if the command was killed or lost its connection, end the call on the phone yourself.
 - Every new screen you share goes to OpenAI, so share only invented ones.
 - Never save or share recordings of real calls that contain addresses, account details or private speech.

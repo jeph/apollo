@@ -61,6 +61,7 @@ class _OpenAi(http.server.ThreadingHTTPServer):
         self.start_body = _ANSWER
         self.location = "/v1/live/rtc_first"
         self.hang_up_status = 101
+        self.empty_hang_up_answers = 0
         self.says_closed = True
         self.commands: list[object] = []
         self.is_starting = threading.Event()
@@ -124,6 +125,10 @@ class _OpenAiHandler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _hang_up(self, openai: _OpenAi) -> None:
+        if openai.empty_hang_up_answers > 0:
+            openai.empty_hang_up_answers -= 1
+            self._send(503, b"")
+            return
         if openai.hang_up_status != 101:
             body = b'{"error":{"code":"not_allowed","message":"private"}}'
             self._send(openai.hang_up_status, body)
@@ -180,6 +185,9 @@ class _Clock:
 
     def monotonic_seconds(self) -> float:
         return self.seconds
+
+    def sleep(self, seconds: float) -> None:
+        self.seconds += seconds
 
     def call_later(self, seconds: float, run: Callable[[], None]) -> _Clock:
         self.waiting.append((seconds, run))
@@ -697,6 +705,13 @@ class TestEndingACall:
                     "CALL 1 MAY STILL BE RUNNING. End it on the phone.",
                 ],
             ),
+            (
+                503,
+                [
+                    "ChatGPT refused to hang up: HTTP 503 not_allowed",
+                    "CALL 1 MAY STILL BE RUNNING. End it on the phone.",
+                ],
+            ),
         ],
     )
     def test_should_say_how_it_went_without_trying_again(
@@ -709,6 +724,20 @@ class TestEndingACall:
 
         assert bridge.reports[1:] == reports
         assert len(openai.received) == 3
+
+    @pytest.mark.parametrize(
+        ("empty_answers", "report"),
+        [(3, "Call 1: over for a while."), (2, "Call 1: closed.")],
+    )
+    def test_should_ask_again_before_it_takes_a_call_for_long_over(
+        self, bridge: _Bridge, openai: _OpenAi, empty_answers: int, report: str
+    ) -> None:
+        bridge.start()
+        openai.empty_hang_up_answers = empty_answers
+
+        bridge.calls.hang_up_all()
+
+        assert bridge.reports[1:] == [report]
 
     def test_should_not_take_a_lost_connection_for_a_closed_call(
         self, bridge: _Bridge, openai: _OpenAi

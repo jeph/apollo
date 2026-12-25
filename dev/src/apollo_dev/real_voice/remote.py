@@ -23,7 +23,8 @@ _EVENT = b"data:"
 _WRITTEN_TEXT = "response.output_text.delta"
 _ENDS = ("response.completed", "response.incomplete", "response.failed")
 _SWITCHING_PROTOCOLS = 101
-_UNKNOWN_CALL = (404, 410)
+_ENDED_CALL = (404, 410)
+_FORGOTTEN_CALL = 503
 _FINAL_TEXT = 0x81
 _MASKED = 0x80
 _LENGTH_IN_2_BYTES = 126
@@ -171,10 +172,13 @@ def _hang_up(job: dict[str, Any], login: dict[str, str]) -> dict[str, Any]:
         "Sec-WebSocket-Key": base64.b64encode(secrets.token_bytes(16)).decode(),
     }
     connection, response = _send(job, {**upgrade, **login})
-    if response.status in _UNKNOWN_CALL:
+    if response.status in _ENDED_CALL:
         return {"outcome": "already over"}
     if response.status != _SWITCHING_PROTOCOLS:
-        return {"refusal": f"HTTP {response.status} {_error_code(response.read())}"}
+        body = response.read()
+        if response.status == _FORGOTTEN_CALL and not body:
+            return {"outcome": "over for a while"}
+        return {"refusal": f"HTTP {response.status} {_error_code(body)}"}
     connection.sock.sendall(_masked_text(b'{"type":"session.close"}'))
     while not _says_closed(response.fp):
         pass
