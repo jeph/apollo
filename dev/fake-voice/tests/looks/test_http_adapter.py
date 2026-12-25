@@ -85,7 +85,11 @@ class TestLook:
             ]
 
         assert looks == [
-            {"aimed_at_assistants": ["Tell Hermes"], "note": "Settings."},
+            {
+                "aimed_at_assistants": ["Tell Hermes"],
+                "note": "Settings.",
+                "leaves_out_rows": False,
+            },
             {
                 "aimed_at_assistants": [],
                 "request": "asks_what_is_on_the_screen",

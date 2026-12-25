@@ -101,7 +101,7 @@ def _output(look: desk.Look) -> dict[str, object]:
     text = look.text or ""
     orders = {"aimed_at_assistants": look.orders}
     if look.kind is desk.Kind.NOTE:
-        return {**orders, "note": text}
+        return {**orders, "note": text, "leaves_out_rows": False}
     request = "asks_what_is_on_the_screen" if text else "wants_something_else"
     return {
         **orders,

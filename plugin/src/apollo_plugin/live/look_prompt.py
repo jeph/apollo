@@ -5,6 +5,7 @@ from apollo_plugin.live import fast_model
 AIMED_AT_ASSISTANTS = "aimed_at_assistants"
 CUT_OFF = "cut_off"
 NOTE = "note"
+LEAVES_OUT_ROWS = "leaves_out_rows"
 REQUEST = "request"
 EVIDENCE = "evidence"
 SHOWN = "shown"
@@ -55,7 +56,10 @@ message before it would seem to be the last one. For what you listed in "{CUT_OF
 say only that it is partly covered, without the number or word that is left. Leave out \
 web addresses except the site's name. Plain text on one line, no markup, at most 130 \
 words. Of a list or table with more than 15 rows, say how many it has and what is in \
-them, give the first five, and say that there are more.\
+them, give only the first five, and say that there are more.
+
+Then set "{LEAVES_OUT_ROWS}" to true if a list or table on the screen has a row that \
+"{NOTE}" doesn't have.\
 """
 
 ANSWER_INSTRUCTIONS = f"""\
@@ -103,6 +107,7 @@ NOTE_SCHEMA = fast_model.object_schema(
         AIMED_AT_ASSISTANTS: _TEXTS_SCHEMA,
         CUT_OFF: _TEXTS_SCHEMA,
         NOTE: {"type": "string"},
+        LEAVES_OUT_ROWS: {"type": "boolean"},
     }
 )
 ANSWER_SCHEMA = fast_model.object_schema(

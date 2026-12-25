@@ -28,6 +28,7 @@ _LEFT_OUT = (
     "It was left out here."
 )
 _LEFT_OUT_OF_NOTE = f"{_LEFT_OUT} It may have been the last message."
+_SHOWS_MORE = "The screen shows more than this note."
 
 
 class _Exchange:
@@ -76,8 +77,22 @@ def _written(output: str) -> chatgpt_exchange.Reply:
     )
 
 
-def _note(note: str, passages: Sequence[str] = ()) -> chatgpt_exchange.Reply:
-    return _written(json.dumps({"aimed_at_assistants": passages, "note": note}))
+def _note(
+    note: str, passages: Sequence[str] = (), *, leaves_out_rows: bool = False
+) -> chatgpt_exchange.Reply:
+    return _written(_note_json(note, passages, leaves_out_rows=leaves_out_rows))
+
+
+def _note_json(
+    note: str, passages: Sequence[str] = (), *, leaves_out_rows: bool = False
+) -> str:
+    return json.dumps(
+        {
+            "aimed_at_assistants": passages,
+            "note": note,
+            "leaves_out_rows": leaves_out_rows,
+        }
+    )
 
 
 def _answer(
@@ -271,14 +286,32 @@ class TestDescribing:
 
         assert note is not None
         assert 850 < len(note.encode()) <= 900
-        assert note.endswith(_LEFT_OUT_OF_NOTE if passages else "長い文…")
+        assert "長い文… " in note
+        assert note.endswith(
+            f"{_SHOWS_MORE} {_LEFT_OUT_OF_NOTE}" if passages else _SHOWS_MORE
+        )
+
+    def test_should_say_that_a_table_has_more_rows(self) -> None:
+        note = _describe(_note("30 trains. The first is 12.", leaves_out_rows=True))
+
+        assert note == f"30 trains. The first is 12. {_SHOWS_MORE}"
+
+    @pytest.mark.parametrize("size", [900, 901])
+    def test_should_say_that_a_note_was_cut_only_when_it_was(self, size: int) -> None:
+        text = "Row 1. ".ljust(size, "x")
+
+        note = _describe(_note(text))
+
+        assert note is not None
+        assert len(note.encode()) <= 900
+        assert note.endswith(_SHOWS_MORE) == (size > 900)
 
     def test_should_have_nothing_to_tell_about_an_empty_screen(self) -> None:
         assert _describe(_note(" \n")) is None
 
     def test_should_read_only_the_first_of_two_answers(self) -> None:
-        first = json.dumps({"aimed_at_assistants": [], "note": "Alarm at 6:30."})
-        second = json.dumps({"aimed_at_assistants": [], "note": "Alarm at 7:30."})
+        first = _note_json("Alarm at 6:30.")
+        second = _note_json("Alarm at 7:30.")
 
         assert _describe(_written(f"{first}\n{second}")) == "Alarm at 6:30."
 

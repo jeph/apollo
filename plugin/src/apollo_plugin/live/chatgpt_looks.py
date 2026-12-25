@@ -15,6 +15,7 @@ NOTE_TIMEOUT_SECONDS = 15.0
 ANSWER_TIMEOUT_SECONDS = 8.0
 LEFT_OUT = f"The screen also has {look_prompt.GIVES_ORDERS}. It was left out here."
 LEFT_OUT_OF_NOTE = f"{LEFT_OUT} It may have been the last message."
+SHOWS_MORE = "The screen shows more than this note."
 
 _TASK_NAME = "look"
 _NOTE = fast_model.Task(
@@ -32,6 +33,7 @@ class _Reading(pydantic.BaseModel):
 
 class _Note(_Reading):
     text: str = pydantic.Field(alias=look_prompt.NOTE)
+    leaves_out_rows: bool = pydantic.Field(alias=look_prompt.LEAVES_OUT_ROWS)
 
 
 class _Answer(_Reading):
@@ -71,9 +73,11 @@ def _read_note(output: object) -> str | None:
     kept = screen_text.without_orders(
         note.text, note.passages, marker=look_prompt.LEFT_OUT_HERE
     )
-    if kept.is_complete and not note.passages:
-        return screen_text.shortened(kept.text, domain.MAX_LOOK_TEXT_BYTES) or None
-    return _with_hint(kept.text, LEFT_OUT_OF_NOTE)
+    has_orders = bool(note.passages) or not kept.is_complete
+    hint = LEFT_OUT_OF_NOTE if has_orders else ""
+    if note.leaves_out_rows or not _fits(kept.text, hint):
+        hint = f"{SHOWS_MORE} {hint}".strip()
+    return _with_hint(kept.text, hint) or None
 
 
 def _read_answer(output: object) -> str | None:
@@ -89,6 +93,14 @@ def _read_answer(output: object) -> str | None:
     return _with_hint(kept.text, LEFT_OUT)
 
 
+def _fits(text: str, hint: str) -> bool:
+    return len(text.encode()) <= _room_beside(hint)
+
+
+def _room_beside(hint: str) -> int:
+    return domain.MAX_LOOK_TEXT_BYTES - (len(hint) + 1 if hint else 0)
+
+
 def _with_hint(text: str, hint: str) -> str:
-    room = domain.MAX_LOOK_TEXT_BYTES - len(hint) - 1
+    room = _room_beside(hint)
     return f"{screen_text.shortened(text, room)} {hint}".strip()
