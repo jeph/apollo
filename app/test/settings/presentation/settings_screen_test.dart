@@ -309,7 +309,7 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('relay.example.com'), findsOneWidget);
-        expect(find.text('End to end · post-quantum'), findsOneWidget);
+        expect(find.text('End to end · Noise'), findsOneWidget);
         expect(find.text('Appearance'), findsOneWidget);
         expect(find.text('Pair a different Hermes'), findsOneWidget);
         expect(find.text('Unpair this phone'), findsOneWidget);

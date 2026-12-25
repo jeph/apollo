@@ -335,7 +335,8 @@ Why the app's handshake is written by us:
 - The secret mixed into every handshake protects recorded traffic against a future quantum computer. It relies only on symmetric encryption. WireGuard offers the same option.
 - Neither secret crosses the network unprotected. The pairing secret travels only in the pairing code (QR or pasted). The phone's own secret is issued inside the pairing connection, which the pairing secret protects.
 - Both sides can enforce it: a handshake without the secret fails.
-- Its weakness is that a phone's secret is long-lived. Someone who records traffic and later steals the secret from the phone or the Hermes machine could decrypt those recordings with a quantum computer.
+- Its weakness is that a phone's secret is long-lived. Someone who records traffic and later steals the secret from the phone or the Hermes machine could decrypt those recordings with a quantum computer. That covers recordings made at the relay, and recordings made on the network where TLS used a classical key exchange.
+- TLS to the relay adds a second protection on the network. The app, the plugin and Caddy 2.11 each negotiated the hybrid key exchange X25519MLKEM768 by default (tested 2026-12-25). It ends at the relay, and another proxy may not support it, so the app shows "End to end · Noise" and does not claim to be post-quantum.
 - Not chosen: replacing the secret after every session. The two sides could fall out of step, and this layer is a second line of defence.
 - Not chosen: a post-quantum key exchange. No proven Dart library for one was found.
 

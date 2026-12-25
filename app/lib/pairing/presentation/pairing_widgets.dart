@@ -244,6 +244,12 @@ class const DesktopGatewayCard({
   }
 }
 
+const encryptionRow = ApolloInfoRow(
+  label: 'Encryption',
+  value: 'End to end · Noise',
+  isMono: true,
+);
+
 class const ApolloInlineCodeChip(final String text, {super.key})
     extends StatelessWidget {
   @override

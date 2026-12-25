@@ -39,11 +39,7 @@ class const PairedScreen({
                 value: gateway.relayHostLabel,
                 isMono: true,
               ),
-              const ApolloInfoRow(
-                label: 'Encryption',
-                value: 'End to end · Noise',
-                isMono: true,
-              ),
+              encryptionRow,
             ],
           ),
       ],

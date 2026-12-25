@@ -388,11 +388,7 @@ class const _HermesGatewaySection({
                 value: gateway.relayHostLabel,
                 isMono: true,
               ),
-              const ApolloInfoRow(
-                label: 'Encryption',
-                value: 'End to end · post-quantum',
-                isMono: true,
-              ),
+              encryptionRow,
             ],
           ),
       ],
