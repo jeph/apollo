@@ -19,7 +19,14 @@ internal fun ApolloAccessibilityService.control(
     val windows = requireNotNull(getSystemService(WindowManager::class.java))
     val bubbles = { app.assistant.floatingBubbles.map { it.boundsOnScreen } }
     val openSheet = { app.assistant.sheet?.takeIf { it.shown } }
-    val listener = SessionControls()
+    lateinit var control: PhoneControl
+    val listener = object : ControlOverlayListener {
+        override fun onStop() = control.finish(PhoneError.STOPPED)
+
+        override fun onResume() = control.resume()
+
+        override fun onUserTouched() = control.userTouched()
+    }
     val overlay = ControlOverlay(this, windows, bubbles, { openSheet() != null }, listener)
     val apps = PackageManagerApps(packageManager, reading)
     val shots = ServiceShots(this, scope, openSheet)
@@ -29,16 +36,16 @@ internal fun ApolloAccessibilityService.control(
         eyes = ServiceEyes(
             this,
             windows,
-            ScreenLister(apps::labelOf),
+            ScreenLister(packageManager::labelOf),
             reading,
             ScreenSecrecy(this, shots, reading),
             gaps
         ),
         hands = ServiceHands(this, overlay.ownGesture, reading),
         apps = apps,
-        display = ServiceDisplay(overlay),
+        display = overlay,
         camera = RetouchingCamera(
-            ServiceCamera(this, windows, shots, reading, gaps, overlays, apps::labelOf),
+            ServiceCamera(this, windows, shots, reading, gaps, overlays, packageManager::labelOf),
             SystemClock::uptimeMillis
         ),
         presence = AssistantPresence(
@@ -47,8 +54,7 @@ internal fun ApolloAccessibilityService.control(
         )
     )
     val tools = ControlTools(ports)
-    val control = PhoneControl(scope, tools)
-    listener.control = control
+    control = PhoneControl(scope, tools)
     overlayBounds = { overlay.reach }
     onScreenOff = { control.finish(PhoneError.CLOSED) }
     onEvent = { event ->
@@ -58,20 +64,4 @@ internal fun ApolloAccessibilityService.control(
         }
     }
     return control
-}
-
-private class SessionControls : ControlOverlayListener {
-    var control: PhoneControl? = null
-
-    override fun onStop() {
-        control?.finish(PhoneError.STOPPED)
-    }
-
-    override fun onResume() {
-        control?.resume()
-    }
-
-    override fun onUserTouched() {
-        control?.userTouched()
-    }
 }

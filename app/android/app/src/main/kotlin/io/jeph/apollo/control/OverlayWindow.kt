@@ -41,11 +41,11 @@ internal class OverlayWindow(
     /** Room above and below the box, in which it slides across the edge of the screen. */
     private var margin = 0
     private var isEntering = false
-    var box: OverlayBox? = null
+    var box: ScreenArea? = null
         private set
 
     /** Where the content can be right now. */
-    val reach: OverlayBox?
+    val reach: ScreenArea?
         get() {
             val box = box ?: return null
             if (content?.translationY == 0f) return box
@@ -71,7 +71,7 @@ internal class OverlayWindow(
     fun shows(content: View) = content.parent === frame
 
     /** [edge] is the most that lies between the place of a box and the edge of the screen. */
-    fun show(content: View, place: OverlayBox, edge: Int) {
+    fun show(content: View, place: ScreenArea, edge: Int) {
         if (!shows(content)) {
             frame.removeAllViews()
             frame.addView(content)
@@ -79,7 +79,7 @@ internal class OverlayWindow(
         if (box != place) move(place, edge)
     }
 
-    private fun move(place: OverlayBox, margin: Int) {
+    private fun move(place: ScreenArea, margin: Int) {
         val isNew = box == null
         box = place
         this.margin = margin
@@ -186,7 +186,3 @@ private fun View.slide(
     onEnd: (() -> Unit)? = null
 ) = animate().translationY(to).setDuration(durationMs).setInterpolator(pace)
     .withEndAction(onEnd).start()
-
-internal fun Rect.toOverlayBox() = OverlayBox(left, top, right, bottom)
-
-internal fun OverlayBox.toRect() = Rect(left, top, right, bottom)

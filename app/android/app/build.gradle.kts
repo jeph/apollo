@@ -134,11 +134,6 @@ configure<com.android.build.api.dsl.ApplicationExtension> {
     }
 
     buildTypes {
-        debug {
-            isDebuggable = true
-            isMinifyEnabled = false
-            isShrinkResources = false
-        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

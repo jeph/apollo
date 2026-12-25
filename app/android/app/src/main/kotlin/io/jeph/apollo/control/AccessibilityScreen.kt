@@ -59,6 +59,8 @@ internal fun AccessibilityWindowInfo.area(): ScreenArea =
 
 internal fun Rect.toScreenArea() = ScreenArea(left, top, right, bottom)
 
+internal fun ScreenArea.toRect() = Rect(left, top, left + width, top + height)
+
 private class NodeWalk(
     private val display: ScreenArea,
     private val isUnderSheet: Boolean,

@@ -3,12 +3,10 @@ package io.jeph.apollo.overlay
 import android.animation.ValueAnimator
 import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.Intent
 import android.graphics.Rect
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup.LayoutParams
-import android.view.WindowInsets
 import android.view.animation.PathInterpolator
 import androidx.core.net.toUri
 import androidx.core.view.doOnLayout
@@ -85,11 +83,7 @@ internal class OverlayHost(
             BubbleService.start(context)
             return
         }
-        val intent = Intent(
-            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-            "package:${context.packageName}".toUri()
-        )
-        context.startActivity(intent)
+        context.startActivity(context.packageSettings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
         openingSettings = true
     }
 
@@ -313,8 +307,7 @@ private class OverlayPanel(
     }
 
     private fun updateDock(row: BubbleStrip, location: IntArray) {
-        val types = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
-        val safe = row.rootWindowInsets.getInsetsIgnoringVisibility(types)
+        val safe = row.rootWindowInsets.getInsetsIgnoringVisibility(SAFE_AREA)
         val density = row.resources.displayMetrics.density
         val width = row.width - safe.left - safe.right
         val height = row.height - safe.top - safe.bottom

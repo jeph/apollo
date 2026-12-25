@@ -102,5 +102,3 @@ private fun IntArray.roughness(): Double = asSequence()
     .average()
 
 private val Bitmap.area get() = ScreenArea(0, 0, width, height)
-
-private fun ScreenArea.toRect() = Rect(left, top, left + width, top + height)

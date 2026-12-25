@@ -1,17 +1,15 @@
 package io.jeph.apollo.assistant
 
 import android.app.KeyguardManager
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.Bundle
 import android.service.voice.VoiceInteractionSession
 import android.view.WindowManager.LayoutParams
-import androidx.core.content.ContextCompat
 import io.jeph.apollo.R
+import io.jeph.apollo.overlay.ActionReceiver
 import io.jeph.apollo.overlay.ApolloApplication
 import io.jeph.apollo.overlay.coverCutout
 
@@ -27,9 +25,10 @@ internal class AssistantSession(context: Context, private val app: ApolloApplica
     private var target = GestureTarget.SHEET
     private val lock = SessionLock(this)
     private val look = SessionLook(this, host, lock)
-    private val onScreenOff = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = hide()
-    }
+
+    // The constructor's context is the service, and Android drops its receivers before onDestroy.
+    private val screenOff =
+        ActionReceiver(this.context, Intent.ACTION_SCREEN_OFF, onAction = ::hide)
 
     init {
         setTheme(R.style.AssistantTheme)
@@ -38,12 +37,7 @@ internal class AssistantSession(context: Context, private val app: ApolloApplica
     override fun onCreate() {
         super.onCreate()
         panel.attributes = panel.attributes.apply { coverCutout() }
-        ContextCompat.registerReceiver(
-            context,
-            onScreenOff,
-            IntentFilter(Intent.ACTION_SCREEN_OFF),
-            ContextCompat.RECEIVER_NOT_EXPORTED
-        )
+        screenOff.register()
     }
 
     override fun onPrepareShow(args: Bundle?, showFlags: Int) {
@@ -124,7 +118,7 @@ internal class AssistantSession(context: Context, private val app: ApolloApplica
     }
 
     override fun onDestroy() {
-        context.unregisterReceiver(onScreenOff)
+        screenOff.unregister()
         lock.close()
         captures.close()
         host.sheet?.dispose()

@@ -12,12 +12,12 @@ import io.jeph.apollo.live.screen.ScreenShare
 import io.jeph.apollo.live.screen.ScreenShareChannel
 import io.jeph.apollo.overlay.ApolloApplication
 import java.util.Locale
+import java.util.TimeZone
 
 internal class LiveHost(app: ApolloApplication) {
     private var channel: MethodChannel? = null
     val consent = ScreenConsent(app)
     val microphone = LiveMicrophone(ForegroundMicrophone(app), VoiceCallAudio(app), ::send)
-    private val timeZoneChannel = TimeZoneChannel()
     private val loudnessChannels = listOf(
         // Without the echo of the voice.
         LoudnessChannel("apollo/live-microphone-loudness") { it.capturePostProcessing },
@@ -37,7 +37,12 @@ internal class LiveHost(app: ApolloApplication) {
             setMethodCallHandler(::handle)
         }
         screenChannel.attach(messenger)
-        timeZoneChannel.attach(messenger)
+        MethodChannel(messenger, "apollo/time-zone").setMethodCallHandler { call, reply ->
+            when (call.method) {
+                "name" -> reply.success(TimeZone.getDefault().id)
+                else -> reply.notImplemented()
+            }
+        }
         loudnessChannels.forEach { it.attach(engine) }
     }
 
@@ -45,7 +50,6 @@ internal class LiveHost(app: ApolloApplication) {
         channel?.setMethodCallHandler(null)
         channel = null
         screenChannel.detach()
-        timeZoneChannel.detach()
         loudnessChannels.forEach(LoudnessChannel::detach)
         microphone.stop()
     }

@@ -5,12 +5,12 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
-import androidx.core.net.toUri
 import androidx.core.os.bundleOf
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.jeph.apollo.overlay.ApolloApplication
+import io.jeph.apollo.overlay.packageSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
 
@@ -68,13 +68,8 @@ internal class ControlHost(private val app: ApolloApplication) {
 
             "openAccessibilitySettings" -> open(app.accessibilitySettings(), reply)
 
-            "openAppInfo" -> open(
-                Intent(
-                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    "package:${app.packageName}".toUri()
-                ),
-                reply
-            )
+            "openAppInfo" ->
+                open(app.packageSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS), reply)
 
             "perform" -> perform(call, reply)
 

@@ -92,11 +92,7 @@ internal class SideButtons(
     }
 
     private fun place(spot: CardSpot) {
-        val room = CardRoom(
-            spot.area.width(),
-            spot.area.height(),
-            context.resources.displayMetrics.density
-        )
+        val room = spot.room(context.resources.displayMetrics.density)
         frame.measure(
             MeasureSpec.makeMeasureSpec(room.width, MeasureSpec.AT_MOST),
             MeasureSpec.makeMeasureSpec(room.maxHeight, MeasureSpec.AT_MOST)

@@ -8,11 +8,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.service.voice.VoiceInteractionService
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import io.jeph.apollo.overlay.packageSettings
 
 internal class AssistantAccess(private val context: Context) {
     val selected get() = requireNotNull(context.getSystemService(RoleManager::class.java))
@@ -37,10 +37,7 @@ internal class AssistantAccess(private val context: Context) {
 
     private fun overlayPrompt(): Intent? {
         if (overlay) return null
-        return Intent(
-            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-            Uri.fromParts("package", context.packageName, null)
-        )
+        return context.packageSettings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
     }
 
     private fun microphonePrompt(): Intent? {
@@ -61,10 +58,8 @@ internal class AssistantAccess(private val context: Context) {
     }
 
     fun openAppSettings() = context.startActivity(
-        Intent(
-            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-            Uri.fromParts("package", context.packageName, null)
-        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.packageSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     )
 
     fun openSettings() = try {

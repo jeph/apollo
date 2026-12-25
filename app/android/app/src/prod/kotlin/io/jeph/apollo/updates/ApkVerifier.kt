@@ -5,6 +5,8 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.pm.Signature
 import java.io.File
+import java.io.OutputStream
+import java.security.DigestInputStream
 import java.security.MessageDigest
 
 internal class ApkVerifier(private val context: Context) {
@@ -46,13 +48,8 @@ private fun PackageInfo.currentSigners(): Set<Signature> {
 
 private fun File.sha256(): String {
     val digest = MessageDigest.getInstance("SHA-256")
-    inputStream().use { input ->
-        val buffer = ByteArray(TRANSFER_BUFFER_BYTES)
-        while (true) {
-            val count = input.read(buffer)
-            if (count == -1) break
-            digest.update(buffer, 0, count)
-        }
+    DigestInputStream(inputStream(), digest).use {
+        it.copyTo(OutputStream.nullOutputStream(), TRANSFER_BUFFER_BYTES)
     }
     return digest.digest().toHexString()
 }

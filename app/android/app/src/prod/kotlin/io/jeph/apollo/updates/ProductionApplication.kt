@@ -6,11 +6,11 @@ import android.content.Intent
 import android.provider.Settings
 import android.util.Log
 import androidx.core.content.FileProvider
-import androidx.core.net.toUri
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.jeph.apollo.overlay.ApolloApplication
+import io.jeph.apollo.overlay.packageSettings
 import java.io.File
 
 class UpdateProvider : FileProvider()
@@ -79,10 +79,8 @@ private class UpdateChannel(
         result.success(null)
     }
 
-    private fun requestPermission() {
-        val packageUri = "package:${activity.packageName}".toUri()
-        open(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, packageUri))
-    }
+    private fun requestPermission() =
+        open(activity.packageSettings(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES))
 
     private fun showInstaller(file: File) {
         if (activity.isDestroyed || activity.isFinishing || !activity.hasWindowFocus()) return

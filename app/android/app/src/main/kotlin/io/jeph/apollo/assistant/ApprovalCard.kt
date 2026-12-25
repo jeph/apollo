@@ -16,7 +16,9 @@ internal class CardSpot(
     val onRight: Boolean,
     val area: Rect,
     val alpha: Float
-)
+) {
+    fun room(density: Float) = CardRoom(area.width(), area.height(), density)
+}
 
 /** The question beside the bubble. It has its own window, so touches next to it pass. */
 internal class ApprovalCard(
@@ -45,11 +47,7 @@ internal class ApprovalCard(
         val look = Look(
             approval,
             dark,
-            CardRoom(
-                spot.area.width(),
-                spot.area.height(),
-                context.resources.displayMetrics.density
-            ),
+            spot.room(context.resources.displayMetrics.density),
             context.resources.configuration.densityDpi,
             context.resources.configuration.fontScale
         )

@@ -1,6 +1,5 @@
 package io.jeph.apollo.assistant
 
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.os.Handler
@@ -13,6 +12,7 @@ import android.view.View
 import android.view.WindowManager
 import androidx.core.os.bundleOf
 import androidx.core.view.doOnAttach
+import io.jeph.apollo.control.labelOf
 import io.jeph.apollo.overlay.afterFrame
 import kotlin.concurrent.thread
 
@@ -42,14 +42,7 @@ internal abstract class SessionStage(private val session: VoiceInteractionSessio
         }
     }
 
-    override fun appLabel(packageName: String): String? {
-        val packages = session.context.packageManager
-        return try {
-            packages.getApplicationLabel(packages.getApplicationInfo(packageName, 0)).toString()
-        } catch (_: PackageManager.NameNotFoundException) {
-            null
-        }
-    }
+    override fun appLabel(packageName: String) = session.context.packageManager.labelOf(packageName)
 }
 
 internal class SheetStage(private val session: VoiceInteractionSession) : SessionStage(session) {

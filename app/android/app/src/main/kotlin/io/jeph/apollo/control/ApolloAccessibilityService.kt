@@ -2,13 +2,10 @@ package io.jeph.apollo.control
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
-import android.content.BroadcastReceiver
-import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.graphics.Rect
 import android.view.accessibility.AccessibilityEvent
-import androidx.core.content.ContextCompat
+import io.jeph.apollo.overlay.ActionReceiver
 import io.jeph.apollo.overlay.ApolloApplication
 
 private const val NO_APP = "none"
@@ -23,20 +20,12 @@ class ApolloAccessibilityService : AccessibilityService() {
 
     /** Where phone control shows something on the display. */
     internal var overlayBounds: (() -> Rect?)? = null
-    private val screenOff = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            onScreenOff?.invoke()
-        }
-    }
+    private val screenOff =
+        ActionReceiver(this, Intent.ACTION_SCREEN_OFF) { onScreenOff?.invoke() }
 
     override fun onCreate() {
         super.onCreate()
-        ContextCompat.registerReceiver(
-            this,
-            screenOff,
-            IntentFilter(Intent.ACTION_SCREEN_OFF),
-            ContextCompat.RECEIVER_NOT_EXPORTED
-        )
+        screenOff.register()
     }
 
     override fun onServiceConnected() {
@@ -57,7 +46,7 @@ class ApolloAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
-        unregisterReceiver(screenOff)
+        screenOff.unregister()
         host.disconnected(this)
         super.onDestroy()
     }

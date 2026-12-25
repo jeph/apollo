@@ -1,10 +1,7 @@
 package io.jeph.apollo.overlay
 
 import android.Manifest
-import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.PixelFormat
 import android.net.Uri
@@ -15,7 +12,6 @@ import android.view.WindowManager
 import android.view.WindowManager.LayoutParams as WindowParams
 import android.widget.FrameLayout
 import android.window.OnBackInvokedDispatcher
-import androidx.core.content.ContextCompat
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
@@ -36,11 +32,8 @@ internal class BubbleWindow(private val app: ApolloApplication, private val cont
         dismiss = { host.dismiss() }
     )
     private val engine = flutter.engine
-    private val systemDialogs = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            host.dismiss()
-        }
-    }
+    private val systemDialogs =
+        ActionReceiver(context, SYSTEM_DIALOGS_CLOSED) { host.dismiss() }
     val container: FrameLayout = object : HomeSwipeLayout(context) {
         override fun onHomeSwipe() = host.dismiss()
 
@@ -84,12 +77,7 @@ internal class BubbleWindow(private val app: ApolloApplication, private val cont
 
     fun show() {
         if (container.parent != null || !windows.addPanel(container, params)) return
-        ContextCompat.registerReceiver(
-            context,
-            systemDialogs,
-            IntentFilter(SYSTEM_DIALOGS_CLOSED),
-            ContextCompat.RECEIVER_NOT_EXPORTED
-        )
+        systemDialogs.register()
         flutter.attach()
         host.start()
         flutter.resume()
@@ -106,7 +94,7 @@ internal class BubbleWindow(private val app: ApolloApplication, private val cont
 
     fun hide() {
         if (container.parent == null) return
-        context.unregisterReceiver(systemDialogs)
+        systemDialogs.unregister()
         pendingAction?.close()
         flutter.detach()
         windows.removeViewImmediate(container)

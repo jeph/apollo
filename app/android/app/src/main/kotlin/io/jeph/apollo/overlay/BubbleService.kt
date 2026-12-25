@@ -1,12 +1,7 @@
 package io.jeph.apollo.overlay
 
 import android.app.AppOpsManager
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -16,9 +11,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.util.Log
 import android.view.WindowManager
-import androidx.core.app.NotificationCompat
-import io.jeph.apollo.MainActivity
-import io.jeph.apollo.R
+import io.jeph.apollo.ongoingNotification
 import io.jeph.apollo.startsInForeground
 
 class BubbleService : Service() {
@@ -141,25 +134,10 @@ class BubbleService : Service() {
         return foreground
     }
 
-    private fun notification(): Notification {
-        val channel = NotificationChannel(CHANNEL_ID, "Bubbles", NotificationManager.IMPORTANCE_LOW)
-        channel.setShowBadge(false)
-        requireNotNull(getSystemService(NotificationManager::class.java))
-            .createNotificationChannel(channel)
-        val launcher = Intent.makeMainActivity(ComponentName(this, MainActivity::class.java))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-        val openApp = PendingIntent.getActivity(this, 0, launcher, PendingIntent.FLAG_IMMUTABLE)
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .setSmallIcon(R.drawable.ic_apollo_bubble)
-            .setContentTitle("Apollo bubbles are on")
-            .setContentText("Open Apollo to manage bubbles in Settings.")
-            .setContentIntent(openApp)
-            .setCategory(Notification.CATEGORY_SERVICE)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .build()
-    }
+    private fun notification() = ongoingNotification(CHANNEL_ID, "Bubbles")
+        .setContentTitle("Apollo bubbles are on")
+        .setContentText("Open Apollo to manage bubbles in Settings.")
+        .build()
 
     companion object {
         private const val TAG = "BubbleService"

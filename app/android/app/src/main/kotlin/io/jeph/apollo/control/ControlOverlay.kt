@@ -9,9 +9,13 @@ import android.view.View.MeasureSpec
 import android.view.WindowManager
 import io.jeph.apollo.R
 import io.jeph.apollo.overlay.safeArea
+import kotlin.coroutines.resume
 import kotlin.math.roundToInt
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val MAX_WIDTH_DP = 384
+private const val FINGER = 24
 
 internal interface ControlOverlayListener {
     fun onStop()
@@ -28,28 +32,28 @@ internal class ControlOverlay(
     private val bubbles: () -> List<Rect>,
     private val isSheetOpen: () -> Boolean,
     private val listener: ControlOverlayListener
-) {
+) : ControlDisplay {
     /** Tell it when a gesture or click of Apollo starts and ends, or it counts as the user's. */
     val ownGesture = OwnGesture(SystemClock::uptimeMillis)
-    val touches = TouchWatch(context, windows, ::touched)
+    private val touches = TouchWatch(context, windows, ::touched)
     private val window = OverlayWindow(context, windows, ::rebuild)
     private val slide = BarSlide(window)
     private var status: ControlStatus? = null
     private var pill: ControlPill? = null
     private var avoided: Rect? = null
     private val density get() = context.resources.displayMetrics.density
-    private val area get() = windows.safeArea().toOverlayBox()
+    private val area get() = windows.safeArea().toScreenArea()
     private val width get() = area.width.coerceAtMost((MAX_WIDTH_DP * density).roundToInt())
 
     /** Where the overlay is on the display, or null while nothing is shown. */
-    val bounds get() = window.box?.toRect()
+    private val bounds get() = window.box?.toRect()
 
     /** Where any of it can be seen, also while it slides. */
     val reach get() = window.reach?.toRect()
 
-    fun showStep(text: String) = show(ControlStatus.Step(plainLabel(text)))
+    override fun showStep(text: String) = show(ControlStatus.Step(plainLabel(text)))
 
-    fun showPaused() = show(ControlStatus.Paused)
+    override fun showPaused() = show(ControlStatus.Paused)
 
     private fun show(shown: ControlStatus) {
         // The theme or font size may have changed since it was needed last.
@@ -59,20 +63,25 @@ internal class ControlOverlay(
         slide.shown()
     }
 
-    fun hide() {
+    override fun hide() {
         avoided = null
         status = null
         slide.leave()
     }
 
-    /**
-     * Keeps clear of [target] from now on, as far as the screen has room. [onMoved] is called once
-     * a gesture there no longer reaches the overlay, unless the overlay is hidden first.
-     */
-    fun moveAwayFrom(target: Rect, onMoved: () -> Unit) {
-        avoided = Rect(target)
+    override fun watchTouches(on: Boolean) = touches.watch(on)
+
+    /** Keeps clear of [point] from now on, and waits until a gesture there passes the overlay. */
+    override suspend fun clear(point: ScreenPoint): Boolean {
+        avoided = Rect(point.x - FINGER, point.y - FINGER, point.x + FINGER, point.y + FINGER)
         place()
-        if (window.box == null) onMoved() else window.whenSettled(onMoved)
+        if (window.box == null) return true
+        val hasMoved = withTimeoutOrNull(ControlTiming.OVERLAY_MOVES_MS) {
+            suspendCancellableCoroutine { waiting ->
+                window.whenSettled { waiting.resume(true) }
+            }
+        }
+        return hasMoved == true && bounds?.contains(point.x, point.y) != true
     }
 
     private fun rebuild() {
@@ -100,9 +109,9 @@ internal class ControlOverlay(
         val left = area.left + (area.width - width) / 2
         val top = window.box?.top?.takeIf { window.shows(content) } ?: area.top
         val box = placeOverlay(
-            wanted = OverlayBox(left, top, left + width, top + content.measuredHeight),
+            wanted = ScreenArea(left, top, left + width, top + content.measuredHeight),
             area = area,
-            avoided = (bubbles() + listOfNotNull(avoided)).map { it.toOverlayBox() }
+            avoided = (bubbles() + listOfNotNull(avoided)).map { it.toScreenArea() }
         )
         val display = windows.maximumWindowMetrics.bounds
         val edge = maxOf(area.top - display.top, display.bottom - area.bottom)

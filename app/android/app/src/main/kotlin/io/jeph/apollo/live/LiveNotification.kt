@@ -1,16 +1,12 @@
 package io.jeph.apollo.live
 
 import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.content.ComponentName
 import android.content.Intent
 import androidx.core.app.NotificationCompat
-import io.jeph.apollo.MainActivity
-import io.jeph.apollo.R
 import io.jeph.apollo.agent.agentName
+import io.jeph.apollo.ongoingNotification
 import io.jeph.apollo.startsInForeground
 
 private const val CHANNEL_ID = "apollo_live"
@@ -26,30 +22,17 @@ internal fun Service.entersForeground(type: Int): Boolean = startsInForeground {
 }
 
 private fun Service.liveNotification(): Notification {
-    val channel = NotificationChannel(CHANNEL_ID, "Live", NotificationManager.IMPORTANCE_LOW)
-    channel.setShowBadge(false)
-    requireNotNull(getSystemService(NotificationManager::class.java))
-        .createNotificationChannel(channel)
-    val launcher = Intent.makeMainActivity(ComponentName(this, MainActivity::class.java))
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-    val openApp = PendingIntent.getActivity(this, 0, launcher, PendingIntent.FLAG_IMMUTABLE)
     val hangUp = PendingIntent.getService(
         this,
         0,
         Intent(this, LiveService::class.java).setAction(HANG_UP),
         PendingIntent.FLAG_IMMUTABLE
     )
-    return NotificationCompat.Builder(this, CHANNEL_ID)
+    return ongoingNotification(CHANNEL_ID, "Live")
         .setContentTitle("Live is on")
         .setContentText("$agentName can hear you while you use other apps.")
         .addAction(0, "Hang up", hangUp)
-        .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-        .setSmallIcon(R.drawable.ic_apollo_bubble)
-        .setContentIntent(openApp)
-        .setCategory(Notification.CATEGORY_SERVICE)
         // Android hides private notifications while the screen is shared, also from the user.
         .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-        .setOngoing(true)
-        .setOnlyAlertOnce(true)
         .build()
 }

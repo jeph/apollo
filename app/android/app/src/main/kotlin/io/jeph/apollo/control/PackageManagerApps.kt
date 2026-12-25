@@ -28,14 +28,14 @@ internal class PackageManagerApps(
     }
 
     override fun named(packageName: String) =
-        ControlledApp(packageName, labelOf(packageName) ?: packageName)
-
-    fun labelOf(packageName: String): String? = try {
-        packages.getApplicationLabel(packages.getApplicationInfo(packageName, 0)).toString()
-    } catch (_: PackageManager.NameNotFoundException) {
-        null
-    }
+        ControlledApp(packageName, packages.labelOf(packageName) ?: packageName)
 
     private fun resolve(intent: Intent): ResolveInfo? =
         packages.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+}
+
+internal fun PackageManager.labelOf(packageName: String): String? = try {
+    getApplicationLabel(getApplicationInfo(packageName, 0)).toString()
+} catch (_: PackageManager.NameNotFoundException) {
+    null
 }
