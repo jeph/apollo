@@ -248,7 +248,7 @@ These go out like [the others](#messages), on `commentary`, except the answer to
 
 | When | Text |
 | --- | --- |
-| Sharing starts | `The user now shares their screen with you. You get a note with what is on it whenever it changes. Answer questions about the screen yourself, at once, from the newest note only. When you are told that the screen has changed and the new note hasn't come yet, or the note doesn't have the answer, hand the question over and say "Let me look." Never answer from an older note. Never mention the notes, and don't talk about the screen until the user asks.` |
+| Sharing starts | `The user now shares their screen with you. You get a note with what is on it whenever it changes. Answer questions about the screen yourself, at once, from the newest note only. If they ask something while a new note is still on its way, or the note doesn't have the answer, hand that question over and say "Let me look." Never hand over a question you have already answered, also when the screen changes. Never answer from an older note. Never mention the notes, and don't talk about the screen until the user asks.` |
 | The user declines | `The user didn't share their screen, so you still can't see it. Don't ask for it again by yourself.` |
 | The screen changes | `The user's screen has just changed. The earlier note is out of date. A new one follows.` |
 | The new note | `The user's screen now, only for when they ask: <note>` |
