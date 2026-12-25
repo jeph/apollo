@@ -342,22 +342,22 @@ void main() {
       ]);
     });
 
-    test(
-      'should ask Android to close and open the sheet and open the app',
-      () async {
-        answer(() => null);
+    test('should ask Android to close, dismiss and open the sheet and open '
+        'the app', () async {
+      answer(() => null);
 
-        await assistant.close();
-        await assistant.openSheet();
-        await assistant.openApp();
+      await assistant.close();
+      await assistant.dismiss();
+      await assistant.openSheet();
+      await assistant.openApp();
 
-        expect(calls, [
-          isMethodCall('close', arguments: null),
-          isMethodCall('openSheet', arguments: null),
-          isMethodCall('openApp', arguments: null),
-        ]);
-      },
-    );
+      expect(calls, [
+        isMethodCall('close', arguments: null),
+        isMethodCall('dismiss', arguments: null),
+        isMethodCall('openSheet', arguments: null),
+        isMethodCall('openApp', arguments: null),
+      ]);
+    });
 
     for (final opened in [true, false]) {
       test('should say whether Android opened a link: '

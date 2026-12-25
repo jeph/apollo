@@ -159,6 +159,8 @@ final class AndroidAssistant implements AssistantPlatform {
   @override
   Future<void> close() => _invoke('close');
   @override
+  Future<void> dismiss() => _invoke('dismiss');
+  @override
   Future<void> openSheet() => _invoke('openSheet');
   @override
   Future<void> openApp() => _invoke('openApp');

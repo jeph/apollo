@@ -247,6 +247,7 @@ Apollo refuses these. Hermes has to leave them to you.
 - Text and attachments you haven't sent wait in their own chat, also in a new one, until Apollo restarts. The power button opens a new chat with whatever is waiting there.
 - If the connection takes longer than a second, the sheet says "Connecting…" in place of the chat's title, or above the row in a new chat. It tells you at once when Hermes or the relay can't be reached.
 - To take a chat out of the row, drag it down onto the X. It stays in All chats and comes back when you open it there, or when it has something new and you tap the bubble. News in a chat outside the row shows as a dot on the last button.
+- To close the sheet without leaving the bubble on the screen, drag Apollo's bubble or the last button onto the X. That does the same as [dropping the bubble](#bubble) there while the sheet is closed. With TalkBack, use the action **Dismiss the assistant** of either one.
 - To add a picture of the app below, tap **+** and choose **Screenshot**. Apollo isn't in the picture. This also works with **Hermes can see my screen** turned off.
 - Images, GIFs and stickers from your keyboard are attached like files.
 - If Hermes is still working, a new message stops that work first, whatever Hermes's `/busy` mode is. If Hermes asked a question that takes text, the message answers it. Approvals and choices need a tap, and until then a message stays in the text field.

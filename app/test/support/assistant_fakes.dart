@@ -52,6 +52,7 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   int takeovers = 0;
   final List<OrbPlace> flight = [];
   int closes = 0;
+  int dismissals = 0;
   int sheetOpenings = 0;
   int appOpenings = 0;
   int captures = 0;
@@ -162,6 +163,12 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   Future<void> close() async {
     _throwFailure();
     closes++;
+  }
+
+  @override
+  Future<void> dismiss() async {
+    _throwFailure();
+    dismissals++;
   }
 
   @override

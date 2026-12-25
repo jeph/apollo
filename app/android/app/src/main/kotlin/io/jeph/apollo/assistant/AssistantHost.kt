@@ -124,7 +124,10 @@ internal class AssistantHost(private val app: ApolloApplication) {
             "enter", "takeOver", "showFlight" ->
                 openSheet?.handover?.handle(call, reply) ?: reply.unavailable()
 
-            "close", "openSheet", "openApp", "openAppSettings" -> switch(call.method, reply)
+            "close", "dismiss", "openSheet", "openApp", "openAppSettings" -> switch(
+                call.method,
+                reply
+            )
 
             "capture" -> capture(access.screen, reply, app.control)
 
@@ -169,6 +172,8 @@ internal class AssistantHost(private val app: ApolloApplication) {
     private fun switch(to: String, reply: MethodChannel.Result) {
         when (to) {
             "close" -> sheet?.hide()
+
+            "dismiss" -> sheet?.hide(keepsBubble = false)
 
             // Otherwise Android would ask for the PIN when a call ends by itself.
             "openSheet" -> if (unlocked) bubble.openSheet() else return reply.unavailable()

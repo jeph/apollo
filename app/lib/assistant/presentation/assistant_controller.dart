@@ -532,6 +532,9 @@ final class AssistantController extends ChangeNotifier {
 
   Future<void> close() => _request(_platform.close);
 
+  /// Closes the sheet and takes the bubble away with it.
+  Future<void> dismiss() => _request(_platform.dismiss);
+
   Future<void> openApp() => _request(_platform.openApp);
 
   Future<bool> openLink(Uri uri) async {

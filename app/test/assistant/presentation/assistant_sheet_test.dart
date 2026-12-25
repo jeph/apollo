@@ -722,6 +722,23 @@ void main() {
       expect(platform.closes, 2);
     });
 
+    testWidgets('should leave no bubble when it is dropped on the X', (
+      tester,
+    ) async {
+      await open(tester);
+      final drag = await tester.startGesture(tester.getCenter(bubble));
+      await drag.moveBy(const Offset(0, 30));
+      await tester.pump();
+      final target = find.byKey(const ValueKey('assistant-row-remove'));
+      await drag.moveTo(tester.getCenter(target));
+      await settle(tester);
+
+      await drag.up();
+      await settle(tester);
+
+      expect((platform.dismissals, platform.closes), (1, 0));
+    });
+
     group('from the row of chats', () {
       Finder circle(String id) => find.byKey(ValueKey('assistant-row-$id'));
       const between = Offset(AssistantRowCircle.size / 2 + 4.5, 0);

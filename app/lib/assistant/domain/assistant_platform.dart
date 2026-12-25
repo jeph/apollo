@@ -89,8 +89,9 @@ enum BubbleGesture {
   /// TalkBack and the approval beside the bubble report it without one.
   doubleTap,
 
-  /// Dropped on the X. The bubble is already gone. Render a look without a call
-  /// once the microphone is free, which then leads to [AssistantDismissed].
+  /// Dropped on the X, at the edge of the screen or in the sheet. The bubble is
+  /// already gone. Render a look without a call once the microphone is free,
+  /// which then leads to [AssistantDismissed].
   drop,
 
   /// Chosen after holding the bubble, or with TalkBack.
@@ -186,6 +187,10 @@ abstract interface class AssistantPlatform {
   /// stretches it along the way and lets it wobble when it lands.
   Future<void> showFlight(OrbPlace place);
   Future<void> close();
+
+  /// Closes the sheet as [close] does, but no bubble stays, as after dropping
+  /// it on the X. [AssistantClosed] comes first and then what the X leads to.
+  Future<void> dismiss();
 
   /// Opens the sheet with the last chat, as a tap on the bubble does outside a
   /// Live call. Keep the Live look until [AssistantOpened], because Android may

@@ -15,13 +15,14 @@ class AssistantRowCircle extends StatelessWidget {
   const new({
     required this.label,
     required this.onTap,
+    required this.removeLabel,
+    required this.onRemove,
     required this.child,
     this.selected = false,
     this.outlined = true,
     this.working = false,
     this.hasNews = false,
     this.tapHint,
-    this.onRemove,
     super.key,
   });
 
@@ -39,7 +40,10 @@ class AssistantRowCircle extends StatelessWidget {
 
   /// What a tap does where the [label] doesn't say so.
   final String? tapHint;
-  final VoidCallback? onRemove;
+
+  /// What dropping this on the X does, for TalkBack.
+  final String removeLabel;
+  final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
@@ -54,7 +58,7 @@ class AssistantRowCircle extends StatelessWidget {
       label: label,
       onTapHint: tapHint,
       customSemanticsActions: {
-        const CustomSemanticsAction(label: 'Remove from row'): ?onRemove,
+        CustomSemanticsAction(label: removeLabel): onRemove,
       },
       child: SizedBox.square(
         dimension: size,

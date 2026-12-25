@@ -103,6 +103,7 @@ void main() {
                 chat: stack.controller,
                 openIds: openIds,
                 bubble: const ColoredBox(color: Colors.purple),
+                draggedBubble: const ColoredBox(color: Colors.pink),
                 bubbleLanded: true,
                 place: place,
                 margin: 8,
@@ -120,6 +121,7 @@ void main() {
                   openIds.remove(id);
                 }),
                 onClose: () => opened.add('close'),
+                onDismiss: () => opened.add('dismiss'),
                 onOpenAll: () {
                   opened.add('all');
                   setState(() => place = AssistantPlace.allChats);
@@ -557,6 +559,64 @@ void main() {
       expect(tester.getCenter(circle('1')), place);
     });
 
+    for (final (name, id) in [('the bubble', 'new'), ('All chats', 'all')]) {
+      testWidgets('should dismiss the assistant with $name on the X', (
+        tester,
+      ) async {
+        await connectMany(tester, 2);
+        await show(tester);
+
+        final gesture = await tester.startGesture(tester.getCenter(circle(id)));
+        await gesture.moveBy(const Offset(0, 30));
+        await tester.pump();
+        await gesture.moveTo(tester.getCenter(remove));
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(opened, isEmpty);
+        await gesture.up();
+        await tester.pumpAndSettle();
+
+        expect(opened, ['dismiss']);
+        expect(closed, isEmpty);
+        expect(remove, findsNothing);
+      });
+
+      testWidgets('should put $name back that is dropped elsewhere', (
+        tester,
+      ) async {
+        await connectMany(tester, 2);
+        await show(tester);
+        final before = tester.getCenter(circle(id));
+
+        final gesture = await hold(tester, id);
+        await gesture.moveBy(const Offset(-20, -200));
+        await tester.pump(const Duration(milliseconds: 200));
+        await gesture.up();
+        await tester.pumpAndSettle();
+
+        expect(opened, isEmpty);
+        expect(remove, findsNothing);
+        expect(tester.getCenter(circle(id)), before);
+        expect(circle(id).hitTestable(), findsOneWidget);
+      });
+    }
+
+    testWidgets('should reach the X with a button that scrolled into sight', (
+      tester,
+    ) async {
+      await connectMany(tester, 12);
+      place = AssistantPlace.allChats;
+      await show(tester);
+      await tester.pumpAndSettle();
+
+      final gesture = await hold(tester, 'all');
+      await gesture.moveTo(tester.getCenter(remove));
+      await tester.pump(const Duration(milliseconds: 200));
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(opened, ['dismiss']);
+    });
+
     testWidgets('should put a chat back when Android takes the touch away', (
       tester,
     ) async {
@@ -611,6 +671,18 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(visible(tester), ['1']);
+    });
+
+    testWidgets('should let TalkBack dismiss the assistant', (tester) async {
+      await connectMany(tester, 1);
+      await show(tester);
+      const dismiss = CustomSemanticsAction(label: 'Dismiss the assistant');
+
+      tester.semantics
+        ..customAction(find.semantics.byLabel('New chat'), dismiss)
+        ..customAction(find.semantics.byLabel('All chats'), dismiss);
+
+      expect(opened, ['dismiss', 'dismiss']);
     });
   });
 }

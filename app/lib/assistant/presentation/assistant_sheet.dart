@@ -245,6 +245,8 @@ class _AssistantSheetState extends State<AssistantSheet>
 
   void _close() => unawaited(_controller.close());
 
+  void _dismiss() => unawaited(_controller.dismiss());
+
   void _reconnect() => unawaited(_controller.chat.reconnectNow());
 
   void _followDrag(DragUpdateDetails details) {
@@ -375,6 +377,10 @@ class _AssistantSheetState extends State<AssistantSheet>
     const rowHeight = AssistantChatRow.height + _rowGap;
     final showsRow = maxSize.height >= rowHeight + _minCardHeight;
     final cardHeight = maxSize.height - (showsRow ? rowHeight : 0);
+    final livingBubble = LivingBubble(
+      texture: _entrance?.bubble,
+      diameter: AssistantRowCircle.size,
+    );
     return GestureDetector(
       key: _moving,
       excludeFromSemantics: true,
@@ -397,12 +403,9 @@ class _AssistantSheetState extends State<AssistantSheet>
                   slide: _position,
                   slideDistance: () => _remainingSlide,
                   pinnedAt: () => _pinnedSlide,
-                  child: LivingBubble(
-                    key: _bubble,
-                    texture: _entrance?.bubble,
-                    diameter: AssistantRowCircle.size,
-                  ),
+                  child: KeyedSubtree(key: _bubble, child: livingBubble),
                 ),
+                draggedBubble: livingBubble,
                 bubbleLanded: _bubbleLanded,
                 place: _controller.place,
                 margin: _floats ? 0 : _margin,
@@ -411,6 +414,7 @@ class _AssistantSheetState extends State<AssistantSheet>
                 onCloseChat: _controller.closeChat,
                 onOpenAll: () => _controller.showPlace(AssistantPlace.allChats),
                 onClose: _close,
+                onDismiss: _dismiss,
               ),
             ),
           ConstrainedBox(

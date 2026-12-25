@@ -153,7 +153,7 @@ Hold the power button, or swipe up from a bottom corner, and ask Apollo. If the 
 
 You can also type.
 
-- The row above the assistant has the chats you started or opened there. Apollo's bubble in it starts a new chat, and the last button opens all chats and the Inbox. Tap either again to close the assistant. Drag the row sideways to see more chats and the buttons at its ends, or drag a chat down onto the X to take it out of the row.
+- The row above the assistant has the chats you started or opened there. Apollo's bubble in it starts a new chat, and the last button opens all chats and the Inbox. Tap either again to close the assistant. Drag the row sideways to see more chats and the buttons at its ends, or drag a chat down onto the X to take it out of the row. Drag the bubble or the last button onto the X to close the assistant without leaving its bubble on the screen.
 - To add a picture of the app under Apollo, tap **+** and choose **Screenshot**.
 - Hermes can look at the app under Apollo when a question needs it, only while it works on something you asked in the assistant. The chat's activity lists each look, and tapping it opens the picture. The picture goes to your model provider and stays in the chat. Turn off **Hermes can see my screen** in **Settings → Assistant** to prevent this.
 - When you close the assistant, its bubble waits at the edge of the screen. A small droplet means that one of your chats or the Inbox has something new, and a tap opens it. Turn on **Always show the bubble** in **Settings → Assistant** to keep it there whenever you leave Apollo.

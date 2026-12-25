@@ -23,16 +23,33 @@ const double _targetMargin = 18;
 const double _captureRadius = 54;
 const double _releaseRadius = 68;
 
+const Key _newChatKey = ValueKey('assistant-row-new');
+const Key _allChatsKey = ValueKey('assistant-row-all');
+const _dismissLabel = 'Dismiss the assistant';
+
+/// A circle that can be dragged onto the X.
+typedef _Circle = ({
+  Key key,
+
+  /// Null once its chat was deleted.
+  int? slot,
+
+  /// Null for the bubble and All chats.
+  Conversation? chat,
+  Widget face,
+  VoidCallback onRemove,
+});
+
 final class _Drag {
   new({
-    required this.chat,
+    required this.circle,
     required this.start,
     required this.grip,
     required this.keyboard,
     required this.bottomInset,
   });
 
-  final Conversation chat;
+  final _Circle circle;
 
   final Offset start;
 
@@ -47,19 +64,20 @@ final class _Drag {
   final double bottomInset;
   bool onTarget = false;
 
-  /// Where the chat goes after it was let go away from the X.
+  /// Where the circle goes after it was let go away from the X.
   Offset? home;
   bool removed = false;
 }
 
 /// Fills the width it is given and is [height] tall. Its circles line up at the
-/// right, and scroll once they don't fit. The X for removing chats draws itself
-/// over the whole screen while a chat is dragged.
+/// right, and scroll once they don't fit. The X that takes chats out of the row
+/// or dismisses the assistant draws itself over the whole screen during a drag.
 class AssistantChatRow extends StatefulWidget {
   const new({
     required this.chat,
     required this.openIds,
     required this.bubble,
+    required this.draggedBubble,
     required this.bubbleLanded,
     required this.place,
     required this.margin,
@@ -68,6 +86,7 @@ class AssistantChatRow extends StatefulWidget {
     required this.onCloseChat,
     required this.onOpenAll,
     required this.onClose,
+    required this.onDismiss,
     super.key,
   });
 
@@ -78,6 +97,9 @@ class AssistantChatRow extends StatefulWidget {
 
   /// Apollo's living bubble, drawn on the button for a new chat.
   final Widget bubble;
+
+  /// Stands in for [bubble] under the user's finger.
+  final Widget draggedBubble;
 
   /// Whether [bubble] is in its place, and not still on its way there.
   final bool bubbleLanded;
@@ -93,6 +115,10 @@ class AssistantChatRow extends StatefulWidget {
   /// Closes the assistant, which a tap on whatever is open and one on an empty
   /// spot do.
   final VoidCallback onClose;
+
+  /// Closes the assistant without leaving its bubble on the screen, which
+  /// dropping the bubble or All chats on the X does.
+  final VoidCallback onDismiss;
 
   @override
   State<AssistantChatRow> createState() => _AssistantChatRowState();
@@ -165,12 +191,12 @@ class _AssistantChatRowState extends State<AssistantChatRow>
       _edge +
       _pitch * slot;
 
-  Offset _chatCenter(int index, int count) {
+  Offset _circleCenter(int slot) {
     final row = context.findRenderObject()! as RenderBox;
     return _inOverlay(
       row.localToGlobal(
         Offset(
-          _slotLeft(index + 1, count) +
+          _slotLeft(slot, _count) +
               AssistantRowCircle.size / 2 -
               _scroll.offset,
           AssistantChatRow.height / 2,
@@ -192,17 +218,18 @@ class _AssistantChatRowState extends State<AssistantChatRow>
     );
   }
 
-  void _lift(Conversation chat, List<Conversation> shown, Offset finger) {
-    if (_drag != null) return;
+  void _lift(_Circle circle, Offset finger) {
+    final slot = circle.slot;
+    if (_drag != null || slot == null) return;
     final view = View.of(context);
-    final center = _chatCenter(shown.indexOf(chat), shown.length);
+    final center = _circleCenter(slot);
     _center.value = center;
     _pull.value = 0;
     _settle.value = 0;
     HapticFeedback.mediumImpact().ignore();
     setState(() {
       _drag = _Drag(
-        chat: chat,
+        circle: circle,
         start: center,
         grip: center - _inOverlay(finger),
         keyboard: view.viewInsets.bottom / view.devicePixelRatio,
@@ -215,8 +242,8 @@ class _AssistantChatRowState extends State<AssistantChatRow>
     _animate(_targetShown, 1);
   }
 
-  void _move(Conversation chat, Offset finger) {
-    final drag = _held(chat);
+  void _move(_Circle circle, Offset finger) {
+    final drag = _held(circle);
     if (drag == null) return;
     _center.value = _inOverlay(finger) + drag.grip;
     if (!drag.away &&
@@ -232,26 +259,26 @@ class _AssistantChatRowState extends State<AssistantChatRow>
     _animate(_pull, onTarget ? 1 : 0);
   }
 
-  void _drop(Conversation chat, List<Conversation> shown) {
-    final drag = _held(chat);
+  void _drop(_Circle circle) {
+    final drag = _held(circle);
     if (drag == null) return;
-    final index = shown.indexWhere((other) => other.id == chat.id);
+    final slot = circle.slot;
     setState(() {
-      if (drag.onTarget || index < 0) {
+      if (drag.onTarget || slot == null) {
         drag.removed = true;
       } else {
-        drag.home = _chatCenter(index, shown.length);
+        drag.home = _circleCenter(slot);
       }
     });
-    if (drag.onTarget) widget.onCloseChat(chat.id);
+    if (drag.onTarget) circle.onRemove();
     _animate(_targetShown, 0);
     _animate(_settle, 1);
   }
 
-  _Drag? _held(Conversation chat) {
+  _Drag? _held(_Circle circle) {
     final drag = _drag;
     if (drag == null || drag.removed || drag.home != null) return null;
-    return drag.chat.id == chat.id ? drag : null;
+    return drag.circle.key == circle.key ? drag : null;
   }
 
   void _finishDrag() {
@@ -300,6 +327,7 @@ class _AssistantChatRowState extends State<AssistantChatRow>
         width,
         allChats: _buildAllChats(
           colors,
+          slot: shown.length + 1,
           hasNews:
               chat.inboxCards.any((card) => !card.isRead) ||
               chat.conversations.any(
@@ -373,15 +401,16 @@ class _AssistantChatRowState extends State<AssistantChatRow>
     required Widget allChats,
   }) {
     final dragged = _drag;
-    final heldId = dragged != null && !dragged.removed ? dragged.chat.id : null;
+    final held = dragged != null && !dragged.removed
+        ? dragged.circle.chat
+        : null;
     final lifted = dragged != null && dragged.away && dragged.home == null
-        ? shown.indexWhere((chat) => chat.id == heldId)
+        ? shown.indexWhere((chat) => chat.id == held?.id)
         : -1;
     // A gesture needs its circle, also when the chat is deleted meanwhile.
     final placed = [
       ...shown,
-      if (heldId != null && shown.every((chat) => chat.id != heldId))
-        dragged!.chat,
+      if (held != null && shown.every((chat) => chat.id != held.id)) held,
     ];
     final count = shown.length;
     final shrinks = count < _count;
@@ -420,7 +449,7 @@ class _AssistantChatRowState extends State<AssistantChatRow>
                   duration: duration,
                 ),
               AnimatedPositioned(
-                key: const ValueKey('assistant-row-all'),
+                key: _allChatsKey,
                 duration: duration,
                 curve: Curves.easeOutCubic,
                 left: width - widget.margin - _edge - AssistantRowCircle.size,
@@ -428,7 +457,7 @@ class _AssistantChatRowState extends State<AssistantChatRow>
                 child: allChats,
               ),
               AnimatedPositioned(
-                key: const ValueKey('assistant-row-new'),
+                key: _newChatKey,
                 duration: duration,
                 curve: Curves.easeOutCubic,
                 left: _slotLeft(0, settled),
@@ -444,30 +473,75 @@ class _AssistantChatRowState extends State<AssistantChatRow>
 
   Widget _buildNewChat() {
     final isOpen = _isNewChat;
-    return AssistantRowCircle(
-      label: 'New chat',
-      tapHint: isOpen ? 'close the assistant' : null,
-      selected: isOpen,
-      outlined: widget.bubbleLanded,
-      onTap: isOpen ? widget.onClose : widget.onNewChat,
-      child: IgnorePointer(child: ExcludeSemantics(child: widget.bubble)),
-    );
-  }
-
-  Widget _buildAllChats(ApolloColors colors, {required bool hasNews}) {
-    final isOpen = widget.place == AssistantPlace.allChats;
-    return AssistantRowCircle(
-      label: hasNews ? 'All chats, something new' : 'All chats',
-      tapHint: isOpen ? 'close the assistant' : null,
-      selected: widget.place != AssistantPlace.chat,
-      hasNews: hasNews,
-      onTap: isOpen ? widget.onClose : widget.onOpenAll,
-      child: AssistantRowFace(
-        color: colors.bg,
-        child: Icon(Icons.notes_rounded, size: 24, color: colors.ink),
+    return _buildDraggable(
+      (
+        key: _newChatKey,
+        slot: 0,
+        chat: null,
+        face: widget.draggedBubble,
+        onRemove: widget.onDismiss,
+      ),
+      AssistantRowCircle(
+        label: 'New chat',
+        tapHint: isOpen ? 'close the assistant' : null,
+        selected: isOpen,
+        outlined: widget.bubbleLanded,
+        onTap: isOpen ? widget.onClose : widget.onNewChat,
+        removeLabel: _dismissLabel,
+        onRemove: widget.onDismiss,
+        child: IgnorePointer(child: ExcludeSemantics(child: widget.bubble)),
       ),
     );
   }
+
+  Widget _buildAllChats(
+    ApolloColors colors, {
+    required int slot,
+    required bool hasNews,
+  }) {
+    final isOpen = widget.place == AssistantPlace.allChats;
+    final face = AssistantRowFace(
+      color: colors.bg,
+      child: Icon(Icons.notes_rounded, size: 24, color: colors.ink),
+    );
+    return _buildDraggable(
+      (
+        key: _allChatsKey,
+        slot: slot,
+        chat: null,
+        face: face,
+        onRemove: widget.onDismiss,
+      ),
+      AssistantRowCircle(
+        label: hasNews ? 'All chats, something new' : 'All chats',
+        tapHint: isOpen ? 'close the assistant' : null,
+        selected: widget.place != AssistantPlace.chat,
+        hasNews: hasNews,
+        onTap: isOpen ? widget.onClose : widget.onOpenAll,
+        removeLabel: _dismissLabel,
+        onRemove: widget.onDismiss,
+        child: face,
+      ),
+    );
+  }
+
+  Widget _buildDraggable(_Circle circle, Widget child) => Listener(
+    onPointerCancel: (_) => _drop(circle),
+    child: GestureDetector(
+      excludeFromSemantics: true,
+      dragStartBehavior: DragStartBehavior.down,
+      onVerticalDragStart: (details) => _lift(circle, details.globalPosition),
+      onVerticalDragUpdate: (details) => _move(circle, details.globalPosition),
+      onVerticalDragEnd: (_) => _drop(circle),
+      onLongPressStart: (details) => _lift(circle, details.globalPosition),
+      onLongPressMoveUpdate: (details) => _move(circle, details.globalPosition),
+      onLongPressEnd: (_) => _drop(circle),
+      child: Opacity(
+        opacity: _drag?.circle.key == circle.key ? 0 : 1,
+        child: child,
+      ),
+    ),
+  );
 
   Widget _buildChat(
     Conversation conversation, {
@@ -479,9 +553,17 @@ class _AssistantChatRowState extends State<AssistantChatRow>
     final selected = id == _openId;
     final working = _isWorking(id);
     final hasNews = !selected && widget.chat.isConversationUnread(id);
-    final held = _drag?.chat.id == id;
+    final key = ValueKey('assistant-row-$id');
+    final index = shown.indexWhere((other) => other.id == id);
+    final face = AssistantRowFace(
+      child: ConversationAvatar(
+        conversation: conversation,
+        diameter: AssistantRowCircle.size,
+      ),
+    );
+    void remove() => widget.onCloseChat(id);
     return AnimatedPositioned(
-      key: ValueKey('assistant-row-$id'),
+      key: key,
       duration: duration,
       curve: Curves.easeOutCubic,
       left: left,
@@ -491,46 +573,34 @@ class _AssistantChatRowState extends State<AssistantChatRow>
         duration: duration,
         curve: Curves.easeOutCubic,
         builder: (context, shownness, child) => Opacity(
-          opacity: held ? 0 : shownness,
+          opacity: shownness,
           child: Transform.scale(
             scale: lerpDouble(0.6, 1, shownness),
             child: child,
           ),
         ),
-        child: Listener(
-          onPointerCancel: (_) => _drop(conversation, shown),
-          child: GestureDetector(
-            excludeFromSemantics: true,
-            dragStartBehavior: DragStartBehavior.down,
-            onVerticalDragStart: (details) =>
-                _lift(conversation, shown, details.globalPosition),
-            onVerticalDragUpdate: (details) =>
-                _move(conversation, details.globalPosition),
-            onVerticalDragEnd: (_) => _drop(conversation, shown),
-            onLongPressStart: (details) =>
-                _lift(conversation, shown, details.globalPosition),
-            onLongPressMoveUpdate: (details) =>
-                _move(conversation, details.globalPosition),
-            onLongPressEnd: (_) => _drop(conversation, shown),
-            child: AssistantRowCircle(
-              label: [
-                resolveConversationDisplayTitle(conversation),
-                if (working) 'working',
-                if (hasNews) 'new reply',
-              ].join(', '),
-              tapHint: selected ? 'close the assistant' : null,
-              selected: selected,
-              working: working,
-              hasNews: hasNews,
-              onTap: selected ? widget.onClose : () => widget.onOpenChat(id),
-              onRemove: () => widget.onCloseChat(id),
-              child: AssistantRowFace(
-                child: ConversationAvatar(
-                  conversation: conversation,
-                  diameter: AssistantRowCircle.size,
-                ),
-              ),
-            ),
+        child: _buildDraggable(
+          (
+            key: key,
+            slot: index < 0 ? null : index + 1,
+            chat: conversation,
+            face: face,
+            onRemove: remove,
+          ),
+          AssistantRowCircle(
+            label: [
+              resolveConversationDisplayTitle(conversation),
+              if (working) 'working',
+              if (hasNews) 'new reply',
+            ].join(', '),
+            tapHint: selected ? 'close the assistant' : null,
+            selected: selected,
+            working: working,
+            hasNews: hasNews,
+            onTap: selected ? widget.onClose : () => widget.onOpenChat(id),
+            removeLabel: 'Remove from row',
+            onRemove: remove,
+            child: face,
           ),
         ),
       ),
@@ -545,12 +615,7 @@ class _AssistantChatRowState extends State<AssistantChatRow>
         child: ListenableBuilder(
           listenable: Listenable.merge([_center, _targetShown, _pull, _settle]),
           builder: (context, face) => _buildDrag(drag, face!),
-          child: AssistantRowFace(
-            child: ConversationAvatar(
-              conversation: drag.chat,
-              diameter: AssistantRowCircle.size,
-            ),
-          ),
+          child: drag.circle.face,
         ),
       ),
     );
@@ -615,7 +680,7 @@ class _AssistantChatRowState extends State<AssistantChatRow>
   );
 }
 
-/// The X that takes a chat out of the row, like the one of the chat bubbles.
+/// The X that circles are dropped on, like the one of the chat bubbles.
 class _DropTarget extends StatelessWidget {
   const new({required this.hit});
 

@@ -268,7 +268,8 @@ internal class AssistantBubble(
         service?.showSession(bundleOf(RESUME to true), 0)
     }
 
-    private fun remove() {
+    /** What the X does. */
+    fun remove() {
         if (look?.live == null) return dismiss()
         hangingUp = true
         refresh()

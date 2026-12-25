@@ -107,17 +107,18 @@ internal class AssistantSheet(
         card.open()
     }
 
-    fun hide() {
+    fun hide(keepsBubble: Boolean = true) {
         when {
             !assistant.openings.open || handover.givingBack -> return
-            visible && !prompts.showing && picker.action == null -> leave()
+            visible && !prompts.showing && picker.action == null -> leave(keepsBubble)
             else -> session.hide()
         }
+        if (!keepsBubble) assistant.bubble.remove()
     }
 
-    private fun leave() {
+    private fun leave(keepsBubble: Boolean) {
         val card = card
-        val dock = if (assistant.bubble.kept) assistant.bubble.dock else null
+        val dock = if (keepsBubble && assistant.bubble.kept) assistant.bubble.dock else null
         val from = handover.seat ?: orb.place
         handover.seat?.let(assistant.bubble::rememberSeat)
         assistant.captures.leaveStage()
