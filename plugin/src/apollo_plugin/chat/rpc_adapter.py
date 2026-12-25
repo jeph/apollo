@@ -110,7 +110,7 @@ class ConversationRpcAdapter:
         self,
         *,
         conversation_service: conversations.ConversationService,
-        inbox: inbox_domain.InboxService | None = None,
+        inbox: inbox_domain.InboxService,
     ) -> None:
         self._conversation_service = conversation_service
         self._inbox = inbox
@@ -175,7 +175,7 @@ class ConversationRpcAdapter:
         except chat_domain.GatewayUnavailableError as exc:
             raise rpc_domain.GatewayUnavailableError(exc.details) from exc
 
-        if result.deleted and self._inbox is not None:
+        if result.deleted:
             await self._inbox.unlink_conversation(result.conversation_id)
         return rpc_domain.DeleteResponse(
             conversation_id=result.conversation_id,

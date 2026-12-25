@@ -36,16 +36,14 @@ class HermesPromptSymbols:
     approval_timeout_seconds: Callable[[], int]
     ea_default_reason_text: Callable[[], str]
     translate: Callable[..., str]
-    resolve_slash_confirm: Callable[..., Awaitable[str | None]] | None = None
-    get_pending_slash_confirm: Callable[[str], dict[str, object] | None] | None = None
-    clear_slash_confirm: Callable[..., bool] | None = None
-    clear_if_stale_slash_confirm: Callable[..., bool] | None = None
-    slash_confirm_default_timeout: int = (
-        prompts_domain.DEFAULT_SLASH_CONFIRM_TIMEOUT_SECONDS
-    )
-    combined_selection_warning: Callable[..., object | None] | None = None
-    get_provider_label: Callable[[str], str] | None = None
-    picker_row_suffix: Callable[[object, str], str] | None = None
+    resolve_slash_confirm: Callable[..., Awaitable[str | None]]
+    get_pending_slash_confirm: Callable[[str], dict[str, object] | None]
+    clear_slash_confirm: Callable[..., bool]
+    clear_if_stale_slash_confirm: Callable[..., bool]
+    slash_confirm_default_timeout: int
+    combined_selection_warning: Callable[..., object | None]
+    get_provider_label: Callable[[str], str]
+    picker_row_suffix: Callable[[object, str], str]
 
 
 def _load_hermes_prompt_symbols() -> HermesPromptSymbols:
@@ -96,7 +94,7 @@ def _load_hermes_prompt_symbols() -> HermesPromptSymbols:
 def flatten_clarify_choices(
     raw_choices: Sequence[object] | None,
 ) -> tuple[str, ...]:
-    if raw_choices is None or not raw_choices:
+    if raw_choices is None:
         return ()
     flattened: list[str] = []
     for item in raw_choices:
@@ -174,7 +172,7 @@ class HermesPromptBridge:
         request_id: str | None,
     ) -> bool:
         symbols = self._get_symbols()
-        if request_id is not None and request_id:
+        if request_id is not None:
             resolved = symbols.resolve_gateway_approval_card(
                 session_key,
                 choice.value,
@@ -268,14 +266,12 @@ class HermesPromptBridge:
         confirm_id: str,
         choice: prompts_domain.SlashConfirmDecision,
     ) -> prompts_domain.SlashConfirmResolution:
-        symbols = self._get_symbols()
-        resolve_fn = symbols.resolve_slash_confirm
-        if resolve_fn is None or not self.is_slash_confirm_pending(
-            session_key, confirm_id
-        ):
+        if not self.is_slash_confirm_pending(session_key, confirm_id):
             return prompts_domain.SlashConfirmResolution(resolved=False)
 
-        reply = await resolve_fn(session_key, confirm_id, choice.value)
+        reply = await self._get_symbols().resolve_slash_confirm(
+            session_key, confirm_id, choice.value
+        )
         reply_text = reply if isinstance(reply, str) and reply.strip() else None
         return prompts_domain.SlashConfirmResolution(
             resolved=True,
@@ -288,10 +284,9 @@ class HermesPromptBridge:
         *,
         confirm_id: str | None = None,
     ) -> bool:
-        clear_fn = self._get_symbols().clear_slash_confirm
-        if clear_fn is None:
-            return False
-        return bool(clear_fn(session_key, confirm_id=confirm_id))
+        return bool(
+            self._get_symbols().clear_slash_confirm(session_key, confirm_id=confirm_id)
+        )
 
     def is_slash_confirm_pending(
         self,
@@ -299,24 +294,16 @@ class HermesPromptBridge:
         confirm_id: str,
     ) -> bool:
         symbols = self._get_symbols()
-        clear_if_stale_fn = symbols.clear_if_stale_slash_confirm
-        if clear_if_stale_fn is not None:
-            clear_if_stale_fn(
-                session_key, timeout=symbols.slash_confirm_default_timeout
-            )
-        get_pending_fn = symbols.get_pending_slash_confirm
-        if get_pending_fn is None:
-            return False
-        pending = get_pending_fn(session_key)
+        symbols.clear_if_stale_slash_confirm(
+            session_key, timeout=symbols.slash_confirm_default_timeout
+        )
+        pending = symbols.get_pending_slash_confirm(session_key)
         if not isinstance(pending, dict):
             return False
         return str(pending.get("confirm_id") or "") == confirm_id
 
     def slash_confirm_timeout_seconds(self) -> int:
-        timeout = self._get_symbols().slash_confirm_default_timeout
-        if isinstance(timeout, int) and not isinstance(timeout, bool) and timeout > 0:
-            return timeout
-        return prompts_domain.DEFAULT_SLASH_CONFIRM_TIMEOUT_SECONDS
+        return self._get_symbols().slash_confirm_default_timeout
 
     def slash_confirm_action_labels(self) -> tuple[str, str, str]:
         return (
@@ -345,8 +332,6 @@ class HermesPromptBridge:
         if not cleaned:
             return None
         get_label_fn = self._get_symbols().get_provider_label
-        if get_label_fn is None:
-            return cleaned
         try:
             rendered = get_label_fn(cleaned)
         except (AttributeError, LookupError, RuntimeError, TypeError):
@@ -361,8 +346,6 @@ class HermesPromptBridge:
         model_id: str,
     ) -> str | None:
         suffix_fn = self._get_symbols().picker_row_suffix
-        if suffix_fn is None:
-            return None
         try:
             rendered = suffix_fn(provider_row, model_id)
         except (AttributeError, LookupError, RuntimeError, TypeError):
@@ -387,8 +370,6 @@ class HermesPromptBridge:
         provider: str,
     ) -> prompts_domain.ModelSelectionWarning | None:
         guard_fn = self._get_symbols().combined_selection_warning
-        if guard_fn is None:
-            return None
         try:
             warning = await asyncio.to_thread(guard_fn, model_id, provider=provider)
         except (

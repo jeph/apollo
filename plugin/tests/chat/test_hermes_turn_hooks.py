@@ -495,6 +495,13 @@ class TestHermesTurnHookBridge:
                 turn_id="turn-1",
                 api_call_count=4,
             )
+            bridge.handle_api_request_error(
+                platform="apollo",
+                session_id="sess-1",
+                turn_id="turn-1",
+                api_call_count=5,
+                error={"message": "x" * (chat_domain.MAX_TURN_ERROR_LENGTH + 1)},
+            )
             await asyncio.sleep(0)
             return sink.api_errors
 
@@ -547,6 +554,15 @@ class TestHermesTurnHookBridge:
                     retryable=None,
                     turn_id="turn-1",
                     api_call_count=4,
+                ),
+            ),
+            (
+                "conv-err",
+                chat_domain.TurnFailure(
+                    source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
+                    message="x" * (chat_domain.MAX_TURN_ERROR_LENGTH - 1) + "…",
+                    turn_id="turn-1",
+                    api_call_count=5,
                 ),
             ),
         ]

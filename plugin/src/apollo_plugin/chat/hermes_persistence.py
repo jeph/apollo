@@ -189,8 +189,6 @@ class SessionResolver:
         self._persistence = persistence
 
     def resolve_conversation_id(self, session_id: str) -> str | None:
-        if not session_id:
-            return None
         try:
             with self._persistence.open_reader(self._hermes_home) as store:
                 session = store.sessions.get(session_id)
@@ -321,7 +319,7 @@ def _parent_belongs_to_conversation(
     parent_conv_id = extract_session_conversation_id(parent)
     if parent_conv_id is not None:
         return parent_conv_id == conversation_id
-    raw_source: object = getattr(parent, "source", None)
+    raw_source: object = parent.source
     end_reason: object = getattr(parent, "end_reason", None)
     return (
         isinstance(raw_source, str)

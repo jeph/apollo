@@ -203,8 +203,7 @@ class SqlAlchemyClientMessageDedupStore:
             ClientMessageRow.created_at_ms < cutoff_ms,
         )
         with self._engine.begin() as connection:
-            result = connection.execute(statement)
-            return int(result.rowcount or 0)
+            return connection.execute(statement).rowcount
 
     def close(self) -> None:
         self._engine.dispose()

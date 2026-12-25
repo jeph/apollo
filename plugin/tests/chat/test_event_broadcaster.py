@@ -356,7 +356,6 @@ class TestSessionEventHubAndPublisher:
             await hub.register(healthy_one)
             await hub.register(failing)
             await hub.register(healthy_two)
-            assert hub.active_session_count == 3
 
             await publisher.publish_turn(
                 chat_domain.TurnEvent(
@@ -424,7 +423,6 @@ class TestSessionEventHubAndPublisher:
                 },
             ),
         ]
-        assert hub.active_session_count == 2
 
     def test_should_not_hold_up_other_devices_while_one_is_stalled(self) -> None:
         async def run() -> None:

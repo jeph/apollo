@@ -172,7 +172,7 @@ def _validate_optional_cursor(
 ) -> int | None:
     if value is None:
         return None
-    if isinstance(value, bool) or value < minimum:
+    if value < minimum:
         msg = f"{field_name} must be an integer >= {minimum}"
         raise chat_domain.InvalidChatParamsError(msg)
     return value
@@ -181,7 +181,7 @@ def _validate_optional_cursor(
 def _validate_limit(value: int | None) -> int:
     if value is None:
         return DEFAULT_HISTORY_PAGE_SIZE
-    if isinstance(value, bool) or value < 1 or value > MAX_HISTORY_PAGE_SIZE:
+    if value < 1 or value > MAX_HISTORY_PAGE_SIZE:
         msg = f"limit must be between 1 and {MAX_HISTORY_PAGE_SIZE}"
         raise chat_domain.InvalidChatParamsError(msg)
     return value
@@ -190,7 +190,7 @@ def _validate_limit(value: int | None) -> int:
 def _validate_fingerprint(value: str | None) -> str | None:
     if value is None:
         return None
-    if not value or not value.strip():
+    if not value.strip():
         msg = "fingerprint must not be empty"
         raise chat_domain.InvalidChatParamsError(msg)
     if len(value) > MAX_FINGERPRINT_LENGTH:

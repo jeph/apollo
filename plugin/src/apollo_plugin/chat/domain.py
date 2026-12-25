@@ -273,6 +273,9 @@ class DeltaBatchConfig:
     reply_hold_chars: int = DEFAULT_REPLY_HOLD_CHARS
 
 
+_DEFAULT_DELTA_BATCH = DeltaBatchConfig()
+
+
 @dataclasses.dataclass(frozen=True)
 class ChatDependencies:
     dedup_store: ClientMessageDedupStore
@@ -281,11 +284,11 @@ class ChatDependencies:
     messages: MessageStore
     clock: Callable[[], dt.datetime]
     flush_scheduler: DeltaFlushScheduler
-    turn_lifecycle_listener: TurnLifecycleListener | None = None
-    has_active_prompt: Callable[[str], bool] | None = None
-    inbox: inbox_domain.InboxService | None = None
-    attachment_store: media.Store | None = None
-    create_delta_filter: Callable[[], Callable[[str], str]] | None = None
+    turn_lifecycle_listener: TurnLifecycleListener
+    has_active_prompt: Callable[[str], bool]
+    inbox: inbox_domain.InboxService
+    attachment_store: media.Store
+    create_delta_filter: Callable[[], Callable[[str], str]]
 
 
 @dataclasses.dataclass
@@ -398,7 +401,7 @@ class ChatService:
         self,
         deps: ChatDependencies,
         *,
-        delta_batch_config: DeltaBatchConfig | None = None,
+        delta_batch_config: DeltaBatchConfig = _DEFAULT_DELTA_BATCH,
     ) -> None:
         self._dedup_store = deps.dedup_store
         self._dispatcher = deps.dispatcher
@@ -411,9 +414,7 @@ class ChatService:
         self._inbox = deps.inbox
         self._attachments = deps.attachment_store
         self._create_delta_filter = deps.create_delta_filter
-        self._delta_batch_config = (
-            delta_batch_config if delta_batch_config is not None else DeltaBatchConfig()
-        )
+        self._delta_batch_config = delta_batch_config
         self._dispatches: dict[str, asyncio.Event] = {}
         self._pending_messages: dict[str, ChatMessageEvent] = {}
         self._submitting: dict[str, ChatMessageEvent] = {}
@@ -443,7 +444,7 @@ class ChatService:
         key = media.user_key(client_message_id)
         previous = (
             self._attachments.lookup(conversation_id, key)
-            if self._attachments and request.attachments
+            if request.attachments
             else None
         )
         now = self._clock()
@@ -542,7 +543,7 @@ class ChatService:
             if self._messages.contains_client(client_id):
                 raise
             self._dedup_store.delete(client_id)
-            if saved and self._attachments:
+            if saved:
                 self._attachments.delete(inbound.conversation_id, key)
             raise
         finally:
@@ -565,8 +566,6 @@ class ChatService:
     ) -> media.Message | None:
         if not inbound.attachments:
             return None
-        if self._attachments is None:
-            raise GatewayUnavailableError
         caption = inbound.follow_up_text
         return await self._attachments.append(
             inbound.conversation_id,
@@ -578,8 +577,6 @@ class ChatService:
     async def download_attachment(
         self, attachment_id: str, offset: int
     ) -> media.Chunk | None:
-        if self._attachments is None:
-            raise GatewayUnavailableError
         return await self._attachments.read(attachment_id, offset)
 
     async def _dispatch(
@@ -587,8 +584,6 @@ class ChatService:
     ) -> PendingKind | None:
         if card_id is None:
             return await self._dispatcher.dispatch_message(inbound)
-        if self._inbox is None:
-            raise GatewayUnavailableError
         async with self._inbox.reply_to(card_id, inbound.conversation_id) as card:
             return await self._dispatcher.dispatch_message(
                 dataclasses.replace(inbound, reply_to=card)
@@ -624,7 +619,7 @@ class ChatService:
         event = self._pending_messages.pop(client_id, None)
         if event is None:
             return
-        if event.attachments and self._attachments:
+        if event.attachments:
             self._attachments.delete(event.conversation_id, media.user_key(client_id))
         await self._event_publisher.publish_message(
             dataclasses.replace(
@@ -816,8 +811,7 @@ class ChatService:
         for client_id, event in tuple(self._pending_messages.items()):
             if event.conversation_id == conversation_id:
                 del self._pending_messages[client_id]
-        if self._attachments:
-            self._attachments.delete(conversation_id)
+        self._attachments.delete(conversation_id)
 
     def close(self) -> None:
         for turn in self._active_turns.values():
@@ -847,8 +841,7 @@ class ChatService:
         if client_message_id is not None:
             await self._admit_turn_message(turn, client_message_id)
         await self._publish_start(turn)
-        if self._turn_lifecycle_listener is not None:
-            self._turn_lifecycle_listener.on_turn_started(conversation_id)
+        self._turn_lifecycle_listener.on_turn_started(conversation_id)
 
     async def _admit_turn_message(
         self, turn: _ActiveTurnState, client_message_id: str
@@ -886,8 +879,6 @@ class ChatService:
         *,
         turn_id: str | None = None,
     ) -> None:
-        if not delta:
-            return
         turn = self._resolve_active_turn_for_hook(
             conversation_id,
             turn_id=turn_id,
@@ -896,12 +887,11 @@ class ChatService:
             return
 
         self._close_reasoning(turn)
-        if self._create_delta_filter is not None:
-            if turn.filter_delta is None:
-                turn.filter_delta = self._create_delta_filter()
-            delta = turn.filter_delta(delta)
-            if not delta:
-                return
+        if turn.filter_delta is None:
+            turn.filter_delta = self._create_delta_filter()
+        delta = turn.filter_delta(delta)
+        if not delta:
+            return
         turn.pending_chunks.append(delta)
         turn.pending_bytes += len(delta.encode("utf-8"))
         turn.draft_chars += len(delta)
@@ -927,8 +917,6 @@ class ChatService:
         turn_id: str | None = None,
         iteration: int | None = None,
     ) -> None:
-        if not delta:
-            return
         turn = self._resolve_active_turn_for_hook(conversation_id, turn_id=turn_id)
         if turn is None or turn.stream_sealed:
             return
@@ -949,9 +937,6 @@ class ChatService:
         *,
         turn_id: str | None = None,
     ) -> None:
-        trimmed = text.strip()
-        if not trimmed:
-            return
         turn = self._resolve_active_turn_for_hook(
             conversation_id,
             turn_id=turn_id,
@@ -968,7 +953,7 @@ class ChatService:
             kind=activity.StepKind.THOUGHT,
             status=activity.StepStatus.COMPLETED,
             timestamp_ms=now_ms,
-            text=activity.truncate_utf8_text(trimmed),
+            text=activity.truncate_utf8_text(text.strip()),
         )
         self._record_and_enqueue_step(conversation_id, turn, step)
 
@@ -977,9 +962,6 @@ class ChatService:
         conversation_id: str,
         tool_start: activity.ToolStartInput,
     ) -> None:
-        tool_name = tool_start.tool_name.strip()
-        if not tool_name:
-            return
         turn = self._resolve_active_turn_for_hook(
             conversation_id,
             turn_id=tool_start.turn_id,
@@ -992,7 +974,7 @@ class ChatService:
         self._discard_stream_buffer_for_interim(conversation_id, turn, now_ms=now_ms)
         step_id = _resolve_tool_start_step_id(
             turn,
-            tool_name=tool_name,
+            tool_name=tool_start.tool_name,
             tool_call_id=tool_start.tool_call_id,
         )
         existing = _lookup_turn_step(turn, step_id)
@@ -1009,7 +991,7 @@ class ChatService:
             kind=activity.StepKind.TOOL,
             status=activity.StepStatus.RUNNING,
             timestamp_ms=now_ms,
-            tool_name=tool_name,
+            tool_name=tool_start.tool_name,
             arguments=arguments,
         )
         self._record_and_enqueue_step(conversation_id, turn, step)
@@ -1019,9 +1001,6 @@ class ChatService:
         conversation_id: str,
         tool_finish: activity.ToolFinishInput,
     ) -> None:
-        tool_name = tool_finish.tool_name.strip()
-        if not tool_name:
-            return
         turn = self._resolve_active_turn_for_hook(
             conversation_id,
             turn_id=tool_finish.turn_id,
@@ -1082,13 +1061,7 @@ class ChatService:
             and failure.api_call_count <= turn.last_succeeded_api_call
         ):
             return
-        normalized_message = (
-            normalize_turn_error_message(failure.message) or DEFAULT_API_ERROR_MESSAGE
-        )
-        turn.pending_failure = dataclasses.replace(
-            failure,
-            message=normalized_message,
-        )
+        turn.pending_failure = failure
 
     def on_api_request_succeeded(
         self,
@@ -1110,11 +1083,9 @@ class ChatService:
             turn.pending_failure = None
 
     def _showing_progress(self, turn: _ActiveTurnState) -> bool:
-        conversation_id = turn.conversation_id
-        return (
-            self._has_active_prompt is not None
-            and self._has_active_prompt(conversation_id)
-        ) or any(step.status is activity.StepStatus.RUNNING for step in turn.steps)
+        return self._has_active_prompt(turn.conversation_id) or any(
+            step.status is activity.StepStatus.RUNNING for step in turn.steps
+        )
 
     async def on_status(self, conversation_id: str, content: str) -> str:
         turn = self._active_turns.get(conversation_id)
@@ -1189,8 +1160,6 @@ class ChatService:
     ) -> str:
         validate_conversation_id(conversation_id)
         validate_message_text(caption, has_attachments=True)
-        if not self._attachments:
-            raise GatewayUnavailableError
         turn = self._active_turns.get(conversation_id)
         reply = turn.reply if turn else None
         if reply is None:
@@ -1222,7 +1191,6 @@ class ChatService:
         status: TurnStatus,
         *,
         client_message_id: str | None = None,
-        error: str | None = None,
     ) -> None:
         turn = self._active_turns.get(conversation_id)
         if turn is not None:
@@ -1235,11 +1203,7 @@ class ChatService:
             del self._active_turns[conversation_id]
             self._seal_turn_stream(turn)
             await self._drain_pending_step_events(turn)
-        effective_status, effective_error = _resolve_completion_outcome(
-            turn,
-            status,
-            error=error,
-        )
+        effective_status, effective_error = _resolve_completion_outcome(turn, status)
 
         if turn is not None:
             client_message_id = turn.client_message_id
@@ -1260,8 +1224,7 @@ class ChatService:
             ),
         )
         self._stopping.discard(conversation_id)
-        if self._turn_lifecycle_listener is not None:
-            self._turn_lifecycle_listener.on_turn_completed(conversation_id)
+        self._turn_lifecycle_listener.on_turn_completed(conversation_id)
 
     async def _settle_pending(
         self, conversation_id: str, status: TurnStatus
@@ -1623,7 +1586,7 @@ def _resolve_tool_start_step_id(
     tool_name: str,
     tool_call_id: str | None,
 ) -> str:
-    if tool_call_id is not None and tool_call_id:
+    if tool_call_id is not None:
         return tool_call_id
     step_id = _next_turn_step_id(turn, prefix="tool")
     turn.pending_tool_ids_by_name.setdefault(tool_name, collections.deque()).append(
@@ -1638,7 +1601,7 @@ def _resolve_tool_finish_step_id(
     tool_name: str,
     tool_call_id: str | None,
 ) -> str:
-    if tool_call_id is not None and tool_call_id:
+    if tool_call_id is not None:
         return tool_call_id
     pending_ids = turn.pending_tool_ids_by_name.get(tool_name)
     if pending_ids is not None and pending_ids:
@@ -1652,15 +1615,14 @@ def _build_finished_tool_step(
     *,
     now_ms: int,
 ) -> activity.ActivityStep:
-    tool_name = tool_finish.tool_name.strip()
     step_id = _resolve_tool_finish_step_id(
         turn,
-        tool_name=tool_name,
+        tool_name=tool_finish.tool_name,
         tool_call_id=tool_finish.tool_call_id,
     )
     existing = _lookup_turn_step(turn, step_id)
     started_ms = existing.timestamp_ms if existing is not None else now_ms
-    if tool_finish.duration_ms is not None and tool_finish.duration_ms >= 0:
+    if tool_finish.duration_ms is not None:
         duration_ms: int | None = tool_finish.duration_ms
     elif existing is not None:
         duration_ms = max(0, now_ms - started_ms)
@@ -1690,7 +1652,7 @@ def _build_finished_tool_step(
         status=status,
         timestamp_ms=started_ms,
         duration_ms=duration_ms,
-        tool_name=tool_name,
+        tool_name=tool_finish.tool_name,
         arguments=arguments,
         result=result,
         error=error,
@@ -1722,10 +1684,7 @@ def _should_record_stream_failure(
 def _resolve_completion_outcome(
     turn: _ActiveTurnState | None,
     status: TurnStatus,
-    *,
-    error: str | None,
 ) -> tuple[TurnStatus, str | None]:
-    normalized_error = normalize_turn_error_message(error)
     if status is TurnStatus.STOPPED or (
         turn is not None and turn.stop_requested and status is TurnStatus.FINISHED
     ):
@@ -1737,6 +1696,6 @@ def _resolve_completion_outcome(
         else None
     )
     if status is TurnStatus.FAILED or pending_error is not None:
-        return TurnStatus.FAILED, normalized_error or pending_error
+        return TurnStatus.FAILED, pending_error
 
-    return status, normalized_error
+    return status, None

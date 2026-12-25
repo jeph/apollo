@@ -112,8 +112,8 @@ class SyncSession:
         *,
         index: ConversationIndex,
         service: conversations.ConversationService,
-        inbox: inbox_domain.InboxService | None = None,
-        prompts: Callable[[], Sequence[prompts_domain.ActivePrompt]] | None = None,
+        inbox: inbox_domain.InboxService,
+        prompts: Callable[[], Sequence[prompts_domain.ActivePrompt]],
     ) -> None:
         self._index = index
         self._service = service
@@ -150,7 +150,7 @@ class SyncSession:
             self._service, request.conversation_cursor
         )
         known = set(request.known_prompt_ids)
-        active = self._prompts() if self._prompts else ()
+        active = self._prompts()
         closed = known.difference(item.prompt_id for item in active)
         prompts = tuple(
             prompt_rpc.active_prompt_to_rpc(item)
@@ -174,12 +174,8 @@ class SyncSession:
     ) -> Iterator[rpc.SyncResponse]:
         for offset in itertools.count(0, _PAGE_SIZE):
             end = offset + _PAGE_SIZE
-            cards = (
-                self._inbox.changes(
-                    after_revision=base.inbox_revision, limit=_INBOX_BATCH
-                )
-                if self._inbox
-                else ()
+            cards = self._inbox.changes(
+                after_revision=base.inbox_revision, limit=_INBOX_BATCH
             )
             more = len(cards) == _INBOX_BATCH or end < max(
                 len(summaries), len(deleted), len(prompts), len(closed)

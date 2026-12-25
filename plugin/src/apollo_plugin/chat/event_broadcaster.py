@@ -135,13 +135,7 @@ class SessionEventHub:
         self._catchup_events_factory = factory
         self._stream_snapshot = stream_snapshot
 
-    @property
-    def active_session_count(self) -> int:
-        return len(self._slots)
-
     async def register(self, sender: rpc_domain.EventSender) -> None:
-        if self._slot(sender) is not None:
-            return
         slot = _SessionSlot(sender)
         self._slots.append(slot)
         if self._catchup_events_factory is None:
@@ -408,8 +402,7 @@ class _TaskTimerHandle:
         self._task = task
 
     def cancel(self) -> None:
-        if not self._task.done():
-            self._task.cancel()
+        self._task.cancel()
 
 
 class AsyncioDeltaFlushScheduler:
@@ -437,8 +430,7 @@ class AsyncioDeltaFlushScheduler:
 
     def close(self) -> None:
         for task in list(self._tasks):
-            if not task.done():
-                task.cancel()
+            task.cancel()
         self._tasks.clear()
 
     def _spawn(self, coro: Coroutine[object, object, None]) -> asyncio.Task[None]:

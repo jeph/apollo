@@ -1,14 +1,15 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import datetime as dt
 import hashlib
 from typing import TYPE_CHECKING
 
 import pytest
-from tests.chat import messages
+from tests.chat import messages, stubs
 
-from apollo_plugin.chat import activity, attachment_store, attachments, hermes_media
+from apollo_plugin.chat import activity, attachment_store, attachments
 from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.storage import sqlalchemy_db
 
@@ -201,14 +202,14 @@ def _build_service(
     log = messages.MemoryMessages()
     flush_scheduler = scheduler if scheduler is not None else _ManualFlushScheduler()
     service = chat_domain.ChatService(
-        chat_domain.ChatDependencies(
+        dataclasses.replace(
+            stubs.CHAT,
             dedup_store=store,
             dispatcher=disp,
             event_publisher=pub,
             messages=log,
             clock=lambda: flush_scheduler.now,
             flush_scheduler=flush_scheduler,
-            create_delta_filter=hermes_media.MediaDeltaFilter,
         ),
         delta_batch_config=(
             delta_batch_config
@@ -797,7 +798,8 @@ class TestChatServiceStreamingAndStop:
             publisher = _RecordingPublisher()
             log = messages.MemoryMessages()
             service = chat_domain.ChatService(
-                chat_domain.ChatDependencies(
+                dataclasses.replace(
+                    stubs.CHAT,
                     dedup_store=_InMemoryDedupStore(),
                     dispatcher=_RecordingDispatcher(),
                     event_publisher=publisher,
@@ -1428,14 +1430,12 @@ class TestChatServiceTurnFailure:
 
         async def _scenario() -> None:
             await service.on_turn_started("conv-edge", client_message_id="msg-1")
-            service.on_api_request_error(
+            service.on_stream_end(
                 "conv-edge",
-                chat_domain.TurnFailure(
-                    source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
-                    message=long_error,
-                    turn_id="turn-1",
-                    api_call_count=1,
-                ),
+                finished=False,
+                error=long_error,
+                turn_id="turn-1",
+                iteration=1,
             )
             await service.on_turn_completed(
                 "conv-edge",
@@ -1498,7 +1498,8 @@ class TestChatServiceTurnFailure:
         dispatcher = _RecordingDispatcher()
         publisher = _RecordingPublisher()
         service = chat_domain.ChatService(
-            chat_domain.ChatDependencies(
+            dataclasses.replace(
+                stubs.CHAT,
                 dedup_store=dedup,
                 dispatcher=dispatcher,
                 event_publisher=publisher,

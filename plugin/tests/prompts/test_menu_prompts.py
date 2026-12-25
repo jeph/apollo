@@ -188,8 +188,16 @@ def _make_service(
         prompts_domain.PromptDependencies(
             clarify_resolver=_FakeClarifyResolver(),
             approval_resolver=_FakeApprovalResolver(),
-            slash_confirm_resolver=slash_confirm_resolver,
-            model_selection_guard=model_selection_guard,
+            slash_confirm_resolver=(
+                slash_confirm_resolver
+                if slash_confirm_resolver is not None
+                else _FakeSlashConfirmResolver()
+            ),
+            model_selection_guard=(
+                model_selection_guard
+                if model_selection_guard is not None
+                else _FakeModelGuard()
+            ),
             reply_publisher=replies,
             timer_scheduler=scheduler,
             event_publisher=events,

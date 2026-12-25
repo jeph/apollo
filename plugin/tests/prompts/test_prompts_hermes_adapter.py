@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import dataclasses
 import types
 from typing import TYPE_CHECKING
+
+from tests.prompts import stubs
 
 from apollo_plugin.prompts import domain as prompts_domain
 from apollo_plugin.prompts import hermes_adapter as prompts_hermes
@@ -96,7 +99,8 @@ class TestHermesPromptBridge:
             return True
 
         bridge = prompts_hermes.HermesPromptBridge(
-            symbols=prompts_hermes.HermesPromptSymbols(
+            symbols=dataclasses.replace(
+                stubs.SYMBOLS,
                 resolve_gateway_clarify=_resolve_clarify,
                 get_pending_clarify=_get_pending,
                 clarify_skipped_sentinel="\x00skipped",
@@ -146,18 +150,7 @@ class TestHermesPromptBridge:
 
     def test_should_classify_clarify_retire_notices_accurately(self) -> None:
         bridge = prompts_hermes.HermesPromptBridge(
-            symbols=prompts_hermes.HermesPromptSymbols(
-                resolve_gateway_clarify=lambda _id, _resp: True,
-                get_pending_clarify=lambda _id: None,
-                clarify_skipped_sentinel="\x00skipped",
-                resolve_gateway_approval=lambda *_a, **_kw: 1,
-                resolve_gateway_approval_card=lambda *_a, **_kw: 1,
-                ack_gateway_approval=lambda _s, _r: False,
-                observe_gateway_settle=lambda _s, _r, _o: True,
-                approval_timeout_seconds=lambda: 300,
-                ea_default_reason_text=lambda: "dangerous command",
-                translate=_fake_translate,
-            ),
+            symbols=dataclasses.replace(stubs.SYMBOLS, translate=_fake_translate),
         )
 
         assert (

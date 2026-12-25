@@ -87,8 +87,6 @@ def truncate_utf8_text(
     if len(encoded) <= max_bytes:
         return value
     suffix_bytes = TRUNCATION_SUFFIX.encode("utf-8")
-    if max_bytes <= len(suffix_bytes):
-        return encoded[:max_bytes].decode("utf-8", errors="ignore")
     budget = max_bytes - len(suffix_bytes)
     prefix = encoded[:budget].decode("utf-8", errors="ignore")
     return f"{prefix}{TRUNCATION_SUFFIX}"

@@ -10,7 +10,8 @@ import types
 from typing import TYPE_CHECKING, Any
 
 import jsonrpcclient
-from tests.chat import messages, read_store
+from tests.chat import messages, read_store, stubs
+from tests.prompts import stubs as prompt_stubs
 
 from apollo_plugin.chat import (
     conversations,
@@ -251,13 +252,12 @@ class _Harness:
             return True
 
         self.bridge = prompts_hermes.HermesPromptBridge(
-            symbols=prompts_hermes.HermesPromptSymbols(
+            symbols=dataclasses.replace(
+                prompt_stubs.SYMBOLS,
                 resolve_gateway_clarify=_resolve_clarify,
                 get_pending_clarify=self.pending_clarifies.get,
                 clarify_skipped_sentinel="\x00skipped",
-                resolve_gateway_approval=lambda *_a, **_kw: 1,
                 resolve_gateway_approval_card=_resolve_approval_card,
-                ack_gateway_approval=lambda _s, _r: False,
                 observe_gateway_settle=_observe_settle,
                 approval_timeout_seconds=lambda: 300,
                 ea_default_reason_text=lambda: "dangerous command",
@@ -268,7 +268,8 @@ class _Harness:
         self.event_publisher = event_broadcaster.RpcChatEventPublisher(self.event_hub)
         self.flush_scheduler = event_broadcaster.AsyncioDeltaFlushScheduler()
         self.prompt_service = prompts_domain.PromptService(
-            prompts_domain.PromptDependencies(
+            dataclasses.replace(
+                prompt_stubs.PROMPTS,
                 clarify_resolver=self.bridge,
                 approval_resolver=self.bridge,
                 event_publisher=self.event_publisher,
@@ -282,7 +283,8 @@ class _Harness:
             dispatcher: chat_domain.ChatTurnDispatcher,
         ) -> hermes_platform_adapter.PlatformAdapterRuntime:
             chat_svc = chat_domain.ChatService(
-                chat_domain.ChatDependencies(
+                dataclasses.replace(
+                    stubs.CHAT,
                     dedup_store=_InMemoryDedupStore(),
                     dispatcher=dispatcher,
                     event_publisher=self.event_publisher,
@@ -293,10 +295,10 @@ class _Harness:
                 ),
             )
             chat_service_holder.append(chat_svc)
-            return hermes_platform_adapter.PlatformAdapterRuntime(
+            return dataclasses.replace(
+                stubs.RUNTIME,
                 session=_FakeGatewaySession(),
                 chat_service=chat_svc,
-                stop_anchor_id_factory=lambda: "stop-1",
                 turn_hook_bridge=hermes_turn_hooks.HermesTurnHookBridge(),
                 prompt_service=self.prompt_service,
                 prompt_bridge=self.bridge,
@@ -370,6 +372,7 @@ class _Harness:
             ),
         )
         index = sync_adapter.ConversationIndex("test")
+        inbox: Any = types.SimpleNamespace(changes=lambda **_query: ())
         prompt_rpc = prompts_rpc_adapter.PromptRpcAdapter(
             prompt_service=self.prompt_service,
         )
@@ -384,6 +387,7 @@ class _Harness:
                     sync_handler=sync_adapter.SyncSession(
                         index=index,
                         service=conv_svc,
+                        inbox=inbox,
                         prompts=self.prompt_service.list_active_prompts,
                     )
                     if is_authed

@@ -231,8 +231,6 @@ def _preview(message: history.HistoryMessage) -> str:
 
 
 def _map_title_source(raw: object) -> conversations.TitleSource | None:
-    if raw is None:
-        return None
     raw_value = getattr(raw, "value", raw)
     if not isinstance(raw_value, str):
         return None

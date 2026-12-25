@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import datetime as dt
 import types
 from typing import TYPE_CHECKING, Any
 
-from tests.chat import messages
+from tests.chat import messages, stubs
 
 from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.chat import (
@@ -323,7 +324,8 @@ async def _build_menu_harness() -> tuple[
         dispatcher: chat_domain.ChatTurnDispatcher,
     ) -> hermes_platform_adapter.PlatformAdapterRuntime:
         chat_service = chat_domain.ChatService(
-            chat_domain.ChatDependencies(
+            dataclasses.replace(
+                stubs.CHAT,
                 dedup_store=_FakeDedupStore(),
                 dispatcher=dispatcher,
                 event_publisher=publisher,
@@ -334,10 +336,10 @@ async def _build_menu_harness() -> tuple[
             ),
         )
         chat_service_box.append(chat_service)
-        return hermes_platform_adapter.PlatformAdapterRuntime(
+        return dataclasses.replace(
+            stubs.RUNTIME,
             session=_FakeGatewaySession(),
             chat_service=chat_service,
-            stop_anchor_id_factory=lambda: "stop-1",
             turn_hook_bridge=hermes_turn_hooks.HermesTurnHookBridge(),
             prompt_service=prompt_service,
             prompt_bridge=prompt_bridge,

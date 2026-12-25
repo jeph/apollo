@@ -138,7 +138,7 @@ class HermesTurnHookBridge:
     ) -> None:
         self._session_resolver = session_resolver
         self._session_env_reader = session_env_reader
-        self._cache_capacity = max(1, cache_capacity)
+        self._cache_capacity = cache_capacity
         self._lock = threading.Lock()
         self._running_agent: Callable[[str], object | None] | None = None
         self._binding: tuple[asyncio.AbstractEventLoop, TurnHookSink] | None = None

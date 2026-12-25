@@ -128,6 +128,9 @@ class TitlePollingConfig:
     post_turn_window: dt.timedelta = DEFAULT_TITLE_POST_TURN_WINDOW
 
 
+_DEFAULT_TITLE_POLLING = TitlePollingConfig()
+
+
 class ConversationStore(Protocol):
     async def list_conversations(self) -> tuple[ConversationSummary, ...]: ...
 
@@ -227,7 +230,7 @@ class ConversationService:
         self,
         deps: ConversationDependencies,
         *,
-        polling_config: TitlePollingConfig | None = None,
+        polling_config: TitlePollingConfig = _DEFAULT_TITLE_POLLING,
     ) -> None:
         self._store = deps.store
         self._reads = deps.reads
@@ -241,9 +244,7 @@ class ConversationService:
         self._scheduler = deps.scheduler
         self._is_turn_active = deps.is_turn_active
         self._on_conversation_deleted = deps.on_conversation_deleted
-        self._polling_config = (
-            polling_config if polling_config is not None else TitlePollingConfig()
-        )
+        self._polling_config = polling_config
         self._known_titles: dict[str, tuple[str | None, TitleSource | None]] = {}
         self._settled_conversations: set[str] = set()
         self._pollers: dict[str, _TitlePollerState] = {}
@@ -286,7 +287,7 @@ class ConversationService:
                 msg = f"conversation {conversation_id!r} not found"
                 raise ConversationNotFoundError(msg)
             latest = summary.latest_message_id
-            if latest is None or not 0 < through_id <= latest:
+            if latest is None or through_id > latest:
                 msg = "through_id is outside the conversation history"
                 raise chat_domain.InvalidChatParamsError(msg)
             result = self._reads.advance(conversation_id, through_id)

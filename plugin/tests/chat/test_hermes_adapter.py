@@ -11,7 +11,7 @@ import types
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from tests.chat import hermes_store, messages
+from tests.chat import hermes_store, messages, stubs
 
 from apollo_plugin.chat import (
     activity,
@@ -315,8 +315,8 @@ class _RecordingPublisher:
 def _create_test_adapter(
     *,
     relay_url: str | None = "wss://r.example",
-    screens: screen_domain.ScreenService | None = None,
-    phone: phone_service.PhoneControlService | None = None,
+    screens: screen_domain.ScreenService = stubs.UNUSED,
+    phone: phone_service.PhoneControlService = stubs.UNUSED,
 ) -> tuple[Any, _FakeGatewaySession, _RecordingPublisher, list[bool]]:
     fake_session = _FakeGatewaySession()
     publisher = _RecordingPublisher()
@@ -327,7 +327,8 @@ def _create_test_adapter(
         dispatcher: chat_domain.ChatTurnDispatcher,
     ) -> hermes_platform_adapter.PlatformAdapterRuntime:
         chat_service = chat_domain.ChatService(
-            chat_domain.ChatDependencies(
+            dataclasses.replace(
+                stubs.CHAT,
                 dedup_store=_InMemoryDedupStore(),
                 dispatcher=dispatcher,
                 event_publisher=publisher,
@@ -349,7 +350,8 @@ def _create_test_adapter(
             stop_counter += 1
             return f"stop-{stop_counter}"
 
-        return hermes_platform_adapter.PlatformAdapterRuntime(
+        return dataclasses.replace(
+            stubs.RUNTIME,
             session=fake_session,
             chat_service=chat_service,
             stop_anchor_id_factory=_next_stop_anchor,

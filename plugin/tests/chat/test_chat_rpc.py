@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 import jsonrpcclient
 import pytest
+from tests.chat import stubs
 
 from apollo_plugin.chat import (
     activity,
@@ -309,7 +310,8 @@ def _build_rpc_harness(
     )
     hub.set_screen_observer(screens)
     chat_service = chat_domain.ChatService(
-        chat_domain.ChatDependencies(
+        dataclasses.replace(
+            stubs.CHAT,
             dedup_store=dedup_store,
             attachment_store=files,
             dispatcher=dispatcher,
@@ -378,7 +380,10 @@ def _build_rpc_harness(
                 stop_handler=chat_handler,
                 cancel_queued_handler=chat_handler,
                 sync_handler=sync_adapter.SyncSession(
-                    index=index, service=conversation_service, inbox=inbox
+                    index=index,
+                    service=conversation_service,
+                    inbox=inbox,
+                    prompts=lambda: (),
                 )
                 if conv_handler
                 else None,

@@ -264,7 +264,6 @@ class OpenApprovalInput:
 @dataclasses.dataclass(frozen=True)
 class RawModelPickerModel:
     model_id: str
-    label: str = ""
     usage_badge: str | None = None
 
 
@@ -288,7 +287,7 @@ class OpenModelPickerInput:
     current_model: str | None = None
     current_provider: str | None = None
     current_provider_name: str | None = None
-    timeout_seconds: int | None = DEFAULT_PICKER_TIMEOUT_SECONDS
+    timeout_seconds: int = DEFAULT_PICKER_TIMEOUT_SECONDS
     warning_confirm_label: str = DEFAULT_MODEL_WARNING_CONFIRM_LABEL
     cancel_label: str = DEFAULT_SLASH_CONFIRM_CANCEL_LABEL
 
@@ -309,7 +308,7 @@ class OpenChoicePickerInput:
     raw_choices: Sequence[RawChoicePickerOption]
     on_choice_selected: Callable[[str, str], Awaitable[str | None]]
     is_offer: bool = False
-    timeout_seconds: int | None = DEFAULT_PICKER_TIMEOUT_SECONDS
+    timeout_seconds: int = DEFAULT_PICKER_TIMEOUT_SECONDS
 
 
 @dataclasses.dataclass(frozen=True)
@@ -322,7 +321,7 @@ class OpenSlashConfirmInput:
     approve_once_label: str = DEFAULT_SLASH_CONFIRM_APPROVE_ONCE_LABEL
     always_approve_label: str = DEFAULT_SLASH_CONFIRM_ALWAYS_APPROVE_LABEL
     cancel_label: str = DEFAULT_SLASH_CONFIRM_CANCEL_LABEL
-    timeout_seconds: int | None = DEFAULT_SLASH_CONFIRM_TIMEOUT_SECONDS
+    timeout_seconds: int = DEFAULT_SLASH_CONFIRM_TIMEOUT_SECONDS
 
 
 @dataclasses.dataclass(frozen=True)
@@ -427,10 +426,10 @@ class PromptDependencies:
     event_publisher: PromptEventPublisher
     clock: Callable[[], dt.datetime]
     id_factory: Callable[[], str]
-    slash_confirm_resolver: SlashConfirmResolver | None = None
-    model_selection_guard: ModelSelectionGuard | None = None
-    reply_publisher: PromptReplyPublisher | None = None
-    timer_scheduler: PromptTimerScheduler | None = None
+    slash_confirm_resolver: SlashConfirmResolver
+    model_selection_guard: ModelSelectionGuard
+    reply_publisher: PromptReplyPublisher
+    timer_scheduler: PromptTimerScheduler
 
 
 @dataclasses.dataclass
@@ -507,7 +506,7 @@ def _parse_clarify_choice(raw_choice: str) -> PromptChoice | None:
 def parse_clarify_choices(
     raw_choices: Sequence[str] | None,
 ) -> tuple[PromptChoice, ...]:
-    if raw_choices is None or not raw_choices:
+    if raw_choices is None:
         return ()
 
     parsed = [_parse_clarify_choice(raw_choice) for raw_choice in raw_choices]
@@ -663,9 +662,8 @@ class PromptService:
 
     async def open_approval(self, spec: OpenApprovalInput) -> ActivePrompt:
         conversation_id = _validate_conversation_id(spec.conversation_id)
-        request_id = text.normalize_optional_text(spec.request_id)
         raw_prompt_id = build_approval_prompt_id(
-            request_id if request_id is not None else self._id_factory(),
+            spec.request_id if spec.request_id is not None else self._id_factory(),
         )
         prompt_id = validate_prompt_id(raw_prompt_id)
         command = activity.truncate_utf8_text(
@@ -677,7 +675,6 @@ class PromptService:
             generic_reasons=spec.generic_reasons,
         )
         actions = parse_approval_actions(spec.raw_actions)
-        timeout_seconds = _normalize_timeout(spec.timeout_seconds)
         prompt = ActivePrompt(
             prompt_id=prompt_id,
             conversation_id=conversation_id,
@@ -688,13 +685,13 @@ class PromptService:
                 reason=reason,
                 actions=actions,
                 smart_denied=spec.smart_denied,
-                timeout_seconds=timeout_seconds,
+                timeout_seconds=spec.timeout_seconds,
             ),
         )
         self._active_prompts[prompt_id] = _PendingPromptEntry(
             prompt=prompt,
             session_key=spec.session_key,
-            hermes_id=request_id,
+            hermes_id=spec.request_id,
         )
         await self._event_publisher.publish_prompt(prompt)
         return prompt
@@ -708,20 +705,12 @@ class PromptService:
             current_model=current_model,
             current_provider=current_provider,
         )
-        if not providers:
-            msg = "model picker requires at least one provider"
-            raise InvalidPromptParamsError(msg)
-
         current_provider_name = _resolve_current_provider_name(
             spec.current_provider_name,
             current_provider=current_provider,
             providers=providers,
         )
-        timeout_seconds = _normalize_timeout(spec.timeout_seconds)
-        await self._close_menu_prompts_for_conversation(
-            conversation_id,
-            reason=PromptCloseReason.CANCELLED,
-        )
+        await self._close_menu_prompts_for_conversation(conversation_id)
 
         prompt_id = build_model_picker_prompt_id(self._id_factory())
         prompt = ActivePrompt(
@@ -734,7 +723,7 @@ class PromptService:
                 current_provider=current_provider,
                 current_provider_name=current_provider_name,
                 providers=providers,
-                timeout_seconds=timeout_seconds,
+                timeout_seconds=spec.timeout_seconds,
             ),
         )
         entry = _PendingPromptEntry(
@@ -743,34 +732,21 @@ class PromptService:
             hermes_id=None,
             chat_id=spec.chat_id,
             on_model_selected=spec.on_model_selected,
-            warning_confirm_label=(
-                spec.warning_confirm_label.strip()
-                or DEFAULT_MODEL_WARNING_CONFIRM_LABEL
-            ),
-            cancel_label=spec.cancel_label.strip()
-            or DEFAULT_SLASH_CONFIRM_CANCEL_LABEL,
+            warning_confirm_label=spec.warning_confirm_label,
+            cancel_label=spec.cancel_label,
         )
-        self._store_with_timeout(entry, timeout_seconds=timeout_seconds)
+        self._store_with_timeout(entry, timeout_seconds=spec.timeout_seconds)
         await self._event_publisher.publish_prompt(prompt)
         return prompt
 
     async def open_choice_picker(self, spec: OpenChoicePickerInput) -> ActivePrompt:
         conversation_id = _validate_conversation_id(spec.conversation_id)
-        choices = _build_choice_picker_options(spec.raw_choices)
-        if not choices:
-            msg = "choice picker requires at least one choice"
-            raise InvalidPromptParamsError(msg)
-
         title, subtitle = split_choice_picker_title(spec.raw_title)
         if not title:
             msg = "choice picker title must not be empty"
             raise InvalidPromptParamsError(msg)
 
-        timeout_seconds = _normalize_timeout(spec.timeout_seconds)
-        await self._close_menu_prompts_for_conversation(
-            conversation_id,
-            reason=PromptCloseReason.CANCELLED,
-        )
+        await self._close_menu_prompts_for_conversation(conversation_id)
 
         prompt_id = build_choice_picker_prompt_id(self._id_factory())
         prompt = ActivePrompt(
@@ -781,10 +757,10 @@ class PromptService:
             choice_picker=ChoicePickerPrompt(
                 title=title,
                 subtitle=subtitle,
-                choices=choices,
+                choices=_build_choice_picker_options(spec.raw_choices),
                 allow_cancel=True,
                 is_offer=spec.is_offer,
-                timeout_seconds=timeout_seconds,
+                timeout_seconds=spec.timeout_seconds,
             ),
         )
         entry = _PendingPromptEntry(
@@ -794,7 +770,7 @@ class PromptService:
             chat_id=spec.chat_id,
             on_choice_selected=spec.on_choice_selected,
         )
-        self._store_with_timeout(entry, timeout_seconds=timeout_seconds)
+        self._store_with_timeout(entry, timeout_seconds=spec.timeout_seconds)
         await self._event_publisher.publish_prompt(prompt)
         return prompt
 
@@ -813,28 +789,22 @@ class PromptService:
             strip_slash_confirm_text_fallback(spec.raw_message),
             max_bytes=MAX_PROMPT_TEXT_BYTES,
         )
-        timeout_seconds = _normalize_timeout(spec.timeout_seconds)
-        await self._close_menu_prompts_for_conversation(
-            conversation_id,
-            reason=PromptCloseReason.CANCELLED,
-        )
+        await self._close_menu_prompts_for_conversation(conversation_id)
 
         prompt_id = validate_prompt_id(build_slash_confirm_prompt_id(confirm_id))
         actions = (
             SlashConfirmAction(
-                label=spec.approve_once_label.strip()
-                or DEFAULT_SLASH_CONFIRM_APPROVE_ONCE_LABEL,
+                label=spec.approve_once_label,
                 choice=SlashConfirmDecision.ONCE,
                 style=PromptActionStyle.PRIMARY,
             ),
             SlashConfirmAction(
-                label=spec.always_approve_label.strip()
-                or DEFAULT_SLASH_CONFIRM_ALWAYS_APPROVE_LABEL,
+                label=spec.always_approve_label,
                 choice=SlashConfirmDecision.ALWAYS,
                 style=PromptActionStyle.SECONDARY,
             ),
             SlashConfirmAction(
-                label=spec.cancel_label.strip() or DEFAULT_SLASH_CONFIRM_CANCEL_LABEL,
+                label=spec.cancel_label,
                 choice=SlashConfirmDecision.CANCEL,
                 style=PromptActionStyle.SECONDARY,
             ),
@@ -848,7 +818,7 @@ class PromptService:
                 title=title,
                 message=message,
                 actions=actions,
-                timeout_seconds=timeout_seconds,
+                timeout_seconds=spec.timeout_seconds,
             ),
         )
         entry = _PendingPromptEntry(
@@ -856,7 +826,7 @@ class PromptService:
             session_key=spec.session_key,
             hermes_id=confirm_id,
         )
-        self._store_with_timeout(entry, timeout_seconds=timeout_seconds)
+        self._store_with_timeout(entry, timeout_seconds=spec.timeout_seconds)
         await self._event_publisher.publish_prompt(prompt)
         return prompt
 
@@ -897,19 +867,6 @@ class PromptService:
         await self._publish_closed(entry.prompt, reason=reason)
         return True
 
-    async def close_prompts_for_conversation(
-        self,
-        conversation_id: str,
-        *,
-        reason: PromptCloseReason,
-        kinds: frozenset[PromptKind] | None = None,
-    ) -> int:
-        return await self._close_matching_prompts(
-            conversation_id,
-            reason=reason,
-            predicate=lambda entry: kinds is None or entry.prompt.kind in kinds,
-        )
-
     async def on_conversation_turn_started(self, conversation_id: str) -> int:
         return await self._close_matching_prompts(
             conversation_id,
@@ -923,18 +880,13 @@ class PromptService:
             reason=PromptCloseReason.CANCELLED,
             predicate=self._ended_with_turn,
         )
-        resolver = self._slash_confirm_resolver
-        if resolver is None:
-            return closed
-
         closed += await self._close_matching_prompts(
             conversation_id,
             reason=PromptCloseReason.CANCELLED,
             predicate=lambda entry: (
                 entry.prompt.kind is PromptKind.SLASH_CONFIRM
                 and entry.hermes_id is not None
-                and entry.on_deferred_confirm is None
-                and not resolver.is_slash_confirm_pending(
+                and not self._slash_confirm_resolver.is_slash_confirm_pending(
                     entry.session_key,
                     entry.hermes_id,
                 )
@@ -1096,13 +1048,9 @@ class PromptService:
         provider_slug, model_id = _resolve_model_picker_selection(picker, request)
         self._pop_entry(entry.prompt.prompt_id)
 
-        warning = (
-            await self._model_selection_guard.check_model_selection(
-                model_id,
-                provider=provider_slug,
-            )
-            if self._model_selection_guard is not None
-            else None
+        warning = await self._model_selection_guard.check_model_selection(
+            model_id,
+            provider=provider_slug,
         )
         if warning is not None:
             await self._publish_closed(entry.prompt, reason=PromptCloseReason.ANSWERED)
@@ -1207,9 +1155,9 @@ class PromptService:
                 entry.on_deferred_confirm,
             )
 
-        if self._slash_confirm_resolver is None or entry.hermes_id is None:
+        if entry.hermes_id is None:
             await self._publish_closed(entry.prompt, reason=PromptCloseReason.CANCELLED)
-            msg = "slash confirm resolver is unavailable"
+            msg = "slash confirm prompt has no Hermes confirmation"
             raise PromptConflictError(msg)
 
         resolution = await self._slash_confirm_resolver.resolve_slash_confirm(
@@ -1259,7 +1207,7 @@ class PromptService:
                     max_bytes=MAX_PROMPT_TEXT_BYTES,
                 ),
                 message=activity.truncate_utf8_text(
-                    warning.message.strip(),
+                    warning.message,
                     max_bytes=MAX_PROMPT_TEXT_BYTES,
                 ),
                 actions=(
@@ -1304,39 +1252,29 @@ class PromptService:
         conversation_id: str,
         reply_text: str | None,
     ) -> None:
-        if (
-            reply_text is None
-            or not reply_text.strip()
-            or self._reply_publisher is None
-        ):
+        if reply_text is None or not reply_text.strip():
             return
         await self._reply_publisher.publish_reply(conversation_id, reply_text)
 
-    async def _close_menu_prompts_for_conversation(
-        self,
-        conversation_id: str,
-        *,
-        reason: PromptCloseReason,
-    ) -> int:
-        return await self.close_prompts_for_conversation(
+    async def _close_menu_prompts_for_conversation(self, conversation_id: str) -> None:
+        await self._close_matching_prompts(
             conversation_id,
-            reason=reason,
-            kinds=_MENU_PROMPT_KINDS,
+            reason=PromptCloseReason.CANCELLED,
+            predicate=lambda entry: entry.prompt.kind in _MENU_PROMPT_KINDS,
         )
 
     def _store_with_timeout(
         self,
         entry: _PendingPromptEntry,
         *,
-        timeout_seconds: int | None,
+        timeout_seconds: int,
     ) -> None:
         prompt_id = entry.prompt.prompt_id
         self._pop_entry(prompt_id)
-        if timeout_seconds is not None and self._timer_scheduler is not None:
-            entry.timeout_handle = self._timer_scheduler.schedule_later(
-                float(timeout_seconds),
-                lambda: self._expire_prompt(prompt_id),
-            )
+        entry.timeout_handle = self._timer_scheduler.schedule_later(
+            float(timeout_seconds),
+            lambda: self._expire_prompt(prompt_id),
+        )
         self._active_prompts[prompt_id] = entry
 
     async def _expire_prompt(self, prompt_id: str) -> None:
@@ -1346,8 +1284,6 @@ class PromptService:
         if (
             entry.prompt.kind is PromptKind.SLASH_CONFIRM
             and entry.hermes_id is not None
-            and entry.on_deferred_confirm is None
-            and self._slash_confirm_resolver is not None
         ):
             self._slash_confirm_resolver.clear_slash_confirm(
                 entry.session_key,
@@ -1537,12 +1473,6 @@ def _validate_conversation_id(raw: str) -> str:
         raise InvalidPromptParamsError(exc.details) from exc
 
 
-def _normalize_timeout(raw_timeout: int | None) -> int | None:
-    if raw_timeout is None or raw_timeout <= 0:
-        return None
-    return raw_timeout
-
-
 def _is_cancelled_on_new_turn(entry: _PendingPromptEntry) -> bool:
     kind = entry.prompt.kind
     return kind in {PromptKind.MODEL_PICKER, PromptKind.CHOICE_PICKER} or (
@@ -1562,10 +1492,7 @@ def _build_model_picker_providers(
     seen_slugs: set[str] = set()
     providers: list[ModelPickerProvider] = []
     for raw in raw_providers:
-        slug = raw.slug.strip()
-        if not slug:
-            continue
-        slug_key = slug.casefold()
+        slug_key = raw.slug.casefold()
         if slug_key in seen_slugs:
             continue
         seen_slugs.add(slug_key)
@@ -1581,8 +1508,8 @@ def _build_model_picker_providers(
         )
         providers.append(
             ModelPickerProvider(
-                slug=slug,
-                name=raw.name.strip() or slug,
+                slug=raw.slug,
+                name=raw.name or raw.slug,
                 is_current=is_current_provider,
                 total_models=total_models,
                 plan_line=text.normalize_optional_text(raw.plan_line),
@@ -1600,16 +1527,15 @@ def _build_model_picker_models(
     seen_ids: set[str] = set()
     models: list[ModelPickerModel] = []
     for raw in raw_models:
-        model_id = raw.model_id.strip()
-        if not model_id or model_id in seen_ids:
+        if raw.model_id in seen_ids:
             continue
-        seen_ids.add(model_id)
+        seen_ids.add(raw.model_id)
         models.append(
             ModelPickerModel(
-                model_id=model_id,
-                label=raw.label.strip() or model_id,
-                is_current=model_id == current_model,
-                usage_badge=text.normalize_optional_text(raw.usage_badge),
+                model_id=raw.model_id,
+                label=raw.model_id,
+                is_current=raw.model_id == current_model,
+                usage_badge=raw.usage_badge,
             ),
         )
     return tuple(models)
@@ -1621,9 +1547,8 @@ def _resolve_current_provider_name(
     current_provider: str | None,
     providers: Sequence[ModelPickerProvider],
 ) -> str | None:
-    cleaned = text.normalize_optional_text(raw_name)
-    if cleaned is not None:
-        return cleaned
+    if raw_name is not None:
+        return raw_name
     for provider in providers:
         if provider.is_current:
             return provider.name
@@ -1636,17 +1561,16 @@ def _build_choice_picker_options(
     seen_values: set[str] = set()
     options: list[ChoicePickerOption] = []
     for raw in raw_choices:
-        value = raw.value.strip()
-        if not value or value in seen_values:
+        if raw.value in seen_values:
             continue
-        seen_values.add(value)
+        seen_values.add(raw.value)
         label = activity.truncate_utf8_text(
-            raw.label.strip() or value,
+            raw.label or raw.value,
             max_bytes=MAX_PROMPT_TEXT_BYTES,
         )
         options.append(
             ChoicePickerOption(
-                value=value,
+                value=raw.value,
                 label=label,
                 is_current=raw.is_current,
             ),

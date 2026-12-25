@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import datetime as dt
 import json
 
 import pytest
+from tests.prompts import stubs
 
 from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.prompts import domain as prompts_domain
@@ -87,7 +89,8 @@ def _make_service(
         return f"gen-{counter}"
 
     service = prompts_domain.PromptService(
-        prompts_domain.PromptDependencies(
+        dataclasses.replace(
+            stubs.PROMPTS,
             clarify_resolver=clarify,
             approval_resolver=approval,
             event_publisher=publisher,
@@ -724,10 +727,7 @@ class TestPromptServiceApprovals:
                 hermes_id="req-1",
                 reason=prompts_domain.PromptCloseReason.TIMED_OUT,
             )
-            closed_remaining = await service.close_prompts_for_conversation(
-                "conv-1",
-                reason=prompts_domain.PromptCloseReason.CANCELLED,
-            )
+            closed_remaining = await service.on_conversation_turn_completed("conv-1")
 
             assert closed_first is True
             assert closed_second is False
