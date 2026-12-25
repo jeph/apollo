@@ -1293,6 +1293,63 @@
           "seconds": 14
         }
       ]
+    },
+    {
+      "name": "translated",
+      "about": "Hermes answers in another language than the user speaks",
+      "hand_offs": 1,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi, please ask when the plumber is coming."
+        },
+        {
+          "do": "wait_for",
+          "event": "hand_off"
+        },
+        {
+          "do": "wait",
+          "seconds": 4
+        },
+        {
+          "do": "deliver",
+          "kind": "result",
+          "text": "Der Klempner kommt am Donnerstag zwischen 14 und 16 Uhr. Die Anfahrt kostet 45 Euro.",
+          "facts": [
+            [
+              "Thursday"
+            ],
+            [
+              "2",
+              "14"
+            ],
+            [
+              "4",
+              "16"
+            ],
+            [
+              "45"
+            ]
+          ],
+          "answers": 1
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 15
+        }
+      ]
     }
   ]
 }

@@ -260,9 +260,9 @@ final class NewsDelivery {
     }
     outstanding.hear(words);
     final wasInterrupted = isCutOff || _hasUserSpoken;
-    final isInDoubt =
-        wasInterrupted || _mayTurnBeAnswer || outstanding.wasInterrupted;
-    if (!isInDoubt && _wasToldInSilence(outstanding, words)) {
+    final inSilence =
+        !wasInterrupted && !_mayTurnBeAnswer && !outstanding.wasInterrupted;
+    if (inSilence && _wasToldInSilence(outstanding, words)) {
       _settle(outstanding, NewsOutcome.told);
       return;
     }
@@ -272,7 +272,7 @@ final class NewsDelivery {
       outstanding.isPartlyHeard = true;
     }
     _pause.waitFor(_rules.retryPause, () => _onNotTold(outstanding));
-    if (isInDoubt) unawaited(_settleOnceTold(outstanding));
+    unawaited(_settleOnceTold(outstanding));
   }
 
   Future<void> _settleOnceTold(GivenNews given) async {
@@ -295,7 +295,6 @@ final class NewsDelivery {
       late.future,
     ]);
     timer.cancel();
-    given.isUndecided = verdict == null;
     return verdict ?? false;
   }
 

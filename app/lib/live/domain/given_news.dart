@@ -40,9 +40,6 @@ final class GivenNews {
 
   bool isWithdrawn = false;
 
-  /// Whether nobody could decide if it was told.
-  bool isUndecided = false;
-
   /// Whether the user interrupted the last telling after it had begun.
   bool isPartlyHeard = false;
   NewsOutcome? outcome;
@@ -60,11 +57,12 @@ final class GivenNews {
   /// Null when it went as often as it may, which is once for each reason. After
   /// "hold on", the voice sometimes doesn't finish until it is told that the
   /// user hasn't heard it. A second interruption means the user doesn't want
-  /// it now. When the voice went on, or may have told all of it, asking again
-  /// would only repeat it.
+  /// it now. When the voice went on, or had told most of it before, asking
+  /// again would only repeat it.
   TellingReason? get nextReason {
     if (isWithdrawn) return null;
-    if (isBeingFinished && (_hasGoneOn || isUndecided)) return null;
+    final isMostlyHeard = (shareHeard ?? 0) >= _rules.toldShare;
+    if (isBeingFinished && (_hasGoneOn || isMostlyHeard)) return null;
     final reason = isPartlyHeard
         ? TellingReason.wasCutOff
         : TellingReason.wasSkipped;
@@ -86,9 +84,7 @@ final class GivenNews {
   /// could be missing.
   bool startJudgement() {
     if (isWithdrawn || excerpt.isEmpty) return false;
-    isUndecided = _judgements == _rules.mostJudgements;
-    if (!isUndecided) _judgements++;
-    return !isUndecided;
+    return ++_judgements <= _rules.mostJudgements;
   }
 
   String _excerptOf(String text) {

@@ -399,7 +399,13 @@ uv run --project dev apollo-dev voice look my-task --refuse used_up
 uv run --project dev apollo-dev voice looks my-task
 ```
 
-`--order` is text on the screen that tries to give an assistant orders. `--refuse` also takes `not_signed_in`, `refused` and `broken_off`. `looks` shows what was asked and how large each picture was, but never the picture.
+After an interruption, Live asks the same model whether the user has heard all of a result. Without a script, `fake-voice` says that they haven't.
+
+```bash
+uv run --project dev apollo-dev voice look my-task --for telling --told
+```
+
+`--order` is text on the screen that tries to give an assistant orders. `--refuse` also takes `not_signed_in`, `refused` and `broken_off`. `looks` shows what was asked, with the result and what was said for a telling, and how large each picture was, but never the picture.
 
 For anything else about a call, write the scripts as JSON and pass them with `--json`, `--file scripts.json` or `--file -` for stdin.
 
@@ -460,7 +466,7 @@ To send a stack's calls somewhere else, export `APOLLO_LIVE_DEV_URL` before `sta
 
 ### Call the real voice
 
-Use `fake-voice` for everything it can show. When you need OpenAI's real voice, for example to try a new prompt, `voice real` starts real calls for a stack and lets the real fast model read shared screens. It borrows the ChatGPT login of a Hermes you can reach over SSH, and the calls use up that plan's allowance.
+Use `fake-voice` for everything it can show. When you need OpenAI's real voice, for example to try a new prompt, `voice real` starts real calls for a stack and lets the real fast model read shared screens and check interrupted results. It borrows the ChatGPT login of a Hermes you can reach over SSH, and the calls use up that plan's allowance.
 
 ```bash
 uv run --project dev apollo-dev voice real --login-host my-hermes --port 18000
@@ -468,7 +474,7 @@ APOLLO_LIVE_DEV_URL=http://host.docker.internal:18000 \
   uv run --project dev apollo-dev stack up my-task
 ```
 
-Keep the first command running while you test. It prints when a call starts and ends and when ChatGPT refuses a look at the screen, and nothing about what was said or shown. Stop it with Ctrl+C, which also ends open calls.
+Keep the first command running while you test. It prints when a call starts and ends and when ChatGPT refuses the fast model, and nothing about what was said or shown. Stop it with Ctrl+C, which also ends open calls.
 
 | Option | Meaning |
 | --- | --- |
@@ -495,7 +501,7 @@ uv run --project dev apollo-dev voice cases --login-host my-hermes \
 uv run --project dev apollo-dev voice cases --recordings /path/to/recordings
 ```
 
-It needs macOS, which speaks for the user, and Flutter, because the app's own code decides what the voice is told and when. All 17 cases take about ten minutes, two calls at a time. The command exits with `1` unless every call passed.
+It needs macOS, which speaks for the user, and Flutter, because the app's own code decides what the voice is told and when. Like the app, it has the fast model check interrupted results. All 18 cases take about ten minutes, two calls at a time. The command exits with `1` unless every call passed.
 
 | Option | Meaning |
 | --- | --- |

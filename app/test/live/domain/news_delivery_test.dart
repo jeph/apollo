@@ -1167,7 +1167,18 @@ void main() {
       );
     });
 
-    test('should not need the judge when nobody interrupted', () async {
+    test('should recognize a result in another language', () async {
+      conversation.judge.verdict = true;
+      delivery.add(_parcel);
+      await conversation.giveNext();
+      await conversation.voiceSays('Dein Paket liegt beim Nachbarn.');
+      await conversation.staySilentUntilSkipped();
+
+      expect(conversation.tellings, [_telling(_parcel)]);
+      expect(conversation.reports, [_told(_parcel)]);
+    });
+
+    test('should not need the judge for words it recognizes', () async {
       delivery.add(_table);
       await conversation.giveNext();
       await conversation.voiceSays(_tableTold);
@@ -1200,26 +1211,16 @@ void main() {
       expect(conversation.reports, [_told(_table)]);
     });
 
-    test('should go on without a judge that is too slow', () async {
+    test('should leave a result unread when the judge is too slow', () async {
       final late = Completer<bool?>();
       conversation.judge.verdict = late.future;
       await interrupt(_terrace);
       await conversation.pass(const Duration(seconds: 4));
       late.complete(true);
-      await conversation.staySilentUntilSkipped();
-
-      expect(conversation.tellings, [
-        _telling(_terrace),
-        _telling(_terrace, reason: TellingReason.wasCutOff),
-      ]);
-      expect(conversation.reports, [_unread(_terrace)]);
-    });
-
-    test('should not repeat what nobody could judge', () async {
+      await pumpEventQueue();
       conversation.judge.verdict = null;
-      await interrupt(_terrace);
+      await conversation.voiceSays('It’s on the terrace.');
       await conversation.pass(const Duration(seconds: 4));
-      await conversation.staySilentUntilSkipped();
 
       expect(conversation.tellings, [
         _telling(_terrace),
@@ -1227,6 +1228,26 @@ void main() {
       ]);
       expect(conversation.reports, [_unread(_terrace)]);
     });
+
+    test(
+      'should not repeat a result that was heard almost to the end',
+      () async {
+        delivery.add(_table);
+        await conversation.giveNext();
+        await conversation.voiceIsCutOff(
+          'Canto da Vila has a table for two at eight',
+          byUser: 'Wait, hold on.',
+        );
+        await conversation.pass(const Duration(seconds: 4));
+        await conversation.staySilentUntilSkipped();
+
+        expect(conversation.tellings, [
+          _telling(_table),
+          _telling(_table, reason: TellingReason.wasCutOff),
+        ]);
+        expect(conversation.reports, [_unread(_table)]);
+      },
+    );
 
     test('should not ask the judge more than five times', () async {
       delivery.add(_table);

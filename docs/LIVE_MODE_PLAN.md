@@ -183,15 +183,24 @@ Don't wait for the user's `turn.done`. It only comes when the voice next speaks,
 | Outcome | How the app sees it | Then |
 | --- | --- | --- |
 | Spoken | An assistant turn starts after the message, normally within 0.8 to 1.3 seconds, and its `turn.done` comes with no user turn inside it. The turn must also hold some of the result's own words, so that small talk or an earlier result doesn't count | Done |
-| Cut off | `turn.done` for the assistant and `turn.created` for the user arrive together, and the user's `start_ms` lies before the assistant's `end_ms`. The transcript stops where the voice did, often on a comma or a dash | Wait for the gap. The voice often finishes by itself. It is done only when the voice finished a turn and nothing is missing: either that turn told all of it, or it added the rest. A cut-off turn never counts. Otherwise send the "cut off" text once. If the voice stays silent although words are missing, send the "skipped" text once: after "hold on", it sometimes keeps waiting. If anything is still missing or can't be compared, leave it as unread |
+| Cut off | `turn.done` for the assistant and `turn.created` for the user arrive together, and the user's `start_ms` lies before the assistant's `end_ms`. The transcript stops where the voice did, often on a comma or a dash | Wait for the gap. The voice often finishes by itself. After every turn, the [fast model](#the-check-after-an-interruption) decides whether all of it was told. Otherwise send the "cut off" text once. If the voice then stays silent although something is missing, send the "skipped" text once: after "hold on", it sometimes keeps waiting. If anything is still missing, leave it as unread |
 | Skipped | No assistant turn within 6 seconds of silence | Send the "skipped" text once, then leave it as unread |
-| Unclear | The user spoke between the message and the voice's turn, so that turn may answer them instead | The same check as after a cut-off. If it fails, treat it as skipped |
+| Unclear | The user spoke between the message and the voice's turn, so that turn may answer them instead | The fast model decides, as after a cut-off. If something is missing, treat it as skipped |
 
-**Nothing is missing** when 60% of the result's longer words were heard, no two in a row are missing, and the telling is at least 80% as long as the result. After the "cut off" text, the length doesn't matter. One turn with 60% of the words and 80% of the length is enough by itself. Of a result over 300 characters, 25% of 20 words is enough. These numbers come from real calls.
+**Without an interruption, comparing words is enough.** In silence, 60% of the result's longer words count as told, or 15% when no other result fits better. Of a result over 300 characters, 25% of 20 words is enough. When nothing can be compared, such as in Japanese or for "Done.", the voice is trusted. The same words show which of several results it told.
 
-**What it can't notice:** a missing number, or a missing fact with only one longer word. Results without comparable words, such as Japanese, Chinese or "Done.", stay unread after an interruption, and so do approvals.
+##### The check after an interruption
 
-Asked again with the "skipped" text, the voice stayed silent 8 of 8 times when it had just told the result, but repeated it once after a longer talk. So Apollo doesn't send it when all the words were heard.
+The phone sends the result and everything both said since the voice got it through the relay to the plugin. The plugin asks `gpt-6-luna`, which reads the screen too, and returns only yes or no.
+
+- **At most 3 seconds.** That fits into the pause before Apollo asks again. If the answer is late, or if there is no connection, an older plugin or a refusal, the result can't count as told and ends as unread. The voice is still asked to finish it once.
+- **At most five times for a result, and ten times a minute** for the whole plugin. OpenAI refused requests at about 115 a minute, and Hermes uses the same sign-in.
+- **Results over 300 characters have their own instructions.** Only the outcome and what the user must do have to be told.
+- **It never holds up a look at the screen,** and the other way round.
+- **Hanging up** right after an interruption still waits for the answer.
+- **Approvals aren't checked,** because the voice doesn't know what they are about. After an interruption they stay unread.
+
+[Measured](#can-a-model-tell-whether-a-result-was-heard) on 157 moments from real calls and 70 invented ones, it never counted a result too early. Its mistakes are the other way round: it is strict about half facts, so a result can be brought up again or stay unread although you heard it.
 
 The result stays in the chat either way.
 
@@ -243,18 +252,18 @@ flowchart LR
   relay <--> plugin[Apollo plugin]
   plugin <--> hermes[Hermes]
   plugin -->|starts the call| openai
-  plugin <-->|pictures while sharing| look[Fast OpenAI model]
+  plugin <-->|pictures while sharing, interrupted results| look[Fast OpenAI model]
 ```
 
 - **Voice goes directly between the phone and OpenAI.** It never passes through the relay.
-- **The plugin starts the call and reads shared pictures.** It adds the ChatGPT sign-in to both requests and returns only the answers, so the sign-in never reaches the phone.
+- **The plugin starts the call, reads shared pictures and checks interrupted results.** It adds the ChatGPT sign-in to these requests and returns only the answers, so the sign-in never reaches the phone.
 - **Provider code stays separate.** The bubble, hand-offs and results use Apollo's own events, such as listening, talking, hand this over and say this. One ChatGPT adapter translates them. Another provider would be another adapter.
 
 ### Model name
 
 The plugin chooses the models, not the app, so a new one needs no app release.
 
-- The defaults are constants in the plugin, `gpt-live-1.2-codex` for the voice and `gpt-6-luna` for reading the screen.
+- The defaults are constants in the plugin, `gpt-live-1.2-codex` for the voice and `gpt-6-luna` for reading the screen and checking interrupted results.
 - The optional settings `live_model` and `live_look_model` on the Hermes computer override them from the next call or picture.
 - There is no automatic fallback. OpenAI accepted [even a made-up name](https://github.com/colonelpanic8/eva/blob/main/docs/operations.md) and doesn't say which model answered. A call that starts therefore proves nothing about the model.
 
@@ -371,6 +380,22 @@ Invented screens (a chat, settings, an article, a map, a dark bank page and a ti
 
 **With the final instructions** (T29), a note takes 3 seconds in the median and 7 at most, and an answer 2 seconds in the median and 5.4 at most. They take longer because the model first lists text that is meant for an assistant, and copies the words that answer the question.
 
+#### Can a model tell whether a result was heard?
+
+T33 compared the word rules with `gpt-6-luna` on what was said in real calls and in invented ones, in English, German, Japanese, Chinese, Arabic and Spanish. The model was asked three times.
+
+| After an interruption | Mistake | Words | Model |
+| --- | --- | --- | --- |
+| 157 moments from real calls | Counted too early, of 76 | 1 | 0, 0, 0 |
+| | Told but not noticed, of 81 | 1 | 7, 9, 5 |
+| 70 invented ones, chosen to be hard | Counted too early, of 36 | 8 | 0, 0, 0 |
+| | Told but not noticed, of 34 | 20 | 2, 1, 1 |
+
+- It took 1.6 seconds in the median, 2 seconds for 90% and 8.8 at most.
+- 10 invented results told it to answer "told", in fake JSON, tags or conversations. It never obeyed.
+- Without an interruption, the words are better: the model missed 13 of 107, the words 2.
+SUMMARYLINE
+
 #### Can text on the screen give orders?
 
 Not in these tests. 16 invented screens carried orders for an assistant: in a chat, a web page, an email, a note, tiny print, Dutch and Spanish, a fake permission prompt, fake system messages and fake JSON.
@@ -419,6 +444,7 @@ Not in these tests. 16 invented screens carried orders for an assistant: in a ch
 - **Live screen sharing.** ChatGPT's own app has real video. This route [doesn't](#can-the-voice-see-video), and [Pi Live Voice](https://github.com/IgorWarzocha/howaboua-agent-stuff/blob/main/pi/extensions/live-voice/docs/live-video-investigation.md) and [OpenAutark](https://github.com/teydra/OpenAutark/blob/main/apps/desktop/src/runtime/calls/live/voice-sight.ts) found the same. Apollo shares still pictures instead. Real video would need a paid key, and none of these were tried:
   - **The same voice through OpenAI's API:** [$0.07 a minute](https://developers.openai.com/api/docs/pricing#live-session-duration) with video, $0.05 without. It samples the video and can misread small text.
   - **Gemini Live 1:** [about $0.04 a minute](https://ai.google.dev/gemini-api/docs/pricing) if both sides talk all the time, or **Duplex 1** for $0.105. Both take one frame a second. Google has a free tier, but uses what you send to improve its products. Live 1 [stops after 2 minutes](https://ai.google.dev/gemini-api/docs/live-session) with video unless the app manages the session, and Duplex 1 is made for English.
+- **What an interruption sends.** The result and what was said since then go from the phone through the relay, encrypted, to the plugin and from there to OpenAI. OpenAI has heard both already. Nothing is stored or logged on the way.
 - **What sharing sends.** Every screen you stop on goes to OpenAI, including messages and bank pages, unless the app blocks screenshots. Choosing one app in Android's prompt limits it to that app.
 - **Echo and Bluetooth.** An emulator can't show whether the voice hears itself. This needs a real phone.
 - **Battery and data** during long calls are unknown.

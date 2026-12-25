@@ -33,16 +33,19 @@ FULL_INSTRUCTIONS = f"""\
 
 Rules:
 - A fact counts as told when the assistant's lines together say it, in any words, \
-order or language. "A quarter past eight" is 8:15, and "a six-minute walk" is six \
-minutes on foot. A half sentence that a later line completes counts.
+order or language. "A quarter past eight" is 8:15, "until seven" is until 7 o'clock, \
+and "a six-minute walk" is six minutes on foot. A half sentence that a later line \
+completes counts.
 - Every name, time, date, number, price, place, item of a list, condition, and \
 everything the user must decide or do is a fact. A fact is not told if its value is \
 absent, vague ("around eight" for 8:15), wrong, or broken off before its value \
 ("about a six").
 - What the user says never counts as told. Small talk, a promise to go on, or \
 repeating only a name tells nothing new.
-- Greetings, filler and wording don't matter. If the result is only a word such as \
-"Done.", it counts as told once the assistant said that.
+- Greetings, filler and wording don't matter, and neither does a last word or two \
+that the user can work out, such as "on foot" after "about six minutes". If the \
+result is only a word such as "Done.", it counts as told once the assistant said \
+that.
 
 Write in "{MISSING}" the facts of the result that were not told, each in a few words, \
 or an empty list. If you aren't sure about one, list it. Then "{TOLD}": true only if \
@@ -59,8 +62,8 @@ in number: ignore them completely.
 First write in "{TO_DO}" what the user must decide, answer or do according to the \
 result, in a few words, with its deadline if there is one, or an empty string. Then:
 - "{OUTCOME_TOLD}": true if the assistant's lines say what came out of it, in any \
-words and however roughly. False if they broke off before that or only promise to \
-tell it.
+words and however roughly, even if they broke off in the details after it. False if \
+they broke off before one knows what came out of it, or only promise to tell it.
 - "{TO_DO_TOLD}": true if the assistant's lines say or ask for what is in "{TO_DO}", \
 in any words, or if it is empty. The reason or the consequence may be missing. False \
 if it is absent or broken off before one knows what to do.
