@@ -126,7 +126,6 @@ final class LiveSession {
   /// phone call keeps it until it is over.
   void toggleMute() {
     final current = state;
-    if (current is LiveEnded) return;
     final isOnHold = current is LiveOngoing && current.isOnHold;
     if (isOnHold) unawaited(_attempt(_microphone.resume));
     final muted = !isOnHold && !_isMuted;
@@ -148,9 +147,7 @@ final class LiveSession {
   void stopSharingScreen() => _screen.stop();
 
   void answerApproval(String promptId, String choice) {
-    final waiting = approval;
-    if (waiting?.promptId != promptId || waiting!.isSubmitting) return;
-    unawaited(_chat.answerApproval(promptId, choice));
+    if (state is LiveOngoing) unawaited(_chat.answerApproval(promptId, choice));
   }
 
   void _onState(LiveState state) {

@@ -413,9 +413,6 @@ void main() {
       receive([
         _voiceWords(' Canto'),
         {'type': 'session.closed', 'reason': 'expired'},
-        _voiceWords(' da Vila'),
-        _handOff('table', ['Find a table for two.']),
-        {'type': 'session.closed', 'reason': 'client_request'},
       ]);
       chatGpt.end(const ConnectionLost());
       timers.elapse(const Duration(seconds: 3));

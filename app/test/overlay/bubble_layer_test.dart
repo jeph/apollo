@@ -435,9 +435,8 @@ void main() {
           ChatActivePrompt(
             promptId: 'clarify:city',
             conversationId: 'trip',
-            kind: ChatPromptKind.question,
             timestamp: stack.clock.now(),
-            question: ChatQuestionPrompt(question: 'Which city?'),
+            content: ChatQuestionPrompt(question: 'Which city?'),
           ),
         ),
       );

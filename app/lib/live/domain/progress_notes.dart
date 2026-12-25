@@ -33,9 +33,8 @@ final class ProgressNotes {
 
   void _note() {
     _timer = null;
-    final current = _current;
-    if (current == null || current == _lastNoted) return;
-    _lastNoted = current;
-    _onNote('Hermes is still working: $current');
+    if (_current == _lastNoted) return;
+    _lastNoted = _current;
+    _onNote('Hermes is still working: $_current');
   }
 }

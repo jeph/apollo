@@ -261,7 +261,7 @@ String formatCompletedStepTitle(ActivityStep step) {
 
   return switch (_classifyTool(step.toolName)) {
     _ToolCategory.webSearch => 'Searched the web',
-    _ToolCategory.webRead => switch (_countArgumentUrls(parsedArgs)) {
+    _ToolCategory.webRead => switch (_argumentUrls(parsedArgs).length) {
       final urlCount when urlCount > 1 => 'Read $urlCount pages',
       _ => 'Read web page',
     },
@@ -299,9 +299,6 @@ String? extractStepSummaryDetail(ActivityStep step) {
     return _extractApprovalSummaryDetail(step);
   }
   final rawArgs = step.arguments;
-  if (!hasNonEmptyText(rawArgs)) {
-    return null;
-  }
   final parsedMap = _tryDecodeJsonMap(rawArgs);
   if (parsedMap == null) {
     return _collapseWhitespace(rawArgs);
@@ -466,13 +463,10 @@ String? extractStepApprovalReason(ActivityStep step) {
   return _firstNonEmptyString(parsedArgs, const [stepFieldReason]);
 }
 
-ActivityStepStructuredResults? extractStructuredResults(String? rawResult) {
-  if (!hasNonEmptyText(rawResult)) {
-    return null;
-  }
+ActivityStepStructuredResults? extractStructuredResults(String rawResult) {
   Object? decoded;
   try {
-    decoded = jsonDecode(rawResult!);
+    decoded = jsonDecode(rawResult);
   } on FormatException {
     return null;
   }
@@ -503,10 +497,7 @@ ActivityStepStructuredResults? extractStructuredResults(String? rawResult) {
 }
 
 List<String> splitThoughtParagraphs(String? text) {
-  if (!hasNonEmptyText(text)) {
-    return const [];
-  }
-  return text!
+  return (text ?? '')
       .trim()
       .split(RegExp(r'\r?\n\s*\r?\n'))
       .map((paragraph) => paragraph.trim())
@@ -555,9 +546,6 @@ String buildStepCopyPayload(ActivityStep step) {
 
 _ToolCategory _classifyTool(String? toolName) {
   final normalized = _normalizeToolName(toolName);
-  if (normalized.isEmpty) {
-    return _ToolCategory.other;
-  }
   if (normalized == 'web_search' || normalized == 'search_web') {
     return _ToolCategory.webSearch;
   }
@@ -674,10 +662,7 @@ ActivityStepInputSection? _singleArgumentInputSection(
   if (key != 'urls' || value is! List<Object?>) {
     return null;
   }
-  final lines = [
-    for (final item in value)
-      if (item is String && item.trim().isNotEmpty) item.trim(),
-  ];
+  final lines = _nonBlankStrings(value);
   if (lines.isEmpty) {
     return null;
   }
@@ -688,12 +673,11 @@ List<Object?>? _extractResultList(Object? decoded) {
   if (decoded is List<Object?>) {
     return decoded;
   }
-  if (decoded is! Map<Object?, Object?>) {
+  if (decoded is! Map<String, Object?>) {
     return null;
   }
-  final map = _castStringKeyMap(decoded);
   for (final key in const ['results', 'items', 'entries', 'pages']) {
-    if (map[key] case final List<Object?> list) {
+    if (decoded[key] case final List<Object?> list) {
       return list;
     }
   }
@@ -701,12 +685,11 @@ List<Object?>? _extractResultList(Object? decoded) {
 }
 
 int? _extractDeclaredTotal(Object? decoded) {
-  if (decoded is! Map<Object?, Object?>) {
+  if (decoded is! Map<String, Object?>) {
     return null;
   }
-  final map = _castStringKeyMap(decoded);
   for (final key in const ['total', 'total_results', 'count']) {
-    if (map[key] case final int count when count >= 0) {
+    if (decoded[key] case final int count when count >= 0) {
       return count;
     }
   }
@@ -714,18 +697,17 @@ int? _extractDeclaredTotal(Object? decoded) {
 }
 
 ActivityStepResultItem? _parseResultItem(Object? element) {
-  if (element is! Map<Object?, Object?>) {
+  if (element is! Map<String, Object?>) {
     return null;
   }
-  final map = _castStringKeyMap(element);
-  final title = _firstNonEmptyString(map, const ['title', 'name', 'label']);
+  final title = _firstNonEmptyString(element, const ['title', 'name', 'label']);
   if (title == null) {
     return null;
   }
-  final href = _firstNonEmptyString(map, const ['url', 'link']);
+  final href = _firstNonEmptyString(element, const ['url', 'link']);
   final destination = ExternalLinks.destination(href);
   final subtitle = destination == null
-      ? _firstNonEmptyString(map, const [
+      ? _firstNonEmptyString(element, const [
           'host',
           'domain',
           'url',
@@ -777,11 +759,7 @@ bool _matchesAny(String value, List<String> needles) {
 }
 
 String? _humanizeToolName(String? raw) {
-  final normalized = _normalizeToolName(raw);
-  if (normalized.isEmpty) {
-    return null;
-  }
-  final words = normalized
+  final words = _normalizeToolName(raw)
       .split(RegExp(r'[_\-./]+'))
       .where((word) => word.isNotEmpty)
       .toList(growable: false);
@@ -800,25 +778,15 @@ String? _collapseWhitespace(String? raw) {
 }
 
 Map<String, Object?>? _tryDecodeJsonMap(String? raw) {
-  if (!hasNonEmptyText(raw)) {
+  if (raw == null) {
     return null;
   }
   try {
-    final decoded = jsonDecode(raw!);
-    if (decoded is Map<Object?, Object?>) {
-      return _castStringKeyMap(decoded);
-    }
+    final decoded = jsonDecode(raw);
+    return decoded is Map<String, Object?> ? decoded : null;
   } on FormatException {
     return null;
   }
-  return null;
-}
-
-Map<String, Object?> _castStringKeyMap(Map<Object?, Object?> raw) {
-  return <String, Object?>{
-    for (final entry in raw.entries)
-      if (entry.key case final String key) key: entry.value,
-  };
 }
 
 String? _firstNonEmptyString(Map<String, Object?> map, List<String> keys) {
@@ -842,41 +810,24 @@ String? _formatScalarValue(Object? value) {
   };
 }
 
-int _countArgumentUrls(Map<String, Object?>? args) {
-  if (args == null) {
-    return 0;
-  }
-  if (args['urls'] case final List<Object?> urls) {
-    return urls.whereType<String>().where((u) => u.trim().isNotEmpty).length;
-  }
-  if (args['url'] case final String url when url.trim().isNotEmpty) {
-    return 1;
-  }
-  return 0;
-}
+List<String> _nonBlankStrings(List<Object?> items) => [
+  for (final item in items)
+    if (item is String && item.trim().isNotEmpty) item.trim(),
+];
+
+List<String> _argumentUrls(Map<String, Object?>? args) => switch (args) {
+  {'urls': final List<Object?> urls} => _nonBlankStrings(urls),
+  {'url': final String url} => _nonBlankStrings([url]),
+  _ => const [],
+};
 
 String? _extractUrlSummary(Map<String, Object?>? args) {
-  if (args == null) {
+  final urls = _argumentUrls(args);
+  if (urls.isEmpty) {
     return null;
   }
-  if (args['urls'] case final List<Object?> urls) {
-    final nonEmpty = [
-      for (final item in urls)
-        if (item is String && item.trim().isNotEmpty) item.trim(),
-    ];
-    if (nonEmpty.isEmpty) {
-      return null;
-    }
-    final firstLabel = _extractHost(nonEmpty.first) ?? nonEmpty.first;
-    if (nonEmpty.length == 1) {
-      return firstLabel;
-    }
-    return '$firstLabel and ${nonEmpty.length - 1} more';
-  }
-  if (args['url'] case final String url when url.trim().isNotEmpty) {
-    return _extractHost(url.trim()) ?? url.trim();
-  }
-  return null;
+  final first = _extractHost(urls.first) ?? urls.first;
+  return urls.length == 1 ? first : '$first and ${urls.length - 1} more';
 }
 
 String _formatApprovalCompletedTitle(ActivityStep step) {

@@ -39,61 +39,43 @@ class PromptPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
     final disabled = isSubmitting || connectionSnapshot.isUnreachable;
-    final content = switch (prompt.kind) {
-      ChatPromptKind.question => switch (prompt.question) {
-        final question? => QuestionPromptPanel(
-          key: ValueKey<String>(prompt.promptId),
-          question: question,
-          isSubmitting: disabled,
-          errorText: errorText,
-          onRespond: onRespond,
-        ),
-        null => null,
-      },
-      ChatPromptKind.approval => switch (prompt.approval) {
-        final approval? => ApprovalPromptPanel(
-          key: ValueKey<String>(prompt.promptId),
-          approval: approval,
-          isSubmitting: disabled,
-          errorText: errorText,
-          onRespond: onRespond,
-        ),
-        null => null,
-      },
-      ChatPromptKind.modelPicker => switch (prompt.modelPicker) {
-        final picker? => ModelPickerPanel(
-          key: ValueKey<String>(prompt.promptId),
-          picker: picker,
-          isSubmitting: disabled,
-          errorText: errorText,
-          onRespond: onRespond,
-        ),
-        null => null,
-      },
-      ChatPromptKind.choicePicker => switch (prompt.choicePicker) {
-        final picker? => ChoicePickerPanel(
-          key: ValueKey<String>(prompt.promptId),
-          picker: picker,
-          isSubmitting: disabled,
-          errorText: errorText,
-          onRespond: onRespond,
-        ),
-        null => null,
-      },
-      ChatPromptKind.slashConfirm => switch (prompt.slashConfirm) {
-        final confirm? => SlashConfirmPanel(
-          key: ValueKey<String>(prompt.promptId),
-          confirm: confirm,
-          isSubmitting: disabled,
-          errorText: errorText,
-          onRespond: onRespond,
-        ),
-        null => null,
-      },
+    final content = switch (prompt.content) {
+      final ChatQuestionPrompt question => QuestionPromptPanel(
+        key: ValueKey<String>(prompt.promptId),
+        question: question,
+        isSubmitting: disabled,
+        errorText: errorText,
+        onRespond: onRespond,
+      ),
+      final ChatApprovalPrompt approval => ApprovalPromptPanel(
+        key: ValueKey<String>(prompt.promptId),
+        approval: approval,
+        isSubmitting: disabled,
+        errorText: errorText,
+        onRespond: onRespond,
+      ),
+      final ChatModelPickerPrompt picker => ModelPickerPanel(
+        key: ValueKey<String>(prompt.promptId),
+        picker: picker,
+        isSubmitting: disabled,
+        errorText: errorText,
+        onRespond: onRespond,
+      ),
+      final ChatChoicePickerPrompt picker => ChoicePickerPanel(
+        key: ValueKey<String>(prompt.promptId),
+        picker: picker,
+        isSubmitting: disabled,
+        errorText: errorText,
+        onRespond: onRespond,
+      ),
+      final ChatSlashConfirmPrompt confirm => SlashConfirmPanel(
+        key: ValueKey<String>(prompt.promptId),
+        confirm: confirm,
+        isSubmitting: disabled,
+        errorText: errorText,
+        onRespond: onRespond,
+      ),
     };
-    if (content == null) {
-      return const SizedBox.shrink();
-    }
 
     return SafeArea(
       top: false,

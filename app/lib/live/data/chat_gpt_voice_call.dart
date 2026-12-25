@@ -135,11 +135,6 @@ final class ChatGptVoiceCall implements VoiceCall {
 
   bool get _canTalk => _isReady && !_hasEnded;
 
-  CallEnd get _reasonWhenLost {
-    if (_hangingUp != null) return const HungUp();
-    return _isReady ? const ConnectionLost() : const CallUnavailable();
-  }
-
   Future<void> _connect() async {
     if (_hasEnded) return;
     try {
@@ -218,13 +213,12 @@ final class ChatGptVoiceCall implements VoiceCall {
 
   /// Tells a line that never connected from one on which OpenAI stayed silent.
   void _endLost(String what) {
-    if (_hangingUp == null) {
-      _log.warning(
-        '$what (connected: $_isConnected, ready: $_isReady)',
-        tag: liveLogTag,
-      );
-    }
-    _chatGpt.end(_reasonWhenLost);
+    if (_hangingUp != null) return _chatGpt.end(const HungUp());
+    _log.warning(
+      '$what (connected: $_isConnected, ready: $_isReady)',
+      tag: liveLogTag,
+    );
+    _chatGpt.end(_isReady ? const ConnectionLost() : const CallUnavailable());
   }
 
   void _onEvent(VoiceEvent event) {

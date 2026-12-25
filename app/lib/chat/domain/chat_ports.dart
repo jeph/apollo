@@ -124,21 +124,14 @@ abstract interface class ChatDelayScheduler {
 
 @immutable
 final class ChatGatewayTarget {
-  new({
+  const new({
     required this.relayUri,
     required this.mailboxId,
     required this.deviceId,
     required this.deviceSecret,
     required this.pluginPublicKey,
     this.relayPassword,
-  }) {
-    if (mailboxId.trim().isEmpty) {
-      throw ArgumentError.value(mailboxId, 'mailboxId', 'must not be empty');
-    }
-    if (deviceId.trim().isEmpty) {
-      throw ArgumentError.value(deviceId, 'deviceId', 'must not be empty');
-    }
-  }
+  });
 
   final Uri relayUri;
   final String mailboxId;

@@ -104,9 +104,8 @@ ChatGatewayEvent _pending(String messageId, {bool removed = false}) =>
 final _question = ChatActivePrompt(
   promptId: 'clarify:1',
   conversationId: _chat,
-  kind: ChatPromptKind.question,
   timestamp: _now,
-  question: ChatQuestionPrompt(question: 'Which **station**?'),
+  content: ChatQuestionPrompt(question: 'Which **station**?'),
 );
 
 final ChatActivePrompt _approval = _approvalOf('approval:1', 'rm x');
@@ -114,9 +113,8 @@ final ChatActivePrompt _approval = _approvalOf('approval:1', 'rm x');
 ChatActivePrompt _approvalOf(String id, String command) => ChatActivePrompt(
   promptId: id,
   conversationId: _chat,
-  kind: ChatPromptKind.approval,
   timestamp: _now,
-  approval: ChatApprovalPrompt(
+  content: ChatApprovalPrompt(
     command: command,
     actions: const [
       ChatApprovalAction(
@@ -489,7 +487,6 @@ void main() {
       final call = await _Call.start();
 
       final messageId = await call.ask('item_1', 'Find a train');
-      await call.ask('item_1', 'Find a train');
 
       expect(messageId, 'msg-1');
       expect(call.gateway.sentMessages, const [

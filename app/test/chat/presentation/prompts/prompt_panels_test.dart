@@ -47,9 +47,8 @@ ChatActivePrompt _singleSelectPrompt() {
   return ChatActivePrompt(
     promptId: 'clarify:time',
     conversationId: 'conv-1',
-    kind: ChatPromptKind.question,
     timestamp: DateTime.utc(2026, 12, 12, 10),
-    question: ChatQuestionPrompt(
+    content: ChatQuestionPrompt(
       question: 'Which time should I book?',
       choices: const [
         ChatPromptChoice(label: '7:30 PM', recommended: true),
@@ -64,9 +63,8 @@ ChatActivePrompt _multiSelectPrompt() {
   return ChatActivePrompt(
     promptId: 'clarify:digest',
     conversationId: 'conv-1',
-    kind: ChatPromptKind.question,
     timestamp: DateTime.utc(2026, 12, 12, 10),
-    question: ChatQuestionPrompt(
+    content: ChatQuestionPrompt(
       question: 'What should the digest include?',
       multiSelect: true,
       choices: const [
@@ -83,9 +81,8 @@ ChatActivePrompt _fourButtonApprovalPrompt() {
   return ChatActivePrompt(
     promptId: 'approval:req-1',
     conversationId: 'conv-1',
-    kind: ChatPromptKind.approval,
     timestamp: DateTime.utc(2026, 12, 12, 10),
-    approval: ChatApprovalPrompt(
+    content: ChatApprovalPrompt(
       command: 'rm -rf /volume1/backups/2025-11-*',
       reason: 'recursive delete',
       timeoutSeconds: 300,
@@ -481,9 +478,8 @@ void main() {
         final prompt = ChatActivePrompt(
           promptId: 'clarify:dentist',
           conversationId: 'conv-1',
-          kind: ChatPromptKind.question,
           timestamp: DateTime.utc(2026, 12, 12, 10),
-          question: ChatQuestionPrompt(
+          content: ChatQuestionPrompt(
             question:
                 'The clinic has three openings next. '
                 'Which one should I ask for?',
@@ -530,9 +526,8 @@ void main() {
         final prompt = ChatActivePrompt(
           promptId: 'clarify:clinic',
           conversationId: 'conv-1',
-          kind: ChatPromptKind.question,
           timestamp: DateTime.utc(2026, 12, 12, 10),
-          question: ChatQuestionPrompt(
+          content: ChatQuestionPrompt(
             question:
                 'The clinic has three openings next. Which one should I ask '
                 'for?',
@@ -750,9 +745,8 @@ void main() {
         final prompt = ChatActivePrompt(
           promptId: 'approval:req-2',
           conversationId: 'conv-1',
-          kind: ChatPromptKind.approval,
           timestamp: DateTime.utc(2026, 12, 12, 10),
-          approval: ChatApprovalPrompt(
+          content: ChatApprovalPrompt(
             command:
                 'find /volume1/backups -name "*.tar.zst" -mtime +30 -delete '
                 '&& docker system prune --all --volumes --force',
@@ -803,9 +797,8 @@ void main() {
       ChatActivePrompt(
         promptId: id,
         conversationId: 'conv-1',
-        kind: ChatPromptKind.approval,
         timestamp: DateTime.utc(2026, 12, 12, 10),
-        approval: ChatApprovalPrompt(
+        content: ChatApprovalPrompt(
           command: command,
           actions: const [
             ChatApprovalAction(
@@ -981,9 +974,8 @@ void main() {
             ChatActivePrompt(
               promptId: 'clarify:q1',
               conversationId: 'conv-1',
-              kind: ChatPromptKind.question,
               timestamp: DateTime.utc(2026, 12, 12, 10),
-              question: ChatQuestionPrompt(
+              content: ChatQuestionPrompt(
                 question: 'Which time?',
                 choices: const [
                   ChatPromptChoice(label: '7:30 PM', recommended: true),

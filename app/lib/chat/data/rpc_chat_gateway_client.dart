@@ -690,62 +690,38 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
         !isValidPromptId(prompt.promptId)) {
       return null;
     }
-    final timestamp = DateTime.fromMillisecondsSinceEpoch(
-      prompt.timestampMs,
-      isUtc: true,
-    );
-    return switch (prompt.kind) {
+    final content = switch (prompt.kind) {
       RpcPromptKind.question => switch (prompt.question) {
-        final question? => ChatActivePrompt(
-          promptId: prompt.promptId,
-          conversationId: prompt.conversationId,
-          kind: ChatPromptKind.question,
-          timestamp: timestamp,
-          question: _mapQuestionPrompt(question),
-        ),
+        final question? => _mapQuestionPrompt(question),
         null => null,
       },
       RpcPromptKind.approval => switch (prompt.approval) {
-        final approval? => ChatActivePrompt(
-          promptId: prompt.promptId,
-          conversationId: prompt.conversationId,
-          kind: ChatPromptKind.approval,
-          timestamp: timestamp,
-          approval: _mapApprovalPrompt(approval),
-        ),
+        final approval? => _mapApprovalPrompt(approval),
         null => null,
       },
       RpcPromptKind.modelPicker => switch (prompt.modelPicker) {
-        final picker? => ChatActivePrompt(
-          promptId: prompt.promptId,
-          conversationId: prompt.conversationId,
-          kind: ChatPromptKind.modelPicker,
-          timestamp: timestamp,
-          modelPicker: _mapModelPickerPrompt(picker),
-        ),
+        final picker? => _mapModelPickerPrompt(picker),
         null => null,
       },
       RpcPromptKind.choicePicker => switch (prompt.choicePicker) {
-        final picker? => ChatActivePrompt(
-          promptId: prompt.promptId,
-          conversationId: prompt.conversationId,
-          kind: ChatPromptKind.choicePicker,
-          timestamp: timestamp,
-          choicePicker: _mapChoicePickerPrompt(picker),
-        ),
+        final picker? => _mapChoicePickerPrompt(picker),
         null => null,
       },
       RpcPromptKind.slashConfirm => switch (prompt.slashConfirm) {
-        final confirm? => ChatActivePrompt(
-          promptId: prompt.promptId,
-          conversationId: prompt.conversationId,
-          kind: ChatPromptKind.slashConfirm,
-          timestamp: timestamp,
-          slashConfirm: _mapSlashConfirmPrompt(confirm),
-        ),
+        final confirm? => _mapSlashConfirmPrompt(confirm),
         null => null,
       },
     };
+    if (content == null) return null;
+    return ChatActivePrompt(
+      promptId: prompt.promptId,
+      conversationId: prompt.conversationId,
+      timestamp: DateTime.fromMillisecondsSinceEpoch(
+        prompt.timestampMs,
+        isUtc: true,
+      ),
+      content: content,
+    );
   }
 
   ChatQuestionPrompt _mapQuestionPrompt(RpcQuestionPrompt question) {

@@ -79,9 +79,8 @@ void main() {
       final modelPrompt = ChatActivePrompt(
         promptId: 'model_picker:mp-1',
         conversationId: 'conv-1',
-        kind: ChatPromptKind.modelPicker,
         timestamp: now,
-        modelPicker: ChatModelPickerPrompt(
+        content: ChatModelPickerPrompt(
           currentModel: 'claude-sonnet-4.5',
           currentProviderName: 'Anthropic',
           providers: [
@@ -128,9 +127,8 @@ void main() {
         final guardPrompt = ChatActivePrompt(
           promptId: 'slash_confirm:guard-1',
           conversationId: 'conv-1',
-          kind: ChatPromptKind.slashConfirm,
           timestamp: now.add(const Duration(seconds: 2)),
-          slashConfirm: ChatSlashConfirmPrompt(
+          content: ChatSlashConfirmPrompt(
             title: 'Expensive Model Warning',
             message: 'This model costs 5x more.',
             actions: const [
@@ -157,9 +155,8 @@ void main() {
         final modelPrompt = ChatActivePrompt(
           promptId: 'model_picker:mp-2',
           conversationId: 'conv-1',
-          kind: ChatPromptKind.modelPicker,
           timestamp: now,
-          modelPicker: ChatModelPickerPrompt(
+          content: ChatModelPickerPrompt(
             providers: [
               ChatModelPickerProvider(
                 slug: 'anthropic',
@@ -223,9 +220,8 @@ void main() {
         final offerPrompt = ChatActivePrompt(
           promptId: 'choice_picker:cp-1',
           conversationId: 'conv-1',
-          kind: ChatPromptKind.choicePicker,
           timestamp: DateTime.utc(2026, 12, 12, 12),
-          choicePicker: ChatChoicePickerPrompt(
+          content: ChatChoicePickerPrompt(
             title: 'Keep going on another model:',
             isOffer: true,
             choices: const [

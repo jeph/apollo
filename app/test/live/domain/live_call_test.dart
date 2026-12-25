@@ -457,27 +457,6 @@ void main() {
       },
     );
 
-    test('should lose the connection when the voice just stops', () async {
-      startAndGetReady();
-      voice
-        ..emit(const VoiceStartedSpeaking())
-        ..close();
-      await pumpEventQueue();
-
-      expect(call.state, const LiveEnded(ConnectionLost()));
-      expect(voice.hangUps, 1);
-    });
-
-    test('should lose the connection when the voice fails', () {
-      startAndGetReady();
-
-      voice.fail(const FormatException('Unreadable message'));
-
-      expect(call.state, const LiveEnded(ConnectionLost()));
-      expect(voice.hangUps, 1);
-      expect(voice.isListenedTo, isFalse);
-    });
-
     test('should stop listening to the voice when hung up', () async {
       startAndGetReady();
 

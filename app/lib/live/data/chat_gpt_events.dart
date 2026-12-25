@@ -50,7 +50,6 @@ final class ChatGptEvents {
   bool _hasEnded = false;
 
   void receive(String message) {
-    if (_hasEnded) return;
     final Object? decoded;
     try {
       decoded = jsonDecode(message);

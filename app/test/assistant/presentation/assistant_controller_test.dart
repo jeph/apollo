@@ -171,29 +171,19 @@ void main() {
     for (final message in stack.gatewayClient.sentMessages) message.text,
   ];
 
-  Future<void> prompt(
-    ChatPromptKind kind, {
-    ChatQuestionPrompt? question,
-    ChatApprovalPrompt? approval,
-    ChatChoicePickerPrompt? choicePicker,
-  }) => hermes(
+  Future<void> prompt(ChatPromptContent content) => hermes(
     ChatPromptEvent(
       ChatActivePrompt(
-        kind: kind,
         promptId: 'prompt:1',
         conversationId: stack.gatewayClient.sentMessages.last.conversationId,
         timestamp: stack.clock.now(),
-        question: question,
-        approval: approval,
-        choicePicker: choicePicker,
+        content: content,
       ),
     ),
   );
 
-  Future<void> askPermission() => prompt(
-    ChatPromptKind.approval,
-    approval: ChatApprovalPrompt(command: 'rm x', actions: const []),
-  );
+  Future<void> askPermission() =>
+      prompt(ChatApprovalPrompt(command: 'rm x', actions: const []));
 
   group('Opening the assistant', () {
     test('should start with a new chat', () async {
@@ -953,10 +943,8 @@ void main() {
   });
 
   group('A message sent while Hermes waits', () {
-    Future<void> askWhichCity() => prompt(
-      ChatPromptKind.question,
-      question: ChatQuestionPrompt(question: 'Which city?'),
-    );
+    Future<void> askWhichCity() =>
+        prompt(ChatQuestionPrompt(question: 'Which city?'));
 
     test('should answer an open question', () async {
       await ask('Plan a trip');
@@ -1012,14 +1000,14 @@ void main() {
     final withoutText = <String, Future<void> Function()>{
       'an approval': askPermission,
       'a question with several answers': () => prompt(
-        ChatPromptKind.question,
-        question: ChatQuestionPrompt(
+        ChatQuestionPrompt(
           question: 'Which cities?',
           choices: const [ChatPromptChoice(label: 'Lisboa')],
           multiSelect: true,
         ),
       ),
-      'a picker': () => prompt(ChatPromptKind.choicePicker),
+      'a picker': () =>
+          prompt(ChatChoicePickerPrompt(title: 'Pick', choices: const [])),
     };
     for (final MapEntry(key: name, value: show) in withoutText.entries) {
       test('should become a draft for $name', () async {
@@ -1315,10 +1303,7 @@ void main() {
         final answer = Completer<void>();
         stack.gatewayClient.onRespondToPrompt = (_) => answer.future;
         await ask('Plan a trip');
-        await prompt(
-          ChatPromptKind.question,
-          question: ChatQuestionPrompt(question: 'Which city?'),
-        );
+        await prompt(ChatQuestionPrompt(question: 'Which city?'));
         unawaited(assistant.submit('Lisboa'));
         await pumpEventQueue();
         assistant.startNewChat();
@@ -1890,10 +1875,7 @@ void main() {
       await ask('What is this?');
       await finishTurn('A tram');
       await askElsewhere();
-      await prompt(
-        ChatPromptKind.question,
-        question: ChatQuestionPrompt(question: 'Which one?'),
-      );
+      await prompt(ChatQuestionPrompt(question: 'Which one?'));
       expect(await assistant.submit('The yellow one'), isTrue);
       await hermes(const ChatPromptClosedEvent('prompt:1'));
       expect(assistant.screenConversationId, isNull);
@@ -1903,10 +1885,7 @@ void main() {
 
     test('should last while the user answers a question from Hermes', () async {
       await ask('What is this?');
-      await prompt(
-        ChatPromptKind.question,
-        question: ChatQuestionPrompt(question: 'Which one?'),
-      );
+      await prompt(ChatQuestionPrompt(question: 'Which one?'));
       expect(await assistant.submit('The yellow one'), isTrue);
       await hermes(const ChatPromptClosedEvent('prompt:1'));
       await close();

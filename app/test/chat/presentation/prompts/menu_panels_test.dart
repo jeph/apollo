@@ -150,9 +150,8 @@ void main() {
     final modelPrompt = ChatActivePrompt(
       promptId: 'model_picker:mp-1',
       conversationId: 'conv-1',
-      kind: ChatPromptKind.modelPicker,
       timestamp: DateTime.utc(2026, 12, 12, 12),
-      modelPicker: ChatModelPickerPrompt(
+      content: ChatModelPickerPrompt(
         currentModel: 'claude-sonnet-4.5',
         currentProviderName: 'Anthropic',
         providers: [
@@ -300,9 +299,8 @@ void main() {
         final prompt = ChatActivePrompt(
           promptId: 'model_picker:shared',
           conversationId: 'conv-1',
-          kind: ChatPromptKind.modelPicker,
           timestamp: DateTime.utc(2026, 12, 12),
-          modelPicker: ChatModelPickerPrompt(
+          content: ChatModelPickerPrompt(
             providers: [
               ChatModelPickerProvider(
                 name: provider,
@@ -392,9 +390,8 @@ void main() {
         final prompt = ChatActivePrompt(
           promptId: 'model_picker:custom',
           conversationId: 'conv-1',
-          kind: ChatPromptKind.modelPicker,
           timestamp: DateTime.utc(2026, 12, 12, 12),
-          modelPicker: ChatModelPickerPrompt(
+          content: ChatModelPickerPrompt(
             providers: [
               ChatModelPickerProvider(
                 slug: 'local',
@@ -571,9 +568,8 @@ void main() {
         final prompt = ChatActivePrompt(
           promptId: 'choice_picker:cp-reasoning',
           conversationId: 'conv-1',
-          kind: ChatPromptKind.choicePicker,
           timestamp: DateTime.utc(2026, 12, 12, 12),
-          choicePicker: ChatChoicePickerPrompt(
+          content: ChatChoicePickerPrompt(
             title: '🧠 **Reasoning Settings**',
             subtitle:
                 '**Effort:** `medium`\n**Scope:** global\n\nPick an option:',
@@ -628,9 +624,8 @@ void main() {
             prompt: ChatActivePrompt(
               promptId: 'choice_picker:cp-reasoning',
               conversationId: 'conv-1',
-              kind: ChatPromptKind.choicePicker,
               timestamp: DateTime.utc(2026, 12, 12, 12),
-              choicePicker: ChatChoicePickerPrompt(
+              content: ChatChoicePickerPrompt(
                 title: 'Reasoning Settings',
                 choices: const [
                   ChatChoicePickerOption(value: 'high', label: 'high'),
@@ -663,9 +658,8 @@ void main() {
       final offer = ChatActivePrompt(
         promptId: 'choice_picker:cp-offer',
         conversationId: 'conv-1',
-        kind: ChatPromptKind.choicePicker,
         timestamp: DateTime.utc(2026, 12, 12, 12),
-        choicePicker: ChatChoicePickerPrompt(
+        content: ChatChoicePickerPrompt(
           title: 'Keep going on another model:',
           isOffer: true,
           choices: const [
@@ -716,9 +710,8 @@ void main() {
             prompt: ChatActivePrompt(
               promptId: 'slash_confirm:sc-1',
               conversationId: 'conv-1',
-              kind: ChatPromptKind.slashConfirm,
               timestamp: DateTime.utc(2026, 12, 12, 12),
-              slashConfirm: ChatSlashConfirmPrompt(
+              content: ChatSlashConfirmPrompt(
                 title: '/undo',
                 message: 'This removes the last exchange from history.',
                 actions: const [
@@ -761,9 +754,8 @@ void main() {
       final prompt = ChatActivePrompt(
         promptId: 'slash_confirm:sc-1',
         conversationId: 'conv-1',
-        kind: ChatPromptKind.slashConfirm,
         timestamp: DateTime.utc(2026, 12, 12, 12),
-        slashConfirm: ChatSlashConfirmPrompt(
+        content: ChatSlashConfirmPrompt(
           title: '/undo',
           message:
               '⚠️ **Confirm /undo**\n\n'
@@ -832,9 +824,8 @@ void main() {
       final menuPrompt = ChatActivePrompt(
         promptId: 'choice_picker:cp-1',
         conversationId: 'conv-1',
-        kind: ChatPromptKind.choicePicker,
         timestamp: now,
-        choicePicker: ChatChoicePickerPrompt(
+        content: ChatChoicePickerPrompt(
           title: 'Keep going on another model:',
           isOffer: true,
           choices: const [

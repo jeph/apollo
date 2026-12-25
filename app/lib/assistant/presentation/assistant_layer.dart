@@ -36,7 +36,7 @@ class AssistantLayer extends StatefulWidget {
 
 class _AssistantLayerState extends State<AssistantLayer> {
   late final AppLifecycleListener _lifecycle;
-  late AssistantBubbleReporter _reporter;
+  late final AssistantBubbleReporter _reporter;
   ChatController? _chat;
   bool _opensList = false;
 
@@ -47,32 +47,17 @@ class _AssistantLayerState extends State<AssistantLayer> {
       onResume: () => unawaited(widget.controller.checkScreenAccess()),
     );
     widget.controller.addListener(_changed);
-    _reporter = _createReporter();
+    _reporter = AssistantBubbleReporter(
+      bubble: widget.bubble,
+      assistant: widget.controller,
+      primary: widget.primary,
+    );
     _sync();
   }
-
-  AssistantBubbleReporter _createReporter() => AssistantBubbleReporter(
-    bubble: widget.bubble,
-    assistant: widget.controller,
-    primary: widget.primary,
-  );
 
   @override
   void didUpdateWidget(AssistantLayer oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller) {
-      oldWidget.controller.removeListener(_changed);
-      widget.controller.addListener(_changed);
-    }
-    if (oldWidget.primary != widget.primary) {
-      oldWidget.primary.visibility.assistant(null, open: false);
-    }
-    if (oldWidget.controller != widget.controller ||
-        oldWidget.primary != widget.primary ||
-        oldWidget.bubble != widget.bubble) {
-      _reporter.dispose();
-      _reporter = _createReporter();
-    }
     _sync();
   }
 
@@ -112,7 +97,6 @@ class _AssistantLayerState extends State<AssistantLayer> {
       live: controller.liveConversationId,
       telling: controller.tellingConversationId,
     );
-    if (chat == _chat) return;
     _chat = chat;
   }
 

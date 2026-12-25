@@ -28,10 +28,6 @@ final class FakeVoiceCall implements VoiceCall {
 
   void hearMicrophone(double level) => _microphoneLevel.add(level);
 
-  void fail(Exception error) => _events.addError(error);
-
-  void close() => unawaited(_events.close());
-
   @override
   Stream<VoiceEvent> start() {
     isStarted = true;

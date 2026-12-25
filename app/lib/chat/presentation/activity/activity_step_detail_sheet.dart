@@ -268,9 +268,6 @@ class _ToolDetailBody extends StatelessWidget {
     final error = extractStepError(step);
     final result = extractStepResult(step);
     final hasError = error != null;
-    final structuredResults = promptOutcome == null
-        ? extractStructuredResults(result)
-        : null;
 
     final hasPrecedingSection = inputSection != null || approvalReason != null;
     if (!hasPrecedingSection &&
@@ -312,7 +309,8 @@ class _ToolDetailBody extends StatelessWidget {
           _PopupCodeBox(text: promptOutcome.content),
         ] else if (result != null) ...[
           if (hasPrecedingSection || hasError) const SizedBox(height: 16),
-          if (structuredResults != null) ...[
+          if (extractStructuredResults(result)
+              case final structuredResults?) ...[
             _SectionHeading(
               label: 'Result · ${structuredResults.totalCount} found',
             ),

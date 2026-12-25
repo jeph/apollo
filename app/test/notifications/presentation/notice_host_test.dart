@@ -276,8 +276,7 @@ void main() {
             conversationId: 'trip',
             promptId: 'clarify:q',
             timestamp: now,
-            kind: ChatPromptKind.question,
-            question: ChatQuestionPrompt(question: 'Which city?'),
+            content: ChatQuestionPrompt(question: 'Which city?'),
           ),
           eventId: 'waiting',
         ),
@@ -299,8 +298,7 @@ void main() {
         conversationId: 'trip',
         promptId: id,
         timestamp: now,
-        kind: ChatPromptKind.approval,
-        approval: ChatApprovalPrompt(command: 'rm x', actions: const []),
+        content: ChatApprovalPrompt(command: 'rm x', actions: const []),
       );
       Future<void> close(String id) async {
         stack.gatewayClient.emitEvent(ChatPromptClosedEvent(id));

@@ -222,7 +222,7 @@ void main() {
           ),
         );
 
-        final structured = extractStructuredResults(search.result);
+        final structured = extractStructuredResults(search.result!);
         expect(structured, isNotNull);
         expect(structured!.totalCount, equals(8));
         expect(
@@ -281,7 +281,7 @@ void main() {
             ),
           ),
         );
-        expect(extractStructuredResults(plainTool.result), isNull);
+        expect(extractStructuredResults(plainTool.result!), isNull);
 
         expect(
           splitThoughtParagraphs('First paragraph.\n\nSecond paragraph.\n\n  '),
@@ -296,9 +296,8 @@ void main() {
       final questionPrompt = ChatActivePrompt(
         promptId: 'clarify:q-1',
         conversationId: 'conv-1',
-        kind: ChatPromptKind.question,
         timestamp: DateTime.utc(2026, 12, 12, 10),
-        question: ChatQuestionPrompt(question: 'Which time should I book?'),
+        content: ChatQuestionPrompt(question: 'Which time should I book?'),
       );
       expect(
         resolveActivePromptIconKind(questionPrompt),
@@ -312,9 +311,8 @@ void main() {
       final approvalPrompt = ChatActivePrompt(
         promptId: 'approval:req-1',
         conversationId: 'conv-1',
-        kind: ChatPromptKind.approval,
         timestamp: DateTime.utc(2026, 12, 12, 10),
-        approval: ChatApprovalPrompt(
+        content: ChatApprovalPrompt(
           command: 'rm -rf /volume1/backups/2025-11-*',
           actions: const [],
         ),

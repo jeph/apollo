@@ -25,9 +25,7 @@ final class NewsDelivery {
     _subscriptions = [
       _call.events.listen(_onEvent, onDone: () => unawaited(_onEnd())),
       _call.states.listen(_followHold),
-      _voice.microphoneLevel.listen(
-        (level) => _pause.hearMicrophone(_hearsUser ? level : 0),
-      ),
+      _voice.microphoneLevel.listen(_pause.hearMicrophone),
     ];
   }
 
@@ -66,11 +64,6 @@ final class NewsDelivery {
     _ => false,
   };
 
-  bool get _hearsUser => switch (_call.state) {
-    LiveOngoing(:final hearsUser) => hearsUser,
-    _ => false,
-  };
-
   /// Whether what the voice says now is probably news. Once the user has said
   /// something, it is more likely the answer to that.
   bool get isTelling => _outstanding != null && !_wasAnswered;
@@ -89,7 +82,6 @@ final class NewsDelivery {
 
   /// For progress. The voice knows it at once, and only tells it when asked.
   void note(String text) {
-    if (_hasEnded) return;
     if (_isReady) {
       unawaited(_voice.note(text));
       return;

@@ -458,7 +458,6 @@ final class AssistantLive extends ChangeNotifier {
 }
 
 double _loudness(double peak) {
-  if (peak <= 0) return 0;
   final decibels = 20 * math.log(peak) / math.ln10;
   return ((decibels - _quietDecibels) / (_loudDecibels - _quietDecibels)).clamp(
     0,

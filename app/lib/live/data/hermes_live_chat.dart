@@ -92,7 +92,6 @@ final class HermesLiveChat implements LiveChat {
   late final List<StreamSubscription<void>> _subscriptions;
 
   final _events = StreamController<LiveChatEvent>();
-  final _handedOver = <String>{};
   final _handOvers = <Future<String?>>{};
 
   /// What was said but isn't in the chat, because it was no request to Hermes.
@@ -157,7 +156,6 @@ final class HermesLiveChat implements LiveChat {
     required bool canControlPhone,
     required LookFirst lookFirst,
   }) async {
-    if (!_handedOver.add(requestId)) return null;
     final handOver = _handOver(
       requestId,
       text,
@@ -266,8 +264,8 @@ final class HermesLiveChat implements LiveChat {
   /// the question.
   Future<bool> _answerQuestion(String requestId, List<String> said) async {
     final prompt = _question;
-    final question = prompt?.question;
-    if (prompt == null || question == null) return false;
+    final question = prompt?.content;
+    if (prompt == null || question is! ChatQuestionPrompt) return false;
     if (!_isQuestionTold || !_isOpen(prompt)) return false;
     final answer = answerTo(question, said);
     if (answer == null) return false;
@@ -627,9 +625,9 @@ final class HermesLiveChat implements LiveChat {
   }
 
   News _newsOf(ChatActivePrompt prompt, {required String id}) {
-    final question = prompt.question;
+    final question = prompt.content;
     final request = _follower.currentRequest;
-    if (question == null) {
+    if (question is! ChatQuestionPrompt) {
       return News.approval(id: id, request: request);
     }
     return News(
@@ -642,8 +640,8 @@ final class HermesLiveChat implements LiveChat {
 
   void _showApproval() {
     final prompt = _isOpen(_approvalPrompt) ? _approvalPrompt : null;
-    final approval = prompt?.approval;
-    final next = prompt == null || approval == null
+    final approval = prompt?.content;
+    final next = prompt == null || approval is! ChatApprovalPrompt
         ? null
         : (
             promptId: prompt.promptId,

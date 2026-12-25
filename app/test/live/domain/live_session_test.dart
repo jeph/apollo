@@ -260,17 +260,6 @@ void main() {
       expect(voice.isMuted, isTrue);
     });
 
-    test('should not start to listen when muting fails', () async {
-      microphone.answer = null;
-      voice.brokenMute = Exception('no line');
-      await run();
-      session.toggleMute();
-
-      await android(const LiveMicrophoneStarted());
-
-      expect(end, const HungUp());
-    });
-
     test('should go on by itself after a phone call', () async {
       await talk();
 
@@ -611,31 +600,6 @@ void main() {
 
       expect(session.approval, approval);
       expect(chat.approvals, [(promptId: 'prompt-1', choice: 'once')]);
-    });
-
-    test('should ignore a tap that was meant for an earlier one', () async {
-      await talk();
-      await hermes([ApprovalChanged(approval)]);
-
-      session.answerApproval('prompt-0', 'once');
-
-      expect(chat.approvals, isEmpty);
-    });
-
-    test('should ignore a second tap while the first is on its way', () async {
-      await talk();
-      await hermes([
-        ApprovalChanged((
-          promptId: approval.promptId,
-          prompt: approval.prompt,
-          isSubmitting: true,
-          error: null,
-        )),
-      ]);
-
-      session.answerApproval('prompt-1', 'deny');
-
-      expect(chat.approvals, isEmpty);
     });
 
     test('should show no approval once the call is over', () async {

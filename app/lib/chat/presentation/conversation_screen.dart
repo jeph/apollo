@@ -1736,7 +1736,7 @@ _ConversationRows _buildConversationRows({
   final hasAssistantFailureText =
       lastEntry is PersistedMessageEntry &&
       lastEntry.message.role == ChatMessageRole.assistant;
-  if (activePrompt?.choicePicker?.isOffer ?? false) {
+  if (activePrompt?.content case ChatChoicePickerPrompt(isOffer: true)) {
     final index = hasAssistantFailureText ? rows.length - 1 : rows.length;
     rows.insert(index, const _UsageLimitRow());
     return rows;

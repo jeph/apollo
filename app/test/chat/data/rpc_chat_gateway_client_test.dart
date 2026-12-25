@@ -246,9 +246,8 @@ void main() {
     final prompt = ChatActivePrompt(
       promptId: 'ask:1',
       conversationId: 'trip',
-      kind: ChatPromptKind.question,
       timestamp: timestamp,
-      question: ChatQuestionPrompt(question: 'Which day?'),
+      content: ChatQuestionPrompt(question: 'Which day?'),
     );
 
     for (final (method, params, expected) in <(String, _Params, Object)>[

@@ -118,16 +118,6 @@ final class DriftChatLocalStore implements ChatLocalStore {
     required bool hasMore,
     Set<int> liveServerIds = const {},
   }) async {
-    for (final message in messages) {
-      if (message.conversationId != conversationId) {
-        throw ArgumentError.value(
-          message.conversationId,
-          'messages',
-          'must match conversationId $conversationId',
-        );
-      }
-    }
-
     final freshServerIds = <int>{
       for (final message in messages) message.serverMessageId!,
     };

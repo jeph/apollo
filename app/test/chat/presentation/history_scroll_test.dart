@@ -266,9 +266,8 @@ void main() {
         final prompt = ChatActivePrompt(
           promptId: 'prompt-1',
           conversationId: 'history',
-          kind: ChatPromptKind.question,
           timestamp: DateTime.utc(2026),
-          question: ChatQuestionPrompt(
+          content: ChatQuestionPrompt(
             question: 'Proceed?',
             choices: const [ChatPromptChoice(label: 'Yes')],
           ),

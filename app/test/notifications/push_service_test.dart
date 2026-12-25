@@ -291,8 +291,10 @@ void main() {
         ChatActivePrompt(
           promptId: 'prompt:$chat',
           conversationId: chat,
-          kind: kind,
           timestamp: stack.clock.now(),
+          content: kind == ChatPromptKind.approval
+              ? ChatApprovalPrompt(command: 'x', actions: const [])
+              : ChatQuestionPrompt(question: 'x'),
         );
 
     testWidgets('should take back a prompt answered on another device', (

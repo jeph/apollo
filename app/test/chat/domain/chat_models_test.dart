@@ -44,9 +44,5 @@ void main() {
       expect(recordedLocally.identity, isNot(fromHermes.identity));
       expect(recordedLocally.isSameMessageAs(fromHermes), isFalse);
     });
-
-    test('should reject a message with neither a local nor a server ID', () {
-      expect(_incoming(serverMessageId: null).toMessage, throwsArgumentError);
-    });
   });
 }

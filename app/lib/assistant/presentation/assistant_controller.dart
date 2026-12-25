@@ -361,13 +361,9 @@ final class AssistantController extends ChangeNotifier {
     return last.isEmpty ? null : resolveConversationDisplayTitle(last.first);
   }
 
-  Future<void> initialize() async {
+  Future<void> initialize() {
     _events = _platform.events.listen(_receive);
-    try {
-      await _platform.state();
-    } on AssistantFailure {
-      return;
-    }
+    return _request(_platform.state);
   }
 
   void layout({required bool coversNavigationBar, required OrbPlace? seat}) {
@@ -953,8 +949,11 @@ final class AssistantController extends ChangeNotifier {
     final chat = question.chat;
     final isCommand = isSlashCommandText(text);
     if (chat.activePrompt case final prompt? when !isCommand) {
+      final content = prompt.content;
       final canAnswer =
-          attachments.isEmpty && (prompt.question?.acceptsText ?? false);
+          attachments.isEmpty &&
+          content is ChatQuestionPrompt &&
+          content.acceptsText;
       if (!canAnswer ||
           !await chat.respondToPrompt(
             prompt.promptId,

@@ -39,18 +39,8 @@ final class LiveCall {
     final current = _state;
     if (current is! LiveIdle) return;
     _become(LiveOngoing(isMuted: current.isMuted));
-    if (current.isMuted) {
-      unawaited(
-        _voice
-            .setMuted(muted: true)
-            .onError<Exception>((_, _) => _end(const HungUp())),
-      );
-    }
-    _subscription = _voice.start().listen(
-      _onEvent,
-      onError: (Object _) => _end(const ConnectionLost()),
-      onDone: () => _end(const ConnectionLost()),
-    );
+    if (current.isMuted) unawaited(_voice.setMuted(muted: true));
+    _subscription = _voice.start().listen(_onEvent);
   }
 
   /// Before [start], this decides whether the call starts muted.

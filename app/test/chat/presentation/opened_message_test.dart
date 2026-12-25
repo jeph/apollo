@@ -373,9 +373,8 @@ void main() {
       final question = ChatActivePrompt(
         promptId: 'clarify:time',
         conversationId: _lease,
-        kind: ChatPromptKind.question,
         timestamp: DateTime.utc(2026, 12),
-        question: ChatQuestionPrompt(question: 'Which time?'),
+        content: ChatQuestionPrompt(question: 'Which time?'),
       );
 
       await open(_lease, 1000);

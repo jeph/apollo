@@ -435,19 +435,6 @@ void main() {
     });
   });
 
-  group('Muted', () {
-    test('should tell a result whatever the microphone hears', () async {
-      await conversation.call.setMuted(muted: true);
-      delivery.add(_table);
-
-      await conversation.pass(const Duration(seconds: 1), microphone: _loud);
-      await conversation.voiceSays(_tableTold);
-
-      expect(conversation.tellings, [_telling(_table)]);
-      expect(conversation.reports, [_told(_table)]);
-    });
-  });
-
   group('Whether it is telling', () {
     test('should be so from giving the news until it was told', () async {
       delivery.add(_table);

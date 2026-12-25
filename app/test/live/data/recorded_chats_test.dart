@@ -175,7 +175,6 @@ final class _Replay {
     _pendingSends[letter] = params['pending']! as bool;
     if (params['from_live']! as bool) {
       await _handOver(letter, text);
-      await _handOver(letter, text);
     } else {
       await _service.enqueueMessage(conversationId: 'chat', rawText: text);
       unawaited(_service.flushOutbox());

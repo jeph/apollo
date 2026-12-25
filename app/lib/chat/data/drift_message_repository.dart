@@ -71,16 +71,8 @@ final class DriftMessageRepository implements MessageRepository {
 
   _Floor? _floorAt(ChatMessage? message) {
     if (message == null) return null;
-    final serverMessageId = message.serverMessageId;
-    if (serverMessageId == null) {
-      throw ArgumentError.value(
-        message,
-        'reachingBackTo',
-        'must be a message Hermes recorded',
-      );
-    }
     return (
-      serverMessageId: serverMessageId,
+      serverMessageId: message.serverMessageId!,
       createdAtMs: toUtcEpochMs(message.createdAt),
     );
   }
@@ -432,14 +424,9 @@ final class DriftMessageRepository implements MessageRepository {
 
   String? _preview(MessageRow? row) {
     if (row == null) return null;
-    final parts = steeringPartsFromRow(row);
-    if (parts.isNotEmpty) return deriveMessagePreview(parts.join('\n'));
-    if (row.content.trimLeft().isNotEmpty) {
-      return deriveMessagePreview(row.content);
-    }
     return deriveMessagePreview(
       messagePreviewSource(
-        row.content,
+        messageTextFromRow(row),
         decodeMessageAttachments(row.attachmentsJson),
       ),
     );

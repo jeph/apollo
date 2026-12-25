@@ -44,7 +44,10 @@ final class ChatPromptChoice {
 }
 
 @immutable
-final class ChatQuestionPrompt {
+sealed class ChatPromptContent;
+
+@immutable
+final class ChatQuestionPrompt extends ChatPromptContent {
   new({
     required this.question,
     List<ChatPromptChoice> choices = const [],
@@ -104,7 +107,7 @@ final class ChatApprovalAction {
 }
 
 @immutable
-final class ChatApprovalPrompt {
+final class ChatApprovalPrompt extends ChatPromptContent {
   new({
     required this.command,
     required List<ChatApprovalAction> actions,
@@ -200,7 +203,7 @@ final class ChatModelPickerProvider {
 }
 
 @immutable
-final class ChatModelPickerPrompt {
+final class ChatModelPickerPrompt extends ChatPromptContent {
   new({
     required List<ChatModelPickerProvider> providers,
     this.currentModel,
@@ -247,7 +250,7 @@ final class ChatChoicePickerOption {
 }
 
 @immutable
-final class ChatChoicePickerPrompt {
+final class ChatChoicePickerPrompt extends ChatPromptContent {
   new({
     required this.title,
     required List<ChatChoicePickerOption> choices,
@@ -297,7 +300,7 @@ final class ChatSlashConfirmAction {
 }
 
 @immutable
-final class ChatSlashConfirmPrompt {
+final class ChatSlashConfirmPrompt extends ChatPromptContent {
   new({
     required this.title,
     required this.message,
@@ -326,24 +329,22 @@ final class ChatActivePrompt {
   new({
     required this.promptId,
     required this.conversationId,
-    required this.kind,
     required DateTime timestamp,
-    this.question,
-    this.approval,
-    this.modelPicker,
-    this.choicePicker,
-    this.slashConfirm,
+    required this.content,
   }) : timestamp = timestamp.toUtc();
 
   final String promptId;
   final String conversationId;
-  final ChatPromptKind kind;
   final DateTime timestamp;
-  final ChatQuestionPrompt? question;
-  final ChatApprovalPrompt? approval;
-  final ChatModelPickerPrompt? modelPicker;
-  final ChatChoicePickerPrompt? choicePicker;
-  final ChatSlashConfirmPrompt? slashConfirm;
+  final ChatPromptContent content;
+
+  ChatPromptKind get kind => switch (content) {
+    ChatQuestionPrompt() => ChatPromptKind.question,
+    ChatApprovalPrompt() => ChatPromptKind.approval,
+    ChatModelPickerPrompt() => ChatPromptKind.modelPicker,
+    ChatChoicePickerPrompt() => ChatPromptKind.choicePicker,
+    ChatSlashConfirmPrompt() => ChatPromptKind.slashConfirm,
+  };
 
   @override
   bool operator ==(Object other) {
@@ -351,27 +352,12 @@ final class ChatActivePrompt {
         (other is ChatActivePrompt &&
             other.promptId == promptId &&
             other.conversationId == conversationId &&
-            other.kind == kind &&
             other.timestamp == timestamp &&
-            other.question == question &&
-            other.approval == approval &&
-            other.modelPicker == modelPicker &&
-            other.choicePicker == choicePicker &&
-            other.slashConfirm == slashConfirm);
+            other.content == content);
   }
 
   @override
-  int get hashCode => Object.hash(
-    promptId,
-    conversationId,
-    kind,
-    timestamp,
-    question,
-    approval,
-    modelPicker,
-    choicePicker,
-    slashConfirm,
-  );
+  int get hashCode => Object.hash(promptId, conversationId, timestamp, content);
 
   @override
   String toString() =>

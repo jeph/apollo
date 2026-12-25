@@ -9,7 +9,8 @@ abstract interface class VoiceCall {
   /// couldn't start.
   Stream<VoiceEvent> start();
 
-  /// How loud the user is, from 0 to 1. Can have several listeners.
+  /// How loud the user is, from 0 to 1, and 0 while muted. Can have several
+  /// listeners.
   Stream<double> get microphoneLevel;
 
   /// Before [CallReady], this decides whether the microphone starts muted.

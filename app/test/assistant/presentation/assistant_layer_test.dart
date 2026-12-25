@@ -570,11 +570,10 @@ void main() {
       stack.gatewayClient.emitEvent(
         ChatPromptEvent(
           ChatActivePrompt(
-            kind: ChatPromptKind.question,
             promptId: 'prompt:1',
             conversationId: 'trip',
             timestamp: stack.clock.now(),
-            question: ChatQuestionPrompt(question: 'Which line?'),
+            content: ChatQuestionPrompt(question: 'Which line?'),
           ),
         ),
       );

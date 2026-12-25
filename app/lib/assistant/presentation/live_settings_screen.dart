@@ -147,11 +147,8 @@ class _LiveSettingsScreenState extends State<LiveSettingsScreen> {
   );
 
   Widget _signInRow() {
-    final setup = _setup;
-    final isSignedIn = setup?.isSignedIn;
+    final isSignedIn = _setup?.isSignedIn;
     final failure = _failure;
-    final needsAction =
-        failure != null || (setup != null && isSignedIn != true);
     return ApolloSettingRow(
       icon: Icons.chat_outlined,
       title: 'ChatGPT',
@@ -174,7 +171,7 @@ class _LiveSettingsScreenState extends State<LiveSettingsScreen> {
               color: context.apolloColors.accent,
             )
           : null,
-      action: !_isChecking && needsAction
+      action: !_isChecking && isSignedIn != true
           ? (label: 'Check again', onPressed: _check)
           : null,
     );

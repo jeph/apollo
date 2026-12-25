@@ -410,9 +410,8 @@ void main() {
           ChatActivePrompt(
             promptId: 'clarify:1',
             conversationId: 'trip',
-            kind: ChatPromptKind.question,
             timestamp: stack.clock.now(),
-            question: ChatQuestionPrompt(
+            content: ChatQuestionPrompt(
               question: 'Which day?',
               choices: const [ChatPromptChoice(label: 'Friday')],
             ),

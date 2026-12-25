@@ -168,11 +168,7 @@ final class ChatMessage {
        createdAt = createdAt.toUtc(),
        steps = storedActivity == null
            ? List<ActivityStep>.unmodifiable(steps)
-           : null {
-    if (localId == null && serverMessageId == null) {
-      throw ArgumentError('A message needs a localId or a serverMessageId');
-    }
-  }
+           : null;
 
   final int? localId;
   final String conversationId;

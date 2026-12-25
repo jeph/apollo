@@ -34,9 +34,8 @@ ChatActivePrompt _questionPrompt({
   return ChatActivePrompt(
     promptId: promptId,
     conversationId: conversationId,
-    kind: ChatPromptKind.question,
     timestamp: timestamp ?? DateTime.utc(2026, 12, 12, 18),
-    question: ChatQuestionPrompt(
+    content: ChatQuestionPrompt(
       question: question,
       choices: choices,
       multiSelect: multiSelect,
@@ -54,9 +53,8 @@ ChatActivePrompt _approvalPrompt({
   return ChatActivePrompt(
     promptId: promptId,
     conversationId: conversationId,
-    kind: ChatPromptKind.approval,
     timestamp: timestamp ?? DateTime.utc(2026, 12, 12, 18),
-    approval: ChatApprovalPrompt(
+    content: ChatApprovalPrompt(
       command: command,
       reason: reason,
       actions: const [

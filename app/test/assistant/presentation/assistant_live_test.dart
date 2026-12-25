@@ -849,11 +849,10 @@ void main() {
       await hermes(
         ChatPromptEvent(
           ChatActivePrompt(
-            kind: ChatPromptKind.approval,
             promptId: 'approval:1',
             conversationId: chat,
             timestamp: stack.clock.now(),
-            approval: ChatApprovalPrompt(
+            content: ChatApprovalPrompt(
               command: 'rm old',
               actions: const [
                 ChatApprovalAction(

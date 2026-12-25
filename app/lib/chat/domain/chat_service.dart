@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:apollo/assistant/domain/assistant_platform.dart';
+import 'package:apollo/chat/domain/approval_wording.dart';
 import 'package:apollo/chat/domain/attachment_cache.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
@@ -629,23 +630,12 @@ final class ChatService implements PhoneRequests {
     }
 
     final wasForeground = _foreground;
-    final wasSuspended = _backgroundSuspended;
-    final hadDisconnectTimer = _backgroundDisconnectTimer != null;
     final disconnectInFlight = _backgroundDisconnectFuture;
     _foreground = true;
     _backgroundSuspended = false;
     _cancelBackgroundDisconnectTimer();
-    if (wasSuspended || disconnectInFlight != null) {
+    if (!wasForeground || disconnectInFlight != null) {
       unawaited(_resumeFromBackground(disconnectInFlight));
-      return;
-    }
-    if (wasForeground && !hadDisconnectTimer) return;
-    final target = _activeTarget;
-    if (target == null) return;
-    if (_sessionReady) {
-      unawaited(_refreshNetwork(target));
-    } else {
-      unawaited(reconnectNow());
     }
   }
 
@@ -768,12 +758,7 @@ final class ChatService implements PhoneRequests {
         readsDuringSync: reads,
       );
       if (!isCurrent()) return;
-      for (final conversationId in result.deletedIds) {
-        _clearConversationLiveState(conversationId, clearPrompts: true);
-        _clearFailedTurn(conversationId);
-        _clearConversationHistoryState(conversationId);
-        _emitDeletedConversation(conversationId);
-      }
+      result.deletedIds.forEach(_emitDeletedConversation);
       for (final id in promptUpdates) {
         prompts.remove(id);
         if (_openPrompts[id] case final live?) prompts[id] = live;
@@ -872,27 +857,25 @@ final class ChatService implements PhoneRequests {
   /// Checks the newest page once per connection. Hermes sends every later
   /// change to it, whether or not the chat is on screen.
   Future<void> reconcileConversationOnOpen(String conversationId) async {
-    final validatedId = validateConversationId(conversationId);
     if (_disposed || !_isGatewayConnected) return;
     final generation = _connectionGeneration;
-    await _runSerializedHistoryOp(validatedId, () async {
-      if (_hasVerifiedNewestPage(validatedId)) return;
-      await _reconcileHistoryPage(validatedId, generation: generation);
+    await _runSerializedHistoryOp(conversationId, () async {
+      if (_hasVerifiedNewestPage(conversationId)) return;
+      await _reconcileHistoryPage(conversationId, generation: generation);
     });
   }
 
   Future<void> loadOlderHistory(String conversationId) async {
-    final validatedId = validateConversationId(conversationId);
     if (_disposed || !_isGatewayConnected) return;
-    final current = _historyStates[validatedId];
+    final current = _historyStates[conversationId];
     if (current != null && current.isLoadingOlder) {
       return;
     }
     final generation = _connectionGeneration;
     await _runSerializedHistoryOp(
-      validatedId,
+      conversationId,
       () => _reconcileHistoryPage(
-        validatedId,
+        conversationId,
         generation: generation,
         loadOlder: true,
       ),
@@ -974,7 +957,6 @@ final class ChatService implements PhoneRequests {
     MessageWindow window, {
     required bool isNewer,
   }) async {
-    final validatedId = validateConversationId(conversationId);
     final generation = _connectionGeneration;
     final edge = isNewer ? window.messages.last : window.messages.first;
     Future<MessageWindow> extendFrom(_WindowPageLoader load) async {
@@ -989,20 +971,20 @@ final class ChatService implements PhoneRequests {
           : _attachPage(window, page, isNewer: isNewer);
     }
 
-    final extended = await _runSerializedHistoryOp(validatedId, () async {
+    final extended = await _runSerializedHistoryOp(conversationId, () async {
       try {
         return await _saveOnceNewest(
-          validatedId,
+          conversationId,
           generation,
-          await extendFrom(_fetchedPages(validatedId, generation)),
+          await extendFrom(_fetchedPages(conversationId, generation)),
         );
       } on ChatConversationNotFoundException {
         return window;
       } on ChatException {
-        if (window.fetched.isNotEmpty || _isHistoryClosed(validatedId)) {
+        if (window.fetched.isNotEmpty || _isHistoryClosed(conversationId)) {
           return window;
         }
-        return await extendFrom(_savedPages(validatedId));
+        return await extendFrom(_savedPages(conversationId));
       }
     });
     return extended ?? window;
@@ -1154,9 +1136,6 @@ final class ChatService implements PhoneRequests {
     await _gatewayClient.deleteConversation(conversationId: conversationId);
     _invalidateConversationHistory(conversationId);
     await _localStore.deleteConversation(conversationId);
-    _clearConversationLiveState(conversationId, clearPrompts: true);
-    _clearFailedTurn(conversationId);
-    _clearConversationHistoryState(conversationId);
     _emitDeletedConversation(conversationId);
   }
 
@@ -1217,12 +1196,9 @@ final class ChatService implements PhoneRequests {
     List<SpokenTurn> callContext = const [],
     List<SpokenLine> spokenLines = const [],
   }) {
-    final validatedConversationId = validateConversationId(conversationId);
-    final text = validateOutgoingMessageText(rawText, attachments: attachments);
-    _clearFailedTurn(validatedConversationId);
     return _enqueueMessage(
-      conversationId: validatedConversationId,
-      text: text,
+      conversationId: conversationId,
+      text: rawText,
       attachments: attachments,
       canShowScreen: canShowScreen,
       canControlPhone: canControlPhone,
@@ -1265,12 +1241,11 @@ final class ChatService implements PhoneRequests {
   }
 
   Future<void> retryOutboxMessage(String clientMessageId) async {
-    final validatedId = validateClientMessageId(clientMessageId);
-    final existing = await _outbox.findByClientMessageId(validatedId);
+    final existing = await _outbox.findByClientMessageId(clientMessageId);
     if (existing == null || existing.status != OutboxMessageStatus.failed) {
       return;
     }
-    await _outbox.markPending(validatedId);
+    await _outbox.markPending(clientMessageId);
     if (_isGatewayConnected) {
       await flushOutbox();
       return;
@@ -1284,10 +1259,8 @@ final class ChatService implements PhoneRequests {
       _outbox.cancelPending(clientMessageId);
 
   Future<OutboxMessage> retryFailedTurn(String conversationId) async {
-    final validatedId = validateConversationId(conversationId);
-    _clearFailedTurn(validatedId);
     final queued = await _enqueueMessage(
-      conversationId: validatedId,
+      conversationId: conversationId,
       text: retryTurnCommandText,
     );
     unawaited(flushOutbox(userInitiated: true));
@@ -1295,21 +1268,20 @@ final class ChatService implements PhoneRequests {
   }
 
   Future<bool> stopTurn(String conversationId) async {
-    final validatedId = validateConversationId(conversationId);
-    if (!_stoppingConversations.add(validatedId)) {
+    if (!_stoppingConversations.add(conversationId)) {
       return true;
     }
     _emitStoppingConversations();
     try {
       final stopped = await _gatewayClient.stopTurn(
-        conversationId: validatedId,
+        conversationId: conversationId,
       );
       if (!stopped) {
-        _clearConversationLiveState(validatedId);
+        _clearConversationLiveState(conversationId);
       }
       return stopped;
     } finally {
-      _stoppingConversations.remove(validatedId);
+      _stoppingConversations.remove(conversationId);
       _emitStoppingConversations();
     }
   }
@@ -1859,9 +1831,7 @@ final class ChatService implements PhoneRequests {
       return;
     }
     final existing = _historyStates[conversationId];
-    if (existing == null || !existing.isLoadingOlder) {
-      return;
-    }
+    if (existing == null) return;
     _setConversationHistoryState(
       conversationId,
       existing.copyWith(isLoadingOlder: false),
@@ -1945,6 +1915,7 @@ final class ChatService implements PhoneRequests {
       text: text,
       createdAt: _clock.now(),
     );
+    _clearFailedTurn(conversationId);
     if (inboxCardId == null &&
         _activeTurnConversations.contains(conversationId)) {
       await _outbox.enqueue(outboxMessage);
@@ -2110,7 +2081,7 @@ final class ChatService implements PhoneRequests {
       ].forEach(_requireHistoryCheck);
       rethrow;
     }
-    if (!_appliedEvents.isClosed) _appliedEvents.add(event);
+    _appliedEvents.add(event);
   }
 
   Future<void> _handleGatewayEvent(ChatGatewayEvent event) async {
@@ -2164,9 +2135,7 @@ final class ChatService implements PhoneRequests {
           _liveArrivals[(message.conversationId, id)] = ++_liveMessageCount;
         }
         final stored = await _localStore.recordServerMessage(message);
-        if (!_recordedMessagesController.isClosed) {
-          _recordedMessagesController.add(stored);
-        }
+        _recordedMessagesController.add(stored);
         if (message.clientMessageId case final id?) {
           _removePending(message.conversationId, id);
         }
@@ -2205,9 +2174,6 @@ final class ChatService implements PhoneRequests {
         }
         await _localStore.applyConversationEvent(event);
         if (event.action == ChatConversationAction.deleted) {
-          _clearConversationLiveState(event.conversationId, clearPrompts: true);
-          _clearFailedTurn(event.conversationId);
-          _clearConversationHistoryState(event.conversationId);
           _emitDeletedConversation(event.conversationId);
         }
       case ChatPromptEvent(:final prompt):
@@ -2483,7 +2449,12 @@ final class ChatService implements PhoneRequests {
     ChatPromptResponse response,
   ) {
     return switch (response) {
-      ChatSingleChoiceResponse(:final choice) => _gatewayClient.respondToPrompt(
+      ChatSingleChoiceResponse(:final choice) ||
+      ChatApprovalDecisionResponse(:final choice) ||
+      ChatChoiceSelectionResponse(value: final choice) ||
+      ChatSlashConfirmDecisionResponse(
+        :final choice,
+      ) => _gatewayClient.respondToPrompt(
         promptId: prompt.promptId,
         conversationId: prompt.conversationId,
         choice: choice,
@@ -2503,30 +2474,12 @@ final class ChatService implements PhoneRequests {
         conversationId: prompt.conversationId,
         skip: true,
       ),
-      ChatApprovalDecisionResponse(:final choice) =>
-        _gatewayClient.respondToPrompt(
-          promptId: prompt.promptId,
-          conversationId: prompt.conversationId,
-          choice: choice,
-        ),
       ChatModelSelectionResponse(:final provider, :final modelId) =>
         _gatewayClient.respondToPrompt(
           promptId: prompt.promptId,
           conversationId: prompt.conversationId,
           provider: provider,
           choice: modelId,
-        ),
-      ChatChoiceSelectionResponse(:final value) =>
-        _gatewayClient.respondToPrompt(
-          promptId: prompt.promptId,
-          conversationId: prompt.conversationId,
-          choice: value,
-        ),
-      ChatSlashConfirmDecisionResponse(:final choice) =>
-        _gatewayClient.respondToPrompt(
-          promptId: prompt.promptId,
-          conversationId: prompt.conversationId,
-          choice: choice,
         ),
       ChatCancelPromptResponse() => _gatewayClient.respondToPrompt(
         promptId: prompt.promptId,
@@ -2639,32 +2592,31 @@ final class ChatService implements PhoneRequests {
     final elapsedMs = answeredAt.difference(prompt.timestamp).inMilliseconds;
     final durationMs = elapsedMs < 0 ? 0 : elapsedMs;
 
-    return switch (prompt.kind) {
-      ChatPromptKind.question => _buildAnsweredQuestionStep(
+    return switch (prompt.content) {
+      final ChatQuestionPrompt question => _buildAnsweredQuestionStep(
         prompt: prompt,
+        question: question,
         response: response,
         durationMs: durationMs,
       ),
-      ChatPromptKind.approval => _buildAnsweredApprovalStep(
+      final ChatApprovalPrompt approval => _buildAnsweredApprovalStep(
         prompt: prompt,
+        approval: approval,
         response: response,
         durationMs: durationMs,
       ),
-      ChatPromptKind.modelPicker ||
-      ChatPromptKind.choicePicker ||
-      ChatPromptKind.slashConfirm => null,
+      ChatModelPickerPrompt() ||
+      ChatChoicePickerPrompt() ||
+      ChatSlashConfirmPrompt() => null,
     };
   }
 
   ActivityStep? _buildAnsweredQuestionStep({
     required ChatActivePrompt prompt,
+    required ChatQuestionPrompt question,
     required ChatPromptResponse response,
     required int durationMs,
   }) {
-    final question = prompt.question;
-    if (question == null) {
-      return null;
-    }
     final answerResult = switch (response) {
       ChatSingleChoiceResponse(:final choice) => <String, Object?>{
         stepFieldAnswer: choice,
@@ -2702,18 +2654,14 @@ final class ChatService implements PhoneRequests {
 
   ActivityStep? _buildAnsweredApprovalStep({
     required ChatActivePrompt prompt,
+    required ChatApprovalPrompt approval,
     required ChatPromptResponse response,
     required int durationMs,
   }) {
-    final approval = prompt.approval;
-    if (approval == null || response is! ChatApprovalDecisionResponse) {
-      return null;
-    }
-    final trimmedReason = approval.reason?.trim();
+    if (response is! ChatApprovalDecisionResponse) return null;
     final arguments = <String, Object?>{
       stepFieldCommand: approval.command,
-      if (trimmedReason != null && trimmedReason.isNotEmpty)
-        stepFieldReason: trimmedReason,
+      stepFieldReason: ?approvalReason(approval),
     };
     return ActivityStep(
       stepId: prompt.promptId,
@@ -2797,6 +2745,9 @@ final class ChatService implements PhoneRequests {
   }
 
   void _emitDeletedConversation(String conversationId) {
+    _clearConversationLiveState(conversationId, clearPrompts: true);
+    _clearFailedTurn(conversationId);
+    _clearConversationHistoryState(conversationId);
     _heldNotices.onDeleted(conversationId);
     _readDeliveries.remove(conversationId)?.retry?.cancel();
     _invalidateConversationHistory(conversationId);

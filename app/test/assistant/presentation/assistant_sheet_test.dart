@@ -165,14 +165,10 @@ void main() {
     tester,
     ChatPromptEvent(
       ChatActivePrompt(
-        kind: approval == null
-            ? ChatPromptKind.question
-            : ChatPromptKind.approval,
         promptId: 'prompt:1',
         conversationId: 'conv-1',
         timestamp: stack.clock.now(),
-        approval: approval,
-        question: question,
+        content: approval ?? question!,
       ),
     ),
   );

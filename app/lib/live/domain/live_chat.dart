@@ -49,7 +49,7 @@ abstract interface class LiveChat {
   /// For every [RequestHandedOver], right after it went to [hear].
   ///
   /// Every request gets one [RequestFinished] at some point, also when Hermes
-  /// fails or never receives it. The same [requestId] only counts once.
+  /// fails or never receives it.
   ///
   /// [canShowScreen] and [canControlPhone] are what the user allows now, as for
   /// a message from the assistant. They only tell Hermes what to expect: it can

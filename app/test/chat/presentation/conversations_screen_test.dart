@@ -1813,9 +1813,8 @@ void main() {
           ChatActivePrompt(
             promptId: 'clarify:q1',
             conversationId: 'dinner',
-            kind: ChatPromptKind.question,
             timestamp: stack.clock.now(),
-            question: ChatQuestionPrompt(question: 'Which time?'),
+            content: ChatQuestionPrompt(question: 'Which time?'),
           ),
           eventId: 'question-1',
         ),
@@ -1901,9 +1900,8 @@ void main() {
               ChatActivePrompt(
                 promptId: 'clarify:q1',
                 conversationId: 'dinner',
-                kind: ChatPromptKind.question,
                 timestamp: now,
-                question: ChatQuestionPrompt(question: 'Which time?'),
+                content: ChatQuestionPrompt(question: 'Which time?'),
               ),
               eventId: 'question-1',
             ),

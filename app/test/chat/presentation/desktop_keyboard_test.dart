@@ -413,9 +413,8 @@ void main() {
           ChatActivePrompt(
             conversationId: 'conv-1',
             promptId: 'approval:request',
-            kind: ChatPromptKind.approval,
             timestamp: DateTime.utc(2026, 12, 10),
-            approval: ChatApprovalPrompt(
+            content: ChatApprovalPrompt(
               command: 'ls',
               actions: const [
                 ChatApprovalAction(
