@@ -47,7 +47,9 @@ In Live you talk with an OpenAI voice in real time. It handles small talk itself
 | Hold | Offers **Share screen** or **Stop sharing** |
 | Drag | Moves it. Dropped on the X, it hangs up |
 
-With TalkBack, these are actions of the bubble.
+With TalkBack, these are actions of the bubble. **Dismiss** hangs up.
+
+Swiping Apollo out of the recent apps doesn't end the call. The bubble stays until you hang up. Afterwards the assistant's own bubble can still be there. It looks much the same, but nothing is listening.
 
 ### While Hermes works
 
