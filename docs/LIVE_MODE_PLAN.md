@@ -655,7 +655,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - [x] **T17 Live controller.** Joins the call, the chat, the results and the bubble. Behind a switch that is off in releases. Dropping the bubble on the X always ends the call on screen, even if hanging up fails.
 - [x] **T18 Live button.** In the text field, with the first-use card, the microphone permission and the used-up notice.
 - [x] **T19 Settings.** Sign-in status, voice, **Open in Live** and hanging up when quiet.
-- [ ] **T20 Emulator, fake voice.** Every flow in this plan, start to end, including phone control during a call and the failures. Screenshots and a recording.
+- [x] **T20 Emulator, fake voice.** Every flow in this plan, start to end, including phone control during a call and the failures. Screenshots and a recording.
 - [ ] **T21 Emulator, real voice.** The same main flows with real calls and the `dev/` stack's Hermes. Measures how long you wait for an answer. The bridge adds the sign-in here, not the plugin.
 
 **Replace and finish**
