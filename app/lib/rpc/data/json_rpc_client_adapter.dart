@@ -23,13 +23,13 @@ import 'package:pool/pool.dart';
 import 'package:stream_channel/stream_channel.dart';
 
 const _sendAttachmentsFailure = 'Could not send attachments.';
-const _logTag = 'gateway';
 
 final class JsonRpcClientAdapter implements ApolloRpcClient {
   new(
     StreamChannel<Object?> channel, {
     required this._checkConnectionEvery,
     required this._checkConnectionNow,
+    required this._remoteEnd,
     required this._log,
     this._helloSyncFrom,
   }) : _peer = json_rpc_2.Peer.withoutJson(channel) {
@@ -45,6 +45,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   final json_rpc_2.Peer _peer;
   final void Function(Duration interval) _checkConnectionEvery;
   final void Function(Duration patience) _checkConnectionNow;
+  final RpcTransportException? Function() _remoteEnd;
   final AppLogger _log;
   final Completer<SyncResult?> _helloSync = Completer<SyncResult?>();
   SyncPosition? _helloSyncFrom;
@@ -758,18 +759,21 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   Future<void> _finishWithConnection() async {
     try {
       await _listenFuture;
+      if (_remoteEnd() case final end?) _logDrop(end);
     } on Object catch (error, stackTrace) {
       if (!_isDroppedConnection(error)) rethrow;
-      _log.warning(
-        'The connection to Hermes dropped',
-        tag: _logTag,
-        error: error,
-        stackTrace: stackTrace,
-      );
+      _logDrop(error, stackTrace);
     } finally {
       await _closeEvents();
     }
   }
+
+  void _logDrop(Object error, [StackTrace? stackTrace]) => _log.warning(
+    'The connection to Hermes dropped',
+    tag: gatewayLogTag,
+    error: error,
+    stackTrace: stackTrace,
+  );
 
   Future<void> _closeEvents() async {
     _pendingEvents.clear();
@@ -841,6 +845,7 @@ final class JsonRpcClientFactory implements ApolloRpcClientFactory {
         StreamChannel.withCloseGuarantee(channel.messages, channel.sink),
         checkConnectionEvery: channel.checkConnectionEvery,
         checkConnectionNow: channel.checkConnectionNow,
+        remoteEnd: () => channel.remoteEnd,
         log: _log,
         helloSyncFrom: syncFrom,
       );

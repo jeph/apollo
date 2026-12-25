@@ -175,6 +175,7 @@ void main() {
         jsonDocument.bind(channel.local),
         checkConnectionEvery: checks.add,
         checkConnectionNow: urgentChecks.add,
+        remoteEnd: () => null,
         log: quietLogger,
       );
       addTearDown(client.close);
@@ -320,6 +321,7 @@ void main() {
           channel.local,
           checkConnectionEvery: (_) {},
           checkConnectionNow: (_) {},
+          remoteEnd: () => null,
           log: log.logger,
         );
         final commands = expectLater(

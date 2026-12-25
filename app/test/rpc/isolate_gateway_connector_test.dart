@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:apollo/chat/data/rpc_chat_gateway_client.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
+import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
@@ -216,6 +217,7 @@ final class _Phone {
   late final service = GatewayConnectionService(
     connector: connector,
     rpcClientFactory: JsonRpcClientFactory(log: log.logger),
+    log: log.logger,
   );
 }
 
@@ -373,6 +375,7 @@ Future<void> _connectAndExit((PairedGateway, SendPort) start) async {
   await const GatewayConnectionService(
     connector: IsolateGatewayConnector(webSocketGatewayConnector),
     rpcClientFactory: JsonRpcClientFactory(log: quietLogger),
+    log: quietLogger,
   ).connectAndNegotiate(
     target: gateway.toConnectionTarget(),
     psk: gateway.deviceSecret,
@@ -783,6 +786,65 @@ void main() {
       await client.disconnect();
       await _expectReleased(phone, hermes);
       expect(phone.log.entries.single.error, isA<TruncatedMessageException>());
+    });
+
+    test('should log why an idle connection ended', () async {
+      late _HermesSession hermesSide;
+      final hermes = await _Hermes.answering((session) async {
+        hermesSide = session;
+      });
+      await client.connect(hermes.chatTarget);
+
+      await hermesSide.transport.close();
+      await _until(() => phone.log.entries.isNotEmpty);
+
+      expect(
+        phone.log.entries.single.error,
+        isA<RpcTransportException>().having(
+          (error) => error.logDetail,
+          'logDetail',
+          startsWith('close code '),
+        ),
+      );
+    });
+
+    test('should still close without an error after Hermes hung up', () async {
+      late _HermesSession hermesSide;
+      final hermes = await _Hermes.answering((session) async {
+        hermesSide = session;
+      });
+      final connected = await phone.service.connectAndNegotiate(
+        target: hermes.pairing.toConnectionTarget(),
+        psk: hermes.pairing.deviceSecret,
+        remoteStaticPublicKey: hermes.pairing.pluginPublicKey,
+      );
+
+      await hermesSide.transport.close();
+      await _until(() => phone.log.entries.isNotEmpty);
+
+      await expectLater(connected.close(), completes);
+    });
+    test('should log a connection that could not be made', () async {
+      final hermes = await _Hermes.start((_) async {});
+      final target = hermes.chatTarget;
+      await hermes._server.close(force: true);
+
+      await expectLater(
+        client.connect(target),
+        throwsA(isA<ChatGatewayUnavailableException>()),
+      );
+
+      expect(phone.log.entries.single.message, 'Could not connect to Hermes');
+    });
+
+    test('should log nothing when the app hangs up', () async {
+      final hermes = await _Hermes.answering(_echo);
+      await client.connect(hermes.chatTarget);
+
+      await client.disconnect();
+      await _expectReleased(phone, hermes);
+
+      expect(phone.log.entries, isEmpty);
     });
 
     test('should upload and download a large file intact', () async {

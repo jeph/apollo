@@ -64,7 +64,10 @@ final class WebSocketBinaryChannel implements BinaryTransportChannel {
         return null;
       }
     } on WebSocketChannelException catch (error) {
-      throw RpcTransportException('WebSocket receive failed: $error');
+      throw RpcTransportException(
+        'The connection to the relay failed.',
+        logDetail: _withoutAddresses(error.inner ?? error),
+      );
     }
     _restartCheck();
 
@@ -75,7 +78,10 @@ final class WebSocketBinaryChannel implements BinaryTransportChannel {
     if (frame is List<int>) {
       return Uint8List.fromList(frame);
     }
-    throw const RpcTransportException('expected binary WebSocket frame');
+    throw const RpcTransportException(
+      'expected binary WebSocket frame',
+      logDetail: 'received a frame that is not binary',
+    );
   }
 
   @override
@@ -128,9 +134,21 @@ final class WebSocketChannelConnector implements WebSocketTransportConnector {
         throw const RpcTransportException(
           'The relay refused the password. Check APOLLO_RELAY_PASSWORD on the '
           'Hermes machine and get a new pairing code.',
+          logDetail: 'the relay refused the password',
         );
       }
-      throw RpcTransportException('failed to connect to relay $uri: $error');
+      throw RpcTransportException(
+        'Could not reach the relay.',
+        logDetail: _withoutAddresses(error),
+      );
     }
   }
 }
+
+String _withoutAddresses(Object error) => switch (error) {
+  SocketException(:final osError?) || TlsException(:final osError?) =>
+    '${error.runtimeType}, ${osError.message.trim()} '
+        '(code ${osError.errorCode})',
+  WebSocketException(:final httpStatusCode?) => 'HTTP status $httpStatusCode',
+  _ => '${error.runtimeType}',
+};

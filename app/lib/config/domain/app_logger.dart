@@ -39,6 +39,28 @@ abstract interface class LogSink {
   void write(LogEntry entry);
 }
 
+abstract interface class LogHistory {
+  Future<String> read();
+}
+
+abstract interface class LoggableError {
+  /// Never holds messages, addresses or credentials, because people share it.
+  String? get logDetail;
+}
+
+final class FanOutLogSink implements LogSink {
+  const new(this._sinks);
+
+  final List<LogSink> _sinks;
+
+  @override
+  void write(LogEntry entry) {
+    for (final sink in _sinks) {
+      sink.write(entry);
+    }
+  }
+}
+
 abstract interface class AppLogger {
   void debug(String message, {required String tag});
 

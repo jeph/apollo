@@ -37,6 +37,7 @@ GatewayConnectionService connectionServiceOver(
     compressor: rpcMessageCompressor(),
   ),
   rpcClientFactory: const JsonRpcClientFactory(log: quietLogger),
+  log: quietLogger,
 );
 
 final class _ServerConnector implements WebSocketTransportConnector {

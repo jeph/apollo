@@ -108,6 +108,7 @@ void main() {
         channel.local,
         checkConnectionEvery: (_) {},
         checkConnectionNow: (_) {},
+        remoteEnd: () => null,
         log: quietLogger,
         helloSyncFrom: _position,
       )..events.listen(events.add);

@@ -23,6 +23,9 @@ final class NoiseRpcStreamChannel extends StreamChannelMixin<Object?> {
   late final StreamSubscription<Object?> _outboundSubscription;
   Future<void> _sendChain = Future<void>.syncValue(null);
   bool _closed = false;
+  bool _endedRemotely = false;
+
+  bool get endedRemotely => _endedRemotely;
 
   @override
   Stream<Object?> get stream => _inboundController.stream;
@@ -52,6 +55,7 @@ final class NoiseRpcStreamChannel extends StreamChannelMixin<Object?> {
       while (!_closed) {
         final rawMessage = await _noiseChannel.receiveMessage();
         if (rawMessage == null) {
+          _endedRemotely = !_closed;
           break;
         }
         if (!_inboundController.isClosed) {

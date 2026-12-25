@@ -8,6 +8,7 @@ import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/live/domain/telling_judge.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
+import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 
 abstract interface class ApolloRpcClient {
@@ -160,6 +161,10 @@ abstract interface class GatewayChannel {
   void checkConnectionEvery(Duration interval);
 
   void checkConnectionNow(Duration patience);
+
+  /// Null while the connection lasts and when the app ended it. This isn't an
+  /// error on [messages] because work that already succeeded would then fail.
+  RpcTransportException? get remoteEnd;
 }
 
 abstract interface class GatewayConnector {

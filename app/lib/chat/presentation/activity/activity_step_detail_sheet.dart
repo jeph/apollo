@@ -5,8 +5,8 @@ import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
-import 'package:apollo/chat/presentation/clipboard_copy_feedback.dart';
 import 'package:apollo/chat/presentation/external_links.dart';
+import 'package:apollo/shared/clipboard_copy_feedback.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 

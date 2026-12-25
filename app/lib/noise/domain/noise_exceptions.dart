@@ -1,7 +1,12 @@
-sealed class NoiseSessionException implements Exception {
+import 'package:apollo/config/domain/app_logger.dart';
+
+sealed class NoiseSessionException implements Exception, LoggableError {
   const new(this.message);
 
   final String message;
+
+  @override
+  String get logDetail => message;
 
   String get errorType => switch (this) {
     NoiseHandshakeFailedException() => 'NoiseHandshakeFailedException',

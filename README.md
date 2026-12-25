@@ -164,6 +164,10 @@ Hermes can also operate other apps for you, such as opening an app, tapping and 
 
 Send a message while Hermes is working to use its current `/busy` mode. Use `/queue` for a separate turn, or `/steer` for text guidance without stopping the current work. **Steering** lists pending messages in send order. Each moves into the chat when Hermes adds it to context.
 
+### Report a problem
+
+If Apollo keeps disconnecting or something else goes wrong, open **Settings → Copy logs** and paste the result into your report. The log holds recent warnings and errors with their times, but no messages, addresses or credentials. It stays on your device until you copy it.
+
 ## Set up the relay
 
 This example runs the relay and Caddy on one Linux server with Docker Compose v2. Point a DNS record for `relay.example.com` at the server and allow inbound TCP connections on ports 80 and 443. Replace `relay.example.com` with your hostname throughout.

@@ -379,7 +379,7 @@ class _DesktopPairingScreenState extends State<DesktopPairingScreen> {
               ],
             ),
             const UpdatesEntry(),
-            const LicensesButton(),
+            const SettingsLinks(),
           ],
         ),
       ),

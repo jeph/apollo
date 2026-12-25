@@ -114,7 +114,44 @@ void main() {
                 handshake: Uint8List(1),
               )
               .timeout(const Duration(seconds: 3)),
-          throwsA(isA<RpcTransportException>()),
+          throwsA(
+            isA<RpcTransportException>()
+                .having(
+                  (error) => error.message,
+                  'message',
+                  'Could not reach the relay.',
+                )
+                .having(
+                  (error) => error.logDetail,
+                  'logDetail',
+                  allOf(
+                    contains('Connection refused'),
+                    isNot(contains('127.0.0.1')),
+                    isNot(contains('mbx')),
+                  ),
+                ),
+          ),
+        );
+      },
+    );
+
+    test(
+      'should log only the status of a relay behind a broken proxy',
+      () async {
+        final server = await _startServer((request) async {
+          request.response.statusCode = HttpStatus.badGateway;
+          await request.response.close();
+        });
+
+        await expectLater(
+          _connect(server),
+          throwsA(
+            isA<RpcTransportException>().having(
+              (error) => error.logDetail,
+              'logDetail',
+              'HTTP status 502',
+            ),
+          ),
         );
       },
     );

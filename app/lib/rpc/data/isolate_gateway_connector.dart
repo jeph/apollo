@@ -108,7 +108,9 @@ final class _Failed extends _Event {
 }
 
 final class _Closed extends _Event {
-  const new();
+  const new(this.remoteEnd);
+
+  final RpcTransportException? remoteEnd;
 }
 
 final class _IsolateGatewayChannel implements GatewayChannel {
@@ -133,6 +135,9 @@ final class _IsolateGatewayChannel implements GatewayChannel {
   late final Uint8List handshakeHash;
 
   @override
+  RpcTransportException? remoteEnd;
+
+  @override
   Stream<Object?> get messages => _inbound.stream;
 
   @override
@@ -155,10 +160,14 @@ final class _IsolateGatewayChannel implements GatewayChannel {
       case _Failed(:final error, :final stackTrace):
         _fail(error, stackTrace);
       case _Closed():
+        remoteEnd = event.remoteEnd;
         _close();
       case null:
         _fail(
-          const RpcTransportException('The gateway connection stopped'),
+          const RpcTransportException(
+            'The gateway connection stopped',
+            logDetail: 'its isolate stopped',
+          ),
           StackTrace.empty,
         );
     }
@@ -200,6 +209,7 @@ void _runConnection(_ConnectionRequest request) {
       _Failed(
         RpcTransportException(
           'The gateway connection crashed: ${error.runtimeType}',
+          logDetail: 'its isolate crashed with ${error.runtimeType}',
         ),
         stackTrace,
       ),
@@ -258,7 +268,7 @@ Future<void> _relay(_ConnectionRequest request, ReceivePort commands) async {
         events.send(_Failed(error, stackTrace)),
     onDone: () {
       release();
-      events.send(const _Closed());
+      events.send(_Closed(channel.remoteEnd));
     },
   );
 }

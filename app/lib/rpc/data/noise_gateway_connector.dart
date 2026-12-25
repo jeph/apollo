@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
 import 'package:apollo/noise/data/zlib_message_compressor.dart';
+import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/noise/domain/message_compressor.dart';
 import 'package:apollo/noise/domain/noise_cipher_port.dart';
 import 'package:apollo/noise/domain/noise_framing.dart';
@@ -74,6 +75,7 @@ final class NoiseGatewayConnector implements GatewayConnector {
       final result = await handshake.complete(transport);
       return _NoiseGatewayChannel(
         result.channel,
+        transport: transport,
         helloInfo: decodeHello(result.remotePayload),
       );
     } on Object {
@@ -86,6 +88,7 @@ final class NoiseGatewayConnector implements GatewayConnector {
         throw RpcTransportException(
           'Hermes gateway is currently unavailable (close code $closeCode)',
           errorCode: closeCode,
+          logDetail: 'close code $closeCode',
         );
       }
       rethrow;
@@ -94,10 +97,11 @@ final class NoiseGatewayConnector implements GatewayConnector {
 }
 
 final class _NoiseGatewayChannel implements GatewayChannel {
-  new(this._channel, {required this.helloInfo})
+  new(this._channel, {required this._transport, required this.helloInfo})
     : _messages = NoiseRpcStreamChannel(_channel);
 
   final NoiseEncryptedChannel _channel;
+  final BinaryTransportChannel _transport;
   final NoiseRpcStreamChannel _messages;
 
   @override
@@ -111,6 +115,17 @@ final class _NoiseGatewayChannel implements GatewayChannel {
     (Object error) => _reportInvalidJson(error as FormatException),
     test: (error) => error is FormatException,
   );
+
+  @override
+  RpcTransportException? get remoteEnd {
+    if (!_messages.endedRemotely) return null;
+    final closeCode = _transport.closeCode;
+    return RpcTransportException(
+      'The connection ended (close code $closeCode)',
+      errorCode: closeCode,
+      logDetail: 'close code $closeCode',
+    );
+  }
 
   @override
   StreamSink<Object?> get sink => _messages.sink;

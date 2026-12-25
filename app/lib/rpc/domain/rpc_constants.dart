@@ -13,6 +13,7 @@ const waitingConnectionCheckInterval = Duration(seconds: 10);
 const quietConnectionCheckInterval = Duration(seconds: 30);
 const networkChangeCheckInterval = Duration(seconds: 3);
 
+const gatewayLogTag = 'gateway';
 const relayCloseCodeAppRefused = 4403;
 const relayCloseCodePluginOffline = 4404;
 const relayCloseCodePluginConnectTimeout = 4408;

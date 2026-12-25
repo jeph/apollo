@@ -115,12 +115,14 @@ Search covers titles and the text of every message, but not activity steps or In
 | Unsent messages (the outbox) | SQLite, the same database | `drift` |
 | Plugin key, device ID, the phone's secret, preview key | Keychain on iOS, Keystore on Android | `flutter_secure_storage` |
 | Settings such as light or dark | The platform's preferences store | `shared_preferences` |
+| Recent warnings and errors (the log) | Two text files in the cache folder, 64 KB each | |
 
 - **The database is not encrypted by us.** It stays readable on the phone, and relies on the phone's own encryption of app files.
 - **Typed schema.** Tables are declared in Dart, and `drift` generates the row types and checks queries when the app is built.
 - **Migrations.** While Apollo is pre-launch (alpha), schema changes drop and recreate the tables instead of writing migrations. Once the app launches, every schema change raises the schema version and comes with a migration: `drift`'s `make-migrations` command saves a snapshot of each version's schema, generates a file with one step per version where the change is written, and generates tests that upgrade from every older version.
 - **Live queries.** A query re-runs when its rows change, so an open conversation redraws when a message event replaces a row.
 - **The cache is disposable.** Hermes is the source of truth, so a migration may drop cached tables and fetch them again. The outbox must be preserved.
+- **The log can be shared.** It holds what went wrong and when, such as the close code of a dropped connection. It never holds messages, addresses or credentials: an error's own text is left out unless the code marks it as safe. **Copy logs** in the settings puts it on the clipboard, and the app never sends it anywhere.
 - **No search index.** Search normally runs in the plugin. Offline, the app scans the messages it holds.
 
 Why `drift`, from pub.dev and its documentation on 2026-12-11:

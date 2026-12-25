@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:apollo/assistant/data/shared_preferences_assistant_bubble.dart';
 import 'package:apollo/config/data/developer_log_sink.dart';
+import 'package:apollo/config/data/file_log.dart';
 import 'package:apollo/config/domain/app_logger.dart';
 import 'package:apollo/config/domain/log_level.dart';
 import 'package:apollo/noise/domain/noise_exceptions.dart';
@@ -37,6 +38,10 @@ Future<void> receiveApprovalAction(NotificationResponse response) async {
     preferences,
     onAction: receiveApprovalAction,
   );
+  final log = FilteringAppLogger(
+    minimumLevel: LogLevel.warning,
+    sink: FanOutLogSink([const DeveloperLogSink(), openDeviceLog()]),
+  );
   final handler = ApprovalActionHandler(
     sha256: CryptographySha256Digest(),
     enabledPairing: () async =>
@@ -45,15 +50,11 @@ Future<void> receiveApprovalAction(NotificationResponse response) async {
       storage: FlutterSecureStorage(),
     ).load,
     isLocked: androidDeviceLocked,
-    respond: const RpcApprovalResponse(
+    respond: RpcApprovalResponse(
       connectionService: GatewayConnectionService(
-        connector: IsolateGatewayConnector(webSocketGatewayConnector),
-        rpcClientFactory: JsonRpcClientFactory(
-          log: FilteringAppLogger(
-            minimumLevel: LogLevel.warning,
-            sink: DeveloperLogSink(),
-          ),
-        ),
+        connector: const IsolateGatewayConnector(webSocketGatewayConnector),
+        rpcClientFactory: JsonRpcClientFactory(log: log),
+        log: log,
       ),
     ).respond,
     onClosed: SharedPreferencesAssistantBubble().markAnswered,

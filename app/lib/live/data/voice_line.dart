@@ -1,3 +1,4 @@
+import 'package:apollo/config/domain/app_logger.dart';
 import 'package:meta/meta.dart';
 
 @immutable
@@ -56,10 +57,13 @@ abstract interface class VoiceLine {
 }
 
 /// Leaves out what the library said, which can contain addresses.
-final class VoiceLineException implements Exception {
+final class VoiceLineException implements Exception, LoggableError {
   const new(this.step);
 
   final String step;
+
+  @override
+  String get logDetail => step;
 
   @override
   String toString() => 'VoiceLineException: $step';

@@ -8,6 +8,7 @@ import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/appearance/presentation/appearance_mode_selector.dart';
 import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/config/presentation/copy_logs_button.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/presentation/pairing_widgets.dart';
@@ -15,18 +16,24 @@ import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/updates/presentation/update_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
-class LicensesButton extends StatelessWidget {
+class SettingsLinks extends StatelessWidget {
   const new({super.key});
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 12),
-    child: TextButton(
-      onPressed: () => showLicensePage(context: context),
-      child: Text(
-        'Licenses',
-        style: ApolloTypography.quietButtonLabel(context.apolloColors.ink2),
-      ),
+    child: Wrap(
+      alignment: WrapAlignment.center,
+      children: [
+        const CopyLogsButton(),
+        TextButton(
+          onPressed: () => showLicensePage(context: context),
+          child: Text(
+            'Licenses',
+            style: ApolloTypography.quietButtonLabel(context.apolloColors.ink2),
+          ),
+        ),
+      ],
     ),
   );
 }
@@ -41,7 +48,7 @@ class UnpairedSettingsScreen extends StatelessWidget {
     children: [
       _AppearanceSection(controller: appearanceController),
       const UpdatesEntry(),
-      const LicensesButton(),
+      const SettingsLinks(),
     ],
   );
 }
@@ -161,7 +168,7 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
         ],
-        const LicensesButton(),
+        const SettingsLinks(),
       ],
     );
   }

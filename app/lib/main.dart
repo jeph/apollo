@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'dart:math';
 
 import 'package:apollo/app.dart';
@@ -37,9 +38,12 @@ import 'package:apollo/chat/presentation/attachments/attachment_scope.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/external_links.dart';
 import 'package:apollo/config/data/developer_log_sink.dart';
+import 'package:apollo/config/data/file_log.dart';
+import 'package:apollo/config/data/uncaught_errors.dart';
 import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/config/domain/app_environment.dart';
 import 'package:apollo/config/domain/app_logger.dart';
+import 'package:apollo/config/presentation/copy_logs_button.dart';
 import 'package:apollo/live/data/android_live_microphone.dart';
 import 'package:apollo/live/data/android_screen_share.dart';
 import 'package:apollo/live/data/chat_gpt_voice_call.dart';
@@ -226,10 +230,12 @@ Future<void> main() async {
     environment,
     isReleaseMode: kReleaseMode,
   );
+  final deviceLog = openDeviceLog();
   final logger = FilteringAppLogger(
     minimumLevel: config.minimumLogLevel,
-    sink: const DeveloperLogSink(),
+    sink: FanOutLogSink([const DeveloperLogSink(), deviceLog]),
   );
+  logUncaughtErrors(logger);
   _logStart(logger, config);
 
   final preferences = SharedPreferencesAsync();
@@ -241,6 +247,7 @@ Future<void> main() async {
   final gatewayConnectionService = GatewayConnectionService(
     connector: const IsolateGatewayConnector(webSocketGatewayConnector),
     rpcClientFactory: JsonRpcClientFactory(log: logger),
+    log: logger,
   );
   final database = ApolloDatabase.open(
     databaseDirectory: isDesktop ? getApplicationSupportDirectory : null,
@@ -485,27 +492,33 @@ Future<void> main() async {
           connected: android
               ? watchPhysicalKeyboard(const EventChannel('apollo/keyboard'))
               : null,
-          child: ApolloApp(
-            config: config,
-            appearanceController: appearanceController,
-            windowBuilder: isDesktop ? desktopTitleBar(window) : null,
-            pairingController: pairingController,
-            chatController: chatController,
-            sharedContentReceiver: sharedContentReceiver,
-            push: isDesktop
-                ? null
-                : _startPush(
-                    gateway: pairingController.currentGateway,
-                    client: gatewayClient,
-                    chat: chatService,
-                    connections: gatewayConnectionService,
-                    preferences: preferences,
-                    sha256: sha256,
-                  ),
-            bubbles: bubbles,
-            assistant: assistant,
-            assistantController: assistantController,
-            updates: updates,
+          child: LogScope(
+            history: deviceLog,
+            device:
+                '${config.appName} on ${Platform.operatingSystem} '
+                '${Platform.operatingSystemVersion}',
+            child: ApolloApp(
+              config: config,
+              appearanceController: appearanceController,
+              windowBuilder: isDesktop ? desktopTitleBar(window) : null,
+              pairingController: pairingController,
+              chatController: chatController,
+              sharedContentReceiver: sharedContentReceiver,
+              push: isDesktop
+                  ? null
+                  : _startPush(
+                      gateway: pairingController.currentGateway,
+                      client: gatewayClient,
+                      chat: chatService,
+                      connections: gatewayConnectionService,
+                      preferences: preferences,
+                      sha256: sha256,
+                    ),
+              bubbles: bubbles,
+              assistant: assistant,
+              assistantController: assistantController,
+              updates: updates,
+            ),
           ),
         ),
       ),

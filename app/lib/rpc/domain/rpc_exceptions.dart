@@ -1,3 +1,5 @@
+import 'package:apollo/config/domain/app_logger.dart';
+
 sealed class ApolloRpcException implements Exception {
   const new(this.message);
 
@@ -86,8 +88,12 @@ final class LiveTooSlowRpcException extends ApolloRpcException {
   const new(super.message);
 }
 
-final class RpcTransportException extends ApolloRpcException {
-  const new(super.message, {this.errorCode});
+final class RpcTransportException extends ApolloRpcException
+    implements LoggableError {
+  const new(super.message, {this.errorCode, this.logDetail});
 
   final int? errorCode;
+
+  @override
+  final String? logDetail;
 }
