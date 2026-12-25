@@ -34,6 +34,7 @@ final class HermesLiveChat implements LiveChat {
       emit: _emit,
       onReadThrough: (messageId) =>
           unawaited(_service.markRead(conversationId, messageId)),
+      onLeftUnread: (eventId) => unawaited(_service.leaveUnread(eventId)),
       lastMessageId: conversation?.latestMessageId ?? 0,
       hasUnread: conversation?.hasUnread ?? false,
     );
@@ -110,6 +111,7 @@ final class HermesLiveChat implements LiveChat {
   /// A new one after each answer that didn't get through, because the same news
   /// is only told once.
   String? _approvalNewsId;
+  final _promptEventIds = <String, String>{};
   int _failedAnswers = 0;
 
   PhoneTask? _phoneTask;
@@ -347,6 +349,9 @@ final class HermesLiveChat implements LiveChat {
       if (_approvalPrompt case final prompt? when prompt.promptId == promptId) {
         _approvalError = error.message;
         final newsId = _approvalNewsId = '$promptId-${++_failedAnswers}';
+        if (_promptEventIds[promptId] case final eventId?) {
+          _promptEventIds[newsId] = eventId;
+        }
         _emit(NewsArrived(_newsOf(prompt, id: newsId)));
       }
     }
@@ -355,9 +360,19 @@ final class HermesLiveChat implements LiveChat {
 
   @override
   void report(NewsReport report) {
-    if (report.outcome != NewsOutcome.told) return;
-    if (report.newsId == _question?.promptId) _isQuestionTold = true;
-    _follower.onTold(report.newsId);
+    final (:newsId, :outcome) = report;
+    final eventIds = _follower.eventIdsOf(newsId);
+    if (outcome == NewsOutcome.leftUnread) {
+      for (final eventId in [...eventIds, ?_promptEventIds[newsId]]) {
+        unawaited(_service.leaveUnread(eventId));
+      }
+      return;
+    }
+    for (final eventId in eventIds) {
+      unawaited(_service.acknowledgeTold(eventId));
+    }
+    if (newsId == _question?.promptId) _isQuestionTold = true;
+    _follower.onTold(newsId);
   }
 
   @override
@@ -384,6 +399,9 @@ final class HermesLiveChat implements LiveChat {
     if (event is ChatConnectionLostEvent) {
       _onConnectionLost();
       return;
+    }
+    if (event case ChatPromptEvent(:final prompt, :final eventId?)) {
+      _promptEventIds[prompt.promptId] = eventId;
     }
     if (_conversationOf(event) != conversationId) return;
     if (event is ChatStepEvent) {

@@ -180,10 +180,17 @@ class VisibilityParams(ApolloWireModel):
     can_control_phone: bool = pydantic.Field(
         default=False, exclude_if=lambda value: not value
     )
+    telling_conversation_id: str | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
     def to_domain(self) -> rpc_domain.SessionVisibility:
         try:
-            for item in (self.conversation_id, self.screen_conversation_id):
+            for item in (
+                self.conversation_id,
+                self.screen_conversation_id,
+                self.telling_conversation_id,
+            ):
                 if item is not None:
                     chat_domain.validate_conversation_id(item)
             previews = frozenset(
@@ -196,6 +203,7 @@ class VisibilityParams(ApolloWireModel):
             previews=previews,
             screen_conversation_id=self.screen_conversation_id,
             can_control_phone=self.can_control_phone,
+            telling_conversation_id=self.telling_conversation_id,
         )
 
 
@@ -268,6 +276,7 @@ class ClearPushResult(ApolloWireModel):
 
 class AckParams(_PushParams):
     event_id: _EventId
+    is_seen: bool = pydantic.Field(default=True, exclude_if=lambda value: value)
 
 
 class AckResult(ApolloWireModel):
@@ -1076,7 +1085,7 @@ def clear_push_result_from_domain(
 
 
 def ack_params_to_domain(params: AckParams) -> rpc_domain.AckRequest:
-    return rpc_domain.AckRequest(event_id=params.event_id)
+    return rpc_domain.AckRequest(event_id=params.event_id, is_seen=params.is_seen)
 
 
 def ack_result_from_domain(response: rpc_domain.AckResponse) -> AckResult:

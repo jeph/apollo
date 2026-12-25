@@ -15,6 +15,7 @@ import 'package:apollo/chat/domain/chat_repositories.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
+import 'package:apollo/notifications/domain/held_notices.dart';
 import 'package:apollo/notifications/domain/notice.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
@@ -176,6 +177,7 @@ final class ChatService implements PhoneRequests {
   _historyStatesController =
       StreamController<Map<String, ConversationHistoryState>>.broadcast();
   final _notices = StreamController<Notice>.broadcast(sync: true);
+  final _heldNotices = HeldNotices();
   final StreamController<ChatMessage> _recordedMessagesController =
       StreamController<ChatMessage>.broadcast();
   final StreamController<String> _deletedConversationsController =
@@ -217,12 +219,18 @@ final class ChatService implements PhoneRequests {
     required Set<String> previews,
     String? screenConversationId,
     bool canControlPhone = false,
-  }) => _gatewayClient.setVisibility(
-    conversationId: conversationId,
-    previews: previews,
-    screenConversationId: screenConversationId,
-    canControlPhone: canControlPhone,
-  );
+    String? tellingConversationId,
+  }) {
+    _gatewayClient.setVisibility(
+      conversationId: conversationId,
+      previews: previews,
+      screenConversationId: screenConversationId,
+      canControlPhone: canControlPhone,
+      tellingConversationId: tellingConversationId,
+    );
+    if (_disposed) return;
+    _heldNotices.startFor(tellingConversationId).forEach(_notices.add);
+  }
 
   /// What Hermes sent, in order, each once it has had its effect on the chats.
   /// Lost connections come in between as [ChatConnectionLostEvent].
@@ -443,18 +451,43 @@ final class ChatService implements PhoneRequests {
 
   Stream<Notice> watchNotices() => _notices.stream;
 
-  Future<void> acknowledge(String eventId) async {
+  Future<void> acknowledge(String eventId) =>
+      _acknowledge(eventId, isSeen: true);
+
+  /// For what the voice was to tell, so that no notice of it is needed.
+  Future<void> acknowledgeTold(String eventId) {
+    _heldNotices.remove(eventId);
+    return _acknowledge(eventId, isSeen: true);
+  }
+
+  /// For what the voice was to tell, but the user hasn't heard.
+  Future<void> leaveUnread(String eventId) {
+    final sent = _acknowledge(eventId, isSeen: false);
+    if (_heldNotices.remove(eventId) case final notice?) _notices.add(notice);
+    return sent;
+  }
+
+  Future<void> _acknowledge(String eventId, {required bool isSeen}) async {
     try {
-      await _gatewayClient.acknowledge(eventId: eventId);
+      await _gatewayClient.acknowledge(eventId: eventId, isSeen: isSeen);
     } on ChatException {
       return;
     }
   }
 
+  void _notify(Notice notice) {
+    if (!_heldNotices.hold(notice)) _notices.add(notice);
+  }
+
+  void _showRead(Map<String, int> positions) {
+    _heldNotices.onRead(positions);
+    if (!_disposed) _readPositions.add(positions);
+  }
+
   Future<void> markRead(String conversationId, int messageId) async {
     final generation = _connectionGeneration;
     await _conversations.markRead(conversationId, lastReadMessageId: messageId);
-    if (!_disposed) _readPositions.add({conversationId: messageId});
+    _showRead({conversationId: messageId});
     if (_isSyncGenerationCurrent(generation)) {
       await _sendRead(conversationId, messageId);
     }
@@ -744,6 +777,7 @@ final class ChatService implements PhoneRequests {
       _suspendedPrompts.clear();
       _reconcileSyncedPrompts(prompts.values, deletedIds: result.deletedIds);
       _setConversationsSynced(synced: true);
+      _heldNotices.onRead(result.readPositions);
       if (_readPositions.hasListener) {
         final through = await inboxReadThrough();
         if (!isCurrent()) return;
@@ -2087,9 +2121,9 @@ final class ChatService implements PhoneRequests {
       final thread = await _conversations.findById(notice.conversationId);
       final latest = thread?.latestMessageId ?? 0;
       final read = thread?.lastReadMessageId ?? 0;
-      _notices.add(notice.afterMessage(latest > read ? latest : read));
+      _notify(notice.afterMessage(latest > read ? latest : read));
     } else if (notice != null) {
-      _notices.add(notice);
+      _notify(notice);
     }
     switch (event) {
       case ChatPendingMessageEvent(:final message, :final removed):
@@ -2115,7 +2149,7 @@ final class ChatService implements PhoneRequests {
           conversationId,
           lastReadMessageId: throughId,
         );
-        if (!_disposed) _readPositions.add({conversationId: throughId});
+        _showRead({conversationId: throughId});
       case ChatInboxEvent(:final card):
         _inboxUpdatesDuringSync?.add(card.cardId);
         await _localStore.upsertInboxCards([card]);
@@ -2570,6 +2604,7 @@ final class ChatService implements PhoneRequests {
   void _closePrompt(String promptId) {
     _promptUpdatesDuringSync?.add(promptId);
     _suspendedPrompts.remove(promptId);
+    _heldNotices.onPromptClosed(promptId);
     if (_openPrompts.remove(promptId) != null) _emitOpenPrompts();
   }
 
@@ -2785,6 +2820,7 @@ final class ChatService implements PhoneRequests {
   }
 
   void _emitDeletedConversation(String conversationId) {
+    _heldNotices.onDeleted(conversationId);
     _readDeliveries.remove(conversationId)?.retry?.cancel();
     _invalidateConversationHistory(conversationId);
     if (_pendingMessages.remove(conversationId) != null) {

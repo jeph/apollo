@@ -3,17 +3,24 @@
 import 'dart:typed_data';
 
 final class AckParams {
-  AckParams({required this.eventId});
+  AckParams({required this.eventId, this.isSeen});
 
   final String eventId;
+  final bool? isSeen;
 
   factory AckParams.fromJson(Map<String, dynamic> json) {
-    if (json.keys.any((key) => !const {'event_id'}.contains(key)))
+    if (json.keys.any((key) => !const {'event_id', 'is_seen'}.contains(key)))
       throw const FormatException('Unexpected field in AckParams');
-    return AckParams(eventId: json['event_id'] as String);
+    return AckParams(
+      eventId: json['event_id'] as String,
+      isSeen: json['is_seen'] == null ? null : json['is_seen'] as bool,
+    );
   }
 
-  Map<String, dynamic> toJson() => {'event_id': eventId};
+  Map<String, dynamic> toJson() => {
+    'event_id': eventId,
+    if (isSeen != null) 'is_seen': isSeen,
+  };
 }
 
 final class AckResult {
@@ -2829,12 +2836,14 @@ final class VisibilityParams {
     required this.conversationId,
     required this.previews,
     this.screenConversationId,
+    this.tellingConversationId,
   });
 
   final bool? canControlPhone;
   final String? conversationId;
   final List<String> previews;
   final String? screenConversationId;
+  final String? tellingConversationId;
 
   factory VisibilityParams.fromJson(Map<String, dynamic> json) {
     return VisibilityParams(
@@ -2850,6 +2859,9 @@ final class VisibilityParams {
       screenConversationId: json['screen_conversation_id'] == null
           ? null
           : json['screen_conversation_id'] as String,
+      tellingConversationId: json['telling_conversation_id'] == null
+          ? null
+          : json['telling_conversation_id'] as String,
     );
   }
 
@@ -2859,6 +2871,8 @@ final class VisibilityParams {
     'previews': previews,
     if (screenConversationId != null)
       'screen_conversation_id': screenConversationId,
+    if (tellingConversationId != null)
+      'telling_conversation_id': tellingConversationId,
   };
 }
 

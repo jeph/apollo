@@ -66,6 +66,7 @@ final class AssistantLive extends ChangeNotifier {
 
   final _messageIds = <String>{};
   LiveSession? _session;
+  bool _isTelling = false;
   bool _isOn = false;
   bool _isHungUp = false;
 
@@ -108,6 +109,12 @@ final class AssistantLive extends ChangeNotifier {
       : null;
 
   String? get conversationId => _session?.conversationId;
+
+  /// The chat whose news the voice is telling. Nobody hears it on hold.
+  String? get tellingConversationId => switch (_session?.state) {
+    LiveOngoing(isOnHold: true) => null,
+    _ => _isTelling ? conversationId : null,
+  };
 
   LiveApproval? get approval => _session?.approval;
 
@@ -380,6 +387,8 @@ final class AssistantLive extends ChangeNotifier {
       onStopAsked: () => onStopAsked(chat.conversationId, _messageIds),
     );
     _session = session;
+    _isTelling = true;
+    _changed();
     if (_startsMuted) session.toggleMute();
     if (_isHungUp) session.hangUp();
     final levels = session.microphoneLevel
@@ -392,6 +401,8 @@ final class AssistantLive extends ChangeNotifier {
     try {
       return await session.run();
     } finally {
+      _isTelling = false;
+      _changed();
       unawaited(levels.cancel());
     }
   }

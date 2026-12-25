@@ -9,6 +9,11 @@
           "minLength": 1,
           "title": "Event Id",
           "type": "string"
+        },
+        "is_seen": {
+          "default": true,
+          "title": "Is Seen",
+          "type": "boolean"
         }
       },
       "required": [
@@ -3526,6 +3531,18 @@
           ],
           "default": null,
           "title": "Screen Conversation Id"
+        },
+        "telling_conversation_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Telling Conversation Id"
         }
       },
       "required": [

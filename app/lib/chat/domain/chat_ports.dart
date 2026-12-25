@@ -800,6 +800,7 @@ abstract interface class ChatGatewayClient implements PhoneAnswers {
     required Set<String> previews,
     String? screenConversationId,
     bool canControlPhone = false,
+    String? tellingConversationId,
   });
 
   Stream<ChatGatewayEvent> get events;
@@ -844,7 +845,9 @@ abstract interface class ChatGatewayClient implements PhoneAnswers {
     required int throughId,
   });
 
-  Future<void> acknowledge({required String eventId});
+  /// What the voice was to tell gets its notification after all when it stayed
+  /// unread.
+  Future<void> acknowledge({required String eventId, bool isSeen = true});
 
   Future<bool> cancelQueued({
     required String conversationId,

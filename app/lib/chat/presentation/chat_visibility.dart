@@ -19,6 +19,7 @@ final class ChatVisibility {
     required Set<String> previews,
     required String? screenConversationId,
     required bool canControlPhone,
+    required String? tellingConversationId,
   })
   _send;
   final _rows = <Object, ({String id, ChatSurface surface})>{};
@@ -28,6 +29,7 @@ final class ChatVisibility {
   String? _assistant;
   bool _assistantOpen = false;
   String? _live;
+  String? _telling;
   String? _screen;
   bool _canControlPhone = false;
   bool _isScreenInUse = false;
@@ -36,6 +38,7 @@ final class ChatVisibility {
   Set<String> _previews = const {};
   String? _sentScreen;
   bool _sentControl = false;
+  String? _sentTelling;
   bool _scheduled = false;
 
   void primary(String? id, {required bool foreground}) {
@@ -56,6 +59,7 @@ final class ChatVisibility {
   /// the chat Hermes may look at the screen for. While the screen is in use,
   /// Hermes still waits for an answer that has to go out first. [live] is the
   /// chat of a Live call, which counts as visible while nothing else is.
+  /// Only the voice brings the news of the chat in [telling].
   void assistant(
     String? id, {
     required bool open,
@@ -63,13 +67,15 @@ final class ChatVisibility {
     bool canControlPhone = false,
     bool isScreenInUse = false,
     String? live,
+    String? telling,
   }) {
     if (_assistant == id &&
         _assistantOpen == open &&
         _screen == screen &&
         _canControlPhone == canControlPhone &&
         _isScreenInUse == isScreenInUse &&
-        _live == live) {
+        _live == live &&
+        _telling == telling) {
       return;
     }
     _assistant = id;
@@ -78,6 +84,7 @@ final class ChatVisibility {
     _canControlPhone = canControlPhone;
     _isScreenInUse = isScreenInUse;
     _live = live;
+    _telling = telling;
     _schedule();
   }
 
@@ -126,18 +133,21 @@ final class ChatVisibility {
     if (_sent == selected &&
         _sentScreen == screen &&
         _sentControl == canControl &&
+        _sentTelling == _telling &&
         setEquals(_previews, previews)) {
       return;
     }
     _sent = selected;
     _sentScreen = screen;
     _sentControl = canControl;
+    _sentTelling = _telling;
     _previews = previews;
     _send(
       conversationId: selected,
       previews: previews,
       screenConversationId: screen,
       canControlPhone: canControl,
+      tellingConversationId: _telling,
     );
   }
 }

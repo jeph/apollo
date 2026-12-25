@@ -21,6 +21,7 @@ import 'package:apollo/live/domain/live_state.dart';
 import 'package:apollo/live/domain/screen_share.dart';
 import 'package:apollo/live/domain/screen_sharing.dart';
 import 'package:apollo/live/domain/voice_event.dart';
+import 'package:apollo/notifications/domain/notice.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -798,6 +799,89 @@ void main() {
       await pumpEventQueue();
 
       expect(platform.loudness, [0, 1]);
+    });
+
+    test('should tell the news of its chat from the start until the end, but '
+        'not on hold', () async {
+      final telling = <String?>[];
+      assistant.addListener(() {
+        final id = assistant.tellingConversationId;
+        if (telling.isEmpty || telling.last != id) telling.add(id);
+      });
+      await tapLive();
+      final whileStarting = [...telling];
+      await hear(const CallReady());
+      final chat = await askForTable();
+
+      microphone.emit(
+        const LiveMicrophoneInterrupted(LiveInterruption.lasting),
+      );
+      await pumpEventQueue();
+      microphone.emit(const LiveMicrophoneResumed());
+      await pumpEventQueue();
+      assistant.hangUpLive();
+      await pumpEventQueue();
+
+      expect(whileStarting, [null, chat]);
+      expect(telling, [null, chat, null, chat, null]);
+    });
+
+    test('should alone bring an answer that comes while the call is still '
+        'starting', () async {
+      final notices = <Notice>[];
+      final subscription = stack.service.watchNotices().listen(notices.add);
+      addTearDown(subscription.cancel);
+      assistant.addListener(
+        () => stack.service.setVisibility(
+          conversationId: null,
+          previews: const {},
+          tellingConversationId: assistant.tellingConversationId,
+        ),
+      );
+      await open();
+      await assistant.submit('What time is it?');
+      await pumpEventQueue();
+      final chat = await startTurn();
+      unawaited(assistant.startLive());
+      await pumpEventQueue();
+
+      await hermes(
+        ChatIncomingMessageEvent(
+          IncomingChatMessage(
+            conversationId: chat,
+            serverMessageId: ++lastMessageId,
+            role: ChatMessageRole.assistant,
+            content: 'Nine thirty.',
+            createdAt: stack.clock.now(),
+          ),
+          eventId: 'reply',
+        ),
+      );
+      await hermes(
+        ChatTurnEvent(
+          conversationId: chat,
+          status: ChatTurnStatus.finished,
+          timestamp: stack.clock.now(),
+        ),
+      );
+      final beforeReady = voice.tellings.length;
+      await hear(const CallReady());
+      timers.elapse(const Duration(seconds: 3));
+      await pumpEventQueue();
+
+      expect((beforeReady, voice.tellings.length), (0, 1));
+      await hear(
+        const VoiceSaid(
+          turnId: 'voice',
+          text: 'It is nine thirty.',
+          turn: VoiceTurn.finished,
+        ),
+      );
+      assistant.hangUpLive();
+      await pumpEventQueue();
+
+      expect(stack.gatewayClient.acknowledgedEventIds, ['reply']);
+      expect(notices, isEmpty);
     });
 
     test('should show an approval and pass on the choice', () async {

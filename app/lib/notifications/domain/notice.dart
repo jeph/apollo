@@ -29,6 +29,9 @@ final class Notice {
       messageId == null &&
       (kind == NoticeKind.failure || kind == NoticeKind.reply);
 
+  /// Replies without an ID are passing remarks from Hermes.
+  bool get canBeTold => kind != NoticeKind.reply || messageId != null;
+
   Notice afterMessage(int id) =>
       Notice._(eventId, conversationId, kind, body, afterMessageId: id);
 

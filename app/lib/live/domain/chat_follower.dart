@@ -18,6 +18,7 @@ final class ChatFollower {
   new({
     required this._emit,
     required this._onReadThrough,
+    required this._onLeftUnread,
     required this._lastMessageId,
     bool hasUnread = false,
   }) {
@@ -29,9 +30,16 @@ final class ChatFollower {
   /// The chat counts as read up to this message.
   final void Function(int messageId) _onReadThrough;
 
+  /// No news comes of what Hermes sent with this event ID.
+  final void Function(String eventId) _onLeftUnread;
+
   final ReadProgress _read = ReadProgress();
   final _requests = <String, _Request>{};
   final _told = <int>{};
+  final _eventIds = <String, Set<String>>{};
+
+  /// Of the failure that is being followed, until news has come of it.
+  String? _failureEventId;
   int _lastMessageId;
   _Turn? _turn;
 
@@ -66,6 +74,9 @@ final class ChatFollower {
       _turn?.messageIds.contains(messageId) ?? false;
 
   String? textOf(String messageId) => _requests[messageId]?.text;
+
+  /// The events that the news [newsId] is about.
+  Set<String> eventIdsOf(String newsId) => _eventIds[newsId] ?? const {};
 
   void addRequest(String requestId, {required String messageId, String? text}) {
     _requests[messageId] = _Request(requestId, text);
@@ -117,10 +128,18 @@ final class ChatFollower {
     switch (event) {
       case ChatPendingMessageEvent(:final message, removed: true):
         dropRequest(message.clientMessageId);
-      case ChatIncomingMessageEvent(:final message):
+      case ChatIncomingMessageEvent(:final message, :final eventId):
+        if (eventId != null && message.serverMessageId != null) {
+          _addEvent(eventId, newsId: '${message.serverMessageId}');
+        }
         _onMessage(message);
       case ChatTurnEvent(status: ChatTurnStatus.started):
         startTurn(event.clientMessageId);
+      case ChatTurnEvent(status: ChatTurnStatus.failed):
+        _failureEventId = event.eventId;
+        _onTurnEnded(event);
+        if (_failureEventId case final eventId?) _onLeftUnread(eventId);
+        _failureEventId = null;
       case ChatTurnEvent():
         _onTurnEnded(event);
       case _:
@@ -294,26 +313,33 @@ final class ChatFollower {
   }) {
     final id = message.serverMessageId!;
     if (!_told.add(id)) return;
-    _emit(
-      NewsArrived(
-        News(
-          id: '$id',
-          kind: kind,
-          text: _spoken(message),
-          request: _wordsOf(requests),
-        ),
+    _emitNews(
+      News(
+        id: '$id',
+        kind: kind,
+        text: _spoken(message),
+        request: _wordsOf(requests),
       ),
     );
   }
 
-  void _fail(List<_Request> requests, String reason) => _emit(
-    NewsArrived(
-      News(
-        id: 'failed-${requests.first.id}',
-        kind: NewsKind.failure,
-        text: reason,
-        request: _wordsOf(requests),
-      ),
+  void _emitNews(News news) {
+    if (_failureEventId case final eventId?) {
+      _addEvent(eventId, newsId: news.id);
+    }
+    _failureEventId = null;
+    _emit(NewsArrived(news));
+  }
+
+  void _addEvent(String eventId, {required String newsId}) =>
+      (_eventIds[newsId] ??= {}).add(eventId);
+
+  void _fail(List<_Request> requests, String reason) => _emitNews(
+    News(
+      id: 'failed-${requests.first.id}',
+      kind: NewsKind.failure,
+      text: reason,
+      request: _wordsOf(requests),
     ),
   );
 

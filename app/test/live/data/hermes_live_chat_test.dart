@@ -280,6 +280,28 @@ final class _Call {
     await pumpEventQueue();
   }
 
+  /// Hermes answers the request and says how its turn ended.
+  Future<void> answer(int id, String messageId) => hear([
+    ChatIncomingMessageEvent(_answered(id, 'Done.'), eventId: 'reply-$id'),
+    _finished(messageId),
+  ]);
+
+  /// The app shows these. Everything else is left to the voice.
+  List<String> collectNotices() {
+    final shown = <String>[];
+    final notices = stack.service.watchNotices().listen(
+      (notice) => shown.add(notice.eventId),
+    );
+    addTearDown(notices.cancel);
+    return shown;
+  }
+
+  void tell(String? conversationId) => stack.service.setVisibility(
+    conversationId: null,
+    previews: const {},
+    tellingConversationId: conversationId,
+  );
+
   void report(String newsId, NewsOutcome outcome) =>
       live.report((newsId: newsId, outcome: outcome));
 
@@ -679,6 +701,129 @@ There is a file in the chat: times.csv.''',
       await call.stack.service.markRead(_chat, 2);
 
       expect(await call.news, ['withdrawn 2']);
+    });
+  });
+
+  group('Notices of what the voice tells', () {
+    ChatGatewayEvent failed(String messageId) => ChatTurnEvent(
+      conversationId: _chat,
+      status: ChatTurnStatus.failed,
+      timestamp: _now,
+      clientMessageId: messageId,
+      eventId: 'failure',
+    );
+
+    test('should only appear for what was left unread', () async {
+      final call = await _Call.start();
+      final shown = call.collectNotices();
+      call.tell(_chat);
+      final first = await call.askAndStart('item_1', 'Find a train', 1);
+      await call.answer(2, first);
+      final second = await call.askAndStart('item_2', 'Book a table', 3);
+      await call.answer(4, second);
+
+      call.report('2', NewsOutcome.told);
+      final whenTold = [...shown];
+      call
+        ..report('4', NewsOutcome.leftUnread)
+        ..tell(null);
+      await pumpEventQueue();
+
+      expect(
+        [whenTold, shown],
+        [
+          <String>[],
+          ['reply-4'],
+        ],
+      );
+      expect(call.gateway.acknowledgedEventIds, ['reply-2']);
+      expect(call.gateway.unreadEventIds, ['reply-4']);
+      expect(await call.readThrough, 3);
+    });
+
+    test('should appear once nobody tells them anymore', () async {
+      final call = await _Call.start();
+      final shown = call.collectNotices();
+      call.tell(_chat);
+      await call.askAndStart('item_1', 'Clean up', 1);
+      await call.hear([
+        ChatPromptEvent(_question, eventId: 'question'),
+        ChatPromptEvent(_approval, eventId: 'approval'),
+        _closed(_approval),
+        ChatIncomingMessageEvent(_answered(2, 'By the way.'), eventId: 'reply'),
+      ]);
+      await call.stack.service.markRead(_chat, 2);
+      call.report(_question.promptId, NewsOutcome.told);
+      final duringCall = [...shown];
+
+      call.tell(null);
+
+      expect(
+        [duringCall, shown],
+        [
+          <String>[],
+          ['question'],
+        ],
+      );
+    });
+
+    test('should appear at once in other chats and for passing remarks from '
+        'Hermes', () async {
+      final call = await _Call.start();
+      final shown = call.collectNotices();
+      call.tell('other');
+      await call.hear([
+        ChatIncomingMessageEvent(_answered(1, 'Done.'), eventId: 'reply'),
+      ]);
+      call.tell(_chat);
+      await call.hear([
+        ChatIncomingMessageEvent(_answered(null, 'Retrying.'), eventId: 'note'),
+      ]);
+
+      expect(shown, ['reply', 'note']);
+    });
+
+    test('should leave a told failure alone', () async {
+      final call = await _Call.start();
+      final shown = call.collectNotices();
+      call.tell(_chat);
+      final id = await call.askAndStart('item_1', 'Find a train', 1);
+      await call.hear([failed(id)]);
+
+      call
+        ..report('failed-item_1', NewsOutcome.told)
+        ..tell(null);
+      await pumpEventQueue();
+
+      expect(shown, isEmpty);
+      expect(call.gateway.acknowledgedEventIds, ['failure']);
+    });
+
+    test('should appear at once for a failure that is no news', () async {
+      final call = await _Call.start();
+      final shown = call.collectNotices();
+      call.tell(_chat);
+
+      await call.hear([_started('typed'), failed('typed')]);
+
+      expect(shown, ['failure']);
+      expect(call.gateway.unreadEventIds, ['failure']);
+    });
+
+    test('should appear for an approval whose answer did not get through and '
+        'was not told either', () async {
+      final call = await _Call.start();
+      final shown = call.collectNotices();
+      call.tell(_chat);
+      await call.hear([ChatPromptEvent(_approval, eventId: 'approval')]);
+      call.gateway.respondError = _unavailable;
+      await call.live.answerApproval(_approval.promptId, 'once');
+      final newsId = call.events.whereType<NewsArrived>().last.news.id;
+
+      call.report(newsId, NewsOutcome.leftUnread);
+
+      expect(shown, ['approval']);
+      expect(call.gateway.unreadEventIds, ['approval']);
     });
   });
 

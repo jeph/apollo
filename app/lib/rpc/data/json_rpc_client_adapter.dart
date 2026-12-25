@@ -89,6 +89,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     required Set<String> previews,
     String? screenConversationId,
     bool canControlPhone = false,
+    String? tellingConversationId,
   }) {
     if (_peer.isClosed) return;
     final notification = WireNotification.visibility(
@@ -97,6 +98,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
         previews: previews.toList(growable: false),
         screenConversationId: screenConversationId,
         canControlPhone: canControlPhone ? true : null,
+        tellingConversationId: tellingConversationId,
       ),
     );
     _peer.sendNotification(notification.method, notification.params);
@@ -389,9 +391,11 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   }
 
   @override
-  Future<void> ack({required String eventId}) async {
+  Future<void> ack({required String eventId, bool isSeen = true}) async {
     final result = await _callTyped(
-      WireRequest.ack(AckParams(eventId: eventId)),
+      WireRequest.ack(
+        AckParams(eventId: eventId, isSeen: isSeen ? null : false),
+      ),
     );
     if (!result.ok) {
       throw const GatewayUnavailableRpcException(

@@ -846,6 +846,7 @@ class TestPhoneControlWire:
                 "previews": ["work"],
                 "screen_conversation_id": "trip",
                 "can_control_phone": True,
+                "telling_conversation_id": "call",
             }
         )
 
@@ -854,6 +855,7 @@ class TestPhoneControlWire:
             previews=frozenset({"work"}),
             screen_conversation_id="trip",
             can_control_phone=True,
+            telling_conversation_id="call",
         )
 
     @pytest.mark.parametrize(

@@ -70,6 +70,7 @@ class _Harness:
             self.devices, lambda: self.relay
         )
         self.acknowledged: list[str] = []
+        self.left_unread: list[tuple[str, str]] = []
         self.session = self.connect()
 
     def connect(self) -> rpc_adapter.PushRpcAdapter:
@@ -77,6 +78,7 @@ class _Harness:
             rpc.AuthenticatedDevice("phone", "Phone", self.device.pairing_id),
             self.registrations,
             self.acknowledged.append,
+            lambda device_id, event_id: self.left_unread.append((device_id, event_id)),
         )
 
 
@@ -86,6 +88,16 @@ def phone(tmp_path: pathlib.Path) -> _Harness:
 
 
 class TestPushRegistration:
+    def test_should_say_which_phone_left_an_event_unread(self, phone: _Harness) -> None:
+        async def scenario() -> None:
+            assert await phone.session.handle_ack(
+                rpc.AckRequest("skipped", is_seen=False)
+            ) == rpc.AckResponse(ok=True)
+            assert phone.left_unread == [("phone", "skipped")]
+            assert phone.acknowledged == []
+
+        asyncio.run(scenario())
+
     def test_should_commit_only_the_verified_grant_and_reuse_it_on_reconnect(
         self, phone: _Harness
     ) -> None:
@@ -225,6 +237,7 @@ class TestPushRegistration:
                 rpc.AuthenticatedDevice("new-phone", "Phone", replacement.pairing_id),
                 phone.registrations,
                 phone.acknowledged.append,
+                lambda *_: None,
             )
             await phone.session.handle_begin_push(_BEGIN)
             phone.relay.delay_next = True

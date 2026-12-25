@@ -20,6 +20,7 @@ abstract interface class ApolloRpcClient {
     required Set<String> previews,
     String? screenConversationId,
     bool canControlPhone = false,
+    String? tellingConversationId,
   });
 
   Future<bool> shareScreen(String requestId, SharedScreen screen);
@@ -71,7 +72,7 @@ abstract interface class ApolloRpcClient {
     required int throughId,
   });
 
-  Future<void> ack({required String eventId});
+  Future<void> ack({required String eventId, bool isSeen = true});
 
   Future<bool> cancelQueued({
     required String conversationId,

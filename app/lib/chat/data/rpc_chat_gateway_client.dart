@@ -45,6 +45,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
   Set<String> _previews = const {};
   String? _screenConversationId;
   bool _canControlPhone = false;
+  String? _tellingConversationId;
   bool _awaitingReply = false;
 
   /// Null while the phone isn't connected to Hermes.
@@ -65,16 +66,19 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     required Set<String> previews,
     String? screenConversationId,
     bool canControlPhone = false,
+    String? tellingConversationId,
   }) {
     _conversationId = conversationId;
     _previews = previews;
     _screenConversationId = screenConversationId;
     _canControlPhone = canControlPhone;
+    _tellingConversationId = tellingConversationId;
     _session?.client.setVisibility(
       conversationId: conversationId,
       previews: previews,
       screenConversationId: screenConversationId,
       canControlPhone: canControlPhone,
+      tellingConversationId: tellingConversationId,
     );
   }
 
@@ -288,8 +292,10 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
   );
 
   @override
-  Future<void> acknowledge({required String eventId}) =>
-      _runSessionCall((session) => session.client.ack(eventId: eventId));
+  Future<void> acknowledge({required String eventId, bool isSeen = true}) =>
+      _runSessionCall(
+        (session) => session.client.ack(eventId: eventId, isSeen: isSeen),
+      );
 
   @override
   Future<ChatStopReceipt> stopTurn({required String conversationId}) {
@@ -590,16 +596,15 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
         onError: (_) => unawaited(_closeSession(session)),
       );
       session.client.setAwaitingReply(awaiting: _awaitingReply);
-      if (_conversationId != null ||
-          _previews.isNotEmpty ||
-          _screenConversationId != null) {
-        session.client.setVisibility(
-          conversationId: _conversationId,
-          previews: _previews,
-          screenConversationId: _screenConversationId,
-          canControlPhone: _canControlPhone,
-        );
-      }
+      // Also when nothing is visible, because Hermes may still go by what the
+      // connection before this one said.
+      session.client.setVisibility(
+        conversationId: _conversationId,
+        previews: _previews,
+        screenConversationId: _screenConversationId,
+        canControlPhone: _canControlPhone,
+        tellingConversationId: _tellingConversationId,
+      );
       _setConnectionState(ChatGatewayConnectionState.connected);
     } on UnauthorizedRpcException catch (error) {
       _setConnectionState(ChatGatewayConnectionState.disconnected);

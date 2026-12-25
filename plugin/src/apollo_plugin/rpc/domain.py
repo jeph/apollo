@@ -165,6 +165,7 @@ class ClearPushResponse:
 @dataclasses.dataclass(frozen=True)
 class AckRequest:
     event_id: str
+    is_seen: bool = True
 
 
 @dataclasses.dataclass(frozen=True)
@@ -840,6 +841,7 @@ class SessionVisibility:
     previews: frozenset[str] = frozenset()
     screen_conversation_id: str | None = None
     can_control_phone: bool = False
+    telling_conversation_id: str | None = None
 
     @property
     def controlled_conversation_id(self) -> str | None:

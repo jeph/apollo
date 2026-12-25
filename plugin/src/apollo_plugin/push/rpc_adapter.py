@@ -10,6 +10,8 @@ from apollo_plugin.rpc import domain as rpc_domain
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
 
+    from apollo_plugin.push import service
+
 
 @contextlib.contextmanager
 def _map_errors() -> Generator[None, None, None]:
@@ -35,10 +37,12 @@ class PushRpcAdapter:
         device: rpc_domain.AuthenticatedDevice,
         registrations: registration.RegistrationService,
         acknowledge: Callable[[str], None],
+        leave_unread: Callable[[str, str], None],
     ) -> None:
         self._pairing = registration.Pairing(device.device_id, device.pairing_id)
         self._registrations = registrations
         self._acknowledge = acknowledge
+        self._leave_unread = leave_unread
 
     async def handle_begin_push(
         self, request: rpc_domain.BeginPushRequest
@@ -71,5 +75,37 @@ class PushRpcAdapter:
     ) -> rpc_domain.AckResponse:
         with _map_errors():
             self._registrations.require_paired(self._pairing)
-        self._acknowledge(request.event_id)
+        if request.is_seen:
+            self._acknowledge(request.event_id)
+        else:
+            self._leave_unread(self._pairing.device_id, request.event_id)
         return rpc_domain.AckResponse(ok=True)
+
+
+class TellingObserver:
+    """Tells the pushes which chat the voice on one device is telling."""
+
+    def __init__(
+        self,
+        observer: rpc_domain.SessionEventObserver,
+        pushes: service.PushService,
+        device_id: str,
+    ) -> None:
+        self._observer = observer
+        self._pushes = pushes
+        self._device_id = device_id
+
+    async def register(self, sender: rpc_domain.EventSender) -> None:
+        await self._observer.register(sender)
+
+    async def set_visibility(
+        self,
+        sender: rpc_domain.EventSender,
+        visibility: rpc_domain.SessionVisibility,
+    ) -> None:
+        self._pushes.tell(sender, self._device_id, visibility.telling_conversation_id)
+        await self._observer.set_visibility(sender, visibility)
+
+    def unregister(self, sender: rpc_domain.EventSender) -> None:
+        self._observer.unregister(sender)
+        self._pushes.disconnect(sender, self._device_id)

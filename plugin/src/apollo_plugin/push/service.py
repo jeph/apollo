@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 ACK_SECONDS = 3.0
+RECONNECT_SECONDS = 10.0
 
 
 class DeviceStore(Protocol):
@@ -56,11 +57,37 @@ class Notice:
     heading: str | None = None
     approval: domain.Approval | None = None
 
+    @property
+    def is_tellable(self) -> bool:
+        return self.kind != domain.Kind.REPLY or self.message_id is not None
+
+
+@dataclasses.dataclass
+class _Alert:
+    event_id: str
+    notice: Notice
+    waiting: _Waiting | None = None
+    timer: chat_domain.TimerHandle | None = None
+    attempted: set[str] = dataclasses.field(default_factory=set)
+    held_by: set[str] = dataclasses.field(default_factory=set)
+    left_unread_by: set[str] = dataclasses.field(default_factory=set)
+
+    def cancel(self) -> None:
+        if self.timer is not None:
+            self.timer.cancel()
+            self.timer = None
+
+
+@dataclasses.dataclass
+class _Telling:
+    session: object
+    conversation_id: str
+    expiry: chat_domain.TimerHandle | None = None
+
 
 @dataclasses.dataclass
 class _Waiting:
-    event_id: str
-    notice: Notice
+    alert: _Alert
     is_due: bool = False
     is_reminder: bool = False
     delivered: set[tuple[str, str]] = dataclasses.field(default_factory=set, repr=False)
@@ -81,38 +108,62 @@ class _ReadProgress:
         return message_id <= self.through_id or message_id in self.individual_ids
 
 
-@dataclasses.dataclass(frozen=True)
-class _Pending:
-    notice: Notice
-    timer: chat_domain.TimerHandle
-
-
 class PushService:
     def __init__(self, deps: Dependencies) -> None:
         self._deps = deps
-        self._pending: dict[str, _Pending] = {}
+        self._alerts: dict[str, _Alert] = {}
+        self._telling: dict[str, _Telling] = {}
         self._waiting: dict[str, list[_Waiting]] = collections.defaultdict(list)
         self._reads: dict[str, _ReadProgress] = collections.defaultdict(_ReadProgress)
 
     def notify(self, notice: Notice, *, connected: bool) -> str:
-        event_id = self._deps.next_id()
-        waiting = None
+        alert = _Alert(self._deps.next_id(), notice)
         if notice.prompt_id is not None:
             prompts = self._waiting[notice.conversation_id]
-            is_reminder = bool(prompts) and prompts[0].event_id not in self._pending
-            waiting = _Waiting(event_id, notice, is_reminder=is_reminder)
-            prompts.append(waiting)
-        timer = self._deps.scheduler.schedule_later(
-            ACK_SECONDS if connected else 0,
-            functools.partial(self._deliver, event_id, notice, waiting),
-        )
-        self._pending[event_id] = _Pending(notice, timer)
-        return event_id
+            is_reminder = bool(prompts) and prompts[0].alert.timer is None
+            alert.waiting = _Waiting(alert, is_reminder=is_reminder)
+            prompts.append(alert.waiting)
+        self._schedule(alert, ACK_SECONDS if connected else 0)
+        return alert.event_id
 
     def acknowledge(self, event_id: str) -> None:
-        entry = self._pending.pop(event_id, None)
-        if entry is not None:
-            entry.timer.cancel()
+        alert = self._alerts.pop(event_id, None)
+        if alert is not None:
+            alert.cancel()
+
+    def leave_unread(self, device_id: str, event_id: str) -> None:
+        alert = self._alerts.get(event_id)
+        if alert is not None:
+            self._give_back(alert, device_id)
+
+    def tell(
+        self, session: object, device_id: str, conversation_id: str | None
+    ) -> None:
+        """Hold back what this device's voice is telling its user."""
+        previous = self._telling.get(device_id)
+        if previous is not None and previous.conversation_id == conversation_id:
+            previous.session = session
+            _cancel_expiry(previous)
+            return
+        if previous is not None:
+            self._stop_telling(device_id, previous)
+        if conversation_id is None:
+            return
+        # The voice only tells what comes after its call has begun.
+        for alert in self._alerts.values():
+            if alert.notice.conversation_id == conversation_id:
+                alert.left_unread_by.add(device_id)
+        self._telling[device_id] = _Telling(session, conversation_id)
+
+    def disconnect(self, session: object, device_id: str) -> None:
+        telling = self._telling.get(device_id)
+        if telling is None or telling.session is not session:
+            return
+
+        async def _expire() -> None:
+            self._stop_telling(device_id, telling)
+
+        telling.expiry = self._deps.scheduler.schedule_later(RECONNECT_SECONDS, _expire)
 
     def acknowledge_read(
         self,
@@ -131,8 +182,8 @@ class PushService:
                 )
         if individual_ids:
             progress.individual_ids = progress.individual_ids.union(individual_ids)
-        for event_id, entry in tuple(self._pending.items()):
-            notice = entry.notice
+        for event_id, alert in tuple(self._alerts.items()):
+            notice = alert.notice
             if (
                 notice.conversation_id == conversation_id
                 and notice.kind in (domain.Kind.REPLY, domain.Kind.INBOX)
@@ -157,13 +208,13 @@ class PushService:
     ) -> None:
         prompts = self._waiting.get(conversation_id, [])
         waiting = next(
-            (item for item in prompts if item.notice.prompt_id == prompt_id), None
+            (item for item in prompts if item.alert.notice.prompt_id == prompt_id), None
         )
         if waiting is None:
             return
         prompts.remove(waiting)
         waiting.closed = True
-        self.acknowledge(waiting.event_id)
+        self.acknowledge(waiting.alert.event_id)
         if prompts:
             self._deps.scheduler.schedule_soon(
                 functools.partial(self._show_oldest, waiting, conversation_id)
@@ -174,24 +225,62 @@ class PushService:
             )
 
     def forget(self, conversation_id: str) -> None:
-        for event_id, entry in tuple(self._pending.items()):
-            if entry.notice.conversation_id == conversation_id:
+        for event_id, alert in tuple(self._alerts.items()):
+            if alert.notice.conversation_id == conversation_id:
                 self.acknowledge(event_id)
         self._waiting.pop(conversation_id, None)
         self._reads.pop(conversation_id, None)
 
     def close(self) -> None:
-        for pending in self._pending.values():
-            pending.timer.cancel()
-        self._pending.clear()
+        for alert in self._alerts.values():
+            alert.cancel()
+        self._alerts.clear()
+        for telling in self._telling.values():
+            _cancel_expiry(telling)
+        self._telling.clear()
         self._waiting.clear()
         self._reads.clear()
 
-    async def _deliver(
-        self, event_id: str, notice: Notice, waiting: _Waiting | None
-    ) -> None:
-        if self._pending.pop(event_id, None) is None:
+    def _schedule(self, alert: _Alert, delay_seconds: float) -> None:
+        self._alerts[alert.event_id] = alert
+        alert.timer = self._deps.scheduler.schedule_later(
+            delay_seconds, functools.partial(self._deliver, alert)
+        )
+
+    def _give_back(self, alert: _Alert, device_id: str) -> None:
+        alert.left_unread_by.add(device_id)
+        if device_id not in alert.held_by:
             return
+        alert.held_by.remove(device_id)
+        if alert.timer is None:
+            self._schedule(alert, ACK_SECONDS)
+
+    def _stop_telling(self, device_id: str, telling: _Telling) -> None:
+        _cancel_expiry(telling)
+        if self._telling.get(device_id) is not telling:
+            return
+        del self._telling[device_id]
+        for alert in tuple(self._alerts.values()):
+            if alert.notice.conversation_id == telling.conversation_id:
+                self._give_back(alert, device_id)
+
+    def _is_told_on(self, device_id: str, alert: _Alert) -> bool:
+        telling = self._telling.get(device_id)
+        return (
+            telling is not None
+            and telling.conversation_id == alert.notice.conversation_id
+            and alert.notice.is_tellable
+            and device_id not in alert.left_unread_by
+        )
+
+    async def _deliver(self, alert: _Alert) -> None:
+        if self._alerts.get(alert.event_id) is not alert:
+            return
+        alert.timer = None
+        if not alert.held_by:
+            del self._alerts[alert.event_id]
+        notice = alert.notice
+        waiting = alert.waiting
         if (
             notice.kind in (domain.Kind.REPLY, domain.Kind.INBOX)
             and notice.message_id is not None
@@ -199,15 +288,17 @@ class PushService:
             progress = self._reads[notice.conversation_id]
             async with progress.lock:
                 if not progress.covers(notice.message_id):
-                    await self._send_all(notice, progress)
+                    await self._send_all(alert, progress)
             return
         if waiting is None:
-            await self._send_all(notice)
+            await self._send_all(alert)
             return
         waiting.is_due = True
         if waiting.is_reminder:
+            waiting.is_reminder = False
             for oldest in self._waiting.get(notice.conversation_id, [])[:1]:
                 oldest.is_due = True
+                oldest.alert.attempted.clear()
         await self._deliver_oldest(notice.conversation_id)
 
     async def _show_oldest(self, closed: _Waiting, conversation_id: str) -> None:
@@ -223,11 +314,12 @@ class PushService:
         async with oldest.lock:
             if oldest.is_due and not oldest.closed:
                 oldest.is_due = False
-                await self._send_all(oldest.notice, oldest)
+                await self._send_all(oldest.alert, oldest)
 
     async def _send_all(
-        self, notice: Notice, tracking: _Waiting | _ReadProgress | None = None
+        self, alert: _Alert, tracking: _Waiting | _ReadProgress | None = None
     ) -> None:
+        notice = alert.notice
         devices = self._deps.devices.list_devices()
         if not any(device.push_grant is not None for device in devices):
             return
@@ -240,13 +332,22 @@ class PushService:
         title = title or "Hermes"
         if notice.heading is not None:
             title = f"{notice.heading} · {title}"
-        await asyncio.gather(
-            *(
-                self._send_preview(device, grant, notice, title, tracking)
-                for device in devices
-                if (grant := device.push_grant) is not None
-            )
-        )
+        previews: list[Awaitable[None]] = []
+        for device in devices:
+            grant = device.push_grant
+            if grant is None or device.device_id in alert.attempted:
+                continue
+            if self._is_told_on(device.device_id, alert):
+                if isinstance(tracking, _ReadProgress) and tracking.covers(
+                    notice.message_id or 0
+                ):
+                    continue
+                alert.held_by.add(device.device_id)
+                self._alerts[alert.event_id] = alert
+                continue
+            alert.attempted.add(device.device_id)
+            previews.append(self._send_preview(device, grant, notice, title, tracking))
+        await asyncio.gather(*previews)
 
     async def _send_preview(
         self,
@@ -356,3 +457,9 @@ class PushService:
         elif result == domain.Delivery.FAILED:
             _LOGGER.warning("Relay could not deliver a %s notification", push.kind)
         return result
+
+
+def _cancel_expiry(telling: _Telling) -> None:
+    if telling.expiry is not None:
+        telling.expiry.cancel()
+        telling.expiry = None

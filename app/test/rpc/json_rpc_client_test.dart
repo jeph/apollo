@@ -79,6 +79,11 @@ Future<Uint8List> _download(
   return bytes.takeBytes();
 }
 
+const Map<String, Object?> _nothingVisible = {
+  'conversation_id': null,
+  'previews': <String>[],
+};
+
 void main() {
   group('Message search', () {
     test('should map matches from Hermes', () async {
@@ -331,11 +336,12 @@ void main() {
           ..setVisibility(conversationId: 'train', previews: {});
         await gateway.client.fetchCommands();
         expect(updates, [
+          _nothingVisible,
           {
             'conversation_id': 'trip',
             'previews': ['train'],
           },
-          {'conversation_id': null, 'previews': <String>[]},
+          _nothingVisible,
           {'conversation_id': 'train', 'previews': <String>[]},
         ]);
         final events = gateway.client.events.take(2).toList();
@@ -396,6 +402,7 @@ void main() {
       await gateway.client.fetchCommands();
 
       expect(updates, [
+        _nothingVisible,
         {
           'conversation_id': 'trip',
           'previews': <String>[],
@@ -411,7 +418,7 @@ void main() {
       ]);
     });
 
-    test('should offer the screen again after reconnecting', () async {
+    test('should say all of it again after reconnecting', () async {
       final updates = <Object?>[];
       final gateway = await connectChat((peer) {
         peer
@@ -429,12 +436,14 @@ void main() {
         'previews': <String>[],
         'screen_conversation_id': 'trip',
         'can_control_phone': true,
+        'telling_conversation_id': 'trip',
       };
       gateway.client.setVisibility(
         conversationId: null,
         previews: {},
         screenConversationId: 'trip',
         canControlPhone: true,
+        tellingConversationId: 'trip',
       );
       await gateway.client.fetchCommands();
 
@@ -445,7 +454,64 @@ void main() {
       await dropped;
       await gateway.client.fetchCommands();
 
-      expect(updates, [offer, offer]);
+      expect(updates, [_nothingVisible, offer, offer]);
+    });
+
+    test('should say after reconnecting that a call has ended', () async {
+      final updates = <Object?>[];
+      final gateway = await connectChat((peer) {
+        peer
+          ..registerMethod(
+            'visibility',
+            (json_rpc_2.Parameters params) => updates.add(params.value),
+          )
+          ..registerMethod(
+            'commands',
+            (json_rpc_2.Parameters _) => {'commands': <Object?>[]},
+          );
+      });
+      gateway.client.setVisibility(
+        conversationId: null,
+        previews: {},
+        tellingConversationId: 'trip',
+      );
+      await gateway.client.fetchCommands();
+
+      final dropped = gateway.client.connectionStates.firstWhere(
+        (state) => state == ChatGatewayConnectionState.disconnected,
+      );
+      await gateway.peer.close();
+      await dropped;
+      gateway.client.setVisibility(conversationId: null, previews: {});
+      await gateway.client.fetchCommands();
+
+      expect(updates, [
+        _nothingVisible,
+        {
+          'conversation_id': null,
+          'previews': <String>[],
+          'telling_conversation_id': 'trip',
+        },
+        _nothingVisible,
+      ]);
+    });
+
+    test('should say what the user has seen and what stayed unread', () async {
+      final acknowledged = <Object?>[];
+      final gateway = await connectChat((peer) {
+        peer.registerMethod('ack', (json_rpc_2.Parameters params) {
+          acknowledged.add(params.value);
+          return {'ok': true};
+        });
+      });
+
+      await gateway.client.acknowledge(eventId: 'seen');
+      await gateway.client.acknowledge(eventId: 'skipped', isSeen: false);
+
+      expect(acknowledged, [
+        {'event_id': 'seen'},
+        {'event_id': 'skipped', 'is_seen': false},
+      ]);
     });
 
     test('should deliver requests and ignore what it cannot read', () async {

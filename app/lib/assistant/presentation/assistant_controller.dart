@@ -212,6 +212,9 @@ final class AssistantController extends ChangeNotifier {
   /// The chat of the Live call.
   String? get liveConversationId => _live.conversationId;
 
+  /// The chat whose news the voice is telling.
+  String? get tellingConversationId => _live.tellingConversationId;
+
   /// Why the last Live call ended.
   LiveNotice? get liveNotice => _live.notice;
 

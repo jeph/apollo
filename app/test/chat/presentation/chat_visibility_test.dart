@@ -14,6 +14,7 @@ void main() {
           required previews,
           required screenConversationId,
           required canControlPhone,
+          required tellingConversationId,
         }) => sent.add((
           reading: conversationId,
           screen: screenConversationId,

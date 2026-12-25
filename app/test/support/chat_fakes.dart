@@ -329,6 +329,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   Future<bool>? pendingBegin;
   ChatException? pushError;
   final acknowledgedEventIds = <String>[];
+  final unreadEventIds = <String>[];
   final readInboxThroughIds = <int>[];
   final conversationReads = <({String conversationId, int throughId})>[];
   ChatException? readConversationError;
@@ -377,6 +378,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   Set<String> previews = const {};
   bool awaitingReply = false;
   String? screenConversation;
+  String? tellingConversation;
   bool canControlPhone = false;
   final sharedScreens = <({String requestId, SharedScreen screen})>[];
   final refusedScreens = <({String requestId, ScreenCaptureFailure reason})>[];
@@ -399,11 +401,13 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
     required Set<String> previews,
     String? screenConversationId,
     bool canControlPhone = false,
+    String? tellingConversationId,
   }) {
     visibleConversation = conversationId;
     this.previews = previews;
     screenConversation = screenConversationId;
     this.canControlPhone = canControlPhone;
+    tellingConversation = tellingConversationId;
   }
 
   @override
@@ -657,8 +661,11 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   }
 
   @override
-  Future<void> acknowledge({required String eventId}) async {
-    acknowledgedEventIds.add(eventId);
+  Future<void> acknowledge({
+    required String eventId,
+    bool isSeen = true,
+  }) async {
+    (isSeen ? acknowledgedEventIds : unreadEventIds).add(eventId);
   }
 
   @override

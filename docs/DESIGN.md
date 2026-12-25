@@ -194,8 +194,18 @@ How it is routed:
 2. The plugin sends the event to every connected phone.
 3. For a saved reply, a device reports that it has read through that message when the chat is in focus and scrolled to the bottom. For a temporary reply it acknowledges the event under the same conditions. Other alerts are acknowledged while the app is in the foreground.
 4. If no device reads the reply or acknowledges the alert within a few seconds, or there is no connection at all, the plugin submits each authorized phone's grant and device ID to the relay.
-5. The relay calls FCM, which delivers to Android directly and to iOS through APNs.
-6. The user taps the notification, the app reconnects and fetches what it is missing.
+5. During a Live call the voice tells the user what happens in its chat, so that phone gets no notification of it and shows no banner. Other phones, chats and the Inbox are not affected. See below.
+6. The relay calls FCM, which delivers to Android directly and to iOS through APNs.
+7. The user taps the notification, the app reconnects and fetches what it is missing.
+
+Notifications during a Live call:
+
+- From the start of the call, the phone tells the plugin which chat its voice brings the news of. The plugin holds back that phone's pushes for replies, questions, approvals and failures in it. It holds them rather than the phone, so that none is lost when Android ends the app.
+- What the voice has told counts as read, as if the user had read it on the screen. That drops the held push and clears the notification on other phones.
+- What stayed unread is given back: at once when the voice was interrupted or didn't tell it, and everything during a phone call and at the end of the Live call. That includes a question or approval that is still open. It then takes the usual few seconds for the push to go out.
+- When the connection drops, the plugin waits 10 seconds for the app to come back and say so again. Then it sends what it held. A connection that breaks without closing counts as open until the relay notices, which can take a minute and a half.
+- If the plugin itself has no connection to the relay when it gives something back, that push is lost, as any other push is then. The chat still shows it as unread.
+- Alerts from before the call, and passing remarks from Hermes that the voice doesn't tell, go out as usual.
 
 Choices inside that flow:
 
@@ -439,7 +449,7 @@ Calls from the app:
 | `send` | A message for a conversation |
 | `respond` | The answer to a question, an approval or a menu, including Skip and Cancel |
 | `stop` | Stop the running task in a conversation |
-| `ack` | Acknowledge a live notification by `event_id` while the app is on screen. This also covers prompts, failures and Inbox arrivals without a chat message ID. |
+| `ack` | Acknowledge a live notification by `event_id` while the app is on screen, or say that the voice of a Live call left it unread. This also covers prompts, failures and Inbox arrivals without a chat message ID. |
 | `begin_push` | Check the current installation and request a silent challenge if needed. |
 | `confirm_push` | Prove receipt for the outstanding request on this pairing. |
 | `clear_push` | Cancel pending enrollment and forget this device's grant. |
@@ -525,7 +535,7 @@ Read from the Hermes source at commit `5c4ff01` and from GitHub on 2026-12-11, n
 - Any number of phones and tablets can be paired. The plugin records each one's name, pairing date, last contact, secret, preview key and optional push grant.
 - **Messages.** Every event goes to every connected phone, so a message sent from one phone appears on the others. A phone that was offline catches up through the usual sync.
 - **Unread marks.** The plugin remembers the last message read in each conversation across all paired devices. A device that reads offline shares its progress when it reconnects. The farthest read position wins.
-- **Pushes.** A reply goes to every authorized phone unless a paired device reads it within a few seconds. A background window, another chat or a preview in the list leaves the reply unread.
+- **Pushes.** A reply goes to every authorized phone unless a paired device reads it within a few seconds. A background window, another chat or a preview in the list leaves the reply unread. Hearing it from the voice of a Live call reads it.
 - **Questions and approvals** can be answered from any phone. The first answer wins, and `prompt_closed` closes the panel on the others.
 - **Inbox.** Read and replied state lives in the plugin, so it is the same on every phone.
 - Each phone keeps its own cache and outbox.

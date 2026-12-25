@@ -24,7 +24,8 @@ from apollo_plugin.inbox import domain as inbox
 from apollo_plugin.inbox import rpc_adapter as inbox_rpc
 from apollo_plugin.inbox import sqlalchemy_store as inbox_storage
 from apollo_plugin.prompts import domain as prompts
-from apollo_plugin.push import domain, preview, service
+from apollo_plugin.push import domain, preview, rpc_adapter, service
+from apollo_plugin.rpc import domain as rpc
 from apollo_plugin.shared import base64url
 from apollo_plugin.storage import sqlalchemy_db
 
@@ -876,5 +877,205 @@ class TestNotifications:
             await app.scheduler.advance(0)
 
             assert app.take_bodies() == ["first?"]
+
+        asyncio.run(scenario())
+
+
+class _Caller:
+    """The phone with a Live call in the thread."""
+
+    def __init__(self, app: _Harness) -> None:
+        self._app = app
+        self._observer = rpc_adapter.TellingObserver(
+            app.hub, app.pushes, "device-phone"
+        )
+        self._session = _Screen()
+
+    async def connect(self) -> None:
+        self._session = _Screen()
+        await self._observer.register(self._session)
+
+    async def tell(self, conversation_id: str | None = "thread") -> None:
+        await self._observer.set_visibility(
+            self._session,
+            rpc.SessionVisibility(
+                "thread", frozenset(), telling_conversation_id=conversation_id
+            ),
+        )
+
+    def disconnect(self) -> None:
+        self._observer.unregister(self._session)
+
+    def leave_unread(self, number: int = 0) -> None:
+        self._app.pushes.leave_unread(
+            "device-phone", str(self._session.events[number]["event_id"])
+        )
+
+
+async def _call(app: _Harness) -> _Caller:
+    caller = _Caller(app)
+    await caller.connect()
+    await caller.tell()
+    return caller
+
+
+def _sent_to(app: _Harness, device: str) -> list[domain.Kind]:
+    return [push.kind for push in app.sent if push.device_id == f"device-{device}"]
+
+
+class TestLiveCalls:
+    def test_should_only_notify_other_phones_of_what_the_voice_tells(self) -> None:
+        async def scenario() -> None:
+            app = _Harness()
+            await _call(app)
+
+            await app.reply(1)
+            await app.scheduler.advance(120)
+            assert _sent_to(app, "phone") == []
+            assert _sent_to(app, "tablet") == [domain.Kind.REPLY]
+
+            await app.read(1)
+            await app.scheduler.advance(120)
+            assert _sent_to(app, "phone") == []
+            assert _sent_to(app, "tablet") == [domain.Kind.REPLY, domain.Kind.READ]
+
+        asyncio.run(scenario())
+
+    @pytest.mark.parametrize("seconds_until_clear", [0, 1, 60])
+    def test_should_notify_once_of_what_the_voice_left_unread(
+        self, seconds_until_clear: float
+    ) -> None:
+        async def scenario() -> None:
+            app = _Harness()
+            caller = await _call(app)
+            await app.reply(1)
+            await app.reply(2)
+            await app.scheduler.advance(seconds_until_clear)
+
+            caller.leave_unread()
+            await app.scheduler.advance()
+            await app.scheduler.advance()
+            assert app.take_bodies() == ["Reply 1"]
+
+            await caller.tell(None)
+            await app.scheduler.advance()
+            await app.scheduler.advance()
+            assert app.take_bodies() == ["Reply 2"]
+
+        asyncio.run(scenario())
+
+    def test_should_notify_of_everything_unread_once_the_call_ends(self) -> None:
+        async def scenario() -> None:
+            app = _Harness()
+            caller = await _call(app)
+            await app.reply(1)
+            await app.reply(2)
+            await app.question()
+            await app.publisher.publish_turn(
+                chat.TurnEvent("thread", chat.TurnStatus.FAILED, 102)
+            )
+            await app.scheduler.advance(60)
+            await app.read(1)
+
+            await caller.tell(None)
+            await app.scheduler.advance()
+            await app.scheduler.advance(60)
+
+            assert _sent_to(app, "phone") == [
+                domain.Kind.REPLY,
+                domain.Kind.WAITING,
+                domain.Kind.FAILURE,
+            ]
+            assert _sent_to(app, "tablet").count(domain.Kind.WAITING) == 1
+
+        asyncio.run(scenario())
+
+    def test_should_notify_of_what_was_held_when_the_app_dies(self) -> None:
+        async def scenario() -> None:
+            app = _Harness()
+            caller = await _call(app)
+            await app.reply(1)
+            await app.scheduler.advance()
+
+            caller.disconnect()
+            await app.reply(2)
+            await app.scheduler.advance(service.RECONNECT_SECONDS - 1)
+            assert app.take_bodies() == []
+
+            await app.scheduler.advance()
+            await app.scheduler.advance()
+            assert app.take_bodies() == ["Reply 1", "Reply 2"]
+            await app.reply(3)
+            await app.scheduler.advance()
+            assert app.take_bodies() == ["Reply 3"]
+
+        asyncio.run(scenario())
+
+    @pytest.mark.parametrize("is_loss_known_first", [True, False])
+    def test_should_keep_holding_for_an_app_that_reconnects_in_time(
+        self, *, is_loss_known_first: bool
+    ) -> None:
+        async def scenario() -> None:
+            app = _Harness()
+            before = await _call(app)
+            await app.reply(1)
+            await app.scheduler.advance()
+
+            if is_loss_known_first:
+                before.disconnect()
+                await app.scheduler.advance(service.RECONNECT_SECONDS - 1)
+            after = await _call(app)
+            if not is_loss_known_first:
+                before.disconnect()
+            await app.scheduler.advance(60)
+            await app.scheduler.advance(60)
+            assert app.take_bodies() == []
+
+            await after.tell(None)
+            await app.scheduler.advance()
+            assert app.take_bodies() == ["Reply 1"]
+
+        asyncio.run(scenario())
+
+    def test_should_notify_as_usual_of_what_the_voice_never_tells(self) -> None:
+        async def scenario() -> None:
+            app = _Harness()
+            caller = _Caller(app)
+            await caller.connect()
+            await app.reply(1)
+            await caller.tell()
+
+            await app.reply(None)
+            await app.reply(2, conversation_id="other")
+            await app.scheduler.advance()
+
+            assert [
+                (push.conversation_id, push.message_id)
+                for push in app.sent
+                if push.device_id == "device-phone"
+            ] == [("thread", 1), ("thread", None), ("other", 2)]
+
+        asyncio.run(scenario())
+
+    def test_should_not_notify_of_a_prompt_that_was_dealt_with_in_the_call(
+        self,
+    ) -> None:
+        async def scenario() -> None:
+            app = _Harness()
+            caller = await _call(app)
+            await app.question("first")
+            await app.scheduler.advance()
+            await app.question("second")
+            await app.scheduler.advance()
+
+            await app.expire("first")
+            await app.scheduler.advance()
+            assert app.take_bodies() == []
+
+            await caller.tell(None)
+            await app.scheduler.advance()
+            await app.scheduler.advance()
+            assert _sent_to(app, "tablet") == []
+            assert app.take_bodies() == ["second?"]
 
         asyncio.run(scenario())

@@ -382,13 +382,18 @@ def _build_platform_runtime(
                 commands_handler=commands_rpc,
                 read_inbox_handler=inbox_rpc.InboxRpcAdapter(inbox),
                 push_handler=push_rpc.PushRpcAdapter(
-                    context.authenticated_device, registrations, pushes.acknowledge
+                    context.authenticated_device,
+                    registrations,
+                    pushes.acknowledge,
+                    pushes.leave_unread,
                 ),
                 share_screen_handler=screen_rpc.ScreenRpcAdapter(screens),
                 report_phone_action_handler=phone_rpc.PhoneRpcAdapter(phone),
                 live_handler=live_rpc.LiveRpcAdapter(ctx.live),
             )
-            observer = event_hub
+            observer = push_rpc.TellingObserver(
+                event_hub, pushes, context.authenticated_device.device_id
+            )
         rpc_service = rpc_domain.CoreRpcService(
             plugin_version=PLUGIN_METADATA.version,
             handlers=handlers,
