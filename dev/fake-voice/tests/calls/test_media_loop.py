@@ -25,6 +25,30 @@ class TestMediaPortLoop:
 
         assert bound == free
 
+    def test_should_keep_a_port_open_for_the_last_packets_of_a_call(self) -> None:
+        port = find_free_port()
+
+        async def call_and_hang_up() -> None:
+            call, _ = await asyncio.get_running_loop().create_datagram_endpoint(
+                asyncio.DatagramProtocol, local_addr=("127.0.0.1", 0)
+            )
+            assert call.get_extra_info("sockname") == ("127.0.0.1", port)
+            call.close()
+
+        with (
+            socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as phone,
+            asyncio.Runner(
+                loop_factory=lambda: media_loop.MediaPortLoop(range(port, port + 1))
+            ) as runner,
+        ):
+            phone.connect(("127.0.0.1", port))
+            phone.settimeout(0.2)
+            runner.run(call_and_hang_up())
+            phone.send(b"last packet")
+            with pytest.raises(TimeoutError):
+                phone.recv(1)
+            runner.run(call_and_hang_up())
+
 
 def find_free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
