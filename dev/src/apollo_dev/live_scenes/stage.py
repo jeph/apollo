@@ -42,7 +42,7 @@ _X_HEIGHT = 0.907
 class Ports:
     phone: domain.ScenePhone
     voice: voice_domain.VoiceController
-    llm: llm_domain.LlmController
+    llm: llm_domain.FakeLlmClient
     hermes: domain.Hermes
     clock: device_domain.Clock
 
@@ -216,10 +216,10 @@ class Stage:
         """Tap the button with this label that is level with another text."""
         level = self.see(landmark).center.y
         buttons = self._see_all(label)
-        self._touch(min(buttons, key=lambda it: abs(it.center.y - level)).center)
+        self.touch(min(buttons, key=lambda it: abs(it.center.y - level)).center)
 
     def tap(self, label: str) -> None:
-        self._touch(self.see(label).center)
+        self.touch(self.see(label).center)
 
     def start_live(self) -> None:
         self.open_card()
@@ -227,7 +227,7 @@ class Stage:
         self.see_bubble("listening")
 
     def tap_bubble(self) -> None:
-        self._touch(self.see(BUBBLE).center)
+        self.touch(self.see(BUBBLE).center)
 
     def tap_beside_bubble(self, label: str) -> None:
         """Tap a button that a tap on the bubble brings up."""
@@ -247,7 +247,8 @@ class Stage:
         return int(width), int(height)
 
     def touch(self, point: device_domain.Point) -> None:
-        self._touch(point)
+        self._mouse(point, _LEFT_BUTTON)
+        self._mouse(point, _NO_BUTTON)
 
     def accept_sharing(self) -> None:
         self.tap("Share one app")
@@ -421,7 +422,7 @@ class Stage:
         self.go_home()
 
     def _tap_newest_chat(self) -> None:
-        self._touch(min(self._see_all(_CHAT_TITLE), key=_height).center)
+        self.touch(min(self._see_all(_CHAT_TITLE), key=_height).center)
 
     def _wait_for_unlocked(self) -> None:
         self.wait_until(
@@ -480,10 +481,6 @@ class Stage:
 
     def _press(self, key: int) -> None:
         self.shell(f"input keyevent {key}")
-
-    def _touch(self, point: device_domain.Point) -> None:
-        self._mouse(point, _LEFT_BUTTON)
-        self._mouse(point, _NO_BUTTON)
 
     def _drag(self, start: device_domain.Point, end: device_domain.Point) -> None:
         self._mouse(start, _LEFT_BUTTON)

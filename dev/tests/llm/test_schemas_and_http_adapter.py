@@ -127,31 +127,30 @@ class TestHttpFakeLlmClient:
 
         reply = domain.ScriptedReply(content="Pong", reasoning_content="Think")
         with httpx.Client(transport=httpx.MockTransport(handler)) as http_client:
-            adapter = http_adapter.HttpFakeLlmClient(
+            client = http_adapter.HttpFakeLlmClient(
                 "http://127.0.0.1:8000",
                 http_client,
             )
-            controller = domain.LlmController(adapter)
-            assert controller.health() == domain.LlmHealth(
+            assert client.health() == domain.LlmHealth(
                 status="ok",
                 model="fake-gpt",
             )
-            assert controller.models() == (
+            assert client.models() == (
                 domain.ModelInfo(
                     id="fake-gpt",
                     object="model",
                     owned_by="apollo-fake-llm",
                 ),
             )
-            assert controller.queue_replies((reply,)) == domain.QueueResult(queued=1)
-            assert controller.recorded_requests() == (
+            assert client.queue_replies((reply,)) == domain.QueueResult(queued=1)
+            assert client.recorded_requests() == (
                 domain.RecordedRequest(
                     model="fake-gpt",
                     stream=True,
                     messages=(domain.RecordedMessage(role="user", content="Ping"),),
                 ),
             )
-            assert controller.reset() == domain.ResetResult(status="reset")
+            assert client.reset() == domain.ResetResult(status="reset")
 
         assert seen_requests == [
             ("GET", "/health", None),

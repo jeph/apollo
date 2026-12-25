@@ -12,6 +12,12 @@ _SLOW_ANSWER_SECONDS = 20
 _TWO_HOURS = 2 * 60 * 60
 
 
+@domain.scene(
+    "start-button",
+    "The top of the card has the Live button, and a tap closes the card",
+    "The bubble listens in the bottom corner, and nothing else is shown",
+    "Android's notice says that Live is on",
+)
 def _with_the_button(play: stage.Stage) -> None:
     play.open_card()
     play.shoot("card")
@@ -31,6 +37,12 @@ def _with_the_button(play: stage.Stage) -> None:
     )
 
 
+@domain.scene(
+    "start-first-time",
+    "The first tap explains where the voice goes, and Not now goes to "
+    "the text field without a call",
+    "Start Live asks for the microphone, and then the call starts",
+)
 def _for_the_first_time(play: stage.Stage) -> None:
     play.set_introduced(value=False)
     play.forbid_microphone()
@@ -51,6 +63,12 @@ def _for_the_first_time(play: stage.Stage) -> None:
     play.shoot("listening")
 
 
+@domain.scene(
+    "start-renamed",
+    "The card, the first-call text and the bubble use the agent's new name",
+    "The voice is told that this is its name",
+    "The lock screen asks to unlock with that name",
+)
 def _with_a_renamed_agent(play: stage.Stage) -> None:
     play.set_introduced(value=False)
     play.restart_apollo()
@@ -76,6 +94,11 @@ def _with_a_renamed_agent(play: stage.Stage) -> None:
     play.shoot("locked")
 
 
+@domain.scene(
+    "start-power-button",
+    "With Open in Live, holding the power button starts a call without the card",
+    "Holding it again ends the call and opens the card",
+)
 def _with_the_power_button(play: stage.Stage) -> None:
     play.set_preference(app_preferences.OPENS_IN_LIVE, value=True)
     play.restart_apollo()
@@ -90,6 +113,11 @@ def _with_the_power_button(play: stage.Stage) -> None:
     play.see_call("ended")
 
 
+@domain.scene(
+    "start-in-apollo",
+    "With Open in Live, holding the power button in Apollo starts one there",
+    "The bubble leaves the text field free",
+)
 def _inside_apollo(play: stage.Stage) -> None:
     play.set_preference(app_preferences.OPENS_IN_LIVE, value=True)
     play.restart_apollo()
@@ -105,6 +133,9 @@ def _inside_apollo(play: stage.Stage) -> None:
     )
 
 
+@domain.scene(
+    "start-locked", "A locked phone asks to unlock, and no call starts before that"
+)
 def _on_a_locked_phone(play: stage.Stage) -> None:
     play.set_preference(app_preferences.OPENS_IN_LIVE, value=True)
     play.restart_apollo()
@@ -117,6 +148,11 @@ def _on_a_locked_phone(play: stage.Stage) -> None:
     play.must_not_see("Apollo Live")
 
 
+@domain.scene(
+    "lock-during-call",
+    "The call goes on while the phone is locked, and the result is told",
+    "The bubble is back after unlocking",
+)
 def _while_locking_during_a_call(play: stage.Stage) -> None:
     play.script_voice(*lines.asks(lines.PARCEL_REQUEST))
     play.script_hermes(lines.works(10), lines.answers(lines.PARCEL_ANSWER))
@@ -132,6 +168,11 @@ def _while_locking_during_a_call(play: stage.Stage) -> None:
     play.shoot("unlocked")
 
 
+@domain.scene(
+    "start-no-bubble",
+    "The card says that Live needs its bubble, and no call starts",
+    "Allow opens Android's setting",
+)
 def _without_a_bubble(play: stage.Stage) -> None:
     play.allow_bubble(is_allowed=False)
     play.open_card()
@@ -144,6 +185,11 @@ def _without_a_bubble(play: stage.Stage) -> None:
     play.shoot("setting")
 
 
+@domain.scene(
+    "start-no-microphone",
+    "After refusing, the card says that Live needs the microphone",
+    "After refusing twice, it leads to Android's settings",
+)
 def _without_a_microphone(play: stage.Stage) -> None:
     play.forbid_microphone()
     play.restart_apollo()
@@ -160,6 +206,11 @@ def _without_a_microphone(play: stage.Stage) -> None:
     play.check("no call", passed=play.calls() == 0)
 
 
+@domain.scene(
+    "start-used-up",
+    "The card says that the voice is used up and when it is back",
+    "Typing still works, and the microphone is free",
+)
 def _with_the_voice_used_up(play: stage.Stage) -> None:
     play.use_up_voice(int(time.time()) + _TWO_HOURS)
     play.open_card()
@@ -172,6 +223,11 @@ def _with_the_voice_used_up(play: stage.Stage) -> None:
     play.see_microphone_free()
 
 
+@domain.scene(
+    "start-not-signed-in",
+    "The card says how to sign Hermes in",
+    "Try again starts a call once that is done",
+)
 def _without_a_sign_in(play: stage.Stage) -> None:
     play.refuse_calls("not_signed_in")
     play.open_card()
@@ -184,6 +240,11 @@ def _without_a_sign_in(play: stage.Stage) -> None:
     play.shoot("listening")
 
 
+@domain.scene(
+    "start-offline",
+    "The card says that Live needs a connection",
+    "Try again starts a call once the phone is back online",
+)
 def _offline(play: stage.Stage) -> None:
     play.set_offline(is_offline=True)
     play.open_card()
@@ -197,6 +258,10 @@ def _offline(play: stage.Stage) -> None:
     play.shoot("listening")
 
 
+@domain.scene(
+    "start-given-up",
+    "Stopping a call that is still starting means that none ever starts",
+)
 def _then_giving_up(play: stage.Stage) -> None:
     play.script_voice(answers_after=_SLOW_ANSWER_SECONDS)
     play.open_card()
@@ -216,114 +281,18 @@ def _then_giving_up(play: stage.Stage) -> None:
 CHAPTER = domain.Chapter(
     "Starting",
     (
-        domain.Scene(
-            "start-button",
-            (
-                "The top of the card has the Live button, and a tap closes the card",
-                "The bubble listens in the bottom corner, and nothing else is shown",
-                "Android's notice says that Live is on",
-            ),
-            _with_the_button,
-        ),
-        domain.Scene(
-            "start-first-time",
-            (
-                (
-                    "The first tap explains where the voice goes, and Not now goes to "
-                    "the text field without a call"
-                ),
-                "Start Live asks for the microphone, and then the call starts",
-            ),
-            _for_the_first_time,
-        ),
-        domain.Scene(
-            "start-renamed",
-            (
-                "The card, the first-call text and the bubble use the agent's new name",
-                "The voice is told that this is its name",
-                "The lock screen asks to unlock with that name",
-            ),
-            _with_a_renamed_agent,
-        ),
-        domain.Scene(
-            "start-power-button",
-            (
-                (
-                    "With Open in Live, holding the power button starts a call without "
-                    "the card"
-                ),
-                "Holding it again ends the call and opens the card",
-            ),
-            _with_the_power_button,
-        ),
-        domain.Scene(
-            "start-in-apollo",
-            (
-                (
-                    "With Open in Live, holding the power button in Apollo starts one "
-                    "there"
-                ),
-                "The bubble leaves the text field free",
-            ),
-            _inside_apollo,
-        ),
-        domain.Scene(
-            "start-locked",
-            ("A locked phone asks to unlock, and no call starts before that",),
-            _on_a_locked_phone,
-        ),
-        domain.Scene(
-            "lock-during-call",
-            (
-                "The call goes on while the phone is locked, and the result is told",
-                "The bubble is back after unlocking",
-            ),
-            _while_locking_during_a_call,
-        ),
-        domain.Scene(
-            "start-no-bubble",
-            (
-                "The card says that Live needs its bubble, and no call starts",
-                "Allow opens Android's setting",
-            ),
-            _without_a_bubble,
-        ),
-        domain.Scene(
-            "start-no-microphone",
-            (
-                "After refusing, the card says that Live needs the microphone",
-                "After refusing twice, it leads to Android's settings",
-            ),
-            _without_a_microphone,
-        ),
-        domain.Scene(
-            "start-used-up",
-            (
-                "The card says that the voice is used up and when it is back",
-                "Typing still works, and the microphone is free",
-            ),
-            _with_the_voice_used_up,
-        ),
-        domain.Scene(
-            "start-not-signed-in",
-            (
-                "The card says how to sign Hermes in",
-                "Try again starts a call once that is done",
-            ),
-            _without_a_sign_in,
-        ),
-        domain.Scene(
-            "start-offline",
-            (
-                "The card says that Live needs a connection",
-                "Try again starts a call once the phone is back online",
-            ),
-            _offline,
-        ),
-        domain.Scene(
-            "start-given-up",
-            ("Stopping a call that is still starting means that none ever starts",),
-            _then_giving_up,
-        ),
+        _with_the_button,
+        _for_the_first_time,
+        _with_a_renamed_agent,
+        _with_the_power_button,
+        _inside_apollo,
+        _on_a_locked_phone,
+        _while_locking_during_a_call,
+        _without_a_bubble,
+        _without_a_microphone,
+        _with_the_voice_used_up,
+        _without_a_sign_in,
+        _offline,
+        _then_giving_up,
     ),
 )

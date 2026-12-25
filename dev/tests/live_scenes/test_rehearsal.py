@@ -8,7 +8,6 @@ import httpx
 
 from apollo_dev.device import domain as device_domain
 from apollo_dev.live_scenes import domain, rehearsal, stage
-from apollo_dev.llm import domain as llm_domain
 from apollo_dev.llm import http_adapter as llm_http_adapter
 from apollo_dev.voice import domain as voice_domain
 from apollo_dev.voice import http_adapter as voice_http_adapter
@@ -93,9 +92,7 @@ class Theatre:
             voice=voice_domain.VoiceController(
                 voice_http_adapter.HttpFakeVoiceClient("http://voice", http)
             ),
-            llm=llm_domain.LlmController(
-                llm_http_adapter.HttpFakeLlmClient("http://llm", http)
-            ),
+            llm=llm_http_adapter.HttpFakeLlmClient("http://llm", http),
             hermes=FakeHermes(),
             clock=FakeClock(),
         )

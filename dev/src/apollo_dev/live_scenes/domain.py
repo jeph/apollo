@@ -34,6 +34,13 @@ class Scene:
     play: Callable[[stage.Stage], None]
 
 
+def scene(name: str, *expects: str) -> Callable[[Callable[[stage.Stage], None]], Scene]:
+    def direct(play: Callable[[stage.Stage], None]) -> Scene:
+        return Scene(name, expects, play)
+
+    return direct
+
+
 @dataclasses.dataclass(frozen=True)
 class OpenScene:
     """A scene that no script plays yet, and why."""

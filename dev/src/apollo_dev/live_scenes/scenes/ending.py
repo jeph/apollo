@@ -28,6 +28,11 @@ def _see_it_over(play: stage.Stage) -> None:
     )
 
 
+@domain.scene(
+    "stop-work",
+    "When the user says to stop, the work ends and the droplet goes",
+    "The call goes on and no result is told",
+)
 def _stopping_work(play: stage.Stage) -> None:
     play.script_voice(
         *lines.asks(lines.PARCEL_REQUEST),
@@ -53,6 +58,12 @@ def _stopping_work(play: stage.Stage) -> None:
     play.see_call("active")
 
 
+@domain.scene(
+    "mute",
+    "A tap on the bubble brings up its buttons, and another folds them",
+    "Mute mutes, and Unmute listens again",
+    "A result is still told while muted",
+)
 def _muting(play: stage.Stage) -> None:
     _start_work(play, 30)
     play.tap_bubble()
@@ -70,6 +81,11 @@ def _muting(play: stage.Stage) -> None:
     play.shoot("listening")
 
 
+@domain.scene(
+    "phone-call",
+    "A phone call mutes Live, and nothing is told into it",
+    "The result is told after the phone call",
+)
 def _phone_call(play: stage.Stage) -> None:
     _start_work(play, 30)
     play.receive_phone_call()
@@ -85,6 +101,9 @@ def _phone_call(play: stage.Stage) -> None:
     play.shoot("told")
 
 
+@domain.scene(
+    "hang-up-x", "Dragging the bubble to the X ends the call and frees the microphone"
+)
 def _to_the_x(play: stage.Stage) -> None:
     play.start_live()
     play.drag_bubble_to_the_x()
@@ -92,6 +111,11 @@ def _to_the_x(play: stage.Stage) -> None:
     play.shoot("over")
 
 
+@domain.scene(
+    "hang-up-button",
+    "Hang up beside the bubble ends the call and frees the microphone",
+    "The bubble stays in its place, and a tap opens the card",
+)
 def _with_the_button(play: stage.Stage) -> None:
     play.start_live()
     during = play.see(stage.BUBBLE).center
@@ -103,6 +127,7 @@ def _with_the_button(play: stage.Stage) -> None:
     play.shoot("card")
 
 
+@domain.scene("hang-up-notice", "Hang up in Android's notice ends the call")
 def _in_the_notice(play: stage.Stage) -> None:
     play.start_live()
     play.shell("cmd statusbar expand-notifications")
@@ -114,6 +139,10 @@ def _in_the_notice(play: stage.Stage) -> None:
     _see_it_over(play)
 
 
+@domain.scene(
+    "hang-up-power-button",
+    "Holding the power button ends the call and opens its chat in the card",
+)
 def _with_the_power_button(play: stage.Stage) -> None:
     _start_work(play, 5)
     play.hear(lines.PARCEL_ANSWER)
@@ -123,6 +152,11 @@ def _with_the_power_button(play: stage.Stage) -> None:
     _see_it_over(play)
 
 
+@domain.scene(
+    "hang-up-before-result",
+    "Hermes goes on after the call ended",
+    "The result is unread, and the card marks All chats",
+)
 def _with_work_left(play: stage.Stage) -> None:
     _start_work(play, 25)
     play.drag_bubble_to_the_x()
@@ -135,6 +169,9 @@ def _with_work_left(play: stage.Stage) -> None:
     play.shoot("card")
 
 
+@domain.scene(
+    "hang-up-quiet", "A call where nobody talks ends by itself after two minutes"
+)
 def _when_quiet(play: stage.Stage) -> None:
     play.start_live()
     play.wait_until(
@@ -150,6 +187,7 @@ def _when_quiet(play: stage.Stage) -> None:
     )
 
 
+@domain.scene("quiet-while-working", "A quiet call goes on while Hermes works")
 def _not_when_working(play: stage.Stage) -> None:
     _start_work(play, 150)
     play.pause(135)
@@ -158,6 +196,7 @@ def _not_when_working(play: stage.Stage) -> None:
     play.see_call("active")
 
 
+@domain.scene("quiet-turned-off", "With the setting off, a quiet call goes on")
 def _not_when_turned_off(play: stage.Stage) -> None:
     play.set_preference(app_preferences.HANGS_UP_WHEN_QUIET, value=False)
     play.restart_apollo()
@@ -168,6 +207,11 @@ def _not_when_turned_off(play: stage.Stage) -> None:
     play.shoot("still-on")
 
 
+@domain.scene(
+    "app-killed",
+    "Bubble and microphone are gone at once",
+    "The result waits in the chat",
+)
 def _when_killed(play: stage.Stage) -> None:
     _start_work(play, 30)
     play.kill_apollo()
@@ -180,6 +224,10 @@ def _when_killed(play: stage.Stage) -> None:
     play.shoot("chat")
 
 
+@domain.scene(
+    "connection-short-loss",
+    "After a few seconds offline the same call goes on and tells the result",
+)
 def _short_loss(play: stage.Stage) -> None:
     # The fake voice stays on the lost path and gives up after half a minute.
     _start_work(play, 12)
@@ -193,6 +241,11 @@ def _short_loss(play: stage.Stage) -> None:
     play.shoot("told")
 
 
+@domain.scene(
+    "connection-long-loss",
+    "The card says that the phone lost its connection",
+    "Once online, the result is in that chat",
+)
 def _long_loss(play: stage.Stage) -> None:
     _start_work(play, 20)
     play.set_offline(is_offline=True)
@@ -205,6 +258,9 @@ def _long_loss(play: stage.Stage) -> None:
     play.shoot("chat")
 
 
+@domain.scene(
+    "connection-lost-by-openai", "The card says that Live lost its connection to OpenAI"
+)
 def _lost_by_openai(play: stage.Stage) -> None:
     play.script_voice(lines.CUE, lines.DROP)
     play.start_live()
@@ -215,6 +271,9 @@ def _lost_by_openai(play: stage.Stage) -> None:
     play.see_microphone_free()
 
 
+@domain.scene(
+    "call-too-long", "The card says that the call got as long as OpenAI allows"
+)
 def _too_long(play: stage.Stage) -> None:
     play.script_voice(lines.CUE, lines.ends("expired"))
     play.start_live()
@@ -225,6 +284,11 @@ def _too_long(play: stage.Stage) -> None:
     play.see_microphone_free()
 
 
+@domain.scene(
+    "move-and-rotate",
+    "The bubble goes to the edge where it is dropped",
+    "The call goes on when the phone is turned",
+)
 def _moving_the_bubble(play: stage.Stage) -> None:
     play.start_live()
     width, height = play.screen_size()
@@ -244,6 +308,7 @@ def _moving_the_bubble(play: stage.Stage) -> None:
     play.see_call("active")
 
 
+@domain.scene("open-apollo", "The call goes on when Apollo is opened and left again")
 def _opening_apollo(play: stage.Stage) -> None:
     _start_work(play, 30)
     play.open_apollo()
@@ -259,98 +324,20 @@ def _opening_apollo(play: stage.Stage) -> None:
 CHAPTER = domain.Chapter(
     "Stopping, hanging up and interruptions",
     (
-        domain.Scene(
-            "stop-work",
-            (
-                "When the user says to stop, the work ends and the droplet goes",
-                "The call goes on and no result is told",
-            ),
-            _stopping_work,
-        ),
-        domain.Scene(
-            "mute",
-            (
-                "A tap on the bubble brings up its buttons, and another folds them",
-                "Mute mutes, and Unmute listens again",
-                "A result is still told while muted",
-            ),
-            _muting,
-        ),
-        domain.Scene(
-            "phone-call",
-            (
-                "A phone call mutes Live, and nothing is told into it",
-                "The result is told after the phone call",
-            ),
-            _phone_call,
-        ),
-        domain.Scene(
-            "move-and-rotate",
-            (
-                "The bubble goes to the edge where it is dropped",
-                "The call goes on when the phone is turned",
-            ),
-            _moving_the_bubble,
-        ),
-        domain.Scene(
-            "open-apollo",
-            ("The call goes on when Apollo is opened and left again",),
-            _opening_apollo,
-        ),
-        domain.Scene(
-            "hang-up-x",
-            ("Dragging the bubble to the X ends the call and frees the microphone",),
-            _to_the_x,
-        ),
-        domain.Scene(
-            "hang-up-button",
-            (
-                "Hang up beside the bubble ends the call and frees the microphone",
-                "The bubble stays in its place, and a tap opens the card",
-            ),
-            _with_the_button,
-        ),
-        domain.Scene(
-            "hang-up-notice",
-            ("Hang up in Android's notice ends the call",),
-            _in_the_notice,
-        ),
-        domain.Scene(
-            "hang-up-power-button",
-            ("Holding the power button ends the call and opens its chat in the card",),
-            _with_the_power_button,
-        ),
-        domain.Scene(
-            "hang-up-before-result",
-            (
-                "Hermes goes on after the call ended",
-                "The result is unread, and the card marks All chats",
-            ),
-            _with_work_left,
-        ),
-        domain.Scene(
-            "hang-up-quiet",
-            ("A call where nobody talks ends by itself after two minutes",),
-            _when_quiet,
-        ),
-        domain.Scene(
-            "quiet-while-working",
-            ("A quiet call goes on while Hermes works",),
-            _not_when_working,
-        ),
-        domain.Scene(
-            "quiet-turned-off",
-            ("With the setting off, a quiet call goes on",),
-            _not_when_turned_off,
-        ),
-        domain.Scene(
-            "app-killed",
-            (
-                "Bubble and microphone are gone at once",
-                "The result waits in the chat",
-            ),
-            _when_killed,
-        ),
+        _stopping_work,
+        _muting,
+        _phone_call,
+        _moving_the_bubble,
+        _opening_apollo,
+        _to_the_x,
+        _with_the_button,
+        _in_the_notice,
+        _with_the_power_button,
+        _with_work_left,
+        _when_quiet,
+        _not_when_working,
+        _not_when_turned_off,
+        _when_killed,
         domain.OpenScene(
             "app-swiped-away",
             ("Swiping Apollo out of the recent apps keeps the call and its bubble",),
@@ -361,28 +348,9 @@ CHAPTER = domain.Chapter(
             ("The bubble's TalkBack actions mute, share, open the chat and hang up",),
             "By hand: TalkBack's menu needs its own gestures",
         ),
-        domain.Scene(
-            "connection-short-loss",
-            ("After a few seconds offline the same call goes on and tells the result",),
-            _short_loss,
-        ),
-        domain.Scene(
-            "connection-long-loss",
-            (
-                "The card says that the phone lost its connection",
-                "Once online, the result is in that chat",
-            ),
-            _long_loss,
-        ),
-        domain.Scene(
-            "connection-lost-by-openai",
-            ("The card says that Live lost its connection to OpenAI",),
-            _lost_by_openai,
-        ),
-        domain.Scene(
-            "call-too-long",
-            ("The card says that the call got as long as OpenAI allows",),
-            _too_long,
-        ),
+        _short_loss,
+        _long_loss,
+        _lost_by_openai,
+        _too_long,
     ),
 )

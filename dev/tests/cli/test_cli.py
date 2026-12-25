@@ -11,95 +11,15 @@ from apollo_dev.cli import app, parser
 from apollo_dev.fakes import domain as fakes_domain
 from apollo_dev.llm import domain as llm_domain
 from apollo_dev.real_voice import domain as real_voice_domain
-from apollo_dev.stack import domain as stack_domain
 from apollo_dev.voice import domain as voice_domain
 from apollo_dev.voice_cases import domain as voice_cases_domain
+from tests.stack import fakes as stack_fakes
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
     from apollo_dev.device import domain as device_domain
-
-
-class FakeComposeRunner:
-    def __init__(self, exec_exit_code: int = 0) -> None:
-        self._exec_exit_code = exec_exit_code
-        self.calls: list[tuple[object, ...]] = []
-
-    def up(self, project: str, media_ports: range) -> None:
-        self.calls.append(("up", project, media_ports))
-
-    def media_ports(self, project: str) -> range | None:
-        del project
-        return range(40_120, 40_130)
-
-    def down(self, project: str) -> None:
-        self.calls.append(("down", project))
-
-    def resolve_port(
-        self,
-        project: str,
-        service: stack_domain.ServiceName,
-        container_port: int,
-    ) -> stack_domain.HostPort:
-        self.calls.append(("resolve_port", project, service, container_port))
-        if service == "relay":
-            return stack_domain.HostPort(host="127.0.0.1", port=32779)
-        port = 32778 if service == "fake-llm" else 32777
-        return stack_domain.HostPort(host="127.0.0.1", port=port)
-
-    def list_services(self, project: str) -> tuple[stack_domain.ServiceStatus, ...]:
-        self.calls.append(("list_services", project))
-        return tuple(
-            stack_domain.ServiceStatus(
-                service=service,
-                name=f"{project}-{service}-1",
-                state="running",
-                health="healthy",
-            )
-            for service in ("relay", "fake-voice")
-        )
-
-    def logs(
-        self,
-        project: str,
-        service: stack_domain.ServiceName | None,
-        tail: int,
-    ) -> int:
-        self.calls.append(("logs", project, service, tail))
-        return 0
-
-    def exec_hermes(self, project: str, command: tuple[str, ...]) -> int:
-        self.calls.append(("exec_hermes", project, command))
-        return self._exec_exit_code
-
-    def read_hermes(self, project: str, command: tuple[str, ...]) -> str:
-        self.calls.append(("read_hermes", project, command))
-        return ""
-
-
-class FakeRelayHealthChecker:
-    def check_health(self, relay_http_url: str) -> stack_domain.RelayHealth:
-        del relay_http_url
-        return stack_domain.RelayHealth(status="ok", service="apollo-relay")
-
-
-class FakeStackLlmHealthChecker:
-    def check_health(self, fake_llm_url: str) -> stack_domain.LlmHealthSummary:
-        del fake_llm_url
-        return stack_domain.LlmHealthSummary(status="ok", model="fake-gpt")
-
-
-class FakeStackVoiceHealthChecker:
-    def check_health(self, fake_voice_url: str) -> stack_domain.VoiceHealthSummary:
-        del fake_voice_url
-        return stack_domain.VoiceHealthSummary(status="ok")
-
-
-class FakeMediaPortPicker:
-    def pick(self, project: str) -> range:
-        del project
-        return range(40_120, 40_130)
+    from apollo_dev.stack import domain as stack_domain
 
 
 class FakeLlmClient:
@@ -198,7 +118,7 @@ def _run_voice(
     *arguments: str,
     stdin_text: str = "",
 ) -> tuple[object, FakeVoiceClient, list[str]]:
-    compose = FakeComposeRunner()
+    compose = _compose()
     client = FakeVoiceClient()
     urls: list[str] = []
 
@@ -211,7 +131,7 @@ def _run_voice(
         controllers=app.Controllers(
             stack=_stack_controller(compose),
             create_device=_no_device,
-            create_llm=lambda _: llm_domain.LlmController(FakeLlmClient()),
+            create_llm=lambda _: FakeLlmClient(),
             create_voice=voice_factory,
         ),
         voice_runners=app.VoiceRunners(_serve_no_calls, lambda _, __: 0),
@@ -233,14 +153,18 @@ def _serve_no_calls(
     announce(18_000)
 
 
-def _stack_controller(compose: FakeComposeRunner) -> stack_domain.StackController:
-    return stack_domain.StackController(
-        compose=compose,
-        relay_health=FakeRelayHealthChecker(),
-        llm_health=FakeStackLlmHealthChecker(),
-        voice_health=FakeStackVoiceHealthChecker(),
-        media_ports=FakeMediaPortPicker(),
+def _compose(exec_exit_code: int = 0) -> stack_fakes.FakeComposeRunner:
+    return stack_fakes.FakeComposeRunner(
+        ports=stack_fakes.default_ports("apollo-smoke"),
+        exec_exit_code=exec_exit_code,
     )
+
+
+def _stack_controller(
+    compose: stack_fakes.FakeComposeRunner,
+) -> stack_domain.StackController:
+    controller, _, _, _ = stack_fakes.make_controller(compose)
+    return controller
 
 
 def _build_harness(
@@ -249,19 +173,19 @@ def _build_harness(
     stdin_text: str = "",
 ) -> tuple[
     app.CliApp,
-    FakeComposeRunner,
+    stack_fakes.FakeComposeRunner,
     FakeLlmClient,
     list[str],
     io.StringIO,
     io.StringIO,
 ]:
-    compose = FakeComposeRunner(exec_exit_code=exec_exit_code)
+    compose = _compose(exec_exit_code)
     llm_client = FakeLlmClient()
     resolved_urls: list[str] = []
 
-    def llm_factory(base_url: str) -> llm_domain.LlmController:
+    def llm_factory(base_url: str) -> llm_domain.FakeLlmClient:
         resolved_urls.append(base_url)
-        return llm_domain.LlmController(llm_client)
+        return llm_client
 
     stdout = io.StringIO()
     stderr = io.StringIO()
@@ -341,7 +265,7 @@ class TestCliApp:
                     "state": "running",
                     "health": "healthy",
                 }
-                for service in ("relay", "fake-voice")
+                for service in ("relay", "hermes", "fake-llm", "fake-voice")
             ],
         }
 

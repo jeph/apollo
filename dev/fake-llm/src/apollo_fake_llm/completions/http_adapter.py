@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import http
 import json
 import socketserver
@@ -231,21 +232,7 @@ def format_sse_events(result: domain.CompletionResult) -> tuple[bytes, ...]:
         append_chunk({"content": piece})
 
     for index, spec in enumerate(result.reply.tool_calls):
-        append_chunk(
-            {
-                "tool_calls": [
-                    {
-                        "index": index,
-                        "id": spec.id,
-                        "type": "function",
-                        "function": {
-                            "name": spec.name,
-                            "arguments": spec.arguments,
-                        },
-                    }
-                ]
-            }
-        )
+        append_chunk({"tool_calls": [{"index": index, **_format_tool_call_wire(spec)}]})
 
     append_chunk({}, finish_reason=result.reply.finish_reason)
     events.append(b"data: [DONE]\n\n")
@@ -282,6 +269,28 @@ def _stream_sse_events(
         yield event
 
 
+@dataclasses.dataclass(frozen=True)
+class _Response:
+    status_code: int
+    headers: list[tuple[str, str]]
+    body: Iterable[bytes]
+
+
+def _json_response(
+    body: Mapping[str, object], status_code: int = _HTTP_OK
+) -> _Response:
+    encoded = json.dumps(body).encode("utf-8")
+    headers = [
+        ("Content-Type", "application/json; charset=utf-8"),
+        ("Content-Length", str(len(encoded))),
+    ]
+    return _Response(status_code, headers, [encoded])
+
+
+def _error_response(status_code: int, message: str) -> _Response:
+    return _json_response({"error": {"message": message}}, status_code)
+
+
 class FakeLlmApplication:
     def __init__(
         self,
@@ -293,10 +302,7 @@ class FakeLlmApplication:
         self._engine = engine
         self._model_id = model_id
         self._sleep = sleep
-        self._routes: dict[
-            str,
-            tuple[str, Callable[[WsgiEnviron, StartResponse], Iterable[bytes]]],
-        ] = {
+        self._routes: dict[str, tuple[str, Callable[[WsgiEnviron], _Response]]] = {
             "/health": ("GET", self._handle_health),
             "/v1/models": ("GET", self._handle_models),
             "/v1/chat/completions": ("POST", self._handle_completions),
@@ -310,136 +316,64 @@ class FakeLlmApplication:
         environ: WsgiEnviron,
         start_response: StartResponse,
     ) -> Iterable[bytes]:
+        try:
+            response = self._route(environ)
+        except InvalidPayloadError as error:
+            response = _error_response(_HTTP_BAD_REQUEST, str(error))
+        start_response(_status_line(response.status_code), response.headers)
+        return response.body
+
+    def _route(self, environ: WsgiEnviron) -> _Response:
         method = str(environ.get("REQUEST_METHOD", "GET")).upper()
         path = str(environ.get("PATH_INFO", "/"))
         route = self._routes.get(path)
         if route is None:
-            return self._json_response(
-                start_response,
-                _HTTP_NOT_FOUND,
-                {"error": {"message": f"Unknown route: {path}"}},
-            )
+            return _error_response(_HTTP_NOT_FOUND, f"Unknown route: {path}")
         allowed_method, handler = route
         if method != allowed_method:
-            return self._json_response(
-                start_response,
-                _HTTP_METHOD_NOT_ALLOWED,
-                {"error": {"message": "Method not allowed."}},
-            )
-        return handler(environ, start_response)
+            return _error_response(_HTTP_METHOD_NOT_ALLOWED, "Method not allowed.")
+        return handler(environ)
 
-    def _handle_health(
-        self,
-        environ: WsgiEnviron,
-        start_response: StartResponse,
-    ) -> list[bytes]:
-        del environ
-        return self._json_response(
-            start_response,
-            _HTTP_OK,
-            {"status": "ok", "model": self._model_id},
+    def _handle_health(self, _: WsgiEnviron) -> _Response:
+        return _json_response({"status": "ok", "model": self._model_id})
+
+    def _handle_models(self, _: WsgiEnviron) -> _Response:
+        model = {"id": self._model_id, "object": "model", "owned_by": "apollo-fake-llm"}
+        return _json_response({"object": "list", "data": [model]})
+
+    def _handle_completions(self, environ: WsgiEnviron) -> _Response:
+        request = parse_completion_request(
+            self._read_json_body(environ), self._model_id
         )
-
-    def _handle_models(
-        self,
-        environ: WsgiEnviron,
-        start_response: StartResponse,
-    ) -> list[bytes]:
-        del environ
-        return self._json_response(
-            start_response,
-            _HTTP_OK,
-            {
-                "object": "list",
-                "data": [
-                    {
-                        "id": self._model_id,
-                        "object": "model",
-                        "owned_by": "apollo-fake-llm",
-                    }
-                ],
-            },
-        )
-
-    def _handle_completions(
-        self,
-        environ: WsgiEnviron,
-        start_response: StartResponse,
-    ) -> Iterable[bytes]:
-        try:
-            payload = self._read_json_body(environ)
-            request = parse_completion_request(payload, self._model_id)
-        except InvalidPayloadError as error:
-            return self._json_response(
-                start_response,
-                _HTTP_BAD_REQUEST,
-                {"error": {"message": str(error)}},
-            )
-
         result = self._engine.handle(request)
         if result.reply.status_code != _HTTP_OK:
             message = result.reply.error_message or "Scripted upstream error."
-            return self._json_response(
-                start_response,
-                result.reply.status_code,
-                {"error": {"message": message}},
-            )
+            return _error_response(result.reply.status_code, message)
+        if not request.stream:
+            return _json_response(format_completion_response(result))
 
-        if request.stream:
-            headers = [
-                ("Content-Type", "text/event-stream; charset=utf-8"),
-                ("Cache-Control", "no-cache"),
-            ]
-            start_response(_status_line(_HTTP_OK), headers)
-            return _stream_sse_events(
-                format_sse_events(result),
-                chunk_delay_ms=result.reply.chunk_delay_ms,
-                sleep=self._sleep,
-            )
-
-        return self._json_response(
-            start_response,
-            _HTTP_OK,
-            format_completion_response(result),
+        headers = [
+            ("Content-Type", "text/event-stream; charset=utf-8"),
+            ("Cache-Control", "no-cache"),
+        ]
+        events = _stream_sse_events(
+            format_sse_events(result),
+            chunk_delay_ms=result.reply.chunk_delay_ms,
+            sleep=self._sleep,
         )
+        return _Response(_HTTP_OK, headers, events)
 
-    def _handle_queue(
-        self,
-        environ: WsgiEnviron,
-        start_response: StartResponse,
-    ) -> list[bytes]:
-        try:
-            payload = self._read_json_body(environ)
-            replies = parse_scripted_replies(payload)
-        except InvalidPayloadError as error:
-            return self._json_response(
-                start_response,
-                _HTTP_BAD_REQUEST,
-                {"error": {"message": str(error)}},
-            )
+    def _handle_queue(self, environ: WsgiEnviron) -> _Response:
+        replies = parse_scripted_replies(self._read_json_body(environ))
+        return _json_response({"queued": self._engine.enqueue(replies)})
 
-        queued = self._engine.enqueue(replies)
-        return self._json_response(start_response, _HTTP_OK, {"queued": queued})
-
-    def _handle_reset(
-        self,
-        environ: WsgiEnviron,
-        start_response: StartResponse,
-    ) -> list[bytes]:
-        del environ
+    def _handle_reset(self, _: WsgiEnviron) -> _Response:
         self._engine.reset()
-        return self._json_response(start_response, _HTTP_OK, {"status": "reset"})
+        return _json_response({"status": "reset"})
 
-    def _handle_requests(
-        self,
-        environ: WsgiEnviron,
-        start_response: StartResponse,
-    ) -> list[bytes]:
-        del environ
-        return self._json_response(
-            start_response,
-            _HTTP_OK,
-            format_recorded_requests(self._engine.recorded_requests()),
+    def _handle_requests(self, _: WsgiEnviron) -> _Response:
+        return _json_response(
+            format_recorded_requests(self._engine.recorded_requests())
         )
 
     def _read_json_body(self, environ: WsgiEnviron) -> dict[str, object]:
@@ -461,20 +395,6 @@ class FakeLlmApplication:
             msg = "Request body must be a JSON object."
             raise InvalidPayloadError(msg)
         return {str(key): value for key, value in parsed.items()}
-
-    def _json_response(
-        self,
-        start_response: StartResponse,
-        status_code: int,
-        body: Mapping[str, object],
-    ) -> list[bytes]:
-        encoded = json.dumps(body).encode("utf-8")
-        headers = [
-            ("Content-Type", "application/json; charset=utf-8"),
-            ("Content-Length", str(len(encoded))),
-        ]
-        start_response(_status_line(status_code), headers)
-        return [encoded]
 
 
 class _ThreadingWsgiServer(

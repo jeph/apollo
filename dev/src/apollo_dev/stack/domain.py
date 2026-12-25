@@ -136,10 +136,9 @@ def build_endpoints(
     fake_llm: HostPort,
     fake_voice: HostPort,
 ) -> StackEndpoints:
-    validated_task_id = validate_task_id(task_id)
     return StackEndpoints(
-        task_id=validated_task_id,
-        project=f"{PROJECT_PREFIX}{validated_task_id}",
+        task_id=task_id,
+        project=project_name(task_id),
         relay_port=relay.port,
         fake_llm_port=fake_llm.port,
         fake_voice_port=fake_voice.port,
@@ -211,33 +210,30 @@ class StackController:
         self._media_ports = media_ports
 
     def up(self, task_id: str) -> StackEndpoints:
-        validated_task_id = validate_task_id(task_id)
-        project = f"{PROJECT_PREFIX}{validated_task_id}"
+        project = project_name(task_id)
         media_ports = self._compose.media_ports(project)
         if media_ports is None:
             media_ports = self._media_ports.pick(project)
         self._compose.up(project, media_ports)
-        return self._endpoints_for(validated_task_id, project)
+        return self._endpoints_for(task_id, project)
 
     def resolve_url(self, task_id: str, service: ReachableService) -> str:
         return self._resolve(project_name(task_id), service).http_url
 
     def info(self, task_id: str) -> StackInfo:
-        validated_task_id = validate_task_id(task_id)
-        project = f"{PROJECT_PREFIX}{validated_task_id}"
+        project = project_name(task_id)
         services = self._compose.list_services(project)
-        endpoints = self._endpoints_for(validated_task_id, project)
+        endpoints = self._endpoints_for(task_id, project)
         return StackInfo(endpoints=endpoints, services=services)
 
     def health(self, task_id: str) -> StackHealth:
-        validated_task_id = validate_task_id(task_id)
-        project = f"{PROJECT_PREFIX}{validated_task_id}"
-        endpoints = self._endpoints_for(validated_task_id, project)
+        project = project_name(task_id)
+        endpoints = self._endpoints_for(task_id, project)
         relay = self._relay_health.check_health(endpoints.relay_http_url)
         llm = self._llm_health.check_health(endpoints.fake_llm_url)
         voice = self._voice_health.check_health(endpoints.fake_voice_url)
         return StackHealth(
-            task_id=validated_task_id,
+            task_id=task_id,
             project=project,
             relay=relay,
             llm=llm,
@@ -264,11 +260,10 @@ class StackController:
         return self._compose.read_hermes(project_name(task_id), command)
 
     def down(self, task_id: str) -> TeardownResult:
-        validated_task_id = validate_task_id(task_id)
-        project = f"{PROJECT_PREFIX}{validated_task_id}"
+        project = project_name(task_id)
         self._compose.down(project)
         return TeardownResult(
-            task_id=validated_task_id,
+            task_id=task_id,
             project=project,
             status="down",
         )

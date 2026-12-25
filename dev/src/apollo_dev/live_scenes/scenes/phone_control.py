@@ -59,6 +59,11 @@ def _touch_the_screen(play: stage.Stage) -> None:
     play.touch(device_domain.Point(width // 2, height // 2))
 
 
+@domain.scene(
+    "control-phone",
+    "The bar with Stop is on the screen while Hermes uses the phone",
+    "The call goes on, the result is told and the bar goes",
+)
 def _to_the_end(play: stage.Stage) -> None:
     _start_controlling(play)
     play.hear(_ANSWER)
@@ -67,6 +72,11 @@ def _to_the_end(play: stage.Stage) -> None:
     play.see_call("active")
 
 
+@domain.scene(
+    "control-pause",
+    "A touch pauses Hermes, and the bar offers Resume and Stop",
+    "Hermes waits until Resume, then the result is told",
+)
 def _pausing(play: stage.Stage) -> None:
     _start_controlling(play)
     _touch_the_screen(play)
@@ -80,6 +90,11 @@ def _pausing(play: stage.Stage) -> None:
     play.shoot("told")
 
 
+@domain.scene(
+    "control-stop",
+    "Stop keeps Hermes off the phone until the user asks something new",
+    "Hermes still answers, and the call goes on",
+)
 def _stopping(play: stage.Stage) -> None:
     _start_controlling(play)
     _touch_bar(play, _STOP_FROM_RIGHT)
@@ -94,31 +109,5 @@ def _stopping(play: stage.Stage) -> None:
 
 
 CHAPTER = domain.Chapter(
-    "Phone control during a call",
-    (
-        domain.Scene(
-            "control-phone",
-            (
-                "The bar with Stop is on the screen while Hermes uses the phone",
-                "The call goes on, the result is told and the bar goes",
-            ),
-            _to_the_end,
-        ),
-        domain.Scene(
-            "control-pause",
-            (
-                "A touch pauses Hermes, and the bar offers Resume and Stop",
-                "Hermes waits until Resume, then the result is told",
-            ),
-            _pausing,
-        ),
-        domain.Scene(
-            "control-stop",
-            (
-                "Stop keeps Hermes off the phone until the user asks something new",
-                "Hermes still answers, and the call goes on",
-            ),
-            _stopping,
-        ),
-    ),
+    "Phone control during a call", (_to_the_end, _pausing, _stopping)
 )

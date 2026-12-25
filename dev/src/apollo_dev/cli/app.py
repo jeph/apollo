@@ -49,7 +49,7 @@ _EXIT_OK = 0
 _EXIT_RUNTIME_ERROR = 1
 _EXIT_VALIDATION_ERROR = 2
 
-LlmControllerFactory = Callable[[str], llm_domain.LlmController]
+LlmClientFactory = Callable[[str], llm_domain.FakeLlmClient]
 VoiceControllerFactory = Callable[[str], voice_domain.VoiceController]
 DeviceControllerFactory = Callable[[], device_domain.DeviceController]
 RealVoiceServer = Callable[[parser.VoiceRealCommand, Callable[[int], None]], None]
@@ -110,22 +110,16 @@ def _read_queue_file(file_path: str, stdin: TextIO) -> str:
 
 
 def _reply_fields(options: parser.LlmQueueOptions) -> dict[str, object]:
-    fields: dict[str, object] = {}
-    if options.content is not None:
-        fields["content"] = options.content
-    if options.reasoning is not None:
-        fields["reasoning_content"] = options.reasoning
-    if options.finish_reason is not None:
-        fields["finish_reason"] = options.finish_reason
-    if options.status_code is not None:
-        fields["status_code"] = options.status_code
-    if options.error_message is not None:
-        fields["error_message"] = options.error_message
-    if options.chunk_size is not None:
-        fields["chunk_size"] = options.chunk_size
-    if options.chunk_delay_ms is not None:
-        fields["chunk_delay_ms"] = options.chunk_delay_ms
-    return fields
+    fields = {
+        "content": options.content,
+        "reasoning_content": options.reasoning,
+        "finish_reason": options.finish_reason,
+        "status_code": options.status_code,
+        "error_message": options.error_message,
+        "chunk_size": options.chunk_size,
+        "chunk_delay_ms": options.chunk_delay_ms,
+    }
+    return {name: value for name, value in fields.items() if value is not None}
 
 
 def resolve_queue_replies(
@@ -189,7 +183,7 @@ class Streams:
 class Controllers:
     stack: stack_domain.StackController
     create_device: DeviceControllerFactory
-    create_llm: LlmControllerFactory
+    create_llm: LlmClientFactory
     create_voice: VoiceControllerFactory
 
 
@@ -286,22 +280,20 @@ class CliApp:
     def _execute_llm(self, command: parser.LlmCommand) -> int:
         if isinstance(command, parser.LlmQueueCommand):
             replies = resolve_queue_replies(command.options, self._streams.stdin)
-            controller = self._resolve_llm_controller(command.target)
-            result = controller.queue_replies(replies)
+            client = self._resolve_llm_client(command.target)
+            result = client.queue_replies(replies)
             return self._write_json(dataclasses.asdict(result))
 
-        controller = self._resolve_llm_controller(command.target)
+        client = self._resolve_llm_client(command.target)
         if isinstance(command, parser.LlmHealthCommand):
-            return self._write_json(dataclasses.asdict(controller.health()))
+            return self._write_json(dataclasses.asdict(client.health()))
         if isinstance(command, parser.LlmModelsCommand):
-            models = [dataclasses.asdict(item) for item in controller.models()]
+            models = [dataclasses.asdict(item) for item in client.models()]
             return self._write_json({"models": models})
         if isinstance(command, parser.LlmRequestsCommand):
-            requests = [
-                dataclasses.asdict(item) for item in controller.recorded_requests()
-            ]
+            requests = [dataclasses.asdict(item) for item in client.recorded_requests()]
             return self._write_json({"requests": requests})
-        return self._write_json(dataclasses.asdict(controller.reset()))
+        return self._write_json(dataclasses.asdict(client.reset()))
 
     def _queue_voice(
         self, command: parser.VoiceQueueCommand | parser.VoiceLookCommand
@@ -389,10 +381,10 @@ class CliApp:
         health = self._stack.health(command.task_id)
         return self._write_json(dataclasses.asdict(health))
 
-    def _resolve_llm_controller(
+    def _resolve_llm_client(
         self,
         target: parser.ServiceTarget,
-    ) -> llm_domain.LlmController:
+    ) -> llm_domain.FakeLlmClient:
         return self._llm_factory(self._resolve_url(target, "fake-llm"))
 
     def _resolve_voice_controller(
@@ -508,9 +500,8 @@ def run_cli(
             media_ports=media_ports_adapter.FreeMediaPorts(),
         )
 
-        def create_llm_controller(base_url: str) -> llm_domain.LlmController:
-            client = llm_http_adapter.HttpFakeLlmClient(base_url, http_client)
-            return llm_domain.LlmController(client)
+        def create_llm_client(base_url: str) -> llm_domain.FakeLlmClient:
+            return llm_http_adapter.HttpFakeLlmClient(base_url, http_client)
 
         def create_voice_controller(base_url: str) -> voice_domain.VoiceController:
             client = voice_http_adapter.HttpFakeVoiceClient(base_url, http_client)
@@ -520,7 +511,7 @@ def run_cli(
             controllers=Controllers(
                 stack=stack_controller,
                 create_device=lambda: _device_controller(stack_controller),
-                create_llm=create_llm_controller,
+                create_llm=create_llm_client,
                 create_voice=create_voice_controller,
             ),
             voice_runners=_voice_runners(out_stream, err_stream),

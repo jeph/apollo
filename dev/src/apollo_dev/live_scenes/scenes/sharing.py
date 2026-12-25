@@ -18,6 +18,13 @@ _HIDDEN = "the app on it doesn't let itself be shown"
 _ENDED = "The user no longer shares their screen"
 
 
+@domain.scene(
+    "share-by-button",
+    "Share screen beside the bubble brings up Android's question",
+    "The bubble shows that the voice sees the screen",
+    "The voice gets a note of the screen, and another when it changes",
+    "A question about the screen is answered without Hermes",
+)
 def _with_the_button(play: stage.Stage) -> None:
     play.script_voice(*lines.asks(_QUESTION, "Let me look."))
     play.show_note(_NOTE)
@@ -52,6 +59,9 @@ def _start_sharing(play: stage.Stage) -> None:
     play.wait_for_note(_NOTE)
 
 
+@domain.scene(
+    "share-by-voice", "When the voice asks to see the screen, Android asks the user"
+)
 def _asked_by_the_voice(play: stage.Stage) -> None:
     play.script_voice(
         lines.CUE,
@@ -69,6 +79,9 @@ def _asked_by_the_voice(play: stage.Stage) -> None:
     play.wait_for_note(_NOTE)
 
 
+@domain.scene(
+    "share-declined", "The call goes on without the screen, and the voice knows"
+)
 def _declined(play: stage.Stage) -> None:
     play.start_live()
     play.tap_beside_bubble("Share screen")
@@ -89,6 +102,9 @@ def _see_it_ended(play: stage.Stage) -> None:
     play.see_call("active")
 
 
+@domain.scene(
+    "share-stop-button", "Stop sharing beside the bubble ends the sharing, not the call"
+)
 def _stopped_by_button(play: stage.Stage) -> None:
     _start_sharing(play)
     play.tap_beside_bubble("Stop sharing")
@@ -98,6 +114,7 @@ def _stopped_by_button(play: stage.Stage) -> None:
     play.shoot("stopped")
 
 
+@domain.scene("share-stop-voice", "The voice can end the sharing when the user says so")
 def _stopped_by_voice(play: stage.Stage) -> None:
     play.script_voice(
         lines.CUE,
@@ -109,6 +126,7 @@ def _stopped_by_voice(play: stage.Stage) -> None:
     _see_it_ended(play)
 
 
+@domain.scene("share-locked", "Locking the phone ends the sharing, not the call")
 def _locked(play: stage.Stage) -> None:
     _start_sharing(play)
     play.lock()
@@ -119,6 +137,7 @@ def _locked(play: stage.Stage) -> None:
     play.shoot("unlocked")
 
 
+@domain.scene("share-hang-up", "Hanging up ends the sharing too")
 def _hung_up(play: stage.Stage) -> None:
     _start_sharing(play)
     play.drag_bubble_to_the_x()
@@ -131,6 +150,9 @@ def _hung_up(play: stage.Stage) -> None:
     play.shoot("over")
 
 
+@domain.scene(
+    "share-secret-app", "The voice knows when an app doesn't let itself be shown"
+)
 def _secret_app(play: stage.Stage) -> None:
     _start_sharing(play)
     play.shell("am start -W -a android.app.action.SET_NEW_PASSWORD")
@@ -140,6 +162,7 @@ def _secret_app(play: stage.Stage) -> None:
     play.see_call("active")
 
 
+@domain.scene("share-for-hermes", "What the picture can't answer goes to Hermes")
 def _for_hermes(play: stage.Stage) -> None:
     play.script_voice(*lines.asks("Book that train for me.", "Let me look."))
     play.script_hermes(lines.answers("The train is booked for nine."))
@@ -153,6 +176,9 @@ def _for_hermes(play: stage.Stage) -> None:
     )
 
 
+@domain.scene(
+    "share-used-up", "Sharing ends when the plan can't read the screen any more"
+)
 def _used_up(play: stage.Stage) -> None:
     _start_sharing(play)
     play.refuse_note("used_up")
@@ -164,65 +190,20 @@ def _used_up(play: stage.Stage) -> None:
 CHAPTER = domain.Chapter(
     "Sharing the screen",
     (
-        domain.Scene(
-            "share-by-button",
-            (
-                "Share screen beside the bubble brings up Android's question",
-                "The bubble shows that the voice sees the screen",
-                "The voice gets a note of the screen, and another when it changes",
-                "A question about the screen is answered without Hermes",
-            ),
-            _with_the_button,
-        ),
-        domain.Scene(
-            "share-by-voice",
-            ("When the voice asks to see the screen, Android asks the user",),
-            _asked_by_the_voice,
-        ),
-        domain.Scene(
-            "share-for-hermes",
-            ("What the picture can't answer goes to Hermes",),
-            _for_hermes,
-        ),
-        domain.Scene(
-            "share-declined",
-            ("The call goes on without the screen, and the voice knows",),
-            _declined,
-        ),
-        domain.Scene(
-            "share-stop-button",
-            ("Stop sharing beside the bubble ends the sharing, not the call",),
-            _stopped_by_button,
-        ),
-        domain.Scene(
-            "share-stop-voice",
-            ("The voice can end the sharing when the user says so",),
-            _stopped_by_voice,
-        ),
+        _with_the_button,
+        _asked_by_the_voice,
+        _for_hermes,
+        _declined,
+        _stopped_by_button,
+        _stopped_by_voice,
         domain.OpenScene(
             "share-stop-android",
             ("Stopping in Android's own notice ends the sharing, not the call",),
             "By hand: Android shows its notice differently in each version",
         ),
-        domain.Scene(
-            "share-locked",
-            ("Locking the phone ends the sharing, not the call",),
-            _locked,
-        ),
-        domain.Scene(
-            "share-hang-up",
-            ("Hanging up ends the sharing too",),
-            _hung_up,
-        ),
-        domain.Scene(
-            "share-secret-app",
-            ("The voice knows when an app doesn't let itself be shown",),
-            _secret_app,
-        ),
-        domain.Scene(
-            "share-used-up",
-            ("Sharing ends when the plan can't read the screen any more",),
-            _used_up,
-        ),
+        _locked,
+        _hung_up,
+        _secret_app,
+        _used_up,
     ),
 )

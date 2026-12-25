@@ -13,40 +13,7 @@ from apollo_dev.voice_cases import domain
 _STRICT = pydantic.ConfigDict(extra="forbid")
 
 
-@pydantic.dataclasses.dataclass(frozen=True, config=_STRICT)
-class _SayDto(domain.Say):
-    pass
-
-
-@pydantic.dataclasses.dataclass(frozen=True, config=_STRICT)
-class _DeliverDto(domain.Deliver):
-    pass
-
-
-@pydantic.dataclasses.dataclass(frozen=True, config=_STRICT)
-class _NoteDto(domain.Note):
-    pass
-
-
-@pydantic.dataclasses.dataclass(frozen=True, config=_STRICT)
-class _WaitDto(domain.Wait):
-    pass
-
-
-@pydantic.dataclasses.dataclass(frozen=True, config=_STRICT)
-class _WaitForDto(domain.WaitFor):
-    pass
-
-
-@pydantic.dataclasses.dataclass(frozen=True, config=_STRICT)
-class _ScreenDto(domain.Screen):
-    pass
-
-
-_StepDto = Annotated[
-    _SayDto | _DeliverDto | _NoteDto | _WaitDto | _WaitForDto | _ScreenDto,
-    pydantic.Discriminator("do"),
-]
+_StepDto = Annotated[domain.Step, pydantic.Discriminator("do")]
 
 
 @pydantic.dataclasses.dataclass(frozen=True, config=_STRICT)

@@ -69,23 +69,3 @@ class FakeLlmClient(Protocol):
     def recorded_requests(self) -> tuple[RecordedRequest, ...]: ...
 
     def reset(self) -> ResetResult: ...
-
-
-class LlmController:
-    def __init__(self, client: FakeLlmClient) -> None:
-        self._client = client
-
-    def health(self) -> LlmHealth:
-        return self._client.health()
-
-    def models(self) -> tuple[ModelInfo, ...]:
-        return self._client.models()
-
-    def queue_replies(self, replies: tuple[ScriptedReply, ...]) -> QueueResult:
-        return self._client.queue_replies(replies)
-
-    def recorded_requests(self) -> tuple[RecordedRequest, ...]:
-        return self._client.recorded_requests()
-
-    def reset(self) -> ResetResult:
-        return self._client.reset()

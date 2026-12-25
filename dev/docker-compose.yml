@@ -21,8 +21,6 @@ services:
       context: ./fake-llm
       dockerfile: Dockerfile
     environment:
-      FAKE_LLM_HOST: "0.0.0.0"
-      FAKE_LLM_PORT: "8000"
       FAKE_LLM_MODEL: "${APOLLO_FAKE_LLM_MODEL:-fake-gpt}"
     ports:
       - "127.0.0.1:${APOLLO_FAKE_LLM_PORT:-0}:8000"

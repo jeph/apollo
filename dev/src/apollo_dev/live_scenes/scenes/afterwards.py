@@ -10,6 +10,11 @@ if TYPE_CHECKING:
 _VOICE = "Cove"
 
 
+@domain.scene(
+    "chat-afterwards",
+    "The chat has the request and the result",
+    "A told result is not unread",
+)
 def _read_chat(play: stage.Stage) -> None:
     play.script_voice(*lines.asks(lines.PARCEL_REQUEST))
     play.script_hermes(lines.answers(lines.PARCEL_ANSWER))
@@ -27,6 +32,11 @@ def _read_chat(play: stage.Stage) -> None:
     play.shoot("chat")
 
 
+@domain.scene(
+    "chat-unread",
+    "A result that was not told is unread in the list of chats",
+    "Opening the chat makes it read",
+)
 def _unread_chat(play: stage.Stage) -> None:
     play.script_voice(*lines.asks(lines.PARCEL_REQUEST))
     play.script_hermes(lines.works(20), lines.answers(lines.PARCEL_ANSWER))
@@ -48,6 +58,7 @@ def _unread_chat(play: stage.Stage) -> None:
     play.wait_until("that the chat is read", lambda: play.new_unread_chats() == 0)
 
 
+@domain.scene("chat-goes-on", "Live started from a chat goes on in that chat")
 def _next_call(play: stage.Stage) -> None:
     play.script_voice(*lines.asks(lines.PARCEL_REQUEST))
     play.script_hermes(lines.answers(lines.PARCEL_ANSWER))
@@ -72,6 +83,9 @@ def _next_call(play: stage.Stage) -> None:
     play.shoot("told")
 
 
+@domain.scene(
+    "settings", "Open in Live and the voice chosen in the settings count at once"
+)
 def _settings(play: stage.Stage) -> None:
     play.open_apollo()
     for label in ("Conversations", "Settings", "Assistant", "Live"):
@@ -90,33 +104,5 @@ def _settings(play: stage.Stage) -> None:
 
 
 CHAPTER = domain.Chapter(
-    "The chat and the settings",
-    (
-        domain.Scene(
-            "chat-afterwards",
-            (
-                "The chat has the request and the result",
-                "A told result is not unread",
-            ),
-            _read_chat,
-        ),
-        domain.Scene(
-            "chat-unread",
-            (
-                "A result that was not told is unread in the list of chats",
-                "Opening the chat makes it read",
-            ),
-            _unread_chat,
-        ),
-        domain.Scene(
-            "chat-goes-on",
-            ("Live started from a chat goes on in that chat",),
-            _next_call,
-        ),
-        domain.Scene(
-            "settings",
-            ("Open in Live and the voice chosen in the settings count at once",),
-            _settings,
-        ),
-    ),
+    "The chat and the settings", (_read_chat, _unread_chat, _next_call, _settings)
 )

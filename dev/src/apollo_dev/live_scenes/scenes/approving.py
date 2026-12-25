@@ -13,6 +13,11 @@ _ALLOW = "Allow Once"
 _DENY = "Deny"
 
 
+@domain.scene(
+    "approve-by-tap",
+    "The buttons are on the screen while the call goes on",
+    "Hermes waits for the tap, and then its result is told",
+)
 def _by_tapping(play: stage.Stage) -> None:
     play.script_voice(*lines.asks(_REQUEST))
     play.script_hermes(*lines.deletes("apollo-t20"), lines.answers(_ANSWER))
@@ -28,6 +33,7 @@ def _by_tapping(play: stage.Stage) -> None:
     play.shoot("told")
 
 
+@domain.scene("approve-by-voice", "Saying yes approves nothing, and the buttons stay")
 def _by_saying_yes(play: stage.Stage) -> None:
     play.script_voice(*lines.asks(_REQUEST), *lines.asks("Yes, go ahead."))
     play.script_hermes(*lines.deletes("apollo-t20"), lines.answers(_ANSWER))
@@ -44,6 +50,9 @@ def _by_saying_yes(play: stage.Stage) -> None:
     play.must_not_see(_ALLOW)
 
 
+@domain.scene(
+    "approve-twice", "Two approvals after each other each get their own buttons"
+)
 def _twice(play: stage.Stage) -> None:
     play.script_voice(*lines.asks(_REQUEST))
     play.script_hermes(
@@ -63,26 +72,4 @@ def _twice(play: stage.Stage) -> None:
     play.must_not_see(_ALLOW)
 
 
-CHAPTER = domain.Chapter(
-    "Approvals",
-    (
-        domain.Scene(
-            "approve-by-tap",
-            (
-                "The buttons are on the screen while the call goes on",
-                "Hermes waits for the tap, and then its result is told",
-            ),
-            _by_tapping,
-        ),
-        domain.Scene(
-            "approve-by-voice",
-            ("Saying yes approves nothing, and the buttons stay",),
-            _by_saying_yes,
-        ),
-        domain.Scene(
-            "approve-twice",
-            ("Two approvals after each other each get their own buttons",),
-            _twice,
-        ),
-    ),
-)
+CHAPTER = domain.Chapter("Approvals", (_by_tapping, _by_saying_yes, _twice))

@@ -19,6 +19,11 @@ _REPEATS = 4
 _UNSCRIPTED_ANSWER = "Fake LLM reply"
 
 
+@domain.scene(
+    "talk-small-talk",
+    "The bubble stretches with the words of the voice, then listens",
+    "Hermes gets nothing",
+)
 def _small_talk(play: stage.Stage) -> None:
     joke = (
         "I am doing very well, thank you for asking, and I am curious to hear how "
@@ -40,6 +45,12 @@ def _small_talk(play: stage.Stage) -> None:
     )
 
 
+@domain.scene(
+    "talk-result",
+    "A droplet circles the bubble while Hermes works",
+    "The voice tells the result by itself, once",
+    "The droplet is gone afterwards",
+)
 def _result(play: stage.Stage) -> None:
     play.script_voice(*lines.asks(lines.PARCEL_REQUEST, lines.ACKNOWLEDGEMENT))
     play.script_hermes(lines.works(25), lines.answers(lines.PARCEL_ANSWER))
@@ -56,6 +67,7 @@ def _result(play: stage.Stage) -> None:
     play.check("no droplet left", passed=not play.sees("Hermes is working"))
 
 
+@domain.scene("talk-two-results", "Two results one after the other are each told once")
 def _two_results(play: stage.Stage) -> None:
     play.script_voice(*lines.asks(lines.PARCEL_REQUEST), *lines.asks(_MUSEUM_REQUEST))
     play.script_hermes(lines.answers(lines.PARCEL_ANSWER))
@@ -73,6 +85,11 @@ def _two_results(play: stage.Stage) -> None:
     play.shoot("told")
 
 
+@domain.scene(
+    "talk-result-in-open-chat",
+    "With the call's chat open in Apollo, the result appears there",
+    "The voice still tells it, once",
+)
 def _result_in_the_open_chat(play: stage.Stage) -> None:
     play.script_voice(*lines.asks(lines.PARCEL_REQUEST), *lines.asks(_MUSEUM_REQUEST))
     play.script_hermes(lines.answers(lines.PARCEL_ANSWER))
@@ -93,6 +110,11 @@ def _result_in_the_open_chat(play: stage.Stage) -> None:
     )
 
 
+@domain.scene(
+    "talk-repeated-request",
+    "The voice hands the same words over again while the user is silent",
+    "The chat shows the request once, with one answer",
+)
 def _repeated_request(play: stage.Stage) -> None:
     play.script_voice(
         *lines.asks(lines.PARCEL_REQUEST),
@@ -116,6 +138,12 @@ def _repeated_request(play: stage.Stage) -> None:
     play.shoot("asked-once")
 
 
+@domain.scene(
+    "talk-as-it-was-said",
+    "The chat shows what the voice answered itself, in quieter colours",
+    "Goodbyes after the last answer are there when the call has ended",
+    '"Let me look" isn\'t',
+)
 def _as_it_was_said(play: stage.Stage) -> None:
     play.script_voice(
         lines.CUE,
@@ -146,6 +174,11 @@ def _as_it_was_said(play: stage.Stage) -> None:
     play.shoot("in-the-chat")
 
 
+@domain.scene(
+    "talk-steering",
+    "A second request reaches the work in progress",
+    "One answer covers both, and the droplet is gone afterwards",
+)
 def _steering(play: stage.Stage) -> None:
     play.script_voice(*lines.asks(lines.PARCEL_REQUEST), *lines.asks(_STEERING))
     play.script_hermes(lines.works(25), lines.answers(lines.PARCEL_ANSWER))
@@ -168,6 +201,9 @@ def _steering(play: stage.Stage) -> None:
     play.shoot("told")
 
 
+@domain.scene(
+    "talk-late-result", "A result after more than a minute of silence is still told"
+)
 def _late_result(play: stage.Stage) -> None:
     play.script_voice(*lines.asks(lines.PARCEL_REQUEST))
     play.script_hermes(lines.works(75), lines.answers(lines.PARCEL_ANSWER))
@@ -179,6 +215,10 @@ def _late_result(play: stage.Stage) -> None:
     play.shoot("told")
 
 
+@domain.scene(
+    "talk-background-news",
+    "The end of a background job is told as news nobody asked for",
+)
 def _background_news(play: stage.Stage) -> None:
     play.script_voice(*lines.asks("Back up my photos in the background."))
     play.script_hermes(
@@ -200,6 +240,11 @@ def _background_news(play: stage.Stage) -> None:
     )
 
 
+@domain.scene(
+    "talk-skipped-result",
+    "A result that the voice skips is given to it once more",
+    "After that it is unread in the chat, with no third try",
+)
 def _skipped_result(play: stage.Stage) -> None:
     play.script_voice(
         *lines.asks(lines.PARCEL_REQUEST),
@@ -220,6 +265,9 @@ def _skipped_result(play: stage.Stage) -> None:
     play.shoot("not-told")
 
 
+@domain.scene(
+    "talk-interrupted-result", "After an interruption, the voice tells what was missing"
+)
 def _interrupted_result(play: stage.Stage) -> None:
     play.script_voice(
         *lines.asks(lines.PARCEL_REQUEST),
@@ -239,6 +287,9 @@ def _interrupted_result(play: stage.Stage) -> None:
     play.shoot("finished")
 
 
+@domain.scene(
+    "talk-failure", "The voice says that Hermes failed, and the droplet is gone"
+)
 def _failure(play: stage.Stage) -> None:
     play.script_voice(*lines.asks(lines.PARCEL_REQUEST))
     play.script_hermes(*[lines.breaks(_FAILURE)] * 8)
@@ -256,6 +307,11 @@ def _failure(play: stage.Stage) -> None:
     play.shoot("told")
 
 
+@domain.scene(
+    "talk-question",
+    "The voice asks what Hermes needs to know",
+    "The spoken answer reaches Hermes, which goes on",
+)
 def _question(play: stage.Stage) -> None:
     question = "Which station do you want to leave from?"
     answer = "The next train leaves Oriente at nine."
@@ -285,96 +341,18 @@ def _question(play: stage.Stage) -> None:
 CHAPTER = domain.Chapter(
     "Talking and results",
     (
-        domain.Scene(
-            "talk-small-talk",
-            (
-                "The bubble stretches with the words of the voice, then listens",
-                "Hermes gets nothing",
-            ),
-            _small_talk,
-        ),
-        domain.Scene(
-            "talk-result",
-            (
-                "A droplet circles the bubble while Hermes works",
-                "The voice tells the result by itself, once",
-                "The droplet is gone afterwards",
-            ),
-            _result,
-        ),
-        domain.Scene(
-            "talk-two-results",
-            ("Two results one after the other are each told once",),
-            _two_results,
-        ),
-        domain.Scene(
-            "talk-result-in-open-chat",
-            (
-                "With the call's chat open in Apollo, the result appears there",
-                "The voice still tells it, once",
-            ),
-            _result_in_the_open_chat,
-        ),
-        domain.Scene(
-            "talk-repeated-request",
-            (
-                "The voice hands the same words over again while the user is silent",
-                "The chat shows the request once, with one answer",
-            ),
-            _repeated_request,
-        ),
-        domain.Scene(
-            "talk-as-it-was-said",
-            (
-                "The chat shows what the voice answered itself, in quieter colours",
-                "Goodbyes after the last answer are there when the call has ended",
-                '"Let me look" isn\'t',
-            ),
-            _as_it_was_said,
-        ),
-        domain.Scene(
-            "talk-steering",
-            (
-                "A second request reaches the work in progress",
-                "One answer covers both, and the droplet is gone afterwards",
-            ),
-            _steering,
-        ),
-        domain.Scene(
-            "talk-late-result",
-            ("A result after more than a minute of silence is still told",),
-            _late_result,
-        ),
-        domain.Scene(
-            "talk-background-news",
-            ("The end of a background job is told as news nobody asked for",),
-            _background_news,
-        ),
-        domain.Scene(
-            "talk-skipped-result",
-            (
-                "A result that the voice skips is given to it once more",
-                "After that it is unread in the chat, with no third try",
-            ),
-            _skipped_result,
-        ),
-        domain.Scene(
-            "talk-interrupted-result",
-            ("After an interruption, the voice tells what was missing",),
-            _interrupted_result,
-        ),
-        domain.Scene(
-            "talk-failure",
-            ("The voice says that Hermes failed, and the droplet is gone",),
-            _failure,
-        ),
-        domain.Scene(
-            "talk-question",
-            (
-                "The voice asks what Hermes needs to know",
-                "The spoken answer reaches Hermes, which goes on",
-            ),
-            _question,
-        ),
+        _small_talk,
+        _result,
+        _two_results,
+        _result_in_the_open_chat,
+        _repeated_request,
+        _as_it_was_said,
+        _steering,
+        _late_result,
+        _background_news,
+        _skipped_result,
+        _interrupted_result,
+        _failure,
+        _question,
     ),
 )
