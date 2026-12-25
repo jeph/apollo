@@ -180,7 +180,8 @@ def _when_killed(play: stage.Stage) -> None:
 
 
 def _short_loss(play: stage.Stage) -> None:
-    _start_work(play, 20)
+    # The fake voice stays on the lost path and gives up after half a minute.
+    _start_work(play, 12)
     play.set_offline(is_offline=True)
     play.pause(_SHORT_LOSS_SECONDS)
     play.shoot("offline")

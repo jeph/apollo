@@ -58,6 +58,8 @@ def _asked_by_the_voice(play: stage.Stage) -> None:
         lines.user_says("What is on my screen?"),
         lines.voice_says("Can you show me?"),
     )
+    # The home screen can move once while the question is answered.
+    play.show_note(_NOTE)
     play.show_note(_NOTE)
     play.start_live()
     play.cue()
