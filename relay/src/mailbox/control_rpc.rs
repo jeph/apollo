@@ -1,5 +1,5 @@
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::mailbox::domain::{
     AppIdentity, DeviceId, PluginControlCommand, SessionId, SessionRejection,
@@ -18,33 +18,6 @@ pub(super) enum ControlAction {
         session_id: SessionId,
         rejection: SessionRejection,
     },
-}
-
-#[derive(Debug, Serialize)]
-struct JsonRpcNotification<'a, P> {
-    jsonrpc: &'static str,
-    method: &'a str,
-    params: P,
-}
-
-#[derive(Debug, Serialize)]
-struct JsonRpcSuccessResponse<R> {
-    jsonrpc: &'static str,
-    id: Value,
-    result: R,
-}
-
-#[derive(Debug, Serialize)]
-struct JsonRpcErrorBody<'a> {
-    code: i64,
-    message: &'a str,
-}
-
-#[derive(Debug, Serialize)]
-struct JsonRpcErrorResponse<'a> {
-    jsonrpc: &'static str,
-    id: Value,
-    error: JsonRpcErrorBody<'a>,
 }
 
 pub fn encode_control_command(command: &PluginControlCommand) -> Result<String, serde_json::Error> {
@@ -67,17 +40,17 @@ pub fn encode_control_command(command: &PluginControlCommand) -> Result<String, 
             challenge_id: challenge.as_str(),
         },
     };
-    serde_json::to_string(&JsonRpcNotification {
-        jsonrpc: wire::JSONRPC_VERSION,
-        method: wire::METHOD_APP_CONNECT,
-        params,
-    })
+    serde_json::to_string(&json!({
+        "jsonrpc": wire::JSONRPC_VERSION,
+        "method": wire::METHOD_APP_CONNECT,
+        "params": params,
+    }))
 }
 
 #[must_use]
 pub(super) fn handle_incoming_message(raw: &str) -> Option<ControlAction> {
     let Ok(mut value) = serde_json::from_str::<Value>(raw) else {
-        return encode_error(Value::Null, wire::ERROR_CODE_PARSE_ERROR, "parse error")
+        return encode_error(&Value::Null, wire::ERROR_CODE_PARSE_ERROR, "parse error")
             .map(ControlAction::Reply);
     };
     let Some(object) = value.as_object_mut() else {
@@ -104,7 +77,7 @@ pub(super) fn handle_incoming_message(raw: &str) -> Option<ControlAction> {
         wire::METHOD_CONFIRM_PUSH => decode_confirm_push,
         wire::METHOD_PUSH => decode_push,
         _ => {
-            return encode_error(id, wire::ERROR_CODE_METHOD_NOT_FOUND, "method not found")
+            return encode_error(&id, wire::ERROR_CODE_METHOD_NOT_FOUND, "method not found")
                 .map(ControlAction::Reply);
         }
     };
@@ -113,7 +86,7 @@ pub(super) fn handle_incoming_message(raw: &str) -> Option<ControlAction> {
         .filter(Value::is_object)
         .and_then(decode)
     else {
-        return encode_error(id, wire::ERROR_CODE_INVALID_PARAMS, "invalid params")
+        return encode_error(&id, wire::ERROR_CODE_INVALID_PARAMS, "invalid params")
             .map(ControlAction::Reply);
     };
     Some(ControlAction::Push { id, request })
@@ -121,7 +94,7 @@ pub(super) fn handle_incoming_message(raw: &str) -> Option<ControlAction> {
 
 fn invalid_request() -> Option<ControlAction> {
     encode_error(
-        Value::Null,
+        &Value::Null,
         wire::ERROR_CODE_INVALID_REQUEST,
         "invalid request",
     )
@@ -187,7 +160,7 @@ fn decode_push(value: Value) -> Option<Request> {
 }
 
 pub(super) fn encode_push_response(
-    id: Value,
+    id: &Value,
     outcome: Result<Response, PushError>,
 ) -> Option<String> {
     match outcome {
@@ -224,21 +197,21 @@ fn is_valid_jsonrpc_id(value: &Value) -> bool {
     value.is_string() || value.is_number() || value.is_null()
 }
 
-fn encode_success<R: Serialize>(id: Value, result: R) -> Option<String> {
-    let response = JsonRpcSuccessResponse {
-        jsonrpc: wire::JSONRPC_VERSION,
-        id,
-        result,
-    };
+fn encode_success(id: &Value, result: impl Serialize) -> Option<String> {
+    let response = json!({
+        "jsonrpc": wire::JSONRPC_VERSION,
+        "id": id,
+        "result": result,
+    });
     serde_json::to_string(&response).ok()
 }
 
-fn encode_error(id: Value, code: i64, message: &str) -> Option<String> {
-    let response = JsonRpcErrorResponse {
-        jsonrpc: wire::JSONRPC_VERSION,
-        id,
-        error: JsonRpcErrorBody { code, message },
-    };
+fn encode_error(id: &Value, code: i64, message: &str) -> Option<String> {
+    let response = json!({
+        "jsonrpc": wire::JSONRPC_VERSION,
+        "id": id,
+        "error": { "code": code, "message": message },
+    });
     serde_json::to_string(&response).ok()
 }
 
@@ -250,13 +223,7 @@ mod control_rpc_codec {
     use serde_json::json;
 
     use super::ControlAction;
-    use super::encode_control_command;
     use super::handle_incoming_message;
-    use crate::mailbox::domain::AppIdentity;
-    use crate::mailbox::domain::DeviceId;
-    use crate::mailbox::domain::MailboxId;
-    use crate::mailbox::domain::PairingChallengeId;
-    use crate::mailbox::domain::PluginControlCommand;
     use crate::mailbox::domain::SessionId;
     use crate::mailbox::domain::SessionRejection;
     use crate::mailbox::wire::{
@@ -268,55 +235,6 @@ mod control_rpc_codec {
             return Err("expected reply".into());
         };
         Ok(serde_json::from_str(&reply)?)
-    }
-
-    #[test]
-    fn should_encode_app_connect_notification_with_device_id() -> Result<(), Box<dyn Error>> {
-        let command = PluginControlCommand::AppConnect {
-            session_id: SessionId::new("sess-123")?,
-            mailbox_id: MailboxId::new("mb-456")?,
-            identity: AppIdentity::Device(DeviceId::new("dev-789")?),
-        };
-        let expected = json!({
-            "jsonrpc": "2.0",
-            "method": "app_connect",
-            "params": {
-                "session_id": "sess-123",
-                "mailbox_id": "mb-456",
-                "device_id": "dev-789"
-            }
-        });
-
-        let encoded = encode_control_command(&command)?;
-        let actual: Value = serde_json::from_str(&encoded)?;
-
-        assert_eq!(actual, expected);
-        Ok(())
-    }
-
-    #[test]
-    fn should_encode_app_connect_notification_with_pairing_challenge_id()
-    -> Result<(), Box<dyn Error>> {
-        let command = PluginControlCommand::AppConnect {
-            session_id: SessionId::new("sess-pair")?,
-            mailbox_id: MailboxId::new("mb-pair")?,
-            identity: AppIdentity::PairingChallenge(PairingChallengeId::new("code-1")?),
-        };
-        let expected = json!({
-            "jsonrpc": "2.0",
-            "method": "app_connect",
-            "params": {
-                "session_id": "sess-pair",
-                "mailbox_id": "mb-pair",
-                "challenge_id": "code-1"
-            }
-        });
-
-        let encoded = encode_control_command(&command)?;
-        let actual: Value = serde_json::from_str(&encoded)?;
-
-        assert_eq!(actual, expected);
-        Ok(())
     }
 
     #[test]

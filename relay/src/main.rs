@@ -1,4 +1,5 @@
 use std::env;
+use std::fmt::Display;
 use std::process::ExitCode;
 use std::sync::Arc;
 
@@ -25,6 +26,20 @@ const SERVICE_NAME: &str = env!("CARGO_PKG_NAME");
 
 #[tokio::main]
 async fn main() -> ExitCode {
+    match run().await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(code) => code,
+    }
+}
+
+fn startup_failure<E: Display>(message: &'static str) -> impl FnOnce(E) -> ExitCode {
+    move |error| {
+        tracing::error!(%error, "{message}");
+        ExitCode::FAILURE
+    }
+}
+
+async fn run() -> Result<(), ExitCode> {
     let profile = BuildProfile::current();
     let raw_bind_addr = env::var(BIND_ADDR_ENV).ok();
     let raw_log_filter = env::var(LOG_FILTER_ENV).ok();
@@ -32,40 +47,21 @@ async fn main() -> ExitCode {
     let resolved_log_filter = config::resolve_log_filter(raw_log_filter.as_deref(), profile);
     init_tracing(profile, &resolved_log_filter);
 
-    let bind_addr = match config::bind_address(raw_bind_addr.as_deref()) {
-        Ok(bind_addr) => bind_addr,
-        Err(error) => {
-            tracing::error!(%error, "failed to load server configuration");
-            return ExitCode::FAILURE;
-        }
-    };
+    let bind_addr = config::bind_address(raw_bind_addr.as_deref())
+        .map_err(startup_failure("failed to load server configuration"))?;
 
-    let mailbox = match MailboxConfig::default().with_limits(|key| env::var(key).ok()) {
-        Ok(mailbox) => mailbox,
-        Err(error) => {
-            tracing::error!(%error, "failed to configure mailbox limits");
-            return ExitCode::FAILURE;
-        }
-    };
-    let limits = match Limits::from_env(|key| {
+    let mailbox = MailboxConfig::default()
+        .with_limits(|key| env::var(key).ok())
+        .map_err(startup_failure("failed to configure mailbox limits"))?;
+    let limits = Limits::from_env(|key| {
         env::var_os(key).map(|value| value.into_string().unwrap_or_default())
-    }) {
-        Ok(limits) => limits,
-        Err(error) => {
-            tracing::error!(%error, "failed to configure connection limits");
-            return ExitCode::FAILURE;
-        }
-    };
+    })
+    .map_err(startup_failure("failed to configure connection limits"))?;
 
-    let password = match RelayPassword::from_env_value(env::var_os(PASSWORD_ENV)) {
-        Ok(password) => password,
-        Err(error) => {
-            tracing::error!(%error, "failed to configure the relay password");
-            return ExitCode::FAILURE;
-        }
-    };
+    let password = RelayPassword::from_env_value(env::var_os(PASSWORD_ENV))
+        .map_err(startup_failure("failed to configure the relay password"))?;
 
-    let push = match env::var_os(CREDENTIALS_ENV)
+    let push = env::var_os(CREDENTIALS_ENV)
         .as_deref()
         .map(|path| {
             let keys = env::var_os("RELAY_PUSH_GRANT_KEY_FILE")
@@ -73,25 +69,16 @@ async fn main() -> ExitCode {
             push::from_service_account(path.as_ref(), keys.as_ref())
         })
         .transpose()
-    {
-        Ok(sender) => sender,
-        Err(error) => {
-            tracing::error!(%error, "failed to configure FCM delivery");
-            return ExitCode::FAILURE;
-        }
-    };
+        .map_err(startup_failure("failed to configure FCM delivery"))?;
 
-    let listener = match TcpListener::bind(bind_addr).await {
-        Ok(listener) => listener,
-        Err(error) => {
-            tracing::error!(
-                %bind_addr,
-                %error,
-                "failed to bind TCP listener"
-            );
-            return ExitCode::FAILURE;
-        }
-    };
+    let listener = TcpListener::bind(bind_addr).await.map_err(|error| {
+        tracing::error!(
+            %bind_addr,
+            %error,
+            "failed to bind TCP listener"
+        );
+        ExitCode::FAILURE
+    })?;
 
     tracing::info!(
         %bind_addr,
@@ -111,7 +98,7 @@ async fn main() -> ExitCode {
 
     server::serve(listener, router, shutdown_signal(), limits).await;
 
-    ExitCode::SUCCESS
+    Ok(())
 }
 
 fn init_tracing(profile: BuildProfile, filter_directives: &str) {

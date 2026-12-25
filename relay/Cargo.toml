@@ -28,16 +28,9 @@ uuid = { version = "1.29.3", features = ["v4"] }
 
 [dev-dependencies]
 tokio = { version = "1.54.2", features = ["io-util", "test-util"] }
-http-body-util = "0.1.5"
 tokio-tungstenite = "0.30.0"
 
-[profile.dev]
-opt-level = 0
-debug = true
-overflow-checks = true
-
 [profile.release]
-opt-level = 3
 lto = "thin"
 codegen-units = 1
 strip = "symbols"

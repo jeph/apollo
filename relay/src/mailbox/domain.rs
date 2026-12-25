@@ -10,13 +10,11 @@ use tokio::sync::oneshot;
 use tokio::sync::{Mutex, Semaphore};
 
 pub const MAX_IDENTIFIER_LEN: usize = 128;
-pub const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-pub const DEFAULT_MAX_PENDING_SESSIONS_PER_MAILBOX: usize = 8;
-pub const DEFAULT_CONTROL_CHANNEL_CAPACITY: usize = 64;
 pub const MAX_APP_HANDSHAKE_BYTES: usize = 1024;
-pub const DEFAULT_MAX_CONTROL_MESSAGE_BYTES: usize = 64 * 1024;
-pub const DEFAULT_MAX_DATA_MESSAGE_BYTES: usize = 65_535;
+pub const MAX_CONTROL_MESSAGE_BYTES: usize = 64 * 1024;
+pub const MAX_DATA_MESSAGE_BYTES: usize = 65_535;
 
+const CONTROL_CHANNEL_CAPACITY: usize = 64;
 pub(super) const MAX_PUSHES_PER_MAILBOX: usize = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,24 +26,18 @@ pub struct MailboxConfig {
     pub liveness_timeout: Duration,
     pub max_sessions_per_mailbox: usize,
     pub max_pending_sessions_per_mailbox: usize,
-    pub control_channel_capacity: usize,
-    pub max_control_message_bytes: usize,
-    pub max_data_message_bytes: usize,
 }
 
 impl Default for MailboxConfig {
     fn default() -> Self {
         Self {
-            connect_timeout: DEFAULT_CONNECT_TIMEOUT,
+            connect_timeout: Duration::from_secs(10),
             proof_timeout: Duration::from_secs(5),
             ping_interval: Duration::from_secs(30),
             max_data_ping_interval: Duration::from_secs(45),
             liveness_timeout: Duration::from_secs(90),
             max_sessions_per_mailbox: 16,
-            max_pending_sessions_per_mailbox: DEFAULT_MAX_PENDING_SESSIONS_PER_MAILBOX,
-            control_channel_capacity: DEFAULT_CONTROL_CHANNEL_CAPACITY,
-            max_control_message_bytes: DEFAULT_MAX_CONTROL_MESSAGE_BYTES,
-            max_data_message_bytes: DEFAULT_MAX_DATA_MESSAGE_BYTES,
+            max_pending_sessions_per_mailbox: 8,
         }
     }
 }
@@ -73,26 +65,21 @@ impl IdentifierKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[must_use]
 pub enum IdentifierError {
-    Empty {
-        kind: IdentifierKind,
-    },
-    TooLong {
-        kind: IdentifierKind,
-        max_len: usize,
-    },
-    InvalidCharacters {
-        kind: IdentifierKind,
-    },
+    Empty(IdentifierKind),
+    TooLong(IdentifierKind),
+    InvalidCharacters(IdentifierKind),
 }
 
 impl fmt::Display for IdentifierError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Empty { kind } => write!(f, "{} must not be empty", kind.as_str()),
-            Self::TooLong { kind, max_len } => {
-                write!(f, "{} exceeds maximum length of {max_len}", kind.as_str())
-            }
-            Self::InvalidCharacters { kind } => write!(
+            Self::Empty(kind) => write!(f, "{} must not be empty", kind.as_str()),
+            Self::TooLong(kind) => write!(
+                f,
+                "{} exceeds maximum length of {MAX_IDENTIFIER_LEN}",
+                kind.as_str()
+            ),
+            Self::InvalidCharacters(kind) => write!(
                 f,
                 "{} must contain only ASCII letters, digits, '-' or '_'",
                 kind.as_str()
@@ -105,19 +92,16 @@ impl Error for IdentifierError {}
 
 fn validate_identifier(raw: String, kind: IdentifierKind) -> Result<String, IdentifierError> {
     if raw.is_empty() {
-        return Err(IdentifierError::Empty { kind });
+        return Err(IdentifierError::Empty(kind));
     }
     if raw.len() > MAX_IDENTIFIER_LEN {
-        return Err(IdentifierError::TooLong {
-            kind,
-            max_len: MAX_IDENTIFIER_LEN,
-        });
+        return Err(IdentifierError::TooLong(kind));
     }
     if !raw
         .bytes()
         .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
     {
-        return Err(IdentifierError::InvalidCharacters { kind });
+        return Err(IdentifierError::InvalidCharacters(kind));
     }
     Ok(raw)
 }
@@ -221,13 +205,6 @@ pub enum AppSessionError {
     TooManyPendingSessions,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[must_use]
-pub enum PendingSessionFailure {
-    PluginOffline,
-    Rejected(SessionRejection),
-}
-
 pub trait SessionIdGenerator: Send + Sync {
     fn generate(&self) -> SessionId;
 }
@@ -240,102 +217,34 @@ pub struct PluginRegistration {
     pub(super) push_slots: Arc<Semaphore>,
 }
 
+#[derive(Debug)]
 pub struct PendingAppSession<P> {
     pub session_id: SessionId,
-    pub peer_rx: oneshot::Receiver<Result<P, PendingSessionFailure>>,
+    pub peer_rx: oneshot::Receiver<Result<P, SessionRejection>>,
 }
 
-impl<P> fmt::Debug for PendingAppSession<P> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("PendingAppSession")
-            .field("session_id", &self.session_id)
-            .finish_non_exhaustive()
-    }
-}
+type PeerSender<P> = oneshot::Sender<Result<P, SessionRejection>>;
 
-struct RegisteredPlugin {
+struct RegisteredPlugin<P> {
     registration_id: RegistrationId,
     command_tx: mpsc::Sender<PluginControlCommand>,
     replaced_tx: oneshot::Sender<()>,
     push_slots: Arc<Semaphore>,
-}
-
-struct PendingEntry<P> {
-    mailbox_id: MailboxId,
-    registration_id: RegistrationId,
-    peer_tx: oneshot::Sender<Result<P, PendingSessionFailure>>,
+    pending: HashMap<SessionId, PeerSender<P>>,
 }
 
 struct RegistryState<P> {
     next_registration_id: u64,
-    plugins: HashMap<MailboxId, RegisteredPlugin>,
-    pending: HashMap<SessionId, PendingEntry<P>>,
-    pending_counts: HashMap<MailboxId, usize>,
+    plugins: HashMap<MailboxId, RegisteredPlugin<P>>,
 }
 
 impl<P> RegistryState<P> {
-    fn new() -> Self {
-        Self {
-            next_registration_id: 1,
-            plugins: HashMap::new(),
-            pending: HashMap::new(),
-            pending_counts: HashMap::new(),
-        }
-    }
-
-    fn pending_count(&self, mailbox_id: &MailboxId) -> usize {
-        self.pending_counts.get(mailbox_id).copied().unwrap_or(0)
-    }
-
-    fn insert_pending(&mut self, session_id: SessionId, entry: PendingEntry<P>) {
-        *self
-            .pending_counts
-            .entry(entry.mailbox_id.clone())
-            .or_default() += 1;
-        self.pending.insert(session_id, entry);
-    }
-
-    fn remove_pending(&mut self, session_id: &SessionId) -> Option<PendingEntry<P>> {
-        let entry = self.pending.remove(session_id)?;
-        if let Some(count) = self.pending_counts.get_mut(&entry.mailbox_id) {
-            *count -= 1;
-            if *count == 0 {
-                self.pending_counts.remove(&entry.mailbox_id);
-            }
-        }
-        Some(entry)
-    }
-
     fn take_pending(
         &mut self,
         mailbox_id: &MailboxId,
         session_id: &SessionId,
-    ) -> Option<PendingEntry<P>> {
-        let matches_mailbox = self
-            .pending
-            .get(session_id)
-            .is_some_and(|pending| pending.mailbox_id == *mailbox_id);
-        if !matches_mailbox {
-            return None;
-        }
-        self.remove_pending(session_id)
-    }
-
-    fn fail_pending_for_registration(&mut self, registration_id: RegistrationId) {
-        let session_ids: Vec<SessionId> = self
-            .pending
-            .iter()
-            .filter(|(_, entry)| entry.registration_id == registration_id)
-            .map(|(session_id, _)| session_id.clone())
-            .collect();
-
-        for session_id in session_ids {
-            if let Some(entry) = self.remove_pending(&session_id) {
-                let _ = entry
-                    .peer_tx
-                    .send(Err(PendingSessionFailure::PluginOffline));
-            }
-        }
+    ) -> Option<PeerSender<P>> {
+        self.plugins.get_mut(mailbox_id)?.pending.remove(session_id)
     }
 }
 
@@ -382,7 +291,10 @@ impl<P> MailboxRegistry<P> {
         Self {
             config,
             id_generator,
-            state: Mutex::new(RegistryState::new()),
+            state: Mutex::new(RegistryState {
+                next_registration_id: 1,
+                plugins: HashMap::new(),
+            }),
             sessions: SessionCounts::default(),
         }
     }
@@ -408,11 +320,16 @@ impl<P> MailboxRegistry<P> {
     pub(super) fn counts(&self) -> Option<(usize, usize, usize)> {
         let state = self.state.try_lock().ok()?;
         let sessions = self.sessions.0.try_lock().ok()?.values().sum();
-        Some((state.plugins.len(), state.pending.len(), sessions))
+        let pending = state
+            .plugins
+            .values()
+            .map(|plugin| plugin.pending.len())
+            .sum();
+        Some((state.plugins.len(), pending, sessions))
     }
 
     pub async fn register_plugin(&self, mailbox_id: MailboxId) -> PluginRegistration {
-        let (command_tx, commands) = mpsc::channel(self.config.control_channel_capacity);
+        let (command_tx, commands) = mpsc::channel(CONTROL_CHANNEL_CAPACITY);
         let (replaced_tx, replaced) = oneshot::channel();
 
         let (registration_id, push_slots) = {
@@ -431,11 +348,11 @@ impl<P> MailboxRegistry<P> {
                     command_tx,
                     replaced_tx,
                     push_slots: Arc::clone(&push_slots),
+                    pending: HashMap::new(),
                 },
             );
 
             if let Some(old_plugin) = previous {
-                state.fail_pending_for_registration(old_plugin.registration_id);
                 let _ = old_plugin.replaced_tx.send(());
             }
 
@@ -460,7 +377,6 @@ impl<P> MailboxRegistry<P> {
         if is_current {
             state.plugins.remove(mailbox_id);
         }
-        state.fail_pending_for_registration(registration_id);
     }
 
     pub async fn request_app_session(
@@ -470,17 +386,16 @@ impl<P> MailboxRegistry<P> {
     ) -> Result<PendingAppSession<P>, AppSessionError> {
         let mut state = self.state.lock().await;
 
-        let Some(plugin) = state.plugins.get(mailbox_id) else {
+        let Some(plugin) = state.plugins.get_mut(mailbox_id) else {
             return Err(AppSessionError::PluginOffline);
         };
 
-        if state.pending_count(mailbox_id) >= self.config.max_pending_sessions_per_mailbox {
+        if plugin.pending.len() >= self.config.max_pending_sessions_per_mailbox {
             return Err(AppSessionError::TooManyPendingSessions);
         }
 
         let session_id = self.id_generator.generate();
 
-        let registration_id = plugin.registration_id;
         let command = PluginControlCommand::AppConnect {
             session_id: session_id.clone(),
             mailbox_id: mailbox_id.clone(),
@@ -494,14 +409,7 @@ impl<P> MailboxRegistry<P> {
         }
 
         let (peer_tx, peer_rx) = oneshot::channel();
-        state.insert_pending(
-            session_id.clone(),
-            PendingEntry {
-                mailbox_id: mailbox_id.clone(),
-                registration_id,
-                peer_tx,
-            },
-        );
+        plugin.pending.insert(session_id.clone(), peer_tx);
 
         Ok(PendingAppSession {
             session_id,
@@ -509,9 +417,13 @@ impl<P> MailboxRegistry<P> {
         })
     }
 
-    pub async fn cancel_pending_session(&self, session_id: &SessionId) -> bool {
+    pub async fn cancel_pending_session(
+        &self,
+        mailbox_id: &MailboxId,
+        session_id: &SessionId,
+    ) -> bool {
         let mut state = self.state.lock().await;
-        state.remove_pending(session_id).is_some()
+        state.take_pending(mailbox_id, session_id).is_some()
     }
 
     pub async fn reject_pending_session(
@@ -520,13 +432,11 @@ impl<P> MailboxRegistry<P> {
         session_id: &SessionId,
         rejection: SessionRejection,
     ) -> bool {
-        let entry = self.state.lock().await.take_pending(mailbox_id, session_id);
-        let Some(entry) = entry else {
+        let pending = self.state.lock().await.take_pending(mailbox_id, session_id);
+        let Some(peer_tx) = pending else {
             return false;
         };
-        let _ = entry
-            .peer_tx
-            .send(Err(PendingSessionFailure::Rejected(rejection)));
+        let _ = peer_tx.send(Err(rejection));
         true
     }
 
@@ -536,13 +446,13 @@ impl<P> MailboxRegistry<P> {
         session_id: &SessionId,
         peer: P,
     ) -> Result<(), P> {
-        let entry = self.state.lock().await.take_pending(mailbox_id, session_id);
+        let pending = self.state.lock().await.take_pending(mailbox_id, session_id);
 
-        let Some(entry) = entry else {
+        let Some(peer_tx) = pending else {
             return Err(peer);
         };
 
-        if let Err(Ok(returned_peer)) = entry.peer_tx.send(Ok(peer)) {
+        if let Err(Ok(returned_peer)) = peer_tx.send(Ok(peer)) {
             return Err(returned_peer);
         }
         Ok(())
@@ -594,21 +504,15 @@ mod identifiers {
     fn should_reject_empty_identifiers() {
         assert_eq!(
             MailboxId::new(""),
-            Err(IdentifierError::Empty {
-                kind: IdentifierKind::MailboxId,
-            })
+            Err(IdentifierError::Empty(IdentifierKind::MailboxId))
         );
         assert_eq!(
             SessionId::new(""),
-            Err(IdentifierError::Empty {
-                kind: IdentifierKind::SessionId,
-            })
+            Err(IdentifierError::Empty(IdentifierKind::SessionId))
         );
         assert_eq!(
             DeviceId::new(""),
-            Err(IdentifierError::Empty {
-                kind: IdentifierKind::DeviceId,
-            })
+            Err(IdentifierError::Empty(IdentifierKind::DeviceId))
         );
     }
 
@@ -620,10 +524,7 @@ mod identifiers {
 
         assert_eq!(
             actual,
-            Err(IdentifierError::TooLong {
-                kind: IdentifierKind::SessionId,
-                max_len: MAX_IDENTIFIER_LEN,
-            })
+            Err(IdentifierError::TooLong(IdentifierKind::SessionId))
         );
     }
 
@@ -632,9 +533,7 @@ mod identifiers {
         for invalid in ["has space", "a/b", "a.b", "héllo", "emoji😀", "line\nbreak"] {
             assert_eq!(
                 DeviceId::new(invalid),
-                Err(IdentifierError::InvalidCharacters {
-                    kind: IdentifierKind::DeviceId,
-                }),
+                Err(IdentifierError::InvalidCharacters(IdentifierKind::DeviceId)),
                 "expected '{invalid}' to be rejected"
             );
         }
@@ -668,7 +567,6 @@ mod mailbox_registry {
     use super::MailboxId;
     use super::MailboxRegistry;
     use super::PairingChallengeId;
-    use super::PendingSessionFailure;
     use super::PluginControlCommand;
     use super::SessionId;
     use super::SessionIdGenerator;
@@ -768,10 +666,7 @@ mod mailbox_registry {
         let mut second = registry.register_plugin(mailbox.clone()).await;
 
         assert_eq!(first.replaced.await, Ok(()));
-        assert_eq!(
-            pending_before_replace.peer_rx.await?,
-            Err(PendingSessionFailure::PluginOffline)
-        );
+        assert!(pending_before_replace.peer_rx.await.is_err());
 
         registry
             .unregister_plugin(&mailbox, first.registration_id)
@@ -808,10 +703,7 @@ mod mailbox_registry {
             .unregister_plugin(&mailbox, registration.registration_id)
             .await;
 
-        assert_eq!(
-            pending.peer_rx.await?,
-            Err(PendingSessionFailure::PluginOffline)
-        );
+        assert!(pending.peer_rx.await.is_err());
         assert_eq!(
             registry.request_app_session(&mailbox, phone()?).await.err(),
             Some(AppSessionError::PluginOffline)
@@ -877,11 +769,75 @@ mod mailbox_registry {
         let third = registry.request_app_session(&mailbox, phone()?).await;
         assert_eq!(third.err(), Some(AppSessionError::TooManyPendingSessions));
 
-        assert!(registry.cancel_pending_session(&first.session_id).await);
-        assert!(!registry.cancel_pending_session(&first.session_id).await);
+        assert!(
+            registry
+                .cancel_pending_session(&mailbox, &first.session_id)
+                .await
+        );
+        assert!(
+            !registry
+                .cancel_pending_session(&mailbox, &first.session_id)
+                .await
+        );
 
         let retry = registry.request_app_session(&mailbox, phone()?).await;
         assert!(retry.is_ok(), "expected slot to open after cancellation");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn should_free_pending_slots_on_replacement_and_keep_new_sessions_on_old_unregister()
+    -> Result<(), Box<dyn Error>> {
+        let config = MailboxConfig {
+            max_pending_sessions_per_mailbox: 1,
+            ..MailboxConfig::default()
+        };
+        let registry = new_registry(config);
+        let mailbox = MailboxId::new("mailbox-reconnect")?;
+        let first = registry.register_plugin(mailbox.clone()).await;
+        let _abandoned = registry
+            .request_app_session(&mailbox, phone()?)
+            .await
+            .map_err(|err| format!("unexpected error: {err:?}"))?;
+
+        let _second = registry.register_plugin(mailbox.clone()).await;
+        let pending = registry
+            .request_app_session(&mailbox, phone()?)
+            .await
+            .map_err(|err| format!("unexpected error: {err:?}"))?;
+        registry
+            .unregister_plugin(&mailbox, first.registration_id)
+            .await;
+
+        let attach = registry
+            .attach_plugin_data(&mailbox, &pending.session_id, FakePeer(7))
+            .await;
+        assert_eq!(attach, Ok(()));
+        assert_eq!(pending.peer_rx.await?, Ok(FakePeer(7)));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn should_limit_pending_sessions_per_mailbox_and_report_their_total()
+    -> Result<(), Box<dyn Error>> {
+        let config = MailboxConfig {
+            max_pending_sessions_per_mailbox: 1,
+            ..MailboxConfig::default()
+        };
+        let registry = new_registry(config);
+        let busy = MailboxId::new("mailbox-busy")?;
+        let other = MailboxId::new("mailbox-other")?;
+        let _busy_registration = registry.register_plugin(busy.clone()).await;
+        let _other_registration = registry.register_plugin(other.clone()).await;
+
+        let first = registry.request_app_session(&busy, phone()?).await;
+        let excess = registry.request_app_session(&busy, phone()?).await;
+        let elsewhere = registry.request_app_session(&other, phone()?).await;
+
+        assert!(first.is_ok());
+        assert_eq!(excess.err(), Some(AppSessionError::TooManyPendingSessions));
+        assert!(elsewhere.is_ok());
+        assert_eq!(registry.counts(), Some((2, 2, 0)));
         Ok(())
     }
 
@@ -909,12 +865,7 @@ mod mailbox_registry {
             .await;
 
         assert!(rejected);
-        assert_eq!(
-            pending.peer_rx.await?,
-            Err(PendingSessionFailure::Rejected(
-                SessionRejection::Unauthorized
-            ))
-        );
+        assert_eq!(pending.peer_rx.await?, Err(SessionRejection::Unauthorized));
         let attach = registry
             .attach_plugin_data(&mailbox, &pending.session_id, FakePeer(5))
             .await;

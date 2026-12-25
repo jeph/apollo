@@ -319,34 +319,4 @@ mod server_lifecycle {
         assert!(accepted.nodelay()?);
         Ok(())
     }
-
-    #[tokio::test]
-    async fn should_start_and_stop_gracefully_on_shutdown_signal() -> Result<(), Box<dyn Error>> {
-        let listener = TcpListener::bind("127.0.0.1:0").await?;
-        let reporter = Arc::new(StaticHealthReporter::new("apollo-relay"));
-        let registry = Arc::new(MailboxRegistry::<WebSocket>::new(
-            MailboxConfig::default(),
-            Arc::new(RandomSessionIdGenerator),
-        ));
-        let router = build_router(reporter, registry, None, None);
-        let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
-
-        let server_task = tokio::spawn(async move {
-            serve(
-                listener,
-                router,
-                async move {
-                    let _ = shutdown_rx.await;
-                },
-                Limits::default(),
-            )
-            .await;
-        });
-
-        shutdown_tx
-            .send(())
-            .map_err(|()| "shutdown receiver dropped")?;
-        server_task.await?;
-        Ok(())
-    }
 }

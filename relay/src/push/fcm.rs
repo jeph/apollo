@@ -1,6 +1,5 @@
 mod payload;
 
-use std::fmt;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -22,12 +21,6 @@ pub(super) struct FcmSender {
     client: Client,
     auth: GoogleAuth,
     endpoint: String,
-}
-
-impl fmt::Debug for FcmSender {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("FcmSender").finish_non_exhaustive()
-    }
 }
 
 enum Retry {

@@ -77,14 +77,7 @@ impl fmt::Display for ConfigError {
     }
 }
 
-impl Error for ConfigError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::InvalidBindAddress { source, .. } => Some(source),
-            Self::InvalidLimit(_) | Self::InvalidPassword => None,
-        }
-    }
-}
+impl Error for ConfigError {}
 
 pub fn bind_address(raw: Option<&str>) -> Result<SocketAddr, ConfigError> {
     let Some(raw) = raw else {

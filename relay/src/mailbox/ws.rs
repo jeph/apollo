@@ -28,7 +28,6 @@ use futures_util::stream::SplitSink;
 use futures_util::stream::SplitStream;
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use serde::Deserialize;
-use serde::Serialize;
 use tokio::sync::{Semaphore, mpsc};
 use tokio::time;
 
@@ -39,12 +38,13 @@ use crate::mailbox::domain::AppIdentity;
 use crate::mailbox::domain::AppSessionError;
 use crate::mailbox::domain::DeviceId;
 use crate::mailbox::domain::MAX_APP_HANDSHAKE_BYTES;
+use crate::mailbox::domain::MAX_CONTROL_MESSAGE_BYTES;
+use crate::mailbox::domain::MAX_DATA_MESSAGE_BYTES;
 use crate::mailbox::domain::MailboxConfig;
 use crate::mailbox::domain::MailboxId;
 use crate::mailbox::domain::MailboxRegistry;
 use crate::mailbox::domain::PairingChallengeId;
 use crate::mailbox::domain::PendingAppSession;
-use crate::mailbox::domain::PendingSessionFailure;
 use crate::mailbox::domain::PluginControlCommand;
 use crate::mailbox::domain::SessionId;
 use crate::mailbox::domain::SessionRejection;
@@ -60,18 +60,8 @@ const CONTROL_QUEUE_CAPACITY: usize = 32;
 const DELIVERY_BUDGET: Duration = Duration::from_secs(15);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(20);
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
-const CLOSE_CODE_AUTHENTICATION_FAILED: u16 = 1008;
 const MAX_CONCURRENT_PUSHES: usize = 64;
 const HANDSHAKE_SCHEME: &str = "Noise ";
-
-pub const CLOSE_CODE_PROTOCOL_ERROR: u16 = 1002;
-pub const CLOSE_CODE_UNSUPPORTED_DATA: u16 = 1003;
-pub const CLOSE_CODE_APP_REFUSED: u16 = 4403;
-pub const CLOSE_CODE_PLUGIN_OFFLINE: u16 = 4404;
-pub const CLOSE_CODE_PLUGIN_CONNECT_TIMEOUT: u16 = 4408;
-pub const CLOSE_CODE_PLUGIN_REPLACED: u16 = 4409;
-pub const CLOSE_CODE_SESSION_NOT_FOUND: u16 = 4410;
-pub const CLOSE_CODE_TOO_MANY_PENDING_SESSIONS: u16 = 4413;
 
 #[derive(Debug, Deserialize)]
 struct AppConnectQuery {
@@ -96,11 +86,6 @@ impl AppConnectQuery {
     }
 }
 
-#[derive(Debug, Serialize)]
-struct ErrorResponseDto {
-    error: String,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum RelayClose {
     AuthenticationFailed,
@@ -119,48 +104,27 @@ pub(super) enum RelayClose {
 }
 
 impl RelayClose {
-    const fn code(self) -> u16 {
-        match self {
-            Self::UnsupportedDataFrame | Self::UnsupportedControlFrame => {
-                CLOSE_CODE_UNSUPPORTED_DATA
-            }
-            Self::AuthenticationFailed => CLOSE_CODE_AUTHENTICATION_FAILED,
-            Self::Unresponsive => 1001,
-            Self::ControlBackpressure => 1013,
-            Self::PrematureFrame => CLOSE_CODE_PROTOCOL_ERROR,
-            Self::AppRefused => CLOSE_CODE_APP_REFUSED,
-            Self::PluginOffline => CLOSE_CODE_PLUGIN_OFFLINE,
-            Self::PluginConnectTimeout => CLOSE_CODE_PLUGIN_CONNECT_TIMEOUT,
-            Self::PluginReplaced => CLOSE_CODE_PLUGIN_REPLACED,
-            Self::SessionNotFound => CLOSE_CODE_SESSION_NOT_FOUND,
-            Self::TooManyPendingSessions | Self::SessionLimit => {
-                CLOSE_CODE_TOO_MANY_PENDING_SESSIONS
-            }
-        }
-    }
-
-    const fn reason(self) -> &'static str {
-        match self {
-            Self::UnsupportedDataFrame => "only binary frames are supported",
-            Self::UnsupportedControlFrame => "control channel accepts text JSON-RPC frames only",
-            Self::AuthenticationFailed => "plugin authentication failed",
-            Self::Unresponsive => "heartbeat timeout",
-            Self::SessionLimit => "mailbox session limit reached",
-            Self::ControlBackpressure => "control queue full",
-            Self::PrematureFrame => "frame sent before the handshake reply",
-            Self::AppRefused => "plugin refused the connection",
-            Self::PluginOffline => "plugin not registered",
-            Self::PluginConnectTimeout => "plugin did not connect in time",
-            Self::PluginReplaced => "replaced by newer plugin connection",
-            Self::SessionNotFound => "session not found",
-            Self::TooManyPendingSessions => "too many pending sessions",
-        }
-    }
-
     const fn into_frame(self) -> CloseFrame {
+        let (code, reason) = match self {
+            Self::Unresponsive => (1001, "heartbeat timeout"),
+            Self::PrematureFrame => (1002, "frame sent before the handshake reply"),
+            Self::UnsupportedDataFrame => (1003, "only binary frames are supported"),
+            Self::UnsupportedControlFrame => {
+                (1003, "control channel accepts text JSON-RPC frames only")
+            }
+            Self::AuthenticationFailed => (1008, "plugin authentication failed"),
+            Self::ControlBackpressure => (1013, "control queue full"),
+            Self::AppRefused => (4403, "plugin refused the connection"),
+            Self::PluginOffline => (4404, "plugin not registered"),
+            Self::PluginConnectTimeout => (4408, "plugin did not connect in time"),
+            Self::PluginReplaced => (4409, "replaced by newer plugin connection"),
+            Self::SessionNotFound => (4410, "session not found"),
+            Self::SessionLimit => (4413, "mailbox session limit reached"),
+            Self::TooManyPendingSessions => (4413, "too many pending sessions"),
+        };
         CloseFrame {
-            code: self.code(),
-            reason: Utf8Bytes::from_static(self.reason()),
+            code,
+            reason: Utf8Bytes::from_static(reason),
         }
     }
 }
@@ -264,7 +228,15 @@ impl ControlState {
                 session_id,
                 rejection,
             } => {
-                self.reject_session(mailbox, &session_id, rejection).await;
+                if self
+                    .registry
+                    .reject_pending_session(mailbox, &session_id, rejection)
+                    .await
+                {
+                    self.activity
+                        .sessions_rejected
+                        .fetch_add(1, Ordering::Relaxed);
+                }
                 ControlReply::Immediate(None)
             }
             ControlAction::Push { id, request } => {
@@ -274,23 +246,6 @@ impl ControlState {
                 };
                 self.dispatch(id, request, origin, mailbox_slots)
             }
-        }
-    }
-
-    async fn reject_session(
-        &self,
-        mailbox: &MailboxId,
-        session_id: &SessionId,
-        rejection: SessionRejection,
-    ) {
-        if self
-            .registry
-            .reject_pending_session(mailbox, session_id, rejection)
-            .await
-        {
-            self.activity
-                .sessions_rejected
-                .fetch_add(1, Ordering::Relaxed);
         }
     }
 
@@ -316,7 +271,7 @@ impl ControlState {
                 return ControlReply::Pending(async move {
                     let _slots = slots;
                     let outcome = self.deliver(service, push).await;
-                    control_rpc::encode_push_response(id, outcome)
+                    control_rpc::encode_push_response(&id, outcome)
                 });
             }
             Err(error) => Err(error),
@@ -332,7 +287,7 @@ impl ControlState {
         if let Some(counter) = counter {
             counter.fetch_add(1, Ordering::Relaxed);
         }
-        ControlReply::Immediate(control_rpc::encode_push_response(id, response))
+        ControlReply::Immediate(control_rpc::encode_push_response(&id, response))
     }
 
     async fn deliver(&self, service: &PushService, push: Push) -> Result<PushResponse, PushError> {
@@ -397,9 +352,8 @@ async fn upgrade_plugin_control(
         Err(status) => return status.into_response(),
     };
     let config = control.registry.config();
-    let max_bytes = config.max_control_message_bytes;
 
-    bounded_socket(ws, max_bytes).on_upgrade(move |mut socket| async move {
+    bounded_socket(ws, MAX_CONTROL_MESSAGE_BYTES).on_upgrade(move |mut socket| async move {
         let Some(mailbox) = proof::control(&mut socket, config.proof_timeout).await else {
             connection.authentication_failed();
             return;
@@ -419,9 +373,8 @@ async fn upgrade_plugin_data(
         return status.into_response();
     }
     let config = registry.config();
-    let max_bytes = config.max_data_message_bytes;
 
-    bounded_socket(ws, max_bytes).on_upgrade(move |mut socket| async move {
+    bounded_socket(ws, MAX_DATA_MESSAGE_BYTES).on_upgrade(move |mut socket| async move {
         let Some((mailbox, session)) = proof::data(&mut socket, config.proof_timeout).await else {
             connection.authentication_failed();
             return;
@@ -453,9 +406,8 @@ async fn upgrade_app_data(
         Ok(identity) => identity,
         Err(response) => return response,
     };
-    let max_bytes = registry.config().max_data_message_bytes;
 
-    bounded_socket(ws, max_bytes).on_upgrade(move |socket| {
+    bounded_socket(ws, MAX_DATA_MESSAGE_BYTES).on_upgrade(move |socket| {
         handle_app_data(
             socket, mailbox_id, identity, handshake, registry, connection,
         )
@@ -475,9 +427,7 @@ fn app_handshake(headers: &HeaderMap) -> Option<Bytes> {
 fn bad_request_response(message: &str) -> Response {
     (
         StatusCode::BAD_REQUEST,
-        Json(ErrorResponseDto {
-            error: message.to_owned(),
-        }),
+        Json(serde_json::json!({ "error": message })),
     )
         .into_response()
 }
@@ -496,6 +446,22 @@ async fn handle_plugin_control(
         "plugin control websocket registered"
     );
 
+    let session = async {
+        if !proof::acknowledge(&mut socket).await {
+            return None;
+        }
+        let (writer, reader) = (&mut socket).split();
+        drive_control(
+            reader,
+            writer,
+            registration.commands,
+            &control,
+            &mailbox_id,
+            source,
+            &registration.push_slots,
+        )
+        .await
+    };
     let close = tokio::select! {
         biased;
         _ = registration.replaced => {
@@ -505,7 +471,7 @@ async fn handle_plugin_control(
             );
             Some(RelayClose::PluginReplaced)
         }
-        reason = control_loop(&mut socket, registration.commands, &control, &mailbox_id, source, &registration.push_slots) => reason,
+        reason = session => reason,
     };
     if let Some(reason) = close {
         close_socket(&mut socket, reason).await;
@@ -519,30 +485,6 @@ async fn handle_plugin_control(
         registration_id = registration_id.as_u64(),
         "plugin control websocket unregistered"
     );
-}
-
-async fn control_loop(
-    socket: &mut WebSocket,
-    commands: mpsc::Receiver<PluginControlCommand>,
-    control: &ControlState,
-    mailbox: &MailboxId,
-    source: IpAddr,
-    mailbox_slots: &Semaphore,
-) -> Option<RelayClose> {
-    if !proof::acknowledge(socket).await {
-        return None;
-    }
-    let (writer, reader) = socket.split();
-    drive_control(
-        reader,
-        writer,
-        commands,
-        control,
-        mailbox,
-        source,
-        mailbox_slots,
-    )
-    .await
 }
 
 pub(super) async fn send_frame(writer: &mut (impl Sink<Message> + Unpin), frame: Message) -> bool {
@@ -676,7 +618,9 @@ async fn handle_app_data(
         match wait_for_plugin_peer(&mut app_socket, pending, registry.config()).await {
             Ok(plugin_socket) => plugin_socket,
             Err(close) => {
-                registry.cancel_pending_session(&session_id).await;
+                registry
+                    .cancel_pending_session(&mailbox_id, &session_id)
+                    .await;
                 if let Some(reason) = close {
                     close_socket(&mut app_socket, reason).await;
                 }
@@ -712,15 +656,9 @@ async fn wait_for_plugin_peer(
             peer_result = &mut peer_rx => {
                 return match peer_result {
                     Ok(Ok(plugin_socket)) => Ok(plugin_socket),
-                    Ok(Err(PendingSessionFailure::PluginOffline)) | Err(_) => {
-                        Err(Some(RelayClose::PluginOffline))
-                    }
-                    Ok(Err(PendingSessionFailure::Rejected(SessionRejection::Unauthorized))) => {
-                        Err(Some(RelayClose::AppRefused))
-                    }
-                    Ok(Err(PendingSessionFailure::Rejected(SessionRejection::Busy))) => {
-                        Err(Some(RelayClose::SessionLimit))
-                    }
+                    Err(_) => Err(Some(RelayClose::PluginOffline)),
+                    Ok(Err(SessionRejection::Unauthorized)) => Err(Some(RelayClose::AppRefused)),
+                    Ok(Err(SessionRejection::Busy)) => Err(Some(RelayClose::SessionLimit)),
                 };
             }
             () = &mut timeout => {
@@ -875,15 +813,8 @@ mod mailbox_ws {
     use tokio_tungstenite::tungstenite::protocol::CloseFrame as ClientCloseFrame;
     use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode as ClientCloseCode;
 
-    use super::CLOSE_CODE_APP_REFUSED;
-    use super::CLOSE_CODE_PLUGIN_CONNECT_TIMEOUT;
-    use super::CLOSE_CODE_PLUGIN_OFFLINE;
-    use super::CLOSE_CODE_PLUGIN_REPLACED;
-    use super::CLOSE_CODE_SESSION_NOT_FOUND;
-    use super::CLOSE_CODE_TOO_MANY_PENDING_SESSIONS;
-    use super::CLOSE_CODE_UNSUPPORTED_DATA;
+    use super::MAX_CONCURRENT_PUSHES;
     use super::router;
-    use super::{CLOSE_CODE_AUTHENTICATION_FAILED, MAX_CONCURRENT_PUSHES};
     use crate::mailbox::domain::MAX_PUSHES_PER_MAILBOX;
     use crate::mailbox::domain::MailboxConfig;
     use crate::mailbox::domain::MailboxId;
@@ -1135,14 +1066,8 @@ mod mailbox_ws {
         .await?;
         let (mut pending, _) = relay.challenge(&relay.keys, CONTROL).await?;
         let (mut data, _) = relay.challenge(&relay.keys, DATA).await?;
-        assert_eq!(
-            read_close_code(&mut pending).await?,
-            CLOSE_CODE_AUTHENTICATION_FAILED
-        );
-        assert_eq!(
-            read_close_code(&mut data).await?,
-            CLOSE_CODE_AUTHENTICATION_FAILED
-        );
+        assert_eq!(read_close_code(&mut pending).await?, 1008);
+        assert_eq!(read_close_code(&mut data).await?, 1008);
         let mut control = relay.control().await?;
         let _app = relay.app(PHONE).await?;
         let ticket = next_session(&mut control).await?;
@@ -1163,15 +1088,9 @@ mod mailbox_ws {
         let ticket = next_session(&mut control).await?;
         let mut data = relay.data(&ticket).await?;
         let mut new_control = relay.control().await?;
-        assert_eq!(
-            read_close_code(&mut control).await?,
-            CLOSE_CODE_PLUGIN_REPLACED
-        );
+        assert_eq!(read_close_code(&mut control).await?, 4409);
         let mut excess = relay.app(PHONE).await?;
-        assert_eq!(
-            read_close_code(&mut excess).await?,
-            CLOSE_CODE_TOO_MANY_PENDING_SESSIONS
-        );
+        assert_eq!(read_close_code(&mut excess).await?, 4413);
         app.close(None).await?;
         assert!(matches!(
             next_message(&mut data).await?,
@@ -1210,10 +1129,7 @@ mod mailbox_ws {
         let mut app = relay.app(PHONE).await?;
         let _ticket = next_session(&mut control).await?;
         app.send(ClientMessage::binary(b"early".as_slice())).await?;
-        assert_eq!(
-            read_close_code(&mut app).await?,
-            super::CLOSE_CODE_PROTOCOL_ERROR
-        );
+        assert_eq!(read_close_code(&mut app).await?, 1002);
         let _next = relay.app(PHONE).await?;
         let ticket = next_session(&mut control).await?;
         let _peer = relay.data(&ticket).await?;
@@ -1290,7 +1206,7 @@ mod mailbox_ws {
                 .await?;
         let close_code = read_close_code(&mut app_ws).await?;
 
-        assert_eq!(close_code, CLOSE_CODE_PLUGIN_OFFLINE);
+        assert_eq!(close_code, 4404);
         relay.stop().await?;
         Ok(())
     }
@@ -1398,15 +1314,9 @@ mod mailbox_ws {
 
         reject(&mut control, &session, "unauthorized").await?;
 
-        assert_eq!(
-            read_close_code(&mut stranger).await?,
-            CLOSE_CODE_APP_REFUSED
-        );
+        assert_eq!(read_close_code(&mut stranger).await?, 4403);
         let mut late = relay.prove(&relay.keys, DATA, session.as_bytes()).await?;
-        assert_eq!(
-            read_close_code(&mut late).await?,
-            CLOSE_CODE_SESSION_NOT_FOUND
-        );
+        assert_eq!(read_close_code(&mut late).await?, 4410);
         let mut phone = relay.app(PHONE).await?;
         let next = next_session(&mut control).await?;
         let mut data = relay.data(&next).await?;
@@ -1426,10 +1336,7 @@ mod mailbox_ws {
 
         reject(&mut control, &session, "busy").await?;
 
-        assert_eq!(
-            read_close_code(&mut app).await?,
-            CLOSE_CODE_TOO_MANY_PENDING_SESSIONS
-        );
+        assert_eq!(read_close_code(&mut app).await?, 4413);
         relay.stop().await
     }
 
@@ -1482,10 +1389,7 @@ mod mailbox_ws {
         second_app.send(frame.clone()).await?;
         assert_eq!(next_message(&mut second_data).await?, frame);
         let mut unknown = relay.prove(&relay.keys, DATA, b"unknown").await?;
-        assert_eq!(
-            read_close_code(&mut unknown).await?,
-            CLOSE_CODE_SESSION_NOT_FOUND
-        );
+        assert_eq!(read_close_code(&mut unknown).await?, 4410);
         let url = relay.ws_url("/v1/plugin/data");
         let Err(WsError::Http(response)) = connect_async(url).await else {
             return Err("expected the unattached data socket to stay charged".into());
@@ -1563,18 +1467,53 @@ mod mailbox_ws {
         let session_id = next_session(&mut control_ws).await?;
 
         let close_code = read_close_code(&mut app_ws).await?;
-        assert_eq!(close_code, CLOSE_CODE_PLUGIN_CONNECT_TIMEOUT);
+        assert_eq!(close_code, 4408);
 
         let mut late_plugin_ws = relay
             .prove(&relay.keys, DATA, session_id.as_bytes())
             .await?;
-        assert_eq!(
-            read_close_code(&mut late_plugin_ws).await?,
-            CLOSE_CODE_SESSION_NOT_FOUND
-        );
+        assert_eq!(read_close_code(&mut late_plugin_ws).await?, 4410);
 
         relay.stop().await?;
         Ok(())
+    }
+
+    #[tokio::test]
+    async fn should_close_a_waiting_app_as_offline_when_its_plugin_disconnects()
+    -> Result<(), Box<dyn Error>> {
+        let relay = TestRelay::start(MailboxConfig::default()).await?;
+        let mut control = relay.control().await?;
+        let mut app = relay.app(PHONE).await?;
+        let _session = next_session(&mut control).await?;
+
+        control.close(None).await?;
+
+        assert_eq!(read_close_code(&mut app).await?, 4404);
+        relay.stop().await
+    }
+
+    #[tokio::test]
+    async fn should_free_pending_capacity_when_a_waiting_app_disconnects()
+    -> Result<(), Box<dyn Error>> {
+        let relay = TestRelay::start(MailboxConfig {
+            max_pending_sessions_per_mailbox: 1,
+            ..MailboxConfig::default()
+        })
+        .await?;
+        let mut control = relay.control().await?;
+        let mut app = relay.app(PHONE).await?;
+        let _session = next_session(&mut control).await?;
+
+        app.close(None).await?;
+        while tokio::time::timeout(TEST_TIMEOUT, app.next())
+            .await?
+            .is_some()
+        {}
+
+        let _next = relay.app(PHONE).await?;
+        let session = next_session(&mut control).await?;
+        let _data = relay.data(&session).await?;
+        relay.stop().await
     }
 
     #[tokio::test]
@@ -1588,22 +1527,13 @@ mod mailbox_ws {
 
         let mut second_control = relay.control().await?;
 
-        assert_eq!(
-            read_close_code(&mut first_control).await?,
-            CLOSE_CODE_PLUGIN_REPLACED
-        );
-        assert_eq!(
-            read_close_code(&mut first_app).await?,
-            CLOSE_CODE_PLUGIN_OFFLINE
-        );
+        assert_eq!(read_close_code(&mut first_control).await?, 4409);
+        assert_eq!(read_close_code(&mut first_app).await?, 4404);
 
         let mut stale = relay
             .prove(&relay.keys, DATA, first_session.as_bytes())
             .await?;
-        assert_eq!(
-            read_close_code(&mut stale).await?,
-            CLOSE_CODE_SESSION_NOT_FOUND
-        );
+        assert_eq!(read_close_code(&mut stale).await?, 4410);
         let _second_app = relay.app(PHONE).await?;
         let second_session = next_session(&mut second_control).await?;
         let _data = relay.data(&second_session).await?;
@@ -1626,10 +1556,7 @@ mod mailbox_ws {
             .send(ClientMessage::Text("not binary".into()))
             .await?;
 
-        assert_eq!(
-            read_close_code(&mut app_ws).await?,
-            CLOSE_CODE_UNSUPPORTED_DATA
-        );
+        assert_eq!(read_close_code(&mut app_ws).await?, 1003);
         let plugin_end = next_message(&mut plugin_ws).await?;
         assert!(
             matches!(plugin_end, ClientMessage::Close(_)),
@@ -2317,10 +2244,7 @@ mod mailbox_ws {
         assert_push_busy(&mut control, &relay.mailbox).await?;
 
         let _replacement = relay.control().await?;
-        assert_eq!(
-            read_close_code(&mut control).await?,
-            CLOSE_CODE_PLUGIN_REPLACED
-        );
+        assert_eq!(read_close_code(&mut control).await?, 4409);
         for mut completion in pending {
             tokio::time::timeout(TEST_TIMEOUT, completion.closed()).await?;
         }
@@ -2386,25 +2310,16 @@ mod mailbox_ws {
         let _another_app = relay.app(PHONE).await?;
         assert_ne!(next_session(&mut control).await?, session);
         send_json(&mut unproven, &push_request(1, &relay.mailbox)?).await?;
-        assert_eq!(
-            read_close_code(&mut unproven).await?,
-            CLOSE_CODE_AUTHENTICATION_FAILED
-        );
+        assert_eq!(read_close_code(&mut unproven).await?, 1008);
 
         let (mut stale_socket, _) = relay.challenge(&relay.keys, CONTROL).await?;
         stale_socket.send(response).await?;
-        assert_eq!(
-            read_close_code(&mut stale_socket).await?,
-            CLOSE_CODE_AUTHENTICATION_FAILED
-        );
+        assert_eq!(read_close_code(&mut stale_socket).await?, 1008);
 
         let mut invalid = relay
             .prove(&relay.keys, CONTROL, session.as_bytes())
             .await?;
-        assert_eq!(
-            read_close_code(&mut invalid).await?,
-            CLOSE_CODE_AUTHENTICATION_FAILED
-        );
+        assert_eq!(read_close_code(&mut invalid).await?, 1008);
 
         let mut data = relay.data(&session).await?;
         let frame = ClientMessage::binary(b"pending".as_slice());
@@ -2424,16 +2339,10 @@ mod mailbox_ws {
         let session = next_session(&mut control).await?;
 
         let mut wrong_key = relay.prove(&keypair()?, DATA, session.as_bytes()).await?;
-        assert_eq!(
-            read_close_code(&mut wrong_key).await?,
-            CLOSE_CODE_SESSION_NOT_FOUND
-        );
+        assert_eq!(read_close_code(&mut wrong_key).await?, 4410);
         let mut data = relay.data(&session).await?;
         let mut reused = relay.prove(&relay.keys, DATA, session.as_bytes()).await?;
-        assert_eq!(
-            read_close_code(&mut reused).await?,
-            CLOSE_CODE_SESSION_NOT_FOUND
-        );
+        assert_eq!(read_close_code(&mut reused).await?, 4410);
 
         let frame = ClientMessage::binary(b"original".as_slice());
         data.send(frame.clone()).await?;
@@ -2452,10 +2361,7 @@ mod mailbox_ws {
         let mut response = proof(&relay.keys, DATA, &challenge, session.as_bytes())?;
         *response.last_mut().ok_or("empty proof")? ^= 1;
         invalid.send(ClientMessage::binary(response)).await?;
-        assert_eq!(
-            read_close_code(&mut invalid).await?,
-            CLOSE_CODE_AUTHENTICATION_FAILED
-        );
+        assert_eq!(read_close_code(&mut invalid).await?, 1008);
 
         let _data = relay.data(&session).await?;
         relay.stop().await
@@ -2517,10 +2423,7 @@ mod mailbox_ws {
         ] {
             let (mut ws, _) = connect_async(relay.ws_url("/v1/plugin/control")).await?;
             ws.send(frame).await?;
-            assert_eq!(
-                read_close_code(&mut ws).await?,
-                CLOSE_CODE_AUTHENTICATION_FAILED
-            );
+            assert_eq!(read_close_code(&mut ws).await?, 1008);
         }
         relay.stop().await
     }

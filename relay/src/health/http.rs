@@ -45,10 +45,9 @@ mod health_http {
     use std::error::Error;
     use std::sync::Arc;
 
-    use axum::body::Body;
+    use axum::body::{self, Body};
     use axum::http::Request;
     use axum::http::StatusCode;
-    use http_body_util::BodyExt;
     use tower::ServiceExt;
 
     use super::HealthResponseDto;
@@ -84,7 +83,7 @@ mod health_http {
 
         let response = app.oneshot(request).await?;
         let status = response.status();
-        let bytes = response.into_body().collect().await?.to_bytes();
+        let bytes = body::to_bytes(response.into_body(), usize::MAX).await?;
         let actual_body: HealthResponseDto = serde_json::from_slice(&bytes)?;
 
         assert_eq!(status, StatusCode::OK);
