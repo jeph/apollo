@@ -1,11 +1,10 @@
 package io.jeph.apollo.assistant.orb
 
-import io.jeph.apollo.overlay.FRAME_MS
+import io.jeph.apollo.overlay.FRAME_RATE
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.exp
-import kotlin.math.sin
+import kotlin.random.Random
 
 internal enum class OrbMood(val drift: Float, val spin: Float, val calm: Boolean = false) {
     RESTING(drift = 0.22f, spin = 0.18f, calm = true),
@@ -15,19 +14,15 @@ internal enum class OrbMood(val drift: Float, val spin: Float, val calm: Boolean
     UNREAD(drift = 0.22f, spin = 0.18f, calm = true)
 }
 
-internal enum class OrbIdle(val roll: Float) {
-    STILL(roll = 0f),
-    SLOSHING(roll = 0f),
-    ROLLING(roll = 1f)
-}
-
-internal class OrbMotion {
+internal class OrbMotion(random: Random = Random.Default) {
     var mood = OrbMood.RESTING
         set(value) {
             field = value
             calmSince = null
         }
-    var idle = OrbIdle.STILL
+
+    /** Keeps the colours rolling at rest. */
+    var rolling = false
     var mirrored = false
         set(value) {
             if (field != value) calmSince = null
@@ -64,6 +59,7 @@ internal class OrbMotion {
     val heard get() = listening * (QUIET + (1f - QUIET) * voice)
     val liquid = OrbLiquid()
     val droplet = OrbDroplet()
+    private val fidgets = OrbFidgets(random)
 
     private var listening = 0f
     private var voice = 0f
@@ -73,18 +69,18 @@ internal class OrbMotion {
     private var now = 0L
     private var calmSince: Long? = null
     private val calmMs get() = calmSince?.let { now - it } ?: 0L
-    private val idleMs get() = calmMs - SETTLE_MS
-    private val sloshMs
-        get() = if (idle == OrbIdle.STILL || idleMs < 0) 0L else idleMs % CYCLE_MS - PAUSE_MS
+    private val settled get() = calmMs >= SETTLE_MS
+    private val roll get() = if (rolling) 1f else 0f
+    private val lively
+        get() = droplet.moving || fidgets.moving || pace - roll > STILL_PACE ||
+            maxOf(abs(sway), abs(liquid.tall)) > STILL_SHAPE
 
-    val nextFrameMs: Long?
+    /** Frames per second, or null once the bubble stands still. */
+    val frameRate: Int?
         get() = when {
-            !liquid.still || droplet.falling -> LIQUID_FRAME_MS
-            droplet.moving -> FRAME_MS
-            calmMs < SETTLE_MS || sloshMs > 0 -> FRAME_MS
-            pace - idle.roll > STILL_PACE || abs(sway) > STILL_SWAY -> FRAME_MS
-            idle == OrbIdle.ROLLING -> ROLL_FRAME_MS
-            idle == OrbIdle.SLOSHING -> -sloshMs
+            !liquid.still || droplet.falling -> LIQUID_FRAME_RATE
+            !settled || lively -> FRAME_RATE
+            rolling -> ROLL_FRAME_RATE
             else -> null
         }
 
@@ -96,7 +92,11 @@ internal class OrbMotion {
         val moodEase = easing(MOOD_RATE, seconds)
         blend(moodEase, easing(VOICE_RATE, seconds))
         droplet.advance(seconds, moodEase)
+        // The sheet, which moves the bubble itself, also frames it too tightly for a stretch.
+        val stretches = spot != null
+        if (rolling && settled) fidgets.advance(seconds, stretches) else fidgets.stop()
         rest(moodEase)
+        liquid.tall += (fidgets.tall - liquid.tall) * easing(SHAPE_RATE, seconds)
         time = (time + pace * seconds) % LOOP
         flow = (flow + drift * pace * seconds) % LOOP
         swirl = (swirl + spin * pace * seconds) % TURN
@@ -106,6 +106,7 @@ internal class OrbMotion {
         blend(1f, 1f)
         settleLive()
         liquid.stop()
+        fidgets.stop()
         sway = 0f
     }
 
@@ -117,12 +118,9 @@ internal class OrbMotion {
 
     private fun rest(ease: Float) {
         val settling = ((SETTLE_MS - calmMs) / SLOWDOWN_MS).coerceIn(0f, 1f)
-        val slosh = (sloshMs.toFloat() / SLOSH_MS).coerceIn(0f, 1f)
-        val swell = smooth(slosh / SWELL) * smooth((1f - slosh) / (1f - SWELL))
-        val side = if (idleMs / CYCLE_MS % 2 == 0L) 1f else -1f
-        val stirred = SURGE * maxOf(swell, liquid.stir)
-        pace += (maxOf(settling, idle.roll) + stirred - pace) * ease
-        sway += (side * SWAY * swell * sin(SWINGS * TURN * slosh) - sway) * ease
+        val stirred = maxOf(fidgets.surge, STIR_SURGE * liquid.stir)
+        pace += (maxOf(settling, roll) + stirred - pace) * ease
+        sway += (fidgets.sway - sway) * ease
     }
 
     private fun blend(moodEase: Float, voiceEase: Float) {
@@ -140,28 +138,21 @@ internal class OrbMotion {
     private fun weight(target: OrbMood) = if (mood == target) 1f else 0f
 
     private fun easing(rate: Float, seconds: Float) = 1f - exp(-rate * seconds)
-
-    private fun smooth(x: Float) = (1f - cos(x.coerceIn(0f, 1f) * TURN / 2)) / 2
 }
 
 internal const val MILLIS_PER_SECOND = 1_000f
 private const val MAX_STEP_MS = 100L
-private const val LIQUID_FRAME_MS = 1_000L / 60
-private const val ROLL_FRAME_MS = 1_000L / 20
+private const val LIQUID_FRAME_RATE = 60
+private const val ROLL_FRAME_RATE = 20
 private const val MOOD_RATE = 7f
 private const val VOICE_RATE = 12f
+private const val SHAPE_RATE = 20f
 private const val QUIET = 0.35f
 private const val SETTLE_MS = 4_000L
 private const val SLOWDOWN_MS = 1_000f
-private const val PAUSE_MS = 8_400L
-private const val SLOSH_MS = 2_600L
-private const val CYCLE_MS = PAUSE_MS + SLOSH_MS
-private const val SWELL = 0.3f
-private const val SURGE = 1.8f
-private const val SWAY = 0.85f
-private const val SWINGS = 1.5f
+private const val STIR_SURGE = 1.8f
 private const val STILL_PACE = 0.03f
-private const val STILL_SWAY = 0.004f
+private const val STILL_SHAPE = 0.004f
 private const val TURN = 2 * PI.toFloat()
 
 // The shader multiplies time and flow by tenths only, so all its waves meet again here.

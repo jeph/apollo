@@ -5,13 +5,15 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
 import android.view.View
 import android.view.animation.AnimationUtils
 import androidx.core.content.ContextCompat
 
-internal const val FRAME_MS = 1_000L / 30
+internal const val FRAME_RATE = 30
+private const val MILLIS_PER_SECOND = 1_000L
 private const val VSYNC_LEAD_MS = 4L
 
 /** Calls [draw] for every frame, for as long as the [view] is on a screen that is on. */
@@ -60,9 +62,17 @@ internal class FrameLoop(private val view: View, private val draw: () -> Unit = 
         ValueAnimator.unregisterDurationScaleChangeListener(onScaleChange)
     }
 
-    fun next(wait: Long = FRAME_MS) {
+    /** Also lets the display slow down to [rate], so nothing else in the [view] may move faster. */
+    fun pace(rate: Int) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            view.requestedFrameRate = rate.toFloat()
+        }
+        next(rate)
+    }
+
+    fun next(rate: Int = FRAME_RATE) {
         // Android 17 can hold View.drawingTime a frame back, which would double the frame rate.
-        val next = AnimationUtils.currentAnimationTimeMillis() + wait
+        val next = AnimationUtils.currentAnimationTimeMillis() + MILLIS_PER_SECOND / rate
         if (!view.isShown || (scheduled && due <= next)) return
         stop()
         due = next

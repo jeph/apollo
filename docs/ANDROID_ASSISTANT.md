@@ -148,8 +148,9 @@ When you close the assistant, the bubble waits at the edge of the screen.
 - Drag it onto the X to hide it until the next time you open the assistant or Apollo.
 - It moves like a drop of liquid: it stretches while you drag it and wobbles when it stops. It keeps its area, so it never grows.
 
-- On the edge of the screen, a resting bubble stays still between sloshes, which come about every 11 seconds.
-- A resting bubble stops moving in Battery Saver. Every bubble stops when the screen is off or the phone's animations are off.
+- A resting bubble never stands still. Its colours roll slowly, and every 5 to 12 seconds it sloshes, swirls or, on the edge of the screen, stretches.
+- A resting bubble stops moving in Battery Saver, and on the edge of the screen also while the phone is locked. Every bubble stops when the screen is off or the phone's animations are off.
+- On Android 15 and later, the bubble on the edge of the screen tells Android how few frames it needs, so a screen that can refresh more slowly may do so.
 - The assistant role allows the bubble. It needs no notification and no "Display over other apps" permission.
 
 ## Tested
@@ -177,7 +178,7 @@ Run on 2026-12-23 and 2026-12-24 on Android 17 emulators, with a real Hermes, sc
 | Phone control in other apps | Lists that moved never led to a tap on the wrong row. Buttons of a playing song and a running stopwatch worked by number. Chrome's Incognito never gave a picture. If several apps could open a link, the choice stayed with the user |
 | Phone control under the sheet | A first tap by place worked. A dialog, a menu and a drop-down list that were open in Chrome when the assistant came up were in the first list |
 | Phone control in a release build | On Android 17, looking, tapping by number and by place, typing, pausing and stopping worked in a production build with shrunk code. It was changed only to accept the local test relay without TLS |
-| Animation | Openings, closings and switching chats ran at 60 frames per second. The first opening after Apollo has started dropped a few frames. At rest, the bubble drew about 480 frames a minute on the edge of the screen and 1,200 in the open sheet. It drew none in Battery Saver, and still changed its look when Hermes started and finished |
+| Animation | Openings, closings and switching chats ran at 60 frames per second. The first opening after Apollo has started dropped a few frames. At rest, the bubble drew about 1,340 frames a minute on the edge of the screen. It drew none in Battery Saver, and still changed its look when Hermes started and finished |
 
 ## How Android behaves
 

@@ -16,7 +16,6 @@ import androidx.core.os.bundleOf
 import androidx.core.view.ViewCompat
 import io.jeph.apollo.R
 import io.jeph.apollo.assistant.orb.LiveLook
-import io.jeph.apollo.assistant.orb.OrbIdle
 import io.jeph.apollo.assistant.orb.OrbMood
 import io.jeph.apollo.assistant.orb.OrbPlace
 import io.jeph.apollo.overlay.ApolloApplication
@@ -188,10 +187,9 @@ internal class AssistantBubble(
                     val scale = 1 / density
                     val ball = OrbPlace(0f, 0f, BUBBLE_DIAMETER * size * density)
                     val still = keyguard.isKeyguardLocked || look?.live?.look == LiveLook.MUTED
-                    val idle = if (still) OrbIdle.STILL else OrbIdle.SLOSHING
                     val spot = OrbPlace(spot.x, spot.y, BUBBLE_DIAMETER * density)
                     canvas.withScale(scale, scale) {
-                        orb.draw(this, ball, drawingTime, frames, idle, spot)
+                        orb.draw(this, ball, drawingTime, frames, still, spot)
                     }
                 }
                 setOnClickListener {

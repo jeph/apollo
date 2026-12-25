@@ -38,17 +38,17 @@ internal class AssistantOrb(resources: Resources) {
         place: OrbPlace,
         now: Long,
         frames: FrameLoop,
-        idle: OrbIdle,
+        still: Boolean,
         spot: OrbPlace?
     ) {
         val animate = frames.enabled
-        motion.idle = if (frames.saving) OrbIdle.STILL else idle
+        motion.rolling = !still && !frames.saving
         if (animate) motion.advance(now, spot) else motion.jumpToMood()
         val side = place.diameter / ORB_BODY_RATIO
         canvas.withTranslation(place.centerX - side / 2, place.centerY - side / 2) {
             painter.draw(this, side, motion)
         }
         if (motion.grey > 0f) muteBadge.draw(canvas, place, motion.grey)
-        if (animate) motion.nextFrameMs?.let(frames::next)
+        if (animate) motion.frameRate?.let(frames::pace)
     }
 }
