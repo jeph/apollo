@@ -1146,26 +1146,34 @@ void main() {
       );
     }
 
-    test('should give the judge all that was said since the telling', () async {
-      await conversation.voiceSays('I’m on it.');
-      await interrupt(_terrace);
-      await conversation.voiceSays('Sure.');
+    test(
+      'should give the judge the request and all that was said since',
+      () async {
+        await conversation.voiceSays('I’m on it.');
+        await interrupt(_terrace);
+        await conversation.voiceSays('Sure.');
 
-      const cutOff = (
-        isUser: false,
-        text: 'Canto da Vila has a—',
-        isCutOff: true,
-      );
-      const user = (isUser: true, text: 'Wait, hold on.', isCutOff: false);
-      const answer = (isUser: false, text: 'Sure.', isCutOff: false);
-      expect(
-        [for (final judged in conversation.judge.judged) judged.said],
-        [
-          [cutOff],
-          [cutOff, user, answer],
-        ],
-      );
-    });
+        const request = (
+          isUser: true,
+          text: 'Find a table for two tonight',
+          isCutOff: false,
+        );
+        const cutOff = (
+          isUser: false,
+          text: 'Canto da Vila has a—',
+          isCutOff: true,
+        );
+        const user = (isUser: true, text: 'Wait, hold on.', isCutOff: false);
+        const answer = (isUser: false, text: 'Sure.', isCutOff: false);
+        expect(
+          [for (final judged in conversation.judge.judged) judged.said],
+          [
+            [request, cutOff],
+            [request, cutOff, user, answer],
+          ],
+        );
+      },
+    );
 
     test('should recognize a result in another language', () async {
       conversation.judge.verdict = true;

@@ -399,7 +399,7 @@ uv run --project dev apollo-dev voice look my-task --refuse used_up
 uv run --project dev apollo-dev voice looks my-task
 ```
 
-After an interruption, Live asks the same model whether the user has heard all of a result. Without a script, `fake-voice` says that they haven't.
+After an interruption, or when the voice's words don't match a result, Live asks the same model whether the user has heard all of it. Without a script, `fake-voice` says no.
 
 ```bash
 uv run --project dev apollo-dev voice look my-task --for telling --told
@@ -501,7 +501,7 @@ uv run --project dev apollo-dev voice cases --login-host my-hermes \
 uv run --project dev apollo-dev voice cases --recordings /path/to/recordings
 ```
 
-It needs macOS, which speaks for the user, and Flutter, because the app's own code decides what the voice is told and when. Like the app, it has the fast model check interrupted results. All 18 cases take about ten minutes, two calls at a time. The command exits with `1` unless every call passed.
+It needs macOS, which speaks for the user, and Flutter, because the app's own code decides what the voice is told and when. Like the app, it has the [fast model](#script-a-voice-call) check what was told. All 18 cases take about ten minutes, two calls at a time. The command exits with `1` unless every call passed.
 
 | Option | Meaning |
 | --- | --- |

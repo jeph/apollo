@@ -72,8 +72,11 @@ final class GivenNews {
   /// All of it, or only the beginning and the end when it is very long.
   late final String excerpt = _excerptOf(news.text);
 
-  /// Everything both have said since the voice got it.
+  /// What the user asked for, and everything both have said since the voice got
+  /// the news. The voice needn't repeat what the user knows, such as the day.
   List<SaidLine> get said => [
+    if (news.request case final request?)
+      (isUser: true, text: request, isCutOff: false),
     for (final line in _said.values)
       if (line.text.isNotEmpty) line,
   ];

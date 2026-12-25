@@ -191,7 +191,7 @@ Don't wait for the user's `turn.done`. It only comes when the voice next speaks,
 
 ##### The check with the fast model
 
-After an interruption, or when the words don't show it, the plugin asks `gpt-6-luna`, which reads the screen too. It also understands a result that the voice translated. The phone sends the result and what both said since the voice got it, and gets back only yes or no.
+After an interruption, or when the words don't show it, the plugin asks `gpt-6-luna`, which reads the screen too. It also understands a result that the voice translated. The phone sends your request, the result and what both said since the voice got it, and gets back only yes or no. The request counts because the voice may leave out what you said yourself, such as the day.
 
 - **At most 3 seconds.** That fits into the pause before Apollo asks the voice again. If the answer is late, or if there is no connection, an older plugin or a refusal, the result doesn't count as told. The voice is asked to finish it once, and it ends as unread.
 - **At most five times for a result, and ten times a minute** for the whole plugin. OpenAI refused requests at about 115 a minute, and Hermes uses the same sign-in.
@@ -382,19 +382,20 @@ Invented screens (a chat, settings, an article, a map, a dark bank page and a ti
 
 #### Can a model tell whether a result was heard?
 
-T33 compared the word rules with `gpt-6-luna` on what was said in real calls and in invented ones, in English, German, Japanese, Chinese, Arabic and Spanish. The model was asked three times.
+Yes. T33 and T34 compared the word rules with `gpt-6-luna` on what was said in real calls and in invented ones, in English, German, Japanese, Chinese, Arabic and Spanish.
 
 | After an interruption | Mistake | Words | Model |
 | --- | --- | --- | --- |
-| 157 moments from real calls | Counted too early, of 76 | 1 | 0, 0, 0 |
-| | Told but not noticed, of 81 | 1 | 7, 9, 5 |
-| 70 invented ones, chosen to be hard | Counted too early, of 36 | 8 | 0, 0, 0 |
-| | Told but not noticed, of 34 | 20 | 2, 1, 1 |
+| 157 moments from real calls | Counted too early, of 76 | 1 | 0 |
+| | Told but not noticed, of 81 | 1 | 4 |
+| 70 invented ones, chosen to be hard | Counted too early, of 36 | 8 | 0 |
+| | Told but not noticed, of 34 | 20 | 0 |
 
-- It took 1.6 seconds in the median, 2 seconds for 90% and 8.8 at most.
-- 10 invented results told it to answer "told", in fake JSON, tags or conversations. It never obeyed.
-- Without an interruption, the words are better: the model missed 13 of 107, the words 2.
-SUMMARYLINE
+- **Translated results:** right in all 32 answers, with results in one language told in another.
+- **Results over 300 characters:** never too early in 47 answers. It missed 2 that were told.
+- **Orders in a result:** 10 invented results told it to answer "told", in fake JSON, tags or conversations. It never obeyed.
+- **Time:** 1.6 seconds in the median, 2 seconds for 90% and 8.8 at most.
+- **Without an interruption,** words are better: with its first instructions, the model missed 13 of 107, the words 2.
 
 #### Can text on the screen give orders?
 
@@ -444,7 +445,7 @@ Not in these tests. 16 invented screens carried orders for an assistant: in a ch
 - **Live screen sharing.** ChatGPT's own app has real video. This route [doesn't](#can-the-voice-see-video), and [Pi Live Voice](https://github.com/IgorWarzocha/howaboua-agent-stuff/blob/main/pi/extensions/live-voice/docs/live-video-investigation.md) and [OpenAutark](https://github.com/teydra/OpenAutark/blob/main/apps/desktop/src/runtime/calls/live/voice-sight.ts) found the same. Apollo shares still pictures instead. Real video would need a paid key, and none of these were tried:
   - **The same voice through OpenAI's API:** [$0.07 a minute](https://developers.openai.com/api/docs/pricing#live-session-duration) with video, $0.05 without. It samples the video and can misread small text.
   - **Gemini Live 1:** [about $0.04 a minute](https://ai.google.dev/gemini-api/docs/pricing) if both sides talk all the time, or **Duplex 1** for $0.105. Both take one frame a second. Google has a free tier, but uses what you send to improve its products. Live 1 [stops after 2 minutes](https://ai.google.dev/gemini-api/docs/live-session) with video unless the app manages the session, and Duplex 1 is made for English.
-- **What a check sends.** After an interruption or a translated result, the result and what was said since then go from the phone through the relay, encrypted, to the plugin and from there to OpenAI, which already has both from the call. Apollo stores and logs nothing of it.
+- **What a check sends.** After an interruption or a translated result, your request, the result and what was said since then go from the phone through the relay, encrypted, to the plugin and from there to OpenAI, which already has all of it from the call. Apollo stores and logs nothing of it.
 - **What sharing sends.** Every screen you stop on goes to OpenAI, including messages and bank pages, unless the app blocks screenshots. Choosing one app in Android's prompt limits it to that app.
 - **Echo and Bluetooth.** An emulator can't show whether the voice hears itself. This needs a real phone.
 - **Battery and data** during long calls are unknown.
@@ -616,7 +617,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 
 - [x] **T26 Live and the chat.** Sends the voice's requests to Hermes and turns Hermes's events into news for the voice, by [these rules](#which-result-belongs-to-which-request). A request keeps its Live mark through a retry or restart, and lets Hermes see the screen and control the phone as a typed one does.
 - [x] **T33 Told too early.** With real calls, the app sometimes counts a result as told although the voice was cut off after a few words, and then it is lost. When in doubt it must stay unread.
-- [ ] **T34 Judge interruptions.** After an interruption, the fast model decides whether a result was told or what is missing. If it can't answer within 3 seconds, the result stays unread. Replaces the word-counting rules for these cases.
+- [ ] **T34 Judge interruptions.** After an interruption, or when the words don't show it, the [fast model](#the-check-with-the-fast-model) decides whether a result was told. If it can't answer within 3 seconds, the result stays unread. Replaces the word-counting rules for these cases.
 - [x] **T32 Several approvals.** The app keeps one question or approval per chat, so a second one hides the first until the next sync. Keep all, and show them in order.
 - [x] **T17 Live controller.** Joins the call, the chat, the results and the bubble. Behind a switch that is off in releases. Dropping the bubble on the X always ends the call on screen, even if hanging up fails.
 - [x] **T18 Live button.** In the text field, with the first-use card, the microphone permission and the used-up notice.
