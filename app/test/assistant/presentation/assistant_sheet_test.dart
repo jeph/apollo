@@ -175,6 +175,57 @@ void main() {
     ),
   );
 
+  /// The events of the assistant come from outside the test's fake time.
+  Future<void> waitInVainForKeyboard(WidgetTester tester) => tester.runAsync(
+    () => Future<void>.delayed(const Duration(milliseconds: 260)),
+  );
+
+  group('The bubble after the power button', () {
+    Future<void> lookAtEarlierChat(WidgetTester tester) async {
+      await open(tester);
+      await ask(tester, 'Which stop?');
+      await answer(tester, 'Portas do Sol');
+      platform.emit(const AssistantClosed());
+      await settle(tester);
+      await open(tester);
+      await waitInVainForKeyboard(tester);
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('assistant-row-conv-1')));
+      await settle(tester);
+    }
+
+    testWidgets('should stay once Hermes got an answer', (tester) async {
+      await lookAtEarlierChat(tester);
+      await prompt(
+        tester,
+        question: ChatQuestionPrompt(
+          question: 'Which way?',
+          choices: const [ChatPromptChoice(label: 'Downhill')],
+        ),
+      );
+      expect(platform.renders.last.title, isNull);
+
+      await tester.tap(find.text('Downhill'));
+      await settle(tester);
+
+      expect(platform.renders.last.title, isNotNull);
+    });
+
+    testWidgets('should stay once a failed turn is tried again', (
+      tester,
+    ) async {
+      await lookAtEarlierChat(tester);
+      await turn(tester, ChatTurnStatus.started);
+      await turn(tester, ChatTurnStatus.failed);
+      expect(platform.renders.last.title, isNull);
+
+      await tester.tap(find.text('Try again'));
+      await settle(tester);
+
+      expect(platform.renders.last.title, isNotNull);
+    });
+  });
+
   group('The bubble', () {
     testWidgets('should have its place reported in physical pixels', (
       tester,
@@ -883,11 +934,6 @@ void main() {
           createdAt: stack.clock.now(),
         ),
       ),
-    );
-
-    /// The events of the assistant come from outside the test's fake time.
-    Future<void> waitInVainForKeyboard(WidgetTester tester) => tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 260)),
     );
 
     final stops = List.filled(4, 'Get off at Portas do Sol.').join('\n\n');

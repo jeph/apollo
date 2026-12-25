@@ -130,6 +130,8 @@ internal class AssistantBubble(
 
     fun refresh() {
         val sheet = app.assistant.sheet
+        // The bubble would be gone for a moment before the sheet shows its own.
+        if (sheet?.appearing == true) return
         val behindSheet = sheet?.visible == true && !sheet.landing
         // Apollo has nothing else to mute a call with or to hang up.
         val inApp = app.overlayPreferences.activityVisible && look?.live == null

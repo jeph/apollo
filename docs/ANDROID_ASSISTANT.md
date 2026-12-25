@@ -49,7 +49,7 @@ In Live you talk with an OpenAI voice in real time. It handles small talk itself
 
 With TalkBack, these are actions of the bubble. **Dismiss** hangs up.
 
-Swiping Apollo out of the recent apps doesn't end the call. The bubble stays until you hang up. Afterwards the assistant's own bubble can still be there. It looks much the same, but nothing is listening.
+Swiping Apollo out of the recent apps doesn't end the call. The bubble stays until you hang up. Afterwards the assistant's own bubble can still be there until you next open the assistant and close it without asking anything. It looks much the same, but nothing is listening.
 
 ### While Hermes works
 
@@ -241,7 +241,7 @@ Apollo refuses these. Hermes has to leave them to you.
 ## Chats
 
 - On a phone, the card reaches the sides and the bottom of the screen. On a wide screen, such as an unfolded foldable or a tablet, it floats with a small gap around it.
-- Above the card is a row. Apollo's bubble starts a new chat, and the last button opens all chats and the Inbox. Tap either again to close the sheet. A tap outside it, also on an empty spot of the row, does the same.
+- Above the card is a row. Apollo's bubble starts a new chat, and the last button opens all chats and the Inbox. Tap either again, or the chat that is open, to close the sheet. A tap outside it, also on an empty spot of the row, does the same.
 - Between them are the chats you started or opened in the assistant, like chat bubbles. The row lines up at the right, and another chat goes right before the last button. Once it doesn't fit, drag it sideways to reach either end. The bubble and the last button scroll along, and one comes back into sight when you open its place. If an unread chat would be out of sight, the row starts at the newest one.
 - A turning ring means Hermes is working in that chat, a dot means there is a new reply, and an outline marks the open chat.
 - Text and attachments you haven't sent wait in their own chat, also in a new one, until Apollo restarts. The power button opens a new chat with whatever is waiting there.
@@ -268,7 +268,7 @@ The assistant has one animated bubble in the logo's colours. Chat bubbles keep t
 | Swirls | Hermes works |
 | Has a small droplet | Something is new, or Hermes waits for your answer |
 
-When you close the assistant, the bubble waits at the edge of the screen.
+When you close the assistant after asking something, in a new chat or an earlier one, the bubble waits at the edge of the screen. If you open the assistant with the power button and close it without asking anything, the bubble goes away, even if it was there before. It stays while Hermes still works on an earlier question.
 
 - There it swirls while Hermes works on your last question. A small droplet means that one of your chats or the Inbox has something new, or that Hermes still waits for your answer in your last chat. That one stays until the question is answered, here or on another device.
 - Tap it to open the newest of those chats or the Inbox, or your last chat in the row when there is nothing new. If you took every chat out of the row, it opens a new one. Before your first chat in the assistant, it opens the newest of all your chats.

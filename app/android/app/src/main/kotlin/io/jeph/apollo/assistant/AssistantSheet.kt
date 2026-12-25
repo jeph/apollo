@@ -32,6 +32,7 @@ internal class AssistantSheet(
     var landing = false
         private set
     val shown get() = visible || assistant.openings.open
+    val appearing get() = assistant.openings.open && !visible
 
     /**
      * Android hides a window from accessibility services if the ones above leave none of it free

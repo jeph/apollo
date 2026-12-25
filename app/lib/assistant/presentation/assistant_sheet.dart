@@ -496,6 +496,10 @@ class _AssistantSheetState extends State<AssistantSheet>
                           ? ConversationScreen.fromController(
                               controller: chat,
                               onOpenMenu: null,
+                              onRespondToPrompt: _controller.respondToPrompt,
+                              onRetryOutboxMessage:
+                                  _controller.retryOutboxMessage,
+                              onRetryFailedTurn: _controller.retryFailedTurn,
                               hugsMessages: true,
                             )
                           : AssistantAllChats(

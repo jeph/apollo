@@ -76,6 +76,10 @@ class ConversationScreen extends StatefulWidget {
   factory fromController({
     required ChatController controller,
     required VoidCallback? onOpenMenu,
+    Future<bool> Function(String promptId, ChatPromptResponse response)?
+    onRespondToPrompt,
+    Future<void> Function(String clientMessageId)? onRetryOutboxMessage,
+    Future<void> Function()? onRetryFailedTurn,
     bool hugsMessages = false,
   }) {
     final card = controller.activeInboxCard;
@@ -113,9 +117,10 @@ class ConversationScreen extends StatefulWidget {
       onStopTurn: () async {
         await controller.stopActiveTurn();
       },
-      onRespondToPrompt: controller.respondToPrompt,
-      onRetryOutboxMessage: controller.retryOutboxMessage,
-      onRetryFailedTurn: controller.retryActiveFailedTurn,
+      onRespondToPrompt: onRespondToPrompt ?? controller.respondToPrompt,
+      onRetryOutboxMessage:
+          onRetryOutboxMessage ?? controller.retryOutboxMessage,
+      onRetryFailedTurn: onRetryFailedTurn ?? controller.retryActiveFailedTurn,
       composerError: controller.composerError,
       pendingMessages: controller.activePendingMessages,
       onTakeQueuedMessage: controller.takeQueuedMessage,

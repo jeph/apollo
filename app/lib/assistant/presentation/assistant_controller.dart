@@ -109,7 +109,7 @@ final class AssistantController extends ChangeNotifier {
       onChanged: _changed,
     );
     _deletions = _chat.deletedConversations.listen(_unshelve);
-    _live.addListener(_changed);
+    _live.addListener(_followLive);
     _appearance.addListener(_render);
   }
 
@@ -138,6 +138,10 @@ final class AssistantController extends ChangeNotifier {
   bool _isDisposed = false;
 
   bool _isOpen = false;
+
+  /// False once the gesture opened the assistant, until something is asked or
+  /// answered.
+  bool _keepsBubble = true;
   bool _isOpeningLive = false;
   bool _asksInApp = false;
   int _openings = 0;
@@ -347,6 +351,7 @@ final class AssistantController extends ChangeNotifier {
   }
 
   String? get _title {
+    if (!_keepsBubble) return null;
     final chat = _edgeChat;
     if (chat != _chat || !_hasUnusedChat) {
       return resolveConversationDisplayTitle(chat.activeConversation);
@@ -454,6 +459,11 @@ final class AssistantController extends ChangeNotifier {
 
   void hangUpLive() => _live.hangUp();
 
+  void _followLive() {
+    if (_live.isReady) _keepsBubble = true;
+    _changed();
+  }
+
   /// Hermes may go on with it after the call, as if it had been typed here.
   void _followLiveRequest(String conversationId, String messageId) {
     if (!_isOpen) openConversation(conversationId);
@@ -480,6 +490,26 @@ final class AssistantController extends ChangeNotifier {
     String text, {
     List<OutgoingAttachment> attachments = const [],
   }) => _send(_ask(), text, attachments);
+
+  Future<bool> respondToPrompt(String promptId, ChatPromptResponse response) {
+    _keepBubble();
+    return _chat.respondToPrompt(promptId, response);
+  }
+
+  Future<void> retryOutboxMessage(String clientMessageId) {
+    _keepBubble();
+    return _chat.retryOutboxMessage(clientMessageId);
+  }
+
+  Future<void> retryFailedTurn() {
+    _keepBubble();
+    return _chat.retryActiveFailedTurn();
+  }
+
+  void _keepBubble() {
+    _keepsBubble = true;
+    _changed();
+  }
 
   /// Takes a queued message back into the draft of its chat.
   Future<List<OutgoingAttachment>?> takeQueuedMessage(
@@ -648,6 +678,7 @@ final class AssistantController extends ChangeNotifier {
     }
     if (!_isOpen) {
       _openings++;
+      _keepsBubble = resume || (_keepsBubble && needsConnection);
     }
     _isOpen = true;
     _asksInApp = false;
@@ -823,6 +854,7 @@ final class AssistantController extends ChangeNotifier {
     );
     _questions.add(question);
     _asked++;
+    _keepsBubble = true;
     return question;
   }
 
@@ -1092,7 +1124,7 @@ final class AssistantController extends ChangeNotifier {
     unawaited(_events?.cancel());
     _appearance.removeListener(_render);
     _live
-      ..removeListener(_changed)
+      ..removeListener(_followLive)
       ..dispose();
     _phone.dispose();
     unawaited(_deletions.cancel());

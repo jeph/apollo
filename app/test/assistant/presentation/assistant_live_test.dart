@@ -652,6 +652,42 @@ void main() {
       expect(microphone.holds, 1);
     });
 
+    test('should leave no bubble when no call starts', () async {
+      await open(resume: true);
+      unawaited(assistant.submit('Which stop?'));
+      await pumpEventQueue();
+      final id = await startTurn();
+      await hermes(
+        ChatTurnEvent(
+          conversationId: id,
+          status: ChatTurnStatus.finished,
+          timestamp: stack.clock.now(),
+        ),
+      );
+      await android(const AssistantClosed());
+      assistant.layout(coversNavigationBar: true, seat: null);
+      final before = platform.renders.last.title;
+
+      await open();
+      await hear(const CallEnded(UsedUp()));
+      await android(const AssistantClosed());
+
+      expect(before, 'Which stop?');
+      expect(platform.renders.last.title, isNull);
+    });
+
+    test('should keep the bubble after a call that Hermes was asked '
+        'in', () async {
+      await open();
+      await hear(const CallReady());
+      await android(const AssistantClosed());
+      await askForTable();
+      await android(const BubbleTouched(BubbleGesture.drop));
+
+      expect(bubble(), isNull);
+      expect(platform.renders.last.title, isNotNull);
+    });
+
     test('should talk in Apollo as well', () async {
       final requests = <AssistantAppRequest>[];
       assistant.appRequests.listen(requests.add);

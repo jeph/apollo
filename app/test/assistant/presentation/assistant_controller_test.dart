@@ -401,6 +401,101 @@ void main() {
     });
   });
 
+  group('The bubble after closing the assistant', () {
+    Future<void> askAndClose(String text) async {
+      await ask(text);
+      await finishTurn('Portas do Sol');
+      await close();
+    }
+
+    test('should stay after a question in a new chat', () async {
+      await askAndClose('Which stop?');
+
+      expect(platform.renders.last.title, isNotNull);
+    });
+
+    test('should stay when closed right after sending', () async {
+      await open();
+      unawaited(assistant.submit('Which stop?'));
+      platform.emit(const AssistantClosed());
+      await pumpEventQueue();
+
+      expect(platform.renders.last.title, isNotNull);
+    });
+
+    test('should leave when nothing was asked', () async {
+      await askAndClose('Which stop?');
+      await open();
+      expect(platform.renders.last.title, isNull);
+      await close();
+
+      expect(platform.renders.last.title, isNull);
+    });
+
+    test('should leave when an earlier chat was only looked at', () async {
+      await askAndClose('Which stop?');
+      await open();
+      assistant.openConversation('conv-1');
+      await close();
+
+      expect(platform.renders.last.title, isNull);
+    });
+
+    test('should leave when a message was typed but not sent', () async {
+      await askAndClose('Which stop?');
+      await open();
+      assistant.chat.page.draft = 'And the way back?';
+      await close();
+
+      expect(platform.renders.last.title, isNull);
+      await open();
+      expect(assistant.chat.page.draft, 'And the way back?');
+    });
+
+    test('should stay after a question in an earlier chat', () async {
+      await askAndClose('Which stop?');
+      await open();
+      assistant.openConversation('conv-1');
+      await pumpEventQueue();
+      await send('And the way back?');
+      await close();
+
+      expect(platform.renders.last.title, isNotNull);
+    });
+
+    test('should stay when it was tapped only to read a reply', () async {
+      await askAndClose('Which stop?');
+      await open(resume: true, chat: 'conv-1');
+      await close();
+
+      expect(platform.renders.last.title, isNotNull);
+    });
+
+    test('should stay through the reply when Hermes still worked', () async {
+      await ask('Which stop?');
+      await close();
+      await open();
+      await close();
+      await finishTurn('Portas do Sol');
+
+      expect(platform.renders.last.title, isNotNull);
+    });
+
+    test('should not come back when a chat from elsewhere was working '
+        'the next time', () async {
+      await askAndClose('Which stop?');
+      await open();
+      assistant.openConversation('conv-1');
+      await pumpEventQueue();
+      await turn(ChatTurnStatus.started);
+      await close();
+      await open();
+      await close();
+
+      expect(platform.renders.last.title, isNull);
+    });
+  });
+
   group('Without a paired gateway', () {
     test('should open the app instead of the sheet', () async {
       paired = false;

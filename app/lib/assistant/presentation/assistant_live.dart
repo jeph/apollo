@@ -126,7 +126,7 @@ final class AssistantLive extends ChangeNotifier {
 
   /// Null while there is no call yet that could share the screen.
   ScreenSharing? get sharing =>
-      canShareScreen && _isReady ? _session?.sharing : null;
+      canShareScreen && isReady ? _session?.sharing : null;
 
   /// Why the last call ended, until the user has seen it.
   LiveNotice? get notice => _notice;
@@ -439,7 +439,7 @@ final class AssistantLive extends ChangeNotifier {
   }
 
   void _followSession() {
-    if (_isReady && _isSheetOpen && !_hasClosedSheet) {
+    if (isReady && _isSheetOpen && !_hasClosedSheet) {
       _hasClosedSheet = true;
       unawaited(_request(_platform.close));
     }
@@ -447,11 +447,11 @@ final class AssistantLive extends ChangeNotifier {
     _changed();
   }
 
-  bool get _isReady => _session?.state is LiveOngoing && !isStarting;
+  bool get isReady => _session?.state is LiveOngoing && !isStarting;
 
   /// The card would cover Android's question.
   void _shareWantedScreen() {
-    if (!_wantsScreen || !_isReady || _isSheetOpen) return;
+    if (!_wantsScreen || !isReady || _isSheetOpen) return;
     _wantsScreen = false;
     _session?.shareScreen();
   }

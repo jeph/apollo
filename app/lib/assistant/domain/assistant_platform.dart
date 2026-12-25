@@ -150,6 +150,9 @@ abstract interface class AssistantPlatform {
 
   /// The bubble's cards follow [appearance] while the sheet is closed.
   ///
+  /// Without a [title] or a [live] look, the bubble leaves with the sheet
+  /// unless the user wants it always shown.
+  ///
   /// [live] is null outside a Live call. During one, the bubble at the edge of
   /// the screen shows it instead of [mood] and news, and [approval] beside it.
   /// An approval that can't be shown whole or safely can only be denied there.
