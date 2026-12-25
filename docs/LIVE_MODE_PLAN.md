@@ -637,7 +637,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - [x] **T29 Quick look.** A request to the plugin with a picture, and a question or none. Without one it returns a note of at most 900 bytes, so that it fits in one message, otherwise a short answer or "this is for Hermes". Model as one constant with an override, like the voice. An old look is dropped when a newer picture comes. Clear errors for used up, not signed in and too slow, and Hermes answers then. The `dev/` stack gets a fake for it.
 - [x] **T30 Share the screen.** Joins the capture, the quick look and the call: the [messages](#messages-while-sharing) that tell the voice what is on the screen or that it can no longer see, sending each hand-off to the quick look or Hermes, starting in the middle of a call, and the voice asking for it. Repeats T27's cases with real calls, plus a screen with text that tries to trick it.
 - [x] **T35 Share screen controls.** As in the [mockup](mockups/renders/live-share-overview.png): the icon next to Live, holding the bubble to share or stop, the badge while sharing, and the line in the first-use card.
-- [ ] **T37 After the first real run.** The chat of the call you just ended is in view on the card. An approval you have already answered isn't mentioned any more. The bubble follows a change between light and dark.
+- [x] **T37 After the first real run.** The chat of the call you just ended is in view on the card. An approval you have already answered isn't mentioned any more. The bubble follows a change between light and dark.
 
 **Together**
 
