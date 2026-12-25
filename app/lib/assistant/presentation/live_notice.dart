@@ -46,6 +46,7 @@ extension LiveNoticeText on LiveNotice {
 LiveNotice? liveNotice(
   CallEnd end, {
   required ChatConnectionSnapshot connection,
+  required bool isUnpaired,
   required DateTime now,
 }) => switch (end) {
   HungUp() || WentQuiet() => null,
@@ -72,6 +73,12 @@ LiveNotice? liveNotice(
     title: 'Live couldn’t start',
     detail: _checkInternet,
     remedy: LiveRemedy.retry,
+  ),
+  CallUnavailable() when isUnpaired => (
+    icon: Icons.phonelink_off_rounded,
+    title: 'This phone is no longer paired',
+    detail: 'Open Apollo to pair it with Hermes again.',
+    remedy: null,
   ),
   CallUnavailable() => (
     icon: Icons.cloud_off_rounded,

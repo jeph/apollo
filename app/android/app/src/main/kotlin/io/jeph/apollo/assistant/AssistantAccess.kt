@@ -36,10 +36,10 @@ internal class AssistantAccess(private val context: Context) {
         return RequestPermission().createIntent(context, Manifest.permission.RECORD_AUDIO)
     }
 
-    fun microphoneAnswer(prompts: AssistantPrompts?) = when {
+    fun microphoneAnswer(end: PromptEnd) = when {
         microphone -> "granted"
-        prompts?.mayAskAgain(Manifest.permission.RECORD_AUDIO) == true -> "denied"
-        else -> "blocked"
+        end == PromptEnd.MICROPHONE_BLOCKED -> "blocked"
+        else -> "denied"
     }
 
     fun screenPrompt(): Intent? {

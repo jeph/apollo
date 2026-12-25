@@ -7,6 +7,7 @@ import 'package:apollo/assistant/domain/speech.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_live.dart';
 import 'package:apollo/assistant/presentation/live_notice.dart';
+import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
@@ -485,6 +486,43 @@ void main() {
 
       expect(whileConnecting, (true, 0));
       expect(microphone.holds, 1);
+    });
+
+    test('should give up on it when the card is closed meanwhile', () async {
+      final connecting = await loseConnection();
+      await tapLive();
+
+      await android(const AssistantClosed());
+      final afterwards = (assistant.isLive, bubble());
+      connecting.complete();
+      await pumpEventQueue();
+
+      expect(afterwards, (false, null));
+      expect((assistant.isLive, microphone.holds), (false, 0));
+      expect((platform.sheetOpenings, assistant.liveNotice), (0, null));
+    });
+
+    test('should go on without the card once the call is starting', () async {
+      await tapLive();
+
+      await android(const AssistantClosed());
+      await hear(const CallReady());
+
+      expect(assistant.isLive, isTrue);
+      expect(bubble()?.look, LiveLook.listening);
+    });
+
+    test('should say that Hermes no longer knows the phone', () async {
+      stack.gatewayClient.connectError = const ChatUnauthorizedException(
+        'Unknown device',
+      );
+      final connecting = await loseConnection();
+      connecting.complete();
+      await pumpEventQueue();
+
+      await tapLive();
+
+      expect(assistant.liveNotice?.title, 'This phone is no longer paired');
     });
 
     test('should give up on a connection that takes too long', () async {

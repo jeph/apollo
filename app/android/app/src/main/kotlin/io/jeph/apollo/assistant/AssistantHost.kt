@@ -138,18 +138,18 @@ internal class AssistantHost(private val app: ApolloApplication) {
         }
     }
 
-    private fun request(
-        prompt: Intent?,
-        reply: MethodChannel.Result,
-        answer: (prompts: AssistantPrompts?) -> Any
-    ) {
-        val closed = { by: AssistantPrompts? ->
-            if (by == null) reply.unavailable() else reply.success(answer(by))
+    private fun request(prompt: Intent?, reply: MethodChannel.Result, answer: (PromptEnd) -> Any) {
+        val closed = { end: PromptEnd ->
+            if (end == PromptEnd.UNAVAILABLE) {
+                reply.unavailable()
+            } else {
+                reply.success(answer(end))
+            }
         }
         val prompts = prompts
         val sheet = openSheet
         when {
-            prompt == null -> reply.success(answer(null))
+            prompt == null -> reply.success(answer(PromptEnd.CLOSED))
             prompts != null -> prompts.show(prompt, closed)
             sheet != null -> sheet.prompts.ask(prompt, closed)
             else -> reply.unavailable()

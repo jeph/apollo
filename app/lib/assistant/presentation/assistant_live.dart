@@ -142,9 +142,10 @@ final class AssistantLive extends ChangeNotifier {
   }) async {
     if (_isOn || _isPreparing || _isIntroducing) return false;
     _isPreparing = true;
+    _isHungUp = false;
     _notice = null;
     try {
-      if (!await _prepare()) return false;
+      if (!await _prepare() || _isHungUp) return false;
     } finally {
       _isPreparing = false;
       _changed();
@@ -186,7 +187,7 @@ final class AssistantLive extends ChangeNotifier {
       if (!_isSheetOpen) return false;
       switch (await _platform.requestMicrophone()) {
         case MicrophonePermission.granted:
-          return _isSheetOpen;
+          return true;
         case MicrophonePermission.denied:
           _show(
             _noticeOf(
@@ -208,8 +209,12 @@ final class AssistantLive extends ChangeNotifier {
     if (_isSheetOpen) _notice = notice;
   }
 
-  LiveNotice? _noticeOf(CallEnd end) =>
-      liveNotice(end, connection: _service.connectionSnapshot, now: _now());
+  LiveNotice? _noticeOf(CallEnd end) => liveNotice(
+    end,
+    connection: _service.connectionSnapshot,
+    isUnpaired: _service.refusedDeviceId != null,
+    now: _now(),
+  );
 
   Future<void> _call(
     String? conversationId, {
@@ -220,7 +225,6 @@ final class AssistantLive extends ChangeNotifier {
     onStopAsked,
   }) async {
     _isOn = true;
-    _isHungUp = false;
     _startsMuted = false;
     _hasClosedSheet = false;
     _messageIds.clear();
@@ -257,6 +261,8 @@ final class AssistantLive extends ChangeNotifier {
         _sheetArrived();
         if (_isOn) hangUp();
       case AssistantClosed():
+        // Nothing listens yet, so whoever closes the card has given up.
+        if (_isPreparing || _connecting != null) hangUp();
         _isSheetOpen = false;
         _isIntroducing = false;
         _notice = null;

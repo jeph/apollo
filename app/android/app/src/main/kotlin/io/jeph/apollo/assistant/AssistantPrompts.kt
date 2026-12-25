@@ -1,35 +1,54 @@
 package io.jeph.apollo.assistant
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.os.SystemClock
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 
+internal enum class PromptEnd { UNAVAILABLE, CLOSED, MICROPHONE_BLOCKED }
+
 internal class AssistantPrompts(private val activity: FragmentActivity) {
-    private var closed: ((prompts: AssistantPrompts?) -> Unit)? = null
-    private val launcher = activity.registerForActivityResult(StartActivityForResult()) { finish() }
+    private var closed: ((PromptEnd) -> Unit)? = null
+    private var refusedBefore = false
+    private var shownAt = 0L
+    private val launcher = activity.registerForActivityResult(StartActivityForResult()) {
+        finish(if (stoppedAsking()) PromptEnd.MICROPHONE_BLOCKED else PromptEnd.CLOSED)
+    }
+
+    /** Android asks again after the first refusal, but not after the second. */
+    private val refusedOnce
+        get() = activity.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
     val visible get() = activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 
-    /** Whether Android would ask for the [permission] again after it was refused. */
-    fun mayAskAgain(permission: String) = activity.shouldShowRequestPermissionRationale(permission)
-
-    /** Without a screen for the [prompt], [onClosed] gets null. */
-    fun show(prompt: Intent, onClosed: (prompts: AssistantPrompts?) -> Unit) {
-        finish()
+    fun show(prompt: Intent, onClosed: (PromptEnd) -> Unit) {
+        cancel()
         closed = onClosed
+        refusedBefore = refusedOnce
+        shownAt = SystemClock.elapsedRealtime()
         try {
             launcher.launch(prompt)
         } catch (_: ActivityNotFoundException) {
-            finish(available = false)
+            finish(PromptEnd.UNAVAILABLE)
         }
     }
 
-    fun cancel() = finish()
+    fun cancel() = finish(PromptEnd.CLOSED)
 
-    private fun finish(available: Boolean = true) {
+    /**
+     * Closing the first dialog without an answer looks the same as Android no longer asking, except
+     * that nobody closes a dialog that fast.
+     */
+    private fun stoppedAsking() = !refusedOnce &&
+        (refusedBefore || SystemClock.elapsedRealtime() - shownAt < FASTEST_ANSWER_MS)
+
+    private fun finish(end: PromptEnd) {
         val callback = closed ?: return
         closed = null
-        callback(takeIf { available })
+        callback(end)
     }
 }
+
+private const val FASTEST_ANSWER_MS = 1_000L
