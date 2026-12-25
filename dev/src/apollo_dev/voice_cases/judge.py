@@ -80,7 +80,12 @@ class _Call:
         self.case = case
         self._entries = recording.entries
         self.problems = [
-            str(entry.data["problem"]) for entry in self.of_kind("problem")
+            *(str(entry.data["problem"]) for entry in self.of_kind("problem")),
+            *(
+                f"a look failed: {problem}"
+                for entry in self.happenings("seen")
+                if (problem := entry.data["problem"]) is not None
+            ),
         ]
         played = {
             index: entry.at
@@ -91,7 +96,7 @@ class _Call:
         self.unplayed = [
             step
             for index, step in enumerate(case.steps)
-            if isinstance(step, domain.Say | domain.Deliver | domain.Note)
+            if not isinstance(step, domain.Wait | domain.WaitFor)
             and index not in played
         ]
         self.voice_turns = [
@@ -104,6 +109,9 @@ class _Call:
         for entry in self.of_kind("event"):
             if kind is None or entry.data["type"] == kind:
                 yield entry
+
+    def happenings(self, kind: str) -> Iterator[domain.Entry]:
+        return (entry for entry in self.of_kind("app") if entry.data["type"] == kind)
 
     @property
     def news(self) -> list[_Told]:
@@ -120,7 +128,7 @@ class _Call:
         return [
             _Asked(say, at, until)
             for (at, say), until in zip(said, ends, strict=True)
-            if say.answer
+            if say.answer or say.never
         ]
 
     @property
@@ -135,7 +143,8 @@ class _Call:
     def reasons_to_speak(self) -> list[float]:
         heard = [entry.at for entry in self.events("input_transcript.added")]
         said = [at for at, step in self.steps if isinstance(step, domain.Say)]
-        return [*self.given_at, *heard, *said]
+        handed_over = [entry.at for entry in self.events("delegation.created")]
+        return [*self.given_at, *heard, *said, *handed_over]
 
     def has_said_before(self, turn: _Turn, told: _Told, fact: domain.Fact) -> bool:
         return any(
@@ -176,6 +185,7 @@ def judge(case: domain.Case, recording: domain.Recording) -> domain.Verdict:
         *_approvals_by_voice(call),
         *_missing_answers(call),
         *_wrong_hand_offs(call),
+        *_wrong_signals(call),
         *_errors(call),
     )
     if failures:
@@ -316,12 +326,26 @@ def _missing_answers(call: _Call) -> Iterator[str]:
         for fact in asked.say.answer:
             if not _has(words, fact):
                 yield f"not answered with {fact[0]!r}: {asked.say.text!r}"
+        for phrase in asked.say.never:
+            if spoken_text.says(words, phrase):
+                yield f"must not answer {phrase!r}: {asked.say.text!r}"
 
 
 def _wrong_hand_offs(call: _Call) -> Iterator[str]:
     count = len(list(call.events("delegation.created")))
-    if count != call.case.hand_offs:
+    if call.case.hand_offs is not None and count != call.case.hand_offs:
         yield f"{count} hand-offs instead of {call.case.hand_offs}"
+    requests = len(list(call.happenings("request")))
+    if call.case.requests is not None and requests != call.case.requests:
+        yield f"{requests} requests to Hermes instead of {call.case.requests}"
+
+
+def _wrong_signals(call: _Call) -> Iterator[str]:
+    followed = {entry.data["signal"] for entry in call.happenings("signal")}
+    for signal in sorted(followed - set(call.case.signals), key=str):
+        yield f"the app took the voice's words as {signal!r}"
+    for signal in sorted(set(call.case.signals) - followed, key=str):
+        yield f"the app never got the signal {signal!r}"
 
 
 def _errors(call: _Call) -> Iterator[str]:

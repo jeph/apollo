@@ -7,7 +7,12 @@ import urllib.parse
 from typing import TYPE_CHECKING
 
 from apollo_plugin import config as plugin_config
-from apollo_plugin.live import chatgpt_calls, chatgpt_exchange, development_exchange
+from apollo_plugin.live import (
+    chatgpt_calls,
+    chatgpt_exchange,
+    development_exchange,
+    fast_model,
+)
 from apollo_plugin.live import domain as live_domain
 
 from apollo_dev.voice_cases import performance
@@ -28,10 +33,27 @@ class VoiceSetup:
     voice: str | None = None
 
 
+def exchange_at(url: str) -> development_exchange.DevelopmentExchange:
+    address = urllib.parse.urlsplit(url)
+    return development_exchange.DevelopmentExchange(
+        plugin_config.LiveDevAddress(address.hostname or "", address.port or 80),
+        headers=chatgpt_exchange.identity_headers(_CALLER),
+    )
+
+
+def fast_model_at(url: str, *, timeout_seconds: float) -> fast_model.FastModel:
+    return fast_model.FastModel(
+        exchange_at(url),
+        model=lambda: fast_model.DEFAULT_MODEL,
+        now_ms=lambda: int(time.time() * 1000),
+        timeout_seconds=timeout_seconds,
+    )
+
+
 class PluginStart:
     def __init__(self, url: str, setup: VoiceSetup) -> None:
         self._voice = setup.voice
-        exchange: chatgpt_calls.CallExchange = plugin_exchange(url)
+        exchange: chatgpt_calls.CallExchange = exchange_at(url)
         if setup.instructions is not None:
             exchange = _OtherInstructions(exchange, setup.instructions)
         self._calls = chatgpt_calls.ChatGptCalls(
@@ -54,14 +76,6 @@ class PluginStart:
         except live_domain.LiveError as error:
             msg = f"the call was refused: {getattr(error, 'message', None) or error!r}"
             raise performance.CallFailedError(msg) from error
-
-
-def plugin_exchange(url: str) -> chatgpt_calls.CallExchange:
-    address = urllib.parse.urlsplit(url)
-    return development_exchange.DevelopmentExchange(
-        plugin_config.LiveDevAddress(address.hostname or "", address.port or 80),
-        headers=chatgpt_exchange.identity_headers(_CALLER),
-    )
 
 
 class _OtherInstructions:

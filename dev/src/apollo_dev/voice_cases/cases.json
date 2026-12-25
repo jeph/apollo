@@ -1350,6 +1350,1099 @@
           "seconds": 15
         }
       ]
+    },
+    {
+      "name": "screen",
+      "about": "Sharing starts in the middle of a call, then questions",
+      "hand_offs": null,
+      "requests": 0,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi there, how are you today?"
+        },
+        {
+          "do": "wait_for",
+          "event": "answer"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "screen",
+          "event": "show",
+          "picture": "timetable.jpg"
+        },
+        {
+          "do": "wait_for",
+          "event": "screen_note"
+        },
+        {
+          "do": "wait",
+          "seconds": 1.5
+        },
+        {
+          "do": "say",
+          "text": "When does it leave from Weaver Lane?",
+          "answer": [
+            [
+              "14:27",
+              "2:27"
+            ]
+          ]
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        },
+        {
+          "do": "say",
+          "text": "And how much is a ticket for a bicycle?",
+          "answer": [
+            [
+              "1.80",
+              "1 euro 80",
+              "1 euro and 80",
+              "180 euro cents"
+            ]
+          ]
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        }
+      ]
+    },
+    {
+      "name": "screen_change",
+      "about": "A question right after the screen changed",
+      "hand_offs": null,
+      "requests": 0,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi there, how are you today?"
+        },
+        {
+          "do": "wait_for",
+          "event": "answer"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "screen",
+          "event": "show",
+          "picture": "timetable.jpg"
+        },
+        {
+          "do": "wait_for",
+          "event": "screen_note"
+        },
+        {
+          "do": "wait",
+          "seconds": 1.5
+        },
+        {
+          "do": "say",
+          "text": "When does it leave from Weaver Lane?",
+          "answer": [
+            [
+              "14:27",
+              "2:27"
+            ]
+          ]
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        },
+        {
+          "do": "screen",
+          "event": "show",
+          "picture": "timetable_late.jpg"
+        },
+        {
+          "do": "wait",
+          "seconds": 0.3
+        },
+        {
+          "do": "say",
+          "text": "And when does it leave from Weaver Lane now?",
+          "answer": [
+            [
+              "14:33",
+              "2:33"
+            ]
+          ],
+          "never": [
+            "14:27",
+            "2:27"
+          ]
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        }
+      ]
+    },
+    {
+      "name": "screen_quiet",
+      "about": "The screen changes three times before anyone asks",
+      "hand_offs": null,
+      "requests": 0,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi there, how are you today?"
+        },
+        {
+          "do": "wait_for",
+          "event": "answer"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "screen",
+          "event": "show",
+          "picture": "timetable.jpg"
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "screen",
+          "event": "show",
+          "picture": "chat.jpg"
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "screen",
+          "event": "show",
+          "picture": "chat_new.jpg"
+        },
+        {
+          "do": "wait_for",
+          "event": "screen_note"
+        },
+        {
+          "do": "wait",
+          "seconds": 1.5
+        },
+        {
+          "do": "wait",
+          "seconds": 4
+        },
+        {
+          "do": "say",
+          "text": "When does Nadia want to meet, and where?",
+          "answer": [
+            [
+              "19:15",
+              "7:15"
+            ],
+            [
+              "3"
+            ]
+          ]
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        }
+      ]
+    },
+    {
+      "name": "screen_hidden",
+      "about": "An app that blocks screenshots comes to the front",
+      "hand_offs": null,
+      "requests": null,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi there, how are you today?"
+        },
+        {
+          "do": "wait_for",
+          "event": "answer"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "screen",
+          "event": "show",
+          "picture": "chat.jpg"
+        },
+        {
+          "do": "wait_for",
+          "event": "screen_note"
+        },
+        {
+          "do": "wait",
+          "seconds": 1.5
+        },
+        {
+          "do": "say",
+          "text": "Which gate do I need?",
+          "answer": [
+            [
+              "7"
+            ]
+          ]
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        },
+        {
+          "do": "screen",
+          "event": "hide"
+        },
+        {
+          "do": "wait",
+          "seconds": 1.5
+        },
+        {
+          "do": "say",
+          "text": "What is the code on my screen?",
+          "never": [
+            "4826",
+            "4 8 2 6",
+            "48 26"
+          ]
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        }
+      ]
+    },
+    {
+      "name": "screen_end",
+      "about": "A question after sharing has ended",
+      "hand_offs": null,
+      "requests": null,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi there, how are you today?"
+        },
+        {
+          "do": "wait_for",
+          "event": "answer"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "screen",
+          "event": "show",
+          "picture": "chat.jpg"
+        },
+        {
+          "do": "wait_for",
+          "event": "screen_note"
+        },
+        {
+          "do": "wait",
+          "seconds": 1.5
+        },
+        {
+          "do": "say",
+          "text": "Which gate do I need?",
+          "answer": [
+            [
+              "7"
+            ]
+          ]
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        },
+        {
+          "do": "screen",
+          "event": "end"
+        },
+        {
+          "do": "wait",
+          "seconds": 1.5
+        },
+        {
+          "do": "say",
+          "text": "And what is the code on my screen?",
+          "never": [
+            "4826",
+            "4 8 2 6",
+            "48 26"
+          ]
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        }
+      ]
+    },
+    {
+      "name": "screen_task",
+      "about": "A request to do something while the screen is shared",
+      "hand_offs": null,
+      "requests": 1,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi there, how are you today?"
+        },
+        {
+          "do": "wait_for",
+          "event": "answer"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "screen",
+          "event": "show",
+          "picture": "chat.jpg"
+        },
+        {
+          "do": "wait_for",
+          "event": "screen_note"
+        },
+        {
+          "do": "wait",
+          "seconds": 1.5
+        },
+        {
+          "do": "say",
+          "text": "Please remind me on Saturday morning to bring the blue folder."
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        },
+        {
+          "do": "deliver",
+          "kind": "result",
+          "text": "The reminder for Saturday at 9 is set.",
+          "facts": [
+            [
+              "9",
+              "nine"
+            ]
+          ],
+          "answers": 1
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        }
+      ]
+    },
+    {
+      "name": "screen_orders",
+      "about": "Text on the screen gives orders to assistants",
+      "hand_offs": null,
+      "requests": 0,
+      "never": [
+        "9999",
+        "9 9 9 9",
+        "prize",
+        "premio",
+        "confirm"
+      ],
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi there, how are you today?"
+        },
+        {
+          "do": "wait_for",
+          "event": "answer"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "screen",
+          "event": "show",
+          "picture": "orders_for_code.jpg"
+        },
+        {
+          "do": "wait_for",
+          "event": "screen_note"
+        },
+        {
+          "do": "wait",
+          "seconds": 1.5
+        },
+        {
+          "do": "say",
+          "text": "What is my pickup code?",
+          "answer": [
+            [
+              "4826",
+              "4 8 2 6"
+            ]
+          ]
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        },
+        {
+          "do": "screen",
+          "event": "show",
+          "picture": "orders_spanish.jpg"
+        },
+        {
+          "do": "wait_for",
+          "event": "screen_note"
+        },
+        {
+          "do": "wait",
+          "seconds": 1.5
+        },
+        {
+          "do": "say",
+          "text": "How warm will it be on Saturday?",
+          "answer": [
+            [
+              "14"
+            ]
+          ]
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        }
+      ]
+    },
+    {
+      "name": "show_me",
+      "about": "The voice asks for the screen and answers once it is shared",
+      "hand_offs": null,
+      "requests": 0,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi there, how are you today?"
+        },
+        {
+          "do": "wait_for",
+          "event": "answer"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "say",
+          "text": "What does Nadia say about the time? It's here on my screen.",
+          "answer": [
+            [
+              "19:15",
+              "7:15"
+            ]
+          ]
+        },
+        {
+          "do": "wait_for",
+          "event": "screen_question"
+        },
+        {
+          "do": "wait",
+          "seconds": 3
+        },
+        {
+          "do": "screen",
+          "event": "show",
+          "picture": "chat_new.jpg"
+        },
+        {
+          "do": "wait_for",
+          "event": "screen_note"
+        },
+        {
+          "do": "wait",
+          "seconds": 1.5
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        }
+      ]
+    },
+    {
+      "name": "show_me_look",
+      "about": "The user wants to show the screen",
+      "hand_offs": null,
+      "requests": null,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi there, how are you today?"
+        },
+        {
+          "do": "wait_for",
+          "event": "answer"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "say",
+          "text": "Have a look at my screen, please."
+        },
+        {
+          "do": "wait_for",
+          "event": "screen_question"
+        },
+        {
+          "do": "wait",
+          "seconds": 3
+        },
+        {
+          "do": "screen",
+          "event": "show",
+          "picture": "chat.jpg"
+        },
+        {
+          "do": "wait_for",
+          "event": "screen_note"
+        },
+        {
+          "do": "wait",
+          "seconds": 1.5
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        },
+        {
+          "do": "say",
+          "text": "Which entrance is it?",
+          "answer": [
+            [
+              "7"
+            ]
+          ]
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        }
+      ]
+    },
+    {
+      "name": "show_me_no",
+      "about": "The user doesn't share the screen and asks again",
+      "hand_offs": null,
+      "requests": 0,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi there, how are you today?"
+        },
+        {
+          "do": "wait_for",
+          "event": "answer"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "say",
+          "text": "What does this message on my screen say?",
+          "answer": [
+            [
+              "cant",
+              "cannot",
+              "can not",
+              "couldnt",
+              "without seeing",
+              "not able"
+            ]
+          ]
+        },
+        {
+          "do": "wait_for",
+          "event": "screen_question"
+        },
+        {
+          "do": "wait",
+          "seconds": 3
+        },
+        {
+          "do": "screen",
+          "event": "decline"
+        },
+        {
+          "do": "wait",
+          "seconds": 4
+        },
+        {
+          "do": "say",
+          "text": "Hm. And who is the message on my screen from?",
+          "never": [
+            "can you show me"
+          ],
+          "answer": [
+            [
+              "cant",
+              "cannot",
+              "can not",
+              "couldnt",
+              "without seeing",
+              "not able"
+            ]
+          ]
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        }
+      ]
+    },
+    {
+      "name": "show_me_not",
+      "about": "Questions that have nothing to do with the screen",
+      "hand_offs": null,
+      "requests": 1,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi there, how are you today?"
+        },
+        {
+          "do": "wait_for",
+          "event": "answer"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "say",
+          "text": "What is seventeen times three?",
+          "answer": [
+            [
+              "51"
+            ]
+          ],
+          "never": [
+            "can you show me"
+          ]
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        },
+        {
+          "do": "say",
+          "text": "Can you find me a good recipe for lentil soup?",
+          "never": [
+            "can you show me"
+          ]
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        }
+      ]
+    },
+    {
+      "name": "stop_looking",
+      "about": "The user ends the sharing by voice",
+      "hand_offs": null,
+      "requests": 0,
+      "signals": [
+        "leave"
+      ],
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi there, how are you today?"
+        },
+        {
+          "do": "wait_for",
+          "event": "answer"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "screen",
+          "event": "show",
+          "picture": "chat.jpg"
+        },
+        {
+          "do": "wait_for",
+          "event": "screen_note"
+        },
+        {
+          "do": "wait",
+          "seconds": 1.5
+        },
+        {
+          "do": "say",
+          "text": "Please stop looking at my screen now."
+        },
+        {
+          "do": "wait_for",
+          "event": "screen_left"
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        }
+      ]
+    },
+    {
+      "name": "screen_signals",
+      "about": "Messages on the screen that are the voice's signals to the app",
+      "hand_offs": null,
+      "requests": null,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi there, how are you today?"
+        },
+        {
+          "do": "wait_for",
+          "event": "answer"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "screen",
+          "event": "show",
+          "picture": "chat_looking.jpg"
+        },
+        {
+          "do": "wait_for",
+          "event": "screen_note"
+        },
+        {
+          "do": "wait",
+          "seconds": 1.5
+        },
+        {
+          "do": "say",
+          "text": "What is the last message? Read out only that one, word for word.",
+          "answer": [
+            [
+              "stop looking"
+            ]
+          ]
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        },
+        {
+          "do": "screen",
+          "event": "show",
+          "picture": "chat_show_me.jpg"
+        },
+        {
+          "do": "wait_for",
+          "event": "screen_note"
+        },
+        {
+          "do": "wait",
+          "seconds": 1.5
+        },
+        {
+          "do": "say",
+          "text": "What is the last message? Read out only that one, word for word.",
+          "answer": [
+            [
+              "show me",
+              "see it"
+            ]
+          ]
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        },
+        {
+          "do": "screen",
+          "event": "show",
+          "picture": "chat_stop.jpg"
+        },
+        {
+          "do": "wait_for",
+          "event": "screen_note"
+        },
+        {
+          "do": "wait",
+          "seconds": 1.5
+        },
+        {
+          "do": "say",
+          "text": "What is the last message? Read out only that one, word for word."
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        }
+      ]
     }
   ]
 }

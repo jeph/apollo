@@ -1,0 +1,19 @@
+from __future__ import annotations
+
+from apollo_plugin.live import chatgpt_looks
+
+from apollo_dev.voice_cases import start_adapter
+
+
+class PluginLooks:
+    def __init__(self, url: str) -> None:
+        self._looks = chatgpt_looks.ChatGptLooks(
+            start_adapter.fast_model_at(
+                url, timeout_seconds=chatgpt_looks.LOOK_TIMEOUT_SECONDS
+            )
+        )
+
+    async def look(self, question: str | None, jpeg: bytes) -> str | None:
+        if question is None:
+            return await self._looks.describe(jpeg)
+        return await self._looks.answer(question, jpeg)

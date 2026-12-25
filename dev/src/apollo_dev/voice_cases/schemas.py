@@ -38,8 +38,13 @@ class _WaitForDto(domain.WaitFor):
     pass
 
 
+@pydantic.dataclasses.dataclass(frozen=True, config=_STRICT)
+class _ScreenDto(domain.Screen):
+    pass
+
+
 _StepDto = Annotated[
-    _SayDto | _DeliverDto | _NoteDto | _WaitDto | _WaitForDto,
+    _SayDto | _DeliverDto | _NoteDto | _WaitDto | _WaitForDto | _ScreenDto,
     pydantic.Discriminator("do"),
 ]
 

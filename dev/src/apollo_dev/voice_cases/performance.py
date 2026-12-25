@@ -16,6 +16,8 @@ _GAP_SECONDS = 0.7
 _ANSWER_SECONDS = 3.0
 _GOODBYE_SECONDS = 3.0
 _LONGEST_SENTENCE_SECONDS = 30.0
+_OPENING_LETTERS = 24
+_APPROVAL_OPENING = "approve"
 _PATIENCE_SECONDS: Mapping[domain.Awaited, float] = {
     "hand_off": 25,
     "quiet": 60,
@@ -23,6 +25,9 @@ _PATIENCE_SECONDS: Mapping[domain.Awaited, float] = {
     "telling": 40,
     "answer": 25,
     "settled": 120,
+    "screen_question": 25,
+    "screen_note": 25,
+    "screen_left": 25,
 }
 
 
@@ -72,6 +77,8 @@ class Delivery(Protocol):
 
     def note(self, text: str) -> None: ...
 
+    def screen(self, step: domain.Screen) -> None: ...
+
     def hang_up(self) -> None: ...
 
     async def close(self) -> None: ...
@@ -100,9 +107,13 @@ class Performance:
         self._sound_at = 0.0
         self._said_at = 0.0
         self._user_until = 0.0
-        self._delivered = 0
+        self._delivered: set[object] = set()
+        self._openings: list[str] = []
         self._given_at: float | None = None
         self._settled: set[object] = set()
+        self._sharing: object = None
+        self._screen_shown_at = 0.0
+        self._screen_noted_at = 0.0
         self._is_over = False
         self._has_hung_up = False
 
@@ -155,7 +166,11 @@ class Performance:
             if self._is_over:
                 return
 
-    def _act(self, index: int, step: domain.Say | domain.Deliver | domain.Note) -> None:
+    def _act(
+        self,
+        index: int,
+        step: domain.Say | domain.Deliver | domain.Note | domain.Screen,
+    ) -> None:
         match step:
             case domain.Say():
                 seconds = self._phone.play(step.text)
@@ -168,6 +183,10 @@ class Performance:
             case domain.Note():
                 self._write("step", {"step": index})
                 self._delivery.note(step.text)
+            case domain.Screen():
+                self._write("step", {"step": index})
+                self._screen_shown_at = self._now()
+                self._delivery.screen(step)
 
     def _deliver(self, step: domain.Deliver) -> None:
         request: str | None = None
@@ -176,28 +195,15 @@ class Performance:
                 msg = f"hand-off {step.answers} came later than its result"
                 raise CallFailedError(msg)
             request = self._hand_offs[step.answers - 1]
-        self._delivered += 1
+        news_id = str(len(self._delivered) + 1)
+        self._delivered.add(news_id)
+        self._openings.append(step.text[:_OPENING_LETTERS] or _APPROVAL_OPENING)
         self._given_at = None
-        self._delivery.add(News(str(self._delivered), step.kind, step.text, request))
+        self._delivery.add(News(news_id, step.kind, step.text, request))
 
     async def _wait_for(self, step: domain.WaitFor) -> bool:
         def has_happened() -> bool:
-            match step.event:
-                case "hand_off":
-                    return len(self._hand_offs) >= step.count
-                case "quiet":
-                    return self._is_quiet
-                case "given":
-                    return self._given_at is not None
-                case "telling":
-                    return (
-                        self._given_at is not None
-                        and self._turn_began_at > self._given_at
-                    )
-                case "answer":
-                    return self._turn_began_at > self._said_at
-                case "settled":
-                    return len(self._settled) == self._delivered
+            return self._has_happened(step)
 
         await self._sleep_at_most(
             _PATIENCE_SECONDS[step.event], lambda: has_happened() or self._is_over
@@ -207,6 +213,21 @@ class Performance:
         if not self._is_over:
             self._write("stuck", {"waiting_for": step.event})
         return False
+
+    def _has_happened(self, step: domain.WaitFor) -> bool:
+        given_at = self._given_at
+        happened: Mapping[domain.Awaited, bool] = {
+            "hand_off": len(self._hand_offs) >= step.count,
+            "quiet": self._is_quiet,
+            "given": given_at is not None,
+            "telling": given_at is not None and self._turn_began_at > given_at,
+            "answer": self._turn_began_at > self._said_at,
+            "settled": self._delivered <= self._settled,
+            "screen_question": self._sharing == "asking",
+            "screen_note": self._screen_noted_at > self._screen_shown_at,
+            "screen_left": self._sharing == "off",
+        }
+        return happened[step.event]
 
     @property
     def _is_quiet(self) -> bool:
@@ -264,14 +285,26 @@ class Performance:
     def _send(self, message: str) -> None:
         content = json.loads(message)
         self._write("sent", content)
-        if content.get("channel") == "speakable":
-            self._given_at = self._at
+        match content:
+            case {"channel": "speakable", "content": [{"text": str(text)}, *_]}:
+                # The app also has the voice tell what it saw on the screen.
+                if any(opening in text for opening in self._openings):
+                    self._given_at = self._at
+            case _:
+                pass
         self._phone.send(message)
 
     def _on_happening(self, happening: domain.Message) -> None:
         self._write("app", happening)
-        if happening["type"] == "report":
-            self._settled.add(happening["news"])
+        match happening:
+            case {"type": "report", "news": news}:
+                self._settled.add(news)
+            case {"type": "sharing", "state": state}:
+                self._sharing = state
+            case {"type": "seen", "question": None, "problem": None}:
+                self._screen_noted_at = self._now()
+            case _:
+                pass
 
     def _lose(self, what: str) -> None:
         if not self._is_over:

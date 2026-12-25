@@ -4,7 +4,7 @@ import time
 from typing import TYPE_CHECKING, Literal
 
 import pydantic
-from apollo_plugin.live import call_context, chatgpt_judge, fast_model
+from apollo_plugin.live import call_context, chatgpt_judge
 from apollo_plugin.live import domain as live_domain
 
 from apollo_dev.voice_cases import start_adapter
@@ -28,11 +28,8 @@ class _TellingDto(pydantic.BaseModel):
 class PluginJudge:
     def __init__(self, url: str) -> None:
         self._judge = chatgpt_judge.ChatGptJudge(
-            fast_model.FastModel(
-                start_adapter.plugin_exchange(url),
-                model=lambda: fast_model.DEFAULT_MODEL,
-                now_ms=lambda: int(time.time() * 1000),
-                timeout_seconds=chatgpt_judge.JUDGE_TIMEOUT_SECONDS,
+            start_adapter.fast_model_at(
+                url, timeout_seconds=chatgpt_judge.JUDGE_TIMEOUT_SECONDS
             ),
             monotonic_seconds=time.monotonic,
         )

@@ -14,7 +14,19 @@ type Message = dict[str, object]
 type Fact = tuple[str, ...]
 type Talker = Literal["voice", "user"]
 type NewsKind = Literal["result", "failure", "question", "approval", "unrequested"]
-type Awaited = Literal["hand_off", "quiet", "given", "telling", "answer", "settled"]
+type Awaited = Literal[
+    "hand_off",
+    "quiet",
+    "given",
+    "telling",
+    "answer",
+    "settled",
+    "screen_question",
+    "screen_note",
+    "screen_left",
+]
+type ScreenEvent = Literal["show", "hide", "decline", "end"]
+type Signal = Literal["stop", "leave"]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -22,6 +34,7 @@ class Say:
     text: str
     answer: tuple[Fact, ...] = ()
     during: Talker | None = None
+    never: tuple[str, ...] = ()
     do: Literal["say"] = "say"
 
 
@@ -54,16 +67,25 @@ class WaitFor:
     do: Literal["wait_for"] = "wait_for"
 
 
-Step = Say | Deliver | Note | Wait | WaitFor
+@dataclasses.dataclass(frozen=True)
+class Screen:
+    event: ScreenEvent
+    picture: str | None = None
+    do: Literal["screen"] = "screen"
+
+
+Step = Say | Deliver | Note | Wait | WaitFor | Screen
 
 
 @dataclasses.dataclass(frozen=True)
 class Case:
     name: str
     about: str
-    hand_offs: int
+    hand_offs: int | None
     steps: tuple[Step, ...]
     never: tuple[str, ...] = ()
+    requests: int | None = None
+    signals: tuple[Signal, ...] = ()
 
 
 EntryKind = Literal["event", "sent", "step", "app", "stuck", "problem"]

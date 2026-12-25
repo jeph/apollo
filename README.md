@@ -501,7 +501,7 @@ uv run --project dev apollo-dev voice cases --login-host my-hermes \
 uv run --project dev apollo-dev voice cases --recordings /path/to/recordings
 ```
 
-It needs macOS, which speaks for the user, and Flutter, because the app's own code decides what the voice is told and when. Like the app, it has the [fast model](#script-a-voice-call) check what was told. All 18 cases take about ten minutes, two calls at a time. The command exits with `1` unless every call passed.
+It needs macOS, which speaks for the user, and Flutter, because the app's own code decides what the voice is told and when. Like the app, it has the [fast model](#script-a-voice-call) check what was told. All 31 cases take about 13 minutes, two calls at a time. Some cases share an invented screen, which the real fast model reads. In a file for `--cases-file`, pictures are relative to that file. The command exits with `1` unless every call passed.
 
 | Option | Meaning |
 | --- | --- |
@@ -518,8 +518,8 @@ It needs macOS, which speaks for the user, and Flutter, because the app's own co
 | Verdict | Meaning |
 | --- | --- |
 | `pass` | Every fact was told once, questions were answered and nothing else went wrong |
-| `FAIL` | Something was left out, repeated or made up, the voice spoke without a reason or went on with an approval by itself, or requests were handed over wrongly |
-| `broken` | The call says nothing about the voice, because it was lost or a step missed its moment |
+| `FAIL` | Something was left out, repeated or made up, the voice spoke without a reason or went on with an approval by itself, requests were handed over wrongly, or the app took words for a signal that were none |
+| `broken` | The call says nothing about the voice, because it was lost, a look at the screen failed or a step missed its moment |
 
 Each call leaves a `.json` recording and a `.txt` transcript that ends with the reasons. The judge finds invented numbers and the phrases a case forbids, but no other invention, so read some transcripts of passed calls too.
 

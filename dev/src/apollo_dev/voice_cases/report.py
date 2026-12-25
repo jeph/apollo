@@ -91,5 +91,7 @@ def _step_line(step: domain.Step) -> str:
             return f"Hermes sends a {step.kind}"
         case domain.Note():
             return "Hermes makes progress"
+        case domain.Screen():
+            return f"the screen: {step.event} {step.picture or ''}"
         case domain.Wait() | domain.WaitFor():
             return "waiting"

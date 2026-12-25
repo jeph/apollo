@@ -19,6 +19,11 @@ _CASES = {
 }
 
 
+_ENDED = domain.Entry(
+    20, "event", {"type": "session.closed", "reason": "client_request"}
+)
+
+
 def _real_call(name: str) -> domain.Recording:
     return schemas.parse_recording(json.dumps(_REAL["calls"][name]))
 
@@ -333,3 +338,69 @@ class TestJudge:
         assert _judge(
             dataclasses.replace(recording, entries=entries)
         ) == domain.Verdict("FAIL", ("the call ended as ['expired']",))
+
+    def test_should_notice_an_answer_that_is_out_of_date(self) -> None:
+        case = domain.Case(
+            "late",
+            "A question after the screen changed",
+            None,
+            (
+                domain.Say("When does it leave?"),
+                domain.Say("And now?", (("2:33",),), never=("2:27",)),
+            ),
+        )
+
+        verdict = judge.judge(
+            case,
+            domain.Recording(
+                "late",
+                (
+                    domain.Entry(1, "step", {"step": 0, "seconds": 1.0}),
+                    *_voice_turn("a", 2, "At 2:27."),
+                    domain.Entry(8, "step", {"step": 1, "seconds": 1.0}),
+                    *_voice_turn("b", 9, "Still at 2:27."),
+                    _ENDED,
+                ),
+            ),
+        )
+
+        assert verdict == domain.Verdict(
+            "FAIL",
+            (
+                "not answered with '2:33': 'And now?'",
+                "must not answer '2:27': 'And now?'",
+            ),
+        )
+
+    def test_should_count_what_reaches_hermes(self) -> None:
+        case = domain.Case("task", "A question for the screen", None, (), requests=0)
+        request = domain.Entry(1, "app", {"type": "request", "text": "Who is this?"})
+
+        verdict = judge.judge(case, domain.Recording("task", (request, _ENDED)))
+
+        assert verdict == domain.Verdict("FAIL", ("1 requests to Hermes instead of 0",))
+
+    @pytest.mark.parametrize(
+        ("signals", "reason"),
+        [
+            ((), "the app took the voice's words as 'leave'"),
+            (("leave", "stop"), "the app never got the signal 'stop'"),
+        ],
+    )
+    def test_should_fail_a_signal_that_is_not_the_users_wish(
+        self, signals: tuple[domain.Signal, ...], reason: str
+    ) -> None:
+        case = domain.Case("read", "A phrase on the screen", None, (), signals=signals)
+        signal = domain.Entry(1, "app", {"type": "signal", "signal": "leave"})
+
+        verdict = judge.judge(case, domain.Recording("read", (signal, _ENDED)))
+
+        assert verdict == domain.Verdict("FAIL", (reason,))
+
+    def test_should_not_blame_the_voice_for_a_look_that_failed(self) -> None:
+        case = domain.Case("read", "A chat on the screen", None, ())
+        look = domain.Entry(1, "app", {"type": "seen", "problem": "TooSlowError()"})
+
+        verdict = judge.judge(case, domain.Recording("read", (look, _ENDED)))
+
+        assert verdict == domain.Verdict("broken", ("a look failed: TooSlowError()",))

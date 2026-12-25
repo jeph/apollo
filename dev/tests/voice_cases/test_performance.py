@@ -4,6 +4,8 @@ import asyncio
 import json
 from typing import TYPE_CHECKING
 
+import pytest
+
 from apollo_dev.voice_cases import domain, performance
 
 if TYPE_CHECKING:
@@ -15,6 +17,16 @@ _CLOSED: domain.Message = {"type": "session.closed", "reason": "client_request"}
 _HAND_OFF: domain.Message = {
     "type": "delegation.created",
     "item": {"content": [{"type": "input_text", "text": "find a table"}]},
+}
+_SEEN: domain.Message = {
+    "type": "seen",
+    "question": None,
+    "text": "A chat",
+    "problem": None,
+}
+_LOOK_ANSWER: domain.Message = {
+    "channel": "speakable",
+    "content": [{"text": "Tell the user now: It is a chat."}],
 }
 _TELL_NOW: domain.Message = {
     "channel": "speakable",
@@ -39,6 +51,7 @@ class _Call:
         ends_early: bool = False,
     ) -> None:
         self.time = 100.0
+        self.seen = _SEEN
         self.news: list[performance.News] = []
         self.levels: set[float] = set()
         self.closed = 0
@@ -104,6 +117,11 @@ class _Call:
     def note(self, text: str) -> None:
         self._on_happening({"type": "log", "text": text})
 
+    def screen(self, step: domain.Screen) -> None:
+        state = "asking" if step.event == "show" else "off"
+        self._after(1, lambda: self._on_happening({"type": "sharing", "state": state}))
+        self._after(3, lambda: self._on_happening(self.seen))
+
     def hang_up(self) -> None:
         self._on_send('{"type": "session.close"}')
 
@@ -115,6 +133,23 @@ class _Call:
 
     def _after(self, seconds: float, run: Callable[[], None]) -> None:
         self._due.append((self.time + seconds, run))
+
+
+class _CallAboutTheScreen(_Call):
+    def add(self, news: performance.News) -> None:
+        del news
+
+    def screen(self, step: domain.Screen) -> None:
+        del step
+        self._on_send(json.dumps(_LOOK_ANSWER))
+
+    def send(self, message: str) -> None:
+        if json.loads(message) != _LOOK_ANSWER:
+            super().send(message)
+            return
+        self._say(_turn("created", "a", " It is"))
+        self._say(_turn("done", "a", " It is a chat."))
+        self._on_happening({"type": "report", "news": "screen-1"})
 
 
 def _perform(call: _Call, *steps: domain.Step) -> list[tuple[str, domain.Message]]:
@@ -217,3 +252,50 @@ class TestPerformance:
             ("problem", {"problem": "the call was lost"}),
         ]
         assert "step" not in [kind for kind, _ in entries]
+
+    def test_should_wait_for_what_happens_to_the_screen(self) -> None:
+        call = _Call()
+
+        entries = _perform(
+            call,
+            domain.Screen("show", "chat.jpg"),
+            domain.WaitFor("screen_question"),
+            domain.WaitFor("screen_note"),
+            domain.Screen("end"),
+            domain.WaitFor("screen_left"),
+            domain.Say(_WAIT),
+        )
+
+        assert entries[1:7] == [
+            ("step", {"step": 0}),
+            ("app", {"type": "sharing", "state": "asking"}),
+            ("app", _SEEN),
+            ("step", {"step": 3}),
+            ("app", {"type": "sharing", "state": "off"}),
+            ("step", {"step": 5, "seconds": 1.0}),
+        ]
+
+    @pytest.mark.parametrize("event", ["given", "telling", "settled"])
+    def test_should_not_take_an_answer_from_the_screen_for_news(
+        self, event: domain.Awaited
+    ) -> None:
+        news = domain.Deliver("unrequested", (("8:15",),), "Nadia comes at 8:15.")
+
+        entries = _perform(
+            _CallAboutTheScreen(),
+            news,
+            domain.Screen("show", "chat.jpg"),
+            domain.WaitFor(event),
+        )
+
+        assert ("stuck", {"waiting_for": event}) in entries
+
+    def test_should_not_take_a_failed_look_for_a_note(self) -> None:
+        call = _Call()
+        call.seen = {**_SEEN, "problem": "TooSlowError()"}
+
+        entries = _perform(
+            call, domain.Screen("show", "chat.jpg"), domain.WaitFor("screen_note")
+        )
+
+        assert ("stuck", {"waiting_for": "screen_note"}) in entries
