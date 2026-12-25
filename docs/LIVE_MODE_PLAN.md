@@ -506,6 +506,7 @@ flowchart LR
   T30 --> T20
   T18 --> T35[T35 Share screen controls] --> T20
   T28 --> T35
+  T18 --> T37[T37 After the first real run] --> T20
   T18 --> T20[T20 Emulator, fake voice]
   T19 --> T20
   T20 --> T21[T21 Emulator, real voice]
@@ -583,6 +584,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - [x] **T29 Quick look.** A request to the plugin with a picture, and a question or none. Without one it returns a note of at most 900 bytes, so that it fits in one message, otherwise a short answer or "this is for Hermes". Model as one constant with an override, like the voice. An old look is dropped when a newer picture comes. Clear errors for used up, not signed in and too slow, and Hermes answers then. The `dev/` stack gets a fake for it.
 - [ ] **T30 Share the screen.** Joins the capture, the quick look and the call: the [messages](#messages-while-sharing) that tell the voice what is on the screen or that it can no longer see, sending each hand-off to the quick look or Hermes, starting in the middle of a call, and the voice asking for it. Repeats T27's cases with real calls, plus a screen with text that tries to trick it.
 - [ ] **T35 Share screen controls.** As in the [mockup](mockups/renders/live-share-overview.png): the icon next to Live, holding the bubble to share or stop, the badge while sharing, and the line in the first-use card.
+- [ ] **T37 After the first real run.** The chat of the call you just ended is in view on the card. An approval you have already answered isn't mentioned any more. The bubble follows a change between light and dark.
 
 **Together**
 
@@ -610,6 +612,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - **2026-12-24.** Real calls no longer need rationing, so T1 covers many more edge cases.
 - **2026-12-24.** T12 starts before T1 is finished. T1 has a method that worked 18 times out of 18, and the open details are easy to change.
 - **2026-12-24.** T30 was too big. Its buttons and badge are now T35.
+- **2026-12-24.** The first run of the whole app with the real voice passed all everyday scenes. It found that interrupted results often stay unread although they were told (T34), and small things (T37). The voice no longer asks for a yes before Hermes asks for a tap.
 - **2026-12-24.** T36 added. T8 found that the voice starts in English even if your phone speaks German, and that it mishears foreign names.
 - **2026-12-24.** T34 added. A fast model judges far better than word counts whether an interrupted result was told, above all outside English.
 - **2026-12-24.** T31 ran the app's own delivery code in real calls for the first time and found results counted as told too early. T33 fixes that.
