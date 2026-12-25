@@ -20,6 +20,7 @@ import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/live/domain/live_chat.dart';
 import 'package:apollo/live/domain/live_state.dart';
+import 'package:apollo/live/domain/screen_sharing.dart';
 import 'package:apollo/live/domain/spoken_text.dart';
 import 'package:apollo/phone_control/domain/phone_bridge.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
@@ -55,6 +56,7 @@ typedef _Frame = ({
   _Look look,
   BubbleLook? live,
   LiveApproval? approval,
+  ScreenSharing? sharing,
 });
 
 final class _Question {
@@ -245,6 +247,13 @@ final class AssistantController extends ChangeNotifier {
 
   /// Whether Live takes the place of dictation.
   bool get offersLive => _live?.isSupported ?? false;
+
+  /// Whether a Live call can share the screen.
+  bool get offersScreenSharing =>
+      offersLive && (_live?.canShareScreen ?? false);
+
+  /// The Live call that is about to start is for sharing the screen.
+  bool get wantsLiveScreen => _live?.wantsScreen ?? false;
 
   bool get isLive => _live?.isOn ?? false;
 
@@ -470,10 +479,16 @@ final class AssistantController extends ChangeNotifier {
   /// starts: the open card then says why, or first explains Live and asks for
   /// the microphone. After [AssistantRequestedInApp], Apollo does so. A voice
   /// message has to be sent or discarded first.
-  Future<bool> startLive({bool allowsBubble = false}) async {
+  Future<bool> startLive({
+    bool allowsBubble = false,
+    bool sharesScreen = false,
+  }) async {
     _isOpeningLive = true;
     try {
-      final starts = await _startLive(allowsBubble: allowsBubble);
+      final starts = await _startLive(
+        allowsBubble: allowsBubble,
+        sharesScreen: sharesScreen,
+      );
       if (starts) _asksInApp = false;
       return starts;
     } finally {
@@ -482,7 +497,10 @@ final class AssistantController extends ChangeNotifier {
     }
   }
 
-  Future<bool> _startLive({required bool allowsBubble}) async {
+  Future<bool> _startLive({
+    required bool allowsBubble,
+    required bool sharesScreen,
+  }) async {
     final live = _live;
     if (live == null || isLive || isRecording || !_isPaired()) return false;
     final interruptsReply = _voice == AssistantMood.speaking;
@@ -499,13 +517,17 @@ final class AssistantController extends ChangeNotifier {
       onRequestSent: _followLiveRequest,
       onStopAsked: _followLiveStop,
       allowsBubble: allowsBubble,
+      sharesScreen: sharesScreen,
     );
   }
 
   Future<void> acceptLiveIntroduction() async {
     await _live?.acceptIntroduction();
-    await startLive();
+    await retryLive();
   }
+
+  /// Starts what the last tap was about.
+  Future<bool> retryLive() => startLive(sharesScreen: wantsLiveScreen);
 
   void declineLiveIntroduction() => _live?.declineIntroduction();
 
@@ -520,9 +542,9 @@ final class AssistantController extends ChangeNotifier {
   Future<void> remedyLive(LiveRemedy remedy) async {
     switch (remedy) {
       case LiveRemedy.retry || LiveRemedy.allowMicrophone:
-        await startLive();
+        await retryLive();
       case LiveRemedy.allowBubble:
-        await startLive(allowsBubble: true);
+        await startLive(allowsBubble: true, sharesScreen: wantsLiveScreen);
       case LiveRemedy.openSettings:
         await _request(_platform.openAppSettings);
     }
@@ -1430,6 +1452,7 @@ final class AssistantController extends ChangeNotifier {
       look: look,
       live: _live?.look,
       approval: _live?.approval,
+      sharing: _live?.sharing,
     );
     if (frame == _rendered) return;
     _rendered = frame;
@@ -1446,6 +1469,7 @@ final class AssistantController extends ChangeNotifier {
         seat: frame.look.seat,
         live: frame.live,
         approval: frame.approval,
+        sharing: frame.sharing,
       );
     } on AssistantFailure {
       _rendered = null;

@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:apollo/assistant/domain/bubble_approval.dart';
 import 'package:apollo/live/domain/live_state.dart';
+import 'package:apollo/live/domain/screen_sharing.dart';
 import 'package:meta/meta.dart';
 
 enum AssistantMood { resting, listening, working, speaking }
@@ -90,6 +91,10 @@ enum BubbleGesture {
   /// Dropped on the X. The bubble is already gone. Render a look without a call
   /// once the microphone is free, which then leads to [AssistantDismissed].
   drop,
+
+  /// Chosen after holding the bubble, or with TalkBack.
+  shareScreen,
+  stopSharing,
 }
 
 final class BubbleTouched extends AssistantEvent {
@@ -146,6 +151,9 @@ abstract interface class AssistantPlatform {
   /// the screen shows it instead of [mood] and news, and [approval] beside it.
   /// An approval that can't be shown whole or safely can only be denied there.
   /// A tap on its "Open chat" is a [BubbleGesture.doubleTap].
+  ///
+  /// [sharing] is null while the call can't share the screen. Otherwise holding
+  /// the bubble offers to start or stop it.
   Future<void> render({
     required AssistantMood mood,
     required bool dark,
@@ -154,6 +162,7 @@ abstract interface class AssistantPlatform {
     required OrbPlace? seat,
     required BubbleLook? live,
     required BubbleApproval? approval,
+    required ScreenSharing? sharing,
   });
 
   /// How loud the user is in a Live call, from 0 to 1. The bubble moves with it

@@ -6,6 +6,7 @@ import 'package:apollo/chat/domain/approval_wording.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/live/domain/live_state.dart';
+import 'package:apollo/live/domain/screen_sharing.dart';
 import 'package:flutter/services.dart';
 
 final class AndroidAssistant implements AssistantPlatform {
@@ -57,6 +58,7 @@ final class AndroidAssistant implements AssistantPlatform {
     required OrbPlace? seat,
     required BubbleLook? live,
     required BubbleApproval? approval,
+    required ScreenSharing? sharing,
   }) => _invoke('render', {
     'mood': mood.name,
     'dark': dark,
@@ -73,7 +75,30 @@ final class AndroidAssistant implements AssistantPlatform {
         ? null
         : {'look': live.look.name, 'isHermesWorking': live.isHermesWorking},
     'approval': approval == null ? null : _approval(approval),
+    'sharing': sharing == null ? null : _sharing(sharing),
   });
+
+  Map<String, Object?> _sharing(ScreenSharing sharing) {
+    final problem = sharing is NotSharing ? sharing.problem : null;
+    return {
+      'state': switch (sharing) {
+        NotSharing() => 'off',
+        AskingToShare() => 'asking',
+        Sharing() => 'on',
+      },
+      'problem': switch (problem) {
+        null => null,
+        SharingProblem.unavailable => 'Couldn’t share. Try again',
+        SharingProblem.usedUp => 'Your ChatGPT plan can’t read the screen now',
+        SharingProblem.notSignedIn => 'Hermes isn’t signed in to ChatGPT',
+        SharingProblem.pluginTooOld => 'Sharing needs a newer Hermes',
+        SharingProblem.screenshot => 'Your screenshot ended it. Share again',
+      },
+      'canRetry':
+          problem == SharingProblem.unavailable ||
+          problem == SharingProblem.screenshot,
+    };
+  }
 
   Map<String, Object?> _approval(BubbleApproval approval) {
     final prompt = approval.prompt;

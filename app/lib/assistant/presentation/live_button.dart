@@ -45,3 +45,31 @@ class LiveButton extends StatelessWidget {
     );
   }
 }
+
+/// Starts a Live call that shares the screen.
+class ShareScreenButton extends StatelessWidget {
+  const new({required this.isBlocked, required this.onPressed, super.key});
+
+  /// Looks turned off, but a tap still says why.
+  final bool isBlocked;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    return SizedBox.square(
+      dimension: 40,
+      child: IconButton(
+        tooltip: 'Share screen',
+        onPressed: onPressed,
+        style: IconButton.styleFrom(
+          backgroundColor: colors.wash,
+          foregroundColor: isBlocked
+              ? colors.accent.withValues(alpha: 0.4)
+              : colors.accent,
+        ),
+        icon: const Icon(Icons.present_to_all_rounded, size: 22),
+      ),
+    );
+  }
+}

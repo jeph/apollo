@@ -14,7 +14,10 @@ internal class AssistantLook(
     val title: String?,
     val seat: OrbPlace?,
     val live: BubbleLook?,
-    val approval: LiveApproval? = null
+    val approval: LiveApproval? = null,
+
+    /** Null while the call can't share the screen. */
+    val sharing: SharingLook? = null
 ) {
     fun endsCallOf(previous: AssistantLook?) = previous?.live != null && live == null
 }
@@ -37,7 +40,8 @@ internal fun MethodCall.assistantLook() = AssistantLook(
             isHermesWorking = it.getValue("isHermesWorking") as Boolean
         )
     },
-    approval = argument<Map<String, Any?>>("approval")?.liveApproval()
+    approval = argument<Map<String, Any?>>("approval")?.liveApproval(),
+    sharing = argument<Map<String, Any?>>("sharing")?.sharingLook()
 )
 
 private fun liveLook(name: String) = when (name) {

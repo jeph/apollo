@@ -21,7 +21,7 @@ internal data class CardRoom(
         .coerceAtLeast(pixels(LEAST_MAX_HEIGHT))
         .coerceAtMost(areaHeight - 2 * margin)
 
-    fun left(onRight: Boolean) =
+    fun left(onRight: Boolean, width: Int = this.width) =
         if (onRight) areaWidth - bubbleWidth - margin - width else bubbleWidth + margin
 
     /** As close to [wanted] as a card of this [height] fits, which is [maxHeight] at most. */

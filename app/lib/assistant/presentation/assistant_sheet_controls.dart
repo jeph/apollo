@@ -117,6 +117,8 @@ class _AssistantSheetControlsState extends State<AssistantSheetControls> {
                 ),
                 if (introducing)
                   LiveIntroduction(
+                    offersSharing: _controller.offersScreenSharing,
+                    startsSharing: _controller.wantsLiveScreen,
                     onStart: () =>
                         unawaited(_controller.acceptLiveIntroduction()),
                     onDecline: _controller.declineLiveIntroduction,
@@ -183,6 +185,13 @@ class _AssistantSheetControlsState extends State<AssistantSheetControls> {
                 isBlocked: _controller.isLiveBlocked,
                 onStart: () => unawaited(_controller.startLive()),
                 onCancel: _controller.hangUpLive,
+              )
+            : null,
+        share: _controller.offersScreenSharing && !_controller.isLiveStarting
+            ? ShareScreenButton(
+                isBlocked: _controller.isLiveBlocked,
+                onPressed: () =>
+                    unawaited(_controller.startLive(sharesScreen: true)),
               )
             : null,
         onEdited: _controller.edited,

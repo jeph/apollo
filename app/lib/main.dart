@@ -42,10 +42,12 @@ import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/config/domain/app_environment.dart';
 import 'package:apollo/config/domain/app_logger.dart';
 import 'package:apollo/live/data/android_live_microphone.dart';
+import 'package:apollo/live/data/android_screen_share.dart';
 import 'package:apollo/live/data/chat_gpt_voice_call.dart';
 import 'package:apollo/live/data/hermes_live_chat.dart';
 import 'package:apollo/live/data/rpc_call_starter.dart';
 import 'package:apollo/live/data/rpc_live_setup.dart';
+import 'package:apollo/live/data/rpc_screen_reader.dart';
 import 'package:apollo/live/data/rpc_telling_judge.dart';
 import 'package:apollo/live/data/shared_preferences_live_preferences.dart';
 import 'package:apollo/live/data/web_rtc_voice_line.dart';
@@ -428,6 +430,12 @@ Future<void> main() async {
               service: chatService,
               introduction: SharedPreferencesLiveIntroduction(preferences),
               settings: liveSettings,
+              screen: (
+                share: AndroidScreenShare(
+                  const MethodChannel('apollo/live-screen'),
+                ),
+                reader: RpcScreenReader(() => gatewayClient.rpcClient),
+              ),
               startTimer: Timer.new,
               now: DateTime.now,
             ),

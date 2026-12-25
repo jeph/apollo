@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import android.graphics.Rect
 import android.os.Bundle
 import android.provider.Settings
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.WindowManager
@@ -51,9 +52,8 @@ internal class AssistantBubble(
         app.getSharedPreferences(BubbleMemory.FILE, Context.MODE_PRIVATE)
     private var memory = BubbleMemory(preferences.all)
     private var view: DockedBubble? = null
-    private val card by lazy {
-        ApprovalCard(context, onApproval) { onGesture(BubbleGesture.DOUBLE_TAP) }
-    }
+    private val side by lazy { BubbleSide(context, onApproval, onGesture) }
+    private val badge by lazy { SharingBadge(context.resources) }
     private val livePlaces = PreferencesLivePlaceStore(app)
     private var livePlace: LivePlace? = null
     private lateinit var ownPlace: DockPlace
@@ -90,6 +90,7 @@ internal class AssistantBubble(
             }
         }
     val opensInLive get() = memory.opensInLive
+    private val sharingOffer get() = look?.sharing?.offer(context)
     private val working get() = look?.mood == OrbMood.WORKING
     val mood
         get() = look?.live?.look?.mood ?: when {
@@ -103,7 +104,7 @@ internal class AssistantBubble(
             .safeArea()
     val place get() = window?.let { dock }
     val window get() = view?.takeIf { it.isAttachedToWindow }
-    val windows get() = listOfNotNull(window, card.window)
+    val windows get() = listOfNotNull(window) + side.windows
     val dock: OrbPlace
         get() {
             val center = view().center
@@ -127,7 +128,7 @@ internal class AssistantBubble(
         val inApp = app.overlayPreferences.activityVisible && look?.live == null
         val covered = behindSheet || inApp
         if (covered || hangingUp || !kept) {
-            card.hide()
+            side.hide()
             view?.let {
                 it.hide()
                 app.assistant.orb.settleLive()
@@ -138,23 +139,18 @@ internal class AssistantBubble(
         app.assistant.orb.mood = mood
         livePlace?.rest(app.overlayPreferences.activityVisible, screen.height() / density)
         view().apply {
-            contentDescription = look?.live?.let(::liveDescription)
+            contentDescription = look?.live?.let { liveDescription(it, look?.sharing) }
                 ?: bubbleDescription(look?.title, mood, memory.needsAnswer)
             show()
             invalidate()
         }
-        showApproval()
+        showSide()
     }
 
-    private fun showApproval() {
-        val look = look
-        val approval = look?.approval?.takeIf { look.live != null }
-        if (approval == null || view().dragged) return card.hide()
-        card.show(
-            approval,
-            look.dark,
-            CardSpot(dock, home.rightEdge, screen, view().alpha)
-        )
+    private fun showSide() {
+        val look = look?.takeIf { it.live != null }
+        if (look == null || view().dragged) return side.hide()
+        side.show(look, CardSpot(dock, home.rightEdge, screen, view().alpha))
     }
 
     fun afterFrame(action: () -> Unit) {
@@ -175,9 +171,16 @@ internal class AssistantBubble(
             // The bubble is only transparent while Android takes a picture of the screen.
             override val ignoresTouch get() = look?.live != null && alpha == 0f
             override val hangsUp get() = look?.live != null
+            override val dragsOnlyWhenMoved get() = look?.live != null
 
             override fun onPlaced() {
-                if (isAttachedToWindow) showApproval()
+                if (isAttachedToWindow) showSide()
+            }
+
+            override fun onHeld() {
+                if (look?.let(side::offerSharing) != true) return
+                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                showSide()
             }
 
             init {
@@ -190,6 +193,9 @@ internal class AssistantBubble(
                     val spot = OrbPlace(spot.x, spot.y, BUBBLE_DIAMETER * density)
                     canvas.withScale(scale, scale) {
                         orb.draw(this, ball, drawingTime, frames, still, spot)
+                        if (look?.sharing?.state == SharingState.ON) {
+                            withScale(size, size) { badge.draw(this, home.rightEdge) }
+                        }
                     }
                 }
                 setOnClickListener {
@@ -214,14 +220,19 @@ internal class AssistantBubble(
 
             override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
                 super.onInitializeAccessibilityNodeInfo(info)
-                look?.live?.let(info::nameLiveActions)
+                look?.live?.let { info.nameLiveActions(it, sharingOffer?.label) }
             }
 
             override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
-                if (action != R.id.open_live_chat || look?.live == null) {
+                val gesture = when (action) {
+                    R.id.open_live_chat -> BubbleGesture.DOUBLE_TAP
+                    R.id.toggle_sharing -> sharingOffer?.gesture
+                    else -> null
+                }
+                if (gesture == null || look?.live == null) {
                     return super.performAccessibilityAction(action, arguments)
                 }
-                onGesture(BubbleGesture.DOUBLE_TAP)
+                onGesture(gesture)
                 return true
             }
 

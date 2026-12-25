@@ -240,6 +240,7 @@ internal open class BubbleTrail(context: Context) : View(context) {
     inner class DragTouch {
         private val slop = ViewConfiguration.get(context).scaledTouchSlop
         private var pending: Runnable? = null
+        private var followsMoves = true
         private var x = 0f
         var y = 0f
             private set
@@ -257,34 +258,66 @@ internal open class BubbleTrail(context: Context) : View(context) {
             }
         }
 
+        /** Calls [held] unless the bubble is moved or let go before that. */
+        fun awaitStill(event: MotionEvent, held: () -> Unit) {
+            val callback = Runnable {
+                pending = null
+                held()
+            }
+            pending = callback
+            followsMoves = false
+            schedule(event, callback, ViewConfiguration.getLongPressTimeout().toLong())
+        }
+
         fun awaitHold(event: MotionEvent, startDrag: () -> Unit) {
+            cancel()
             val callback = Runnable {
                 pending = null
                 startDrag()
                 slide.start()
             }
             pending = callback
+            followsMoves = true
             schedule(event, callback)
         }
 
         private fun update(event: MotionEvent) {
             val callback = pending ?: return
-            if (event.actionMasked != MotionEvent.ACTION_MOVE) return cancel()
-            if (exceedsSlop(event.rawX - x, event.rawY - y, slop)) {
-                removeCallbacks(callback)
-                schedule(event, callback)
+            val moved = exceedsSlop(event.rawX - x, event.rawY - y, slop)
+            val moves = event.actionMasked == MotionEvent.ACTION_MOVE
+            when {
+                moves && !moved -> Unit
+
+                moves && followsMoves -> {
+                    removeCallbacks(callback)
+                    schedule(event, callback)
+                }
+
+                else -> {
+                    cancel()
+                    if (!moved && wasHeld(event)) callback.run()
+                }
             }
         }
+
+        /** A busy app gets to see the end of a touch before its own timer goes off. */
+        private fun wasHeld(event: MotionEvent) = !followsMoves &&
+            event.actionMasked == MotionEvent.ACTION_UP &&
+            event.eventTime - event.downTime >= ViewConfiguration.getLongPressTimeout()
 
         fun cancel() {
             pending?.let { removeCallbacks(it) }
             pending = null
         }
 
-        private fun schedule(event: MotionEvent, callback: Runnable) {
+        private fun schedule(
+            event: MotionEvent,
+            callback: Runnable,
+            delayMs: Long = HOLD_DELAY_MS
+        ) {
             x = event.rawX
             y = event.rawY
-            postDelayed(callback, HOLD_DELAY_MS)
+            postDelayed(callback, delayMs)
         }
     }
 

@@ -4,7 +4,9 @@ package io.jeph.apollo.assistant
 internal enum class BubbleGesture(val wireName: String) {
     TAP("tap"),
     DOUBLE_TAP("doubleTap"),
-    DROP("drop")
+    DROP("drop"),
+    SHARE_SCREEN("shareScreen"),
+    STOP_SHARING("stopSharing")
 }
 
 /** Reports the first tap at once, and the second one of a double tap as such. */

@@ -10,6 +10,7 @@ import 'package:apollo/assistant/domain/live_introduction.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/voice_recorder.dart';
 import 'package:apollo/live/domain/live_state.dart';
+import 'package:apollo/live/domain/screen_sharing.dart';
 
 typedef AssistantRender = ({
   AssistantMood mood,
@@ -19,6 +20,7 @@ typedef AssistantRender = ({
   OrbPlace? seat,
   BubbleLook? live,
   BubbleApproval? approval,
+  ScreenSharing? sharing,
 });
 
 final class FakeAssistantPlatform implements AssistantPlatform {
@@ -116,6 +118,7 @@ final class FakeAssistantPlatform implements AssistantPlatform {
     required OrbPlace? seat,
     required BubbleLook? live,
     required BubbleApproval? approval,
+    required ScreenSharing? sharing,
   }) async {
     _throwFailure();
     renders.add((
@@ -126,6 +129,7 @@ final class FakeAssistantPlatform implements AssistantPlatform {
       seat: seat,
       live: live,
       approval: approval,
+      sharing: sharing,
     ));
   }
 

@@ -39,4 +39,18 @@ class AssistantBubbleTest {
             liveDescription(BubbleLook(LiveLook.MUTED, isHermesWorking = true))
         )
     }
+
+    @Test
+    fun shouldSayWhetherTheVoiceSeesTheScreen() {
+        val muted = BubbleLook(LiveLook.MUTED, isHermesWorking = false)
+
+        assertEquals(
+            "Apollo Live, muted, sees your screen",
+            liveDescription(muted, SharingLook(SharingState.ON))
+        )
+        assertEquals(
+            "Apollo Live, muted",
+            liveDescription(muted, SharingLook(SharingState.ASKING))
+        )
+    }
 }

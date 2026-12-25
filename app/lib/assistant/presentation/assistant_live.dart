@@ -12,6 +12,7 @@ import 'package:apollo/live/domain/live_microphone.dart';
 import 'package:apollo/live/domain/live_session.dart';
 import 'package:apollo/live/domain/live_settings.dart';
 import 'package:apollo/live/domain/live_state.dart';
+import 'package:apollo/live/domain/screen_sharing.dart';
 import 'package:apollo/live/domain/telling_judge.dart';
 import 'package:apollo/live/domain/voice_call.dart';
 import 'package:apollo/phone_control/domain/phone_bridge.dart';
@@ -39,6 +40,7 @@ final class AssistantLive extends ChangeNotifier {
     required this._service,
     required this._introduction,
     required this._settings,
+    required this._screen,
     required this._startTimer,
     required this._now,
   }) {
@@ -56,6 +58,9 @@ final class AssistantLive extends ChangeNotifier {
   final ChatService _service;
   final LiveIntroductionRepository _introduction;
   final LiveSettings _settings;
+
+  /// Null when calls can't share the screen.
+  final LiveScreen? _screen;
   final Timer Function(Duration, void Function()) _startTimer;
   final DateTime Function() _now;
 
@@ -78,6 +83,7 @@ final class AssistantLive extends ChangeNotifier {
   LiveNotice? _notice;
   bool _isPreparing = false;
   bool _isIntroducing = false;
+  bool _wantsScreen = false;
 
   /// Ends the wait for the connection.
   Completer<void>? _connecting;
@@ -104,6 +110,16 @@ final class AssistantLive extends ChangeNotifier {
   String? get conversationId => _session?.conversationId;
 
   LiveApproval? get approval => _session?.approval;
+
+  bool get canShareScreen => _screen != null;
+
+  /// Whether the last tap was on sharing the screen, which then follows as soon
+  /// as the call is ready and the card is gone.
+  bool get wantsScreen => _wantsScreen;
+
+  /// Null while there is no call yet that could share the screen.
+  ScreenSharing? get sharing =>
+      canShareScreen && _isReady ? _session?.sharing : null;
 
   /// Why the last call ended, until the user has seen it.
   LiveNotice? get notice => _notice;
@@ -145,6 +161,8 @@ final class AssistantLive extends ChangeNotifier {
   /// Without either nothing happens. [allowsBubble] first leads to Android's
   /// setting for it.
   ///
+  /// With [sharesScreen], Android asks for the screen once the card is gone.
+  ///
   /// [onRequestSent] gets the IDs of the chat and of the message in it, and
   /// [onStopAsked] those of everything that was sent in the call.
   Future<bool> start({
@@ -155,9 +173,11 @@ final class AssistantLive extends ChangeNotifier {
     required void Function(String conversationId, Set<String> messageIds)
     onStopAsked,
     bool allowsBubble = false,
+    bool sharesScreen = false,
   }) async {
     if (_isOn || _isPreparing || _isIntroducing) return false;
     _isPreparing = true;
+    _wantsScreen = sharesScreen && canShareScreen;
     _isHungUp = false;
     _notice = null;
     try {
@@ -294,6 +314,7 @@ final class AssistantLive extends ChangeNotifier {
         _isSheetOpen = false;
         _isIntroducing = false;
         _notice = null;
+        _shareWantedScreen();
       case AssistantRequestedInApp():
         _isInApp = true;
         _sheetArrived();
@@ -307,6 +328,10 @@ final class AssistantLive extends ChangeNotifier {
         hangUp();
       case BubbleTouched(gesture: BubbleGesture.drop):
         hangUp();
+      case BubbleTouched(gesture: BubbleGesture.shareScreen):
+        _session?.shareScreen();
+      case BubbleTouched(gesture: BubbleGesture.stopSharing):
+        _session?.stopSharingScreen();
       case ApprovalAnswered(:final promptId, :final choice):
         _session?.answerApproval(promptId, choice);
     }
@@ -344,6 +369,7 @@ final class AssistantLive extends ChangeNotifier {
       judge: _judge,
       phoneAccess: phoneAccess,
       quietTime: _settings.quietTime,
+      screen: _screen,
       startTimer: _startTimer,
       onChanged: _followSession,
       onRequestSent: (messageId) {
@@ -401,12 +427,21 @@ final class AssistantLive extends ChangeNotifier {
   }
 
   void _followSession() {
-    final isReady = _session?.state is LiveOngoing && !isStarting;
-    if (isReady && _isSheetOpen && !_hasClosedSheet) {
+    if (_isReady && _isSheetOpen && !_hasClosedSheet) {
       _hasClosedSheet = true;
       unawaited(_request(_platform.close));
     }
+    _shareWantedScreen();
     _changed();
+  }
+
+  bool get _isReady => _session?.state is LiveOngoing && !isStarting;
+
+  /// The card would cover Android's question.
+  void _shareWantedScreen() {
+    if (!_wantsScreen || !_isReady || _isSheetOpen) return;
+    _wantsScreen = false;
+    _session?.shareScreen();
   }
 
   void _openSheet() {

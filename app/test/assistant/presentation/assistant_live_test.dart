@@ -18,11 +18,15 @@ import 'package:apollo/live/domain/live_microphone.dart';
 import 'package:apollo/live/domain/live_session.dart';
 import 'package:apollo/live/domain/live_settings.dart';
 import 'package:apollo/live/domain/live_state.dart';
+import 'package:apollo/live/domain/screen_share.dart';
+import 'package:apollo/live/domain/screen_sharing.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../live/domain/fake_live_microphone.dart';
+import '../../live/domain/fake_screen_reader.dart';
+import '../../live/domain/fake_screen_share.dart';
 import '../../live/domain/fake_telling_judge.dart';
 import '../../live/domain/fake_timers.dart';
 import '../../live/domain/fake_voice_call.dart';
@@ -42,6 +46,7 @@ void main() {
   late FakeLiveMicrophone microphone;
   late FakeVoiceCall voice;
   late FakeTimers timers;
+  late FakeScreenShare screen;
   late FakeVoiceRecorder recorder;
   late FakePhoneControl phone;
   late Future<LiveChat> Function(String? conversationId) openChat;
@@ -59,6 +64,7 @@ void main() {
     microphone = FakeLiveMicrophone();
     voice = FakeVoiceCall();
     timers = FakeTimers();
+    screen = FakeScreenShare();
     introduction = MemoryLiveIntroductionRepository(isAccepted: true);
     now = DateTime(2026, 12, 24, 9);
     lastMessageId = 0;
@@ -94,6 +100,7 @@ void main() {
         service: stack.service,
         introduction: introduction,
         settings: settings,
+        screen: (share: screen, reader: FakeScreenReader()),
         startTimer: timers.start,
         now: () => now,
       ),
@@ -203,7 +210,103 @@ void main() {
     );
   }
 
+  void microphoneIs({required bool allowed}) {
+    final (:selected, :screenAccess, microphone: _, :open) =
+        platform.currentState;
+    platform.currentState = (
+      selected: selected,
+      screenAccess: screenAccess,
+      microphone: allowed,
+      open: open,
+    );
+  }
+
   BubbleLook? bubble() => platform.renders.last.live;
+
+  group('Sharing the screen', () {
+    ScreenSharing? sharing() => platform.renders.last.sharing;
+
+    Future<void> tapShare() async {
+      await open();
+      unawaited(assistant.startLive(sharesScreen: true));
+      await pumpEventQueue();
+    }
+
+    test('should wait until the card is gone', () async {
+      await tapShare();
+      await hear(const CallReady());
+      final underCard = screen.asks;
+      await android(const AssistantClosed());
+
+      expect((underCard, screen.asks), (0, 1));
+      expect(sharing(), const AskingToShare());
+    });
+
+    test('should wait for the call when the card closes first', () async {
+      await tapShare();
+      await android(const AssistantClosed());
+      final beforeReady = (screen.asks, sharing());
+      await hear(const CallReady());
+
+      expect(beforeReady, (0, null));
+      expect(screen.asks, 1);
+    });
+
+    test('should still follow once the microphone is allowed', () async {
+      microphoneIs(allowed: false);
+      await tapShare();
+      microphoneIs(allowed: true);
+      await assistant.retryLive();
+      await hear(const CallReady());
+      await android(const AssistantClosed());
+
+      expect(screen.asks, 1);
+    });
+
+    test('should still follow once Live was explained', () async {
+      introduction.isAccepted = false;
+      await tapShare();
+      await assistant.acceptLiveIntroduction();
+      await hear(const CallReady());
+      await android(const AssistantClosed());
+
+      expect(screen.asks, 1);
+    });
+
+    test('should not follow a tap on Live after giving up on it', () async {
+      await tapShare();
+      assistant.hangUpLive();
+      await pumpEventQueue();
+      voice = FakeVoiceCall();
+      await talk();
+
+      expect(assistant.isLive, isTrue);
+      expect(screen.asks, 0);
+    });
+
+    test('should start and stop from the bubble', () async {
+      await talk();
+      final before = sharing();
+      await android(const BubbleTouched(BubbleGesture.shareScreen));
+      screen.emit(const ScreenShareStarted());
+      final whileSharing = sharing();
+      await android(const BubbleTouched(BubbleGesture.stopSharing));
+
+      expect(before, const NotSharing());
+      expect(whileSharing, const Sharing());
+      expect(sharing(), const NotSharing());
+      expect((screen.isShared, assistant.isLive), (false, true));
+    });
+
+    test('should say so when Android has no way to ask', () async {
+      await talk();
+      await android(const BubbleTouched(BubbleGesture.shareScreen));
+      screen.emit(const ScreenShareRefused(ScreenShareRefusal.unavailable));
+
+      expect(sharing(), const NotSharing(problem: SharingProblem.unavailable));
+      expect(assistant.isLive, isTrue);
+    });
+  });
 
   group('Starting a call', () {
     test('should keep the card until the voice is ready', () async {
@@ -327,17 +430,6 @@ void main() {
   });
 
   group('What a call needs first', () {
-    void microphoneIs({required bool allowed}) {
-      final (:selected, :screenAccess, microphone: _, :open) =
-          platform.currentState;
-      platform.currentState = (
-        selected: selected,
-        screenAccess: screenAccess,
-        microphone: allowed,
-        open: open,
-      );
-    }
-
     test(
       'should explain Live once, before asking for the microphone',
       () async {

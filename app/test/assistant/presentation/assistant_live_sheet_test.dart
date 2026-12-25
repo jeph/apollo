@@ -17,6 +17,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../live/domain/fake_live_microphone.dart';
+import '../../live/domain/fake_screen_reader.dart';
+import '../../live/domain/fake_screen_share.dart';
 import '../../live/domain/fake_telling_judge.dart';
 import '../../live/domain/fake_timers.dart';
 import '../../live/domain/fake_voice_call.dart';
@@ -37,6 +39,7 @@ void main() {
   late AssistantController assistant;
 
   final live = find.byTooltip('Talk live');
+  final share = find.byTooltip('Share screen').hitTestable();
   final send = find.byTooltip('Send message');
   final composer = find.byKey(const ValueKey('chat-composer-input'));
 
@@ -65,6 +68,7 @@ void main() {
         microphone: microphone,
         service: stack.service,
         introduction: introduction,
+        screen: (share: FakeScreenShare(), reader: FakeScreenReader()),
         openChat: (conversationId) => HermesLiveChat.open(
           service: stack.service,
           idGenerator: stack.idGenerator,
@@ -204,7 +208,67 @@ void main() {
     expect(find.byTooltip('Talk'), findsOneWidget);
   });
 
+  group('The button for sharing the screen', () {
+    testWidgets('should give way to sending what was typed', (tester) async {
+      await open(tester);
+      expect(share, findsOneWidget);
+
+      await tester.enterText(composer, 'Find a table');
+      await settle(tester);
+
+      expect(share, findsNothing);
+      expect(send, findsOneWidget);
+    });
+
+    testWidgets('should give way while a call is starting', (tester) async {
+      await open(tester);
+
+      await tap(tester, share);
+
+      expect(microphone.holds, 1);
+      expect(share, findsNothing);
+    });
+
+    testWidgets('should come below the words that no longer fit beside it', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      tester.view.physicalSize =
+          const Size(320, 640) * tester.view.devicePixelRatio;
+      await open(tester);
+      final field = tester.getRect(composer);
+      expect(tester.getRect(share).top, greaterThanOrEqualTo(field.bottom));
+
+      await tester.showKeyboard(composer);
+      tester.testTextInput.enterText('Find a table');
+      await settle(tester);
+
+      expect(tester.getRect(composer).topLeft, field.topLeft);
+      expect(send, findsOneWidget);
+    });
+  });
+
   group('Before the first call', () {
+    testWidgets('should first explain what was tapped', (tester) async {
+      introduction.isAccepted = false;
+      await open(tester);
+      final voicePoint = find.textContaining('Your voice goes');
+      final screenPoint = find.textContaining('Share your screen');
+
+      await tap(tester, live);
+      final afterLive =
+          tester.getTopLeft(voicePoint).dy < tester.getTopLeft(screenPoint).dy;
+      await tap(tester, find.text('Not now'));
+      await tap(tester, share);
+      final afterShare =
+          tester.getTopLeft(voicePoint).dy < tester.getTopLeft(screenPoint).dy;
+      await tap(tester, find.text('Share screen'));
+
+      expect((afterLive, afterShare), (true, false));
+      expect(microphone.holds, 1);
+    });
+
     testWidgets('should explain Live and keep the draft for later', (
       tester,
     ) async {

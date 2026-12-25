@@ -217,6 +217,7 @@ void main() {
         seat: _seat,
         live: null,
         approval: null,
+        sharing: null,
       ));
     });
 

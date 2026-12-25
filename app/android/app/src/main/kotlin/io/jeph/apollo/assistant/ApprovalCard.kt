@@ -1,10 +1,8 @@
 package io.jeph.apollo.assistant
 
 import android.content.Context
-import android.content.res.Configuration
 import android.graphics.Rect
 import android.util.Log
-import android.view.ContextThemeWrapper
 import android.view.WindowManager
 import io.jeph.apollo.R
 import io.jeph.apollo.assistant.orb.OrbPlace
@@ -86,25 +84,15 @@ internal class ApprovalCard(
         frame.show(content)
     }
 
-    private fun content(look: Look, notWhole: Int?): ApprovalContent {
-        val night = if (look.dark) {
-            Configuration.UI_MODE_NIGHT_YES
-        } else {
-            Configuration.UI_MODE_NIGHT_NO
-        }
-        val themed = ContextThemeWrapper(context, R.style.NormalTheme).apply {
-            applyOverrideConfiguration(Configuration().apply { uiMode = night })
-        }
-        return ApprovalContent(
-            themed,
-            frame,
-            look.approval,
-            notWhole,
-            look.room.width,
-            onChoice = { frame.choose { onChoice(look.approval.id, it.id) } },
-            onOpenChat = { frame.choose(onOpenChat) }
-        )
-    }
+    private fun content(look: Look, notWhole: Int?): ApprovalContent = ApprovalContent(
+        context.themed(look.dark),
+        frame,
+        look.approval,
+        notWhole,
+        look.room.width,
+        onChoice = { frame.choose { onChoice(look.approval.id, it.id) } },
+        onOpenChat = { frame.choose(onOpenChat) }
+    )
 
     private fun place(room: CardRoom, x: Int, wantedY: Int, height: Int) {
         val y = room.top(wantedY, height)

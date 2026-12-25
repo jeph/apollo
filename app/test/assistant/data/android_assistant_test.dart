@@ -4,6 +4,8 @@ import 'package:apollo/assistant/data/android_assistant.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/live/domain/live_state.dart';
+import 'package:apollo/live/domain/screen_share.dart';
+import 'package:apollo/live/domain/screen_sharing.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -101,6 +103,7 @@ void main() {
         seat: (centerX: 540, centerY: 900.5, diameter: 320),
         live: null,
         approval: null,
+        sharing: null,
       );
 
       expect(calls, [
@@ -114,6 +117,7 @@ void main() {
             'seat': {'centerX': 540.0, 'centerY': 900.5, 'diameter': 320.0},
             'live': null,
             'approval': null,
+            'sharing': null,
           },
         ),
       ]);
@@ -130,6 +134,7 @@ void main() {
         seat: null,
         live: null,
         approval: null,
+        sharing: null,
       );
 
       expect(calls, [
@@ -143,6 +148,7 @@ void main() {
             'seat': null,
             'live': null,
             'approval': null,
+            'sharing': null,
           },
         ),
       ]);
@@ -159,6 +165,7 @@ void main() {
         seat: null,
         live: (look: LiveLook.resultNext, isHermesWorking: false),
         approval: null,
+        sharing: null,
       );
 
       expect(calls, [
@@ -172,6 +179,7 @@ void main() {
             'seat': null,
             'live': {'look': 'resultNext', 'isHermesWorking': false},
             'approval': null,
+            'sharing': null,
           },
         ),
       ]);
@@ -223,6 +231,7 @@ void main() {
           isSubmitting: true,
           error: 'Try again.',
         ),
+        sharing: null,
       );
 
       expect((calls.single.arguments as Map<Object?, Object?>)['approval'], {
@@ -250,6 +259,55 @@ void main() {
         ],
       });
     });
+
+    for (final (sharing, sent) in [
+      (
+        const NotSharing(),
+        {'state': 'off', 'problem': null, 'canRetry': false},
+      ),
+      (
+        const AskingToShare(),
+        {'state': 'asking', 'problem': null, 'canRetry': false},
+      ),
+      (
+        const Sharing(obstacle: ScreenObstacle.blocked),
+        {'state': 'on', 'problem': null, 'canRetry': false},
+      ),
+      (
+        const NotSharing(problem: SharingProblem.unavailable),
+        {
+          'state': 'off',
+          'problem': 'Couldn’t share. Try again',
+          'canRetry': true,
+        },
+      ),
+      (
+        const NotSharing(problem: SharingProblem.pluginTooOld),
+        {
+          'state': 'off',
+          'problem': 'Sharing needs a newer Hermes',
+          'canRetry': false,
+        },
+      ),
+    ]) {
+      test('should show the screen as $sharing', () async {
+        answer(() => null);
+
+        await assistant.render(
+          mood: AssistantMood.resting,
+          dark: false,
+          coversNavigationBar: false,
+          title: null,
+          seat: null,
+          live: (look: LiveLook.listening, isHermesWorking: false),
+          approval: null,
+          sharing: sharing,
+        );
+
+        final sentLook = calls.single.arguments as Map<Object?, Object?>;
+        expect(sentLook['sharing'], sent);
+      });
+    }
 
     for (final (reported, from) in [
       (null, null),

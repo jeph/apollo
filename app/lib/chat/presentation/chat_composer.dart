@@ -66,6 +66,7 @@ class ChatComposer extends StatefulWidget {
     this.padding = const EdgeInsets.fromLTRB(14, 10, 14, 14),
     this.talk,
     this.live,
+    this.share,
     this.onEdited,
     super.key,
   });
@@ -99,6 +100,9 @@ class ChatComposer extends StatefulWidget {
   /// send.
   final Widget? live;
 
+  /// Beside [live] while there is nothing to send or to stop.
+  final Widget? share;
+
   /// Called when the user, and not [ChatPage.fillDraft], changes the text.
   final ValueChanged<String>? onEdited;
 
@@ -107,6 +111,8 @@ class ChatComposer extends StatefulWidget {
 }
 
 class _ChatComposerState extends State<ChatComposer> {
+  /// Keeps the text field, and with it the keyboard, when it changes places.
+  final GlobalKey _fieldKey = GlobalKey();
   late final ChatPage _page;
   ShareDraft? _share;
   late final TextEditingController _textController;
@@ -538,7 +544,13 @@ class _ChatComposerState extends State<ChatComposer> {
                       onEdit: _canEdit ? _editQueued : null,
                     ),
                   ),
-                RepaintBoundary(child: _buildInput(context, inputHeight)),
+                RepaintBoundary(
+                  child: _buildInput(
+                    context,
+                    maxWidth: constraints.maxWidth,
+                    maxHeight: inputHeight,
+                  ),
+                ),
               ],
             );
           },
@@ -578,7 +590,30 @@ class _ChatComposerState extends State<ChatComposer> {
     );
   }
 
-  Widget _buildInput(BuildContext context, double maxHeight) {
+  /// At a large font, words that no longer fit beside the buttons get a line of
+  /// their own. What is typed doesn't matter, or the field would jump.
+  bool _needsOwnLine(BuildContext context, double maxWidth) {
+    if (widget.live == null) return false;
+    final words = TextPainter(
+      text: TextSpan(
+        text: widget.placeholder,
+        style: ApolloTypography.message(context.apolloColors),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = words.width;
+    words.dispose();
+    final hasTwoButtons = widget.share != null || widget.isWorking;
+    final buttons = 40 + (hasTwoButtons ? _ActionSlotState._width : 0);
+    return width > maxWidth - 2 * 6 - 40 - 6 - 10 - buttons;
+  }
+
+  Widget _buildInput(
+    BuildContext context, {
+    required double maxWidth,
+    required double maxHeight,
+  }) {
     final colors = context.apolloColors;
     final canStop =
         !_busy &&
@@ -590,70 +625,69 @@ class _ChatComposerState extends State<ChatComposer> {
               .copyWith(fontSize: 15, height: 22 / 15, color: colors.ink)
         : ApolloTypography.message(colors);
 
-    final input = Row(
+    final field = ConstrainedBox(
+      key: _fieldKey,
+      constraints: const BoxConstraints(minHeight: 40),
+      child: Center(
+        heightFactor: 1,
+        child: TextField(
+          key: const ValueKey<String>('chat-composer-input'),
+          controller: _textController,
+          readOnly: _editing,
+          focusNode: _focusNode,
+          autofocus: isDesktop,
+          selectAllOnFocus: isDesktop ? false : null,
+          textAlignVertical: TextAlignVertical.center,
+          minLines: 1,
+          maxLines: 5,
+          keyboardType: TextInputType.multiline,
+          textInputAction: _sendsFromKeyboardApp ? TextInputAction.send : null,
+          onEditingComplete: _sendsFromKeyboardApp
+              ? _textController.clearComposing
+              : null,
+          onSubmitted: _sendsFromKeyboardApp
+              ? (_) => unawaited(_submit())
+              : null,
+          textCapitalization: TextCapitalization.sentences,
+          contentInsertionConfiguration: ContentInsertionConfiguration(
+            onContentInserted: _attachFromKeyboard,
+          ),
+          style: inputStyle,
+          cursorColor: colors.accent,
+          decoration: InputDecoration(
+            isDense: true,
+            filled: false,
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            disabledBorder: InputBorder.none,
+            errorBorder: InputBorder.none,
+            focusedErrorBorder: InputBorder.none,
+            visualDensity: VisualDensity.standard,
+            contentPadding: const EdgeInsets.symmetric(vertical: 6),
+            hintText: _share != null
+                ? 'Ask about this'
+                : _attachments.isEmpty
+                ? widget.placeholder
+                : 'Add a caption',
+            hintStyle: ApolloTypography.message(colors)
+                .copyWith(color: colors.ink3),
+          ),
+        ),
+      ),
+    );
+    final hasOwnLine = _needsOwnLine(context, maxWidth);
+    final buttons = Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         _attachmentControl(context),
         const SizedBox(width: 6),
-        Expanded(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 40),
-            child: Center(
-              heightFactor: 1,
-              child: TextField(
-                key: const ValueKey<String>('chat-composer-input'),
-                controller: _textController,
-                readOnly: _editing,
-                focusNode: _focusNode,
-                autofocus: isDesktop,
-                selectAllOnFocus: isDesktop ? false : null,
-                textAlignVertical: TextAlignVertical.center,
-                minLines: 1,
-                maxLines: 5,
-                keyboardType: TextInputType.multiline,
-                textInputAction: _sendsFromKeyboardApp
-                    ? TextInputAction.send
-                    : null,
-                onEditingComplete: _sendsFromKeyboardApp
-                    ? _textController.clearComposing
-                    : null,
-                onSubmitted: _sendsFromKeyboardApp
-                    ? (_) => unawaited(_submit())
-                    : null,
-                textCapitalization: TextCapitalization.sentences,
-                contentInsertionConfiguration: ContentInsertionConfiguration(
-                  onContentInserted: _attachFromKeyboard,
-                ),
-                style: inputStyle,
-                cursorColor: colors.accent,
-                decoration: InputDecoration(
-                  isDense: true,
-                  filled: false,
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  disabledBorder: InputBorder.none,
-                  errorBorder: InputBorder.none,
-                  focusedErrorBorder: InputBorder.none,
-                  visualDensity: VisualDensity.standard,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 6),
-                  hintText: _share != null
-                      ? 'Ask about this'
-                      : _attachments.isEmpty
-                      ? widget.placeholder
-                      : 'Add a caption',
-                  hintStyle: ApolloTypography.message(colors)
-                      .copyWith(color: colors.ink3),
-                ),
-              ),
-            ),
-          ),
-        ),
+        if (hasOwnLine) const Spacer() else Expanded(child: field),
         const SizedBox(width: 10),
         if (widget.live case final live?) ...[
           _ActionSlot(
             alignment: AlignmentDirectional.centerStart,
-            child: _send == null ? _stop(canStop) : null,
+            child: _send == null ? _stop(canStop) ?? widget.share : null,
           ),
           _send ?? live,
         ] else if (widget.talk case final talk?) ...[
@@ -675,6 +709,21 @@ class _ChatComposerState extends State<ChatComposer> {
           ),
       ],
     );
+    final input = hasOwnLine
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Flexible(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: field,
+                ),
+              ),
+              buttons,
+            ],
+          )
+        : buttons;
 
     Widget box(Widget child, {bool focused = false}) => Container(
       constraints: BoxConstraints(maxHeight: maxHeight),
