@@ -90,8 +90,8 @@ class AssistantChatRow extends StatefulWidget {
   final ValueChanged<String> onCloseChat;
   final VoidCallback onOpenAll;
 
-  /// Closes the assistant, which a second tap on either button and one on an
-  /// empty spot do.
+  /// Closes the assistant, which a tap on whatever is open and one on an empty
+  /// spot do.
   final VoidCallback onClose;
 
   @override
@@ -518,10 +518,11 @@ class _AssistantChatRowState extends State<AssistantChatRow>
                 if (working) 'working',
                 if (hasNews) 'new reply',
               ].join(', '),
+              tapHint: selected ? 'close the assistant' : null,
               selected: selected,
               working: working,
               hasNews: hasNews,
-              onTap: () => widget.onOpenChat(id),
+              onTap: selected ? widget.onClose : () => widget.onOpenChat(id),
               onRemove: () => widget.onCloseChat(id),
               child: AssistantRowFace(
                 child: ConversationAvatar(

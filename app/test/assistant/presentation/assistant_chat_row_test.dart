@@ -342,6 +342,22 @@ void main() {
       expect(opened.skip(3), ['1', 'new', 'close']);
     });
 
+    testWidgets('should close with a tap on the open chat, but return to it '
+        'from all chats', (tester) async {
+      await connectMany(tester, 2);
+      await show(tester);
+
+      await tester.tap(circle('1'));
+      await settleLiveStreams(tester);
+      await tester.tap(circle('1'));
+      expect(opened, ['1', 'close']);
+
+      await tester.tap(find.bySemanticsLabel('All chats'));
+      await settleLiveStreams(tester);
+      await tester.tap(circle('1'));
+      expect(opened.skip(2), ['all', '1']);
+    });
+
     testWidgets('should go back from the Inbox to all chats', (tester) async {
       await connectMany(tester, 1);
       place = AssistantPlace.inbox;
