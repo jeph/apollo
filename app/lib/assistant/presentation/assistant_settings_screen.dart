@@ -26,10 +26,13 @@ enum _Request {
   loadPreferences,
   openSettings,
   allowScreen,
+  saveBubble,
   saveScreen,
 }
 
 const _screenRule = 'Only while it works on what you asked in the assistant';
+
+const _bubbleRule = 'Even if you didn’t ask anything, until you open Apollo';
 
 class AssistantSettingsScreen extends StatefulWidget {
   const new({required this.ports, super.key});
@@ -47,6 +50,7 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
   final _errors = <_Request, String>{};
   AssistantState? _state;
   bool? _maySeeScreen;
+  bool? _bubbleStays;
 
   @override
   void initState() {
@@ -91,6 +95,7 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
     if (_maySeeScreen != null) return;
     unawaited(
       _run(_Request.loadPreferences, () async {
+        _bubbleStays = await widget.ports.bubble.isAlwaysShown();
         _maySeeScreen = await widget.ports.preferences.maySeeScreen();
         return null;
       }, failure: 'Couldn’t load this setting. Try again.'),
@@ -134,6 +139,17 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
     if (mounted && _screenNeedsAccess && _state!.selected) await _allowScreen();
   }
 
+  Future<void> _toggleBubble() => _run(_Request.saveBubble, () async {
+    final stays = _bubbleStays = !_bubbleStays!;
+    try {
+      await widget.ports.bubble.setAlwaysShown(shown: stays);
+    } on Exception {
+      _bubbleStays = !stays;
+      rethrow;
+    }
+    return null;
+  }, failure: 'Couldn’t save this setting. Try again.');
+
   bool get _screenNeedsAccess =>
       (_maySeeScreen ?? false) && !(_state?.screenAccess ?? true);
 
@@ -154,7 +170,9 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(14, 22, 14, 24),
         children: [
-          ApolloGroupedCard(rows: [_assistantRow(), _liveRow(), _screenRow()]),
+          ApolloGroupedCard(
+            rows: [_assistantRow(), _liveRow(), _bubbleRow(), _screenRow()],
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
             child: Text(
@@ -212,14 +230,26 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
     ),
   );
 
+  Widget _bubbleRow() {
+    final needsRole = (_bubbleStays ?? false) && !(_state?.selected ?? true);
+    return _switchRow(
+      icon: Icons.bubble_chart_outlined,
+      title: 'Keep the bubble',
+      description: needsRole
+          ? '$_bubbleRule. Make Apollo the default assistant first.'
+          : _bubbleRule,
+      error: _errors[_Request.saveBubble],
+      value: _bubbleStays,
+      onToggle: _toggleBubble,
+    );
+  }
+
   Widget _screenRow() {
     final error = _errors[_Request.saveScreen];
     final needsAccess = _screenNeedsAccess;
     final selected = _state?.selected ?? false;
     final refusal = needsAccess ? _errors[_Request.allowScreen] : null;
-    final loadError = _errors[_Request.loadPreferences];
-    final maySeeScreen = _maySeeScreen;
-    return ApolloSettingRow(
+    return _switchRow(
       icon: Icons.center_focus_weak_rounded,
       title: 'Hermes can see my screen',
       description: switch ((needsAccess, selected)) {
@@ -228,22 +258,40 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
         (true, false) =>
           '$_screenRule. Make Apollo the default assistant first.',
       },
-      error: error ?? refusal ?? loadError,
-      onTap: maySeeScreen == null ? null : _toggleScreen,
-      trailing: maySeeScreen == null
-          ? null
-          : ApolloSwitch(
-              value: maySeeScreen,
-              onChanged: (_) => _toggleScreen(),
-            ),
-      action: loadError != null
-          ? (label: 'Try again', onPressed: _refresh)
-          : needsAccess && selected
+      error: error ?? refusal,
+      value: _maySeeScreen,
+      onToggle: _toggleScreen,
+      action: needsAccess && selected
           ? (
               label: refusal == null ? 'Allow' : 'Try again',
               onPressed: _allowScreen,
             )
           : null,
+    );
+  }
+
+  Widget _switchRow({
+    required IconData icon,
+    required String title,
+    required String description,
+    required String? error,
+    required bool? value,
+    required VoidCallback onToggle,
+    ApolloSettingAction? action,
+  }) {
+    final loadError = _errors[_Request.loadPreferences];
+    return ApolloSettingRow(
+      icon: icon,
+      title: title,
+      description: description,
+      error: error ?? loadError,
+      onTap: value == null ? null : onToggle,
+      trailing: value == null
+          ? null
+          : ApolloSwitch(value: value, onChanged: (_) => onToggle()),
+      action: loadError == null
+          ? action
+          : (label: 'Try again', onPressed: _refresh),
     );
   }
 }

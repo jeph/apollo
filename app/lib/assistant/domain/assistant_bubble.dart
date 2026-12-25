@@ -17,6 +17,10 @@ typedef AssistantBubbleReport = ({
 
 /// What the assistant's bubble shows and opens while Apollo isn't running.
 abstract interface class AssistantBubbleRepository {
+  Future<bool> isAlwaysShown();
+
+  Future<void> setAlwaysShown({required bool shown});
+
   Future<void> report(AssistantBubbleReport report);
 
   Future<void> addNews(String conversationId, ChatNews news);
@@ -26,6 +30,6 @@ abstract interface class AssistantBubbleRepository {
   /// Forgets that Hermes waits for an answer in this chat.
   Future<void> markAnswered(String conversationId);
 
-  /// Forgets everything about the chats.
+  /// Forgets everything about the chats, but not the setting.
   Future<void> forgetChats();
 }

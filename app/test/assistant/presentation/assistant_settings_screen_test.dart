@@ -31,11 +31,13 @@ void main() {
   group('AssistantSettingsScreen', () {
     late FakeAssistantPlatform platform;
     late MemoryAssistantPreferencesRepository preferences;
+    late MemoryAssistantBubbleRepository bubble;
     late FakePhoneControl phoneControl;
 
     setUp(() {
       platform = FakeAssistantPlatform();
       preferences = MemoryAssistantPreferencesRepository();
+      bubble = MemoryAssistantBubbleRepository();
       phoneControl = FakePhoneControl();
     });
 
@@ -51,7 +53,7 @@ void main() {
             ports: (
               platform: platform,
               preferences: repository ?? preferences,
-              bubble: MemoryAssistantBubbleRepository(),
+              bubble: bubble,
               live: live,
               phoneControl: (
                 platform: phoneControl,
@@ -269,6 +271,34 @@ void main() {
       },
     );
 
+    for (final (selected, hint) in [
+      (true, ''),
+      (false, '. Make Apollo the default assistant first.'),
+    ]) {
+      testWidgets('should save that the bubble stays, '
+          '${selected ? 'as' : 'before it is'} the assistant', (tester) async {
+        platform.currentState = (
+          selected: selected,
+          screenAccess: true,
+          microphone: true,
+        );
+        await pump(tester);
+        expect(switchIn(tester, 'Keep the bubble'), isFalse);
+
+        await tester.tap(find.text('Keep the bubble'));
+        await tester.pump();
+
+        expect(bubble.alwaysShown, isTrue);
+        expect(switchIn(tester, 'Keep the bubble'), isTrue);
+        expect(
+          find.text(
+            'Even if you didn’t ask anything, until you open Apollo$hint',
+          ),
+          findsOneWidget,
+        );
+      });
+    }
+
     testWidgets('should put a switch back when saving fails', (tester) async {
       await pump(tester, repository: _BrokenPreferences());
 
@@ -288,7 +318,7 @@ void main() {
       final repository = _BrokenPreferences()..loads = false;
       platform.failure = AssistantFailure.failed;
       await pump(tester, repository: repository);
-      expect(find.text('Try again'), findsNWidgets(2));
+      expect(find.text('Try again'), findsNWidgets(3));
 
       platform.failure = null;
       repository.loads = true;
@@ -297,7 +327,7 @@ void main() {
 
       expect(find.text('Try again'), findsNothing);
       expect(find.text('On'), findsOneWidget);
-      expect(switchIn(tester, 'Hermes can see my screen'), isTrue);
+      expect(find.byType(ApolloSwitch), findsNWidgets(2));
     });
 
     testWidgets(
@@ -315,13 +345,13 @@ void main() {
         await pump(tester);
 
         expect(
-          tester.getSemantics(find.text('Hermes can see my screen')),
+          tester.getSemantics(find.text('Keep the bubble')),
           isSemantics(
             label:
-                'Hermes can see my screen\nOnly while it works on what you '
-                'asked in the assistant. Android has to allow it.',
+                'Keep the bubble\nEven if you didn’t ask anything, '
+                'until you open Apollo',
             hasToggledState: true,
-            isToggled: true,
+            isToggled: false,
             hasTapAction: true,
           ),
         );

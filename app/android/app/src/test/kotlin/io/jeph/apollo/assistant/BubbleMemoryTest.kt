@@ -105,10 +105,10 @@ class BubbleMemoryTest {
     }
 
     @Test
-    fun shouldShowTheBubbleWithoutAKeptChatAfterHangingUpBesideIt() {
-        val hungUp = BubbleMemory(mapOf("outlivesCall" to true, "paired" to true))
+    fun shouldShowTheBubbleWithoutAKeptChatWhenItAlwaysStays() {
+        val always = BubbleMemory(mapOf("always" to true, "paired" to true))
 
-        assertTrue(hungUp.showsBubble(isLive = false, keepsChat = false))
+        assertTrue(always.showsBubble(isLive = false, keepsChat = false))
     }
 
     @Test
@@ -130,6 +130,21 @@ class BubbleMemoryTest {
             listOf(true, false, false),
             listOf(hungUp, hungUp + ("dismissed" to true), hungUp - "paired")
                 .map { BubbleMemory(it).stays }
+        )
+    }
+
+    @Test
+    fun shouldStayOnlyWhenWantedPairedAndNotRemoved() {
+        val wanted = mapOf("always" to true, "paired" to true)
+
+        assertEquals(
+            listOf(true, false, false, false),
+            listOf(
+                wanted,
+                wanted + ("dismissed" to true),
+                wanted - "paired",
+                wanted + ("always" to false)
+            ).map { BubbleMemory(it).stays }
         )
     }
 }

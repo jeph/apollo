@@ -2,6 +2,7 @@ import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_android/shared_preferences_android.dart';
 
+const _alwaysKey = 'always';
 const _pairedKey = 'paired';
 const _lastKey = 'last';
 const _questionKey = 'question';
@@ -26,6 +27,14 @@ final class SharedPreferencesAssistantBubble
   final SharedPreferencesAsync _preferences = openAssistantFile();
   Set<String> _reported = const {};
   Future<void> _changes = Future.value();
+
+  @override
+  Future<bool> isAlwaysShown() async =>
+      await _preferences.getBool(_alwaysKey) ?? false;
+
+  @override
+  Future<void> setAlwaysShown({required bool shown}) =>
+      _preferences.setBool(_alwaysKey, shown);
 
   @override
   Future<void> report(AssistantBubbleReport report) =>

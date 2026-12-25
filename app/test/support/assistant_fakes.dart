@@ -255,8 +255,16 @@ final class MemoryAssistantViewRepository implements AssistantViewRepository {
 
 final class MemoryAssistantBubbleRepository
     implements AssistantBubbleRepository {
+  bool alwaysShown = false;
   final List<AssistantBubbleReport> reports = [];
   bool hasChats = false;
+
+  @override
+  Future<bool> isAlwaysShown() async => alwaysShown;
+
+  @override
+  Future<void> setAlwaysShown({required bool shown}) async =>
+      alwaysShown = shown;
 
   @override
   Future<void> report(AssistantBubbleReport report) async {

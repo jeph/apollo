@@ -34,6 +34,12 @@ void main() {
       complete: complete,
     ));
 
+    test('should stay hidden until the user wants it', () async {
+      expect(await bubble.isAlwaysShown(), isFalse);
+      await bubble.setAlwaysShown(shown: true);
+      expect(await bubble.isAlwaysShown(), isTrue);
+    });
+
     test('should leave Android the news and the last chat', () async {
       await report({'lunch': _news(1000, 7), 'travel': _news(2000)});
 
@@ -117,12 +123,12 @@ void main() {
       });
     }
 
-    test('should forget the chats of a gateway, but no settings', () async {
-      await SharedPreferencesAsync().setBool('some setting', true);
+    test('should forget the chats of a gateway, but not the setting', () async {
+      await bubble.setAlwaysShown(shown: true);
       await report({'lunch': _news(1000, 7)}, needsAnswer: true);
       await bubble.forgetChats();
 
-      expect(await stored(), {'some setting': true});
+      expect(await stored(), {'always': true});
     });
   });
 }
