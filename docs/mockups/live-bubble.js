@@ -1,57 +1,34 @@
 const main = document.querySelector('main');
 const footer = document.querySelector('footer');
-const sourceBar = document.querySelector('.source');
-const heardText = sourceBar.querySelector('output');
-const meter = sourceBar.querySelector('.meter i');
 
-const roomy = 'Needs a larger window around the bubble than today’s 5 dp.';
-const fits = 'Fits in the bubble’s window as it is.';
-const options = {
-  looks: {
-    dawn: ['Dawn', 'Live turns the liquid from blue to coral and gold, and it breathes.', `Seen at a glance, and orange against blue also works for most colour-blind people. ${fits}`],
-    glass: ['Glass', 'In Live the bubble is clear glass with a little liquid at the bottom.', `Differs in shape and not only in colour. Fainter over busy pages. ${fits}`],
-    ring: ['Ring', 'The colours stay. In Live a thin ring floats around a smaller bubble.', `The quietest change. The open chat above the sheet already has a ring. ${fits}`],
-  },
-  hearing: {
-    swell: ['Swell', 'The whole bubble grows with your voice and shrinks when you stop.', `The simplest. Its size is your loudness. ${roomy}`],
-    crown: ['Crown', 'Your voice raises peaks all around the rim. Louder makes them taller.', `The hardest to miss, and nothing else looks like it. ${roomy}`],
-    fill: ['Fill', 'Liquid rises inside as you get louder. In silence it is nearly empty.', `Shows best how well you are heard. ${fits}`],
-    halo: ['Halo', 'A thin ring opens and thickens with your voice. The bubble keeps still.', `Clear, but it moves beside the bubble and not in it. ${roomy}`],
-  },
-  talking: {
-    stretch: ['Stretch', 'The body itself speaks. It opens tall on each syllable and springs back.', `Stays one drop of liquid. ${roomy}`],
-    waves: ['Waves', 'Each syllable pushes a ring off the bubble and out into the page.', `Sound visibly leaves the bubble. ${roomy}`],
-    split: ['Split', 'The drop parts into three that bounce like a sound meter, then joins again.', `Says “audio” the most plainly and is the least like a bubble. ${fits}`],
-  },
+const looks = {
+  ribbons: ['Ribbons', 'The colours stop swirling and run across the bubble as sound waves.', 'Same colours, another pattern. The waves also rise with the voice.'],
+  lantern: ['Lantern', 'A light burns inside the bubble in Live, and breathes while nobody talks.', 'Same colours around it. Also glows outside, so it is easy to spot.'],
+  petals: ['Petals', 'The drop takes the shape of a soft flower and turns slowly.', 'Same colours, another outline. It is already bumpy, so Crown stands out less.'],
+  blush: ['Blush', 'Live leans to the pink and violet in today’s bubble, Text keeps the blue.', 'The only one that shifts the colours. Easy to miss without the other beside it.'],
+  spark: ['Spark', 'In Live the bubble carries the star from Apollo’s logo.', 'The bubble itself stays the same. One more mark beside the droplet and the screen badge.'],
+  icon: ['Icon', 'The sound wave from the Live button sits in the middle and moves with the voice.', 'Leaves the least doubt. Muting swaps it for today’s crossed-out microphone.'],
 };
-const recommended = { looks: 'dawn', hearing: 'crown', talking: 'stretch' };
-const names = { looks: 'Live look', hearing: 'Hearing you', talking: 'Talking back' };
-const picks = { ...recommended };
+const recommended = 'ribbons';
+let picked = recommended;
 
-const orb = (phase, diameter, { looks, hearing, talking } = picks) =>
-  `<canvas class="voice-orb" data-phase="${phase}" data-look="${looks}" data-hear="${hearing}" data-talk="${talking}" style="--size:${Math.round(diameter * orbReach)}px"></canvas>`;
-const stage = (phase, look) => `<div class="stage"><div>${orb(phase, 118, look)}</div><div>${orb(phase, 64, look)}</div></div>`;
-const today = (title, phase, detail) => `<div class="option">${stage(phase, { looks: 'today', hearing: 'today', talking: 'today' })}<div class="words"><b>${title}<em>Today</em></b>${detail}</div></div>`;
-const phases = { looks: 'idle', hearing: 'listen', talking: 'talk' };
-const choice = kind => ([key, [title, detail, catches]]) => `<button class="option" data-kind="${kind}" data-pick="${key}">${stage(phases[kind], { ...picks, [kind]: key })}
-  <div class="words"><b>${title}${recommended[kind] === key ? '<em class="pick">Recommended</em>' : ''}</b>${detail}<span>${catches}</span></div></button>`;
-const choices = kind => Object.entries(options[kind]).map(choice(kind)).join('');
+const orb = (phase, diameter, look = picked) =>
+  `<canvas class="voice-orb" data-phase="${phase}" data-look="${look}" style="--size:${Math.round(diameter * orbReach)}px"></canvas>`;
+const pair = (diameter, look) => orb('text', diameter, look) + orb('idle', diameter, look);
+const choice = ([key, [title, detail, catches]]) => `<button class="option" data-pick="${key}">
+  <div class="stage"><div>${pair(104, key)}<p>Text</p><p>Live</p></div><div>${pair(64, key)}</div></div>
+  <div class="words"><b>${title}${recommended === key ? '<em class="pick">Recommended</em>' : ''}</b>${detail}<span>${catches}</span></div></button>`;
 
 const pages = {
-  looks: ['Nobody is talking in any of these. Click one to use it on the other pages.', () =>
-    today('Text', 'text', 'Swirls slowly, and sloshes now and then. This one stays as it is.') + today('Live', 'idle', 'The same colours, shape and movement as in Text.') + choices('looks')],
-  hearing: ['All of them follow the same voice. Click one to use it in the call.', () =>
-    today('Moves a little', 'listen', 'Silence already gets 35% of the movement, so your voice adds little to it.') + choices('hearing')],
-  talking: ['All of them follow the same voice. Click one to use it in the call.', () =>
-    today('Ripples', 'talk', 'A pattern on top of the colours. It has its own rhythm and doesn’t follow the voice.') + choices('talking')],
+  looks: ['Text looks as it does today. Your voice raises the crown and Apollo’s stretches the bubble. Click one to use it in the call.', () =>
+    `<section class="selected"><div class="options">${Object.entries(looks).map(choice).join('')}</div></section>`],
   call: ['Simulated, and silent. With the microphone, the bubble pretends to answer when you pause. Your voice stays on this page.', () => `<section class="selected call">
     <div class="device"><div class="screen">${status}<div class="under">${guide}</div><div class="seat-live" style="${at(corner)}">${orb('text', 64)}<i class="sat"></i></div><div class="home"></div></div></div>
     <div class="panel-side"><h2></h2><p class="said"></p><div class="closeup"><div>${orb('text', 118)}</div><div>${orb('text', 118)}</div></div>
-    <div class="mix">${Object.entries(options).map(([kind, all]) => `<div role="group" aria-label="${names[kind]}"><span>${names[kind]}</span>${Object.entries(all).map(([key, [title]]) => `<button data-kind="${kind}" data-pick="${key}">${title}</button>`).join('')}</div>`).join('')}</div>
+    <div class="mix"><div role="group" aria-label="Live look">${Object.entries(looks).map(([key, [title]]) => `<button data-pick="${key}">${title}</button>`).join('')}</div></div>
     <div class="play"><button data-source="demo">Watch a call</button><button data-source="mic">Talk to it</button></div></div></section>`],
 };
 
-const loudness = { silent: 0, quiet: .3, normal: .65, loud: 1 };
 const rough = n => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
 /** About four syllables a second, with a breath after every few words. */
 function speech(t, loud) {
@@ -59,16 +36,6 @@ function speech(t, loud) {
   const n = Math.floor(beat);
   if (n % 11 > 8) return 0;
   return loud * (.45 + .55 * rough(n)) * Math.sin(Math.PI * (beat - n)) ** .7;
-}
-
-const tour = [['silent', 2.6], ['quiet', 3.4], ['normal', 3.4], ['loud', 3.4]];
-const tourLength = tour.reduce((sum, [, seconds]) => sum + seconds, 0);
-function tourAt(t) {
-  let left = t % tourLength;
-  for (const [name, seconds] of tour) {
-    if (left < seconds) return name;
-    left -= seconds;
-  }
 }
 
 const beats = [
@@ -89,6 +56,7 @@ const beats = [
 const callLength = 35;
 
 let mode;
+let moment = 'idle';
 let source = 'demo';
 let began = null;
 let microphone = null;
@@ -152,35 +120,35 @@ function draw(t, elapsed) {
     const call = microphone ? pretendCall(t) : playedCall(played);
     level = call.level;
     showCall(t, call);
-  } else if (mode !== 'looks') {
-    const name = source === 'demo' ? tourAt(played) : source;
-    level = microphone ? microphoneLevel() : speech(t, loudness[name] ?? 0);
-    heardText.textContent = microphone ? 'Your voice' : `${name[0].toUpperCase()}${name.slice(1)} voice`;
-    if (name === 'silent') heardText.textContent = 'Nobody talks';
-    meter.style.transform = `scaleX(${level})`;
+  } else {
+    level = moment === 'idle' ? 0 : speech(t, .85);
+    main.querySelectorAll('canvas + canvas').forEach(canvas => { canvas.dataset.phase = moment; });
   }
   drawVoiceOrbs(t, elapsed, level);
 }
 
+const press = (name, value) => document.querySelectorAll(`[data-${name}]:not(body)`).forEach(button => button.setAttribute('aria-pressed', button.dataset[name] === value));
 function mark() {
-  document.querySelectorAll('[data-pick]').forEach(button => button.setAttribute('aria-pressed', picks[button.dataset.kind] === button.dataset.pick));
-  document.querySelectorAll('[data-source]').forEach(button => button.setAttribute('aria-pressed', button.dataset.source === source));
-  document.querySelectorAll('nav button').forEach(button => button.setAttribute('aria-pressed', button.dataset.mode === mode));
+  press('pick', picked);
+  press('source', source);
+  press('moment', moment);
+  press('mode', mode);
 }
-const address = (to = mode) => `#${to}/${Object.values(picks).join('/')}`;
+const address = (to = mode) => `#${to}/${picked}`;
 function show() {
-  const [wanted, ...chosen] = location.hash.slice(1).split('/');
-  Object.keys(picks).forEach((kind, i) => { if (chosen[i] in options[kind]) picks[kind] = chosen[i]; });
+  const [wanted, chosen] = location.hash.slice(1).split('/');
+  if (chosen in looks) picked = chosen;
   const next = wanted in pages ? wanted : 'looks';
   if (next !== mode) {
     mode = document.body.dataset.mode = next;
     const [note, body] = pages[mode];
-    main.innerHTML = mode === 'call' ? body() : `<section class="selected"><div class="options">${body()}</div></section>`;
+    main.innerHTML = body();
     footer.textContent = note;
     began = null;
+    closeMicrophone();
+    source = 'demo';
   }
-  const canvases = mode === 'call' ? main.querySelectorAll('canvas') : [];
-  canvases.forEach(canvas => Object.assign(canvas.dataset, { look: picks.looks, hear: picks.hearing, talk: picks.talking }));
+  if (mode === 'call') main.querySelectorAll('canvas').forEach(canvas => { canvas.dataset.look = picked; });
   mark();
 }
 async function listenTo(wanted) {
@@ -201,11 +169,15 @@ async function listenTo(wanted) {
 document.onclick = event => {
   const button = event.target.closest('button');
   if (!button) return;
-  const { mode: to, source: wanted, kind, pick } = button.dataset;
+  const { mode: to, source: wanted, moment: shown, pick } = button.dataset;
   if (to) location.hash = address(to);
   if (wanted) listenTo(wanted);
-  if (kind) {
-    picks[kind] = pick;
+  if (shown) {
+    moment = shown;
+    mark();
+  }
+  if (pick) {
+    picked = pick;
     location.hash = address();
   }
 };

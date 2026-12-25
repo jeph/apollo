@@ -22,22 +22,16 @@
   </svg>
   <header>
     <img src="../../app/assets/branding/apollo_dark.png" alt="">
-    <div><small>APOLLO &nbsp; / &nbsp; LIVE MODE</small><h1>What the bubble tells you</h1></div>
-    <nav aria-label="Question">
-      <button data-mode="looks">1 · Live or text</button>
-      <button data-mode="hearing">2 · Hearing you</button>
-      <button data-mode="talking">3 · Talking back</button>
+    <div><small>APOLLO &nbsp; / &nbsp; LIVE MODE</small><h1>Live or text?</h1></div>
+    <nav aria-label="Page">
+      <button data-mode="looks">Live or text</button>
       <button data-mode="call">In a call</button>
     </nav>
   </header>
-  <div class="source" role="group" aria-label="Voice">
-    <button data-source="demo">Demo</button>
-    <button data-source="silent">Silent</button>
-    <button data-source="quiet">Quiet</button>
-    <button data-source="normal">Normal</button>
-    <button data-source="loud">Loud</button>
-    <button data-source="mic">Use my microphone</button>
-    <span class="meter"><i></i></span><output></output>
+  <div class="moments" role="group" aria-label="Moment">
+    <button data-moment="idle">Nobody talks</button>
+    <button data-moment="listen">You talk</button>
+    <button data-moment="talk">It talks</button>
   </div>
   <main></main>
   <footer></footer>

@@ -1,22 +1,23 @@
 canvas.voice-orb { position:absolute; left:50%; top:50%; width:var(--size); height:var(--size); translate:-50% -50%; pointer-events:none; }
-.source { display:flex; align-items:center; justify-content:center; gap:6px; min-height:44px; }
-.source button { padding:9px 16px; border-radius:22px; font-size:14px; color:#4c4f69; background:#dfe3eb; }
-.source button[aria-pressed=true] { background:#e3d3fb; color:#5a2ca0; }
-.source .meter { width:150px; height:8px; border-radius:4px; background:#dfe3eb; margin-left:18px; overflow:hidden; }
-.source .meter i { display:block; height:100%; width:100%; background:#8839ef; border-radius:4px; transform-origin:left; }
-.source output { width:190px; font-size:14px; color:#60647d; }
-[data-mode=looks] .source > *, [data-mode=call] .source > * { display:none; }
-[data-mode=looks] .source, [data-mode=call] .source { display:none; }
+.moments { display:flex; justify-content:center; gap:6px; }
+.moments button { padding:9px 16px; border-radius:22px; font-size:14px; color:#4c4f69; background:#dfe3eb; }
+.moments button[aria-pressed=true] { background:#e3d3fb; color:#5a2ca0; }
+[data-mode=call] .moments { display:none; }
 .options { display:grid; grid-template-columns:repeat(3,400px); gap:24px; }
 .option { position:relative; text-align:left; font-weight:400; border-radius:34px; overflow:hidden; background:#f8f8fb; box-shadow:0 12px 22px #2820411c; outline:3px solid transparent; transition:outline-color .15s; display:flex; flex-direction:column; }
 button.option:hover { filter:none; outline-color:#cba6f7; }
 .option[aria-pressed=true] { outline-color:#8839ef; }
-.stage { display:grid; grid-template-columns:266px 134px; height:226px; width:100%; }
-.stage > div { position:relative; overflow:hidden; background:#1e1e2e; }
-.stage > div + div { background:#fff9ed; }
-.stage > div + div::after { content:'Real size'; position:absolute; left:14px; top:12px; font-size:12px; color:#8a7f70; }
+.stage { width:100%; }
+.stage > div { position:relative; height:178px; overflow:hidden; background:#1e1e2e; }
+.stage canvas { left:29%; }
+.stage canvas + canvas { left:71%; }
+.stage p { position:absolute; top:12px; left:29%; translate:-50%; font-size:12px; color:#a6adc8; }
+.stage canvas ~ p ~ p { left:71%; }
+.stage > div + div { height:92px; background:#fff9ed; }
+.stage > div + div::after { content:'Real size'; position:absolute; left:0; right:0; top:37px; text-align:center; font-size:12px; color:#8a7f70; }
 /* Android docks the bubble with 5 dp of it past the screen's edge. */
-.stage > div + div canvas { left:calc(100% - 27px); }
+.stage > div + div canvas { left:27px; }
+.stage > div + div canvas + canvas { left:calc(100% - 27px); }
 .words { padding:15px 22px 19px; font-size:14px; line-height:20px; color:#60647d; }
 .words b { display:flex; align-items:center; gap:8px; color:#3d3a56; font-size:17px; line-height:25px; }
 .words em { font-style:normal; font-size:12px; font-weight:600; line-height:20px; padding:0 9px; border-radius:10px; background:#dfe3eb; color:#5c5f77; }
