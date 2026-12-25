@@ -1,6 +1,5 @@
 package io.jeph.apollo.live
 
-import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -8,13 +7,12 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.ComponentName
 import android.content.Intent
-import android.util.Log
 import androidx.core.app.NotificationCompat
 import io.jeph.apollo.MainActivity
 import io.jeph.apollo.R
 import io.jeph.apollo.agent.agentName
+import io.jeph.apollo.startsInForeground
 
-private const val TAG = "ForegroundService"
 private const val CHANNEL_ID = "apollo_live"
 private const val NOTIFICATION_ID = 0x4C495645
 
@@ -54,16 +52,4 @@ private fun Service.liveNotification(): Notification {
         .setOngoing(true)
         .setOnlyAlertOnce(true)
         .build()
-}
-
-/** Returns false if Android refuses, because Apollo is in the background. */
-internal inline fun startsInForeground(start: () -> Unit): Boolean = try {
-    start()
-    true
-} catch (error: ForegroundServiceStartNotAllowedException) {
-    Log.w(TAG, "Android refused to start a foreground service from the background", error)
-    false
-} catch (error: SecurityException) {
-    Log.w(TAG, "Android refused a foreground service in the background", error)
-    false
 }

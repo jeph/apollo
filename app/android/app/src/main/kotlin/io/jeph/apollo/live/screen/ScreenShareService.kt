@@ -6,8 +6,8 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import io.jeph.apollo.live.entersForeground
-import io.jeph.apollo.live.startsInForeground
 import io.jeph.apollo.overlay.ApolloApplication
+import io.jeph.apollo.startsInForeground
 
 /**
  * Its own service beside the microphone's. A refusal or an end of the share then can't take the

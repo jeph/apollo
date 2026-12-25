@@ -19,7 +19,7 @@ import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import io.jeph.apollo.MainActivity
 import io.jeph.apollo.R
-import io.jeph.apollo.live.startsInForeground
+import io.jeph.apollo.startsInForeground
 
 class BubbleService : Service() {
     private val app get() = application as ApolloApplication
@@ -66,7 +66,7 @@ class BubbleService : Service() {
             return null
         }
 
-        val stack = bubble ?: createBubble().also { bubble = it }
+        val stack = bubble ?: ChatBubble(overlayContext()).also { bubble = it }
         return try {
             stack.show()
             preferences.collapsedBubble = stack
@@ -82,32 +82,29 @@ class BubbleService : Service() {
         }
     }
 
-    private fun createBubble(): DockedBubble {
-        val context = overlayContext()
-        return object : DockedBubble(context) {
-            init {
-                dock = BubbleDock(preferences::dock, dismissAll = true, ::stopSelf)
-                setOnClickListener { expand(context) }
-            }
+    private inner class ChatBubble(context: Context) : DockedBubble(context) {
+        init {
+            dock = BubbleDock(preferences::dock, dismissAll = true, ::stopSelf)
+            setOnClickListener { expand(context) }
+        }
 
-            override fun show() {
-                val unread = preferences.count
-                val selected = preferences.front
-                val front = if (selected.id != null && preferences.pendingReply(selected.id)) {
-                    selected.copy(status = BubbleStatus.UNREAD)
-                } else {
-                    selected
-                }
-                contentDescription = buildString {
-                    append("Open ${front.name(context)}")
-                    if (front.status == BubbleStatus.WORKING) append(", working")
-                    if (unread > 0) append(", $unread unread")
-                }
-                if (busy) return
-                faces(front, preferences.dark, unread, trailFollowers(front, preferences.threads))
-                super.show()
-                preferences.onBubbleChanged?.invoke()
+        override fun show() {
+            val unread = preferences.count
+            val selected = preferences.front
+            val front = if (selected.id != null && preferences.pendingReply(selected.id)) {
+                selected.copy(status = BubbleStatus.UNREAD)
+            } else {
+                selected
             }
+            contentDescription = buildString {
+                append("Open ${front.name(context)}")
+                if (front.status == BubbleStatus.WORKING) append(", working")
+                if (unread > 0) append(", $unread unread")
+            }
+            if (busy) return
+            faces(front, preferences.dark, unread, trailFollowers(front, preferences.threads))
+            super.show()
+            preferences.onBubbleChanged?.invoke()
         }
     }
 

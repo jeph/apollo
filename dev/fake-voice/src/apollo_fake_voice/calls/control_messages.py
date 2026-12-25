@@ -56,15 +56,19 @@ def _parse_conversation(source: JsonObject) -> tuple[scripts.Step, ...]:
     if "steps" in source:
         raw_steps = json_fields.as_list(source["steps"], "steps")
         steps = tuple(json_fields.as_kind(item, "steps", _STEPS) for item in raw_steps)
-        for step in steps:
-            if isinstance(step, scripts.Transcribe):
-                break
-            if isinstance(step, scripts.HandOver):
-                msg = "A 'hand_over' step needs an earlier 'transcribe' step."
-                raise json_fields.InvalidPayloadError(msg)
+        _require_transcribe_before_hand_over(steps)
         return steps
     heard = json_fields.read_texts(source, "hears") or (scripts.DEFAULT_HEARD,)
     return tuple(step for text in heard for step in scripts.conversation_about(text))
+
+
+def _require_transcribe_before_hand_over(steps: tuple[scripts.Step, ...]) -> None:
+    for step in steps:
+        if isinstance(step, scripts.Transcribe):
+            return
+        if isinstance(step, scripts.HandOver):
+            msg = "A 'hand_over' step needs an earlier 'transcribe' step."
+            raise json_fields.InvalidPayloadError(msg)
 
 
 def _parse_reactions(source: JsonObject, name: str) -> tuple[scripts.Reaction, ...]:

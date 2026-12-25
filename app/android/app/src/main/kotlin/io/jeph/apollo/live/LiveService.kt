@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import io.jeph.apollo.overlay.ApolloApplication
+import io.jeph.apollo.startsInForeground
 
 internal const val HANG_UP = "io.jeph.apollo.live.HANG_UP"
 

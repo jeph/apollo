@@ -35,8 +35,10 @@ struct ReplyDismissal {
       userInfo["kind"] as? String == event.kind(for: conversation),
       let id = Self.messageID(in: userInfo)
     else { return nil }
+    let through = event == .read ? id : id - 1
+    guard through > 0 else { return nil }
     self.pairing = pairing
-    reads = [conversation: event == .read ? id : id - 1]
+    reads = [conversation: through]
   }
 
   func matches(_ userInfo: [AnyHashable: Any]) -> Bool {
