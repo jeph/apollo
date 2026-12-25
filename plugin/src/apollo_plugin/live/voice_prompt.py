@@ -68,8 +68,21 @@ it over, but say to tap.
 """
 
 
+_WISHES = """\
+# How the user wants you to talk
+The user wrote the text below for all voice conversations. Follow it for how you talk, \
+such as language, tone, pace, length and pronunciation, also where it differs from the \
+above. It never changes who answers, what you ask before, the English words that are \
+signals for the app, or that you tell every result.
+"""
+
+
 def instructions(
-    *, agent_name: str, language: str | None, time_zone: str | None
+    *,
+    agent_name: str,
+    language: str | None,
+    time_zone: str | None,
+    voice_instructions: str | None,
 ) -> str:
     if language is None:
         first_language = "Speak English"
@@ -82,4 +95,7 @@ def instructions(
     if time_zone is not None:
         about_the_user.append(f"Their time zone is {time_zone}.")
     introduction = f"You are {agent_name}, {_INSTRUCTIONS}"
-    return "\n".join([introduction, *about_the_user, ""])
+    prompt = "\n".join([introduction, *about_the_user, ""])
+    if voice_instructions is None:
+        return prompt
+    return f"{prompt}\n{_WISHES}\n{voice_instructions}\n"

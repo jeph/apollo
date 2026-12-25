@@ -47,6 +47,12 @@ That is why Hermes shows `Uses your sign-in for: openai-codex` when it installs 
 
 The plugin chooses the OpenAI models. To use others, set `plugins.entries.apollo.settings.live_model` for the voice or `live_look_model` in the same place for reading a shared screen, with `hermes config set`.
 
+The voice also follows the [voice instructions](https://hermes-agent.nousresearch.com/docs/user-guide/features/voice#voice-instructions) you give Hermes, from the next call. Use them for how it talks, such as its tone, pace or language, and keep them short:
+
+```bash
+hermes config set voice.instructions "Be relaxed and a little dry. Always answer in English."
+```
+
 ### Update Apollo
 
 Update the app and the plugin together. After an update that changes how they talk to each other, they don't connect until both have it. The [release notes](https://github.com/jeph/apollo/releases) say when a release has more to do.

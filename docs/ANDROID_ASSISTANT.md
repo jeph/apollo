@@ -27,6 +27,7 @@ In Live you talk with an OpenAI voice in real time. It handles small talk itself
 - Speak any language. The voice starts in your phone's language and then follows yours.
 - **Voice** in the same settings has nine voices. Your choice counts from the next call.
 - The voice calls itself Apollo, or whatever you enter in **Settings → Agent name**. That counts from the next call too.
+- To change how it talks, such as its tone or pace, set `voice.instructions` [in Hermes](../README.md#live-and-your-chatgpt-sign-in). They don't change what it hands to Hermes or what it asks you before.
 
 ### The bubble
 

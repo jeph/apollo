@@ -81,6 +81,7 @@ class TestPluginStart:
                     agent_name=live_domain.DEFAULT_AGENT_NAME,
                     language=start_adapter.LANGUAGE,
                     time_zone=start_adapter.TIME_ZONE,
+                    voice_instructions=None,
                 ),
                 chatgpt_calls.DEFAULT_MODEL,
                 chatgpt_calls.DEFAULT_VOICE,

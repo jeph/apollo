@@ -63,11 +63,15 @@ def _calls(
     exchange: chatgpt_calls.CallExchange,
     timeout_seconds: float = 5,
     home_time_zone: str | None = None,
+    voice_instructions: str | None = None,
 ) -> chatgpt_calls.ChatGptCalls:
     return chatgpt_calls.ChatGptCalls(
         exchange,
         model=lambda: chatgpt_calls.DEFAULT_MODEL,
-        home_time_zone=lambda: home_time_zone,
+        hermes=chatgpt_calls.HermesSettings(
+            home_time_zone=lambda: home_time_zone,
+            voice_instructions=lambda: voice_instructions,
+        ),
         now_ms=lambda: _NOW_MS,
         timeout_seconds=timeout_seconds,
     )
@@ -88,9 +92,18 @@ def _requested_voice(voice: str | None) -> object:
     return exchange.requests[0]["session"]["audio"]["output"]["voice"]
 
 
-def _instructions(offer: domain.Offer, home_time_zone: str | None = None) -> str:
+def _instructions(
+    offer: domain.Offer,
+    home_time_zone: str | None = None,
+    voice_instructions: str | None = None,
+) -> str:
     exchange = _Exchange(_answer())
-    asyncio.run(_calls(exchange, home_time_zone=home_time_zone).start(offer))
+    calls = _calls(
+        exchange,
+        home_time_zone=home_time_zone,
+        voice_instructions=voice_instructions,
+    )
+    asyncio.run(calls.start(offer))
     (request,) = exchange.requests
     return str(request["session"]["instructions"])
 
@@ -186,6 +199,19 @@ class TestStartingACall:
         assert _instructions(offer).startswith(
             f"You are {agent_name}, the voice of the user's assistant on their phone."
         )
+
+    def test_should_end_with_how_the_user_wants_the_voice_to_talk(self) -> None:
+        offer = domain.Offer(sdp=_OFFER_SDP, language="en-US")
+        wishes = "Sei locker. 😎\n# Tempo\nSprich langsam."
+
+        without_wishes = _instructions(offer)
+        with_wishes = _instructions(offer, voice_instructions=wishes)
+
+        assert "How the user wants you to talk" not in without_wishes
+        assert with_wishes.startswith(
+            f"{without_wishes}\n# How the user wants you to talk\n"
+        )
+        assert with_wishes.endswith(f"\n\n{wishes}\n")
 
 
 class TestAnswersThatAreNoCall:

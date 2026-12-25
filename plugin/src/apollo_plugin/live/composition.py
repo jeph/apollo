@@ -12,6 +12,7 @@ from apollo_plugin.live import (
     development_exchange,
     domain,
     fast_model,
+    hermes_voice,
     locality,
     signed_in_exchange,
 )
@@ -55,7 +56,10 @@ def build_service(
             model=functools.partial(
                 read_model, chatgpt_calls.MODEL_SETTING, chatgpt_calls.DEFAULT_MODEL
             ),
-            home_time_zone=locality.read_home_time_zone,
+            hermes=chatgpt_calls.HermesSettings(
+                home_time_zone=locality.read_home_time_zone,
+                voice_instructions=hermes_voice.read_instructions,
+            ),
             now_ms=now_ms,
         ),
         screens=chatgpt_looks.ChatGptLooks(

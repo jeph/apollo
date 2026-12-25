@@ -59,7 +59,9 @@ class PluginStart:
         self._calls = chatgpt_calls.ChatGptCalls(
             exchange,
             model=lambda: setup.model or chatgpt_calls.DEFAULT_MODEL,
-            home_time_zone=lambda: None,
+            hermes=chatgpt_calls.HermesSettings(
+                home_time_zone=lambda: None, voice_instructions=lambda: None
+            ),
             now_ms=lambda: int(time.time() * 1000),
         )
 

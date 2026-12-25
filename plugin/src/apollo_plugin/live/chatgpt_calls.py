@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import logging
 import re
 import urllib.parse
@@ -45,19 +46,25 @@ class CallExchange(chatgpt_exchange.Exchange, Protocol):
     def is_signed_in(self) -> bool | None: ...
 
 
+@dataclasses.dataclass(frozen=True)
+class HermesSettings:
+    home_time_zone: Callable[[], str | None]
+    voice_instructions: Callable[[], str | None]
+
+
 class ChatGptCalls:
     def __init__(
         self,
         exchange: CallExchange,
         *,
         model: Callable[[], str],
-        home_time_zone: Callable[[], str | None],
+        hermes: HermesSettings,
         now_ms: Callable[[], int],
         timeout_seconds: float = START_TIMEOUT_SECONDS,
     ) -> None:
         self._exchange = exchange
         self._model = model
-        self._home_time_zone = home_time_zone
+        self._hermes = hermes
         self._now_ms = now_ms
         self._timeout_seconds = timeout_seconds
 
@@ -66,7 +73,8 @@ class ChatGptCalls:
             agent_name=offer.agent_name,
             language=locality.known_language(offer.language),
             time_zone=locality.known_time_zone(offer.time_zone)
-            or self._home_time_zone(),
+            or self._hermes.home_time_zone(),
+            voice_instructions=self._hermes.voice_instructions(),
         )
         session = _session(self._model(), offer.voice, instructions)
         request = {"sdp": offer.sdp, "session": session}
