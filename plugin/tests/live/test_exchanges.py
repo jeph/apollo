@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import contextlib
 import http.server
 import json
@@ -291,7 +290,7 @@ def _service(
 
 
 class TestChoosingWhereRequestsGo:
-    def test_should_never_use_the_sign_in_with_a_development_address(
+    async def test_should_never_use_the_sign_in_with_a_development_address(
         self, server: _Server
     ) -> None:
         hermes = _Hermes(_NotSignedInError())
@@ -299,9 +298,9 @@ class TestChoosingWhereRequestsGo:
             port=server.server_port, request_signed_in=hermes.request_signed_in
         )
 
-        call = asyncio.run(live.start(domain.Offer(sdp="v=0", language="en-US")))
+        call = await live.start(domain.Offer(sdp="v=0", language="en-US"))
         with pytest.raises(domain.UnavailableError):
-            asyncio.run(live.look(domain.Look(jpeg=b"picture")))
+            await live.look(domain.Look(jpeg=b"picture"))
 
         assert call == domain.Call("rtc_dev", "v=0 answer")
         assert hermes.requests == []
@@ -310,25 +309,25 @@ class TestChoosingWhereRequestsGo:
         assert path == _LOOK_PATH
         assert headers["user-agent"] == _IDENTITY["User-Agent"]
 
-    def test_should_send_calls_and_looks_with_the_sign_in(self) -> None:
+    async def test_should_send_calls_and_looks_with_the_sign_in(self) -> None:
         hermes = _Hermes(_NotSignedInError())
         live = _service(request_signed_in=hermes.request_signed_in)
 
         with pytest.raises(domain.NotSignedInError):
-            asyncio.run(live.start(domain.Offer(sdp="v=0", language="en-US")))
+            await live.start(domain.Offer(sdp="v=0", language="en-US"))
         with pytest.raises(domain.NotSignedInError):
-            asyncio.run(live.look(domain.Look(jpeg=b"picture")))
+            await live.look(domain.Look(jpeg=b"picture"))
 
         assert [args for args, _ in hermes.requests] == [
             ("openai-codex", "POST", f"https://chatgpt.com{_CALL_PATH}"),
             ("openai-codex", "POST", f"https://chatgpt.com{_LOOK_PATH}"),
         ]
 
-    def test_should_not_look_when_hermes_cannot_attach_a_sign_in(self) -> None:
+    async def test_should_not_look_when_hermes_cannot_attach_a_sign_in(self) -> None:
         live = _service()
 
         with pytest.raises(domain.UnavailableError):
-            asyncio.run(live.look(domain.Look(jpeg=b"picture")))
+            await live.look(domain.Look(jpeg=b"picture"))
 
 
 class TestModelSettings:
@@ -341,7 +340,7 @@ class TestModelSettings:
             (7, "gpt-live-1.2-codex", "gpt-6-luna"),
         ],
     )
-    def test_should_use_a_changed_model_from_the_next_request(
+    async def test_should_use_a_changed_model_from_the_next_request(
         self, setting: object, voice_model: str, look_model: str
     ) -> None:
         hermes = _Hermes(_NotSignedInError())
@@ -350,10 +349,10 @@ class TestModelSettings:
 
         settings["live_model"] = setting
         with pytest.raises(domain.NotSignedInError):
-            asyncio.run(live.start(domain.Offer(sdp="v=0", language="en-US")))
+            await live.start(domain.Offer(sdp="v=0", language="en-US"))
         settings["live_look_model"] = setting
         with pytest.raises(domain.NotSignedInError):
-            asyncio.run(live.look(domain.Look(jpeg=b"picture")))
+            await live.look(domain.Look(jpeg=b"picture"))
 
         call, look = (kwargs["json"] for _, kwargs in hermes.requests)
         assert call["session"]["model"] == voice_model

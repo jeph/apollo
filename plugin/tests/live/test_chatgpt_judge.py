@@ -69,10 +69,10 @@ def _was_told(verdict: object, telling: domain.Telling = _TELLING) -> bool:
 
 
 class TestJudging:
-    def test_should_send_the_result_and_what_was_said_only_as_data(self) -> None:
+    async def test_should_send_the_result_and_what_was_said_only_as_data(self) -> None:
         exchange = _Exchange({"missing": ["9:39"], "told": False})
 
-        asyncio.run(_judge(exchange).was_told(_TELLING))
+        await _judge(exchange).was_told(_TELLING)
 
         (request,) = exchange.requests
         (message,) = request["input"]
@@ -119,33 +119,30 @@ class TestJudging:
 
 
 class TestLimit:
-    def test_should_not_ask_chatgpt_more_than_ten_times_a_minute(self) -> None:
+    async def test_should_not_ask_chatgpt_more_than_ten_times_a_minute(self) -> None:
         exchange, clock = _Exchange({"missing": [], "told": True}), _Clock()
         judge = _judge(exchange, clock)
 
-        async def exercise() -> None:
-            for _ in range(10):
-                clock.seconds += 1
-                await judge.was_told(_TELLING)
-            with pytest.raises(domain.RefusedError):
-                await judge.was_told(_TELLING)
-            clock.seconds += 51
+        for _ in range(10):
+            clock.seconds += 1
             await judge.was_told(_TELLING)
-
-        asyncio.run(exercise())
+        with pytest.raises(domain.RefusedError):
+            await judge.was_told(_TELLING)
+        clock.seconds += 51
+        await judge.was_told(_TELLING)
 
         assert len(exchange.requests) == 11
 
 
 class TestPrivacy:
     @pytest.mark.parametrize("status", [200, 400, 401, 429, 500])
-    def test_should_keep_what_was_said_out_of_logs_and_errors(
+    async def test_should_keep_what_was_said_out_of_logs_and_errors(
         self, status: int, caplog: pytest.LogCaptureFixture
     ) -> None:
         exchange = _Exchange({"missing": ["private"], "told": "private"}, status)
 
         with caplog.at_level("DEBUG"), pytest.raises(domain.LiveError) as raised:
-            asyncio.run(_judge(exchange).was_told(_TELLING))
+            await _judge(exchange).was_told(_TELLING)
 
         seen = f"{caplog.text}{raised.value!r}{vars(raised.value)}{_TELLING!r}"
         assert "private" not in seen

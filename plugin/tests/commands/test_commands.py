@@ -1,17 +1,15 @@
 from __future__ import annotations
 
-import asyncio
 import dataclasses
 import json
 
 import jsonrpcserver
-import pytest
 
 from apollo_plugin.commands import domain as commands_domain
 from apollo_plugin.commands import hermes_adapter as commands_hermes
 from apollo_plugin.commands import rpc_adapter as commands_rpc
+from apollo_plugin.rpc import contract, jsonrpc_adapter
 from apollo_plugin.rpc import domain as rpc_domain
-from apollo_plugin.rpc import jsonrpc_adapter
 
 
 class _FakeCatalog:
@@ -172,77 +170,63 @@ class TestHermesCommandRegistryAdapter:
 
 
 class TestCommandsRpcAdapter:
-    def test_should_return_unauthorized_when_commands_handler_is_absent(
-        self,
-    ) -> None:
-        async def _scenario() -> None:
-            rpc_service = rpc_domain.CoreRpcService()
-
-            with pytest.raises(rpc_domain.UnauthorizedError):
-                await rpc_service.handle_commands(rpc_domain.CommandsRequest())
-
-        asyncio.run(_scenario())
-
-    def test_should_serve_commands_over_jsonrpc_method(self) -> None:
-        async def _scenario() -> None:
-            command_service = commands_domain.CommandRegistryService(
-                catalog=_FakeCatalog(
-                    [
-                        commands_domain.SlashCommand(
-                            name="new",
-                            description="Start a new session",
-                            aliases=("reset",),
-                            args_hint="[name]",
-                        ),
-                        commands_domain.SlashCommand(
-                            name="reasoning",
-                            description="Configure reasoning effort",
-                            subcommands=("none", "low", "medium", "high"),
-                        ),
-                    ],
-                ),
-            )
-            rpc_service = rpc_domain.CoreRpcService(
-                handlers=rpc_domain.RpcHandlers(
-                    commands_handler=commands_rpc.CommandsRpcAdapter(
-                        command_service=command_service,
+    async def test_should_serve_commands_over_jsonrpc_method(self) -> None:
+        command_service = commands_domain.CommandRegistryService(
+            catalog=_FakeCatalog(
+                [
+                    commands_domain.SlashCommand(
+                        name="new",
+                        description="Start a new session",
+                        aliases=("reset",),
+                        args_hint="[name]",
                     ),
+                    commands_domain.SlashCommand(
+                        name="reasoning",
+                        description="Configure reasoning effort",
+                        subcommands=("none", "low", "medium", "high"),
+                    ),
+                ],
+            ),
+        )
+        rpc_service = rpc_domain.CoreRpcService(
+            handlers=rpc_domain.RpcHandlers(
+                commands_handler=commands_rpc.CommandsRpcAdapter(
+                    command_service=command_service,
                 ),
-            )
-            methods = jsonrpc_adapter.build_rpc_methods(rpc_service, None)
-            raw_reply = await jsonrpcserver.async_dispatch(
-                json.dumps(
-                    {
-                        "jsonrpc": "2.0",
-                        "id": 1,
-                        "method": rpc_domain.METHOD_COMMANDS,
-                        "params": {},
-                    },
-                ),
-                methods=methods,
-            )
-
-            assert json.loads(raw_reply) == {
-                "jsonrpc": "2.0",
-                "id": 1,
-                "result": {
-                    "commands": [
-                        {
-                            "name": "new",
-                            "description": "Start a new session",
-                            "aliases": ["reset"],
-                            "args_hint": "[name]",
-                            "subcommands": [],
-                        },
-                        {
-                            "name": "reasoning",
-                            "description": "Configure reasoning effort",
-                            "aliases": [],
-                            "args_hint": None,
-                            "subcommands": ["none", "low", "medium", "high"],
-                        },
-                    ],
+            ),
+        )
+        methods = jsonrpc_adapter.build_rpc_methods(rpc_service, None)
+        raw_reply = await jsonrpcserver.async_dispatch(
+            json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": contract.COMMANDS.name,
+                    "params": {},
                 },
-            }
+            ),
+            methods=methods,
+        )
 
-        asyncio.run(_scenario())
+        assert json.loads(raw_reply) == {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {
+                "commands": [
+                    {
+                        "name": "new",
+                        "description": "Start a new session",
+                        "aliases": ["reset"],
+                        "args_hint": "[name]",
+                        "subcommands": [],
+                    },
+                    {
+                        "name": "reasoning",
+                        "description": "Configure reasoning effort",
+                        "aliases": [],
+                        "args_hint": None,
+                        "subcommands": ["none", "low", "medium", "high"],
+                    },
+                ],
+            },
+        }

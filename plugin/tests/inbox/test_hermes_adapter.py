@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import sys
 import types
 
@@ -10,7 +9,7 @@ from apollo_plugin.inbox import domain, hermes_adapter
 
 
 class TestStandaloneInboxSender:
-    def test_should_persist_text_verbatim_and_return_the_card_id(self) -> None:
+    async def test_should_persist_text_verbatim_and_return_the_card_id(self) -> None:
         saved: list[str] = []
 
         def save(message: str) -> domain.InboxCard:
@@ -23,15 +22,13 @@ class TestStandaloneInboxSender:
             )
 
         sender = hermes_adapter.StandaloneInboxSender(save)
-        result = asyncio.run(
-            sender(
-                object(),
-                "inbox",
-                "  今日\n**News**\n",
-                thread_id=None,
-                media_files=[],
-                force_document=False,
-            ),
+        result = await sender(
+            object(),
+            "inbox",
+            "  今日\n**News**\n",
+            thread_id=None,
+            media_files=[],
+            force_document=False,
         )
 
         assert result == {"success": True, "message_id": "42"}
@@ -46,7 +43,7 @@ class TestStandaloneInboxSender:
             ("inbox", None, "caption", [("report.pdf", False)]),
         ],
     )
-    def test_should_reject_unsupported_sends_without_saving(
+    async def test_should_reject_unsupported_sends_without_saving(
         self,
         chat_id: str,
         thread_id: str | None,
@@ -57,14 +54,12 @@ class TestStandaloneInboxSender:
             pytest.fail("Unexpected inbox write")
 
         sender = hermes_adapter.StandaloneInboxSender(unexpected_save)
-        result = asyncio.run(
-            sender(
-                object(),
-                chat_id,
-                message,
-                thread_id=thread_id,
-                media_files=media_files,
-            ),
+        result = await sender(
+            object(),
+            chat_id,
+            message,
+            thread_id=thread_id,
+            media_files=media_files,
         )
 
         assert result["error"]
@@ -74,7 +69,7 @@ class TestStandaloneInboxSender:
         "error",
         [OSError("private"), domain.InboxUnavailableError("private")],
     )
-    def test_should_report_write_failures_without_exposing_storage_details(
+    async def test_should_report_write_failures_without_exposing_storage_details(
         self,
         error: Exception,
     ) -> None:
@@ -83,7 +78,7 @@ class TestStandaloneInboxSender:
 
         sender = hermes_adapter.StandaloneInboxSender(fail_save)
 
-        result = asyncio.run(sender(object(), "inbox", "hello"))
+        result = await sender(object(), "inbox", "hello")
 
         assert result == {"error": "Could not save the Apollo inbox message"}
 

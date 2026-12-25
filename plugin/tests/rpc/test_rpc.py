@@ -9,12 +9,13 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     import pathlib
-    from collections.abc import Callable
 
 import jsonrpcclient
 import pydantic
 import pytest
-from tests.noise import initiator
+from tests.credentials import memory_secrets
+from tests.noise import initiator, memory_channel
+from tests.rpc import phone_client
 
 from apollo_plugin.credentials import crypto_adapter
 from apollo_plugin.credentials import domain as credentials_domain
@@ -25,14 +26,15 @@ from apollo_plugin.pairing import domain as pairing_domain
 from apollo_plugin.pairing import file_store as pairing_file_store
 from apollo_plugin.phone import domain as phone_domain
 from apollo_plugin.relay import domain as relay_domain
-from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.rpc import (
+    contract,
     jsonrpc_adapter,
     message_codec,
     schema_export,
     session_handler,
     wire_models,
 )
+from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.screen import domain as screen_domain
 
 _JPEG = b"\xff\xd8\xffpicture"
@@ -49,42 +51,6 @@ _TURNS = (
 _CHALLENGE = "x" * 42 + "8"
 _BEGIN = {"fid": _PUSH_FID, "request_id": _PUSH_REQUEST}
 _CONFIRM = {**_BEGIN, "challenge": _CHALLENGE}
-_HELLO = message_codec.encode(
-    jsonrpcclient.request(
-        "hello", {"protocol_version": rpc_domain.PROTOCOL_VERSION}, id="hello"
-    )
-)
-
-
-class _MemoryDataChannel:
-    def __init__(
-        self,
-        inbound: asyncio.Queue[bytes | None],
-        outbound: asyncio.Queue[bytes | None],
-    ) -> None:
-        self._inbound = inbound
-        self._outbound = outbound
-        self.closed = False
-
-    async def recv_bytes(self) -> bytes | None:
-        return await self._inbound.get()
-
-    async def send_bytes(self, payload: bytes) -> None:
-        await self._outbound.put(payload)
-
-    async def close(self) -> None:
-        if not self.closed:
-            self.closed = True
-            await self._outbound.put(None)
-
-
-def _make_channel_pair() -> tuple[_MemoryDataChannel, _MemoryDataChannel]:
-    a_to_b: asyncio.Queue[bytes | None] = asyncio.Queue()
-    b_to_a: asyncio.Queue[bytes | None] = asyncio.Queue()
-    return (
-        _MemoryDataChannel(inbound=b_to_a, outbound=a_to_b),
-        _MemoryDataChannel(inbound=a_to_b, outbound=b_to_a),
-    )
 
 
 class _StubPairHandler:
@@ -107,9 +73,8 @@ class _ReadInboxHandler:
     async def handle_read_inbox(
         self,
         request: rpc_domain.ReadInboxRequest,
-    ) -> rpc_domain.ReadInboxResponse:
+    ) -> None:
         self.through_id = request.through_id
-        return rpc_domain.ReadInboxResponse()
 
 
 class _ReportPhoneActionHandler:
@@ -166,63 +131,17 @@ class _PushHandler:
         self.request = request
         return rpc_domain.BeginPushResponse(authorized=False)
 
-    async def handle_confirm_push(
-        self, request: rpc_domain.ConfirmPushRequest
-    ) -> rpc_domain.ConfirmPushResponse:
+    async def handle_confirm_push(self, request: rpc_domain.ConfirmPushRequest) -> None:
         self.request = request
-        return rpc_domain.ConfirmPushResponse()
 
-    async def handle_clear_push(
-        self, request: rpc_domain.ClearPushRequest
-    ) -> rpc_domain.ClearPushResponse:
+    async def handle_clear_push(self, request: rpc_domain.ClearPushRequest) -> None:
         self.request = request
-        return rpc_domain.ClearPushResponse()
 
     async def handle_ack(
         self,
         request: rpc_domain.AckRequest,
-    ) -> rpc_domain.AckResponse:
+    ) -> None:
         self.pending.remove(request.event_id)
-        return rpc_domain.AckResponse()
-
-
-class _InMemorySecretsRepo:
-    def __init__(self, bundle: credentials_domain.SecretsBundle) -> None:
-        self._bundle: credentials_domain.SecretsBundle | None = bundle
-
-    def load(self) -> credentials_domain.SecretsBundle | None:
-        return self._bundle
-
-    def save(self, bundle: credentials_domain.SecretsBundle) -> None:
-        self._bundle = bundle
-
-
-async def _open_noise_pair(
-    *,
-    psk: bytes | None = None,
-) -> tuple[
-    noise_domain.NoiseEncryptedChannel,
-    noise_domain.NoiseEncryptedChannel,
-]:
-    keypair = crypto_adapter.X25519KeyPairGenerator().generate()
-    resolved_psk = psk if psk is not None else bytes([0x42] * 32)
-    factory = noiseprotocol_adapter.NoiseProtocolCipherFactory()
-    init_transport, resp_transport = _make_channel_pair()
-
-    init_cipher = initiator.cipher(resolved_psk, keypair.public_key)
-    resp_cipher = factory.create(
-        noise_domain.NoiseHandshakeConfig(
-            psk=resolved_psk, local_static_private_key=keypair.private_key
-        ),
-    )
-    init_session = noise_domain.NoiseSession(init_cipher)
-    responder = noise_domain.NoiseSession(resp_cipher)
-    responder.read_handshake_message(init_session.write_handshake_message(b""))
-    init_session.read_handshake_message(responder.write_handshake_message(b""))
-    return (
-        noise_domain.NoiseEncryptedChannel(init_transport, init_session),
-        noise_domain.NoiseEncryptedChannel(resp_transport, responder),
-    )
 
 
 async def _send_rpc(
@@ -245,22 +164,20 @@ async def _receive(channel: noise_domain.NoiseEncryptedChannel) -> dict[str, Any
     return message_codec.decode(raw)
 
 
-async def _push_rpc(
-    handler: rpc_domain.PushHandler | None,
+async def _call(
     method: str,
     params: dict[str, Any],
+    handlers: rpc_domain.RpcHandlers | None = None,
+    *,
+    request_id: int = 1,
 ) -> dict[str, Any]:
-    init_ch, resp_ch = await _open_noise_pair()
-    service = rpc_domain.CoreRpcService(
-        handlers=rpc_domain.RpcHandlers(push_handler=handler),
-    )
+    init_ch, resp_ch = memory_channel.encrypted_channel_pair()
     server = jsonrpc_adapter.JsonRpcNoiseSession(
-        resp_ch,
-        service,
+        resp_ch, rpc_domain.CoreRpcService(handlers=handlers)
     )
     server_task = asyncio.create_task(server.serve())
     try:
-        return await _send_rpc(init_ch, method, params)
+        return await _send_rpc(init_ch, method, params, request_id)
     finally:
         await init_ch.close()
         await server_task
@@ -274,32 +191,16 @@ def _make_session_handler(
     *,
     secrets_service: credentials_domain.SecretsService,
     pairing_challenge_provider: rpc_domain.PairingChallengeProvider | None = None,
-    send_handler_factory: (
-        Callable[[rpc_domain.AuthenticatedDevice], rpc_domain.SendHandler] | None
-    ) = None,
-    event_observer: rpc_domain.SessionEventObserver | None = None,
     limits: relay_domain.RelayLimits = relay_domain.DEFAULT_LIMITS,
 ) -> session_handler.NoiseRpcSessionHandler:
     def _build_rpc_server(
         context: rpc_domain.RpcSessionContext,
+        channel: rpc_domain.EncryptedMessageChannel,
     ) -> rpc_domain.RpcSessionServer:
-        send_handler: rpc_domain.SendHandler | None = None
-        observer: rpc_domain.SessionEventObserver | None = None
-        if context.authenticated_device is not None:
-            if callable(send_handler_factory):
-                send_handler = send_handler_factory(context.authenticated_device)
-            observer = event_observer
-
         rpc_service = rpc_domain.CoreRpcService(
-            handlers=rpc_domain.RpcHandlers(
-                pair_handler=context.pair_handler,
-                send_handler=send_handler,
-            ),
+            handlers=rpc_domain.RpcHandlers(pair_handler=context.pair_handler),
         )
-        return jsonrpc_adapter.JsonRpcNoiseServer(
-            rpc_service,
-            event_observer=observer,
-        )
+        return jsonrpc_adapter.JsonRpcNoiseSession(channel, rpc_service)
 
     return session_handler.NoiseRpcSessionHandler(
         secrets_provider=secrets_service,
@@ -312,6 +213,36 @@ def _make_session_handler(
         ),
         on_device_revoked=lambda _device_id: None,
         limits=limits,
+    )
+
+
+def _secrets(
+    keypair: credentials_domain.KeyPair,
+    *devices: credentials_domain.PairedDevice,
+    now: dt.datetime,
+) -> credentials_domain.SecretsService:
+    return credentials_domain.SecretsService(
+        repository=memory_secrets.MemorySecretsRepository(
+            credentials_domain.SecretsBundle(keypair=keypair, devices=devices)
+        ),
+        key_generator=crypto_adapter.X25519KeyPairGenerator(),
+        clock=lambda: now,
+    )
+
+
+def _pairing_service(
+    tmp_path: pathlib.Path,
+    secrets_service: credentials_domain.SecretsService,
+    now: dt.datetime,
+) -> pairing_domain.PairingService:
+    return pairing_domain.PairingService(
+        secrets_service=secrets_service,
+        token_store=pairing_file_store.FilePairingTokenStore(
+            tmp_path / "pairing_token.json"
+        ),
+        clock=lambda: now,
+        random_bytes=pairing_file_store.SecretsRandomBytesGenerator(),
+        relay_resolver=lambda: relay_domain.RelayConfig("wss://relay.example.com"),
     )
 
 
@@ -328,11 +259,9 @@ class TestCoreRpcService:
     def test_should_accept_the_supported_protocol(self) -> None:
         service = rpc_domain.CoreRpcService()
 
-        actual = service.handle_hello(
+        service.handle_hello(
             rpc_domain.HelloRequest(protocol_version=rpc_domain.PROTOCOL_VERSION)
         )
-
-        assert actual == rpc_domain.HelloResponse()
 
     @pytest.mark.parametrize(
         "version", [rpc_domain.PROTOCOL_VERSION - 1, rpc_domain.PROTOCOL_VERSION + 1]
@@ -345,15 +274,17 @@ class TestCoreRpcService:
 
         assert exc_info.value.requested_version == version
 
-    def test_should_reject_pair_when_no_pair_handler_is_configured(self) -> None:
+    async def test_should_reject_pair_when_no_pair_handler_is_configured(self) -> None:
         service = rpc_domain.CoreRpcService()
 
         with pytest.raises(rpc_domain.PairingUnavailableError):
-            asyncio.run(
-                service.handle_pair(rpc_domain.PairRequest(device_name="Jeph's iPhone"))
+            await service.handle_pair(
+                rpc_domain.PairRequest(device_name="Jeph's iPhone")
             )
 
-    def test_should_trim_unicode_device_name_and_delegate_to_pair_handler(self) -> None:
+    async def test_should_trim_unicode_device_name_and_delegate_to_pair_handler(
+        self,
+    ) -> None:
         encoded_secret = base64.urlsafe_b64encode(bytes([0x11] * 32)).decode()
         encoded_preview = base64.urlsafe_b64encode(bytes([0x22] * 32)).decode()
         expected = rpc_domain.PairResponse(
@@ -366,10 +297,8 @@ class TestCoreRpcService:
             handlers=rpc_domain.RpcHandlers(pair_handler=pair_handler),
         )
 
-        actual = asyncio.run(
-            service.handle_pair(
-                rpc_domain.PairRequest(device_name="  📱 Café iPhone 日本語  "),
-            ),
+        actual = await service.handle_pair(
+            rpc_domain.PairRequest(device_name="  📱 Café iPhone 日本語  "),
         )
 
         assert actual == expected
@@ -385,7 +314,7 @@ class TestCoreRpcService:
             "x" * (rpc_domain.MAX_DEVICE_NAME_LENGTH + 1),
         ],
     )
-    def test_should_reject_invalid_device_names(self, bad_name: str) -> None:
+    async def test_should_reject_invalid_device_names(self, bad_name: str) -> None:
         service = rpc_domain.CoreRpcService(
             handlers=rpc_domain.RpcHandlers(
                 pair_handler=_StubPairHandler(
@@ -395,7 +324,7 @@ class TestCoreRpcService:
         )
 
         with pytest.raises(rpc_domain.InvalidParamsError):
-            asyncio.run(service.handle_pair(rpc_domain.PairRequest(bad_name)))
+            await service.handle_pair(rpc_domain.PairRequest(bad_name))
 
 
 class TestWireSchemaExport:
@@ -548,20 +477,6 @@ class TestWireSchemaExport:
             "message_id": None,
             "client_message_id": None,
         }
-
-    def test_should_serialize_default_fields_explicitly_when_dumping(self) -> None:
-        model = wire_models.RpcErrorData(
-            reason=wire_models.REASON_PAIRING_UNAVAILABLE,
-            details="not active",
-        )
-
-        assert model.model_dump(mode="json") == {
-            "reason": wire_models.REASON_PAIRING_UNAVAILABLE,
-            "details": "not active",
-        }
-
-    def test_should_render_identical_schema_across_repeated_exports(self) -> None:
-        assert schema_export.render_wire_schema() == schema_export.render_wire_schema()
 
     def test_should_match_committed_schemas_and_relay_types(self) -> None:
         assert schema_export.main(["--check"]) == 0
@@ -1201,133 +1116,68 @@ class TestLiveWire:
 
 
 class TestJsonRpcNoiseSession:
-    def test_should_serve_hello_over_encrypted_noise_channel(self) -> None:
-        async def _scenario() -> None:
-            init_ch, resp_ch = await _open_noise_pair()
-            service = rpc_domain.CoreRpcService()
-            server = jsonrpc_adapter.JsonRpcNoiseSession(
-                resp_ch,
-                service,
-            )
-            server_task = asyncio.create_task(server.serve())
+    async def test_should_serve_pair_over_encrypted_noise_channel(self) -> None:
+        pair_response = rpc_domain.PairResponse(
+            device_id="dev-abc",
+            device_secret=base64.urlsafe_b64encode(bytes([0x11] * 32)).decode(),
+            preview_key=base64.urlsafe_b64encode(bytes([0x22] * 32)).decode(),
+        )
 
-            hello_reply = await _send_rpc(
-                init_ch,
-                rpc_domain.METHOD_HELLO,
-                {"protocol_version": rpc_domain.PROTOCOL_VERSION},
-                request_id=1,
-            )
-            assert hello_reply == {
-                "jsonrpc": "2.0",
-                "id": 1,
-                "result": {},
-            }
+        pair_reply = await _call(
+            contract.PAIR.name,
+            {"device_name": "Pixel 10 🚀"},
+            rpc_domain.RpcHandlers(pair_handler=_StubPairHandler(pair_response)),
+            request_id=2,
+        )
 
-            await init_ch.close()
-            await server_task
+        assert pair_reply == {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "result": {
+                "device_id": pair_response.device_id,
+                "device_secret": pair_response.device_secret,
+                "preview_key": pair_response.preview_key,
+            },
+        }
 
-        asyncio.run(_scenario())
+    async def test_should_refuse_several_calls_in_one_message(self) -> None:
+        init_ch, resp_ch = memory_channel.encrypted_channel_pair()
+        service = rpc_domain.CoreRpcService()
+        server = jsonrpc_adapter.JsonRpcNoiseSession(resp_ch, service)
+        call = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": contract.HELLO.name,
+            "params": {"protocol_version": rpc_domain.PROTOCOL_VERSION},
+        }
 
-    def test_should_serve_pair_over_encrypted_noise_channel(self) -> None:
-        async def _scenario() -> None:
-            init_ch, resp_ch = await _open_noise_pair()
-            pair_response = rpc_domain.PairResponse(
-                device_id="dev-abc",
-                device_secret=base64.urlsafe_b64encode(bytes([0x11] * 32)).decode(),
-                preview_key=base64.urlsafe_b64encode(bytes([0x22] * 32)).decode(),
-            )
-            service = rpc_domain.CoreRpcService(
-                handlers=rpc_domain.RpcHandlers(
-                    pair_handler=_StubPairHandler(pair_response),
-                ),
-            )
-            server = jsonrpc_adapter.JsonRpcNoiseSession(
-                resp_ch,
-                service,
-            )
-            server_task = asyncio.create_task(server.serve())
+        reply = await server.handle_raw_message(json.dumps([call, call]).encode())
 
-            pair_reply = await _send_rpc(
-                init_ch,
-                rpc_domain.METHOD_PAIR,
-                {"device_name": "Pixel 10 🚀"},
-                request_id=2,
-            )
-            assert pair_reply == {
-                "jsonrpc": "2.0",
-                "id": 2,
-                "result": {
-                    "device_id": pair_response.device_id,
-                    "device_secret": pair_response.device_secret,
-                    "preview_key": pair_response.preview_key,
-                },
-            }
+        assert reply is not None
+        assert "result" not in json.loads(reply)
+        await init_ch.close()
 
-            await init_ch.close()
-            await server_task
-
-        asyncio.run(_scenario())
-
-    def test_should_refuse_several_calls_in_one_message(self) -> None:
-        async def _scenario() -> None:
-            init_ch, resp_ch = await _open_noise_pair()
-            service = rpc_domain.CoreRpcService()
-            server = jsonrpc_adapter.JsonRpcNoiseSession(resp_ch, service)
-            call = {
-                "jsonrpc": "2.0",
-                "id": 1,
-                "method": rpc_domain.METHOD_HELLO,
-                "params": {"protocol_version": rpc_domain.PROTOCOL_VERSION},
-            }
-
-            reply = await server.handle_raw_message(json.dumps([call, call]).encode())
-
-            assert reply is not None
-            assert "result" not in json.loads(reply)
-            await init_ch.close()
-
-        asyncio.run(_scenario())
-
-    def test_should_return_structured_error_for_unsupported_protocol_version(
+    async def test_should_return_structured_error_for_unsupported_protocol_version(
         self,
     ) -> None:
-        async def _scenario() -> None:
-            init_ch, resp_ch = await _open_noise_pair()
-            service = rpc_domain.CoreRpcService()
-            server = jsonrpc_adapter.JsonRpcNoiseSession(
-                resp_ch,
-                service,
-            )
-            server_task = asyncio.create_task(server.serve())
-
-            reply = await _send_rpc(
-                init_ch,
-                rpc_domain.METHOD_HELLO,
-                {"protocol_version": 99},
-                request_id=7,
-            )
-            supported = rpc_domain.PROTOCOL_VERSION
-            assert reply == {
-                "jsonrpc": "2.0",
-                "id": 7,
-                "error": {
-                    "code": jsonrpc_adapter.ERROR_CODE_UNSUPPORTED_PROTOCOL_VERSION,
-                    "message": "Unsupported protocol version",
-                    "data": {
-                        "reason": wire_models.REASON_UNSUPPORTED_PROTOCOL_VERSION,
-                        "details": (
-                            "Requested protocol version 99. "
-                            f"This plugin supports version {supported}."
-                        ),
-                        "protocol_version": supported,
-                    },
+        reply = await _call(contract.HELLO.name, {"protocol_version": 99}, request_id=7)
+        supported = rpc_domain.PROTOCOL_VERSION
+        assert reply == {
+            "jsonrpc": "2.0",
+            "id": 7,
+            "error": {
+                "code": jsonrpc_adapter.ERROR_CODE_UNSUPPORTED_PROTOCOL_VERSION,
+                "message": "Unsupported protocol version",
+                "data": {
+                    "reason": wire_models.REASON_UNSUPPORTED_PROTOCOL_VERSION,
+                    "details": (
+                        "Requested protocol version 99. "
+                        f"This plugin supports version {supported}."
+                    ),
+                    "protocol_version": supported,
                 },
-            }
-
-            await init_ch.close()
-            await server_task
-
-        asyncio.run(_scenario())
+            },
+        }
 
     @pytest.mark.parametrize(
         ("method", "params"),
@@ -1376,29 +1226,15 @@ class TestJsonRpcNoiseSession:
             ),
         ],
     )
-    def test_should_reject_missing_or_invalid_parameters_before_dispatch(
+    async def test_should_reject_missing_or_invalid_parameters_before_dispatch(
         self,
         method: str,
         params: dict[str, object],
     ) -> None:
-        async def _scenario() -> None:
-            init_ch, resp_ch = await _open_noise_pair()
-            service = rpc_domain.CoreRpcService()
-            server = jsonrpc_adapter.JsonRpcNoiseSession(
-                resp_ch,
-                service,
-            )
-            server_task = asyncio.create_task(server.serve())
-
-            reply = await _send_rpc(init_ch, method, params)
-            assert reply["error"]["code"] == jsonrpc_adapter.JSONRPC_INVALID_PARAMS_CODE
-            assert reply["error"]["data"]["reason"] == "invalid_params"
-            assert "sensitive" not in json.dumps(reply)
-
-            await init_ch.close()
-            await server_task
-
-        asyncio.run(_scenario())
+        reply = await _call(method, params)
+        assert reply["error"]["code"] == jsonrpc_adapter.JSONRPC_INVALID_PARAMS_CODE
+        assert reply["error"]["data"]["reason"] == "invalid_params"
+        assert "sensitive" not in json.dumps(reply)
 
     @pytest.mark.parametrize(
         ("method", "params", "request_type", "result"),
@@ -1408,7 +1244,7 @@ class TestJsonRpcNoiseSession:
             ("clear_push", {}, rpc_domain.ClearPushRequest, {}),
         ],
     )
-    def test_should_dispatch_push_authorization_without_echoing_inputs(
+    async def test_should_dispatch_push_authorization_without_echoing_inputs(
         self,
         method: str,
         params: dict[str, str],
@@ -1417,64 +1253,67 @@ class TestJsonRpcNoiseSession:
     ) -> None:
         handler = _PushHandler()
 
-        reply = asyncio.run(_push_rpc(handler, method, params))
+        reply = await _call(
+            method, params, rpc_domain.RpcHandlers(push_handler=handler)
+        )
 
         assert handler.request == request_type(**params)
         assert reply == {"jsonrpc": "2.0", "id": 1, "result": result}
 
-    def test_should_serve_chat_requests_while_push_is_waiting_on_the_relay(
+    async def test_should_serve_chat_requests_while_push_is_waiting_on_the_relay(
         self,
     ) -> None:
-        async def scenario() -> None:
-            started = asyncio.Event()
-            release = asyncio.Event()
+        started = asyncio.Event()
+        release = asyncio.Event()
 
-            class _BlockedHandler(_PushHandler):
-                async def handle_begin_push(
-                    self, request: rpc_domain.BeginPushRequest
-                ) -> rpc_domain.BeginPushResponse:
-                    started.set()
-                    await release.wait()
-                    return await super().handle_begin_push(request)
+        class _BlockedHandler(_PushHandler):
+            async def handle_begin_push(
+                self, request: rpc_domain.BeginPushRequest
+            ) -> rpc_domain.BeginPushResponse:
+                started.set()
+                await release.wait()
+                return await super().handle_begin_push(request)
 
-            init_ch, resp_ch = await _open_noise_pair()
-            service = rpc_domain.CoreRpcService(
-                handlers=rpc_domain.RpcHandlers(
-                    push_handler=_BlockedHandler(),
-                    read_inbox_handler=_ReadInboxHandler(),
-                ),
-            )
-            session = jsonrpc_adapter.JsonRpcNoiseSession(resp_ch, service)
-            server_task = asyncio.create_task(session.serve())
-            try:
-                async with asyncio.timeout(1):
-                    raw = jsonrpcclient.request_json("begin_push", params=_BEGIN, id=1)
-                    await init_ch.send_message(raw.encode())
-                    await started.wait()
-                    reply = await _send_rpc(init_ch, "read_inbox", {"through_id": 7}, 2)
-                    assert reply == {
-                        "jsonrpc": "2.0",
-                        "id": 2,
-                        "result": {},
-                    }
-                    release.set()
-                    response = await init_ch.recv_message()
-                    assert response is not None
-                    assert json.loads(response) == {
-                        "jsonrpc": "2.0",
-                        "id": 1,
-                        "result": {"authorized": False},
-                    }
-            finally:
-                await init_ch.close()
-                await server_task
+        init_ch, resp_ch = memory_channel.encrypted_channel_pair()
+        service = rpc_domain.CoreRpcService(
+            handlers=rpc_domain.RpcHandlers(
+                push_handler=_BlockedHandler(),
+                read_inbox_handler=_ReadInboxHandler(),
+            ),
+        )
+        session = jsonrpc_adapter.JsonRpcNoiseSession(resp_ch, service)
+        server_task = asyncio.create_task(session.serve())
+        try:
+            async with asyncio.timeout(1):
+                raw = jsonrpcclient.request_json("begin_push", params=_BEGIN, id=1)
+                await init_ch.send_message(raw.encode())
+                await started.wait()
+                reply = await _send_rpc(init_ch, "read_inbox", {"through_id": 7}, 2)
+                assert reply == {
+                    "jsonrpc": "2.0",
+                    "id": 2,
+                    "result": {},
+                }
+                release.set()
+                response = await init_ch.recv_message()
+                assert response is not None
+                assert json.loads(response) == {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "result": {"authorized": False},
+                }
+        finally:
+            await init_ch.close()
+            await server_task
 
-        asyncio.run(scenario())
-
-    def test_should_acknowledge_an_event(self) -> None:
+    async def test_should_acknowledge_an_event(self) -> None:
         handler = _PushHandler()
 
-        reply = asyncio.run(_push_rpc(handler, "ack", {"event_id": "e" * 128}))
+        reply = await _call(
+            "ack",
+            {"event_id": "e" * 128},
+            rpc_domain.RpcHandlers(push_handler=handler),
+        )
 
         assert reply == {"jsonrpc": "2.0", "id": 1, "result": {}}
         assert handler.pending == set()
@@ -1486,14 +1325,27 @@ class TestJsonRpcNoiseSession:
             ("begin_push", _BEGIN),
             ("confirm_push", _CONFIRM),
             ("clear_push", {}),
+            ("commands", {}),
+            ("delete", {"conversation_id": "conv-1"}),
+            ("history", {"conversation_id": "conv-1", "limit": 50}),
+            ("read_conversation", {"conversation_id": "conv-1", "through_id": 10}),
+            ("rename", {"conversation_id": "conv-1", "title": "X"}),
+            ("report_phone_action", {"request_id": "action-1"}),
+            (
+                "respond",
+                {"prompt_id": "clarify:1", "conversation_id": "conv-1", "skip": True},
+            ),
+            ("search", {"query": "x"}),
+            ("share_screen", {"request_id": "look", "error": "closed"}),
+            ("sync", {"inbox_revision": 0}),
         ],
     )
-    def test_should_require_an_authenticated_device_for_push_requests(
+    async def test_should_refuse_an_unpaired_phone(
         self,
         method: str,
         params: dict[str, object],
     ) -> None:
-        reply = asyncio.run(_push_rpc(None, method, params))
+        reply = await _call(method, params)
 
         assert reply["error"]["code"] == jsonrpc_adapter.ERROR_CODE_UNAUTHORIZED
         assert reply["error"]["data"]["reason"] == "unauthorized"
@@ -1503,7 +1355,7 @@ class TestJsonRpcNoiseSession:
         ("error_type", "code"),
         [(rpc_domain.GatewayUnavailableError, -32004), (OSError, -32603)],
     )
-    def test_should_keep_proofs_out_of_handler_errors_and_logs(
+    async def test_should_keep_proofs_out_of_handler_errors_and_logs(
         self,
         error_type: type[Exception],
         code: int,
@@ -1512,206 +1364,159 @@ class TestJsonRpcNoiseSession:
         class _FailingHandler(_PushHandler):
             async def handle_confirm_push(
                 self, request: rpc_domain.ConfirmPushRequest
-            ) -> rpc_domain.ConfirmPushResponse:
+            ) -> None:
                 raise error_type(request.challenge)
 
-        reply = asyncio.run(_push_rpc(_FailingHandler(), "confirm_push", _CONFIRM))
+        reply = await _call(
+            "confirm_push",
+            _CONFIRM,
+            rpc_domain.RpcHandlers(push_handler=_FailingHandler()),
+        )
 
         assert reply["error"]["code"] == code
         assert _CHALLENGE not in json.dumps(reply)
         assert _CHALLENGE not in caplog.text
 
-    def test_should_apply_the_read_boundary(self) -> None:
-        async def _scenario() -> None:
-            init_ch, resp_ch = await _open_noise_pair()
-            handler = _ReadInboxHandler()
-            service = rpc_domain.CoreRpcService(
-                handlers=rpc_domain.RpcHandlers(read_inbox_handler=handler),
+    async def test_should_apply_the_read_boundary(self) -> None:
+        handler = _ReadInboxHandler()
+
+        reply = await _call(
+            "read_inbox",
+            {"through_id": 13},
+            rpc_domain.RpcHandlers(read_inbox_handler=handler),
+        )
+
+        assert handler.through_id == 13
+        assert reply == {"jsonrpc": "2.0", "id": 1, "result": {}}
+
+    async def test_should_hand_a_phone_action_report_over_with_its_session(
+        self,
+    ) -> None:
+        init_ch, resp_ch = memory_channel.encrypted_channel_pair()
+        handler = _ReportPhoneActionHandler()
+        service = rpc_domain.CoreRpcService(
+            handlers=rpc_domain.RpcHandlers(report_phone_action_handler=handler),
+        )
+        server = jsonrpc_adapter.JsonRpcNoiseSession(resp_ch, service)
+        server_task = asyncio.create_task(server.serve())
+
+        reply = await _send_rpc(
+            init_ch,
+            "report_phone_action",
+            {"request_id": "action-1", "error": "stopped"},
+        )
+
+        assert reply == {"jsonrpc": "2.0", "id": 1, "result": {"accepted": True}}
+        assert handler.reports == [
+            (
+                server,
+                rpc_domain.ReportPhoneActionRequest(
+                    "action-1",
+                    phone_domain.Report(error=phone_domain.PhoneError.STOPPED),
+                ),
             )
-            server = jsonrpc_adapter.JsonRpcNoiseSession(
-                resp_ch,
-                service,
-            )
-            server_task = asyncio.create_task(server.serve())
+        ]
+        await init_ch.close()
+        await server_task
 
-            reply = await _send_rpc(init_ch, "read_inbox", {"through_id": 13})
+    async def test_should_return_method_not_found_for_unknown_method(self) -> None:
+        reply = await _call("no_such_method", {}, request_id=2)
 
-            assert handler.through_id == 13
-            assert reply == {"jsonrpc": "2.0", "id": 1, "result": {}}
-            await init_ch.close()
-            await server_task
-
-        asyncio.run(_scenario())
-
-    def test_should_hand_a_phone_action_report_over_with_its_session(self) -> None:
-        async def _scenario() -> None:
-            init_ch, resp_ch = await _open_noise_pair()
-            handler = _ReportPhoneActionHandler()
-            service = rpc_domain.CoreRpcService(
-                handlers=rpc_domain.RpcHandlers(report_phone_action_handler=handler),
-            )
-            server = jsonrpc_adapter.JsonRpcNoiseSession(resp_ch, service)
-            server_task = asyncio.create_task(server.serve())
-
-            reply = await _send_rpc(
-                init_ch,
-                "report_phone_action",
-                {"request_id": "action-1", "error": "stopped"},
-            )
-
-            assert reply == {"jsonrpc": "2.0", "id": 1, "result": {"accepted": True}}
-            assert handler.reports == [
-                (
-                    server,
-                    rpc_domain.ReportPhoneActionRequest(
-                        "action-1",
-                        phone_domain.Report(error=phone_domain.PhoneError.STOPPED),
-                    ),
-                )
-            ]
-            await init_ch.close()
-            await server_task
-
-        asyncio.run(_scenario())
-
-    def test_should_refuse_a_phone_action_report_from_an_unpaired_phone(self) -> None:
-        async def _scenario() -> None:
-            init_ch, resp_ch = await _open_noise_pair()
-            service = rpc_domain.CoreRpcService()
-            server = jsonrpc_adapter.JsonRpcNoiseSession(resp_ch, service)
-            server_task = asyncio.create_task(server.serve())
-
-            reply = await _send_rpc(
-                init_ch, "report_phone_action", {"request_id": "action-1"}
-            )
-
-            assert reply["error"]["data"]["reason"] == "unauthorized"
-            await init_ch.close()
-            await server_task
-
-        asyncio.run(_scenario())
-
-    def test_should_return_method_not_found_for_unknown_method(self) -> None:
-        async def _scenario() -> None:
-            init_ch, resp_ch = await _open_noise_pair()
-            service = rpc_domain.CoreRpcService()
-            server = jsonrpc_adapter.JsonRpcNoiseSession(
-                resp_ch,
-                service,
-            )
-            server_task = asyncio.create_task(server.serve())
-
-            reply = await _send_rpc(init_ch, "no_such_method", {}, request_id=2)
-            assert reply["error"]["code"] == -32601
-
-            await init_ch.close()
-            await server_task
-
-        asyncio.run(_scenario())
+        assert reply["error"]["code"] == -32601
 
     @pytest.mark.parametrize("bad_payload", [b"\xff\xfe\xfd", b"{not valid json"])
-    def test_should_return_parse_error_and_keep_serving_subsequent_calls(
+    async def test_should_return_parse_error_and_keep_serving_subsequent_calls(
         self,
         bad_payload: bytes,
     ) -> None:
-        async def _scenario() -> None:
-            init_ch, resp_ch = await _open_noise_pair()
-            service = rpc_domain.CoreRpcService()
-            server = jsonrpc_adapter.JsonRpcNoiseSession(
-                resp_ch,
-                service,
-            )
-            server_task = asyncio.create_task(server.serve())
+        init_ch, resp_ch = memory_channel.encrypted_channel_pair()
+        service = rpc_domain.CoreRpcService()
+        server = jsonrpc_adapter.JsonRpcNoiseSession(
+            resp_ch,
+            service,
+        )
+        server_task = asyncio.create_task(server.serve())
 
-            await init_ch.send_message(bad_payload)
-            err_raw = await init_ch.recv_message()
-            assert err_raw is not None
-            assert (
-                json.loads(err_raw)["error"]["code"]
-                == jsonrpc_adapter.JSONRPC_PARSE_ERROR_CODE
-            )
+        await init_ch.send_message(bad_payload)
+        err_raw = await init_ch.recv_message()
+        assert err_raw is not None
+        assert (
+            json.loads(err_raw)["error"]["code"]
+            == jsonrpc_adapter.JSONRPC_PARSE_ERROR_CODE
+        )
 
-            recovery_reply = await _send_rpc(
-                init_ch,
-                rpc_domain.METHOD_HELLO,
-                {"protocol_version": rpc_domain.PROTOCOL_VERSION},
-                request_id=3,
-            )
-            assert recovery_reply["id"] == 3
-            assert recovery_reply["result"] == {}
+        recovery_reply = await _send_rpc(
+            init_ch,
+            contract.HELLO.name,
+            {"protocol_version": rpc_domain.PROTOCOL_VERSION},
+            request_id=3,
+        )
+        assert recovery_reply == {"jsonrpc": "2.0", "id": 3, "result": {}}
 
-            await init_ch.close()
-            await server_task
+        await init_ch.close()
+        await server_task
 
-        asyncio.run(_scenario())
+    async def test_should_not_reply_to_incoming_jsonrpc_notifications(self) -> None:
+        init_ch, resp_ch = memory_channel.encrypted_channel_pair()
+        service = rpc_domain.CoreRpcService()
+        server = jsonrpc_adapter.JsonRpcNoiseSession(
+            resp_ch,
+            service,
+        )
+        server_task = asyncio.create_task(server.serve())
 
-    def test_should_not_reply_to_incoming_jsonrpc_notifications(self) -> None:
-        async def _scenario() -> None:
-            init_ch, resp_ch = await _open_noise_pair()
-            service = rpc_domain.CoreRpcService()
-            server = jsonrpc_adapter.JsonRpcNoiseSession(
-                resp_ch,
-                service,
-            )
-            server_task = asyncio.create_task(server.serve())
+        notification = jsonrpcclient.notification_json(
+            contract.HELLO.name,
+            params={"protocol_version": rpc_domain.PROTOCOL_VERSION},
+        )
+        await init_ch.send_message(notification.encode("utf-8"))
 
-            notification = jsonrpcclient.notification_json(
-                rpc_domain.METHOD_HELLO,
-                params={"protocol_version": rpc_domain.PROTOCOL_VERSION},
-            )
-            await init_ch.send_message(notification.encode("utf-8"))
+        follow_up = await _send_rpc(
+            init_ch,
+            contract.HELLO.name,
+            {"protocol_version": rpc_domain.PROTOCOL_VERSION},
+            request_id=9,
+        )
+        assert follow_up["id"] == 9
 
-            follow_up = await _send_rpc(
-                init_ch,
-                rpc_domain.METHOD_HELLO,
-                {"protocol_version": rpc_domain.PROTOCOL_VERSION},
-                request_id=9,
-            )
-            assert follow_up["id"] == 9
+        await init_ch.close()
+        await server_task
 
-            await init_ch.close()
-            await server_task
-
-        asyncio.run(_scenario())
-
-    def test_should_send_server_notifications_including_large_chunked_unicode(
+    async def test_should_send_server_notifications_including_large_chunked_unicode(
         self,
     ) -> None:
-        async def _scenario() -> None:
-            init_ch, resp_ch = await _open_noise_pair()
-            service = rpc_domain.CoreRpcService()
-            server = jsonrpc_adapter.JsonRpcNoiseSession(
-                resp_ch,
-                service,
-            )
+        init_ch, resp_ch = memory_channel.encrypted_channel_pair()
+        service = rpc_domain.CoreRpcService()
+        server = jsonrpc_adapter.JsonRpcNoiseSession(
+            resp_ch,
+            service,
+        )
 
-            large_text = "🚀 Apollo notification — 日本語 & café\n" * 4000
-            await server.send_event(
-                "delta",
-                {"conversation_id": "conv-1", "text": large_text},
-            )
-            raw_event = await init_ch.recv_message()
-            assert raw_event is not None
-            assert len(raw_event) > noise_domain.NOISE_MAX_MESSAGE_BYTES
-            assert json.loads(raw_event.decode("utf-8")) == {
-                "jsonrpc": "2.0",
-                "method": "delta",
-                "params": {"conversation_id": "conv-1", "text": large_text},
-            }
+        large_text = "🚀 Apollo notification — 日本語 & café\n" * 4000
+        await server.send_event(
+            "delta",
+            {"conversation_id": "conv-1", "text": large_text},
+        )
+        raw_event = await init_ch.recv_message()
+        assert raw_event is not None
+        assert len(raw_event) > noise_domain.NOISE_MAX_MESSAGE_BYTES
+        assert json.loads(raw_event.decode("utf-8")) == {
+            "jsonrpc": "2.0",
+            "method": "delta",
+            "params": {"conversation_id": "conv-1", "text": large_text},
+        }
 
-            await init_ch.close()
-            await resp_ch.close()
-
-        asyncio.run(_scenario())
+        await init_ch.close()
+        await resp_ch.close()
 
 
 class TestSyncAskedForInTheHello:
     @pytest.mark.parametrize("fails", [False, True], ids=["succeeds", "fails"])
-    def test_should_answer_after_the_catch_up_events_and_before_later_requests(
+    async def test_should_answer_after_the_catch_up_events_and_before_later_requests(
         self, *, fails: bool
     ) -> None:
-        async def _scenario() -> None:
-            init_ch, resp_ch = await _open_noise_pair()
+        async with asyncio.timeout(5):
+            init_ch, resp_ch = memory_channel.encrypted_channel_pair()
             response = rpc_domain.SyncResponse("test:4", 7, reset_conversations=False)
             syncs = _SyncHandler(None if fails else response)
             session = jsonrpc_adapter.JsonRpcNoiseSession(
@@ -1750,11 +1555,9 @@ class TestSyncAskedForInTheHello:
             await init_ch.close()
             await server_task
 
-        asyncio.run(asyncio.wait_for(_scenario(), timeout=5))
-
-    def test_should_hold_back_events_until_the_answer_is_sent(self) -> None:
-        async def _scenario() -> None:
-            init_ch, resp_ch = await _open_noise_pair()
+    async def test_should_hold_back_events_until_the_answer_is_sent(self) -> None:
+        async with asyncio.timeout(5):
+            init_ch, resp_ch = memory_channel.encrypted_channel_pair()
             deliveries: list[asyncio.Task[None]] = []
 
             class _ChangeDuringSync:
@@ -1798,100 +1601,75 @@ class TestSyncAskedForInTheHello:
             await init_ch.close()
             await server_task
 
-        asyncio.run(asyncio.wait_for(_scenario(), timeout=5))
-
 
 class TestNoiseRpcSessionHandler:
-    def test_should_release_a_silent_phone_without_marking_it_seen(
+    async def test_should_release_a_silent_phone_without_marking_it_seen(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        async def run() -> None:
-            keypair = crypto_adapter.X25519KeyPairGenerator().generate()
-            device = credentials_domain.PairedDevice(
-                device_id="silent-device",
-                name="Phone",
-                shared_secret=bytes([0x11] * 32),
-                preview_key=bytes([0x22] * 32),
-                paired_at=dt.datetime(2026, 12, 11, 12, 0, tzinfo=dt.UTC),
-                last_seen_at=dt.datetime(2026, 12, 11, 12, 0, tzinfo=dt.UTC),
-            )
-            secrets = credentials_domain.SecretsService(
-                repository=_InMemorySecretsRepo(
-                    credentials_domain.SecretsBundle(keypair=keypair, devices=(device,))
-                ),
-                key_generator=crypto_adapter.X25519KeyPairGenerator(),
-                clock=lambda: dt.datetime.now(tz=dt.UTC),
-            )
-            handler = _make_session_handler(
-                secrets_service=secrets,
-                limits=relay_domain.RelayLimits(noise_handshake_timeout_seconds=0.01),
-            )
-            signal = relay_domain.DeviceConnectSignal(
-                "silent-session", keypair.mailbox_id, device.device_id
-            )
-            phone, plugin = _make_channel_pair()
+        keypair = crypto_adapter.X25519KeyPairGenerator().generate()
+        device = credentials_domain.PairedDevice(
+            device_id="silent-device",
+            name="Phone",
+            shared_secret=bytes([0x11] * 32),
+            preview_key=bytes([0x22] * 32),
+            paired_at=dt.datetime(2026, 12, 11, 12, 0, tzinfo=dt.UTC),
+            last_seen_at=dt.datetime(2026, 12, 11, 12, 0, tzinfo=dt.UTC),
+        )
+        secrets = _secrets(keypair, device, now=dt.datetime.now(tz=dt.UTC))
+        handler = _make_session_handler(
+            secrets_service=secrets,
+            limits=relay_domain.RelayLimits(noise_handshake_timeout_seconds=0.01),
+        )
+        signal = relay_domain.DeviceConnectSignal(
+            "silent-session", keypair.mailbox_id, device.device_id
+        )
+        phone, plugin = memory_channel.channel_pair()
 
-            async with asyncio.timeout(1):
-                await _admitted(handler, signal)(plugin)
-                assert await phone.recv_bytes() is None
+        async with asyncio.timeout(1):
+            await _admitted(handler, signal)(plugin)
+            assert await phone.recv_bytes() is None
 
-            assert secrets.get_device(device.device_id) == device
-            assert signal.session_id not in caplog.text
-            assert signal.mailbox_id not in caplog.text
-            assert device.device_id not in caplog.text
+        assert secrets.get_device(device.device_id) == device
+        assert signal.session_id not in caplog.text
+        assert signal.mailbox_id not in caplog.text
+        assert device.device_id not in caplog.text
 
-        asyncio.run(run())
-
-    def test_should_authenticate_paired_device_serve_rpc_and_touch_last_seen(
+    async def test_should_authenticate_paired_device_serve_rpc_and_touch_last_seen(
         self,
     ) -> None:
-        async def _scenario() -> None:
-            keypair = crypto_adapter.X25519KeyPairGenerator().generate()
-            device_psk = bytes([0x77] * 32)
-            paired_at = dt.datetime(2026, 12, 11, 12, 0, tzinfo=dt.UTC)
-            seen_at = dt.datetime(2026, 12, 11, 13, 0, tzinfo=dt.UTC)
-            device = credentials_domain.PairedDevice(
-                device_id="phone-1",
-                name="Work Phone",
-                shared_secret=device_psk,
-                preview_key=bytes([0x88] * 32),
-                paired_at=paired_at,
-                last_seen_at=paired_at,
-            )
-            repo = _InMemorySecretsRepo(
-                credentials_domain.SecretsBundle(keypair=keypair, devices=(device,)),
-            )
-            secrets_service = credentials_domain.SecretsService(
-                repository=repo,
-                key_generator=crypto_adapter.X25519KeyPairGenerator(),
-                clock=lambda: seen_at,
-            )
-            handler = _make_session_handler(secrets_service=secrets_service)
+        keypair = crypto_adapter.X25519KeyPairGenerator().generate()
+        device_psk = bytes([0x77] * 32)
+        paired_at = dt.datetime(2026, 12, 11, 12, 0, tzinfo=dt.UTC)
+        seen_at = dt.datetime(2026, 12, 11, 13, 0, tzinfo=dt.UTC)
+        device = credentials_domain.PairedDevice(
+            device_id="phone-1",
+            name="Work Phone",
+            shared_secret=device_psk,
+            preview_key=bytes([0x88] * 32),
+            paired_at=paired_at,
+            last_seen_at=paired_at,
+        )
+        secrets_service = _secrets(keypair, device, now=seen_at)
+        handler = _make_session_handler(secrets_service=secrets_service)
 
-            init_transport, resp_transport = _make_channel_pair()
-            signal = relay_domain.DeviceConnectSignal(
+        init_ch, reply, handler_task = await phone_client.connect(
+            handler,
+            relay_domain.DeviceConnectSignal(
                 session_id="sess-1",
                 mailbox_id=keypair.mailbox_id,
                 device_id="phone-1",
-            )
-            handler_task = asyncio.create_task(
-                _admitted(handler, signal)(resp_transport)
-            )
+            ),
+            psk=device_psk,
+            public_key=keypair.public_key,
+        )
+        assert message_codec.decode(reply)["result"] == {}
 
-            init_cipher = initiator.cipher(device_psk, keypair.public_key)
-            init_ch, reply = await initiator.handshake(
-                init_transport, init_cipher, initial_payload=_HELLO
-            )
-            assert message_codec.decode(reply)["result"] == {}
+        await init_ch.close()
+        await handler_task
 
-            await init_ch.close()
-            await handler_task
-
-            updated = secrets_service.get_device("phone-1")
-            assert updated is not None
-            assert updated.last_seen_at == seen_at
-
-        asyncio.run(_scenario())
+        updated = secrets_service.get_device("phone-1")
+        assert updated is not None
+        assert updated.last_seen_at == seen_at
 
     @pytest.mark.parametrize(
         ("version", "expected"),
@@ -1901,81 +1679,62 @@ class TestNoiseRpcSessionHandler:
         ],
         ids=["supported", "unsupported"],
     )
-    def test_should_answer_hello_in_the_handshake_reply(
+    async def test_should_answer_hello_in_the_handshake_reply(
         self, version: int, expected: str
     ) -> None:
-        async def _scenario() -> None:
-            now = dt.datetime(2026, 12, 11, 12, 0, tzinfo=dt.UTC)
-            keypair = crypto_adapter.X25519KeyPairGenerator().generate()
-            device = credentials_domain.PairedDevice(
+        now = dt.datetime(2026, 12, 11, 12, 0, tzinfo=dt.UTC)
+        keypair = crypto_adapter.X25519KeyPairGenerator().generate()
+        device = credentials_domain.PairedDevice(
+            device_id="phone-1",
+            name="iPhone",
+            shared_secret=bytes([0x66] * 32),
+            preview_key=bytes([0x88] * 32),
+            paired_at=now,
+            last_seen_at=now,
+        )
+        secrets_service = _secrets(keypair, device, now=now)
+        handler = _make_session_handler(secrets_service=secrets_service)
+        hello = {
+            "jsonrpc": "2.0",
+            "method": contract.HELLO.name,
+            "params": {"protocol_version": version},
+            "id": 0,
+        }
+
+        channel, reply, handler_task = await phone_client.connect(
+            handler,
+            relay_domain.DeviceConnectSignal(
+                session_id="sess-1",
+                mailbox_id=keypair.mailbox_id,
                 device_id="phone-1",
-                name="iPhone",
-                shared_secret=bytes([0x66] * 32),
-                preview_key=bytes([0x88] * 32),
-                paired_at=now,
-                last_seen_at=now,
-            )
-            secrets_service = credentials_domain.SecretsService(
-                repository=_InMemorySecretsRepo(
-                    credentials_domain.SecretsBundle(keypair=keypair, devices=(device,))
-                ),
-                key_generator=crypto_adapter.X25519KeyPairGenerator(),
-                clock=lambda: now,
-            )
-            handler = _make_session_handler(secrets_service=secrets_service)
-            init_transport, resp_transport = _make_channel_pair()
-            signal = relay_domain.DeviceConnectSignal(
-                session_id="sess-1", mailbox_id=keypair.mailbox_id, device_id="phone-1"
-            )
-            handler_task = asyncio.create_task(
-                _admitted(handler, signal)(resp_transport)
-            )
-            cipher = initiator.cipher(device.shared_secret, keypair.public_key)
-            hello = {
-                "jsonrpc": "2.0",
-                "method": rpc_domain.METHOD_HELLO,
-                "params": {"protocol_version": version},
-                "id": 0,
-            }
+            ),
+            psk=device.shared_secret,
+            public_key=keypair.public_key,
+            first_message=json.dumps(hello).encode(),
+        )
 
-            channel, reply = await initiator.handshake(
-                init_transport, cipher, initial_payload=json.dumps(hello).encode()
-            )
+        assert expected in json.loads(reply)
+        unknown = await _send_rpc(channel, "unknown", {})
+        assert unknown["error"]["code"] == -32601
+        await channel.close()
+        await handler_task
 
-            assert expected in json.loads(reply)
-            unknown = await _send_rpc(channel, "unknown", {})
-            assert unknown["error"]["code"] == -32601
-            await channel.close()
-            await handler_task
-
-        asyncio.run(_scenario())
-
-    def test_should_refuse_unknown_device_id_before_opening_a_data_channel(
+    async def test_should_refuse_unknown_device_id_before_opening_a_data_channel(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        async def _scenario() -> None:
-            keypair = crypto_adapter.X25519KeyPairGenerator().generate()
-            repo = _InMemorySecretsRepo(
-                credentials_domain.SecretsBundle(keypair=keypair),
-            )
-            secrets_service = credentials_domain.SecretsService(
-                repository=repo,
-                key_generator=crypto_adapter.X25519KeyPairGenerator(),
-                clock=lambda: dt.datetime.now(tz=dt.UTC),
-            )
-            handler = _make_session_handler(secrets_service=secrets_service)
-            signal = relay_domain.DeviceConnectSignal(
-                session_id="sess-unknown",
-                mailbox_id=keypair.mailbox_id,
-                device_id="revoked-phone",
-            )
+        keypair = crypto_adapter.X25519KeyPairGenerator().generate()
+        secrets_service = _secrets(keypair, now=dt.datetime.now(tz=dt.UTC))
+        handler = _make_session_handler(secrets_service=secrets_service)
+        signal = relay_domain.DeviceConnectSignal(
+            session_id="sess-unknown",
+            mailbox_id=keypair.mailbox_id,
+            device_id="revoked-phone",
+        )
 
-            assert handler.admit(signal) is None
-            assert "revoked-phone" not in caplog.text
-            assert "sess-unknown" not in caplog.text
-            assert keypair.mailbox_id not in caplog.text
-
-        asyncio.run(_scenario())
+        assert handler.admit(signal) is None
+        assert "revoked-phone" not in caplog.text
+        assert "sess-unknown" not in caplog.text
+        assert keypair.mailbox_id not in caplog.text
 
     def test_should_refuse_pairing_without_the_active_challenge_id(
         self,
@@ -1983,22 +1742,8 @@ class TestNoiseRpcSessionHandler:
     ) -> None:
         now = dt.datetime(2026, 12, 11, 14, 0, tzinfo=dt.UTC)
         keypair = crypto_adapter.X25519KeyPairGenerator().generate()
-        secrets_service = credentials_domain.SecretsService(
-            repository=_InMemorySecretsRepo(
-                credentials_domain.SecretsBundle(keypair=keypair),
-            ),
-            key_generator=crypto_adapter.X25519KeyPairGenerator(),
-            clock=lambda: now,
-        )
-        pairing_service = pairing_domain.PairingService(
-            secrets_service=secrets_service,
-            token_store=pairing_file_store.FilePairingTokenStore(
-                tmp_path / "pairing_token.json",
-            ),
-            clock=lambda: now,
-            random_bytes=pairing_file_store.SecretsRandomBytesGenerator(),
-            relay_resolver=lambda: relay_domain.RelayConfig("wss://relay.example.com"),
-        )
+        secrets_service = _secrets(keypair, now=now)
+        pairing_service = _pairing_service(tmp_path, secrets_service, now)
         handler = _make_session_handler(
             secrets_service=secrets_service,
             pairing_challenge_provider=pairing_service,
@@ -2037,318 +1782,225 @@ class TestNoiseRpcSessionHandler:
         assert (before_issue, guessed, as_device) == (None, None, None)
         assert scanned is not None
 
-    def test_should_refuse_wrong_psk_during_handshake(self) -> None:
-        async def _scenario() -> None:
-            keypair = crypto_adapter.X25519KeyPairGenerator().generate()
-            device = credentials_domain.PairedDevice(
-                device_id="phone-1",
-                name="Work Phone",
-                shared_secret=bytes([0x11] * 32),
-                preview_key=bytes([0x22] * 32),
-                paired_at=dt.datetime(2026, 12, 11, 12, 0, tzinfo=dt.UTC),
-                last_seen_at=dt.datetime(2026, 12, 11, 12, 0, tzinfo=dt.UTC),
-            )
-            repo = _InMemorySecretsRepo(
-                credentials_domain.SecretsBundle(keypair=keypair, devices=(device,)),
-            )
-            secrets_service = credentials_domain.SecretsService(
-                repository=repo,
-                key_generator=crypto_adapter.X25519KeyPairGenerator(),
-                clock=lambda: dt.datetime.now(tz=dt.UTC),
-            )
-            handler = _make_session_handler(secrets_service=secrets_service)
-            init_transport, resp_transport = _make_channel_pair()
-            signal = relay_domain.DeviceConnectSignal(
-                session_id="sess-bad-psk",
-                mailbox_id=keypair.mailbox_id,
-                device_id="phone-1",
-            )
-            handler_task = asyncio.create_task(
-                _admitted(handler, signal)(resp_transport)
-            )
+    async def test_should_refuse_wrong_psk_during_handshake(self) -> None:
+        keypair = crypto_adapter.X25519KeyPairGenerator().generate()
+        device = credentials_domain.PairedDevice(
+            device_id="phone-1",
+            name="Work Phone",
+            shared_secret=bytes([0x11] * 32),
+            preview_key=bytes([0x22] * 32),
+            paired_at=dt.datetime(2026, 12, 11, 12, 0, tzinfo=dt.UTC),
+            last_seen_at=dt.datetime(2026, 12, 11, 12, 0, tzinfo=dt.UTC),
+        )
+        secrets_service = _secrets(keypair, device, now=dt.datetime.now(tz=dt.UTC))
+        handler = _make_session_handler(secrets_service=secrets_service)
+        init_transport, resp_transport = memory_channel.channel_pair()
+        signal = relay_domain.DeviceConnectSignal(
+            session_id="sess-bad-psk",
+            mailbox_id=keypair.mailbox_id,
+            device_id="phone-1",
+        )
+        handler_task = asyncio.create_task(_admitted(handler, signal)(resp_transport))
 
-            wrong_cipher = initiator.cipher(bytes([0x99] * 32), keypair.public_key)
-            with pytest.raises(noise_domain.NoiseHandshakeFailedError):
-                await initiator.handshake(
-                    init_transport, wrong_cipher, initial_payload=_HELLO
-                )
-            await handler_task
-            assert resp_transport.closed is True
+        wrong_cipher = initiator.cipher(bytes([0x99] * 32), keypair.public_key)
+        with pytest.raises(noise_domain.NoiseHandshakeFailedError):
+            await initiator.handshake(
+                init_transport, wrong_cipher, initial_payload=phone_client.HELLO
+            )
+        await handler_task
+        assert resp_transport.closed is True
 
-        asyncio.run(_scenario())
-
-    def test_should_pair_burn_secret_and_allow_device_secret_reconnect(
+    async def test_should_pair_burn_secret_and_allow_device_secret_reconnect(
         self,
         tmp_path: pathlib.Path,
     ) -> None:
-        async def _scenario() -> None:
-            now = dt.datetime(2026, 12, 11, 14, 0, tzinfo=dt.UTC)
-            keypair = crypto_adapter.X25519KeyPairGenerator().generate()
-            repo = _InMemorySecretsRepo(
-                credentials_domain.SecretsBundle(keypair=keypair),
-            )
-            secrets_service = credentials_domain.SecretsService(
-                repository=repo,
-                key_generator=crypto_adapter.X25519KeyPairGenerator(),
-                clock=lambda: now,
-            )
-            token_store = pairing_file_store.FilePairingTokenStore(
-                tmp_path / "pairing_token.json",
-            )
-            pairing_service = pairing_domain.PairingService(
-                secrets_service=secrets_service,
-                token_store=token_store,
-                clock=lambda: now,
-                random_bytes=pairing_file_store.SecretsRandomBytesGenerator(),
-                relay_resolver=lambda: relay_domain.RelayConfig(
-                    "wss://relay.example.com"
-                ),
-            )
-            issued = pairing_service.create_pairing_session()
-            handler = _make_session_handler(
-                secrets_service=secrets_service,
-                pairing_challenge_provider=pairing_service,
-            )
+        now = dt.datetime(2026, 12, 11, 14, 0, tzinfo=dt.UTC)
+        keypair = crypto_adapter.X25519KeyPairGenerator().generate()
+        secrets_service = _secrets(keypair, now=now)
+        pairing_service = _pairing_service(tmp_path, secrets_service, now)
+        issued = pairing_service.create_pairing_session()
+        handler = _make_session_handler(
+            secrets_service=secrets_service,
+            pairing_challenge_provider=pairing_service,
+        )
 
-            init_transport, resp_transport = _make_channel_pair()
-            pair_signal = relay_domain.ChallengeConnectSignal(
+        init_ch, hello_reply, handler_task = await phone_client.connect(
+            handler,
+            relay_domain.ChallengeConnectSignal(
                 session_id="sess-pair-1",
                 mailbox_id=keypair.mailbox_id,
                 challenge_id=issued.token.challenge_id,
-            )
-            handler_task = asyncio.create_task(
-                _admitted(handler, pair_signal)(resp_transport)
-            )
+            ),
+            psk=issued.payload.pairing_secret,
+            public_key=issued.payload.public_key,
+        )
+        assert message_codec.decode(hello_reply)["result"] == {}
 
-            init_cipher = initiator.cipher(
-                issued.payload.pairing_secret, issued.payload.public_key
-            )
-            init_ch, hello_reply = await initiator.handshake(
-                init_transport, init_cipher, initial_payload=_HELLO
-            )
-            assert message_codec.decode(hello_reply)["result"] == {}
+        denied = await _send_rpc(
+            init_ch,
+            "read_inbox",
+            {"through_id": 1},
+            request_id=5,
+        )
+        assert denied["error"]["code"] == jsonrpc_adapter.ERROR_CODE_UNAUTHORIZED
+        assert denied["error"]["data"]["reason"] == "unauthorized"
+        pair_reply = await _send_rpc(
+            init_ch,
+            contract.PAIR.name,
+            {"device_name": "Jeph's iPhone 16 Pro 📱"},
+            request_id=2,
+        )
+        device_id = pair_reply["result"]["device_id"]
+        device_secret = base64.urlsafe_b64decode(
+            pair_reply["result"]["device_secret"],
+        )
+        preview_key = base64.urlsafe_b64decode(pair_reply["result"]["preview_key"])
+        assert len(device_secret) == credentials_domain.KEY_BYTE_LENGTH
+        assert len(preview_key) == credentials_domain.KEY_BYTE_LENGTH
 
-            denied = await _send_rpc(
-                init_ch,
-                "read_inbox",
-                {"through_id": 1},
-                request_id=5,
-            )
-            assert denied["error"]["code"] == jsonrpc_adapter.ERROR_CODE_UNAUTHORIZED
-            assert denied["error"]["data"]["reason"] == "unauthorized"
-            pair_reply = await _send_rpc(
-                init_ch,
-                rpc_domain.METHOD_PAIR,
-                {"device_name": "Jeph's iPhone 16 Pro 📱"},
-                request_id=2,
-            )
-            device_id = pair_reply["result"]["device_id"]
-            device_secret = base64.urlsafe_b64decode(
-                pair_reply["result"]["device_secret"],
-            )
-            preview_key = base64.urlsafe_b64decode(pair_reply["result"]["preview_key"])
-            assert len(device_secret) == credentials_domain.KEY_BYTE_LENGTH
-            assert len(preview_key) == credentials_domain.KEY_BYTE_LENGTH
+        second_pair = await _send_rpc(
+            init_ch,
+            contract.PAIR.name,
+            {"device_name": "Duplicate Attempt"},
+            request_id=3,
+        )
+        assert (
+            second_pair["error"]["code"]
+            == jsonrpc_adapter.ERROR_CODE_PAIRING_UNAVAILABLE
+        )
 
-            second_pair = await _send_rpc(
-                init_ch,
-                rpc_domain.METHOD_PAIR,
-                {"device_name": "Duplicate Attempt"},
-                request_id=3,
-            )
-            assert (
-                second_pair["error"]["code"]
-                == jsonrpc_adapter.ERROR_CODE_PAIRING_UNAVAILABLE
-            )
+        await init_ch.close()
+        await handler_task
 
-            await init_ch.close()
-            await handler_task
-
-            replay = handler.admit(
-                relay_domain.ChallengeConnectSignal(
-                    session_id="sess-pair-replay",
-                    mailbox_id=keypair.mailbox_id,
-                    challenge_id=issued.token.challenge_id,
-                )
+        replay = handler.admit(
+            relay_domain.ChallengeConnectSignal(
+                session_id="sess-pair-replay",
+                mailbox_id=keypair.mailbox_id,
+                challenge_id=issued.token.challenge_id,
             )
-            assert replay is None
+        )
+        assert replay is None
 
-            device_init, device_resp = _make_channel_pair()
-            device_signal = relay_domain.DeviceConnectSignal(
+        device_ch, device_hello, device_task = await phone_client.connect(
+            handler,
+            relay_domain.DeviceConnectSignal(
                 session_id="sess-device-1",
                 mailbox_id=keypair.mailbox_id,
                 device_id=device_id,
-            )
-            device_task = asyncio.create_task(
-                _admitted(handler, device_signal)(device_resp)
-            )
-            device_cipher = initiator.cipher(device_secret, keypair.public_key)
-            device_ch, device_hello = await initiator.handshake(
-                device_init, device_cipher, initial_payload=_HELLO
-            )
-            assert message_codec.decode(device_hello)["result"] == {}
+            ),
+            psk=device_secret,
+            public_key=keypair.public_key,
+        )
+        assert message_codec.decode(device_hello)["result"] == {}
 
-            await device_ch.close()
-            await device_task
+        await device_ch.close()
+        await device_task
 
-        asyncio.run(_scenario())
-
-    def test_should_forbid_paired_device_from_calling_pair_even_with_active_code(
+    async def test_should_forbid_paired_device_from_calling_pair_even_with_active_code(
         self,
         tmp_path: pathlib.Path,
     ) -> None:
-        async def _scenario() -> None:
-            now = dt.datetime(2026, 12, 11, 14, 0, tzinfo=dt.UTC)
-            keypair = crypto_adapter.X25519KeyPairGenerator().generate()
-            device_psk = bytes([0x33] * 32)
-            existing_device = credentials_domain.PairedDevice(
-                device_id="phone-existing",
-                name="Existing Phone",
-                shared_secret=device_psk,
-                preview_key=bytes([0x44] * 32),
-                paired_at=now,
-                last_seen_at=now,
-            )
-            repo = _InMemorySecretsRepo(
-                credentials_domain.SecretsBundle(
-                    keypair=keypair,
-                    devices=(existing_device,),
-                ),
-            )
-            secrets_service = credentials_domain.SecretsService(
-                repository=repo,
-                key_generator=crypto_adapter.X25519KeyPairGenerator(),
-                clock=lambda: now,
-            )
-            token_store = pairing_file_store.FilePairingTokenStore(
-                tmp_path / "pairing_token.json",
-            )
-            pairing_service = pairing_domain.PairingService(
-                secrets_service=secrets_service,
-                token_store=token_store,
-                clock=lambda: now,
-                random_bytes=pairing_file_store.SecretsRandomBytesGenerator(),
-                relay_resolver=lambda: relay_domain.RelayConfig(
-                    "wss://relay.example.com"
-                ),
-            )
-            active = pairing_service.create_pairing_session()
-            handler = _make_session_handler(
-                secrets_service=secrets_service,
-                pairing_challenge_provider=pairing_service,
-            )
+        now = dt.datetime(2026, 12, 11, 14, 0, tzinfo=dt.UTC)
+        keypair = crypto_adapter.X25519KeyPairGenerator().generate()
+        device_psk = bytes([0x33] * 32)
+        existing_device = credentials_domain.PairedDevice(
+            device_id="phone-existing",
+            name="Existing Phone",
+            shared_secret=device_psk,
+            preview_key=bytes([0x44] * 32),
+            paired_at=now,
+            last_seen_at=now,
+        )
+        secrets_service = _secrets(keypair, existing_device, now=now)
+        pairing_service = _pairing_service(tmp_path, secrets_service, now)
+        active = pairing_service.create_pairing_session()
+        handler = _make_session_handler(
+            secrets_service=secrets_service,
+            pairing_challenge_provider=pairing_service,
+        )
 
-            init_transport, resp_transport = _make_channel_pair()
-            signal = relay_domain.DeviceConnectSignal(
+        init_ch, _, handler_task = await phone_client.connect(
+            handler,
+            relay_domain.DeviceConnectSignal(
                 session_id="sess-paired-abuse",
                 mailbox_id=keypair.mailbox_id,
                 device_id="phone-existing",
-            )
-            handler_task = asyncio.create_task(
-                _admitted(handler, signal)(resp_transport)
-            )
-            init_cipher = initiator.cipher(device_psk, keypair.public_key)
-            init_ch, _ = await initiator.handshake(
-                init_transport, init_cipher, initial_payload=_HELLO
-            )
-            pair_reply = await _send_rpc(
-                init_ch,
-                rpc_domain.METHOD_PAIR,
-                {"device_name": "Rogue Second Phone"},
-                request_id=1,
-            )
-            assert (
-                pair_reply["error"]["code"]
-                == jsonrpc_adapter.ERROR_CODE_PAIRING_UNAVAILABLE
-            )
-            assert pairing_service.active_token() == active.token
-            assert len(secrets_service.list_devices()) == 1
+            ),
+            psk=device_psk,
+            public_key=keypair.public_key,
+        )
+        pair_reply = await _send_rpc(
+            init_ch,
+            contract.PAIR.name,
+            {"device_name": "Rogue Second Phone"},
+            request_id=1,
+        )
+        assert (
+            pair_reply["error"]["code"]
+            == jsonrpc_adapter.ERROR_CODE_PAIRING_UNAVAILABLE
+        )
+        assert pairing_service.active_token() == active.token
+        assert len(secrets_service.list_devices()) == 1
 
-            await init_ch.close()
-            await handler_task
+        await init_ch.close()
+        await handler_task
 
-        asyncio.run(_scenario())
-
-    def test_should_keep_token_after_bad_psk_and_refuse_revoked_device(
+    async def test_should_keep_token_after_bad_psk_and_refuse_revoked_device(
         self,
         tmp_path: pathlib.Path,
     ) -> None:
-        async def _scenario() -> None:
-            now = dt.datetime(2026, 12, 11, 14, 0, tzinfo=dt.UTC)
-            keypair = crypto_adapter.X25519KeyPairGenerator().generate()
-            repo = _InMemorySecretsRepo(
-                credentials_domain.SecretsBundle(keypair=keypair),
-            )
-            secrets_service = credentials_domain.SecretsService(
-                repository=repo,
-                key_generator=crypto_adapter.X25519KeyPairGenerator(),
-                clock=lambda: now,
-            )
-            token_store = pairing_file_store.FilePairingTokenStore(
-                tmp_path / "pairing_token.json",
-            )
-            pairing_service = pairing_domain.PairingService(
-                secrets_service=secrets_service,
-                token_store=token_store,
-                clock=lambda: now,
-                random_bytes=pairing_file_store.SecretsRandomBytesGenerator(),
-                relay_resolver=lambda: relay_domain.RelayConfig(
-                    "wss://relay.example.com"
-                ),
-            )
-            issued = pairing_service.create_pairing_session()
-            handler = _make_session_handler(
-                secrets_service=secrets_service,
-                pairing_challenge_provider=pairing_service,
-            )
+        now = dt.datetime(2026, 12, 11, 14, 0, tzinfo=dt.UTC)
+        keypair = crypto_adapter.X25519KeyPairGenerator().generate()
+        secrets_service = _secrets(keypair, now=now)
+        pairing_service = _pairing_service(tmp_path, secrets_service, now)
+        issued = pairing_service.create_pairing_session()
+        handler = _make_session_handler(
+            secrets_service=secrets_service,
+            pairing_challenge_provider=pairing_service,
+        )
 
-            bad_init, bad_resp = _make_channel_pair()
-            bad_signal = relay_domain.ChallengeConnectSignal(
-                session_id="sess-wrong-psk",
-                mailbox_id=keypair.mailbox_id,
-                challenge_id=issued.token.challenge_id,
+        bad_init, bad_resp = memory_channel.channel_pair()
+        bad_signal = relay_domain.ChallengeConnectSignal(
+            session_id="sess-wrong-psk",
+            mailbox_id=keypair.mailbox_id,
+            challenge_id=issued.token.challenge_id,
+        )
+        bad_task = asyncio.create_task(_admitted(handler, bad_signal)(bad_resp))
+        wrong_cipher = initiator.cipher(bytes([0xEE] * 32), keypair.public_key)
+        with pytest.raises(noise_domain.NoiseHandshakeFailedError):
+            await initiator.handshake(
+                bad_init, wrong_cipher, initial_payload=phone_client.HELLO
             )
-            bad_task = asyncio.create_task(_admitted(handler, bad_signal)(bad_resp))
-            wrong_cipher = initiator.cipher(bytes([0xEE] * 32), keypair.public_key)
-            with pytest.raises(noise_domain.NoiseHandshakeFailedError):
-                await initiator.handshake(
-                    bad_init, wrong_cipher, initial_payload=_HELLO
-                )
-            await bad_task
+        await bad_task
 
-            assert pairing_service.active_token() == issued.token
+        assert pairing_service.active_token() == issued.token
 
-            good_init, good_resp = _make_channel_pair()
-            good_signal = relay_domain.ChallengeConnectSignal(
+        good_ch, _, good_task = await phone_client.connect(
+            handler,
+            relay_domain.ChallengeConnectSignal(
                 session_id="sess-good-pair",
                 mailbox_id=keypair.mailbox_id,
                 challenge_id=issued.token.challenge_id,
-            )
-            good_task = asyncio.create_task(_admitted(handler, good_signal)(good_resp))
-            good_cipher = initiator.cipher(
-                issued.payload.pairing_secret, keypair.public_key
-            )
-            good_ch, _ = await initiator.handshake(
-                good_init, good_cipher, initial_payload=_HELLO
-            )
-            pair_reply = await _send_rpc(
-                good_ch,
-                rpc_domain.METHOD_PAIR,
-                {"device_name": "Pixel 9"},
-            )
-            paired_id = pair_reply["result"]["device_id"]
-            await good_ch.close()
-            await good_task
+            ),
+            psk=issued.payload.pairing_secret,
+            public_key=keypair.public_key,
+        )
+        pair_reply = await _send_rpc(
+            good_ch,
+            contract.PAIR.name,
+            {"device_name": "Pixel 9"},
+        )
+        paired_id = pair_reply["result"]["device_id"]
+        await good_ch.close()
+        await good_task
 
-            pairing_service.revoke_device("Pixel 9")
+        pairing_service.revoke_device("Pixel 9")
 
-            revoked = handler.admit(
-                relay_domain.DeviceConnectSignal(
-                    session_id="sess-revoked",
-                    mailbox_id=keypair.mailbox_id,
-                    device_id=paired_id,
-                )
+        revoked = handler.admit(
+            relay_domain.DeviceConnectSignal(
+                session_id="sess-revoked",
+                mailbox_id=keypair.mailbox_id,
+                device_id=paired_id,
             )
-            assert revoked is None
-
-        asyncio.run(_scenario())
+        )
+        assert revoked is None

@@ -5,6 +5,7 @@ import datetime as dt
 from urllib import parse as urllib_parse
 
 import pytest
+from tests.credentials import memory_secrets
 
 from apollo_plugin.credentials import crypto_adapter
 from apollo_plugin.credentials import domain as credentials_domain
@@ -13,17 +14,6 @@ from apollo_plugin.relay import domain as relay_domain
 from apollo_plugin.rpc import domain as rpc_domain
 
 UTC = dt.UTC
-
-
-class _MemorySecretsRepository:
-    def __init__(self, bundle: credentials_domain.SecretsBundle | None = None) -> None:
-        self._bundle = bundle
-
-    def load(self) -> credentials_domain.SecretsBundle | None:
-        return self._bundle
-
-    def save(self, bundle: credentials_domain.SecretsBundle) -> None:
-        self._bundle = bundle
 
 
 class _MemoryPairingTokenStore:
@@ -87,7 +77,7 @@ def _make_pairing_service(
     clock = _MutableClock(now or dt.datetime(2026, 12, 11, 15, 0, tzinfo=UTC))
     key_generator = crypto_adapter.X25519KeyPairGenerator()
     secrets_service = credentials_domain.SecretsService(
-        repository=_MemorySecretsRepository(existing_bundle),
+        repository=memory_secrets.MemorySecretsRepository(existing_bundle),
         key_generator=key_generator,
         clock=clock,
     )

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import concurrent.futures
 import dataclasses
 from typing import TYPE_CHECKING, TypeAlias
@@ -269,7 +268,7 @@ def _inbox(
 
 
 class TestInboxService:
-    def test_should_resume_a_burst_of_arrivals_on_the_next_poll(
+    async def test_should_resume_a_burst_of_arrivals_on_the_next_poll(
         self, stores: _Stores
     ) -> None:
         gateway, sender = stores
@@ -280,12 +279,12 @@ class TestInboxService:
             for index in range(inbox_domain.ARRIVAL_BATCH_SIZE + 1)
         ]
 
-        asyncio.run(inbox.publish_arrivals())
+        await inbox.publish_arrivals()
         assert published == burst[:-1]
-        asyncio.run(inbox.publish_arrivals())
+        await inbox.publish_arrivals()
         assert published == burst
 
-    def test_should_sync_without_raw_content_or_consuming_live_arrivals(
+    async def test_should_sync_without_raw_content_or_consuming_live_arrivals(
         self, stores: _Stores
     ) -> None:
         gateway, sender = stores
@@ -298,7 +297,7 @@ class TestInboxService:
 
         ((cursor, synced),) = inbox.changes(after_revision=0, limit=1)
         ((_, next_card),) = inbox.changes(after_revision=cursor, limit=1)
-        asyncio.run(inbox.publish_arrivals())
+        await inbox.publish_arrivals()
 
         assert synced == dataclasses.replace(card, raw_content=None)
         assert next_card == local

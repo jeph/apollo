@@ -208,14 +208,11 @@ class TestPhoneActions:
             ("phone_press_key", {"key": "back", "times": 2}, "times: "),
         ],
     )
-    def test_should_explain_wrong_arguments_without_asking_the_phone(
+    async def test_should_explain_wrong_arguments_without_asking_the_phone(
         self, name: str, args: dict[str, object], problem: str
     ) -> None:
-        async def scenario() -> tuple[dict[str, Any], list[domain.Action]]:
-            gateway = _Gateway(_DONE)
-            return await _call(gateway, name, args), gateway.actions
-
-        result, actions = asyncio.run(scenario())
+        gateway = _Gateway(_DONE)
+        result, actions = await _call(gateway, name, args), gateway.actions
 
         assert result.keys() == {"error"}
         assert "This was not done" in result["error"]
@@ -233,17 +230,14 @@ class TestPhoneActions:
             pytest.param({"HERMES_SESSION_PLATFORM": "apollo"}, id="no chat"),
         ],
     )
-    def test_should_not_ask_the_phone_outside_an_apollo_chat(
+    async def test_should_not_ask_the_phone_outside_an_apollo_chat(
         self, session: dict[str, str]
     ) -> None:
-        async def scenario() -> tuple[dict[str, Any], list[domain.Action]]:
-            gateway = _Gateway(_DONE)
-            result = await _call(
-                gateway, "phone_press_key", {"key": "back"}, session=session
-            )
-            return result, gateway.actions
-
-        result, actions = asyncio.run(scenario())
+        gateway = _Gateway(_DONE)
+        result = await _call(
+            gateway, "phone_press_key", {"key": "back"}, session=session
+        )
+        actions = gateway.actions
 
         assert result.keys() == {"error"}
         assert "only be controlled from an Apollo chat" in result["error"]
@@ -344,80 +338,68 @@ class TestPhoneResults:
             "elements": '[9] button "Send"',
         }
 
-    def test_should_be_unavailable_when_no_phone_can_be_asked(self) -> None:
-        async def scenario() -> tuple[dict[str, Any], dict[str, Any]]:
-            args = {"key": "home"}
-            elsewhere = _Gateway(_DONE, controls="work")
-            return (
-                await _call(elsewhere, "phone_press_key", args),
-                await _call(None, "phone_press_key", args),
-            )
-
-        elsewhere, disconnected = asyncio.run(scenario())
+    async def test_should_be_unavailable_when_no_phone_can_be_asked(self) -> None:
+        args = {"key": "home"}
+        elsewhere = _Gateway(_DONE, controls="work")
+        elsewhere, disconnected = (
+            await _call(elsewhere, "phone_press_key", args),
+            await _call(None, "phone_press_key", args),
+        )
 
         assert elsewhere["reason"] == "unavailable"
         assert disconnected == elsewhere
 
 
 class TestInterruptedActions:
-    def test_should_say_an_interrupted_action_may_have_been_done(self) -> None:
-        async def scenario() -> tuple[dict[str, Any], bool]:
-            gateway = _Gateway()
-            result = await _call(
-                gateway,
-                "phone_press_key",
-                {"key": "back"},
-                is_interrupted=gateway.asked.is_set,
-            )
-            return result, gateway.phone.report(gateway, "action-1", _DONE)
-
-        result, accepted = asyncio.run(scenario())
+    async def test_should_say_an_interrupted_action_may_have_been_done(self) -> None:
+        gateway = _Gateway()
+        result = await _call(
+            gateway,
+            "phone_press_key",
+            {"key": "back"},
+            is_interrupted=gateway.asked.is_set,
+        )
+        accepted = gateway.phone.report(gateway, "action-1", _DONE)
 
         assert result["reason"] == "interrupted"
         assert "may or may not have been done" in result["error"]
         assert not accepted
 
-    def test_should_never_send_an_action_interrupted_while_it_waits_its_turn(
+    async def test_should_never_send_an_action_interrupted_while_it_waits_its_turn(
         self,
     ) -> None:
-        async def scenario() -> tuple[dict[str, Any], list[domain.Action]]:
-            gateway = _Gateway()
-            earlier = asyncio.create_task(
-                gateway.phone.act(
-                    "trip", domain.OpenApp("Maps"), session_requests.SendPermit()
-                )
+        gateway = _Gateway()
+        earlier = asyncio.create_task(
+            gateway.phone.act(
+                "trip", domain.OpenApp("Maps"), session_requests.SendPermit()
             )
-            await asyncio.to_thread(gateway.asked.wait, 5)
-            checks = itertools.count()
-            result = await _call(
-                gateway,
-                "phone_press_key",
-                {"key": "back"},
-                is_interrupted=lambda: next(checks) >= 2,
-            )
-            gateway.phone.report(gateway, "action-1", _DONE)
-            assert await earlier == _DONE
-            await asyncio.sleep(0)
-            return result, gateway.actions
-
-        result, actions = asyncio.run(scenario())
+        )
+        await asyncio.to_thread(gateway.asked.wait, 5)
+        checks = itertools.count()
+        result = await _call(
+            gateway,
+            "phone_press_key",
+            {"key": "back"},
+            is_interrupted=lambda: next(checks) >= 2,
+        )
+        gateway.phone.report(gateway, "action-1", _DONE)
+        assert await earlier == _DONE
+        await asyncio.sleep(0)
+        actions = gateway.actions
 
         assert result.keys() == {"error"}
         assert "not done" in result["error"]
         assert actions == [domain.OpenApp("Maps")]
 
-    def test_should_not_start_an_action_after_the_interruption(self) -> None:
-        async def scenario() -> tuple[dict[str, Any], list[domain.Action]]:
-            gateway = _Gateway(_DONE)
-            result = await _call(
-                gateway,
-                "phone_press_key",
-                {"key": "back"},
-                is_interrupted=lambda: True,
-            )
-            return result, gateway.actions
-
-        result, actions = asyncio.run(scenario())
+    async def test_should_not_start_an_action_after_the_interruption(self) -> None:
+        gateway = _Gateway(_DONE)
+        result = await _call(
+            gateway,
+            "phone_press_key",
+            {"key": "back"},
+            is_interrupted=lambda: True,
+        )
+        actions = gateway.actions
 
         assert "not done" in result["error"]
         assert actions == []

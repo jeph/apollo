@@ -3,16 +3,17 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import datetime as dt
-import enum
 import json
 import threading
 import types
 from typing import TYPE_CHECKING, Any
 
 import jsonrpcclient
-from tests.chat import messages, stubs
-from tests.noise import initiator
+from tests.chat import fakes, messages, stubs
+from tests.chat import hermes_platform as hermes
+from tests.credentials import memory_secrets
 from tests.prompts import stubs as prompt_stubs
+from tests.rpc import phone_client
 
 from apollo_plugin.chat import (
     conversations,
@@ -30,8 +31,8 @@ from apollo_plugin.prompts import domain as prompts_domain
 from apollo_plugin.prompts import hermes_adapter as prompts_hermes
 from apollo_plugin.prompts import rpc_adapter as prompts_rpc_adapter
 from apollo_plugin.relay import domain as relay_domain
+from apollo_plugin.rpc import contract, jsonrpc_adapter, session_handler
 from apollo_plugin.rpc import domain as rpc_domain
-from apollo_plugin.rpc import jsonrpc_adapter, session_handler
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -41,27 +42,6 @@ _FIXED_TIME_MS = chat_domain.datetime_to_epoch_ms(_FIXED_TIME)
 _PHONE_A_PSK = bytes([0x31] * 32)
 _PHONE_B_PSK = bytes([0x42] * 32)
 _PHONE_C_PSK = bytes([0x53] * 32)
-
-
-class _FakePlatform(enum.StrEnum):
-    APOLLO = "apollo"
-
-
-class _FakeMessageType(enum.StrEnum):
-    TEXT = "text"
-    COMMAND = "command"
-
-
-class _FakeOutcome(enum.StrEnum):
-    SUCCESS = "success"
-    CANCELLED = "cancelled"
-
-
-@dataclasses.dataclass
-class _FakeSendResult:
-    success: bool
-    message_id: str | None = None
-    error: str | None = None
 
 
 @dataclasses.dataclass
@@ -89,7 +69,7 @@ class _FakeBasePlatformAdapter:
 
     async def _send_exec_approval_prompt(self, prompt: object) -> object:
         del prompt
-        return _FakeSendResult(success=False, error="Not supported")
+        return hermes.SendResult(success=False, error="Not supported")
 
     @classmethod
     def supports_exec_approval_buttons(cls) -> bool:
@@ -97,109 +77,6 @@ class _FakeBasePlatformAdapter:
             cls._send_exec_approval_prompt
             is not _FakeBasePlatformAdapter._send_exec_approval_prompt
         )
-
-
-class _MemoryDataChannel:
-    def __init__(
-        self,
-        inbound: asyncio.Queue[bytes | None],
-        outbound: asyncio.Queue[bytes | None],
-    ) -> None:
-        self._inbound = inbound
-        self._outbound = outbound
-        self.closed = False
-
-    async def recv_bytes(self) -> bytes | None:
-        return await self._inbound.get()
-
-    async def send_bytes(self, payload: bytes) -> None:
-        await self._outbound.put(payload)
-
-    async def close(self) -> None:
-        if not self.closed:
-            self.closed = True
-            await self._outbound.put(None)
-
-
-def _make_channel_pair() -> tuple[_MemoryDataChannel, _MemoryDataChannel]:
-    a_to_b: asyncio.Queue[bytes | None] = asyncio.Queue()
-    b_to_a: asyncio.Queue[bytes | None] = asyncio.Queue()
-    return (
-        _MemoryDataChannel(inbound=b_to_a, outbound=a_to_b),
-        _MemoryDataChannel(inbound=a_to_b, outbound=b_to_a),
-    )
-
-
-class _InMemorySecretsRepo:
-    def __init__(self, bundle: credentials_domain.SecretsBundle) -> None:
-        self._bundle = bundle
-
-    def load(self) -> credentials_domain.SecretsBundle | None:
-        return self._bundle
-
-    def save(self, bundle: credentials_domain.SecretsBundle) -> None:
-        self._bundle = bundle
-
-
-class _InMemoryDedupStore:
-    def try_record(self, client_message_id: str, created_at: dt.datetime) -> bool:
-        del client_message_id, created_at
-        return True
-
-    def delete(self, client_message_id: str) -> None:
-        del client_message_id
-
-    def prune_older_than(self, cutoff: dt.datetime) -> int:
-        del cutoff
-        return 0
-
-
-class _StubConversationStore:
-    async def list_conversations(self) -> tuple[conversations.ConversationSummary, ...]:
-        return (
-            conversations.ConversationSummary(
-                conversation_id="conv-1",
-                title="Dinner on Saturday",
-                title_source=conversations.TitleSource.LLM,
-                latest_message_id=4,
-                latest_message_preview="Booked",
-                updated_at_ms=_FIXED_TIME_MS,
-            ),
-        )
-
-    async def get_conversation(
-        self,
-        conversation_id: str,
-    ) -> conversations.ConversationSummary | None:
-        del conversation_id
-        return None
-
-    async def rename_conversation(
-        self,
-        conversation_id: str,
-        title: str,
-    ) -> conversations.ConversationSummary:
-        return conversations.ConversationSummary(
-            conversation_id=conversation_id,
-            title=title,
-            title_source=conversations.TitleSource.USER,
-            latest_message_id=4,
-            latest_message_preview="Booked",
-            updated_at_ms=_FIXED_TIME_MS,
-        )
-
-    async def delete_conversation(self, conversation_id: str) -> bool:
-        del conversation_id
-        return True
-
-
-class _FakeGatewaySession:
-    async def connect(self, relay_url_override: str | None = None) -> bool:
-        del relay_url_override
-        return True
-
-    async def disconnect(self) -> None:
-        return None
 
 
 def _fake_translate(key: str, **kwargs: object) -> str:
@@ -218,7 +95,7 @@ class _NoPairing:
 
 
 class _Harness:
-    def __init__(self, *, observe_returns: bool = True) -> None:
+    def __init__(self) -> None:
         self.clarify_answers: list[tuple[str, str]] = []
         self.approval_decisions: list[tuple[str, str, str]] = []
         self.settle_observers: dict[str, Callable[[str], None]] = {}
@@ -244,8 +121,6 @@ class _Harness:
             observer: Callable[[str], None],
         ) -> bool:
             del session_key
-            if not observe_returns:
-                return False
             self.settle_observers[request_id] = observer
             return True
 
@@ -254,7 +129,6 @@ class _Harness:
                 prompt_stubs.SYMBOLS,
                 resolve_gateway_clarify=_resolve_clarify,
                 get_pending_clarify=self.pending_clarifies.get,
-                clarify_skipped_sentinel="\x00skipped",
                 resolve_gateway_approval_card=_resolve_approval_card,
                 observe_gateway_settle=_observe_settle,
                 approval_timeout_seconds=lambda: 300,
@@ -285,7 +159,6 @@ class _Harness:
             chat_svc = chat_domain.ChatService(
                 dataclasses.replace(
                     stubs.CHAT,
-                    dedup_store=_InMemoryDedupStore(),
                     dispatcher=dispatcher,
                     event_publisher=self.event_publisher,
                     messages=messages.MemoryMessages(),
@@ -297,7 +170,6 @@ class _Harness:
             chat_service_holder.append(chat_svc)
             return dataclasses.replace(
                 stubs.RUNTIME,
-                session=_FakeGatewaySession(),
                 chat_service=chat_svc,
                 turn_hook_bridge=hermes_turn_hooks.HermesTurnHookBridge(),
                 prompt_service=self.prompt_service,
@@ -309,11 +181,11 @@ class _Harness:
             _build_runtime,
             symbols=hermes_platform_adapter.HermesPlatformSymbols(
                 base_adapter_cls=_FakeBasePlatformAdapter,
-                send_result_cls=_FakeSendResult,
-                platform_factory=_FakePlatform,
+                send_result_cls=hermes.SendResult,
+                platform_factory=hermes.Platform,
                 message_event_cls=types.SimpleNamespace,
-                text_message_type=_FakeMessageType.TEXT,
-                command_message_type=_FakeMessageType.COMMAND,
+                text_message_type=hermes.MessageType.TEXT,
+                command_message_type=hermes.MessageType.COMMAND,
                 translate=str,
             ),
         )
@@ -360,13 +232,24 @@ class _Harness:
             ),
         )
         secrets_svc = credentials_domain.SecretsService(
-            repository=_InMemorySecretsRepo(bundle),
+            repository=memory_secrets.MemorySecretsRepository(bundle),
             key_generator=key_gen,
             clock=lambda: _FIXED_TIME,
         )
         conv_svc = conversations.ConversationService(
             stubs.conversation_dependencies(
-                store=_StubConversationStore(),
+                store=fakes.MemoryConversationStore(
+                    {
+                        "conv-1": conversations.ConversationSummary(
+                            conversation_id="conv-1",
+                            title="Dinner on Saturday",
+                            is_title_final=True,
+                            latest_message_id=4,
+                            latest_message_preview="Booked",
+                            updated_at_ms=_FIXED_TIME_MS,
+                        )
+                    }
+                ),
                 event_publisher=self.event_publisher,
                 clock=lambda: _FIXED_TIME,
                 scheduler=self.flush_scheduler,
@@ -380,6 +263,7 @@ class _Harness:
 
         def _build_rpc_server(
             context: rpc_domain.RpcSessionContext,
+            channel: rpc_domain.EncryptedMessageChannel,
         ) -> rpc_domain.RpcSessionServer:
             is_authed = context.authenticated_device is not None
             rpc_svc = rpc_domain.CoreRpcService(
@@ -395,7 +279,8 @@ class _Harness:
                     respond_handler=prompt_rpc if is_authed else None,
                 ),
             )
-            return jsonrpc_adapter.JsonRpcNoiseServer(
+            return jsonrpc_adapter.JsonRpcNoiseSession(
+                channel,
                 rpc_svc,
                 event_observer=self.event_hub if is_authed else None,
             )
@@ -413,25 +298,18 @@ class _Harness:
         device_id: str,
         psk: bytes,
     ) -> tuple[noise_domain.NoiseEncryptedChannel, asyncio.Task[None]]:
-        client_wire, server_wire = _make_channel_pair()
-        signal = relay_domain.DeviceConnectSignal(
-            session_id=f"sess-{device_id}",
-            mailbox_id=self.mailbox_id,
-            device_id=device_id,
-        )
-        session = self.session_handler.admit(signal)
-        assert session is not None
-        server_task = asyncio.create_task(session(server_wire))
-        cipher = initiator.cipher(psk, self.server_public_key)
-        hello = jsonrpcclient.request_json(
-            rpc_domain.METHOD_HELLO,
-            params={"protocol_version": rpc_domain.PROTOCOL_VERSION},
-        )
-        client_channel, reply = await initiator.handshake(
-            client_wire, cipher, initial_payload=hello.encode()
+        channel, reply, serving = await phone_client.connect(
+            self.session_handler,
+            relay_domain.DeviceConnectSignal(
+                session_id=f"sess-{device_id}",
+                mailbox_id=self.mailbox_id,
+                device_id=device_id,
+            ),
+            psk=psk,
+            public_key=self.server_public_key,
         )
         assert "result" in json.loads(reply)
-        return client_channel, server_task
+        return channel, serving
 
 
 async def _rpc_call(
@@ -460,19 +338,19 @@ async def _recv_notification(
 
 
 class TestPlatformPromptHooksAndRpc:
-    def test_should_reject_a_question_without_a_conversation_or_thread(self) -> None:
+    async def test_should_reject_a_question_without_a_conversation_or_thread(
+        self,
+    ) -> None:
         harness = _Harness()
         try:
-            result = asyncio.run(
-                harness.adapter.send_clarify(
-                    chat_id="",
-                    question="Which day?",
-                    choices=["Friday", "Sunday"],
-                    clarify_id="day",
-                    session_key="apollo:dm:missing",
-                ),
+            result = await harness.adapter.send_clarify(
+                chat_id="",
+                question="Which day?",
+                choices=["Friday", "Sunday"],
+                clarify_id="day",
+                session_key="apollo:dm:missing",
             )
-            assert result == _FakeSendResult(
+            assert result == hermes.SendResult(
                 success=False, error="missing Apollo conversation_id"
             )
         finally:
@@ -490,243 +368,205 @@ class TestPlatformPromptHooksAndRpc:
         )
         assert harness.adapter.reports_partial_delivery is False
 
-    def test_should_broadcast_clarify_resolve_first_answer_and_close_others(
+    async def test_should_broadcast_clarify_resolve_first_answer_and_close_others(
         self,
     ) -> None:
-        async def _scenario() -> None:
-            harness = _Harness()
-            phone_a, task_a = await harness.connect_phone("phone-a", _PHONE_A_PSK)
-            phone_b, task_b = await harness.connect_phone("phone-b", _PHONE_B_PSK)
+        harness = _Harness()
+        phone_a, task_a = await harness.connect_phone("phone-a", _PHONE_A_PSK)
+        phone_b, task_b = await harness.connect_phone("phone-b", _PHONE_B_PSK)
 
-            harness.pending_clarifies["cl-1"] = types.SimpleNamespace(
-                multi_select=False,
-            )
-            send_res = await harness.adapter.send_clarify(
-                chat_id="conv-1",
-                question=(
-                    'Which time should I book?\nReply "skip" to skip this question.'
-                ),
-                choices=["7:30 PM (Recommended)", "7:15 PM"],
-                clarify_id="cl-1",
-                session_key="apollo:dm:conv-1",
-            )
-            assert send_res.success is True
-            assert send_res.message_id == "clarify:cl-1"
+        harness.pending_clarifies["cl-1"] = types.SimpleNamespace(
+            multi_select=False,
+        )
+        send_res = await harness.adapter.send_clarify(
+            chat_id="conv-1",
+            question=('Which time should I book?\nReply "skip" to skip this question.'),
+            choices=["7:30 PM (Recommended)", "7:15 PM"],
+            clarify_id="cl-1",
+            session_key="apollo:dm:conv-1",
+        )
+        assert send_res.success is True
+        assert send_res.message_id == "clarify:cl-1"
 
-            event_a = await _recv_notification(phone_a)
-            event_b = await _recv_notification(phone_b)
-            expected_prompt_event = {
-                "jsonrpc": "2.0",
-                "method": "prompt",
-                "params": {
-                    "prompt_id": "clarify:cl-1",
-                    "conversation_id": "conv-1",
-                    "kind": "question",
-                    "timestamp_ms": _FIXED_TIME_MS,
-                    "question": {
-                        "question": "Which time should I book?",
-                        "choices": [
-                            {"label": "7:30 PM", "recommended": True},
-                            {"label": "7:15 PM", "recommended": False},
-                        ],
-                        "multi_select": False,
-                    },
-                    "approval": None,
-                    "model_picker": None,
-                    "choice_picker": None,
-                    "slash_confirm": None,
+        event_a = await _recv_notification(phone_a)
+        event_b = await _recv_notification(phone_b)
+        expected_prompt_event = {
+            "jsonrpc": "2.0",
+            "method": "prompt",
+            "params": {
+                "prompt_id": "clarify:cl-1",
+                "conversation_id": "conv-1",
+                "kind": "question",
+                "timestamp_ms": _FIXED_TIME_MS,
+                "question": {
+                    "question": "Which time should I book?",
+                    "choices": [
+                        {"label": "7:30 PM", "recommended": True},
+                        {"label": "7:15 PM", "recommended": False},
+                    ],
+                    "multi_select": False,
                 },
-            }
-            assert event_a == expected_prompt_event
-            assert event_b == expected_prompt_event
+                "approval": None,
+                "model_picker": None,
+                "choice_picker": None,
+                "slash_confirm": None,
+            },
+        }
+        assert event_a == expected_prompt_event
+        assert event_b == expected_prompt_event
 
-            phone_c, task_c = await harness.connect_phone("phone-c", _PHONE_C_PSK)
+        phone_c, task_c = await harness.connect_phone("phone-c", _PHONE_C_PSK)
 
-            sync_reply = await _rpc_call(
-                phone_c,
-                rpc_domain.METHOD_SYNC,
-                {"inbox_revision": 0},
-                request_id=2,
-            )
-            assert sync_reply["result"]["prompts"] == [expected_prompt_event["params"]]
-            known: dict[str, object] = {
-                "inbox_revision": 0,
-                "known_prompt_ids": ["clarify:cl-1"],
-            }
-            same = await _rpc_call(phone_c, rpc_domain.METHOD_SYNC, known, request_id=3)
-            assert same["result"]["prompts"] == []
-            assert same["result"]["closed_prompt_ids"] == []
+        sync_reply = await _rpc_call(
+            phone_c,
+            contract.SYNC.name,
+            {"inbox_revision": 0},
+            request_id=2,
+        )
+        assert sync_reply["result"]["prompts"] == [expected_prompt_event["params"]]
+        known: dict[str, object] = {
+            "inbox_revision": 0,
+            "known_prompt_ids": ["clarify:cl-1"],
+        }
+        same = await _rpc_call(phone_c, contract.SYNC.name, known, request_id=3)
+        assert same["result"]["prompts"] == []
+        assert same["result"]["closed_prompt_ids"] == []
 
-            respond_a = await _rpc_call(
-                phone_a,
-                rpc_domain.METHOD_RESPOND,
-                {
-                    "prompt_id": "clarify:cl-1",
-                    "conversation_id": "conv-1",
-                    "choice": "7:30 PM",
-                },
-                request_id=3,
-            )
-            assert respond_a == {
-                "jsonrpc": "2.0",
-                "id": 3,
-                "result": {},
-            }
-            assert harness.clarify_answers == [("cl-1", "7:30 PM")]
+        respond_a = await _rpc_call(
+            phone_a,
+            contract.RESPOND.name,
+            {
+                "prompt_id": "clarify:cl-1",
+                "conversation_id": "conv-1",
+                "choice": "7:30 PM",
+            },
+            request_id=3,
+        )
+        assert respond_a == {
+            "jsonrpc": "2.0",
+            "id": 3,
+            "result": {},
+        }
+        assert harness.clarify_answers == [("cl-1", "7:30 PM")]
 
-            expected_closed = {
-                "jsonrpc": "2.0",
-                "method": "prompt_closed",
-                "params": {"prompt_id": "clarify:cl-1"},
-            }
-            assert await _recv_notification(phone_b) == expected_closed
-            assert await _recv_notification(phone_c) == expected_closed
-            closed = await _rpc_call(
-                phone_c, rpc_domain.METHOD_SYNC, known, request_id=4
-            )
-            assert closed["result"]["closed_prompt_ids"] == ["clarify:cl-1"]
+        expected_closed = {
+            "jsonrpc": "2.0",
+            "method": "prompt_closed",
+            "params": {"prompt_id": "clarify:cl-1"},
+        }
+        assert await _recv_notification(phone_b) == expected_closed
+        assert await _recv_notification(phone_c) == expected_closed
+        closed = await _rpc_call(phone_c, contract.SYNC.name, known, request_id=4)
+        assert closed["result"]["closed_prompt_ids"] == ["clarify:cl-1"]
 
-            late_b = await _rpc_call(
-                phone_b,
-                rpc_domain.METHOD_RESPOND,
-                {
-                    "prompt_id": "clarify:cl-1",
-                    "conversation_id": "conv-1",
-                    "choice": "7:15 PM",
-                },
-                request_id=4,
-            )
-            assert late_b["error"]["code"] == jsonrpc_adapter.ERROR_CODE_NOT_FOUND
+        late_b = await _rpc_call(
+            phone_b,
+            contract.RESPOND.name,
+            {
+                "prompt_id": "clarify:cl-1",
+                "conversation_id": "conv-1",
+                "choice": "7:15 PM",
+            },
+            request_id=4,
+        )
+        assert late_b["error"]["code"] == jsonrpc_adapter.ERROR_CODE_NOT_FOUND
 
-            for ch in (phone_a, phone_b, phone_c):
-                await ch.close()
-            await asyncio.gather(task_a, task_b, task_c)
-            harness.flush_scheduler.close()
+        for ch in (phone_a, phone_b, phone_c):
+            await ch.close()
+        await asyncio.gather(task_a, task_b, task_c)
+        harness.flush_scheduler.close()
 
-        asyncio.run(_scenario())
-
-    def test_should_close_approval_prompt_when_worker_thread_settle_fires_timeout(
+    async def test_should_close_approval_prompt_when_worker_thread_settle_fires_timeout(
         self,
     ) -> None:
-        async def _scenario() -> None:
-            harness = _Harness()
-            phone_a, task_a = await harness.connect_phone("phone-a", _PHONE_A_PSK)
+        harness = _Harness()
+        phone_a, task_a = await harness.connect_phone("phone-a", _PHONE_A_PSK)
 
-            prompt = _FakeExecApprovalPrompt(
-                chat_id="conv-1",
-                session_key="apollo:dm:conv-1",
-                text="rendered",
-                actions=[
-                    ("Allow Once", "once", "primary"),
-                    ("Deny", "deny", "danger"),
-                ],
-                command="rm -rf /volume1/backups/old",
-                description="dangerous command",
-                smart_denied=True,
-                request_id="req-timeout",
-            )
-            res = await harness.adapter.send_exec_approval(prompt)
-            assert res.success is True
+        prompt = _FakeExecApprovalPrompt(
+            chat_id="conv-1",
+            session_key="apollo:dm:conv-1",
+            text="rendered",
+            actions=[
+                ("Allow Once", "once", "primary"),
+                ("Deny", "deny", "danger"),
+            ],
+            command="rm -rf /volume1/backups/old",
+            description="dangerous command",
+            smart_denied=True,
+            request_id="req-timeout",
+        )
+        res = await harness.adapter.send_exec_approval(prompt)
+        assert res.success is True
 
-            opened = await _recv_notification(phone_a)
-            assert opened["method"] == "prompt"
-            assert opened["params"]["approval"] == {
-                "command": "rm -rf /volume1/backups/old",
-                "reason": None,
-                "actions": [
-                    {"label": "Allow Once", "choice": "once", "style": "primary"},
-                    {"label": "Deny", "choice": "deny", "style": "danger"},
-                ],
-                "timeout_seconds": 300,
-            }
+        opened = await _recv_notification(phone_a)
+        assert opened["method"] == "prompt"
+        assert opened["params"]["approval"] == {
+            "command": "rm -rf /volume1/backups/old",
+            "reason": None,
+            "actions": [
+                {"label": "Allow Once", "choice": "once", "style": "primary"},
+                {"label": "Deny", "choice": "deny", "style": "danger"},
+            ],
+            "timeout_seconds": 300,
+        }
 
-            observer = harness.settle_observers["req-timeout"]
-            worker = threading.Thread(target=observer, args=("timeout",))
-            worker.start()
-            worker.join(timeout=2.0)
+        observer = harness.settle_observers["req-timeout"]
+        worker = threading.Thread(target=observer, args=("timeout",))
+        worker.start()
+        worker.join(timeout=2.0)
 
-            closed = await _recv_notification(phone_a)
-            assert closed == {
-                "jsonrpc": "2.0",
-                "method": "prompt_closed",
-                "params": {"prompt_id": "approval:req-timeout"},
-            }
+        closed = await _recv_notification(phone_a)
+        assert closed == {
+            "jsonrpc": "2.0",
+            "method": "prompt_closed",
+            "params": {"prompt_id": "approval:req-timeout"},
+        }
 
-            await phone_a.close()
-            await task_a
-            harness.flush_scheduler.close()
+        await phone_a.close()
+        await task_a
+        harness.flush_scheduler.close()
 
-        asyncio.run(_scenario())
-
-    def test_should_suppress_mid_turn_progress_send_while_prompt_is_active(
+    async def test_should_suppress_mid_turn_progress_send_while_prompt_is_active(
         self,
     ) -> None:
-        async def _scenario() -> None:
-            harness = _Harness()
-            assert harness.chat_service is not None
-            phone_a, task_a = await harness.connect_phone("phone-a", _PHONE_A_PSK)
+        harness = _Harness()
+        assert harness.chat_service is not None
+        phone_a, task_a = await harness.connect_phone("phone-a", _PHONE_A_PSK)
 
-            await harness.chat_service.on_turn_started(
-                "conv-1",
-                client_message_id="msg-1",
-            )
-            turn_evt = await _recv_notification(phone_a)
-            assert turn_evt["method"] == "turn"
+        await harness.chat_service.on_turn_started(
+            "conv-1",
+            client_message_id="msg-1",
+        )
+        turn_evt = await _recv_notification(phone_a)
+        assert turn_evt["method"] == "turn"
 
-            await harness.adapter.send_clarify(
-                chat_id="conv-1",
-                question="Proceed?",
-                choices=["Yes", "No"],
-                clarify_id="cl-prog",
-                session_key="apollo:dm:conv-1",
-            )
-            prompt_evt = await _recv_notification(phone_a)
-            assert prompt_evt["method"] == "prompt"
+        await harness.adapter.send_clarify(
+            chat_id="conv-1",
+            question="Proceed?",
+            choices=["Yes", "No"],
+            clarify_id="cl-prog",
+            session_key="apollo:dm:conv-1",
+        )
+        prompt_evt = await _recv_notification(phone_a)
+        assert prompt_evt["method"] == "prompt"
 
-            progress_res = await harness.adapter.send(
-                chat_id="conv-1",
-                content="💻 Running...",
-                reply_to=None,
-                metadata=None,
-            )
-            assert progress_res.success is True
-            assert str(progress_res.message_id).startswith("progress-")
+        progress_res = await harness.adapter.send(
+            chat_id="conv-1",
+            content="💻 Running...",
+            reply_to=None,
+            metadata=None,
+        )
+        assert progress_res.success is True
+        assert str(progress_res.message_id).startswith("progress-")
 
-            await harness.adapter.retire_clarify_card(
-                "cl-prog",
-                "↩️ Clarification cancelled.",
-            )
-            closed_evt = await _recv_notification(phone_a)
-            assert closed_evt["method"] == "prompt_closed"
-            assert closed_evt["params"] == {"prompt_id": "clarify:cl-prog"}
+        await harness.adapter.retire_clarify_card(
+            "cl-prog",
+            "↩️ Clarification cancelled.",
+        )
+        closed_evt = await _recv_notification(phone_a)
+        assert closed_evt["method"] == "prompt_closed"
+        assert closed_evt["params"] == {"prompt_id": "clarify:cl-prog"}
 
-            await phone_a.close()
-            await task_a
-            harness.flush_scheduler.close()
-
-        asyncio.run(_scenario())
-
-    def test_should_reject_respond_rpc_on_unauthenticated_service(self) -> None:
-        async def _scenario() -> None:
-            service = rpc_domain.CoreRpcService()
-            dummy_channel: Any = object()
-            session = jsonrpc_adapter.JsonRpcNoiseSession(
-                dummy_channel,
-                service,
-            )
-            req = jsonrpcclient.request_json(
-                rpc_domain.METHOD_RESPOND,
-                params={
-                    "prompt_id": "clarify:1",
-                    "conversation_id": "conv-1",
-                    "skip": True,
-                },
-                id=9,
-            )
-            raw_reply = await session.handle_raw_message(req.encode("utf-8"))
-            assert raw_reply is not None
-            reply = json.loads(raw_reply.decode("utf-8"))
-            assert reply["error"]["code"] == jsonrpc_adapter.ERROR_CODE_UNAUTHORIZED
-            assert reply["error"]["data"]["reason"] == "unauthorized"
-
-        asyncio.run(_scenario())
+        await phone_a.close()
+        await task_a
+        harness.flush_scheduler.close()

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import dataclasses
 import sys
 import types
@@ -16,11 +15,11 @@ from apollo_plugin.chat import (
     message_store,
 )
 from apollo_plugin.chat import domain as chat_domain
-from apollo_plugin.storage import sqlalchemy_db
 
 if TYPE_CHECKING:
     import pathlib
-    from collections.abc import Iterator
+
+    import sqlalchemy
 
 
 _FAKE_TITLE_CONFLICT_CLS = type("TitleConflict", (Exception,), {})
@@ -28,13 +27,8 @@ _FAKE_SESSION_WRITE_GUARDED_CLS = type("SessionWriteGuarded", (Exception,), {})
 
 
 @pytest.fixture
-def messages(tmp_path: pathlib.Path) -> Iterator[message_store.SqlAlchemyMessageStore]:
-    engine = sqlalchemy_db.create_sqlite_engine(tmp_path / "apollo.db")
-    try:
-        sqlalchemy_db.initialize_schema(engine, now_ms=lambda: 0)
-        yield message_store.SqlAlchemyMessageStore(engine)
-    finally:
-        engine.dispose()
+def messages(engine: sqlalchemy.Engine) -> message_store.SqlAlchemyMessageStore:
+    return message_store.SqlAlchemyMessageStore(engine)
 
 
 def _missing_database(home: pathlib.Path) -> Never:
@@ -53,7 +47,7 @@ def _reply(
 
 
 class TestHermesConversationStore:
-    def test_should_order_apollo_chats_by_message_activity_and_use_visible_titles(
+    async def test_should_order_apollo_chats_by_message_activity_and_use_visible_titles(
         self, tmp_path: pathlib.Path, messages: message_store.SqlAlchemyMessageStore
     ) -> None:
         sessions = hermes_store.Sessions(
@@ -74,7 +68,7 @@ class TestHermesConversationStore:
                         "new-tip",
                         chat_id="new",
                         title="Café",
-                        title_source=conversations.TitleSource.DERIVED,
+                        title_source=hermes_store.TitleSource.DERIVED,
                     )
                 ),
                 hermes_store.Entry(
@@ -85,7 +79,7 @@ class TestHermesConversationStore:
                         "old-tip",
                         chat_id="old",
                         title="Older chat",
-                        title_source=conversations.TitleSource.LLM,
+                        title_source=hermes_store.TitleSource.LLM,
                     ),
                     last_active=1_700_000_900.0,
                 ),
@@ -103,13 +97,13 @@ class TestHermesConversationStore:
         assert new.message_id is not None
         assert old.message_id is not None
 
-        summaries = asyncio.run(adapter.list_conversations())
+        summaries = await adapter.list_conversations()
 
         assert summaries == (
             conversations.ConversationSummary(
                 conversation_id="new",
                 title="Café",
-                title_source=conversations.TitleSource.DERIVED,
+                is_title_final=False,
                 latest_message_id=new.message_id,
                 latest_message_preview="First second",
                 updated_at_ms=1_700_000_500_000,
@@ -117,14 +111,14 @@ class TestHermesConversationStore:
             conversations.ConversationSummary(
                 conversation_id="old",
                 title="Older chat",
-                title_source=conversations.TitleSource.LLM,
+                is_title_final=True,
                 latest_message_id=old.message_id,
                 latest_message_preview="Older message",
                 updated_at_ms=1_700_000_100_000,
             ),
         )
 
-    def test_should_ignore_hermes_sessions_without_any_apollo_messages(
+    async def test_should_ignore_hermes_sessions_without_any_apollo_messages(
         self, tmp_path: pathlib.Path, messages: message_store.SqlAlchemyMessageStore
     ) -> None:
         session = hermes_store.Session("sess", chat_id="ghost", title="Original")
@@ -136,10 +130,10 @@ class TestHermesConversationStore:
             route_cleaner=stubs.UNUSED,
         )
 
-        assert asyncio.run(adapter.get_conversation("ghost")) is None
+        assert await adapter.get_conversation("ghost") is None
         with pytest.raises(conversations.ConversationNotFoundError):
-            asyncio.run(adapter.rename_conversation("ghost", "Changed"))
-        assert not asyncio.run(adapter.delete_conversation("ghost"))
+            await adapter.rename_conversation("ghost", "Changed")
+        assert not await adapter.delete_conversation("ghost")
         assert sessions.get("sess") == hermes_store.Session(
             "sess", chat_id="ghost", title="Original"
         )
@@ -151,7 +145,7 @@ class TestHermesConversationStore:
             ("report.pdf", "application/pdf", "report.pdf"),
         ],
     )
-    def test_should_preview_attachments_without_a_hermes_session(
+    async def test_should_preview_attachments_without_a_hermes_session(
         self,
         tmp_path: pathlib.Path,
         messages: message_store.SqlAlchemyMessageStore,
@@ -177,19 +171,19 @@ class TestHermesConversationStore:
         )
         assert saved.message_id is not None
 
-        summary = asyncio.run(adapter.get_conversation("files"))
+        summary = await adapter.get_conversation("files")
 
         assert summary == conversations.ConversationSummary(
             conversation_id="files",
             title=None,
-            title_source=None,
+            is_title_final=False,
             latest_message_id=saved.message_id,
             latest_message_preview=expected,
             updated_at_ms=1234,
         )
 
     @pytest.mark.parametrize("missing_database", [True, False])
-    def test_should_list_and_delete_a_chat_without_a_hermes_session(
+    async def test_should_list_and_delete_a_chat_without_a_hermes_session(
         self,
         tmp_path: pathlib.Path,
         messages: message_store.SqlAlchemyMessageStore,
@@ -213,26 +207,26 @@ class TestHermesConversationStore:
         expected = conversations.ConversationSummary(
             conversation_id="local",
             title=None,
-            title_source=None,
+            is_title_final=False,
             latest_message_id=saved.message_id,
             latest_message_preview="Unsent to Hermes",
             updated_at_ms=1234,
         )
 
-        assert asyncio.run(adapter.list_conversations()) == (expected,)
-        assert asyncio.run(adapter.delete_conversation("local"))
-        assert asyncio.run(messages.read_conversation_history("local")) is None
+        assert await adapter.list_conversations() == (expected,)
+        assert await adapter.delete_conversation("local")
+        assert await messages.read_conversation_history("local") is None
         assert cleaned_routes == []
-        assert not asyncio.run(adapter.delete_conversation("local"))
+        assert not await adapter.delete_conversation("local")
 
-    def test_should_rename_a_session_without_changing_its_apollo_preview(
+    async def test_should_rename_a_session_without_changing_its_apollo_preview(
         self, tmp_path: pathlib.Path, messages: message_store.SqlAlchemyMessageStore
     ) -> None:
         session = hermes_store.Session(
             "sess-1",
             chat_id="conv-1",
             title="Original",
-            title_source=conversations.TitleSource.DERIVED,
+            title_source=hermes_store.TitleSource.DERIVED,
         )
         sessions = hermes_store.Sessions([hermes_store.Entry(session)])
         adapter = hermes_conversation_store.HermesConversationStore(
@@ -244,19 +238,19 @@ class TestHermesConversationStore:
         saved = messages.save(_reply("conv-1", "Latest"))
         assert saved.message_id is not None
 
-        renamed = asyncio.run(adapter.rename_conversation("conv-1", "Renamed Thread"))
+        renamed = await adapter.rename_conversation("conv-1", "Renamed Thread")
 
         assert renamed == conversations.ConversationSummary(
             conversation_id="conv-1",
             title="Renamed Thread",
-            title_source=conversations.TitleSource.USER,
+            is_title_final=True,
             latest_message_id=saved.message_id,
             latest_message_preview="Latest",
             updated_at_ms=1_700_000_100_000,
         )
-        assert asyncio.run(adapter.get_conversation("conv-1")) == renamed
+        assert await adapter.get_conversation("conv-1") == renamed
 
-    def test_should_translate_title_conflicts_and_invalid_titles(
+    async def test_should_translate_title_conflicts_and_invalid_titles(
         self, tmp_path: pathlib.Path, messages: message_store.SqlAlchemyMessageStore
     ) -> None:
         session = hermes_store.Session("sess-1", chat_id="conv-1")
@@ -271,13 +265,13 @@ class TestHermesConversationStore:
 
         sessions.rename_error = _FAKE_TITLE_CONFLICT_CLS("already used")
         with pytest.raises(conversations.ConversationConflictError):
-            asyncio.run(adapter.rename_conversation("conv-1", "Duplicate"))
+            await adapter.rename_conversation("conv-1", "Duplicate")
 
         sessions.rename_error = ValueError("too long")
         with pytest.raises(chat_domain.InvalidChatParamsError):
-            asyncio.run(adapter.rename_conversation("conv-1", "Too Long"))
+            await adapter.rename_conversation("conv-1", "Too Long")
 
-    def test_should_preserve_messages_on_conflict_then_delete_sessions_and_routes(
+    async def test_should_preserve_messages_on_conflict_then_delete_sessions_and_routes(
         self,
         tmp_path: pathlib.Path,
         messages: message_store.SqlAlchemyMessageStore,
@@ -316,18 +310,18 @@ class TestHermesConversationStore:
 
         sessions.delete_error = _FAKE_SESSION_WRITE_GUARDED_CLS("active turn")
         with pytest.raises(conversations.ConversationConflictError):
-            asyncio.run(adapter.delete_conversation("conv-del"))
+            await adapter.delete_conversation("conv-del")
         assert messages.latest() == original
         assert cleaned_routes == []
 
         sessions.delete_error = FileNotFoundError("missing session resource")
         with pytest.raises(chat_domain.GatewayUnavailableError):
-            asyncio.run(adapter.delete_conversation("conv-del"))
+            await adapter.delete_conversation("conv-del")
         assert messages.latest() == original
         assert cleaned_routes == []
 
         sessions.delete_error = None
-        assert asyncio.run(adapter.delete_conversation("conv-del"))
+        assert await adapter.delete_conversation("conv-del")
         assert sessions.delete_calls == [
             ("parent", True, True, str(tmp_path / "media")),
             ("older", True, True, str(tmp_path / "media")),

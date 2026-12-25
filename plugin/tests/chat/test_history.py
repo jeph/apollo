@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import dataclasses
 
 import pytest
@@ -41,16 +40,12 @@ def _msg(
     message_id: int,
     role: chat_domain.MessageRole,
     content: str,
-    *,
-    timestamp_ms: int = 1_700_000_000_000,
-    client_message_id: str | None = None,
 ) -> history.HistoryMessage:
     return history.HistoryMessage(
         message_id=message_id,
         role=role,
         content=content,
-        timestamp_ms=timestamp_ms + message_id * 1000,
-        client_message_id=client_message_id,
+        timestamp_ms=1_700_000_000_000 + message_id * 1000,
     )
 
 
@@ -176,7 +171,7 @@ class TestComputePageFingerprint:
 
 
 class TestHistoryService:
-    def test_should_return_newest_page_and_walk_older_pages_with_before_id(
+    async def test_should_return_newest_page_and_walk_older_pages_with_before_id(
         self,
     ) -> None:
         messages = tuple(
@@ -195,36 +190,28 @@ class TestHistoryService:
             store=_InMemoryHistoryStore({"conv-1": messages}),
         )
 
-        newest = asyncio.run(
-            service.get_history(
-                history.HistoryRequest(conversation_id="conv-1", limit=3),
+        newest = await service.get_history(
+            history.HistoryRequest(conversation_id="conv-1", limit=3),
+        )
+        middle = await service.get_history(
+            history.HistoryRequest(
+                conversation_id="conv-1",
+                before_id=5,
+                limit=3,
             ),
         )
-        middle = asyncio.run(
-            service.get_history(
-                history.HistoryRequest(
-                    conversation_id="conv-1",
-                    before_id=5,
-                    limit=3,
-                ),
+        oldest = await service.get_history(
+            history.HistoryRequest(
+                conversation_id="conv-1",
+                before_id=2,
+                limit=3,
             ),
         )
-        oldest = asyncio.run(
-            service.get_history(
-                history.HistoryRequest(
-                    conversation_id="conv-1",
-                    before_id=2,
-                    limit=3,
-                ),
-            ),
-        )
-        past_start = asyncio.run(
-            service.get_history(
-                history.HistoryRequest(
-                    conversation_id="conv-1",
-                    before_id=1,
-                    limit=3,
-                ),
+        past_start = await service.get_history(
+            history.HistoryRequest(
+                conversation_id="conv-1",
+                before_id=1,
+                limit=3,
             ),
         )
 
@@ -249,7 +236,9 @@ class TestHistoryService:
             unchanged=False,
         )
 
-    def test_should_return_unchanged_true_when_page_fingerprint_matches(self) -> None:
+    async def test_should_return_unchanged_true_when_page_fingerprint_matches(
+        self,
+    ) -> None:
         messages = (
             _msg(1, chat_domain.MessageRole.USER, "first"),
             _msg(2, chat_domain.MessageRole.ASSISTANT, "second"),
@@ -261,13 +250,11 @@ class TestHistoryService:
         )
         newest_fp = history.compute_page_fingerprint(messages[2:4])
 
-        matched = asyncio.run(
-            service.get_history(
-                history.HistoryRequest(
-                    conversation_id="conv-1",
-                    limit=2,
-                    fingerprint=newest_fp,
-                ),
+        matched = await service.get_history(
+            history.HistoryRequest(
+                conversation_id="conv-1",
+                limit=2,
+                fingerprint=newest_fp,
             ),
         )
 
@@ -277,7 +264,7 @@ class TestHistoryService:
             unchanged=True,
         )
 
-    def test_should_return_fresh_page_when_fingerprint_mismatches_after_edit_or_undo(
+    async def test_should_return_fresh_page_when_fingerprint_differs_after_edit_or_undo(
         self,
     ) -> None:
         initial = (
@@ -289,13 +276,11 @@ class TestHistoryService:
         store = _InMemoryHistoryStore({"conv-1": initial[:2]})
         service = history.HistoryService(store=store)
 
-        after_undo = asyncio.run(
-            service.get_history(
-                history.HistoryRequest(
-                    conversation_id="conv-1",
-                    limit=50,
-                    fingerprint=cached_fp,
-                ),
+        after_undo = await service.get_history(
+            history.HistoryRequest(
+                conversation_id="conv-1",
+                limit=50,
+                fingerprint=cached_fp,
             ),
         )
         assert after_undo == history.HistoryPage(
@@ -305,13 +290,11 @@ class TestHistoryService:
         )
 
         store.threads["conv-1"] = ()
-        after_full_undo = asyncio.run(
-            service.get_history(
-                history.HistoryRequest(
-                    conversation_id="conv-1",
-                    limit=50,
-                    fingerprint=history.compute_page_fingerprint(initial[:2]),
-                ),
+        after_full_undo = await service.get_history(
+            history.HistoryRequest(
+                conversation_id="conv-1",
+                limit=50,
+                fingerprint=history.compute_page_fingerprint(initial[:2]),
             ),
         )
         assert after_full_undo == history.HistoryPage(
@@ -320,19 +303,17 @@ class TestHistoryService:
             unchanged=False,
         )
 
-        empty_match = asyncio.run(
-            service.get_history(
-                history.HistoryRequest(
-                    conversation_id="conv-1",
-                    limit=50,
-                    fingerprint=history.compute_page_fingerprint(()),
-                ),
+        empty_match = await service.get_history(
+            history.HistoryRequest(
+                conversation_id="conv-1",
+                limit=50,
+                fingerprint=history.compute_page_fingerprint(()),
             ),
         )
         assert empty_match.unchanged is True
         assert empty_match.messages == ()
 
-    def test_should_sync_deltas_after_id_in_chronological_batches(self) -> None:
+    async def test_should_sync_deltas_after_id_in_chronological_batches(self) -> None:
         messages = tuple(
             _msg(idx, chat_domain.MessageRole.USER, f"msg-{idx}")
             for idx in (2, 5, 8, 12, 20)
@@ -341,40 +322,32 @@ class TestHistoryService:
             store=_InMemoryHistoryStore({"conv-1": messages}),
         )
 
-        batch_one = asyncio.run(
-            service.get_history(
-                history.HistoryRequest(
-                    conversation_id="conv-1",
-                    after_id=5,
-                    limit=2,
-                ),
+        batch_one = await service.get_history(
+            history.HistoryRequest(
+                conversation_id="conv-1",
+                after_id=5,
+                limit=2,
             ),
         )
-        batch_two = asyncio.run(
-            service.get_history(
-                history.HistoryRequest(
-                    conversation_id="conv-1",
-                    after_id=12,
-                    limit=2,
-                ),
+        batch_two = await service.get_history(
+            history.HistoryRequest(
+                conversation_id="conv-1",
+                after_id=12,
+                limit=2,
             ),
         )
-        caught_up = asyncio.run(
-            service.get_history(
-                history.HistoryRequest(
-                    conversation_id="conv-1",
-                    after_id=20,
-                    limit=2,
-                ),
+        caught_up = await service.get_history(
+            history.HistoryRequest(
+                conversation_id="conv-1",
+                after_id=20,
+                limit=2,
             ),
         )
-        from_zero = asyncio.run(
-            service.get_history(
-                history.HistoryRequest(
-                    conversation_id="conv-1",
-                    after_id=0,
-                    limit=50,
-                ),
+        from_zero = await service.get_history(
+            history.HistoryRequest(
+                conversation_id="conv-1",
+                after_id=0,
+                limit=50,
             ),
         )
 
@@ -393,14 +366,14 @@ class TestHistoryService:
         assert from_zero.messages == messages
         assert from_zero.has_more is False
 
-    def test_should_raise_not_found_when_conversation_does_not_exist(self) -> None:
+    async def test_should_raise_not_found_when_conversation_does_not_exist(
+        self,
+    ) -> None:
         service = history.HistoryService(store=_InMemoryHistoryStore())
 
         with pytest.raises(conversations.ConversationNotFoundError):
-            asyncio.run(
-                service.get_history(
-                    history.HistoryRequest(conversation_id="conv-missing", limit=50),
-                ),
+            await service.get_history(
+                history.HistoryRequest(conversation_id="conv-missing", limit=50),
             )
 
     @pytest.mark.parametrize(
@@ -443,7 +416,7 @@ class TestHistoryService:
             ),
         ],
     )
-    def test_should_reject_invalid_history_request_parameters(
+    async def test_should_reject_invalid_history_request_parameters(
         self,
         bad_request: history.HistoryRequest,
     ) -> None:
@@ -452,4 +425,4 @@ class TestHistoryService:
         )
 
         with pytest.raises(chat_domain.InvalidChatParamsError):
-            asyncio.run(service.get_history(bad_request))
+            await service.get_history(bad_request)

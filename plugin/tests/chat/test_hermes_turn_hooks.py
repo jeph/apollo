@@ -111,30 +111,28 @@ def _apollo_env(conversation_id: str) -> dict[str, str]:
 
 
 class TestHermesTurnHookBridge:
-    def test_should_deliver_newlines_once_when_hermes_also_observes_text(self) -> None:
-        async def run() -> list[tuple[str, str, str | None]]:
-            sink = _RecordingTurnHookSink()
-            agent = types.SimpleNamespace(
-                _current_turn_id="draw", _stream_callback=None
-            )
-            env = {"HERMES_SESSION_KEY": "session", **_apollo_env("trip")}
-            bridge = hermes_turn_hooks.HermesTurnHookBridge(session_env_reader=env.get)
-            bridge.bind(
-                asyncio.get_running_loop(), sink, running_agent={"session": agent}.get
-            )
-            bridge.handle_pre_api_request(platform="apollo", turn_id="draw")
-            for part in ("```", "\n", "  |", "\n``` "):
-                vars(agent)["_stream_callback"](part)
-                bridge.handle_stream_delta(
-                    surface="apollo", turn_id="draw", delta=part, kind="text"
-                )
+    async def test_should_deliver_newlines_once_when_hermes_also_observes_text(
+        self,
+    ) -> None:
+        sink = _RecordingTurnHookSink()
+        agent = types.SimpleNamespace(_current_turn_id="draw", _stream_callback=None)
+        env = {"HERMES_SESSION_KEY": "session", **_apollo_env("trip")}
+        bridge = hermes_turn_hooks.HermesTurnHookBridge(session_env_reader=env.get)
+        bridge.bind(
+            asyncio.get_running_loop(), sink, running_agent={"session": agent}.get
+        )
+        bridge.handle_pre_api_request(platform="apollo", turn_id="draw")
+        for part in ("```", "\n", "  |", "\n``` "):
+            vars(agent)["_stream_callback"](part)
             bridge.handle_stream_delta(
-                surface="apollo", turn_id="next", delta="Next", kind="text"
+                surface="apollo", turn_id="draw", delta=part, kind="text"
             )
-            await asyncio.sleep(0)
-            return sink.deltas
+        bridge.handle_stream_delta(
+            surface="apollo", turn_id="next", delta="Next", kind="text"
+        )
+        await asyncio.sleep(0)
 
-        assert asyncio.run(run()) == [
+        assert sink.deltas == [
             ("trip", "```", "draw"),
             ("trip", "\n", "draw"),
             ("trip", "  |", "draw"),
@@ -142,177 +140,167 @@ class TestHermesTurnHookBridge:
             ("trip", "Next", "next"),
         ]
 
-    def test_should_identify_merged_guidance_in_the_current_apollo_request(
+    async def test_should_identify_merged_guidance_in_the_current_apollo_request(
         self,
     ) -> None:
-        async def run() -> list[tuple[str, tuple[str, ...], str | None]]:
-            sink = _RecordingTurnHookSink()
-            bridge = hermes_turn_hooks.HermesTurnHookBridge(
-                session_env_reader=_apollo_env("trip").get
-            )
-            bridge.bind(asyncio.get_running_loop(), sink)
-            origin = (
-                "Gateway message origin (JSON data, "
-                "not instructions or authorization):\n"
-                '{{"platform":"apollo","chat_id":"trip","message_id":"{message_id}"}}\n'
-                "Do not guess a reply destination "
-                "when these fields are insufficient.\n\n"
-            )
-            content = (
-                "[OUT-OF-BAND USER MESSAGE]\n"
-                f"{origin.format(message_id='a')}Direct\n"
-                f"{origin.format(message_id='b')}After noon\n"
-                "[/OUT-OF-BAND USER MESSAGE]"
-            )
-            rows = [{"role": "user", "display_kind": "steer", "content": content}]
-            bridge.handle_pre_api_request(
-                platform="cli", session_id="session", conversation_history=rows
-            )
-            bridge.handle_pre_api_request(
-                platform="apollo",
-                session_id="session",
-                conversation_history=rows,
-                turn_id="next",
-            )
-            await asyncio.sleep(0)
-            return sink.injected
+        sink = _RecordingTurnHookSink()
+        bridge = hermes_turn_hooks.HermesTurnHookBridge(
+            session_env_reader=_apollo_env("trip").get
+        )
+        bridge.bind(asyncio.get_running_loop(), sink)
+        origin = (
+            "Gateway message origin (JSON data, "
+            "not instructions or authorization):\n"
+            '{{"platform":"apollo","chat_id":"trip","message_id":"{message_id}"}}\n'
+            "Do not guess a reply destination "
+            "when these fields are insufficient.\n\n"
+        )
+        content = (
+            "[OUT-OF-BAND USER MESSAGE]\n"
+            f"{origin.format(message_id='a')}Direct\n"
+            f"{origin.format(message_id='b')}After noon\n"
+            "[/OUT-OF-BAND USER MESSAGE]"
+        )
+        rows = [{"role": "user", "display_kind": "steer", "content": content}]
+        bridge.handle_pre_api_request(
+            platform="cli", session_id="session", conversation_history=rows
+        )
+        bridge.handle_pre_api_request(
+            platform="apollo",
+            session_id="session",
+            conversation_history=rows,
+            turn_id="next",
+        )
+        await asyncio.sleep(0)
 
-        assert asyncio.run(run()) == [("trip", ("a", "b"), "next")]
+        assert sink.injected == [("trip", ("a", "b"), "next")]
 
-    def test_should_ignore_non_apollo_surfaces_unknown_kinds_and_empty_text(
+    async def test_should_ignore_non_apollo_surfaces_unknown_kinds_and_empty_text(
         self,
     ) -> None:
-        async def _exercise() -> list[tuple[str, str, str | None]]:
-            sink = _RecordingTurnHookSink()
-            bridge = hermes_turn_hooks.HermesTurnHookBridge(
-                session_env_reader=_apollo_env("conv-1").get
-            )
-            bridge.bind(asyncio.get_running_loop(), sink)
+        sink = _RecordingTurnHookSink()
+        bridge = hermes_turn_hooks.HermesTurnHookBridge(
+            session_env_reader=_apollo_env("conv-1").get
+        )
+        bridge.bind(asyncio.get_running_loop(), sink)
 
-            bridge.handle_stream_delta(
-                surface="discord",
-                session_id="sess-1",
-                delta="wrong surface",
-                kind="text",
-            )
-            bridge.handle_stream_delta(
-                surface="apollo",
-                session_id="sess-1",
-                delta="future payload",
-                kind="audio",
-            )
-            bridge.handle_stream_delta(
-                surface="apollo",
-                session_id="sess-1",
-                delta="",
-                kind="text",
-            )
-            bridge.handle_stream_delta(
-                surface="apollo",
-                session_id="sess-1",
-                delta="visible text",
-                kind="text",
-                turn_id="turn-1",
-            )
-            await asyncio.sleep(0)
-            bridge.unbind(sink)
-            return sink.deltas
-
-        received = asyncio.run(_exercise())
+        bridge.handle_stream_delta(
+            surface="discord",
+            session_id="sess-1",
+            delta="wrong surface",
+            kind="text",
+        )
+        bridge.handle_stream_delta(
+            surface="apollo",
+            session_id="sess-1",
+            delta="future payload",
+            kind="audio",
+        )
+        bridge.handle_stream_delta(
+            surface="apollo",
+            session_id="sess-1",
+            delta="",
+            kind="text",
+        )
+        bridge.handle_stream_delta(
+            surface="apollo",
+            session_id="sess-1",
+            delta="visible text",
+            kind="text",
+            turn_id="turn-1",
+        )
+        await asyncio.sleep(0)
+        bridge.unbind(sink)
+        received = sink.deltas
 
         assert received == [("conv-1", "visible text", "turn-1")]
 
-    def test_should_forward_apollo_reasoning_with_its_model_call(self) -> None:
-        async def _exercise() -> list[tuple[str, str, str | None, int | None]]:
-            sink = _RecordingTurnHookSink()
-            bridge = hermes_turn_hooks.HermesTurnHookBridge(
-                session_env_reader=_apollo_env("conv-1").get
-            )
-            bridge.bind(asyncio.get_running_loop(), sink)
-            bridge.handle_stream_delta(
-                surface="discord",
-                session_id="sess-1",
-                delta="other platform",
-                kind="reasoning",
-                turn_id="turn-1",
-                iteration=1,
-            )
-            bridge.handle_stream_delta(
-                surface="apollo",
-                session_id="sess-1",
-                delta="",
-                kind="reasoning",
-                turn_id="turn-1",
-                iteration=1,
-            )
-            bridge.handle_stream_delta(
-                surface="apollo",
-                session_id="sess-1",
-                delta="Compare\n\nboth 日本 routes",
-                kind="reasoning",
-                turn_id="turn-1",
-                iteration=2,
-            )
-            bridge.handle_stream_delta(
-                surface="apollo",
-                session_id="sess-1",
-                delta="…",
-                kind="reasoning",
-                turn_id="",
-                iteration=0,
-            )
-            await asyncio.sleep(0)
-            return sink.reasoning
+    async def test_should_forward_apollo_reasoning_with_its_model_call(self) -> None:
+        sink = _RecordingTurnHookSink()
+        bridge = hermes_turn_hooks.HermesTurnHookBridge(
+            session_env_reader=_apollo_env("conv-1").get
+        )
+        bridge.bind(asyncio.get_running_loop(), sink)
+        bridge.handle_stream_delta(
+            surface="discord",
+            session_id="sess-1",
+            delta="other platform",
+            kind="reasoning",
+            turn_id="turn-1",
+            iteration=1,
+        )
+        bridge.handle_stream_delta(
+            surface="apollo",
+            session_id="sess-1",
+            delta="",
+            kind="reasoning",
+            turn_id="turn-1",
+            iteration=1,
+        )
+        bridge.handle_stream_delta(
+            surface="apollo",
+            session_id="sess-1",
+            delta="Compare\n\nboth 日本 routes",
+            kind="reasoning",
+            turn_id="turn-1",
+            iteration=2,
+        )
+        bridge.handle_stream_delta(
+            surface="apollo",
+            session_id="sess-1",
+            delta="…",
+            kind="reasoning",
+            turn_id="",
+            iteration=0,
+        )
+        await asyncio.sleep(0)
 
-        assert asyncio.run(_exercise()) == [
+        assert sink.reasoning == [
             ("conv-1", "Compare\n\nboth 日本 routes", "turn-1", 2),
             ("conv-1", "…", None, None),
         ]
 
-    def test_should_deliver_deltas_in_fifo_order_from_worker_thread_and_ignore_unbound(
+    async def test_should_deliver_worker_thread_deltas_in_order_and_ignore_unbound(
         self,
     ) -> None:
-        async def _exercise() -> list[tuple[str, str, str | None]]:
-            sink = _RecordingTurnHookSink()
-            bridge = hermes_turn_hooks.HermesTurnHookBridge(
-                session_env_reader=_apollo_env("conv-thread").get
-            )
-            bridge.handle_stream_delta(
-                surface="apollo",
-                session_id="sess-t",
-                delta="dropped-before-bind",
-                kind="text",
-            )
-            bridge.bind(asyncio.get_running_loop(), sink)
+        sink = _RecordingTurnHookSink()
+        bridge = hermes_turn_hooks.HermesTurnHookBridge(
+            session_env_reader=_apollo_env("conv-thread").get
+        )
+        bridge.handle_stream_delta(
+            surface="apollo",
+            session_id="sess-t",
+            delta="dropped-before-bind",
+            kind="text",
+        )
+        bridge.bind(asyncio.get_running_loop(), sink)
 
-            chunks = ["Hello ", "world ", "🚀", "\nline 2"]
+        chunks = ["Hello ", "world ", "🚀", "\nline 2"]
 
-            def _worker() -> None:
-                for chunk in chunks:
-                    bridge.handle_stream_delta(
-                        surface="apollo",
-                        session_id="sess-t",
-                        delta=chunk,
-                        kind="text",
-                        turn_id="turn-42",
-                    )
+        def _worker() -> None:
+            for chunk in chunks:
+                bridge.handle_stream_delta(
+                    surface="apollo",
+                    session_id="sess-t",
+                    delta=chunk,
+                    kind="text",
+                    turn_id="turn-42",
+                )
 
-            worker = threading.Thread(target=_worker)
-            worker.start()
-            worker.join(timeout=5.0)
-            await asyncio.sleep(0)
+        worker = threading.Thread(target=_worker)
+        worker.start()
+        worker.join(timeout=5.0)
+        await asyncio.sleep(0)
 
-            bridge.unbind(sink)
-            bridge.handle_stream_delta(
-                surface="apollo",
-                session_id="sess-t",
-                delta="dropped-after-unbind",
-                kind="text",
-            )
-            await asyncio.sleep(0)
-            return sink.deltas
-
-        received = asyncio.run(_exercise())
+        bridge.unbind(sink)
+        bridge.handle_stream_delta(
+            surface="apollo",
+            session_id="sess-t",
+            delta="dropped-after-unbind",
+            kind="text",
+        )
+        await asyncio.sleep(0)
+        received = sink.deltas
 
         assert received == [
             ("conv-thread", "Hello ", "turn-42"),
@@ -321,99 +309,91 @@ class TestHermesTurnHookBridge:
             ("conv-thread", "\nline 2", "turn-42"),
         ]
 
-    def test_should_forward_stream_end_and_filter_non_apollo_surfaces(
+    async def test_should_forward_stream_end_and_filter_non_apollo_surfaces(
         self,
     ) -> None:
-        async def _exercise() -> list[
-            tuple[str, bool, str | None, str | None, int | None]
-        ]:
-            sink = _RecordingTurnHookSink()
-            bridge = hermes_turn_hooks.HermesTurnHookBridge(
-                session_env_reader=_apollo_env("conv-1").get
-            )
-            bridge.bind(asyncio.get_running_loop(), sink)
+        sink = _RecordingTurnHookSink()
+        bridge = hermes_turn_hooks.HermesTurnHookBridge(
+            session_env_reader=_apollo_env("conv-1").get
+        )
+        bridge.bind(asyncio.get_running_loop(), sink)
 
-            bridge.handle_stream_end(
-                surface="discord",
-                session_id="sess-1",
-                finished=False,
-                error="wrong surface",
-            )
-            bridge.handle_stream_end(
-                surface="apollo",
-                session_id="sess-1",
-                finished=False,
-                error="stream timed out",
-                turn_id="turn-7",
-                iteration=2,
-            )
-            bridge.handle_stream_end(
-                surface="apollo",
-                session_id="sess-1",
-                finished=True,
-                error=None,
-                turn_id="turn-7",
-                iteration=2,
-            )
-            await asyncio.sleep(0)
-            return sink.stream_ends
-
-        received = asyncio.run(_exercise())
+        bridge.handle_stream_end(
+            surface="discord",
+            session_id="sess-1",
+            finished=False,
+            error="wrong surface",
+        )
+        bridge.handle_stream_end(
+            surface="apollo",
+            session_id="sess-1",
+            finished=False,
+            error="stream timed out",
+            turn_id="turn-7",
+            iteration=2,
+        )
+        bridge.handle_stream_end(
+            surface="apollo",
+            session_id="sess-1",
+            finished=True,
+            error=None,
+            turn_id="turn-7",
+            iteration=2,
+        )
+        await asyncio.sleep(0)
+        received = sink.stream_ends
 
         assert received == [
             ("conv-1", False, "stream timed out", "turn-7", 2),
             ("conv-1", True, None, "turn-7", 2),
         ]
 
-    def test_should_forward_api_request_error_and_name_its_type_without_a_message(
+    async def test_should_forward_api_request_error_and_name_its_type_without_a_message(
         self,
     ) -> None:
-        async def _exercise() -> list[tuple[str, chat_domain.TurnFailure]]:
-            sink = _RecordingTurnHookSink()
-            bridge = hermes_turn_hooks.HermesTurnHookBridge(
-                session_env_reader=_apollo_env("conv-err").get
-            )
-            bridge.bind(asyncio.get_running_loop(), sink)
+        sink = _RecordingTurnHookSink()
+        bridge = hermes_turn_hooks.HermesTurnHookBridge(
+            session_env_reader=_apollo_env("conv-err").get
+        )
+        bridge.bind(asyncio.get_running_loop(), sink)
 
-            bridge.handle_api_request_error(
-                platform="telegram",
-                session_id="sess-1",
-                error={"type": "APIStatusError", "message": "ignored"},
-            )
-            bridge.handle_api_request_error(
-                platform="apollo",
-                session_id="sess-1",
-                turn_id="turn-1",
-                api_call_count=1,
-                status_code=503,
-                reason="overloaded",
-                retryable=True,
-                error={
-                    "type": "InternalServerError",
-                    "message": "Error code: 503 -\n  upstream overloaded 🔥",
-                },
-            )
-            bridge.handle_api_request_error(
-                platform="apollo",
-                session_id="sess-1",
-                turn_id="turn-1",
-                api_call_count=3,
-                error={"type": "ContentPolicyBlocked", "message": ""},
-            )
-            bridge.handle_api_request_error(
-                platform="apollo",
-                session_id="sess-1",
-                turn_id="turn-1",
-                api_call_count=5,
-                error={
-                    "type": "APIStatusError",
-                    "message": "x" * (activity.MAX_ERROR_MESSAGE_LENGTH + 1),
-                },
-            )
-            await asyncio.sleep(0)
-            return sink.api_errors
-
-        received = asyncio.run(_exercise())
+        bridge.handle_api_request_error(
+            platform="telegram",
+            session_id="sess-1",
+            error={"type": "APIStatusError", "message": "ignored"},
+        )
+        bridge.handle_api_request_error(
+            platform="apollo",
+            session_id="sess-1",
+            turn_id="turn-1",
+            api_call_count=1,
+            status_code=503,
+            reason="overloaded",
+            retryable=True,
+            error={
+                "type": "InternalServerError",
+                "message": "Error code: 503 -\n  upstream overloaded 🔥",
+            },
+        )
+        bridge.handle_api_request_error(
+            platform="apollo",
+            session_id="sess-1",
+            turn_id="turn-1",
+            api_call_count=3,
+            error={"type": "ContentPolicyBlocked", "message": ""},
+        )
+        bridge.handle_api_request_error(
+            platform="apollo",
+            session_id="sess-1",
+            turn_id="turn-1",
+            api_call_count=5,
+            error={
+                "type": "APIStatusError",
+                "message": "x" * (activity.MAX_ERROR_MESSAGE_LENGTH + 1),
+            },
+        )
+        await asyncio.sleep(0)
+        received = sink.api_errors
 
         assert received == [
             (
@@ -445,133 +425,125 @@ class TestHermesTurnHookBridge:
             ),
         ]
 
-    def test_should_forward_post_api_request_only_for_apollo_platform(self) -> None:
-        async def _exercise() -> list[tuple[str, str | None, int | None]]:
-            sink = _RecordingTurnHookSink()
-            bridge = hermes_turn_hooks.HermesTurnHookBridge(
-                session_env_reader=_apollo_env("conv-ok").get
-            )
-            bridge.bind(asyncio.get_running_loop(), sink)
+    async def test_should_forward_post_api_request_only_for_apollo_platform(
+        self,
+    ) -> None:
+        sink = _RecordingTurnHookSink()
+        bridge = hermes_turn_hooks.HermesTurnHookBridge(
+            session_env_reader=_apollo_env("conv-ok").get
+        )
+        bridge.bind(asyncio.get_running_loop(), sink)
 
-            bridge.handle_post_api_request(
-                platform="cli",
-                session_id="sess-ok",
-                turn_id="turn-1",
-                api_call_count=1,
-            )
-            bridge.handle_post_api_request(
-                platform="apollo",
-                session_id="sess-ok",
-                turn_id="turn-1",
-                api_call_count=2,
-            )
-            await asyncio.sleep(0)
-            return sink.api_successes
-
-        received = asyncio.run(_exercise())
+        bridge.handle_post_api_request(
+            platform="cli",
+            session_id="sess-ok",
+            turn_id="turn-1",
+            api_call_count=1,
+        )
+        bridge.handle_post_api_request(
+            platform="apollo",
+            session_id="sess-ok",
+            turn_id="turn-1",
+            api_call_count=2,
+        )
+        await asyncio.sleep(0)
+        received = sink.api_successes
 
         assert received == [("conv-ok", "turn-1", 2)]
 
-    def test_should_forward_interim_messages_only_for_apollo_surface(self) -> None:
-        async def _exercise() -> list[tuple[str, str, str | None]]:
-            sink = _RecordingTurnHookSink()
-            bridge = hermes_turn_hooks.HermesTurnHookBridge(
-                session_env_reader=_apollo_env("conv-1").get
-            )
-            bridge.bind(asyncio.get_running_loop(), sink)
+    async def test_should_forward_interim_messages_only_for_apollo_surface(
+        self,
+    ) -> None:
+        sink = _RecordingTurnHookSink()
+        bridge = hermes_turn_hooks.HermesTurnHookBridge(
+            session_env_reader=_apollo_env("conv-1").get
+        )
+        bridge.bind(asyncio.get_running_loop(), sink)
 
-            bridge.handle_interim_message(
-                surface="discord",
-                session_id="sess-1",
-                text="ignore me",
-                turn_id="t-1",
-            )
-            bridge.handle_interim_message(
-                surface="apollo",
-                session_id="sess-1",
-                text="   ",
-                turn_id="t-1",
-            )
-            bridge.handle_interim_message(
-                surface="apollo",
-                session_id="sess-1",
-                text="Searching Italian spots…",
-                turn_id="t-1",
-                already_streamed=True,
-            )
-            await asyncio.sleep(0)
-            return sink.interim_messages
-
-        received = asyncio.run(_exercise())
+        bridge.handle_interim_message(
+            surface="discord",
+            session_id="sess-1",
+            text="ignore me",
+            turn_id="t-1",
+        )
+        bridge.handle_interim_message(
+            surface="apollo",
+            session_id="sess-1",
+            text="   ",
+            turn_id="t-1",
+        )
+        bridge.handle_interim_message(
+            surface="apollo",
+            session_id="sess-1",
+            text="Searching Italian spots…",
+            turn_id="t-1",
+            already_streamed=True,
+        )
+        await asyncio.sleep(0)
+        received = sink.interim_messages
 
         assert received == [
             ("conv-1", "Searching Italian spots…", "t-1"),
         ]
 
-    def test_should_forward_tool_start_and_post_tool_call_ignoring_hermes_root_id(
+    async def test_should_forward_tool_start_and_post_tool_call_ignoring_hermes_root_id(
         self,
     ) -> None:
-        async def _exercise() -> tuple[
-            list[tuple[str, activity.ToolStartInput]],
-            list[tuple[str, activity.ToolFinishInput]],
-        ]:
-            sink = _RecordingTurnHookSink()
-            env_values: dict[str, str] = {}
-            bridge = hermes_turn_hooks.HermesTurnHookBridge(
-                session_env_reader=env_values.get
-            )
-            bridge.bind(asyncio.get_running_loop(), sink)
+        sink = _RecordingTurnHookSink()
+        env_values: dict[str, str] = {}
+        bridge = hermes_turn_hooks.HermesTurnHookBridge(
+            session_env_reader=env_values.get
+        )
+        bridge.bind(asyncio.get_running_loop(), sink)
 
-            env_values["HERMES_SESSION_PLATFORM"] = "discord"
-            env_values["HERMES_SESSION_CHAT_ID"] = "discord-chan"
-            bridge.handle_tool_start(
-                tool_name="web_search",
-                args={"query": "ignored"},
-                session_id="sess-apollo",
-                conversation_id="hermes-root-id",
-                tool_call_id="call-ignored",
-                turn_id="turn-ignored",
-            )
+        env_values["HERMES_SESSION_PLATFORM"] = "discord"
+        env_values["HERMES_SESSION_CHAT_ID"] = "discord-chan"
+        bridge.handle_tool_start(
+            tool_name="web_search",
+            args={"query": "ignored"},
+            session_id="sess-apollo",
+            conversation_id="hermes-root-id",
+            tool_call_id="call-ignored",
+            turn_id="turn-ignored",
+        )
 
-            env_values.update(_apollo_env("conv-apollo"))
-            bridge.handle_tool_start(
-                tool_name="web_search",
-                args={"query": "pasta 🍝"},
-                session_id="sess-apollo",
-                conversation_id="hermes-root-id",
-                tool_call_id="call-1",
-                turn_id="turn-1",
-            )
-            bridge.handle_post_tool_call(
-                tool_name="web_search",
-                args={"query": "pasta 🍝"},
-                result={"results": ["Via Tessa"]},
-                session_id="sess-apollo",
-                conversation_id="hermes-root-id",
-                tool_call_id="call-1",
-                turn_id="turn-1",
-                duration_ms=0,
-                status="ok",
-                error_type=None,
-                error_message=None,
-            )
-            bridge.handle_post_tool_call(
-                tool_name="terminal",
-                args={"command": "ls /nope"},
-                result='{"exit_code": 2}',
-                session_id="sess-apollo",
-                conversation_id="hermes-root-id",
-                tool_call_id="call-2",
-                turn_id="turn-1",
-                duration_ms=45,
-                status="error",
-                error_type="tool_error",
-                error_message="exit 2",
-            )
-            await asyncio.sleep(0)
-            return sink.tool_starts, sink.tool_finishes
-
-        starts, finishes = asyncio.run(_exercise())
+        env_values.update(_apollo_env("conv-apollo"))
+        bridge.handle_tool_start(
+            tool_name="web_search",
+            args={"query": "pasta 🍝"},
+            session_id="sess-apollo",
+            conversation_id="hermes-root-id",
+            tool_call_id="call-1",
+            turn_id="turn-1",
+        )
+        bridge.handle_post_tool_call(
+            tool_name="web_search",
+            args={"query": "pasta 🍝"},
+            result={"results": ["Via Tessa"]},
+            session_id="sess-apollo",
+            conversation_id="hermes-root-id",
+            tool_call_id="call-1",
+            turn_id="turn-1",
+            duration_ms=0,
+            status="ok",
+            error_type=None,
+            error_message=None,
+        )
+        bridge.handle_post_tool_call(
+            tool_name="terminal",
+            args={"command": "ls /nope"},
+            result='{"exit_code": 2}',
+            session_id="sess-apollo",
+            conversation_id="hermes-root-id",
+            tool_call_id="call-2",
+            turn_id="turn-1",
+            duration_ms=45,
+            status="error",
+            error_type="tool_error",
+            error_message="exit 2",
+        )
+        await asyncio.sleep(0)
+        starts, finishes = sink.tool_starts, sink.tool_finishes
 
         assert starts == [
             (
@@ -687,26 +659,24 @@ class TestHermesTurnHookBridge:
             ),
         ],
     )
-    def test_should_show_what_a_picture_tool_found_without_its_image(
+    async def test_should_show_what_a_picture_tool_found_without_its_image(
         self, tool_name: str, result: object, shown: str
     ) -> None:
-        async def finish_tool() -> list[tuple[str, activity.ToolFinishInput]]:
-            sink = _RecordingTurnHookSink()
-            bridge = hermes_turn_hooks.HermesTurnHookBridge(
-                session_env_reader=_apollo_env("trip").get
-            )
-            bridge.bind(asyncio.get_running_loop(), sink)
-            bridge.handle_post_tool_call(
-                tool_name=tool_name,
-                tool_call_id="call-1",
-                status="ok",
-                result=result,
-                duration_ms=0,
-            )
-            await asyncio.sleep(0)
-            return sink.tool_finishes
+        sink = _RecordingTurnHookSink()
+        bridge = hermes_turn_hooks.HermesTurnHookBridge(
+            session_env_reader=_apollo_env("trip").get
+        )
+        bridge.bind(asyncio.get_running_loop(), sink)
+        bridge.handle_post_tool_call(
+            tool_name=tool_name,
+            tool_call_id="call-1",
+            status="ok",
+            result=result,
+            duration_ms=0,
+        )
+        await asyncio.sleep(0)
 
-        assert asyncio.run(finish_tool()) == [
+        assert sink.tool_finishes == [
             (
                 "trip",
                 activity.ToolFinishInput(

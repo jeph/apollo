@@ -410,8 +410,8 @@ _SMALL_START: dict[str, object] = {
 
 
 class TestSlowStart:
-    def test_should_answer_other_requests_while_a_call_starts(self) -> None:
-        async def exercise() -> tuple[dict[str, Any], dict[str, Any]]:
+    async def test_should_answer_other_requests_while_a_call_starts(self) -> None:
+        async with asyncio.timeout(5):
             channel, calls = _PhoneChannel(), _SlowCalls()
             serving = _serve(channel, domain.LiveService(calls))
             channel.request(1, "start_live", **_SMALL_START)
@@ -422,9 +422,6 @@ class TestSlowStart:
             started = await channel.reply()
             channel.inbound.put_nowait(None)
             await serving
-            return other, started
-
-        other, started = asyncio.run(asyncio.wait_for(exercise(), 5))
 
         assert other["id"] == 2
         assert started == {
@@ -433,17 +430,17 @@ class TestSlowStart:
             "result": {"answer_sdp": "v=0"},
         }
 
-    def test_should_give_up_the_start_when_the_phone_disconnects(self) -> None:
-        async def exercise() -> tuple[bool, bool]:
+    async def test_should_give_up_the_start_when_the_phone_disconnects(self) -> None:
+        async with asyncio.timeout(5):
             channel, calls = _PhoneChannel(), _SlowCalls()
             serving = _serve(channel, domain.LiveService(calls))
             channel.request(1, "start_live", **_SMALL_START)
             await calls.started.wait()
             channel.inbound.put_nowait(None)
             await serving
-            return calls.abandoned, channel.outbound.empty()
 
-        assert asyncio.run(asyncio.wait_for(exercise(), 5)) == (True, True)
+        assert calls.abandoned
+        assert channel.outbound.empty()
 
 
 class TestStatus:
@@ -472,8 +469,8 @@ class TestStatus:
 
 
 class TestSlowLooks:
-    def test_should_check_a_telling_while_many_looks_are_running(self) -> None:
-        async def exercise() -> dict[str, Any]:
+    async def test_should_check_a_telling_while_many_looks_are_running(self) -> None:
+        async with asyncio.timeout(5):
             channel, screens = _PhoneChannel(), _SlowScreens()
             judge = _Judge(outcome=True)
             serving = _serve(channel, domain.LiveService(None, screens, judge))
@@ -489,8 +486,5 @@ class TestSlowLooks:
             screens.finish.set()
             channel.inbound.put_nowait(None)
             await serving
-            return checked
-
-        checked = asyncio.run(asyncio.wait_for(exercise(), 5))
 
         assert checked == {"jsonrpc": "2.0", "id": 4, "result": {"is_told": True}}

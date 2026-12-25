@@ -1,13 +1,12 @@
 from __future__ import annotations
 
-import asyncio
 import dataclasses
 import datetime as dt
 import hashlib
 from typing import TYPE_CHECKING
 
 import pytest
-from tests.chat import messages, stubs
+from tests.chat import fakes, messages, stubs
 
 from apollo_plugin.chat import activity, attachment_store, attachments, talk
 from apollo_plugin.chat import domain as chat_domain
@@ -26,117 +25,6 @@ _DEFAULT_SENDER = chat_domain.AuthenticatedSender(
 )
 
 
-class _InMemoryDedupStore:
-    def __init__(self) -> None:
-        self.rows: dict[str, dt.datetime] = {}
-
-    def try_record(self, client_message_id: str, created_at: dt.datetime) -> bool:
-        if client_message_id in self.rows:
-            return False
-        self.rows[client_message_id] = created_at
-        return True
-
-    def delete(self, client_message_id: str) -> None:
-        self.rows.pop(client_message_id, None)
-
-    def prune_older_than(self, cutoff: dt.datetime) -> int:
-        expired = [
-            msg_id for msg_id, created_at in self.rows.items() if created_at < cutoff
-        ]
-        for msg_id in expired:
-            del self.rows[msg_id]
-        return len(expired)
-
-
-class _RecordingDispatcher:
-    def __init__(
-        self,
-        *,
-        error: Exception | None = None,
-        stop_result: bool = True,
-    ) -> None:
-        self.dispatched: list[chat_domain.InboundChatMessage] = []
-        self.stopped: list[tuple[str, chat_domain.AuthenticatedSender]] = []
-        self.error = error
-        self.stop_result = stop_result
-        self.pending_kind: chat_domain.PendingKind | None = None
-
-    async def dispatch_message(
-        self,
-        message: chat_domain.InboundChatMessage,
-    ) -> chat_domain.PendingKind | None:
-        if self.error is not None:
-            raise self.error
-        self.dispatched.append(message)
-        return self.pending_kind
-
-    async def cancel_queued(
-        self,
-        conversation_id: str,
-        client_message_id: str,
-        *,
-        sender: chat_domain.AuthenticatedSender,
-    ) -> bool:
-        for message in self.dispatched:
-            if (
-                message.conversation_id == conversation_id
-                and message.client_message_id == client_message_id
-                and message.sender == sender
-            ):
-                self.dispatched.remove(message)
-                return True
-        return False
-
-    async def stop_conversation(
-        self,
-        conversation_id: str,
-        *,
-        sender: chat_domain.AuthenticatedSender,
-    ) -> bool:
-        if self.error is not None:
-            raise self.error
-        self.stopped.append((conversation_id, sender))
-        return self.stop_result
-
-
-class _RecordingPublisher:
-    def __init__(self) -> None:
-        self.turns: list[chat_domain.TurnEvent] = []
-        self.messages: list[chat_domain.ChatMessageEvent] = []
-        self.deltas: list[chat_domain.DeltaEvent] = []
-        self.steps: list[activity.StepEvent] = []
-        self.step_deltas: list[activity.StepDeltaEvent] = []
-        self.timeline: list[object] = []
-
-    async def publish_turn(self, event: chat_domain.TurnEvent) -> None:
-        self.turns.append(event)
-        self.timeline.append(event)
-
-    async def publish_message(self, event: chat_domain.ChatMessageEvent) -> None:
-        self.messages.append(event)
-        self.timeline.append(event)
-
-    async def publish_delta(self, event: chat_domain.DeltaEvent) -> None:
-        self.deltas.append(event)
-        self.timeline.append(event)
-
-    async def publish_step(self, event: activity.StepEvent) -> None:
-        self.steps.append(event)
-        self.timeline.append(event)
-
-    async def publish_step_delta(self, event: activity.StepDeltaEvent) -> None:
-        self.step_deltas.append(event)
-        self.timeline.append(event)
-
-
-class _ManualTimerHandle:
-    def __init__(self) -> None:
-        self.cancelled = False
-
-    def cancel(self) -> None:
-        self.cancelled = True
-
-
 class _ManualFlushScheduler:
     def __init__(self) -> None:
         self.now = _FIXED_TIME
@@ -144,7 +32,7 @@ class _ManualFlushScheduler:
             tuple[
                 float,
                 Callable[[], Coroutine[object, object, None]],
-                _ManualTimerHandle,
+                fakes.ManualTimerHandle,
             ]
         ] = []
         self.immediate: list[Callable[[], Coroutine[object, object, None]]] = []
@@ -154,7 +42,7 @@ class _ManualFlushScheduler:
         delay_seconds: float,
         callback: Callable[[], Coroutine[object, object, None]],
     ) -> chat_domain.TimerHandle:
-        handle = _ManualTimerHandle()
+        handle = fakes.ManualTimerHandle()
         self.delayed.append((delay_seconds, callback, handle))
         return handle
 
@@ -179,20 +67,20 @@ class _ManualFlushScheduler:
 
 def _build_service(
     *,
-    dedup_store: _InMemoryDedupStore | None = None,
-    dispatcher: _RecordingDispatcher | None = None,
+    dedup_store: fakes.MemoryDedupStore | None = None,
+    dispatcher: fakes.RecordingDispatcher | None = None,
     scheduler: _ManualFlushScheduler | None = None,
     delta_batch_config: chat_domain.DeltaBatchConfig | None = None,
 ) -> tuple[
     chat_domain.ChatService,
-    _InMemoryDedupStore,
-    _RecordingDispatcher,
-    _RecordingPublisher,
+    fakes.MemoryDedupStore,
+    fakes.RecordingDispatcher,
+    fakes.RecordingPublisher,
     messages.MemoryMessages,
 ]:
-    store = dedup_store if dedup_store is not None else _InMemoryDedupStore()
-    disp = dispatcher if dispatcher is not None else _RecordingDispatcher()
-    pub = _RecordingPublisher()
+    store = dedup_store if dedup_store is not None else fakes.MemoryDedupStore()
+    disp = dispatcher if dispatcher is not None else fakes.RecordingDispatcher()
+    pub = fakes.RecordingPublisher()
     log = messages.MemoryMessages()
     flush_scheduler = scheduler if scheduler is not None else _ManualFlushScheduler()
     service = chat_domain.ChatService(
@@ -269,41 +157,43 @@ class TestChatValidation:
 
 
 class TestChatService:
-    def test_should_keep_deferred_steers_pending_until_their_own_requests(self) -> None:
+    async def test_should_keep_deferred_steers_pending_until_their_own_requests(
+        self,
+    ) -> None:
         scheduler = _ManualFlushScheduler()
         service, _, dispatcher, publisher, _ = _build_service(scheduler=scheduler)
         dispatcher.pending_kind = chat_domain.PendingKind.DEFERRED_STEER
 
-        async def run() -> None:
-            await service.on_turn_started("trip", client_message_id="first")
-            await service.send_message(
-                chat_domain.SendMessageRequest("trip", "a", "/steer Direct"),
-                sender=_DEFAULT_SENDER,
-            )
-            await service.send_message(
-                chat_domain.SendMessageRequest("trip", "b", "/steer Direct"),
-                sender=_DEFAULT_SENDER,
-            )
-            await service.on_turn_completed(
-                "trip", chat_domain.TurnStatus.FINISHED, client_message_id="first"
-            )
-            await service.on_turn_started("trip", client_message_id="a")
-            assert [
-                event.client_message_id for event in service.pending_messages()
-            ] == ["a", "b"]
-            service.on_guidance_injected("trip", (), turn_id="next")
-            await scheduler.run_immediate()
-            assert [
-                event.client_message_id for event in service.pending_messages()
-            ] == ["b"]
-            await service.on_turn_completed(
-                "trip", chat_domain.TurnStatus.FINISHED, client_message_id="a"
-            )
-            await service.on_turn_started("trip", client_message_id="b")
-            service.on_guidance_injected("trip", (), turn_id="last")
-            await scheduler.run_immediate()
-
-        asyncio.run(run())
+        await service.on_turn_started("trip", client_message_id="first")
+        await service.send_message(
+            chat_domain.InboundChatMessage(
+                "trip", "a", "/steer Direct", _DEFAULT_SENDER
+            ),
+        )
+        await service.send_message(
+            chat_domain.InboundChatMessage(
+                "trip", "b", "/steer Direct", _DEFAULT_SENDER
+            ),
+        )
+        await service.on_turn_completed(
+            "trip", chat_domain.TurnStatus.FINISHED, client_message_id="first"
+        )
+        await service.on_turn_started("trip", client_message_id="a")
+        assert [event.client_message_id for event in service.pending_messages()] == [
+            "a",
+            "b",
+        ]
+        service.on_guidance_injected("trip", (), turn_id="next")
+        await scheduler.run_immediate()
+        assert [event.client_message_id for event in service.pending_messages()] == [
+            "b"
+        ]
+        await service.on_turn_completed(
+            "trip", chat_domain.TurnStatus.FINISHED, client_message_id="a"
+        )
+        await service.on_turn_started("trip", client_message_id="b")
+        service.on_guidance_injected("trip", (), turn_id="last")
+        await scheduler.run_immediate()
         assert service.pending_messages() == ()
         assert [
             (event.client_message_id, event.content)
@@ -311,28 +201,26 @@ class TestChatService:
             if event.pending_kind is None
         ] == [("a", "Direct"), ("b", "Direct")]
 
-    def test_should_recognize_an_inline_steer_drained_before_dispatch_returns(
+    async def test_should_recognize_an_inline_steer_drained_before_dispatch_returns(
         self,
     ) -> None:
         scheduler = _ManualFlushScheduler()
         service, _, _, publisher, _ = _build_service(scheduler=scheduler)
 
-        async def run() -> None:
-            await service.on_turn_started("trip", client_message_id="first")
-            await service.send_message(
-                chat_domain.SendMessageRequest("trip", "inline", "Direct only"),
-                sender=_DEFAULT_SENDER,
-            )
-            await service.on_assistant_reply(
-                "trip", "First", reply_to_client_message_id="first"
-            )
-            service.on_guidance_injected("trip", ("stale",), turn_id="old")
-            service.on_guidance_injected("trip", ("inline",), turn_id="new")
-            await scheduler.run_immediate()
-            service.on_stream_delta("trip", "Second", turn_id="new")
-            await scheduler.run_delayed()
-
-        asyncio.run(run())
+        await service.on_turn_started("trip", client_message_id="first")
+        await service.send_message(
+            chat_domain.InboundChatMessage(
+                "trip", "inline", "Direct only", _DEFAULT_SENDER
+            ),
+        )
+        await service.on_assistant_reply(
+            "trip", "First", reply_to_client_message_id="first"
+        )
+        service.on_guidance_injected("trip", ("stale",), turn_id="old")
+        service.on_guidance_injected("trip", ("inline",), turn_id="new")
+        await scheduler.run_immediate()
+        service.on_stream_delta("trip", "Second", turn_id="new")
+        await scheduler.run_delayed()
         assert [event.client_message_id for event in publisher.turns] == [
             "first",
             "inline",
@@ -343,7 +231,7 @@ class TestChatService:
         ]
         assert [event.delta for event in publisher.deltas] == ["Second"]
 
-    def test_should_stream_a_merged_follow_up_until_the_original_processing_hook_closes(
+    async def test_should_stream_a_merged_follow_up_until_the_original_hook_closes(
         self,
     ) -> None:
         small_talk = talk.SpokenLine(call_context.Speaker.VOICE, "Sure?")
@@ -354,45 +242,46 @@ class TestChatService:
         service, _, dispatcher, publisher, _ = _build_service(scheduler=scheduler)
         dispatcher.pending_kind = chat_domain.PendingKind.STEERING
 
-        async def run() -> None:
-            await service.on_turn_started("trip", client_message_id="first")
-            service.on_stream_delta("trip", "First", turn_id="original")
-            await scheduler.run_delayed()
-            await service.send_message(
-                chat_domain.SendMessageRequest("trip", "a", "/steer Direct only"),
-                sender=_DEFAULT_SENDER,
-            )
-            await service.send_message(
-                chat_domain.SendMessageRequest(
-                    "trip", "b", "After noon", spoken_lines=(small_talk, spoken)
-                ),
-                sender=_DEFAULT_SENDER,
-            )
-            await service.on_assistant_reply(
-                "trip", "First", reply_to_client_message_id="first"
-            )
-            service.on_guidance_injected("trip", ("a", "b"), turn_id="next")
-            service.on_stream_delta("trip", "late", turn_id="original")
-            service.on_tool_start(
+        await service.on_turn_started("trip", client_message_id="first")
+        service.on_stream_delta("trip", "First", turn_id="original")
+        await scheduler.run_delayed()
+        await service.send_message(
+            chat_domain.InboundChatMessage(
+                "trip", "a", "/steer Direct only", _DEFAULT_SENDER
+            ),
+        )
+        await service.send_message(
+            chat_domain.InboundChatMessage(
                 "trip",
-                activity.ToolStartInput(
-                    tool_name="search", tool_call_id="lookup", turn_id="next"
-                ),
+                "b",
+                "After noon",
+                _DEFAULT_SENDER,
+                spoken_lines=(small_talk, spoken),
             )
-            await scheduler.run_immediate()
-            service.on_stream_delta("trip", "Second", turn_id="next")
-            await scheduler.run_delayed()
-            service.on_guidance_injected("trip", ("a", "b"), turn_id="next")
-            await scheduler.run_immediate()
-            (snapshot,) = service.snapshot_active_turns()
-            assert snapshot.client_message_id == "a"
-            assert snapshot.accumulated_text == "Second"
-            assert [step.tool_name for step in snapshot.steps] == ["search"]
-            await service.on_turn_completed(
-                "trip", chat_domain.TurnStatus.FINISHED, client_message_id="first"
-            )
-
-        asyncio.run(run())
+        )
+        await service.on_assistant_reply(
+            "trip", "First", reply_to_client_message_id="first"
+        )
+        service.on_guidance_injected("trip", ("a", "b"), turn_id="next")
+        service.on_stream_delta("trip", "late", turn_id="original")
+        service.on_tool_start(
+            "trip",
+            activity.ToolStartInput(
+                tool_name="search", tool_call_id="lookup", turn_id="next"
+            ),
+        )
+        await scheduler.run_immediate()
+        service.on_stream_delta("trip", "Second", turn_id="next")
+        await scheduler.run_delayed()
+        service.on_guidance_injected("trip", ("a", "b"), turn_id="next")
+        await scheduler.run_immediate()
+        (snapshot,) = service.snapshot_active_turns()
+        assert snapshot.client_message_id == "a"
+        assert snapshot.accumulated_text == "Second"
+        assert [step.tool_name for step in snapshot.steps] == ["search"]
+        await service.on_turn_completed(
+            "trip", chat_domain.TurnStatus.FINISHED, client_message_id="first"
+        )
         assert [event.delta for event in publisher.deltas] == ["First", "Second"]
         assert [
             event.content for event in publisher.messages if event.pending_kind is None
@@ -413,71 +302,64 @@ class TestChatService:
         ]
         assert not service.has_active_turn("trip")
 
-    def test_should_split_undelivered_steps_at_each_confirmed_steer(self) -> None:
+    async def test_should_split_undelivered_steps_at_each_confirmed_steer(self) -> None:
         scheduler = _ManualFlushScheduler()
         service, _, dispatcher, publisher, log = _build_service(scheduler=scheduler)
         dispatcher.pending_kind = chat_domain.PendingKind.STEERING
 
-        async def run() -> None:
-            await service.on_turn_started("trip", client_message_id="original")
-            service.on_interim_message("trip", "Checking")
-            await service.send_message(
-                chat_domain.SendMessageRequest("trip", "a", "/steer Direct"),
-                sender=_DEFAULT_SENDER,
-            )
-            service.on_interim_message("trip", "Still checking")
-            service.on_guidance_injected("trip", ("a",))
-            service.on_interim_message("trip", "Filtering")
-            service.on_guidance_injected("trip", ("a",))
-            await service.send_message(
-                chat_domain.SendMessageRequest("trip", "b", "/steer 東京"),
-                sender=_DEFAULT_SENDER,
-            )
-            service.on_guidance_injected("trip", ("b",))
-            service.on_interim_message("trip", "Booking")
-            await scheduler.run_immediate()
-            first, second, third, fourth = (item.step for item in publisher.steps)
-            one, two = (
-                item for item in publisher.messages if item.pending_kind is None
-            )
-            assert [(one.content, one.steps), (two.content, two.steps)] == [
-                ("Direct", (first, second)),
-                ("東京", (third,)),
-            ]
-            (snapshot,) = service.snapshot_active_turns()
-            assert snapshot.guidance == (one, two)
-            assert snapshot.steps == (fourth,)
-            await service.on_assistant_reply(
-                "trip", "Booked", reply_to_client_message_id="original"
-            )
-            assert [(item.content, item.steps) for item in log.events.values()] == [
-                ("Direct", (first, second)),
-                ("東京", (third,)),
-                ("Booked", (fourth,)),
-            ]
+        await service.on_turn_started("trip", client_message_id="original")
+        service.on_interim_message("trip", "Checking")
+        await service.send_message(
+            chat_domain.InboundChatMessage(
+                "trip", "a", "/steer Direct", _DEFAULT_SENDER
+            ),
+        )
+        service.on_interim_message("trip", "Still checking")
+        service.on_guidance_injected("trip", ("a",))
+        service.on_interim_message("trip", "Filtering")
+        service.on_guidance_injected("trip", ("a",))
+        await service.send_message(
+            chat_domain.InboundChatMessage("trip", "b", "/steer 東京", _DEFAULT_SENDER),
+        )
+        service.on_guidance_injected("trip", ("b",))
+        service.on_interim_message("trip", "Booking")
+        await scheduler.run_immediate()
+        first, second, third, fourth = (item.step for item in publisher.steps)
+        one, two = (item for item in publisher.messages if item.pending_kind is None)
+        assert [(one.content, one.steps), (two.content, two.steps)] == [
+            ("Direct", (first, second)),
+            ("東京", (third,)),
+        ]
+        (snapshot,) = service.snapshot_active_turns()
+        assert snapshot.guidance == (one, two)
+        assert snapshot.steps == (fourth,)
+        await service.on_assistant_reply(
+            "trip", "Booked", reply_to_client_message_id="original"
+        )
+        assert [(item.content, item.steps) for item in log.events.values()] == [
+            ("Direct", (first, second)),
+            ("東京", (third,)),
+            ("Booked", (fourth,)),
+        ]
 
-        asyncio.run(run())
-
-    def test_should_keep_confirmed_guidance_when_stopped_before_delivery(self) -> None:
+    async def test_should_keep_confirmed_guidance_when_stopped_before_delivery(
+        self,
+    ) -> None:
         scheduler = _ManualFlushScheduler()
         service, _, dispatcher, publisher, _ = _build_service(scheduler=scheduler)
         dispatcher.pending_kind = chat_domain.PendingKind.STEERING
 
-        async def run() -> None:
-            await service.on_turn_started("trip", client_message_id="original")
-            service.on_interim_message("trip", "Checking")
-            await service.send_message(
-                chat_domain.SendMessageRequest("trip", "a", "/steer Direct"),
-                sender=_DEFAULT_SENDER,
-            )
-            service.on_guidance_injected("trip", ("a",))
-            await service.stop_turn(
-                chat_domain.StopTurnRequest("trip"), sender=_DEFAULT_SENDER
-            )
-            await service.on_turn_completed("trip", chat_domain.TurnStatus.STOPPED)
-            await scheduler.run_immediate()
-
-        asyncio.run(run())
+        await service.on_turn_started("trip", client_message_id="original")
+        service.on_interim_message("trip", "Checking")
+        await service.send_message(
+            chat_domain.InboundChatMessage(
+                "trip", "a", "/steer Direct", _DEFAULT_SENDER
+            ),
+        )
+        service.on_guidance_injected("trip", ("a",))
+        await service.stop_turn("trip", sender=_DEFAULT_SENDER)
+        await service.on_turn_completed("trip", chat_domain.TurnStatus.STOPPED)
+        await scheduler.run_immediate()
         (confirmed,) = (
             event for event in publisher.messages if event.pending_kind is None
         )
@@ -486,70 +368,65 @@ class TestChatService:
         assert [step.text for step in confirmed.steps] == ["Checking"]
         assert publisher.timeline[-2:] == [confirmed, publisher.turns[-1]]
 
-    def test_should_report_unconfirmed_guidance_without_resending_it(self) -> None:
+    async def test_should_report_unconfirmed_guidance_without_resending_it(
+        self,
+    ) -> None:
         service, _, dispatcher, publisher, _ = _build_service()
         dispatcher.pending_kind = chat_domain.PendingKind.STEERING
 
-        async def run() -> None:
-            await service.on_turn_started("trip", client_message_id="first")
-            await service.send_message(
-                chat_domain.SendMessageRequest("trip", "a", "Direct only"),
-                sender=_DEFAULT_SENDER,
-            )
-            await service.on_turn_completed(
-                "trip", chat_domain.TurnStatus.FINISHED, client_message_id="first"
-            )
-
-        asyncio.run(run())
+        await service.on_turn_started("trip", client_message_id="first")
+        await service.send_message(
+            chat_domain.InboundChatMessage("trip", "a", "Direct only", _DEFAULT_SENDER),
+        )
+        await service.on_turn_completed(
+            "trip", chat_domain.TurnStatus.FINISHED, client_message_id="first"
+        )
         assert publisher.turns[-1].status is chat_domain.TurnStatus.FAILED
         assert publisher.turns[-1].client_message_id == "a"
         assert publisher.messages[-1].content == "Direct only"
         assert publisher.messages[-1].pending_kind is None
         assert len(dispatcher.dispatched) == 1
 
-    def test_should_publish_steering_only_once_when_injected_even_after_a_retry(
+    async def test_should_publish_steering_only_once_when_injected_even_after_a_retry(
         self,
     ) -> None:
         scheduler = _ManualFlushScheduler()
         service, _, dispatcher, publisher, _ = _build_service(scheduler=scheduler)
         dispatcher.pending_kind = chat_domain.PendingKind.STEERING
-        request = chat_domain.SendMessageRequest("travel", "guide", "Direct only")
+        request = chat_domain.InboundChatMessage(
+            "travel", "guide", "Direct only", _DEFAULT_SENDER
+        )
 
-        async def run() -> None:
-            await service.on_turn_started("travel", client_message_id="original")
-            await service.send_message(request, sender=_DEFAULT_SENDER)
-            retry = await service.send_message(request, sender=_DEFAULT_SENDER)
-            assert retry.pending
-            assert retry.deduplicated
-            assert publisher.messages == list(service.pending_messages())
-            assert [event.pending_kind for event in publisher.messages] == [
-                chat_domain.PendingKind.STEERING
-            ]
-            assert not await service.cancel_queued(
-                "travel", "guide", sender=_DEFAULT_SENDER
-            )
-            service.on_guidance_injected("travel", ("guide",))
-            service.on_guidance_injected("travel", ("guide",))
-            await scheduler.run_immediate()
-
-        asyncio.run(run())
+        await service.on_turn_started("travel", client_message_id="original")
+        await service.send_message(request)
+        retry = await service.send_message(request)
+        assert retry.pending
+        assert retry.deduplicated
+        assert publisher.messages == list(service.pending_messages())
+        assert [event.pending_kind for event in publisher.messages] == [
+            chat_domain.PendingKind.STEERING
+        ]
+        assert not await service.cancel_queued(
+            "travel", "guide", sender=_DEFAULT_SENDER
+        )
+        service.on_guidance_injected("travel", ("guide",))
+        service.on_guidance_injected("travel", ("guide",))
+        await scheduler.run_immediate()
         assert service.pending_messages() == ()
         assert [
             (event.content, event.pending_kind) for event in publisher.messages
         ] == [("Direct only", chat_domain.PendingKind.STEERING), ("Direct only", None)]
 
-    def test_should_dispatch_new_message_record_dedup_and_emit_user_event(
+    async def test_should_dispatch_new_message_record_dedup_and_emit_user_event(
         self,
     ) -> None:
         service, store, dispatcher, publisher, _ = _build_service()
 
-        result = asyncio.run(
-            service.send_message(
-                chat_domain.SendMessageRequest(
-                    conversation_id="conv-01",
-                    client_message_id="msg-01",
-                    text="Hello Hermes! 🚀",
-                ),
+        result = await service.send_message(
+            chat_domain.InboundChatMessage(
+                conversation_id="conv-01",
+                client_message_id="msg-01",
+                text="Hello Hermes! 🚀",
                 sender=_DEFAULT_SENDER,
             ),
         )
@@ -577,18 +454,19 @@ class TestChatService:
             ),
         ]
 
-    def test_should_deduplicate_retried_client_message_id_without_redispatching(
+    async def test_should_deduplicate_retried_client_message_id_without_redispatching(
         self,
     ) -> None:
         service, _, dispatcher, publisher, _ = _build_service()
-        request = chat_domain.SendMessageRequest(
+        request = chat_domain.InboundChatMessage(
             conversation_id="conv-01",
             client_message_id="msg-dup-1",
             text="Send once",
+            sender=_DEFAULT_SENDER,
         )
 
-        first = asyncio.run(service.send_message(request, sender=_DEFAULT_SENDER))
-        second = asyncio.run(service.send_message(request, sender=_DEFAULT_SENDER))
+        first = await service.send_message(request)
+        second = await service.send_message(request)
 
         assert first == chat_domain.SendMessageResult(
             deduplicated=False,
@@ -599,35 +477,36 @@ class TestChatService:
         assert len(dispatcher.dispatched) == 1
         assert len(publisher.messages) == 1
 
-    def test_should_rollback_dedup_record_when_dispatch_fails_so_retry_succeeds(
+    async def test_should_rollback_dedup_record_when_dispatch_fails_so_retry_succeeds(
         self,
     ) -> None:
-        dispatcher = _RecordingDispatcher(
+        dispatcher = fakes.RecordingDispatcher(
             error=chat_domain.GatewayUnavailableError("offline"),
         )
         service, store, _, publisher, _ = _build_service(dispatcher=dispatcher)
-        request = chat_domain.SendMessageRequest(
+        request = chat_domain.InboundChatMessage(
             conversation_id="conv-01",
             client_message_id="msg-retry-1",
             text="Try again later",
+            sender=_DEFAULT_SENDER,
         )
 
         with pytest.raises(chat_domain.GatewayUnavailableError):
-            asyncio.run(service.send_message(request, sender=_DEFAULT_SENDER))
+            await service.send_message(request)
 
         assert "msg-retry-1" not in store.rows
         assert publisher.messages == []
 
         dispatcher.error = None
-        retried = asyncio.run(service.send_message(request, sender=_DEFAULT_SENDER))
+        retried = await service.send_message(request)
 
         assert retried == chat_domain.SendMessageResult(
             deduplicated=False,
         )
         assert len(dispatcher.dispatched) == 1
 
-    def test_should_prune_expired_dedup_records_before_checking(self) -> None:
-        store = _InMemoryDedupStore()
+    async def test_should_prune_expired_dedup_records_before_checking(self) -> None:
+        store = fakes.MemoryDedupStore()
         old_time = (
             _FIXED_TIME
             - chat_domain.DEFAULT_DEDUP_RETENTION
@@ -638,13 +517,11 @@ class TestChatService:
         store.try_record("msg-expired", old_time)
         service, _, dispatcher, _, _ = _build_service(dedup_store=store)
 
-        result = asyncio.run(
-            service.send_message(
-                chat_domain.SendMessageRequest(
-                    conversation_id="conv-01",
-                    client_message_id="msg-expired",
-                    text="Fresh send after retention window",
-                ),
+        result = await service.send_message(
+            chat_domain.InboundChatMessage(
+                conversation_id="conv-01",
+                client_message_id="msg-expired",
+                text="Fresh send after retention window",
                 sender=_DEFAULT_SENDER,
             ),
         )
@@ -652,30 +529,28 @@ class TestChatService:
         assert result.deduplicated is False
         assert len(dispatcher.dispatched) == 1
 
-    def test_should_emit_persisted_user_and_assistant_message_ids_for_turn(
+    async def test_should_emit_persisted_user_and_assistant_message_ids_for_turn(
         self,
     ) -> None:
         service, _, _, publisher, log = _build_service()
 
-        async def _run_turn() -> str:
-            await service.send_message(
-                chat_domain.SendMessageRequest("conv-01", "msg-1", "What is 2+2?"),
-                sender=_DEFAULT_SENDER,
-            )
-            await service.on_turn_started("conv-01", client_message_id="msg-1")
-            sent_id = await service.on_assistant_reply(
-                "conv-01",
-                "4",
-                reply_to_client_message_id="msg-1",
-            )
-            await service.on_turn_completed(
-                "conv-01",
-                chat_domain.TurnStatus.FINISHED,
-                client_message_id="msg-1",
-            )
-            return sent_id
-
-        returned_id = asyncio.run(_run_turn())
+        await service.send_message(
+            chat_domain.InboundChatMessage(
+                "conv-01", "msg-1", "What is 2+2?", _DEFAULT_SENDER
+            ),
+        )
+        await service.on_turn_started("conv-01", client_message_id="msg-1")
+        sent_id = await service.on_assistant_reply(
+            "conv-01",
+            "4",
+            reply_to_client_message_id="msg-1",
+        )
+        await service.on_turn_completed(
+            "conv-01",
+            chat_domain.TurnStatus.FINISHED,
+            client_message_id="msg-1",
+        )
+        returned_id = sent_id
 
         assert returned_id == "2"
         assert list(log.events.values()) == publisher.messages
@@ -713,20 +588,17 @@ class TestChatService:
             ),
         ]
 
-    def test_should_keep_status_updates_out_of_history_and_save_direct_sends(
+    async def test_should_keep_status_updates_out_of_history_and_save_direct_sends(
         self,
     ) -> None:
         service, _, _, publisher, log = _build_service()
 
-        async def run() -> None:
-            await service.on_turn_started("chat", client_message_id="thanks")
-            await service.on_assistant_reply("chat", "Recalled relevant memory")
-            await service.on_status("chat", "Memory updated")
-            await service.on_assistant_reply(
-                "chat", "You're welcome", reply_to_client_message_id="thanks"
-            )
-
-        asyncio.run(run())
+        await service.on_turn_started("chat", client_message_id="thanks")
+        await service.on_assistant_reply("chat", "Recalled relevant memory")
+        await service.on_status("chat", "Memory updated")
+        await service.on_assistant_reply(
+            "chat", "You're welcome", reply_to_client_message_id="thanks"
+        )
         assert [(event.content, event.message_id) for event in publisher.messages] == [
             ("Recalled relevant memory", 1),
             ("Memory updated", None),
@@ -737,8 +609,10 @@ class TestChatService:
             publisher.messages[2],
         ]
 
-    def test_should_save_an_immediate_command_reply_after_its_submission(self) -> None:
-        class CommandDispatcher(_RecordingDispatcher):
+    async def test_should_save_an_immediate_command_reply_after_its_submission(
+        self,
+    ) -> None:
+        class CommandDispatcher(fakes.RecordingDispatcher):
             async def dispatch_message(
                 self, message: chat_domain.InboundChatMessage
             ) -> chat_domain.PendingKind | None:
@@ -750,11 +624,8 @@ class TestChatService:
                 return None
 
         service, _, _, publisher, log = _build_service(dispatcher=CommandDispatcher())
-        asyncio.run(
-            service.send_message(
-                chat_domain.SendMessageRequest("trip", "id", "/help"),
-                sender=_DEFAULT_SENDER,
-            )
+        await service.send_message(
+            chat_domain.InboundChatMessage("trip", "id", "/help", _DEFAULT_SENDER),
         )
         assert [(event.content, event.message_id) for event in publisher.messages] == [
             ("/help", 1),
@@ -764,20 +635,19 @@ class TestChatService:
 
 
 class TestChatServiceStreamingAndStop:
-    def test_should_keep_streaming_when_the_previous_turn_finishes_late(self) -> None:
+    async def test_should_keep_streaming_when_the_previous_turn_finishes_late(
+        self,
+    ) -> None:
         scheduler = _ManualFlushScheduler()
         service, _, _, publisher, _ = _build_service(scheduler=scheduler)
 
-        async def _scenario() -> None:
-            await service.on_turn_started("chat", client_message_id="first")
-            await service.on_turn_started("chat", client_message_id="queued")
-            await service.on_turn_completed(
-                "chat", chat_domain.TurnStatus.FINISHED, client_message_id="first"
-            )
-            service.on_stream_delta("chat", "Second answer")
-            await scheduler.run_delayed()
-
-        asyncio.run(_scenario())
+        await service.on_turn_started("chat", client_message_id="first")
+        await service.on_turn_started("chat", client_message_id="queued")
+        await service.on_turn_completed(
+            "chat", chat_domain.TurnStatus.FINISHED, client_message_id="first"
+        )
+        service.on_stream_delta("chat", "Second answer")
+        await scheduler.run_delayed()
         assert publisher.turns[-1].status is chat_domain.TurnStatus.STARTED
         assert service.snapshot_active_turns() == (
             chat_domain.ActiveTurnSnapshot(
@@ -785,121 +655,110 @@ class TestChatServiceStreamingAndStop:
             ),
         )
 
-    def test_should_deliver_multiple_files_on_the_same_persisted_assistant_reply(
+    async def test_should_deliver_multiple_files_on_the_same_persisted_assistant_reply(
         self, tmp_path: pathlib.Path
     ) -> None:
-        async def _scenario() -> None:
-            engine = sqlalchemy_db.create_sqlite_engine(tmp_path / "media.db")
-            sqlalchemy_db.initialize_schema(engine, now_ms=lambda: 0)
-            ids = iter(["a" * 32, "b" * 32])
-            publisher = _RecordingPublisher()
-            log = messages.MemoryMessages()
-            service = chat_domain.ChatService(
-                dataclasses.replace(
-                    stubs.CHAT,
-                    dedup_store=_InMemoryDedupStore(),
-                    dispatcher=_RecordingDispatcher(),
-                    event_publisher=publisher,
-                    messages=log,
-                    clock=lambda: _FIXED_TIME,
-                    flush_scheduler=_ManualFlushScheduler(),
-                    attachment_store=attachment_store.SqlAlchemyAttachmentStore(
-                        engine, id_factory=ids.__next__
-                    ),
-                )
-            )
-            try:
-                await service.on_turn_started("thread", client_message_id="question")
-                await service.on_assistant_reply(
-                    "thread", "Ready", reply_to_client_message_id="question"
-                )
-                await service.on_assistant_attachment(
-                    "thread",
-                    attachments.Upload("a.txt", "text/plain", b"1"),
-                    caption="",
-                )
-                await service.on_assistant_attachment(
-                    "thread",
-                    attachments.Upload("b.txt", "text/plain", b"22"),
-                    caption="",
-                )
-                assert publisher.messages[-1] == chat_domain.ChatMessageEvent(
-                    conversation_id="thread",
-                    role=chat_domain.MessageRole.ASSISTANT,
-                    content="Ready",
-                    timestamp_ms=_FIXED_TIME_MS,
-                    message_id=1,
-                    steps=(),
-                    attachments=(
-                        attachments.Attachment("a" * 32, "a.txt", "text/plain", 1),
-                        attachments.Attachment("b" * 32, "b.txt", "text/plain", 2),
-                    ),
-                    is_update=True,
-                )
-                chunk = await service.download_attachment("b" * 32, offset=0)
-                assert chunk == attachments.Chunk(
-                    b"22", hashlib.sha256(b"22").hexdigest()
-                )
-            finally:
-                service.close()
-                engine.dispose()
-
-        asyncio.run(_scenario())
-
-    def test_should_keep_split_media_directives_out_of_streams_and_catchup(
-        self,
-    ) -> None:
-        async def _scenario() -> None:
-            scheduler = _ManualFlushScheduler()
-            service, _, _, publisher, _ = _build_service(scheduler=scheduler)
-            await service.on_turn_started("chat")
-            service.on_stream_delta("chat", "Ready\nMED")
-            await scheduler.run_delayed()
-            service.on_stream_delta("chat", "IA:/private")
-            service.on_stream_delta("chat", "/results.pdf")
-            await scheduler.run_delayed()
-            assert [event.delta for event in publisher.deltas] == ["Ready\n"]
-            assert service.snapshot_active_turns()[0].accumulated_text == "Ready\n"
-
-        asyncio.run(_scenario())
-
-    def test_should_only_wait_for_the_rest_of_the_batch_interval_between_sends(
-        self,
-    ) -> None:
-        async def _scenario() -> None:
-            scheduler = _ManualFlushScheduler()
-            service, _, _, publisher, _ = _build_service(
-                scheduler=scheduler,
-                delta_batch_config=chat_domain.DeltaBatchConfig(
-                    interval=dt.timedelta(milliseconds=40),
-                    reply_hold_chars=0,
+        engine = sqlalchemy_db.create_sqlite_engine(tmp_path / "media.db")
+        sqlalchemy_db.initialize_schema(engine, now_ms=lambda: 0)
+        ids = iter(["a" * 32, "b" * 32])
+        publisher = fakes.RecordingPublisher()
+        log = messages.MemoryMessages()
+        service = chat_domain.ChatService(
+            dataclasses.replace(
+                stubs.CHAT,
+                dedup_store=fakes.MemoryDedupStore(),
+                dispatcher=fakes.RecordingDispatcher(),
+                event_publisher=publisher,
+                messages=log,
+                clock=lambda: _FIXED_TIME,
+                flush_scheduler=_ManualFlushScheduler(),
+                attachment_store=attachment_store.SqlAlchemyAttachmentStore(
+                    engine, id_factory=ids.__next__
                 ),
             )
-            await service.on_turn_started("chat")
-            service.on_stream_delta("chat", "First")
-            assert scheduler.delayed[0][0] == 0
-            await scheduler.run_delayed()
+        )
+        try:
+            await service.on_turn_started("thread", client_message_id="question")
+            await service.on_assistant_reply(
+                "thread", "Ready", reply_to_client_message_id="question"
+            )
+            await service.on_assistant_attachment(
+                "thread",
+                attachments.Upload("a.txt", "text/plain", b"1"),
+                caption="",
+            )
+            await service.on_assistant_attachment(
+                "thread",
+                attachments.Upload("b.txt", "text/plain", b"22"),
+                caption="",
+            )
+            assert publisher.messages[-1] == chat_domain.ChatMessageEvent(
+                conversation_id="thread",
+                role=chat_domain.MessageRole.ASSISTANT,
+                content="Ready",
+                timestamp_ms=_FIXED_TIME_MS,
+                message_id=1,
+                steps=(),
+                attachments=(
+                    attachments.Attachment("a" * 32, "a.txt", "text/plain", 1),
+                    attachments.Attachment("b" * 32, "b.txt", "text/plain", 2),
+                ),
+                is_update=True,
+            )
+            chunk = await service.download_attachment("b" * 32, offset=0)
+            assert chunk == attachments.Chunk(b"22", hashlib.sha256(b"22").hexdigest())
+        finally:
+            service.close()
+            engine.dispose()
 
-            scheduler.now += dt.timedelta(milliseconds=25)
-            service.on_stream_delta("chat", " sec")
-            service.on_stream_delta("chat", "ond")
-            assert scheduler.delayed[0][0] == 0.015
-            scheduler.now += dt.timedelta(milliseconds=15)
-            await scheduler.run_delayed()
+    async def test_should_keep_split_media_directives_out_of_streams_and_catchup(
+        self,
+    ) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, _, publisher, _ = _build_service(scheduler=scheduler)
+        await service.on_turn_started("chat")
+        service.on_stream_delta("chat", "Ready\nMED")
+        await scheduler.run_delayed()
+        service.on_stream_delta("chat", "IA:/private")
+        service.on_stream_delta("chat", "/results.pdf")
+        await scheduler.run_delayed()
+        assert [event.delta for event in publisher.deltas] == ["Ready\n"]
+        assert service.snapshot_active_turns()[0].accumulated_text == "Ready\n"
 
-            scheduler.now += dt.timedelta(seconds=1)
-            service.on_stream_delta("chat", " third")
-            assert scheduler.delayed[0][0] == 0
-            await scheduler.run_delayed()
-            assert [item.delta for item in publisher.deltas] == [
-                "First",
-                " second",
-                " third",
-            ]
+    async def test_should_only_wait_for_the_rest_of_the_batch_interval_between_sends(
+        self,
+    ) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, _, publisher, _ = _build_service(
+            scheduler=scheduler,
+            delta_batch_config=chat_domain.DeltaBatchConfig(
+                interval=dt.timedelta(milliseconds=40),
+                reply_hold_chars=0,
+            ),
+        )
+        await service.on_turn_started("chat")
+        service.on_stream_delta("chat", "First")
+        assert scheduler.delayed[0][0] == 0
+        await scheduler.run_delayed()
 
-        asyncio.run(_scenario())
+        scheduler.now += dt.timedelta(milliseconds=25)
+        service.on_stream_delta("chat", " sec")
+        service.on_stream_delta("chat", "ond")
+        assert scheduler.delayed[0][0] == 0.015
+        scheduler.now += dt.timedelta(milliseconds=15)
+        await scheduler.run_delayed()
 
-    def test_should_batch_small_deltas_and_flush_immediately_at_byte_threshold(
+        scheduler.now += dt.timedelta(seconds=1)
+        service.on_stream_delta("chat", " third")
+        assert scheduler.delayed[0][0] == 0
+        await scheduler.run_delayed()
+        assert [item.delta for item in publisher.deltas] == [
+            "First",
+            " second",
+            " third",
+        ]
+
+    async def test_should_batch_small_deltas_and_flush_immediately_at_byte_threshold(
         self,
     ) -> None:
         scheduler = _ManualFlushScheduler()
@@ -912,22 +771,19 @@ class TestChatServiceStreamingAndStop:
             ),
         )
 
-        async def _scenario() -> tuple[chat_domain.ActiveTurnSnapshot, ...]:
-            await service.on_turn_started("conv-1", client_message_id="msg-1")
-            service.on_stream_delta("conv-1", "Hel", turn_id="turn-1")
-            service.on_stream_delta("conv-1", "lo ", turn_id="turn-1")
-            assert publisher.deltas == []
-            assert len(scheduler.delayed) == 1
+        await service.on_turn_started("conv-1", client_message_id="msg-1")
+        service.on_stream_delta("conv-1", "Hel", turn_id="turn-1")
+        service.on_stream_delta("conv-1", "lo ", turn_id="turn-1")
+        assert publisher.deltas == []
+        assert len(scheduler.delayed) == 1
 
-            await scheduler.run_delayed()
-            snapshot = service.snapshot_active_turns()
+        await scheduler.run_delayed()
+        snapshot = service.snapshot_active_turns()
 
-            service.on_stream_delta("conv-1", "🌍🌍🌍", turn_id="turn-1")
-            assert len(scheduler.immediate) == 1
-            await scheduler.run_immediate()
-            return snapshot
-
-        mid_snapshot = asyncio.run(_scenario())
+        service.on_stream_delta("conv-1", "🌍🌍🌍", turn_id="turn-1")
+        assert len(scheduler.immediate) == 1
+        await scheduler.run_immediate()
+        mid_snapshot = snapshot
 
         assert mid_snapshot == (
             chat_domain.ActiveTurnSnapshot(
@@ -950,73 +806,67 @@ class TestChatServiceStreamingAndStop:
             ),
         ]
 
-    def test_should_keep_stream_open_when_unpersisted_notice_arrives_mid_turn(
+    async def test_should_keep_stream_open_when_unpersisted_notice_arrives_mid_turn(
         self,
     ) -> None:
         scheduler = _ManualFlushScheduler()
         service, _, _, publisher, _ = _build_service(scheduler=scheduler)
 
-        async def _scenario() -> None:
-            await service.on_turn_started("conv-1", client_message_id="msg-1")
-            await service.on_assistant_reply(
-                "conv-1",
-                "No home channel is set for Apollo.",
-                reply_to_client_message_id=None,
-                is_interim=False,
-            )
-            service.on_stream_delta("conv-1", "Hello ", turn_id="turn-1")
-            await scheduler.run_delayed()
-            service.on_stream_delta("conv-1", "world", turn_id="turn-1")
-            await scheduler.run_delayed()
-
-        asyncio.run(_scenario())
+        await service.on_turn_started("conv-1", client_message_id="msg-1")
+        await service.on_assistant_reply(
+            "conv-1",
+            "No home channel is set for Apollo.",
+            reply_to_client_message_id=None,
+            is_interim=False,
+        )
+        service.on_stream_delta("conv-1", "Hello ", turn_id="turn-1")
+        await scheduler.run_delayed()
+        service.on_stream_delta("conv-1", "world", turn_id="turn-1")
+        await scheduler.run_delayed()
 
         assert [event.delta for event in publisher.deltas] == ["Hello ", "world"]
 
-    def test_should_seal_stream_on_final_reply_and_drop_late_deltas(
+    async def test_should_seal_stream_on_final_reply_and_drop_late_deltas(
         self,
     ) -> None:
         scheduler = _ManualFlushScheduler()
         service, _, _, publisher, _ = _build_service(scheduler=scheduler)
 
-        async def _scenario() -> None:
-            await service.on_turn_started("conv-1", client_message_id="msg-1")
-            service.on_stream_delta("conv-1", "Checking...", turn_id="turn-1")
-            await scheduler.run_delayed()
+        await service.on_turn_started("conv-1", client_message_id="msg-1")
+        service.on_stream_delta("conv-1", "Checking...", turn_id="turn-1")
+        await scheduler.run_delayed()
 
-            await service.on_assistant_reply(
-                "conv-1",
-                "Checking...",
-                reply_to_client_message_id="msg-1",
-                is_interim=True,
-            )
-            service.on_stream_delta("conv-1", "\n\nFinal part", turn_id="turn-1")
-            await scheduler.run_delayed()
+        await service.on_assistant_reply(
+            "conv-1",
+            "Checking...",
+            reply_to_client_message_id="msg-1",
+            is_interim=True,
+        )
+        service.on_stream_delta("conv-1", "\n\nFinal part", turn_id="turn-1")
+        await scheduler.run_delayed()
 
-            service.on_stream_delta("conv-1", " buffered tail", turn_id="turn-1")
-            assert len(scheduler.delayed) == 1
-            await service.on_assistant_reply(
-                "conv-1",
-                "Final part buffered tail",
-                reply_to_client_message_id="msg-1",
-                is_interim=False,
-            )
-            assert scheduler.delayed[0][2].cancelled is True
-            assert service.snapshot_active_turns() == ()
+        service.on_stream_delta("conv-1", " buffered tail", turn_id="turn-1")
+        assert len(scheduler.delayed) == 1
+        await service.on_assistant_reply(
+            "conv-1",
+            "Final part buffered tail",
+            reply_to_client_message_id="msg-1",
+            is_interim=False,
+        )
+        assert scheduler.delayed[0][2].cancelled is True
+        assert service.snapshot_active_turns() == ()
 
-            service.on_stream_delta("conv-1", "late after final", turn_id="turn-1")
-            await service.on_turn_completed(
-                "conv-1",
-                chat_domain.TurnStatus.FINISHED,
-                client_message_id="msg-1",
-            )
+        service.on_stream_delta("conv-1", "late after final", turn_id="turn-1")
+        await service.on_turn_completed(
+            "conv-1",
+            chat_domain.TurnStatus.FINISHED,
+            client_message_id="msg-1",
+        )
 
-            await service.on_turn_started("conv-1", client_message_id="msg-2")
-            service.on_stream_delta("conv-1", "stale from turn 1", turn_id="turn-1")
-            service.on_stream_delta("conv-1", "fresh turn 2", turn_id="turn-2")
-            await scheduler.run_delayed()
-
-        asyncio.run(_scenario())
+        await service.on_turn_started("conv-1", client_message_id="msg-2")
+        service.on_stream_delta("conv-1", "stale from turn 1", turn_id="turn-1")
+        service.on_stream_delta("conv-1", "fresh turn 2", turn_id="turn-2")
+        await scheduler.run_delayed()
 
         assert [event.delta for event in publisher.deltas] == [
             "Checking...",
@@ -1024,37 +874,31 @@ class TestChatServiceStreamingAndStop:
             "fresh turn 2",
         ]
 
-    def test_should_stop_active_turn_seal_deltas_and_report_stopped_status(
+    async def test_should_stop_active_turn_seal_deltas_and_report_stopped_status(
         self,
     ) -> None:
         scheduler = _ManualFlushScheduler()
-        dispatcher = _RecordingDispatcher(stop_result=True)
+        dispatcher = fakes.RecordingDispatcher(stop_result=True)
         service, _, _, publisher, _ = _build_service(
             dispatcher=dispatcher,
             scheduler=scheduler,
         )
 
-        async def _scenario() -> chat_domain.StopTurnResult:
-            await service.on_turn_started("conv-1", client_message_id="msg-1")
-            service.on_stream_delta("conv-1", "Draft...", turn_id="turn-1")
-            result = await service.stop_turn(
-                chat_domain.StopTurnRequest(conversation_id="conv-1"),
-                sender=_DEFAULT_SENDER,
-            )
-            await scheduler.run_delayed()
-            service.on_stream_delta("conv-1", "after stop", turn_id="turn-1")
-            await service.on_turn_completed(
-                "conv-1",
-                chat_domain.TurnStatus.FINISHED,
-                client_message_id="msg-1",
-            )
-            return result
-
-        result = asyncio.run(_scenario())
-
-        assert result == chat_domain.StopTurnResult(
-            stopped=True,
+        await service.on_turn_started("conv-1", client_message_id="msg-1")
+        service.on_stream_delta("conv-1", "Draft...", turn_id="turn-1")
+        result = await service.stop_turn(
+            "conv-1",
+            sender=_DEFAULT_SENDER,
         )
+        await scheduler.run_delayed()
+        service.on_stream_delta("conv-1", "after stop", turn_id="turn-1")
+        await service.on_turn_completed(
+            "conv-1",
+            chat_domain.TurnStatus.FINISHED,
+            client_message_id="msg-1",
+        )
+
+        assert result
         assert dispatcher.stopped == [("conv-1", _DEFAULT_SENDER)]
         assert publisher.deltas == []
         assert [turn.status for turn in publisher.turns] == [
@@ -1062,33 +906,27 @@ class TestChatServiceStreamingAndStop:
             chat_domain.TurnStatus.STOPPED,
         ]
 
-    def test_should_return_stopped_false_when_no_turn_is_active_and_validate_id(
+    async def test_should_return_stopped_false_when_no_turn_is_active_and_validate_id(
         self,
     ) -> None:
-        dispatcher = _RecordingDispatcher(stop_result=False)
+        dispatcher = fakes.RecordingDispatcher(stop_result=False)
         service, _, _, _, _ = _build_service(dispatcher=dispatcher)
 
-        result = asyncio.run(
-            service.stop_turn(
-                chat_domain.StopTurnRequest(conversation_id="conv-idle"),
-                sender=_DEFAULT_SENDER,
-            ),
+        result = await service.stop_turn(
+            "conv-idle",
+            sender=_DEFAULT_SENDER,
         )
-        assert result == chat_domain.StopTurnResult(
-            stopped=False,
-        )
+        assert not result
 
         with pytest.raises(chat_domain.InvalidChatParamsError):
-            asyncio.run(
-                service.stop_turn(
-                    chat_domain.StopTurnRequest(conversation_id="inbox"),
-                    sender=_DEFAULT_SENDER,
-                ),
+            await service.stop_turn(
+                "inbox",
+                sender=_DEFAULT_SENDER,
             )
 
 
 class TestChatServiceTurnFailure:
-    def test_should_emit_failed_turn_alongside_hermes_failure_text_on_api_error(
+    async def test_should_emit_failed_turn_alongside_hermes_failure_text_on_api_error(
         self,
     ) -> None:
         service, _, _, publisher, _ = _build_service()
@@ -1097,33 +935,31 @@ class TestChatServiceTurnFailure:
             "Send it again if you still want me to carry it out."
         )
 
-        async def _scenario() -> None:
-            await service.send_message(
-                chat_domain.SendMessageRequest("conv-fail", "msg-1", "hello"),
-                sender=_DEFAULT_SENDER,
-            )
-            await service.on_turn_started("conv-fail", client_message_id="msg-1")
-            service.on_api_request_error(
-                "conv-fail",
-                chat_domain.TurnFailure(
-                    source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
-                    message="Error code: 500 - Internal Server Error",
-                    turn_id="turn-1",
-                    api_call_count=1,
-                ),
-            )
-            await service.on_assistant_reply(
-                "conv-fail",
-                failure_text,
-                reply_to_client_message_id="msg-1",
-            )
-            await service.on_turn_completed(
-                "conv-fail",
-                chat_domain.TurnStatus.FINISHED,
-                client_message_id="msg-1",
-            )
-
-        asyncio.run(_scenario())
+        await service.send_message(
+            chat_domain.InboundChatMessage(
+                "conv-fail", "msg-1", "hello", _DEFAULT_SENDER
+            ),
+        )
+        await service.on_turn_started("conv-fail", client_message_id="msg-1")
+        service.on_api_request_error(
+            "conv-fail",
+            chat_domain.TurnFailure(
+                source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
+                message="Error code: 500 - Internal Server Error",
+                turn_id="turn-1",
+                api_call_count=1,
+            ),
+        )
+        await service.on_assistant_reply(
+            "conv-fail",
+            failure_text,
+            reply_to_client_message_id="msg-1",
+        )
+        await service.on_turn_completed(
+            "conv-fail",
+            chat_domain.TurnStatus.FINISHED,
+            client_message_id="msg-1",
+        )
 
         assert publisher.messages == [
             chat_domain.ChatMessageEvent(
@@ -1161,50 +997,47 @@ class TestChatServiceTurnFailure:
             ),
         ]
 
-    def test_should_emit_failed_turn_from_stream_end_error_and_prefer_api_error_detail(
+    async def test_should_fail_turn_from_stream_end_error_and_prefer_api_error_detail(
         self,
     ) -> None:
         service, _, _, publisher, _ = _build_service()
 
-        async def _scenario() -> None:
-            await service.on_turn_started("conv-1", client_message_id="msg-1")
-            service.on_stream_end(
-                "conv-1",
-                finished=False,
-                error="   ",
-                turn_id="turn-1",
-                iteration=1,
-            )
-            await service.on_turn_completed(
-                "conv-1",
-                chat_domain.TurnStatus.FINISHED,
-                client_message_id="msg-1",
-            )
+        await service.on_turn_started("conv-1", client_message_id="msg-1")
+        service.on_stream_end(
+            "conv-1",
+            finished=False,
+            error="   ",
+            turn_id="turn-1",
+            iteration=1,
+        )
+        await service.on_turn_completed(
+            "conv-1",
+            chat_domain.TurnStatus.FINISHED,
+            client_message_id="msg-1",
+        )
 
-            await service.on_turn_started("conv-1", client_message_id="msg-2")
-            service.on_api_request_error(
-                "conv-1",
-                chat_domain.TurnFailure(
-                    source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
-                    message="HTTP 502: Bad Gateway",
-                    turn_id="turn-2",
-                    api_call_count=1,
-                ),
-            )
-            service.on_stream_end(
-                "conv-1",
-                finished=False,
-                error="generic stream drop",
+        await service.on_turn_started("conv-1", client_message_id="msg-2")
+        service.on_api_request_error(
+            "conv-1",
+            chat_domain.TurnFailure(
+                source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
+                message="HTTP 502: Bad Gateway",
                 turn_id="turn-2",
-                iteration=1,
-            )
-            await service.on_turn_completed(
-                "conv-1",
-                chat_domain.TurnStatus.FINISHED,
-                client_message_id="msg-2",
-            )
-
-        asyncio.run(_scenario())
+                api_call_count=1,
+            ),
+        )
+        service.on_stream_end(
+            "conv-1",
+            finished=False,
+            error="generic stream drop",
+            turn_id="turn-2",
+            iteration=1,
+        )
+        await service.on_turn_completed(
+            "conv-1",
+            chat_domain.TurnStatus.FINISHED,
+            client_message_id="msg-2",
+        )
 
         assert publisher.turns[1] == chat_domain.TurnEvent(
             conversation_id="conv-1",
@@ -1221,58 +1054,54 @@ class TestChatServiceTurnFailure:
             error="HTTP 502: Bad Gateway",
         )
 
-    def test_should_clear_transient_failure_and_reset_stream_when_retry_succeeds(
+    async def test_should_clear_transient_failure_and_reset_stream_when_retry_succeeds(
         self,
     ) -> None:
         scheduler = _ManualFlushScheduler()
         service, _, _, publisher, _ = _build_service(scheduler=scheduler)
 
-        async def _scenario() -> tuple[chat_domain.ActiveTurnSnapshot, ...]:
-            await service.on_turn_started("conv-retry", client_message_id="msg-1")
-            service.on_stream_delta("conv-retry", "Partial ", turn_id="turn-1")
-            await scheduler.run_delayed()
-            service.on_stream_delta("conv-retry", "buffered", turn_id="turn-1")
+        await service.on_turn_started("conv-retry", client_message_id="msg-1")
+        service.on_stream_delta("conv-retry", "Partial ", turn_id="turn-1")
+        await scheduler.run_delayed()
+        service.on_stream_delta("conv-retry", "buffered", turn_id="turn-1")
 
-            service.on_api_request_error(
-                "conv-retry",
-                chat_domain.TurnFailure(
-                    source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
-                    message="HTTP 503: transient outage",
-                    turn_id="turn-1",
-                    api_call_count=1,
-                ),
-            )
-            service.on_stream_end(
-                "conv-retry",
-                finished=False,
-                error="connection reset",
-                turn_id="turn-1",
-                iteration=1,
-            )
-            mid_snapshot = service.snapshot_active_turns()
-
-            service.on_stream_delta("conv-retry", "Clean retry", turn_id="turn-1")
-            await scheduler.run_delayed()
-            service.on_api_request_succeeded(
-                "conv-retry",
+        service.on_api_request_error(
+            "conv-retry",
+            chat_domain.TurnFailure(
+                source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
+                message="HTTP 503: transient outage",
                 turn_id="turn-1",
                 api_call_count=1,
-            )
-            service.on_stream_end(
-                "conv-retry",
-                finished=False,
-                error="late stale stream end from attempt 1",
-                turn_id="turn-1",
-                iteration=1,
-            )
-            await service.on_turn_completed(
-                "conv-retry",
-                chat_domain.TurnStatus.FINISHED,
-                client_message_id="msg-1",
-            )
-            return mid_snapshot
+            ),
+        )
+        service.on_stream_end(
+            "conv-retry",
+            finished=False,
+            error="connection reset",
+            turn_id="turn-1",
+            iteration=1,
+        )
+        mid_snapshot = service.snapshot_active_turns()
 
-        mid_snapshot = asyncio.run(_scenario())
+        service.on_stream_delta("conv-retry", "Clean retry", turn_id="turn-1")
+        await scheduler.run_delayed()
+        service.on_api_request_succeeded(
+            "conv-retry",
+            turn_id="turn-1",
+            api_call_count=1,
+        )
+        service.on_stream_end(
+            "conv-retry",
+            finished=False,
+            error="late stale stream end from attempt 1",
+            turn_id="turn-1",
+            iteration=1,
+        )
+        await service.on_turn_completed(
+            "conv-retry",
+            chat_domain.TurnStatus.FINISHED,
+            client_message_id="msg-1",
+        )
 
         assert mid_snapshot == (
             chat_domain.ActiveTurnSnapshot(
@@ -1310,41 +1139,38 @@ class TestChatServiceTurnFailure:
             ),
         ]
 
-    def test_should_report_failure_on_second_iteration_and_preserve_content_refusal(
+    async def test_should_report_second_iteration_failure_and_preserve_content_refusal(
         self,
     ) -> None:
         service, _, _, publisher, _ = _build_service()
 
-        async def _scenario() -> None:
-            await service.on_turn_started("conv-multi", client_message_id="msg-1")
-            service.on_api_request_succeeded(
-                "conv-multi",
+        await service.on_turn_started("conv-multi", client_message_id="msg-1")
+        service.on_api_request_succeeded(
+            "conv-multi",
+            turn_id="turn-1",
+            api_call_count=1,
+        )
+        service.on_api_request_error(
+            "conv-multi",
+            chat_domain.TurnFailure(
+                source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
+                message="model declined to respond (content_filter)",
                 turn_id="turn-1",
-                api_call_count=1,
-            )
-            service.on_api_request_error(
-                "conv-multi",
-                chat_domain.TurnFailure(
-                    source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
-                    message="model declined to respond (content_filter)",
-                    turn_id="turn-1",
-                    api_call_count=2,
-                ),
-            )
-            service.on_stream_end(
-                "conv-multi",
-                finished=True,
-                error=None,
-                turn_id="turn-1",
-                iteration=2,
-            )
-            await service.on_turn_completed(
-                "conv-multi",
-                chat_domain.TurnStatus.FINISHED,
-                client_message_id="msg-1",
-            )
-
-        asyncio.run(_scenario())
+                api_call_count=2,
+            ),
+        )
+        service.on_stream_end(
+            "conv-multi",
+            finished=True,
+            error=None,
+            turn_id="turn-1",
+            iteration=2,
+        )
+        await service.on_turn_completed(
+            "conv-multi",
+            chat_domain.TurnStatus.FINISHED,
+            client_message_id="msg-1",
+        )
 
         assert publisher.turns[1] == chat_domain.TurnEvent(
             conversation_id="conv-multi",
@@ -1354,38 +1180,37 @@ class TestChatServiceTurnFailure:
             error="model declined to respond (content_filter)",
         )
 
-    def test_should_keep_stopped_status_when_user_stops_failing_turn(self) -> None:
+    async def test_should_keep_stopped_status_when_user_stops_failing_turn(
+        self,
+    ) -> None:
         service, _, _, publisher, _ = _build_service()
 
-        async def _scenario() -> None:
-            await service.on_turn_started("conv-stop", client_message_id="msg-1")
-            service.on_api_request_error(
-                "conv-stop",
-                chat_domain.TurnFailure(
-                    source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
-                    message="HTTP 500: transient",
-                    turn_id="turn-1",
-                    api_call_count=1,
-                ),
-            )
-            await service.stop_turn(
-                chat_domain.StopTurnRequest(conversation_id="conv-stop"),
-                sender=_DEFAULT_SENDER,
-            )
-            service.on_stream_end(
-                "conv-stop",
-                finished=False,
-                error="cancelled",
+        await service.on_turn_started("conv-stop", client_message_id="msg-1")
+        service.on_api_request_error(
+            "conv-stop",
+            chat_domain.TurnFailure(
+                source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
+                message="HTTP 500: transient",
                 turn_id="turn-1",
-                iteration=1,
-            )
-            await service.on_turn_completed(
-                "conv-stop",
-                chat_domain.TurnStatus.FINISHED,
-                client_message_id="msg-1",
-            )
-
-        asyncio.run(_scenario())
+                api_call_count=1,
+            ),
+        )
+        await service.stop_turn(
+            "conv-stop",
+            sender=_DEFAULT_SENDER,
+        )
+        service.on_stream_end(
+            "conv-stop",
+            finished=False,
+            error="cancelled",
+            turn_id="turn-1",
+            iteration=1,
+        )
+        await service.on_turn_completed(
+            "conv-stop",
+            chat_domain.TurnStatus.FINISHED,
+            client_message_id="msg-1",
+        )
 
         assert publisher.turns == [
             chat_domain.TurnEvent(
@@ -1403,51 +1228,48 @@ class TestChatServiceTurnFailure:
             ),
         ]
 
-    def test_should_ignore_stale_turn_errors_and_truncate_overlong_messages(
+    async def test_should_ignore_stale_turn_errors_and_truncate_overlong_messages(
         self,
     ) -> None:
         service, _, _, publisher, _ = _build_service()
         long_error = "错误 🚨 " + ("x" * (activity.MAX_ERROR_MESSAGE_LENGTH + 40))
 
-        async def _scenario() -> None:
-            await service.on_turn_started("conv-edge", client_message_id="msg-1")
-            service.on_stream_end(
-                "conv-edge",
-                finished=False,
-                error=long_error,
-                turn_id="turn-1",
-                iteration=1,
-            )
-            await service.on_turn_completed(
-                "conv-edge",
-                chat_domain.TurnStatus.FINISHED,
-                client_message_id="msg-1",
-            )
+        await service.on_turn_started("conv-edge", client_message_id="msg-1")
+        service.on_stream_end(
+            "conv-edge",
+            finished=False,
+            error=long_error,
+            turn_id="turn-1",
+            iteration=1,
+        )
+        await service.on_turn_completed(
+            "conv-edge",
+            chat_domain.TurnStatus.FINISHED,
+            client_message_id="msg-1",
+        )
 
-            await service.on_turn_started("conv-edge", client_message_id="msg-2")
-            service.on_api_request_error(
-                "conv-edge",
-                chat_domain.TurnFailure(
-                    source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
-                    message="stale error from turn 1",
-                    turn_id="turn-1",
-                    api_call_count=1,
-                ),
-            )
-            service.on_stream_end(
-                "conv-edge",
-                finished=False,
-                error="stale stream error from turn 1",
+        await service.on_turn_started("conv-edge", client_message_id="msg-2")
+        service.on_api_request_error(
+            "conv-edge",
+            chat_domain.TurnFailure(
+                source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
+                message="stale error from turn 1",
                 turn_id="turn-1",
-                iteration=1,
-            )
-            await service.on_turn_completed(
-                "conv-edge",
-                chat_domain.TurnStatus.FINISHED,
-                client_message_id="msg-2",
-            )
-
-        asyncio.run(_scenario())
+                api_call_count=1,
+            ),
+        )
+        service.on_stream_end(
+            "conv-edge",
+            finished=False,
+            error="stale stream error from turn 1",
+            turn_id="turn-1",
+            iteration=1,
+        )
+        await service.on_turn_completed(
+            "conv-edge",
+            chat_domain.TurnStatus.FINISHED,
+            client_message_id="msg-2",
+        )
 
         assert publisher.turns[1] == chat_domain.TurnEvent(
             conversation_id="conv-edge",
@@ -1465,7 +1287,7 @@ class TestChatServiceTurnFailure:
             error=None,
         )
 
-    def test_should_emit_thought_and_tool_step_events_and_clear_interim_draft(
+    async def test_should_emit_thought_and_tool_step_events_and_clear_interim_draft(
         self,
     ) -> None:
         clock_ms = [_FIXED_TIME_MS]
@@ -1475,9 +1297,9 @@ class TestChatServiceTurnFailure:
 
         scheduler = _ManualFlushScheduler()
         log = messages.MemoryMessages()
-        dedup = _InMemoryDedupStore()
-        dispatcher = _RecordingDispatcher()
-        publisher = _RecordingPublisher()
+        dedup = fakes.MemoryDedupStore()
+        dispatcher = fakes.RecordingDispatcher()
+        publisher = fakes.RecordingPublisher()
         service = chat_domain.ChatService(
             dataclasses.replace(
                 stubs.CHAT,
@@ -1492,67 +1314,65 @@ class TestChatServiceTurnFailure:
         )
         mid_turn_snapshot: list[chat_domain.ActiveTurnSnapshot] = []
 
-        async def _scenario() -> None:
-            await service.send_message(
-                chat_domain.SendMessageRequest("conv-steps", "msg-1", "Find pasta"),
-                sender=_DEFAULT_SENDER,
-            )
-            await service.on_turn_started("conv-steps", client_message_id="msg-1")
-            service.on_stream_delta("conv-steps", "Checking places...", turn_id="t-1")
-            await scheduler.run_delayed()
+        await service.send_message(
+            chat_domain.InboundChatMessage(
+                "conv-steps", "msg-1", "Find pasta", _DEFAULT_SENDER
+            ),
+        )
+        await service.on_turn_started("conv-steps", client_message_id="msg-1")
+        service.on_stream_delta("conv-steps", "Checking places...", turn_id="t-1")
+        await scheduler.run_delayed()
 
-            clock_ms[0] = _FIXED_TIME_MS + 200
-            service.on_interim_message(
-                "conv-steps",
-                "Checking places...",
+        clock_ms[0] = _FIXED_TIME_MS + 200
+        service.on_interim_message(
+            "conv-steps",
+            "Checking places...",
+            turn_id="t-1",
+        )
+        interim_id = await service.on_assistant_reply(
+            "conv-steps",
+            "Checking places...",
+            reply_to_client_message_id="msg-1",
+            is_interim=True,
+        )
+        assert interim_id.startswith("interim-")
+
+        clock_ms[0] = _FIXED_TIME_MS + 400
+        service.on_tool_start(
+            "conv-steps",
+            activity.ToolStartInput(
+                tool_name="web_search",
+                tool_call_id="call-1",
+                arguments='{"query": "pasta"}',
                 turn_id="t-1",
-            )
-            interim_id = await service.on_assistant_reply(
-                "conv-steps",
-                "Checking places...",
-                reply_to_client_message_id="msg-1",
-                is_interim=True,
-            )
-            assert interim_id.startswith("interim-")
+            ),
+        )
+        await scheduler.run_immediate()
+        mid_turn_snapshot.extend(service.snapshot_active_turns())
 
-            clock_ms[0] = _FIXED_TIME_MS + 400
-            service.on_tool_start(
-                "conv-steps",
-                activity.ToolStartInput(
-                    tool_name="web_search",
-                    tool_call_id="call-1",
-                    arguments='{"query": "pasta"}',
-                    turn_id="t-1",
-                ),
-            )
-            await scheduler.run_immediate()
-            mid_turn_snapshot.extend(service.snapshot_active_turns())
-
-            clock_ms[0] = _FIXED_TIME_MS + 2_200
-            service.on_tool_finish(
-                "conv-steps",
-                activity.ToolFinishInput(
-                    tool_name="web_search",
-                    tool_call_id="call-1",
-                    arguments='{"query": "pasta"}',
-                    result='{"results": ["Via Tessa"]}',
-                    duration_ms=1800,
-                    turn_id="t-1",
-                ),
-            )
-            await service.on_assistant_reply(
-                "conv-steps",
-                "Try Via Tessa.",
-                reply_to_client_message_id="msg-1",
-                is_interim=False,
-            )
-            await service.on_turn_completed(
-                "conv-steps",
-                chat_domain.TurnStatus.FINISHED,
-                client_message_id="msg-1",
-            )
-
-        asyncio.run(_scenario())
+        clock_ms[0] = _FIXED_TIME_MS + 2_200
+        service.on_tool_finish(
+            "conv-steps",
+            activity.ToolFinishInput(
+                tool_name="web_search",
+                tool_call_id="call-1",
+                arguments='{"query": "pasta"}',
+                result='{"results": ["Via Tessa"]}',
+                duration_ms=1800,
+                turn_id="t-1",
+            ),
+        )
+        await service.on_assistant_reply(
+            "conv-steps",
+            "Try Via Tessa.",
+            reply_to_client_message_id="msg-1",
+            is_interim=False,
+        )
+        await service.on_turn_completed(
+            "conv-steps",
+            chat_domain.TurnStatus.FINISHED,
+            client_message_id="msg-1",
+        )
 
         assert mid_turn_snapshot == [
             chat_domain.ActiveTurnSnapshot(
@@ -1634,39 +1454,36 @@ class TestChatServiceTurnFailure:
         final_msg_idx = publisher.timeline.index(publisher.messages[-1])
         assert final_step_idx < final_msg_idx
 
-    def test_should_match_tool_calls_without_ids_and_report_failed_tool_steps(
+    async def test_should_match_tool_calls_without_ids_and_report_failed_tool_steps(
         self,
     ) -> None:
         scheduler = _ManualFlushScheduler()
         service, _, _, publisher, _ = _build_service(scheduler=scheduler)
 
-        async def _scenario() -> None:
-            await service.on_turn_started("conv-fail", client_message_id="msg-1")
-            service.on_tool_start(
-                "conv-fail",
-                activity.ToolStartInput(
-                    tool_name="terminal",
-                    tool_call_id=None,
-                    arguments='{"command": "false"}',
-                    turn_id="t-2",
-                ),
-            )
-            service.on_tool_finish(
-                "conv-fail",
-                activity.ToolFinishInput(
-                    tool_name="terminal",
-                    tool_call_id=None,
-                    arguments='{"command": "false"}',
-                    result='{"exit_code": 1}',
-                    duration_ms=0,
-                    failed=True,
-                    error="exit 1",
-                    turn_id="t-2",
-                ),
-            )
-            await scheduler.run_immediate()
-
-        asyncio.run(_scenario())
+        await service.on_turn_started("conv-fail", client_message_id="msg-1")
+        service.on_tool_start(
+            "conv-fail",
+            activity.ToolStartInput(
+                tool_name="terminal",
+                tool_call_id=None,
+                arguments='{"command": "false"}',
+                turn_id="t-2",
+            ),
+        )
+        service.on_tool_finish(
+            "conv-fail",
+            activity.ToolFinishInput(
+                tool_name="terminal",
+                tool_call_id=None,
+                arguments='{"command": "false"}',
+                result='{"exit_code": 1}',
+                duration_ms=0,
+                failed=True,
+                error="exit 1",
+                turn_id="t-2",
+            ),
+        )
+        await scheduler.run_immediate()
 
         assert publisher.steps == [
             activity.StepEvent(
@@ -1715,7 +1532,7 @@ def _thinking(
 
 
 class TestChatServiceReplyHold:
-    def test_should_move_a_short_line_before_a_tool_to_activity_without_showing_it(
+    async def test_should_move_a_short_line_before_a_tool_to_activity_unshown(
         self,
     ) -> None:
         scheduler = _ManualFlushScheduler()
@@ -1723,26 +1540,23 @@ class TestChatServiceReplyHold:
             scheduler=scheduler, delta_batch_config=chat_domain.DeltaBatchConfig()
         )
 
-        async def _scenario() -> None:
-            await service.on_turn_started("trip", client_message_id="msg-1")
-            service.on_stream_delta("trip", "I'll check your ", turn_id="t-1")
-            service.on_stream_delta("trip", "重庆 plans first.", turn_id="t-1")
-            await scheduler.run_delayed()
-            assert service.snapshot_active_turns()[0].accumulated_text == ""
-            service.on_stream_end("trip", finished=True, turn_id="t-1", iteration=1)
-            service.on_interim_message(
-                "trip", "I'll check your 重庆 plans first.", turn_id="t-1"
-            )
-            service.on_tool_start(
-                "trip",
-                activity.ToolStartInput(
-                    tool_name="calendar", tool_call_id="call-1", turn_id="t-1"
-                ),
-            )
-            await scheduler.run_immediate()
-            await scheduler.run_delayed()
-
-        asyncio.run(_scenario())
+        await service.on_turn_started("trip", client_message_id="msg-1")
+        service.on_stream_delta("trip", "I'll check your ", turn_id="t-1")
+        service.on_stream_delta("trip", "重庆 plans first.", turn_id="t-1")
+        await scheduler.run_delayed()
+        assert service.snapshot_active_turns()[0].accumulated_text == ""
+        service.on_stream_end("trip", finished=True, turn_id="t-1", iteration=1)
+        service.on_interim_message(
+            "trip", "I'll check your 重庆 plans first.", turn_id="t-1"
+        )
+        service.on_tool_start(
+            "trip",
+            activity.ToolStartInput(
+                tool_name="calendar", tool_call_id="call-1", turn_id="t-1"
+            ),
+        )
+        await scheduler.run_immediate()
+        await scheduler.run_delayed()
 
         assert publisher.deltas == []
         assert [(event.step.kind, event.step.text) for event in publisher.steps] == [
@@ -1750,28 +1564,27 @@ class TestChatServiceReplyHold:
             (activity.StepKind.TOOL, None),
         ]
 
-    def test_should_stream_the_whole_draft_once_it_outgrows_the_hold(self) -> None:
+    async def test_should_stream_the_whole_draft_once_it_outgrows_the_hold(
+        self,
+    ) -> None:
         scheduler = _ManualFlushScheduler()
         service, _, _, publisher, _ = _build_service(
             scheduler=scheduler,
             delta_batch_config=chat_domain.DeltaBatchConfig(reply_hold_chars=5),
         )
 
-        async def _scenario() -> None:
-            await service.on_turn_started("trip", client_message_id="msg-1")
-            service.on_stream_delta("trip", "Hello", turn_id="t-1")
-            await scheduler.run_delayed()
-            assert publisher.deltas == []
-            service.on_stream_delta("trip", ",", turn_id="t-1")
-            await scheduler.run_delayed()
-            service.on_stream_delta("trip", " Ana", turn_id="t-1")
-            await scheduler.run_delayed()
-
-        asyncio.run(_scenario())
+        await service.on_turn_started("trip", client_message_id="msg-1")
+        service.on_stream_delta("trip", "Hello", turn_id="t-1")
+        await scheduler.run_delayed()
+        assert publisher.deltas == []
+        service.on_stream_delta("trip", ",", turn_id="t-1")
+        await scheduler.run_delayed()
+        service.on_stream_delta("trip", " Ana", turn_id="t-1")
+        await scheduler.run_delayed()
 
         assert [event.delta for event in publisher.deltas] == ["Hello,", " Ana"]
 
-    def test_should_deliver_a_reply_shorter_than_the_hold_as_its_final_message(
+    async def test_should_deliver_a_reply_shorter_than_the_hold_as_its_final_message(
         self,
     ) -> None:
         scheduler = _ManualFlushScheduler()
@@ -1779,20 +1592,17 @@ class TestChatServiceReplyHold:
             scheduler=scheduler, delta_batch_config=chat_domain.DeltaBatchConfig()
         )
 
-        async def _scenario() -> None:
-            await service.on_turn_started("trip", client_message_id="msg-1")
-            service.on_stream_delta("trip", "Yes.", turn_id="t-1")
-            await scheduler.run_delayed()
-            await service.on_assistant_reply(
-                "trip", "Yes.", reply_to_client_message_id="msg-1"
-            )
-
-        asyncio.run(_scenario())
+        await service.on_turn_started("trip", client_message_id="msg-1")
+        service.on_stream_delta("trip", "Yes.", turn_id="t-1")
+        await scheduler.run_delayed()
+        await service.on_assistant_reply(
+            "trip", "Yes.", reply_to_client_message_id="msg-1"
+        )
 
         assert publisher.deltas == []
         assert [event.content for event in publisher.messages] == ["Yes."]
 
-    def test_should_hold_the_next_draft_when_a_flush_was_queued_before_the_tool(
+    async def test_should_hold_the_next_draft_when_a_flush_was_queued_before_the_tool(
         self,
     ) -> None:
         scheduler = _ManualFlushScheduler()
@@ -1803,23 +1613,20 @@ class TestChatServiceReplyHold:
             ),
         )
 
-        async def _scenario() -> None:
-            await service.on_turn_started("trip", client_message_id="msg-1")
-            service.on_stream_delta("trip", "a" * 40, turn_id="t-1")
-            service.on_tool_start(
-                "trip",
-                activity.ToolStartInput(
-                    tool_name="calendar", tool_call_id="call-1", turn_id="t-1"
-                ),
-            )
-            service.on_stream_delta("trip", "Now the hotels.", turn_id="t-1")
-            await scheduler.run_immediate()
-
-        asyncio.run(_scenario())
+        await service.on_turn_started("trip", client_message_id="msg-1")
+        service.on_stream_delta("trip", "a" * 40, turn_id="t-1")
+        service.on_tool_start(
+            "trip",
+            activity.ToolStartInput(
+                tool_name="calendar", tool_call_id="call-1", turn_id="t-1"
+            ),
+        )
+        service.on_stream_delta("trip", "Now the hotels.", turn_id="t-1")
+        await scheduler.run_immediate()
 
         assert publisher.deltas == []
 
-    def test_should_clear_a_failed_attempt_when_its_retry_goes_straight_to_a_tool(
+    async def test_should_clear_a_failed_attempt_when_its_retry_goes_straight_to_a_tool(
         self,
     ) -> None:
         scheduler = _ManualFlushScheduler()
@@ -1828,27 +1635,24 @@ class TestChatServiceReplyHold:
             delta_batch_config=chat_domain.DeltaBatchConfig(reply_hold_chars=20),
         )
 
-        async def _scenario() -> None:
-            await service.on_turn_started("trip", client_message_id="msg-1")
-            service.on_stream_delta("trip", "a" * 40, turn_id="t-1")
-            await scheduler.run_delayed()
-            service.on_stream_end(
-                "trip",
-                finished=False,
-                error="connection reset",
-                turn_id="t-1",
-                iteration=1,
-            )
-            service.on_stream_delta("trip", "Checking hotels.", turn_id="t-1")
-            service.on_tool_start(
-                "trip",
-                activity.ToolStartInput(
-                    tool_name="calendar", tool_call_id="call-1", turn_id="t-1"
-                ),
-            )
-            await scheduler.run_immediate()
-
-        asyncio.run(_scenario())
+        await service.on_turn_started("trip", client_message_id="msg-1")
+        service.on_stream_delta("trip", "a" * 40, turn_id="t-1")
+        await scheduler.run_delayed()
+        service.on_stream_end(
+            "trip",
+            finished=False,
+            error="connection reset",
+            turn_id="t-1",
+            iteration=1,
+        )
+        service.on_stream_delta("trip", "Checking hotels.", turn_id="t-1")
+        service.on_tool_start(
+            "trip",
+            activity.ToolStartInput(
+                tool_name="calendar", tool_call_id="call-1", turn_id="t-1"
+            ),
+        )
+        await scheduler.run_immediate()
 
         assert [(event.delta, event.reset) for event in publisher.deltas] == [
             ("a" * 40, False),
@@ -1857,7 +1661,7 @@ class TestChatServiceReplyHold:
 
 
 class TestChatServiceReasoning:
-    def test_should_stream_reasoning_into_a_thought_until_a_tool_starts(
+    async def test_should_stream_reasoning_into_a_thought_until_a_tool_starts(
         self,
     ) -> None:
         scheduler = _ManualFlushScheduler()
@@ -1869,36 +1673,31 @@ class TestChatServiceReasoning:
         )
         snapshots: list[chat_domain.ActiveTurnSnapshot] = []
 
-        async def _scenario() -> None:
-            await service.on_turn_started("trip", client_message_id="msg-1")
-            service.on_reasoning_delta("trip", "Compare ", turn_id="t-1", iteration=1)
-            await scheduler.run_delayed()
-            await scheduler.run_immediate()
+        await service.on_turn_started("trip", client_message_id="msg-1")
+        service.on_reasoning_delta("trip", "Compare ", turn_id="t-1", iteration=1)
+        await scheduler.run_delayed()
+        await scheduler.run_immediate()
 
-            scheduler.now += dt.timedelta(milliseconds=30)
-            service.on_reasoning_delta(
-                "trip", "both routes", turn_id="t-1", iteration=1
-            )
-            service.on_reasoning_delta("trip", " 🚆", turn_id="t-1", iteration=1)
-            assert scheduler.delayed[0][0] == 0.02
-            scheduler.now += dt.timedelta(milliseconds=20)
-            await scheduler.run_delayed()
-            await scheduler.run_immediate()
-            snapshots.extend(service.snapshot_active_turns())
+        scheduler.now += dt.timedelta(milliseconds=30)
+        service.on_reasoning_delta("trip", "both routes", turn_id="t-1", iteration=1)
+        service.on_reasoning_delta("trip", " 🚆", turn_id="t-1", iteration=1)
+        assert scheduler.delayed[0][0] == 0.02
+        scheduler.now += dt.timedelta(milliseconds=20)
+        await scheduler.run_delayed()
+        await scheduler.run_immediate()
+        snapshots.extend(service.snapshot_active_turns())
 
-            scheduler.now += dt.timedelta(seconds=1)
-            service.on_tool_start(
-                "trip",
-                activity.ToolStartInput(
-                    tool_name="web_search",
-                    tool_call_id="call-1",
-                    arguments='{"query": "trains"}',
-                    turn_id="t-1",
-                ),
-            )
-            await scheduler.run_immediate()
-
-        asyncio.run(_scenario())
+        scheduler.now += dt.timedelta(seconds=1)
+        service.on_tool_start(
+            "trip",
+            activity.ToolStartInput(
+                tool_name="web_search",
+                tool_call_id="call-1",
+                arguments='{"query": "trains"}',
+                turn_id="t-1",
+            ),
+        )
+        await scheduler.run_immediate()
 
         streamed = _thinking(
             "reasoning-t-1-1",
@@ -1945,34 +1744,32 @@ class TestChatServiceReasoning:
             ),
         ]
 
-    def test_should_start_a_thought_per_model_call_and_keep_late_text_on_its_own(
+    async def test_should_start_a_thought_per_model_call_and_keep_late_text_on_its_own(
         self,
     ) -> None:
         scheduler = _ManualFlushScheduler()
         service, _, _, publisher, log = _build_service(scheduler=scheduler)
 
-        async def _scenario() -> None:
-            await service.send_message(
-                chat_domain.SendMessageRequest("trip", "msg-1", "Which train?"),
-                sender=_DEFAULT_SENDER,
-            )
-            await service.on_turn_started("trip", client_message_id="msg-1")
-            service.on_reasoning_delta("trip", "Plan A", turn_id="t-1", iteration=1)
-            await scheduler.run_delayed()
-            scheduler.now += dt.timedelta(milliseconds=200)
-            service.on_api_request_succeeded("trip", turn_id="t-1", api_call_count=1)
-            service.on_reasoning_delta("trip", " (late)", turn_id="t-1", iteration=1)
-            service.on_reasoning_delta("trip", "Plan B", turn_id="t-1", iteration=2)
-            service.on_reasoning_delta("trip", "stale", turn_id="t-1", iteration=1)
-            await scheduler.run_delayed()
-            scheduler.now += dt.timedelta(milliseconds=300)
-            await service.on_assistant_reply(
-                "trip",
-                "Take the 9:10.",
-                reply_to_client_message_id="msg-1",
-            )
-
-        asyncio.run(_scenario())
+        await service.send_message(
+            chat_domain.InboundChatMessage(
+                "trip", "msg-1", "Which train?", _DEFAULT_SENDER
+            ),
+        )
+        await service.on_turn_started("trip", client_message_id="msg-1")
+        service.on_reasoning_delta("trip", "Plan A", turn_id="t-1", iteration=1)
+        await scheduler.run_delayed()
+        scheduler.now += dt.timedelta(milliseconds=200)
+        service.on_api_request_succeeded("trip", turn_id="t-1", api_call_count=1)
+        service.on_reasoning_delta("trip", " (late)", turn_id="t-1", iteration=1)
+        service.on_reasoning_delta("trip", "Plan B", turn_id="t-1", iteration=2)
+        service.on_reasoning_delta("trip", "stale", turn_id="t-1", iteration=1)
+        await scheduler.run_delayed()
+        scheduler.now += dt.timedelta(milliseconds=300)
+        await service.on_assistant_reply(
+            "trip",
+            "Take the 9:10.",
+            reply_to_client_message_id="msg-1",
+        )
 
         first = _thinking(
             "reasoning-t-1-1",
@@ -2007,21 +1804,18 @@ class TestChatServiceReasoning:
         ]
         assert log.events[2].steps == (first, second)
 
-    def test_should_end_streamed_reasoning_at_the_step_text_limit(self) -> None:
+    async def test_should_end_streamed_reasoning_at_the_step_text_limit(self) -> None:
         scheduler = _ManualFlushScheduler()
         service, _, _, publisher, _ = _build_service(scheduler=scheduler)
         opening = "a" * 60_000
 
-        async def _scenario() -> None:
-            await service.on_turn_started("trip")
-            service.on_reasoning_delta("trip", opening, turn_id="t-1", iteration=1)
-            service.on_reasoning_delta("trip", "b" * 6_000, turn_id="t-1", iteration=1)
-            service.on_reasoning_delta("trip", "ignored", turn_id="t-1", iteration=1)
-            await scheduler.run_delayed()
-            service.on_stream_delta("trip", "Done", turn_id="t-1")
-            await scheduler.run_immediate()
-
-        asyncio.run(_scenario())
+        await service.on_turn_started("trip")
+        service.on_reasoning_delta("trip", opening, turn_id="t-1", iteration=1)
+        service.on_reasoning_delta("trip", "b" * 6_000, turn_id="t-1", iteration=1)
+        service.on_reasoning_delta("trip", "ignored", turn_id="t-1", iteration=1)
+        await scheduler.run_delayed()
+        service.on_stream_delta("trip", "Done", turn_id="t-1")
+        await scheduler.run_immediate()
 
         capped = f"{opening}{'b' * 5_533}…"
         assert publisher.timeline[1:4] == [
@@ -2044,21 +1838,18 @@ class TestChatServiceReasoning:
             ),
         ]
 
-    def test_should_resend_the_whole_thought_when_the_limit_cuts_sent_text(
+    async def test_should_resend_the_whole_thought_when_the_limit_cuts_sent_text(
         self,
     ) -> None:
         scheduler = _ManualFlushScheduler()
         service, _, _, publisher, _ = _build_service(scheduler=scheduler)
         opening = "a" * 65_535
 
-        async def _scenario() -> None:
-            await service.on_turn_started("trip")
-            service.on_reasoning_delta("trip", opening, turn_id="t-1", iteration=1)
-            service.on_reasoning_delta("trip", "é", turn_id="t-1", iteration=1)
-            await scheduler.run_delayed()
-            await scheduler.run_immediate()
-
-        asyncio.run(_scenario())
+        await service.on_turn_started("trip")
+        service.on_reasoning_delta("trip", opening, turn_id="t-1", iteration=1)
+        service.on_reasoning_delta("trip", "é", turn_id="t-1", iteration=1)
+        await scheduler.run_delayed()
+        await scheduler.run_immediate()
 
         assert publisher.step_deltas == []
         assert publisher.steps == [

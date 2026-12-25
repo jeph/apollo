@@ -9,6 +9,7 @@ import zlib
 import noise.connection
 import pytest
 from tests.noise import initiator as noise_initiator
+from tests.noise import memory_channel
 
 from apollo_plugin.credentials import crypto_adapter
 from apollo_plugin.noise import (
@@ -19,61 +20,6 @@ from apollo_plugin.noise import (
 from apollo_plugin.rpc import domain as rpc_domain
 
 VECTOR_PATH = pathlib.Path(__file__).with_name("cacophony_nkpsk0.json")
-
-
-class PairedMemoryChannel:
-    def __init__(
-        self,
-        inbound: asyncio.Queue[bytes | None],
-        outbound: asyncio.Queue[bytes | None],
-    ) -> None:
-        self._inbound = inbound
-        self._outbound = outbound
-        self.sent_frames: list[bytes] = []
-
-    async def recv_bytes(self) -> bytes | None:
-        return await self._inbound.get()
-
-    async def send_bytes(self, payload: bytes) -> None:
-        self.sent_frames.append(payload)
-        await self._outbound.put(payload)
-
-    async def close(self) -> None:
-        await self._outbound.put(None)
-
-
-def make_channel_pair() -> tuple[PairedMemoryChannel, PairedMemoryChannel]:
-    a_to_b: asyncio.Queue[bytes | None] = asyncio.Queue()
-    b_to_a: asyncio.Queue[bytes | None] = asyncio.Queue()
-    return PairedMemoryChannel(b_to_a, a_to_b), PairedMemoryChannel(a_to_b, b_to_a)
-
-
-def make_completed_sessions(
-    *,
-    framing_config: domain.FramingConfig = domain.DEFAULT_FRAMING_CONFIG,
-) -> tuple[domain.NoiseSession, domain.NoiseSession]:
-    keypair = crypto_adapter.X25519KeyPairGenerator().generate()
-    psk = bytes([0x42] * 32)
-    factory = noiseprotocol_adapter.NoiseProtocolCipherFactory()
-
-    initiator = domain.NoiseSession(
-        noise_initiator.cipher(psk, keypair.public_key),
-        framing_config,
-    )
-    responder = domain.NoiseSession(
-        factory.create(
-            domain.NoiseHandshakeConfig(
-                psk=psk, local_static_private_key=keypair.private_key
-            )
-        ),
-        framing_config,
-    )
-
-    msg1 = initiator.write_handshake_message(b"")
-    responder.read_handshake_message(msg1)
-    msg2 = responder.write_handshake_message(b"")
-    initiator.read_handshake_message(msg2)
-    return initiator, responder
 
 
 class TestCacophonyVector:
@@ -143,7 +89,8 @@ class TestNoiseRefusals:
         initiator = noise_initiator.cipher(bytes([0x11] * 32), keypair.public_key)
         responder = factory.create(
             domain.NoiseHandshakeConfig(
-                psk=bytes([0x22] * 32), local_static_private_key=keypair.private_key
+                psk=bytes([0x22] * 32),
+                local_static_private_key=keypair.private_key,
             )
         )
 
@@ -162,7 +109,8 @@ class TestNoiseRefusals:
         initiator = noise_initiator.cipher(psk, wrong_keypair.public_key)
         responder = factory.create(
             domain.NoiseHandshakeConfig(
-                psk=psk, local_static_private_key=real_keypair.private_key
+                psk=psk,
+                local_static_private_key=real_keypair.private_key,
             )
         )
 
@@ -181,7 +129,8 @@ class TestNoiseRefusals:
         )
         responder = factory.create(
             domain.NoiseHandshakeConfig(
-                psk=psk, local_static_private_key=keypair.private_key
+                psk=psk,
+                local_static_private_key=keypair.private_key,
             )
         )
 
@@ -191,7 +140,7 @@ class TestNoiseRefusals:
             responder.read_handshake_message(msg1)
 
     def test_should_refuse_tampered_transport_ciphertext(self) -> None:
-        initiator, responder = make_completed_sessions()
+        initiator, responder = memory_channel.completed_sessions()
         frames = initiator.encrypt_message(b"authentic payload")
         tampered = bytearray(frames[0])
         tampered[0] ^= 0x01
@@ -200,7 +149,7 @@ class TestNoiseRefusals:
             responder.decrypt_frame(bytes(tampered))
 
     def test_should_refuse_replayed_or_reordered_transport_frames(self) -> None:
-        initiator, responder = make_completed_sessions()
+        initiator, responder = memory_channel.completed_sessions()
         first = initiator.encrypt_message(b"first")[0]
         second = initiator.encrypt_message(b"second")[0]
 
@@ -215,7 +164,8 @@ class TestNoiseRefusals:
         session = domain.NoiseSession(
             factory.create(
                 domain.NoiseHandshakeConfig(
-                    psk=bytes([0x55] * 32), local_static_private_key=keypair.private_key
+                    psk=bytes([0x55] * 32),
+                    local_static_private_key=keypair.private_key,
                 )
             )
         )
@@ -244,7 +194,7 @@ class TestFramingAndChunking:
         payload_size: int,
         expected_frame_count: int,
     ) -> None:
-        initiator, responder = make_completed_sessions()
+        initiator, responder = memory_channel.completed_sessions()
         payload = hashlib.shake_256(b"apollo").digest(payload_size)
 
         encrypted_frames = initiator.encrypt_message(payload)
@@ -308,7 +258,7 @@ def _compress_with(dictionary: bytes, message: bytes) -> bytes:
 
 class TestMessageCompression:
     def test_should_shrink_repetitive_text_and_restore_it_exactly(self) -> None:
-        initiator, responder = make_completed_sessions()
+        initiator, responder = memory_channel.completed_sessions()
         message = ("🚀 chat history — 日本語 & café\n" * 9_000).encode()
 
         frames = initiator.encrypt_message(message)
@@ -429,18 +379,19 @@ async def _open_encrypted_channel_pair(
 ) -> tuple[
     domain.NoiseEncryptedChannel,
     domain.NoiseEncryptedChannel,
-    PairedMemoryChannel,
+    memory_channel.MemoryChannel,
     bytes,
 ]:
     keypair = crypto_adapter.X25519KeyPairGenerator().generate()
     psk = bytes([0x77] * 32)
     factory = noiseprotocol_adapter.NoiseProtocolCipherFactory()
-    init_transport, resp_transport = make_channel_pair()
+    init_transport, resp_transport = memory_channel.channel_pair()
 
     init_cipher = noise_initiator.cipher(psk, keypair.public_key)
     resp_cipher = factory.create(
         domain.NoiseHandshakeConfig(
-            psk=psk, local_static_private_key=keypair.private_key
+            psk=psk,
+            local_static_private_key=keypair.private_key,
         )
     )
 
@@ -464,10 +415,10 @@ async def _open_encrypted_channel_pair(
 
 class TestNoiseEncryptedChannel:
     @pytest.mark.parametrize("message", [b"client-hello", b""], ids=["text", "empty"])
-    def test_should_answer_a_message_sent_with_the_handshake_in_its_reply(
+    async def test_should_answer_a_message_sent_with_the_handshake_in_its_reply(
         self, message: bytes
     ) -> None:
-        async def _scenario() -> None:
+        async with asyncio.timeout(5):
             (
                 init_ch,
                 resp_ch,
@@ -480,68 +431,57 @@ class TestNoiseEncryptedChannel:
             await init_ch.send_message(b"next")
             assert await resp_ch.recv_message() == b"next"
 
-        asyncio.run(asyncio.wait_for(_scenario(), timeout=5))
-
-    def test_should_chunk_and_reassemble_large_unicode_payloads_over_channel(
+    async def test_should_chunk_and_reassemble_large_unicode_payloads_over_channel(
         self,
     ) -> None:
-        async def _scenario() -> None:
-            (
-                init_ch,
-                resp_ch,
-                init_transport,
-                _,
-            ) = await _open_encrypted_channel_pair()
-            large_unicode_payload = (
-                "🚀 Apollo history entry — 日本語 & café\n" * 5_000
-            ).encode()
-            assert len(large_unicode_payload) > domain.NOISE_MAX_MESSAGE_BYTES * 3
+        (
+            init_ch,
+            resp_ch,
+            init_transport,
+            _,
+        ) = await _open_encrypted_channel_pair()
+        large_unicode_payload = (
+            "🚀 Apollo history entry — 日本語 & café\n" * 5_000
+        ).encode()
+        assert len(large_unicode_payload) > domain.NOISE_MAX_MESSAGE_BYTES * 3
 
-            await init_ch.send_message(large_unicode_payload)
-            received = await resp_ch.recv_message()
+        await init_ch.send_message(large_unicode_payload)
+        received = await resp_ch.recv_message()
 
-            assert received == large_unicode_payload
-            assert all(
-                len(frame) <= domain.NOISE_MAX_MESSAGE_BYTES
-                for frame in init_transport.sent_frames
+        assert received == large_unicode_payload
+        assert all(
+            len(frame) <= domain.NOISE_MAX_MESSAGE_BYTES
+            for frame in init_transport.sent_frames
+        )
+
+    async def test_should_round_trip_empty_message_and_return_none_on_clean_close(
+        self,
+    ) -> None:
+        init_ch, resp_ch, _, _ = await _open_encrypted_channel_pair()
+
+        await resp_ch.send_message(b"")
+        assert await init_ch.recv_message() == b""
+
+        await init_ch.close()
+        assert await resp_ch.recv_message() is None
+
+    async def test_should_raise_truncated_message_error_when_peer_closes_mid_chunk(
+        self,
+    ) -> None:
+        initiator, responder = memory_channel.completed_sessions(
+            framing_config=domain.FramingConfig(
+                max_chunk_payload_bytes=8,
+                max_message_bytes=64,
             )
+        )
+        init_transport, resp_transport = memory_channel.channel_pair()
+        resp_channel = domain.NoiseEncryptedChannel(resp_transport, responder)
 
-        asyncio.run(_scenario())
+        encrypted_frames = initiator.encrypt_message(b"0123456789abcdef")
+        assert len(encrypted_frames) == 2
 
-    def test_should_round_trip_empty_message_and_return_none_on_clean_close(
-        self,
-    ) -> None:
-        async def _scenario() -> None:
-            init_ch, resp_ch, _, _ = await _open_encrypted_channel_pair()
+        await init_transport.send_bytes(encrypted_frames[0])
+        await init_transport.close()
 
-            await resp_ch.send_message(b"")
-            assert await init_ch.recv_message() == b""
-
-            await init_ch.close()
-            assert await resp_ch.recv_message() is None
-
-        asyncio.run(_scenario())
-
-    def test_should_raise_truncated_message_error_when_peer_closes_mid_chunk(
-        self,
-    ) -> None:
-        async def _scenario() -> None:
-            initiator, responder = make_completed_sessions(
-                framing_config=domain.FramingConfig(
-                    max_chunk_payload_bytes=8,
-                    max_message_bytes=64,
-                )
-            )
-            init_transport, resp_transport = make_channel_pair()
-            resp_channel = domain.NoiseEncryptedChannel(resp_transport, responder)
-
-            encrypted_frames = initiator.encrypt_message(b"0123456789abcdef")
-            assert len(encrypted_frames) == 2
-
-            await init_transport.send_bytes(encrypted_frames[0])
-            await init_transport.close()
-
-            with pytest.raises(domain.TruncatedMessageError):
-                await resp_channel.recv_message()
-
-        asyncio.run(_scenario())
+        with pytest.raises(domain.TruncatedMessageError):
+            await resp_channel.recv_message()

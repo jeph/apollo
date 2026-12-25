@@ -1,12 +1,11 @@
 from __future__ import annotations
 
-import asyncio
 import dataclasses
 import datetime as dt
 import json
 
 import pytest
-from tests.prompts import stubs
+from tests.prompts import recorders, stubs
 
 from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.prompts import domain as prompts_domain
@@ -15,70 +14,18 @@ _FIXED_TIME = dt.datetime(2026, 12, 12, 6, 0, tzinfo=dt.UTC)
 _FIXED_TIME_MS = chat_domain.datetime_to_epoch_ms(_FIXED_TIME)
 
 
-class _RecordingClarifyResolver:
-    def __init__(self, *, succeed: bool = True) -> None:
-        self.succeed = succeed
-        self.resolved_answers: list[tuple[str, str]] = []
-        self.skipped_ids: list[str] = []
-
-    def resolve_clarify(self, clarify_id: str, response: str) -> bool:
-        self.resolved_answers.append((clarify_id, response))
-        return self.succeed
-
-    def resolve_clarify_skip(self, clarify_id: str) -> bool:
-        self.skipped_ids.append(clarify_id)
-        return self.succeed
-
-
-class _RecordingApprovalResolver:
-    def __init__(self, *, succeed: bool = True) -> None:
-        self.succeed = succeed
-        self.pending: set[str] = set()
-        self.decisions: list[tuple[str, prompts_domain.ApprovalDecision, str]] = []
-
-    def is_approval_pending(self, session_key: str, request_id: str) -> bool:
-        del session_key
-        return request_id in self.pending
-
-    def resolve_approval(
-        self,
-        session_key: str,
-        choice: prompts_domain.ApprovalDecision,
-        *,
-        request_id: str,
-    ) -> bool:
-        self.decisions.append((session_key, choice, request_id))
-        return self.succeed
-
-
-class _RecordingPromptPublisher:
-    def __init__(self) -> None:
-        self.opened: list[prompts_domain.ActivePrompt] = []
-        self.closed: list[prompts_domain.PromptClosedEvent] = []
-
-    async def publish_prompt(self, prompt: prompts_domain.ActivePrompt) -> None:
-        self.opened.append(prompt)
-
-    async def publish_prompt_closed(
-        self,
-        event: prompts_domain.PromptClosedEvent,
-    ) -> None:
-        self.closed.append(event)
-
-
 def _make_service(
     *,
     clarify_succeed: bool = True,
-    approval_succeed: bool = True,
 ) -> tuple[
     prompts_domain.PromptService,
-    _RecordingClarifyResolver,
-    _RecordingApprovalResolver,
-    _RecordingPromptPublisher,
+    recorders.RecordingClarifyResolver,
+    recorders.RecordingApprovalResolver,
+    recorders.RecordingPromptPublisher,
 ]:
-    clarify = _RecordingClarifyResolver(succeed=clarify_succeed)
-    approval = _RecordingApprovalResolver(succeed=approval_succeed)
-    publisher = _RecordingPromptPublisher()
+    clarify = recorders.RecordingClarifyResolver(succeed=clarify_succeed)
+    approval = recorders.RecordingApprovalResolver()
+    publisher = recorders.RecordingPromptPublisher()
     counter = 0
 
     def _next_id() -> str:
@@ -231,535 +178,500 @@ class TestApprovalNormalization:
 
 
 class TestPromptServiceQuestions:
-    def test_should_open_and_resolve_single_select_question_by_choice(self) -> None:
-        async def _scenario() -> None:
-            service, clarify, _, publisher = _make_service()
+    async def test_should_open_and_resolve_single_select_question_by_choice(
+        self,
+    ) -> None:
+        service, clarify, _, publisher = _make_service()
 
-            opened = await service.open_question(
-                prompts_domain.OpenQuestionInput(
-                    clarify_id="abc123",
-                    conversation_id="conv-1",
-                    session_key="apollo:dm:conv-1",
-                    raw_question=(
-                        'Which time should I book?\nReply "skip" to skip this question.'
-                    ),
-                    raw_choices=["7:30 PM (Recommended)", "7:15 PM", "7:45 PM"],
-                    multi_select=False,
+        opened = await service.open_question(
+            prompts_domain.OpenQuestionInput(
+                clarify_id="abc123",
+                conversation_id="conv-1",
+                session_key="apollo:dm:conv-1",
+                raw_question=(
+                    'Which time should I book?\nReply "skip" to skip this question.'
                 ),
-            )
+                raw_choices=["7:30 PM (Recommended)", "7:15 PM", "7:45 PM"],
+                multi_select=False,
+            ),
+        )
 
-            expected_prompt = prompts_domain.ActivePrompt(
+        expected_prompt = prompts_domain.ActivePrompt(
+            prompt_id="clarify:abc123",
+            conversation_id="conv-1",
+            kind=prompts_domain.PromptKind.QUESTION,
+            timestamp_ms=_FIXED_TIME_MS,
+            question=prompts_domain.QuestionPrompt(
+                question="Which time should I book?",
+                choices=(
+                    prompts_domain.PromptChoice(label="7:30 PM", recommended=True),
+                    prompts_domain.PromptChoice(label="7:15 PM", recommended=False),
+                    prompts_domain.PromptChoice(label="7:45 PM", recommended=False),
+                ),
+                multi_select=False,
+            ),
+        )
+        assert opened == expected_prompt
+        assert publisher.opened == [expected_prompt]
+        assert service.list_active_prompts() == (expected_prompt,)
+
+        await service.respond(
+            prompts_domain.RespondPromptRequest(
+                prompt_id="clarify:abc123",
+                conversation_id="conv-1",
+                choice="7:30 PM",
+            ),
+        )
+
+        assert clarify.resolved_answers == [("abc123", "7:30 PM")]
+        assert service.list_active_prompts() == ()
+        assert publisher.closed == [
+            prompts_domain.PromptClosedEvent(
                 prompt_id="clarify:abc123",
                 conversation_id="conv-1",
                 kind=prompts_domain.PromptKind.QUESTION,
-                timestamp_ms=_FIXED_TIME_MS,
-                question=prompts_domain.QuestionPrompt(
-                    question="Which time should I book?",
-                    choices=(
-                        prompts_domain.PromptChoice(label="7:30 PM", recommended=True),
-                        prompts_domain.PromptChoice(label="7:15 PM", recommended=False),
-                        prompts_domain.PromptChoice(label="7:45 PM", recommended=False),
-                    ),
-                    multi_select=False,
-                ),
-            )
-            assert opened == expected_prompt
-            assert publisher.opened == [expected_prompt]
-            assert service.list_active_prompts() == (expected_prompt,)
+                reason=prompts_domain.PromptCloseReason.ANSWERED,
+            ),
+        ]
 
-            await service.respond(
-                prompts_domain.RespondPromptRequest(
-                    prompt_id="clarify:abc123",
-                    conversation_id="conv-1",
-                    choice="7:30 PM",
-                ),
-            )
-
-            assert clarify.resolved_answers == [("abc123", "7:30 PM")]
-            assert service.list_active_prompts() == ()
-            assert publisher.closed == [
-                prompts_domain.PromptClosedEvent(
-                    prompt_id="clarify:abc123",
-                    conversation_id="conv-1",
-                    kind=prompts_domain.PromptKind.QUESTION,
-                    reason=prompts_domain.PromptCloseReason.ANSWERED,
-                ),
-            ]
-
-        asyncio.run(_scenario())
-
-    def test_should_resolve_multi_select_question_as_deduplicated_json_list(
+    async def test_should_resolve_multi_select_question_as_deduplicated_json_list(
         self,
     ) -> None:
-        async def _scenario() -> None:
-            service, clarify, _, publisher = _make_service()
+        service, clarify, _, publisher = _make_service()
 
-            await service.open_question(
-                prompts_domain.OpenQuestionInput(
-                    clarify_id="multi1",
-                    conversation_id="conv-2",
-                    session_key="apollo:dm:conv-2",
-                    raw_question="What should the digest include?",
-                    raw_choices=[
-                        "Calendar 📅 (Recommended)",
-                        "Weather 🌤️",
-                        "Deliveries",
-                    ],
-                    multi_select=True,
-                ),
-            )
+        await service.open_question(
+            prompts_domain.OpenQuestionInput(
+                clarify_id="multi1",
+                conversation_id="conv-2",
+                session_key="apollo:dm:conv-2",
+                raw_question="What should the digest include?",
+                raw_choices=[
+                    "Calendar 📅 (Recommended)",
+                    "Weather 🌤️",
+                    "Deliveries",
+                ],
+                multi_select=True,
+            ),
+        )
 
-            await service.respond(
-                prompts_domain.RespondPromptRequest(
-                    prompt_id="clarify:multi1",
-                    conversation_id="conv-2",
-                    choices=("Calendar 📅", "Weather 🌤️", "calendar 📅"),
-                ),
-            )
+        await service.respond(
+            prompts_domain.RespondPromptRequest(
+                prompt_id="clarify:multi1",
+                conversation_id="conv-2",
+                choices=("Calendar 📅", "Weather 🌤️", "calendar 📅"),
+            ),
+        )
 
-            assert clarify.resolved_answers == [
-                (
-                    "multi1",
-                    json.dumps(["Calendar 📅", "Weather 🌤️"], ensure_ascii=False),
-                ),
-            ]
-            assert (
-                publisher.closed[-1].reason is prompts_domain.PromptCloseReason.ANSWERED
-            )
+        assert clarify.resolved_answers == [
+            (
+                "multi1",
+                json.dumps(["Calendar 📅", "Weather 🌤️"], ensure_ascii=False),
+            ),
+        ]
+        assert publisher.closed[-1].reason is prompts_domain.PromptCloseReason.ANSWERED
 
-        asyncio.run(_scenario())
+    async def test_should_wrap_multi_select_free_text_in_json_array(self) -> None:
+        service, clarify, _, _ = _make_service()
 
-    def test_should_wrap_multi_select_free_text_in_json_array(self) -> None:
-        async def _scenario() -> None:
-            service, clarify, _, _ = _make_service()
+        await service.open_question(
+            prompts_domain.OpenQuestionInput(
+                clarify_id="multi2",
+                conversation_id="conv-2",
+                session_key="apollo:dm:conv-2",
+                raw_question="Pick topics",
+                raw_choices=["News", "Weather"],
+                multi_select=True,
+            ),
+        )
 
-            await service.open_question(
-                prompts_domain.OpenQuestionInput(
-                    clarify_id="multi2",
-                    conversation_id="conv-2",
-                    session_key="apollo:dm:conv-2",
-                    raw_question="Pick topics",
-                    raw_choices=["News", "Weather"],
-                    multi_select=True,
-                ),
-            )
+        await service.respond(
+            prompts_domain.RespondPromptRequest(
+                prompt_id="clarify:multi2",
+                conversation_id="conv-2",
+                text="[custom] sports only",
+            ),
+        )
 
-            await service.respond(
-                prompts_domain.RespondPromptRequest(
-                    prompt_id="clarify:multi2",
-                    conversation_id="conv-2",
-                    text="[custom] sports only",
-                ),
-            )
+        assert clarify.resolved_answers == [
+            ("multi2", json.dumps(["[custom] sports only"], ensure_ascii=False)),
+        ]
 
-            assert clarify.resolved_answers == [
-                ("multi2", json.dumps(["[custom] sports only"], ensure_ascii=False)),
-            ]
-
-        asyncio.run(_scenario())
-
-    def test_should_distinguish_skip_button_from_literal_skip_free_text(self) -> None:
-        async def _scenario() -> None:
-            service, clarify, _, publisher = _make_service()
-
-            await service.open_question(
-                prompts_domain.OpenQuestionInput(
-                    clarify_id="q-skip",
-                    conversation_id="conv-1",
-                    session_key="apollo:dm:conv-1",
-                    raw_question="Anything else?",
-                    raw_choices=None,
-                ),
-            )
-            await service.respond(
-                prompts_domain.RespondPromptRequest(
-                    prompt_id="clarify:q-skip",
-                    conversation_id="conv-1",
-                    skip=True,
-                ),
-            )
-
-            assert clarify.skipped_ids == ["q-skip"]
-            assert clarify.resolved_answers == []
-            assert (
-                publisher.closed[-1].reason is prompts_domain.PromptCloseReason.SKIPPED
-            )
-
-            await service.open_question(
-                prompts_domain.OpenQuestionInput(
-                    clarify_id="q-literal",
-                    conversation_id="conv-1",
-                    session_key="apollo:dm:conv-1",
-                    raw_question="What word should I search for?",
-                    raw_choices=None,
-                ),
-            )
-            await service.respond(
-                prompts_domain.RespondPromptRequest(
-                    prompt_id="clarify:q-literal",
-                    conversation_id="conv-1",
-                    text="skip",
-                ),
-            )
-
-            assert (
-                publisher.closed[-1].reason is prompts_domain.PromptCloseReason.ANSWERED
-            )
-            assert clarify.resolved_answers == [("q-literal", "skip")]
-
-        asyncio.run(_scenario())
-
-    def test_should_reject_invalid_question_responses_without_closing_prompt(
+    async def test_should_distinguish_skip_button_from_literal_skip_free_text(
         self,
     ) -> None:
-        async def _scenario() -> None:
-            service, clarify, _, publisher = _make_service()
+        service, clarify, _, publisher = _make_service()
 
-            await service.open_question(
-                prompts_domain.OpenQuestionInput(
-                    clarify_id="q-val",
-                    conversation_id="conv-1",
-                    session_key="apollo:dm:conv-1",
-                    raw_question="Pick one",
-                    raw_choices=["A (Recommended)", "B"],
-                    multi_select=False,
-                ),
-            )
+        await service.open_question(
+            prompts_domain.OpenQuestionInput(
+                clarify_id="q-skip",
+                conversation_id="conv-1",
+                session_key="apollo:dm:conv-1",
+                raw_question="Anything else?",
+                raw_choices=None,
+            ),
+        )
+        await service.respond(
+            prompts_domain.RespondPromptRequest(
+                prompt_id="clarify:q-skip",
+                conversation_id="conv-1",
+                skip=True,
+            ),
+        )
 
-            invalid_requests = [
-                prompts_domain.RespondPromptRequest(
-                    prompt_id="clarify:q-val",
-                    conversation_id="conv-1",
-                ),
-                prompts_domain.RespondPromptRequest(
-                    prompt_id="clarify:q-val",
-                    conversation_id="conv-1",
-                    choice="A",
-                    skip=True,
-                ),
-                prompts_domain.RespondPromptRequest(
-                    prompt_id="clarify:q-val",
-                    conversation_id="conv-1",
-                    cancel=True,
-                ),
-                prompts_domain.RespondPromptRequest(
-                    prompt_id="clarify:q-val",
-                    conversation_id="conv-1",
-                    choice="Unknown",
-                ),
-                prompts_domain.RespondPromptRequest(
-                    prompt_id="clarify:q-val",
-                    conversation_id="conv-1",
-                    choices=("A",),
-                ),
-                prompts_domain.RespondPromptRequest(
-                    prompt_id="clarify:q-val",
-                    conversation_id="conv-1",
-                    text="   ",
-                ),
-                prompts_domain.RespondPromptRequest(
-                    prompt_id="clarify:q-val",
-                    conversation_id="conv-other",
-                    choice="A",
-                ),
-            ]
-            for bad_request in invalid_requests:
-                with pytest.raises(prompts_domain.InvalidPromptParamsError):
-                    await service.respond(bad_request)
+        assert clarify.skipped_ids == ["q-skip"]
+        assert clarify.resolved_answers == []
+        assert publisher.closed[-1].reason is prompts_domain.PromptCloseReason.SKIPPED
 
-            assert len(service.list_active_prompts()) == 1
-            assert clarify.resolved_answers == []
-            assert publisher.closed == []
+        await service.open_question(
+            prompts_domain.OpenQuestionInput(
+                clarify_id="q-literal",
+                conversation_id="conv-1",
+                session_key="apollo:dm:conv-1",
+                raw_question="What word should I search for?",
+                raw_choices=None,
+            ),
+        )
+        await service.respond(
+            prompts_domain.RespondPromptRequest(
+                prompt_id="clarify:q-literal",
+                conversation_id="conv-1",
+                text="skip",
+            ),
+        )
 
-        asyncio.run(_scenario())
+        assert publisher.closed[-1].reason is prompts_domain.PromptCloseReason.ANSWERED
+        assert clarify.resolved_answers == [("q-literal", "skip")]
 
-    def test_should_enforce_first_answer_wins_and_conflict_on_expired_hermes_waiter(
+    async def test_should_reject_invalid_question_responses_without_closing_prompt(
         self,
     ) -> None:
-        async def _scenario() -> None:
-            service, _, _, publisher = _make_service(clarify_succeed=False)
+        service, clarify, _, publisher = _make_service()
 
-            await service.open_question(
-                prompts_domain.OpenQuestionInput(
-                    clarify_id="q-stale",
+        await service.open_question(
+            prompts_domain.OpenQuestionInput(
+                clarify_id="q-val",
+                conversation_id="conv-1",
+                session_key="apollo:dm:conv-1",
+                raw_question="Pick one",
+                raw_choices=["A (Recommended)", "B"],
+                multi_select=False,
+            ),
+        )
+
+        invalid_requests = [
+            prompts_domain.RespondPromptRequest(
+                prompt_id="clarify:q-val",
+                conversation_id="conv-1",
+            ),
+            prompts_domain.RespondPromptRequest(
+                prompt_id="clarify:q-val",
+                conversation_id="conv-1",
+                choice="A",
+                skip=True,
+            ),
+            prompts_domain.RespondPromptRequest(
+                prompt_id="clarify:q-val",
+                conversation_id="conv-1",
+                cancel=True,
+            ),
+            prompts_domain.RespondPromptRequest(
+                prompt_id="clarify:q-val",
+                conversation_id="conv-1",
+                choice="Unknown",
+            ),
+            prompts_domain.RespondPromptRequest(
+                prompt_id="clarify:q-val",
+                conversation_id="conv-1",
+                choices=("A",),
+            ),
+            prompts_domain.RespondPromptRequest(
+                prompt_id="clarify:q-val",
+                conversation_id="conv-1",
+                text="   ",
+            ),
+            prompts_domain.RespondPromptRequest(
+                prompt_id="clarify:q-val",
+                conversation_id="conv-other",
+                choice="A",
+            ),
+        ]
+        for bad_request in invalid_requests:
+            with pytest.raises(prompts_domain.InvalidPromptParamsError):
+                await service.respond(bad_request)
+
+        assert len(service.list_active_prompts()) == 1
+        assert clarify.resolved_answers == []
+        assert publisher.closed == []
+
+    async def test_should_let_first_answer_win_and_conflict_on_expired_hermes_waiter(
+        self,
+    ) -> None:
+        service, _, _, publisher = _make_service(clarify_succeed=False)
+
+        await service.open_question(
+            prompts_domain.OpenQuestionInput(
+                clarify_id="q-stale",
+                conversation_id="conv-1",
+                session_key="apollo:dm:conv-1",
+                raw_question="Still there?",
+                raw_choices=["Yes", "No"],
+            ),
+        )
+
+        with pytest.raises(prompts_domain.PromptConflictError):
+            await service.respond(
+                prompts_domain.RespondPromptRequest(
+                    prompt_id="clarify:q-stale",
                     conversation_id="conv-1",
-                    session_key="apollo:dm:conv-1",
-                    raw_question="Still there?",
-                    raw_choices=["Yes", "No"],
+                    choice="Yes",
                 ),
             )
 
-            with pytest.raises(prompts_domain.PromptConflictError):
-                await service.respond(
-                    prompts_domain.RespondPromptRequest(
-                        prompt_id="clarify:q-stale",
-                        conversation_id="conv-1",
-                        choice="Yes",
-                    ),
-                )
+        assert service.list_active_prompts() == ()
+        assert publisher.closed[-1].reason is prompts_domain.PromptCloseReason.TIMED_OUT
 
-            assert service.list_active_prompts() == ()
-            assert (
-                publisher.closed[-1].reason
-                is prompts_domain.PromptCloseReason.TIMED_OUT
+        with pytest.raises(prompts_domain.PromptNotFoundError):
+            await service.respond(
+                prompts_domain.RespondPromptRequest(
+                    prompt_id="clarify:q-stale",
+                    conversation_id="conv-1",
+                    choice="Yes",
+                ),
             )
-
-            with pytest.raises(prompts_domain.PromptNotFoundError):
-                await service.respond(
-                    prompts_domain.RespondPromptRequest(
-                        prompt_id="clarify:q-stale",
-                        conversation_id="conv-1",
-                        choice="Yes",
-                    ),
-                )
-
-        asyncio.run(_scenario())
 
 
 class TestPromptServiceApprovals:
-    def test_should_open_and_resolve_exec_approval_preserving_buttons_and_reason(
+    async def test_should_open_and_resolve_exec_approval_preserving_buttons_and_reason(
         self,
     ) -> None:
-        async def _scenario() -> None:
-            service, _, approval, publisher = _make_service()
+        service, _, approval, publisher = _make_service()
 
-            opened = await service.open_approval(
-                prompts_domain.OpenApprovalInput(
-                    conversation_id="conv-nas",
-                    session_key="apollo:dm:conv-nas",
-                    request_id="req-99",
-                    command="rm -rf /volume1/backups/2025-11-*",
-                    raw_reason="recursive delete",
-                    raw_actions=(
-                        prompts_domain.RawApprovalAction(
-                            "Allow Once",
-                            "once",
-                            "primary",
-                        ),
-                        prompts_domain.RawApprovalAction(
-                            "Allow Session",
-                            "session",
-                            "",
-                        ),
-                        prompts_domain.RawApprovalAction(
-                            "Always Allow",
-                            "always",
-                            "",
-                        ),
-                        prompts_domain.RawApprovalAction("Deny", "deny", "danger"),
+        opened = await service.open_approval(
+            prompts_domain.OpenApprovalInput(
+                conversation_id="conv-nas",
+                session_key="apollo:dm:conv-nas",
+                request_id="req-99",
+                command="rm -rf /volume1/backups/2025-11-*",
+                raw_reason="recursive delete",
+                raw_actions=(
+                    prompts_domain.RawApprovalAction(
+                        "Allow Once",
+                        "once",
+                        "primary",
                     ),
-                    timeout_seconds=300,
+                    prompts_domain.RawApprovalAction(
+                        "Allow Session",
+                        "session",
+                        "",
+                    ),
+                    prompts_domain.RawApprovalAction(
+                        "Always Allow",
+                        "always",
+                        "",
+                    ),
+                    prompts_domain.RawApprovalAction("Deny", "deny", "danger"),
                 ),
-            )
+                timeout_seconds=300,
+            ),
+        )
 
-            assert opened == prompts_domain.ActivePrompt(
+        assert opened == prompts_domain.ActivePrompt(
+            prompt_id="approval:req-99",
+            conversation_id="conv-nas",
+            kind=prompts_domain.PromptKind.APPROVAL,
+            timestamp_ms=_FIXED_TIME_MS,
+            approval=prompts_domain.ApprovalPrompt(
+                command="rm -rf /volume1/backups/2025-11-*",
+                reason="recursive delete",
+                actions=(
+                    prompts_domain.ApprovalAction(
+                        label="Allow Once",
+                        choice=prompts_domain.ApprovalDecision.ONCE,
+                        style=prompts_domain.PromptActionStyle.PRIMARY,
+                    ),
+                    prompts_domain.ApprovalAction(
+                        label="Allow Session",
+                        choice=prompts_domain.ApprovalDecision.SESSION,
+                        style=prompts_domain.PromptActionStyle.SECONDARY,
+                    ),
+                    prompts_domain.ApprovalAction(
+                        label="Always Allow",
+                        choice=prompts_domain.ApprovalDecision.ALWAYS,
+                        style=prompts_domain.PromptActionStyle.SECONDARY,
+                    ),
+                    prompts_domain.ApprovalAction(
+                        label="Deny",
+                        choice=prompts_domain.ApprovalDecision.DENY,
+                        style=prompts_domain.PromptActionStyle.DANGER,
+                    ),
+                ),
+                smart_denied=False,
+                timeout_seconds=300,
+            ),
+        )
+
+        await service.respond(
+            prompts_domain.RespondPromptRequest(
+                prompt_id="approval:req-99",
+                conversation_id="conv-nas",
+                choice="once",
+            ),
+        )
+
+        assert approval.decisions == [
+            (
+                "apollo:dm:conv-nas",
+                prompts_domain.ApprovalDecision.ONCE,
+                "req-99",
+            ),
+        ]
+        assert publisher.closed == [
+            prompts_domain.PromptClosedEvent(
                 prompt_id="approval:req-99",
                 conversation_id="conv-nas",
                 kind=prompts_domain.PromptKind.APPROVAL,
-                timestamp_ms=_FIXED_TIME_MS,
-                approval=prompts_domain.ApprovalPrompt(
-                    command="rm -rf /volume1/backups/2025-11-*",
-                    reason="recursive delete",
-                    actions=(
-                        prompts_domain.ApprovalAction(
-                            label="Allow Once",
-                            choice=prompts_domain.ApprovalDecision.ONCE,
-                            style=prompts_domain.PromptActionStyle.PRIMARY,
-                        ),
-                        prompts_domain.ApprovalAction(
-                            label="Allow Session",
-                            choice=prompts_domain.ApprovalDecision.SESSION,
-                            style=prompts_domain.PromptActionStyle.SECONDARY,
-                        ),
-                        prompts_domain.ApprovalAction(
-                            label="Always Allow",
-                            choice=prompts_domain.ApprovalDecision.ALWAYS,
-                            style=prompts_domain.PromptActionStyle.SECONDARY,
-                        ),
-                        prompts_domain.ApprovalAction(
-                            label="Deny",
-                            choice=prompts_domain.ApprovalDecision.DENY,
-                            style=prompts_domain.PromptActionStyle.DANGER,
-                        ),
-                    ),
-                    smart_denied=False,
-                    timeout_seconds=300,
-                ),
-            )
+                reason=prompts_domain.PromptCloseReason.ANSWERED,
+            ),
+        ]
 
+    async def test_should_omit_generic_reason_and_reject_unoffered_approval_choice(
+        self,
+    ) -> None:
+        service, _, approval, _ = _make_service()
+
+        opened = await service.open_approval(
+            prompts_domain.OpenApprovalInput(
+                conversation_id="conv-nas",
+                session_key="apollo:dm:conv-nas",
+                request_id="req-deny-only",
+                command="find /volume1/backups -delete",
+                raw_reason="dangerous command",
+                raw_actions=(
+                    prompts_domain.RawApprovalAction("Deny", "deny", "danger"),
+                ),
+            ),
+        )
+
+        assert opened.approval is not None
+        assert opened.approval.reason is None
+
+        with pytest.raises(prompts_domain.InvalidPromptParamsError):
             await service.respond(
                 prompts_domain.RespondPromptRequest(
-                    prompt_id="approval:req-99",
+                    prompt_id="approval:req-deny-only",
                     conversation_id="conv-nas",
                     choice="once",
                 ),
             )
 
-            assert approval.decisions == [
-                (
-                    "apollo:dm:conv-nas",
-                    prompts_domain.ApprovalDecision.ONCE,
-                    "req-99",
-                ),
-            ]
-            assert publisher.closed == [
-                prompts_domain.PromptClosedEvent(
-                    prompt_id="approval:req-99",
-                    conversation_id="conv-nas",
-                    kind=prompts_domain.PromptKind.APPROVAL,
-                    reason=prompts_domain.PromptCloseReason.ANSWERED,
-                ),
-            ]
-
-        asyncio.run(_scenario())
-
-    def test_should_omit_generic_reason_and_reject_unoffered_approval_choice(
-        self,
-    ) -> None:
-        async def _scenario() -> None:
-            service, _, approval, _ = _make_service()
-
-            opened = await service.open_approval(
-                prompts_domain.OpenApprovalInput(
-                    conversation_id="conv-nas",
-                    session_key="apollo:dm:conv-nas",
-                    request_id="req-deny-only",
-                    command="find /volume1/backups -delete",
-                    raw_reason="dangerous command",
-                    raw_actions=(
-                        prompts_domain.RawApprovalAction("Deny", "deny", "danger"),
-                    ),
-                ),
-            )
-
-            assert opened.approval is not None
-            assert opened.approval.reason is None
-
-            with pytest.raises(prompts_domain.InvalidPromptParamsError):
-                await service.respond(
-                    prompts_domain.RespondPromptRequest(
-                        prompt_id="approval:req-deny-only",
-                        conversation_id="conv-nas",
-                        choice="once",
-                    ),
-                )
-
-            with pytest.raises(prompts_domain.InvalidPromptParamsError):
-                await service.respond(
-                    prompts_domain.RespondPromptRequest(
-                        prompt_id="approval:req-deny-only",
-                        conversation_id="conv-nas",
-                        skip=True,
-                    ),
-                )
-
-            assert approval.decisions == []
-
+        with pytest.raises(prompts_domain.InvalidPromptParamsError):
             await service.respond(
                 prompts_domain.RespondPromptRequest(
                     prompt_id="approval:req-deny-only",
                     conversation_id="conv-nas",
-                    choice="deny",
+                    skip=True,
                 ),
             )
-            assert approval.decisions == [
-                (
-                    "apollo:dm:conv-nas",
-                    prompts_domain.ApprovalDecision.DENY,
-                    "req-deny-only",
-                ),
-            ]
 
-        asyncio.run(_scenario())
+        assert approval.decisions == []
 
-    def test_should_close_prompt_idempotently_by_hermes_id_and_by_conversation(
+        await service.respond(
+            prompts_domain.RespondPromptRequest(
+                prompt_id="approval:req-deny-only",
+                conversation_id="conv-nas",
+                choice="deny",
+            ),
+        )
+        assert approval.decisions == [
+            (
+                "apollo:dm:conv-nas",
+                prompts_domain.ApprovalDecision.DENY,
+                "req-deny-only",
+            ),
+        ]
+
+    async def test_should_close_prompt_idempotently_by_hermes_id_and_by_conversation(
         self,
     ) -> None:
-        async def _scenario() -> None:
-            service, _, _, publisher = _make_service()
+        service, _, _, publisher = _make_service()
 
+        await service.open_approval(
+            prompts_domain.OpenApprovalInput(
+                conversation_id="conv-1",
+                session_key="apollo:dm:conv-1",
+                request_id="req-1",
+                command="rm -rf /tmp/a",
+                raw_actions=(
+                    prompts_domain.RawApprovalAction("Deny", "deny", "danger"),
+                ),
+            ),
+        )
+        await service.open_question(
+            prompts_domain.OpenQuestionInput(
+                clarify_id="c-1",
+                conversation_id="conv-1",
+                session_key="apollo:dm:conv-1",
+                raw_question="Confirm?",
+            ),
+        )
+
+        closed_first = await service.close_prompt_by_hermes_id(
+            kind=prompts_domain.PromptKind.APPROVAL,
+            hermes_id="req-1",
+            reason=prompts_domain.PromptCloseReason.TIMED_OUT,
+        )
+        closed_second = await service.close_prompt_by_hermes_id(
+            kind=prompts_domain.PromptKind.APPROVAL,
+            hermes_id="req-1",
+            reason=prompts_domain.PromptCloseReason.TIMED_OUT,
+        )
+        closed_remaining = await service.on_conversation_turn_completed("conv-1")
+
+        assert closed_first is True
+        assert closed_second is False
+        assert closed_remaining == 1
+        assert [event.prompt_id for event in publisher.closed] == [
+            "approval:req-1",
+            "clarify:c-1",
+        ]
+        assert [event.reason for event in publisher.closed] == [
+            prompts_domain.PromptCloseReason.TIMED_OUT,
+            prompts_domain.PromptCloseReason.CANCELLED,
+        ]
+
+    async def test_should_keep_only_approvals_hermes_still_waits_for_after_a_turn(
+        self,
+    ) -> None:
+        service, _, approval, publisher = _make_service()
+        for request_id in ("turn", "helper-1", "helper-2"):
             await service.open_approval(
                 prompts_domain.OpenApprovalInput(
                     conversation_id="conv-1",
                     session_key="apollo:dm:conv-1",
-                    request_id="req-1",
-                    command="rm -rf /tmp/a",
+                    request_id=request_id,
+                    command=f"rm -rf /tmp/{request_id}",
                     raw_actions=(
                         prompts_domain.RawApprovalAction("Deny", "deny", "danger"),
                     ),
                 ),
             )
-            await service.open_question(
-                prompts_domain.OpenQuestionInput(
-                    clarify_id="c-1",
-                    conversation_id="conv-1",
-                    session_key="apollo:dm:conv-1",
-                    raw_question="Confirm?",
-                ),
-            )
+        await service.open_question(
+            prompts_domain.OpenQuestionInput(
+                clarify_id="c-1",
+                conversation_id="conv-1",
+                session_key="apollo:dm:conv-1",
+                raw_question="Confirm?",
+            ),
+        )
+        approval.pending = {"helper-1", "helper-2"}
 
-            closed_first = await service.close_prompt_by_hermes_id(
-                kind=prompts_domain.PromptKind.APPROVAL,
-                hermes_id="req-1",
-                reason=prompts_domain.PromptCloseReason.TIMED_OUT,
-            )
-            closed_second = await service.close_prompt_by_hermes_id(
-                kind=prompts_domain.PromptKind.APPROVAL,
-                hermes_id="req-1",
-                reason=prompts_domain.PromptCloseReason.TIMED_OUT,
-            )
-            closed_remaining = await service.on_conversation_turn_completed("conv-1")
+        await service.on_conversation_turn_completed("conv-1")
 
-            assert closed_first is True
-            assert closed_second is False
-            assert closed_remaining == 1
-            assert [event.prompt_id for event in publisher.closed] == [
-                "approval:req-1",
-                "clarify:c-1",
-            ]
-            assert [event.reason for event in publisher.closed] == [
-                prompts_domain.PromptCloseReason.TIMED_OUT,
-                prompts_domain.PromptCloseReason.CANCELLED,
-            ]
-
-        asyncio.run(_scenario())
-
-    def test_should_keep_only_approvals_hermes_still_waits_for_after_a_turn(
-        self,
-    ) -> None:
-        async def _scenario() -> None:
-            service, _, approval, publisher = _make_service()
-            for request_id in ("turn", "helper-1", "helper-2"):
-                await service.open_approval(
-                    prompts_domain.OpenApprovalInput(
-                        conversation_id="conv-1",
-                        session_key="apollo:dm:conv-1",
-                        request_id=request_id,
-                        command=f"rm -rf /tmp/{request_id}",
-                        raw_actions=(
-                            prompts_domain.RawApprovalAction("Deny", "deny", "danger"),
-                        ),
-                    ),
-                )
-            await service.open_question(
-                prompts_domain.OpenQuestionInput(
-                    clarify_id="c-1",
-                    conversation_id="conv-1",
-                    session_key="apollo:dm:conv-1",
-                    raw_question="Confirm?",
-                ),
-            )
-            approval.pending = {"helper-1", "helper-2"}
-
-            await service.on_conversation_turn_completed("conv-1")
-
-            assert [event.prompt_id for event in publisher.closed] == [
-                "approval:turn",
-                "clarify:c-1",
-            ]
-            assert [item.prompt_id for item in service.list_active_prompts()] == [
-                "approval:helper-1",
-                "approval:helper-2",
-            ]
-
-        asyncio.run(_scenario())
+        assert [event.prompt_id for event in publisher.closed] == [
+            "approval:turn",
+            "clarify:c-1",
+        ]
+        assert [item.prompt_id for item in service.list_active_prompts()] == [
+            "approval:helper-1",
+            "approval:helper-2",
+        ]

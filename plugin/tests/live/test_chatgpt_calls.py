@@ -128,13 +128,13 @@ class TestStartingACall:
     def test_should_return_the_answer_and_the_id_from_the_location(self) -> None:
         assert _start(_answer()) == domain.Call("rtc_Ab-1", _ANSWER_SDP)
 
-    def test_should_send_the_offer_with_the_session_for_a_hermes_voice(self) -> None:
+    async def test_should_send_the_offer_with_the_session_for_a_hermes_voice(
+        self,
+    ) -> None:
         exchange = _Exchange(_answer())
 
-        asyncio.run(
-            _calls(exchange).start(
-                domain.Offer(sdp=_OFFER_SDP, language="en-US", voice="sol")
-            )
+        await _calls(exchange).start(
+            domain.Offer(sdp=_OFFER_SDP, language="en-US", voice="sol")
         )
 
         (request,) = exchange.requests
@@ -248,19 +248,18 @@ class TestAnswersThatAreNoCall:
 
         assert _start(_answer(sdp.encode())).answer_sdp == sdp
 
-    def test_should_stop_waiting_for_a_provider_that_does_not_answer(self) -> None:
+    async def test_should_stop_waiting_for_a_provider_that_does_not_answer(
+        self,
+    ) -> None:
         exchange = _StuckExchange()
 
-        async def start() -> None:
-            try:
+        try:
+            with pytest.raises(domain.UnavailableError):
                 await _calls(exchange, timeout_seconds=0.02).start(
                     domain.Offer(sdp=_OFFER_SDP, language="en-US")
                 )
-            finally:
-                exchange.release.set()
-
-        with pytest.raises(domain.UnavailableError):
-            asyncio.run(start())
+        finally:
+            exchange.release.set()
 
 
 class TestUsedUpAllowance:

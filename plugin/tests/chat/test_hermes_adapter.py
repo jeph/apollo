@@ -4,17 +4,16 @@ import asyncio
 import contextlib
 import dataclasses
 import datetime as dt
-import enum
 import json
 import sys
 import types
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from tests.chat import messages, stubs
+from tests.chat import fakes, messages, stubs
+from tests.chat import hermes_platform as hermes
 
 from apollo_plugin.chat import (
-    activity,
     attachments,
     event_broadcaster,
     hermes_persistence,
@@ -35,29 +34,6 @@ if TYPE_CHECKING:
 _FIXED_TIME = dt.datetime(2026, 12, 11, 17, 0, tzinfo=dt.UTC)
 
 
-class _FakePlatform(enum.StrEnum):
-    APOLLO = "apollo"
-
-
-class _FakeMessageType(enum.StrEnum):
-    TEXT = "text"
-    COMMAND = "command"
-    DOCUMENT = "document"
-
-
-class _FakeOutcome(enum.StrEnum):
-    SUCCESS = "success"
-    FAILURE = "failure"
-    CANCELLED = "cancelled"
-
-
-@dataclasses.dataclass
-class _FakeSendResult:
-    success: bool
-    message_id: str | None = None
-    error: str | None = None
-
-
 @dataclasses.dataclass
 class _FakeSource:
     chat_id: str
@@ -67,14 +43,14 @@ class _FakeSource:
     user_name: str | None
     message_id: str | None
     profile: str | None = None
-    platform: _FakePlatform = _FakePlatform.APOLLO
+    platform: hermes.Platform = hermes.Platform.APOLLO
     thread_id: str | None = None
 
 
 @dataclasses.dataclass
 class _FakeMessageEvent:
     text: str
-    message_type: _FakeMessageType
+    message_type: hermes.MessageType
     user_id: str | None
     user_name: str | None
     source: _FakeSource
@@ -268,57 +244,14 @@ class _FakeGatewaySession:
         self.disconnected = True
 
 
-class _InMemoryDedupStore:
-    def __init__(self) -> None:
-        self._seen: set[str] = set()
-
-    def try_record(self, client_message_id: str, created_at: dt.datetime) -> bool:
-        del created_at
-        if client_message_id in self._seen:
-            return False
-        self._seen.add(client_message_id)
-        return True
-
-    def delete(self, client_message_id: str) -> None:
-        self._seen.discard(client_message_id)
-
-    def prune_older_than(self, cutoff: dt.datetime) -> int:
-        del cutoff
-        return 0
-
-
-class _RecordingPublisher:
-    def __init__(self) -> None:
-        self.turns: list[chat_domain.TurnEvent] = []
-        self.messages: list[chat_domain.ChatMessageEvent] = []
-        self.deltas: list[chat_domain.DeltaEvent] = []
-        self.steps: list[activity.StepEvent] = []
-        self.step_deltas: list[activity.StepDeltaEvent] = []
-
-    async def publish_turn(self, event: chat_domain.TurnEvent) -> None:
-        self.turns.append(event)
-
-    async def publish_message(self, event: chat_domain.ChatMessageEvent) -> None:
-        self.messages.append(event)
-
-    async def publish_delta(self, event: chat_domain.DeltaEvent) -> None:
-        self.deltas.append(event)
-
-    async def publish_step(self, event: activity.StepEvent) -> None:
-        self.steps.append(event)
-
-    async def publish_step_delta(self, event: activity.StepDeltaEvent) -> None:
-        self.step_deltas.append(event)
-
-
 def _create_test_adapter(
     *,
     relay_url: str | None = "wss://r.example",
     screens: screen_domain.ScreenService = stubs.UNUSED,
     phone: phone_service.PhoneControlService = stubs.UNUSED,
-) -> tuple[Any, _FakeGatewaySession, _RecordingPublisher, list[bool]]:
+) -> tuple[Any, _FakeGatewaySession, fakes.RecordingPublisher, list[bool]]:
     fake_session = _FakeGatewaySession()
-    publisher = _RecordingPublisher()
+    publisher = fakes.RecordingPublisher()
     closed_flag: list[bool] = []
     scheduler = event_broadcaster.AsyncioDeltaFlushScheduler()
 
@@ -328,7 +261,7 @@ def _create_test_adapter(
         chat_service = chat_domain.ChatService(
             dataclasses.replace(
                 stubs.CHAT,
-                dedup_store=_InMemoryDedupStore(),
+                dedup_store=fakes.MemoryDedupStore(),
                 dispatcher=dispatcher,
                 event_publisher=publisher,
                 messages=messages.MemoryMessages(),
@@ -362,11 +295,11 @@ def _create_test_adapter(
 
     symbols = hermes_platform_adapter.HermesPlatformSymbols(
         base_adapter_cls=_FakeBasePlatformAdapter,
-        send_result_cls=_FakeSendResult,
-        platform_factory=_FakePlatform,
+        send_result_cls=hermes.SendResult,
+        platform_factory=hermes.Platform,
         message_event_cls=_FakeMessageEvent,
-        text_message_type=_FakeMessageType.TEXT,
-        command_message_type=_FakeMessageType.COMMAND,
+        text_message_type=hermes.MessageType.TEXT,
+        command_message_type=hermes.MessageType.COMMAND,
         translate={
             "gateway.queue.queued": "Queued.",
             "gateway.steer.queued_starting": "Starting.",
@@ -390,26 +323,23 @@ class TestHermesPlatformAdapter:
         assert adapter.authorization_is_upstream is True
         assert adapter.MAX_MESSAGE_LENGTH == chat_domain.MAX_MESSAGE_TEXT_BYTES
 
-    def test_should_reject_dispatch_before_connect_and_close_resources_on_disconnect(
+    async def test_should_reject_dispatch_before_connect_and_close_on_disconnect(
         self,
     ) -> None:
         adapter, fake_session, _, closed_flag = _create_test_adapter()
 
-        async def _exercise() -> None:
-            with pytest.raises(chat_domain.GatewayUnavailableError):
-                await adapter.dispatch_message(
-                    chat_domain.InboundChatMessage(
-                        conversation_id="conv-1",
-                        client_message_id="msg-0",
-                        text="before connect",
-                        sender=chat_domain.AuthenticatedSender("dev-1", "Phone"),
-                    ),
-                )
+        with pytest.raises(chat_domain.GatewayUnavailableError):
+            await adapter.dispatch_message(
+                chat_domain.InboundChatMessage(
+                    conversation_id="conv-1",
+                    client_message_id="msg-0",
+                    text="before connect",
+                    sender=chat_domain.AuthenticatedSender("dev-1", "Phone"),
+                ),
+            )
 
-            assert await adapter.connect() is True
-            await adapter.disconnect()
-
-        asyncio.run(_exercise())
+        assert await adapter.connect() is True
+        await adapter.disconnect()
 
         assert fake_session.connect_overrides == ["wss://r.example"]
         assert fake_session.disconnected is True
@@ -417,7 +347,7 @@ class TestHermesPlatformAdapter:
         assert adapter.marked_disconnected is True
         assert closed_flag == [True]
 
-    def test_should_look_at_the_screen_from_a_tool_thread_only_while_connected(
+    async def test_should_look_at_the_screen_from_a_tool_thread_only_while_connected(
         self,
     ) -> None:
         seen = screen_domain.Picture("Maps", "picture-1", b"jpeg")
@@ -429,22 +359,20 @@ class TestHermesPlatformAdapter:
         screens: Any = types.SimpleNamespace(look=_look)
         adapter, _, _, _ = _create_test_adapter(screens=screens)
 
-        async def _exercise() -> tuple[object, object, object]:
-            before = adapter.look_at_screen("trip", picture=True)
-            await adapter.connect()
-            during = await asyncio.to_thread(
-                lambda: adapter.look_at_screen("trip", picture=True).result(timeout=5)
-            )
-            await adapter.disconnect()
-            return before, during, adapter.look_at_screen("trip", picture=True)
+        before = adapter.look_at_screen("trip", picture=True)
+        await adapter.connect()
+        during = await asyncio.to_thread(
+            lambda: adapter.look_at_screen("trip", picture=True).result(timeout=5)
+        )
+        await adapter.disconnect()
 
-        assert asyncio.run(_exercise()) == (
+        assert (before, during, adapter.look_at_screen("trip", picture=True)) == (
             None,
             seen,
             None,
         )
 
-    def test_should_control_the_phone_from_a_tool_thread_only_while_connected(
+    async def test_should_control_the_phone_from_a_tool_thread_only_while_connected(
         self,
     ) -> None:
         action = phone_domain.PressKey(phone_domain.PhoneKey.HOME)
@@ -462,49 +390,50 @@ class TestHermesPlatformAdapter:
         phone: Any = types.SimpleNamespace(act=_act)
         adapter, _, _, _ = _create_test_adapter(phone=phone)
 
-        async def _exercise() -> tuple[object, object, object]:
-            before = adapter.control_phone("trip", action, permit)
-            await adapter.connect()
-            during = await asyncio.to_thread(
-                lambda: adapter.control_phone("trip", action, permit).result(timeout=5)
-            )
-            await adapter.disconnect()
-            return before, during, adapter.control_phone("trip", action, permit)
+        before = adapter.control_phone("trip", action, permit)
+        await adapter.connect()
+        during = await asyncio.to_thread(
+            lambda: adapter.control_phone("trip", action, permit).result(timeout=5)
+        )
+        await adapter.disconnect()
 
-        assert asyncio.run(_exercise()) == (None, report, None)
+        assert (before, during, adapter.control_phone("trip", action, permit)) == (
+            None,
+            report,
+            None,
+        )
 
-    def test_should_opt_in_to_hermes_plugin_rewiring_when_connected(self) -> None:
+    async def test_should_opt_in_to_hermes_plugin_rewiring_when_connected(self) -> None:
         adapter, _, _, _ = _create_test_adapter()
 
-        asyncio.run(adapter.connect())
+        await adapter.connect()
 
         assert adapter.handlers_wired is True
 
-    def test_should_remember_what_the_phone_offered_with_each_message(self) -> None:
+    async def test_should_remember_what_the_phone_offered_with_each_message(
+        self,
+    ) -> None:
         adapter, _, _, _ = _create_test_adapter()
 
-        async def _exercise() -> None:
-            await adapter.connect()
-            adapter.set_message_handler(object())
-            sender = chat_domain.AuthenticatedSender("dev-1", "Phone")
-            for message_id, can_show_screen, can_control_phone in (
-                ("controlled", True, True),
-                ("phone", True, False),
-                ("desktop", False, False),
-                ("control without a screen", False, True),
-            ):
-                await adapter.dispatch_message(
-                    chat_domain.InboundChatMessage(
-                        "conv-1",
-                        message_id,
-                        "What is this?",
-                        sender,
-                        can_show_screen=can_show_screen,
-                        can_control_phone=can_control_phone,
-                    )
+        await adapter.connect()
+        adapter.set_message_handler(object())
+        sender = chat_domain.AuthenticatedSender("dev-1", "Phone")
+        for message_id, can_show_screen, can_control_phone in (
+            ("controlled", True, True),
+            ("phone", True, False),
+            ("desktop", False, False),
+            ("control without a screen", False, True),
+        ):
+            await adapter.dispatch_message(
+                chat_domain.InboundChatMessage(
+                    "conv-1",
+                    message_id,
+                    "What is this?",
+                    sender,
+                    can_show_screen=can_show_screen,
+                    can_control_phone=can_control_phone,
                 )
-
-        asyncio.run(_exercise())
+            )
 
         assert {
             message_id: adapter.screen_access(message_id)
@@ -523,38 +452,37 @@ class TestHermesPlatformAdapter:
             "unknown": None,
         }
 
-    def test_should_dispatch_commands_and_emit_turn_and_reply_events(self) -> None:
+    async def test_should_dispatch_commands_and_emit_turn_and_reply_events(
+        self,
+    ) -> None:
         adapter, _, publisher, _ = _create_test_adapter()
 
-        async def _exercise() -> _FakeSendResult:
-            await adapter.connect()
-            adapter.set_message_handler(object())
-            await adapter.dispatch_message(
-                chat_domain.InboundChatMessage(
-                    conversation_id="conv-1",
-                    client_message_id="msg-1",
-                    text="/help",
-                    sender=chat_domain.AuthenticatedSender("dev-1", "Phone"),
-                ),
-            )
-            dispatched_event = adapter.handled_events[0]
-            await adapter.on_processing_start(dispatched_event)
-            raw_send_result = await adapter.send(
-                "conv-1",
-                "Help reply",
-                reply_to="msg-1",
-            )
-            assert isinstance(raw_send_result, _FakeSendResult)
-            await adapter.on_processing_complete(
-                dispatched_event,
-                _FakeOutcome.CANCELLED,
-            )
-            await adapter.disconnect()
-            return raw_send_result
+        await adapter.connect()
+        adapter.set_message_handler(object())
+        await adapter.dispatch_message(
+            chat_domain.InboundChatMessage(
+                conversation_id="conv-1",
+                client_message_id="msg-1",
+                text="/help",
+                sender=chat_domain.AuthenticatedSender("dev-1", "Phone"),
+            ),
+        )
+        dispatched_event = adapter.handled_events[0]
+        await adapter.on_processing_start(dispatched_event)
+        raw_send_result = await adapter.send(
+            "conv-1",
+            "Help reply",
+            reply_to="msg-1",
+        )
+        assert isinstance(raw_send_result, hermes.SendResult)
+        await adapter.on_processing_complete(
+            dispatched_event,
+            hermes.Outcome.CANCELLED,
+        )
+        await adapter.disconnect()
+        send_result = raw_send_result
 
-        send_result = asyncio.run(_exercise())
-
-        assert adapter.handled_events[0].message_type is _FakeMessageType.COMMAND
+        assert adapter.handled_events[0].message_type is hermes.MessageType.COMMAND
         assert adapter.handled_events[0].source.chat_id == "conv-1"
         assert adapter.handled_events[0].source.chat_type == "dm"
         assert send_result.success is True
@@ -574,150 +502,139 @@ class TestHermesPlatformAdapter:
             ("/steer", "Next turn.", chat_domain.PendingKind.DEFERRED_STEER),
         ],
     )
-    def test_should_keep_follow_up_receipts_out_of_the_running_reply(
+    async def test_should_keep_follow_up_receipts_out_of_the_running_reply(
         self, command: str, reply: str, kind: chat_domain.PendingKind
     ) -> None:
         adapter, _, publisher, _ = _create_test_adapter()
 
-        async def _exercise() -> None:
-            await adapter.connect()
-            adapter.set_message_handler(object())
-            sender = chat_domain.AuthenticatedSender("dev-1", "Phone")
-            await adapter.dispatch_message(
-                chat_domain.InboundChatMessage("conv-1", "msg-1", "Start", sender)
-            )
-            first = adapter.handled_events[0]
-            await adapter.on_processing_start(first)
-            adapter.start_session(first)
-            follow_up = asyncio.create_task(
-                adapter.dispatch_message(
-                    chat_domain.InboundChatMessage(
-                        "conv-1", "msg-2", f"{command} guidance", sender
-                    )
+        await adapter.connect()
+        adapter.set_message_handler(object())
+        sender = chat_domain.AuthenticatedSender("dev-1", "Phone")
+        await adapter.dispatch_message(
+            chat_domain.InboundChatMessage("conv-1", "msg-1", "Start", sender)
+        )
+        first = adapter.handled_events[0]
+        await adapter.on_processing_start(first)
+        adapter.start_session(first)
+        follow_up = asyncio.create_task(
+            adapter.dispatch_message(
+                chat_domain.InboundChatMessage(
+                    "conv-1", "msg-2", f"{command} guidance", sender
                 )
             )
-            await asyncio.sleep(0)
-            await adapter.send("conv-1", reply, reply_to="msg-2")
-            assert await follow_up is kind
-            await adapter.send("conv-1", "First answer", reply_to="msg-1")
-            await adapter.on_processing_complete(first, _FakeOutcome.SUCCESS)
-            second = adapter.handled_events[1]
-            await adapter.on_processing_start(second)
-            await adapter.send("conv-1", "Next answer", reply_to="msg-2")
-            await adapter.on_processing_complete(second, _FakeOutcome.SUCCESS)
-            await adapter.disconnect()
-
-        asyncio.run(_exercise())
+        )
+        await asyncio.sleep(0)
+        await adapter.send("conv-1", reply, reply_to="msg-2")
+        assert await follow_up is kind
+        await adapter.send("conv-1", "First answer", reply_to="msg-1")
+        await adapter.on_processing_complete(first, hermes.Outcome.SUCCESS)
+        second = adapter.handled_events[1]
+        await adapter.on_processing_start(second)
+        await adapter.send("conv-1", "Next answer", reply_to="msg-2")
+        await adapter.on_processing_complete(second, hermes.Outcome.SUCCESS)
+        await adapter.disconnect()
         assert [msg.content for msg in publisher.messages] == [
             "First answer",
             "Next answer",
         ]
 
-    def test_should_keep_the_answer_when_a_follow_up_ran_as_its_own_turn(self) -> None:
+    async def test_should_keep_the_answer_when_a_follow_up_ran_as_its_own_turn(
+        self,
+    ) -> None:
         adapter, _, publisher, _ = _create_test_adapter()
 
-        async def _exercise() -> None:
-            await adapter.connect()
-            adapter.set_message_handler(object())
-            await adapter.dispatch_message(_message("msg-1", _FIRST))
-            first = adapter.handled_events[0]
-            await adapter.on_processing_start(first)
-            adapter.start_session(first)
-            follow_up = asyncio.create_task(
-                adapter.dispatch_message(_message("msg-2", "/steer guidance"))
-            )
-            await asyncio.sleep(0)
-            adapter.handled_events[1].admit()
-            await adapter.send("conv-1", "Next answer", reply_to="msg-2")
-            follow_up.cancel()
-            await adapter.disconnect()
-
-        asyncio.run(_exercise())
+        await adapter.connect()
+        adapter.set_message_handler(object())
+        await adapter.dispatch_message(_message("msg-1", _FIRST))
+        first = adapter.handled_events[0]
+        await adapter.on_processing_start(first)
+        adapter.start_session(first)
+        follow_up = asyncio.create_task(
+            adapter.dispatch_message(_message("msg-2", "/steer guidance"))
+        )
+        await asyncio.sleep(0)
+        adapter.handled_events[1].admit()
+        await adapter.send("conv-1", "Next answer", reply_to="msg-2")
+        follow_up.cancel()
+        await adapter.disconnect()
         assert [msg.content for msg in publisher.messages] == ["Next answer"]
 
-    def test_should_surface_a_refused_follow_up_without_ending_the_turn(self) -> None:
+    async def test_should_surface_a_refused_follow_up_without_ending_the_turn(
+        self,
+    ) -> None:
         adapter, _, publisher, _ = _create_test_adapter()
 
-        async def _exercise() -> None:
-            await adapter.connect()
-            adapter.set_message_handler(object())
-            sender = chat_domain.AuthenticatedSender("dev-1", "Phone")
-            await adapter.dispatch_message(
-                chat_domain.InboundChatMessage("conv-1", "msg-1", "Start", sender)
-            )
-            first = adapter.handled_events[0]
-            adapter.start_session(first)
-            await adapter.on_processing_start(first)
-            follow_up = asyncio.create_task(
-                adapter.dispatch_message(
-                    chat_domain.InboundChatMessage(
-                        "conv-1", "msg-2", "/steer guidance", sender
-                    )
+        await adapter.connect()
+        adapter.set_message_handler(object())
+        sender = chat_domain.AuthenticatedSender("dev-1", "Phone")
+        await adapter.dispatch_message(
+            chat_domain.InboundChatMessage("conv-1", "msg-1", "Start", sender)
+        )
+        first = adapter.handled_events[0]
+        adapter.start_session(first)
+        await adapter.on_processing_start(first)
+        follow_up = asyncio.create_task(
+            adapter.dispatch_message(
+                chat_domain.InboundChatMessage(
+                    "conv-1", "msg-2", "/steer guidance", sender
                 )
             )
-            await asyncio.sleep(0)
-            await adapter.send("conv-1", "Command denied", reply_to="msg-2")
-            with pytest.raises(
-                chat_domain.InvalidChatParamsError, match="Command denied"
-            ):
-                await follow_up
-            await adapter.disconnect()
-
-        asyncio.run(_exercise())
+        )
+        await asyncio.sleep(0)
+        await adapter.send("conv-1", "Command denied", reply_to="msg-2")
+        with pytest.raises(chat_domain.InvalidChatParamsError, match="Command denied"):
+            await follow_up
+        await adapter.disconnect()
         assert publisher.messages == []
         assert [turn.status for turn in publisher.turns] == [
             chat_domain.TurnStatus.STARTED
         ]
 
-    def test_should_dispatch_internal_stop_when_active_and_suppress_ephemeral_reply(
+    async def test_should_dispatch_internal_stop_when_active_and_hide_ephemeral_reply(
         self,
     ) -> None:
         adapter, _, publisher, _ = _create_test_adapter()
         sender = chat_domain.AuthenticatedSender("dev-1", "Phone")
 
-        async def _exercise() -> tuple[bool, bool, _FakeSendResult]:
-            await adapter.connect()
-            adapter.set_message_handler(object())
+        await adapter.connect()
+        adapter.set_message_handler(object())
 
-            idle_stopped = bool(
-                await adapter.stop_conversation("conv-idle", sender=sender),
-            )
+        idle_stopped = bool(
+            await adapter.stop_conversation("conv-idle", sender=sender),
+        )
 
-            await adapter.dispatch_message(
-                chat_domain.InboundChatMessage(
-                    conversation_id="conv-1",
-                    client_message_id="msg-1",
-                    text="Long running task",
-                    sender=sender,
-                ),
-            )
-            turn_event = adapter.handled_events[0]
-            await adapter.on_processing_start(turn_event)
+        await adapter.dispatch_message(
+            chat_domain.InboundChatMessage(
+                conversation_id="conv-1",
+                client_message_id="msg-1",
+                text="Long running task",
+                sender=sender,
+            ),
+        )
+        turn_event = adapter.handled_events[0]
+        await adapter.on_processing_start(turn_event)
 
-            active_stopped = bool(
-                await adapter.stop_conversation("conv-1", sender=sender),
-            )
-            stop_event = adapter.handled_events[1]
-            await adapter.on_processing_start(stop_event)
-            stop_ack = await adapter.send(
-                "conv-1",
-                "⏹ Stopped.",
-                reply_to="__apollo_stop__stop-1",
-            )
-            assert isinstance(stop_ack, _FakeSendResult)
-            await adapter.on_processing_complete(stop_event, _FakeOutcome.SUCCESS)
-            await adapter.on_processing_complete(turn_event, _FakeOutcome.CANCELLED)
-            await adapter.disconnect()
-            return idle_stopped, active_stopped, stop_ack
-
-        idle_stopped, active_stopped, stop_ack = asyncio.run(_exercise())
+        active_stopped = bool(
+            await adapter.stop_conversation("conv-1", sender=sender),
+        )
+        stop_event = adapter.handled_events[1]
+        await adapter.on_processing_start(stop_event)
+        stop_ack = await adapter.send(
+            "conv-1",
+            "⏹ Stopped.",
+            reply_to="__apollo_stop__stop-1",
+        )
+        assert isinstance(stop_ack, hermes.SendResult)
+        await adapter.on_processing_complete(stop_event, hermes.Outcome.SUCCESS)
+        await adapter.on_processing_complete(turn_event, hermes.Outcome.CANCELLED)
+        await adapter.disconnect()
 
         assert idle_stopped is False
         assert active_stopped is True
         assert stop_ack.success is True
         assert adapter.handled_events[1].text == "/stop"
         assert adapter.handled_events[1].message_id == "__apollo_stop__stop-1"
-        assert adapter.handled_events[1].message_type is _FakeMessageType.COMMAND
+        assert adapter.handled_events[1].message_type is hermes.MessageType.COMMAND
         assert publisher.messages == []
         assert [turn.status for turn in publisher.turns] == [
             chat_domain.TurnStatus.STARTED,
@@ -726,7 +643,7 @@ class TestHermesPlatformAdapter:
 
 
 class TestHermesBusyInput:
-    def test_should_show_saved_turns_after_discard_and_allow_stopping_them(
+    async def test_should_show_saved_turns_after_discard_and_allow_stopping_them(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         adapter, _, publisher, _ = _create_test_adapter()
@@ -742,28 +659,21 @@ class TestHermesBusyInput:
         ]
         queue.native_waiters.add("live")
 
-        async def run() -> None:
-            await adapter.connect()
-            adapter.set_message_handler(object())
-            await adapter.dispatch_message(
-                chat_domain.InboundChatMessage("conv-1", "command", "/discard", sender)
-            )
-            for row in queue.pending:
-                if row.admission_id not in queue.producers:
-                    continue
-                source = adapter.build_inbound_source(
-                    "conv-1", row.admission_id, sender
-                )
-                event = types.SimpleNamespace(
-                    source=source, message_id=row.admission_id
-                )
-                await adapter.on_processing_start(event)
-                assert await adapter.stop_conversation("conv-1", sender=sender)
-                await adapter.on_processing_complete(event, _FakeOutcome.CANCELLED)
-            assert not await adapter.stop_conversation("conv-1", sender=sender)
-            await adapter.disconnect()
-
-        asyncio.run(run())
+        await adapter.connect()
+        adapter.set_message_handler(object())
+        await adapter.dispatch_message(
+            chat_domain.InboundChatMessage("conv-1", "command", "/discard", sender)
+        )
+        for row in queue.pending:
+            if row.admission_id not in queue.producers:
+                continue
+            source = adapter.build_inbound_source("conv-1", row.admission_id, sender)
+            event = types.SimpleNamespace(source=source, message_id=row.admission_id)
+            await adapter.on_processing_start(event)
+            assert await adapter.stop_conversation("conv-1", sender=sender)
+            await adapter.on_processing_complete(event, hermes.Outcome.CANCELLED)
+        assert not await adapter.stop_conversation("conv-1", sender=sender)
+        await adapter.disconnect()
         assert [(turn.client_message_id, turn.status) for turn in publisher.turns] == [
             ("first", chat_domain.TurnStatus.STARTED),
             ("first", chat_domain.TurnStatus.STOPPED),
@@ -774,15 +684,15 @@ class TestHermesBusyInput:
     @pytest.mark.parametrize(
         ("outcome", "consumed", "expected"),
         [
-            (_FakeOutcome.SUCCESS, False, [("msg-2", "/help", False)]),
-            (_FakeOutcome.CANCELLED, False, []),
-            (_FakeOutcome.SUCCESS, True, []),
+            (hermes.Outcome.SUCCESS, False, [("msg-2", "/help", False)]),
+            (hermes.Outcome.CANCELLED, False, []),
+            (hermes.Outcome.SUCCESS, True, []),
         ],
     )
-    def test_should_queue_only_unread_steers_and_preserve_literal_text(
+    async def test_should_queue_only_unread_steers_and_preserve_literal_text(
         self,
         monkeypatch: pytest.MonkeyPatch,
-        outcome: _FakeOutcome,
+        outcome: hermes.Outcome,
         *,
         consumed: bool,
         expected: list[tuple[str, str, bool]],
@@ -806,7 +716,9 @@ class TestHermesBusyInput:
             _set_steer_parts=lambda _agent, kept: parts.__setitem__(slice(None), kept),
         )
         _install_module(
-            monkeypatch, "gateway.platforms.event", MessageType=_FakeMessageType
+            monkeypatch,
+            "gateway.platforms.event",
+            MessageType=hermes.MessageType,
         )
         _install_module(
             monkeypatch,
@@ -844,25 +756,22 @@ class TestHermesBusyInput:
             monkeypatch, "gateway.session_ingress", dispatch_shared_busy=dispatch
         )
 
-        async def run() -> None:
-            await adapter.connect()
-            adapter.set_message_handler(object())
-            await adapter.dispatch_message(
-                chat_domain.InboundChatMessage("conv-1", "msg-1", "Start", sender)
-            )
-            first = adapter.handled_events[0]
-            await adapter.on_processing_start(first)
-            asyncio.get_running_loop().call_soon(setattr, state.turn, "agent", agent)
-            kind = await adapter.dispatch_message(
-                chat_domain.InboundChatMessage("conv-1", "msg-2", "Guidance", sender)
-            )
-            assert kind is chat_domain.PendingKind.STEERING
-            if consumed:
-                parts.pop()
-            await adapter.on_processing_complete(first, outcome)
-            await adapter.disconnect()
-
-        asyncio.run(run())
+        await adapter.connect()
+        adapter.set_message_handler(object())
+        await adapter.dispatch_message(
+            chat_domain.InboundChatMessage("conv-1", "msg-1", "Start", sender)
+        )
+        first = adapter.handled_events[0]
+        await adapter.on_processing_start(first)
+        asyncio.get_running_loop().call_soon(setattr, state.turn, "agent", agent)
+        kind = await adapter.dispatch_message(
+            chat_domain.InboundChatMessage("conv-1", "msg-2", "Guidance", sender)
+        )
+        assert kind is chat_domain.PendingKind.STEERING
+        if consumed:
+            parts.pop()
+        await adapter.on_processing_complete(first, outcome)
+        await adapter.disconnect()
         assert queued == expected
         assert parts == [("other", "unrelated")]
 
@@ -876,7 +785,7 @@ class TestHermesBusyInput:
             ("interrupt", False, "Changing course", None),
         ],
     )
-    def test_should_route_plain_text_during_a_turn_without_an_adapter_guard(
+    async def test_should_route_plain_text_during_a_turn_without_an_adapter_guard(
         self,
         monkeypatch: pytest.MonkeyPatch,
         *,
@@ -916,32 +825,27 @@ class TestHermesBusyInput:
             monkeypatch, "gateway.session_ingress", dispatch_shared_busy=_dispatch
         )
 
-        async def _exercise() -> None:
-            await adapter.connect()
-            adapter.set_message_handler(object())
-            await adapter.dispatch_message(
-                chat_domain.InboundChatMessage("conv-1", "msg-1", "First", sender)
-            )
-            await adapter.on_processing_start(adapter.handled_events[0])
-            kind = await adapter.dispatch_message(
-                chat_domain.InboundChatMessage(
-                    "conv-1", "msg-2", "New direction", sender
-                )
-            )
-            assert kind is expected
-            await adapter.send("conv-1", "Final answer", reply_to="msg-2")
-            await adapter.disconnect()
-
-        asyncio.run(_exercise())
+        await adapter.connect()
+        adapter.set_message_handler(object())
+        await adapter.dispatch_message(
+            chat_domain.InboundChatMessage("conv-1", "msg-1", "First", sender)
+        )
+        await adapter.on_processing_start(adapter.handled_events[0])
+        kind = await adapter.dispatch_message(
+            chat_domain.InboundChatMessage("conv-1", "msg-2", "New direction", sender)
+        )
+        assert kind is expected
+        await adapter.send("conv-1", "Final answer", reply_to="msg-2")
+        await adapter.disconnect()
         assert [
             (event.message_type, event.text) for event in adapter.handled_events
         ] == [
-            (_FakeMessageType.TEXT, "First"),
-            (_FakeMessageType.TEXT, "New direction"),
+            (hermes.MessageType.TEXT, "First"),
+            (hermes.MessageType.TEXT, "New direction"),
         ]
         assert [msg.content for msg in publisher.messages] == ["Final answer"]
 
-    def test_should_surface_a_refused_busy_admission_without_reporting_a_steer(
+    async def test_should_surface_a_refused_busy_admission_without_reporting_a_steer(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         adapter, _, publisher, _ = _create_test_adapter()
@@ -972,25 +876,20 @@ class TestHermesBusyInput:
             monkeypatch, "gateway.session_ingress", dispatch_shared_busy=_dispatch
         )
 
-        async def _exercise() -> None:
-            await adapter.connect()
-            adapter.set_message_handler(object())
+        await adapter.connect()
+        adapter.set_message_handler(object())
+        await adapter.dispatch_message(
+            chat_domain.InboundChatMessage("conv-1", "msg-1", "First", sender)
+        )
+        adapter.start_session(adapter.handled_events[0])
+        with pytest.raises(chat_domain.InvalidChatParamsError, match="Queue full"):
             await adapter.dispatch_message(
-                chat_domain.InboundChatMessage("conv-1", "msg-1", "First", sender)
+                chat_domain.InboundChatMessage("conv-1", "msg-2", "Follow-up", sender)
             )
-            adapter.start_session(adapter.handled_events[0])
-            with pytest.raises(chat_domain.InvalidChatParamsError, match="Queue full"):
-                await adapter.dispatch_message(
-                    chat_domain.InboundChatMessage(
-                        "conv-1", "msg-2", "Follow-up", sender
-                    )
-                )
-            await adapter.disconnect()
-
-        asyncio.run(_exercise())
+        await adapter.disconnect()
         assert publisher.messages == []
 
-    def test_should_keep_a_redirected_answer_sent_while_busy_input_is_resolving(
+    async def test_should_keep_a_redirected_answer_sent_while_busy_input_is_resolving(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         adapter, _, publisher, _ = _create_test_adapter()
@@ -1019,36 +918,33 @@ class TestHermesBusyInput:
             monkeypatch, "gateway.session_ingress", dispatch_shared_busy=_dispatch
         )
 
-        async def _exercise() -> None:
-            await adapter.connect()
-            adapter.set_message_handler(object())
-            await adapter.dispatch_message(
-                chat_domain.InboundChatMessage("conv-1", "msg-1", "First", sender)
-            )
-            adapter.start_session(adapter.handled_events[0])
-            dispatch = asyncio.create_task(
-                adapter.dispatch_message(
-                    chat_domain.InboundChatMessage(
-                        "conv-1", "msg-2", "New direction", sender
-                    )
+        await adapter.connect()
+        adapter.set_message_handler(object())
+        await adapter.dispatch_message(
+            chat_domain.InboundChatMessage("conv-1", "msg-1", "First", sender)
+        )
+        adapter.start_session(adapter.handled_events[0])
+        dispatch = asyncio.create_task(
+            adapter.dispatch_message(
+                chat_domain.InboundChatMessage(
+                    "conv-1", "msg-2", "New direction", sender
                 )
             )
-            async with asyncio.timeout(1):
-                await received.wait()
-                await adapter.send(
-                    "conv-1",
-                    "Final answer",
-                    reply_to="msg-2",
-                    metadata={"notify": True},
-                )
-                answered.set()
-                assert await dispatch is None
-            await adapter.disconnect()
-
-        asyncio.run(_exercise())
+        )
+        async with asyncio.timeout(1):
+            await received.wait()
+            await adapter.send(
+                "conv-1",
+                "Final answer",
+                reply_to="msg-2",
+                metadata={"notify": True},
+            )
+            answered.set()
+            assert await dispatch is None
+        await adapter.disconnect()
         assert [msg.content for msg in publisher.messages] == ["Final answer"]
 
-    def test_should_cancel_only_the_senders_queued_admission_and_release_its_media(
+    async def test_should_cancel_only_the_senders_admission_and_release_its_media(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
     ) -> None:
         adapter, _, _, _ = _create_test_adapter()
@@ -1077,7 +973,9 @@ class TestHermesBusyInput:
             monkeypatch, "gateway.session_ingress", dispatch_shared_busy=_dispatch
         )
         _install_module(
-            monkeypatch, "gateway.platforms.event", MessageType=_FakeMessageType
+            monkeypatch,
+            "gateway.platforms.event",
+            MessageType=hermes.MessageType,
         )
         _install_module(
             monkeypatch,
@@ -1086,40 +984,37 @@ class TestHermesBusyInput:
             coerce_plaintext_gateway_command=lambda event: event,
         )
 
-        async def _exercise() -> None:
-            await adapter.connect()
-            adapter.set_message_handler(object())
+        await adapter.connect()
+        adapter.set_message_handler(object())
+        await adapter.dispatch_message(
+            chat_domain.InboundChatMessage("conv-1", "msg-1", "First", sender)
+        )
+        adapter.start_session(adapter.handled_events[0])
+        assert (
             await adapter.dispatch_message(
-                chat_domain.InboundChatMessage("conv-1", "msg-1", "First", sender)
-            )
-            adapter.start_session(adapter.handled_events[0])
-            assert (
-                await adapter.dispatch_message(
-                    chat_domain.InboundChatMessage(
-                        "conv-1",
-                        "msg-2",
-                        "File",
-                        sender,
-                        attachments=(
-                            attachments.Upload("note.txt", "text/plain", b"content"),
-                        ),
-                    )
+                chat_domain.InboundChatMessage(
+                    "conv-1",
+                    "msg-2",
+                    "File",
+                    sender,
+                    attachments=(
+                        attachments.Upload("note.txt", "text/plain", b"content"),
+                    ),
                 )
-                is chat_domain.PendingKind.QUEUED
             )
-            assert not await adapter.cancel_queued("conv-1", "msg-2", sender=other)
-            assert not await adapter.cancel_queued("conv-2", "msg-2", sender=sender)
-            assert not await adapter.cancel_queued("conv-1", "msg-1", sender=sender)
-            assert await asyncio.to_thread(cached.read_bytes) == b"content"
-            assert await adapter.cancel_queued("conv-1", "msg-2", sender=sender)
-            assert not await asyncio.to_thread(cached.exists)
-            assert not await adapter.cancel_queued("conv-1", "msg-2", sender=sender)
-            await adapter.disconnect()
-
-        asyncio.run(_exercise())
+            is chat_domain.PendingKind.QUEUED
+        )
+        assert not await adapter.cancel_queued("conv-1", "msg-2", sender=other)
+        assert not await adapter.cancel_queued("conv-2", "msg-2", sender=sender)
+        assert not await adapter.cancel_queued("conv-1", "msg-1", sender=sender)
+        assert await asyncio.to_thread(cached.read_bytes) == b"content"
+        assert await adapter.cancel_queued("conv-1", "msg-2", sender=sender)
+        assert not await asyncio.to_thread(cached.exists)
+        assert not await adapter.cancel_queued("conv-1", "msg-2", sender=sender)
+        await adapter.disconnect()
         assert queue.status == "terminal"
 
-    def test_should_leave_a_claimed_turn_running_when_cancel_loses_the_race(
+    async def test_should_leave_a_claimed_turn_running_when_cancel_loses_the_race(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         adapter, _, _, _ = _create_test_adapter()
@@ -1128,13 +1023,10 @@ class TestHermesBusyInput:
         adapter.gateway_runner = queue.runner
         sender = chat_domain.AuthenticatedSender("dev-1", "Phone")
 
-        async def _exercise() -> None:
-            await adapter.connect()
-            adapter.set_message_handler(object())
-            assert not await adapter.cancel_queued("conv-1", "msg-2", sender=sender)
-            await adapter.disconnect()
-
-        asyncio.run(_exercise())
+        await adapter.connect()
+        adapter.set_message_handler(object())
+        assert not await adapter.cancel_queued("conv-1", "msg-2", sender=sender)
+        await adapter.disconnect()
         assert queue.status == "started"
 
 
@@ -1171,7 +1063,9 @@ class _BusyGateway:
             coerce_plaintext_gateway_command=lambda event: event,
         )
         _install_module(
-            monkeypatch, "gateway.platforms.event", MessageType=_FakeMessageType
+            monkeypatch,
+            "gateway.platforms.event",
+            MessageType=hermes.MessageType,
         )
         _install_module(
             monkeypatch, "gateway.session_ingress", dispatch_shared_busy=self._receive
@@ -1220,14 +1114,13 @@ class _BusyGateway:
 
     async def say(self, message_id: str, text: str) -> chat_domain.SendMessageResult:
         return await self.chat.send_message(
-            chat_domain.SendMessageRequest("conv-1", message_id, text, from_live=True),
-            sender=_PHONE,
+            chat_domain.InboundChatMessage(
+                "conv-1", message_id, text, _PHONE, from_live=True
+            )
         )
 
-    async def stop(self) -> chat_domain.StopTurnResult:
-        return await self.chat.stop_turn(
-            chat_domain.StopTurnRequest("conv-1"), sender=_PHONE
-        )
+    async def stop(self) -> bool:
+        return await self.chat.stop_turn("conv-1", sender=_PHONE)
 
     def _queue(self, event: _FakeMessageEvent) -> None:
         self.queued.append(event)
@@ -1276,22 +1169,18 @@ def _with_notes(words: str, access_note: str | None = None) -> str:
 
 class TestLiveRequests:
     @pytest.mark.parametrize("mode", ["interrupt", "queue", "steer"])
-    def test_should_steer_the_current_work_whatever_the_busy_mode_is(
+    async def test_should_steer_the_current_work_whatever_the_busy_mode_is(
         self, monkeypatch: pytest.MonkeyPatch, mode: str
     ) -> None:
         gateway = _BusyGateway(monkeypatch)
         adapter = gateway.adapter
         gateway.mode = mode
 
-        async def _exercise() -> object:
-            await gateway.start_first_turn()
-            kind = await adapter.dispatch_message(
-                _message("msg-2", _WORDS, from_live=True)
-            )
-            await adapter.disconnect()
-            return kind
+        await gateway.start_first_turn()
+        kind = await adapter.dispatch_message(_message("msg-2", _WORDS, from_live=True))
+        await adapter.disconnect()
 
-        assert asyncio.run(_exercise()) is chat_domain.PendingKind.STEERING
+        assert kind is chat_domain.PendingKind.STEERING
         assert gateway.steered_texts == [_with_notes(_WORDS)]
         assert (gateway.redirects, gateway.queued, gateway.mode) == ([], [], mode)
 
@@ -1303,7 +1192,7 @@ class TestLiveRequests:
             ("steer", chat_domain.PendingKind.STEERING, ([], [], [_WORDS])),
         ],
     )
-    def test_should_leave_other_messages_to_the_busy_mode_after_a_live_request(
+    async def test_should_leave_other_messages_to_the_busy_mode_after_a_live_request(
         self,
         monkeypatch: pytest.MonkeyPatch,
         mode: str,
@@ -1314,51 +1203,47 @@ class TestLiveRequests:
         adapter = gateway.adapter
         gateway.mode = mode
 
-        async def _exercise() -> object:
-            await gateway.start_first_turn()
-            await adapter.dispatch_message(_message("msg-2", "Live", from_live=True))
-            typed = await adapter.dispatch_message(_message("msg-3", _WORDS))
-            await adapter.disconnect()
-            return typed
+        await gateway.start_first_turn()
+        await adapter.dispatch_message(_message("msg-2", "Live", from_live=True))
+        typed = await adapter.dispatch_message(_message("msg-3", _WORDS))
+        await adapter.disconnect()
 
-        assert asyncio.run(_exercise()) is kind
+        assert typed is kind
         assert (
             gateway.redirects,
             [event.text for event in gateway.queued],
             gateway.steered_texts[1:],
         ) == outcome
 
-    def test_should_tell_hermes_that_the_phone_came_within_reach(
+    async def test_should_tell_hermes_that_the_phone_came_within_reach(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         gateway = _BusyGateway(monkeypatch)
         adapter = gateway.adapter
 
-        async def _exercise() -> list[str]:
-            await gateway.start_first_turn()
-            for message_id, words in (("msg-2", _WORDS), ("msg-3", "Book a table")):
-                await adapter.dispatch_message(
-                    _message(message_id, words, from_live=True, has_access=True)
+        await gateway.start_first_turn()
+        for message_id, words in (("msg-2", _WORDS), ("msg-3", "Book a table")):
+            await adapter.dispatch_message(
+                _message(message_id, words, from_live=True, has_access=True)
+            )
+        shown = [
+            steering.text
+            for _, content in gateway.steers
+            if (
+                steering := hermes_persistence.steering_from_content(
+                    content, "conv-1", marked=False
                 )
-            shown = [
-                steering.text
-                for _, content in gateway.steers
-                if (
-                    steering := hermes_persistence.steering_from_content(
-                        content, "conv-1", marked=False
-                    )
-                )
-            ]
-            await adapter.disconnect()
-            return shown
+            )
+        ]
+        await adapter.disconnect()
 
-        assert asyncio.run(_exercise()) == [_WORDS, "Book a table"]
+        assert shown == [_WORDS, "Book a table"]
         assert gateway.steered_texts == [
             _with_notes(_WORDS, screen_notes.CONTROL_AVAILABLE),
             _with_notes("Book a table"),
         ]
 
-    def test_should_tell_hermes_what_was_said_in_the_call_without_showing_it(
+    async def test_should_tell_hermes_what_was_said_in_the_call_without_showing_it(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         gateway = _BusyGateway(monkeypatch)
@@ -1370,20 +1255,17 @@ class TestLiveRequests:
             ),
         )
 
-        async def _exercise() -> None:
-            await gateway.start_first_turn()
-            await adapter.dispatch_message(
-                _message(
-                    "msg-2",
-                    "Delete it. Yes.",
-                    from_live=True,
-                    has_access=True,
-                    spoken=spoken,
-                )
+        await gateway.start_first_turn()
+        await adapter.dispatch_message(
+            _message(
+                "msg-2",
+                "Delete it. Yes.",
+                from_live=True,
+                has_access=True,
+                spoken=spoken,
             )
-            await adapter.disconnect()
-
-        asyncio.run(_exercise())
+        )
+        await adapter.disconnect()
 
         [(_, content)] = gateway.steers
         assert live_context.note(spoken) in content.splitlines()
@@ -1391,21 +1273,18 @@ class TestLiveRequests:
             content, "conv-1", marked=False
         ) == hermes_persistence.SteeringMessage("Delete it. Yes.", ("msg-2",))
 
-    def test_should_pass_on_two_requests_in_a_row(
+    async def test_should_pass_on_two_requests_in_a_row(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         gateway = _BusyGateway(monkeypatch)
         adapter = gateway.adapter
 
-        async def _exercise() -> None:
-            await gateway.start_first_turn()
-            await adapter.dispatch_message(_message("msg-2", _WORDS, from_live=True))
-            await adapter.dispatch_message(
-                _message("msg-3", "Book a table", from_live=True)
-            )
-            await adapter.disconnect()
-
-        asyncio.run(_exercise())
+        await gateway.start_first_turn()
+        await adapter.dispatch_message(_message("msg-2", _WORDS, from_live=True))
+        await adapter.dispatch_message(
+            _message("msg-3", "Book a table", from_live=True)
+        )
+        await adapter.disconnect()
         assert gateway.steered_texts == [
             _with_notes(_WORDS),
             _with_notes("Book a table"),
@@ -1414,86 +1293,76 @@ class TestLiveRequests:
     @pytest.mark.parametrize(
         ("outcome", "queued"),
         [
-            (_FakeOutcome.SUCCESS, [("msg-2", _WORDS), ("msg-3", "Book a table")]),
-            (_FakeOutcome.CANCELLED, []),
+            (
+                hermes.Outcome.SUCCESS,
+                [("msg-2", _WORDS), ("msg-3", "Book a table")],
+            ),
+            (hermes.Outcome.CANCELLED, []),
         ],
     )
-    def test_should_run_late_requests_next_once_unless_the_work_was_stopped(
+    async def test_should_run_late_requests_next_once_unless_the_work_was_stopped(
         self,
         monkeypatch: pytest.MonkeyPatch,
-        outcome: _FakeOutcome,
+        outcome: hermes.Outcome,
         queued: list[tuple[str, str]],
     ) -> None:
         gateway = _BusyGateway(monkeypatch)
         adapter = gateway.adapter
 
-        async def _exercise() -> None:
-            first = await gateway.start_first_turn()
-            await adapter.dispatch_message(_message("msg-2", _WORDS, from_live=True))
-            await adapter.dispatch_message(
-                _message("msg-3", "Book a table", from_live=True)
-            )
-            await adapter.on_processing_complete(first, outcome)
-            await adapter.disconnect()
-
-        asyncio.run(_exercise())
+        first = await gateway.start_first_turn()
+        await adapter.dispatch_message(_message("msg-2", _WORDS, from_live=True))
+        await adapter.dispatch_message(
+            _message("msg-3", "Book a table", from_live=True)
+        )
+        await adapter.on_processing_complete(first, outcome)
+        await adapter.disconnect()
         assert [(event.message_id, event.text) for event in gateway.queued] == queued
         assert gateway.steers == []
 
-    def test_should_never_answer_an_approval_or_a_question(
+    async def test_should_never_answer_an_approval_or_a_question(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         gateway = _BusyGateway(monkeypatch)
         adapter = gateway.adapter
         gateway.is_waiting_for_an_answer = True
 
-        async def _exercise() -> None:
-            await gateway.start_first_turn()
-            await adapter.dispatch_message(_message("msg-2", "Yes", from_live=True))
-            await adapter.disconnect()
-
-        asyncio.run(_exercise())
+        await gateway.start_first_turn()
+        await adapter.dispatch_message(_message("msg-2", "Yes", from_live=True))
+        await adapter.disconnect()
         assert gateway.answers == []
         assert gateway.steered_texts == [_with_notes("Yes")]
 
-    def test_should_never_answer_even_if_another_turn_starts_meanwhile(
+    async def test_should_never_answer_even_if_another_turn_starts_meanwhile(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         gateway = _BusyGateway(monkeypatch)
         adapter = gateway.adapter
         gateway.turn.agent = None
 
-        async def _exercise() -> None:
-            await adapter.connect()
-            adapter.set_message_handler(object())
-            await adapter.dispatch_message(_message("msg-1", "Yes", from_live=True))
-            await adapter.disconnect()
-
-        asyncio.run(_exercise())
+        await adapter.connect()
+        adapter.set_message_handler(object())
+        await adapter.dispatch_message(_message("msg-1", "Yes", from_live=True))
+        await adapter.disconnect()
         (event,) = adapter.handled_events
         assert isinstance(event, _FakeMessageEvent)
         assert (event.text, event.allow_gateway_control) == ("Yes", False)
 
-    def test_should_become_the_next_message_while_the_first_is_still_starting(
+    async def test_should_become_the_next_message_while_the_first_is_still_starting(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         gateway = _BusyGateway(monkeypatch)
         adapter = gateway.adapter
         gateway.turn.agent = gateway.starting
 
-        async def _exercise() -> object:
-            await gateway.start_first_turn()
-            kind = await adapter.dispatch_message(
-                _message("msg-2", _WORDS, from_live=True)
-            )
-            await adapter.disconnect()
-            return kind
+        await gateway.start_first_turn()
+        kind = await adapter.dispatch_message(_message("msg-2", _WORDS, from_live=True))
+        await adapter.disconnect()
 
-        assert asyncio.run(_exercise()) is chat_domain.PendingKind.DEFERRED_STEER
+        assert kind is chat_domain.PendingKind.DEFERRED_STEER
         assert [event.text for event in gateway.queued] == [_WORDS]
         assert gateway.steers == []
 
-    def test_should_queue_a_request_that_carries_a_file(
+    async def test_should_queue_a_request_that_carries_a_file(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
     ) -> None:
         gateway = _BusyGateway(monkeypatch)
@@ -1515,91 +1384,78 @@ class TestLiveRequests:
             coerce_plaintext_gateway_command=lambda event: event,
         )
 
-        async def _exercise() -> object:
-            await gateway.start_first_turn()
-            kind = await adapter.dispatch_message(request)
-            await adapter.disconnect()
-            return kind
+        await gateway.start_first_turn()
+        kind = await adapter.dispatch_message(request)
+        await adapter.disconnect()
 
-        assert asyncio.run(_exercise()) is chat_domain.PendingKind.QUEUED
+        assert kind is chat_domain.PendingKind.QUEUED
         assert [(event.text, event.media_urls) for event in gateway.queued] == [
             (_WORDS, [cached])
         ]
         assert gateway.steers == []
 
-    def test_should_get_its_own_turn_while_hermes_handles_a_background_result(
+    async def test_should_get_its_own_turn_while_hermes_handles_a_background_result(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         gateway = _BusyGateway(monkeypatch)
         adapter = gateway.adapter
         gateway.mode = "steer"
 
-        async def _exercise() -> object:
-            await adapter.connect()
-            adapter.set_message_handler(object())
-            kind = await adapter.dispatch_message(
-                _message("msg-1", _WORDS, from_live=True)
-            )
-            await adapter.disconnect()
-            return kind
+        await adapter.connect()
+        adapter.set_message_handler(object())
+        kind = await adapter.dispatch_message(_message("msg-1", _WORDS, from_live=True))
+        await adapter.disconnect()
 
-        assert asyncio.run(_exercise()) is chat_domain.PendingKind.DEFERRED_STEER
+        assert kind is chat_domain.PendingKind.DEFERRED_STEER
         assert [event.text for event in gateway.queued] == [_WORDS]
         assert (gateway.steers, adapter.handled_events) == ([], [])
 
-    def test_should_run_behind_an_earlier_request_that_still_waits(
+    async def test_should_run_behind_an_earlier_request_that_still_waits(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         gateway = _BusyGateway(monkeypatch)
         gateway.turn.agent = gateway.starting
 
-        async def _exercise() -> None:
-            await gateway.start_first_turn()
-            await gateway.say("msg-2", "Book ten tables")
-            gateway.turn.agent = gateway.agent
-            await gateway.say("msg-3", "Make it two instead")
-            await gateway.adapter.disconnect()
-
-        asyncio.run(_exercise())
+        await gateway.start_first_turn()
+        await gateway.say("msg-2", "Book ten tables")
+        gateway.turn.agent = gateway.agent
+        await gateway.say("msg-3", "Make it two instead")
+        await gateway.adapter.disconnect()
         assert [event.text for event in gateway.queued] == [
             "Book ten tables",
             "Make it two instead",
         ]
         assert gateway.steers == []
 
-    def test_should_not_overtake_a_first_request_hermes_has_not_taken_yet(
+    async def test_should_not_overtake_a_first_request_hermes_has_not_taken_yet(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         gateway = _BusyGateway(monkeypatch)
         gateway.turn.agent = None
 
-        async def _exercise() -> list[_FakeMessageEvent]:
-            await gateway.start_first_turn()
-            second = asyncio.create_task(gateway.say("msg-2", _WORDS))
-            await asyncio.sleep(0.05)
-            too_early = list(gateway.queued)
-            gateway.turn.agent = gateway.starting
-            await second
-            await gateway.adapter.disconnect()
-            return too_early
+        await gateway.start_first_turn()
+        second = asyncio.create_task(gateway.say("msg-2", _WORDS))
+        await asyncio.sleep(0.05)
+        too_early = list(gateway.queued)
+        gateway.turn.agent = gateway.starting
+        await second
+        await gateway.adapter.disconnect()
 
-        assert asyncio.run(_exercise()) == []
+        assert too_early == []
         assert [event.text for event in gateway.queued] == [_WORDS]
 
-    def test_should_stop_background_work_and_drop_the_request_behind_it(
+    async def test_should_stop_background_work_and_drop_the_request_behind_it(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         gateway = _BusyGateway(monkeypatch)
 
-        async def _exercise() -> chat_domain.StopTurnResult:
-            await gateway.adapter.connect()
-            gateway.adapter.set_message_handler(object())
-            await gateway.say("msg-1", _WORDS)
-            result = await gateway.stop()
-            await gateway.adapter.disconnect()
-            return result
+        await gateway.adapter.connect()
+        gateway.adapter.set_message_handler(object())
+        await gateway.say("msg-1", _WORDS)
+        result = await gateway.stop()
+        await gateway.adapter.disconnect()
 
-        assert asyncio.run(_exercise()) == chat_domain.StopTurnResult(stopped=True)
+        assert result
         assert [event.text for event in gateway.adapter.handled_events] == ["/stop"]
         assert [
             (event.client_message_id, event.pending_kind)
@@ -1609,7 +1465,7 @@ class TestLiveRequests:
             ("msg-1", chat_domain.PendingKind.REMOVED),
         ]
 
-    def test_should_finish_a_stop_only_once_hermes_has_handled_it(
+    async def test_should_finish_a_stop_only_once_hermes_has_handled_it(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         gateway = _BusyGateway(monkeypatch)
@@ -1620,38 +1476,34 @@ class TestLiveRequests:
             commands.append(event)
             event.admit()
 
-        async def _exercise() -> bool:
-            await gateway.start_first_turn()
-            monkeypatch.setattr(adapter, "handle_message", _start)
-            stop = asyncio.create_task(gateway.stop())
-            await asyncio.sleep(0.05)
-            was_finished = stop.done()
-            await adapter.on_processing_complete(commands[0], _FakeOutcome.SUCCESS)
-            await stop
-            await adapter.disconnect()
-            return was_finished
+        await gateway.start_first_turn()
+        monkeypatch.setattr(adapter, "handle_message", _start)
+        stop = asyncio.create_task(gateway.stop())
+        await asyncio.sleep(0.05)
+        was_finished = stop.done()
+        await adapter.on_processing_complete(commands[0], hermes.Outcome.SUCCESS)
+        await stop
+        await adapter.disconnect()
 
-        assert asyncio.run(_exercise()) is False
+        assert was_finished is False
 
-    def test_should_wait_for_a_stopped_turn_to_end_and_then_run(
+    async def test_should_wait_for_a_stopped_turn_to_end_and_then_run(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         gateway = _BusyGateway(monkeypatch)
         adapter = gateway.adapter
 
-        async def _exercise() -> list[str]:
-            first = await gateway.start_first_turn()
-            await gateway.stop()
-            request = asyncio.create_task(gateway.say("msg-2", _WORDS))
-            await asyncio.sleep(0.05)
-            before: list[str] = [str(event.text) for event in adapter.handled_events]
-            gateway.turn.agent = None
-            await adapter.on_processing_complete(first, _FakeOutcome.CANCELLED)
-            await request
-            await adapter.disconnect()
-            return before
+        first = await gateway.start_first_turn()
+        await gateway.stop()
+        request = asyncio.create_task(gateway.say("msg-2", _WORDS))
+        await asyncio.sleep(0.05)
+        before: list[str] = [str(event.text) for event in adapter.handled_events]
+        gateway.turn.agent = None
+        await adapter.on_processing_complete(first, hermes.Outcome.CANCELLED)
+        await request
+        await adapter.disconnect()
 
-        assert asyncio.run(_exercise()) == [_FIRST, "/stop"]
+        assert before == [_FIRST, "/stop"]
         assert [event.text for event in adapter.handled_events] == [
             _FIRST,
             "/stop",
@@ -1663,22 +1515,20 @@ class TestLiveRequests:
             for event in gateway.publisher.messages
         ] == [("msg-2", None)]
 
-    def test_should_refuse_a_request_when_a_stop_never_ends_and_allow_a_retry(
+    async def test_should_refuse_a_request_when_a_stop_never_ends_and_allow_a_retry(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         gateway = _BusyGateway(monkeypatch)
         monkeypatch.setattr(hermes_platform_adapter, "_STOP_TIMEOUT_SECONDS", 0)
 
-        async def _exercise() -> chat_domain.SendMessageResult:
-            first = await gateway.start_first_turn()
-            await gateway.stop()
-            with pytest.raises(chat_domain.GatewayUnavailableError):
-                await gateway.say("msg-2", _WORDS)
-            await gateway.adapter.on_processing_complete(first, _FakeOutcome.CANCELLED)
-            gateway.turn.agent = None
-            retry = await gateway.say("msg-2", _WORDS)
-            await gateway.adapter.disconnect()
-            return retry
+        first = await gateway.start_first_turn()
+        await gateway.stop()
+        with pytest.raises(chat_domain.GatewayUnavailableError):
+            await gateway.say("msg-2", _WORDS)
+        await gateway.adapter.on_processing_complete(first, hermes.Outcome.CANCELLED)
+        gateway.turn.agent = None
+        retry = await gateway.say("msg-2", _WORDS)
+        await gateway.adapter.disconnect()
 
-        assert not asyncio.run(_exercise()).deduplicated
+        assert not retry.deduplicated
         assert gateway.adapter.handled_events[-1].text == _WORDS

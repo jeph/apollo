@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
+import enum
 import pathlib
 from typing import TYPE_CHECKING
 
-from apollo_plugin.chat import conversations, hermes_persistence
+from apollo_plugin.chat import hermes_persistence
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -27,6 +28,12 @@ class Window:
     offset: int
 
 
+class TitleSource(enum.StrEnum):
+    DERIVED = "derived"
+    LLM = "llm"
+    USER = "user"
+
+
 @dataclasses.dataclass
 class Session:
     session_id: str
@@ -37,7 +44,7 @@ class Session:
     hidden: bool = False
     archived: bool = False
     title: str | None = None
-    title_source: conversations.TitleSource | None = None
+    title_source: TitleSource | None = None
 
 
 @dataclasses.dataclass
@@ -90,7 +97,7 @@ class Sessions:
             raise self.rename_error
         session = self._records[session_id]
         session.title = title
-        session.title_source = conversations.TitleSource.USER
+        session.title_source = TitleSource.USER
 
     def delete(
         self,

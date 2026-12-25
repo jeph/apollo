@@ -143,10 +143,10 @@ def _ask(
 
 
 class TestRequests:
-    def test_should_send_the_picture_with_the_users_words_quoted(self) -> None:
+    async def test_should_send_the_picture_with_the_users_words_quoted(self) -> None:
         exchange = _Exchange(_answer("The blue folder."))
 
-        asyncio.run(_looks(exchange).answer(_QUESTION, _JPEG, agent_name="Jarvis"))
+        await _looks(exchange).answer(_QUESTION, _JPEG, agent_name="Jarvis")
 
         assert exchange.requests == [
             {
@@ -472,19 +472,16 @@ class TestFailures:
         with pytest.raises(domain.UnavailableError):
             _ask(reply)
 
-    def test_should_stop_waiting_for_a_slow_model(self) -> None:
+    async def test_should_stop_waiting_for_a_slow_model(self) -> None:
         exchange = _StuckExchange()
 
-        async def look() -> None:
-            try:
+        try:
+            with pytest.raises(domain.TooSlowError):
                 await _looks(exchange, timeout_seconds=0.02).describe(
                     _JPEG, agent_name=domain.DEFAULT_AGENT_NAME
                 )
-            finally:
-                exchange.release.set()
-
-        with pytest.raises(domain.TooSlowError):
-            asyncio.run(look())
+        finally:
+            exchange.release.set()
 
     def test_should_say_when_the_allowance_is_back(self) -> None:
         body = {"error": {"type": "usage_limit_reached", "resets_in_seconds": 90}}

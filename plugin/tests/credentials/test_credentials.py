@@ -9,6 +9,7 @@ import stat
 from typing import TYPE_CHECKING
 
 import pytest
+from tests.credentials import memory_secrets
 
 from apollo_plugin.credentials import crypto_adapter, domain, file_store
 
@@ -21,25 +22,11 @@ _FID = "c1234567890123456789-_"
 URL_SAFE_IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 
 
-class InMemorySecretsRepository:
-    def __init__(self) -> None:
-        self.bundle: domain.SecretsBundle | None = None
-        self.save_count = 0
-
-    def load(self) -> domain.SecretsBundle | None:
-        return self.bundle
-
-    def save(self, bundle: domain.SecretsBundle) -> None:
-        self.bundle = bundle
-        self.save_count += 1
-
-
 def make_device(
     device_id: str = "dev-iphone-1",
     name: str = "Jeph's iPhone",
-    paired_at: dt.datetime | None = None,
 ) -> domain.PairedDevice:
-    paired_at = paired_at or dt.datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
+    paired_at = dt.datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
     return domain.PairedDevice(
         device_id=device_id,
         name=name,
@@ -52,8 +39,8 @@ def make_device(
 
 def make_service(
     clock_time: dt.datetime | None = None,
-) -> tuple[domain.SecretsService, InMemorySecretsRepository]:
-    repo = InMemorySecretsRepository()
+) -> tuple[domain.SecretsService, memory_secrets.MemorySecretsRepository]:
+    repo = memory_secrets.MemorySecretsRepository()
     generator = crypto_adapter.X25519KeyPairGenerator()
     fixed_time = clock_time or dt.datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
     service = domain.SecretsService(repo, generator, clock=lambda: fixed_time)

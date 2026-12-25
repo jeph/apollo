@@ -33,6 +33,8 @@ if TYPE_CHECKING:
     import pathlib
     from collections.abc import Awaitable, Callable, Coroutine, Iterator, Mapping
 
+    import sqlalchemy
+
 
 @dataclasses.dataclass
 class _Timer:
@@ -238,91 +240,76 @@ def _app_inbox(tmp_path: pathlib.Path) -> Iterator[tuple[_Harness, inbox.InboxSe
 
 
 class TestInboxDismissals:
-    def test_should_dismiss_delivered_cards_without_suppressing_future_arrivals(
+    async def test_should_dismiss_delivered_cards_without_suppressing_future_arrivals(
         self, app_inbox: tuple[_Harness, inbox.InboxService]
     ) -> None:
-        async def scenario() -> None:
-            app, cards = app_inbox
-            cards.deliver(title=None, content="Daily")
-            await cards.publish_arrivals()
-            await app.scheduler.advance()
-            await cards.mark_read(2**63 - 1)
-            await app.scheduler.advance()
-            cards.deliver(title=None, content="New report")
-            await cards.publish_arrivals()
-            await app.scheduler.advance()
-            assert [
-                (p.grant, p.kind, p.conversation_id, p.message_id) for p in app.sent
-            ] == [
-                ("phone", domain.Kind.INBOX, "inbox", 1),
-                ("tablet", domain.Kind.INBOX, "inbox", 1),
-                ("phone", domain.Kind.READ, "inbox", 1),
-                ("tablet", domain.Kind.READ, "inbox", 1),
-                ("phone", domain.Kind.INBOX, "inbox", 2),
-                ("tablet", domain.Kind.INBOX, "inbox", 2),
-            ]
+        app, cards = app_inbox
+        cards.deliver(title=None, content="Daily")
+        await cards.publish_arrivals()
+        await app.scheduler.advance()
+        await cards.mark_read(2**63 - 1)
+        await app.scheduler.advance()
+        cards.deliver(title=None, content="New report")
+        await cards.publish_arrivals()
+        await app.scheduler.advance()
+        assert [
+            (p.grant, p.kind, p.conversation_id, p.message_id) for p in app.sent
+        ] == [
+            ("phone", domain.Kind.INBOX, "inbox", 1),
+            ("tablet", domain.Kind.INBOX, "inbox", 1),
+            ("phone", domain.Kind.READ, "inbox", 1),
+            ("tablet", domain.Kind.READ, "inbox", 1),
+            ("phone", domain.Kind.INBOX, "inbox", 2),
+            ("tablet", domain.Kind.INBOX, "inbox", 2),
+        ]
 
-        asyncio.run(scenario())
-
-    def test_should_cancel_only_read_cards_while_alerts_are_pending(
+    async def test_should_cancel_only_read_cards_while_alerts_are_pending(
         self, app_inbox: tuple[_Harness, inbox.InboxService]
     ) -> None:
-        async def scenario() -> None:
-            app, cards = app_inbox
-            await app.hub.register(_Screen())
-            first = cards.deliver(title=None, content="First")
-            cards.deliver(title=None, content="Second")
-            third = cards.deliver(title=None, content="Third")
-            await cards.publish_arrivals()
-            await app.reply(1)
-            await cards.mark_read(first.card_id)
-            async with cards.reply_to(third.card_id, "new-thread"):
-                pass
-            await app.scheduler.advance()
-            assert [(p.kind, p.message_id) for p in app.sent] == [
-                (domain.Kind.INBOX, 2),
-                (domain.Kind.INBOX, 2),
-                (domain.Kind.REPLY, 1),
-                (domain.Kind.REPLY, 1),
-            ]
+        app, cards = app_inbox
+        await app.hub.register(_Screen())
+        first = cards.deliver(title=None, content="First")
+        cards.deliver(title=None, content="Second")
+        third = cards.deliver(title=None, content="Third")
+        await cards.publish_arrivals()
+        await app.reply(1)
+        await cards.mark_read(first.card_id)
+        async with cards.reply_to(third.card_id, "new-thread"):
+            pass
+        await app.scheduler.advance()
+        assert [(p.kind, p.message_id) for p in app.sent] == [
+            (domain.Kind.INBOX, 2),
+            (domain.Kind.INBOX, 2),
+            (domain.Kind.REPLY, 1),
+            (domain.Kind.REPLY, 1),
+        ]
 
-        asyncio.run(scenario())
-
-    def test_should_defer_range_dismissal_until_an_unread_gap_closes(
+    async def test_should_defer_range_dismissal_until_an_unread_gap_closes(
         self, app_inbox: tuple[_Harness, inbox.InboxService]
     ) -> None:
-        async def scenario() -> None:
-            app, cards = app_inbox
-            first = cards.deliver(title=None, content="First")
-            second = cards.deliver(title=None, content="Second")
-            cards.deliver(title=None, content="Third")
-            await cards.publish_arrivals()
-            await app.scheduler.advance()
-            app.sent.clear()
-            async with cards.reply_to(second.card_id, "new-thread"):
-                pass
-            await app.scheduler.advance()
-            assert app.sent == []
-            await cards.mark_read(first.card_id)
-            await app.scheduler.advance()
-            assert app.sent == [
-                domain.Push(
-                    "device-phone", "phone", "inbox", domain.Kind.READ, None, 2
-                ),
-                domain.Push(
-                    "device-tablet", "tablet", "inbox", domain.Kind.READ, None, 2
-                ),
-            ]
-
-        asyncio.run(scenario())
+        app, cards = app_inbox
+        first = cards.deliver(title=None, content="First")
+        second = cards.deliver(title=None, content="Second")
+        cards.deliver(title=None, content="Third")
+        await cards.publish_arrivals()
+        await app.scheduler.advance()
+        app.sent.clear()
+        async with cards.reply_to(second.card_id, "new-thread"):
+            pass
+        await app.scheduler.advance()
+        assert app.sent == []
+        await cards.mark_read(first.card_id)
+        await app.scheduler.advance()
+        assert app.sent == [
+            domain.Push("device-phone", "phone", "inbox", domain.Kind.READ, None, 2),
+            domain.Push("device-tablet", "tablet", "inbox", domain.Kind.READ, None, 2),
+        ]
 
 
 class TestReplyDismissals:
-    def test_should_dismiss_only_delivered_history_ids_read_on_another_device(
-        self, tmp_path: pathlib.Path
+    async def test_should_dismiss_only_delivered_history_ids_read_on_another_device(
+        self, tmp_path: pathlib.Path, engine: sqlalchemy.Engine
     ) -> None:
-        engine = sqlalchemy_db.create_sqlite_engine(tmp_path / "chat.db")
-        sqlalchemy_db.initialize_schema(engine, now_ms=lambda: 0)
         app = _Harness()
         messages = message_store.SqlAlchemyMessageStore(engine)
         threads = hermes_conversation_store.HermesConversationStore(
@@ -343,7 +330,7 @@ class TestReplyDismissals:
             )
         )
 
-        async def scenario() -> None:
+        try:
             for role, text in (
                 (chat.MessageRole.USER, "Question"),
                 (chat.MessageRole.ASSISTANT, "First"),
@@ -377,177 +364,153 @@ class TestReplyDismissals:
             (summary,) = await service.sync_conversations()
             assert (summary.last_read_message_id, summary.latest_message_id) == (3, 3)
             assert [item.message_id for item in app.sent] == [2, 2, 3, 3]
-
-        try:
-            asyncio.run(scenario())
         finally:
             service.close()
-            engine.dispose()
 
-    def test_should_clear_only_covered_replies_once_per_device(self) -> None:
-        async def scenario() -> None:
-            app = _Harness()
-            await app.reply(4)
-            await app.reply(7)
-            await app.reply(11)
-            await app.reply(3, "other")
-            await app.scheduler.advance()
-            assert [(p.grant, p.message_id) for p in app.sent] == [
-                ("phone", 4),
-                ("tablet", 4),
-                ("phone", 7),
-                ("tablet", 7),
-                ("phone", 11),
-                ("tablet", 11),
-                ("phone", 3),
-                ("tablet", 3),
-            ]
-            app.sent.clear()
+    async def test_should_clear_only_covered_replies_once_per_device(self) -> None:
+        app = _Harness()
+        await app.reply(4)
+        await app.reply(7)
+        await app.reply(11)
+        await app.reply(3, "other")
+        await app.scheduler.advance()
+        assert [(p.grant, p.message_id) for p in app.sent] == [
+            ("phone", 4),
+            ("tablet", 4),
+            ("phone", 7),
+            ("tablet", 7),
+            ("phone", 11),
+            ("tablet", 11),
+            ("phone", 3),
+            ("tablet", 3),
+        ]
+        app.sent.clear()
 
-            await app.read(4)
-            await app.read(7)
-            await app.scheduler.advance()
-            await app.read(7, advanced=False)
-            await app.read(10)
-            await app.scheduler.advance()
-            await app.read(12)
-            await app.scheduler.advance()
+        await app.read(4)
+        await app.read(7)
+        await app.scheduler.advance()
+        await app.read(7, advanced=False)
+        await app.read(10)
+        await app.scheduler.advance()
+        await app.read(12)
+        await app.scheduler.advance()
 
-            assert app.sent == [
-                domain.Push(
-                    "device-phone", "phone", "thread", domain.Kind.READ, None, 7
-                ),
-                domain.Push(
-                    "device-tablet", "tablet", "thread", domain.Kind.READ, None, 7
-                ),
-                domain.Push(
-                    "device-phone", "phone", "thread", domain.Kind.READ, None, 12
-                ),
-                domain.Push(
-                    "device-tablet", "tablet", "thread", domain.Kind.READ, None, 12
-                ),
-            ]
+        assert app.sent == [
+            domain.Push("device-phone", "phone", "thread", domain.Kind.READ, None, 7),
+            domain.Push("device-tablet", "tablet", "thread", domain.Kind.READ, None, 7),
+            domain.Push("device-phone", "phone", "thread", domain.Kind.READ, None, 12),
+            domain.Push(
+                "device-tablet", "tablet", "thread", domain.Kind.READ, None, 12
+            ),
+        ]
 
-        asyncio.run(scenario())
-
-    def test_should_skip_failed_deliveries_revoked_and_replaced_grants(self) -> None:
-        async def scenario() -> None:
-            app = _Harness()
-            app.devices.devices += (_device("revoked", 3), _device("failed", 4))
-            app.results["failed"] = domain.Delivery.FAILED
-            await app.reply(6)
-            await app.scheduler.advance()
-            app.sent.clear()
-            app.results.clear()
-
-            await app.read(6)
-            app.devices.devices = (
-                _device("phone", 1),
-                dataclasses.replace(_device("tablet", 2), push_grant="rotated"),
-                _device("failed", 4),
-                _device("new", 5),
-            )
-            await app.scheduler.advance()
-
-            assert app.sent == [
-                domain.Push(
-                    "device-phone", "phone", "thread", domain.Kind.READ, None, 6
-                )
-            ]
-
-        asyncio.run(scenario())
-
-    def test_should_suppress_a_reply_read_while_preparing_its_preview(self) -> None:
-        async def scenario() -> None:
-            started = asyncio.Event()
-            release = asyncio.Event()
-
-            async def load_title(conversation_id: str) -> str:
-                started.set()
-                await release.wait()
-                return conversation_id
-
-            app = _Harness(title=load_title)
-            await app.reply(42)
-            preparing = asyncio.create_task(app.scheduler.advance())
-            await started.wait()
-            await app.read(42)
-            release.set()
-            await preparing
-            await app.scheduler.advance()
-
-            assert app.sent == []
-
-        asyncio.run(scenario())
-
-    def test_should_finish_the_read_while_a_reply_is_in_flight_then_clear_it(
+    async def test_should_skip_failed_deliveries_revoked_and_replaced_grants(
         self,
     ) -> None:
-        async def scenario() -> None:
-            app = _SlowRelay()
-            app.results["tablet"] = domain.Delivery.FAILED
-            await app.reply(42)
-            sending = asyncio.create_task(app.scheduler.advance())
-            await app.started.wait()
+        app = _Harness()
+        app.devices.devices += (_device("revoked", 3), _device("failed", 4))
+        app.results["failed"] = domain.Delivery.FAILED
+        await app.reply(6)
+        await app.scheduler.advance()
+        app.sent.clear()
+        app.results.clear()
 
-            await app.read(42)
-            dismissing = asyncio.create_task(app.scheduler.advance())
-            app.release.set()
-            await asyncio.gather(sending, dismissing)
+        await app.read(6)
+        app.devices.devices = (
+            _device("phone", 1),
+            dataclasses.replace(_device("tablet", 2), push_grant="rotated"),
+            _device("failed", 4),
+            _device("new", 5),
+        )
+        await app.scheduler.advance()
 
-            assert [(p.kind, p.grant, p.message_id) for p in app.sent] == [
-                (domain.Kind.REPLY, "phone", 42),
-                (domain.Kind.REPLY, "tablet", 42),
-                (domain.Kind.READ, "phone", 42),
-            ]
+        assert app.sent == [
+            domain.Push("device-phone", "phone", "thread", domain.Kind.READ, None, 6)
+        ]
 
-        asyncio.run(scenario())
+    async def test_should_suppress_a_reply_read_while_preparing_its_preview(
+        self,
+    ) -> None:
+        started = asyncio.Event()
+        release = asyncio.Event()
 
-    def test_should_retry_only_outstanding_dismissals_after_reconnecting(self) -> None:
-        async def scenario() -> None:
-            app = _Harness()
-            await app.reply(5)
-            await app.scheduler.advance()
-            app.results["tablet"] = domain.Delivery.FAILED
-            await app.read(5)
-            await app.scheduler.advance()
-            app.sent.clear()
-            app.results.clear()
+        async def load_title(conversation_id: str) -> str:
+            started.set()
+            await release.wait()
+            return conversation_id
 
-            app.pushes.retry_dismissals()
-            await app.scheduler.advance()
-            app.pushes.retry_dismissals()
-            await app.scheduler.advance()
+        app = _Harness(title=load_title)
+        await app.reply(42)
+        preparing = asyncio.create_task(app.scheduler.advance())
+        await started.wait()
+        await app.read(42)
+        release.set()
+        await preparing
+        await app.scheduler.advance()
 
-            assert app.sent == [
-                domain.Push(
-                    "device-tablet", "tablet", "thread", domain.Kind.READ, None, 5
-                )
-            ]
+        assert app.sent == []
 
-        asyncio.run(scenario())
+    async def test_should_finish_the_read_while_a_reply_is_in_flight_then_clear_it(
+        self,
+    ) -> None:
+        app = _SlowRelay()
+        app.results["tablet"] = domain.Delivery.FAILED
+        await app.reply(42)
+        sending = asyncio.create_task(app.scheduler.advance())
+        await app.started.wait()
 
-    def test_should_skip_suppressed_and_unnumbered_replies_and_prompts(self) -> None:
-        async def scenario() -> None:
-            app = _Harness()
-            screen = _Screen()
-            await app.hub.register(screen)
-            await app.reply(12)
-            event_id = screen.events[0]["event_id"]
-            assert isinstance(event_id, str)
-            app.pushes.acknowledge(event_id)
-            await app.reply(None)
-            await app.question()
-            await app.scheduler.advance()
-            app.sent.clear()
+        await app.read(42)
+        dismissing = asyncio.create_task(app.scheduler.advance())
+        app.release.set()
+        await asyncio.gather(sending, dismissing)
 
-            await app.read(12)
-            await app.reply(12)
-            await app.scheduler.advance()
+        assert [(p.kind, p.grant, p.message_id) for p in app.sent] == [
+            (domain.Kind.REPLY, "phone", 42),
+            (domain.Kind.REPLY, "tablet", 42),
+            (domain.Kind.READ, "phone", 42),
+        ]
 
-            assert app.sent == []
+    async def test_should_retry_only_outstanding_dismissals_after_reconnecting(
+        self,
+    ) -> None:
+        app = _Harness()
+        await app.reply(5)
+        await app.scheduler.advance()
+        app.results["tablet"] = domain.Delivery.FAILED
+        await app.read(5)
+        await app.scheduler.advance()
+        app.sent.clear()
+        app.results.clear()
 
-        asyncio.run(scenario())
+        app.pushes.retry_dismissals()
+        await app.scheduler.advance()
+        app.pushes.retry_dismissals()
+        await app.scheduler.advance()
+
+        assert app.sent == [
+            domain.Push("device-tablet", "tablet", "thread", domain.Kind.READ, None, 5)
+        ]
+
+    async def test_should_skip_suppressed_and_unnumbered_replies_and_prompts(
+        self,
+    ) -> None:
+        app = _Harness()
+        screen = _Screen()
+        await app.hub.register(screen)
+        await app.reply(12)
+        event_id = screen.events[0]["event_id"]
+        assert isinstance(event_id, str)
+        app.pushes.acknowledge(event_id)
+        await app.reply(None)
+        await app.question()
+        await app.scheduler.advance()
+        app.sent.clear()
+
+        await app.read(12)
+        await app.reply(12)
+        await app.scheduler.advance()
+
+        assert app.sent == []
 
 
 def _action(decision: prompts.ApprovalDecision, label: str) -> prompts.ApprovalAction:
@@ -630,183 +593,166 @@ class TestApprovalNotifications:
 
 
 class TestNotifications:
-    def test_should_suppress_only_the_event_acknowledged_by_one_screen(self) -> None:
-        async def scenario() -> None:
-            app = _Harness()
-            phone = _Screen()
-            tablet = _Screen()
-            await app.hub.register(phone)
-            await app.hub.register(tablet)
-            await app.question()
-            await app.publisher.publish_message(
-                chat.ChatMessageEvent(
-                    "second", chat.MessageRole.ASSISTANT, "Another reply", 101
-                )
-            )
-            await app.scheduler.advance(1)
-            assert not app.sent
-            assert phone.events == tablet.events
-            event_id = tablet.events[0]["event_id"]
-            assert isinstance(event_id, str)
-            app.pushes.acknowledge(event_id)
-            app.pushes.acknowledge(event_id)
-            await app.scheduler.advance()
-            await app.expire()
-            await app.scheduler.advance()
-            assert [(p.grant, p.kind, p.conversation_id) for p in app.sent] == [
-                ("phone", domain.Kind.REPLY, "second"),
-                ("tablet", domain.Kind.REPLY, "second"),
-            ]
-            assert app.sent[0].preview != app.sent[1].preview
-
-        asyncio.run(scenario())
-
-    def test_should_cancel_only_persisted_replies_through_the_read_message(
+    async def test_should_suppress_only_the_event_acknowledged_by_one_screen(
         self,
     ) -> None:
-        async def scenario() -> None:
-            app = _Harness()
-            await app.hub.register(_Screen())
-            app.devices.devices = (_device("phone", 1),)
-            await app.question()
-            for conversation_id, message_id in (
-                ("thread", 4),
-                ("thread", 7),
-                ("thread", 9),
-                ("other", 3),
-                ("thread", None),
-            ):
-                await app.reply(message_id, conversation_id)
-            await app.read(7)
-            await app.scheduler.advance()
+        app = _Harness()
+        phone = _Screen()
+        tablet = _Screen()
+        await app.hub.register(phone)
+        await app.hub.register(tablet)
+        await app.question()
+        await app.publisher.publish_message(
+            chat.ChatMessageEvent(
+                "second", chat.MessageRole.ASSISTANT, "Another reply", 101
+            )
+        )
+        await app.scheduler.advance(1)
+        assert not app.sent
+        assert phone.events == tablet.events
+        event_id = tablet.events[0]["event_id"]
+        assert isinstance(event_id, str)
+        app.pushes.acknowledge(event_id)
+        app.pushes.acknowledge(event_id)
+        await app.scheduler.advance()
+        await app.expire()
+        await app.scheduler.advance()
+        assert [(p.grant, p.kind, p.conversation_id) for p in app.sent] == [
+            ("phone", domain.Kind.REPLY, "second"),
+            ("tablet", domain.Kind.REPLY, "second"),
+        ]
+        assert app.sent[0].preview != app.sent[1].preview
 
-            assert [(p.kind, p.conversation_id) for p in app.sent] == [
-                (domain.Kind.WAITING, "thread"),
-                (domain.Kind.REPLY, "thread"),
-                (domain.Kind.REPLY, "other"),
-                (domain.Kind.REPLY, "thread"),
-            ]
-
-        asyncio.run(scenario())
-
-    def test_should_keep_a_newer_reply_pending_when_an_older_read_is_retried(
+    async def test_should_cancel_only_persisted_replies_through_the_read_message(
         self,
     ) -> None:
-        async def scenario() -> None:
-            app = _Harness()
-            screen = _Screen()
-            await app.hub.register(screen)
-            await app.publisher.publish_message(
-                chat.ChatMessageEvent(
-                    "thread", chat.MessageRole.ASSISTANT, "New reply", 101, message_id=8
-                )
-            )
-            await app.publisher.publish_conversation_read(
-                conversations.ConversationRead("thread", 7, advanced=False)
-            )
-            await app.scheduler.advance()
+        app = _Harness()
+        await app.hub.register(_Screen())
+        app.devices.devices = (_device("phone", 1),)
+        await app.question()
+        for conversation_id, message_id in (
+            ("thread", 4),
+            ("thread", 7),
+            ("thread", 9),
+            ("other", 3),
+            ("thread", None),
+        ):
+            await app.reply(message_id, conversation_id)
+        await app.read(7)
+        await app.scheduler.advance()
 
-            assert [(p.grant, p.kind) for p in app.sent] == [
-                ("phone", domain.Kind.REPLY),
-                ("tablet", domain.Kind.REPLY),
-            ]
+        assert [(p.kind, p.conversation_id) for p in app.sent] == [
+            (domain.Kind.WAITING, "thread"),
+            (domain.Kind.REPLY, "thread"),
+            (domain.Kind.REPLY, "other"),
+            (domain.Kind.REPLY, "thread"),
+        ]
 
-        asyncio.run(scenario())
+    async def test_should_keep_a_newer_reply_pending_when_an_older_read_is_retried(
+        self,
+    ) -> None:
+        app = _Harness()
+        screen = _Screen()
+        await app.hub.register(screen)
+        await app.publisher.publish_message(
+            chat.ChatMessageEvent(
+                "thread", chat.MessageRole.ASSISTANT, "New reply", 101, message_id=8
+            )
+        )
+        await app.publisher.publish_conversation_read(
+            conversations.ConversationRead("thread", 7, advanced=False)
+        )
+        await app.scheduler.advance()
+
+        assert [(p.grant, p.kind) for p in app.sent] == [
+            ("phone", domain.Kind.REPLY),
+            ("tablet", domain.Kind.REPLY),
+        ]
 
     @pytest.mark.parametrize("message_id", [None, 12])
-    def test_should_accept_an_event_ack_for_a_reply(
+    async def test_should_accept_an_event_ack_for_a_reply(
         self, message_id: int | None
     ) -> None:
-        async def scenario() -> None:
-            app = _Harness()
-            screen = _Screen()
-            await app.hub.register(screen)
-            await app.publisher.publish_message(
-                chat.ChatMessageEvent(
-                    "thread",
-                    chat.MessageRole.ASSISTANT,
-                    "Ready",
-                    101,
-                    message_id=message_id,
-                )
+        app = _Harness()
+        screen = _Screen()
+        await app.hub.register(screen)
+        await app.publisher.publish_message(
+            chat.ChatMessageEvent(
+                "thread",
+                chat.MessageRole.ASSISTANT,
+                "Ready",
+                101,
+                message_id=message_id,
             )
-            event_id = screen.events[0]["event_id"]
-            assert isinstance(event_id, str)
-            app.pushes.acknowledge(event_id)
-            await app.scheduler.advance()
-            assert app.sent == []
+        )
+        event_id = screen.events[0]["event_id"]
+        assert isinstance(event_id, str)
+        app.pushes.acknowledge(event_id)
+        await app.scheduler.advance()
+        assert app.sent == []
 
-        asyncio.run(scenario())
-
-    def test_should_replace_only_a_successfully_delivered_waiting_push(self) -> None:
-        async def scenario() -> None:
-            app = _Harness()
-            app.results["tablet"] = domain.Delivery.FAILED
-            await app.question()
-            await app.scheduler.advance(0)
-            assert [p.kind for p in app.sent] == [
-                domain.Kind.WAITING,
-                domain.Kind.WAITING,
-            ]
-            app.sent.clear()
-            await app.expire()
-            await app.scheduler.advance(0)
-            assert app.sent == [
-                domain.Push(
-                    "device-phone",
-                    "phone",
-                    "thread",
-                    domain.Kind.QUESTION_TIMEOUT,
-                    None,
-                )
-            ]
-
-        asyncio.run(scenario())
-
-    def test_should_use_current_grants_and_retire_only_dead_ones(self) -> None:
-        async def scenario() -> None:
-            app = _Harness()
-            await app.hub.register(_Screen())
-            await app.publisher.publish_message(
-                chat.ChatMessageEvent(
-                    "thread",
-                    chat.MessageRole.ASSISTANT,
-                    "The request failed",
-                    99,
-                    is_failure=True,
-                )
+    async def test_should_replace_only_a_successfully_delivered_waiting_push(
+        self,
+    ) -> None:
+        app = _Harness()
+        app.results["tablet"] = domain.Delivery.FAILED
+        await app.question()
+        await app.scheduler.advance(0)
+        assert [p.kind for p in app.sent] == [
+            domain.Kind.WAITING,
+            domain.Kind.WAITING,
+        ]
+        app.sent.clear()
+        await app.expire()
+        await app.scheduler.advance(0)
+        assert app.sent == [
+            domain.Push(
+                "device-phone",
+                "phone",
+                "thread",
+                domain.Kind.QUESTION_TIMEOUT,
+                None,
             )
-            await app.publisher.publish_turn(
-                chat.TurnEvent(
-                    "thread", chat.TurnStatus.FAILED, 100, error="Invalid configuration"
-                )
-            )
-            app.devices.devices = (_device("rotated", 3), _device("tablet", 2))
-            app.results["tablet"] = domain.Delivery.UNREGISTERED
-            app.results["rotated"] = domain.Delivery.FAILED
-            await app.scheduler.advance()
-            assert [(p.grant, p.kind) for p in app.sent] == [
-                ("rotated", domain.Kind.FAILURE),
-                ("tablet", domain.Kind.FAILURE),
-            ]
-            assert [d.push_grant for d in app.devices.devices] == ["rotated", None]
+        ]
 
-        asyncio.run(scenario())
-
-    def test_should_skip_updates_user_messages_and_streams(self) -> None:
-        async def scenario() -> None:
-            app = _Harness()
-            await app.publisher.publish_message(
-                chat.ChatMessageEvent("thread", chat.MessageRole.USER, "hello", 100)
+    async def test_should_use_current_grants_and_retire_only_dead_ones(self) -> None:
+        app = _Harness()
+        await app.hub.register(_Screen())
+        await app.publisher.publish_message(
+            chat.ChatMessageEvent(
+                "thread",
+                chat.MessageRole.ASSISTANT,
+                "The request failed",
+                99,
+                is_failure=True,
             )
-            await app.publisher.publish_delta(chat.DeltaEvent("thread", "hello"))
-            await app.publisher.publish_turn(
-                chat.TurnEvent("thread", chat.TurnStatus.FINISHED, 103)
+        )
+        await app.publisher.publish_turn(
+            chat.TurnEvent(
+                "thread", chat.TurnStatus.FAILED, 100, error="Invalid configuration"
             )
-            await app.scheduler.advance(0)
-            assert app.sent == []
+        )
+        app.devices.devices = (_device("rotated", 3), _device("tablet", 2))
+        app.results["tablet"] = domain.Delivery.UNREGISTERED
+        app.results["rotated"] = domain.Delivery.FAILED
+        await app.scheduler.advance()
+        assert [(p.grant, p.kind) for p in app.sent] == [
+            ("rotated", domain.Kind.FAILURE),
+            ("tablet", domain.Kind.FAILURE),
+        ]
+        assert [d.push_grant for d in app.devices.devices] == ["rotated", None]
 
-        asyncio.run(scenario())
+    async def test_should_skip_updates_user_messages_and_streams(self) -> None:
+        app = _Harness()
+        await app.publisher.publish_message(
+            chat.ChatMessageEvent("thread", chat.MessageRole.USER, "hello", 100)
+        )
+        await app.publisher.publish_delta(chat.DeltaEvent("thread", "hello"))
+        await app.publisher.publish_turn(
+            chat.TurnEvent("thread", chat.TurnStatus.FINISHED, 103)
+        )
+        await app.scheduler.advance(0)
+        assert app.sent == []
 
     @pytest.mark.parametrize(
         "reason",
@@ -816,74 +762,62 @@ class TestNotifications:
             prompts.PromptCloseReason.CANCELLED,
         ],
     )
-    def test_should_cancel_pending_alert_when_prompt_closes(
+    async def test_should_cancel_pending_alert_when_prompt_closes(
         self, reason: prompts.PromptCloseReason
     ) -> None:
-        async def scenario() -> None:
-            app = _Harness()
-            await app.hub.register(_Screen())
-            await app.question()
-            await app.publisher.publish_prompt_closed(
-                prompts.PromptClosedEvent(
-                    "q1", "thread", prompts.PromptKind.QUESTION, reason
-                )
+        app = _Harness()
+        await app.hub.register(_Screen())
+        await app.question()
+        await app.publisher.publish_prompt_closed(
+            prompts.PromptClosedEvent(
+                "q1", "thread", prompts.PromptKind.QUESTION, reason
             )
-            await app.scheduler.advance()
-            assert app.sent == []
+        )
+        await app.scheduler.advance()
+        assert app.sent == []
 
-        asyncio.run(scenario())
+    async def test_should_show_the_oldest_waiting_prompt_then_the_next(self) -> None:
+        app = _Harness()
+        await app.question("first")
+        await app.question("second")
+        await app.scheduler.advance(0)
+        assert app.take_bodies() == ["first?"]
 
-    def test_should_show_the_oldest_waiting_prompt_then_the_next(self) -> None:
-        async def scenario() -> None:
-            app = _Harness()
-            await app.question("first")
-            await app.question("second")
-            await app.scheduler.advance(0)
-            assert app.take_bodies() == ["first?"]
+        await app.expire("first")
+        await app.scheduler.advance(0)
+        assert app.take_bodies() == ["second?"]
 
-            await app.expire("first")
-            await app.scheduler.advance(0)
-            assert app.take_bodies() == ["second?"]
+        await app.expire("second")
+        await app.scheduler.advance(0)
+        assert app.take_bodies() == ["question_timeout"]
 
-            await app.expire("second")
-            await app.scheduler.advance(0)
-            assert app.take_bodies() == ["question_timeout"]
+    async def test_should_not_show_a_next_prompt_that_already_closed(self) -> None:
+        app = _Harness()
+        await app.question("first")
+        await app.question("second")
+        await app.scheduler.advance(0)
+        app.sent.clear()
 
-        asyncio.run(scenario())
+        await app.expire("second")
+        await app.scheduler.advance(0)
+        assert app.sent == []
 
-    def test_should_not_show_a_next_prompt_that_already_closed(self) -> None:
-        async def scenario() -> None:
-            app = _Harness()
-            await app.question("first")
-            await app.question("second")
-            await app.scheduler.advance(0)
-            app.sent.clear()
+        await app.expire("first")
+        await app.scheduler.advance(0)
+        assert app.take_bodies() == ["question_timeout"]
 
-            await app.expire("second")
-            await app.scheduler.advance(0)
-            assert app.sent == []
-
-            await app.expire("first")
-            await app.scheduler.advance(0)
-            assert app.take_bodies() == ["question_timeout"]
-
-        asyncio.run(scenario())
-
-    def test_should_remind_of_the_oldest_prompt_when_another_opens_later(
+    async def test_should_remind_of_the_oldest_prompt_when_another_opens_later(
         self,
     ) -> None:
-        async def scenario() -> None:
-            app = _Harness()
-            await app.question("first")
-            await app.scheduler.advance(0)
-            app.sent.clear()
+        app = _Harness()
+        await app.question("first")
+        await app.scheduler.advance(0)
+        app.sent.clear()
 
-            await app.question("second")
-            await app.scheduler.advance(0)
+        await app.question("second")
+        await app.scheduler.advance(0)
 
-            assert app.take_bodies() == ["first?"]
-
-        asyncio.run(scenario())
+        assert app.take_bodies() == ["first?"]
 
 
 class _Caller:
@@ -929,158 +863,139 @@ def _sent_to(app: _Harness, device: str) -> list[domain.Kind]:
 
 
 class TestLiveCalls:
-    def test_should_only_notify_other_phones_of_what_the_voice_tells(self) -> None:
-        async def scenario() -> None:
-            app = _Harness()
-            await _call(app)
-
-            await app.reply(1)
-            await app.scheduler.advance(120)
-            assert _sent_to(app, "phone") == []
-            assert _sent_to(app, "tablet") == [domain.Kind.REPLY]
-
-            await app.read(1)
-            await app.scheduler.advance(120)
-            assert _sent_to(app, "phone") == []
-            assert _sent_to(app, "tablet") == [domain.Kind.REPLY, domain.Kind.READ]
-
-        asyncio.run(scenario())
-
-    @pytest.mark.parametrize("seconds_until_clear", [0, 1, 60])
-    def test_should_notify_once_of_what_the_voice_left_unread(
-        self, seconds_until_clear: float
-    ) -> None:
-        async def scenario() -> None:
-            app = _Harness()
-            caller = await _call(app)
-            await app.reply(1)
-            await app.reply(2)
-            await app.scheduler.advance(seconds_until_clear)
-
-            caller.leave_unread()
-            await app.scheduler.advance()
-            await app.scheduler.advance()
-            assert app.take_bodies() == ["Reply 1"]
-
-            await caller.tell(None)
-            await app.scheduler.advance()
-            await app.scheduler.advance()
-            assert app.take_bodies() == ["Reply 2"]
-
-        asyncio.run(scenario())
-
-    def test_should_notify_of_everything_unread_once_the_call_ends(self) -> None:
-        async def scenario() -> None:
-            app = _Harness()
-            caller = await _call(app)
-            await app.reply(1)
-            await app.reply(2)
-            await app.question()
-            await app.publisher.publish_turn(
-                chat.TurnEvent("thread", chat.TurnStatus.FAILED, 102)
-            )
-            await app.scheduler.advance(60)
-            await app.read(1)
-
-            await caller.tell(None)
-            await app.scheduler.advance()
-            await app.scheduler.advance(60)
-
-            assert _sent_to(app, "phone") == [
-                domain.Kind.REPLY,
-                domain.Kind.WAITING,
-                domain.Kind.FAILURE,
-            ]
-            assert _sent_to(app, "tablet").count(domain.Kind.WAITING) == 1
-
-        asyncio.run(scenario())
-
-    def test_should_notify_of_what_was_held_when_the_app_dies(self) -> None:
-        async def scenario() -> None:
-            app = _Harness()
-            caller = await _call(app)
-            await app.reply(1)
-            await app.scheduler.advance()
-
-            caller.disconnect()
-            await app.reply(2)
-            await app.scheduler.advance(service.RECONNECT_SECONDS - 1)
-            assert app.take_bodies() == []
-
-            await app.scheduler.advance()
-            await app.scheduler.advance()
-            assert app.take_bodies() == ["Reply 1", "Reply 2"]
-            await app.reply(3)
-            await app.scheduler.advance()
-            assert app.take_bodies() == ["Reply 3"]
-
-        asyncio.run(scenario())
-
-    @pytest.mark.parametrize("is_loss_known_first", [True, False])
-    def test_should_keep_holding_for_an_app_that_reconnects_in_time(
-        self, *, is_loss_known_first: bool
-    ) -> None:
-        async def scenario() -> None:
-            app = _Harness()
-            before = await _call(app)
-            await app.reply(1)
-            await app.scheduler.advance()
-
-            if is_loss_known_first:
-                before.disconnect()
-                await app.scheduler.advance(service.RECONNECT_SECONDS - 1)
-            after = await _call(app)
-            if not is_loss_known_first:
-                before.disconnect()
-            await app.scheduler.advance(60)
-            await app.scheduler.advance(60)
-            assert app.take_bodies() == []
-
-            await after.tell(None)
-            await app.scheduler.advance()
-            assert app.take_bodies() == ["Reply 1"]
-
-        asyncio.run(scenario())
-
-    def test_should_notify_as_usual_of_what_the_voice_never_tells(self) -> None:
-        async def scenario() -> None:
-            app = _Harness()
-            caller = _Caller(app)
-            await caller.connect()
-            await app.reply(1)
-            await caller.tell()
-
-            await app.reply(None)
-            await app.reply(2, conversation_id="other")
-            await app.scheduler.advance()
-
-            assert [
-                (push.conversation_id, push.message_id)
-                for push in app.sent
-                if push.device_id == "device-phone"
-            ] == [("thread", 1), ("thread", None), ("other", 2)]
-
-        asyncio.run(scenario())
-
-    def test_should_not_notify_of_a_prompt_that_was_dealt_with_in_the_call(
+    async def test_should_only_notify_other_phones_of_what_the_voice_tells(
         self,
     ) -> None:
-        async def scenario() -> None:
-            app = _Harness()
-            caller = await _call(app)
-            await app.question("first")
-            await app.scheduler.advance()
-            await app.question("second")
-            await app.scheduler.advance()
+        app = _Harness()
+        await _call(app)
 
-            await app.expire("first")
-            await app.scheduler.advance()
-            assert app.take_bodies() == []
+        await app.reply(1)
+        await app.scheduler.advance(120)
+        assert _sent_to(app, "phone") == []
+        assert _sent_to(app, "tablet") == [domain.Kind.REPLY]
 
-            await caller.tell(None)
-            await app.scheduler.advance()
-            await app.scheduler.advance()
-            assert _sent_to(app, "tablet") == []
-            assert app.take_bodies() == ["second?"]
+        await app.read(1)
+        await app.scheduler.advance(120)
+        assert _sent_to(app, "phone") == []
+        assert _sent_to(app, "tablet") == [domain.Kind.REPLY, domain.Kind.READ]
 
-        asyncio.run(scenario())
+    @pytest.mark.parametrize("seconds_until_clear", [0, 1, 60])
+    async def test_should_notify_once_of_what_the_voice_left_unread(
+        self, seconds_until_clear: float
+    ) -> None:
+        app = _Harness()
+        caller = await _call(app)
+        await app.reply(1)
+        await app.reply(2)
+        await app.scheduler.advance(seconds_until_clear)
+
+        caller.leave_unread()
+        await app.scheduler.advance()
+        await app.scheduler.advance()
+        assert app.take_bodies() == ["Reply 1"]
+
+        await caller.tell(None)
+        await app.scheduler.advance()
+        await app.scheduler.advance()
+        assert app.take_bodies() == ["Reply 2"]
+
+    async def test_should_notify_of_everything_unread_once_the_call_ends(self) -> None:
+        app = _Harness()
+        caller = await _call(app)
+        await app.reply(1)
+        await app.reply(2)
+        await app.question()
+        await app.publisher.publish_turn(
+            chat.TurnEvent("thread", chat.TurnStatus.FAILED, 102)
+        )
+        await app.scheduler.advance(60)
+        await app.read(1)
+
+        await caller.tell(None)
+        await app.scheduler.advance()
+        await app.scheduler.advance(60)
+
+        assert _sent_to(app, "phone") == [
+            domain.Kind.REPLY,
+            domain.Kind.WAITING,
+            domain.Kind.FAILURE,
+        ]
+        assert _sent_to(app, "tablet").count(domain.Kind.WAITING) == 1
+
+    async def test_should_notify_of_what_was_held_when_the_app_dies(self) -> None:
+        app = _Harness()
+        caller = await _call(app)
+        await app.reply(1)
+        await app.scheduler.advance()
+
+        caller.disconnect()
+        await app.reply(2)
+        await app.scheduler.advance(service.RECONNECT_SECONDS - 1)
+        assert app.take_bodies() == []
+
+        await app.scheduler.advance()
+        await app.scheduler.advance()
+        assert app.take_bodies() == ["Reply 1", "Reply 2"]
+        await app.reply(3)
+        await app.scheduler.advance()
+        assert app.take_bodies() == ["Reply 3"]
+
+    @pytest.mark.parametrize("is_loss_known_first", [True, False])
+    async def test_should_keep_holding_for_an_app_that_reconnects_in_time(
+        self, *, is_loss_known_first: bool
+    ) -> None:
+        app = _Harness()
+        before = await _call(app)
+        await app.reply(1)
+        await app.scheduler.advance()
+
+        if is_loss_known_first:
+            before.disconnect()
+            await app.scheduler.advance(service.RECONNECT_SECONDS - 1)
+        after = await _call(app)
+        if not is_loss_known_first:
+            before.disconnect()
+        await app.scheduler.advance(60)
+        await app.scheduler.advance(60)
+        assert app.take_bodies() == []
+
+        await after.tell(None)
+        await app.scheduler.advance()
+        assert app.take_bodies() == ["Reply 1"]
+
+    async def test_should_notify_as_usual_of_what_the_voice_never_tells(self) -> None:
+        app = _Harness()
+        caller = _Caller(app)
+        await caller.connect()
+        await app.reply(1)
+        await caller.tell()
+
+        await app.reply(None)
+        await app.reply(2, conversation_id="other")
+        await app.scheduler.advance()
+
+        assert [
+            (push.conversation_id, push.message_id)
+            for push in app.sent
+            if push.device_id == "device-phone"
+        ] == [("thread", 1), ("thread", None), ("other", 2)]
+
+    async def test_should_not_notify_of_a_prompt_that_was_dealt_with_in_the_call(
+        self,
+    ) -> None:
+        app = _Harness()
+        caller = await _call(app)
+        await app.question("first")
+        await app.scheduler.advance()
+        await app.question("second")
+        await app.scheduler.advance()
+
+        await app.expire("first")
+        await app.scheduler.advance()
+        assert app.take_bodies() == []
+
+        await caller.tell(None)
+        await app.scheduler.advance()
+        await app.scheduler.advance()
+        assert _sent_to(app, "tablet") == []
+        assert app.take_bodies() == ["second?"]

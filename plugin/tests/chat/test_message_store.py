@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import concurrent.futures
 import contextlib
 import dataclasses
@@ -47,7 +46,7 @@ def _reply(text: str, conversation_id: str = "one") -> chat_domain.ChatMessageEv
 
 
 class TestSqlAlchemyMessageStore:
-    def test_should_restore_steering_steps_and_attachment_metadata_after_restart(
+    async def test_should_restore_steering_steps_and_attachment_metadata_after_restart(
         self, tmp_path: pathlib.Path
     ) -> None:
         path = tmp_path / "apollo.db"
@@ -115,10 +114,10 @@ class TestSqlAlchemyMessageStore:
             assert reopened.contains_client("original")
             assert reopened.contains_client("follow-up")
             assert reopened.save(question).message_id == user.message_id
-            assert asyncio.run(reopened.read_conversation_history("one")) == expected
+            assert await reopened.read_conversation_history("one") == expected
             assert reopened.latest("one") == {"one": expected[1]}
 
-    def test_should_add_spoken_lines_to_the_newest_message_of_the_chat(
+    async def test_should_add_spoken_lines_to_the_newest_message_of_the_chat(
         self, store: message_store.SqlAlchemyMessageStore
     ) -> None:
         asked = talk.SpokenLine(_USER, "Find a train", is_request=True)
@@ -130,7 +129,7 @@ class TestSqlAlchemyMessageStore:
         event = store.append_spoken_lines("one", (thanks,))
 
         assert event == talk.SpokenLinesEvent("one", 2, (asked, thanks))
-        saved = asyncio.run(store.read_conversation_history("one"))
+        saved = await store.read_conversation_history("one")
         assert saved is not None
         assert [(line.content, line.spoken_lines) for line in saved] == [
             ("Earlier", ()),
@@ -138,7 +137,7 @@ class TestSqlAlchemyMessageStore:
         ]
         assert store.append_spoken_lines("deleted", (thanks,)) is None
 
-    def test_should_record_concurrent_retries_once(
+    async def test_should_record_concurrent_retries_once(
         self, store: message_store.SqlAlchemyMessageStore
     ) -> None:
         question = chat_domain.ChatMessageEvent(
@@ -163,13 +162,13 @@ class TestSqlAlchemyMessageStore:
             == second.result()
             == dataclasses.replace(question, message_id=1)
         )
-        assert asyncio.run(store.read_conversation_history("one")) == (
+        assert await store.read_conversation_history("one") == (
             history.HistoryMessage(
                 1, chat_domain.MessageRole.USER, "hello", 123, client_message_id="retry"
             ),
         )
 
-    def test_should_delete_only_the_requested_thread_without_recycling_ids(
+    async def test_should_delete_only_the_requested_thread_without_recycling_ids(
         self, tmp_path: pathlib.Path
     ) -> None:
         path = tmp_path / "apollo.db"
@@ -190,7 +189,7 @@ class TestSqlAlchemyMessageStore:
         with _open_store(path) as reopened:
             assert not reopened.contains_client("primary")
             assert not reopened.contains_client("secondary")
-            assert asyncio.run(reopened.read_conversation_history("one")) is None
+            assert await reopened.read_conversation_history("one") is None
             assert reopened.latest() == {
                 "two": history.HistoryMessage(
                     1, chat_domain.MessageRole.ASSISTANT, "keep", 42
@@ -203,7 +202,7 @@ class TestSqlAlchemyMessageStore:
             with pytest.raises(chat_domain.InvalidChatParamsError):
                 reopened.save(dataclasses.replace(removed, is_update=True))
 
-    def test_should_page_by_message_id_and_keep_edits_in_order_across_threads(
+    async def test_should_page_by_message_id_and_keep_edits_in_order_across_threads(
         self, store: message_store.SqlAlchemyMessageStore
     ) -> None:
         first = store.save(_reply("first"))
@@ -225,28 +224,26 @@ class TestSqlAlchemyMessageStore:
             store.save(
                 dataclasses.replace(first, conversation_id="two", is_update=True)
             )
-        assert asyncio.run(
-            service.get_history(history.HistoryRequest("one", limit=2))
+        assert await service.get_history(
+            history.HistoryRequest("one", limit=2)
         ) == history.HistoryPage(
             (middle, newest),
             has_more=True,
             unchanged=False,
         )
-        assert asyncio.run(
-            service.get_history(history.HistoryRequest("one", before_id=3, limit=1))
+        assert await service.get_history(
+            history.HistoryRequest("one", before_id=3, limit=1)
         ) == history.HistoryPage(
             (edited,),
             has_more=False,
             unchanged=False,
         )
-        assert asyncio.run(
-            service.get_history(history.HistoryRequest("one", after_id=1, limit=1))
+        assert await service.get_history(
+            history.HistoryRequest("one", after_id=1, limit=1)
         ) == history.HistoryPage(
             (middle,),
             has_more=True,
             unchanged=False,
         )
-        assert asyncio.run(store.read_conversation_history("one", after_id=4)) == ()
-        assert (
-            asyncio.run(store.read_conversation_history("unknown", after_id=4)) is None
-        )
+        assert await store.read_conversation_history("one", after_id=4) == ()
+        assert await store.read_conversation_history("unknown", after_id=4) is None

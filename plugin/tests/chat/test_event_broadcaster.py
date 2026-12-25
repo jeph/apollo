@@ -46,184 +46,171 @@ class _SlowEventSender:
 
 
 class TestSessionEventHubAndPublisher:
-    def test_should_send_saved_activity_instead_of_replaying_nested_calls(self) -> None:
-        async def run() -> None:
-            hub = event_broadcaster.SessionEventHub()
-            publisher = event_broadcaster.RpcChatEventPublisher(
-                hub, invalidate=lambda _id: None
-            )
-            phone = _RecordingEventSender()
-            await hub.register(phone)
-            nested = activity.ActivityStep(
-                "nested",
-                activity.StepKind.TOOL,
-                activity.StepStatus.COMPLETED,
-                tool_name="read_file",
-            )
-            saved = activity.ActivityStep(
-                "parent",
-                activity.StepKind.TOOL,
-                activity.StepStatus.COMPLETED,
-                tool_name="execute_code",
-                result="done",
-            )
-            await publisher.publish_step(activity.StepEvent("trip", nested))
-            await publisher.publish_message(
-                chat_domain.ChatMessageEvent(
-                    "trip",
-                    chat_domain.MessageRole.ASSISTANT,
-                    "Done",
-                    3,
-                    message_id=7,
-                    steps=(saved,),
-                )
-            )
-            assert [method for method, _ in phone.events] == [rpc_domain.EVENT_MESSAGE]
-            assert phone.events[0][1]["activity"] == {
-                "steps": [
-                    {
-                        "step_id": "parent",
-                        "kind": "tool",
-                        "status": "completed",
-                        "tool_name": "execute_code",
-                        "result": "done",
-                        "text": None,
-                        "duration_ms": None,
-                        "arguments": None,
-                        "error": None,
-                    }
-                ]
-            }
-
-        asyncio.run(run())
-
-    def test_should_only_replay_activity_after_the_steer_when_opening_a_chat(
+    async def test_should_send_saved_activity_instead_of_replaying_nested_calls(
         self,
     ) -> None:
-        async def run() -> None:
-            hub = event_broadcaster.SessionEventHub()
-            publisher = event_broadcaster.RpcChatEventPublisher(
-                hub, invalidate=lambda _id: None
+        hub = event_broadcaster.SessionEventHub()
+        publisher = event_broadcaster.RpcChatEventPublisher(
+            hub, invalidate=lambda _id: None
+        )
+        phone = _RecordingEventSender()
+        await hub.register(phone)
+        nested = activity.ActivityStep(
+            "nested",
+            activity.StepKind.TOOL,
+            activity.StepStatus.COMPLETED,
+            tool_name="read_file",
+        )
+        saved = activity.ActivityStep(
+            "parent",
+            activity.StepKind.TOOL,
+            activity.StepStatus.COMPLETED,
+            tool_name="execute_code",
+            result="done",
+        )
+        await publisher.publish_step(activity.StepEvent("trip", nested))
+        await publisher.publish_message(
+            chat_domain.ChatMessageEvent(
+                "trip",
+                chat_domain.MessageRole.ASSISTANT,
+                "Done",
+                3,
+                message_id=7,
+                steps=(saved,),
             )
-            phone = _RecordingEventSender()
-            await hub.register(phone)
-            before = activity.ActivityStep(
-                "first",
-                activity.StepKind.THOUGHT,
-                activity.StepStatus.COMPLETED,
-                text="Checking",
-            )
-            after = activity.ActivityStep(
-                "second",
-                activity.StepKind.THOUGHT,
-                activity.StepStatus.COMPLETED,
-                text="Filtering",
-            )
-            await publisher.publish_step(activity.StepEvent("trip", before))
-            await publisher.publish_message(
-                chat_domain.ChatMessageEvent(
-                    "trip",
-                    chat_domain.MessageRole.USER,
-                    "Direct only",
-                    1,
-                    message_id=2,
-                    client_message_id="filter",
-                    steps=(before,),
-                )
-            )
-            await publisher.publish_step(activity.StepEvent("trip", after))
-            await hub.set_visibility(phone, rpc_domain.SessionVisibility("trip"))
-            assert [method for method, _ in phone.events] == [
-                rpc_domain.EVENT_MESSAGE,
-                rpc_domain.EVENT_ACTIVITY,
+        )
+        assert [method for method, _ in phone.events] == [rpc_domain.EVENT_MESSAGE]
+        assert phone.events[0][1]["activity"] == {
+            "steps": [
+                {
+                    "step_id": "parent",
+                    "kind": "tool",
+                    "status": "completed",
+                    "tool_name": "execute_code",
+                    "result": "done",
+                    "text": None,
+                    "duration_ms": None,
+                    "arguments": None,
+                    "error": None,
+                }
             ]
-            assert phone.events[-1][1] == {
-                "steps": [
-                    {
-                        "conversation_id": "trip",
-                        "step_id": "second",
-                        "kind": "thought",
-                        "status": "completed",
-                        "duration_ms": None,
-                        "text": "Filtering",
-                        "tool_name": None,
-                        "arguments": None,
-                        "result": None,
-                        "error": None,
-                    }
-                ]
-            }
+        }
 
-        asyncio.run(run())
-
-    def test_should_keep_missed_activity_through_a_status_notice(self) -> None:
-        async def run() -> None:
-            hub = event_broadcaster.SessionEventHub()
-            publisher = event_broadcaster.RpcChatEventPublisher(
-                hub, invalidate=lambda _id: None
-            )
-            phone = _RecordingEventSender()
-            await hub.register(phone)
-            step = activity.ActivityStep(
-                "search",
-                activity.StepKind.TOOL,
-                activity.StepStatus.COMPLETED,
-                tool_name="web_search",
-            )
-            await publisher.publish_step(activity.StepEvent("trip", step))
-            await publisher.publish_message(
-                chat_domain.ChatMessageEvent(
-                    "trip", chat_domain.MessageRole.ASSISTANT, "Model fallback", 2
-                )
-            )
-            assert [method for method, _ in phone.events] == [rpc_domain.EVENT_MESSAGE]
-            await hub.set_visibility(phone, rpc_domain.SessionVisibility("trip"))
-            assert [method for method, _ in phone.events] == [
-                rpc_domain.EVENT_MESSAGE,
-                rpc_domain.EVENT_ACTIVITY,
-            ]
-
-        asyncio.run(run())
-
-    def test_should_stream_step_text_to_watchers_and_replay_the_whole_step_later(
+    async def test_should_only_replay_activity_after_the_steer_when_opening_a_chat(
         self,
     ) -> None:
-        async def run() -> tuple[
-            list[tuple[str, dict[str, object]]],
-            list[tuple[str, dict[str, object]]],
-        ]:
-            hub = event_broadcaster.SessionEventHub()
-            publisher = event_broadcaster.RpcChatEventPublisher(
-                hub, invalidate=lambda _id: None
+        hub = event_broadcaster.SessionEventHub()
+        publisher = event_broadcaster.RpcChatEventPublisher(
+            hub, invalidate=lambda _id: None
+        )
+        phone = _RecordingEventSender()
+        await hub.register(phone)
+        before = activity.ActivityStep(
+            "first",
+            activity.StepKind.THOUGHT,
+            activity.StepStatus.COMPLETED,
+            text="Checking",
+        )
+        after = activity.ActivityStep(
+            "second",
+            activity.StepKind.THOUGHT,
+            activity.StepStatus.COMPLETED,
+            text="Filtering",
+        )
+        await publisher.publish_step(activity.StepEvent("trip", before))
+        await publisher.publish_message(
+            chat_domain.ChatMessageEvent(
+                "trip",
+                chat_domain.MessageRole.USER,
+                "Direct only",
+                1,
+                message_id=2,
+                client_message_id="filter",
+                steps=(before,),
             )
-            watching = _RecordingEventSender()
-            elsewhere = _RecordingEventSender()
-            await hub.register(watching)
-            await hub.register(elsewhere)
-            await hub.set_visibility(watching, rpc_domain.SessionVisibility("trip"))
-            started = activity.ActivityStep(
-                "reasoning-t-1",
-                activity.StepKind.THOUGHT,
-                activity.StepStatus.RUNNING,
-                text="Weighing",
-            )
-            await publisher.publish_step(activity.StepEvent("trip", started))
-            await publisher.publish_step_delta(
-                activity.StepDeltaEvent(
-                    "trip",
-                    activity.ActivityStep(
-                        "reasoning-t-1",
-                        activity.StepKind.THOUGHT,
-                        activity.StepStatus.RUNNING,
-                        text="Weighing two trains 🚆",
-                    ),
-                    " two trains 🚆",
-                )
-            )
-            await hub.set_visibility(elsewhere, rpc_domain.SessionVisibility("trip"))
-            return watching.events, elsewhere.events
+        )
+        await publisher.publish_step(activity.StepEvent("trip", after))
+        await hub.set_visibility(phone, rpc_domain.SessionVisibility("trip"))
+        assert [method for method, _ in phone.events] == [
+            rpc_domain.EVENT_MESSAGE,
+            rpc_domain.EVENT_ACTIVITY,
+        ]
+        assert phone.events[-1][1] == {
+            "steps": [
+                {
+                    "conversation_id": "trip",
+                    "step_id": "second",
+                    "kind": "thought",
+                    "status": "completed",
+                    "duration_ms": None,
+                    "text": "Filtering",
+                    "tool_name": None,
+                    "arguments": None,
+                    "result": None,
+                    "error": None,
+                }
+            ]
+        }
 
-        watched, replayed = asyncio.run(run())
+    async def test_should_keep_missed_activity_through_a_status_notice(self) -> None:
+        hub = event_broadcaster.SessionEventHub()
+        publisher = event_broadcaster.RpcChatEventPublisher(
+            hub, invalidate=lambda _id: None
+        )
+        phone = _RecordingEventSender()
+        await hub.register(phone)
+        step = activity.ActivityStep(
+            "search",
+            activity.StepKind.TOOL,
+            activity.StepStatus.COMPLETED,
+            tool_name="web_search",
+        )
+        await publisher.publish_step(activity.StepEvent("trip", step))
+        await publisher.publish_message(
+            chat_domain.ChatMessageEvent(
+                "trip", chat_domain.MessageRole.ASSISTANT, "Model fallback", 2
+            )
+        )
+        assert [method for method, _ in phone.events] == [rpc_domain.EVENT_MESSAGE]
+        await hub.set_visibility(phone, rpc_domain.SessionVisibility("trip"))
+        assert [method for method, _ in phone.events] == [
+            rpc_domain.EVENT_MESSAGE,
+            rpc_domain.EVENT_ACTIVITY,
+        ]
+
+    async def test_should_stream_step_text_to_watchers_and_replay_the_whole_step_later(
+        self,
+    ) -> None:
+        hub = event_broadcaster.SessionEventHub()
+        publisher = event_broadcaster.RpcChatEventPublisher(
+            hub, invalidate=lambda _id: None
+        )
+        watching = _RecordingEventSender()
+        elsewhere = _RecordingEventSender()
+        await hub.register(watching)
+        await hub.register(elsewhere)
+        await hub.set_visibility(watching, rpc_domain.SessionVisibility("trip"))
+        started = activity.ActivityStep(
+            "reasoning-t-1",
+            activity.StepKind.THOUGHT,
+            activity.StepStatus.RUNNING,
+            text="Weighing",
+        )
+        await publisher.publish_step(activity.StepEvent("trip", started))
+        await publisher.publish_step_delta(
+            activity.StepDeltaEvent(
+                "trip",
+                activity.ActivityStep(
+                    "reasoning-t-1",
+                    activity.StepKind.THOUGHT,
+                    activity.StepStatus.RUNNING,
+                    text="Weighing two trains 🚆",
+                ),
+                " two trains 🚆",
+            )
+        )
+        await hub.set_visibility(elsewhere, rpc_domain.SessionVisibility("trip"))
+        watched, replayed = watching.events, elsewhere.events
 
         assert watched == [
             (
@@ -272,105 +259,95 @@ class TestSessionEventHubAndPublisher:
             )
         ]
 
-    def test_should_order_a_promotion_before_live_text_and_cancel_stale_previews(
+    async def test_should_order_a_promotion_before_live_text_and_cancel_stale_previews(
         self,
     ) -> None:
-        async def run() -> None:
-            hub = event_broadcaster.SessionEventHub()
-            publisher = event_broadcaster.RpcChatEventPublisher(
-                hub, invalidate=lambda _id: None
-            )
-            gate = asyncio.Event()
-            phone = _SlowEventSender(gate)
-            hub.set_catchup_events_factory(
-                tuple,
-                stream_snapshot=lambda key: chat_domain.DeltaEvent(
-                    key, "A", reset=True
-                ),
-            )
+        hub = event_broadcaster.SessionEventHub()
+        publisher = event_broadcaster.RpcChatEventPublisher(
+            hub, invalidate=lambda _id: None
+        )
+        gate = asyncio.Event()
+        phone = _SlowEventSender(gate)
+        hub.set_catchup_events_factory(
+            tuple,
+            stream_snapshot=lambda key: chat_domain.DeltaEvent(key, "A", reset=True),
+        )
+        await hub.register(phone)
+        select = rpc_domain.SessionVisibility("trip")
+        preview = rpc_domain.SessionVisibility(previews=frozenset({"trip"}))
+        promotion = asyncio.create_task(hub.set_visibility(phone, select))
+        await asyncio.sleep(0)
+        update = asyncio.create_task(
+            publisher.publish_delta(chat_domain.DeltaEvent("trip", "B"))
+        )
+        await asyncio.sleep(0)
+        gate.set()
+        await asyncio.gather(promotion, update)
+        await hub.set_visibility(phone, preview)
+        await publisher.publish_delta(chat_domain.DeltaEvent("trip", "hidden"))
+        await hub.set_visibility(phone, rpc_domain.SessionVisibility())
+        await hub.set_visibility(phone, select)
+        await publisher.publish_delta(chat_domain.DeltaEvent("trip", "C"))
+        assert [(params["delta"], params["reset"]) for _, params in phone.events] == [
+            ("A", True),
+            ("B", False),
+            ("A", True),
+            ("A", True),
+            ("C", False),
+        ]
+
+    async def test_should_bound_preview_bursts_and_keep_events_for_every_session(
+        self,
+    ) -> None:
+        hub = event_broadcaster.SessionEventHub()
+        publisher = event_broadcaster.RpcChatEventPublisher(
+            hub, invalidate=lambda _id: None
+        )
+        full, preview, background = (_RecordingEventSender() for _ in range(3))
+        for phone in (full, preview, background):
             await hub.register(phone)
-            select = rpc_domain.SessionVisibility("trip")
-            preview = rpc_domain.SessionVisibility(previews=frozenset({"trip"}))
-            promotion = asyncio.create_task(hub.set_visibility(phone, select))
-            await asyncio.sleep(0)
-            update = asyncio.create_task(
-                publisher.publish_delta(chat_domain.DeltaEvent("trip", "B"))
+        await hub.set_visibility(full, rpc_domain.SessionVisibility("trip"))
+        await hub.set_visibility(
+            preview, rpc_domain.SessionVisibility(previews=frozenset({"trip"}))
+        )
+        await publisher.publish_turn(
+            chat_domain.TurnEvent("trip", chat_domain.TurnStatus.STARTED, 1)
+        )
+        for _ in range(100):
+            await publisher.publish_delta(chat_domain.DeltaEvent("trip", "é"))
+        for method in ("prompt", "prompt_closed", "inbox", "pending_message"):
+            await hub.broadcast(method, {"conversation_id": "trip"})
+        await publisher.publish_message(
+            chat_domain.ChatMessageEvent(
+                "trip", chat_domain.MessageRole.ASSISTANT, "é" * 100, 101
             )
-            await asyncio.sleep(0)
-            gate.set()
-            await asyncio.gather(promotion, update)
-            await hub.set_visibility(phone, preview)
-            await publisher.publish_delta(chat_domain.DeltaEvent("trip", "hidden"))
-            await hub.set_visibility(phone, rpc_domain.SessionVisibility())
-            await hub.set_visibility(phone, select)
-            await publisher.publish_delta(chat_domain.DeltaEvent("trip", "C"))
-            assert [
-                (params["delta"], params["reset"]) for _, params in phone.events
-            ] == [
-                ("A", True),
-                ("B", False),
-                ("A", True),
-                ("A", True),
-                ("C", False),
-            ]
+        )
+        await publisher.publish_turn(
+            chat_domain.TurnEvent("trip", chat_domain.TurnStatus.FINISHED, 102)
+        )
+        assert [name for name, _ in background.events] == [
+            "turn",
+            "prompt",
+            "prompt_closed",
+            "inbox",
+            "pending_message",
+            "message",
+            "turn",
+        ]
+        assert [
+            event for event in full.events if event[0] != "delta"
+        ] == background.events
+        assert [
+            event for event in preview.events if event[0] != "delta"
+        ] == background.events
+        assert [params["delta"] for name, params in full.events if name == "delta"] == [
+            "é"
+        ] * 100
+        assert [
+            params["delta"] for name, params in preview.events if name == "delta"
+        ] == ["é"]
 
-        asyncio.run(run())
-
-    def test_should_bound_preview_bursts_and_keep_essential_events_for_every_session(
-        self,
-    ) -> None:
-        async def run() -> None:
-            hub = event_broadcaster.SessionEventHub()
-            publisher = event_broadcaster.RpcChatEventPublisher(
-                hub, invalidate=lambda _id: None
-            )
-            full, preview, background = (_RecordingEventSender() for _ in range(3))
-            for phone in (full, preview, background):
-                await hub.register(phone)
-            await hub.set_visibility(full, rpc_domain.SessionVisibility("trip"))
-            await hub.set_visibility(
-                preview, rpc_domain.SessionVisibility(previews=frozenset({"trip"}))
-            )
-            await publisher.publish_turn(
-                chat_domain.TurnEvent("trip", chat_domain.TurnStatus.STARTED, 1)
-            )
-            for _ in range(100):
-                await publisher.publish_delta(chat_domain.DeltaEvent("trip", "é"))
-            for method in ("prompt", "prompt_closed", "inbox", "pending_message"):
-                await hub.broadcast(method, {"conversation_id": "trip"})
-            await publisher.publish_message(
-                chat_domain.ChatMessageEvent(
-                    "trip", chat_domain.MessageRole.ASSISTANT, "é" * 100, 101
-                )
-            )
-            await publisher.publish_turn(
-                chat_domain.TurnEvent("trip", chat_domain.TurnStatus.FINISHED, 102)
-            )
-            assert [name for name, _ in background.events] == [
-                "turn",
-                "prompt",
-                "prompt_closed",
-                "inbox",
-                "pending_message",
-                "message",
-                "turn",
-            ]
-            assert [
-                event for event in full.events if event[0] != "delta"
-            ] == background.events
-            assert [
-                event for event in preview.events if event[0] != "delta"
-            ] == background.events
-            assert [
-                params["delta"] for name, params in full.events if name == "delta"
-            ] == ["é"] * 100
-            assert [
-                params["delta"] for name, params in preview.events if name == "delta"
-            ] == ["é"]
-
-        asyncio.run(run())
-
-    def test_should_broadcast_turn_and_message_events_to_all_healthy_sessions(
+    async def test_should_broadcast_turn_and_message_events_to_all_healthy_sessions(
         self,
     ) -> None:
         hub = event_broadcaster.SessionEventHub()
@@ -381,39 +358,36 @@ class TestSessionEventHubAndPublisher:
         failing = _RecordingEventSender(fail_with=ConnectionResetError("closed"))
         healthy_two = _RecordingEventSender()
 
-        async def _emit() -> None:
-            await hub.register(healthy_one)
-            await hub.register(failing)
-            await hub.register(healthy_two)
+        await hub.register(healthy_one)
+        await hub.register(failing)
+        await hub.register(healthy_two)
 
-            await publisher.publish_turn(
-                chat_domain.TurnEvent(
-                    conversation_id="conv-1",
-                    status=chat_domain.TurnStatus.STARTED,
-                    timestamp_ms=1_700_000_000_000,
-                    client_message_id="msg-1",
-                ),
-            )
-            await publisher.publish_message(
-                chat_domain.ChatMessageEvent(
-                    conversation_id="conv-1",
-                    role=chat_domain.MessageRole.ASSISTANT,
-                    content="Hello back",
-                    timestamp_ms=1_700_000_001_000,
-                    message_id=42,
-                ),
-            )
-            hub.unregister(healthy_two)
-            await publisher.publish_turn(
-                chat_domain.TurnEvent(
-                    conversation_id="conv-1",
-                    status=chat_domain.TurnStatus.FINISHED,
-                    timestamp_ms=1_700_000_002_000,
-                    client_message_id="msg-1",
-                ),
-            )
-
-        asyncio.run(_emit())
+        await publisher.publish_turn(
+            chat_domain.TurnEvent(
+                conversation_id="conv-1",
+                status=chat_domain.TurnStatus.STARTED,
+                timestamp_ms=1_700_000_000_000,
+                client_message_id="msg-1",
+            ),
+        )
+        await publisher.publish_message(
+            chat_domain.ChatMessageEvent(
+                conversation_id="conv-1",
+                role=chat_domain.MessageRole.ASSISTANT,
+                content="Hello back",
+                timestamp_ms=1_700_000_001_000,
+                message_id=42,
+            ),
+        )
+        hub.unregister(healthy_two)
+        await publisher.publish_turn(
+            chat_domain.TurnEvent(
+                conversation_id="conv-1",
+                status=chat_domain.TurnStatus.FINISHED,
+                timestamp_ms=1_700_000_002_000,
+                client_message_id="msg-1",
+            ),
+        )
 
         expected_first_two = [
             (
@@ -453,114 +427,104 @@ class TestSessionEventHubAndPublisher:
             ),
         ]
 
-    def test_should_not_hold_up_other_devices_while_one_is_stalled(self) -> None:
-        async def run() -> None:
-            hub = event_broadcaster.SessionEventHub(lag_threshold_seconds=0.01)
-            connection_recovers = asyncio.Event()
-            stalled = _SlowEventSender(connection_recovers)
-            healthy = _RecordingEventSender()
-            await hub.register(stalled)
-            await hub.register(healthy)
+    async def test_should_not_hold_up_other_devices_while_one_is_stalled(self) -> None:
+        hub = event_broadcaster.SessionEventHub(lag_threshold_seconds=0.01)
+        connection_recovers = asyncio.Event()
+        stalled = _SlowEventSender(connection_recovers)
+        healthy = _RecordingEventSender()
+        await hub.register(stalled)
+        await hub.register(healthy)
 
-            async with asyncio.timeout(1):
-                for number in range(200):
-                    await hub.broadcast("tick", {"number": number})
-
-            expected = [("tick", {"number": number}) for number in range(200)]
-            assert healthy.events == expected
-            assert stalled.events == []
-
-            connection_recovers.set()
-            async with asyncio.timeout(1):
-                caught_up = [await stalled.delivered.get() for _ in expected]
-            assert caught_up == expected
-
-        asyncio.run(run())
-
-    def test_should_wait_for_a_device_again_once_it_has_caught_up(self) -> None:
-        async def run() -> None:
-            hub = event_broadcaster.SessionEventHub(lag_threshold_seconds=0.01)
-            connection_recovers = asyncio.Event()
-            phone = _SlowEventSender(connection_recovers)
-            await hub.register(phone)
-            await hub.broadcast("tick", {"number": 1})
-            connection_recovers.set()
-            async with asyncio.timeout(1):
-                await phone.delivered.get()
-            await asyncio.sleep(0.01)
-
-            await hub.broadcast("tick", {"number": 2})
-
-            assert phone.events == [("tick", {"number": 1}), ("tick", {"number": 2})]
-
-        asyncio.run(run())
-
-    def test_should_drop_waiting_events_when_a_stalled_device_disconnects(self) -> None:
-        async def run() -> None:
-            hub = event_broadcaster.SessionEventHub(lag_threshold_seconds=0.01)
-            connection_ends = asyncio.Event()
-            phone = _SlowEventSender(connection_ends)
-            await hub.register(phone)
-            for number in range(3):
+        async with asyncio.timeout(1):
+            for number in range(200):
                 await hub.broadcast("tick", {"number": number})
 
-            hub.unregister(phone)
-            connection_ends.set()
-            await asyncio.sleep(0.01)
+        expected = [("tick", {"number": number}) for number in range(200)]
+        assert healthy.events == expected
+        assert stalled.events == []
 
-            assert phone.events == [("tick", {"number": 0})]
+        connection_recovers.set()
+        async with asyncio.timeout(1):
+            caught_up = [await stalled.delivered.get() for _ in expected]
+        assert caught_up == expected
 
-        asyncio.run(run())
+    async def test_should_wait_for_a_device_again_once_it_has_caught_up(self) -> None:
+        hub = event_broadcaster.SessionEventHub(lag_threshold_seconds=0.01)
+        connection_recovers = asyncio.Event()
+        phone = _SlowEventSender(connection_recovers)
+        await hub.register(phone)
+        await hub.broadcast("tick", {"number": 1})
+        connection_recovers.set()
+        async with asyncio.timeout(1):
+            await phone.delivered.get()
+        await asyncio.sleep(0.01)
 
-    def test_should_deliver_catchup_before_live_deltas_when_reopening_a_chat(
+        await hub.broadcast("tick", {"number": 2})
+
+        assert phone.events == [("tick", {"number": 1}), ("tick", {"number": 2})]
+
+    async def test_should_drop_waiting_events_when_a_stalled_device_disconnects(
         self,
     ) -> None:
-        async def _scenario() -> list[tuple[str, dict[str, object]]]:
-            hub = event_broadcaster.SessionEventHub()
-            publisher = event_broadcaster.RpcChatEventPublisher(
-                hub, invalidate=lambda _id: None
+        hub = event_broadcaster.SessionEventHub(lag_threshold_seconds=0.01)
+        connection_ends = asyncio.Event()
+        phone = _SlowEventSender(connection_ends)
+        await hub.register(phone)
+        for number in range(3):
+            await hub.broadcast("tick", {"number": number})
+
+        hub.unregister(phone)
+        connection_ends.set()
+        await asyncio.sleep(0.01)
+
+        assert phone.events == [("tick", {"number": 0})]
+
+    async def test_should_deliver_catchup_before_live_deltas_when_reopening_a_chat(
+        self,
+    ) -> None:
+        hub = event_broadcaster.SessionEventHub()
+        publisher = event_broadcaster.RpcChatEventPublisher(
+            hub, invalidate=lambda _id: None
+        )
+        snapshots = [
+            chat_domain.ActiveTurnSnapshot(
+                conversation_id="conv-stream",
+                started_timestamp_ms=1_700_000_000_000,
+                client_message_id="msg-1",
+                accumulated_text="Partial answer ",
+            ),
+        ]
+        hub.set_catchup_events_factory(
+            stream_snapshot=lambda key: chat_domain.DeltaEvent(
+                key, "Partial answer ", reset=True
+            ),
+            factory=lambda: publisher.build_catchup_events(snapshots),
+        )
+
+        gate = asyncio.Event()
+        reconnecting = _SlowEventSender(gate)
+        register_task = asyncio.create_task(hub.register(reconnecting))
+        await asyncio.sleep(0)
+        selection = asyncio.create_task(
+            hub.set_visibility(
+                reconnecting, rpc_domain.SessionVisibility("conv-stream")
             )
-            snapshots = [
-                chat_domain.ActiveTurnSnapshot(
+        )
+        await asyncio.sleep(0)
+
+        broadcast_task = asyncio.create_task(
+            publisher.publish_delta(
+                chat_domain.DeltaEvent(
                     conversation_id="conv-stream",
-                    started_timestamp_ms=1_700_000_000_000,
-                    client_message_id="msg-1",
-                    accumulated_text="Partial answer ",
+                    delta="continues.",
+                    reset=False,
                 ),
-            ]
-            hub.set_catchup_events_factory(
-                stream_snapshot=lambda key: chat_domain.DeltaEvent(
-                    key, "Partial answer ", reset=True
-                ),
-                factory=lambda: publisher.build_catchup_events(snapshots),
-            )
-
-            gate = asyncio.Event()
-            reconnecting = _SlowEventSender(gate)
-            register_task = asyncio.create_task(hub.register(reconnecting))
-            await asyncio.sleep(0)
-            selection = asyncio.create_task(
-                hub.set_visibility(
-                    reconnecting, rpc_domain.SessionVisibility("conv-stream")
-                )
-            )
-            await asyncio.sleep(0)
-
-            broadcast_task = asyncio.create_task(
-                publisher.publish_delta(
-                    chat_domain.DeltaEvent(
-                        conversation_id="conv-stream",
-                        delta="continues.",
-                        reset=False,
-                    ),
-                ),
-            )
-            await asyncio.sleep(0)
-            gate.set()
-            await asyncio.gather(register_task, selection, broadcast_task)
-            return reconnecting.events
-
-        events = asyncio.run(_scenario())
+            ),
+        )
+        await asyncio.sleep(0)
+        gate.set()
+        await asyncio.gather(register_task, selection, broadcast_task)
+        events = reconnecting.events
 
         assert events == [
             (
@@ -591,60 +555,55 @@ class TestSessionEventHubAndPublisher:
             ),
         ]
 
-    def test_should_schedule_and_cancel_delta_flush_tasks_cleanly(self) -> None:
-        async def _scenario() -> list[str]:
-            scheduler = event_broadcaster.AsyncioDeltaFlushScheduler()
-            ran: list[str] = []
+    async def test_should_schedule_and_cancel_delta_flush_tasks_cleanly(self) -> None:
+        scheduler = event_broadcaster.AsyncioDeltaFlushScheduler()
+        ran: list[str] = []
 
-            async def _cancelled() -> None:
-                ran.append("cancelled")
+        async def _cancelled() -> None:
+            ran.append("cancelled")
 
-            async def _fired() -> None:
-                ran.append("fired")
+        async def _fired() -> None:
+            ran.append("fired")
 
-            async def _immediate() -> None:
-                ran.append("immediate")
+        async def _immediate() -> None:
+            ran.append("immediate")
 
-            handle = scheduler.schedule_later(10.0, _cancelled)
-            handle.cancel()
-            scheduler.schedule_later(0.0, _fired)
-            scheduler.schedule_soon(_immediate)
-            await asyncio.sleep(0.01)
-            scheduler.close()
-            return ran
-
-        ran = asyncio.run(_scenario())
+        handle = scheduler.schedule_later(10.0, _cancelled)
+        handle.cancel()
+        scheduler.schedule_later(0.0, _fired)
+        scheduler.schedule_soon(_immediate)
+        await asyncio.sleep(0.01)
+        scheduler.close()
 
         assert sorted(ran) == ["fired", "immediate"]
 
-    def test_should_broadcast_conversation_updated_and_deleted_events(self) -> None:
+    async def test_should_broadcast_conversation_updated_and_deleted_events(
+        self,
+    ) -> None:
         hub = event_broadcaster.SessionEventHub()
         publisher = event_broadcaster.RpcChatEventPublisher(
             hub, invalidate=lambda _id: None
         )
         device = _RecordingEventSender()
 
-        async def _emit() -> None:
-            await hub.register(device)
-            await publisher.publish_conversation(
-                conversations.ConversationEvent(
-                    conversation_id="conv-1",
-                    action=conversations.ConversationEventAction.UPDATED,
-                    title="NAS Cleanup",
-                    latest_message_id=12,
-                    updated_at_ms=1_700_000_005_000,
-                    timestamp_ms=1_700_000_006_000,
-                ),
-            )
-            await publisher.publish_conversation(
-                conversations.ConversationEvent(
-                    conversation_id="conv-1",
-                    action=conversations.ConversationEventAction.DELETED,
-                    timestamp_ms=1_700_000_010_000,
-                ),
-            )
-
-        asyncio.run(_emit())
+        await hub.register(device)
+        await publisher.publish_conversation(
+            conversations.ConversationEvent(
+                conversation_id="conv-1",
+                action=conversations.ConversationEventAction.UPDATED,
+                title="NAS Cleanup",
+                latest_message_id=12,
+                updated_at_ms=1_700_000_005_000,
+                timestamp_ms=1_700_000_006_000,
+            ),
+        )
+        await publisher.publish_conversation(
+            conversations.ConversationEvent(
+                conversation_id="conv-1",
+                action=conversations.ConversationEventAction.DELETED,
+                timestamp_ms=1_700_000_010_000,
+            ),
+        )
 
         assert device.events == [
             (

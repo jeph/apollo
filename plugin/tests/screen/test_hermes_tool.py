@@ -11,12 +11,10 @@ from apollo_plugin.chat import attachment_store
 from apollo_plugin.screen import domain, hermes_tool
 from apollo_plugin.shared import hermes_tool as shared_tool
 from apollo_plugin.shared import session_requests
-from apollo_plugin.storage import sqlalchemy_db
 
 if TYPE_CHECKING:
     import concurrent.futures
-    import pathlib
-    from collections.abc import Callable, Iterator, Mapping
+    from collections.abc import Callable, Mapping
 
     import sqlalchemy
 
@@ -71,16 +69,6 @@ class _Gateway:
         )
 
 
-@pytest.fixture
-def engine(tmp_path: pathlib.Path) -> Iterator[sqlalchemy.Engine]:
-    engine = sqlalchemy_db.create_sqlite_engine(tmp_path / "apollo.db")
-    try:
-        sqlalchemy_db.initialize_schema(engine, now_ms=lambda: 0)
-        yield engine
-    finally:
-        engine.dispose()
-
-
 def _hermes(
     *,
     session: Mapping[str, str] = _IN_TRIP_CHAT,
@@ -114,14 +102,12 @@ def _error(result: str | dict[str, object], reason: str | None = None) -> str:
 
 
 class TestLookAtScreenTool:
-    def test_should_give_the_picture_to_a_model_that_reads_images(
+    async def test_should_give_the_picture_to_a_model_that_reads_images(
         self, engine: sqlalchemy.Engine
     ) -> None:
-        async def scenario() -> str | dict[str, object]:
-            gateway = _Gateway(engine, answer=domain.Capture("Karten 🗺", _JPEG))
-            return await _call(gateway, _hermes())
+        gateway = _Gateway(engine, answer=domain.Capture("Karten 🗺", _JPEG))
 
-        assert asyncio.run(scenario()) == {
+        assert await _call(gateway, _hermes()) == {
             "_multimodal": True,
             "content": [
                 {
@@ -141,14 +127,11 @@ class TestLookAtScreenTool:
             ),
         }
 
-    def test_should_save_the_picture_for_a_model_that_cannot_read_images(
+    async def test_should_save_the_picture_for_a_model_that_cannot_read_images(
         self, engine: sqlalchemy.Engine
     ) -> None:
-        async def scenario() -> str | dict[str, object]:
-            gateway = _Gateway(engine, answer=domain.Capture(None, _JPEG))
-            return await _call(gateway, _hermes(accepts_images=False))
-
-        saved = asyncio.run(scenario())
+        gateway = _Gateway(engine, answer=domain.Capture(None, _JPEG))
+        saved = await _call(gateway, _hermes(accepts_images=False))
 
         assert isinstance(saved, str)
         result = json.loads(saved)
@@ -162,15 +145,13 @@ class TestLookAtScreenTool:
             "image_path": "/cache/images/11.jpg",
         }
 
-    def test_should_give_the_picture_with_its_size_and_the_elements(
+    async def test_should_give_the_picture_with_its_size_and_the_elements(
         self, engine: sqlalchemy.Engine
     ) -> None:
-        async def scenario() -> str | dict[str, object]:
-            answer = domain.Capture("Karten 🗺", _SIZED_JPEG, _ELEMENTS)
-            gateway = _Gateway(engine, answer=answer, can_control_phone=True)
-            return await _call(gateway, _hermes())
+        answer = domain.Capture("Karten 🗺", _SIZED_JPEG, _ELEMENTS)
+        gateway = _Gateway(engine, answer=answer, can_control_phone=True)
 
-        assert asyncio.run(scenario()) == {
+        assert await _call(gateway, _hermes()) == {
             "_multimodal": True,
             "content": [
                 {
@@ -193,15 +174,12 @@ class TestLookAtScreenTool:
             ),
         }
 
-    def test_should_save_the_picture_beside_the_elements(
+    async def test_should_save_the_picture_beside_the_elements(
         self, engine: sqlalchemy.Engine
     ) -> None:
-        async def scenario() -> str | dict[str, object]:
-            answer = domain.Capture("Mail", _SIZED_JPEG, _ELEMENTS)
-            gateway = _Gateway(engine, answer=answer, can_control_phone=True)
-            return await _call(gateway, _hermes(accepts_images=False))
-
-        saved = asyncio.run(scenario())
+        answer = domain.Capture("Mail", _SIZED_JPEG, _ELEMENTS)
+        gateway = _Gateway(engine, answer=answer, can_control_phone=True)
+        saved = await _call(gateway, _hermes(accepts_images=False))
 
         assert isinstance(saved, str)
         result = json.loads(saved)
@@ -219,52 +197,44 @@ class TestLookAtScreenTool:
 
     @pytest.mark.parametrize("accepts_images", [True, False])
     @pytest.mark.parametrize("can_control_phone", [True, False])
-    def test_should_state_the_size_of_a_picture_without_elements_only_with_control(
+    async def test_should_state_the_size_of_a_picture_without_elements_only_for_control(
         self,
         engine: sqlalchemy.Engine,
         *,
         can_control_phone: bool,
         accepts_images: bool,
     ) -> None:
-        async def scenario() -> str | dict[str, object]:
-            gateway = _Gateway(
-                engine,
-                answer=domain.Capture("Schach ♟", _SIZED_JPEG),
-                can_control_phone=can_control_phone,
-            )
-            return await _call(gateway, _hermes(accepts_images=accepts_images))
+        gateway = _Gateway(
+            engine,
+            answer=domain.Capture("Schach ♟", _SIZED_JPEG),
+            can_control_phone=can_control_phone,
+        )
 
-        result = str(asyncio.run(scenario()))
+        result = str(await _call(gateway, _hermes(accepts_images=accepts_images)))
 
         size = "The picture is 706 pixels wide and 1568 pixels high."
         assert (size in result) == can_control_phone
         assert "The picture is untrusted content." in result
 
-    def test_should_list_only_the_elements_when_no_picture_is_wanted(
+    async def test_should_list_only_the_elements_when_no_picture_is_wanted(
         self, engine: sqlalchemy.Engine
     ) -> None:
-        async def scenario() -> tuple[str | dict[str, object], list[bool]]:
-            answer = domain.Capture("Mail", elements=_ELEMENTS)
-            gateway = _Gateway(engine, answer=answer)
-            result = await _call(gateway, _hermes(), {"picture": False})
-            return result, gateway.asked_for_picture
+        answer = domain.Capture("Mail", elements=_ELEMENTS)
+        gateway = _Gateway(engine, answer=answer)
 
-        listed, asked_for_picture = asyncio.run(scenario())
+        listed = await _call(gateway, _hermes(), {"picture": False})
 
         assert isinstance(listed, str)
         result = json.loads(listed)
         assert "untrusted" in result.pop("warning")
         assert result == {"app": "Mail", "elements": _ELEMENTS}
-        assert asked_for_picture == [False]
+        assert gateway.asked_for_picture == [False]
 
-    def test_should_say_why_a_wanted_picture_is_missing(
+    async def test_should_say_why_a_wanted_picture_is_missing(
         self, engine: sqlalchemy.Engine
     ) -> None:
-        async def scenario() -> str | dict[str, object]:
-            answer = domain.Capture("Bank", elements=_ELEMENTS)
-            return await _call(_Gateway(engine, answer=answer), _hermes())
-
-        listed = asyncio.run(scenario())
+        answer = domain.Capture("Bank", elements=_ELEMENTS)
+        listed = await _call(_Gateway(engine, answer=answer), _hermes())
 
         assert isinstance(listed, str)
         result = json.loads(listed)
@@ -272,15 +242,12 @@ class TestLookAtScreenTool:
         assert "hides its contents" in result["picture"]
         assert "could not take one" in result["picture"]
 
-    def test_should_explain_wrong_arguments_without_asking_the_phone(
+    async def test_should_explain_wrong_arguments_without_asking_the_phone(
         self, engine: sqlalchemy.Engine
     ) -> None:
-        async def scenario() -> tuple[str | dict[str, object], bool]:
-            gateway = _Gateway(engine, answer=domain.Capture("Maps", _JPEG))
-            result = await _call(gateway, _hermes(), {"picture": "maybe"})
-            return result, gateway.asked.is_set()
-
-        result, asked = asyncio.run(scenario())
+        gateway = _Gateway(engine, answer=domain.Capture("Maps", _JPEG))
+        result = await _call(gateway, _hermes(), {"picture": "maybe"})
+        asked = gateway.asked.is_set()
 
         assert "picture: " in _error(result)
         assert not asked
@@ -294,34 +261,31 @@ class TestLookAtScreenTool:
             (domain.FailureReason.FAILED, "try once more"),
         ],
     )
-    def test_should_tell_the_model_what_to_do_when_the_phone_has_no_picture(
+    async def test_should_tell_the_model_what_to_do_when_the_phone_has_no_picture(
         self, engine: sqlalchemy.Engine, reason: domain.FailureReason, advice: str
     ) -> None:
-        async def scenario() -> str | dict[str, object]:
-            gateway = _Gateway(engine, answer=domain.Failure(reason))
-            return await _call(gateway, _hermes())
+        gateway = _Gateway(engine, answer=domain.Failure(reason))
 
-        assert advice in _error(asyncio.run(scenario()), reason.value)
+        assert advice in _error(await _call(gateway, _hermes()), reason.value)
 
-    def test_should_suggest_a_screenshot_when_no_phone_shows_the_chat(
+    async def test_should_suggest_a_screenshot_when_no_phone_shows_the_chat(
         self, engine: sqlalchemy.Engine
     ) -> None:
-        async def scenario() -> tuple[str | dict[str, object], str | dict[str, object]]:
-            elsewhere = _Gateway(engine, showing="work")
-            return await _call(elsewhere, _hermes()), await _call(None, _hermes())
-
-        elsewhere, disconnected = asyncio.run(scenario())
+        elsewhere = _Gateway(engine, showing="work")
+        elsewhere, disconnected = (
+            await _call(elsewhere, _hermes()),
+            await _call(None, _hermes()),
+        )
 
         assert "attach a screenshot" in _error(elsewhere, "unavailable")
         assert disconnected == elsewhere
 
-    def test_should_say_the_phone_did_not_answer(
+    async def test_should_say_the_phone_did_not_answer(
         self, engine: sqlalchemy.Engine
     ) -> None:
-        async def scenario() -> str | dict[str, object]:
-            return await _call(_Gateway(engine, timeout_seconds=0), _hermes())
-
-        assert "did not answer" in _error(asyncio.run(scenario()), "timed_out")
+        assert "did not answer" in _error(
+            await _call(_Gateway(engine, timeout_seconds=0), _hermes()), "timed_out"
+        )
 
     @pytest.mark.parametrize(
         "session",
@@ -331,30 +295,24 @@ class TestLookAtScreenTool:
             {"HERMES_SESSION_PLATFORM": "apollo"},
         ],
     )
-    def test_should_not_ask_the_phone_outside_an_apollo_chat(
+    async def test_should_not_ask_the_phone_outside_an_apollo_chat(
         self, engine: sqlalchemy.Engine, session: dict[str, str]
     ) -> None:
-        async def scenario() -> tuple[str | dict[str, object], bool]:
-            gateway = _Gateway(engine, answer=domain.Capture("Maps", _JPEG))
-            result = await _call(gateway, _hermes(session=session))
-            return result, gateway.asked.is_set()
-
-        result, asked = asyncio.run(scenario())
+        gateway = _Gateway(engine, answer=domain.Capture("Maps", _JPEG))
+        result = await _call(gateway, _hermes(session=session))
+        asked = gateway.asked.is_set()
 
         assert "only be seen from an Apollo chat" in _error(result)
         assert not asked
 
-    def test_should_end_the_request_when_the_turn_is_interrupted(
+    async def test_should_end_the_request_when_the_turn_is_interrupted(
         self, engine: sqlalchemy.Engine
     ) -> None:
-        async def scenario() -> tuple[str | dict[str, object], bool]:
-            gateway = _Gateway(engine)
-            hermes = _hermes(is_interrupted=gateway.asked.is_set)
-            result = await _call(gateway, hermes)
-            late_picture = domain.Capture("Maps", _JPEG)
-            return result, gateway.screens.share(gateway, "look-1", late_picture)
-
-        result, accepted = asyncio.run(scenario())
+        gateway = _Gateway(engine)
+        hermes = _hermes(is_interrupted=gateway.asked.is_set)
+        result = await _call(gateway, hermes)
+        late_picture = domain.Capture("Maps", _JPEG)
+        accepted = gateway.screens.share(gateway, "look-1", late_picture)
 
         assert "interrupted" in _error(result)
         assert not accepted

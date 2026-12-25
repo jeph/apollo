@@ -238,36 +238,34 @@ class TestRegister:
             "pre_llm_call",
         ]
 
-    def test_should_send_tool_activity_to_the_connected_adapter_after_a_reload(
+    async def test_should_send_tool_activity_to_the_connected_adapter_after_a_reload(
         self,
     ) -> None:
-        async def exercise() -> list[tuple[str, activity.ToolStartInput]]:
-            tool_starts: list[tuple[str, activity.ToolStartInput]] = []
-            sink: Any = types.SimpleNamespace(
-                on_tool_start=lambda *call: tool_starts.append(call)
-            )
-            connected_bridge = hermes_turn_hooks.HermesTurnHookBridge(
-                session_env_reader={
-                    "HERMES_SESSION_PLATFORM": "apollo",
-                    "HERMES_SESSION_CHAT_ID": "conv-1",
-                }.get
-            )
-            connected_bridge.bind(asyncio.get_running_loop(), sink)
-            connected_adapter = types.SimpleNamespace(turn_hook_bridge=connected_bridge)
-            reloaded = FakeHermesContext()
-            apollo_plugin.register(reloaded)
+        tool_starts: list[tuple[str, activity.ToolStartInput]] = []
+        sink: Any = types.SimpleNamespace(
+            on_tool_start=lambda *call: tool_starts.append(call)
+        )
+        connected_bridge = hermes_turn_hooks.HermesTurnHookBridge(
+            session_env_reader={
+                "HERMES_SESSION_PLATFORM": "apollo",
+                "HERMES_SESSION_CHAT_ID": "conv-1",
+            }.get
+        )
+        connected_bridge.bind(asyncio.get_running_loop(), sink)
+        connected_adapter = types.SimpleNamespace(turn_hook_bridge=connected_bridge)
+        reloaded = FakeHermesContext()
+        apollo_plugin.register(reloaded)
 
-            reloaded.wire_adapter("apollo", connected_adapter)
-            dict(reloaded.registered_hooks)["on_tool_start"](
-                tool_name="mcp__notes__search",
-                tool_call_id="call-1",
-                turn_id="turn-1",
-                args={"query": "重庆"},
-            )
-            await asyncio.sleep(0)
-            return tool_starts
+        reloaded.wire_adapter("apollo", connected_adapter)
+        dict(reloaded.registered_hooks)["on_tool_start"](
+            tool_name="mcp__notes__search",
+            tool_call_id="call-1",
+            turn_id="turn-1",
+            args={"query": "重庆"},
+        )
+        await asyncio.sleep(0)
 
-        assert asyncio.run(exercise()) == [
+        assert tool_starts == [
             (
                 "conv-1",
                 activity.ToolStartInput(
@@ -356,7 +354,7 @@ class TestRegister:
         assert actions == [("trip", phone_domain.OpenApp("Maps"))]
         assert json.loads(opened)["app"] == "Maps"
 
-    def test_should_route_hermes_home_delivery_to_the_inbox(
+    async def test_should_route_hermes_home_delivery_to_the_inbox(
         self,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
@@ -371,9 +369,7 @@ class TestRegister:
             "home_channel": {"chat_id": "inbox", "name": "Inbox"},
         }
         assert platform["cron_deliver_env_var"] == "APOLLO_HOME_CHANNEL"
-        sent = asyncio.run(
-            platform["standalone_sender_fn"](object(), "inbox", "Reminder"),
-        )
+        sent = await platform["standalone_sender_fn"](object(), "inbox", "Reminder")
         assert sent["success"] is True
         assert int(sent["message_id"]) > 0
 
