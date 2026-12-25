@@ -6,7 +6,6 @@ import 'package:apollo/app.dart';
 import 'package:apollo/appearance/data/shared_preferences_appearance_repository.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/data/android_assistant.dart';
-import 'package:apollo/assistant/data/android_speech.dart';
 import 'package:apollo/assistant/data/shared_preferences_assistant_bubble.dart';
 import 'package:apollo/assistant/data/shared_preferences_assistant_preferences.dart';
 import 'package:apollo/assistant/data/shared_preferences_chat_shelf.dart';
@@ -336,20 +335,9 @@ Future<void> main() async {
       ? AndroidAssistant(const MethodChannel('apollo/assistant'))
       : null;
   final microphone = Microphone();
-  NativeVoiceRecorder recorder({
-    Future<void> Function(bool)? onMicrophoneUse,
-  }) => NativeVoiceRecorder(
-    microphone: microphone,
-    pausePlayback: playback.pause,
-    clock: const SystemChatClock(),
-    temporaryDirectory: voiceDirectory,
-    createRecorder: AudioRecorder.new,
-    onMicrophoneUse: onMicrophoneUse,
-  );
 
   AssistantSettingsPorts? assistant;
   if (platform != null) {
-    final speech = AndroidSpeech(const MethodChannel('apollo/speech'));
     final assistantPreferences = SharedPreferencesAssistantPreferences(
       preferences,
     );
@@ -359,26 +347,20 @@ Future<void> main() async {
     final phoneControlPreferences = SharedPreferencesPhoneControlPreferences(
       preferences,
     );
-    final liveSettings = config.hasLiveMode
-        ? await LiveSettings.load(
-            SharedPreferencesLivePreferences(openAssistantFile()),
-          )
-        : null;
+    final liveSettings = await LiveSettings.load(
+      SharedPreferencesLivePreferences(openAssistantFile()),
+    );
     assistant = (
       platform: platform,
-      speech: speech,
-      output: speech,
       preferences: assistantPreferences,
       bubble: SharedPreferencesAssistantBubble(),
-      live: liveSettings == null
-          ? null
-          : (
-              settings: liveSettings,
-              setup: RpcLiveSetup(
-                () => gatewayClient.rpcClient,
-                canStartLive: () => gatewayClient.canStartLive,
-              ),
-            ),
+      live: (
+        settings: liveSettings,
+        setup: RpcLiveSetup(
+          () => gatewayClient.rpcClient,
+          canStartLive: () => gatewayClient.canStartLive,
+        ),
+      ),
       phoneControl: (
         platform: phoneControl,
         preferences: phoneControlPreferences,
@@ -387,59 +369,51 @@ Future<void> main() async {
     assistantController = AssistantController(
       createChat: chatController.createView,
       platform: platform,
-      input: speech,
-      output: speech,
-      recorder: recorder(),
       preferences: assistantPreferences,
       isPaired: () => pairingController.state is PairingReady,
       shelf: await shelf!,
       appearance: appearanceController,
       phoneControl: phoneControl,
       phoneControlPreferences: phoneControlPreferences,
-      live: liveSettings == null
-          ? null
-          : AssistantLive(
-              platform: platform,
-              microphone: AndroidLiveMicrophone(
-                const MethodChannel('apollo/live-microphone'),
-                microphone,
-                pausePlayback: playback.pause,
-              ),
-              openChat: (conversationId) => HermesLiveChat.open(
-                service: chatService,
-                idGenerator: idGenerator,
-                conversationId: conversationId,
-                startTimer: Timer.new,
-                describeStep: formatLiveActivityLabel,
-              ),
-              createVoice: (conversationId) => ChatGptVoiceCall(
-                openLine: WebRtcVoiceLine.open,
-                starter: RpcCallStarter(
-                  () => gatewayClient.rpcClient,
-                  language: () =>
-                      PlatformDispatcher.instance.locale.toLanguageTag(),
-                  timeZone: () =>
-                      const MethodChannel('apollo/time-zone')
-                          .invokeMethod<String>('name'),
-                ),
-                conversationId: conversationId,
-                voice: liveSettings.preferences.voice,
-                startTimer: Timer.new,
-                log: logger,
-              ),
-              judge: RpcTellingJudge(() => gatewayClient.rpcClient),
-              service: chatService,
-              introduction: SharedPreferencesLiveIntroduction(preferences),
-              settings: liveSettings,
-              screen: (
-                share: AndroidScreenShare(
-                  const MethodChannel('apollo/live-screen'),
-                ),
-                reader: RpcScreenReader(() => gatewayClient.rpcClient),
-              ),
-              startTimer: Timer.new,
-              now: DateTime.now,
-            ),
+      live: AssistantLive(
+        platform: platform,
+        microphone: AndroidLiveMicrophone(
+          const MethodChannel('apollo/live-microphone'),
+          microphone,
+          pausePlayback: playback.pause,
+        ),
+        openChat: (conversationId) => HermesLiveChat.open(
+          service: chatService,
+          idGenerator: idGenerator,
+          conversationId: conversationId,
+          startTimer: Timer.new,
+          describeStep: formatLiveActivityLabel,
+        ),
+        createVoice: (conversationId) => ChatGptVoiceCall(
+          openLine: WebRtcVoiceLine.open,
+          starter: RpcCallStarter(
+            () => gatewayClient.rpcClient,
+            language: () => PlatformDispatcher.instance.locale.toLanguageTag(),
+            timeZone: () =>
+                const MethodChannel('apollo/time-zone')
+                    .invokeMethod<String>('name'),
+          ),
+          conversationId: conversationId,
+          voice: liveSettings.preferences.voice,
+          startTimer: Timer.new,
+          log: logger,
+        ),
+        judge: RpcTellingJudge(() => gatewayClient.rpcClient),
+        service: chatService,
+        introduction: SharedPreferencesLiveIntroduction(preferences),
+        settings: liveSettings,
+        screen: (
+          share: AndroidScreenShare(const MethodChannel('apollo/live-screen')),
+          reader: RpcScreenReader(() => gatewayClient.rpcClient),
+        ),
+        startTimer: Timer.new,
+        now: DateTime.now,
+      ),
     );
     await assistantController.initialize();
   }
@@ -495,7 +469,12 @@ Future<void> main() async {
         temporaryDirectory: getTemporaryDirectory,
       ),
       playback: playback,
-      recorder: recorder(
+      recorder: NativeVoiceRecorder(
+        microphone: microphone,
+        pausePlayback: playback.pause,
+        clock: const SystemChatClock(),
+        temporaryDirectory: voiceDirectory,
+        createRecorder: AudioRecorder.new,
         onMicrophoneUse: android
             ? (active) => bubbleChannel.invokeMethod<void>('microphone', active)
             : null,

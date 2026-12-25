@@ -7,39 +7,26 @@ import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
-import 'package:apollo/assistant/domain/speech.dart';
-import 'package:apollo/assistant/presentation/assistant_voice_screen.dart';
 import 'package:apollo/assistant/presentation/live_settings_screen.dart';
-import 'package:apollo/assistant/presentation/voice_labels.dart';
 import 'package:apollo/phone_control/presentation/phone_control_section.dart';
 import 'package:apollo/phone_control/presentation/phone_control_settings_controller.dart';
 import 'package:material_ui/material_ui.dart';
 
 typedef AssistantSettingsPorts = ({
   AssistantPlatform platform,
-  SpeechInput speech,
-  SpeechOutput output,
   AssistantPreferencesRepository preferences,
   AssistantBubbleRepository bubble,
-
-  /// Null while Live mode isn't offered.
-  LiveSettingsPorts? live,
+  LiveSettingsPorts live,
   PhoneControlSettingsPorts phoneControl,
 });
 
 enum _Request {
   loadState,
-  loadSpeech,
   loadPreferences,
-  loadVoices,
   openSettings,
   allowScreen,
-  allowMicrophone,
-  download,
   saveBubble,
   saveScreen,
-  saveSendWhenQuiet,
-  saveReadAloud,
 }
 
 const _screenRule = 'Only while it works on what you asked in the assistant';
@@ -62,10 +49,8 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
   final _running = <_Request>{};
   final _errors = <_Request, String>{};
   AssistantState? _state;
-  SpeechStatus? _speech;
-  AssistantPreferences? _preferences;
+  bool? _maySeeScreen;
   bool? _bubbleStays;
-  List<SpeechVoice>? _voices;
 
   @override
   void initState() {
@@ -107,65 +92,19 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
         return null;
       }, failure: 'Couldn’t check Android’s settings. Try again.'),
     );
-    unawaited(
-      _run(_Request.loadSpeech, () async {
-        _speech = await widget.ports.speech.status();
-        return null;
-      }, failure: 'Couldn’t check speech on this phone. Try again.'),
-    );
-    unawaited(_loadVoices());
-    if (_preferences != null) return;
+    if (_maySeeScreen != null) return;
     unawaited(
       _run(_Request.loadPreferences, () async {
         _bubbleStays = await widget.ports.bubble.isAlwaysShown();
-        _preferences = await widget.ports.preferences.load();
+        _maySeeScreen = await widget.ports.preferences.maySeeScreen();
         return null;
       }, failure: 'Couldn’t load this setting. Try again.'),
     );
   }
 
-  Future<void> _loadVoices() => _run(_Request.loadVoices, () async {
-    _voices = await widget.ports.output.voices();
-    return null;
-  }, failure: 'Couldn’t check the voices on this phone. Try again.');
-
-  Future<void> _openVoices() async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => AssistantVoiceScreen(
-          output: widget.ports.output,
-          voices: _voices!,
-          selected: _preferences!.voice,
-          onSelected: _saveVoice,
-        ),
-      ),
-    );
-    if (mounted) await _loadVoices();
-  }
-
-  Future<void> _saveVoice(String? voice) {
-    final (:screenAccess, :sendWhenQuiet, :readAloud, voice: _) = _preferences!;
-    return _save((
-      screenAccess: screenAccess,
-      sendWhenQuiet: sendWhenQuiet,
-      readAloud: readAloud,
-      voice: voice,
-    ));
-  }
-
-  Future<void> _turnOnScreen() {
-    final (screenAccess: _, :sendWhenQuiet, :readAloud, :voice) = _preferences!;
-    return _save((
-      screenAccess: true,
-      sendWhenQuiet: sendWhenQuiet,
-      readAloud: readAloud,
-      voice: voice,
-    ));
-  }
-
-  Future<void> _save(AssistantPreferences next) async {
-    await widget.ports.preferences.save(next);
-    if (mounted) setState(() => _preferences = next);
+  Future<void> _turnOnScreen() async {
+    await widget.ports.preferences.setMaySeeScreen(allowed: true);
+    if (mounted) setState(() => _maySeeScreen = true);
   }
 
   Future<void> _openSettings() => _run(
@@ -186,69 +125,19 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
         : 'Android didn’t allow this, so Hermes can’t see your screen.';
   }, failure: 'Couldn’t ask Android for screen access. Try again.');
 
-  Future<void> _allowMicrophone() => _run(_Request.allowMicrophone, () async {
-    final platform = widget.ports.platform;
-    final permission = await platform.requestMicrophone();
-    _state = await platform.state();
-    return permission == MicrophonePermission.granted
-        ? null
-        : 'Android didn’t allow this. You can also turn on the microphone for '
-              'Apollo in Android’s settings.';
-  }, failure: 'Couldn’t ask Android for the microphone. Try again.');
-
-  Future<void> _download() => _run(_Request.download, () async {
-    final speech = _speech = await widget.ports.speech.downloadLanguage();
-    return speech.recognition == SpeechRecognition.download
-        ? 'The download didn’t finish. Try again.'
-        : null;
-  }, failure: 'The download didn’t finish. Try again.');
-
-  Future<void> _toggle(
-    _Request request,
-    AssistantPreferences Function(AssistantPreferences) flip,
-  ) => _run(request, () async {
-    final next = _preferences = flip(_preferences!);
-    try {
-      await widget.ports.preferences.save(next);
-    } on Exception {
-      _preferences = flip(_preferences!);
-      rethrow;
-    }
-    return null;
-  }, failure: 'Couldn’t save this setting. Try again.');
-
   Future<void> _toggleScreen() async {
-    await _toggle(
-      _Request.saveScreen,
-      (saved) => (
-        screenAccess: !saved.screenAccess,
-        sendWhenQuiet: saved.sendWhenQuiet,
-        readAloud: saved.readAloud,
-        voice: saved.voice,
-      ),
-    );
+    await _run(_Request.saveScreen, () async {
+      final allowed = _maySeeScreen = !_maySeeScreen!;
+      try {
+        await widget.ports.preferences.setMaySeeScreen(allowed: allowed);
+      } on Exception {
+        _maySeeScreen = !allowed;
+        rethrow;
+      }
+      return null;
+    }, failure: 'Couldn’t save this setting. Try again.');
     if (mounted && _screenNeedsAccess && _state!.selected) await _allowScreen();
   }
-
-  Future<void> _toggleSendWhenQuiet() => _toggle(
-    _Request.saveSendWhenQuiet,
-    (saved) => (
-      screenAccess: saved.screenAccess,
-      sendWhenQuiet: !saved.sendWhenQuiet,
-      readAloud: saved.readAloud,
-      voice: saved.voice,
-    ),
-  );
-
-  Future<void> _toggleReadAloud() => _toggle(
-    _Request.saveReadAloud,
-    (saved) => (
-      screenAccess: saved.screenAccess,
-      sendWhenQuiet: saved.sendWhenQuiet,
-      readAloud: !saved.readAloud,
-      voice: saved.voice,
-    ),
-  );
 
   Future<void> _toggleBubble() => _run(_Request.saveBubble, () async {
     final stays = _bubbleStays = !_bubbleStays!;
@@ -262,7 +151,7 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
   }, failure: 'Couldn’t save this setting. Try again.');
 
   bool get _screenNeedsAccess =>
-      (_preferences?.screenAccess ?? false) && !(_state?.screenAccess ?? true);
+      (_maySeeScreen ?? false) && !(_state?.screenAccess ?? true);
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -282,18 +171,7 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
         padding: const EdgeInsets.fromLTRB(14, 22, 14, 24),
         children: [
           ApolloGroupedCard(
-            rows: [
-              _assistantRow(),
-              if (widget.ports.live case final live?) _liveRow(live),
-              _bubbleRow(),
-              _screenRow(),
-              _speechRow(),
-              if (_state case AssistantState(microphone: false))
-                _microphoneRow(),
-              _sendWhenQuietRow(),
-              _readAloudRow(),
-              if (_preferences?.readAloud ?? false) _voiceRow(),
-            ],
+            rows: [_assistantRow(), _liveRow(), _bubbleRow(), _screenRow()],
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
@@ -305,11 +183,11 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
                   .copyWith(color: context.apolloColors.ink2),
             ),
           ),
-          if (_preferences case final preferences?
+          if (_maySeeScreen case final maySeeScreen?
               when _state?.selected ?? false)
             PhoneControlSection(
               ports: widget.ports.phoneControl,
-              seesScreen: preferences.screenAccess,
+              seesScreen: maySeeScreen,
               onTurnOnScreen: _turnOnScreen,
             ),
         ],
@@ -334,14 +212,14 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
     );
   }
 
-  Widget _liveRow(LiveSettingsPorts live) => ApolloSettingRow(
+  Widget _liveRow() => ApolloSettingRow(
     icon: Icons.graphic_eq_rounded,
     title: 'Live',
     description: 'Talk with Apollo in real time',
     onTap: () => Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => LiveSettingsScreen(
-          ports: live,
+          ports: widget.ports.live,
           isDefaultAssistant: _state?.selected ?? false,
         ),
       ),
@@ -381,7 +259,7 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
           '$_screenRule. Make Apollo the default assistant first.',
       },
       error: error ?? refusal,
-      value: _preferences?.screenAccess,
+      value: _maySeeScreen,
       onToggle: _toggleScreen,
       action: needsAccess && selected
           ? (
@@ -390,105 +268,6 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
             )
           : null,
     );
-  }
-
-  Widget _speechRow() {
-    final speech = _speech;
-    final recognition = speech?.recognition;
-    final downloading =
-        _running.contains(_Request.download) &&
-        recognition == SpeechRecognition.download;
-    final loadError = _errors[_Request.loadSpeech];
-    final offersDownload = recognition == SpeechRecognition.download;
-    return ApolloSettingRow(
-      icon: Icons.mic_none_rounded,
-      title: speech?.language ?? 'Speech',
-      description: switch (recognition) {
-        _ when downloading => 'Downloading…',
-        SpeechRecognition.unsupported =>
-          'Not available on this phone. Apollo sends a voice message instead.',
-        _ => 'Lets Apollo hear you without the internet',
-      },
-      error: downloading
-          ? null
-          : loadError ?? (offersDownload ? _errors[_Request.download] : null),
-      value: recognition == SpeechRecognition.ready ? 'Ready' : null,
-      trailing: downloading
-          ? const SizedBox.square(
-              dimension: 20,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          : null,
-      action: downloading
-          ? null
-          : loadError != null
-          ? (label: 'Try again', onPressed: _refresh)
-          : offersDownload
-          ? (label: 'Download', onPressed: _download)
-          : null,
-    );
-  }
-
-  Widget _microphoneRow() {
-    final error = _errors[_Request.allowMicrophone];
-    return ApolloSettingRow(
-      icon: Icons.mic_off_outlined,
-      title: 'Microphone',
-      description: 'Apollo needs it to hear you',
-      error: error,
-      action: (
-        label: error == null ? 'Allow' : 'Try again',
-        onPressed: _allowMicrophone,
-      ),
-    );
-  }
-
-  Widget _sendWhenQuietRow() => _switchRow(
-    icon: Icons.send_outlined,
-    title: 'Send when I stop talking',
-    description: 'Otherwise your words wait in the text box',
-    error: _errors[_Request.saveSendWhenQuiet],
-    value: _preferences?.sendWhenQuiet,
-    onToggle: _toggleSendWhenQuiet,
-  );
-
-  Widget _readAloudRow() => _switchRow(
-    icon: Icons.volume_up_outlined,
-    title: 'Read replies aloud',
-    description: 'When you asked by voice',
-    error: _errors[_Request.saveReadAloud],
-    value: _preferences?.readAloud,
-    onToggle: _toggleReadAloud,
-  );
-
-  Widget _voiceRow() {
-    final loadError = _errors[_Request.loadVoices];
-    final canChoose = _voices?.isNotEmpty ?? false;
-    return ApolloSettingRow(
-      icon: Icons.record_voice_over_outlined,
-      title: 'Voice',
-      description: _voiceDescription(),
-      error: loadError,
-      onTap: canChoose ? _openVoices : null,
-      trailing: canChoose
-          ? Icon(Icons.chevron_right_rounded, color: context.apolloColors.ink2)
-          : null,
-      action: loadError == null
-          ? null
-          : (label: 'Try again', onPressed: _loadVoices),
-    );
-  }
-
-  String _voiceDescription() {
-    final voices = _voices;
-    if (voices == null) return 'Checking…';
-    if (voices.isEmpty) return 'No offline voices for your phone’s language';
-    final chosen = voices
-        .where((voice) => voice.id == _preferences!.voice)
-        .firstOrNull;
-    if (chosen == null) return automaticVoiceLabel;
-    final name = '${voiceLabels(voices)[chosen.id]}, ${chosen.accent}';
-    return chosen.isInstalled ? name : '$name. Not downloaded yet.';
   }
 
   Widget _switchRow({

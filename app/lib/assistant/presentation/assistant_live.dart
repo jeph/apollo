@@ -138,6 +138,7 @@ final class AssistantLive extends ChangeNotifier {
 
   /// Whether a call would fail as things are.
   bool get isBlocked =>
+      !isSupported ||
       _service.connectionSnapshot.hasFailed ||
       (_allowanceBackAt?.isAfter(_now()) ?? false);
 

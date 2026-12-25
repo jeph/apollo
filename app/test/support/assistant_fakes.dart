@@ -8,8 +8,6 @@ import 'package:apollo/assistant/domain/assistant_preferences.dart';
 import 'package:apollo/assistant/domain/bubble_approval.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/domain/live_introduction.dart';
-import 'package:apollo/chat/domain/chat_attachment.dart';
-import 'package:apollo/chat/domain/voice_recorder.dart';
 import 'package:apollo/live/domain/live_state.dart';
 import 'package:apollo/live/domain/screen_sharing.dart';
 
@@ -192,26 +190,16 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   }
 }
 
-const AssistantPreferences handsFree = (
-  screenAccess: true,
-  sendWhenQuiet: true,
-  readAloud: true,
-  voice: null,
-);
-
 final class MemoryAssistantPreferencesRepository
     implements AssistantPreferencesRepository {
-  new([this.stored = defaultAssistantPreferences]);
-
-  AssistantPreferences stored;
+  bool seesScreen = true;
 
   @override
-  Future<AssistantPreferences> load() async => stored;
+  Future<bool> maySeeScreen() async => seesScreen;
 
   @override
-  Future<void> save(AssistantPreferences preferences) async {
-    stored = preferences;
-  }
+  Future<void> setMaySeeScreen({required bool allowed}) async =>
+      seesScreen = allowed;
 }
 
 final class MemoryLiveIntroductionRepository
@@ -273,32 +261,4 @@ final class MemoryAssistantBubbleRepository
 
   @override
   Future<void> forgetChats() async => hasChats = false;
-}
-
-final class FakeVoiceRecorder implements VoiceRecorder, VoiceRecording {
-  final clip = OutgoingAttachment(
-    name: voiceMemoName(DateTime.utc(2026, 12, 22)),
-    mimeType: voiceMemoMimeType,
-    bytes: Uint8List.fromList([1, 2, 3]),
-  );
-  MicrophoneAccess access = MicrophoneAccess.enabled;
-  int discarded = 0;
-  Future<void>? saving;
-
-  @override
-  Future<({VoiceRecording? recording, MicrophoneAccess access})> start() async {
-    return (
-      recording: access == MicrophoneAccess.enabled ? this : null,
-      access: access,
-    );
-  }
-
-  @override
-  Future<OutgoingAttachment> finish() async {
-    await saving;
-    return clip;
-  }
-
-  @override
-  Future<void> cancel() async => discarded++;
 }

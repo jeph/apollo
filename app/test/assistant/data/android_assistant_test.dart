@@ -97,7 +97,7 @@ void main() {
       answer(() => null);
 
       await assistant.render(
-        mood: AssistantMood.speaking,
+        mood: AssistantMood.working,
         appearance: AppearanceMode.dark,
         coversNavigationBar: true,
         title: 'Trip',
@@ -111,7 +111,7 @@ void main() {
         isMethodCall(
           'render',
           arguments: {
-            'mood': 'speaking',
+            'mood': 'working',
             'appearance': 'dark',
             'coversNavigationBar': true,
             'title': 'Trip',

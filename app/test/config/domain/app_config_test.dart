@@ -65,7 +65,6 @@ void main() {
           minimumLogLevel: LogLevel.debug,
           allowCleartextRelay: true,
           showDebugBanner: true,
-          hasLiveMode: true,
         );
 
         final actual = AppConfig.forEnvironment(
@@ -87,7 +86,6 @@ void main() {
         minimumLogLevel: LogLevel.debug,
         allowCleartextRelay: false,
         showDebugBanner: false,
-        hasLiveMode: false,
       );
 
       final actual = AppConfig.forEnvironment(
@@ -106,7 +104,6 @@ void main() {
         minimumLogLevel: LogLevel.warning,
         allowCleartextRelay: false,
         showDebugBanner: false,
-        hasLiveMode: false,
       );
 
       final actualDebug = AppConfig.forEnvironment(

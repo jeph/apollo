@@ -1,10 +1,7 @@
-import 'dart:async';
-
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
-import 'package:apollo/assistant/domain/speech.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_row_circle.dart';
 import 'package:apollo/assistant/presentation/assistant_sheet.dart';
@@ -13,7 +10,6 @@ import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
-import 'package:apollo/chat/domain/voice_recorder.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_connection_banner.dart';
 import 'package:flutter/services.dart';
@@ -24,15 +20,12 @@ import '../../support/appearance_fakes.dart';
 import '../../support/assistant_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/chat_widget_helpers.dart';
+import '../../support/live_fakes.dart';
 import '../../support/phone_control_fakes.dart';
-import '../../support/speech_fakes.dart';
 
 void main() {
   late TestChatStack stack;
   late FakeAssistantPlatform platform;
-  late FakeSpeechInput input;
-  late FakeSpeechOutput output;
-  late FakeVoiceRecorder recorder;
   late AssistantController assistant;
   late int appOpenings;
   late int lastMessageId;
@@ -48,23 +41,18 @@ void main() {
   Finder inThread(Finder matching) =>
       find.descendant(of: find.byType(CustomScrollView), matching: matching);
   final composer = find.byKey(const ValueKey('chat-composer-input'));
+  final send = find.byTooltip('Send message');
 
   setUp(usePhoneSize);
   setUp(() async {
     stack = await TestChatStack.open();
     platform = FakeAssistantPlatform();
-    input = FakeSpeechInput();
-    output = FakeSpeechOutput();
-    recorder = FakeVoiceRecorder();
     appOpenings = 0;
     lastMessageId = 0;
     assistant = AssistantController(
       createChat: stack.controller.createView,
       platform: platform,
-      input: input,
-      output: output,
-      recorder: recorder,
-      preferences: MemoryAssistantPreferencesRepository(handsFree),
+      preferences: MemoryAssistantPreferencesRepository(),
       isPaired: () => true,
       shelf: await ChatShelf.load(MemoryChatShelfRepository()),
       appearance: AppearanceController(
@@ -72,6 +60,7 @@ void main() {
       ),
       phoneControl: FakePhoneControl(),
       phoneControlPreferences: MemoryPhoneControlPreferencesRepository(),
+      live: await idleLive(platform, stack.service),
     );
     await assistant.initialize();
     await stack.service.connect(
@@ -114,11 +103,6 @@ void main() {
     await settle(tester);
   }
 
-  Future<void> hear(WidgetTester tester, ListenEvent event) async {
-    input.emit(event);
-    await settle(tester);
-  }
-
   Future<void> hermes(WidgetTester tester, ChatGatewayEvent event) async {
     stack.gatewayClient.emitEvent(event);
     await settle(tester);
@@ -154,14 +138,11 @@ void main() {
     ),
   );
 
-  Future<void> talk(WidgetTester tester) async {
-    await tester.tap(find.byTooltip('Talk'));
-    await settle(tester);
-  }
-
   Future<void> ask(WidgetTester tester, String question) async {
-    if (!input.isListening) await talk(tester);
-    await hear(tester, Heard(question));
+    await tester.enterText(composer, question);
+    await settle(tester);
+    await tester.tap(send);
+    await settle(tester);
     await message(tester, ChatMessageRole.user, question);
     await turn(tester, ChatTurnStatus.started);
   }
@@ -189,11 +170,6 @@ void main() {
         question: question,
       ),
     ),
-  );
-
-  void speechIsUnavailable() => input.currentStatus = (
-    recognition: SpeechRecognition.unsupported,
-    language: '',
   );
 
   group('The bubble', () {
@@ -298,92 +274,6 @@ void main() {
       expect(assistant.chat.page.draft, 'Which stop?');
     });
 
-    testWidgets('should let spoken words be sent with one tap', (tester) async {
-      await open(tester);
-      expect(find.byTooltip('Send message'), findsNothing);
-      await talk(tester);
-      expect(find.byTooltip('Stop listening'), findsOneWidget);
-      await tester.tap(find.byTooltip('Send message'));
-      expect(input.finishes, 0);
-
-      await hear(tester, const HeardPartial('Which stop'));
-      expect(find.text('Which stop'), findsOneWidget);
-      await tester.tap(find.byTooltip('Send message'));
-      await settle(tester);
-      expect(input.finishes, 1);
-      expect(stack.gatewayClient.sentMessages, isEmpty);
-
-      await hear(tester, const Heard('Which stop has the view?'));
-      expect(
-        stack.gatewayClient.sentMessages.single.text,
-        'Which stop has the view?',
-      );
-      expect(composer, findsOneWidget);
-      expect(find.byTooltip('Talk'), findsOneWidget);
-    });
-
-    testWidgets('should keep the spoken words after its microphone is '
-        'switched off', (tester) async {
-      await open(tester);
-      await talk(tester);
-      await hear(tester, const HeardPartial('Which stop'));
-      await tester.tap(find.byTooltip('Stop listening'));
-      await hear(tester, const Heard('Which stop?'));
-      expect(find.text('Which stop?'), findsOneWidget);
-      expect(stack.gatewayClient.sentMessages, isEmpty);
-    });
-
-    testWidgets('should say when the microphone is on and hears the user', (
-      tester,
-    ) async {
-      await open(tester);
-      expect(find.text('Microphone is on'), findsNothing);
-
-      await talk(tester);
-      expect(find.text('Turning on the microphone'), findsOneWidget);
-
-      await hear(tester, const SoundLevel(0));
-      expect(find.text('Microphone is on'), findsOneWidget);
-
-      input.emit(const SoundLevel(0.8));
-      await tester.pump();
-      await tester.pump();
-      expect(find.text('Hearing you'), findsOneWidget);
-
-      await tester.pump(const Duration(seconds: 2));
-      expect(find.text('Hearing you'), findsOneWidget);
-
-      await hear(tester, const SoundLevel(0.1));
-      await tester.pump(const Duration(seconds: 1));
-      expect(find.text('Microphone is on'), findsOneWidget);
-
-      await tester.tap(find.byTooltip('Stop listening'));
-      await settle(tester);
-      expect(find.text('Microphone is on'), findsNothing);
-      await hear(tester, const ListenFailed(ListenFailure.silence));
-    });
-
-    testWidgets('should stop listening when the user types', (tester) async {
-      await open(tester);
-      await talk(tester);
-      await hear(tester, const HeardPartial('Which stop'));
-      await tester.enterText(composer, 'Which stops');
-      await settle(tester);
-      expect(input.isListening, isFalse);
-      expect(find.text('Which stops'), findsOneWidget);
-    });
-
-    testWidgets('should interrupt a reply with its microphone', (tester) async {
-      await open(tester);
-      await ask(tester, 'Which stop?');
-      await answer(tester, 'Portas do Sol');
-      expect(output.isSpeaking, isTrue);
-      await tester.tap(find.byTooltip('Interrupt'));
-      await settle(tester);
-      expect(output.isSpeaking, isFalse);
-      expect(input.isListening, isTrue);
-    });
-
     testWidgets('should stop the work of Hermes', (tester) async {
       await open(tester);
       await ask(tester, 'Which stop?');
@@ -394,11 +284,8 @@ void main() {
   });
 
   group('The conversation', () {
-    testWidgets('should show words live and then as a message', (tester) async {
+    testWidgets('should show the question and the reply', (tester) async {
       await open(tester);
-      await talk(tester);
-      await hear(tester, const HeardPartial('Which stop has'));
-      expect(find.text('Which stop has'), findsOneWidget);
       expect(find.byTooltip('Open in Apollo'), findsNothing);
       await ask(tester, 'Which stop has the river view?');
       expect(
@@ -449,53 +336,9 @@ void main() {
       expect(position.pixels, greaterThan(0));
       await tester.enterText(composer, 'Thanks');
       await settle(tester);
-      await tester.tap(find.byTooltip('Send message'));
+      await tester.tap(send);
       await settle(tester);
       expect(position.pixels, 0);
-    });
-
-    testWidgets('should dim the words that have not been read aloud', (
-      tester,
-    ) async {
-      await open(tester);
-      await ask(tester, 'Which stop?');
-      await answer(tester, 'Get off at Portas do Sol.');
-      output.emit(const Speaking(4, 7));
-      await settle(tester);
-      final reply = tester.widget<Text>(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is Text &&
-              widget.textSpan?.toPlainText() == 'Get off at Portas do Sol.' &&
-              (widget.textSpan! as TextSpan).children?.length == 1,
-        ),
-      );
-      final span = reply.textSpan! as TextSpan;
-      expect(span.text, 'Get off');
-      expect((span.children!.single as TextSpan).text, ' at Portas do Sol.');
-      output.emit(const Spoken());
-      await settle(tester);
-      expect(inThread(find.text('Get off at Portas do Sol.')), findsOneWidget);
-    });
-
-    testWidgets('should keep formatting instead of guessing the spoken words', (
-      tester,
-    ) async {
-      await open(tester);
-      await ask(tester, 'Which stop?');
-      await answer(tester, 'Get off at **Portas do Sol**.');
-      final before = tester.getSize(sheet);
-      output.emit(const Speaking(11, 24));
-      await settle(tester);
-      expect(tester.getSize(sheet), before);
-      expect(find.textContaining('**'), findsNothing);
-      final reply = tester.widget<Text>(
-        inThread(find.textContaining('Portas do Sol')),
-      );
-      reply.textSpan!.visitChildren((span) {
-        expect(span.style?.color?.a ?? 1, 1);
-        return true;
-      });
     });
 
     testWidgets('should run a command approved in the sheet', (tester) async {
@@ -551,12 +394,11 @@ void main() {
     ) async {
       await open(tester);
       double middle(Finder finder) => tester.getCenter(finder).dy;
-      expect(middle(composer), middle(find.byTooltip('Talk')));
+      expect(middle(composer), middle(find.byTooltip('Talk live')));
 
       await tester.enterText(composer, 'Which stop?');
       await settle(tester);
-      expect(middle(composer), middle(find.byTooltip('Talk')));
-      expect(middle(composer), middle(find.byTooltip('Send message')));
+      expect(middle(composer), middle(send));
     });
 
     testWidgets('should stay above the keyboard and send', (tester) async {
@@ -566,7 +408,7 @@ void main() {
       expect(tester.getRect(sheet).bottom, 844 - 336);
       await tester.enterText(composer, 'Did my salary arrive?');
       await settle(tester);
-      await tester.tap(find.byTooltip('Send message'));
+      await tester.tap(send);
       await settle(tester);
       expect(
         stack.gatewayClient.sentMessages.single.text,
@@ -576,60 +418,7 @@ void main() {
     });
   });
 
-  group('Voice messages', () {
-    testWidgets('should count the time and send', (tester) async {
-      speechIsUnavailable();
-      await open(tester);
-      await talk(tester);
-      expect(find.text('Hermes will transcribe this'), findsOneWidget);
-      final shown = find.textContaining(RegExp(r'^0:0\d$'));
-      final before = tester.widget<Text>(shown).data!;
-      await tester.pump(const Duration(seconds: 4));
-      final after = tester.widget<Text>(shown).data!;
-      expect(int.parse(after[3]) - int.parse(before[3]), 4);
-      await tester.tap(find.byTooltip('Send voice message'));
-      await tester.pumpWidget(const SizedBox.shrink());
-      await settle(tester);
-      expect(stack.gatewayClient.sentMessages.single.attachments, [
-        recorder.clip,
-      ]);
-    });
-
-    testWidgets('should be thrown away when cancelled', (tester) async {
-      speechIsUnavailable();
-      await open(tester);
-      await talk(tester);
-      await tester.tap(find.byTooltip('Cancel voice message'));
-      await settle(tester);
-      expect(recorder.discarded, 1);
-      expect(composer, findsOneWidget);
-      expect(stack.gatewayClient.sentMessages, isEmpty);
-    });
-  });
-
   group('Problems', () {
-    testWidgets('should offer the microphone and say when it stays blocked', (
-      tester,
-    ) async {
-      platform.currentState = (
-        selected: true,
-        screenAccess: true,
-        microphone: false,
-        open: true,
-      );
-      speechIsUnavailable();
-      recorder.access = MicrophoneAccess.denied;
-      await open(tester);
-      await talk(tester);
-      await tester.tap(find.text('Allow'));
-      await settle(tester);
-      expect(platform.microphoneRequests, 1);
-      expect(
-        find.text('Turn on the microphone for Apollo in Android’s settings'),
-        findsOneWidget,
-      );
-    });
-
     testWidgets('should offer screen access after Hermes tried to look', (
       tester,
     ) async {
@@ -665,18 +454,6 @@ void main() {
         find.text('Android didn’t allow Hermes to see your screen'),
         findsOneWidget,
       );
-    });
-
-    testWidgets('should download a missing language and listen', (
-      tester,
-    ) async {
-      await open(tester);
-      await talk(tester);
-      await hear(tester, const ListenFailed(ListenFailure.language));
-      await tester.tap(find.text('Download'));
-      await settle(tester);
-      expect(input.downloads, 1);
-      expect(input.isListening, isTrue);
     });
 
     for (final inChat in [false, true]) {
@@ -938,10 +715,7 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final word = 'Donaudampfschifffahrtsgesellschaftskapitän' * 4;
       await open(tester);
-      await talk(tester);
-      await hear(tester, HeardPartial(List.filled(20, word).join(' ')));
-      await hear(tester, const ListenFailed(ListenFailure.permission));
-      await assistant.resolveProblem();
+      await tester.enterText(composer, List.filled(20, word).join(' '));
       await settle(tester);
       await ask(tester, word);
       await answer(tester, word);
@@ -963,13 +737,7 @@ void main() {
       );
       tester.view.viewInsets = const FakeViewPadding(bottom: 253);
       await settle(tester);
-      speechIsUnavailable();
-      tester.view.resetViewInsets();
-      unawaited(assistant.talk());
-      await settle(tester);
-      expect(find.byTooltip('Send voice message'), findsOneWidget);
-      assistant.cancelRecording();
-      await settle(tester);
+      expect(tester.getRect(sheet).bottom, 568 - 253);
     });
   });
 
@@ -1058,11 +826,11 @@ void main() {
       tester,
     ) async {
       await open(tester);
-      await talk(tester);
-      await hear(tester, const HeardPartial('Which stop?'));
+      await tester.enterText(composer, 'Which stop?');
+      await settle(tester);
       final before = tester.getRect(sheet).top;
 
-      input.emit(const Heard('Which stop?'));
+      await tester.tap(send);
       await deliver(tester);
       final heights = [before, ...await tops(tester)];
 

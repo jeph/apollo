@@ -6,7 +6,7 @@ import 'package:apollo/live/domain/live_state.dart';
 import 'package:apollo/live/domain/screen_sharing.dart';
 import 'package:meta/meta.dart';
 
-enum AssistantMood { resting, listening, working, speaking }
+enum AssistantMood { resting, working }
 
 typedef AssistantState = ({
   bool selected,

@@ -29,7 +29,6 @@ import '../../support/chat_fakes.dart';
 import '../../support/chat_widget_helpers.dart';
 import '../../support/live_fakes.dart';
 import '../../support/phone_control_fakes.dart';
-import '../../support/speech_fakes.dart';
 
 void main() {
   late TestChatStack stack;
@@ -57,10 +56,7 @@ void main() {
     assistant = AssistantController(
       createChat: stack.controller.createView,
       platform: platform,
-      input: FakeSpeechInput(),
-      output: FakeSpeechOutput(),
-      recorder: FakeVoiceRecorder(),
-      preferences: MemoryAssistantPreferencesRepository(handsFree),
+      preferences: MemoryAssistantPreferencesRepository(),
       isPaired: () => true,
       shelf: await ChatShelf.load(MemoryChatShelfRepository()),
       appearance: AppearanceController(
@@ -143,7 +139,6 @@ void main() {
     testWidgets('should give way to sending what was typed', (tester) async {
       await open(tester);
       expect(live, findsOneWidget);
-      expect(find.byTooltip('Talk'), findsNothing);
 
       await tester.enterText(composer, 'Find a table');
       await settle(tester);
@@ -193,24 +188,24 @@ void main() {
     });
   });
 
-  testWidgets('should leave the microphone to dictation while Hermes is too '
-      'old for Live', (tester) async {
+  testWidgets('should say how to get Live while Hermes is too old for it', (
+    tester,
+  ) async {
     stack.gatewayClient
       ..canStartLive = false
       ..emitConnectionState(ChatGatewayConnectionState.connected);
     await open(tester);
-    final whileConnected = (
-      live.evaluate().length,
-      find.byTooltip('Talk').evaluate().length,
-    );
-    stack.gatewayClient.emitConnectionState(
-      ChatGatewayConnectionState.disconnected,
-    );
-    await settle(tester);
+    expect(share, findsNothing);
 
-    expect(whileConnected, (0, 1));
-    expect(live, findsNothing);
-    expect(find.byTooltip('Talk'), findsOneWidget);
+    await tap(tester, live);
+
+    expect(microphone.holds, 0);
+    expect(find.text('Live needs a newer Hermes'), findsOneWidget);
+    await tester.enterText(composer, 'Find a table');
+    await settle(tester);
+    await tap(tester, send);
+    expect(stack.gatewayClient.sentMessages.single.text, 'Find a table');
+    expect(find.text('Live needs a newer Hermes'), findsNothing);
   });
 
   group('The button for sharing the screen', () {

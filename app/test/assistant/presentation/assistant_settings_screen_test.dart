@@ -1,15 +1,10 @@
-import 'dart:async';
-
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
-import 'package:apollo/assistant/domain/speech.dart';
 import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
-import 'package:apollo/assistant/presentation/live_settings_screen.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
-import 'package:apollo/live/domain/live_settings.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,52 +14,28 @@ import '../../support/assistant_fakes.dart';
 import '../../support/live_fakes.dart';
 import '../../support/pairing_fakes.dart';
 import '../../support/phone_control_fakes.dart';
-import '../../support/speech_fakes.dart';
-
-final class _PendingDownload implements SpeechInput {
-  final result = Completer<SpeechStatus>();
-
-  @override
-  Future<SpeechStatus> status() async => (
-    recognition: SpeechRecognition.download,
-    language: 'English (United States)',
-  );
-
-  @override
-  Future<SpeechStatus> downloadLanguage() => result.future;
-
-  @override
-  Stream<ListenEvent> listen() => const Stream.empty();
-
-  @override
-  Future<void> finish() async {}
-}
 
 final class _BrokenPreferences implements AssistantPreferencesRepository {
   bool loads = true;
 
   @override
-  Future<AssistantPreferences> load() async =>
-      loads ? defaultAssistantPreferences : throw const FormatException();
+  Future<bool> maySeeScreen() async =>
+      loads ? true : throw const FormatException();
 
   @override
-  Future<void> save(AssistantPreferences preferences) async =>
+  Future<void> setMaySeeScreen({required bool allowed}) async =>
       throw const FormatException();
 }
 
 void main() {
   group('AssistantSettingsScreen', () {
     late FakeAssistantPlatform platform;
-    late FakeSpeechInput speech;
-    late FakeSpeechOutput output;
     late MemoryAssistantPreferencesRepository preferences;
     late MemoryAssistantBubbleRepository bubble;
     late FakePhoneControl phoneControl;
 
     setUp(() {
       platform = FakeAssistantPlatform();
-      speech = FakeSpeechInput();
-      output = FakeSpeechOutput();
       preferences = MemoryAssistantPreferencesRepository();
       bubble = MemoryAssistantBubbleRepository();
       phoneControl = FakePhoneControl();
@@ -72,18 +43,15 @@ void main() {
 
     Future<void> pump(
       WidgetTester tester, {
-      SpeechInput? speechInput,
       AssistantPreferencesRepository? repository,
-      LiveSettingsPorts? live,
     }) async {
+      final live = await memoryLiveSettings();
       await tester.pumpWidget(
         MaterialApp(
           theme: ApolloTheme.light(),
           home: AssistantSettingsScreen(
             ports: (
               platform: platform,
-              speech: speechInput ?? speech,
-              output: output,
               preferences: repository ?? preferences,
               bubble: bubble,
               live: live,
@@ -117,16 +85,13 @@ void main() {
         )
         .value;
 
-    AssistantState needing({
-      bool selected = true,
-      bool screenAccess = true,
-      bool microphone = true,
-    }) => (
-      selected: selected,
-      screenAccess: screenAccess,
-      microphone: microphone,
-      open: false,
-    );
+    AssistantState needing({bool selected = true, bool screenAccess = true}) =>
+        (
+          selected: selected,
+          screenAccess: screenAccess,
+          microphone: true,
+          open: false,
+        );
 
     testWidgets('should show everything ready once Android is set up', (
       tester,
@@ -134,28 +99,11 @@ void main() {
       await pump(tester);
 
       expect(find.text('On'), findsOneWidget);
-      expect(find.text('English (United States)'), findsOneWidget);
-      expect(find.text('Ready'), findsOneWidget);
-      expect(find.text('Microphone'), findsNothing);
       expect(find.byType(TextButton), findsNothing);
     });
 
-    testWidgets('should have no Live settings while Live is not offered', (
-      tester,
-    ) async {
-      await pump(tester);
-
-      expect(find.text('Live'), findsNothing);
-    });
-
     testWidgets('should open the settings of Live', (tester) async {
-      await pump(
-        tester,
-        live: (
-          settings: await LiveSettings.load(MemoryLivePreferencesRepository()),
-          setup: FakeLiveSetup(),
-        ),
-      );
+      await pump(tester);
 
       await tester.tap(find.text('Live'));
       await tester.pumpAndSettle();
@@ -186,45 +134,33 @@ void main() {
       );
     }
 
-    testWidgets(
-      'should turn on seeing the screen with phone control and keep the other '
-      'settings',
-      (tester) async {
-        tester.view
-          ..devicePixelRatio = 1
-          ..physicalSize = const Size(400, 2400);
-        addTearDown(tester.view.reset);
-        preferences.stored = (
-          screenAccess: false,
-          sendWhenQuiet: true,
-          readAloud: true,
-          voice: 'en-gb-x-rjs-local',
-        );
-        phoneControl = FakePhoneControl(enabled: true);
-        await pump(tester);
-        await tester.pumpAndSettle();
+    testWidgets('should turn on seeing the screen with phone control', (
+      tester,
+    ) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(400, 2400);
+      addTearDown(tester.view.reset);
+      preferences.seesScreen = false;
+      phoneControl = FakePhoneControl(enabled: true);
+      await pump(tester);
+      await tester.pumpAndSettle();
 
-        await tester.tap(find.text('Let Hermes control my phone'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Turn on both'));
-        await tester.pumpAndSettle();
+      await tester.tap(find.text('Let Hermes control my phone'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Turn on both'));
+      await tester.pumpAndSettle();
 
-        expect(preferences.stored, (
-          screenAccess: true,
-          sendWhenQuiet: true,
-          readAloud: true,
-          voice: 'en-gb-x-rjs-local',
-        ));
-        expect(switchIn(tester, 'Hermes can see my screen'), isTrue);
-        expect(switchIn(tester, 'Let Hermes control my phone'), isTrue);
+      expect(preferences.seesScreen, isTrue);
+      expect(switchIn(tester, 'Hermes can see my screen'), isTrue);
+      expect(switchIn(tester, 'Let Hermes control my phone'), isTrue);
 
-        await tester.tap(find.text('Hermes can see my screen'));
-        await tester.pumpAndSettle();
+      await tester.tap(find.text('Hermes can see my screen'));
+      await tester.pumpAndSettle();
 
-        expect(switchIn(tester, 'Let Hermes control my phone'), isTrue);
-        expect(find.textContaining('Not working'), findsOneWidget);
-      },
-    );
+      expect(switchIn(tester, 'Let Hermes control my phone'), isTrue);
+      expect(find.textContaining('Not working'), findsOneWidget);
+    });
 
     testWidgets(
       'should open Android settings and show the choice after returning',
@@ -265,19 +201,13 @@ void main() {
     testWidgets('should save screen access off without asking Android', (
       tester,
     ) async {
-      preferences.stored = handsFree;
       platform.currentState = needing(screenAccess: false);
       await pump(tester);
 
       await tester.tap(find.text('Hermes can see my screen'));
       await tester.pump();
 
-      expect(preferences.stored, (
-        screenAccess: false,
-        sendWhenQuiet: true,
-        readAloud: true,
-        voice: null,
-      ));
+      expect(preferences.seesScreen, isFalse);
       expect(platform.screenAccessRequests, 0);
       expect(find.text('Allow'), findsNothing);
     });
@@ -286,12 +216,7 @@ void main() {
       'should ask Android when screen access is turned on and keep a retry '
       'after a refusal',
       (tester) async {
-        preferences.stored = (
-          screenAccess: false,
-          sendWhenQuiet: false,
-          readAloud: true,
-          voice: null,
-        );
+        preferences.seesScreen = false;
         platform.currentState = needing(screenAccess: false);
         await pump(tester);
 
@@ -299,12 +224,7 @@ void main() {
         await tester.pump();
         await tester.pump();
 
-        expect(preferences.stored, (
-          screenAccess: true,
-          sendWhenQuiet: false,
-          readAloud: true,
-          voice: null,
-        ));
+        expect(preferences.seesScreen, isTrue);
         expect(platform.screenAccessRequests, 1);
         await resume(tester);
         expect(
@@ -317,10 +237,7 @@ void main() {
         await tester.pump();
 
         expect(platform.screenAccessRequests, 2);
-        expect(
-          find.textContaining('Only while it works on what you asked'),
-          findsOneWidget,
-        );
+        expect(find.textContaining('Android didn’t allow this'), findsNothing);
         expect(find.text('Try again'), findsNothing);
       },
     );
@@ -342,12 +259,7 @@ void main() {
       'should ask for the assistant role before screen access because Android '
       'refuses other apps',
       (tester) async {
-        preferences.stored = (
-          screenAccess: false,
-          sendWhenQuiet: false,
-          readAloud: true,
-          voice: null,
-        );
+        preferences.seesScreen = false;
         platform.currentState = needing(selected: false, screenAccess: false);
         await pump(tester);
 
@@ -363,207 +275,6 @@ void main() {
         expect(find.text('Allow'), findsNothing);
       },
     );
-
-    testWidgets('should show progress until the language is ready', (
-      tester,
-    ) async {
-      final pending = _PendingDownload();
-      await pump(tester, speechInput: pending);
-
-      await tester.tap(find.text('Download'));
-      await tester.pump();
-      expect(find.text('Downloading…'), findsOneWidget);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      expect(find.text('Download'), findsNothing);
-
-      pending.result.complete((
-        recognition: SpeechRecognition.ready,
-        language: 'English (United States)',
-      ));
-      await tester.pump();
-      await tester.pump();
-
-      expect(find.text('Ready'), findsOneWidget);
-      expect(find.byType(CircularProgressIndicator), findsNothing);
-    });
-
-    testWidgets('should offer the download again when Android refuses it', (
-      tester,
-    ) async {
-      speech.currentStatus = (
-        recognition: SpeechRecognition.download,
-        language: 'Deutsch (Deutschland)',
-      );
-      await pump(tester);
-
-      await tester.tap(find.text('Download'));
-      await tester.pump();
-
-      expect(
-        find.text('The download didn’t finish. Try again.'),
-        findsOneWidget,
-      );
-      expect(find.byType(CircularProgressIndicator), findsNothing);
-      expect(find.text('Download'), findsOneWidget);
-    });
-
-    testWidgets('should leave the progress state when the download fails', (
-      tester,
-    ) async {
-      final pending = _PendingDownload();
-      await pump(tester, speechInput: pending);
-      await tester.tap(find.text('Download'));
-      await tester.pump();
-
-      pending.result.completeError(SpeechFailure.failed);
-      await tester.pump();
-      await tester.pump();
-
-      expect(
-        find.text('The download didn’t finish. Try again.'),
-        findsOneWidget,
-      );
-      expect(find.text('Download'), findsOneWidget);
-    });
-
-    testWidgets('should explain the voice message when speech is unsupported', (
-      tester,
-    ) async {
-      speech.currentStatus = (
-        recognition: SpeechRecognition.unsupported,
-        language: 'Íslenska (Ísland)',
-      );
-      await pump(tester);
-
-      expect(
-        find.text(
-          'Not available on this phone. Apollo sends a voice message instead.',
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('Download'), findsNothing);
-    });
-
-    testWidgets('should show the microphone only until Android allows it', (
-      tester,
-    ) async {
-      platform.currentState = needing(microphone: false);
-      await pump(tester);
-
-      await tester.tap(find.text('Allow'));
-      await tester.pump();
-      expect(platform.microphoneRequests, 1);
-      expect(find.textContaining('Android didn’t allow this'), findsOneWidget);
-
-      platform.currentState = needing();
-      await resume(tester);
-
-      expect(find.text('Microphone'), findsNothing);
-    });
-
-    testWidgets('should save reading aloud without changing screen access', (
-      tester,
-    ) async {
-      preferences.stored = (
-        screenAccess: false,
-        sendWhenQuiet: false,
-        readAloud: true,
-        voice: null,
-      );
-      await pump(tester);
-
-      await tester.tap(find.byType(ApolloSwitch).last);
-      await tester.pump();
-
-      expect(preferences.stored, (
-        screenAccess: false,
-        sendWhenQuiet: false,
-        readAloud: false,
-        voice: null,
-      ));
-    });
-
-    testWidgets('should let the words wait until the user wants them sent at '
-        'once', (tester) async {
-      await pump(tester);
-      expect(switchIn(tester, 'Send when I stop talking'), isFalse);
-
-      await tester.tap(find.text('Send when I stop talking'));
-      await tester.pump();
-
-      expect(switchIn(tester, 'Send when I stop talking'), isTrue);
-      expect(preferences.stored.sendWhenQuiet, isTrue);
-      expect(preferences.stored.readAloud, isFalse);
-    });
-
-    testWidgets('should keep the other settings when a voice is chosen', (
-      tester,
-    ) async {
-      preferences.stored = (
-        screenAccess: false,
-        sendWhenQuiet: false,
-        readAloud: true,
-        voice: null,
-      );
-      await pump(tester);
-      expect(find.text('Automatic'), findsOneWidget);
-
-      await tester.tap(find.text('Voice'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Male 2'));
-      await tester.pump();
-      await tester.tap(find.byTooltip('Back'));
-      await tester.pumpAndSettle();
-
-      expect(preferences.stored, (
-        screenAccess: false,
-        sendWhenQuiet: false,
-        readAloud: true,
-        voice: 'en-gb-x-rjs-local',
-      ));
-      expect(find.text('Male 2, United Kingdom'), findsOneWidget);
-    });
-
-    testWidgets('should offer voices only while replies are read aloud', (
-      tester,
-    ) async {
-      await pump(tester);
-      expect(switchIn(tester, 'Read replies aloud'), isFalse);
-      expect(find.text('Voice'), findsNothing);
-
-      await tester.tap(find.text('Read replies aloud'));
-      await tester.pump();
-
-      expect(find.text('Voice'), findsOneWidget);
-    });
-
-    testWidgets('should show the automatic voice when the chosen one is gone', (
-      tester,
-    ) async {
-      preferences.stored = (
-        screenAccess: true,
-        sendWhenQuiet: false,
-        readAloud: true,
-        voice: 'en-gb-x-old-local',
-      );
-      await pump(tester);
-
-      expect(find.text('Automatic'), findsOneWidget);
-    });
-
-    testWidgets('should not open an empty list of voices', (tester) async {
-      preferences.stored = handsFree;
-      output.currentVoices = [];
-      await pump(tester);
-
-      await tester.tap(find.text('Voice'));
-      await tester.pumpAndSettle();
-
-      expect(
-        find.text('No offline voices for your phone’s language'),
-        findsOneWidget,
-      );
-    });
 
     for (final (selected, hint) in [
       (true, ''),
@@ -598,10 +309,10 @@ void main() {
     testWidgets('should put a switch back when saving fails', (tester) async {
       await pump(tester, repository: _BrokenPreferences());
 
-      await tester.tap(find.text('Read replies aloud'));
+      await tester.tap(find.text('Hermes can see my screen'));
       await tester.pump();
 
-      expect(switchIn(tester, 'Read replies aloud'), isFalse);
+      expect(switchIn(tester, 'Hermes can see my screen'), isTrue);
       expect(
         find.text('Couldn’t save this setting. Try again.'),
         findsOneWidget,
@@ -613,20 +324,17 @@ void main() {
     ) async {
       final repository = _BrokenPreferences()..loads = false;
       platform.failure = AssistantFailure.failed;
-      speech.failure = SpeechFailure.failed;
       await pump(tester, repository: repository);
-      expect(find.text('Try again'), findsNWidgets(6));
+      expect(find.text('Try again'), findsNWidgets(3));
 
       platform.failure = null;
-      speech.failure = null;
       repository.loads = true;
       await tester.tap(find.text('Try again').first);
       await tester.pump();
 
       expect(find.text('Try again'), findsNothing);
       expect(find.text('On'), findsOneWidget);
-      expect(find.text('Ready'), findsOneWidget);
-      expect(find.byType(ApolloSwitch), findsNWidgets(4));
+      expect(find.byType(ApolloSwitch), findsNWidgets(2));
     });
 
     testWidgets(
@@ -640,16 +348,17 @@ void main() {
         tester.platformDispatcher.textScaleFactorTestValue = 2;
         addTearDown(tester.view.reset);
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-        preferences.stored = handsFree;
-        platform.currentState = needing(screenAccess: false, microphone: false);
+        platform.currentState = needing(screenAccess: false);
         await pump(tester);
 
         expect(
-          tester.getSemantics(find.text('Read replies aloud')),
+          tester.getSemantics(find.text('Always show the bubble')),
           isSemantics(
-            label: 'Read replies aloud\nWhen you asked by voice',
+            label:
+                'Always show the bubble\nAlso after you leave Apollo. '
+                'Otherwise it appears once you ask something',
             hasToggledState: true,
-            isToggled: true,
+            isToggled: false,
             hasTapAction: true,
           ),
         );
@@ -657,8 +366,6 @@ void main() {
           find.bySemanticsLabel('Allow, Hermes can see my screen'),
           findsOneWidget,
         );
-        expect(find.bySemanticsLabel('Allow, Microphone'), findsOneWidget);
-        expect(find.bySemanticsLabel('Voice\nAutomatic'), findsOneWidget);
         semantics.dispose();
       },
     );
@@ -696,11 +403,9 @@ void main() {
         tester,
         assistant: (
           platform: FakeAssistantPlatform(),
-          speech: FakeSpeechInput(),
-          output: FakeSpeechOutput(),
           preferences: MemoryAssistantPreferencesRepository(),
           bubble: MemoryAssistantBubbleRepository(),
-          live: null,
+          live: await memoryLiveSettings(),
           phoneControl: (
             platform: FakePhoneControl(),
             preferences: MemoryPhoneControlPreferencesRepository(),

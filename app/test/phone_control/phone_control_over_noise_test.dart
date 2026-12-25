@@ -12,9 +12,9 @@ import 'package:json_rpc_2/json_rpc_2.dart' as json_rpc_2;
 import '../support/appearance_fakes.dart';
 import '../support/assistant_fakes.dart';
 import '../support/chat_fakes.dart';
+import '../support/live_fakes.dart';
 import '../support/noise_rpc_server.dart';
 import '../support/phone_control_fakes.dart';
-import '../support/speech_fakes.dart';
 
 typedef _Json = Map<String, Object?>;
 
@@ -113,10 +113,7 @@ void main() {
       final assistant = AssistantController(
         createChat: stack.controller.createView,
         platform: platform,
-        input: FakeSpeechInput(),
-        output: FakeSpeechOutput(),
-        recorder: FakeVoiceRecorder(),
-        preferences: MemoryAssistantPreferencesRepository(handsFree),
+        preferences: MemoryAssistantPreferencesRepository(),
         isPaired: () => true,
         shelf: await ChatShelf.load(MemoryChatShelfRepository()),
         appearance: AppearanceController(
@@ -126,6 +123,7 @@ void main() {
         phoneControlPreferences: MemoryPhoneControlPreferencesRepository(
           enabled: true,
         ),
+        live: await idleLive(platform, stack.service),
       );
       addTearDown(() async {
         assistant.dispose();

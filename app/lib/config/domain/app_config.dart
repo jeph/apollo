@@ -11,7 +11,6 @@ final class AppConfig {
     required this.minimumLogLevel,
     required this.allowCleartextRelay,
     required this.showDebugBanner,
-    required this.hasLiveMode,
   });
 
   factory forEnvironment(
@@ -26,7 +25,6 @@ final class AppConfig {
         minimumLogLevel: LogLevel.debug,
         allowCleartextRelay: !isReleaseMode,
         showDebugBanner: !isReleaseMode,
-        hasLiveMode: !isReleaseMode,
       ),
       AppEnvironment.prod => const AppConfig(
         environment: AppEnvironment.prod,
@@ -35,7 +33,6 @@ final class AppConfig {
         minimumLogLevel: LogLevel.warning,
         allowCleartextRelay: false,
         showDebugBanner: false,
-        hasLiveMode: false,
       ),
     };
   }
@@ -46,9 +43,6 @@ final class AppConfig {
   final LogLevel minimumLogLevel;
   final bool allowCleartextRelay;
   final bool showDebugBanner;
-
-  /// Live mode can be tried in development, but isn't finished.
-  final bool hasLiveMode;
 
   bool get isDev => environment == AppEnvironment.dev;
   bool get isProd => environment == AppEnvironment.prod;
@@ -62,8 +56,7 @@ final class AppConfig {
           other.appId == appId &&
           other.minimumLogLevel == minimumLogLevel &&
           other.allowCleartextRelay == allowCleartextRelay &&
-          other.showDebugBanner == showDebugBanner &&
-          other.hasLiveMode == hasLiveMode;
+          other.showDebugBanner == showDebugBanner;
 
   @override
   int get hashCode => Object.hash(
@@ -73,7 +66,6 @@ final class AppConfig {
     minimumLogLevel,
     allowCleartextRelay,
     showDebugBanner,
-    hasLiveMode,
   );
 
   @override
@@ -81,6 +73,5 @@ final class AppConfig {
       'AppConfig(environment: $environment, appName: $appName, appId: $appId, '
       'minimumLogLevel: $minimumLogLevel, '
       'allowCleartextRelay: $allowCleartextRelay, '
-      'showDebugBanner: $showDebugBanner, '
-      'hasLiveMode: $hasLiveMode)';
+      'showDebugBanner: $showDebugBanner)';
 }

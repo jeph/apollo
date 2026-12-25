@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:apollo/app.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
-import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
+import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
@@ -27,16 +27,16 @@ import '../../support/appearance_fakes.dart';
 import '../../support/assistant_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/chat_widget_helpers.dart';
+import '../../support/live_fakes.dart';
 import '../../support/pairing_fakes.dart';
 import '../../support/phone_control_fakes.dart';
-import '../../support/speech_fakes.dart';
 
 Widget _buildApp({
   required PairingController pairingController,
   required TestChatStack chatStack,
   UpdatePlatform? updates,
   AssistantController? assistant,
-  AssistantBubbleRepository? bubble,
+  AssistantSettingsPorts? assistantSettings,
   BubbleController? bubbles,
   ValueChanged<String>? Function(ValueChanged<String> onDetect)? onScannerMount,
 }) {
@@ -55,20 +55,7 @@ Widget _buildApp({
     chatController: chatStack.controller,
     updates: updates,
     bubbles: bubbles,
-    assistant: bubble == null
-        ? null
-        : (
-            platform: FakeAssistantPlatform(),
-            speech: FakeSpeechInput(),
-            output: FakeSpeechOutput(),
-            preferences: MemoryAssistantPreferencesRepository(),
-            bubble: bubble,
-            live: null,
-            phoneControl: (
-              platform: FakePhoneControl(),
-              preferences: MemoryPhoneControlPreferencesRepository(),
-            ),
-          ),
+    assistant: assistantSettings,
     assistantController: assistant,
     scannerViewBuilder: (context, onDetect) {
       onScannerMount?.call(onDetect);
@@ -188,9 +175,6 @@ void main() {
       final assistant = AssistantController(
         createChat: chatStack.controller.createView,
         platform: platform,
-        input: FakeSpeechInput(),
-        output: FakeSpeechOutput(),
-        recorder: FakeVoiceRecorder(),
         preferences: MemoryAssistantPreferencesRepository(),
         isPaired: () => pairing.state is PairingReady,
         shelf: await ChatShelf.load(removed),
@@ -199,6 +183,7 @@ void main() {
         ),
         phoneControl: FakePhoneControl(),
         phoneControlPreferences: MemoryPhoneControlPreferencesRepository(),
+        live: await idleLive(platform, chatStack.service),
       );
       addTearDown(assistant.dispose);
       await assistant.initialize();
@@ -212,7 +197,16 @@ void main() {
           pairingController: pairing,
           chatStack: chatStack,
           assistant: assistant,
-          bubble: bubble,
+          assistantSettings: (
+            platform: platform,
+            preferences: MemoryAssistantPreferencesRepository(),
+            bubble: bubble,
+            live: await memoryLiveSettings(),
+            phoneControl: (
+              platform: FakePhoneControl(),
+              preferences: MemoryPhoneControlPreferencesRepository(),
+            ),
+          ),
           bubbles: bubbles,
         ),
       );

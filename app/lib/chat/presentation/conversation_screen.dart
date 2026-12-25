@@ -29,8 +29,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
-typedef SpokenText = ({String messageId, String text, int start, int end});
-
 class ConversationScreen extends StatefulWidget {
   const new({
     required this.conversation,
@@ -70,7 +68,6 @@ class ConversationScreen extends StatefulWidget {
     this.focus,
     this.isLocatingFocus = false,
     this.hugsMessages = false,
-    this.spokenReply,
     super.key,
   });
 
@@ -78,7 +75,6 @@ class ConversationScreen extends StatefulWidget {
     required ChatController controller,
     required VoidCallback? onOpenMenu,
     bool hugsMessages = false,
-    SpokenText? spokenReply,
   }) {
     final card = controller.activeInboxCard;
     final page = controller.page;
@@ -124,7 +120,6 @@ class ConversationScreen extends StatefulWidget {
       focus: controller.focus,
       isLocatingFocus: controller.isLocatingFocus,
       hugsMessages: hugsMessages,
-      spokenReply: spokenReply,
     );
   }
 
@@ -169,7 +164,6 @@ class ConversationScreen extends StatefulWidget {
   /// Makes the conversation only as tall as its messages instead of filling the
   /// space it gets, and leaves the composer to the parent.
   final bool hugsMessages;
-  final SpokenText? spokenReply;
 
   @override
   State<ConversationScreen> createState() => _ConversationScreenState();
@@ -494,13 +488,6 @@ class _ConversationScreenState extends State<ConversationScreen>
     );
   }
 
-  SpokenText? _spokenIn(ChatTimelineEntry entry) => switch (entry) {
-    PersistedMessageEntry(:final message)
-        when message.identity == widget.spokenReply?.messageId =>
-      widget.spokenReply,
-    _ => null,
-  };
-
   Widget _buildRow(_ConversationListRow row) {
     return switch (row) {
       _OlderHistoryRow() => _olderHistoryIndicator,
@@ -536,7 +523,6 @@ class _ConversationScreenState extends State<ConversationScreen>
         entry: row.entry,
         isFirst: row.isFirst,
         showDaySeparator: row.showDaySeparator && !widget.hugsMessages,
-        spokenReply: _spokenIn(row.entry),
         onRetryOutboxMessage: widget.connectionSnapshot.isRelayUnreachable
             ? null
             : widget.onRetryOutboxMessage,
@@ -1641,7 +1627,6 @@ class _TimelineItem extends StatefulWidget {
     required this.entry,
     required this.isFirst,
     required this.showDaySeparator,
-    this.spokenReply,
     this.onRetryOutboxMessage,
     this.loadActivitySteps,
     this.highlight,
@@ -1652,7 +1637,6 @@ class _TimelineItem extends StatefulWidget {
   final bool isFirst;
   final bool showDaySeparator;
   final Animation<double>? highlight;
-  final SpokenText? spokenReply;
   final Future<void> Function(String clientMessageId)? onRetryOutboxMessage;
   final LoadActivitySteps? loadActivitySteps;
 
@@ -1668,12 +1652,10 @@ class _TimelineItemState extends State<_TimelineItem> {
     final cached = _content;
     if (cached == null ||
         cached.entry != widget.entry ||
-        cached.spokenReply != widget.spokenReply ||
         cached.onRetryOutboxMessage != widget.onRetryOutboxMessage ||
         cached.loadActivitySteps != widget.loadActivitySteps) {
       _content = _TimelineEntryWidget(
         entry: widget.entry,
-        spokenReply: widget.spokenReply,
         onRetryOutboxMessage: widget.onRetryOutboxMessage,
         loadActivitySteps: widget.loadActivitySteps,
       );
@@ -1742,13 +1724,11 @@ class _FocusHighlightPainter extends CustomPainter {
 class _TimelineEntryWidget extends StatelessWidget {
   const new({
     required this.entry,
-    this.spokenReply,
     this.onRetryOutboxMessage,
     this.loadActivitySteps,
   });
 
   final ChatTimelineEntry entry;
-  final SpokenText? spokenReply;
   final Future<void> Function(String clientMessageId)? onRetryOutboxMessage;
   final LoadActivitySteps? loadActivitySteps;
 
@@ -1757,7 +1737,6 @@ class _TimelineEntryWidget extends StatelessWidget {
     return switch (entry) {
       PersistedMessageEntry(:final message) => _PersistedMessageBlock(
         message: message,
-        spokenReply: spokenReply,
         loadActivitySteps: loadActivitySteps,
       ),
       OutboxMessageEntry(:final outboxMessage) => _UserMessageBubble(
@@ -1777,17 +1756,12 @@ class _TimelineEntryWidget extends StatelessWidget {
 }
 
 class _PersistedMessageBlock extends StatelessWidget {
-  const new({required this.message, this.spokenReply, this.loadActivitySteps});
+  const new({required this.message, this.loadActivitySteps});
 
   final ChatMessage message;
-  final SpokenText? spokenReply;
   final LoadActivitySteps? loadActivitySteps;
 
   Widget _reply() {
-    if (spokenReply case SpokenText(:final text, :final end)
-        when end > 0 && text == message.content) {
-      return _ReplyReadAloud(text: text, end: end);
-    }
     final body = ApolloMarkdownBody(data: message.content);
     if (isDesktop) return body;
     return SelectionArea(child: _SelectableRow(child: body));
@@ -1834,33 +1808,6 @@ class _PersistedMessageBlock extends StatelessWidget {
         ],
       ),
     };
-  }
-}
-
-class _ReplyReadAloud extends StatelessWidget {
-  const new({required this.text, required this.end});
-
-  final String text;
-  final int end;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = ApolloTypography.message(context.apolloColors);
-    return Padding(
-      padding: ApolloMarkdownBody.paragraphPadding,
-      child: Text.rich(
-        TextSpan(
-          text: text.substring(0, end),
-          children: [
-            TextSpan(
-              text: text.substring(end),
-              style: TextStyle(color: style.color!.withValues(alpha: 0.5)),
-            ),
-          ],
-        ),
-        style: style,
-      ),
-    );
   }
 }
 

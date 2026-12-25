@@ -51,9 +51,9 @@ final class ChatPage {
   /// Reports drafts that were written elsewhere than in the composer.
   Listenable get draftFills => _draftFills;
 
-  void fillDraft(String text, {List<OutgoingAttachment>? attachments}) {
+  void fillDraft(String text, {required List<OutgoingAttachment> attachments}) {
     draft = text;
-    if (attachments != null) draftAttachments = attachments;
+    draftAttachments = attachments;
     _draftFills.emit();
   }
 

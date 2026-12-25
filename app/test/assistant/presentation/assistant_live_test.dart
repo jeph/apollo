@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
-import 'package:apollo/assistant/domain/speech.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_live.dart';
 import 'package:apollo/assistant/presentation/live_notice.dart';
@@ -36,20 +35,16 @@ import '../../support/assistant_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/live_fakes.dart';
 import '../../support/phone_control_fakes.dart';
-import '../../support/speech_fakes.dart';
 
 const _table = RequestHandedOver(id: 'table', text: 'Find a table for two.');
 
 void main() {
   late TestChatStack stack;
   late FakeAssistantPlatform platform;
-  late FakeSpeechInput input;
-  late FakeSpeechOutput output;
   late FakeLiveMicrophone microphone;
   late FakeVoiceCall voice;
   late FakeTimers timers;
   late FakeScreenShare screen;
-  late FakeVoiceRecorder recorder;
   late FakePhoneControl phone;
   late Future<LiveChat> Function(String? conversationId) openChat;
   late MemoryLiveIntroductionRepository introduction;
@@ -61,8 +56,6 @@ void main() {
   setUp(() async {
     stack = await TestChatStack.open();
     platform = FakeAssistantPlatform();
-    input = FakeSpeechInput();
-    output = FakeSpeechOutput();
     microphone = FakeLiveMicrophone();
     voice = FakeVoiceCall();
     timers = FakeTimers();
@@ -70,7 +63,6 @@ void main() {
     introduction = MemoryLiveIntroductionRepository(isAccepted: true);
     now = DateTime(2026, 12, 24, 9);
     lastMessageId = 0;
-    recorder = FakeVoiceRecorder();
     phone = FakePhoneControl(enabled: true);
     openChat = (conversationId) => HermesLiveChat.open(
       service: stack.service,
@@ -83,10 +75,7 @@ void main() {
     assistant = AssistantController(
       createChat: stack.controller.createView,
       platform: platform,
-      input: input,
-      output: output,
-      recorder: recorder,
-      preferences: MemoryAssistantPreferencesRepository(handsFree),
+      preferences: MemoryAssistantPreferencesRepository(),
       isPaired: () => true,
       shelf: await ChatShelf.load(MemoryChatShelfRepository()),
       appearance: AppearanceController(
@@ -336,69 +325,6 @@ void main() {
       expect(microphone.holds, 1);
     });
 
-    test('should end the dictation', () async {
-      await open();
-      unawaited(assistant.talk());
-      await pumpEventQueue();
-      final listened = input.isListening;
-
-      unawaited(assistant.startLive());
-      await pumpEventQueue();
-      unawaited(assistant.talk());
-      await pumpEventQueue();
-
-      expect(listened, isTrue);
-      expect(input.isListening, isFalse);
-      expect(assistant.isDictating, isFalse);
-    });
-
-    test('should not read a reply aloud meanwhile', () async {
-      await open();
-      unawaited(assistant.talk());
-      await pumpEventQueue();
-      input.emit(const Heard('What time is it?'));
-      await pumpEventQueue();
-      final chat = await startTurn();
-      unawaited(assistant.startLive());
-      await pumpEventQueue();
-
-      await hermes(
-        ChatIncomingMessageEvent(
-          IncomingChatMessage(
-            conversationId: chat,
-            serverMessageId: ++lastMessageId,
-            role: ChatMessageRole.assistant,
-            content: 'Nine.',
-            createdAt: stack.clock.now(),
-          ),
-        ),
-      );
-      await hermes(
-        ChatTurnEvent(
-          conversationId: chat,
-          status: ChatTurnStatus.finished,
-          timestamp: stack.clock.now(),
-        ),
-      );
-
-      expect(assistant.chat.isActiveConversationWorking, isFalse);
-      expect(output.texts, isEmpty);
-    });
-
-    test('should leave a voice message alone that is being recorded', () async {
-      input.currentStatus = (
-        recognition: SpeechRecognition.unsupported,
-        language: 'English (United States)',
-      );
-      await open();
-      await assistant.talk();
-
-      await assistant.startLive();
-
-      expect((assistant.isRecording, recorder.discarded), (true, 0));
-      expect((assistant.isLive, microphone.holds), (false, 0));
-    });
-
     test('should be able to start again after an unexpected error', () async {
       final openChatAsUsual = openChat;
       openChat = (_) => throw StateError('unexpected');
@@ -590,7 +516,7 @@ void main() {
 
       await tapLive();
 
-      expect(assistant.offersLive, isFalse);
+      expect(assistant.offersScreenSharing, isFalse);
       expect(assistant.liveNotice?.title, 'Live needs a newer Hermes');
       expect(assistant.isIntroducingLive, isFalse);
     });

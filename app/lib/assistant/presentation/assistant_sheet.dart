@@ -482,7 +482,6 @@ class _AssistantSheetState extends State<AssistantSheet>
                               controller: chat,
                               onOpenMenu: null,
                               hugsMessages: true,
-                              spokenReply: _controller.spokenReply,
                             )
                           : AssistantAllChats(
                               chat: chat,

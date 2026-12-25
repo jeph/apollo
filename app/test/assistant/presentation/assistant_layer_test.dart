@@ -3,7 +3,6 @@ import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
-import 'package:apollo/assistant/domain/speech.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_sheet.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
@@ -24,16 +23,15 @@ import '../../support/appearance_fakes.dart';
 import '../../support/assistant_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/chat_widget_helpers.dart';
+import '../../support/live_fakes.dart';
 import '../../support/pairing_fakes.dart';
 import '../../support/phone_control_fakes.dart';
-import '../../support/speech_fakes.dart';
 
 void main() {
   const channel = MethodChannel('apollo/bubbles');
   const answered = 'Get off at Portas do Sol.';
   late TestChatStack stack;
   late FakeAssistantPlatform platform;
-  late FakeSpeechInput speech;
   late AssistantController assistant;
   late MemoryAssistantBubbleRepository edge;
   late FakePhoneControl phoneControl;
@@ -52,7 +50,6 @@ void main() {
         });
     stack = await TestChatStack.open();
     platform = FakeAssistantPlatform();
-    speech = FakeSpeechInput();
     edge = MemoryAssistantBubbleRepository();
     phoneControl = FakePhoneControl();
     bubbles = BubbleController(const AndroidBubbles(channel));
@@ -60,10 +57,7 @@ void main() {
     assistant = AssistantController(
       createChat: stack.controller.createView,
       platform: platform,
-      input: speech,
-      output: FakeSpeechOutput(),
-      recorder: FakeVoiceRecorder(),
-      preferences: MemoryAssistantPreferencesRepository(handsFree),
+      preferences: MemoryAssistantPreferencesRepository(),
       isPaired: () => true,
       shelf: await ChatShelf.load(MemoryChatShelfRepository()),
       appearance: AppearanceController(
@@ -73,6 +67,7 @@ void main() {
       phoneControlPreferences: MemoryPhoneControlPreferencesRepository(
         enabled: true,
       ),
+      live: await idleLive(platform, stack.service),
     );
     await assistant.initialize();
   });
@@ -94,6 +89,7 @@ void main() {
       repository: MemoryAppearanceRepository(),
     );
     addTearDown(appearance.dispose);
+    final liveSettings = await memoryLiveSettings();
     await tester.pumpWidget(
       MaterialApp(
         theme: ApolloTheme.dark(),
@@ -107,11 +103,9 @@ void main() {
           bubbles: bubbles,
           assistant: (
             platform: platform,
-            speech: FakeSpeechInput(),
-            output: FakeSpeechOutput(),
-            preferences: MemoryAssistantPreferencesRepository(handsFree),
+            preferences: MemoryAssistantPreferencesRepository(),
             bubble: edge,
-            live: null,
+            live: liveSettings,
             phoneControl: (
               platform: FakePhoneControl(),
               preferences: MemoryPhoneControlPreferencesRepository(),
@@ -286,25 +280,6 @@ void main() {
       await closeSheet(tester);
 
       expect(find.byType(ConversationsScreen).hitTestable(), findsOneWidget);
-    });
-
-    testWidgets('should take half-spoken words along and stop listening', (
-      tester,
-    ) async {
-      await launch(tester);
-      await openTrip(tester);
-      await tester.tap(find.byTooltip('Talk'));
-      await settle(tester);
-      speech.emit(const HeardPartial('And the way'));
-      await settle(tester);
-
-      await tester.tap(find.byTooltip('Open in Apollo'));
-      await settle(tester);
-
-      expect(speech.isListening, isFalse);
-      expect(stack.controller.page.draft, 'And the way');
-      expect(assistant.chat.page.draft, isEmpty);
-      expect(stack.gatewayClient.sentMessages, isEmpty);
     });
 
     testWidgets('should not show the page it was opened over', (tester) async {

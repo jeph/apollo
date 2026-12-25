@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
-import 'package:apollo/assistant/domain/speech.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
@@ -16,8 +15,8 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../support/appearance_fakes.dart';
 import '../../support/assistant_fakes.dart';
 import '../../support/chat_fakes.dart';
+import '../../support/live_fakes.dart';
 import '../../support/phone_control_fakes.dart';
-import '../../support/speech_fakes.dart';
 
 const _back = PressKeyAction(PhoneKey.back);
 const _home = PressKeyAction(PhoneKey.home);
@@ -25,8 +24,6 @@ const _home = PressKeyAction(PhoneKey.home);
 void main() {
   late TestChatStack stack;
   late FakeAssistantPlatform platform;
-  late FakeSpeechInput input;
-  late FakeSpeechOutput output;
   late MemoryAssistantPreferencesRepository preferences;
   late FakePhoneControl control;
   late MemoryPhoneControlPreferencesRepository controlPreferences;
@@ -53,18 +50,13 @@ void main() {
   setUp(() async {
     stack = await TestChatStack.open();
     platform = FakeAssistantPlatform();
-    input = FakeSpeechInput();
-    output = FakeSpeechOutput();
-    preferences = MemoryAssistantPreferencesRepository(handsFree);
+    preferences = MemoryAssistantPreferencesRepository();
     control = FakePhoneControl(enabled: true);
     controlPreferences = MemoryPhoneControlPreferencesRepository(enabled: true);
     lastMessageId = 0;
     assistant = AssistantController(
       createChat: stack.controller.createView,
       platform: platform,
-      input: input,
-      output: output,
-      recorder: FakeVoiceRecorder(),
       preferences: preferences,
       isPaired: () => true,
       shelf: await ChatShelf.load(MemoryChatShelfRepository()),
@@ -73,6 +65,7 @@ void main() {
       ),
       phoneControl: control,
       phoneControlPreferences: controlPreferences,
+      live: await idleLive(platform, stack.service),
     );
     await assistant.initialize();
     await connect();
@@ -236,12 +229,7 @@ void main() {
       ),
       (
         name: 'the screen setting is off',
-        arrange: () => preferences.stored = (
-          screenAccess: false,
-          sendWhenQuiet: true,
-          readAloud: true,
-          voice: null,
-        ),
+        arrange: () => preferences.seesScreen = false,
         offered: false,
       ),
       (
@@ -563,12 +551,7 @@ void main() {
 
     test('should be refused once the screen setting is off', () async {
       await ask('Set an alarm');
-      preferences.stored = (
-        screenAccess: false,
-        sendWhenQuiet: true,
-        readAloud: true,
-        voice: null,
-      );
+      preferences.seesScreen = false;
       act('a', _back);
       await pumpEventQueue();
 
@@ -818,14 +801,11 @@ void main() {
     test('should outlast the sheet that an action hides', () async {
       await ask('Set an alarm');
       final action = control.pendingAction = Completer();
-      unawaited(assistant.talk());
-      await pumpEventQueue();
-      input.emit(const HeardPartial('And then'));
+      assistant.chat.page.draft = 'And then';
       act('a', _back);
       await pumpEventQueue();
       await android(const AssistantClosed());
 
-      expect(input.isListening, isFalse);
       expect(assistant.chat.page.draft, 'And then');
       expect(stack.gatewayClient.stopRequests, isEmpty);
       expect(control.ends, 0);
@@ -835,7 +815,6 @@ void main() {
       expect(stack.gatewayClient.phoneReports, [done('a')]);
       await finish();
       expect(control.ends, 1);
-      expect(output.texts, isEmpty);
     });
   });
 

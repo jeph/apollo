@@ -19,7 +19,6 @@ import 'package:apollo/chat/presentation/voice_button.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/shared/keyboard.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mime/mime.dart';
@@ -64,10 +63,8 @@ class ChatComposer extends StatefulWidget {
     this.onTakeQueuedMessage,
     this.errorText,
     this.padding = const EdgeInsets.fromLTRB(14, 10, 14, 14),
-    this.talk,
     this.live,
     this.share,
-    this.onEdited,
     super.key,
   });
 
@@ -84,27 +81,11 @@ class ChatComposer extends StatefulWidget {
 
   final EdgeInsets padding;
 
-  /// Offers dictation in place of recorded voice messages. A non-null `onSend`
-  /// takes the place of [onSubmit] while there may be more words to come.
-  /// `soundLevel` goes from 0 to 1 and is null while the microphone is off.
-  final ({
-    String label,
-    bool active,
-    ValueListenable<double?> soundLevel,
-    VoidCallback onPressed,
-    Future<void> Function()? onSend,
-  })?
-  talk;
-
-  /// Takes the place of voice messages and [talk], until there is something to
-  /// send.
+  /// Takes the place of voice messages, until there is something to send.
   final Widget? live;
 
   /// Beside [live] while there is nothing to send or to stop.
   final Widget? share;
-
-  /// Called when the user, and not [ChatPage.fillDraft], changes the text.
-  final ValueChanged<String>? onEdited;
 
   @override
   State<ChatComposer> createState() => _ChatComposerState();
@@ -226,7 +207,6 @@ class _ChatComposerState extends State<ChatComposer> {
       _textController.clear();
       return;
     }
-    final fromUser = nextText != _page.draft && pending == null;
     final modeChanged =
         nextText.isEmpty != _previousText.isEmpty ||
         nextText.startsWith('/') != _previousText.startsWith('/');
@@ -242,7 +222,6 @@ class _ChatComposerState extends State<ChatComposer> {
         _slashSuggestions = nextSuggestions;
       });
     }
-    if (fromUser) widget.onEdited?.call(nextText);
   }
 
   void _draftFilled() {
@@ -422,7 +401,6 @@ class _ChatComposerState extends State<ChatComposer> {
 
   Future<void> _submit() async {
     if (!_canSend) return;
-    if (widget.talk?.onSend case final send?) return await send();
     final value = _textController.value;
     final files = _attachments;
     final share = _share;
@@ -575,7 +553,7 @@ class _ChatComposerState extends State<ChatComposer> {
           ),
   );
 
-  Widget? get _send => _hasDraft || widget.talk?.onSend != null
+  Widget? get _send => _hasDraft
       ? _SendButton(
           enabled: _canSend,
           onPressed: _canSend ? () => unawaited(_submit()) : null,
@@ -686,18 +664,9 @@ class _ChatComposerState extends State<ChatComposer> {
         const SizedBox(width: 10),
         if (widget.live case final live?) ...[
           _ActionSlot(
-            alignment: AlignmentDirectional.centerStart,
             child: _send == null ? _stop(canStop) ?? widget.share : null,
           ),
           _send ?? live,
-        ] else if (widget.talk case final talk?) ...[
-          _TalkButton(
-            label: talk.label,
-            active: talk.active,
-            soundLevel: talk.soundLevel,
-            onPressed: talk.onPressed,
-          ),
-          _ActionSlot(child: _send ?? _stop(canStop)),
         ] else if (_send ?? _stop(canStop) case final action?)
           action
         else
@@ -755,68 +724,11 @@ class _ChatComposerState extends State<ChatComposer> {
   }
 }
 
-class _TalkButton extends StatelessWidget {
-  const new({
-    required this.label,
-    required this.active,
-    required this.soundLevel,
-    required this.onPressed,
-  });
-
-  static const _halo = 6.0;
-
-  final String label;
-  final bool active;
-  final ValueListenable<double?> soundLevel;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.apolloColors;
-    final still = MediaQuery.disableAnimationsOf(context);
-    return ValueListenableBuilder(
-      valueListenable: soundLevel,
-      builder: (_, level, child) => AnimatedContainer(
-        duration: still ? Duration.zero : const Duration(milliseconds: 120),
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: colors.accent.withValues(alpha: active ? 0.3 : 0),
-              spreadRadius: active ? _halo * (level ?? 0) : 0,
-            ),
-          ],
-        ),
-        child: child,
-      ),
-      child: IconButton(
-        tooltip: label,
-        isSelected: active,
-        onPressed: onPressed,
-        style: IconButton.styleFrom(
-          foregroundColor: active ? colors.accentInk : colors.accent,
-          backgroundColor: active ? colors.accent : Colors.transparent,
-        ),
-        selectedIcon: const Icon(Icons.mic_rounded, size: 24),
-        icon: const Icon(Icons.mic_none_rounded, size: 24),
-      ),
-    );
-  }
-}
-
 /// Makes room for a button softly, so that its neighbour glides aside.
 class _ActionSlot extends StatefulWidget {
-  const new({
-    required this.child,
-    this.alignment = AlignmentDirectional.centerEnd,
-  });
+  const new({required this.child});
 
   final Widget? child;
-
-  /// Where the button leaves its gap to a neighbour.
-  final AlignmentDirectional alignment;
 
   @override
   State<_ActionSlot> createState() => _ActionSlotState();
@@ -844,7 +756,7 @@ class _ActionSlotState extends State<_ActionSlot> {
         child: size == 0
             ? null
             : OverflowBox(
-                alignment: widget.alignment,
+                alignment: AlignmentDirectional.centerStart,
                 minWidth: _buttonWidth,
                 maxWidth: _buttonWidth,
                 child: Transform.scale(scale: size, child: child),
