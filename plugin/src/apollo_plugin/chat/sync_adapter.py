@@ -95,9 +95,6 @@ def _summary(item: conversations.ConversationSummary) -> rpc.ConversationSummary
         conversation_id=item.conversation_id,
         title=item.title,
         emoji=item.emoji,
-        title_source=rpc.ConversationTitleSource(item.title_source.value)
-        if item.title_source is not None
-        else None,
         latest_message_id=item.latest_message_id,
         latest_message_preview=item.latest_message_preview,
         last_read_message_id=item.last_read_message_id,

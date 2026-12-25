@@ -1,6 +1,6 @@
 const String pairingUriScheme = 'apollo';
 const String pairingUriHost = 'pair';
-const int pairingCodeVersion = 2;
+const int pairingCodeVersion = 1;
 const int pairingKeyByteLength = 32;
 const int pairingChallengeIdByteLength = 16;
 

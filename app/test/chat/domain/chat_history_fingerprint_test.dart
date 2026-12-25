@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 ChatMessage _message({
   required int localId,
-  required int? serverMessageId,
+  required int serverMessageId,
   required ChatMessageRole role,
   required String content,
   DateTime? createdAt,
@@ -30,7 +30,7 @@ void main() {
 
   group('computeHistoryPageFingerprint', () {
     test(
-      'should include opaque attachment metadata in v2 fingerprints',
+      'should include opaque attachment metadata in v1 fingerprints',
       () async {
         const photo = ChatAttachment(
           id: '0123456789abcdef0123456789abcdef',
@@ -51,7 +51,7 @@ void main() {
         ], sha256: sha256);
         expect(
           hash,
-          'v2:edc1cfb4ad7cdc29c09c95605218c323b8d7d75829680f987e3a043844874b03',
+          'v1:edc1cfb4ad7cdc29c09c95605218c323b8d7d75829680f987e3a043844874b03',
         );
       },
     );
@@ -74,11 +74,11 @@ void main() {
 
       expect(
         hash,
-        'v2:d92338e93062b069f5c04fcd068e7f2a5cc9b13d5927b0120d25c8fe9a1fccf9',
+        'v1:d92338e93062b069f5c04fcd068e7f2a5cc9b13d5927b0120d25c8fe9a1fccf9',
       );
     });
 
-    test('should match plugin v2 golden vectors for empty, Unicode multiline, '
+    test('should match plugin v1 golden vectors for empty, Unicode multiline, '
         'delimiter-boundary, and activity-step messages', () async {
       final emptyFp = await computeHistoryPageFingerprint(
         const [],
@@ -87,7 +87,7 @@ void main() {
       expect(
         emptyFp,
         equals(
-          'v2:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+          'v1:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
         ),
       );
 
@@ -109,7 +109,7 @@ void main() {
       expect(
         unicodeFp,
         equals(
-          'v2:8a8733207b8f5802ba4ea2e1c505cee214613a1ac9e8a7f89cd820f2f7796cd7',
+          'v1:8a8733207b8f5802ba4ea2e1c505cee214613a1ac9e8a7f89cd820f2f7796cd7',
         ),
       );
 
@@ -139,13 +139,13 @@ void main() {
       expect(
         oneMessageFp,
         equals(
-          'v2:18e34c63b65cf39a2de65f7db3da22a7f7dfbc5475dba988219a1cd6e33a97c7',
+          'v1:18e34c63b65cf39a2de65f7db3da22a7f7dfbc5475dba988219a1cd6e33a97c7',
         ),
       );
       expect(
         twoMessagesFp,
         equals(
-          'v2:177b0dac7f080a4df99c44c2c3828d3d7163b62466f6fe915a9827774d9f4787',
+          'v1:177b0dac7f080a4df99c44c2c3828d3d7163b62466f6fe915a9827774d9f4787',
         ),
       );
       expect(oneMessageFp, isNot(equals(twoMessagesFp)));
@@ -197,7 +197,7 @@ void main() {
       expect(
         withStepsFp,
         equals(
-          'v2:e1e07c9d6de901656502dd467c8ba8bbfb135a6de509f140e740420781bcb974',
+          'v1:e1e07c9d6de901656502dd467c8ba8bbfb135a6de509f140e740420781bcb974',
         ),
       );
 
@@ -228,8 +228,8 @@ void main() {
       expect(differentStepFp, isNot(equals(withStepsFp)));
     });
 
-    test('should ignore local metadata and unsynced rows while changing on '
-        'server ID, role, content, or order mutations', () async {
+    test('should ignore local metadata while changing on server ID, role, '
+        'content, or order mutations', () async {
       final base = [
         _message(
           localId: 1,
@@ -254,12 +254,6 @@ void main() {
           role: ChatMessageRole.user,
           content: 'alpha',
           createdAt: DateTime.utc(2026, 12, 11),
-        ),
-        _message(
-          localId: 100,
-          serverMessageId: null,
-          role: ChatMessageRole.user,
-          content: 'unsynced local row',
         ),
         _message(
           localId: 101,

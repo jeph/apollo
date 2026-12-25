@@ -15,7 +15,6 @@ final class PairedGateway {
     required this.deviceSecret,
     required this.previewKey,
     required this.gatewayFingerprint,
-    required this.deviceName,
     this.relayPassword,
   }) {
     if (deviceId.trim().isEmpty) {
@@ -51,7 +50,6 @@ final class PairedGateway {
   final Uint8List deviceSecret;
   final Uint8List previewKey;
   final String gatewayFingerprint;
-  final String deviceName;
   final String? relayPassword;
 
   String get formattedFingerprint =>

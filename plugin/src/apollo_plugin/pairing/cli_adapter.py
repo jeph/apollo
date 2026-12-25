@@ -82,19 +82,12 @@ def format_devices_text(
     if not devices:
         return "No paired devices. Run 'hermes apollo pair' to pair a phone.\n"
 
-    lines: list[str] = []
-    for device in devices:
-        last_seen = (
-            device.last_seen_at.isoformat()
-            if device.last_seen_at is not None
-            else "never"
-        )
-        lines.append(
-            f"{device.name}  (id: {device.device_id}, "
-            f"paired: {device.paired_at.isoformat()}, "
-            f"last seen: {last_seen})"
-        )
-    return "\n".join(lines) + "\n"
+    return "".join(
+        f"{device.name}  (id: {device.device_id}, "
+        f"paired: {device.paired_at.isoformat()}, "
+        f"last seen: {device.last_seen_at.isoformat()})\n"
+        for device in devices
+    )
 
 
 def format_devices_json(
@@ -106,11 +99,7 @@ def format_devices_json(
                 "device_id": device.device_id,
                 "name": device.name,
                 "paired_at": device.paired_at.isoformat(),
-                "last_seen_at": (
-                    device.last_seen_at.isoformat()
-                    if device.last_seen_at is not None
-                    else None
-                ),
+                "last_seen_at": device.last_seen_at.isoformat(),
             }
             for device in devices
         ],

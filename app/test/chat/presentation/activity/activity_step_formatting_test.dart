@@ -225,7 +225,7 @@ void main() {
 
         final structured = extractStructuredResults(search.result);
         expect(structured, isNotNull);
-        expect(structured!.displayCount, equals(8));
+        expect(structured!.totalCount, equals(8));
         expect(
           structured.items,
           equals([

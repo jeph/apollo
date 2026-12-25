@@ -64,9 +64,6 @@ class TurnFailureSource(enum.StrEnum):
 class TurnFailure:
     source: TurnFailureSource
     message: str
-    reason: str | None = None
-    status_code: int | None = None
-    retryable: bool | None = None
     turn_id: str | None = None
     api_call_count: int | None = None
 
@@ -111,8 +108,6 @@ class SendMessageRequest:
 
 @dataclasses.dataclass(frozen=True)
 class SendMessageResult:
-    conversation_id: str
-    client_message_id: str
     deduplicated: bool
     attachments: tuple[media.Attachment, ...] = ()
     pending: bool = False
@@ -125,7 +120,6 @@ class StopTurnRequest:
 
 @dataclasses.dataclass(frozen=True)
 class StopTurnResult:
-    conversation_id: str
     stopped: bool
 
 
@@ -180,7 +174,6 @@ class ChatMessageEvent:
 class DeltaEvent:
     conversation_id: str
     delta: str
-    timestamp_ms: int
     reset: bool = False
 
 
@@ -205,12 +198,7 @@ class MessageStore(Protocol):
 
 
 class ClientMessageDedupStore(Protocol):
-    def try_record(
-        self,
-        client_message_id: str,
-        conversation_id: str,
-        created_at: dt.datetime,
-    ) -> bool: ...
+    def try_record(self, client_message_id: str, created_at: dt.datetime) -> bool: ...
 
     def delete(self, client_message_id: str) -> None: ...
 
@@ -460,9 +448,7 @@ class ChatService:
         self._dedup_store.prune_older_than(now - DEFAULT_DEDUP_RETENTION)
 
         inserted = self._dedup_store.try_record(
-            client_message_id=client_message_id,
-            conversation_id=conversation_id,
-            created_at=now,
+            client_message_id=client_message_id, created_at=now
         )
         if (
             not inserted
@@ -470,8 +456,6 @@ class ChatService:
             or self._messages.contains_client(client_message_id)
         ):
             return SendMessageResult(
-                conversation_id=conversation_id,
-                client_message_id=client_message_id,
                 deduplicated=True,
                 pending=client_message_id in self._pending_messages,
                 attachments=previous.attachments if previous else (),
@@ -499,8 +483,6 @@ class ChatService:
                 self._pending_messages[client_message_id] = event
             await self._event_publisher.publish_message(event)
         return SendMessageResult(
-            conversation_id=conversation_id,
-            client_message_id=client_message_id,
             deduplicated=False,
             attachments=saved.attachments if saved else (),
             pending=is_pending,
@@ -602,14 +584,12 @@ class ChatService:
 
     async def add_spoken_lines(
         self, conversation_id: str, lines: tuple[talk.SpokenLine, ...]
-    ) -> bool:
+    ) -> None:
         event = self._messages.append_spoken_lines(
             validate_conversation_id(conversation_id), lines
         )
-        if event is None:
-            return False
-        await self._event_publisher.publish_spoken_lines(event)
-        return True
+        if event is not None:
+            await self._event_publisher.publish_spoken_lines(event)
 
     def pending_messages(self) -> tuple[ChatMessageEvent, ...]:
         return tuple(self._pending_messages.values())
@@ -772,7 +752,7 @@ class ChatService:
             )
             if stopped:
                 await self._settle_pending(conversation_id, TurnStatus.STOPPED)
-            return StopTurnResult(conversation_id=conversation_id, stopped=stopped)
+            return StopTurnResult(stopped=stopped)
 
         prior_stop_requested = turn.stop_requested
         prior_sealed = turn.stream_sealed
@@ -791,7 +771,7 @@ class ChatService:
             if not prior_stop_requested:
                 self._stopping.discard(conversation_id)
             raise
-        return StopTurnResult(conversation_id=conversation_id, stopped=True)
+        return StopTurnResult(stopped=True)
 
     def has_active_turn(self, conversation_id: str) -> bool:
         return conversation_id in self._active_turns
@@ -814,9 +794,7 @@ class ChatService:
         turn = self._active_turns.get(conversation_id)
         if turn is None or turn.stream_sealed:
             return None
-        return DeltaEvent(
-            conversation_id, "".join(turn.emitted_chunks), self._now_ms(), reset=True
-        )
+        return DeltaEvent(conversation_id, "".join(turn.emitted_chunks), reset=True)
 
     def snapshot_active_turns(self) -> tuple[ActiveTurnSnapshot, ...]:
         return tuple(
@@ -970,14 +948,13 @@ class ChatService:
             return
 
         self._close_reasoning(turn)
-        now_ms = self._now_ms()
-        self._discard_stream_buffer_for_interim(conversation_id, turn, now_ms=now_ms)
+        self._discard_stream_buffer_for_interim(conversation_id, turn)
         step_id = _next_turn_step_id(turn, prefix="thought")
         step = activity.ActivityStep(
             step_id=step_id,
             kind=activity.StepKind.THOUGHT,
             status=activity.StepStatus.COMPLETED,
-            timestamp_ms=now_ms,
+            timestamp_ms=self._now_ms(),
             text=activity.truncate_utf8_text(text.strip()),
         )
         self._record_and_enqueue_step(conversation_id, turn, step)
@@ -995,8 +972,7 @@ class ChatService:
             return
 
         self._close_reasoning(turn)
-        now_ms = self._now_ms()
-        self._discard_stream_buffer_for_interim(conversation_id, turn, now_ms=now_ms)
+        self._discard_stream_buffer_for_interim(conversation_id, turn)
         step_id = _resolve_tool_start_step_id(
             turn,
             tool_name=tool_start.tool_name,
@@ -1015,7 +991,7 @@ class ChatService:
             step_id=step_id,
             kind=activity.StepKind.TOOL,
             status=activity.StepStatus.RUNNING,
-            timestamp_ms=now_ms,
+            timestamp_ms=self._now_ms(),
             tool_name=tool_start.tool_name,
             arguments=arguments,
         )
@@ -1315,7 +1291,6 @@ class ChatService:
                     DeltaEvent(
                         conversation_id=conversation_id,
                         delta=batch,
-                        timestamp_ms=datetime_to_epoch_ms(turn.last_flush_at),
                         reset=reset,
                     ),
                 )
@@ -1494,8 +1469,6 @@ class ChatService:
         self,
         conversation_id: str,
         turn: _ActiveTurnState,
-        *,
-        now_ms: int,
     ) -> None:
         self._clear_pending_draft(turn)
         if not turn.emitted_chunks and not turn.reset_next_delta:
@@ -1507,7 +1480,6 @@ class ChatService:
             DeltaEvent(
                 conversation_id=conversation_id,
                 delta="",
-                timestamp_ms=now_ms,
                 reset=True,
             ),
         )

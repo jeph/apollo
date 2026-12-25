@@ -48,7 +48,7 @@ final class DriftInboxStore {
               title: Value(card.title),
               content: card.content,
               createdAtMs: toUtcEpochMs(card.createdAt),
-              isRead: Value(card.isRead || card.cardId <= readThrough),
+              isRead: card.isRead || card.cardId <= readThrough,
               conversationId: Value(
                 card.conversationId ?? pendingReplies[card.cardId],
               ),

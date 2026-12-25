@@ -28,7 +28,6 @@ if TYPE_CHECKING:
     from apollo_plugin.pairing import domain as pairing_domain
     from apollo_plugin.status import cli_adapter as status_cli
 
-DEFAULT_FALLBACK_HERMES_HOME = pathlib.Path.home() / ".hermes"
 HOOK_ON_STREAM_DELTA = "on_stream_delta"
 HOOK_ON_STREAM_END = "on_stream_end"
 HOOK_API_REQUEST_ERROR = "api_request_error"
@@ -115,43 +114,16 @@ class HermesSurfaces:
 
 
 def default_hermes_home() -> pathlib.Path:
-    try:
-        hermes_constants = importlib.import_module("hermes_constants")
-    except ImportError:
-        return DEFAULT_FALLBACK_HERMES_HOME
-
-    get_home = getattr(hermes_constants, "get_hermes_home", None)
-    if not callable(get_home):
-        return DEFAULT_FALLBACK_HERMES_HOME
-
-    resolved = get_home()
-    if isinstance(resolved, (str, pathlib.Path)):
-        return pathlib.Path(resolved)
-    return DEFAULT_FALLBACK_HERMES_HOME
-
-
-def _try_hermes_plugin_data_dir() -> pathlib.Path | None:
-    try:
-        plugin_storage = importlib.import_module("plugins.plugin_storage")
-    except ImportError:
-        return None
-
-    resolve_dir = getattr(plugin_storage, "plugin_data_dir", None)
-    if not callable(resolve_dir):
-        return None
-
-    try:
-        resolved = resolve_dir(plugin_config.PLUGIN_NAME)
-    except OSError:
-        return None
-    return pathlib.Path(resolved) if isinstance(resolved, (str, pathlib.Path)) else None
+    constants = importlib.import_module("hermes_constants")
+    return pathlib.Path(constants.get_hermes_home())
 
 
 def default_plugin_data_dir() -> pathlib.Path:
-    resolved = _try_hermes_plugin_data_dir()
-    if resolved is not None:
-        return resolved
-    return plugin_config.plugin_data_dir_under(default_hermes_home())
+    plugin_storage = importlib.import_module("plugins.plugin_storage")
+    try:
+        return pathlib.Path(plugin_storage.plugin_data_dir(plugin_config.PLUGIN_NAME))
+    except OSError:
+        return plugin_config.plugin_data_dir_under(default_hermes_home())
 
 
 def check_platform_dependencies() -> bool:

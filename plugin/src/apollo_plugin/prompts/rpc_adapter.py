@@ -18,8 +18,6 @@ def active_prompt_to_rpc(
                 for choice in prompt.question.choices
             ),
             multi_select=prompt.question.multi_select,
-            allow_free_text=prompt.question.allow_free_text,
-            allow_skip=prompt.question.allow_skip,
         )
         if prompt.question is not None
         else None
@@ -36,7 +34,6 @@ def active_prompt_to_rpc(
                 )
                 for action in prompt.approval.actions
             ),
-            smart_denied=prompt.approval.smart_denied,
             timeout_seconds=prompt.approval.timeout_seconds,
         )
         if prompt.approval is not None
@@ -45,7 +42,6 @@ def active_prompt_to_rpc(
     model_picker = (
         rpc_domain.ModelPickerPrompt(
             current_model=prompt.model_picker.current_model,
-            current_provider=prompt.model_picker.current_provider,
             current_provider_name=prompt.model_picker.current_provider_name,
             providers=tuple(
                 rpc_domain.ModelPickerProvider(
@@ -66,7 +62,6 @@ def active_prompt_to_rpc(
                 )
                 for provider in prompt.model_picker.providers
             ),
-            timeout_seconds=prompt.model_picker.timeout_seconds,
         )
         if prompt.model_picker is not None
         else None
@@ -83,9 +78,7 @@ def active_prompt_to_rpc(
                 )
                 for option in prompt.choice_picker.choices
             ),
-            allow_cancel=prompt.choice_picker.allow_cancel,
             is_offer=prompt.choice_picker.is_offer,
-            timeout_seconds=prompt.choice_picker.timeout_seconds,
         )
         if prompt.choice_picker is not None
         else None
@@ -102,7 +95,6 @@ def active_prompt_to_rpc(
                 )
                 for action in prompt.slash_confirm.actions
             ),
-            timeout_seconds=prompt.slash_confirm.timeout_seconds,
         )
         if prompt.slash_confirm is not None
         else None
@@ -133,7 +125,7 @@ class PromptRpcAdapter:
         request: rpc_domain.RespondRequest,
     ) -> rpc_domain.RespondResponse:
         try:
-            result = await self._prompt_service.respond(
+            await self._prompt_service.respond(
                 prompts_domain.RespondPromptRequest(
                     prompt_id=request.prompt_id,
                     conversation_id=request.conversation_id,
@@ -152,9 +144,4 @@ class PromptRpcAdapter:
         except prompts_domain.PromptConflictError as exc:
             raise rpc_domain.ConflictError(exc.details) from exc
 
-        return rpc_domain.RespondResponse(
-            prompt_id=result.prompt_id,
-            conversation_id=result.conversation_id,
-            accepted=result.accepted,
-            reason=rpc_domain.PromptCloseReason(result.reason.value),
-        )
+        return rpc_domain.RespondResponse()

@@ -307,15 +307,7 @@ void main() {
       ];
       await launch(tester);
       messaging.waiting.addAll({'trip', 'home'});
-      client.emitEvent(
-        ChatPromptClosedEvent(
-          promptId: 'prompt:trip',
-          conversationId: 'trip',
-          kind: ChatPromptKind.approval,
-          reason: ChatPromptCloseReason.answered,
-          timestamp: stack.clock.now(),
-        ),
-      );
+      client.emitEvent(const ChatPromptClosedEvent('prompt:trip'));
       await settleLiveStreams(tester);
       expect(messaging.waiting, {'home'});
     });

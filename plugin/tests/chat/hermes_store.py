@@ -5,7 +5,7 @@ import dataclasses
 import pathlib
 from typing import TYPE_CHECKING
 
-from apollo_plugin.chat import hermes_persistence
+from apollo_plugin.chat import conversations, hermes_persistence
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -32,7 +32,6 @@ class Session:
     session_id: str
     source: str = "apollo"
     chat_id: str | None = None
-    thread_id: str | None = None
     session_key: str | None = None
     parent_session_id: str | None = None
     end_reason: str | None = None
@@ -40,7 +39,7 @@ class Session:
     hidden: bool = False
     archived: bool = False
     title: str | None = None
-    title_source: str | None = None
+    title_source: conversations.TitleSource | None = None
 
 
 @dataclasses.dataclass
@@ -93,7 +92,7 @@ class Sessions:
             raise self.rename_error
         session = self._records[session_id]
         session.title = title
-        session.title_source = "user"
+        session.title_source = conversations.TitleSource.USER
 
     def delete(
         self,
@@ -113,17 +112,23 @@ class Sessions:
 
 
 @dataclasses.dataclass(frozen=True)
+class _Scope:
+    profile_dir: pathlib.Path
+
+
+@dataclasses.dataclass(frozen=True)
 class _Handle:
     sessions: Sessions
+    scope: _Scope
 
 
 def persistence(
     sessions: Sessions, *, media: pathlib.Path | None = None
 ) -> hermes_persistence.Persistence:
     def open_store(
-        _path: pathlib.Path,
+        path: pathlib.Path,
     ) -> contextlib.AbstractContextManager[hermes_persistence.PersistenceHandle]:
-        return contextlib.nullcontext(_Handle(sessions))
+        return contextlib.nullcontext(_Handle(sessions, _Scope(path)))
 
     return hermes_persistence.Persistence(
         reader=open_store,

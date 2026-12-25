@@ -49,20 +49,18 @@ void main() {
         );
 
     Future<ChatHistoryPage> serve(RecordedHistoryFetch request) async {
-      final limit = request.limit!;
+      final limit = request.limit;
       final after = request.afterId;
       final before = request.beforeId ?? newest + 1;
       final first = after == null ? max(1, before - limit) : after + 1;
       final last = min(newest, after == null ? before - 1 : after + limit);
       return ChatHistoryPage(
-        conversationId: request.conversationId,
         unchanged: false,
         messages: [
           for (final id in _ids(first, last))
             message(request.conversationId, id),
         ],
         hasMore: after == null ? first > 1 : last < newest,
-        fingerprint: 'v2:$first',
       );
     }
 
@@ -500,10 +498,9 @@ void main() {
             ),
           )
           ..emitEvent(
-            ChatDeltaEvent(
+            const ChatDeltaEvent(
               conversationId: _lease,
               delta: 'Streaming now',
-              timestamp: now,
             ),
           );
         await settleLiveStreams(tester, settleAnimations: false);

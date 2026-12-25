@@ -102,7 +102,6 @@ class TestSqlAlchemyMessageStore:
                 client_message_id="original",
                 merged_client_message_ids=("original", "follow-up"),
                 steering_lines=(1, 1),
-                is_steering=True,
             ),
             history.HistoryMessage(
                 message_id=2,
@@ -230,29 +229,23 @@ class TestSqlAlchemyMessageStore:
         assert asyncio.run(
             service.get_history(history.HistoryRequest("one", limit=2))
         ) == history.HistoryPage(
-            "one",
             (middle, newest),
             has_more=True,
             unchanged=False,
-            fingerprint=history.compute_page_fingerprint((middle, newest)),
         )
         assert asyncio.run(
             service.get_history(history.HistoryRequest("one", before_id=3, limit=1))
         ) == history.HistoryPage(
-            "one",
             (edited,),
             has_more=False,
             unchanged=False,
-            fingerprint=history.compute_page_fingerprint((edited,)),
         )
         assert asyncio.run(
             service.get_history(history.HistoryRequest("one", after_id=1, limit=1))
         ) == history.HistoryPage(
-            "one",
             (middle,),
             has_more=True,
             unchanged=False,
-            fingerprint=history.compute_page_fingerprint((middle,)),
         )
         assert asyncio.run(store.read_conversation_history("one", after_id=4)) == ()
         assert (

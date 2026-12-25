@@ -323,7 +323,7 @@ class _ToolDetailBody extends StatelessWidget {
           if (hasPrecedingSection || hasError) const SizedBox(height: 16),
           if (structuredResults != null) ...[
             _SectionHeading(
-              label: 'Result · ${structuredResults.displayCount} found',
+              label: 'Result · ${structuredResults.totalCount} found',
             ),
             const SizedBox(height: 7),
             _StructuredResultList(results: structuredResults),

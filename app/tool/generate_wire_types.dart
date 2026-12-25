@@ -96,7 +96,6 @@ String _bindings(_Json schema) {
   final notifications = rpc['notifications']! as _Json;
   final events = rpc['events']! as _Json;
   final errors = rpc['errors']! as _Json;
-  final standardErrors = rpc['standard_errors']! as _Json;
   final dictionary = jsonEncode(rpc['compression_dictionary']! as String);
   final output = StringBuffer()
     ..writeln()
@@ -115,7 +114,7 @@ String _bindings(_Json schema) {
   constants('rpcMethod', [...methods.keys, ...notifications.keys]);
   constants('rpcEvent', events.keys);
   constants('rpcReason', errors.keys);
-  for (final entry in [...errors.entries, ...standardErrors.entries]) {
+  for (final entry in errors.entries) {
     output.writeln(
       'const rpcError${_pascalCase(entry.key)} = ${entry.value! as int};',
     );
@@ -171,7 +170,6 @@ T? dispatchWireEvent<T>(String method, Map<String, dynamic>? json, {
     );
   }
   output.writeln('''
-  required T Function(String, Map<String, dynamic>) unknown,
 }) => switch (method) {
 ''');
   for (final entry in events.entries) {
@@ -182,7 +180,7 @@ T? dispatchWireEvent<T>(String method, Map<String, dynamic>? json, {
     );
   }
   output.writeln('''
-  _ => unknown(method, json ?? const {}),
+  _ => null,
 };
 ''');
   return output.toString();

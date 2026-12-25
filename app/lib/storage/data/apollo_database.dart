@@ -33,7 +33,7 @@ class ApolloDatabase extends _$ApolloDatabase {
   }
 
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 1;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -45,19 +45,13 @@ class ApolloDatabase extends _$ApolloDatabase {
     },
   );
 
-  Future<void> clearCache() => transaction(_clearCache);
-
-  Future<void> _clearCache() async {
-    await delete(activityStepsTable).go();
-    await delete(messagesTable).go();
-    await delete(conversationsTable).go();
-    await delete(inboxCardsTable).go();
-    await delete(syncPositionTable).go();
-  }
-
   Future<void> clearAll() {
     return transaction(() async {
-      await _clearCache();
+      await delete(activityStepsTable).go();
+      await delete(messagesTable).go();
+      await delete(conversationsTable).go();
+      await delete(inboxCardsTable).go();
+      await delete(syncPositionTable).go();
       await delete(inboxReadStateTable).go();
       await delete(outboxMessagesTable).go();
     });

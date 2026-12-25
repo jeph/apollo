@@ -103,7 +103,7 @@ class _ReadInboxHandler:
         request: rpc_domain.ReadInboxRequest,
     ) -> rpc_domain.ReadInboxResponse:
         self.through_id = request.through_id
-        return rpc_domain.ReadInboxResponse(through_id=request.through_id)
+        return rpc_domain.ReadInboxResponse()
 
 
 class _ReportPhoneActionHandler:
@@ -176,10 +176,8 @@ class _PushHandler:
         self,
         request: rpc_domain.AckRequest,
     ) -> rpc_domain.AckResponse:
-        if request.event_id not in self.pending:
-            return rpc_domain.AckResponse(ok=False)
         self.pending.remove(request.event_id)
-        return rpc_domain.AckResponse(ok=True)
+        return rpc_domain.AckResponse()
 
 
 class _InMemorySecretsRepo:
@@ -253,7 +251,6 @@ async def _push_rpc(
 ) -> dict[str, Any]:
     init_ch, resp_ch = await _open_noise_pair()
     service = rpc_domain.CoreRpcService(
-        plugin_version="0.1.0",
         handlers=rpc_domain.RpcHandlers(push_handler=handler),
     )
     server = jsonrpc_adapter.JsonRpcNoiseSession(
@@ -293,7 +290,6 @@ def _make_session_handler(
             observer = event_observer
 
         rpc_service = rpc_domain.CoreRpcService(
-            plugin_version="0.1.0",
             handlers=rpc_domain.RpcHandlers(
                 pair_handler=context.pair_handler,
                 send_handler=send_handler,
@@ -328,23 +324,20 @@ def _admitted(
 
 
 class TestCoreRpcService:
-    def test_should_return_plugin_info_for_the_supported_protocol(self) -> None:
-        service = rpc_domain.CoreRpcService(plugin_version="0.1.0")
+    def test_should_accept_the_supported_protocol(self) -> None:
+        service = rpc_domain.CoreRpcService()
 
         actual = service.handle_hello(
             rpc_domain.HelloRequest(protocol_version=rpc_domain.PROTOCOL_VERSION)
         )
 
-        assert actual == rpc_domain.HelloResponse(
-            protocol_version=rpc_domain.PROTOCOL_VERSION,
-            plugin_version="0.1.0",
-        )
+        assert actual == rpc_domain.HelloResponse()
 
     @pytest.mark.parametrize(
         "version", [rpc_domain.PROTOCOL_VERSION - 1, rpc_domain.PROTOCOL_VERSION + 1]
     )
     def test_should_reject_older_and_newer_protocols(self, version: int) -> None:
-        service = rpc_domain.CoreRpcService(plugin_version="0.1.0")
+        service = rpc_domain.CoreRpcService()
 
         with pytest.raises(rpc_domain.UnsupportedProtocolVersionError) as exc_info:
             service.handle_hello(rpc_domain.HelloRequest(protocol_version=version))
@@ -352,7 +345,7 @@ class TestCoreRpcService:
         assert exc_info.value.requested_version == version
 
     def test_should_reject_pair_when_no_pair_handler_is_configured(self) -> None:
-        service = rpc_domain.CoreRpcService(plugin_version="0.1.0")
+        service = rpc_domain.CoreRpcService()
 
         with pytest.raises(rpc_domain.PairingUnavailableError):
             asyncio.run(
@@ -369,7 +362,6 @@ class TestCoreRpcService:
         )
         pair_handler = _StubPairHandler(expected)
         service = rpc_domain.CoreRpcService(
-            plugin_version="0.1.0",
             handlers=rpc_domain.RpcHandlers(pair_handler=pair_handler),
         )
 
@@ -394,7 +386,6 @@ class TestCoreRpcService:
     )
     def test_should_reject_invalid_device_names(self, bad_name: str) -> None:
         service = rpc_domain.CoreRpcService(
-            plugin_version="0.1.0",
             handlers=rpc_domain.RpcHandlers(
                 pair_handler=_StubPairHandler(
                     rpc_domain.PairResponse("id", "sec", "prev"),
@@ -511,14 +502,12 @@ class TestWireSchemaExport:
             "UploadOffsetResult",
             "UploadWire",
             "VisibilityParams",
-            "VisibilityResult",
             "WireConversationAction",
             "WireMessageRole",
             "WirePhoneActionKind",
             "WirePhoneError",
             "WirePhoneKey",
             "WirePromptActionStyle",
-            "WirePromptCloseReason",
             "WirePromptKind",
             "WireScreenError",
             "WireScrollDirection",
@@ -526,15 +515,9 @@ class TestWireSchemaExport:
             "WireStepKind",
             "WireStepStatus",
             "WireTapGesture",
-            "WireTitleSource",
             "WireTurnStatus",
         }
-        assert set(defs["RpcErrorData"]["required"]) == {
-            "reason",
-            "details",
-            "min_protocol_version",
-            "max_protocol_version",
-        }
+        assert set(defs["RpcErrorData"]["required"]) == {"reason", "details"}
 
     @pytest.mark.parametrize(
         "name",
@@ -574,8 +557,6 @@ class TestWireSchemaExport:
         assert model.model_dump(mode="json") == {
             "reason": wire_models.REASON_PAIRING_UNAVAILABLE,
             "details": "not active",
-            "min_protocol_version": None,
-            "max_protocol_version": None,
         }
 
     def test_should_render_identical_schema_across_repeated_exports(self) -> None:
@@ -716,17 +697,15 @@ class TestScreenWire:
                     request_id="look-1",
                     conversation_id="trip",
                     picture=False,
-                    elements=True,
                 ),
                 {
                     "request_id": "look-1",
                     "conversation_id": "trip",
                     "picture": False,
-                    "elements": True,
                 },
             ),
         ],
-        ids=["picture only", "elements only"],
+        ids=["with a picture", "without a picture"],
     )
     def test_should_only_mention_what_differs_from_asking_for_a_picture(
         self,
@@ -1042,12 +1021,17 @@ class TestLiveWire:
 
     def test_should_leave_out_what_the_phone_does_not_say(self) -> None:
         params = wire_models.StartLiveParams(
-            conversation_id="trip", offer_sdp="v=0\r\n"
+            conversation_id="trip",
+            offer_sdp="v=0\r\n",
+            language="pt-PT",
+            agent_name="Jarvis",
         )
 
         assert params.model_dump(mode="json") == {
             "conversation_id": "trip",
             "offer_sdp": "v=0\r\n",
+            "language": "pt-PT",
+            "agent_name": "Jarvis",
         }
 
     @pytest.mark.parametrize(
@@ -1089,6 +1073,8 @@ class TestLiveWire:
                 {
                     "conversation_id": "trip",
                     "offer_sdp": "v=0 192.0.2.7",
+                    "language": "pt-PT",
+                    "agent_name": "Jarvis",
                     field: value,
                 }
             )
@@ -1100,18 +1086,17 @@ class TestLiveWire:
         [(None, {}), ("Wat staat er? 🚲", {"question": "Wat staat er? 🚲"})],
         ids=["to describe it", "with a question"],
     )
-    @pytest.mark.parametrize("agent_name", [None, "Jarvis"])
     def test_should_read_a_screen_picture(
-        self, question: str | None, sent: dict[str, str], agent_name: str | None
+        self, question: str | None, sent: dict[str, str]
     ) -> None:
         params = wire_models.LookAtScreenParams.model_validate(
-            {"data": b"\xff\xd8\xff\x00\x01", "agent_name": agent_name, **sent}
+            {"data": b"\xff\xd8\xff\x00\x01", "agent_name": "Jarvis", **sent}
         )
 
         assert wire_models.look_at_screen_params_to_domain(
             params
         ) == rpc_domain.LookAtScreenRequest(
-            jpeg=b"\xff\xd8\xff\x00\x01", question=question, agent_name=agent_name
+            jpeg=b"\xff\xd8\xff\x00\x01", question=question, agent_name="Jarvis"
         )
 
     @pytest.mark.parametrize(
@@ -1138,7 +1123,11 @@ class TestLiveWire:
     def test_should_reject_a_look_the_phone_may_not_ask_for_without_echoing_it(
         self, field: str, value: str | bytes
     ) -> None:
-        look = {"data": b"private", "question": "private words"}
+        look = {
+            "data": b"private",
+            "question": "private words",
+            "agent_name": "Jarvis",
+        }
 
         with pytest.raises(pydantic.ValidationError, match=field) as exc_info:
             wire_models.LookAtScreenParams.model_validate({**look, field: value})
@@ -1146,7 +1135,9 @@ class TestLiveWire:
         assert "private" not in str(exc_info.value)
 
     def test_should_reject_a_picture_that_is_no_jpeg(self) -> None:
-        params = wire_models.LookAtScreenParams(data=b"\x89PNG\r\n\x1a\n")
+        params = wire_models.LookAtScreenParams(
+            data=b"\x89PNG\r\n\x1a\n", agent_name="Jarvis"
+        )
 
         with pytest.raises(rpc_domain.InvalidParamsError):
             wire_models.look_at_screen_params_to_domain(params)
@@ -1217,7 +1208,7 @@ class TestJsonRpcNoiseSession:
     def test_should_serve_hello_over_encrypted_noise_channel(self) -> None:
         async def _scenario() -> None:
             init_ch, resp_ch = await _open_noise_pair()
-            service = rpc_domain.CoreRpcService(plugin_version="0.1.0")
+            service = rpc_domain.CoreRpcService()
             server = jsonrpc_adapter.JsonRpcNoiseSession(
                 resp_ch,
                 service,
@@ -1233,12 +1224,7 @@ class TestJsonRpcNoiseSession:
             assert hello_reply == {
                 "jsonrpc": "2.0",
                 "id": 1,
-                "result": {
-                    "protocol_version": rpc_domain.PROTOCOL_VERSION,
-                    "plugin_version": "0.1.0",
-                    "min_protocol_version": rpc_domain.PROTOCOL_VERSION,
-                    "max_protocol_version": rpc_domain.PROTOCOL_VERSION,
-                },
+                "result": {},
             }
 
             await init_ch.close()
@@ -1255,7 +1241,6 @@ class TestJsonRpcNoiseSession:
                 preview_key=base64.urlsafe_b64encode(bytes([0x22] * 32)).decode(),
             )
             service = rpc_domain.CoreRpcService(
-                plugin_version="0.1.0",
                 handlers=rpc_domain.RpcHandlers(
                     pair_handler=_StubPairHandler(pair_response),
                 ),
@@ -1290,7 +1275,7 @@ class TestJsonRpcNoiseSession:
     def test_should_refuse_several_calls_in_one_message(self) -> None:
         async def _scenario() -> None:
             init_ch, resp_ch = await _open_noise_pair()
-            service = rpc_domain.CoreRpcService(plugin_version="0.1.0")
+            service = rpc_domain.CoreRpcService()
             server = jsonrpc_adapter.JsonRpcNoiseSession(resp_ch, service)
             call = {
                 "jsonrpc": "2.0",
@@ -1312,7 +1297,7 @@ class TestJsonRpcNoiseSession:
     ) -> None:
         async def _scenario() -> None:
             init_ch, resp_ch = await _open_noise_pair()
-            service = rpc_domain.CoreRpcService(plugin_version="0.1.0")
+            service = rpc_domain.CoreRpcService()
             server = jsonrpc_adapter.JsonRpcNoiseSession(
                 resp_ch,
                 service,
@@ -1338,8 +1323,7 @@ class TestJsonRpcNoiseSession:
                             "Requested protocol version 99. "
                             f"This plugin supports version {supported}."
                         ),
-                        "min_protocol_version": supported,
-                        "max_protocol_version": supported,
+                        "protocol_version": supported,
                     },
                 },
             }
@@ -1403,7 +1387,7 @@ class TestJsonRpcNoiseSession:
     ) -> None:
         async def _scenario() -> None:
             init_ch, resp_ch = await _open_noise_pair()
-            service = rpc_domain.CoreRpcService(plugin_version="0.1.0")
+            service = rpc_domain.CoreRpcService()
             server = jsonrpc_adapter.JsonRpcNoiseSession(
                 resp_ch,
                 service,
@@ -1459,7 +1443,6 @@ class TestJsonRpcNoiseSession:
 
             init_ch, resp_ch = await _open_noise_pair()
             service = rpc_domain.CoreRpcService(
-                plugin_version="0.1.0",
                 handlers=rpc_domain.RpcHandlers(
                     push_handler=_BlockedHandler(),
                     read_inbox_handler=_ReadInboxHandler(),
@@ -1476,7 +1459,7 @@ class TestJsonRpcNoiseSession:
                     assert reply == {
                         "jsonrpc": "2.0",
                         "id": 2,
-                        "result": {"through_id": 7},
+                        "result": {},
                     }
                     release.set()
                     response = await init_ch.recv_message()
@@ -1492,29 +1475,13 @@ class TestJsonRpcNoiseSession:
 
         asyncio.run(scenario())
 
-    def test_should_reject_the_legacy_push_method(self) -> None:
-        reply = asyncio.run(
-            _push_rpc(_PushHandler(), "set_push_token", {"token": "sensitive"})
-        )
-
-        assert reply["error"]["code"] == jsonrpc_adapter.JSONRPC_METHOD_NOT_FOUND_CODE
-        assert "sensitive" not in json.dumps(reply)
-
-    @pytest.mark.parametrize(
-        ("event_id", "ok"),
-        [("e" * 128, True), ("unknown", False)],
-    )
-    def test_should_return_whether_the_event_was_acknowledged(
-        self,
-        event_id: str,
-        *,
-        ok: bool,
-    ) -> None:
+    def test_should_acknowledge_an_event(self) -> None:
         handler = _PushHandler()
 
-        reply = asyncio.run(_push_rpc(handler, "ack", {"event_id": event_id}))
+        reply = asyncio.run(_push_rpc(handler, "ack", {"event_id": "e" * 128}))
 
-        assert reply == {"jsonrpc": "2.0", "id": 1, "result": {"ok": ok}}
+        assert reply == {"jsonrpc": "2.0", "id": 1, "result": {}}
+        assert handler.pending == set()
 
     @pytest.mark.parametrize(
         ("method", "params"),
@@ -1558,12 +1525,11 @@ class TestJsonRpcNoiseSession:
         assert _CHALLENGE not in json.dumps(reply)
         assert _CHALLENGE not in caplog.text
 
-    def test_should_apply_the_read_boundary_and_return_it_to_the_client(self) -> None:
+    def test_should_apply_the_read_boundary(self) -> None:
         async def _scenario() -> None:
             init_ch, resp_ch = await _open_noise_pair()
             handler = _ReadInboxHandler()
             service = rpc_domain.CoreRpcService(
-                plugin_version="0.1.0",
                 handlers=rpc_domain.RpcHandlers(read_inbox_handler=handler),
             )
             server = jsonrpc_adapter.JsonRpcNoiseSession(
@@ -1575,7 +1541,7 @@ class TestJsonRpcNoiseSession:
             reply = await _send_rpc(init_ch, "read_inbox", {"through_id": 13})
 
             assert handler.through_id == 13
-            assert reply == {"jsonrpc": "2.0", "id": 1, "result": {"through_id": 13}}
+            assert reply == {"jsonrpc": "2.0", "id": 1, "result": {}}
             await init_ch.close()
             await server_task
 
@@ -1586,7 +1552,6 @@ class TestJsonRpcNoiseSession:
             init_ch, resp_ch = await _open_noise_pair()
             handler = _ReportPhoneActionHandler()
             service = rpc_domain.CoreRpcService(
-                plugin_version="0.1.0",
                 handlers=rpc_domain.RpcHandlers(report_phone_action_handler=handler),
             )
             server = jsonrpc_adapter.JsonRpcNoiseSession(resp_ch, service)
@@ -1616,7 +1581,7 @@ class TestJsonRpcNoiseSession:
     def test_should_refuse_a_phone_action_report_from_an_unpaired_phone(self) -> None:
         async def _scenario() -> None:
             init_ch, resp_ch = await _open_noise_pair()
-            service = rpc_domain.CoreRpcService(plugin_version="0.1.0")
+            service = rpc_domain.CoreRpcService()
             server = jsonrpc_adapter.JsonRpcNoiseSession(resp_ch, service)
             server_task = asyncio.create_task(server.serve())
 
@@ -1633,7 +1598,7 @@ class TestJsonRpcNoiseSession:
     def test_should_return_method_not_found_for_unknown_method(self) -> None:
         async def _scenario() -> None:
             init_ch, resp_ch = await _open_noise_pair()
-            service = rpc_domain.CoreRpcService(plugin_version="0.1.0")
+            service = rpc_domain.CoreRpcService()
             server = jsonrpc_adapter.JsonRpcNoiseSession(
                 resp_ch,
                 service,
@@ -1641,9 +1606,7 @@ class TestJsonRpcNoiseSession:
             server_task = asyncio.create_task(server.serve())
 
             reply = await _send_rpc(init_ch, "no_such_method", {}, request_id=2)
-            assert (
-                reply["error"]["code"] == jsonrpc_adapter.JSONRPC_METHOD_NOT_FOUND_CODE
-            )
+            assert reply["error"]["code"] == -32601
 
             await init_ch.close()
             await server_task
@@ -1657,7 +1620,7 @@ class TestJsonRpcNoiseSession:
     ) -> None:
         async def _scenario() -> None:
             init_ch, resp_ch = await _open_noise_pair()
-            service = rpc_domain.CoreRpcService(plugin_version="0.1.0")
+            service = rpc_domain.CoreRpcService()
             server = jsonrpc_adapter.JsonRpcNoiseSession(
                 resp_ch,
                 service,
@@ -1679,10 +1642,7 @@ class TestJsonRpcNoiseSession:
                 request_id=3,
             )
             assert recovery_reply["id"] == 3
-            assert (
-                recovery_reply["result"]["protocol_version"]
-                == rpc_domain.PROTOCOL_VERSION
-            )
+            assert recovery_reply["result"] == {}
 
             await init_ch.close()
             await server_task
@@ -1692,7 +1652,7 @@ class TestJsonRpcNoiseSession:
     def test_should_not_reply_to_incoming_jsonrpc_notifications(self) -> None:
         async def _scenario() -> None:
             init_ch, resp_ch = await _open_noise_pair()
-            service = rpc_domain.CoreRpcService(plugin_version="0.1.0")
+            service = rpc_domain.CoreRpcService()
             server = jsonrpc_adapter.JsonRpcNoiseSession(
                 resp_ch,
                 service,
@@ -1723,7 +1683,7 @@ class TestJsonRpcNoiseSession:
     ) -> None:
         async def _scenario() -> None:
             init_ch, resp_ch = await _open_noise_pair()
-            service = rpc_domain.CoreRpcService(plugin_version="0.1.0")
+            service = rpc_domain.CoreRpcService()
             server = jsonrpc_adapter.JsonRpcNoiseSession(
                 resp_ch,
                 service,
@@ -1761,7 +1721,6 @@ class TestSyncAskedForInTheHello:
             session = jsonrpc_adapter.JsonRpcNoiseSession(
                 resp_ch,
                 rpc_domain.CoreRpcService(
-                    plugin_version="0.1.0",
                     handlers=rpc_domain.RpcHandlers(sync_handler=syncs),
                 ),
                 event_observer=_CatchUp(),
@@ -1820,7 +1779,6 @@ class TestSyncAskedForInTheHello:
             session = jsonrpc_adapter.JsonRpcNoiseSession(
                 resp_ch,
                 rpc_domain.CoreRpcService(
-                    plugin_version="0.1.0",
                     handlers=rpc_domain.RpcHandlers(sync_handler=_ChangeDuringSync()),
                 ),
                 event_observer=_CatchUp(),
@@ -1859,6 +1817,7 @@ class TestNoiseRpcSessionHandler:
                 shared_secret=bytes([0x11] * 32),
                 preview_key=bytes([0x22] * 32),
                 paired_at=dt.datetime(2026, 12, 11, 12, 0, tzinfo=dt.UTC),
+                last_seen_at=dt.datetime(2026, 12, 11, 12, 0, tzinfo=dt.UTC),
             )
             secrets = credentials_domain.SecretsService(
                 repository=_InMemorySecretsRepo(
@@ -1901,6 +1860,7 @@ class TestNoiseRpcSessionHandler:
                 shared_secret=device_psk,
                 preview_key=bytes([0x88] * 32),
                 paired_at=paired_at,
+                last_seen_at=paired_at,
             )
             repo = _InMemorySecretsRepo(
                 credentials_domain.SecretsBundle(keypair=keypair, devices=(device,)),
@@ -1939,7 +1899,7 @@ class TestNoiseRpcSessionHandler:
                 rpc_domain.METHOD_HELLO,
                 {"protocol_version": rpc_domain.PROTOCOL_VERSION},
             )
-            assert reply["result"]["protocol_version"] == rpc_domain.PROTOCOL_VERSION
+            assert reply["result"] == {}
 
             await init_ch.close()
             await handler_task
@@ -1970,6 +1930,7 @@ class TestNoiseRpcSessionHandler:
                 shared_secret=bytes([0x66] * 32),
                 preview_key=bytes([0x88] * 32),
                 paired_at=now,
+                last_seen_at=now,
             )
             secrets_service = credentials_domain.SecretsService(
                 repository=_InMemorySecretsRepo(
@@ -2006,9 +1967,7 @@ class TestNoiseRpcSessionHandler:
 
             assert expected in json.loads(reply)
             unknown = await _send_rpc(channel, "unknown", {})
-            assert unknown["error"]["code"] == (
-                jsonrpc_adapter.JSONRPC_METHOD_NOT_FOUND_CODE
-            )
+            assert unknown["error"]["code"] == -32601
             await channel.close()
             await handler_task
 
@@ -2121,6 +2080,7 @@ class TestNoiseRpcSessionHandler:
                 shared_secret=bytes([0x11] * 32),
                 preview_key=bytes([0x22] * 32),
                 paired_at=dt.datetime(2026, 12, 11, 12, 0, tzinfo=dt.UTC),
+                last_seen_at=dt.datetime(2026, 12, 11, 12, 0, tzinfo=dt.UTC),
             )
             repo = _InMemorySecretsRepo(
                 credentials_domain.SecretsBundle(keypair=keypair, devices=(device,)),
@@ -2220,9 +2180,7 @@ class TestNoiseRpcSessionHandler:
                 {"protocol_version": rpc_domain.PROTOCOL_VERSION},
                 request_id=1,
             )
-            assert (
-                hello_reply["result"]["protocol_version"] == rpc_domain.PROTOCOL_VERSION
-            )
+            assert hello_reply["result"] == {}
 
             denied = await _send_rpc(
                 init_ch,
@@ -2295,10 +2253,7 @@ class TestNoiseRpcSessionHandler:
                 {"protocol_version": rpc_domain.PROTOCOL_VERSION},
                 request_id=4,
             )
-            assert (
-                device_hello["result"]["protocol_version"]
-                == rpc_domain.PROTOCOL_VERSION
-            )
+            assert device_hello["result"] == {}
 
             await device_ch.close()
             await device_task
@@ -2319,6 +2274,7 @@ class TestNoiseRpcSessionHandler:
                 shared_secret=device_psk,
                 preview_key=bytes([0x44] * 32),
                 paired_at=now,
+                last_seen_at=now,
             )
             repo = _InMemorySecretsRepo(
                 credentials_domain.SecretsBundle(

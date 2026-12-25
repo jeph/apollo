@@ -33,7 +33,7 @@ final class _FakeConnector implements WebSocketTransportConnector {
   }) => _connect(uri);
 }
 
-/// Reaches a Hermes that only speaks newer versions of the protocol.
+/// Reaches a Hermes that speaks a newer version of the protocol.
 final class _NewerHermesConnector implements WebSocketTransportConnector {
   const new(this._privateKey, this._target);
 
@@ -60,8 +60,7 @@ final class _NewerHermesConnector implements WebSocketTransportConnector {
             data: {
               'reason': rpcReasonUnsupportedProtocolVersion,
               'details': 'Update Apollo',
-              'min_protocol_version': 77,
-              'max_protocol_version': 78,
+              'protocol_version': 77,
             },
           ),
         ),
@@ -109,8 +108,6 @@ const _Params _prompt = {
     'question': 'Which day?',
     'choices': <Object>[],
     'multi_select': false,
-    'allow_free_text': true,
-    'allow_skip': true,
   },
 };
 
@@ -205,11 +202,10 @@ void main() {
           isA<ChatVersionMismatchException>().having(
             (error) => (
               error.mismatch.appProtocolVersion,
-              error.mismatch.pluginMinProtocolVersion,
-              error.mismatch.pluginMaxProtocolVersion,
+              error.mismatch.pluginProtocolVersion,
             ),
             'versions',
-            (apolloProtocolVersion, 77, 78),
+            (apolloProtocolVersion, 77),
           ),
         ),
       );
@@ -316,17 +312,8 @@ void main() {
       ),
       (
         'delta',
-        {
-          'conversation_id': 'trip',
-          'delta': 'Hi',
-          'reset': false,
-          'timestamp_ms': 1000,
-        },
-        ChatDeltaEvent(
-          conversationId: 'trip',
-          delta: 'Hi',
-          timestamp: timestamp,
-        ),
+        {'conversation_id': 'trip', 'delta': 'Hi', 'reset': false},
+        const ChatDeltaEvent(conversationId: 'trip', delta: 'Hi'),
       ),
       (
         'step',
@@ -373,20 +360,8 @@ void main() {
       ('prompt', _prompt, ChatPromptEvent(prompt)),
       (
         'prompt_closed',
-        {
-          'conversation_id': 'trip',
-          'prompt_id': 'ask:1',
-          'kind': 'question',
-          'reason': 'answered',
-          'timestamp_ms': 1000,
-        },
-        ChatPromptClosedEvent(
-          promptId: 'ask:1',
-          conversationId: 'trip',
-          kind: ChatPromptKind.question,
-          reason: ChatPromptCloseReason.answered,
-          timestamp: timestamp,
-        ),
+        {'prompt_id': 'ask:1'},
+        const ChatPromptClosedEvent('ask:1'),
       ),
       (
         'screen_request',
@@ -522,8 +497,6 @@ void main() {
         peer.registerMethod(
           'history',
           (_) => {
-            'conversation_id': 'trip',
-            'fingerprint': 'f1',
             'has_more': false,
             'unchanged': false,
             'messages': [..._withInvalidIds(message), message],
@@ -531,7 +504,10 @@ void main() {
         );
       });
 
-      final page = await gateway.client.fetchHistory(conversationId: 'trip');
+      final page = await gateway.client.fetchHistory(
+        conversationId: 'trip',
+        limit: 50,
+      );
 
       expect(page.messages, [
         IncomingChatMessage(

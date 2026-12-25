@@ -143,15 +143,16 @@ internal class OverlayHost(
         if (!preferences.enabled) return
         val previousCount = preferences.count
         preferences.updateUnread(
-            call.argument<List<String>>("unreadChats").orEmpty().toSet(),
-            call.argument<Int>("inboxUnread") ?: 0,
+            requireNotNull(call.argument<List<String>>("unreadChats")).toSet(),
+            requireNotNull(call.argument<Int>("inboxUnread")),
             call.argument("reading"),
             synced = call.argument<Boolean>("synced") == true
         )
         val unread = preferences.count
-        val threads = call.argument<List<Map<String, Any>>>("threads").orEmpty().map(::bubbleFace)
+        val threads =
+            requireNotNull(call.argument<List<Map<String, Any>>>("threads")).map(::bubbleFace)
         val front = threads.selectedFace(call.argument("selected"))
-        val dark = call.argument<Boolean>("dark") == true
+        val dark = requireNotNull(call.argument<Boolean>("dark"))
         val changed = preferences.threads != threads ||
             preferences.front != front ||
             preferences.dark != dark ||

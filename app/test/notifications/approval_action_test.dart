@@ -29,7 +29,6 @@ void main() {
       deviceSecret: Uint8List(32),
       previewKey: Uint8List(32),
       gatewayFingerprint: 'fingerprint',
-      deviceName: 'Phone',
     );
     late List<ApprovalAction> sent;
     late List<SystemNotice> posted;
@@ -117,7 +116,6 @@ void main() {
         deviceSecret: phone.deviceSecret,
         previewKey: phone.previewKey,
         gatewayFingerprint: phone.gatewayFingerprint,
-        deviceName: phone.deviceName,
       );
 
       await press(approve, enabled: null);

@@ -82,7 +82,7 @@ class TestComputePageFingerprint:
 
         assert (
             history.compute_page_fingerprint((message,))
-            == "v2:d92338e93062b069f5c04fcd068e7f2a5cc9b13d5927b0120d25c8fe9a1fccf9"
+            == "v1:d92338e93062b069f5c04fcd068e7f2a5cc9b13d5927b0120d25c8fe9a1fccf9"
         )
 
     def test_should_change_on_content_id_role_or_order_change(self) -> None:
@@ -230,32 +230,24 @@ class TestHistoryService:
         )
 
         assert newest == history.HistoryPage(
-            conversation_id="conv-1",
             messages=messages[4:7],
             has_more=True,
             unchanged=False,
-            fingerprint=history.compute_page_fingerprint(messages[4:7]),
         )
         assert middle == history.HistoryPage(
-            conversation_id="conv-1",
             messages=messages[1:4],
             has_more=True,
             unchanged=False,
-            fingerprint=history.compute_page_fingerprint(messages[1:4]),
         )
         assert oldest == history.HistoryPage(
-            conversation_id="conv-1",
             messages=messages[0:1],
             has_more=False,
             unchanged=False,
-            fingerprint=history.compute_page_fingerprint(messages[0:1]),
         )
         assert past_start == history.HistoryPage(
-            conversation_id="conv-1",
             messages=(),
             has_more=False,
             unchanged=False,
-            fingerprint=history.compute_page_fingerprint(()),
         )
 
     def test_should_return_unchanged_true_when_page_fingerprint_matches(self) -> None:
@@ -281,11 +273,9 @@ class TestHistoryService:
         )
 
         assert matched == history.HistoryPage(
-            conversation_id="conv-1",
             messages=(),
             has_more=True,
             unchanged=True,
-            fingerprint=newest_fp,
         )
 
     def test_should_return_fresh_page_when_fingerprint_mismatches_after_edit_or_undo(
@@ -310,11 +300,9 @@ class TestHistoryService:
             ),
         )
         assert after_undo == history.HistoryPage(
-            conversation_id="conv-1",
             messages=initial[:2],
             has_more=False,
             unchanged=False,
-            fingerprint=history.compute_page_fingerprint(initial[:2]),
         )
 
         store.threads["conv-1"] = ()
@@ -323,16 +311,14 @@ class TestHistoryService:
                 history.HistoryRequest(
                     conversation_id="conv-1",
                     limit=50,
-                    fingerprint=after_undo.fingerprint,
+                    fingerprint=history.compute_page_fingerprint(initial[:2]),
                 ),
             ),
         )
         assert after_full_undo == history.HistoryPage(
-            conversation_id="conv-1",
             messages=(),
             has_more=False,
             unchanged=False,
-            fingerprint=history.compute_page_fingerprint(()),
         )
 
         empty_match = asyncio.run(
@@ -340,7 +326,7 @@ class TestHistoryService:
                 history.HistoryRequest(
                     conversation_id="conv-1",
                     limit=50,
-                    fingerprint=after_full_undo.fingerprint,
+                    fingerprint=history.compute_page_fingerprint(()),
                 ),
             ),
         )
@@ -394,18 +380,14 @@ class TestHistoryService:
         )
 
         assert batch_one == history.HistoryPage(
-            conversation_id="conv-1",
             messages=(messages[2], messages[3]),
             has_more=True,
             unchanged=False,
-            fingerprint=history.compute_page_fingerprint((messages[2], messages[3])),
         )
         assert batch_two == history.HistoryPage(
-            conversation_id="conv-1",
             messages=(messages[4],),
             has_more=False,
             unchanged=False,
-            fingerprint=history.compute_page_fingerprint((messages[4],)),
         )
         assert caught_up.messages == ()
         assert caught_up.has_more is False
@@ -418,18 +400,18 @@ class TestHistoryService:
         with pytest.raises(conversations.ConversationNotFoundError):
             asyncio.run(
                 service.get_history(
-                    history.HistoryRequest(conversation_id="conv-missing"),
+                    history.HistoryRequest(conversation_id="conv-missing", limit=50),
                 ),
             )
 
     @pytest.mark.parametrize(
         "bad_request",
         [
-            history.HistoryRequest(conversation_id=""),
-            history.HistoryRequest(conversation_id="bad id!"),
-            history.HistoryRequest(conversation_id="conv-1", after_id=-1),
-            history.HistoryRequest(conversation_id="conv-1", before_id=0),
-            history.HistoryRequest(conversation_id="conv-1", before_id=-5),
+            history.HistoryRequest(conversation_id="", limit=50),
+            history.HistoryRequest(conversation_id="bad id!", limit=50),
+            history.HistoryRequest(conversation_id="conv-1", limit=50, after_id=-1),
+            history.HistoryRequest(conversation_id="conv-1", limit=50, before_id=0),
+            history.HistoryRequest(conversation_id="conv-1", limit=50, before_id=-5),
             history.HistoryRequest(conversation_id="conv-1", limit=0),
             history.HistoryRequest(
                 conversation_id="conv-1",
@@ -437,21 +419,27 @@ class TestHistoryService:
             ),
             history.HistoryRequest(
                 conversation_id="conv-1",
+                limit=50,
                 after_id=1,
                 before_id=10,
             ),
             history.HistoryRequest(
                 conversation_id="conv-1",
+                limit=50,
                 after_id=1,
                 fingerprint="v1:abc",
             ),
-            history.HistoryRequest(conversation_id="conv-1", fingerprint="   "),
+            history.HistoryRequest(
+                conversation_id="conv-1", limit=50, fingerprint="   "
+            ),
             history.HistoryRequest(
                 conversation_id="conv-1",
+                limit=50,
                 fingerprint="x" * (history.MAX_FINGERPRINT_LENGTH + 1),
             ),
             history.HistoryRequest(
                 conversation_id="conv-1",
+                limit=50,
                 fingerprint="v1:abc\x00def",
             ),
         ],

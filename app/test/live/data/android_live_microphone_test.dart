@@ -59,17 +59,15 @@ void main() {
 
     test('should report everything that happens to the microphone', () async {
       await hold();
-      await send('interrupted', 'brief');
+      await send('interrupted');
       await send('resumed');
-      await send('interrupted', 'lasting');
       await send('hungUp');
       await pumpEventQueue();
 
       expect(events, const [
         LiveMicrophoneStarted(),
-        LiveMicrophoneInterrupted(LiveInterruption.brief),
+        LiveMicrophoneInterrupted(),
         LiveMicrophoneResumed(),
-        LiveMicrophoneInterrupted(LiveInterruption.lasting),
         LiveHangUpRequested(),
       ]);
     });

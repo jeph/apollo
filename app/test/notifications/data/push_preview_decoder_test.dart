@@ -13,29 +13,19 @@ import '../../noise/hex_codec.dart';
 
 void main() {
   group('PushPreviewDecoder', () {
-    final sha256 = CryptographySha256Digest();
-    final decoder = PushPreviewDecoder(sha256: sha256);
+    final decoder = PushPreviewDecoder(sha256: CryptographySha256Digest());
     final file = File('../schema/push_preview.json');
     final vector = jsonDecode(file.readAsStringSync()) as Map<String, Object?>;
     final key = hexToBytes(vector['key_hex']! as String);
     final destination = vector['conversation_id']! as String;
     final vectorKind = vector['kind']! as String;
     final preview = vector['preview']! as String;
-    const abcTag = 'ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0';
-    late final String tag;
-    late final Map<String, Object?> push;
-    late final Matcher fallback;
-
-    setUpAll(() async {
-      tag = encodeBase64UrlNoPad(await sha256.hash(utf8.encode(destination)));
-      push = {
-        'conversation_id': destination,
-        'kind': vectorKind,
-        'tag': tag,
-        'preview': preview,
-      };
-      fallback = _notice(destination, body: 'New reply');
-    });
+    final push = {
+      'conversation_id': destination,
+      'kind': vectorKind,
+      'preview': preview,
+    };
+    final fallback = _notice(destination, body: 'New reply');
 
     Future<String> seal(List<int> plaintext, {String kind = 'reply'}) async {
       final box = await Chacha20.poly1305Aead().encrypt(
@@ -65,7 +55,6 @@ void main() {
       final notice = await decoder.decode({
         'conversation_id': vector['conversation_id'],
         'kind': vector['kind'],
-        'tag': tag,
         'preview': vector['preview'],
       }, key: hexToBytes(vector['key_hex']! as String));
 
@@ -113,18 +102,11 @@ void main() {
       }
     });
 
-    test('should drop invalid destinations, kinds and relay tags', () async {
-      final invalidTag = encodeBase64UrlNoPad(
-        await sha256.hash(utf8.encode('a..b')),
-      );
-      for (final change in <Map<String, Object?>>[
-        {'conversation_id': 'a..b', 'tag': invalidTag},
+    test('should drop invalid destinations and kinds', () async {
+      for (final change in [
+        {'conversation_id': 'a..b'},
         {'kind': 'inbox'},
         {'kind': 'unknown'},
-        {'tag': null},
-        {'tag': 123},
-        {'tag': '$tag='},
-        {'tag': abcTag},
       ]) {
         expect(
           await decoder.decode({...push, ...change}, key: key),
@@ -135,11 +117,7 @@ void main() {
     });
 
     test('should keep distinct tap IDs and replace a waiting alert', () async {
-      const waiting = {
-        'conversation_id': 'abc',
-        'kind': 'waiting',
-        'tag': abcTag,
-      };
+      const waiting = {'conversation_id': 'abc', 'kind': 'waiting'};
       final first = await decoder.decode(waiting, key: null);
       final other = await decoder.decode(push, key: key);
       final timeout = await decoder.decode({
@@ -156,14 +134,10 @@ void main() {
     });
 
     test('should use the Inbox fallback without a preview', () async {
-      final inboxTag = encodeBase64UrlNoPad(
-        await sha256.hash(utf8.encode('inbox')),
-      );
       final notice = await decoder.decode({
         'conversation_id': 'inbox',
         'kind': 'inbox',
         'message_id': '17',
-        'tag': inboxTag,
       }, key: key);
 
       expect(notice, _notice('inbox', body: 'New in your Inbox'));
@@ -189,18 +163,12 @@ void main() {
       });
     }
 
-    test(
-      'should authenticate the conversation even with a valid tag',
-      () async {
-        final notice = await decoder.decode({
-          ...push,
-          'conversation_id': 'abc',
-          'tag': abcTag,
-        }, key: key);
+    test('should hide the preview when the conversation changes', () async {
+      final moved = {...push, 'conversation_id': 'abc'};
+      final notice = await decoder.decode(moved, key: key);
 
-        expect(notice, _notice('abc', body: 'New reply'));
-      },
-    );
+      expect(notice, _notice('abc', body: 'New reply'));
+    });
 
     test('should use the failure fallback when the kind changes', () async {
       final failure = {...push, 'kind': 'failure'};

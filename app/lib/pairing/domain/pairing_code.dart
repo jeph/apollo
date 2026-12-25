@@ -51,7 +51,6 @@ String formatGatewayFingerprint(String hex) {
 @immutable
 final class PairingCode {
   const new({
-    required this.version,
     required this.relayUri,
     required this.mailboxId,
     required this.pluginPublicKey,
@@ -60,7 +59,6 @@ final class PairingCode {
     this.relayPassword,
   });
 
-  final int version;
   final Uri relayUri;
   final String mailboxId;
   final Uint8List pluginPublicKey;
@@ -147,7 +145,6 @@ final class PairingCode {
     }
 
     return PairingCode(
-      version: version,
       relayUri: relayUri,
       mailboxId: mailboxId,
       pluginPublicKey: pluginPublicKey,

@@ -73,7 +73,7 @@ def refusal(reply: Reply, now_ms: int, *, refused_message: str) -> domain.LiveEr
 def used_up(resets_at_ms: int | None, notice: str | None = None) -> domain.LiveError:
     if resets_at_ms is None:
         return domain.RefusedError(notice or USED_UP_MESSAGE)
-    return domain.UsedUpError(resets_at_ms=resets_at_ms, message=notice)
+    return domain.UsedUpError(resets_at_ms=resets_at_ms)
 
 
 def _resets_at_ms(error: dict[str, object], now_ms: int) -> int | None:

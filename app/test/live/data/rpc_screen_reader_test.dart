@@ -7,15 +7,15 @@ import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final class _FakeRpcClient extends Fake implements ApolloRpcClient {
-  final looks = <(Uint8List, String?, String?)>[];
+  final looks = <(Uint8List, String?, String)>[];
   String? text;
   ApolloRpcException? refusal;
 
   @override
   Future<String?> lookAtScreen(
     Uint8List jpeg, {
+    required String agentName,
     String? question,
-    String? agentName,
   }) async {
     looks.add((jpeg, question, agentName));
     if (refusal case final refusal?) throw refusal;
@@ -50,15 +50,17 @@ void main() {
 
     test('should be unavailable without a connection to Hermes', () async {
       await expectLater(
-        RpcScreenReader(() => null, agentName: () => null).describe(jpeg),
+        RpcScreenReader(() => null, agentName: () => 'Jarvis').describe(jpeg),
         throwsA(const LookFailure(LookProblem.unavailable)),
       );
     });
 
     for (final (refusal, problem) in <(ApolloRpcException, LookProblem)>[
       (const LiveNotSignedInRpcException('No'), LookProblem.notSignedIn),
-      (const LiveUsedUpRpcException('Used up'), LookProblem.usedUp),
-      (const UnknownMethodRpcException('What?'), LookProblem.pluginTooOld),
+      (
+        LiveUsedUpRpcException('Used up', resetsAt: DateTime.utc(2026)),
+        LookProblem.usedUp,
+      ),
       (const GatewayUnavailableRpcException('Off'), LookProblem.unavailable),
       (const LiveTooSlowRpcException('Slow'), LookProblem.tooSlow),
       (const LiveRefusedRpcException('Refused'), LookProblem.unavailable),

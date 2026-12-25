@@ -77,7 +77,6 @@ void main() {
 
     test('should advance independent sync positions through empty pages '
         'and reset both when clearing local data', () async {
-      const initial = (conversationCursor: null, inboxRevision: 0);
       await store.applyInboxPage([_card(1)], revision: 7);
       await store.reconcileSyncedConversations(const [], nextCursor: 'first');
       await store.applyInboxPage(const [], revision: 9);
@@ -88,13 +87,13 @@ void main() {
         inboxRevision: 9,
       ));
       expect(await store.watchInbox().first, [_card(1), _card(2)]);
-      await store.clearCache();
-      expect(await store.syncPosition(), initial);
 
-      await store.reconcileSyncedConversations(const [], nextCursor: 'second');
-      await store.applyInboxPage([_card(3)], revision: 11);
       await store.clearAll();
-      expect(await store.syncPosition(), initial);
+
+      expect(await store.syncPosition(), (
+        conversationCursor: null,
+        inboxRevision: 0,
+      ));
     });
 
     test(
@@ -278,19 +277,17 @@ void main() {
       },
     );
 
-    test('should restore unsent replies and reads after clearing the cache '
+    test('should keep unsent replies and reads when the card syncs again '
         'and discard both on clearAll', () async {
       final reply = _reply(9, 'offline');
       await store.upsertInboxCards([_card(9)]);
       await store.markInboxRead(9);
       await enqueue(reply);
 
-      await store.clearCache();
+      await store.upsertInboxCards([_card(9)]);
 
-      expect(await store.watchInbox().first, isEmpty);
       expect(await outbox.listNextPending(), [reply]);
       expect(await store.pendingInboxRead(), 9);
-      await store.upsertInboxCards([_card(9)]);
       expect(await store.watchInbox().first, [
         _card(9, isRead: true, conversationId: 'offline'),
       ]);

@@ -45,7 +45,6 @@ final class AssistantLive extends ChangeNotifier {
     required this._now,
     required this._agentName,
   }) {
-    _followConnection(_service.connectionSnapshot);
     _connections = _service.watchConnectionSnapshot().listen(_followConnection);
   }
 
@@ -59,9 +58,7 @@ final class AssistantLive extends ChangeNotifier {
   final ChatService _service;
   final LiveIntroductionRepository _introduction;
   final LiveSettings _settings;
-
-  /// Null when calls can't share the screen.
-  final LiveScreen? _screen;
+  final LiveScreen _screen;
   final Timer Function(Duration, void Function()) _startTimer;
   final DateTime Function() _now;
   final String Function() _agentName;
@@ -90,7 +87,6 @@ final class AssistantLive extends ChangeNotifier {
   /// Ends the wait for the connection.
   Completer<void>? _connecting;
   DateTime? _allowanceBackAt;
-  bool _isSupported = true;
   late final StreamSubscription<ChatConnectionSnapshot> _connections;
 
   /// Whether the power button starts a call.
@@ -119,11 +115,8 @@ final class AssistantLive extends ChangeNotifier {
 
   LiveApproval? get approval => _session?.approval;
 
-  bool get canShareScreen => _screen != null;
-
   /// Null while there is no call yet that could share the screen.
-  ScreenSharing? get sharing =>
-      canShareScreen && isReady ? _session?.sharing : null;
+  ScreenSharing? get sharing => isReady ? _session?.sharing : null;
 
   /// Why the last call ended, until the user has seen it.
   LiveNotice? get notice => _notice;
@@ -142,13 +135,8 @@ final class AssistantLive extends ChangeNotifier {
 
   /// Whether a call would fail as things are.
   bool get isBlocked =>
-      !isSupported ||
       _service.connectionSnapshot.hasFailed ||
       (_allowanceBackAt?.isAfter(_now()) ?? false);
-
-  /// Whether Hermes can start calls, as far as is known. Without a connection,
-  /// that is what it was able to do last.
-  bool get isSupported => _isSupported;
 
   /// The sheet is opening for the chat of the call, whatever else has news.
   bool get opensChat => _openingSheet != null;
@@ -213,10 +201,6 @@ final class AssistantLive extends ChangeNotifier {
   void dismissNotice() => _notice = null;
 
   Future<bool> _prepare({required bool allowsBubble}) async {
-    if (!isSupported) {
-      _show(_noticeOf(const NotSupported()));
-      return false;
-    }
     if (!await _introduction.wasAccepted()) {
       _isIntroducing = _canAsk;
       return false;
@@ -356,7 +340,6 @@ final class AssistantLive extends ChangeNotifier {
     if (!await _connect()) {
       return _isHungUp ? const HungUp() : const CallUnavailable();
     }
-    if (!isSupported) return const NotSupported();
     final LiveChat chat;
     try {
       chat = await _openChat(conversationId);
@@ -416,10 +399,6 @@ final class AssistantLive extends ChangeNotifier {
   }
 
   void _followConnection(ChatConnectionSnapshot connection) {
-    if (connection.isConnected && _isSupported != connection.canStartLive) {
-      _isSupported = connection.canStartLive;
-      _changed();
-    }
     final isTrying = connection.state == ChatGatewayConnectionState.connecting;
     if (connection.isConnected || (connection.hasFailed && !isTrying)) {
       _stopConnecting();

@@ -246,20 +246,12 @@ class TestUsedUpAllowance:
     def test_should_say_when_the_voice_is_back(
         self, times: dict[str, object], resets_at_ms: int
     ) -> None:
-        notice = "Voice is unavailable until usage resets in 6 hours."
-
         error = _failure(
-            _refusal(
-                429,
-                {
-                    "error": {"type": "usage_limit_reached", **times},
-                    "voice_limit_message": {"description": notice},
-                },
-            )
+            _refusal(429, {"error": {"type": "usage_limit_reached", **times}})
         )
 
         assert isinstance(error, domain.UsedUpError)
-        assert (error.resets_at_ms, error.message) == (resets_at_ms, notice)
+        assert error.resets_at_ms == resets_at_ms
 
     @pytest.mark.parametrize(
         ("notice", "message"),
@@ -303,14 +295,14 @@ class TestUsedUpAllowance:
             _refusal(
                 429,
                 {
-                    "error": {"type": "usage_limit_reached", "resets_at": 1},
+                    "error": {"type": "usage_limit_reached", "resets_at": "soon"},
                     "voice_limit_message": {"description": description},
                 },
             )
         )
 
-        assert isinstance(error, domain.UsedUpError)
-        assert error.message is None
+        assert isinstance(error, domain.RefusedError)
+        assert error.message == "The voice allowance of your ChatGPT plan is used up."
 
 
 class TestRefusals:

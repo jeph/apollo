@@ -302,7 +302,6 @@ class TestModelPickerPrompt:
             assert prompt.kind is prompts_domain.PromptKind.MODEL_PICKER
             assert prompt.model_picker == prompts_domain.ModelPickerPrompt(
                 current_model="claude-sonnet-4.5",
-                current_provider="anthropic",
                 current_provider_name="Anthropic",
                 providers=(
                     prompts_domain.ModelPickerProvider(
@@ -342,12 +341,11 @@ class TestModelPickerPrompt:
                         ),
                     ),
                 ),
-                timeout_seconds=120,
             )
             assert len(scheduler.scheduled) == 1
             assert scheduler.scheduled[0][0] == 120.0
 
-            result = await service.respond(
+            await service.respond(
                 prompts_domain.RespondPromptRequest(
                     prompt_id=prompt.prompt_id,
                     conversation_id="conv-1",
@@ -356,12 +354,6 @@ class TestModelPickerPrompt:
                 ),
             )
 
-            assert result == prompts_domain.RespondPromptResult(
-                prompt_id="model_picker:id-1",
-                conversation_id="conv-1",
-                accepted=True,
-                reason=prompts_domain.PromptCloseReason.ANSWERED,
-            )
             assert selections == [("conv-1", "claude-opus-4.5", "anthropic")]
             assert replies.replies == [
                 ("conv-1", "Model switched to `claude-opus-4.5` on anthropic"),
@@ -417,7 +409,7 @@ class TestModelPickerPrompt:
                 ),
             )
 
-            picker_result = await service.respond(
+            await service.respond(
                 prompts_domain.RespondPromptRequest(
                     prompt_id=picker.prompt_id,
                     conversation_id="conv-1",
@@ -426,8 +418,7 @@ class TestModelPickerPrompt:
                 ),
             )
 
-            assert picker_result.accepted is True
-            assert picker_result.reason is prompts_domain.PromptCloseReason.ANSWERED
+            assert events.closed[-1].reason is prompts_domain.PromptCloseReason.ANSWERED
             assert selections == []
             assert guard.checked == [("claude-opus-4.5", "anthropic")]
             active = service.list_active_prompts()
@@ -449,10 +440,9 @@ class TestModelPickerPrompt:
                         style=prompts_domain.PromptActionStyle.SECONDARY,
                     ),
                 ),
-                timeout_seconds=120,
             )
 
-            confirm_result = await service.respond(
+            await service.respond(
                 prompts_domain.RespondPromptRequest(
                     prompt_id=confirm_prompt.prompt_id,
                     conversation_id="conv-1",
@@ -460,16 +450,18 @@ class TestModelPickerPrompt:
                 ),
             )
 
-            assert confirm_result.reason is prompts_domain.PromptCloseReason.ANSWERED
             assert selections == [("conv-1", "claude-opus-4.5", "anthropic")]
             assert replies.replies == [("conv-1", "Model switched after warning.")]
-            assert len(events.closed) == 2
+            assert [event.reason for event in events.closed] == [
+                prompts_domain.PromptCloseReason.ANSWERED,
+                prompts_domain.PromptCloseReason.ANSWERED,
+            ]
 
         asyncio.run(_scenario())
 
     def test_should_cancel_model_picker_and_reject_invalid_params(self) -> None:
         async def _scenario() -> None:
-            service, _events, _replies, _scheduler = _make_service()
+            service, events, _replies, _scheduler = _make_service()
             called = False
 
             async def _on_selected(
@@ -520,7 +512,7 @@ class TestModelPickerPrompt:
                     ),
                 )
 
-            cancelled = await service.respond(
+            await service.respond(
                 prompts_domain.RespondPromptRequest(
                     prompt_id=picker.prompt_id,
                     conversation_id="conv-1",
@@ -528,7 +520,9 @@ class TestModelPickerPrompt:
                 ),
             )
 
-            assert cancelled.reason is prompts_domain.PromptCloseReason.CANCELLED
+            assert (
+                events.closed[-1].reason is prompts_domain.PromptCloseReason.CANCELLED
+            )
             assert called is False
             assert service.list_active_prompts() == ()
 
@@ -582,9 +576,7 @@ class TestChoicePickerPrompt:
                         is_current=False,
                     ),
                 ),
-                allow_cancel=True,
                 is_offer=True,
-                timeout_seconds=120,
             )
 
             with pytest.raises(prompts_domain.InvalidPromptParamsError):
@@ -596,7 +588,7 @@ class TestChoicePickerPrompt:
                     ),
                 )
 
-            result = await service.respond(
+            await service.respond(
                 prompts_domain.RespondPromptRequest(
                     prompt_id=prompt.prompt_id,
                     conversation_id="conv-limit",
@@ -604,7 +596,6 @@ class TestChoicePickerPrompt:
                 ),
             )
 
-            assert result.reason is prompts_domain.PromptCloseReason.ANSWERED
             assert picked == [("conv-limit", "claude-haiku-4.5")]
             assert replies.replies == [
                 ("conv-limit", "Switched to claude-haiku-4.5 and retrying."),
@@ -633,6 +624,7 @@ class TestSlashConfirmPrompt:
                         "Start a fresh session.\n\n"
                         "_Text fallback: reply `/approve`, `/always`, or `/cancel`._"
                     ),
+                    timeout_seconds=300,
                 ),
             )
 
@@ -657,10 +649,9 @@ class TestSlashConfirmPrompt:
                         style=prompts_domain.PromptActionStyle.SECONDARY,
                     ),
                 ),
-                timeout_seconds=300,
             )
 
-            result = await service.respond(
+            await service.respond(
                 prompts_domain.RespondPromptRequest(
                     prompt_id="slash_confirm:sc-1",
                     conversation_id="conv-1",
@@ -668,7 +659,6 @@ class TestSlashConfirmPrompt:
                 ),
             )
 
-            assert result.reason is prompts_domain.PromptCloseReason.ANSWERED
             assert resolver.resolve_calls == [
                 ("apollo:dm:conv-1", "sc-1", prompts_domain.SlashConfirmDecision.ONCE),
             ]
@@ -682,9 +672,10 @@ class TestSlashConfirmPrompt:
                     confirm_id="sc-always",
                     title="Confirm /new",
                     raw_message="Start a fresh session.",
+                    timeout_seconds=300,
                 ),
             )
-            always_result = await service.respond(
+            await service.respond(
                 prompts_domain.RespondPromptRequest(
                     prompt_id="slash_confirm:sc-always",
                     conversation_id="conv-1",
@@ -692,7 +683,7 @@ class TestSlashConfirmPrompt:
                 ),
             )
 
-            assert always_result.reason is prompts_domain.PromptCloseReason.ANSWERED
+            assert events.closed[-1].reason is prompts_domain.PromptCloseReason.ANSWERED
             assert resolver.resolve_calls[-1] == (
                 "apollo:dm:conv-1",
                 "sc-always",
@@ -714,10 +705,11 @@ class TestSlashConfirmPrompt:
                     confirm_id="sc-2",
                     title="Confirm /undo",
                     raw_message="Undo last turn?",
+                    timeout_seconds=300,
                 ),
             )
 
-            result = await service.respond(
+            await service.respond(
                 prompts_domain.RespondPromptRequest(
                     prompt_id="slash_confirm:sc-2",
                     conversation_id="conv-1",
@@ -725,7 +717,6 @@ class TestSlashConfirmPrompt:
                 ),
             )
 
-            assert result.reason is prompts_domain.PromptCloseReason.CANCELLED
             assert resolver.resolve_calls == [
                 (
                     "apollo:dm:conv-1",
@@ -755,6 +746,7 @@ class TestSlashConfirmPrompt:
                     confirm_id="sc-expired",
                     title="Confirm /reload mcp",
                     raw_message="Reload MCP?",
+                    timeout_seconds=300,
                 ),
             )
 
@@ -799,6 +791,7 @@ class TestMenuLifecycleAndTimeouts:
                     confirm_id="sc-live",
                     title="Confirm /new",
                     raw_message="Start fresh?",
+                    timeout_seconds=300,
                 ),
             )
 

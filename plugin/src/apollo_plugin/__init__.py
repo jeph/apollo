@@ -336,7 +336,6 @@ def _build_platform_runtime(
         factory=lambda: event_publisher.build_catchup_events(
             chat_service.snapshot_active_turns(),
             pending_messages=chat_service.pending_messages(),
-            timestamp_ms=chat_domain.datetime_to_epoch_ms(_utc_now()),
         ),
     )
 
@@ -395,10 +394,7 @@ def _build_platform_runtime(
             observer = push_rpc.TellingObserver(
                 event_hub, pushes, context.authenticated_device.device_id
             )
-        rpc_service = rpc_domain.CoreRpcService(
-            plugin_version=PLUGIN_METADATA.version,
-            handlers=handlers,
-        )
+        rpc_service = rpc_domain.CoreRpcService(handlers=handlers)
         return jsonrpc_adapter.JsonRpcNoiseServer(
             rpc_service,
             event_observer=observer,

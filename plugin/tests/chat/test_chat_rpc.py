@@ -346,7 +346,6 @@ def _build_rpc_harness(
         factory=lambda: publisher.build_catchup_events(
             chat_service.snapshot_active_turns(),
             pending_messages=chat_service.pending_messages(),
-            timestamp_ms=chat_domain.datetime_to_epoch_ms(_FIXED_TIME),
         ),
     )
 
@@ -371,7 +370,6 @@ def _build_rpc_harness(
             hist_handler = history_adapter
             observer = hub
         rpc_service = rpc_domain.CoreRpcService(
-            plugin_version="0.1.0",
             handlers=rpc_domain.RpcHandlers(
                 pair_handler=context.pair_handler,
                 send_handler=chat_handler,
@@ -533,7 +531,7 @@ async def _connect_client(
         )
         await client_channel.send_message(hello_req.encode("utf-8"))
         hello_reply = await _recv_json(client_channel)
-        assert hello_reply["result"]["protocol_version"] == rpc_domain.PROTOCOL_VERSION
+        assert hello_reply["result"] == {}
     return client_channel, server_task
 
 
@@ -768,13 +766,12 @@ class TestIncrementalSync:
                 ):
                     result = (
                         await _request(
-                            phone[0], "history", {"conversation_id": "trip", **extra}
+                            phone[0],
+                            "history",
+                            {"conversation_id": "trip", "limit": 50, **extra},
                         )
                     )["result"]
                     assert result["has_more"] is True
-                    assert result["fingerprint"] == history.compute_page_fingerprint(
-                        (expected,)
-                    )
                     assert [item["message_id"] for item in result["messages"]] == [
                         expected.message_id
                     ]
@@ -925,7 +922,9 @@ class TestSyncAlongWithTheHandshake:
             harness = _build_rpc_harness(tmp_path)
             phone = await self._connect(harness, **changes)
             try:
-                reply = await _request(phone[0], "history", {"conversation_id": "a/b"})
+                reply = await _request(
+                    phone[0], "history", {"conversation_id": "a/b", "limit": 50}
+                )
                 assert "error" in reply
             finally:
                 await _close_sessions(harness, [phone])
@@ -1000,7 +999,7 @@ class TestScreenOverNoise:
             phone = await _connect_client(
                 harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="a"
             )
-            history_params = {"conversation_id": "trip"}
+            history_params = {"conversation_id": "trip", "limit": 50}
             sync_params = {"inbox_revision": 0}
             download = {"id": "1" * 32}
             jpeg = b"\xff\xd8\xff" + b"\x00" * (screen_domain.MAX_JPEG_BYTES - 3)
@@ -1042,9 +1041,11 @@ class TestScreenOverNoise:
                 )
                 assert await _request(phone[0], "sync", sync_params) == sync_before
 
-                deleted = await _request(phone[0], "delete", history_params)
+                deleted = await _request(
+                    phone[0], "delete", {"conversation_id": "trip"}
+                )
                 assert deleted["params"]["action"] == "deleted"
-                assert (await _recv_json(phone[0]))["result"]["deleted"] is True
+                assert (await _recv_json(phone[0]))["result"] == {}
                 missing = await _request(phone[0], "get_attachment", download)
                 assert missing["error"]["data"]["reason"] == "not_found"
             finally:
@@ -1298,7 +1299,7 @@ class TestConversationReadsOverNoise:
                         "params": params,
                     }
                     assert await _recv_json(other[0]) == event
-                    assert (await _recv_json(source[0]))["result"] == params
+                    assert (await _recv_json(source[0]))["result"] == {}
 
                 for through_id in (9, 15):
                     result = await _request(
@@ -1306,16 +1307,12 @@ class TestConversationReadsOverNoise:
                         "read_conversation",
                         {"conversation_id": "trip", "through_id": through_id},
                     )
-                    assert result["result"] == {
-                        "conversation_id": "trip",
-                        "through_id": 15,
-                    }
+                    assert result["result"] == {}
                 sync = await _request(tablet[0], "sync", {"inbox_revision": 0})
                 assert sync["result"]["conversations"] == [
                     {
                         "conversation_id": "trip",
                         "title": "Trip",
-                        "title_source": None,
                         "latest_message_id": 15,
                         "latest_message_preview": None,
                         "last_read_message_id": 15,
@@ -1547,10 +1544,7 @@ class TestChatRpcOverNoise:
                         ).encode()
                     )
                     reply = await _recv_json(peer[0])
-                    assert (
-                        reply["result"]["protocol_version"]
-                        == rpc_domain.PROTOCOL_VERSION
-                    )
+                    assert reply["result"] == {}
             finally:
                 await _close_sessions(harness, [first, second, peer])
 
@@ -1849,11 +1843,6 @@ class TestChatRpcOverNoise:
                 "id": "1" * 32,
                 "size_bytes": 3,
             }
-            expected = {
-                "conversation_id": "thread",
-                "client_message_id": "upload",
-                "attachments": [metadata],
-            }
             send = message_codec.encode(
                 jsonrpcclient.request("send", params=params, id=1)
             )
@@ -1875,24 +1864,28 @@ class TestChatRpcOverNoise:
                 event = {
                     "jsonrpc": "2.0",
                     "method": "message",
-                    "params": dict(
-                        expected,
-                        content="",
-                        role="user",
-                        timestamp_ms=_FIXED_TIME_MS,
-                        message_id=1,
-                    ),
+                    "params": {
+                        "conversation_id": "thread",
+                        "client_message_id": "upload",
+                        "attachments": [metadata],
+                        "content": "",
+                        "role": "user",
+                        "timestamp_ms": _FIXED_TIME_MS,
+                        "message_id": 1,
+                    },
                 }
                 assert await _recv_json(phone[0]) == event
                 assert await _recv_json(peer[0]) == event
-                assert (await _recv_json(phone[0]))["result"] == dict(
-                    expected, deduplicated=False
-                )
+                assert (await _recv_json(phone[0]))["result"] == {
+                    "attachments": [metadata],
+                    "deduplicated": False,
+                }
                 harness.dedup_store.prune_older_than(_FIXED_TIME + dt.timedelta(days=8))
                 await phone[0].send_message(send)
-                assert (await _recv_json(phone[0]))["result"] == dict(
-                    expected, deduplicated=True
-                )
+                assert (await _recv_json(phone[0]))["result"] == {
+                    "attachments": [metadata],
+                    "deduplicated": True,
+                }
                 assert [m.attachments for m in harness.dispatcher.messages] == [
                     (attachments.Upload("東京.txt", "text/plain", b"abc"),)
                 ]
@@ -2015,9 +2008,7 @@ class TestChatRpcOverNoise:
                 await _send("read_inbox", through_id=card.card_id)
                 expected["is_read"] = True
                 await _expect_card(expected)
-                assert (await _recv_json(phone))["result"] == {
-                    "through_id": card.card_id
-                }
+                assert (await _recv_json(phone))["result"] == {}
                 params = {
                     "conversation_id": "thread",
                     "client_message_id": "reply",
@@ -2092,11 +2083,7 @@ class TestChatRpcOverNoise:
                 )
                 event_b = await _recv_json(ch_b)
 
-                assert reply_a["result"] == {
-                    "conversation_id": "conv-1",
-                    "client_message_id": "msg-1",
-                    "deduplicated": False,
-                }
+                assert reply_a["result"] == {"deduplicated": False}
                 assert event_a["params"]["content"] == "Hello from Phone A"
                 assert event_b == event_a
 
@@ -2111,11 +2098,7 @@ class TestChatRpcOverNoise:
                 )
                 await ch_a.send_message(retry_req.encode("utf-8"))
                 retry_reply = await _recv_json(ch_a)
-                assert retry_reply["result"] == {
-                    "conversation_id": "conv-1",
-                    "client_message_id": "msg-1",
-                    "deduplicated": True,
-                }
+                assert retry_reply["result"] == {"deduplicated": True}
                 assert len(harness.dispatcher.messages) == 1
             finally:
                 await ch_a.close()
@@ -2251,7 +2234,6 @@ class TestChatRpcOverNoise:
                     "params": {
                         "conversation_id": "conv-stream",
                         "delta": "Hello world",
-                        "timestamp_ms": chat_domain.datetime_to_epoch_ms(_FIXED_TIME),
                         "reset": False,
                     },
                 }
@@ -2290,7 +2272,6 @@ class TestChatRpcOverNoise:
                     "params": {
                         "conversation_id": "conv-stream",
                         "delta": "Hello world",
-                        "timestamp_ms": chat_domain.datetime_to_epoch_ms(_FIXED_TIME),
                         "reset": True,
                     },
                 }
@@ -2341,10 +2322,7 @@ class TestChatRpcOverNoise:
                 )
                 await ch_b.send_message(stop_req.encode("utf-8"))
                 stop_reply = await _recv_json(ch_b)
-                assert stop_reply["result"] == {
-                    "conversation_id": "conv-stream",
-                    "stopped": True,
-                }
+                assert stop_reply["result"] == {"stopped": True}
                 assert harness.dispatcher.stopped == [
                     (
                         "conv-stream",
@@ -2384,9 +2362,6 @@ class TestChatRpcOverNoise:
                     chat_domain.TurnFailure(
                         source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
                         message="HTTP 500: upstream model failure",
-                        reason="server_error",
-                        status_code=500,
-                        retryable=False,
                         turn_id="turn-fail-1",
                         api_call_count=1,
                     ),
@@ -2548,9 +2523,7 @@ class TestChatRpcOverNoise:
                         id=1,
                     )
                     await ch.send_message(hello_req.encode("utf-8"))
-                    assert (await _recv_json(ch))["result"][
-                        "protocol_version"
-                    ] == rpc_domain.PROTOCOL_VERSION
+                    assert (await _recv_json(ch))["result"] == {}
 
                 sync_req = jsonrpcclient.request_json(
                     rpc_domain.METHOD_SYNC,
@@ -2569,7 +2542,6 @@ class TestChatRpcOverNoise:
                         {
                             "conversation_id": "conv-2",
                             "title": "Other Chat",
-                            "title_source": "llm",
                             "latest_message_id": 20,
                             "latest_message_preview": "Ready for pickup",
                             "created_at_ms": 1_700_000_001_000,
@@ -2578,7 +2550,6 @@ class TestChatRpcOverNoise:
                         {
                             "conversation_id": "conv-1",
                             "title": "Initial Title",
-                            "title_source": "derived",
                             "latest_message_id": 10,
                             "latest_message_preview": None,
                             "created_at_ms": 1_700_000_000_000,
@@ -2599,15 +2570,10 @@ class TestChatRpcOverNoise:
                 a_result = next(frame for frame in a_frames if "result" in frame)
                 a_event = next(frame for frame in a_frames if "method" in frame)
                 b_event = await _recv_json(ch_b)
-                assert a_result["result"] == {
-                    "conversation_id": "conv-1",
-                    "title": "NAS Backups 🚀",
-                    "title_source": "user",
-                }
+                assert a_result["result"] == {"title": "NAS Backups 🚀"}
                 assert a_event["method"] == rpc_domain.EVENT_CONVERSATION
                 assert a_event["params"]["action"] == "updated"
                 assert a_event["params"]["title"] == "NAS Backups 🚀"
-                assert a_event["params"]["title_source"] == "user"
                 assert b_event == a_event
 
                 await harness.conversation_service.read_conversation("conv-1", 10)
@@ -2626,10 +2592,7 @@ class TestChatRpcOverNoise:
                 del_result = next(frame for frame in del_frames if "result" in frame)
                 del_event = next(frame for frame in del_frames if "method" in frame)
                 b_del_event = await _recv_json(ch_b)
-                assert del_result["result"] == {
-                    "conversation_id": "conv-1",
-                    "deleted": True,
-                }
+                assert del_result["result"] == {}
                 assert del_event["method"] == rpc_domain.EVENT_CONVERSATION
                 assert del_event["params"]["action"] == "deleted"
                 assert del_event["params"]["conversation_id"] == "conv-1"
@@ -2751,7 +2714,7 @@ class TestChatRpcOverNoise:
                     ),
                     jsonrpcclient.request_json(
                         rpc_domain.METHOD_HISTORY,
-                        params={"conversation_id": "conv-1"},
+                        params={"conversation_id": "conv-1", "limit": 50},
                         id=4,
                     ),
                     jsonrpcclient.request_json(
@@ -2866,9 +2829,7 @@ class TestChatRpcOverNoise:
                 )
                 await ch_a.send_message(newest_req.encode("utf-8"))
                 newest_reply = await _recv_json(ch_a)
-                expected_fp = history.compute_page_fingerprint(messages[1:3])
                 assert newest_reply["result"] == {
-                    "conversation_id": "conv-hist",
                     "messages": [
                         {
                             "message_id": 2,
@@ -2889,7 +2850,6 @@ class TestChatRpcOverNoise:
                     ],
                     "has_more": True,
                     "unchanged": False,
-                    "fingerprint": expected_fp,
                 }
 
                 unchanged_req = jsonrpcclient.request_json(
@@ -2897,23 +2857,21 @@ class TestChatRpcOverNoise:
                     params={
                         "conversation_id": "conv-hist",
                         "limit": 2,
-                        "fingerprint": expected_fp,
+                        "fingerprint": history.compute_page_fingerprint(messages[1:3]),
                     },
                     id=2,
                 )
                 await ch_a.send_message(unchanged_req.encode("utf-8"))
                 unchanged_reply = await _recv_json(ch_a)
                 assert unchanged_reply["result"] == {
-                    "conversation_id": "conv-hist",
                     "messages": [],
                     "has_more": True,
                     "unchanged": True,
-                    "fingerprint": expected_fp,
                 }
 
                 delta_req = jsonrpcclient.request_json(
                     rpc_domain.METHOD_HISTORY,
-                    params={"conversation_id": "conv-hist", "after_id": 2},
+                    params={"conversation_id": "conv-hist", "limit": 50, "after_id": 2},
                     id=3,
                 )
                 await ch_a.send_message(delta_req.encode("utf-8"))
@@ -2933,7 +2891,7 @@ class TestChatRpcOverNoise:
 
                 missing_req = jsonrpcclient.request_json(
                     rpc_domain.METHOD_HISTORY,
-                    params={"conversation_id": "conv-missing"},
+                    params={"conversation_id": "conv-missing", "limit": 50},
                     id=4,
                 )
                 await ch_a.send_message(missing_req.encode("utf-8"))
@@ -2951,6 +2909,7 @@ class TestChatRpcOverNoise:
                     rpc_domain.METHOD_HISTORY,
                     params={
                         "conversation_id": "conv-hist",
+                        "limit": 50,
                         "after_id": 1,
                         "before_id": 3,
                     },
@@ -3057,7 +3016,6 @@ class TestChatRpcOverNoise:
                     "params": {
                         "conversation_id": "conv-act",
                         "delta": "",
-                        "timestamp_ms": _FIXED_TIME_MS,
                         "reset": True,
                     },
                 }
@@ -3089,7 +3047,7 @@ class TestChatRpcOverNoise:
                 assert delivered == await _recv_json(ch_b)
                 hist_req = jsonrpcclient.request_json(
                     rpc_domain.METHOD_HISTORY,
-                    params={"conversation_id": "conv-act"},
+                    params={"conversation_id": "conv-act", "limit": 50},
                     id=7,
                 )
                 await ch_a.send_message(hist_req.encode("utf-8"))

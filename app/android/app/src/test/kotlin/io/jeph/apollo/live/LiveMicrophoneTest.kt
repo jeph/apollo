@@ -96,10 +96,7 @@ class LiveMicrophoneTest {
         audio.report(null)
 
         assertEquals(
-            listOf(
-                LiveMicrophoneEvent.Interrupted(Interruption.BRIEF),
-                LiveMicrophoneEvent.Resumed
-            ),
+            listOf(LiveMicrophoneEvent.Interrupted, LiveMicrophoneEvent.Resumed),
             events
         )
     }
@@ -110,10 +107,7 @@ class LiveMicrophoneTest {
         audio.report(Interruption.LASTING)
         audio.available = false
         microphone.resume()
-        assertEquals(
-            listOf<LiveMicrophoneEvent>(LiveMicrophoneEvent.Interrupted(Interruption.LASTING)),
-            events
-        )
+        assertEquals(listOf(LiveMicrophoneEvent.Interrupted), events)
 
         audio.available = true
         microphone.resume()
@@ -127,10 +121,7 @@ class LiveMicrophoneTest {
         audio.report(Interruption.BRIEF)
         microphone.resume()
 
-        assertEquals(
-            listOf<LiveMicrophoneEvent>(LiveMicrophoneEvent.Interrupted(Interruption.BRIEF)),
-            events
-        )
+        assertEquals(listOf(LiveMicrophoneEvent.Interrupted), events)
     }
 
     @Test

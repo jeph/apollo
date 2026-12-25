@@ -87,7 +87,6 @@ def _call(
     session = jsonrpc_adapter.JsonRpcNoiseSession(
         _ClosedChannel(),
         rpc_domain.CoreRpcService(
-            plugin_version="0.1.0",
             handlers=rpc_domain.RpcHandlers(live_handler=live if paired else None),
         ),
     )
@@ -110,6 +109,8 @@ def _start(
             "conversation_id": conversation_id,
             "offer_sdp": _LARGE_OFFER,
             "voice": "marin",
+            "language": "pt-PT",
+            "agent_name": "Jarvis",
         },
         paired=paired,
     )
@@ -124,10 +125,16 @@ class TestStartingACall:
         assert reply == {
             "jsonrpc": "2.0",
             "id": 1,
-            "result": {"call_id": "call-1", "answer_sdp": _LARGE_ANSWER},
+            "result": {"answer_sdp": _LARGE_ANSWER},
         }
         assert calls.offers == [
-            domain.Offer(conversation_id="trip", sdp=_LARGE_OFFER, voice="marin")
+            domain.Offer(
+                conversation_id="trip",
+                sdp=_LARGE_OFFER,
+                voice="marin",
+                language="pt-PT",
+                agent_name="Jarvis",
+            )
         ]
 
     @pytest.mark.parametrize(
@@ -139,22 +146,6 @@ class TestStartingACall:
                     "code": -32007,
                     "message": "Not signed in to ChatGPT",
                     "data": {"reason": "live_not_signed_in"},
-                },
-            ),
-            (
-                _Calls(
-                    domain.UsedUpError(
-                        resets_at_ms=_RESETS_AT_MS, message="Voice is back at 6 😴"
-                    )
-                ),
-                {
-                    "code": -32008,
-                    "message": "Voice allowance used up",
-                    "data": {
-                        "reason": "live_used_up",
-                        "resets_at_ms": _RESETS_AT_MS,
-                        "provider_message": "Voice is back at 6 😴",
-                    },
                 },
             ),
             (
@@ -195,7 +186,6 @@ class TestStartingACall:
         ],
         ids=[
             "not signed in",
-            "used up with a message",
             "used up",
             "refused",
             "unreachable",
@@ -209,8 +199,6 @@ class TestStartingACall:
             **error,
             "data": {
                 "details": "Request failed",
-                "min_protocol_version": None,
-                "max_protocol_version": None,
                 **error["data"],
             },
         }
@@ -251,7 +239,11 @@ class TestLookingAtTheScreen:
         reply = _call(
             domain.LiveService(None, screens),
             "look_at_screen",
-            {"data": _LARGE_JPEG, "question": "What does she want?"},
+            {
+                "data": _LARGE_JPEG,
+                "question": "What does she want?",
+                "agent_name": "Apollo",
+            },
         )
 
         assert reply["result"] == ({} if text is None else {"text": text})
@@ -285,7 +277,7 @@ class TestLookingAtTheScreen:
         reply = _call(
             domain.LiveService(None, _Screens(error)),
             "look_at_screen",
-            {"data": b"\xff\xd8\xff\x00\x01"},
+            {"data": b"\xff\xd8\xff\x00\x01", "agent_name": "Apollo"},
         )
 
         assert reply["error"]["data"]["reason"] == reason
@@ -294,7 +286,7 @@ class TestLookingAtTheScreen:
         reply = _call(
             domain.LiveService(None),
             "look_at_screen",
-            {"data": b"\xff\xd8\xff\x00\x01"},
+            {"data": b"\xff\xd8\xff\x00\x01", "agent_name": "Apollo"},
             paired=False,
         )
 
@@ -418,11 +410,17 @@ def _serve(channel: _PhoneChannel, service: domain.LiveService) -> asyncio.Task[
     live = rpc_adapter.LiveRpcAdapter(service)
     session = jsonrpc_adapter.JsonRpcNoiseSession(
         channel,
-        rpc_domain.CoreRpcService(
-            plugin_version="0.1.0", handlers=rpc_domain.RpcHandlers(live_handler=live)
-        ),
+        rpc_domain.CoreRpcService(handlers=rpc_domain.RpcHandlers(live_handler=live)),
     )
     return asyncio.create_task(session.serve())
+
+
+_SMALL_START: dict[str, object] = {
+    "conversation_id": "trip",
+    "offer_sdp": "v=0",
+    "language": "en-US",
+    "agent_name": "Apollo",
+}
 
 
 class TestSlowStart:
@@ -430,7 +428,7 @@ class TestSlowStart:
         async def exercise() -> tuple[dict[str, Any], dict[str, Any]]:
             channel, calls = _PhoneChannel(), _SlowCalls()
             serving = _serve(channel, domain.LiveService(calls))
-            channel.request(1, "start_live", conversation_id="trip", offer_sdp="v=0")
+            channel.request(1, "start_live", **_SMALL_START)
             await calls.started.wait()
             channel.request(2, "hello", protocol_version=rpc_domain.PROTOCOL_VERSION)
             other = await channel.reply()
@@ -446,14 +444,14 @@ class TestSlowStart:
         assert started == {
             "jsonrpc": "2.0",
             "id": 1,
-            "result": {"call_id": "trip", "answer_sdp": "v=0"},
+            "result": {"answer_sdp": "v=0"},
         }
 
     def test_should_give_up_the_start_when_the_phone_disconnects(self) -> None:
         async def exercise() -> tuple[bool, bool]:
             channel, calls = _PhoneChannel(), _SlowCalls()
             serving = _serve(channel, domain.LiveService(calls))
-            channel.request(1, "start_live", conversation_id="trip", offer_sdp="v=0")
+            channel.request(1, "start_live", **_SMALL_START)
             await calls.started.wait()
             channel.inbound.put_nowait(None)
             await serving
@@ -494,7 +492,12 @@ class TestSlowLooks:
             judge = _Judge(outcome=True)
             serving = _serve(channel, domain.LiveService(None, screens, judge))
             for look in range(4):
-                channel.request(look, "look_at_screen", data=b"\xff\xd8\xff\x00\x01")
+                channel.request(
+                    look,
+                    "look_at_screen",
+                    data=b"\xff\xd8\xff\x00\x01",
+                    agent_name="Apollo",
+                )
             channel.request(4, "check_telling", **_CUT_OFF_TELLING)
             checked = await channel.reply()
             screens.finish.set()
@@ -505,28 +508,3 @@ class TestSlowLooks:
         checked = asyncio.run(asyncio.wait_for(exercise(), 5))
 
         assert checked == {"jsonrpc": "2.0", "id": 4, "result": {"is_told": True}}
-
-
-class TestAvailability:
-    @pytest.mark.parametrize(
-        ("calls", "extra"),
-        [
-            (_Calls(domain.UnavailableError()), {"can_start_live": True}),
-            (None, {}),
-        ],
-        ids=["set up", "not set up"],
-    )
-    def test_should_only_mention_live_in_hello_when_it_is_set_up(
-        self, calls: domain.CallStarter | None, extra: dict[str, bool]
-    ) -> None:
-        version = rpc_domain.PROTOCOL_VERSION
-
-        reply = _call(domain.LiveService(calls), "hello", {"protocol_version": version})
-
-        assert reply["result"] == {
-            "protocol_version": version,
-            "plugin_version": "0.1.0",
-            "min_protocol_version": version,
-            "max_protocol_version": version,
-            **extra,
-        }

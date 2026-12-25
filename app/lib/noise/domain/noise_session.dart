@@ -91,8 +91,6 @@ final class NoiseEncryptedChannel {
   final NoiseSession _session;
   Uint8List? _handshakeMessage;
 
-  Uint8List get handshakeHash => _session.handshakeHash();
-
   Future<void> sendMessage(Uint8List payload) async {
     if (!_session.handshakeFinished) {
       await _transport.sendBytes(await _session.writeHandshakeMessage(payload));
@@ -148,14 +146,9 @@ final class InitiatorHandshake {
   static Future<InitiatorHandshake> start({
     required NoiseCipherState cipher,
     required MessageCompressor compressor,
-    FramingConfig? framingConfig,
-    Uint8List? initialPayload,
+    required Uint8List initialPayload,
   }) async {
-    final session = NoiseSession(
-      cipher: cipher,
-      compressor: compressor,
-      framingConfig: framingConfig,
-    );
+    final session = NoiseSession(cipher: cipher, compressor: compressor);
     return InitiatorHandshake._(
       session: session,
       firstMessage: await session.writeHandshakeMessage(initialPayload),
@@ -194,13 +187,11 @@ Future<NoiseEncryptedChannel> performResponderHandshake({
     'peer closed before sending Noise handshake message',
   );
   final message = await session.readHandshakeMessage(initialMessage);
-  final channel = NoiseEncryptedChannel(
+  return NoiseEncryptedChannel(
     transport: transport,
     session: session,
-    handshakeMessage: message.isEmpty ? null : message,
+    handshakeMessage: message,
   );
-  if (message.isEmpty) await channel.sendMessage(Uint8List(0));
-  return channel;
 }
 
 Future<Uint8List> _receiveHandshakeFrame(

@@ -279,11 +279,10 @@ final class HermesLiveChat implements LiveChat {
 
   Future<bool> _respond(String promptId, ChatPromptResponse response) async {
     try {
-      final receipt = await _service.respondToPrompt(
+      return await _service.respondToPrompt(
         promptId: promptId,
         response: response,
       );
-      return receipt?.accepted ?? false;
     } on ChatException {
       return false;
     }

@@ -154,7 +154,6 @@ void main() {
       timestamp: DateTime.utc(2026, 12, 12, 12),
       modelPicker: ChatModelPickerPrompt(
         currentModel: 'claude-sonnet-4.5',
-        currentProvider: 'anthropic',
         currentProviderName: 'Anthropic',
         providers: [
           ChatModelPickerProvider(
@@ -880,9 +879,8 @@ void main() {
               ),
             ],
             isWorking: false,
-            failedTurn: FailedTurnState(
+            failedTurn: const FailedTurnState(
               conversationId: 'conv-1',
-              failedAt: now,
               error: 'Usage limit reached',
             ),
             activePrompt: menuPrompt,

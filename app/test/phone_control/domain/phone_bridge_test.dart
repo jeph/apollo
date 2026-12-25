@@ -145,15 +145,13 @@ void main() {
         ),
       );
 
-  void look(String id, {bool picture = true, bool elements = false}) =>
-      stack.gatewayClient.emitEvent(
-        ChatScreenRequestEvent(
-          requestId: id,
-          conversationId: 'conv-1',
-          picture: picture,
-          elements: elements,
-        ),
-      );
+  void look(String id, {bool picture = true}) => stack.gatewayClient.emitEvent(
+    ChatScreenRequestEvent(
+      requestId: id,
+      conversationId: 'conv-1',
+      picture: picture,
+    ),
+  );
 
   Future<void> goOffline() async {
     stack.gatewayClient
@@ -281,23 +279,9 @@ void main() {
   group('Looks with elements', () {
     Uint8List picture() => platform.screen.image;
 
-    test('should never be sent to Hermes unasked', () async {
-      await ask('What is this?');
-      look('look-1');
-      await pumpEventQueue();
-
-      expect(control.describedTasks, isEmpty);
-      expect(stack.gatewayClient.sharedScreens, [
-        (
-          requestId: 'look-1',
-          screen: (image: picture(), app: 'Chrome', elements: null),
-        ),
-      ]);
-    });
-
     test('should share both halves', () async {
       await ask('What is this?');
-      look('look-1', elements: true);
+      look('look-1');
       await pumpEventQueue();
 
       expect(control.describedTasks, ['msg-1']);
@@ -316,7 +300,7 @@ void main() {
     test('should take the picture without waiting for the elements', () async {
       final elements = control.pendingDescription = Completer();
       await ask('What is this?');
-      look('look-1', elements: true);
+      look('look-1');
       await pumpEventQueue();
       expect(platform.captures, 1);
 
@@ -328,7 +312,7 @@ void main() {
     test('should take no picture when only elements are wanted', () async {
       androidAllowsScreen(allowed: false);
       await ask('What is this?');
-      look('look-1', picture: false, elements: true);
+      look('look-1', picture: false);
       await pumpEventQueue();
 
       expect(platform.captures, 0);
@@ -347,11 +331,11 @@ void main() {
     test('should do without a picture Android refuses', () async {
       androidAllowsScreen(allowed: false);
       await ask('What is this?');
-      look('look-1', elements: true);
+      look('look-1');
       platform.captureFailure = ScreenCaptureFailure.blocked;
       await pumpEventQueue();
       androidAllowsScreen(allowed: true);
-      look('look-2', elements: true);
+      look('look-2');
       await pumpEventQueue();
 
       const elementsOnly = (
@@ -371,12 +355,12 @@ void main() {
       control.descriptionFailure = const PhoneControlFailure(
         PhoneControlError.failed,
       );
-      look('look-1', elements: true);
+      look('look-1');
       await pumpEventQueue();
       control
         ..descriptionFailure = null
         ..description = null;
-      look('look-2', elements: true);
+      look('look-2');
       await pumpEventQueue();
 
       final pictureOnly = (image: picture(), app: 'Chrome', elements: null);
@@ -390,8 +374,8 @@ void main() {
       await ask('What is this?');
       control.description = null;
       platform.captureFailure = ScreenCaptureFailure.blocked;
-      look('both', elements: true);
-      look('elements', picture: false, elements: true);
+      look('both');
+      look('elements', picture: false);
       await pumpEventQueue();
 
       expect(stack.gatewayClient.refusedScreens, [
@@ -403,8 +387,8 @@ void main() {
     test('should read no elements while control is off', () async {
       await ask('What is this?');
       await switchOff();
-      look('both', elements: true);
-      look('elements', picture: false, elements: true);
+      look('both');
+      look('elements', picture: false);
       await pumpEventQueue();
 
       expect(control.describedTasks, isEmpty);
@@ -422,7 +406,7 @@ void main() {
     test('should drop elements when control is turned off meanwhile', () async {
       await ask('What is this?');
       final elements = control.pendingDescription = Completer();
-      look('look-1', elements: true);
+      look('look-1');
       await pumpEventQueue();
       await switchOff();
       elements.complete(control.description);
@@ -439,7 +423,7 @@ void main() {
     test('should share nothing once the question is stopped', () async {
       await ask('What is this?');
       final elements = control.pendingDescription = Completer();
-      look('look-1', elements: true);
+      look('look-1');
       await pumpEventQueue();
       await pressStop();
       elements.complete(control.description);
@@ -471,7 +455,7 @@ void main() {
       await ask('Set an alarm');
       final first = control.pendingAction = Completer();
       act('a', _back);
-      look('look-1', elements: true);
+      look('look-1');
       await pumpEventQueue();
       expect(control.describedTasks, isEmpty);
       expect(platform.captures, 0);
@@ -647,8 +631,8 @@ void main() {
     ]) {
       test('should end once after only reading elements when $name', () async {
         await ask('What is this?');
-        look('look-1', elements: true);
-        look('look-2', picture: false, elements: true);
+        look('look-1');
+        look('look-2', picture: false);
         await pumpEventQueue();
         expect(control.ends, 0);
 
@@ -674,9 +658,9 @@ void main() {
 
     test('should be shared by looks and actions for a question', () async {
       await ask('Set an alarm');
-      look('look-1', elements: true);
+      look('look-1');
       act('a', _back);
-      look('look-2', elements: true);
+      look('look-2');
       await pumpEventQueue();
       expect(control.ends, 0);
 
@@ -686,14 +670,12 @@ void main() {
 
     test('should not start with a look that reads no elements', () async {
       await ask('What is this?');
-      look('picture');
-      await pumpEventQueue();
       await switchOff();
-      look('off', elements: true);
+      look('off');
       await pumpEventQueue();
       await finish();
 
-      expect(stack.gatewayClient.sharedScreens, hasLength(2));
+      expect(stack.gatewayClient.sharedScreens, hasLength(1));
       expect(control.ends, 0);
     });
 
@@ -731,7 +713,7 @@ void main() {
     test('should not pick up old requests after reconnecting', () async {
       await ask('Set an alarm');
       final elements = control.pendingDescription = Completer();
-      look('look-1', elements: true);
+      look('look-1');
       act('a', _back);
       await pumpEventQueue();
       await goOffline();
@@ -806,7 +788,7 @@ void main() {
       act('b', _home);
       await pumpEventQueue();
       expect(performed(), [_back]);
-      stop.complete(ChatStopReceipt(conversationId: 'conv-1', stopped: true));
+      stop.complete(true);
       await pumpEventQueue();
     });
 
@@ -1099,11 +1081,7 @@ final class _FakePhoneRequests implements PhoneRequests {
   );
 
   void look(String id) => _requests.add(
-    ChatScreenRequestEvent(
-      requestId: id,
-      conversationId: 'trip',
-      elements: true,
-    ),
+    ChatScreenRequestEvent(requestId: id, conversationId: 'trip'),
   );
 
   @override

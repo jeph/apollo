@@ -13,7 +13,7 @@ In Live you talk with an OpenAI voice in real time. It handles small talk itself
 ### What Live needs
 
 - Android 14 or later, with Apollo as the default assistant.
-- Hermes 1.0.0 or later with a version of Apollo's plugin that has Live.
+- Hermes 1.0.0 or later with Apollo's plugin.
 - Hermes signed in to ChatGPT. On your Hermes computer, run `hermes auth add openai-codex` and sign in. **Settings → Assistant → Live** shows whether that worked.
 - The microphone. Android asks at the first call.
 - "Display over other apps", because the bubble is how you see that Apollo listens. The assistant role normally brings it. If it's off, Apollo says so and opens Android's setting.
@@ -141,7 +141,6 @@ If [phone control](#phone-control) is on, Hermes can use other apps during a cal
 | Live can't start during a phone call | Try again after the phone call |
 | Live couldn't use the microphone | Close whatever else is using the microphone and try again |
 | Live needs a connection to Hermes | Check the phone's internet and that your Hermes computer is on |
-| Live needs a newer Hermes | [Update Hermes and the plugin](../README.md#update-apollo) |
 | Hermes isn't signed in to ChatGPT | Run `hermes auth add openai-codex` on your Hermes computer. This can also happen after you sign in to Codex somewhere else with the same account |
 | Your ChatGPT voice is used up | Wait until the time shown, or keep typing |
 | OpenAI didn't start Live | Read the reason below it, if OpenAI gave one, and try again later |

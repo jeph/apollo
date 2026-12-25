@@ -62,7 +62,6 @@ class _LiveQuestionState extends State<_LiveQuestion> {
         onRemedy: (remedy) => unawaited(assistant.remedyLive(remedy)),
       ),
       null => LiveIntroduction(
-        offersSharing: assistant.offersScreenSharing,
         onStart: () => unawaited(assistant.acceptLiveIntroduction()),
         onDecline: assistant.dismissLiveQuestion,
       ),

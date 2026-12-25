@@ -199,17 +199,15 @@ void main() {
         stack.messages.listByConversation('lease');
 
     Future<ChatHistoryPage> serve(RecordedHistoryFetch request) async {
-      final limit = request.limit!;
+      final limit = request.limit;
       final after = request.afterId;
       final before = request.beforeId ?? newest + 1;
       final first = after == null ? max(1, before - limit) : after + 1;
       final last = after == null ? before - 1 : min(newest, after + limit);
       return ChatHistoryPage(
-        conversationId: 'lease',
         unchanged: false,
         messages: range(first, last),
         hasMore: after == null ? first > 1 : last < newest,
-        fingerprint: 'v2:$first',
       );
     }
 
@@ -217,14 +215,12 @@ void main() {
       stack.gatewayClient.onFetchHistory = (request) async {
         final page = await serve(request);
         return ChatHistoryPage(
-          conversationId: 'lease',
           unchanged: false,
           messages: [
             for (final item in page.messages)
               ?replacement(item.serverMessageId!),
           ],
           hasMore: page.hasMore,
-          fingerprint: page.fingerprint,
         );
       };
     }
@@ -879,7 +875,10 @@ void main() {
       await pumpEventQueue();
 
       expect(stack.gatewayClient.sharedScreens, hasLength(1));
-      expect(await stack.outbox.watchAll().first, isEmpty);
+      expect(
+        await stack.db.select(stack.db.outboxMessagesTable).get(),
+        isEmpty,
+      );
     });
   });
 
@@ -894,12 +893,8 @@ void main() {
           conversationId: 'trip',
           rawText: 'Direct only',
         );
-        stack.gatewayClient.onSendMessage = (request) async => ChatSendReceipt(
-          conversationId: request.conversationId,
-          clientMessageId: request.clientMessageId,
-          deduplicated: true,
-          pending: true,
-        );
+        stack.gatewayClient.onSendMessage = (request) async =>
+            ChatSendReceipt(deduplicated: true, pending: true);
         await stack.service.dispatchOutboxMessage(item);
         final pending = PendingChatMessage(
           conversationId: 'trip',
@@ -911,7 +906,7 @@ void main() {
         stack.gatewayClient.emitEvent(ChatPendingMessageEvent(pending));
         await added;
         expect(stack.service.pendingMessages('trip'), [pending]);
-        expect(await stack.outbox.watchAll().first, isEmpty);
+        expect(await stack.outbox.watchByConversation('trip').first, isEmpty);
         expect(await stack.messages.listByConversation('trip'), isEmpty);
         final recorded = stack.service.watchRecordedMessages().first;
         stack.gatewayClient.emitEvent(
@@ -937,11 +932,8 @@ void main() {
       final stack = await TestChatStack.open();
       addTearDown(stack.dispose);
       await stack.service.connect(_buildTarget());
-      stack.gatewayClient.onSendMessage = (request) async => ChatSendReceipt(
-        conversationId: request.conversationId,
-        clientMessageId: request.clientMessageId,
-        deduplicated: true,
-      );
+      stack.gatewayClient.onSendMessage = (request) async =>
+          ChatSendReceipt(deduplicated: true);
       final queued = await stack.service.enqueueNewConversation(
         '',
         attachments: [
@@ -996,12 +988,8 @@ void main() {
       stack.gatewayClient
         ..sendError = null
         ..downloads[photo.id] = upload.bytes
-        ..onSendMessage = (request) async => ChatSendReceipt(
-          conversationId: request.conversationId,
-          clientMessageId: request.clientMessageId,
-          deduplicated: true,
-          attachments: const [photo],
-        );
+        ..onSendMessage = (request) async =>
+            ChatSendReceipt(deduplicated: true, attachments: const [photo]);
 
       await stack.controller.retryOutboxMessage('msg-1');
 
@@ -1097,7 +1085,10 @@ void main() {
           isFalse,
         );
       }
-      expect(await stack.outbox.watchAll().first, isEmpty);
+      expect(
+        await stack.db.select(stack.db.outboxMessagesTable).get(),
+        isEmpty,
+      );
     });
   });
 
@@ -1278,10 +1269,7 @@ void main() {
 
       await stack.service.connect(_buildTarget());
       final t0 = stack.clock.now();
-      final t1 = t0.add(const Duration(milliseconds: 100));
-      final t2 = t0.add(const Duration(milliseconds: 200));
-      final t3 = t0.add(const Duration(milliseconds: 300));
-      final t4 = t0.add(const Duration(milliseconds: 400));
+      final t1 = t0.add(const Duration(milliseconds: 400));
 
       final draftSnapshots = <Map<String, StreamingDraft>>[];
       final sub = stack.service.watchStreamingDrafts().listen(
@@ -1299,24 +1287,15 @@ void main() {
           ),
         )
         ..emitEvent(
-          ChatDeltaEvent(
-            conversationId: 'conv-1',
-            delta: 'Hello ',
-            timestamp: t1,
-          ),
+          const ChatDeltaEvent(conversationId: 'conv-1', delta: 'Hello '),
         )
         ..emitEvent(
-          ChatDeltaEvent(
-            conversationId: 'conv-1',
-            delta: '🌍 café',
-            timestamp: t2,
-          ),
+          const ChatDeltaEvent(conversationId: 'conv-1', delta: '🌍 café'),
         )
         ..emitEvent(
-          ChatDeltaEvent(
+          const ChatDeltaEvent(
             conversationId: 'conv-1',
             delta: 'Hello 🌍 café — synced',
-            timestamp: t3,
             reset: true,
           ),
         )
@@ -1327,7 +1306,7 @@ void main() {
               serverMessageId: 10,
               role: ChatMessageRole.assistant,
               content: 'Hello 🌍 café — synced',
-              createdAt: t4,
+              createdAt: t1,
             ),
           ),
         )
@@ -1335,15 +1314,14 @@ void main() {
           ChatTurnEvent(
             conversationId: 'conv-1',
             status: ChatTurnStatus.finished,
-            timestamp: t4,
+            timestamp: t1,
             clientMessageId: 'msg-1',
           ),
         )
         ..emitEvent(
-          ChatDeltaEvent(
+          const ChatDeltaEvent(
             conversationId: 'conv-1',
             delta: 'late trailing chunk',
-            timestamp: t4.add(const Duration(milliseconds: 50)),
           ),
         );
 
@@ -1353,24 +1331,21 @@ void main() {
         draftSnapshots,
         equals([
           {
-            'conv-1': StreamingDraft(
+            'conv-1': const StreamingDraft(
               conversationId: 'conv-1',
               text: 'Hello ',
-              updatedAt: t1,
             ),
           },
           {
-            'conv-1': StreamingDraft(
+            'conv-1': const StreamingDraft(
               conversationId: 'conv-1',
               text: 'Hello 🌍 café',
-              updatedAt: t2,
             ),
           },
           {
-            'conv-1': StreamingDraft(
+            'conv-1': const StreamingDraft(
               conversationId: 'conv-1',
               text: 'Hello 🌍 café — synced',
-              updatedAt: t3,
             ),
           },
           <String, StreamingDraft>{},
@@ -1400,11 +1375,7 @@ void main() {
             ),
           )
           ..emitEvent(
-            ChatDeltaEvent(
-              conversationId: 'conv-1',
-              delta: reply,
-              timestamp: now,
-            ),
+            const ChatDeltaEvent(conversationId: 'conv-1', delta: reply),
           );
         await Future<void>.delayed(const Duration(milliseconds: 10));
         stack.service.setVisibility(
@@ -1415,7 +1386,6 @@ void main() {
           ChatDeltaEvent(
             conversationId: 'conv-1',
             delta: replacement,
-            timestamp: now,
             reset: true,
           ),
         );
@@ -1477,11 +1447,7 @@ void main() {
           ),
         )
         ..emitEvent(
-          ChatDeltaEvent(
-            conversationId: 'conv-1',
-            delta: 'Before drop',
-            timestamp: t0,
-          ),
+          const ChatDeltaEvent(conversationId: 'conv-1', delta: 'Before drop'),
         );
       await Future<void>.delayed(const Duration(milliseconds: 10));
       expect(stack.service.activeTurnConversations, equals({'conv-1'}));
@@ -1507,10 +1473,9 @@ void main() {
           ),
         )
         ..emitEvent(
-          ChatDeltaEvent(
+          const ChatDeltaEvent(
             conversationId: 'conv-1',
             delta: 'Before drop + catch-up',
-            timestamp: t0.add(const Duration(seconds: 1)),
             reset: true,
           ),
         );
@@ -1538,11 +1503,7 @@ void main() {
           ),
         )
         ..emitEvent(
-          ChatDeltaEvent(
-            conversationId: 'conv-1',
-            delta: 'Streaming...',
-            timestamp: t0,
-          ),
+          const ChatDeltaEvent(conversationId: 'conv-1', delta: 'Streaming...'),
         );
       await Future<void>.delayed(const Duration(milliseconds: 10));
 
@@ -1577,7 +1538,6 @@ void main() {
         ChatConversationSummary(
           conversationId: 'conv-synced',
           title: 'Dinner on Saturday',
-          titleSource: ChatConversationTitleSource.llm,
           latestMessageId: 4,
           createdAt: t0.subtract(const Duration(hours: 2)),
           updatedAt: t0.subtract(const Duration(minutes: 5)),
@@ -1595,11 +1555,10 @@ void main() {
       final synced = await stack.conversations.findById('conv-synced');
       expect(synced!.title, equals('Dinner on Saturday'));
 
-      final receipt = await stack.service.renameConversation(
+      await stack.service.renameConversation(
         conversationId: 'conv-synced',
         rawTitle: '  Saturday   Dinner 🍝 ',
       );
-      expect(receipt.title, equals('Saturday Dinner 🍝'));
       expect(
         stack.gatewayClient.renameRequests,
         equals([
@@ -1619,7 +1578,6 @@ void main() {
           conversationId: 'conv-synced',
           action: ChatConversationAction.updated,
           title: 'Renamed remotely',
-          titleSource: ChatConversationTitleSource.user,
           updatedAt: t0,
           timestamp: t0,
         ),
@@ -1640,8 +1598,7 @@ void main() {
       expect(await stack.conversations.findById('conv-synced'), isNotNull);
 
       stack.gatewayClient.deleteError = null;
-      final deleted = await stack.service.deleteConversation('conv-synced');
-      expect(deleted, isTrue);
+      await stack.service.deleteConversation('conv-synced');
       expect(await stack.conversations.findById('conv-synced'), isNull);
       expect(deletedEvents, equals(['conv-synced']));
     });
@@ -1697,7 +1654,6 @@ void main() {
             ChatConversationSummary(
               conversationId: 'conv-uncached',
               title: 'Never opened',
-              titleSource: ChatConversationTitleSource.derived,
               latestMessageId: 9,
               createdAt: t0.subtract(const Duration(hours: 1)),
               updatedAt: t0,
@@ -1705,7 +1661,6 @@ void main() {
             ChatConversationSummary(
               conversationId: 'conv-same',
               title: 'Up to date',
-              titleSource: ChatConversationTitleSource.derived,
               latestMessageId: 5,
               createdAt: t0.subtract(const Duration(hours: 1)),
               updatedAt: t0,
@@ -1713,7 +1668,6 @@ void main() {
             ChatConversationSummary(
               conversationId: 'conv-behind',
               title: 'Behind by 3',
-              titleSource: ChatConversationTitleSource.derived,
               latestMessageId: 5,
               createdAt: t0.subtract(const Duration(hours: 1)),
               updatedAt: t0,
@@ -1721,7 +1675,6 @@ void main() {
             ChatConversationSummary(
               conversationId: 'conv-rewound',
               title: 'Rewound after /undo',
-              titleSource: ChatConversationTitleSource.derived,
               latestMessageId: 1,
               createdAt: t0.subtract(const Duration(hours: 1)),
               updatedAt: t0,
@@ -1731,10 +1684,8 @@ void main() {
             if (request.conversationId == 'conv-behind' &&
                 request.afterId == 2) {
               return ChatHistoryPage(
-                conversationId: 'conv-behind',
                 unchanged: false,
                 hasMore: true,
-                fingerprint: 'v1:delta-1',
                 messages: [
                   IncomingChatMessage(
                     conversationId: 'conv-behind',
@@ -1756,10 +1707,8 @@ void main() {
             if (request.conversationId == 'conv-behind' &&
                 request.afterId == 4) {
               return ChatHistoryPage(
-                conversationId: 'conv-behind',
                 unchanged: false,
                 hasMore: false,
-                fingerprint: 'v1:delta-2',
                 messages: [
                   IncomingChatMessage(
                     conversationId: 'conv-behind',
@@ -1773,10 +1722,8 @@ void main() {
             }
             if (request.conversationId == 'conv-rewound') {
               return ChatHistoryPage(
-                conversationId: 'conv-rewound',
                 unchanged: false,
                 hasMore: false,
-                fingerprint: 'v1:rewound',
                 messages: [
                   IncomingChatMessage(
                     conversationId: 'conv-rewound',
@@ -1868,7 +1815,6 @@ void main() {
             ChatConversationSummary(
               conversationId: 'conv-page',
               title: 'Paginated thread',
-              titleSource: ChatConversationTitleSource.derived,
               latestMessageId: 4,
               createdAt: t0,
               updatedAt: t0.add(const Duration(seconds: 4)),
@@ -1878,20 +1824,16 @@ void main() {
             if (request.beforeId == null) {
               expect(request.fingerprint, equals(cachedNewestFp));
               return ChatHistoryPage(
-                conversationId: 'conv-page',
                 unchanged: true,
                 hasMore: true,
-                fingerprint: cachedNewestFp,
                 messages: const [],
               );
             }
             if (request.beforeId == 3) {
               expect(request.fingerprint, equals(cachedOlderFp));
               return ChatHistoryPage(
-                conversationId: 'conv-page',
                 unchanged: false,
                 hasMore: true,
-                fingerprint: 'v1:fresh-older',
                 messages: [
                   IncomingChatMessage(
                     conversationId: 'conv-page',
@@ -1913,10 +1855,8 @@ void main() {
             if (request.beforeId == 1) {
               expect(request.fingerprint, isNull);
               return ChatHistoryPage(
-                conversationId: 'conv-page',
                 unchanged: false,
                 hasMore: false,
-                fingerprint: 'v1:empty',
                 messages: const [],
               );
             }
@@ -2183,10 +2123,8 @@ void main() {
         await arrived;
         pending.complete(
           ChatHistoryPage(
-            conversationId: 'thread',
             unchanged: false,
             hasMore: false,
-            fingerprint: 'v2:older',
             messages: [reply(1, 'Older'), reply(2, 'Stale')],
           ),
         );
@@ -2235,10 +2173,8 @@ void main() {
         await stack.service.syncConversations();
         pending.complete(
           ChatHistoryPage(
-            conversationId: 'thread',
             unchanged: false,
             hasMore: false,
-            fingerprint: 'v2:deleted',
             messages: [reply(2)],
           ),
         );
@@ -2273,7 +2209,6 @@ void main() {
               ChatConversationSummary(
                 conversationId: id,
                 title: id,
-                titleSource: ChatConversationTitleSource.derived,
                 latestMessageId: 2,
                 createdAt: now,
                 updatedAt: now,
@@ -2288,10 +2223,8 @@ void main() {
       tearDown(() => stack.dispose());
 
       ChatHistoryPage reply(String id) => ChatHistoryPage(
-        conversationId: id,
         unchanged: false,
         hasMore: false,
-        fingerprint: 'v2:$id',
         messages: [
           IncomingChatMessage(
             conversationId: id,
@@ -2372,7 +2305,6 @@ void main() {
           ChatConversationSummary(
             conversationId: 'conv-cancel',
             title: 'Cancel test',
-            titleSource: ChatConversationTitleSource.derived,
             latestMessageId: 3,
             createdAt: t0,
             updatedAt: t0,
@@ -2391,10 +2323,8 @@ void main() {
 
       fetchGate.complete(
         ChatHistoryPage(
-          conversationId: 'conv-cancel',
           unchanged: false,
           hasMore: false,
-          fingerprint: 'v1:cancelled',
           messages: [
             IncomingChatMessage(
               conversationId: 'conv-cancel',
@@ -2531,11 +2461,7 @@ void main() {
           ..onSendMessage = (request) async {
             sendAttempt += 1;
             if (sendAttempt == 1) {
-              return ChatSendReceipt(
-                conversationId: request.conversationId,
-                clientMessageId: request.clientMessageId,
-                deduplicated: true,
-              );
+              return ChatSendReceipt(deduplicated: true);
             }
             if (sendAttempt == 2) {
               stack.gatewayClient.emitConnectionState(
@@ -2546,11 +2472,7 @@ void main() {
                 reason: ChatUnreachableReason.relay,
               );
             }
-            return ChatSendReceipt(
-              conversationId: request.conversationId,
-              clientMessageId: request.clientMessageId,
-              deduplicated: false,
-            );
+            return ChatSendReceipt(deduplicated: false);
           };
 
         expect(stack.delayScheduler.fireNext(), isTrue);
@@ -2677,8 +2599,6 @@ void main() {
       addTearDown(stack.dispose);
 
       await stack.service.connect(_buildTarget());
-      final failedAt = stack.clock.now().add(const Duration(seconds: 3));
-
       stack.gatewayClient
         ..emitEvent(
           ChatTurnEvent(
@@ -2692,7 +2612,7 @@ void main() {
           ChatTurnEvent(
             conversationId: 'conv-fail',
             status: ChatTurnStatus.failed,
-            timestamp: failedAt,
+            timestamp: stack.clock.now().add(const Duration(seconds: 3)),
             clientMessageId: 'msg-1',
             error: 'HTTP 500: upstream failure',
           ),
@@ -2702,10 +2622,8 @@ void main() {
       expect(
         stack.service.failedTurns,
         equals({
-          'conv-fail': FailedTurnState(
+          'conv-fail': const FailedTurnState(
             conversationId: 'conv-fail',
-            failedAt: failedAt,
-            clientMessageId: 'msg-1',
             error: 'HTTP 500: upstream failure',
           ),
         }),

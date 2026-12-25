@@ -124,10 +124,8 @@ void main() {
     test('should map history messages with persisted activity steps', () {
       final page = historyPageFromWire(
         HistoryResult.fromJson({
-          'conversation_id': 'conv-1',
           'unchanged': false,
           'has_more': false,
-          'fingerprint': 'v2:abc',
           'messages': [
             {
               'message_id': 7,
@@ -170,10 +168,8 @@ void main() {
         page,
         equals(
           RpcHistoryPage(
-            conversationId: 'conv-1',
             unchanged: false,
             hasMore: false,
-            fingerprint: 'v2:abc',
             messages: [
               RpcHistoryMessage(
                 messageId: 7,
@@ -390,10 +386,8 @@ void main() {
             ),
           ]
           ..onFetchHistory = (request) async => ChatHistoryPage(
-            conversationId: 'cached',
             unchanged: true,
             hasMore: false,
-            fingerprint: request.fingerprint!,
             messages: const [],
           );
         await stack.service.connect(_buildGatewayTarget());

@@ -36,7 +36,7 @@ final class LiveSession {
     required this._onRequestSent,
     required this._onStopAsked,
     required Duration? quietTime,
-    LiveScreen? screen,
+    required LiveScreen screen,
   }) {
     _call = LiveCall(
       voice: _voice,
@@ -54,19 +54,17 @@ final class LiveSession {
     );
     _reported = _delivery.reports.forEach((report) {
       _chat.report(report);
-      _screen?.catchUp();
+      _screen.catchUp();
     });
-    _screen = screen == null
-        ? null
-        : SharedScreen(
-            screen: screen,
-            voice: _voice,
-            startTimer: _startTimer,
-            isAnswering: () => _looking.isNotEmpty || _delivery.hasNews,
-            onActivity: _call.noteActivity,
-            onChanged: _onChanged,
-            onProblem: _onSharingProblem,
-          );
+    _screen = SharedScreen(
+      screen: screen,
+      voice: _voice,
+      startTimer: _startTimer,
+      isAnswering: () => _looking.isNotEmpty || _delivery.hasNews,
+      onActivity: _call.noteActivity,
+      onChanged: _onChanged,
+      onProblem: _onSharingProblem,
+    );
   }
 
   final LiveMicrophone _microphone;
@@ -83,9 +81,7 @@ final class LiveSession {
   late final LiveCall _call;
   late final NewsDelivery _delivery;
   late final Future<void> _reported;
-
-  /// Null when this phone can't share its screen.
-  late final SharedScreen? _screen;
+  late final SharedScreen _screen;
   StreamSubscription<LiveMicrophoneEvent>? _held;
   final _ended = Completer<CallEnd>();
   LiveApproval? _approval;
@@ -105,7 +101,7 @@ final class LiveSession {
 
   PhoneTask? get phoneTask => _phoneTask;
 
-  ScreenSharing get sharing => _screen?.state ?? const NotSharing();
+  ScreenSharing get sharing => _screen.state;
 
   /// How loud the user is, from 0 to 1.
   Stream<double> get microphoneLevel => _voice.microphoneLevel;
@@ -146,10 +142,10 @@ final class LiveSession {
 
   /// Brings up Android's question, which nothing of Apollo may cover.
   void shareScreen() {
-    if (state is LiveOngoing) _screen?.start();
+    if (state is LiveOngoing) _screen.start();
   }
 
-  void stopSharingScreen() => _screen?.stop();
+  void stopSharingScreen() => _screen.stop();
 
   void answerApproval(String promptId, String choice) {
     final waiting = approval;
@@ -159,10 +155,10 @@ final class LiveSession {
 
   void _onState(LiveState state) {
     if (state case LiveEnded(:final reason)) {
-      _screen?.stop();
+      _screen.stop();
       _ended.complete(reason);
     }
-    _screen?.setOnHold(isOnHold: state is LiveOngoing && state.isOnHold);
+    _screen.setOnHold(isOnHold: state is LiveOngoing && state.isOnHold);
     _onChanged();
   }
 
@@ -185,12 +181,12 @@ final class LiveSession {
     _chat.hear(
       event,
       isTellingNews: _delivery.isTelling,
-      screen: _screen?.inCall,
+      screen: _screen.inCall,
     );
-    _screen?.catchUp();
+    _screen.catchUp();
     switch (event) {
       case CallReady():
-        _screen?.onCallReady();
+        _screen.onCallReady();
       case RequestHandedOver(:final id, :final text):
         unawaited(_handOver(id, text));
       case _:
@@ -237,14 +233,14 @@ final class LiveSession {
   /// come in between.
   void _stopLooking(String requestId) {
     _looking.remove(requestId);
-    _screen?.catchUp();
+    _screen.catchUp();
   }
 
   Future<LookAnswer> _lookFirst(
     String question, {
     required bool needsScreen,
   }) async {
-    final answer = await _screen?.answer(question, needsScreen: needsScreen);
+    final answer = await _screen.answer(question, needsScreen: needsScreen);
     if (answer is NotShown) {
       _delivery.add(
         News(
@@ -255,12 +251,12 @@ final class LiveSession {
         ),
       );
     }
-    return answer ?? const ForHermes();
+    return answer;
   }
 
   void _onScreenNeeded(String? question) {
     if (question == null) {
-      _screen?.startForVoice();
+      _screen.startForVoice();
       return;
     }
     final requestId = 'question-${++_screenQuestions}';
@@ -278,9 +274,6 @@ final class LiveSession {
         SharingProblem.usedUp =>
           "I can't see your screen any more, because your ChatGPT plan is used "
               'up for now.',
-        SharingProblem.pluginTooOld =>
-          "I can't see your screen, because the Apollo plugin in Hermes needs "
-              'an update.',
         SharingProblem.unavailable =>
           "Sharing the screen didn't work on this phone.",
         SharingProblem.screenshot =>
@@ -296,7 +289,7 @@ final class LiveSession {
         _delivery.add(news);
       case NewsWithdrawn(:final newsId):
         _delivery.withdraw(newsId);
-        _screen?.catchUp();
+        _screen.catchUp();
       case ProgressNoted(:final text):
         _delivery.note(text);
       case RequestFinished(:final requestId):

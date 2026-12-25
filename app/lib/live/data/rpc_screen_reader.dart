@@ -9,9 +9,7 @@ final class RpcScreenReader implements ScreenReader {
 
   /// Returns null while the phone isn't connected to Hermes.
   final ApolloRpcClient? Function() _client;
-
-  /// Returns null for the default name.
-  final String? Function() _agentName;
+  final String Function() _agentName;
 
   @override
   Future<String?> describe(Uint8List jpeg) => _look(jpeg);
@@ -33,7 +31,6 @@ final class RpcScreenReader implements ScreenReader {
       throw LookFailure(switch (error) {
         LiveNotSignedInRpcException() => LookProblem.notSignedIn,
         LiveUsedUpRpcException() => LookProblem.usedUp,
-        UnknownMethodRpcException() => LookProblem.pluginTooOld,
         LiveTooSlowRpcException() => LookProblem.tooSlow,
         _ => LookProblem.unavailable,
       });

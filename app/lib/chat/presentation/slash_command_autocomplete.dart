@@ -5,16 +5,10 @@ import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:material_ui/material_ui.dart';
 
 class SlashCommandAutocomplete extends StatelessWidget {
-  const new({
-    required this.suggestions,
-    required this.onSelect,
-    this.highlightedIndex = 0,
-    super.key,
-  });
+  const new({required this.suggestions, required this.onSelect, super.key});
 
   final List<SlashCommandSuggestion> suggestions;
   final ValueChanged<SlashCommandSuggestion> onSelect;
-  final int highlightedIndex;
 
   static const double _maxHeight = 224;
 
@@ -44,7 +38,7 @@ class SlashCommandAutocomplete extends StatelessWidget {
               return _SlashCommandRow(
                 suggestion: suggestion,
                 maxCommandWidth: constraints.maxWidth * 0.5,
-                highlighted: index == highlightedIndex,
+                highlighted: index == 0,
                 onTap: () => onSelect(suggestion),
               );
             },

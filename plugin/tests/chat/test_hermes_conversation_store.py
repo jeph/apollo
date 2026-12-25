@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import sys
+import types
 from typing import TYPE_CHECKING, Never
 
 import pytest
@@ -69,7 +71,10 @@ class TestHermesConversationStore:
                 ),
                 hermes_store.Entry(
                     hermes_store.Session(
-                        "new-tip", thread_id="new", title="Café", title_source="derived"
+                        "new-tip",
+                        chat_id="new",
+                        title="Café",
+                        title_source=conversations.TitleSource.DERIVED,
                     )
                 ),
                 hermes_store.Entry(
@@ -77,7 +82,10 @@ class TestHermesConversationStore:
                 ),
                 hermes_store.Entry(
                     hermes_store.Session(
-                        "old-tip", chat_id="old", title="Older chat", title_source="llm"
+                        "old-tip",
+                        chat_id="old",
+                        title="Older chat",
+                        title_source=conversations.TitleSource.LLM,
                     ),
                     last_active=1_700_000_900.0,
                 ),
@@ -134,7 +142,10 @@ class TestHermesConversationStore:
         self, tmp_path: pathlib.Path, messages: message_store.SqlAlchemyMessageStore
     ) -> None:
         session = hermes_store.Session(
-            "sess-1", chat_id="conv-1", title="Dinner", title_source="llm"
+            "sess-1",
+            chat_id="conv-1",
+            title="Dinner",
+            title_source=conversations.TitleSource.LLM,
         )
         sessions = hermes_store.Sessions([hermes_store.Entry(session)])
         adapter = hermes_conversation_store.HermesConversationStore(
@@ -239,7 +250,10 @@ class TestHermesConversationStore:
         self, tmp_path: pathlib.Path, messages: message_store.SqlAlchemyMessageStore
     ) -> None:
         session = hermes_store.Session(
-            "sess-1", chat_id="conv-1", title="Original", title_source="derived"
+            "sess-1",
+            chat_id="conv-1",
+            title="Original",
+            title_source=conversations.TitleSource.DERIVED,
         )
         sessions = hermes_store.Sessions([hermes_store.Entry(session)])
         adapter = hermes_conversation_store.HermesConversationStore(
@@ -279,8 +293,24 @@ class TestHermesConversationStore:
             asyncio.run(adapter.rename_conversation("conv-1", "Too Long"))
 
     def test_should_preserve_messages_on_conflict_then_delete_sessions_and_routes(
-        self, tmp_path: pathlib.Path, messages: message_store.SqlAlchemyMessageStore
+        self,
+        tmp_path: pathlib.Path,
+        messages: message_store.SqlAlchemyMessageStore,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
+        cleanups: list[tuple[pathlib.Path, tuple[str, ...], dict[str, object]]] = []
+
+        def after_sessions_removed(
+            _store: object,
+            home: pathlib.Path,
+            removed_ids: tuple[str, ...],
+            **details: object,
+        ) -> None:
+            cleanups.append((home, removed_ids, details))
+
+        retention = types.ModuleType("session_retention")
+        vars(retention).update(after_sessions_removed=after_sessions_removed)
+        monkeypatch.setitem(sys.modules, retention.__name__, retention)
         tip = hermes_store.Session(
             "tip", chat_id="conv-del", session_key="key", parent_session_id="parent"
         )
@@ -319,6 +349,17 @@ class TestHermesConversationStore:
             ("parent", True, True, str(tmp_path / "media")),
             ("older", True, True, str(tmp_path / "media")),
             ("tip", True, True, str(tmp_path / "media")),
+        ]
+        assert cleanups == [
+            (
+                tmp_path,
+                ("parent", "older", "tip"),
+                {
+                    "reason": "delete",
+                    "primary": "tip",
+                    "sessions_dir": tmp_path / "sessions",
+                },
+            )
         ]
         assert cleaned_routes == [("parent", "older", "tip")]
         assert messages.latest() == {"other": original["other"]}

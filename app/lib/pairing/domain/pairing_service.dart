@@ -5,6 +5,7 @@ import 'package:apollo/pairing/domain/pairing_constants.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
+import 'package:apollo/rpc/domain/rpc_models.dart';
 import 'package:apollo/shared/base64url.dart';
 import 'package:apollo/shared/crypto/sha256_digest.dart';
 
@@ -47,7 +48,6 @@ final class PairingService {
     required this._sha256,
     required this._deviceNameProvider,
     required this._allowCleartextRelay,
-    this._protocolVersion = apolloProtocolVersion,
   });
 
   final GatewayCredentialRepository _credentialRepository;
@@ -55,7 +55,6 @@ final class PairingService {
   final Sha256Digest _sha256;
   final DeviceNameProvider _deviceNameProvider;
   final bool _allowCleartextRelay;
-  final int _protocolVersion;
 
   Future<PairedGateway?> loadPairedGateway() {
     return _credentialRepository.load();
@@ -74,17 +73,17 @@ final class PairingService {
     }
 
     final deviceName = _deviceNameProvider.resolveDeviceName();
-    final PairHandshakeResult handshakeResult;
+    final PairCredentials credentials;
     try {
-      handshakeResult = await _gatewayConnector.pair(
+      credentials = await _gatewayConnector.pair(
         code: code,
         deviceName: deviceName,
       );
     } on UnsupportedProtocolVersionException catch (error) {
       return PairingVersionMismatch(
-        ProtocolMismatch.unsupported(
-          error,
-          appProtocolVersion: _protocolVersion,
+        ProtocolMismatch(
+          appProtocolVersion: apolloProtocolVersion,
+          pluginProtocolVersion: error.protocolVersion,
         ),
       );
     } on PairingUnavailableException {
@@ -98,11 +97,11 @@ final class PairingService {
     }
 
     final deviceSecret = tryDecodeBase64UrlFixedLength(
-      handshakeResult.credentials.deviceSecret,
+      credentials.deviceSecret,
       pairingKeyByteLength,
     );
     final previewKey = tryDecodeBase64UrlFixedLength(
-      handshakeResult.credentials.previewKey,
+      credentials.previewKey,
       pairingKeyByteLength,
     );
     if (deviceSecret == null || previewKey == null) {
@@ -119,11 +118,10 @@ final class PairingService {
       relayUri: code.relayUri,
       mailboxId: code.mailboxId,
       pluginPublicKey: code.pluginPublicKey,
-      deviceId: handshakeResult.credentials.deviceId,
+      deviceId: credentials.deviceId,
       deviceSecret: deviceSecret,
       previewKey: previewKey,
       gatewayFingerprint: fingerprint,
-      deviceName: deviceName,
       relayPassword: code.relayPassword,
     );
     await _credentialRepository.save(gateway);

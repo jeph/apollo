@@ -368,11 +368,7 @@ void main() {
       expect(await answer, const ForHermes());
     });
 
-    for (final problem in const [
-      LookProblem.usedUp,
-      LookProblem.notSignedIn,
-      LookProblem.pluginTooOld,
-    ]) {
+    for (final problem in const [LookProblem.usedUp, LookProblem.notSignedIn]) {
       test('should go to Hermes after ${problem.name}', () async {
         await share();
         phone.onLook = () async => _picture(1);
@@ -432,7 +428,6 @@ void main() {
     for (final (problem, reason) in const [
       (LookProblem.notSignedIn, SharingProblem.notSignedIn),
       (LookProblem.usedUp, SharingProblem.usedUp),
-      (LookProblem.pluginTooOld, SharingProblem.pluginTooOld),
     ]) {
       test('should end sharing for good with ${problem.name}', () async {
         await share();

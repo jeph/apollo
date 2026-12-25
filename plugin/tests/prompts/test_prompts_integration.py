@@ -141,13 +141,8 @@ class _InMemorySecretsRepo:
 
 
 class _InMemoryDedupStore:
-    def try_record(
-        self,
-        client_message_id: str,
-        conversation_id: str,
-        created_at: dt.datetime,
-    ) -> bool:
-        del client_message_id, conversation_id, created_at
+    def try_record(self, client_message_id: str, created_at: dt.datetime) -> bool:
+        del client_message_id, created_at
         return True
 
     def delete(self, client_message_id: str) -> None:
@@ -327,7 +322,6 @@ class _Harness:
             stream_snapshot=chat_svc.stream_snapshot,
             factory=lambda: self.event_publisher.build_catchup_events(
                 chat_svc.snapshot_active_turns(),
-                timestamp_ms=_FIXED_TIME_MS,
             ),
         )
 
@@ -344,6 +338,7 @@ class _Harness:
                     shared_secret=_PHONE_A_PSK,
                     preview_key=b"\xaa" * 32,
                     paired_at=_FIXED_TIME,
+                    last_seen_at=_FIXED_TIME,
                 ),
                 credentials_domain.PairedDevice(
                     device_id="phone-b",
@@ -351,6 +346,7 @@ class _Harness:
                     shared_secret=_PHONE_B_PSK,
                     preview_key=b"\xbb" * 32,
                     paired_at=_FIXED_TIME,
+                    last_seen_at=_FIXED_TIME,
                 ),
                 credentials_domain.PairedDevice(
                     device_id="phone-c",
@@ -358,6 +354,7 @@ class _Harness:
                     shared_secret=_PHONE_C_PSK,
                     preview_key=b"\xcc" * 32,
                     paired_at=_FIXED_TIME,
+                    last_seen_at=_FIXED_TIME,
                 ),
             ),
         )
@@ -386,7 +383,6 @@ class _Harness:
         ) -> rpc_domain.RpcSessionServer:
             is_authed = context.authenticated_device is not None
             rpc_svc = rpc_domain.CoreRpcService(
-                plugin_version="0.1.0",
                 handlers=rpc_domain.RpcHandlers(
                     sync_handler=sync_adapter.SyncSession(
                         index=index,
@@ -543,8 +539,6 @@ class TestPlatformPromptHooksAndRpc:
                             {"label": "7:15 PM", "recommended": False},
                         ],
                         "multi_select": False,
-                        "allow_free_text": True,
-                        "allow_skip": True,
                     },
                     "approval": None,
                     "model_picker": None,
@@ -585,25 +579,14 @@ class TestPlatformPromptHooksAndRpc:
             assert respond_a == {
                 "jsonrpc": "2.0",
                 "id": 3,
-                "result": {
-                    "prompt_id": "clarify:cl-1",
-                    "conversation_id": "conv-1",
-                    "accepted": True,
-                    "reason": "answered",
-                },
+                "result": {},
             }
             assert harness.clarify_answers == [("cl-1", "7:30 PM")]
 
             expected_closed = {
                 "jsonrpc": "2.0",
                 "method": "prompt_closed",
-                "params": {
-                    "prompt_id": "clarify:cl-1",
-                    "conversation_id": "conv-1",
-                    "kind": "question",
-                    "reason": "answered",
-                    "timestamp_ms": _FIXED_TIME_MS,
-                },
+                "params": {"prompt_id": "clarify:cl-1"},
             }
             assert await _recv_notification(phone_b) == expected_closed
             assert await _recv_notification(phone_c) == expected_closed
@@ -663,7 +646,6 @@ class TestPlatformPromptHooksAndRpc:
                     {"label": "Allow Once", "choice": "once", "style": "primary"},
                     {"label": "Deny", "choice": "deny", "style": "danger"},
                 ],
-                "smart_denied": True,
                 "timeout_seconds": 300,
             }
 
@@ -676,13 +658,7 @@ class TestPlatformPromptHooksAndRpc:
             assert closed == {
                 "jsonrpc": "2.0",
                 "method": "prompt_closed",
-                "params": {
-                    "prompt_id": "approval:req-timeout",
-                    "conversation_id": "conv-1",
-                    "kind": "approval",
-                    "reason": "timed_out",
-                    "timestamp_ms": _FIXED_TIME_MS,
-                },
+                "params": {"prompt_id": "approval:req-timeout"},
             }
 
             await phone_a.close()
@@ -731,7 +707,7 @@ class TestPlatformPromptHooksAndRpc:
             )
             closed_evt = await _recv_notification(phone_a)
             assert closed_evt["method"] == "prompt_closed"
-            assert closed_evt["params"]["reason"] == "cancelled"
+            assert closed_evt["params"] == {"prompt_id": "clarify:cl-prog"}
 
             await phone_a.close()
             await task_a
@@ -741,7 +717,7 @@ class TestPlatformPromptHooksAndRpc:
 
     def test_should_reject_respond_rpc_on_unauthenticated_service(self) -> None:
         async def _scenario() -> None:
-            service = rpc_domain.CoreRpcService(plugin_version="0.1.0")
+            service = rpc_domain.CoreRpcService()
             dummy_channel: Any = object()
             session = jsonrpc_adapter.JsonRpcNoiseSession(
                 dummy_channel,

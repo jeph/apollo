@@ -377,11 +377,11 @@ pub fn router(registry: Arc<MailboxRegistry<WebSocket>>, push: Option<PushServic
     });
     Router::new()
         .route(
-            "/v2/plugin/control",
+            "/v1/plugin/control",
             get(upgrade_plugin_control).with_state(control),
         )
-        .route("/v2/plugin/data", get(upgrade_plugin_data))
-        .route("/v2/app/{mailbox_id}", get(upgrade_app_data))
+        .route("/v1/plugin/data", get(upgrade_plugin_data))
+        .route("/v1/app/{mailbox_id}", get(upgrade_app_data))
         .with_state(registry)
 }
 
@@ -952,7 +952,7 @@ mod mailbox_ws {
     ) -> Result<Vec<u8>, snow::Error> {
         let mut responder = Builder::new(NOISE.parse()?)
             .local_private_key(&keys.private)?
-            .prologue(format!("apollo-relay-v2:{role}").as_bytes())?
+            .prologue(format!("apollo-relay-v1:{role}").as_bytes())?
             .build_responder()?;
         assert_eq!(responder.read_message(challenge, &mut [])?, 0);
         let mut response = vec![0; 48 + payload.len()];
@@ -1043,7 +1043,7 @@ mod mailbox_ws {
             handshake: &[u8],
         ) -> Result<Request, Box<dyn Error>> {
             let mut request = self
-                .ws_url(&format!("/v2/app/{mailbox_and_identity}"))
+                .ws_url(&format!("/v1/app/{mailbox_and_identity}"))
                 .into_client_request()?;
             let credentials = format!("Noise {}", URL_SAFE_NO_PAD.encode(handshake));
             request
@@ -1063,7 +1063,7 @@ mod mailbox_ws {
             keys: &Keypair,
             role: &str,
         ) -> Result<(ClientWs, TungsteniteBytes), Box<dyn Error>> {
-            let (mut ws, _) = connect_async(self.ws_url(&format!("/v2/plugin/{role}"))).await?;
+            let (mut ws, _) = connect_async(self.ws_url(&format!("/v1/plugin/{role}"))).await?;
             ws.send(ClientMessage::binary(keys.public.clone())).await?;
             match next_message(&mut ws).await? {
                 ClientMessage::Binary(challenge) => Ok((ws, challenge)),
@@ -1467,7 +1467,7 @@ mod mailbox_ws {
         reject(&mut other_control, &session, "unauthorized").await?;
         send_json(
             &mut other_control,
-            &json!({"jsonrpc":"2.0", "id":1, "method":"ping"}),
+            &json!({"jsonrpc":"2.0", "id":1, "method":"unknown"}),
         )
         .await?;
         read_json_text(&mut other_control).await?;
@@ -1507,7 +1507,7 @@ mod mailbox_ws {
             read_close_code(&mut unknown).await?,
             CLOSE_CODE_SESSION_NOT_FOUND
         );
-        let url = relay.ws_url("/v2/plugin/data");
+        let url = relay.ws_url("/v1/plugin/data");
         let Err(WsError::Http(response)) = connect_async(url).await else {
             return Err("expected the unattached data socket to stay charged".into());
         };
@@ -1555,7 +1555,7 @@ mod mailbox_ws {
             Some(oversized.as_str()),
         ] {
             let mut request = relay
-                .ws_url(&format!("/v2/app/{}{PHONE}", relay.mailbox))
+                .ws_url(&format!("/v1/app/{}{PHONE}", relay.mailbox))
                 .into_client_request()?;
             if let Some(credentials) = credentials {
                 request
@@ -1734,31 +1734,6 @@ mod mailbox_ws {
         assert_eq!(
             next_message(&mut plugin_two).await?,
             ClientMessage::Binary(TungsteniteBytes::from_static(b"from-app-2"))
-        );
-
-        relay.stop().await?;
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn should_handle_control_jsonrpc_ping_over_websocket() -> Result<(), Box<dyn Error>> {
-        let relay = TestRelay::start(MailboxConfig::default()).await?;
-        let mut control_ws = relay.control().await?;
-
-        control_ws
-            .send(ClientMessage::Text(
-                r#"{"jsonrpc":"2.0","id":7,"method":"ping"}"#.into(),
-            ))
-            .await?;
-        let reply = read_json_text(&mut control_ws).await?;
-
-        assert_eq!(
-            reply,
-            json!({
-                "jsonrpc": "2.0",
-                "id": 7,
-                "result": { "ok": true }
-            })
         );
 
         relay.stop().await?;
@@ -2083,24 +2058,12 @@ mod mailbox_ws {
     }
 
     #[tokio::test]
-    async fn should_answer_ping_and_forward_app_connect_while_a_push_is_pending()
-    -> Result<(), Box<dyn Error>> {
+    async fn should_forward_app_connect_while_a_push_is_pending() -> Result<(), Box<dyn Error>> {
         let (relay, mut attempts) = TestRelay::with_push().await?;
         let mut control = relay.control().await?;
         send_json(&mut control, &push_request(21, &relay.mailbox)?).await?;
         let (_, complete) = next_push(&mut attempts).await?;
 
-        send_json(
-            &mut control,
-            &json!({"jsonrpc":"2.0", "id":22, "method":"ping"}),
-        )
-        .await?;
-        assert_eq!(
-            read_json_text(&mut control).await?,
-            json!({
-                "jsonrpc":"2.0", "id":22, "result":{"ok":true}
-            })
-        );
         let _app = relay.app(PHONE).await?;
         let notification = read_json_text(&mut control).await?;
         assert_eq!(notification.get("method"), Some(&json!("app_connect")));
@@ -2125,7 +2088,10 @@ mod mailbox_ws {
             &mut control,
             &json!({
                 "jsonrpc":"2.0", "method":"push",
-                "params":{"token":"private", "conversation_id":"inbox", "kind":"inbox"}
+                "params":{
+                    "grant":test_grant(&relay.mailbox, DEVICE, FID)?, "device_id":DEVICE,
+                    "conversation_id":"inbox", "kind":"inbox", "message_id":8
+                }
             }),
         )
         .await?;
@@ -2136,8 +2102,6 @@ mod mailbox_ws {
             Value::Null,
             json!(["private", "thread", "reply", null]),
             json!({"conversation_id":"thread", "kind":"reply"}),
-            json!({"token":"private", "conversation_id":"thread", "kind":"reply"}),
-            json!({"grant":"private","device_id":DEVICE,"token":"private", "conversation_id":"thread", "kind":"reply"}),
             json!({"grant":"private","device_id":DEVICE,"conversation_id":"thread", "kind":{"reply":null}}),
             json!({"grant":"private","device_id":DEVICE,"conversation_id":"thread", "kind":"read"}),
             json!({"grant":"private","device_id":DEVICE,"conversation_id":"thread", "kind":"read","message_id":0}),
@@ -2145,11 +2109,11 @@ mod mailbox_ws {
             json!({"grant":"private","device_id":DEVICE,"conversation_id":"thread", "kind":"read","message_id":43,"preview":"AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0"}),
             json!({"grant":"private","device_id":DEVICE,"conversation_id":"thread", "kind":"reply","message_id":-1}),
             json!({"grant":"private","device_id":DEVICE,"conversation_id":"thread", "kind":"waiting","message_id":43}),
-            json!({"token":"private", "conversation_id":"thread", "kind":"Reply"}),
-            json!({"token":"private", "conversation_id":"thread", "kind":"inbox"}),
-            json!({"token":"private", "conversation_id":"thread", "kind":"reply", "extra":"hidden"}),
-            json!({"token":"private", "conversation_id":"thread", "kind":"reply", "preview":42}),
-            json!({"token":"private", "conversation_id":"thread", "kind":"reply", "preview":"plain text"}),
+            json!({"grant":"private","device_id":DEVICE,"conversation_id":"thread", "kind":"Reply"}),
+            json!({"grant":"private","device_id":DEVICE,"conversation_id":"thread", "kind":"inbox"}),
+            json!({"grant":"private","device_id":DEVICE,"conversation_id":"thread", "kind":"reply", "extra":"hidden"}),
+            json!({"grant":"private","device_id":DEVICE,"conversation_id":"thread", "kind":"reply", "preview":42}),
+            json!({"grant":"private","device_id":DEVICE,"conversation_id":"thread", "kind":"reply", "preview":"plain text"}),
         ] {
             send_json(
                 &mut control,
@@ -2226,7 +2190,7 @@ mod mailbox_ws {
         let mailbox = tokio::sync::Semaphore::new(1);
         let reader = request_stream(vec![
             push_request(1, ORIGIN.mailbox)?,
-            json!({"jsonrpc":"2.0","method":"ping","id":2}),
+            json!({"jsonrpc":"2.0","method":"unknown","id":2}),
         ]);
         let origin_mailbox = origin_mailbox()?;
         let stalled = super::drive_control(
@@ -2290,8 +2254,8 @@ mod mailbox_ws {
         let (_commands, command_rx) = mpsc::channel(1);
         let (started, _writing) = oneshot::channel();
         let mailbox = tokio::sync::Semaphore::new(1);
-        let ping = json!({"jsonrpc":"2.0","method":"ping","id":1});
-        let reader = request_stream(vec![ping; super::CONTROL_QUEUE_CAPACITY + 2]);
+        let request = json!({"jsonrpc":"2.0","method":"unknown","id":1});
+        let reader = request_stream(vec![request; super::CONTROL_QUEUE_CAPACITY + 2]);
         let reason = super::drive_control(
             reader,
             stalled_writer(started),
@@ -2572,28 +2536,12 @@ mod mailbox_ws {
             ClientMessage::binary(vec![1; 33]),
             ClientMessage::binary(vec![0; 32]),
         ] {
-            let (mut ws, _) = connect_async(relay.ws_url("/v2/plugin/control")).await?;
+            let (mut ws, _) = connect_async(relay.ws_url("/v1/plugin/control")).await?;
             ws.send(frame).await?;
             assert_eq!(
                 read_close_code(&mut ws).await?,
                 CLOSE_CODE_AUTHENTICATION_FAILED
             );
-        }
-        relay.stop().await
-    }
-
-    #[tokio::test]
-    async fn should_refuse_legacy_routes_before_upgrade() -> Result<(), Box<dyn Error>> {
-        let relay = TestRelay::start(MailboxConfig::default()).await?;
-        for path in [
-            "/v1/plugin/control/mailbox",
-            "/v1/plugin/data/mailbox/session",
-            "/v1/app/mailbox?device_id=phone-1",
-        ] {
-            let Err(WsError::Http(response)) = connect_async(relay.ws_url(path)).await else {
-                return Err(format!("expected HTTP rejection for {path}").into());
-            };
-            assert_eq!(response.status().as_u16(), 404);
         }
         relay.stop().await
     }

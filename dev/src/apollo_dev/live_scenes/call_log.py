@@ -33,7 +33,3 @@ def given(call: voice_domain.VoiceCall, channel: str) -> tuple[str, ...]:
             case _:
                 pass
     return tuple(texts)
-
-
-def sent_types(call: voice_domain.VoiceCall) -> tuple[str, ...]:
-    return tuple(str(entry.message.get("type")) for entry in call.received)

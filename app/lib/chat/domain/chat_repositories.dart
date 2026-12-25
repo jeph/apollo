@@ -13,11 +13,7 @@ abstract interface class ConversationRepository {
 
   Future<void> upsert(Conversation conversation);
 
-  Future<void> updateTitle(
-    String conversationId, {
-    required String? title,
-    DateTime? updatedAt,
-  });
+  Future<void> updateTitle(String conversationId, {required String title});
 
   Future<void> markRead(
     String conversationId, {
@@ -60,8 +56,6 @@ abstract interface class MessageRepository {
 }
 
 abstract interface class OutboxRepository {
-  Stream<List<OutboxMessage>> watchAll();
-
   Stream<List<OutboxMessage>> watchByConversation(String conversationId);
 
   /// The oldest waiting message of each chat that isn't busy. At most one has
@@ -163,8 +157,6 @@ abstract interface class ChatLocalStore {
   Future<void> applyConversationEvent(ChatConversationEvent event);
 
   Future<void> deleteConversation(String conversationId);
-
-  Future<void> clearCache();
 
   Future<void> clearAll();
 }

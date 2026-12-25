@@ -13,11 +13,6 @@ final class DriftOutboxRepository implements OutboxRepository {
   final ApolloDatabase _db;
 
   @override
-  Stream<List<OutboxMessage>> watchAll() {
-    return _watch(_selectOrderedOutbox());
-  }
-
-  @override
   Stream<List<OutboxMessage>> watchByConversation(String conversationId) {
     final validatedId = validateConversationId(conversationId);
     final query = _selectOrderedOutbox()

@@ -73,12 +73,6 @@ class WireMessageRole(enum.StrEnum):
     ASSISTANT = "assistant"
 
 
-class WireTitleSource(enum.StrEnum):
-    DERIVED = "derived"
-    LLM = "llm"
-    USER = "user"
-
-
 class WireConversationAction(enum.StrEnum):
     CREATED = "created"
     UPDATED = "updated"
@@ -113,13 +107,6 @@ class WirePromptActionStyle(enum.StrEnum):
     PRIMARY = "primary"
     SECONDARY = "secondary"
     DANGER = "danger"
-
-
-class WirePromptCloseReason(enum.StrEnum):
-    ANSWERED = "answered"
-    SKIPPED = "skipped"
-    TIMED_OUT = "timed_out"
-    CANCELLED = "cancelled"
 
 
 class WireScreenError(enum.StrEnum):
@@ -229,13 +216,7 @@ class HelloParams(ApolloWireModel):
 
 
 class HelloResult(ApolloWireModel):
-    protocol_version: int
-    plugin_version: str
-    min_protocol_version: int
-    max_protocol_version: int
-    can_start_live: bool = pydantic.Field(
-        default=False, exclude_if=lambda value: not value
-    )
+    pass
 
 
 class PairParams(ApolloWireModel):
@@ -283,7 +264,7 @@ class AckParams(_PushParams):
 
 
 class AckResult(ApolloWireModel):
-    ok: bool
+    pass
 
 
 _AttachmentId: TypeAlias = Annotated[str, pydantic.Field(pattern="^[0-9a-f]{32}$")]
@@ -405,8 +386,6 @@ class SendParams(ApolloWireModel):
 
 
 class SendResult(ApolloWireModel):
-    conversation_id: str
-    client_message_id: str
     deduplicated: bool
     pending: bool = pydantic.Field(default=False, exclude_if=lambda value: not value)
     attachments: _OmitEmptyList[AttachmentWire]
@@ -421,7 +400,7 @@ class AddSpokenLinesParams(ApolloWireModel):
 
 
 class AddSpokenLinesResult(ApolloWireModel):
-    added: bool
+    pass
 
 
 class CancelQueuedParams(ApolloWireModel):
@@ -447,7 +426,6 @@ class StopParams(ApolloWireModel):
 
 
 class StopResult(ApolloWireModel):
-    conversation_id: str
     stopped: bool
 
 
@@ -457,7 +435,6 @@ class ConversationSummaryWire(ApolloWireModel):
     emoji: str | None = pydantic.Field(
         default=None, exclude_if=lambda value: value is None
     )
-    title_source: WireTitleSource | None = None
     latest_message_id: int | None = None
     latest_message_preview: str | None = None
     last_read_message_id: _MessageId | None = pydantic.Field(
@@ -483,8 +460,6 @@ class QuestionPromptWire(ApolloWireModel):
     question: str
     choices: list[PromptChoiceWire] = pydantic.Field(default_factory=list)
     multi_select: bool = False
-    allow_free_text: bool = True
-    allow_skip: bool = True
 
 
 class ApprovalActionWire(ApolloWireModel):
@@ -497,7 +472,6 @@ class ApprovalPromptWire(ApolloWireModel):
     command: str
     reason: str | None = None
     actions: list[ApprovalActionWire]
-    smart_denied: bool = False
     timeout_seconds: int | None = None
 
 
@@ -519,10 +493,8 @@ class ModelPickerProviderWire(ApolloWireModel):
 
 class ModelPickerPromptWire(ApolloWireModel):
     current_model: str | None = None
-    current_provider: str | None = None
     current_provider_name: str | None = None
     providers: list[ModelPickerProviderWire] = pydantic.Field(default_factory=list)
-    timeout_seconds: int | None = None
 
 
 class ChoicePickerOptionWire(ApolloWireModel):
@@ -535,9 +507,7 @@ class ChoicePickerPromptWire(ApolloWireModel):
     title: str
     subtitle: str | None = None
     choices: list[ChoicePickerOptionWire] = pydantic.Field(default_factory=list)
-    allow_cancel: bool = True
     is_offer: bool = False
-    timeout_seconds: int | None = None
 
 
 class SlashConfirmActionWire(ApolloWireModel):
@@ -550,7 +520,6 @@ class SlashConfirmPromptWire(ApolloWireModel):
     title: str
     message: str
     actions: list[SlashConfirmActionWire]
-    timeout_seconds: int | None = None
 
 
 class _AcknowledgableEvent(ApolloWireModel):
@@ -574,10 +543,6 @@ class PromptEventParams(_AcknowledgableEvent):
 
 class PromptClosedEventParams(ApolloWireModel):
     prompt_id: str
-    conversation_id: str
-    kind: WirePromptKind
-    reason: WirePromptCloseReason
-    timestamp_ms: int
 
 
 class RespondParams(ApolloWireModel):
@@ -592,10 +557,7 @@ class RespondParams(ApolloWireModel):
 
 
 class RespondResult(ApolloWireModel):
-    prompt_id: str
-    conversation_id: str
-    accepted: bool
-    reason: WirePromptCloseReason
+    pass
 
 
 class CommandsParams(ApolloWireModel):
@@ -607,7 +569,6 @@ class SlashCommandWire(ApolloWireModel):
     description: str
     aliases: list[str] = pydantic.Field(default_factory=list)
     args_hint: str | None = None
-    category: str | None = None
     subcommands: list[str] = pydantic.Field(default_factory=list)
 
 
@@ -625,7 +586,6 @@ class ScreenRequestEventParams(ApolloWireModel):
     request_id: str
     conversation_id: str
     picture: bool = pydantic.Field(default=True, exclude_if=lambda value: value)
-    elements: bool = pydantic.Field(default=False, exclude_if=lambda value: not value)
 
 
 class ShareScreenParams(ApolloWireModel):
@@ -731,21 +691,11 @@ class ReportPhoneActionResult(ApolloWireModel):
     accepted: bool
 
 
-_Locality: TypeAlias = Annotated[
-    str | None,
-    pydantic.Field(
-        max_length=live_domain.MAX_LOCALITY_LENGTH,
-        exclude_if=lambda value: value is None,
-    ),
-]
-
-
 _AgentName: TypeAlias = Annotated[
-    str | None,
+    str,
     pydantic.Field(
         max_length=live_domain.MAX_AGENT_NAME_LENGTH,
         pattern=live_domain.AGENT_NAME_PATTERN,
-        exclude_if=lambda value: value is None,
     ),
 ]
 
@@ -761,13 +711,16 @@ class StartLiveParams(ApolloWireModel):
         pattern=live_domain.VOICE_PATTERN,
         exclude_if=lambda value: value is None,
     )
-    language: _Locality = None
-    time_zone: _Locality = None
-    agent_name: _AgentName = None
+    language: str = pydantic.Field(max_length=live_domain.MAX_LOCALITY_LENGTH)
+    time_zone: str | None = pydantic.Field(
+        default=None,
+        max_length=live_domain.MAX_LOCALITY_LENGTH,
+        exclude_if=lambda value: value is None,
+    )
+    agent_name: _AgentName
 
 
 class StartLiveResult(ApolloWireModel):
-    call_id: str
     answer_sdp: str = pydantic.Field(repr=False)
 
 
@@ -783,7 +736,7 @@ class LookAtScreenParams(ApolloWireModel):
         repr=False,
         exclude_if=lambda value: value is None,
     )
-    agent_name: _AgentName = None
+    agent_name: _AgentName
 
 
 class LookAtScreenResult(ApolloWireModel):
@@ -860,7 +813,7 @@ class ReadInboxParams(ApolloWireModel):
 
 
 class ReadInboxResult(ApolloWireModel):
-    through_id: _InboxCardId
+    pass
 
 
 class ReadConversationParams(ApolloWireModel):
@@ -869,8 +822,7 @@ class ReadConversationParams(ApolloWireModel):
 
 
 class ReadConversationResult(ApolloWireModel):
-    conversation_id: str
-    through_id: _MessageId
+    pass
 
 
 class ConversationReadEventParams(ApolloWireModel):
@@ -884,9 +836,7 @@ class RenameParams(ApolloWireModel):
 
 
 class RenameResult(ApolloWireModel):
-    conversation_id: str
     title: str
-    title_source: WireTitleSource
 
 
 class DeleteParams(ApolloWireModel):
@@ -894,8 +844,7 @@ class DeleteParams(ApolloWireModel):
 
 
 class DeleteResult(ApolloWireModel):
-    conversation_id: str
-    deleted: bool
+    pass
 
 
 class ActivityStepWire(ApolloWireModel):
@@ -928,16 +877,14 @@ class HistoryParams(ApolloWireModel):
     conversation_id: str
     after_id: int | None = None
     before_id: int | None = None
-    limit: int | None = None
+    limit: int
     fingerprint: str | None = None
 
 
 class HistoryResult(ApolloWireModel):
-    conversation_id: str
     messages: list[HistoryMessageWire]
     has_more: bool
     unchanged: bool
-    fingerprint: str
 
 
 class SearchParams(ApolloWireModel):
@@ -1001,7 +948,6 @@ class SpokenLinesEventParams(ApolloWireModel):
 class DeltaEventParams(ApolloWireModel):
     conversation_id: str
     delta: str
-    timestamp_ms: int
     reset: bool = False
 
 
@@ -1037,7 +983,6 @@ class ConversationEventParams(ApolloWireModel):
         default=None, exclude_if=lambda value: value is None
     )
     title: str | None = None
-    title_source: WireTitleSource | None = None
     latest_message_id: int | None = None
     created_at_ms: int | None = None
     updated_at_ms: int | None = None
@@ -1046,8 +991,9 @@ class ConversationEventParams(ApolloWireModel):
 class RpcErrorData(ApolloWireModel):
     reason: str
     details: str
-    min_protocol_version: int | None = None
-    max_protocol_version: int | None = None
+    protocol_version: int | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     resets_at_ms: int | None = pydantic.Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -1070,13 +1016,8 @@ def sync_position_to_domain(position: SyncPositionWire) -> rpc_domain.SyncReques
 
 
 def hello_result_from_domain(response: rpc_domain.HelloResponse) -> HelloResult:
-    return HelloResult(
-        protocol_version=response.protocol_version,
-        plugin_version=response.plugin_version,
-        min_protocol_version=response.protocol_version,
-        max_protocol_version=response.protocol_version,
-        can_start_live=response.can_start_live,
-    )
+    del response
+    return HelloResult()
 
 
 def pair_params_to_domain(params: PairParams) -> rpc_domain.PairRequest:
@@ -1133,7 +1074,8 @@ def ack_params_to_domain(params: AckParams) -> rpc_domain.AckRequest:
 
 
 def ack_result_from_domain(response: rpc_domain.AckResponse) -> AckResult:
-    return AckResult(ok=response.ok)
+    del response
+    return AckResult()
 
 
 def attachment_from_domain(attachment: media.Attachment) -> AttachmentWire:
@@ -1206,8 +1148,6 @@ def send_params_to_domain(
 
 def send_result_from_domain(response: rpc_domain.SendResponse) -> SendResult:
     return SendResult(
-        conversation_id=response.conversation_id,
-        client_message_id=response.client_message_id,
         deduplicated=response.deduplicated,
         pending=response.pending,
         attachments=[attachment_from_domain(item) for item in response.attachments],
@@ -1247,7 +1187,8 @@ def add_spoken_lines_params_to_domain(
 def add_spoken_lines_result_from_domain(
     response: rpc_domain.AddSpokenLinesResponse,
 ) -> AddSpokenLinesResult:
-    return AddSpokenLinesResult(added=response.added)
+    del response
+    return AddSpokenLinesResult()
 
 
 def cancel_queued_params_to_domain(
@@ -1269,10 +1210,7 @@ def stop_params_to_domain(params: StopParams) -> rpc_domain.StopRequest:
 
 
 def stop_result_from_domain(response: rpc_domain.StopResponse) -> StopResult:
-    return StopResult(
-        conversation_id=response.conversation_id,
-        stopped=response.stopped,
-    )
+    return StopResult(stopped=response.stopped)
 
 
 def sync_params_to_domain(params: SyncParams) -> rpc_domain.SyncRequest:
@@ -1291,11 +1229,6 @@ def _conversation_summary_from_domain(
         conversation_id=summary.conversation_id,
         title=summary.title,
         emoji=summary.emoji,
-        title_source=(
-            WireTitleSource(summary.title_source.value)
-            if summary.title_source is not None
-            else None
-        ),
         latest_message_id=summary.latest_message_id,
         latest_message_preview=summary.latest_message_preview,
         last_read_message_id=summary.last_read_message_id,
@@ -1318,8 +1251,6 @@ def pending_prompt_from_domain(
                 for choice in prompt.question.choices
             ],
             multi_select=prompt.question.multi_select,
-            allow_free_text=prompt.question.allow_free_text,
-            allow_skip=prompt.question.allow_skip,
         )
         if prompt.question is not None
         else None
@@ -1336,7 +1267,6 @@ def pending_prompt_from_domain(
                 )
                 for action in prompt.approval.actions
             ],
-            smart_denied=prompt.approval.smart_denied,
             timeout_seconds=prompt.approval.timeout_seconds,
         )
         if prompt.approval is not None
@@ -1362,7 +1292,6 @@ def _model_picker_from_domain(
         return None
     return ModelPickerPromptWire(
         current_model=picker.current_model,
-        current_provider=picker.current_provider,
         current_provider_name=picker.current_provider_name,
         providers=[
             ModelPickerProviderWire(
@@ -1383,7 +1312,6 @@ def _model_picker_from_domain(
             )
             for provider in picker.providers
         ],
-        timeout_seconds=picker.timeout_seconds,
     )
 
 
@@ -1403,9 +1331,7 @@ def _choice_picker_from_domain(
             )
             for option in picker.choices
         ],
-        allow_cancel=picker.allow_cancel,
         is_offer=picker.is_offer,
-        timeout_seconds=picker.timeout_seconds,
     )
 
 
@@ -1425,7 +1351,6 @@ def _slash_confirm_from_domain(
             )
             for action in confirm.actions
         ],
-        timeout_seconds=confirm.timeout_seconds,
     )
 
 
@@ -1464,7 +1389,8 @@ def read_inbox_params_to_domain(params: ReadInboxParams) -> rpc_domain.ReadInbox
 def read_inbox_result_from_domain(
     response: rpc_domain.ReadInboxResponse,
 ) -> ReadInboxResult:
-    return ReadInboxResult(through_id=response.through_id)
+    del response
+    return ReadInboxResult()
 
 
 def read_conversation_params_to_domain(
@@ -1476,9 +1402,8 @@ def read_conversation_params_to_domain(
 def read_conversation_result_from_domain(
     response: rpc_domain.ReadConversationResponse,
 ) -> ReadConversationResult:
-    return ReadConversationResult(
-        conversation_id=response.conversation_id, through_id=response.through_id
-    )
+    del response
+    return ReadConversationResult()
 
 
 def respond_params_to_domain(params: RespondParams) -> rpc_domain.RespondRequest:
@@ -1495,12 +1420,8 @@ def respond_params_to_domain(params: RespondParams) -> rpc_domain.RespondRequest
 
 
 def respond_result_from_domain(response: rpc_domain.RespondResponse) -> RespondResult:
-    return RespondResult(
-        prompt_id=response.prompt_id,
-        conversation_id=response.conversation_id,
-        accepted=response.accepted,
-        reason=WirePromptCloseReason(response.reason.value),
-    )
+    del response
+    return RespondResult()
 
 
 def commands_params_to_domain(params: CommandsParams) -> rpc_domain.CommandsRequest:
@@ -1518,7 +1439,6 @@ def commands_result_from_domain(
                 description=command.description,
                 aliases=list(command.aliases),
                 args_hint=command.args_hint,
-                category=command.category,
                 subcommands=list(command.subcommands),
             )
             for command in response.commands
@@ -1640,7 +1560,7 @@ def start_live_params_to_domain(
 def start_live_result_from_domain(
     response: rpc_domain.StartLiveResponse,
 ) -> StartLiveResult:
-    return StartLiveResult(call_id=response.call_id, answer_sdp=response.answer_sdp)
+    return StartLiveResult(answer_sdp=response.answer_sdp)
 
 
 def live_status_params_to_domain(
@@ -1668,11 +1588,7 @@ def rename_params_to_domain(params: RenameParams) -> rpc_domain.RenameRequest:
 
 
 def rename_result_from_domain(response: rpc_domain.RenameResponse) -> RenameResult:
-    return RenameResult(
-        conversation_id=response.conversation_id,
-        title=response.title,
-        title_source=WireTitleSource(response.title_source.value),
-    )
+    return RenameResult(title=response.title)
 
 
 def delete_params_to_domain(params: DeleteParams) -> rpc_domain.DeleteRequest:
@@ -1680,10 +1596,8 @@ def delete_params_to_domain(params: DeleteParams) -> rpc_domain.DeleteRequest:
 
 
 def delete_result_from_domain(response: rpc_domain.DeleteResponse) -> DeleteResult:
-    return DeleteResult(
-        conversation_id=response.conversation_id,
-        deleted=response.deleted,
-    )
+    del response
+    return DeleteResult()
 
 
 def history_params_to_domain(params: HistoryParams) -> rpc_domain.HistoryRequest:
@@ -1766,13 +1680,11 @@ def _history_message_from_domain(
 
 def history_result_from_domain(response: rpc_domain.HistoryResponse) -> HistoryResult:
     return HistoryResult(
-        conversation_id=response.conversation_id,
         messages=[
             _history_message_from_domain(message) for message in response.messages
         ],
         has_more=response.has_more,
         unchanged=response.unchanged,
-        fingerprint=response.fingerprint,
     )
 
 

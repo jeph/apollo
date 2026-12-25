@@ -40,7 +40,6 @@ void main() {
     });
 
     for (final refusal in const <ApolloRpcException>[
-      UnknownMethodRpcException('An older plugin'),
       LiveRefusedRpcException('Too many'),
       LiveTooSlowRpcException('Slow'),
       LiveNotSignedInRpcException('No'),

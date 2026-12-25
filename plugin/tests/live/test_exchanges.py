@@ -330,10 +330,9 @@ class TestChoosingWhereRequestsGo:
             ("openai-codex", "POST", f"https://chatgpt.com{_LOOK_PATH}"),
         ]
 
-    def test_should_not_offer_live_when_hermes_cannot_attach_a_sign_in(self) -> None:
+    def test_should_not_look_when_hermes_cannot_attach_a_sign_in(self) -> None:
         live = _service()
 
-        assert not live.can_start
         with pytest.raises(domain.UnavailableError):
             asyncio.run(live.look(domain.Look(jpeg=b"picture")))
 

@@ -126,13 +126,6 @@ final class DriftChatLocalStore implements ChatLocalStore {
           'must match conversationId $conversationId',
         );
       }
-      if (message.serverMessageId == null) {
-        throw ArgumentError.value(
-          message.serverMessageId,
-          'messages.serverMessageId',
-          'must be non-null for history reconciliation',
-        );
-      }
     }
 
     final freshServerIds = <int>{
@@ -397,11 +390,6 @@ final class DriftChatLocalStore implements ChatLocalStore {
     final effectiveUpdatedAtMs = existing != null && hasPendingOutbox
         ? math.max(existing.updatedAtMs, summaryUpdatedAtMs)
         : summaryUpdatedAtMs;
-    final preview = switch (summary.latestMessageId) {
-      _ when hasPendingOutbox => existing?.latestMessagePreview,
-      null => null,
-      _ => summary.latestMessagePreview ?? existing?.latestMessagePreview,
-    };
     return ConversationRow(
       id: summary.conversationId,
       title: summary.title,
@@ -409,7 +397,9 @@ final class DriftChatLocalStore implements ChatLocalStore {
       latestMessageId: summary.latestMessageId,
       lastReadMessageId: lastReadMessageId,
       remoteReadMessageId: remoteReadMessageId,
-      latestMessagePreview: preview,
+      latestMessagePreview: hasPendingOutbox
+          ? existing?.latestMessagePreview
+          : summary.latestMessagePreview,
       createdAtMs: toUtcEpochMs(summary.createdAt),
       updatedAtMs: effectiveUpdatedAtMs,
     );
@@ -478,9 +468,6 @@ final class DriftChatLocalStore implements ChatLocalStore {
       _db.conversationsTable,
     )..where((table) => table.id.equals(conversationId))).go();
   }
-
-  @override
-  Future<void> clearCache() => _db.clearCache();
 
   @override
   Future<void> clearAll() => _db.clearAll();

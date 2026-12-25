@@ -78,6 +78,7 @@ def _device(name: str, key: int) -> credentials.PairedDevice:
         shared_secret=bytes(32),
         preview_key=bytes([key]) * 32,
         paired_at=dt.datetime(2026, 1, 1, tzinfo=dt.UTC),
+        last_seen_at=dt.datetime(2026, 1, 1, tzinfo=dt.UTC),
         push_grant=name,
     )
 
@@ -193,7 +194,6 @@ class _Harness:
                 "thread",
                 prompts.PromptKind.QUESTION,
                 prompts.PromptCloseReason.TIMED_OUT,
-                200,
             )
         )
 
@@ -794,7 +794,7 @@ class TestNotifications:
             await app.publisher.publish_message(
                 chat.ChatMessageEvent("thread", chat.MessageRole.USER, "hello", 100)
             )
-            await app.publisher.publish_delta(chat.DeltaEvent("thread", "hello", 102))
+            await app.publisher.publish_delta(chat.DeltaEvent("thread", "hello"))
             await app.publisher.publish_turn(
                 chat.TurnEvent("thread", chat.TurnStatus.FINISHED, 103)
             )
@@ -820,7 +820,7 @@ class TestNotifications:
             await app.question()
             await app.publisher.publish_prompt_closed(
                 prompts.PromptClosedEvent(
-                    "q1", "thread", prompts.PromptKind.QUESTION, reason, 102
+                    "q1", "thread", prompts.PromptKind.QUESTION, reason
                 )
             )
             await app.scheduler.advance()

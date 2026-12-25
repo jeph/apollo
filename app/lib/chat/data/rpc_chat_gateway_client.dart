@@ -21,13 +21,9 @@ import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 
 final class RpcChatGatewayClient implements ChatGatewayClient {
-  new({
-    required this._connectionService,
-    this._protocolVersion = apolloProtocolVersion,
-  });
+  new({required this._connectionService});
 
   final GatewayConnectionService _connectionService;
-  final int _protocolVersion;
 
   final StreamController<ChatGatewayEvent> _eventsController =
       StreamController<ChatGatewayEvent>.broadcast();
@@ -128,9 +124,6 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
   ChatGatewayConnectionState get connectionState => _connectionState;
 
   @override
-  bool get canStartLive => _session?.helloInfo.canStartLive ?? false;
-
-  @override
   Future<void> connect(
     ChatGatewayTarget target, {
     SyncPosition? syncFrom,
@@ -191,8 +184,6 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
         throw ChatSendRejectedException(error.message);
       }
       return ChatSendReceipt(
-        conversationId: receipt.conversationId,
-        clientMessageId: receipt.clientMessageId,
         deduplicated: receipt.deduplicated,
         pending: receipt.pending,
         attachments: receipt.attachments,
@@ -201,7 +192,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
   }
 
   @override
-  Future<bool> addSpokenLines({
+  Future<void> addSpokenLines({
     required String conversationId,
     required List<SpokenLine> lines,
   }) => _runSessionCall(
@@ -311,18 +302,12 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       );
 
   @override
-  Future<ChatStopReceipt> stopTurn({required String conversationId}) {
-    return _runSessionCall((session) async {
-      final receipt = await session.client.stop(conversationId: conversationId);
-      return ChatStopReceipt(
-        conversationId: receipt.conversationId,
-        stopped: receipt.stopped,
-      );
-    });
-  }
+  Future<bool> stopTurn({required String conversationId}) => _runSessionCall(
+    (session) => session.client.stop(conversationId: conversationId),
+  );
 
   @override
-  Future<ChatRespondReceipt> respondToPrompt({
+  Future<void> respondToPrompt({
     required String promptId,
     required String conversationId,
     String? choice,
@@ -331,26 +316,18 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     String? text,
     bool skip = false,
     bool cancel = false,
-  }) {
-    return _runSessionCall((session) async {
-      final receipt = await session.client.respond(
-        promptId: promptId,
-        conversationId: conversationId,
-        choice: choice,
-        choices: choices,
-        provider: provider,
-        text: text,
-        skip: skip,
-        cancel: cancel,
-      );
-      return ChatRespondReceipt(
-        promptId: receipt.promptId,
-        conversationId: receipt.conversationId,
-        accepted: receipt.accepted,
-        reason: _mapPromptCloseReason(receipt.reason),
-      );
-    });
-  }
+  }) => _runSessionCall(
+    (session) => session.client.respond(
+      promptId: promptId,
+      conversationId: conversationId,
+      choice: choice,
+      choices: choices,
+      provider: provider,
+      text: text,
+      skip: skip,
+      cancel: cancel,
+    ),
+  );
 
   @override
   Future<ChatSyncSnapshot> sync({
@@ -376,7 +353,6 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
             conversationId: item.conversationId,
             title: item.title,
             emoji: item.emoji,
-            titleSource: _mapTitleSource(item.titleSource),
             latestMessageId: item.latestMessageId,
             latestMessagePreview: item.latestMessagePreview,
             lastReadMessageId: item.lastReadMessageId,
@@ -419,7 +395,6 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
               description: command.description,
               aliases: command.aliases,
               argsHint: command.argsHint,
-              category: command.category,
               subcommands: command.subcommands,
             ),
           )
@@ -428,44 +403,26 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
   }
 
   @override
-  Future<ChatRenameReceipt> renameConversation({
+  Future<String> renameConversation({
     required String conversationId,
     required String title,
-  }) {
-    return _runSessionCall((session) async {
-      final receipt = await session.client.rename(
-        conversationId: conversationId,
-        title: title,
-      );
-      return ChatRenameReceipt(
-        conversationId: receipt.conversationId,
-        title: receipt.title,
-        titleSource: _mapRequiredTitleSource(receipt.titleSource),
-      );
-    });
-  }
+  }) => _runSessionCall(
+    (session) =>
+        session.client.rename(conversationId: conversationId, title: title),
+  );
 
   @override
-  Future<ChatDeleteReceipt> deleteConversation({
-    required String conversationId,
-  }) {
-    return _runSessionCall((session) async {
-      final receipt = await session.client.delete(
-        conversationId: conversationId,
+  Future<void> deleteConversation({required String conversationId}) =>
+      _runSessionCall(
+        (session) => session.client.delete(conversationId: conversationId),
       );
-      return ChatDeleteReceipt(
-        conversationId: receipt.conversationId,
-        deleted: receipt.deleted,
-      );
-    });
-  }
 
   @override
   Future<ChatHistoryPage> fetchHistory({
     required String conversationId,
+    required int limit,
     int? afterId,
     int? beforeId,
-    int? limit,
     String? fingerprint,
   }) {
     return _runSessionCall((session) async {
@@ -479,7 +436,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       final messages = <IncomingChatMessage>[];
       for (final item in page.messages) {
         final mapped = _buildIncomingMessage(
-          conversationId: page.conversationId,
+          conversationId: conversationId,
           serverMessageId: item.messageId,
           clientMessageId: item.clientMessageId,
           mergedClientMessageIds: item.mergedClientMessageIds,
@@ -496,11 +453,9 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
         }
       }
       return ChatHistoryPage(
-        conversationId: page.conversationId,
         messages: messages,
         hasMore: page.hasMore,
         unchanged: page.unchanged,
-        fingerprint: page.fingerprint,
       );
     });
   }
@@ -593,7 +548,6 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
         ),
         psk: target.deviceSecret,
         remoteStaticPublicKey: target.pluginPublicKey,
-        protocolVersion: _protocolVersion,
         syncFrom: syncFrom,
       );
       if (_target != target) {
@@ -627,9 +581,9 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       _setConnectionState(ChatGatewayConnectionState.disconnected);
       throw ChatVersionMismatchException(
         error.message,
-        mismatch: ProtocolMismatch.unsupported(
-          error,
-          appProtocolVersion: _protocolVersion,
+        mismatch: ProtocolMismatch(
+          appProtocolVersion: apolloProtocolVersion,
+          pluginProtocolVersion: error.protocolVersion,
         ),
       );
     } on GatewayUnavailableRpcException catch (error) {
@@ -707,14 +661,14 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
               )
             : null,
       PromptServerEvent() => _mapPromptEvent(event),
-      PromptClosedServerEvent() => _mapPromptClosedEvent(event),
+      PromptClosedServerEvent(:final promptId) =>
+        isValidPromptId(promptId) ? ChatPromptClosedEvent(promptId) : null,
       ScreenRequestServerEvent() =>
         isValidConversationId(event.conversationId)
             ? ChatScreenRequestEvent(
                 requestId: event.requestId,
                 conversationId: event.conversationId,
                 picture: event.picture,
-                elements: event.elements,
               )
             : null,
       PhoneActionServerEvent() =>
@@ -725,7 +679,6 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
                 action: event.action,
               )
             : null,
-      UnknownServerEvent() => null,
     };
   }
 
@@ -734,23 +687,6 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     return mapped == null
         ? null
         : ChatPromptEvent(mapped, eventId: event.eventId);
-  }
-
-  ChatPromptClosedEvent? _mapPromptClosedEvent(PromptClosedServerEvent event) {
-    if (!isValidConversationId(event.conversationId) ||
-        !isValidPromptId(event.promptId)) {
-      return null;
-    }
-    return ChatPromptClosedEvent(
-      promptId: event.promptId,
-      conversationId: event.conversationId,
-      kind: _mapPromptKind(event.kind),
-      reason: _mapPromptCloseReason(event.reason),
-      timestamp: DateTime.fromMillisecondsSinceEpoch(
-        event.timestampMs,
-        isUtc: true,
-      ),
-    );
   }
 
   ChatActivePrompt? _mapActivePrompt(RpcActivePrompt prompt) {
@@ -828,8 +764,6 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
           )
           .toList(growable: false),
       multiSelect: question.multiSelect,
-      allowFreeText: question.allowFreeText,
-      allowSkip: question.allowSkip,
     );
   }
 
@@ -853,9 +787,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
   ChatModelPickerPrompt _mapModelPickerPrompt(RpcModelPickerPrompt picker) {
     return ChatModelPickerPrompt(
       currentModel: picker.currentModel,
-      currentProvider: picker.currentProvider,
       currentProviderName: picker.currentProviderName,
-      timeoutSeconds: picker.timeoutSeconds,
       providers: picker.providers
           .map(
             (provider) => ChatModelPickerProvider(
@@ -884,9 +816,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     return ChatChoicePickerPrompt(
       title: picker.title,
       subtitle: picker.subtitle,
-      allowCancel: picker.allowCancel,
       isOffer: picker.isOffer,
-      timeoutSeconds: picker.timeoutSeconds,
       choices: picker.choices
           .map(
             (option) => ChatChoicePickerOption(
@@ -903,7 +833,6 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     return ChatSlashConfirmPrompt(
       title: confirm.title,
       message: confirm.message,
-      timeoutSeconds: confirm.timeoutSeconds,
       actions: confirm.actions
           .map(
             (action) => ChatSlashConfirmAction(
@@ -916,30 +845,11 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     );
   }
 
-  ChatPromptKind _mapPromptKind(RpcPromptKind kind) {
-    return switch (kind) {
-      RpcPromptKind.question => ChatPromptKind.question,
-      RpcPromptKind.approval => ChatPromptKind.approval,
-      RpcPromptKind.modelPicker => ChatPromptKind.modelPicker,
-      RpcPromptKind.choicePicker => ChatPromptKind.choicePicker,
-      RpcPromptKind.slashConfirm => ChatPromptKind.slashConfirm,
-    };
-  }
-
   ChatPromptActionStyle _mapPromptActionStyle(RpcPromptActionStyle style) {
     return switch (style) {
       RpcPromptActionStyle.primary => ChatPromptActionStyle.primary,
       RpcPromptActionStyle.secondary => ChatPromptActionStyle.secondary,
       RpcPromptActionStyle.danger => ChatPromptActionStyle.danger,
-    };
-  }
-
-  ChatPromptCloseReason _mapPromptCloseReason(RpcPromptCloseReason reason) {
-    return switch (reason) {
-      RpcPromptCloseReason.answered => ChatPromptCloseReason.answered,
-      RpcPromptCloseReason.skipped => ChatPromptCloseReason.skipped,
-      RpcPromptCloseReason.timedOut => ChatPromptCloseReason.timedOut,
-      RpcPromptCloseReason.cancelled => ChatPromptCloseReason.cancelled,
     };
   }
 
@@ -960,7 +870,6 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       ),
       title: event.title,
       emoji: event.emoji,
-      titleSource: _mapTitleSource(event.titleSource),
       latestMessageId: event.latestMessageId,
       createdAt: event.createdAtMs == null
           ? null
@@ -977,22 +886,6 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     );
   }
 
-  ChatConversationTitleSource? _mapTitleSource(
-    RpcConversationTitleSource? source,
-  ) {
-    return source == null ? null : _mapRequiredTitleSource(source);
-  }
-
-  ChatConversationTitleSource _mapRequiredTitleSource(
-    RpcConversationTitleSource source,
-  ) {
-    return switch (source) {
-      RpcConversationTitleSource.derived => ChatConversationTitleSource.derived,
-      RpcConversationTitleSource.llm => ChatConversationTitleSource.llm,
-      RpcConversationTitleSource.user => ChatConversationTitleSource.user,
-    };
-  }
-
   ChatDeltaEvent? _mapDeltaEvent(DeltaServerEvent event) {
     if (!isValidConversationId(event.conversationId)) {
       return null;
@@ -1000,10 +893,6 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     return ChatDeltaEvent(
       conversationId: event.conversationId,
       delta: event.delta,
-      timestamp: DateTime.fromMillisecondsSinceEpoch(
-        event.timestampMs,
-        isUtc: true,
-      ),
       reset: event.reset,
     );
   }

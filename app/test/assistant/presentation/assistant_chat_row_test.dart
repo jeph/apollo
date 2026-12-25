@@ -43,7 +43,6 @@ void main() {
   }) => ChatConversationSummary(
     conversationId: id,
     title: title ?? 'Chat $id',
-    titleSource: ChatConversationTitleSource.user,
     emoji: '🍝',
     latestMessageId: 1,
     lastReadMessageId: isUnread ? 0 : 1,

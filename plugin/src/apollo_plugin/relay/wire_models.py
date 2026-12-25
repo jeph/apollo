@@ -15,7 +15,6 @@ class Version(enum.StrEnum):
 class Method(enum.StrEnum):
     APP_CONNECT = "app_connect"
     APP_REJECT = "app_reject"
-    PING = "ping"
     BEGIN_PUSH = "begin_push"
     CONFIRM_PUSH = "confirm_push"
     PUSH = "push"
@@ -38,7 +37,7 @@ _Secret: TypeAlias = Annotated[str, pydantic.Field(repr=False)]
 
 class _Connect(pydantic.BaseModel):
     model_config = pydantic.ConfigDict(
-        strict=True, extra="ignore", regex_engine="python-re"
+        strict=True, extra="forbid", regex_engine="python-re"
     )
 
     session_id: _NonBlank
@@ -54,17 +53,7 @@ class ChallengeConnect(_Connect):
 
 
 class AppConnectParams(pydantic.RootModel[DeviceConnect | ChallengeConnect]):
-    model_config = pydantic.ConfigDict(
-        json_schema_extra={"not": {"required": ["device_id", "challenge_id"]}}
-    )
-
-    @pydantic.model_validator(mode="before")
-    @classmethod
-    def require_single_identity(cls, value: object) -> object:
-        if isinstance(value, dict) and "device_id" in value and "challenge_id" in value:
-            msg = "app_connect requires a single identity"
-            raise ValueError(msg)
-        return value
+    pass
 
 
 class _Payload(pydantic.BaseModel):
@@ -101,10 +90,6 @@ class PushParams(_Payload):
     preview: str | None = pydantic.Field(
         default=None, repr=False, exclude_if=lambda preview: preview is None
     )
-
-
-class PingResult(_Payload):
-    ok: bool
 
 
 class BeginPushResult(_Payload):
@@ -151,10 +136,6 @@ class _Request(_Message):
     id: _RPCId
 
 
-class Ping(_Request):
-    method: Literal[Method.PING] = Method.PING
-
-
 class BeginPush(_Request):
     method: Literal[Method.BEGIN_PUSH] = Method.BEGIN_PUSH
     params: BeginPushParams
@@ -175,7 +156,7 @@ class Success(_Request):
         json_schema_extra={"not": {"required": ["error"]}}
     )
 
-    result: PingResult | PushResults
+    result: PushResults
 
 
 class Error(_Payload):
@@ -193,14 +174,7 @@ class Failure(_Request):
 
 class RelaySchema(
     pydantic.RootModel[
-        AppConnect
-        | AppReject
-        | Ping
-        | BeginPush
-        | ConfirmPush
-        | Push
-        | Success
-        | Failure
+        AppConnect | AppReject | BeginPush | ConfirmPush | Push | Success | Failure
     ]
 ):
     pass

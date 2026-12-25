@@ -36,12 +36,6 @@
           "$ref": "#/$defs/ChallengeConnect"
         }
       ],
-      "not": {
-        "required": [
-          "device_id",
-          "challenge_id"
-        ]
-      },
       "title": "AppConnectParams"
     },
     "AppReject": {
@@ -188,6 +182,7 @@
       "type": "object"
     },
     "ChallengeConnect": {
+      "additionalProperties": false,
       "properties": {
         "challenge_id": {
           "pattern": "\\S",
@@ -312,6 +307,7 @@
       "type": "string"
     },
     "DeviceConnect": {
+      "additionalProperties": false,
       "properties": {
         "device_id": {
           "pattern": "\\S",
@@ -433,60 +429,6 @@
       ],
       "title": "Kind",
       "type": "string"
-    },
-    "Ping": {
-      "properties": {
-        "id": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "integer"
-            },
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Id"
-        },
-        "jsonrpc": {
-          "const": "2.0",
-          "default": "2.0",
-          "title": "Jsonrpc",
-          "type": "string"
-        },
-        "method": {
-          "const": "ping",
-          "default": "ping",
-          "title": "Method",
-          "type": "string"
-        }
-      },
-      "required": [
-        "jsonrpc",
-        "id",
-        "method"
-      ],
-      "title": "Ping",
-      "type": "object"
-    },
-    "PingResult": {
-      "additionalProperties": false,
-      "properties": {
-        "ok": {
-          "title": "Ok",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "ok"
-      ],
-      "title": "PingResult",
-      "type": "object"
     },
     "Push": {
       "properties": {
@@ -640,9 +582,6 @@
         "result": {
           "anyOf": [
             {
-              "$ref": "#/$defs/PingResult"
-            },
-            {
               "$ref": "#/$defs/BeginPushResult"
             },
             {
@@ -670,9 +609,6 @@
     },
     {
       "$ref": "#/$defs/AppReject"
-    },
-    {
-      "$ref": "#/$defs/Ping"
     },
     {
       "$ref": "#/$defs/BeginPush"

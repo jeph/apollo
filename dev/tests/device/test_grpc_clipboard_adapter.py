@@ -71,9 +71,9 @@ class TestEmulatorClipboard:
     ) -> None:
         sdk.running_file(_PID).write_text("grpc.port=1\ngrpc.token=synthetic\n")
 
-        _write(sdk, service, "apollo://pair?v=2&name=Größe 📱")
+        _write(sdk, service, "apollo://pair?v=1&name=Größe 📱")
 
-        assert service.clipboard == "apollo://pair?v=2&name=Größe 📱"
+        assert service.clipboard == "apollo://pair?v=1&name=Größe 📱"
 
     def test_should_fail_when_the_emulator_refuses_the_token(
         self, service: EmulatorService, sdk: android_sdk.AndroidSdk

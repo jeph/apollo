@@ -2,10 +2,6 @@ import 'package:meta/meta.dart';
 
 enum LiveMicrophoneRefusal { permission, inUse, call, background, unavailable }
 
-/// A brief interruption, such as a phone call, ends by itself. After a lasting
-/// one, such as a video, only [LiveMicrophone.resume] takes audio back.
-enum LiveInterruption { brief, lasting }
-
 @immutable
 sealed class LiveMicrophoneEvent {
   const new();
@@ -28,17 +24,10 @@ final class LiveMicrophoneRefused extends LiveMicrophoneEvent {
   int get hashCode => reason.hashCode;
 }
 
+/// A brief interruption, such as a phone call, ends by itself. After a lasting
+/// one, such as a video, only [LiveMicrophone.resume] takes audio back.
 final class LiveMicrophoneInterrupted extends LiveMicrophoneEvent {
-  const new(this.interruption);
-
-  final LiveInterruption interruption;
-
-  @override
-  bool operator ==(Object other) =>
-      other is LiveMicrophoneInterrupted && interruption == other.interruption;
-
-  @override
-  int get hashCode => interruption.hashCode;
+  const new();
 }
 
 final class LiveMicrophoneResumed extends LiveMicrophoneEvent {

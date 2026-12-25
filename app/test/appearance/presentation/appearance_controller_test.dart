@@ -20,10 +20,8 @@ void main() {
 
     test('should not notify or save when setting the current mode', () async {
       final repo = MemoryAppearanceRepository(AppearanceMode.dark);
-      final controller = AppearanceController(
-        repository: repo,
-        initialMode: AppearanceMode.dark,
-      );
+      final controller = AppearanceController(repository: repo);
+      await controller.load();
       var notifications = 0;
       controller.addListener(() => notifications += 1);
 

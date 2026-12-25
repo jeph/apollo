@@ -99,12 +99,6 @@ LiveNotice? liveNotice(
         : 'Check that your Hermes computer is on.',
     remedy: LiveRemedy.retry,
   ),
-  NotSupported() => (
-    icon: Icons.update_rounded,
-    title: 'Live needs a newer Hermes',
-    detail: 'Update Hermes and its Apollo plugin on your Hermes computer.',
-    remedy: null,
-  ),
   NotSignedIn() => (
     icon: Icons.account_circle_outlined,
     title: 'Hermes isn’t signed in to ChatGPT',
@@ -114,10 +108,9 @@ LiveNotice? liveNotice(
   UsedUp(:final resetsAt) => (
     icon: Icons.schedule_rounded,
     title: 'Your ChatGPT voice is used up',
-    detail: [
-      if (resetsAt != null) 'It’s back ${_whenBack(resetsAt.toLocal(), now)}.',
-      'You can keep typing.',
-    ].join(' '),
+    detail:
+        'It’s back ${_whenBack(resetsAt.toLocal(), now)}. '
+        'You can keep typing.',
     remedy: null,
   ),
   CallRefused(:final providerMessage) => (

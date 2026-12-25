@@ -15,7 +15,6 @@ void main() {
       'conversation_id': 'abc',
       'kind': 'reply',
       'preview': 'broken',
-      'tag': 'ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0',
     };
     final sha256 = CryptographySha256Digest();
     final decoder = PushPreviewDecoder(sha256: sha256);

@@ -49,7 +49,6 @@ class TestSqlAlchemyDb:
                 connection.execute(
                     sqlalchemy.insert(sqlalchemy_store.ClientMessageRow).values(
                         client_message_id="msg-old",
-                        conversation_id="conv-1",
                         created_at_ms=1_700_000_000_000,
                     ),
                 )

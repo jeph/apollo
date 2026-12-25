@@ -138,7 +138,6 @@ def load() -> HermesApi:
                 iter_plugin_command_entries=_method(
                     registry, "_iter_plugin_command_entries"
                 ),
-                category_label=_method(registry, "category_label"),
             ),
         )
     except (AttributeError, TypeError) as exc:

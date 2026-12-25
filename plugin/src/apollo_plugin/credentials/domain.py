@@ -85,7 +85,7 @@ class PairedDevice:
     shared_secret: bytes
     preview_key: bytes
     paired_at: dt.datetime
-    last_seen_at: dt.datetime | None = None
+    last_seen_at: dt.datetime
     push_grant: str | None = dataclasses.field(default=None, repr=False)
     push_destination: str | None = dataclasses.field(default=None, repr=False)
 
@@ -105,7 +105,7 @@ class PairedDevice:
         if self.paired_at.tzinfo is None:
             msg = "paired_at must be timezone-aware"
             raise InvalidDeviceRecordError(msg)
-        if self.last_seen_at is not None and self.last_seen_at.tzinfo is None:
+        if self.last_seen_at.tzinfo is None:
             msg = "last_seen_at must be timezone-aware"
             raise InvalidDeviceRecordError(msg)
 

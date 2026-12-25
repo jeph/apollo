@@ -74,16 +74,15 @@ def default_apk() -> pathlib.Path:
 
 
 def format_env_endpoints(endpoints: stack_domain.StackEndpoints) -> str:
-    voice_port = endpoints.fake_voice_port
     pairs = (
         ("PROJECT", endpoints.project),
         ("RELAY_PORT", str(endpoints.relay_port)),
         ("FAKE_LLM_PORT", str(endpoints.fake_llm_port)),
-        ("FAKE_VOICE_PORT", "" if voice_port is None else str(voice_port)),
+        ("FAKE_VOICE_PORT", str(endpoints.fake_voice_port)),
         ("RELAY_HTTP_URL", endpoints.relay_http_url),
         ("RELAY_WS_URL", endpoints.relay_ws_url),
         ("FAKE_LLM_URL", endpoints.fake_llm_url),
-        ("FAKE_VOICE_URL", endpoints.fake_voice_url or ""),
+        ("FAKE_VOICE_URL", endpoints.fake_voice_url),
         ("ANDROID_ADB_REVERSE", endpoints.android_adb_reverse),
     )
     return "\n".join(f"{key}={shlex.quote(value)}" for key, value in pairs)

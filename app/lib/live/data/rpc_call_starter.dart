@@ -15,10 +15,7 @@ final class RpcCallStarter implements CallStarter {
   final ApolloRpcClient? Function() _client;
   final String Function() _language;
   final Future<String?> Function() _timeZone;
-
-  /// Returns null for the default name. Plugins from before agents had names
-  /// refuse requests with one.
-  final String? Function() _agentName;
+  final String Function() _agentName;
 
   @override
   Future<String> answer(
@@ -29,7 +26,7 @@ final class RpcCallStarter implements CallStarter {
     final client = _client();
     if (client == null) throw const CallUnavailable();
     try {
-      final call = await client.startLive(
+      return await client.startLive(
         conversationId: conversationId,
         offerSdp: offer,
         voice: voice,
@@ -37,7 +34,6 @@ final class RpcCallStarter implements CallStarter {
         timeZone: await _timeZone(),
         agentName: _agentName(),
       );
-      return call.answerSdp;
     } on ApolloRpcException catch (error) {
       throw switch (error) {
         LiveNotSignedInRpcException() => const NotSignedIn(),

@@ -81,11 +81,10 @@ final class ApprovalActionHandler {
     required String body,
     required bool waiting,
   }) async {
-    final identity = await noticeIdentity(_sha256, action.conversationId);
     await _post(
       SystemNotice(
         destination: action.conversationId,
-        id: identity.id,
+        id: await noticeId(_sha256, action.conversationId),
         title: title,
         body: body,
         waiting: waiting,

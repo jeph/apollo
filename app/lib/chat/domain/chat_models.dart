@@ -112,38 +112,6 @@ final class Conversation {
       latestMessageId != null &&
       (lastReadMessageId == null || latestMessageId! > lastReadMessageId!);
 
-  Conversation copyWith({
-    String? title,
-    bool clearTitle = false,
-    String? emoji,
-    bool clearEmoji = false,
-    int? latestMessageId,
-    bool clearLatestMessageId = false,
-    int? lastReadMessageId,
-    bool clearLastReadMessageId = false,
-    String? latestMessagePreview,
-    bool clearLatestMessagePreview = false,
-    DateTime? createdAt,
-    DateTime? updatedAt,
-  }) {
-    return Conversation(
-      id: id,
-      title: clearTitle ? null : (title ?? this.title),
-      emoji: clearEmoji ? null : (emoji ?? this.emoji),
-      latestMessageId: clearLatestMessageId
-          ? null
-          : (latestMessageId ?? this.latestMessageId),
-      lastReadMessageId: clearLastReadMessageId
-          ? null
-          : (lastReadMessageId ?? this.lastReadMessageId),
-      latestMessagePreview: clearLatestMessagePreview
-          ? null
-          : (latestMessagePreview ?? this.latestMessagePreview),
-      createdAt: createdAt ?? this.createdAt,
-      updatedAt: updatedAt ?? this.updatedAt,
-    );
-  }
-
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -378,7 +346,7 @@ final class IncomingChatMessage {
     );
   }
 
-  IncomingChatMessage withSteps(List<ActivityStep>? nextSteps) {
+  IncomingChatMessage withSteps(List<ActivityStep> nextSteps) {
     return IncomingChatMessage(
       conversationId: conversationId,
       serverMessageId: serverMessageId,
@@ -562,46 +530,33 @@ final class OutboxMessage {
 
 @immutable
 final class StreamingDraft {
-  new({
-    required this.conversationId,
-    required this.text,
-    required DateTime updatedAt,
-  }) : updatedAt = updatedAt.toUtc();
+  const new({required this.conversationId, required this.text});
 
   final String conversationId;
   final String text;
-  final DateTime updatedAt;
 
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
         (other is StreamingDraft &&
             other.conversationId == conversationId &&
-            other.text == text &&
-            other.updatedAt == updatedAt);
+            other.text == text);
   }
 
   @override
-  int get hashCode => Object.hash(conversationId, text, updatedAt);
+  int get hashCode => Object.hash(conversationId, text);
 
   @override
   String toString() =>
       'StreamingDraft(conversationId: $conversationId, '
-      'length: ${text.length}, updatedAt: $updatedAt)';
+      'length: ${text.length})';
 }
 
 @immutable
 final class FailedTurnState {
-  new({
-    required this.conversationId,
-    required DateTime failedAt,
-    this.clientMessageId,
-    this.error,
-  }) : failedAt = failedAt.toUtc();
+  const new({required this.conversationId, this.error});
 
   final String conversationId;
-  final DateTime failedAt;
-  final String? clientMessageId;
   final String? error;
 
   @override
@@ -609,20 +564,15 @@ final class FailedTurnState {
     return identical(this, other) ||
         (other is FailedTurnState &&
             other.conversationId == conversationId &&
-            other.failedAt == failedAt &&
-            other.clientMessageId == clientMessageId &&
             other.error == error);
   }
 
   @override
-  int get hashCode =>
-      Object.hash(conversationId, failedAt, clientMessageId, error);
+  int get hashCode => Object.hash(conversationId, error);
 
   @override
   String toString() =>
-      'FailedTurnState(conversationId: $conversationId, '
-      'failedAt: $failedAt, clientMessageId: $clientMessageId, '
-      'error: $error)';
+      'FailedTurnState(conversationId: $conversationId, error: $error)';
 }
 
 @immutable

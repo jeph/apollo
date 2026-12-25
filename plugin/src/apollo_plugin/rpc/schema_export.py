@@ -22,9 +22,11 @@ DEFAULT_SCHEMA_RELATIVE_PATH = pathlib.Path("schema") / "wire_schema.json"
 
 def build_wire_schema() -> dict[str, Any]:
     fields: dict[str, Any] = {"rpc_error_data": wire_models.RpcErrorData}
-    for method in (*contract.METHODS, *contract.NOTIFICATIONS):
+    for method in contract.METHODS:
         fields[f"{method.name}_params"] = method.params
         fields[f"{method.name}_result"] = method.result
+    for method in contract.NOTIFICATIONS:
+        fields[f"{method.name}_params"] = method.params
     for name, model in contract.EVENTS.items():
         fields[f"{name}_event_params"] = model
     root = pydantic.create_model("ApolloWireSchema", **fields)
@@ -43,10 +45,6 @@ def build_wire_schema() -> dict[str, Any]:
         },
         "events": {name: model.__name__ for name, model in contract.EVENTS.items()},
         "errors": jsonrpc_adapter.error_codes(),
-        "standard_errors": {
-            "parse_error": jsonrpc_adapter.JSONRPC_PARSE_ERROR_CODE,
-            "method_not_found": jsonrpc_adapter.JSONRPC_METHOD_NOT_FOUND_CODE,
-        },
     }
     return schema
 

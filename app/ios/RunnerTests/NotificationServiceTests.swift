@@ -221,7 +221,6 @@ struct NotificationServiceTests {
       "conversation_id": vector.conversationID,
       "kind": vector.kind,
       "preview": vector.preview,
-      "tag": "collapse-id",
       "aps": [
         "alert": ["title": content.title, "body": content.body],
         "mutable-content": 1,

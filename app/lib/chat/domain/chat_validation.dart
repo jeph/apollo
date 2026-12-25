@@ -20,7 +20,8 @@ bool isValidConversationId(String raw) =>
 bool isValidClientMessageId(String raw) =>
     _identifierValidationError(raw) == null;
 
-bool isValidPromptId(String raw) => _promptIdValidationError(raw) == null;
+bool isValidPromptId(String raw) =>
+    _validatePatternIdentifier(raw, _promptIdPattern) == null;
 
 String validateConversationId(String raw) {
   final error = _conversationIdValidationError(raw);
@@ -34,14 +35,6 @@ String validateClientMessageId(String raw) {
   final error = _identifierValidationError(raw);
   if (error != null) {
     throw ArgumentError.value(raw, 'clientMessageId', error);
-  }
-  return raw;
-}
-
-String validatePromptId(String raw) {
-  final error = _promptIdValidationError(raw);
-  if (error != null) {
-    throw ArgumentError.value(raw, 'promptId', error);
   }
   return raw;
 }
@@ -151,9 +144,6 @@ String? _conversationIdValidationError(String raw) {
 
 String? _identifierValidationError(String raw) =>
     _validatePatternIdentifier(raw, _identifierPattern);
-
-String? _promptIdValidationError(String raw) =>
-    _validatePatternIdentifier(raw, _promptIdPattern);
 
 String? _validatePatternIdentifier(String raw, RegExp pattern) {
   if (raw.isEmpty || raw.length > maxChatIdentifierLength) {

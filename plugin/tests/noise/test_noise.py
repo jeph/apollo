@@ -393,7 +393,7 @@ class TestMessageCompression:
             b'{"jsonrpc":"2.0","method":"delta","params":{'
             b'"conversation_id":"20260311_142530_a1b2c3d4",'
             b'"delta":"Three flights to Lisbon would work",'
-            b'"timestamp_ms":1773238530123,"reset":false}}'
+            b'"reset":false}}'
         )
 
         (frame,) = domain.encode_message(update)
@@ -404,7 +404,7 @@ class TestMessageCompression:
     def test_should_keep_the_dictionary_of_a_protocol_version_unchanged(self) -> None:
         checksum = zlib.adler32(compression_dictionary.DICTIONARY)
 
-        assert (rpc_domain.PROTOCOL_VERSION, checksum) == (4, 3831955261), (
+        assert (rpc_domain.PROTOCOL_VERSION, checksum) == (1, 717009588), (
             "Changing the dictionary needs a new protocol version"
         )
 

@@ -105,7 +105,7 @@ You can also download Apollo from the [latest release](https://github.com/jeph/a
 
 Apollo checks GitHub daily while the desktop app is running. Open **Settings → Updates** or choose **Updates** on the pairing screen to check manually or change update settings.
 
-- **macOS** — Apollo downloads signed updates in the background and installs them when you quit, including for Homebrew installs. Choose **Update now** to install sooner, or turn off **Install automatically** to review each update first. If an older copy still opens a browser, replace it once using the latest DMG or `brew upgrade --cask jeph/tap/apollo`.
+- **macOS** — Apollo downloads signed updates in the background and installs them when you quit, including for Homebrew installs. Choose **Update now** to install sooner, or turn off **Install automatically** to review each update first.
 - **Windows** — Choose **Download update** or turn on automatic downloads. Apollo verifies the ZIP before opening it. Quit Apollo and extract the complete folder to a new location before starting the new copy.
 
 Run `hermes apollo pair` on the Hermes machine, then type or paste the full `apollo://pair` link in the desktop app and press Enter. Each computer needs its own one-time code. See the [desktop guide](docs/DESKTOP.md) for shortcuts and source builds.
@@ -130,8 +130,7 @@ Run `hermes apollo devices` to see paired phones. To disconnect one, run `hermes
 
 If your agent goes by another name, such as Jarvis, open **Settings → Agent name** and enter it. Apollo then uses it wherever it means the agent, such as **Ask Jarvis**, and the voice in Live introduces itself with it. The app itself is still called Apollo. Each phone or computer has its own setting, and leaving it empty brings back the default.
 
-- The name doesn't change how Hermes answers typed messages. Give Hermes its persona on the Hermes machine.
-- To use the name in Live, update Apollo's plugin first. Older plugins refuse calls with a name.
+The name doesn't change how Hermes answers typed messages. Give Hermes its persona on the Hermes machine.
 
 ### Send to Apollo
 
@@ -361,7 +360,7 @@ uv run --project dev apollo-dev stack info my-task
 uv run --project dev apollo-dev stack health my-task
 ```
 
-`up` prints the endpoints as JSON. `info` also shows container status. `health` checks `/health` on the relay, `fake-llm` and `fake-voice`. To load the addresses into your shell, use `--format env` with `up` or `info`. In a stack that was started before `fake-voice` existed, its fields are `null` in JSON and empty in the shell. Run `stack up` again to add it.
+`up` prints the endpoints as JSON. `info` also shows container status. `health` checks `/health` on the relay, `fake-llm` and `fake-voice`. To load the addresses into your shell, use `--format env` with `up` or `info`.
 
 ```bash
 eval "$(uv run --project dev apollo-dev stack info my-task --format env)"

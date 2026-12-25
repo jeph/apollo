@@ -588,15 +588,7 @@ void main() {
         ('trip', true),
       );
 
-      stack.gatewayClient.emitEvent(
-        ChatPromptClosedEvent(
-          conversationId: 'trip',
-          promptId: 'prompt:1',
-          kind: ChatPromptKind.question,
-          reason: ChatPromptCloseReason.answered,
-          timestamp: stack.clock.now(),
-        ),
-      );
+      stack.gatewayClient.emitEvent(const ChatPromptClosedEvent('prompt:1'));
       await settle(tester);
       expect(edge.reports.last.needsAnswer, isFalse);
       await disconnect(tester);

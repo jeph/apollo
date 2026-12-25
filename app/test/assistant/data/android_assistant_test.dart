@@ -302,10 +302,10 @@ void main() {
         },
       ),
       (
-        const NotSharing(problem: SharingProblem.pluginTooOld),
+        const NotSharing(problem: SharingProblem.usedUp),
         {
           'state': 'off',
-          'problem': 'Sharing needs a newer Hermes',
+          'problem': 'Your ChatGPT plan can’t read the screen now',
           'canRetry': false,
         },
       ),

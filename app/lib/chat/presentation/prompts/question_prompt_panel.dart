@@ -113,7 +113,6 @@ class _QuestionPromptPanelState extends State<QuestionPromptPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _QuestionHeader(
-          allowSkip: question.allowSkip,
           isSubmitting: widget.isSubmitting,
           onSkip: () =>
               unawaited(widget.onRespond(const ChatSkipQuestionResponse())),
@@ -168,7 +167,7 @@ class _QuestionPromptPanelState extends State<QuestionPromptPanel> {
                 ? null
                 : () => unawaited(_submitMultiChoices()),
           ),
-        ] else if (question.acceptsText) ...[
+        ] else ...[
           const SizedBox(height: 8),
           _QuestionFreeTextField(
             controller: _textController,
@@ -186,13 +185,8 @@ class _QuestionPromptPanelState extends State<QuestionPromptPanel> {
 }
 
 class _QuestionHeader extends StatelessWidget {
-  const new({
-    required this.allowSkip,
-    required this.isSubmitting,
-    required this.onSkip,
-  });
+  const new({required this.isSubmitting, required this.onSkip});
 
-  final bool allowSkip;
   final bool isSubmitting;
   final VoidCallback onSkip;
 
@@ -212,13 +206,12 @@ class _QuestionHeader extends StatelessWidget {
                   .copyWith(color: colors.ink2),
             ),
           ),
-          if (allowSkip)
-            PromptHeaderButton(
-              key: const ValueKey<String>('question-skip-button'),
-              label: 'Skip',
-              semanticLabel: 'Skip question',
-              onTap: isSubmitting ? null : onSkip,
-            ),
+          PromptHeaderButton(
+            key: const ValueKey<String>('question-skip-button'),
+            label: 'Skip',
+            semanticLabel: 'Skip question',
+            onTap: isSubmitting ? null : onSkip,
+          ),
         ],
       ),
     );

@@ -128,8 +128,12 @@ class TestHermesTurnHookBridge:
             bridge.handle_pre_api_request(platform="apollo", turn_id="draw")
             for part in ("```", "\n", "  |", "\n``` "):
                 vars(agent)["_stream_callback"](part)
-                bridge.handle_stream_delta(surface="apollo", turn_id="draw", delta=part)
-            bridge.handle_stream_delta(surface="apollo", turn_id="next", delta="Next")
+                bridge.handle_stream_delta(
+                    surface="apollo", turn_id="draw", delta=part, kind="text"
+                )
+            bridge.handle_stream_delta(
+                surface="apollo", turn_id="next", delta="Next", kind="text"
+            )
             await asyncio.sleep(0)
             return sink.deltas
 
@@ -349,6 +353,7 @@ class TestHermesTurnHookBridge:
                 surface="apollo",
                 session_id="sess-t",
                 delta="dropped-before-bind",
+                kind="text",
             )
             bridge.bind(asyncio.get_running_loop(), sink)
 
@@ -360,6 +365,7 @@ class TestHermesTurnHookBridge:
                         surface="apollo",
                         session_id="sess-t",
                         delta=chunk,
+                        kind="text",
                         turn_id="turn-42",
                     )
 
@@ -373,6 +379,7 @@ class TestHermesTurnHookBridge:
                 surface="apollo",
                 session_id="sess-t",
                 delta="dropped-after-unbind",
+                kind="text",
             )
             await asyncio.sleep(0)
             return sink.deltas
@@ -421,13 +428,6 @@ class TestHermesTurnHookBridge:
                 turn_id="turn-7",
                 iteration=2,
             )
-            bridge.handle_stream_end(
-                surface="apollo",
-                session_id="sess-1",
-                error="error without finished flag",
-                turn_id="turn-7",
-                iteration=3,
-            )
             await asyncio.sleep(0)
             return sink.stream_ends
 
@@ -436,7 +436,6 @@ class TestHermesTurnHookBridge:
         assert received == [
             ("conv-1", False, "stream timed out", "turn-7", 2),
             ("conv-1", True, None, "turn-7", 2),
-            ("conv-1", False, "error without finished flag", "turn-7", 3),
         ]
 
     def test_should_forward_api_request_error_and_format_fallbacks_cleanly(
@@ -513,9 +512,6 @@ class TestHermesTurnHookBridge:
                 chat_domain.TurnFailure(
                     source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
                     message="Error code: 503 - upstream overloaded 🔥",
-                    reason="overloaded",
-                    status_code=503,
-                    retryable=True,
                     turn_id="turn-1",
                     api_call_count=1,
                 ),
@@ -525,9 +521,6 @@ class TestHermesTurnHookBridge:
                 chat_domain.TurnFailure(
                     source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
                     message="HTTP 429: rate_limit",
-                    reason="rate_limit",
-                    status_code=429,
-                    retryable=False,
                     turn_id="turn-1",
                     api_call_count=2,
                 ),
@@ -537,9 +530,6 @@ class TestHermesTurnHookBridge:
                 chat_domain.TurnFailure(
                     source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
                     message="ContentPolicyBlocked",
-                    reason=None,
-                    status_code=None,
-                    retryable=None,
                     turn_id="turn-1",
                     api_call_count=3,
                 ),
@@ -549,9 +539,6 @@ class TestHermesTurnHookBridge:
                 chat_domain.TurnFailure(
                     source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
                     message=chat_domain.DEFAULT_API_ERROR_MESSAGE,
-                    reason=None,
-                    status_code=None,
-                    retryable=None,
                     turn_id="turn-1",
                     api_call_count=4,
                 ),

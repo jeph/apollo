@@ -29,7 +29,6 @@ class CommandsRpcAdapter:
                     description=command.description,
                     aliases=command.aliases,
                     args_hint=command.args_hint,
-                    category=command.category,
                     subcommands=command.subcommands,
                 )
                 for command in commands

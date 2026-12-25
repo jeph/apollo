@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib
+from typing import Any
 
 import emoji
 
@@ -17,16 +18,14 @@ class HermesEmojiPicker:
         self._context = context
 
     async def choose(self, excerpt: str) -> str | None:
+        native: Any = self._context
         try:
-            complete = getattr(getattr(self._context, "llm", None), "acomplete", None)
-            if not callable(complete):
-                return None
             redactor = importlib.import_module("agent.redact")
             topic = redactor.redact_sensitive_text(
                 excerpt, force=True, redact_url_credentials=True
             )
             async with asyncio.timeout(30):
-                result = await complete(
+                result = await native.llm.acomplete(
                     messages=[
                         {"role": "system", "content": _PROMPT},
                         {"role": "user", "content": topic},
@@ -37,8 +36,7 @@ class HermesEmojiPicker:
         except Exception as error:
             message = f"Conversation emoji unavailable ({type(error).__name__})"
             raise RuntimeError(message) from error
-        text = getattr(result, "text", None)
-        return single_emoji(text) if isinstance(text, str) else None
+        return single_emoji(result.text)
 
 
 def single_emoji(text: str) -> str | None:

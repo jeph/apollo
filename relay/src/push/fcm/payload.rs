@@ -33,8 +33,6 @@ enum Data<'a> {
         message_id: Option<&'a str>,
         #[serde(skip_serializing_if = "Option::is_none")]
         preview: Option<&'a str>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        tag: Option<&'a str>,
     },
     Challenge {
         push_request: &'a str,
@@ -148,16 +146,15 @@ fn encode_notification(push: &Notification, now: SystemTime) -> Result<Bytes, se
     let expiration = (timestamp + NOTIFICATION_TTL_SECONDS).to_string();
     let ttl = format!("{NOTIFICATION_TTL_SECONDS}s");
     let message_id = push.message_id.map(|id| id.to_string());
-    let data = |tag, preview| Data::Notification {
+    let data = |preview| Data::Notification {
         pairing: &push.pairing,
         conversation_id: &push.conversation_id,
         kind: push.kind.as_str(),
         message_id: message_id.as_deref(),
         preview,
-        tag,
     };
     let body = match push.kind {
-        Kind::Read => return encode_background(&push.fid, data(None, None), &ttl, &expiration),
+        Kind::Read => return encode_background(&push.fid, data(None), &ttl, &expiration),
         Kind::Reply => "New reply",
         Kind::Waiting => "Waiting for your answer",
         Kind::Inbox => "New in your Inbox",
@@ -165,27 +162,27 @@ fn encode_notification(push: &Notification, now: SystemTime) -> Result<Bytes, se
         Kind::QuestionTimeout => "The question timed out",
         Kind::ApprovalTimeout => "The approval timed out",
     };
-    let tag = URL_SAFE_NO_PAD.encode(Sha256::digest(&push.conversation_id));
-    let reply_tag = message_id.as_ref().map(|id| {
-        let digest = Sha256::new()
+    let collapse_digest = match &message_id {
+        Some(id) => Sha256::new()
             .chain_update(&push.pairing)
             .chain_update(b"\n")
             .chain_update(&push.conversation_id)
             .chain_update(b"\n")
             .chain_update(id)
-            .finalize();
-        URL_SAFE_NO_PAD.encode(digest)
-    });
+            .finalize(),
+        None => Sha256::digest(&push.conversation_id),
+    };
+    let collapse_id = URL_SAFE_NO_PAD.encode(collapse_digest);
     let message = Message {
         fid: &push.fid,
-        data: data(Some(&tag), push.preview.as_deref()),
+        data: data(push.preview.as_deref()),
         android: Android {
             priority: "HIGH",
             ttl: &ttl,
         },
         apns: Apns {
             headers: Headers {
-                collapse_id: Some(reply_tag.as_deref().unwrap_or(&tag)),
+                collapse_id: Some(&collapse_id),
                 priority: "10",
                 push_type: "alert",
                 expiration: &expiration,
@@ -272,8 +269,7 @@ mod fcm_message {
                     "pairing": PAIRING,
                     "conversation_id": "abc",
                     "kind": "waiting",
-                    "preview": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
-                    "tag": "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0"
+                    "preview": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
                 },
                 "android": { "priority": "HIGH", "ttl": "300s" },
                 "apns": {
@@ -355,8 +351,7 @@ mod fcm_message {
             "conversation_id": "abc",
             "kind": "reply",
             "message_id": "9223372036854775807",
-            "preview": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
-            "tag": "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0"
+            "preview": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
         });
 
         let actual: Value = serde_json::from_slice(&encode(&push, SystemTime::UNIX_EPOCH)?)?;
@@ -424,8 +419,7 @@ mod fcm_message {
             let expected = json!({
                 "pairing": PAIRING,
                 "conversation_id": "abc",
-                "kind": name,
-                "tag": "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0"
+                "kind": name
             });
 
             let actual: Value = serde_json::from_slice(&encode(&push, SystemTime::UNIX_EPOCH)?)?;
@@ -433,7 +427,7 @@ mod fcm_message {
             assert_eq!(actual.pointer("/message/data"), Some(&expected));
             assert_eq!(
                 actual.pointer("/message/apns/headers/apns-collapse-id"),
-                expected.get("tag")
+                Some(&json!("ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0"))
             );
             assert_eq!(
                 actual.pointer("/message/apns/payload/aps/alert/body"),

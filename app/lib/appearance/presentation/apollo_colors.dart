@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 @immutable
 final class ApolloColors extends ThemeExtension<ApolloColors> {
   const new({
-    required this.paletteName,
     required this.bg,
     required this.raise,
     required this.sunk,
@@ -27,7 +26,6 @@ final class ApolloColors extends ThemeExtension<ApolloColors> {
   static const Color voicePlayInk = Colors.white;
 
   static const mocha = ApolloColors(
-    paletteName: 'Catppuccin Mocha',
     bg: Color(0xFF1E1E2E),
     raise: Color(0xFF27273A),
     sunk: Color(0xFF2B2C3F),
@@ -48,7 +46,6 @@ final class ApolloColors extends ThemeExtension<ApolloColors> {
   );
 
   static const latte = ApolloColors(
-    paletteName: 'Catppuccin Latte',
     bg: Color(0xFFEFF1F5),
     raise: Color(0xFFF7F8FB),
     sunk: Color(0xFFDCE0E8),
@@ -68,7 +65,6 @@ final class ApolloColors extends ThemeExtension<ApolloColors> {
     scrim: Color(0x6B4C4F69),
   );
 
-  final String paletteName;
   final Color bg;
   final Color raise;
   final Color sunk;
@@ -89,7 +85,6 @@ final class ApolloColors extends ThemeExtension<ApolloColors> {
 
   @override
   ApolloColors copyWith({
-    String? paletteName,
     Color? bg,
     Color? raise,
     Color? sunk,
@@ -109,7 +104,6 @@ final class ApolloColors extends ThemeExtension<ApolloColors> {
     Color? scrim,
   }) {
     return ApolloColors(
-      paletteName: paletteName ?? this.paletteName,
       bg: bg ?? this.bg,
       raise: raise ?? this.raise,
       sunk: sunk ?? this.sunk,
@@ -136,7 +130,6 @@ final class ApolloColors extends ThemeExtension<ApolloColors> {
       return this;
     }
     return ApolloColors(
-      paletteName: t < 0.5 ? paletteName : other.paletteName,
       bg: Color.lerp(bg, other.bg, t)!,
       raise: Color.lerp(raise, other.raise, t)!,
       sunk: Color.lerp(sunk, other.sunk, t)!,

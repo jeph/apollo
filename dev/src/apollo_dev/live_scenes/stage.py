@@ -28,7 +28,6 @@ _ASSISTANT_ROLE = "android.app.role.ASSISTANT"
 _KEY_ASSISTANT = 219
 _KEY_WAKE = 224
 _KEY_SLEEP = 223
-_KEY_BACK = 4
 _KEY_HOME = 3
 _KEY_ANSWER = 5
 _KEY_ENTER = 66
@@ -163,9 +162,6 @@ class Stage:
     def hold_power(self) -> None:
         self._press(_KEY_ASSISTANT)
 
-    def go_back(self) -> None:
-        self._press(_KEY_BACK)
-
     def go_home(self) -> None:
         """Leave the app in front, and wait until that can't close a new card."""
         self._press(_KEY_HOME)
@@ -286,9 +282,6 @@ class Stage:
 
     def use_up_voice(self, resets_at: int) -> None:
         self._voice.set_allowance(voice_domain.Allowance(100, resets_at))
-
-    def refill_voice(self) -> None:
-        self._voice.set_allowance(voice_domain.Allowance(0))
 
     def cue(self) -> None:
         self._voice.cue()

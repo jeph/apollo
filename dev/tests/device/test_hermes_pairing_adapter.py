@@ -14,7 +14,7 @@ class FakeStack(stack_domain.StackController):
     def info(self, task_id: str) -> stack_domain.StackInfo:
         port = stack_domain.HostPort(stack_domain.LOOPBACK, 32_779)
         return stack_domain.StackInfo(
-            stack_domain.build_endpoints(task_id, port, port, None), ()
+            stack_domain.build_endpoints(task_id, port, port, port), ()
         )
 
     def read_hermes(self, task_id: str, command: tuple[str, ...]) -> str:
@@ -26,11 +26,11 @@ class TestStackPairingHost:
     def test_should_issue_a_code_for_the_relay_as_the_emulator_reaches_it(
         self,
     ) -> None:
-        stack = FakeStack('{"pairing_code": "apollo://pair?v=2", "ttl_seconds": 600}')
+        stack = FakeStack('{"pairing_code": "apollo://pair?v=1", "ttl_seconds": 600}')
 
         code = hermes_pairing_adapter.StackPairingHost(stack).issue_code("demo")
 
-        assert code == "apollo://pair?v=2"
+        assert code == "apollo://pair?v=1"
         relay = "APOLLO_RELAY_URL=ws://10.0.2.2:32779"
         assert stack.commands == [
             ("demo", ("env", relay, "hermes", "apollo", "pair", "--json"))

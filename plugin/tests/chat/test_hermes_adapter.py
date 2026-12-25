@@ -105,6 +105,10 @@ class _FakeBasePlatformAdapter:
         self.marked_connected = False
         self.marked_disconnected = False
         self.handlers_wired = False
+        self.gateway_runner = types.SimpleNamespace(
+            _peek_session_state=lambda _key: None,
+            _effective_busy_input_mode=lambda _source: "interrupt",
+        )
 
     def _source_session_key(self, source: _FakeSource) -> str:
         return f"apollo:dm:{source.chat_id}"
@@ -268,13 +272,8 @@ class _InMemoryDedupStore:
     def __init__(self) -> None:
         self._seen: set[str] = set()
 
-    def try_record(
-        self,
-        client_message_id: str,
-        conversation_id: str,
-        created_at: dt.datetime,
-    ) -> bool:
-        del conversation_id, created_at
+    def try_record(self, client_message_id: str, created_at: dt.datetime) -> bool:
+        del created_at
         if client_message_id in self._seen:
             return False
         self._seen.add(client_message_id)
@@ -888,7 +887,8 @@ class TestHermesBusyInput:
     ) -> None:
         adapter, _, publisher, _ = _create_test_adapter()
         adapter.gateway_runner = types.SimpleNamespace(
-            _effective_busy_input_mode=lambda _source: mode
+            _effective_busy_input_mode=lambda _source: mode,
+            _peek_session_state=lambda _key: None,
         )
         sender = chat_domain.AuthenticatedSender("dev-1", "Phone")
         _install_module(
@@ -1599,9 +1599,7 @@ class TestLiveRequests:
             await gateway.adapter.disconnect()
             return result
 
-        assert asyncio.run(_exercise()) == chat_domain.StopTurnResult(
-            "conv-1", stopped=True
-        )
+        assert asyncio.run(_exercise()) == chat_domain.StopTurnResult(stopped=True)
         assert [event.text for event in gateway.adapter.handled_events] == ["/stop"]
         assert [
             (event.client_message_id, event.pending_kind)
@@ -1696,13 +1694,11 @@ class TestSessionResolver:
                 session_id="sess-apollo",
                 source="apollo",
                 chat_id="conv-stream",
-                thread_id=None,
             ),
             "sess-discord": hermes_store.Session(
                 session_id="sess-discord",
                 source="discord",
                 chat_id="chan-99",
-                thread_id=None,
             ),
         }
 

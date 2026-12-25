@@ -13,7 +13,6 @@ class SlashCommand:
     description: str
     aliases: tuple[str, ...] = ()
     args_hint: str | None = None
-    category: str | None = None
     subcommands: tuple[str, ...] = ()
 
 
@@ -64,7 +63,6 @@ class CommandRegistryService:
                     description=raw.description,
                     aliases=aliases,
                     args_hint=raw.args_hint,
-                    category=raw.category,
                     subcommands=subcommands,
                 ),
             )

@@ -17,7 +17,6 @@ final class IsolateGatewayConnector implements GatewayConnector {
     required RelayConnectionTarget target,
     required Uint8List psk,
     required Uint8List remoteStaticPublicKey,
-    required int protocolVersion,
     SyncPosition? syncFrom,
   }) async {
     final channel = _IsolateGatewayChannel();
@@ -30,7 +29,6 @@ final class IsolateGatewayConnector implements GatewayConnector {
         target: target,
         psk: psk,
         remoteStaticPublicKey: remoteStaticPublicKey,
-        protocolVersion: protocolVersion,
         syncFrom: syncFrom,
       ),
       onExit: channel.events,
@@ -48,7 +46,6 @@ typedef _ConnectionRequest = ({
   RelayConnectionTarget target,
   Uint8List psk,
   Uint8List remoteStaticPublicKey,
-  int protocolVersion,
   SyncPosition? syncFrom,
 });
 
@@ -83,15 +80,9 @@ sealed class _Event {
 }
 
 final class _Opened extends _Event {
-  const new({
-    required this.commands,
-    required this.helloInfo,
-    required this.handshakeHash,
-  });
+  const new(this.commands);
 
   final SendPort commands;
-  final HelloInfo helloInfo;
-  final Uint8List handshakeHash;
 }
 
 final class _Received extends _Event {
@@ -127,12 +118,6 @@ final class _IsolateGatewayChannel implements GatewayChannel {
   SendPort get events => _events.sendPort;
 
   Future<void> get opened => _opened.future;
-
-  @override
-  late final HelloInfo helloInfo;
-
-  @override
-  late final Uint8List handshakeHash;
 
   @override
   RpcTransportException? remoteEnd;
@@ -175,8 +160,6 @@ final class _IsolateGatewayChannel implements GatewayChannel {
 
   void _open(_Opened event) {
     _commands = event.commands;
-    helloInfo = event.helloInfo;
-    handshakeHash = event.handshakeHash;
     _outbound.stream.listen(
       (message) => _commands.send(_Send(message)),
       onDone: () => _commands.send(const _Close()),
@@ -234,7 +217,6 @@ Future<void> _relay(_ConnectionRequest request, ReceivePort commands) async {
       target: request.target,
       psk: request.psk,
       remoteStaticPublicKey: request.remoteStaticPublicKey,
-      protocolVersion: request.protocolVersion,
       syncFrom: request.syncFrom,
     );
   } on Object catch (error, stackTrace) {
@@ -243,13 +225,7 @@ Future<void> _relay(_ConnectionRequest request, ReceivePort commands) async {
     return;
   }
 
-  events.send(
-    _Opened(
-      commands: commands.sendPort,
-      helloInfo: channel.helloInfo,
-      handshakeHash: channel.handshakeHash,
-    ),
-  );
+  events.send(_Opened(commands.sendPort));
   commands.listen((command) {
     switch (command as _Command?) {
       case _Send(:final message):

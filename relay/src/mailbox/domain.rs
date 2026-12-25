@@ -137,18 +137,6 @@ impl MailboxId {
     }
 }
 
-impl fmt::Display for MailboxId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl AsRef<str> for MailboxId {
-    fn as_ref(&self) -> &str {
-        &self.0
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SessionId(String);
 
@@ -168,18 +156,6 @@ impl SessionId {
     }
 }
 
-impl fmt::Display for SessionId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl AsRef<str> for SessionId {
-    fn as_ref(&self) -> &str {
-        &self.0
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DeviceId(String);
 
@@ -190,18 +166,6 @@ impl DeviceId {
 
     #[must_use]
     pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Display for DeviceId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl AsRef<str> for DeviceId {
-    fn as_ref(&self) -> &str {
         &self.0
     }
 }
@@ -277,7 +241,6 @@ pub trait SessionIdGenerator: Send + Sync {
 
 #[derive(Debug)]
 pub struct PluginRegistration {
-    pub mailbox_id: MailboxId,
     pub registration_id: RegistrationId,
     pub commands: mpsc::Receiver<PluginControlCommand>,
     pub replaced: oneshot::Receiver<()>,
@@ -286,7 +249,6 @@ pub struct PluginRegistration {
 
 pub struct PendingAppSession<P> {
     pub session_id: SessionId,
-    pub mailbox_id: MailboxId,
     pub peer_rx: oneshot::Receiver<Result<P, PendingSessionFailure>>,
 }
 
@@ -294,7 +256,6 @@ impl<P> fmt::Debug for PendingAppSession<P> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("PendingAppSession")
             .field("session_id", &self.session_id)
-            .field("mailbox_id", &self.mailbox_id)
             .finish_non_exhaustive()
     }
 }
@@ -471,7 +432,7 @@ impl<P> MailboxRegistry<P> {
                 |existing| Arc::clone(&existing.push_slots),
             );
             let previous = state.plugins.insert(
-                mailbox_id.clone(),
+                mailbox_id,
                 RegisteredPlugin {
                     registration_id,
                     command_tx,
@@ -489,7 +450,6 @@ impl<P> MailboxRegistry<P> {
         };
 
         PluginRegistration {
-            mailbox_id,
             registration_id,
             commands,
             replaced,
@@ -554,7 +514,6 @@ impl<P> MailboxRegistry<P> {
 
         Ok(PendingAppSession {
             session_id,
-            mailbox_id: mailbox_id.clone(),
             peer_rx,
         })
     }

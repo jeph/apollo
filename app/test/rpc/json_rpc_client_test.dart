@@ -134,8 +134,19 @@ void main() {
       ]);
     });
 
-    test('should stay connected to a plugin without search', () async {
-      final connected = await connectChat((_) {});
+    test('should stay connected when Hermes cannot search now', () async {
+      final connected = await connectChat((peer) {
+        peer.registerMethod('search', (json_rpc_2.Parameters _) {
+          throw json_rpc_2.RpcException(
+            rpcErrorGatewayUnavailable,
+            'Gateway unavailable',
+            data: {
+              'reason': rpcReasonGatewayUnavailable,
+              'details': 'Hermes is restarting',
+            },
+          );
+        });
+      });
 
       await expectLater(
         connected.client.searchMessages('notice'),
@@ -144,16 +155,6 @@ void main() {
       expect(
         connected.client.connectionState,
         ChatGatewayConnectionState.connected,
-      );
-    });
-  });
-
-  group('Shared reads over Noise', () {
-    test('should report a failed read when the method is missing', () async {
-      final gateway = await connectChat((_) {});
-      await expectLater(
-        gateway.client.readConversation(conversationId: 'trip', throughId: 7),
-        throwsA(isA<ChatGatewayUnavailableException>()),
       );
     });
   });
@@ -221,7 +222,7 @@ void main() {
       'should keep checking while looks at the screen get no answer',
       () async {
         for (var look = 1; look <= 2; look++) {
-          client.lookAtScreen(Uint8List(3)).ignore();
+          client.lookAtScreen(Uint8List(3), agentName: 'Hermes').ignore();
           await pumpEventQueue();
         }
 
@@ -577,7 +578,7 @@ void main() {
       final gateway = await connectChat((peer) {
         peer.registerMethod('ack', (json_rpc_2.Parameters params) {
           acknowledged.add(params.value);
-          return {'ok': true};
+          return const <String, Object>{};
         });
       });
 
@@ -604,7 +605,6 @@ void main() {
           'request_id': 'look-2',
           'conversation_id': 'train',
           'picture': false,
-          'elements': true,
           'future_field': {'zoom': 2},
         });
 
@@ -617,7 +617,6 @@ void main() {
           requestId: 'look-2',
           conversationId: 'train',
           picture: false,
-          elements: true,
         ),
       ]);
       expect(
@@ -812,8 +811,6 @@ void main() {
           peer.registerMethod('send', (json_rpc_2.Parameters params) {
             requests.add(params.asMap);
             return const {
-              'conversation_id': 'thread',
-              'client_message_id': 'post',
               'deduplicated': true,
               'attachments': [metadata],
             };
@@ -851,12 +848,7 @@ void main() {
         ]);
         expect(
           receipt,
-          ChatSendReceipt(
-            conversationId: 'thread',
-            clientMessageId: 'post',
-            deduplicated: true,
-            attachments: const [file],
-          ),
+          ChatSendReceipt(deduplicated: true, attachments: const [file]),
         );
       },
     );
@@ -879,11 +871,9 @@ void main() {
             ..registerMethod(
               'history',
               (json_rpc_2.Parameters _) => const {
-                'conversation_id': 'thread',
                 'messages': [
                   {...message, 'steps': <Object?>[]},
                 ],
-                'fingerprint': 'v2:example',
                 'has_more': false,
                 'unchanged': false,
               },
@@ -929,6 +919,7 @@ void main() {
         expect(await event, ChatIncomingMessageEvent(incoming));
         final page = await gateway.client.fetchHistory(
           conversationId: 'thread',
+          limit: 25,
         );
         expect(page.messages, [incoming.withSteps(const [])]);
         expect(downloads, isEmpty);
@@ -979,8 +970,6 @@ void main() {
               received = params['data'].value as Uint8List;
               uploads.add(params['attachments'][0].asMap['inline_image']);
               return {
-                'conversation_id': 'thread',
-                'client_message_id': 'post',
                 'deduplicated': false,
                 'attachments': [
                   {...metadata, 'size_bytes': bytes.length},
@@ -1051,11 +1040,7 @@ void main() {
             })
             ..registerMethod('send', (json_rpc_2.Parameters _) {
               messages++;
-              return {
-                'conversation_id': 'thread',
-                'client_message_id': 'post',
-                'deduplicated': false,
-              };
+              return {'deduplicated': false};
             });
         });
 
@@ -1105,8 +1090,6 @@ void main() {
           ..registerMethod('send', (json_rpc_2.Parameters params) {
             uploads.add(params.asMap);
             return {
-              'conversation_id': 'thread',
-              'client_message_id': 'post',
               'deduplicated': false,
               'attachments': [
                 {...metadata, 'size_bytes': bytes.length},
@@ -1189,11 +1172,7 @@ void main() {
             ..registerMethod('send', (json_rpc_2.Parameters params) {
               final id = params['client_message_id'].asString;
               requests.add({id: params['attachments'].asList});
-              return {
-                'conversation_id': 'thread',
-                'client_message_id': id,
-                'deduplicated': false,
-              };
+              return {'deduplicated': false};
             });
         });
         final files = [
@@ -1265,11 +1244,7 @@ void main() {
           )
           ..registerMethod(
             'send',
-            (json_rpc_2.Parameters _) => {
-              'conversation_id': 'thread',
-              'client_message_id': 'post',
-              'deduplicated': false,
-            },
+            (json_rpc_2.Parameters _) => {'deduplicated': false},
           );
       });
 
@@ -1312,11 +1287,7 @@ void main() {
           })
           ..registerMethod('send', (json_rpc_2.Parameters _) {
             sent.complete();
-            return {
-              'conversation_id': 'thread',
-              'client_message_id': 'post',
-              'deduplicated': false,
-            };
+            return {'deduplicated': false};
           });
       });
 
@@ -1346,7 +1317,7 @@ void main() {
         acknowledge(index);
       }
 
-      expect((await receipt).clientMessageId, 'post');
+      expect((await receipt).deduplicated, isFalse);
     });
 
     test(
@@ -1722,14 +1693,13 @@ void main() {
     ) async {
       final keys = await generateX25519KeyPair();
       final gateway = PairedGateway(
-        relayUri: Uri.parse('https://relay.example.com/base'),
+        relayUri: Uri.parse('wss://relay.example.com/base'),
         mailboxId: 'paired-mailbox',
         pluginPublicKey: keys.publicKey,
         deviceId: 'old-device',
         deviceSecret: Uint8List.fromList(List<int>.filled(32, 7)),
         previewKey: Uint8List(32),
         gatewayFingerprint: '3F9AC21B77E04D18',
-        deviceName: 'Old phone',
       );
       final (clientTransport, serverTransport) = makeChannelPair();
       final connector = _FakeConnector(clientTransport);
@@ -1756,7 +1726,7 @@ void main() {
       expect(
         connector.connectedUri,
         Uri.parse(
-          'wss://relay.example.com/base/v2/app/paired-mailbox'
+          'wss://relay.example.com/base/v1/app/paired-mailbox'
           '?device_id=old-device',
         ),
       );
@@ -1877,11 +1847,11 @@ void main() {
       final client = await connect((peer) {
         peer.registerMethod('start_live', (json_rpc_2.Parameters params) {
           requests.add(params.value);
-          return {'call_id': 'call-1', 'answer_sdp': answer};
+          return {'answer_sdp': answer};
         });
       });
 
-      final call = await client.startLive(
+      final received = await client.startLive(
         conversationId: 'trip',
         offerSdp: offer,
         voice: 'marin',
@@ -1889,9 +1859,14 @@ void main() {
         timeZone: 'Europe/Lisbon',
         agentName: 'Señor Bot',
       );
-      await client.startLive(conversationId: 'trip', offerSdp: offer);
+      await client.startLive(
+        conversationId: 'trip',
+        offerSdp: offer,
+        language: 'en-US',
+        agentName: 'Hermes',
+      );
 
-      expect(call, StartedLiveCall(callId: 'call-1', answerSdp: answer));
+      expect(received, answer);
       expect(requests, [
         {
           'conversation_id': 'trip',
@@ -1901,7 +1876,12 @@ void main() {
           'time_zone': 'Europe/Lisbon',
           'agent_name': 'Señor Bot',
         },
-        {'conversation_id': 'trip', 'offer_sdp': offer},
+        {
+          'conversation_id': 'trip',
+          'offer_sdp': offer,
+          'language': 'en-US',
+          'agent_name': 'Hermes',
+        },
       ]);
     });
 
@@ -1951,7 +1931,10 @@ void main() {
         });
       });
 
-      expect(await client.lookAtScreen(jpeg), 'Settings ⚙️');
+      expect(
+        await client.lookAtScreen(jpeg, agentName: 'Hermes'),
+        'Settings ⚙️',
+      );
       expect(
         await client.lookAtScreen(
           jpeg,
@@ -1961,11 +1944,14 @@ void main() {
         isNull,
       );
       expect(requests, [
-        {'data': jpeg},
+        {'data': jpeg, 'agent_name': 'Hermes'},
         {'data': jpeg, 'question': 'Call her.', 'agent_name': 'Señor Bot'},
       ]);
       await expectLater(
-        client.lookAtScreen(Uint8List(maxScreenCaptureBytes + 1)),
+        client.lookAtScreen(
+          Uint8List(maxScreenCaptureBytes + 1),
+          agentName: 'Hermes',
+        ),
         throwsA(isA<InvalidRpcParamsException>()),
       );
     });
@@ -2000,17 +1986,12 @@ void main() {
       ),
       (
         'live_used_up',
-        {
-          'resets_at_ms': resetsAt.millisecondsSinceEpoch,
-          'provider_message': 'Voice is back at 6 😴',
-        },
-        isA<LiveUsedUpRpcException>()
-            .having((error) => error.resetsAt, 'resetsAt', resetsAt)
-            .having(
-              (error) => error.providerMessage,
-              'providerMessage',
-              'Voice is back at 6 😴',
-            ),
+        {'resets_at_ms': resetsAt.millisecondsSinceEpoch},
+        isA<LiveUsedUpRpcException>().having(
+          (error) => error.resetsAt,
+          'resetsAt',
+          resetsAt,
+        ),
       ),
       (
         'live_refused',
@@ -2044,7 +2025,12 @@ void main() {
         });
 
         await expectLater(
-          client.startLive(conversationId: 'trip', offerSdp: offer),
+          client.startLive(
+            conversationId: 'trip',
+            offerSdp: offer,
+            language: 'en-US',
+            agentName: 'Hermes',
+          ),
           throwsA(matcher),
         );
       });
@@ -2055,11 +2041,7 @@ void main() {
       final client = await connect((peer) {
         peer.registerMethod('send', (json_rpc_2.Parameters params) {
           sent.add(params.value);
-          return {
-            'conversation_id': 'trip',
-            'client_message_id': params['client_message_id'].asString,
-            'deduplicated': false,
-          };
+          return {'deduplicated': false};
         });
       });
 
@@ -2178,7 +2160,7 @@ void main() {
       final gateway = await connectChat((peer) {
         peer.registerMethod('ack', (json_rpc_2.Parameters params) {
           calls.add(params.asMap);
-          return {'ok': true};
+          return const <String, Object>{};
         });
       });
       final events = gateway.client.events.take(2).toList();
@@ -2206,7 +2188,7 @@ void main() {
             json_rpc_2.Parameters params,
           ) {
             calls.add(params.asMap);
-            return {'conversation_id': 'trip', 'through_id': 57};
+            return const <String, Object>{};
           });
         });
         await gateway.client.readConversation(
@@ -2339,7 +2321,7 @@ void main() {
       };
       gateway.peer
         ..sendNotification('delta', {
-          ...common,
+          'conversation_id': 'conv-1',
           'delta': 'Reply',
           'reset': false,
           'event_id': 'ignored',
@@ -2368,7 +2350,6 @@ void main() {
               {'label': 'Allow Once', 'choice': 'once', 'style': 'primary'},
               {'label': 'Deny', 'choice': 'deny', 'style': 'danger'},
             ],
-            'smart_denied': false,
             'timeout_seconds': 300,
           },
         });
@@ -2379,18 +2360,6 @@ void main() {
         'prompt-9',
       ]);
     });
-
-    for (final (reason, ok) in [('negative', false), ('malformed', 'true')]) {
-      test('should fail on a $reason acknowledgement', () async {
-        final gateway = await connectChat((peer) {
-          peer.registerMethod('ack', (json_rpc_2.Parameters _) => {'ok': ok});
-        });
-        await expectLater(
-          gateway.client.acknowledge(eventId: 'evt-1'),
-          throwsA(isA<ChatGatewayUnavailableException>()),
-        );
-      });
-    }
   });
 
   group('GatewayConnectionService and JsonRpcClientAdapter', () {
@@ -2408,15 +2377,7 @@ void main() {
           psk: psk,
           registerHandlers: (peer) {
             peer
-              ..registerMethod(rpcMethodHello, (json_rpc_2.Parameters params) {
-                final version = params['protocol_version'].asInt;
-                return {
-                  'protocol_version': version,
-                  'plugin_version': '0.1.0',
-                  'min_protocol_version': 1,
-                  'max_protocol_version': apolloProtocolVersion,
-                };
-              })
+              ..registerMethod(rpcMethodHello, helloReply)
               ..registerMethod(rpcMethodPair, (json_rpc_2.Parameters params) {
                 final name = params['device_name'].asString;
                 expect(name, equals('Jeph’s iPhone 🚀'));
@@ -2433,7 +2394,7 @@ void main() {
 
         final connected = await service.connectAndNegotiate(
           target: RelayConnectionTarget.device(
-            relayUri: Uri.parse('https://relay.example.com'),
+            relayUri: Uri.parse('wss://relay.example.com'),
             mailboxId: 'mbx-abc',
             deviceId: 'dev-1',
           ),
@@ -2445,18 +2406,7 @@ void main() {
         expect(
           connector.connectedUri,
           equals(
-            Uri.parse('wss://relay.example.com/v2/app/mbx-abc?device_id=dev-1'),
-          ),
-        );
-        expect(
-          connected.helloInfo,
-          equals(
-            const HelloInfo(
-              protocolVersion: apolloProtocolVersion,
-              pluginVersion: '0.1.0',
-              minProtocolVersion: 1,
-              maxProtocolVersion: apolloProtocolVersion,
-            ),
+            Uri.parse('wss://relay.example.com/v1/app/mbx-abc?device_id=dev-1'),
           ),
         );
 
@@ -2480,14 +2430,15 @@ void main() {
           greaterThan(noiseMaxMessageBytes),
         );
         final eventFuture = connected.client.events.first;
-        server.peer.sendNotification('future_unknown_event', {
-          'text': largeText,
+        server.peer.sendNotification(rpcEventDelta, {
+          'conversation_id': 'conv-1',
+          'delta': largeText,
+          'reset': false,
         });
-        final receivedEvent = await eventFuture;
-        expect(receivedEvent, isA<UnknownServerEvent>());
-        final unknownEvent = receivedEvent as UnknownServerEvent;
-        expect(unknownEvent.method, equals('future_unknown_event'));
-        expect(unknownEvent.params['text'], equals(largeText));
+        expect(
+          await eventFuture,
+          DeltaServerEvent(conversationId: 'conv-1', delta: largeText),
+        );
 
         await connected.close();
         await server.done;
@@ -2506,29 +2457,18 @@ void main() {
         psk: psk,
         registerHandlers: (peer) {
           peer
-            ..registerMethod(rpcMethodHello, (json_rpc_2.Parameters _) {
-              return {
-                'protocol_version': apolloProtocolVersion,
-                'plugin_version': '0.1.0',
-                'min_protocol_version': 1,
-                'max_protocol_version': apolloProtocolVersion,
-              };
-            })
+            ..registerMethod(rpcMethodHello, helloReply)
             ..registerMethod(rpcMethodSend, (json_rpc_2.Parameters params) {
               expect(params['conversation_id'].asString, equals('conv-alpha'));
               expect(params['client_message_id'].asString, equals('msg-1'));
               expect(params['text'].asString, equals('Hello Hermes! 🚀'));
               expect(params.asMap, isNot(contains('inbox_card_id')));
               expect(params.asMap, isNot(contains('attachments')));
-              return {
-                'conversation_id': 'conv-alpha',
-                'client_message_id': 'msg-1',
-                'deduplicated': false,
-              };
+              return {'deduplicated': false};
             })
             ..registerMethod(rpcMethodStop, (json_rpc_2.Parameters params) {
               expect(params['conversation_id'].asString, equals('conv-alpha'));
-              return {'conversation_id': 'conv-alpha', 'stopped': true};
+              return {'stopped': true};
             });
         },
       );
@@ -2551,24 +2491,9 @@ void main() {
         clientMessageId: 'msg-1',
         text: 'Hello Hermes! 🚀',
       );
-      expect(
-        receipt,
-        equals(
-          const SendReceipt(
-            conversationId: 'conv-alpha',
-            clientMessageId: 'msg-1',
-            deduplicated: false,
-          ),
-        ),
-      );
+      expect(receipt, equals(const SendReceipt(deduplicated: false)));
 
-      final stopReceipt = await connected.client.stop(
-        conversationId: 'conv-alpha',
-      );
-      expect(
-        stopReceipt,
-        equals(const StopReceipt(conversationId: 'conv-alpha', stopped: true)),
-      );
+      expect(await connected.client.stop(conversationId: 'conv-alpha'), isTrue);
 
       final collectedEventsFuture = connected.client.events.take(4).toList();
       server.peer
@@ -2589,19 +2514,16 @@ void main() {
         ..sendNotification(rpcEventDelta, {
           'conversation_id': 'conv-alpha',
           'delta': 'Reply ',
-          'timestamp_ms': 1700000000700,
           'reset': false,
         })
         ..sendNotification(rpcEventDelta, {
           'conversation_id': 'conv-alpha',
           'delta': 42,
-          'timestamp_ms': 1700000000800,
           'reset': false,
         })
         ..sendNotification(rpcEventDelta, {
           'conversation_id': 'conv-alpha',
           'delta': 'Reply 日本語',
-          'timestamp_ms': 1700000000900,
           'reset': true,
         })
         ..sendNotification(rpcEventMessage, {
@@ -2634,15 +2556,10 @@ void main() {
             timestampMs: 1700000000000,
             clientMessageId: 'msg-1',
           ),
-          DeltaServerEvent(
-            conversationId: 'conv-alpha',
-            delta: 'Reply ',
-            timestampMs: 1700000000700,
-          ),
+          DeltaServerEvent(conversationId: 'conv-alpha', delta: 'Reply '),
           DeltaServerEvent(
             conversationId: 'conv-alpha',
             delta: 'Reply 日本語',
-            timestampMs: 1700000000900,
             reset: true,
           ),
           MessageServerEvent(
@@ -2679,7 +2596,7 @@ void main() {
         responderPrivateKey: keyPair.privateKey,
         psk: psk,
         registerHandlers: (peer) {
-          peer.registerMethod(rpcMethodHello, (json_rpc_2.Parameters _) {
+          peer.registerMethod(rpcMethodHello, (json_rpc_2.Parameters params) {
             Timer.run(() {
               peer
                 ..sendNotification(rpcEventTurn, {
@@ -2692,16 +2609,10 @@ void main() {
                 ..sendNotification(rpcEventDelta, {
                   'conversation_id': 'conv-catchup',
                   'delta': 'Buffered reply so far',
-                  'timestamp_ms': 1700000000100,
                   'reset': true,
                 });
             });
-            return {
-              'protocol_version': apolloProtocolVersion,
-              'plugin_version': '0.1.0',
-              'min_protocol_version': 1,
-              'max_protocol_version': apolloProtocolVersion,
-            };
+            return helloReply(params);
           });
         },
       );
@@ -2724,7 +2635,6 @@ void main() {
       server.peer.sendNotification(rpcEventDelta, {
         'conversation_id': 'conv-catchup',
         'delta': ' + live tail',
-        'timestamp_ms': 1700000000200,
         'reset': false,
       });
 
@@ -2741,13 +2651,11 @@ void main() {
           DeltaServerEvent(
             conversationId: 'conv-catchup',
             delta: 'Buffered reply so far',
-            timestampMs: 1700000000100,
             reset: true,
           ),
           DeltaServerEvent(
             conversationId: 'conv-catchup',
             delta: ' + live tail',
-            timestampMs: 1700000000200,
           ),
         ]),
       );
@@ -2773,9 +2681,8 @@ void main() {
               'Unsupported protocol version',
               data: {
                 'reason': 'unsupported_protocol_version',
-                'details': 'protocol version 99 is not supported',
-                'min_protocol_version': 1,
-                'max_protocol_version': 2,
+                'details': 'protocol version 1 is not supported',
+                'protocol_version': 2,
               },
             );
           });
@@ -2793,12 +2700,13 @@ void main() {
           ),
           psk: psk,
           remoteStaticPublicKey: keyPair.publicKey,
-          protocolVersion: 99,
         ),
         throwsA(
-          isA<UnsupportedProtocolVersionException>()
-              .having((e) => e.minProtocolVersion, 'minProtocolVersion', 1)
-              .having((e) => e.maxProtocolVersion, 'maxProtocolVersion', 2),
+          isA<UnsupportedProtocolVersionException>().having(
+            (error) => error.protocolVersion,
+            'protocolVersion',
+            2,
+          ),
         ),
       );
 
@@ -2812,11 +2720,11 @@ void main() {
       ('not JSON', '{'),
       ('not an object', '[]'),
       ('without a result or an error', '{"id":0}'),
-      ('with a malformed result', '{"id":0,"result":{"protocol_version":"x"}}'),
+      ('with a malformed result', '{"id":0,"result":7}'),
     ]) {
       test('should refuse a hello reply that is $reason', () {
         expect(
-          () => decodeHello(utf8.encode(reply)),
+          () => checkHelloReply(utf8.encode(reply)),
           throwsA(isA<RpcTransportException>()),
         );
       });
@@ -2834,21 +2742,13 @@ void main() {
         psk: psk,
         registerHandlers: (peer) {
           peer
-            ..registerMethod(rpcMethodHello, (json_rpc_2.Parameters _) {
-              return {
-                'protocol_version': apolloProtocolVersion,
-                'plugin_version': '0.1.0',
-                'min_protocol_version': 1,
-                'max_protocol_version': apolloProtocolVersion,
-              };
-            })
+            ..registerMethod(rpcMethodHello, helloReply)
             ..registerMethod(rpcMethodSync, (json_rpc_2.Parameters _) {
               return {
                 'conversations': [
                   {
                     'conversation_id': 'conv-1',
                     'title': 'Lisbon in March 🇵🇹',
-                    'title_source': 'llm',
                     'latest_message_id': 7,
                     'latest_message_preview': 'Take the tram to Belém.',
                     'created_at_ms': 1700000000000,
@@ -2883,11 +2783,7 @@ void main() {
                   },
                 );
               }
-              return {
-                'conversation_id': id,
-                'title': title,
-                'title_source': 'user',
-              };
+              return {'title': title};
             })
             ..registerMethod(rpcMethodDelete, (json_rpc_2.Parameters params) {
               final id = params['conversation_id'].asString;
@@ -2901,7 +2797,7 @@ void main() {
                   },
                 );
               }
-              return {'conversation_id': id, 'deleted': true};
+              return const <String, Object>{};
             });
         },
       );
@@ -2923,7 +2819,6 @@ void main() {
         'conversation_id': 'conv-1',
         'action': 'updated',
         'title': 'Lisbon Trip 🇵🇹',
-        'title_source': 'user',
         'latest_message_id': 8,
         'created_at_ms': 1700000000000,
         'updated_at_ms': 1700000600000,
@@ -2940,7 +2835,6 @@ void main() {
               RpcConversationSummary(
                 conversationId: 'conv-1',
                 title: 'Lisbon in March 🇵🇹',
-                titleSource: RpcConversationTitleSource.llm,
                 latestMessageId: 7,
                 latestMessagePreview: 'Take the tram to Belém.',
                 createdAtMs: 1700000000000,
@@ -2955,16 +2849,7 @@ void main() {
         conversationId: 'conv-1',
         title: 'Lisbon Trip 🇵🇹',
       );
-      expect(
-        renamed,
-        equals(
-          const RenameReceipt(
-            conversationId: 'conv-1',
-            title: 'Lisbon Trip 🇵🇹',
-            titleSource: RpcConversationTitleSource.user,
-          ),
-        ),
-      );
+      expect(renamed, equals('Lisbon Trip 🇵🇹'));
 
       await expectLater(
         connected.client.rename(conversationId: 'missing', title: 'Anything'),
@@ -2975,11 +2860,7 @@ void main() {
         throwsA(isA<ConflictRpcException>()),
       );
 
-      final deleted = await connected.client.delete(conversationId: 'conv-1');
-      expect(
-        deleted,
-        equals(const DeleteReceipt(conversationId: 'conv-1', deleted: true)),
-      );
+      await connected.client.delete(conversationId: 'conv-1');
       await expectLater(
         connected.client.delete(conversationId: 'busy'),
         throwsA(isA<ConflictRpcException>()),
@@ -2993,7 +2874,6 @@ void main() {
             conversationId: 'conv-1',
             action: RpcConversationAction.updated,
             title: 'Lisbon Trip 🇵🇹',
-            titleSource: RpcConversationTitleSource.user,
             latestMessageId: 8,
             createdAtMs: 1700000000000,
             updatedAtMs: 1700000600000,
@@ -3020,21 +2900,13 @@ void main() {
         psk: psk,
         registerHandlers: (peer) {
           peer
-            ..registerMethod(rpcMethodHello, (json_rpc_2.Parameters params) {
-              return {
-                'protocol_version': apolloProtocolVersion,
-                'plugin_version': '0.1.0',
-                'min_protocol_version': 1,
-                'max_protocol_version': apolloProtocolVersion,
-              };
-            })
+            ..registerMethod(rpcMethodHello, helloReply)
             ..registerMethod(rpcMethodHistory, (json_rpc_2.Parameters params) {
               final raw = Map<String, Object?>.from(
                 params.asMap.cast<String, Object?>(),
               );
               observedRequests.add(raw);
-              final conversationId = raw['conversation_id'] as String?;
-              if (conversationId == 'missing') {
+              if (raw['conversation_id'] == 'missing') {
                 throw json_rpc_2.RpcException(
                   -32005,
                   'conversation not found',
@@ -3046,18 +2918,14 @@ void main() {
               }
               if (raw['fingerprint'] == 'v1:matching-fp') {
                 return {
-                  'conversation_id': conversationId,
                   'unchanged': true,
                   'has_more': true,
-                  'fingerprint': 'v1:matching-fp',
                   'messages': const <Object?>[],
                 };
               }
               return {
-                'conversation_id': conversationId,
                 'unchanged': false,
                 'has_more': raw['after_id'] != null,
-                'fingerprint': 'v1:fresh-fp',
                 'messages': [
                   {
                     'message_id': 11,
@@ -3084,7 +2952,7 @@ void main() {
 
       final connected = await service.connectAndNegotiate(
         target: RelayConnectionTarget.device(
-          relayUri: Uri.parse('https://relay.example.com'),
+          relayUri: Uri.parse('wss://relay.example.com'),
           mailboxId: 'mbx-hist',
           deviceId: 'dev-hist',
         ),
@@ -3102,10 +2970,8 @@ void main() {
         deltaPage,
         equals(
           RpcHistoryPage(
-            conversationId: 'conv-1',
             unchanged: false,
             hasMore: true,
-            fingerprint: 'v1:fresh-fp',
             messages: [
               RpcHistoryMessage(
                 messageId: 11,
@@ -3134,18 +3000,12 @@ void main() {
       expect(
         unchangedPage,
         equals(
-          RpcHistoryPage(
-            conversationId: 'conv-1',
-            unchanged: true,
-            hasMore: true,
-            fingerprint: 'v1:matching-fp',
-            messages: const [],
-          ),
+          RpcHistoryPage(unchanged: true, hasMore: true, messages: const []),
         ),
       );
 
       await expectLater(
-        connected.client.history(conversationId: 'missing'),
+        connected.client.history(conversationId: 'missing', limit: 25),
         throwsA(isA<NotFoundRpcException>()),
       );
 
@@ -3170,7 +3030,7 @@ void main() {
             'conversation_id': 'missing',
             'after_id': null,
             'before_id': null,
-            'limit': null,
+            'limit': 25,
             'fingerprint': null,
           },
         ]),
@@ -3194,14 +3054,7 @@ void main() {
         psk: psk,
         registerHandlers: (peer) {
           peer
-            ..registerMethod(rpcMethodHello, (json_rpc_2.Parameters params) {
-              return {
-                'protocol_version': apolloProtocolVersion,
-                'plugin_version': '0.1.0',
-                'min_protocol_version': 1,
-                'max_protocol_version': apolloProtocolVersion,
-              };
-            })
+            ..registerMethod(rpcMethodHello, helloReply)
             ..registerMethod(rpcMethodSync, (json_rpc_2.Parameters _) {
               return {
                 'conversations': const <Object?>[],
@@ -3220,8 +3073,6 @@ void main() {
                         {'label': '7:45 PM', 'recommended': false},
                       ],
                       'multi_select': false,
-                      'allow_free_text': true,
-                      'allow_skip': true,
                     },
                     'approval': null,
                   },
@@ -3233,12 +3084,7 @@ void main() {
                 params.asMap.cast<String, Object?>(),
               );
               observedRespondCalls.add(payload);
-              return {
-                'prompt_id': payload['prompt_id'],
-                'conversation_id': payload['conversation_id'],
-                'accepted': true,
-                'reason': payload['skip'] == true ? 'skipped' : 'answered',
-              };
+              return const <String, Object>{};
             });
         },
       );
@@ -3246,7 +3092,7 @@ void main() {
       final service = connectionServiceOver(connector);
       final connected = await service.connectAndNegotiate(
         target: RelayConnectionTarget.device(
-          relayUri: Uri.parse('https://relay.example.com'),
+          relayUri: Uri.parse('wss://relay.example.com'),
           mailboxId: 'mbx-prompts',
           deviceId: 'dev-1',
         ),
@@ -3275,36 +3121,21 @@ void main() {
         ]),
       );
 
-      final singleReceipt = await connected.client.respond(
+      await connected.client.respond(
         promptId: 'clarify:q-sync',
         conversationId: 'conv-1',
         choice: '7:30 PM',
       );
-      expect(
-        singleReceipt,
-        equals(
-          const RespondReceipt(
-            promptId: 'clarify:q-sync',
-            conversationId: 'conv-1',
-            accepted: true,
-            reason: RpcPromptCloseReason.answered,
-          ),
-        ),
-      );
-
-      final multiReceipt = await connected.client.respond(
+      await connected.client.respond(
         promptId: 'clarify:q-multi',
         conversationId: 'conv-1',
         choices: const ['Calendar', 'Weather'],
       );
-      expect(multiReceipt.reason, equals(RpcPromptCloseReason.answered));
-
-      final skipReceipt = await connected.client.respond(
+      await connected.client.respond(
         promptId: 'clarify:q-skip',
         conversationId: 'conv-1',
         skip: true,
       );
-      expect(skipReceipt.reason, equals(RpcPromptCloseReason.skipped));
 
       expect(
         observedRespondCalls,
@@ -3358,16 +3189,11 @@ void main() {
             {'label': 'Allow Once', 'choice': 'once', 'style': 'primary'},
             {'label': 'Deny', 'choice': 'deny', 'style': 'danger'},
           ],
-          'smart_denied': false,
           'timeout_seconds': 300,
         },
       });
       server.peer.sendNotification(rpcEventPromptClosed, {
         'prompt_id': 'approval:req-1',
-        'conversation_id': 'conv-1',
-        'kind': 'approval',
-        'reason': 'answered',
-        'timestamp_ms': 1700000009000,
       });
 
       await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -3399,13 +3225,7 @@ void main() {
               ),
             ),
           ),
-          const PromptClosedServerEvent(
-            promptId: 'approval:req-1',
-            conversationId: 'conv-1',
-            kind: RpcPromptKind.approval,
-            reason: RpcPromptCloseReason.answered,
-            timestampMs: 1700000009000,
-          ),
+          const PromptClosedServerEvent('approval:req-1'),
         ]),
       );
 
@@ -3427,14 +3247,7 @@ void main() {
         psk: psk,
         registerHandlers: (peer) {
           peer
-            ..registerMethod(rpcMethodHello, (json_rpc_2.Parameters _) {
-              return {
-                'protocol_version': apolloProtocolVersion,
-                'plugin_version': '0.1.0',
-                'min_protocol_version': 1,
-                'max_protocol_version': apolloProtocolVersion,
-              };
-            })
+            ..registerMethod(rpcMethodHello, helloReply)
             ..registerMethod(rpcMethodCommands, (json_rpc_2.Parameters _) {
               return {
                 'commands': [
@@ -3443,7 +3256,6 @@ void main() {
                     'description': 'Switch model',
                     'aliases': <String>[],
                     'args_hint': '[model]',
-                    'category': 'Configuration',
                     'subcommands': <String>[],
                   },
                   {
@@ -3451,21 +3263,14 @@ void main() {
                     'description': 'Reload MCP or skills',
                     'aliases': <String>[],
                     'args_hint': null,
-                    'category': 'Configuration',
                     'subcommands': ['mcp', 'skills'],
                   },
                 ],
               };
             })
             ..registerMethod(rpcMethodRespond, (json_rpc_2.Parameters params) {
-              final map = Map<String, dynamic>.from(params.asMap);
-              receivedRespondParams.add(map);
-              return {
-                'prompt_id': map['prompt_id'],
-                'conversation_id': map['conversation_id'],
-                'accepted': true,
-                'reason': (map['cancel'] as bool) ? 'cancelled' : 'answered',
-              };
+              receivedRespondParams.add(Map.from(params.asMap));
+              return const <String, Object>{};
             });
         },
       );
@@ -3491,12 +3296,10 @@ void main() {
             name: 'model',
             description: 'Switch model',
             argsHint: '[model]',
-            category: 'Configuration',
           ),
           RpcSlashCommand(
             name: 'reload',
             description: 'Reload MCP or skills',
-            category: 'Configuration',
             subcommands: const ['mcp', 'skills'],
           ),
         ]),
@@ -3535,9 +3338,7 @@ void main() {
           'approval': null,
           'model_picker': {
             'current_model': 'claude-sonnet-4.5',
-            'current_provider': 'anthropic',
             'current_provider_name': 'Anthropic',
-            'timeout_seconds': 120,
             'providers': [
               {
                 'slug': 'anthropic',
@@ -3570,9 +3371,7 @@ void main() {
           'choice_picker': {
             'title': 'Keep going on another model:',
             'subtitle': null,
-            'allow_cancel': true,
             'is_offer': true,
-            'timeout_seconds': 120,
             'choices': [
               {
                 'value': 'claude-haiku-4.5',
@@ -3595,7 +3394,6 @@ void main() {
           'slash_confirm': {
             'title': '/new',
             'message': 'Start fresh?',
-            'timeout_seconds': 300,
             'actions': [
               {'label': 'Approve Once', 'choice': 'once', 'style': 'primary'},
               {'label': 'Cancel', 'choice': 'cancel', 'style': 'secondary'},

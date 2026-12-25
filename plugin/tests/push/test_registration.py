@@ -62,7 +62,7 @@ class _Harness:
             store, generator, lambda: now, lock=store.lock
         )
         self.device = credentials.PairedDevice(
-            "phone", "Phone", bytes(32), b"p" * 32, now
+            "phone", "Phone", bytes(32), b"p" * 32, paired_at=now, last_seen_at=now
         )
         self.devices.add_device(self.device)
         self.relay = _Issuer()
@@ -90,9 +90,10 @@ def phone(tmp_path: pathlib.Path) -> _Harness:
 class TestPushRegistration:
     def test_should_say_which_phone_left_an_event_unread(self, phone: _Harness) -> None:
         async def scenario() -> None:
-            assert await phone.session.handle_ack(
-                rpc.AckRequest("skipped", is_seen=False)
-            ) == rpc.AckResponse(ok=True)
+            assert (
+                await phone.session.handle_ack(rpc.AckRequest("skipped", is_seen=False))
+                == rpc.AckResponse()
+            )
             assert phone.left_unread == [("phone", "skipped")]
             assert phone.acknowledged == []
 

@@ -39,8 +39,6 @@ _FOLLOW_UP_ACK_TIMEOUT_SECONDS = 10
 _STOP_TIMEOUT_SECONDS = 10
 _START_TIMEOUT_SECONDS = 2
 _POLL_SECONDS = 0.02
-_APPROVAL_ACTION_TUPLE_LEN = 2
-_APPROVAL_ACTION_WITH_STYLE_LEN = 3
 _NO_CONVERSATION = "missing Apollo conversation_id"
 
 
@@ -69,6 +67,34 @@ class _AdapterHost(Protocol):
     def handle_message(self, event: object) -> Awaitable[object]: ...
 
 
+class _ProcessingOutcome(Protocol):
+    @property
+    def value(self) -> str: ...
+
+
+class _ExecApprovalPrompt(Protocol):
+    @property
+    def chat_id(self) -> str: ...
+
+    @property
+    def session_key(self) -> str: ...
+
+    @property
+    def actions(self) -> Sequence[tuple[str, str, str]]: ...
+
+    @property
+    def command(self) -> str: ...
+
+    @property
+    def description(self) -> str: ...
+
+    @property
+    def smart_denied(self) -> bool: ...
+
+    @property
+    def request_id(self) -> str | None: ...
+
+
 @dataclasses.dataclass(frozen=True)
 class _ClarifyHookCall:
     chat_id: str
@@ -76,7 +102,6 @@ class _ClarifyHookCall:
     choices: Sequence[object] | None
     clarify_id: str
     session_key: str
-    metadata: Mapping[str, object] | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -87,7 +112,6 @@ class _ModelPickerHookCall:
     current_provider: str
     session_key: str
     on_model_selected: Callable[[str, str, str], Awaitable[str | None]]
-    metadata: Mapping[str, object] | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -97,7 +121,6 @@ class _ChoicePickerHookCall:
     choices: Sequence[object]
     session_key: str
     on_choice_selected: Callable[[str, str], Awaitable[str | None]]
-    metadata: Mapping[str, object] | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -107,7 +130,6 @@ class _SlashConfirmHookCall:
     message: str
     session_key: str
     confirm_id: str
-    metadata: Mapping[str, object] | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -147,6 +169,8 @@ class LateBoundTurnDispatcher:
         self._target = target
 
     def running_agent(self, session_key: str) -> object | None:
+        if self._target is None:
+            return None
         return hermes_busy.agent_for_stream(self._target, session_key)
 
     async def dispatch_message(
@@ -194,11 +218,10 @@ def extract_relay_url_override(platform_config: object) -> str | None:
     return candidate if isinstance(candidate, str) else None
 
 
-def map_processing_outcome(outcome: object) -> chat_domain.TurnStatus:
-    raw_value = getattr(outcome, "value", outcome)
-    if raw_value == "success":
+def map_processing_outcome(outcome: _ProcessingOutcome) -> chat_domain.TurnStatus:
+    if outcome.value == "success":
         return chat_domain.TurnStatus.FINISHED
-    if raw_value == "cancelled":
+    if outcome.value == "cancelled":
         return chat_domain.TurnStatus.STOPPED
     return chat_domain.TurnStatus.FAILED
 
@@ -652,22 +675,21 @@ class _ApolloAdapterCore:
                 success=True,
                 message_id=f"stop-ack-{reply_to}",
             )
-        conversation_id = _resolve_send_conversation_id(chat_id, metadata)
-        if conversation_id is None:
+        if not chat_id:
             return self._symbols.send_result_cls(success=False, error=_NO_CONVERSATION)
         if hermes_busy.consume_notice(
-            conversation_id, reply_to, content, metadata
-        ) or self._resolve_follow_up(conversation_id, reply_to, content):
+            chat_id, reply_to, content, metadata
+        ) or self._resolve_follow_up(chat_id, reply_to, content):
             return self._symbols.send_result_cls(
                 success=True, message_id=f"follow-up-{reply_to}"
             )
         text = hermes_media.without_media_directives(content)
         chat = self._runtime.chat_service
         if is_status:
-            message_id = await chat.on_status(conversation_id, text)
+            message_id = await chat.on_status(chat_id, text)
         else:
             message_id = await chat.on_assistant_reply(
-                conversation_id,
+                chat_id,
                 text,
                 reply_to_client_message_id=reply_to,
                 is_interim=metadata is not None and bool(metadata.get("_interim_send")),
@@ -722,15 +744,14 @@ class _ApolloAdapterCore:
         return self._symbols.send_result_cls(success=True, message_id=str(card.card_id))
 
     async def send_clarify(self, call: _ClarifyHookCall) -> object:
-        conversation_id = _resolve_send_conversation_id(call.chat_id, call.metadata)
-        if conversation_id is None:
+        if not call.chat_id:
             return self._symbols.send_result_cls(success=False, error=_NO_CONVERSATION)
         prompt_bridge = self._runtime.prompt_bridge
         flattened_choices = prompts_hermes.flatten_clarify_choices(call.choices)
         prompt = await self._runtime.prompt_service.open_question(
             prompts_domain.OpenQuestionInput(
                 clarify_id=call.clarify_id,
-                conversation_id=conversation_id,
+                conversation_id=call.chat_id,
                 session_key=call.session_key,
                 raw_question=call.question,
                 raw_choices=flattened_choices or None,
@@ -762,41 +783,31 @@ class _ApolloAdapterCore:
             reason=reason,
         )
 
-    async def send_exec_approval_prompt(self, prompt: object) -> object:
-        chat_id = str(getattr(prompt, "chat_id", "") or "")
-        raw_metadata = getattr(prompt, "metadata", None)
-        metadata = raw_metadata if isinstance(raw_metadata, dict) else None
-        conversation_id = _resolve_send_conversation_id(chat_id, metadata)
-        if conversation_id is None:
+    async def send_exec_approval_prompt(self, prompt: _ExecApprovalPrompt) -> object:
+        if not prompt.chat_id:
             return self._symbols.send_result_cls(success=False, error=_NO_CONVERSATION)
         prompt_bridge = self._runtime.prompt_bridge
-        session_key = str(getattr(prompt, "session_key", "") or "")
-        command = str(getattr(prompt, "command", "") or "")
-        raw_description = getattr(prompt, "description", None)
-        raw_reason = raw_description if isinstance(raw_description, str) else None
-        smart_denied = bool(getattr(prompt, "smart_denied", False))
-        raw_request_id = getattr(prompt, "request_id", None)
-        request_id = (
-            raw_request_id.strip()
-            if isinstance(raw_request_id, str) and raw_request_id.strip()
-            else None
-        )
-        raw_actions = _extract_raw_approval_actions(getattr(prompt, "actions", ()))
+        request_id = prompt.request_id
+        if request_id is not None:
+            request_id = request_id.strip() or None
         active = await self._runtime.prompt_service.open_approval(
             prompts_domain.OpenApprovalInput(
-                conversation_id=conversation_id,
-                session_key=session_key,
-                command=command,
-                raw_actions=raw_actions,
+                conversation_id=prompt.chat_id,
+                session_key=prompt.session_key,
+                command=prompt.command,
+                raw_actions=tuple(
+                    prompts_domain.RawApprovalAction(label, choice, style)
+                    for label, choice, style in prompt.actions
+                ),
                 request_id=request_id,
-                raw_reason=raw_reason,
-                smart_denied=smart_denied,
+                raw_reason=prompt.description,
+                smart_denied=prompt.smart_denied,
                 timeout_seconds=prompt_bridge.approval_timeout_seconds(),
                 generic_reasons=prompt_bridge.generic_approval_reasons(),
             ),
         )
-        if request_id is not None and session_key:
-            self._attach_approval_settle_observer(session_key, request_id)
+        if request_id is not None and prompt.session_key:
+            self._attach_approval_settle_observer(prompt.session_key, request_id)
         return self._symbols.send_result_cls(
             success=True,
             message_id=active.prompt_id,
@@ -861,8 +872,7 @@ class _ApolloAdapterCore:
         self._background_tasks.clear()
 
     async def send_model_picker(self, call: _ModelPickerHookCall) -> object:
-        conversation_id = _resolve_send_conversation_id(call.chat_id, call.metadata)
-        if conversation_id is None:
+        if not call.chat_id:
             return self._symbols.send_result_cls(success=False, error=_NO_CONVERSATION)
         prompt_bridge = self._runtime.prompt_bridge
         raw_providers = _extract_raw_model_picker_providers(
@@ -877,7 +887,7 @@ class _ApolloAdapterCore:
         try:
             active = await self._runtime.prompt_service.open_model_picker(
                 prompts_domain.OpenModelPickerInput(
-                    conversation_id=conversation_id,
+                    conversation_id=call.chat_id,
                     session_key=call.session_key,
                     chat_id=call.chat_id,
                     raw_providers=raw_providers,
@@ -902,8 +912,7 @@ class _ApolloAdapterCore:
         )
 
     async def send_choice_picker(self, call: _ChoicePickerHookCall) -> object:
-        conversation_id = _resolve_send_conversation_id(call.chat_id, call.metadata)
-        if conversation_id is None:
+        if not call.chat_id:
             return self._symbols.send_result_cls(success=False, error=_NO_CONVERSATION)
         prompt_bridge = self._runtime.prompt_bridge
         raw_choices = _extract_raw_choice_picker_options(call.choices)
@@ -915,7 +924,7 @@ class _ApolloAdapterCore:
         try:
             active = await self._runtime.prompt_service.open_choice_picker(
                 prompts_domain.OpenChoicePickerInput(
-                    conversation_id=conversation_id,
+                    conversation_id=call.chat_id,
                     session_key=call.session_key,
                     chat_id=call.chat_id,
                     raw_title=call.title,
@@ -935,8 +944,7 @@ class _ApolloAdapterCore:
         )
 
     async def send_slash_confirm(self, call: _SlashConfirmHookCall) -> object:
-        conversation_id = _resolve_send_conversation_id(call.chat_id, call.metadata)
-        if conversation_id is None:
+        if not call.chat_id:
             return self._symbols.send_result_cls(success=False, error=_NO_CONVERSATION)
         prompt_bridge = self._runtime.prompt_bridge
         approve_once_label, always_approve_label, cancel_label = (
@@ -945,7 +953,7 @@ class _ApolloAdapterCore:
         try:
             active = await self._runtime.prompt_service.open_slash_confirm(
                 prompts_domain.OpenSlashConfirmInput(
-                    conversation_id=conversation_id,
+                    conversation_id=call.chat_id,
                     session_key=call.session_key,
                     confirm_id=call.confirm_id,
                     title=call.title,
@@ -970,7 +978,7 @@ class _ApolloAdapterCore:
         self,
         host: _AdapterHost,
         event: object,
-        outcome: object,
+        outcome: _ProcessingOutcome,
     ) -> None:
         client_message_id = _extract_client_message_id(event)
         if client_message_id is not None and self._is_internal_stop_anchor(
@@ -1030,6 +1038,13 @@ class _ApolloAdapterMixin:
     _running: bool
     _message_handler: object | None
     _source_session_key: Callable[[object], str]
+    _active_sessions: Mapping[str, object]
+    _event_session_key: Callable[[object], str]
+    build_source: Callable[..., hermes_busy.Source]
+    _wire_plugin_handlers: Callable[[], None]
+    _mark_connected: Callable[[], None]
+    _mark_disconnected: Callable[[], None]
+    gateway_runner: Any
 
     @property
     def authorization_is_upstream(self) -> bool:
@@ -1062,12 +1077,7 @@ class _ApolloAdapterMixin:
         return bool(self._running and self._message_handler is not None)
 
     def has_active_session(self, event: object) -> bool:
-        active_sessions = getattr(self, "_active_sessions", None)
-        session_key_fn = getattr(self, "_event_session_key", None)
-        if not isinstance(active_sessions, dict) or not callable(session_key_fn):
-            return False
-        session_key = session_key_fn(event)
-        return session_key in active_sessions
+        return self._event_session_key(event) in self._active_sessions
 
     def session_key_for_source(self, source: object) -> str:
         return self._source_session_key(source)
@@ -1078,11 +1088,7 @@ class _ApolloAdapterMixin:
         client_message_id: str,
         sender: chat_domain.AuthenticatedSender,
     ) -> hermes_busy.Source:
-        build_source_fn: Any = getattr(self, "build_source", None)
-        if not callable(build_source_fn):
-            msg = "Hermes BasePlatformAdapter missing build_source"
-            raise TypeError(msg)
-        return build_source_fn(
+        return self.build_source(
             chat_id=conversation_id,
             chat_name=conversation_id,
             chat_type="dm",
@@ -1096,8 +1102,8 @@ class _ApolloAdapterMixin:
         connected = await self._apollo_core.connect()
         self._running = connected
         if connected:
-            _call_optional(self, "_wire_plugin_handlers")
-            _call_optional(self, "_mark_connected")
+            self._wire_plugin_handlers()
+            self._mark_connected()
         return connected
 
     async def disconnect(self) -> None:
@@ -1105,7 +1111,7 @@ class _ApolloAdapterMixin:
             await self._apollo_core.disconnect()
         finally:
             self._running = False
-            _call_optional(self, "_mark_disconnected")
+            self._mark_disconnected()
 
     async def dispatch_message(
         self,
@@ -1227,6 +1233,7 @@ class _ApolloAdapterMixin:
         session_key: str,
         metadata: Mapping[str, object] | None = None,
     ) -> object:
+        del metadata
         return await self._apollo_core.send_clarify(
             _ClarifyHookCall(
                 chat_id=chat_id,
@@ -1234,14 +1241,13 @@ class _ApolloAdapterMixin:
                 choices=choices,
                 clarify_id=clarify_id,
                 session_key=session_key,
-                metadata=metadata,
             ),
         )
 
     async def retire_clarify_card(self, clarify_id: str, notice: str) -> None:
         await self._apollo_core.retire_clarify_card(clarify_id, notice)
 
-    async def _send_exec_approval_prompt(self, prompt: object) -> object:
+    async def _send_exec_approval_prompt(self, prompt: _ExecApprovalPrompt) -> object:
         return await self._apollo_core.send_exec_approval_prompt(prompt)
 
     async def send_model_picker(  # noqa: PLR0913, PLR0917 - signature fixed by Hermes gateway send_model_picker
@@ -1254,6 +1260,7 @@ class _ApolloAdapterMixin:
         on_model_selected: Callable[[str, str, str], Awaitable[str | None]],
         metadata: Mapping[str, object] | None = None,
     ) -> object:
+        del metadata
         return await self._apollo_core.send_model_picker(
             _ModelPickerHookCall(
                 chat_id=chat_id,
@@ -1262,7 +1269,6 @@ class _ApolloAdapterMixin:
                 current_provider=current_provider,
                 session_key=session_key,
                 on_model_selected=on_model_selected,
-                metadata=metadata,
             ),
         )
 
@@ -1275,6 +1281,7 @@ class _ApolloAdapterMixin:
         on_choice_selected: Callable[[str, str], Awaitable[str | None]],
         metadata: Mapping[str, object] | None = None,
     ) -> object:
+        del metadata
         return await self._apollo_core.send_choice_picker(
             _ChoicePickerHookCall(
                 chat_id=chat_id,
@@ -1282,7 +1289,6 @@ class _ApolloAdapterMixin:
                 choices=choices,
                 session_key=session_key,
                 on_choice_selected=on_choice_selected,
-                metadata=metadata,
             ),
         )
 
@@ -1295,6 +1301,7 @@ class _ApolloAdapterMixin:
         confirm_id: str,
         metadata: Mapping[str, object] | None = None,
     ) -> object:
+        del metadata
         return await self._apollo_core.send_slash_confirm(
             _SlashConfirmHookCall(
                 chat_id=chat_id,
@@ -1302,27 +1309,20 @@ class _ApolloAdapterMixin:
                 message=message,
                 session_key=session_key,
                 confirm_id=confirm_id,
-                metadata=metadata,
             ),
         )
 
     async def on_processing_complete(
         self,
         event: object,
-        outcome: object,
+        outcome: _ProcessingOutcome,
     ) -> None:
         host: Any = self
         await self._apollo_core.on_processing_complete(host, event, outcome)
 
     def remove_session_routes(self, session_ids: Sequence[str]) -> None:
-        runner = getattr(self, "gateway_runner", None)
-        session_store = getattr(runner, "session_store", None)
-        remove_fn = getattr(session_store, "remove_by_session_id", None)
-        if not callable(remove_fn):
-            return
         for session_id in session_ids:
-            if session_id:
-                remove_fn(session_id)
+            self.gateway_runner.session_store.remove_by_session_id(session_id)
 
     async def get_chat_info(self, chat_id: str) -> dict[str, object]:
         return {"name": chat_id, "type": "dm"}
@@ -1362,12 +1362,6 @@ async def _wait_until(is_ready: Callable[[], bool], seconds: float) -> bool:
     return is_ready()
 
 
-def _call_optional(target: object, method_name: str) -> None:
-    method = getattr(target, method_name, None)
-    if callable(method):
-        method()
-
-
 def _extract_conversation_id(event: object) -> str | None:
     source = getattr(event, "source", None)
     if source is None:
@@ -1375,9 +1369,6 @@ def _extract_conversation_id(event: object) -> str | None:
     chat_id = getattr(source, "chat_id", None)
     if isinstance(chat_id, str) and chat_id:
         return chat_id
-    thread_id = getattr(source, "thread_id", None)
-    if isinstance(thread_id, str) and thread_id:
-        return thread_id
     return None
 
 
@@ -1386,31 +1377,6 @@ def _extract_client_message_id(event: object) -> str | None:
     if isinstance(raw, str) and raw:
         return raw
     return None
-
-
-def _extract_raw_approval_actions(
-    raw_actions: object,
-) -> tuple[prompts_domain.RawApprovalAction, ...]:
-    if not isinstance(raw_actions, (list, tuple)):
-        return ()
-    extracted: list[prompts_domain.RawApprovalAction] = []
-    for item in raw_actions:
-        if (
-            not isinstance(item, (list, tuple))
-            or len(item) < _APPROVAL_ACTION_TUPLE_LEN
-        ):
-            continue
-        label = str(item[0])
-        choice = str(item[1])
-        style = str(item[2]) if len(item) >= _APPROVAL_ACTION_WITH_STYLE_LEN else ""
-        extracted.append(
-            prompts_domain.RawApprovalAction(
-                label=label,
-                choice=choice,
-                style=style,
-            ),
-        )
-    return tuple(extracted)
 
 
 def _extract_raw_model_picker_models(
@@ -1492,16 +1458,3 @@ def _extract_raw_choice_picker_options(
             ),
         )
     return tuple(extracted)
-
-
-def _resolve_send_conversation_id(
-    chat_id: str,
-    metadata: Mapping[str, object] | None,
-) -> str | None:
-    if chat_id:
-        return chat_id
-    if metadata is not None:
-        thread_id = metadata.get("thread_id")
-        if isinstance(thread_id, str) and thread_id:
-            return thread_id
-    return None

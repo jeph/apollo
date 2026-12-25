@@ -91,7 +91,6 @@ class ConversationEvent:
     action: ConversationEventAction
     timestamp_ms: int
     title: str | None = None
-    title_source: TitleSource | None = None
     latest_message_id: int | None = None
     created_at_ms: int | None = None
     updated_at_ms: int | None = None
@@ -106,9 +105,7 @@ class RenameConversationRequest:
 
 @dataclasses.dataclass(frozen=True)
 class RenameConversationResult:
-    conversation_id: str
     title: str
-    title_source: TitleSource
 
 
 @dataclasses.dataclass(frozen=True)
@@ -245,7 +242,7 @@ class ConversationService:
         self._is_turn_active = deps.is_turn_active
         self._on_conversation_deleted = deps.on_conversation_deleted
         self._polling_config = polling_config
-        self._known_titles: dict[str, tuple[str | None, TitleSource | None]] = {}
+        self._known_titles: dict[str, str | None] = {}
         self._settled_conversations: set[str] = set()
         self._pollers: dict[str, _TitlePollerState] = {}
         self._closed = False
@@ -264,9 +261,7 @@ class ConversationService:
         return tuple(
             dataclasses.replace(
                 summary,
-                last_read_message_id=reads.get(
-                    summary.conversation_id, summary.last_read_message_id
-                ),
+                last_read_message_id=reads.get(summary.conversation_id),
                 emoji=emojis.get(summary.conversation_id),
             )
             if summary.conversation_id in reads or summary.conversation_id in emojis
@@ -277,9 +272,7 @@ class ConversationService:
     def _mutation_lock(self, conversation_id: str) -> asyncio.Lock:
         return self._mutations.setdefault(conversation_id, asyncio.Lock())
 
-    async def read_conversation(
-        self, conversation_id: str, through_id: int
-    ) -> ConversationRead:
+    async def read_conversation(self, conversation_id: str, through_id: int) -> None:
         conversation_id = chat_domain.validate_conversation_id(conversation_id)
         async with self._mutation_lock(conversation_id):
             summary = await self._store.get_conversation(conversation_id)
@@ -292,7 +285,6 @@ class ConversationService:
                 raise chat_domain.InvalidChatParamsError(msg)
             result = self._reads.advance(conversation_id, through_id)
         await self._event_publisher.publish_conversation_read(result)
-        return result
 
     async def rename_conversation(
         self,
@@ -305,25 +297,20 @@ class ConversationService:
         summary = await self._store.rename_conversation(conversation_id, title)
         resolved_title = summary.title if summary.title is not None else title
         self._cancel_poller(conversation_id)
-        self._known_titles[conversation_id] = (resolved_title, TitleSource.USER)
+        self._known_titles[conversation_id] = resolved_title
         self._settled_conversations.add(conversation_id)
         await self._event_publisher.publish_conversation(
             ConversationEvent(
                 conversation_id=conversation_id,
                 action=ConversationEventAction.UPDATED,
                 title=resolved_title,
-                title_source=TitleSource.USER,
                 latest_message_id=summary.latest_message_id,
                 created_at_ms=summary.created_at_ms,
                 updated_at_ms=summary.updated_at_ms,
                 timestamp_ms=self._now_ms(),
             ),
         )
-        return RenameConversationResult(
-            conversation_id=conversation_id,
-            title=resolved_title,
-            title_source=TitleSource.USER,
-        )
+        return RenameConversationResult(title=resolved_title)
 
     async def delete_conversation(
         self,
@@ -460,12 +447,11 @@ class ConversationService:
         summary: ConversationSummary,
     ) -> None:
         conversation_id = summary.conversation_id
-        current = (summary.title, summary.title_source)
+        is_new = conversation_id not in self._known_titles
         previous = self._known_titles.get(conversation_id)
-        is_new = previous is None
         self._record_known_summary(summary)
 
-        if previous == current or (is_new and summary.title is None):
+        if previous == summary.title:
             return
 
         action = (
@@ -478,7 +464,6 @@ class ConversationService:
                 conversation_id=conversation_id,
                 action=action,
                 title=summary.title,
-                title_source=summary.title_source,
                 latest_message_id=summary.latest_message_id,
                 created_at_ms=summary.created_at_ms,
                 updated_at_ms=summary.updated_at_ms,
@@ -512,10 +497,7 @@ class ConversationService:
         )
 
     def _record_known_summary(self, summary: ConversationSummary) -> None:
-        self._known_titles[summary.conversation_id] = (
-            summary.title,
-            summary.title_source,
-        )
+        self._known_titles[summary.conversation_id] = summary.title
         if is_final_title_source(summary.title_source):
             self._settled_conversations.add(summary.conversation_id)
             self._cancel_poller(summary.conversation_id)

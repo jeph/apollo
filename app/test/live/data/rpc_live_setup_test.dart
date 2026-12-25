@@ -28,7 +28,6 @@ void main() {
     test('should pass on the sign-in and the voices', () async {
       final (:isSignedIn, :voices, :defaultVoice) = await RpcLiveSetup(
         () => client,
-        canStartLive: () => true,
       ).load();
 
       expect(isSignedIn, isFalse);
@@ -37,20 +36,14 @@ void main() {
     });
 
     test('should say that the phone is not connected', () async {
-      final setup = RpcLiveSetup(() => null, canStartLive: () => false);
+      final setup = RpcLiveSetup(() => null);
 
       await expectLater(setup.load(), throwsA(LiveSetupFailure.offline));
     });
 
-    test('should say that Hermes is too old for Live', () async {
-      final setup = RpcLiveSetup(() => client, canStartLive: () => false);
-
-      await expectLater(setup.load(), throwsA(LiveSetupFailure.outdated));
-    });
-
     test('should say that Hermes did not answer', () async {
       client.failure = const RpcTransportException('Gone');
-      final setup = RpcLiveSetup(() => client, canStartLive: () => true);
+      final setup = RpcLiveSetup(() => client);
 
       await expectLater(setup.load(), throwsA(LiveSetupFailure.failed));
     });

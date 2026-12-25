@@ -334,8 +334,7 @@ void main() {
         'attachment', () async {
       const mismatch = ProtocolMismatch(
         appProtocolVersion: 5,
-        pluginMinProtocolVersion: 7,
-        pluginMaxProtocolVersion: 8,
+        pluginProtocolVersion: 7,
       );
       client.connectError = const ChatVersionMismatchException(
         'too old',
@@ -363,8 +362,7 @@ void main() {
           'too old',
           mismatch: ProtocolMismatch(
             appProtocolVersion: 5,
-            pluginMinProtocolVersion: 7,
-            pluginMaxProtocolVersion: 8,
+            pluginProtocolVersion: 7,
           ),
         );
         await stack.service.connect(_target());
@@ -459,11 +457,7 @@ void main() {
         replies = {};
         client.onSendMessage = (request) async {
           await replies[request.text]?.future;
-          return ChatSendReceipt(
-            conversationId: request.conversationId,
-            clientMessageId: request.clientMessageId,
-            deduplicated: false,
-          );
+          return ChatSendReceipt(deduplicated: false);
         };
       });
 
@@ -627,13 +621,7 @@ void main() {
 
       final connected = stack.service.connect(_target());
       await pumpEventQueue();
-      receipt.complete(
-        ChatSendReceipt(
-          conversationId: 'conv-1',
-          clientMessageId: 'msg-2',
-          deduplicated: false,
-        ),
-      );
+      receipt.complete(ChatSendReceipt(deduplicated: false));
       await connected;
 
       expect(client.sentMessages.last.text, 'Written offline');

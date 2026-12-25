@@ -100,16 +100,16 @@ final class RecordedChatSend {
 final class RecordedHistoryFetch {
   const new({
     required this.conversationId,
+    required this.limit,
     this.afterId,
     this.beforeId,
-    this.limit,
     this.fingerprint,
   });
 
   final String conversationId;
   final int? afterId;
   final int? beforeId;
-  final int? limit;
+  final int limit;
   final String? fingerprint;
 
   @override
@@ -269,7 +269,7 @@ final class RecordedPromptResponse {
   );
 }
 
-typedef PromptRespondHandler = Future<ChatRespondReceipt> Function(
+typedef PromptRespondHandler = Future<void> Function(
   RecordedPromptResponse request,
 );
 
@@ -284,7 +284,6 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
     this.renameError,
     this.deleteError,
     this.stopResult = true,
-    this.deleteResult = true,
     List<ChatConversationSummary>? syncedConversations,
     List<ChatActivePrompt>? syncedPrompts,
     List<InboxCard> syncedInbox = const [],
@@ -321,7 +320,6 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   SendMessageHandler? onSendMessage;
   PromptRespondHandler? onRespondToPrompt;
   bool stopResult;
-  bool deleteResult;
   List<ChatConversationSummary> syncedConversations;
   List<ChatActivePrompt> syncedPrompts;
   List<InboxCard> syncedInbox;
@@ -339,7 +337,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   ChatException? readConversationError;
   ChatException? readInboxError;
   List<SlashCommand> availableCommands;
-  Completer<ChatStopReceipt>? pendingStopCompleter;
+  Completer<bool>? pendingStopCompleter;
   int fetchCommandsCount = 0;
 
   final List<RecordedChatSend> sentMessages = <RecordedChatSend>[];
@@ -374,9 +372,6 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
 
   @override
   ChatGatewayConnectionState get connectionState => _connectionState;
-
-  @override
-  bool canStartLive = false;
 
   String? visibleConversation;
   Set<String> previews = const {};
@@ -539,12 +534,11 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   final addedLines = <({String conversationId, List<SpokenLine> lines})>[];
 
   @override
-  Future<bool> addSpokenLines({
+  Future<void> addSpokenLines({
     required String conversationId,
     required List<SpokenLine> lines,
   }) async {
     addedLines.add((conversationId: conversationId, lines: lines));
-    return true;
   }
 
   @override
@@ -606,15 +600,11 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
     if (sendError != null) {
       throw sendError!;
     }
-    return ChatSendReceipt(
-      conversationId: conversationId,
-      clientMessageId: clientMessageId,
-      deduplicated: false,
-    );
+    return ChatSendReceipt(deduplicated: false);
   }
 
   @override
-  Future<ChatStopReceipt> stopTurn({required String conversationId}) async {
+  Future<bool> stopTurn({required String conversationId}) async {
     stopRequests.add(conversationId);
     final pending = pendingStopCompleter;
     if (pending != null) {
@@ -623,11 +613,11 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
     if (stopError != null) {
       throw stopError!;
     }
-    return ChatStopReceipt(conversationId: conversationId, stopped: stopResult);
+    return stopResult;
   }
 
   @override
-  Future<ChatRespondReceipt> respondToPrompt({
+  Future<void> respondToPrompt({
     required String promptId,
     required String conversationId,
     String? choice,
@@ -650,22 +640,12 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
     promptResponses.add(recorded);
     final handler = onRespondToPrompt;
     if (handler != null) {
-      return await handler(recorded);
+      await handler(recorded);
+      return;
     }
     if (respondError != null) {
       throw respondError!;
     }
-    final reason = cancel
-        ? ChatPromptCloseReason.cancelled
-        : (skip
-              ? ChatPromptCloseReason.skipped
-              : ChatPromptCloseReason.answered);
-    return ChatRespondReceipt(
-      promptId: promptId,
-      conversationId: conversationId,
-      accepted: true,
-      reason: reason,
-    );
   }
 
   @override
@@ -744,9 +724,9 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   @override
   Future<ChatHistoryPage> fetchHistory({
     required String conversationId,
+    required int limit,
     int? afterId,
     int? beforeId,
-    int? limit,
     String? fingerprint,
   }) async {
     final request = RecordedHistoryFetch(
@@ -765,11 +745,9 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
       throw historyError!;
     }
     return ChatHistoryPage(
-      conversationId: conversationId,
       unchanged: fingerprint != null,
       messages: const [],
       hasMore: false,
-      fingerprint: fingerprint ?? 'v1:empty',
     );
   }
 
@@ -782,7 +760,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   }
 
   @override
-  Future<ChatRenameReceipt> renameConversation({
+  Future<String> renameConversation({
     required String conversationId,
     required String title,
   }) async {
@@ -792,17 +770,11 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
     if (renameError != null) {
       throw renameError!;
     }
-    return ChatRenameReceipt(
-      conversationId: conversationId,
-      title: title,
-      titleSource: ChatConversationTitleSource.user,
-    );
+    return title;
   }
 
   @override
-  Future<ChatDeleteReceipt> deleteConversation({
-    required String conversationId,
-  }) async {
+  Future<void> deleteConversation({required String conversationId}) async {
     deleteRequests.add(conversationId);
     await pendingDelete?.future;
     if (deleteError != null) {
@@ -811,10 +783,6 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
     if (refusedDeletions.contains(conversationId)) {
       throw const ChatConversationConflictException('Hermes is responding');
     }
-    return ChatDeleteReceipt(
-      conversationId: conversationId,
-      deleted: deleteResult,
-    );
   }
 
   @override

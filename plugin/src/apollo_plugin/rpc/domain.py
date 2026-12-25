@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from apollo_plugin.phone import domain as phone_domain
     from apollo_plugin.screen import domain as screen_domain
 
-PROTOCOL_VERSION = 4
+PROTOCOL_VERSION = 1
 MAX_DEVICE_NAME_LENGTH = 128
 
 METHOD_HELLO = "hello"
@@ -66,12 +66,6 @@ EVENT_PHONE_ACTION = "phone_action"
 EVENT_SYNCED = "synced"
 
 
-class ConversationTitleSource(enum.StrEnum):
-    DERIVED = "derived"
-    LLM = "llm"
-    USER = "user"
-
-
 class MessageRole(enum.StrEnum):
     USER = "user"
     ASSISTANT = "assistant"
@@ -102,13 +96,6 @@ class PromptActionStyle(enum.StrEnum):
     DANGER = "danger"
 
 
-class PromptCloseReason(enum.StrEnum):
-    ANSWERED = "answered"
-    SKIPPED = "skipped"
-    TIMED_OUT = "timed_out"
-    CANCELLED = "cancelled"
-
-
 @dataclasses.dataclass(frozen=True)
 class HelloRequest:
     protocol_version: int
@@ -116,9 +103,7 @@ class HelloRequest:
 
 @dataclasses.dataclass(frozen=True)
 class HelloResponse:
-    protocol_version: int
-    plugin_version: str
-    can_start_live: bool = False
+    pass
 
 
 @dataclasses.dataclass(frozen=True)
@@ -172,7 +157,7 @@ class AckRequest:
 
 @dataclasses.dataclass(frozen=True)
 class AckResponse:
-    ok: bool
+    pass
 
 
 @dataclasses.dataclass(frozen=True)
@@ -191,8 +176,6 @@ class SendRequest:
 
 @dataclasses.dataclass(frozen=True)
 class SendResponse:
-    conversation_id: str
-    client_message_id: str
     deduplicated: bool
     attachments: tuple[media.Attachment, ...] = ()
     pending: bool = False
@@ -206,7 +189,7 @@ class AddSpokenLinesRequest:
 
 @dataclasses.dataclass(frozen=True)
 class AddSpokenLinesResponse:
-    added: bool
+    pass
 
 
 @dataclasses.dataclass(frozen=True)
@@ -245,7 +228,6 @@ class StopRequest:
 
 @dataclasses.dataclass(frozen=True)
 class StopResponse:
-    conversation_id: str
     stopped: bool
 
 
@@ -253,7 +235,6 @@ class StopResponse:
 class ConversationSummary:
     conversation_id: str
     title: str | None
-    title_source: ConversationTitleSource | None
     latest_message_id: int | None
     created_at_ms: int
     updated_at_ms: int
@@ -281,8 +262,6 @@ class QuestionPrompt:
     question: str
     choices: tuple[PromptChoice, ...] = ()
     multi_select: bool = False
-    allow_free_text: bool = True
-    allow_skip: bool = True
 
 
 @dataclasses.dataclass(frozen=True)
@@ -297,7 +276,6 @@ class ApprovalPrompt:
     command: str
     reason: str | None = None
     actions: tuple[ApprovalAction, ...] = ()
-    smart_denied: bool = False
     timeout_seconds: int | None = None
 
 
@@ -322,10 +300,8 @@ class ModelPickerProvider:
 @dataclasses.dataclass(frozen=True)
 class ModelPickerPrompt:
     current_model: str | None = None
-    current_provider: str | None = None
     current_provider_name: str | None = None
     providers: tuple[ModelPickerProvider, ...] = ()
-    timeout_seconds: int | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -340,9 +316,7 @@ class ChoicePickerPrompt:
     title: str
     subtitle: str | None = None
     choices: tuple[ChoicePickerOption, ...] = ()
-    allow_cancel: bool = True
     is_offer: bool = False
-    timeout_seconds: int | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -357,7 +331,6 @@ class SlashConfirmPrompt:
     title: str
     message: str
     actions: tuple[SlashConfirmAction, ...] = ()
-    timeout_seconds: int | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -404,7 +377,7 @@ class ReadInboxRequest:
 
 @dataclasses.dataclass(frozen=True)
 class ReadInboxResponse:
-    through_id: int
+    pass
 
 
 @dataclasses.dataclass(frozen=True)
@@ -415,8 +388,7 @@ class ReadConversationRequest:
 
 @dataclasses.dataclass(frozen=True)
 class ReadConversationResponse:
-    conversation_id: str
-    through_id: int
+    pass
 
 
 @dataclasses.dataclass(frozen=True)
@@ -433,10 +405,7 @@ class RespondRequest:
 
 @dataclasses.dataclass(frozen=True)
 class RespondResponse:
-    prompt_id: str
-    conversation_id: str
-    accepted: bool
-    reason: PromptCloseReason
+    pass
 
 
 @dataclasses.dataclass(frozen=True)
@@ -445,7 +414,6 @@ class SlashCommand:
     description: str
     aliases: tuple[str, ...] = ()
     args_hint: str | None = None
-    category: str | None = None
     subcommands: tuple[str, ...] = ()
 
 
@@ -485,23 +453,22 @@ class ReportPhoneActionResponse:
 class StartLiveRequest:
     conversation_id: str
     offer_sdp: str = dataclasses.field(repr=False)
+    language: str
+    agent_name: str
     voice: str | None = None
-    language: str | None = None
     time_zone: str | None = None
-    agent_name: str | None = None
 
 
 @dataclasses.dataclass(frozen=True)
 class StartLiveResponse:
-    call_id: str
     answer_sdp: str = dataclasses.field(repr=False)
 
 
 @dataclasses.dataclass(frozen=True)
 class LookAtScreenRequest:
     jpeg: bytes = dataclasses.field(repr=False)
+    agent_name: str
     question: str | None = dataclasses.field(default=None, repr=False)
-    agent_name: str | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -539,9 +506,7 @@ class RenameRequest:
 
 @dataclasses.dataclass(frozen=True)
 class RenameResponse:
-    conversation_id: str
     title: str
-    title_source: ConversationTitleSource
 
 
 @dataclasses.dataclass(frozen=True)
@@ -551,8 +516,7 @@ class DeleteRequest:
 
 @dataclasses.dataclass(frozen=True)
 class DeleteResponse:
-    conversation_id: str
-    deleted: bool
+    pass
 
 
 @dataclasses.dataclass(frozen=True)
@@ -586,19 +550,17 @@ class HistoryMessage:
 @dataclasses.dataclass(frozen=True)
 class HistoryRequest:
     conversation_id: str
+    limit: int
     after_id: int | None = None
     before_id: int | None = None
-    limit: int | None = None
     fingerprint: str | None = None
 
 
 @dataclasses.dataclass(frozen=True)
 class HistoryResponse:
-    conversation_id: str
     messages: tuple[HistoryMessage, ...]
     has_more: bool
     unchanged: bool
-    fingerprint: str
 
 
 @dataclasses.dataclass(frozen=True)
@@ -675,10 +637,9 @@ class LiveNotSignedInError(RpcDomainError):
 
 
 class LiveUsedUpError(RpcDomainError):
-    def __init__(self, *, resets_at_ms: int, provider_message: str | None) -> None:
+    def __init__(self, *, resets_at_ms: int) -> None:
         super().__init__("the voice allowance is used up")
         self.resets_at_ms = resets_at_ms
-        self.provider_message = provider_message
 
 
 class LiveRefusedError(RpcDomainError):
@@ -838,9 +799,6 @@ class ReportPhoneActionHandler(Protocol):
 
 
 class LiveHandler(Protocol):
-    @property
-    def can_start_live(self) -> bool: ...
-
     async def handle_start_live(
         self, request: StartLiveRequest
     ) -> StartLiveResponse: ...
@@ -918,11 +876,9 @@ class CoreRpcService:
     def __init__(
         self,
         *,
-        plugin_version: str,
         handlers: RpcHandlers | None = None,
     ) -> None:
         resolved = handlers if handlers is not None else RpcHandlers()
-        self._plugin_version = plugin_version
         self._pair_handler = resolved.pair_handler
         self._push_handler = resolved.push_handler
         self._send_handler = resolved.send_handler
@@ -946,13 +902,7 @@ class CoreRpcService:
     def handle_hello(self, request: HelloRequest) -> HelloResponse:
         if request.protocol_version != PROTOCOL_VERSION:
             raise UnsupportedProtocolVersionError(request.protocol_version)
-        return HelloResponse(
-            protocol_version=PROTOCOL_VERSION,
-            plugin_version=self._plugin_version,
-            can_start_live=(
-                self._live_handler is not None and self._live_handler.can_start_live
-            ),
-        )
+        return HelloResponse()
 
     async def handle_pair(self, request: PairRequest) -> PairResponse:
         device_name = _normalize_device_name(request.device_name)

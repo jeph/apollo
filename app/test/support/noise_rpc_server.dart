@@ -13,7 +13,6 @@ import 'package:apollo/rpc/data/noise_gateway_connector.dart';
 import 'package:apollo/rpc/data/noise_rpc_stream_channel.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
-import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:json_rpc_2/json_rpc_2.dart' as json_rpc_2;
 
@@ -83,12 +82,7 @@ Future<({json_rpc_2.Peer peer, Future<void> done})> startFakeNoiseRpcServer({
   return (peer: peer, done: done);
 }
 
-Map<String, Object> helloReply(json_rpc_2.Parameters _) => const {
-  'protocol_version': apolloProtocolVersion,
-  'plugin_version': '0.1.0',
-  'min_protocol_version': 1,
-  'max_protocol_version': apolloProtocolVersion,
-};
+Map<String, Object> helloReply(json_rpc_2.Parameters _) => const {};
 
 void _declineHelloSync(json_rpc_2.Peer peer) =>
     peer.sendNotification('synced', {'result': null});

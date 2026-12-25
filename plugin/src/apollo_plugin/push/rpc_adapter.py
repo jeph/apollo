@@ -79,7 +79,7 @@ class PushRpcAdapter:
             self._acknowledge(request.event_id)
         else:
             self._leave_unread(self._pairing.device_id, request.event_id)
-        return rpc_domain.AckResponse(ok=True)
+        return rpc_domain.AckResponse()
 
 
 class TellingObserver:

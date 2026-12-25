@@ -268,7 +268,7 @@ final class PhoneBridge {
   ) async {
     await _load();
     final task = _checkCanShow(request);
-    final mayDescribe = event.elements && _refusal(request) == null;
+    final mayDescribe = _refusal(request) == null;
     // Android watches for touches from the first reading on.
     if (mayDescribe) _controlledTask = task;
     // Reading the elements is quick and a picture is taken a moment after it is
@@ -288,9 +288,9 @@ final class PhoneBridge {
     final description = _refusal(request) == null ? read : null;
     if (capture == null && description == null) {
       throw failure ??
-          (event.elements && !mayDescribe
-              ? ScreenCaptureFailure.denied
-              : ScreenCaptureFailure.failed);
+          (mayDescribe
+              ? ScreenCaptureFailure.failed
+              : ScreenCaptureFailure.denied);
     }
     return (
       image: capture?.image,

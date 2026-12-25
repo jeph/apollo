@@ -84,11 +84,8 @@ void main() {
       stack.gatewayClient
         ..onFetchHistory = (request) async {
           final before = request.beforeId ?? 201;
-          final first = before - request.limit! < 1
-              ? 1
-              : before - request.limit!;
+          final first = before - request.limit < 1 ? 1 : before - request.limit;
           return ChatHistoryPage(
-            conversationId: request.conversationId,
             unchanged: false,
             messages: [
               for (var id = first; id < before; id++)
@@ -103,7 +100,6 @@ void main() {
                 ),
             ],
             hasMore: first > 1,
-            fingerprint: 'v2:$first',
           );
         }
         ..onSearch = (query, beforeId) => (
@@ -416,7 +412,6 @@ void main() {
           ChatConversationSummary(
             conversationId: title.split(' ').first,
             title: title,
-            titleSource: ChatConversationTitleSource.user,
             latestMessageId: 1,
             createdAt: stack.clock.now(),
             updatedAt: stack.clock.now(),
@@ -615,11 +610,7 @@ void main() {
         startTurn('Dinner');
         Future<void> append(String text) async {
           stack.gatewayClient.emitEvent(
-            ChatDeltaEvent(
-              conversationId: 'Dinner',
-              delta: text,
-              timestamp: stack.clock.now(),
-            ),
+            ChatDeltaEvent(conversationId: 'Dinner', delta: text),
           );
           await settleLiveStreams(tester, settleAnimations: false);
         }
@@ -776,7 +767,6 @@ void main() {
             ChatConversationSummary(
               conversationId: 'row-$i',
               title: 'Chat $i',
-              titleSource: ChatConversationTitleSource.user,
               latestMessageId: 1,
               createdAt: stack.clock.now(),
               updatedAt: stack.clock.now().subtract(Duration(minutes: i)),
@@ -1039,10 +1029,9 @@ void main() {
         expect(client.visibleConversation, 'Dinner');
         expect(client.previews, {'Lease'});
         client.emitEvent(
-          ChatDeltaEvent(
+          const ChatDeltaEvent(
             conversationId: 'Dinner',
             delta: 'Table for two at seven',
-            timestamp: stack.clock.now(),
           ),
         );
         await settleLiveStreams(tester, settleAnimations: false);
@@ -1896,7 +1885,6 @@ void main() {
           ChatConversationSummary(
             conversationId: 'dinner',
             title: 'Dinner on Saturday',
-            titleSource: ChatConversationTitleSource.user,
             latestMessageId: 1,
             createdAt: now,
             updatedAt: now,
@@ -1916,10 +1904,9 @@ void main() {
             ),
           )
           ..emitEvent(
-            ChatDeltaEvent(
+            const ChatDeltaEvent(
               conversationId: 'dinner',
               delta: 'Looking for tables',
-              timestamp: now,
             ),
           )
           ..emitEvent(
@@ -1966,7 +1953,6 @@ void main() {
           ChatConversationSummary(
             conversationId: 'conv-today',
             title: 'Dinner on Saturday',
-            titleSource: ChatConversationTitleSource.llm,
             latestMessageId: 2,
             createdAt: DateTime(2026, 12, 10, 18),
             updatedAt: DateTime(2026, 12, 10, 19, 20),
@@ -1974,7 +1960,6 @@ void main() {
           ChatConversationSummary(
             conversationId: 'conv-yesterday',
             title: 'Sprinkler schedule',
-            titleSource: ChatConversationTitleSource.llm,
             latestMessageId: 1,
             createdAt: DateTime(2026, 12, 9, 14),
             updatedAt: DateTime(2026, 12, 9, 15),
@@ -1982,7 +1967,6 @@ void main() {
           ChatConversationSummary(
             conversationId: 'conv-earlier',
             title: 'Lease renewal questions',
-            titleSource: ChatConversationTitleSource.user,
             latestMessageId: 3,
             createdAt: DateTime(2026, 12, 7, 10),
             updatedAt: DateTime(2026, 12, 7, 10),
@@ -2012,10 +1996,9 @@ void main() {
             ),
           )
           ..emitEvent(
-            ChatDeltaEvent(
+            const ChatDeltaEvent(
               conversationId: 'conv-today',
               delta: 'Booking a table at Via Tessa',
-              timestamp: now,
             ),
           );
         await settleLiveStreams(tester);
@@ -2037,11 +2020,7 @@ void main() {
         expect(find.text('7:20 PM'), findsOneWidget);
 
         stack.gatewayClient.emitEvent(
-          ChatDeltaEvent(
-            conversationId: 'conv-today',
-            delta: ' for two',
-            timestamp: now,
-          ),
+          const ChatDeltaEvent(conversationId: 'conv-today', delta: ' for two'),
         );
         await settleLiveStreams(tester, settleAnimations: false);
         expect(
@@ -2083,7 +2062,6 @@ void main() {
           ChatConversationSummary(
             conversationId: 'conv-1',
             title: 'Lisbon in March',
-            titleSource: ChatConversationTitleSource.llm,
             emoji: '🚋',
             latestMessageId: 1,
             createdAt: DateTime(2026, 12, 10, 16),
@@ -2158,7 +2136,6 @@ void main() {
           ChatConversationSummary(
             conversationId: 'conv-open',
             title: 'Active thread',
-            titleSource: ChatConversationTitleSource.user,
             latestMessageId: 1,
             createdAt: DateTime(2026, 12, 10, 16),
             updatedAt: DateTime(2026, 12, 10, 16),
@@ -2217,7 +2194,6 @@ void main() {
             conversationId: 'conv-long',
             title: 'A very long conversation title with 日本語 and 🚀✨🎉 ' * 2,
             emoji: '👩🏽‍🚀',
-            titleSource: ChatConversationTitleSource.user,
             latestMessageId: 1,
             createdAt: DateTime(2026, 12, 10, 16),
             updatedAt: DateTime(2026, 12, 10, 16),

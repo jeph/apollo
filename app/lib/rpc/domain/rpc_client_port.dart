@@ -76,7 +76,7 @@ abstract interface class ApolloRpcClient {
 
   Future<void> ack({required String eventId, bool isSeen = true});
 
-  Future<bool> addSpokenLines({
+  Future<void> addSpokenLines({
     required String conversationId,
     required List<SpokenLine> lines,
   });
@@ -86,9 +86,9 @@ abstract interface class ApolloRpcClient {
     required String clientMessageId,
   });
 
-  Future<StopReceipt> stop({required String conversationId});
+  Future<bool> stop({required String conversationId});
 
-  Future<RespondReceipt> respond({
+  Future<void> respond({
     required String promptId,
     required String conversationId,
     String? choice,
@@ -108,30 +108,30 @@ abstract interface class ApolloRpcClient {
 
   Future<List<RpcSlashCommand>> commands();
 
-  Future<RenameReceipt> rename({
+  Future<String> rename({
     required String conversationId,
     required String title,
   });
 
-  Future<DeleteReceipt> delete({required String conversationId});
+  Future<void> delete({required String conversationId});
 
   Future<RpcHistoryPage> history({
     required String conversationId,
+    required int limit,
     int? afterId,
     int? beforeId,
-    int? limit,
     String? fingerprint,
   });
 
   Future<MessageMatchPage> search(String query, {int? beforeId});
 
-  Future<StartedLiveCall> startLive({
+  Future<String> startLive({
     required String conversationId,
     required String offerSdp,
+    required String language,
+    required String agentName,
     String? voice,
-    String? language,
     String? timeZone,
-    String? agentName,
   });
 
   /// Describes the picture, or answers [question] about it. Null when it has
@@ -139,8 +139,8 @@ abstract interface class ApolloRpcClient {
   /// it that gives orders to [agentName] is left out.
   Future<String?> lookAtScreen(
     Uint8List jpeg, {
+    required String agentName,
     String? question,
-    String? agentName,
   });
 
   Future<LiveStatus> liveStatus();
@@ -162,10 +162,6 @@ abstract interface class ApolloRpcClientFactory {
 }
 
 abstract interface class GatewayChannel {
-  HelloInfo get helloInfo;
-
-  Uint8List get handshakeHash;
-
   Stream<Object?> get messages;
 
   StreamSink<Object?> get sink;
@@ -184,7 +180,6 @@ abstract interface class GatewayConnector {
     required RelayConnectionTarget target,
     required Uint8List psk,
     required Uint8List remoteStaticPublicKey,
-    required int protocolVersion,
     SyncPosition? syncFrom,
   });
 }

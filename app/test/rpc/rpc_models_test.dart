@@ -6,9 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('RelayConnectionTarget', () {
-    test('should build wss app URI from https base URL with device_id', () {
+    test('should build the app URI under the relay path with device_id', () {
       final target = RelayConnectionTarget.device(
-        relayUri: Uri.parse('https://relay.example.com/apollo/'),
+        relayUri: Uri.parse('wss://relay.example.com/apollo'),
         mailboxId: 'mbx-123',
         deviceId: 'dev-456',
       );
@@ -17,15 +17,15 @@ void main() {
         target.toWebSocketUri(),
         equals(
           Uri.parse(
-            'wss://relay.example.com/apollo/v2/app/mbx-123?device_id=dev-456',
+            'wss://relay.example.com/apollo/v1/app/mbx-123?device_id=dev-456',
           ),
         ),
       );
     });
 
-    test('should build ws app URI from http base URL with challenge_id', () {
+    test('should build the app URI at the relay root with challenge_id', () {
       final target = RelayConnectionTarget.pairing(
-        relayUri: Uri.parse('http://127.0.0.1:8080'),
+        relayUri: Uri.parse('ws://127.0.0.1:8080'),
         mailboxId: 'mbx-local',
         challengeId: 'q83vEjRWeJCrze8SNFZ4kA',
       );
@@ -34,21 +34,11 @@ void main() {
         target.toWebSocketUri(),
         equals(
           Uri.parse(
-            'ws://127.0.0.1:8080/v2/app/mbx-local'
+            'ws://127.0.0.1:8080/v1/app/mbx-local'
             '?challenge_id=q83vEjRWeJCrze8SNFZ4kA',
           ),
         ),
       );
-    });
-
-    test('should reject unsupported relay URI scheme', () {
-      final target = RelayConnectionTarget.device(
-        relayUri: Uri.parse('ftp://relay.example.com'),
-        mailboxId: 'mbx-1',
-        deviceId: 'dev-1',
-      );
-
-      expect(target.toWebSocketUri, throwsArgumentError);
     });
   });
 
@@ -74,41 +64,6 @@ void main() {
   });
 
   group('Wire mappers', () {
-    test('should map HelloResult wire DTO to HelloInfo domain model', () {
-      final wire = HelloResult(
-        protocolVersion: 1,
-        pluginVersion: '0.1.0',
-        minProtocolVersion: 1,
-        maxProtocolVersion: 2,
-      );
-
-      expect(
-        helloInfoFromWire(wire),
-        equals(
-          const HelloInfo(
-            protocolVersion: 1,
-            pluginVersion: '0.1.0',
-            minProtocolVersion: 1,
-            maxProtocolVersion: 2,
-          ),
-        ),
-      );
-    });
-
-    test('should only report Live when Hermes says it can start it', () {
-      const hello = {
-        'protocol_version': 3,
-        'plugin_version': '0.1.0',
-        'min_protocol_version': 3,
-        'max_protocol_version': 3,
-      };
-      HelloInfo info(Map<String, dynamic> json) =>
-          helloInfoFromWire(HelloResult.fromJson(json));
-
-      expect(info(hello).canStartLive, isFalse);
-      expect(info({...hello, 'can_start_live': true}).canStartLive, isTrue);
-    });
-
     test('should map PairResult wire DTO to PairCredentials domain model', () {
       final wire = PairResult(
         deviceId: 'dev-1',
@@ -129,7 +84,7 @@ void main() {
     });
 
     test(
-      'should map unsupported_protocol_version error data with version range',
+      'should map unsupported_protocol_version error data with the version',
       () {
         final mapped = mapRpcErrorToDomain(
           code: -32001,
@@ -137,29 +92,42 @@ void main() {
           data: {
             'reason': 'unsupported_protocol_version',
             'details': 'version 99 unsupported',
-            'min_protocol_version': 1,
-            'max_protocol_version': 2,
+            'protocol_version': 2,
           },
         );
 
         expect(mapped, isA<UnsupportedProtocolVersionException>());
         final versionError = mapped as UnsupportedProtocolVersionException;
         expect(versionError.message, equals('version 99 unsupported'));
-        expect(versionError.minProtocolVersion, equals(1));
-        expect(versionError.maxProtocolVersion, equals(2));
+        expect(versionError.protocolVersion, equals(2));
       },
     );
+
+    for (final (reason, detail) in [
+      ('unsupported_protocol_version', 'the version'),
+      ('live_used_up', 'the reset time'),
+    ]) {
+      test('should report a failed request when $reason lacks $detail', () {
+        final mapped = mapRpcErrorToDomain(
+          code: -32001,
+          message: 'Server error',
+          data: {'reason': reason, 'details': 'incomplete'},
+        );
+
+        expect(
+          mapped,
+          isA<RpcTransportException>()
+              .having((error) => error.errorCode, 'errorCode', -32001)
+              .having((error) => error.message, 'message', 'incomplete'),
+        );
+      });
+    }
 
     test('should map pairing_unavailable error data to domain exception', () {
       final mapped = mapRpcErrorToDomain(
         code: -32002,
         message: 'Pairing unavailable',
-        data: {
-          'reason': 'pairing_unavailable',
-          'details': 'not active',
-          'min_protocol_version': null,
-          'max_protocol_version': null,
-        },
+        data: {'reason': 'pairing_unavailable', 'details': 'not active'},
       );
 
       expect(mapped, isA<PairingUnavailableException>());
@@ -177,30 +145,9 @@ void main() {
     });
 
     test('should map SendResult wire DTO to SendReceipt domain model', () {
-      final wire = SendResult(
-        conversationId: 'conv-1',
-        clientMessageId: 'msg-1',
-        deduplicated: true,
-      );
-
       expect(
-        sendReceiptFromWire(wire),
-        equals(
-          const SendReceipt(
-            conversationId: 'conv-1',
-            clientMessageId: 'msg-1',
-            deduplicated: true,
-          ),
-        ),
-      );
-    });
-
-    test('should map StopResult wire DTO to StopReceipt domain model', () {
-      final wire = StopResult(conversationId: 'conv-1', stopped: true);
-
-      expect(
-        stopReceiptFromWire(wire),
-        equals(const StopReceipt(conversationId: 'conv-1', stopped: true)),
+        sendReceiptFromWire(SendResult(deduplicated: true)),
+        equals(const SendReceipt(deduplicated: true)),
       );
     });
 
@@ -257,7 +204,6 @@ void main() {
         rawParams: {
           'conversation_id': 'conv-1',
           'delta': 'Hello 🌍 ',
-          'timestamp_ms': 1700000001500,
           'reset': true,
         },
       );
@@ -267,7 +213,6 @@ void main() {
           const DeltaServerEvent(
             conversationId: 'conv-1',
             delta: 'Hello 🌍 ',
-            timestampMs: 1700000001500,
             reset: true,
           ),
         ),
@@ -309,7 +254,6 @@ void main() {
           rawParams: {
             'conversation_id': 'conv-1',
             'delta': 123,
-            'timestamp_ms': 1700000000000,
             'reset': false,
           },
         ),
@@ -344,16 +288,11 @@ void main() {
       },
     );
 
-    test('should retain an unknown event even without object params', () {
-      final event =
-          parseServerEvents(
-                method: 'future_event',
-                rawParams: ['unexpected'],
-              ).single
-              as UnknownServerEvent;
-
-      expect(event.method, 'future_event');
-      expect(event.params, isEmpty);
+    test('should ignore an unknown event', () {
+      expect(
+        parseServerEvents(method: 'future_event', rawParams: {'text': 'new'}),
+        isEmpty,
+      );
     });
 
     test('should map unauthorized and gateway_unavailable error reasons', () {
@@ -363,8 +302,6 @@ void main() {
         data: {
           'reason': 'unauthorized',
           'details': 'paired device authentication required',
-          'min_protocol_version': null,
-          'max_protocol_version': null,
         },
       );
       expect(unauth, isA<UnauthorizedRpcException>());
@@ -376,34 +313,17 @@ void main() {
         data: {
           'reason': 'gateway_unavailable',
           'details': 'Hermes is restarting',
-          'min_protocol_version': null,
-          'max_protocol_version': null,
         },
       );
       expect(unavailable, isA<GatewayUnavailableRpcException>());
       expect(unavailable.message, equals('Hermes is restarting'));
     });
 
-    test('should recognise a plugin that does not know the request', () {
-      final mapped = mapRpcErrorToDomain(
-        code: -32601,
-        message: 'Method not found',
-        data: 'look_at_screen',
-      );
-
-      expect(mapped, isA<UnknownMethodRpcException>());
-    });
-
     test('should fall back to RpcTransportException for unknown reasons', () {
       final mapped = mapRpcErrorToDomain(
         code: -32099,
         message: 'Server error',
-        data: {
-          'reason': 'future_error_kind',
-          'details': 'something new',
-          'min_protocol_version': null,
-          'max_protocol_version': null,
-        },
+        data: {'reason': 'future_error_kind', 'details': 'something new'},
       );
 
       expect(mapped, isA<RpcTransportException>());

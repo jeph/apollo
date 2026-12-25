@@ -6,31 +6,13 @@ import 'package:material_ui/material_ui.dart';
 
 /// Says once, before the first call, where the user's voice and screen go.
 class LiveIntroduction extends StatelessWidget {
-  const new({
-    required this.offersSharing,
-    required this.onStart,
-    required this.onDecline,
-    super.key,
-  });
+  const new({required this.onStart, required this.onDecline, super.key});
 
-  final bool offersSharing;
   final VoidCallback onStart;
   final VoidCallback onDecline;
 
   @override
   Widget build(BuildContext context) {
-    const voice = _Point(
-      icon: Icons.graphic_eq_rounded,
-      text:
-          'Your voice goes from this phone straight to OpenAI, on your '
-          'ChatGPT plan.',
-    );
-    const screen = _Point(
-      icon: Icons.present_to_all_rounded,
-      text:
-          'Share your screen or just one app, and OpenAI gets a picture '
-          'whenever it changes.',
-    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
       child: Column(
@@ -56,8 +38,18 @@ class LiveIntroduction extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  voice,
-                  if (offersSharing) screen,
+                  const _Point(
+                    icon: Icons.graphic_eq_rounded,
+                    text:
+                        'Your voice goes from this phone straight to OpenAI, '
+                        'on your ChatGPT plan.',
+                  ),
+                  const _Point(
+                    icon: Icons.present_to_all_rounded,
+                    text:
+                        'Share your screen or just one app, and OpenAI gets a '
+                        'picture whenever it changes.',
+                  ),
                   const _Point(
                     icon: Icons.check_circle_outline_rounded,
                     text: 'Real work still goes to your own Hermes.',

@@ -113,8 +113,8 @@ class TestSqlAlchemyClientMessageDedupStore:
             sqlalchemy_db.create_sqlite_engine(db_path),
         )
         try:
-            assert store_one.try_record("msg-1", "conv-a", now) is True
-            assert store_one.try_record("msg-1", "conv-a", now) is False
+            assert store_one.try_record("msg-1", now) is True
+            assert store_one.try_record("msg-1", now) is False
         finally:
             store_one.close()
 
@@ -122,8 +122,8 @@ class TestSqlAlchemyClientMessageDedupStore:
             sqlalchemy_db.create_sqlite_engine(db_path),
         )
         try:
-            assert store_two.try_record("msg-1", "conv-a", now) is False
-            assert store_two.try_record("msg-2", "conv-a", now) is True
+            assert store_two.try_record("msg-1", now) is False
+            assert store_two.try_record("msg-2", now) is True
         finally:
             store_two.close()
 
@@ -137,16 +137,16 @@ class TestSqlAlchemyClientMessageDedupStore:
             sqlalchemy_db.create_sqlite_engine(db_path),
         )
         try:
-            assert store.try_record("msg-old", "conv-a", base - dt.timedelta(days=10))
-            assert store.try_record("msg-new", "conv-a", base)
-            assert store.try_record("msg-rollback", "conv-a", base)
+            assert store.try_record("msg-old", base - dt.timedelta(days=10))
+            assert store.try_record("msg-new", base)
+            assert store.try_record("msg-rollback", base)
 
             store.delete("msg-rollback")
-            assert store.try_record("msg-rollback", "conv-a", base) is True
+            assert store.try_record("msg-rollback", base) is True
 
             pruned = store.prune_older_than(base - dt.timedelta(days=7))
             assert pruned == 1
-            assert store.try_record("msg-old", "conv-a", base) is True
-            assert store.try_record("msg-new", "conv-a", base) is False
+            assert store.try_record("msg-old", base) is True
+            assert store.try_record("msg-new", base) is False
         finally:
             store.close()

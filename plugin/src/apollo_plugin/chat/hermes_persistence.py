@@ -13,6 +13,7 @@ from apollo_plugin.live import call_context
 from apollo_plugin.screen import notes as screen_notes
 
 if TYPE_CHECKING:
+    import enum
     import pathlib
     from collections.abc import Callable, Generator, Iterator, Sequence
     from typing import TypeAlias
@@ -97,9 +98,6 @@ class SessionRecord(Protocol):
     def chat_id(self) -> str | None: ...
 
     @property
-    def thread_id(self) -> str | None: ...
-
-    @property
     def source(self) -> str: ...
 
     @property
@@ -107,6 +105,21 @@ class SessionRecord(Protocol):
 
     @property
     def started_at(self) -> float: ...
+
+    @property
+    def title(self) -> str | None: ...
+
+    @property
+    def title_source(self) -> enum.Enum | None: ...
+
+    @property
+    def archived(self) -> bool: ...
+
+    @property
+    def hidden(self) -> bool: ...
+
+    @property
+    def end_reason(self) -> str | None: ...
 
 
 class SessionEntry(Protocol):
@@ -134,10 +147,18 @@ class SessionStoreHandle(Protocol):
         refuse_guarded: bool,
         include_compression_chain: bool,
         media_root: str,
-    ) -> object: ...
+    ) -> tuple[str, ...]: ...
+
+
+class ProfileScope(Protocol):
+    @property
+    def profile_dir(self) -> pathlib.Path: ...
 
 
 class PersistenceHandle(Protocol):
+    @property
+    def scope(self) -> ProfileScope: ...
+
     @property
     def sessions(self) -> SessionStoreHandle: ...
 
@@ -206,16 +227,14 @@ class SessionResolver:
             return None
 
 
-def is_excluded_session(session: object) -> bool:
-    return bool(getattr(session, "hidden", False)) or bool(
-        getattr(session, "archived", False)
-    )
+def is_excluded_session(session: SessionRecord) -> bool:
+    return session.hidden or session.archived
 
 
 def extract_session_conversation_id(session: SessionRecord) -> str | None:
     if session.source and session.source.lower() != plugin_config.PLUGIN_NAME:
         return None
-    return session.chat_id or session.thread_id
+    return session.chat_id
 
 
 def extract_text_content(raw_content: object) -> str:
@@ -319,13 +338,9 @@ def _parent_belongs_to_conversation(
     parent_conv_id = extract_session_conversation_id(parent)
     if parent_conv_id is not None:
         return parent_conv_id == conversation_id
-    raw_source: object = parent.source
-    end_reason: object = getattr(parent, "end_reason", None)
     return (
-        isinstance(raw_source, str)
-        and isinstance(end_reason, str)
-        and raw_source.lower() == plugin_config.PLUGIN_NAME
-        and end_reason == _COMPRESSION_END_REASON
+        parent.source.lower() == plugin_config.PLUGIN_NAME
+        and parent.end_reason == _COMPRESSION_END_REASON
     )
 
 

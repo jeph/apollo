@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import datetime as dt
+import enum
 import types
 from typing import TYPE_CHECKING, Any
 
@@ -21,6 +22,10 @@ from apollo_plugin.rpc import domain as rpc_domain
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+
+
+class _FakeOutcome(enum.StrEnum):
+    SUCCESS = "success"
 
 
 class _FakeBaseAdapter:
@@ -60,13 +65,8 @@ class _FakeGatewaySession:
 
 
 class _FakeDedupStore:
-    def try_record(
-        self,
-        client_message_id: str,
-        conversation_id: str,
-        created_at: dt.datetime,
-    ) -> bool:
-        del client_message_id, conversation_id, created_at
+    def try_record(self, client_message_id: str, created_at: dt.datetime) -> bool:
+        del client_message_id, created_at
         return True
 
     def delete(self, client_message_id: str) -> None:
@@ -404,7 +404,7 @@ class TestPlatformAdapterMenuHooksIntegration:
                 source=types.SimpleNamespace(chat_id="conv-1"),
                 message_id="cmd-1",
             )
-            await adapter.on_processing_complete(event_obj, "success")
+            await adapter.on_processing_complete(event_obj, _FakeOutcome.SUCCESS)
             assert len(prompt_service.list_active_prompts()) == 1
 
             assert sender.events[0] == (
@@ -418,7 +418,6 @@ class TestPlatformAdapterMenuHooksIntegration:
                     "approval": None,
                     "model_picker": {
                         "current_model": "fake-gpt",
-                        "current_provider": "custom",
                         "current_provider_name": "Custom endpoint",
                         "providers": [
                             {
@@ -443,14 +442,13 @@ class TestPlatformAdapterMenuHooksIntegration:
                                 ],
                             },
                         ],
-                        "timeout_seconds": 120,
                     },
                     "choice_picker": None,
                     "slash_confirm": None,
                 },
             )
 
-            model_resp = await prompt_rpc_adapter.handle_respond(
+            await prompt_rpc_adapter.handle_respond(
                 rpc_domain.RespondRequest(
                     prompt_id="model_picker:m-1",
                     conversation_id="conv-1",
@@ -458,7 +456,6 @@ class TestPlatformAdapterMenuHooksIntegration:
                     choice="fake-gpt-pro",
                 ),
             )
-            assert model_resp.reason is rpc_domain.PromptCloseReason.ANSWERED
 
             slash_send = await adapter.send_slash_confirm(
                 chat_id="conv-1",
@@ -468,19 +465,18 @@ class TestPlatformAdapterMenuHooksIntegration:
                 confirm_id="99",
             )
             assert slash_send.success is True
-            await adapter.on_processing_complete(event_obj, "success")
+            await adapter.on_processing_complete(event_obj, _FakeOutcome.SUCCESS)
             assert [p.prompt_id for p in prompt_service.list_active_prompts()] == [
                 "slash_confirm:99",
             ]
 
-            slash_resp = await prompt_rpc_adapter.handle_respond(
+            await prompt_rpc_adapter.handle_respond(
                 rpc_domain.RespondRequest(
                     prompt_id="slash_confirm:99",
                     conversation_id="conv-1",
                     choice="once",
                 ),
             )
-            assert slash_resp.reason is rpc_domain.PromptCloseReason.ANSWERED
 
             assistant_messages = [
                 params["content"]
@@ -539,19 +535,16 @@ class TestPlatformAdapterMenuHooksIntegration:
                         "is_current": False,
                     },
                 ],
-                "allow_cancel": True,
                 "is_offer": True,
-                "timeout_seconds": 120,
             }
 
-            resp = await prompt_rpc_adapter.handle_respond(
+            await prompt_rpc_adapter.handle_respond(
                 rpc_domain.RespondRequest(
                     prompt_id="choice_picker:m-1",
                     conversation_id="conv-1",
                     choice="claude-haiku-4.5",
                 ),
             )
-            assert resp.reason is rpc_domain.PromptCloseReason.ANSWERED
             assert picked == [("conv-1", "claude-haiku-4.5")]
 
             scheduler.close()

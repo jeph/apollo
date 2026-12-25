@@ -13,7 +13,7 @@ abstract interface class ScreenReader {
   Future<String?> answer(String question, Uint8List jpeg);
 }
 
-enum LookProblem { notSignedIn, usedUp, pluginTooOld, tooSlow, unavailable }
+enum LookProblem { notSignedIn, usedUp, tooSlow, unavailable }
 
 @immutable
 final class LookFailure implements Exception {

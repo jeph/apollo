@@ -313,8 +313,7 @@ void main() {
           ProtocolVersionMismatchScreen(
             mismatch: const ProtocolMismatch(
               appProtocolVersion: 1,
-              pluginMinProtocolVersion: 2,
-              pluginMaxProtocolVersion: 2,
+              pluginProtocolVersion: 2,
             ),
             onRetry: () => fail('Unexpected gateway check'),
           ),

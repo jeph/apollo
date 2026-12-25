@@ -357,9 +357,7 @@ class TestConversationSyncRenameDelete:
         )
 
         assert result == conversations.RenameConversationResult(
-            conversation_id="conv-1",
             title="Weekend NAS plan 🚀",
-            title_source=conversations.TitleSource.USER,
         )
         assert scheduler.pending_timer_count() == 0
         assert publisher.events == [
@@ -367,7 +365,6 @@ class TestConversationSyncRenameDelete:
                 conversation_id="conv-1",
                 action=conversations.ConversationEventAction.UPDATED,
                 title="Weekend NAS plan 🚀",
-                title_source=conversations.TitleSource.USER,
                 latest_message_id=4,
                 created_at_ms=1_700_000_000_000,
                 updated_at_ms=1_700_000_005_000,
@@ -507,7 +504,6 @@ class TestTitlePollingLifecycle:
                 conversation_id="conv-new",
                 action=conversations.ConversationEventAction.CREATED,
                 title="Free up space on NAS",
-                title_source=conversations.TitleSource.DERIVED,
                 latest_message_id=None,
                 created_at_ms=1_700_000_000_000,
                 updated_at_ms=2_000,
@@ -533,7 +529,6 @@ class TestTitlePollingLifecycle:
                 conversation_id="conv-new",
                 action=conversations.ConversationEventAction.UPDATED,
                 title="NAS Cleanup Plan",
-                title_source=conversations.TitleSource.LLM,
                 latest_message_id=None,
                 created_at_ms=1_700_000_000_000,
                 updated_at_ms=3_000,
@@ -602,7 +597,6 @@ class TestTitlePollingLifecycle:
             clock.advance(dt.timedelta(seconds=1))
             await scheduler.fire_next_timer()
             assert publisher.events[-1].title == "Deferred Model Title"
-            assert publisher.events[-1].title_source is conversations.TitleSource.LLM
             assert scheduler.pending_timer_count() == 0
 
             service.on_turn_started("conv-stuck")
@@ -654,7 +648,6 @@ class TestTitlePollingLifecycle:
                     conversation_id="conv-late",
                     action=conversations.ConversationEventAction.UPDATED,
                     title="Storage plan",
-                    title_source=conversations.TitleSource.LLM,
                     created_at_ms=initial.created_at_ms,
                     updated_at_ms=initial.updated_at_ms,
                     timestamp_ms=chat_domain.datetime_to_epoch_ms(clock.now),
@@ -721,6 +714,7 @@ class TestTitlePollingLifecycle:
             await store.get_started.wait()
             final = dataclasses.replace(
                 initial,
+                title="Final title",
                 title_source=source,
                 latest_message_id=21,
                 latest_message_preview="Done",
@@ -737,7 +731,6 @@ class TestTitlePollingLifecycle:
                     conversation_id="conv-sync",
                     action=conversations.ConversationEventAction.UPDATED,
                     title=final.title,
-                    title_source=source,
                     latest_message_id=21,
                     created_at_ms=final.created_at_ms,
                     updated_at_ms=final.updated_at_ms,
@@ -782,7 +775,6 @@ class TestTitlePollingLifecycle:
                     conversation_id="conv-finishing",
                     action=conversations.ConversationEventAction.CREATED,
                     title=final.title,
-                    title_source=final.title_source,
                     created_at_ms=final.created_at_ms,
                     updated_at_ms=final.updated_at_ms,
                     timestamp_ms=chat_domain.datetime_to_epoch_ms(clock.now),
@@ -833,7 +825,6 @@ class TestTitlePollingLifecycle:
 
             assert len(publisher.events) == 1
             assert publisher.events[0].title == "User Wins"
-            assert publisher.events[0].title_source is conversations.TitleSource.USER
             assert scheduler.pending_timer_count() == 0
 
         asyncio.run(_scenario())

@@ -172,17 +172,14 @@ void main() {
             ChatConversationSummary(
               conversationId: 'conv-long',
               title: 'Long thread',
-              titleSource: ChatConversationTitleSource.derived,
               latestMessageId: 24,
               createdAt: DateTime(2026, 12, 10, 18),
               updatedAt: DateTime(2026, 12, 10, 18, 24),
             ),
           ]
           ..onFetchHistory = (request) async => ChatHistoryPage(
-            conversationId: 'conv-long',
             unchanged: true,
             hasMore: false,
-            fingerprint: request.fingerprint ?? 'v1:newest',
             messages: const [],
           );
         await tester.pumpWidget(_buildShell(stack: stack));
@@ -589,10 +586,9 @@ void main() {
             ),
           )
           ..emitEvent(
-            ChatDeltaEvent(
+            const ChatDeltaEvent(
               conversationId: 'travel',
               delta: 'Checking trains',
-              timestamp: stack.clock.now(),
             ),
           );
         await settleLiveStreams(tester);
@@ -783,11 +779,7 @@ void main() {
           ),
         )
         ..emitEvent(
-          ChatDeltaEvent(
-            conversationId: 'travel',
-            delta: 'Two routes',
-            timestamp: now,
-          ),
+          const ChatDeltaEvent(conversationId: 'travel', delta: 'Two routes'),
         )
         ..emitEvent(
           const ChatSpokenLinesEvent(
@@ -1074,10 +1066,9 @@ void main() {
         expect(find.byTooltip('Send message'), findsNothing);
 
         stack.gatewayClient.emitEvent(
-          ChatDeltaEvent(
+          const ChatDeltaEvent(
             conversationId: 'conv-1',
             delta: 'Here is **live** streaming:\n\n```dart\nfinal n = ',
-            timestamp: t0.add(const Duration(milliseconds: 80)),
           ),
         );
         await settleLiveStreams(tester);
@@ -1087,10 +1078,9 @@ void main() {
         expect(find.text('dart'), findsOneWidget);
 
         stack.gatewayClient.emitEvent(
-          ChatDeltaEvent(
+          const ChatDeltaEvent(
             conversationId: 'conv-1',
             delta: '42;\n```\n\nDone 🚀',
-            timestamp: t0.add(const Duration(milliseconds: 160)),
           ),
         );
         await settleLiveStreams(tester);
@@ -1156,12 +1146,7 @@ void main() {
       final now = stack.clock.now();
       void send(String text, {bool reset = false}) {
         stack.gatewayClient.emitEvent(
-          ChatDeltaEvent(
-            conversationId: 'conv-1',
-            delta: text,
-            timestamp: now,
-            reset: reset,
-          ),
+          ChatDeltaEvent(conversationId: 'conv-1', delta: text, reset: reset),
         );
       }
 
@@ -1214,15 +1199,14 @@ void main() {
             ),
           )
           ..emitEvent(
-            ChatDeltaEvent(
+            const ChatDeltaEvent(
               conversationId: 'conv-1',
               delta: 'Working on a long answer...',
-              timestamp: t0.add(const Duration(milliseconds: 80)),
             ),
           );
         await settleLiveStreams(tester);
 
-        final stopCompleter = Completer<ChatStopReceipt>();
+        final stopCompleter = Completer<bool>();
         stack.gatewayClient.pendingStopCompleter = stopCompleter;
 
         await tester.tap(find.byTooltip('Stop response'));
@@ -1234,9 +1218,7 @@ void main() {
         await tester.pump();
         expect(stack.gatewayClient.stopRequests, equals(['conv-1']));
 
-        stopCompleter.complete(
-          ChatStopReceipt(conversationId: 'conv-1', stopped: true),
-        );
+        stopCompleter.complete(true);
         stack.gatewayClient.emitEvent(
           ChatTurnEvent(
             conversationId: 'conv-1',
@@ -1294,10 +1276,9 @@ void main() {
           ),
         )
         ..emitEvent(
-          ChatDeltaEvent(
+          const ChatDeltaEvent(
             conversationId: 'conv-a',
             delta: 'Streaming inside Thread A\n\n**Partial** answer',
-            timestamp: t0,
           ),
         );
       await settleLiveStreams(tester);
@@ -1407,10 +1388,9 @@ void main() {
               ),
             )
             ..emitEvent(
-              ChatDeltaEvent(
+              const ChatDeltaEvent(
                 conversationId: 'conv-scale',
                 delta: 'Streaming **large** text 🚀\n\n```dart\nfinal x = 1;\n',
-                timestamp: stack.clock.now(),
               ),
             );
           await settleLiveStreams(tester);
@@ -1460,7 +1440,6 @@ void main() {
           ChatConversationSummary(
             conversationId: 'conv-scroll',
             title: 'Long thread',
-            titleSource: ChatConversationTitleSource.derived,
             latestMessageId: 16,
             createdAt: baseTime,
             updatedAt: baseTime.add(const Duration(minutes: 16)),
@@ -1469,10 +1448,8 @@ void main() {
         ..onFetchHistory = (request) async {
           if (request.beforeId == null) {
             return ChatHistoryPage(
-              conversationId: 'conv-scroll',
               unchanged: true,
               hasMore: true,
-              fingerprint: request.fingerprint ?? 'v1:newest',
               messages: const [],
             );
           }
@@ -1480,10 +1457,8 @@ void main() {
             return await olderPageGate.future;
           }
           return ChatHistoryPage(
-            conversationId: 'conv-scroll',
             unchanged: false,
             hasMore: false,
-            fingerprint: 'v1:empty',
             messages: const [],
           );
         };
@@ -1556,10 +1531,8 @@ void main() {
       final before = tester.getTopLeft(anchor);
       olderPageGate.complete(
         ChatHistoryPage(
-          conversationId: 'conv-scroll',
           unchanged: false,
           hasMore: false,
-          fingerprint: 'v1:older',
           messages: [
             for (var id = 1; id <= 8; id++)
               IncomingChatMessage(
@@ -1661,7 +1634,6 @@ void main() {
           ChatConversationSummary(
             conversationId: 'conv-long',
             title: 'Long thread',
-            titleSource: ChatConversationTitleSource.derived,
             latestMessageId: 24,
             createdAt: DateTime(2026, 12, 10, 18),
             updatedAt: DateTime(2026, 12, 10, 18, 24),
@@ -1670,10 +1642,8 @@ void main() {
         ..onFetchHistory = (request) async {
           if (request.beforeId != null) return await olderPage.future;
           return ChatHistoryPage(
-            conversationId: 'conv-long',
             unchanged: true,
             hasMore: true,
-            fingerprint: request.fingerprint ?? 'v1:newest',
             messages: const [],
           );
         };
@@ -1688,13 +1658,7 @@ void main() {
       final shownWhileVerifying = online.controller.activeTimeline.length;
       final wasVerifying = online.controller.isLoadingOlderHistory;
       olderPage.complete(
-        ChatHistoryPage(
-          conversationId: 'conv-long',
-          unchanged: true,
-          hasMore: true,
-          fingerprint: 'v1:older',
-          messages: const [],
-        ),
+        ChatHistoryPage(unchanged: true, hasMore: true, messages: const []),
       );
       await settleLiveStreams(tester);
 

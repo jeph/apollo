@@ -18,7 +18,7 @@ pub(super) async fn control(socket: &mut WebSocket, timeout: Duration) -> Option
     authenticate(
         socket,
         timeout,
-        b"apollo-relay-v2:control",
+        b"apollo-relay-v1:control",
         |mailbox, payload| payload.is_empty().then_some(mailbox),
     )
     .await
@@ -31,7 +31,7 @@ pub(super) async fn data(
     authenticate(
         socket,
         timeout,
-        b"apollo-relay-v2:data",
+        b"apollo-relay-v1:data",
         |mailbox, payload| {
             let session = SessionId::new(str::from_utf8(payload).ok()?).ok()?;
             Some((mailbox, session))

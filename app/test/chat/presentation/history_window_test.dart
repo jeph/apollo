@@ -45,10 +45,7 @@ _Window _window({
 
 int _variedLines(int id) => id % 11 == 0 ? 40 : 1 + id * 7 % 9;
 
-final _failedTurn = FailedTurnState(
-  conversationId: 'history',
-  failedAt: DateTime.utc(2026),
-);
+const _failedTurn = FailedTurnState(conversationId: 'history');
 
 int _oneLine(int id) => 1;
 

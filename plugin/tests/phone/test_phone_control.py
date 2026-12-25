@@ -93,7 +93,6 @@ class _Gateway:
         session = jsonrpc_adapter.JsonRpcNoiseSession(
             channel,
             rpc_domain.CoreRpcService(
-                plugin_version="0.1.0",
                 handlers=rpc_domain.RpcHandlers(
                     report_phone_action_handler=rpc_adapter.PhoneRpcAdapter(self.phone),
                     share_screen_handler=screen_rpc.ScreenRpcAdapter(self.screens),

@@ -87,7 +87,6 @@ void main() {
       ),
     );
     await assistant.initialize();
-    stack.gatewayClient.canStartLive = true;
     await stack.service.connect(
       ChatGatewayTarget(
         relayUri: Uri.parse('wss://relay.test'),
@@ -202,25 +201,6 @@ void main() {
     });
   });
 
-  testWidgets('should say how to get Live while Hermes is too old for it', (
-    tester,
-  ) async {
-    stack.gatewayClient
-      ..canStartLive = false
-      ..emitConnectionState(ChatGatewayConnectionState.connected);
-    await open(tester);
-
-    await tap(tester, live);
-
-    expect(microphone.holds, 0);
-    expect(find.text('Live needs a newer Hermes'), findsOneWidget);
-    await tester.enterText(composer, 'Find a table');
-    await settle(tester);
-    await tap(tester, send);
-    expect(stack.gatewayClient.sentMessages.single.text, 'Find a table');
-    expect(find.text('Live needs a newer Hermes'), findsNothing);
-  });
-
   group('Before the first call', () {
     testWidgets('should explain Live and keep the draft for later', (
       tester,
@@ -287,7 +267,7 @@ void main() {
     ) async {
       await open(tester);
       final typesWhileStarting = tester.testTextInput.hasAnyClients;
-      voice.emit(const CallEnded(UsedUp()));
+      voice.emit(CallEnded(UsedUp(resetsAt: DateTime(2026, 12, 24, 14, 5))));
       await settle(tester);
 
       expect(typesWhileStarting, isFalse);

@@ -82,11 +82,7 @@ class FileSecretsRepository:
                     "push_grant": device.push_grant,
                     "push_destination": device.push_destination,
                     "paired_at": device.paired_at.isoformat(),
-                    "last_seen_at": (
-                        device.last_seen_at.isoformat()
-                        if device.last_seen_at is not None
-                        else None
-                    ),
+                    "last_seen_at": device.last_seen_at.isoformat(),
                 }
                 for device in bundle.devices
             ],
@@ -143,8 +139,8 @@ def _decode_device(item: object) -> domain.PairedDevice:
         _require_str(record.get("paired_at"), "device.paired_at"),
         "device.paired_at",
     )
-    last_seen_at = _decode_optional_timestamp(
-        record.get("last_seen_at"),
+    last_seen_at = _decode_timestamp(
+        _require_str(record.get("last_seen_at"), "device.last_seen_at"),
         "device.last_seen_at",
     )
     push_grant = record.get("push_grant")
@@ -167,15 +163,6 @@ def _decode_device(item: object) -> domain.PairedDevice:
     except ValueError as exc:
         msg = f"invalid device record '{device_id}': {exc}"
         raise domain.CorruptedSecretsStoreError(msg) from exc
-
-
-def _decode_optional_timestamp(
-    value: object,
-    field_name: str,
-) -> dt.datetime | None:
-    if value is None:
-        return None
-    return _decode_timestamp(_require_str(value, field_name), field_name)
 
 
 def _require_dict(value: object, field_name: str) -> dict[str, Any]:
@@ -206,10 +193,7 @@ def _decode_bytes(raw: str, field_name: str) -> bytes:
 
 def _decode_timestamp(raw: str, field_name: str) -> dt.datetime:
     try:
-        parsed = dt.datetime.fromisoformat(raw)
+        return dt.datetime.fromisoformat(raw)
     except ValueError as exc:
         msg = f"{field_name} is not a valid ISO-8601 timestamp: {exc}"
         raise domain.CorruptedSecretsStoreError(msg) from exc
-    if parsed.tzinfo is None:
-        return parsed.replace(tzinfo=dt.UTC)
-    return parsed

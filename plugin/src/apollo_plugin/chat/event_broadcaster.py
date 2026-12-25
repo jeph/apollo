@@ -392,7 +392,6 @@ def _delta_payload(event: chat_domain.DeltaEvent) -> Mapping[str, object]:
     return wire_models.DeltaEventParams(
         conversation_id=event.conversation_id,
         delta=event.delta,
-        timestamp_ms=event.timestamp_ms,
         reset=event.reset,
     ).model_dump(mode="json")
 
@@ -551,11 +550,6 @@ class RpcChatEventPublisher:
             timestamp_ms=event.timestamp_ms,
             title=event.title,
             emoji=event.emoji,
-            title_source=(
-                wire_models.WireTitleSource(event.title_source.value)
-                if event.title_source is not None
-                else None
-            ),
             latest_message_id=event.latest_message_id,
             created_at_ms=event.created_at_ms,
             updated_at_ms=event.updated_at_ms,
@@ -593,13 +587,7 @@ class RpcChatEventPublisher:
         event: prompts_domain.PromptClosedEvent,
     ) -> None:
         self._hub.close_prompt(event)
-        wire_payload = wire_models.PromptClosedEventParams(
-            prompt_id=event.prompt_id,
-            conversation_id=event.conversation_id,
-            kind=wire_models.WirePromptKind(event.kind.value),
-            reason=wire_models.WirePromptCloseReason(event.reason.value),
-            timestamp_ms=event.timestamp_ms,
-        )
+        wire_payload = wire_models.PromptClosedEventParams(prompt_id=event.prompt_id)
         await self._hub.broadcast(
             rpc_domain.EVENT_PROMPT_CLOSED,
             wire_payload.model_dump(mode="json"),
@@ -610,7 +598,6 @@ class RpcChatEventPublisher:
         snapshots: Sequence[chat_domain.ActiveTurnSnapshot],
         *,
         pending_messages: Sequence[chat_domain.ChatMessageEvent] = (),
-        timestamp_ms: int,
     ) -> tuple[tuple[str, dict[str, object]], ...]:
         events: list[tuple[str, dict[str, object]]] = []
         for snapshot in snapshots:
@@ -639,7 +626,6 @@ class RpcChatEventPublisher:
                 delta_payload = wire_models.DeltaEventParams(
                     conversation_id=snapshot.conversation_id,
                     delta=snapshot.accumulated_text,
-                    timestamp_ms=timestamp_ms,
                     reset=True,
                 )
                 events.append(

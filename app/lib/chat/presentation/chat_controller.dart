@@ -445,8 +445,6 @@ final class ChatController extends ChangeNotifier {
   /// [connectionSnapshot] tells a moment later.
   bool get isConnected => _service.connectionSnapshot.isConnected;
 
-  ChatGatewayConnectionState get connectionState => _connectionSnapshot.state;
-
   List<PendingChatMessage> get activePendingMessages {
     final id = _activeConversationId;
     return id == null ? const [] : _service.pendingMessages(id);
@@ -455,12 +453,6 @@ final class ChatController extends ChangeNotifier {
   String? get composerError => _composerError;
 
   String? get promptError => _promptError;
-
-  bool get isSyncing => _isSyncing;
-
-  Set<String> get activeTurnConversations => _activeTurnConversations;
-
-  Map<String, FailedTurnState> get failedTurns => _failedTurns;
 
   bool isConversationWorking(String conversationId) =>
       _activeTurnConversations.contains(conversationId);
@@ -1244,11 +1236,10 @@ final class ChatController extends ChangeNotifier {
       _notify(pane: true);
     }
     try {
-      final receipt = await _service.respondToPrompt(
+      return await _service.respondToPrompt(
         promptId: promptId,
         response: response,
       );
-      return receipt?.accepted ?? false;
     } on ChatException catch (error) {
       if (!_isDisposed && activePrompt?.promptId == promptId) {
         _promptError = error.message;

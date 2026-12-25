@@ -894,16 +894,7 @@ void main() {
       );
       final rect = tester.getRect(sheet);
       expect((rect.left, rect.right), (0, 320));
-      await hermes(
-        tester,
-        ChatPromptClosedEvent(
-          conversationId: 'conv-1',
-          promptId: 'prompt:1',
-          kind: ChatPromptKind.approval,
-          reason: ChatPromptCloseReason.answered,
-          timestamp: stack.clock.now(),
-        ),
-      );
+      await hermes(tester, const ChatPromptClosedEvent('prompt:1'));
       tester.view.viewInsets = const FakeViewPadding(bottom: 253);
       await settle(tester);
       expect(tester.getRect(sheet).bottom, 568 - 253);
@@ -1133,11 +1124,9 @@ void main() {
         } else {
           answer.complete(
             ChatHistoryPage(
-              conversationId: 'trip',
               messages: messages,
               hasMore: false,
               unchanged: false,
-              fingerprint: 'v1:trip',
             ),
           );
         }

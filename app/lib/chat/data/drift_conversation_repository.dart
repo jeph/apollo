@@ -49,18 +49,11 @@ final class DriftConversationRepository implements ConversationRepository {
   @override
   Future<void> updateTitle(
     String conversationId, {
-    required String? title,
-    DateTime? updatedAt,
+    required String title,
   }) async {
-    final companion = ConversationsTableCompanion(
-      title: Value(title),
-      updatedAtMs: updatedAt == null
-          ? const Value.absent()
-          : Value(toUtcEpochMs(updatedAt)),
-    );
-    await (_db.update(
-      _db.conversationsTable,
-    )..where((table) => table.id.equals(conversationId))).write(companion);
+    await (_db.update(_db.conversationsTable)
+          ..where((table) => table.id.equals(conversationId)))
+        .write(ConversationsTableCompanion(title: Value(title)));
   }
 
   @override

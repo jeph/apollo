@@ -1,6 +1,5 @@
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
-import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:meta/meta.dart';
@@ -20,8 +19,6 @@ enum ChatPromptKind {
 }
 
 enum ChatPromptActionStyle { primary, secondary, danger }
-
-enum ChatPromptCloseReason { answered, skipped, timedOut, cancelled }
 
 @immutable
 final class ChatPromptChoice {
@@ -52,19 +49,15 @@ final class ChatQuestionPrompt {
     required this.question,
     List<ChatPromptChoice> choices = const [],
     this.multiSelect = false,
-    this.allowFreeText = true,
-    this.allowSkip = true,
   }) : choices = List<ChatPromptChoice>.unmodifiable(choices);
 
   final String question;
   final List<ChatPromptChoice> choices;
   final bool multiSelect;
-  final bool allowFreeText;
-  final bool allowSkip;
 
   bool get isMultipleChoice => multiSelect && choices.isNotEmpty;
 
-  bool get acceptsText => allowFreeText && !isMultipleChoice;
+  bool get acceptsText => !isMultipleChoice;
 
   @override
   bool operator ==(Object other) {
@@ -72,25 +65,17 @@ final class ChatQuestionPrompt {
         (other is ChatQuestionPrompt &&
             other.question == question &&
             other.multiSelect == multiSelect &&
-            other.allowFreeText == allowFreeText &&
-            other.allowSkip == allowSkip &&
             listsEqual(other.choices, choices));
   }
 
   @override
-  int get hashCode => Object.hash(
-    question,
-    Object.hashAll(choices),
-    multiSelect,
-    allowFreeText,
-    allowSkip,
-  );
+  int get hashCode =>
+      Object.hash(question, Object.hashAll(choices), multiSelect);
 
   @override
   String toString() =>
       'ChatQuestionPrompt(choices: ${choices.length}, '
-      'multiSelect: $multiSelect, allowFreeText: $allowFreeText, '
-      'allowSkip: $allowSkip)';
+      'multiSelect: $multiSelect)';
 }
 
 @immutable
@@ -198,8 +183,6 @@ final class ChatModelPickerProvider {
   final String? planLine;
   final List<ChatModelPickerModel> models;
 
-  int get displayModelCount => totalModels > 0 ? totalModels : models.length;
-
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -228,36 +211,25 @@ final class ChatModelPickerPrompt {
   new({
     required List<ChatModelPickerProvider> providers,
     this.currentModel,
-    this.currentProvider,
     this.currentProviderName,
-    this.timeoutSeconds,
   }) : providers = List<ChatModelPickerProvider>.unmodifiable(providers);
 
   final String? currentModel;
-  final String? currentProvider;
   final String? currentProviderName;
   final List<ChatModelPickerProvider> providers;
-  final int? timeoutSeconds;
 
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
         (other is ChatModelPickerPrompt &&
             other.currentModel == currentModel &&
-            other.currentProvider == currentProvider &&
             other.currentProviderName == currentProviderName &&
-            other.timeoutSeconds == timeoutSeconds &&
             listsEqual(other.providers, providers));
   }
 
   @override
-  int get hashCode => Object.hash(
-    currentModel,
-    currentProvider,
-    currentProviderName,
-    Object.hashAll(providers),
-    timeoutSeconds,
-  );
+  int get hashCode =>
+      Object.hash(currentModel, currentProviderName, Object.hashAll(providers));
 }
 
 @immutable
@@ -287,17 +259,13 @@ final class ChatChoicePickerPrompt {
     required this.title,
     required List<ChatChoicePickerOption> choices,
     this.subtitle,
-    this.allowCancel = true,
     this.isOffer = false,
-    this.timeoutSeconds,
   }) : choices = List<ChatChoicePickerOption>.unmodifiable(choices);
 
   final String title;
   final String? subtitle;
   final List<ChatChoicePickerOption> choices;
-  final bool allowCancel;
   final bool isOffer;
-  final int? timeoutSeconds;
 
   @override
   bool operator ==(Object other) {
@@ -305,21 +273,13 @@ final class ChatChoicePickerPrompt {
         (other is ChatChoicePickerPrompt &&
             other.title == title &&
             other.subtitle == subtitle &&
-            other.allowCancel == allowCancel &&
             other.isOffer == isOffer &&
-            other.timeoutSeconds == timeoutSeconds &&
             listsEqual(other.choices, choices));
   }
 
   @override
-  int get hashCode => Object.hash(
-    title,
-    subtitle,
-    Object.hashAll(choices),
-    allowCancel,
-    isOffer,
-    timeoutSeconds,
-  );
+  int get hashCode =>
+      Object.hash(title, subtitle, Object.hashAll(choices), isOffer);
 }
 
 @immutable
@@ -349,13 +309,11 @@ final class ChatSlashConfirmPrompt {
     required this.title,
     required this.message,
     required List<ChatSlashConfirmAction> actions,
-    this.timeoutSeconds,
   }) : actions = List<ChatSlashConfirmAction>.unmodifiable(actions);
 
   final String title;
   final String message;
   final List<ChatSlashConfirmAction> actions;
-  final int? timeoutSeconds;
 
   @override
   bool operator ==(Object other) {
@@ -363,13 +321,11 @@ final class ChatSlashConfirmPrompt {
         (other is ChatSlashConfirmPrompt &&
             other.title == title &&
             other.message == message &&
-            other.timeoutSeconds == timeoutSeconds &&
             listsEqual(other.actions, actions));
   }
 
   @override
-  int get hashCode =>
-      Object.hash(title, message, Object.hashAll(actions), timeoutSeconds);
+  int get hashCode => Object.hash(title, message, Object.hashAll(actions));
 }
 
 @immutable
@@ -574,35 +530,6 @@ final class ChatCancelPromptResponse extends ChatPromptResponse {
 
   @override
   int get hashCode => 1;
-}
-
-@immutable
-final class ChatRespondReceipt {
-  new({
-    required String promptId,
-    required String conversationId,
-    required this.accepted,
-    required this.reason,
-  }) : promptId = validatePromptId(promptId),
-       conversationId = validateConversationId(conversationId);
-
-  final String promptId;
-  final String conversationId;
-  final bool accepted;
-  final ChatPromptCloseReason reason;
-
-  @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatRespondReceipt &&
-            other.promptId == promptId &&
-            other.conversationId == conversationId &&
-            other.accepted == accepted &&
-            other.reason == reason);
-  }
-
-  @override
-  int get hashCode => Object.hash(promptId, conversationId, accepted, reason);
 }
 
 @immutable

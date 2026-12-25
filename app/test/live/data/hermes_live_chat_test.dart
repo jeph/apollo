@@ -128,13 +128,8 @@ ChatActivePrompt _approvalOf(String id, String command) => ChatActivePrompt(
   ),
 );
 
-ChatGatewayEvent _closed(ChatActivePrompt prompt) => ChatPromptClosedEvent(
-  promptId: prompt.promptId,
-  conversationId: _chat,
-  kind: prompt.kind,
-  reason: ChatPromptCloseReason.answered,
-  timestamp: _now,
-);
+ChatGatewayEvent _closed(ChatActivePrompt prompt) =>
+    ChatPromptClosedEvent(prompt.promptId);
 
 final class _Call {
   new _(this.stack, this.live, this.timers) {
@@ -266,14 +261,12 @@ final class _Call {
       ..onFetchHistory = (request) async {
         beforeAnswer?.call();
         return ChatHistoryPage(
-          conversationId: _chat,
           messages: [
             for (final message in history)
               if (message.serverMessageId! > (request.afterId ?? 0)) message,
           ],
           hasMore: false,
           unchanged: false,
-          fingerprint: '',
         );
       }
       ..emitConnectionState(ChatGatewayConnectionState.connected);
@@ -739,11 +732,8 @@ failure for "Book a table"
       await call.hear([_pending(id!)]);
 
       await call.loseConnection();
-      call.gateway.onSendMessage = (request) async => ChatSendReceipt(
-        conversationId: _chat,
-        clientMessageId: request.clientMessageId,
-        deduplicated: true,
-      );
+      call.gateway.onSendMessage = (_) async =>
+          ChatSendReceipt(deduplicated: true);
       await call.reconnect();
       call.timers.elapse(const Duration(seconds: 3));
 
@@ -1065,11 +1055,8 @@ There is a file in the chat: times.csv.''',
 
     test('should get the words as a request when it is over', () async {
       final call = await askQuestion(isTold: true);
-      call.gateway.onRespondToPrompt = (request) async => ChatRespondReceipt(
-        promptId: request.promptId,
-        conversationId: _chat,
-        accepted: false,
-        reason: ChatPromptCloseReason.timedOut,
+      call.gateway.respondError = const ChatConversationConflictException(
+        'The prompt is no longer open',
       );
 
       await call.ask('item_2', 'Oriente');
@@ -1240,7 +1227,7 @@ There is a file in the chat: times.csv.''',
     test('should not blame the next one when an answer fails', () async {
       final call = await askTwice(_approval, second);
       await call.news;
-      final answer = Completer<ChatRespondReceipt>();
+      final answer = Completer<void>();
       call.gateway.onRespondToPrompt = (_) => answer.future;
 
       final answering = call.live.answerApproval(_approval.promptId, 'once');
@@ -2034,27 +2021,6 @@ failure for "Stop all that"
       expect(early, isEmpty);
       expect(first, ['note\n→ Hermes is still working: Running b']);
       expect(await call.news, isEmpty);
-    });
-  });
-
-  group('Live', () {
-    test('should be possible only while Hermes says so', () async {
-      final stack = await TestChatStack.open();
-      addTearDown(stack.dispose);
-      stack.gatewayClient.canStartLive = true;
-
-      final before = stack.service.connectionSnapshot.canStartLive;
-      await stack.service.connect(_target());
-      final connected = stack.service.connectionSnapshot.canStartLive;
-      stack.gatewayClient.emitConnectionState(
-        ChatGatewayConnectionState.disconnected,
-      );
-      await pumpEventQueue();
-
-      expect(
-        [before, connected, stack.service.connectionSnapshot.canStartLive],
-        [false, true, false],
-      );
     });
   });
 }

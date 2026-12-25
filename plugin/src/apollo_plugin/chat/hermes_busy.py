@@ -12,11 +12,18 @@ from typing import TYPE_CHECKING, Any, Protocol
 from apollo_plugin import config as plugin_config
 from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.chat import hermes_persistence
+from apollo_plugin.shared import hermes_tool
 
 _HERMES_AGENT_TRACKING_INTERVAL = 0.05
+_INTERRUPT_CONTROL = "agent.interrupt_control"
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Callable, Iterable, Mapping
+
+
+class Adapter(Protocol):
+    @property
+    def gateway_runner(self) -> object: ...
 
 
 class Source(Protocol):
@@ -82,11 +89,8 @@ class BufferedSteer:
     text: str
 
     def withdraw(self) -> bool:
-        control = importlib.import_module("agent.interrupt_control")
-        read_parts = getattr(control, "_steer_parts", None)
-        set_parts = getattr(control, "_set_steer_parts", None)
-        if not callable(read_parts) or not callable(set_parts):
-            return False
+        read_parts = hermes_tool.hermes_function(_INTERRUPT_CONTROL, "_steer_parts")
+        set_parts = hermes_tool.hermes_function(_INTERRUPT_CONTROL, "_set_steer_parts")
         with self.lock:
             parts: Any = read_parts(self.agent)
             for index, part in enumerate(parts):
@@ -96,7 +100,7 @@ class BufferedSteer:
                     return True
         return False
 
-    async def enqueue(self, adapter: object) -> None:
+    async def enqueue(self, adapter: Adapter) -> None:
         text = importlib.import_module("gateway.platforms.event").MessageType.TEXT
         follow_up = dataclasses.replace(self.event, message_type=text)
         await enqueue_turn(adapter, follow_up, self.session_key, self.text)
@@ -108,34 +112,28 @@ def as_plain_words(event: Event, words: str) -> Event:
     return dataclasses.replace(native, text=words, allow_gateway_control=False)
 
 
+def _runner_method(adapter: Adapter, name: str) -> Callable[..., Any]:
+    method: Callable[..., Any] = getattr(adapter.gateway_runner, name)
+    return method
+
+
 async def enqueue_turn(
-    adapter: object, event: Event, session_key: str, words: str
+    adapter: Adapter, event: Event, session_key: str, words: str
 ) -> None:
-    runner = getattr(adapter, "gateway_runner", None)
-    as_fifo_turn = getattr(runner, "_as_fifo_turn", None)
-    stop_epoch = getattr(runner, "_route_stop_epoch", None)
-    if not callable(as_fifo_turn) or not callable(stop_epoch):
-        raise chat_domain.GatewayUnavailableError
     turn = as_plain_words(event, words)
-    as_fifo_turn(turn, stop_epoch(session_key))
+    stop_epoch = _runner_method(adapter, "_route_stop_epoch")(session_key)
+    _runner_method(adapter, "_as_fifo_turn")(turn, stop_epoch)
     if await dispatch_plain(adapter, turn, session_key) is None:
         raise chat_domain.GatewayUnavailableError
 
 
-def uses_steering(adapter: object, event: Event) -> bool:
-    runner = getattr(adapter, "gateway_runner", None)
-    mode = getattr(runner, "_effective_busy_input_mode", None)
-    if not callable(mode):
-        return False
-    return bool(mode(event.source) == "steer")
+def uses_steering(adapter: Adapter, event: Event) -> bool:
+    mode = _runner_method(adapter, "_effective_busy_input_mode")(event.source)
+    return bool(mode == "steer")
 
 
-def running_agent(adapter: object, session_key: str) -> object | None:
-    runner = getattr(adapter, "gateway_runner", None)
-    peek = getattr(runner, "_peek_session_state", None)
-    if not callable(peek):
-        return None
-    state: Any = peek(session_key)
+def running_agent(adapter: Adapter, session_key: str) -> object | None:
+    state = _runner_method(adapter, "_peek_session_state")(session_key)
     return state.turn.agent if state is not None else None
 
 
@@ -146,7 +144,7 @@ def _awaiting_agent(agent: object | None) -> bool:
     return agent is getattr(gateway, "_AGENT_PENDING_SENTINEL", None)
 
 
-def is_working(adapter: object, session_key: str) -> bool:
+def is_working(adapter: Adapter, session_key: str) -> bool:
     return running_agent(adapter, session_key) is not None
 
 
@@ -163,7 +161,7 @@ def live_steer(
     return dataclasses.replace(native, text=text), text
 
 
-def agent_for_stream(adapter: object, session_key: str) -> object | None:
+def agent_for_stream(adapter: Adapter, session_key: str) -> object | None:
     agent = running_agent(adapter, session_key)
     if not _awaiting_agent(agent):
         return agent
@@ -179,7 +177,7 @@ def agent_for_stream(adapter: object, session_key: str) -> object | None:
 
 
 async def agent_for_input(
-    adapter: object, session_key: str, event: Event
+    adapter: Adapter, session_key: str, event: Event
 ) -> object | None:
     agent = running_agent(adapter, session_key)
     if agent is None or event.get_command() == "queue":
@@ -196,10 +194,7 @@ def buffered_steer(
     lock = getattr(agent, "_pending_steer_lock", None)
     if lock is None:
         return None
-    control = importlib.import_module("agent.interrupt_control")
-    read_parts = getattr(control, "_steer_parts", None)
-    if not callable(read_parts):
-        return None
+    read_parts = hermes_tool.hermes_function(_INTERRUPT_CONTROL, "_steer_parts")
     with lock:
         parts: Any = read_parts(agent)
     for part in reversed(parts):

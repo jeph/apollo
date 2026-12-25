@@ -21,7 +21,6 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 JSONRPC_PARSE_ERROR_CODE = -32700
-JSONRPC_METHOD_NOT_FOUND_CODE = -32601
 JSONRPC_INVALID_PARAMS_CODE = -32602
 ERROR_CODE_UNSUPPORTED_PROTOCOL_VERSION = -32001
 ERROR_CODE_PAIRING_UNAVAILABLE = -32002
@@ -154,8 +153,7 @@ def _domain_error_result(
         data = wire_models.RpcErrorData(
             reason=wire_models.REASON_UNSUPPORTED_PROTOCOL_VERSION,
             details=details,
-            min_protocol_version=rpc_domain.PROTOCOL_VERSION,
-            max_protocol_version=rpc_domain.PROTOCOL_VERSION,
+            protocol_version=rpc_domain.PROTOCOL_VERSION,
         )
         return _error_result(
             ERROR_CODE_UNSUPPORTED_PROTOCOL_VERSION,
@@ -167,7 +165,6 @@ def _domain_error_result(
             reason=wire_models.REASON_LIVE_USED_UP,
             details=details,
             resets_at_ms=error.resets_at_ms,
-            provider_message=error.provider_message,
         )
         return _error_result(
             ERROR_CODE_LIVE_USED_UP,

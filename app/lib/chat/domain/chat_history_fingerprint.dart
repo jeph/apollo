@@ -12,10 +12,7 @@ Future<String> computeHistoryPageFingerprint(
 }) async {
   final builder = BytesBuilder(copy: false);
   for (final message in messages) {
-    final serverId = message.serverMessageId;
-    if (serverId == null) {
-      continue;
-    }
+    final serverId = message.serverMessageId!;
     final steps = message.steps!;
     final contentBytes = utf8.encode(message.content);
     final roleWire = switch (message.role) {

@@ -68,6 +68,7 @@ class TestStatusDomain:
             shared_secret=bytes([0x11] * 32),
             preview_key=bytes([0x22] * 32),
             paired_at=dt.datetime(2026, 12, 11, 10, 0, tzinfo=UTC),
+            last_seen_at=dt.datetime(2026, 12, 11, 10, 0, tzinfo=UTC),
         )
         bundle = credentials_domain.SecretsBundle(keypair=keypair, devices=(device,))
         connected_at = dt.datetime(2026, 12, 11, 12, 0, tzinfo=UTC)

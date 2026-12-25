@@ -181,7 +181,9 @@ class TestPluginLifecycle:
 
 
 @pytest.fixture
-def hermes_modules(monkeypatch: pytest.MonkeyPatch) -> dict[str, types.ModuleType]:
+def hermes_modules(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> dict[str, types.ModuleType]:
     modules: dict[str, types.ModuleType] = {}
 
     def install(name: str, **attributes: object) -> None:
@@ -201,7 +203,6 @@ def hermes_modules(monkeypatch: pytest.MonkeyPatch) -> dict[str, types.ModuleTyp
         "hermes_cli.commands",
         CommandDef=types.SimpleNamespace(describe=unexpected),
         COMMAND_REGISTRY=[],
-        category_label=str,
         _is_gateway_available=unexpected,
         _resolve_config_gates=unexpected,
         _iter_plugin_command_entries=unexpected,
@@ -227,6 +228,11 @@ def hermes_modules(monkeypatch: pytest.MonkeyPatch) -> dict[str, types.ModuleTyp
         SessionRecencyEntry=hermes_store.Entry,
     )
     install("gateway.session_ingress_media", native_inputs_root=unexpected)
+    install("hermes_constants", get_hermes_home=lambda: tmp_path)
+    install(
+        "plugins.plugin_storage",
+        plugin_data_dir=lambda name: tmp_path / "plugin-data" / name,
+    )
     return modules
 
 

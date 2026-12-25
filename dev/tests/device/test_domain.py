@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     import pathlib
 
 _SERIAL = "emulator-5558"
-_CODE = "apollo://pair?v=2&psk=synthetic"
+_CODE = "apollo://pair?v=1&psk=synthetic"
 
 
 def _element(*labels: str, x: int = 100, y: int = 200) -> domain.Element:

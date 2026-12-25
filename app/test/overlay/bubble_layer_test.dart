@@ -321,11 +321,7 @@ void main() {
         final now = stack.clock.now();
         void append(String delta) {
           stack.gatewayClient.emitEvent(
-            ChatDeltaEvent(
-              conversationId: 'trip',
-              delta: delta,
-              timestamp: now,
-            ),
+            ChatDeltaEvent(conversationId: 'trip', delta: delta),
           );
         }
 
@@ -527,7 +523,6 @@ void main() {
           ChatConversationSummary(
             conversationId: 'trip',
             title: 'Tokyo trip',
-            titleSource: ChatConversationTitleSource.user,
             latestMessageId: 1,
             lastReadMessageId: 1,
             createdAt: now,

@@ -248,24 +248,6 @@ class TestControlMessageParser:
         with pytest.raises(control_rpc.ControlProtocolError):
             control_rpc.parse_control_message(raw)
 
-    def test_should_accept_app_connect_extensions_without_changing_ids(self) -> None:
-        raw = json.dumps(
-            {
-                "jsonrpc": "2.0",
-                "method": "app_connect",
-                "params": {
-                    "session_id": " sess ",
-                    "mailbox_id": "mb",
-                    "device_id": "device",
-                    "extension": True,
-                },
-            }
-        )
-
-        assert control_rpc.parse_control_message(raw) == domain.AppConnectSignal(
-            session_id=" sess ", mailbox_id="mb", device_id="device"
-        )
-
     @pytest.mark.parametrize(
         ("rejection", "reason"),
         [
@@ -425,7 +407,7 @@ async def _challenge(
     proof.set_keypair_from_public_bytes(
         noise.connection.Keypair.REMOTE_STATIC, public_key
     )
-    proof.set_prologue(f"apollo-relay-v2:{channel}".encode("ascii"))
+    proof.set_prologue(f"apollo-relay-v1:{channel}".encode("ascii"))
     proof.start_handshake()
     await socket.send(bytes(proof.write_message()))
     return proof
@@ -438,7 +420,7 @@ async def _verify_proof(
     mailbox_id: str,
 ) -> None:
     assert socket.request is not None
-    assert socket.request.path == f"/v2/plugin/{channel}"
+    assert socket.request.path == f"/v1/plugin/{channel}"
     proof = await _challenge(socket, channel, mailbox_id)
     response = await socket.recv()
     assert isinstance(response, bytes)
@@ -1302,8 +1284,8 @@ class TestRelayPassword:
                     await transport.connect_data("session")
 
             assert received == [
-                ("/v2/plugin/control", expected),
-                ("/v2/plugin/data", expected),
+                ("/v1/plugin/control", expected),
+                ("/v1/plugin/data", expected),
             ]
 
         asyncio.run(run())

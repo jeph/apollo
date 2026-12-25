@@ -40,7 +40,7 @@ final class FixedDeviceNameProvider implements DeviceNameProvider {
   String resolveDeviceName() => _name;
 }
 
-typedef PairCallback = Future<PairHandshakeResult> Function(
+typedef PairCallback = Future<PairCredentials> Function(
   PairingCode code,
   String deviceName,
 );
@@ -58,25 +58,17 @@ final class StubPairingGatewayConnector implements PairingGatewayConnector {
   final VerifyCallback _onVerify;
   int verifications = 0;
 
-  static Future<PairHandshakeResult> _defaultPair(
+  static Future<PairCredentials> _defaultPair(
     PairingCode code,
     String deviceName,
   ) async {
-    return PairHandshakeResult(
-      helloInfo: const HelloInfo(
-        protocolVersion: 1,
-        pluginVersion: '0.1.0',
-        minProtocolVersion: 1,
-        maxProtocolVersion: 1,
+    return PairCredentials(
+      deviceId: 'dev-test-1',
+      deviceSecret: encodeBase64UrlPadded(
+        Uint8List.fromList(List<int>.filled(32, 0x33)),
       ),
-      credentials: PairCredentials(
-        deviceId: 'dev-test-1',
-        deviceSecret: encodeBase64UrlPadded(
-          Uint8List.fromList(List<int>.filled(32, 0x33)),
-        ),
-        previewKey: encodeBase64UrlPadded(
-          Uint8List.fromList(List<int>.filled(32, 0x44)),
-        ),
+      previewKey: encodeBase64UrlPadded(
+        Uint8List.fromList(List<int>.filled(32, 0x44)),
       ),
     );
   }
@@ -84,18 +76,11 @@ final class StubPairingGatewayConnector implements PairingGatewayConnector {
   static Future<GatewaySessionCheck> _defaultVerify(
     PairedGateway gateway,
   ) async {
-    return const GatewayConnected(
-      HelloInfo(
-        protocolVersion: 1,
-        pluginVersion: '0.1.0',
-        minProtocolVersion: 1,
-        maxProtocolVersion: 1,
-      ),
-    );
+    return const GatewayConnected();
   }
 
   @override
-  Future<PairHandshakeResult> pair({
+  Future<PairCredentials> pair({
     required PairingCode code,
     required String deviceName,
   }) {
@@ -140,7 +125,6 @@ Future<String> buildValidPairingCodeUri({
 PairedGateway buildTestPairedGateway({
   Uri? relayUri,
   String deviceId = 'dev-paired-1',
-  String deviceName = 'Test iPhone',
   String? relayPassword,
 }) {
   return PairedGateway(
@@ -151,7 +135,6 @@ PairedGateway buildTestPairedGateway({
     deviceSecret: Uint8List.fromList(List<int>.filled(32, 0x33)),
     previewKey: Uint8List.fromList(List<int>.filled(32, 0x44)),
     gatewayFingerprint: '3F9AC21B77E04D18',
-    deviceName: deviceName,
     relayPassword: relayPassword,
   );
 }

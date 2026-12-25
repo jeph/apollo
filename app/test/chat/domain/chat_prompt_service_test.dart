@@ -108,15 +108,7 @@ void main() {
         final cleared = stack.service.watchOpenPrompts().firstWhere(
           (prompts) => prompts.isEmpty,
         );
-        stack.gatewayClient.emitEvent(
-          ChatPromptClosedEvent(
-            promptId: prompt.promptId,
-            conversationId: 'conv-1',
-            kind: ChatPromptKind.question,
-            reason: ChatPromptCloseReason.answered,
-            timestamp: stack.clock.now(),
-          ),
-        );
+        stack.gatewayClient.emitEvent(ChatPromptClosedEvent(prompt.promptId));
         await cleared;
         pending.complete(
           ChatSyncSnapshot(conversations: const [], prompts: [prompt]),
@@ -254,7 +246,7 @@ void main() {
 
     test('should preserve a newly arrived follow-up prompt when an earlier '
         'respond RPC resolves afterward', () async {
-      final respondCompleter = Completer<ChatRespondReceipt>();
+      final respondCompleter = Completer<void>();
       final stack = await TestChatStack.open();
       addTearDown(stack.dispose);
       stack.gatewayClient.onRespondToPrompt = (_) => respondCompleter.future;
@@ -278,14 +270,7 @@ void main() {
       stack.gatewayClient.emitEvent(ChatPromptEvent(secondPrompt));
       await pumpEventQueue();
 
-      respondCompleter.complete(
-        ChatRespondReceipt(
-          accepted: true,
-          promptId: 'clarify:q1',
-          conversationId: 'conv-1',
-          reason: ChatPromptCloseReason.answered,
-        ),
-      );
+      respondCompleter.complete();
       await respondFuture;
 
       expect(stack.service.openPromptsFor('conv-1'), [secondPrompt]);
@@ -315,12 +300,12 @@ void main() {
         );
         await pumpEventQueue();
 
-        final receipt = await stack.service.respondToPrompt(
+        final answered = await stack.service.respondToPrompt(
           promptId: 'clarify:multi',
           response: ChatMultiChoiceResponse(const ['Calendar', 'Weather']),
         );
 
-        expect(receipt?.accepted, isTrue);
+        expect(answered, isTrue);
         expect(stack.service.openPromptsFor('conv-1'), isEmpty);
         expect(
           stack.gatewayClient.promptResponses,
@@ -484,15 +469,7 @@ void main() {
           ),
         );
         await after(ChatPromptEvent(_approvalPrompt()));
-        await after(
-          ChatPromptClosedEvent(
-            promptId: 'approval:req-1',
-            conversationId: 'conv-1',
-            kind: ChatPromptKind.approval,
-            reason: ChatPromptCloseReason.answered,
-            timestamp: now,
-          ),
-        );
+        await after(const ChatPromptClosedEvent('approval:req-1'));
         await after(
           ChatTurnEvent(
             conversationId: 'conv-1',
@@ -514,7 +491,7 @@ void main() {
 
       stack.gatewayClient.respondError =
           const ChatConversationConflictException('prompt already answered');
-      final staleResult = await stack.service.respondToPrompt(
+      final answered = await stack.service.respondToPrompt(
         promptId: syncedPrompt.promptId,
         response: const ChatApprovalDecisionResponse(
           choice: 'once',
@@ -522,7 +499,7 @@ void main() {
         ),
       );
 
-      expect(staleResult, isNull);
+      expect(answered, isFalse);
       expect(stack.service.openPromptsFor('conv-1'), isEmpty);
     });
 
@@ -542,13 +519,7 @@ void main() {
         expect(stack.service.openPromptsFor('conv-1'), [livePrompt]);
 
         stack.gatewayClient.emitEvent(
-          ChatPromptClosedEvent(
-            promptId: 'clarify:remote',
-            conversationId: 'conv-1',
-            kind: ChatPromptKind.question,
-            reason: ChatPromptCloseReason.answered,
-            timestamp: DateTime.utc(2026, 12, 12, 18, 1),
-          ),
+          const ChatPromptClosedEvent('clarify:remote'),
         );
         await pumpEventQueue();
         expect(stack.service.openPromptsFor('conv-1'), isEmpty);
@@ -569,13 +540,7 @@ void main() {
     );
 
     ChatPromptClosedEvent closed(ChatActivePrompt prompt) =>
-        ChatPromptClosedEvent(
-          promptId: prompt.promptId,
-          conversationId: prompt.conversationId,
-          kind: prompt.kind,
-          reason: ChatPromptCloseReason.timedOut,
-          timestamp: DateTime.utc(2026, 12, 12, 18, 1),
-        );
+        ChatPromptClosedEvent(prompt.promptId);
 
     ChatTurnEvent turn(ChatTurnStatus status) => ChatTurnEvent(
       conversationId: 'conv-1',
@@ -639,12 +604,12 @@ void main() {
         closed(first),
       ]);
 
-      final receipt = await stack.service.respondToPrompt(
+      final answered = await stack.service.respondToPrompt(
         promptId: first.promptId,
         response: allow,
       );
 
-      expect(receipt, isNull);
+      expect(answered, isFalse);
       expect(stack.gatewayClient.promptResponses, isEmpty);
       expect(stack.service.openPromptsFor('conv-1'), [second]);
     });

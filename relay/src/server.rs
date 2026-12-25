@@ -270,9 +270,9 @@ mod server_lifecycle {
         ));
 
         for path in [
-            "/v2/plugin/control",
-            "/v2/plugin/data",
-            "/v2/app/mailbox?device_id=phone-1",
+            "/v1/plugin/control",
+            "/v1/plugin/data",
+            "/v1/app/mailbox?device_id=phone-1",
         ] {
             for password in [None, Some("b3BlbiBzZXNhbWU_"), Some("open sesame")] {
                 let mut request = format!("ws://{address}{path}").into_client_request()?;
@@ -296,7 +296,7 @@ mod server_lifecycle {
         time::timeout(Duration::from_secs(2), probe.read_to_string(&mut response)).await??;
         assert!(response.starts_with("HTTP/1.1 200 OK\r\n"), "{response}");
 
-        let mut request = format!("ws://{address}/v2/plugin/control").into_client_request()?;
+        let mut request = format!("ws://{address}/v1/plugin/control").into_client_request()?;
         request
             .headers_mut()
             .insert(PASSWORD_HEADER, "b3BlbiBzZXNhbWU".parse()?);

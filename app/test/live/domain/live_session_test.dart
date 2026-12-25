@@ -274,7 +274,7 @@ void main() {
     test('should go on by itself after a phone call', () async {
       await talk();
 
-      await android(const LiveMicrophoneInterrupted(LiveInterruption.brief));
+      await android(const LiveMicrophoneInterrupted());
       final during = (voice.isMuted, voice.isAudible);
       await android(const LiveMicrophoneResumed());
 
@@ -286,7 +286,7 @@ void main() {
       await talk();
       session.toggleMute();
 
-      await android(const LiveMicrophoneInterrupted(LiveInterruption.brief));
+      await android(const LiveMicrophoneInterrupted());
       await android(const LiveMicrophoneResumed());
 
       expect((voice.isMuted, voice.isAudible), (true, true));
@@ -294,7 +294,7 @@ void main() {
 
     test('should take the sound back from a video with a tap', () async {
       await talk();
-      await android(const LiveMicrophoneInterrupted(LiveInterruption.lasting));
+      await android(const LiveMicrophoneInterrupted());
 
       session.toggleMute();
       await android(const LiveMicrophoneResumed());
@@ -558,7 +558,7 @@ void main() {
     test('should rest during a phone call', () async {
       await talk();
       await share();
-      await android(const LiveMicrophoneInterrupted(LiveInterruption.brief));
+      await android(const LiveMicrophoneInterrupted());
       screen.emit(ScreenPicture(Uint8List.fromList([1])));
       await pumpEventQueue();
       final looksMeanwhile = [...reader.notes.keys];
@@ -719,7 +719,7 @@ void main() {
       const ConnectionLost(),
       const NotSignedIn(),
       const TimeLimitReached(),
-      const UsedUp(),
+      UsedUp(resetsAt: DateTime.utc(2026)),
     ]) {
       test('should end with ${reason.runtimeType}', () async {
         await talk();

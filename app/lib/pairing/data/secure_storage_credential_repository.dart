@@ -14,7 +14,6 @@ const String secureStorageKeyDeviceSecret = 'apollo.v1.device_secret';
 const String secureStorageKeyPreviewKey = 'apollo.v1.preview_key';
 const String secureStorageKeyGatewayFingerprint =
     'apollo.v1.gateway_fingerprint';
-const String secureStorageKeyDeviceName = 'apollo.v1.device_name';
 const String secureStorageKeyRelayPassword = 'apollo.v1.relay_password';
 
 const List<String> _defaultCredentialKeys = [
@@ -24,7 +23,6 @@ const List<String> _defaultCredentialKeys = [
   secureStorageKeyDeviceId,
   secureStorageKeyDeviceSecret,
   secureStorageKeyGatewayFingerprint,
-  secureStorageKeyDeviceName,
   secureStorageKeyRelayPassword,
 ];
 
@@ -55,7 +53,6 @@ final class SecureStorageCredentialRepository
       _storage.read(key: secureStorageKeyDeviceSecret),
       _storage.read(key: secureStorageKeyPreviewKey, iOptions: _previewOptions),
       _storage.read(key: secureStorageKeyGatewayFingerprint),
-      _storage.read(key: secureStorageKeyDeviceName),
       _storage.read(key: secureStorageKeyRelayPassword),
     ]);
 
@@ -66,8 +63,7 @@ final class SecureStorageCredentialRepository
     final rawDeviceSecret = values[4];
     final rawPreviewKey = values[5];
     final fingerprint = values[6];
-    final deviceName = values[7];
-    final relayPassword = values[8];
+    final relayPassword = values[7];
 
     if (rawRelayUrl == null ||
         mailboxId == null ||
@@ -75,8 +71,7 @@ final class SecureStorageCredentialRepository
         deviceId == null ||
         rawDeviceSecret == null ||
         rawPreviewKey == null ||
-        fingerprint == null ||
-        deviceName == null) {
+        fingerprint == null) {
       return null;
     }
 
@@ -113,7 +108,6 @@ final class SecureStorageCredentialRepository
       deviceSecret: deviceSecret,
       previewKey: previewKey,
       gatewayFingerprint: fingerprint,
-      deviceName: deviceName,
       relayPassword: relayPassword,
     );
   }
@@ -153,10 +147,6 @@ final class SecureStorageCredentialRepository
       _storage.write(
         key: secureStorageKeyGatewayFingerprint,
         value: gateway.gatewayFingerprint,
-      ),
-      _storage.write(
-        key: secureStorageKeyDeviceName,
-        value: gateway.deviceName,
       ),
       _storage.write(
         key: secureStorageKeyRelayPassword,

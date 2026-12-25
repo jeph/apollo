@@ -40,14 +40,7 @@ import '../support/recording_log_sink.dart';
 const _patience = Duration(seconds: 10);
 const _crashInterval = Duration(milliseconds: 1);
 const _exitInterval = Duration(milliseconds: 2);
-const Map<String, Object> _welcome = {
-  'result': {
-    'protocol_version': apolloProtocolVersion,
-    'plugin_version': '0.1.0',
-    'min_protocol_version': 1,
-    'max_protocol_version': apolloProtocolVersion,
-  },
-};
+const Map<String, Object> _welcome = {'result': <String, Object>{}};
 
 const ApprovalAction _approval = (
   pairing: 'pairing',
@@ -305,7 +298,6 @@ final class _Hermes {
     ),
     psk: psk,
     remoteStaticPublicKey: _keys.publicKey,
-    protocolVersion: apolloProtocolVersion,
   );
 
   ChatGatewayTarget get chatTarget => ChatGatewayTarget(
@@ -324,7 +316,6 @@ final class _Hermes {
     deviceSecret: psk,
     previewKey: Uint8List(32),
     gatewayFingerprint: '3F9AC21B77E04D18',
-    deviceName: 'Phone',
   );
 }
 
@@ -527,7 +518,6 @@ void main() {
           ),
           psk: Uint8List(32),
           remoteStaticPublicKey: (await generateX25519KeyPair()).publicKey,
-          protocolVersion: apolloProtocolVersion,
         ),
         throwsA(isA<RpcTransportException>()),
       );
@@ -556,7 +546,7 @@ void main() {
       });
     }
 
-    test('should name the versions of a Hermes that is too new', () async {
+    test('should name the version of a Hermes that is too new', () async {
       late final _Hermes hermes;
       hermes = await _Hermes.start(
         (transport) => hermes.accept(transport, null, {
@@ -566,8 +556,7 @@ void main() {
             'data': {
               'reason': rpcReasonUnsupportedProtocolVersion,
               'details': 'Update Apollo',
-              'min_protocol_version': 77,
-              'max_protocol_version': 78,
+              'protocol_version': 77,
             },
           },
         }),
@@ -577,9 +566,9 @@ void main() {
         hermes.connect(phone),
         throwsA(
           isA<UnsupportedProtocolVersionException>().having(
-            (error) => (error.minProtocolVersion, error.maxProtocolVersion),
-            'versions',
-            (77, 78),
+            (error) => error.protocolVersion,
+            'protocolVersion',
+            77,
           ),
         ),
       );
@@ -911,12 +900,7 @@ void main() {
     final hermes = await _Hermes.serving((peer) {
       peer.registerMethod('respond', (json_rpc_2.Parameters params) {
         answers.add(params['choice'].value);
-        return {
-          'prompt_id': 'prompt-1',
-          'conversation_id': 'trip',
-          'accepted': true,
-          'reason': 'answered',
-        };
+        return const <String, Object>{};
       });
     });
 

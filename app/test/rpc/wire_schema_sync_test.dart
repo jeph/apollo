@@ -22,31 +22,21 @@ void main() {
       },
     );
 
-    test('should round-trip HelloResult with Unicode, quotes, line breaks, and '
+    test('should round-trip PairResult with Unicode, quotes, line breaks, and '
         'ignore unknown fields', () {
-      final rawJson = <String, dynamic>{
-        'protocol_version': 1,
-        'plugin_version': '0.1.0-🚀\n"quoted"',
-        'min_protocol_version': 1,
-        'max_protocol_version': 2,
-        'future_unknown_field': {'nested': true},
+      const known = {
+        'device_id': 'phone-🚀\n"quoted"',
+        'device_secret': 'secret',
+        'preview_key': 'preview',
       };
 
-      final parsed = HelloResult.fromJson(rawJson);
+      final parsed = PairResult.fromJson({
+        ...known,
+        'future_unknown_field': {'nested': true},
+      });
 
-      expect(parsed.protocolVersion, equals(1));
-      expect(parsed.pluginVersion, equals('0.1.0-🚀\n"quoted"'));
-      expect(parsed.minProtocolVersion, equals(1));
-      expect(parsed.maxProtocolVersion, equals(2));
-      expect(
-        parsed.toJson(),
-        equals({
-          'protocol_version': 1,
-          'plugin_version': '0.1.0-🚀\n"quoted"',
-          'min_protocol_version': 1,
-          'max_protocol_version': 2,
-        }),
-      );
+      expect(parsed.deviceId, equals('phone-🚀\n"quoted"'));
+      expect(parsed.toJson(), equals(known));
     });
 
     test('should distinguish null from an empty multi-select answer', () {
@@ -120,11 +110,7 @@ void main() {
         }),
       );
 
-      final sendResult = SendResult.fromJson({
-        'conversation_id': 'conv-alpha',
-        'client_message_id': 'msg-1',
-        'deduplicated': true,
-      });
+      final sendResult = SendResult.fromJson({'deduplicated': true});
       expect(sendResult.deduplicated, isTrue);
 
       final turnEvent = TurnEventParams.fromJson({
@@ -155,16 +141,12 @@ void main() {
       });
       expect(stopParams.toJson(), equals({'conversation_id': 'conv-alpha'}));
 
-      final stopResult = StopResult.fromJson({
-        'conversation_id': 'conv-alpha',
-        'stopped': true,
-      });
+      final stopResult = StopResult.fromJson({'stopped': true});
       expect(stopResult.stopped, isTrue);
 
       final deltaEvent = DeltaEventParams.fromJson({
         'conversation_id': 'conv-alpha',
         'delta': 'Streaming 🚀\nline 2',
-        'timestamp_ms': 1700000001500,
         'reset': true,
       });
       expect(deltaEvent.delta, equals('Streaming 🚀\nline 2'));

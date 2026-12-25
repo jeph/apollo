@@ -2,7 +2,7 @@
 
 **This is the plan and its history, not the reference.** The [assistant guide](ANDROID_ASSISTANT.md#live) says how Live works today, and the [design document](DESIGN.md#live) says why.
 
-Status: first real calls work. Building in [tasks](#tasks). Updated on 2026-12-24.
+Status: built. All [tasks](#tasks) are done.
 
 Live mode lets you talk with Apollo in real time. A voice model listens and answers, and passes anything bigger to Hermes. When Hermes finishes, the result goes straight to the voice, which tells you. You never have to ask whether it is done.
 
@@ -15,7 +15,7 @@ The [interactive mockup](mockups/live.html) opens in a browser and connects to n
 - Android, in the assistant.
 - Voice through the ChatGPT sign-in on the Hermes computer. No API keys and no paid minutes.
 - Screen questions through Hermes, one picture at a time, or much faster while you [share the screen](#sharing-the-screen-live).
-- Live [replaces the assistant's microphone and read-aloud](#what-live-replaces). Their code goes.
+- Live is the only way to talk to the assistant. Text is for typing and reading.
 
 Left out for now:
 
@@ -69,28 +69,6 @@ The circling droplet shows together with listening, talking and muted. While a c
 ![First use, settings and what happens when the plan's voice is used up](mockups/renders/live-setup.png)
 
 When the plan's voice runs out, Apollo says so, tells you when it is back, and goes back to Text. Hermes keeps working. You can still dictate with the keyboard's own microphone.
-
-## What Live replaces
-
-Text in the assistant becomes typing and reading only. Live is the only way to talk to it.
-
-| Goes | Stays |
-| --- | --- |
-| The microphone in the assistant's text field | Typing, and the keyboard's own dictation |
-| Speech to text: the recognizer, language downloads and **Send when I stop talking** | The empty `AssistantRecognitionService`. Android only accepts a default assistant that declares one |
-| Reading aloud: **Read replies aloud**, the voice list and voice downloads | The microphone permission. Setup stops asking for it, and the first Live call asks instead |
-| The assistant's fallback of recording a voice message for Hermes to transcribe | Voice messages in the main chat, on every platform, and playing audio |
-
-In the code, these go with their tests:
-
-- Android: the `speech/` package and its channel in `OverlayPreferences.kt`. The bubble's `orb.level` stays, and Live feeds it instead.
-- Dart: `speech.dart`, `android_speech.dart`, `assistant_voice_screen.dart`, `microphone_status.dart`, and `voice_labels.dart`. `spoken_text.dart` stays, because Live uses it
-- Dictating, recording and speaking in `AssistantController`, and the matching settings, setup step and saved preferences
-- The Voice section of the [assistant guide](ANDROID_ASSISTANT.md) and the matching parts of the README
-
-Nothing goes before Live works with real calls in the emulator (T21), and the removal ships together with Live. Otherwise the assistant would have no voice at all.
-
-After that, the assistant can't be spoken to without a ChatGPT sign-in or without internet. Today's speech needs neither.
 
 ## Behavior
 
@@ -216,7 +194,7 @@ Don't wait for the user's `turn.done`. It only comes when the voice next speaks,
 
 After an interruption, or when the words don't show it, the plugin asks `gpt-6-luna`, which reads the screen too. It also understands a result that the voice translated. The phone sends your request, the result and what both said since the voice got it, and gets back only yes or no. The request counts because the voice may leave out what you said yourself, such as the day.
 
-- **At most 3 seconds.** That fits into the pause before Apollo asks the voice again. If the answer is late, or if there is no connection, an older plugin or a refusal, the result doesn't count as told. The voice is asked to finish it once, and it ends as unread.
+- **At most 3 seconds.** That fits into the pause before Apollo asks the voice again. If the answer is late, or if there is no connection or a refusal, the result doesn't count as told. The voice is asked to finish it once, and it ends as unread.
 - **At most five times for a result, and ten times a minute** for the whole plugin. OpenAI refused requests at about 115 a minute, and Hermes uses the same sign-in.
 - **Results over 300 characters have their own instructions.** Only the outcome and what the user must do have to be told.
 - **It never holds up a look at the screen,** and the other way round.
@@ -516,8 +494,6 @@ Everyday work runs against a fake voice service, so it needs no allowance. Real 
 
 **Real calls can be used freely.** The plan has plenty of allowance, so test as many edge cases as are useful. Check the allowance before each batch and stop if it is used up. Every call must hang up by itself, even if its script fails. The usual limit is two minutes, or longer when a test needs it.
 
-Until T21 passes, Live stays hidden and the assistant keeps today's speech.
-
 ## Tasks
 
 ### How we work
@@ -670,7 +646,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 
 **Replace and finish**
 
-- [x] **T22 Remove speech, Dart.** Everything under [What Live replaces](#what-live-replaces) in the app. Turns Live on.
+- [x] **T22 Remove speech, Dart.** The assistant's dictation and read-aloud in the app. Turns Live on.
 - [x] **T23 Remove speech, Android.** The native half. Apollo can still be the default assistant, and voice messages in the main chat still work.
 - [x] **T24 Guides.** The assistant guide, README and design document. The release notes say that the plugin uses Hermes's ChatGPT sign-in for Live, and that app and plugin are updated together, by hand.
 - [x] **T25 Real phone.** Dropped by Jeph. The emulator tests stand in for it. What only a real phone can show is listed in the [guide](ANDROID_ASSISTANT.md#still-to-test).

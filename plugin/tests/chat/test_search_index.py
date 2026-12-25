@@ -162,24 +162,6 @@ class TestSqliteMessageIndex:
 
         assert (chats.found("porto"), chats.found("lisbon")) == ([], ["trip"])
 
-    def test_should_index_history_recorded_before_search_existed(
-        self, tmp_path: pathlib.Path
-    ) -> None:
-        engine = sqlalchemy_db.create_sqlite_engine(tmp_path / "apollo.db")
-        sqlalchemy_db.initialize_schema(engine)
-        message_store.SqlAlchemyMessageStore(engine).save(
-            chat_domain.ChatMessageEvent(
-                conversation_id="old",
-                role=chat_domain.MessageRole.USER,
-                content="Where did we park?",
-                timestamp_ms=1,
-            )
-        )
-        engine.dispose()
-
-        with _open(tmp_path / "apollo.db") as chats:
-            assert chats.found("park") == ["old"]
-
     def test_should_drop_entries_for_history_lost_to_a_schema_reset(
         self, tmp_path: pathlib.Path
     ) -> None:

@@ -841,6 +841,7 @@ void main() {
               chatController: stack.controller,
               onSelectConversation: (_, {messageId}) {},
               onStartNewConversation: () {},
+              onOpenInbox: () {},
               onOpenSettings: () {},
             ),
           ),

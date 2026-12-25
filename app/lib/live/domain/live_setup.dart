@@ -6,13 +6,7 @@ typedef LiveSetup = ({
   String defaultVoice,
 });
 
-enum LiveSetupFailure implements Exception {
-  offline,
-
-  /// Hermes or its Apollo plugin is too old for Live.
-  outdated,
-  failed,
-}
+enum LiveSetupFailure implements Exception { offline, failed }
 
 abstract interface class LiveSetupSource {
   /// Throws a [LiveSetupFailure].

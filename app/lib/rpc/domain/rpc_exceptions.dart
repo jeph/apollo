@@ -10,7 +10,6 @@ sealed class ApolloRpcException implements Exception {
       'UnsupportedProtocolVersionException',
     PairingUnavailableException() => 'PairingUnavailableException',
     UnauthorizedRpcException() => 'UnauthorizedRpcException',
-    UnknownMethodRpcException() => 'UnknownMethodRpcException',
     GatewayUnavailableRpcException() => 'GatewayUnavailableRpcException',
     NotFoundRpcException() => 'NotFoundRpcException',
     ConflictRpcException() => 'ConflictRpcException',
@@ -28,10 +27,9 @@ sealed class ApolloRpcException implements Exception {
 }
 
 final class UnsupportedProtocolVersionException extends ApolloRpcException {
-  const new(super.message, {this.minProtocolVersion, this.maxProtocolVersion});
+  const new(super.message, {required this.protocolVersion});
 
-  final int? minProtocolVersion;
-  final int? maxProtocolVersion;
+  final int protocolVersion;
 }
 
 final class PairingUnavailableException extends ApolloRpcException {
@@ -43,11 +41,6 @@ final class UnauthorizedRpcException extends ApolloRpcException {
 }
 
 final class GatewayUnavailableRpcException extends ApolloRpcException {
-  const new(super.message);
-}
-
-/// The plugin is older than the app and doesn't know the request.
-final class UnknownMethodRpcException extends GatewayUnavailableRpcException {
   const new(super.message);
 }
 
@@ -68,10 +61,9 @@ final class LiveNotSignedInRpcException extends ApolloRpcException {
 }
 
 final class LiveUsedUpRpcException extends ApolloRpcException {
-  const new(super.message, {this.resetsAt, this.providerMessage});
+  const new(super.message, {required this.resetsAt});
 
-  final DateTime? resetsAt;
-  final String? providerMessage;
+  final DateTime resetsAt;
 }
 
 final class LiveRefusedRpcException extends ApolloRpcException {

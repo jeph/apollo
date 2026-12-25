@@ -91,9 +91,7 @@ final class SharedScreen {
       _refusals < _maxRefusals &&
       switch (_state) {
         NotSharing(problem: final problem?) => switch (problem) {
-          SharingProblem.notSignedIn ||
-          SharingProblem.usedUp ||
-          SharingProblem.pluginTooOld => false,
+          SharingProblem.notSignedIn || SharingProblem.usedUp => false,
           SharingProblem.unavailable || SharingProblem.screenshot => true,
         },
         NotSharing() || AskingToShare() || Sharing() => true,
@@ -211,7 +209,6 @@ final class SharedScreen {
     final lasting = switch (problem) {
       LookProblem.notSignedIn => SharingProblem.notSignedIn,
       LookProblem.usedUp => SharingProblem.usedUp,
-      LookProblem.pluginTooOld => SharingProblem.pluginTooOld,
       LookProblem.tooSlow || LookProblem.unavailable || null => null,
     };
     if (lasting != null) _end(NotSharing(problem: lasting));

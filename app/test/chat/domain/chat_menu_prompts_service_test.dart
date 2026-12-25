@@ -83,7 +83,6 @@ void main() {
         timestamp: now,
         modelPicker: ChatModelPickerPrompt(
           currentModel: 'claude-sonnet-4.5',
-          currentProvider: 'anthropic',
           currentProviderName: 'Anthropic',
           providers: [
             ChatModelPickerProvider(
@@ -157,12 +156,6 @@ void main() {
           if (recorded.promptId == 'model_picker:mp-2') {
             stack.gatewayClient.emitEvent(ChatPromptEvent(guardPrompt));
           }
-          return ChatRespondReceipt(
-            promptId: recorded.promptId,
-            conversationId: recorded.conversationId,
-            accepted: true,
-            reason: ChatPromptCloseReason.answered,
-          );
         };
         await stack.service.connect(_testGatewayTarget());
 

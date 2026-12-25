@@ -102,11 +102,6 @@ void main() {
 
     for (final (failure, reason) in [
       (LiveSetupFailure.offline, 'Apollo isn’t connected to Hermes'),
-      (
-        LiveSetupFailure.outdated,
-        'Live needs a newer Hermes. Update Hermes and its Apollo plugin on '
-            'your Hermes computer.',
-      ),
       (LiveSetupFailure.failed, 'Couldn’t ask Hermes about ChatGPT'),
     ]) {
       testWidgets('should keep the switches usable and say: $reason', (

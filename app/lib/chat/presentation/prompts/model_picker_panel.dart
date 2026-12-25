@@ -188,9 +188,7 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
 
   List<Widget> _buildProvidersBody(BuildContext context) {
     final currentModel = widget.picker.currentModel?.trim();
-    final currentProviderName =
-        widget.picker.currentProviderName?.trim() ??
-        widget.picker.currentProvider?.trim();
+    final currentProviderName = widget.picker.currentProviderName?.trim();
 
     return [
       if (currentModel != null && currentModel.isNotEmpty) ...[
@@ -574,7 +572,7 @@ class _ProviderOptionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    final countText = formatProviderModelCount(provider.displayModelCount);
+    final countText = formatProviderModelCount(provider.totalModels);
     final metaText = provider.isCurrent ? 'Current · $countText' : countText;
     final planLine = provider.planLine?.trim();
 

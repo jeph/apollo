@@ -7,7 +7,6 @@ pub(super) const JSONRPC_VERSION: &str = "2.0";
 
 pub(super) const METHOD_APP_CONNECT: &str = "app_connect";
 pub(super) const METHOD_APP_REJECT: &str = "app_reject";
-pub(super) const METHOD_PING: &str = "ping";
 pub(super) const METHOD_BEGIN_PUSH: &str = "begin_push";
 pub(super) const METHOD_CONFIRM_PUSH: &str = "confirm_push";
 pub(super) const METHOD_PUSH: &str = "push";
@@ -102,11 +101,6 @@ pub(super) enum Kind {
     QuestionTimeout,
     #[serde(rename = "approval_timeout")]
     ApprovalTimeout,
-}
-
-#[derive(Serialize)]
-pub(super) struct PingResult {
-    pub(super) ok: bool,
 }
 
 #[derive(Deserialize)]

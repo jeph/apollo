@@ -152,7 +152,6 @@ class ChoicePickerPanel extends StatelessWidget {
       children: [
         _ChoicePickerHeader(
           label: parsed.headerLabel,
-          allowCancel: picker.allowCancel,
           dismissLabel: dismissLabel,
           isSubmitting: isSubmitting,
           onCancel: () =>
@@ -203,14 +202,12 @@ class ChoicePickerPanel extends StatelessWidget {
 class _ChoicePickerHeader extends StatelessWidget {
   const new({
     required this.label,
-    required this.allowCancel,
     required this.dismissLabel,
     required this.isSubmitting,
     required this.onCancel,
   });
 
   final String label;
-  final bool allowCancel;
   final String dismissLabel;
   final bool isSubmitting;
   final VoidCallback onCancel;
@@ -231,12 +228,11 @@ class _ChoicePickerHeader extends StatelessWidget {
                   .copyWith(color: colors.ink2),
             ),
           ),
-          if (allowCancel)
-            PromptHeaderButton(
-              key: const ValueKey<String>('choice-picker-cancel-button'),
-              label: dismissLabel,
-              onTap: isSubmitting ? null : onCancel,
-            ),
+          PromptHeaderButton(
+            key: const ValueKey<String>('choice-picker-cancel-button'),
+            label: dismissLabel,
+            onTap: isSubmitting ? null : onCancel,
+          ),
         ],
       ),
     );

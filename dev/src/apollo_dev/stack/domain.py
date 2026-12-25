@@ -75,11 +75,11 @@ class StackEndpoints:
     project: str
     relay_port: int
     fake_llm_port: int
-    fake_voice_port: int | None
+    fake_voice_port: int
     relay_http_url: str
     relay_ws_url: str
     fake_llm_url: str
-    fake_voice_url: str | None
+    fake_voice_url: str
     android_adb_reverse: str
 
 
@@ -134,7 +134,7 @@ def build_endpoints(
     task_id: str,
     relay: HostPort,
     fake_llm: HostPort,
-    fake_voice: HostPort | None,
+    fake_voice: HostPort,
 ) -> StackEndpoints:
     validated_task_id = validate_task_id(task_id)
     return StackEndpoints(
@@ -142,11 +142,11 @@ def build_endpoints(
         project=f"{PROJECT_PREFIX}{validated_task_id}",
         relay_port=relay.port,
         fake_llm_port=fake_llm.port,
-        fake_voice_port=None if fake_voice is None else fake_voice.port,
+        fake_voice_port=fake_voice.port,
         relay_http_url=relay.http_url,
         relay_ws_url=f"ws://{relay.host}:{relay.port}",
         fake_llm_url=fake_llm.http_url,
-        fake_voice_url=None if fake_voice is None else fake_voice.http_url,
+        fake_voice_url=fake_voice.http_url,
         android_adb_reverse=f"adb reverse tcp:{relay.port} tcp:{relay.port}",
     )
 
@@ -217,8 +217,7 @@ class StackController:
         if media_ports is None:
             media_ports = self._media_ports.pick(project)
         self._compose.up(project, media_ports)
-        services = self._compose.list_services(project)
-        return self._endpoints_for(validated_task_id, project, services)
+        return self._endpoints_for(validated_task_id, project)
 
     def resolve_url(self, task_id: str, service: ReachableService) -> str:
         return self._resolve(project_name(task_id), service).http_url
@@ -227,21 +226,16 @@ class StackController:
         validated_task_id = validate_task_id(task_id)
         project = f"{PROJECT_PREFIX}{validated_task_id}"
         services = self._compose.list_services(project)
-        endpoints = self._endpoints_for(validated_task_id, project, services)
+        endpoints = self._endpoints_for(validated_task_id, project)
         return StackInfo(endpoints=endpoints, services=services)
 
     def health(self, task_id: str) -> StackHealth:
         validated_task_id = validate_task_id(task_id)
         project = f"{PROJECT_PREFIX}{validated_task_id}"
-        services = self._compose.list_services(project)
-        endpoints = self._endpoints_for(validated_task_id, project, services)
+        endpoints = self._endpoints_for(validated_task_id, project)
         relay = self._relay_health.check_health(endpoints.relay_http_url)
         llm = self._llm_health.check_health(endpoints.fake_llm_url)
-        voice = (
-            VoiceHealthSummary(status="not running")
-            if endpoints.fake_voice_url is None
-            else self._voice_health.check_health(endpoints.fake_voice_url)
-        )
+        voice = self._voice_health.check_health(endpoints.fake_voice_url)
         return StackHealth(
             task_id=validated_task_id,
             project=project,
@@ -282,18 +276,12 @@ class StackController:
             status="down",
         )
 
-    def _endpoints_for(
-        self,
-        task_id: str,
-        project: str,
-        services: tuple[ServiceStatus, ...],
-    ) -> StackEndpoints:
-        has_voice = any(service.service == "fake-voice" for service in services)
+    def _endpoints_for(self, task_id: str, project: str) -> StackEndpoints:
         return build_endpoints(
             task_id,
             relay=self._resolve(project, "relay"),
             fake_llm=self._resolve(project, "fake-llm"),
-            fake_voice=self._resolve(project, "fake-voice") if has_voice else None,
+            fake_voice=self._resolve(project, "fake-voice"),
         )
 
     def _resolve(self, project: str, service: ReachableService) -> HostPort:

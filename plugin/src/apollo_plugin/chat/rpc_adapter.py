@@ -49,8 +49,6 @@ class ChatRpcAdapter:
             raise rpc_domain.GatewayUnavailableError(exc.details) from exc
 
         return rpc_domain.SendResponse(
-            conversation_id=result.conversation_id,
-            client_message_id=result.client_message_id,
             deduplicated=result.deduplicated,
             pending=result.pending,
             attachments=result.attachments,
@@ -90,14 +88,14 @@ class ChatRpcAdapter:
         self, request: rpc_domain.AddSpokenLinesRequest
     ) -> rpc_domain.AddSpokenLinesResponse:
         try:
-            added = await self._chat_service.add_spoken_lines(
+            await self._chat_service.add_spoken_lines(
                 request.conversation_id, request.lines
             )
         except chat_domain.InvalidChatParamsError as exc:
             raise rpc_domain.InvalidParamsError(exc.details) from exc
         except chat_domain.GatewayUnavailableError as exc:
             raise rpc_domain.GatewayUnavailableError(exc.details) from exc
-        return rpc_domain.AddSpokenLinesResponse(added)
+        return rpc_domain.AddSpokenLinesResponse()
 
     async def handle_stop(
         self,
@@ -113,10 +111,7 @@ class ChatRpcAdapter:
         except chat_domain.GatewayUnavailableError as exc:
             raise rpc_domain.GatewayUnavailableError(exc.details) from exc
 
-        return rpc_domain.StopResponse(
-            conversation_id=result.conversation_id,
-            stopped=result.stopped,
-        )
+        return rpc_domain.StopResponse(stopped=result.stopped)
 
 
 class ConversationRpcAdapter:
@@ -133,7 +128,7 @@ class ConversationRpcAdapter:
         self, request: rpc_domain.ReadConversationRequest
     ) -> rpc_domain.ReadConversationResponse:
         try:
-            result = await self._conversation_service.read_conversation(
+            await self._conversation_service.read_conversation(
                 request.conversation_id, request.through_id
             )
         except chat_domain.InvalidChatParamsError as exc:
@@ -142,9 +137,7 @@ class ConversationRpcAdapter:
             raise rpc_domain.NotFoundError(exc.details) from exc
         except chat_domain.GatewayUnavailableError as exc:
             raise rpc_domain.GatewayUnavailableError(exc.details) from exc
-        return rpc_domain.ReadConversationResponse(
-            result.conversation_id, result.through_id
-        )
+        return rpc_domain.ReadConversationResponse()
 
     async def handle_rename(
         self,
@@ -166,11 +159,7 @@ class ConversationRpcAdapter:
         except chat_domain.GatewayUnavailableError as exc:
             raise rpc_domain.GatewayUnavailableError(exc.details) from exc
 
-        return rpc_domain.RenameResponse(
-            conversation_id=result.conversation_id,
-            title=result.title,
-            title_source=rpc_domain.ConversationTitleSource(result.title_source.value),
-        )
+        return rpc_domain.RenameResponse(title=result.title)
 
     async def handle_delete(
         self,
@@ -191,10 +180,7 @@ class ConversationRpcAdapter:
 
         if result.deleted:
             await self._inbox.unlink_conversation(result.conversation_id)
-        return rpc_domain.DeleteResponse(
-            conversation_id=result.conversation_id,
-            deleted=result.deleted,
-        )
+        return rpc_domain.DeleteResponse()
 
 
 class HistoryRpcAdapter:
@@ -239,12 +225,7 @@ class HistoryRpcAdapter:
                 if request.after_id is not None
                 else page.messages[-count:]
             )
-            page = dataclasses.replace(
-                page,
-                messages=messages,
-                has_more=True,
-                fingerprint=history.compute_page_fingerprint(messages),
-            )
+            page = dataclasses.replace(page, messages=messages, has_more=True)
             response = _history_response(page)
         return response
 
@@ -267,7 +248,6 @@ class SearchRpcAdapter:
 
 def _history_response(page: history.HistoryPage) -> rpc_domain.HistoryResponse:
     return rpc_domain.HistoryResponse(
-        conversation_id=page.conversation_id,
         messages=tuple(
             rpc_domain.HistoryMessage(
                 message_id=item.message_id,
@@ -299,5 +279,4 @@ def _history_response(page: history.HistoryPage) -> rpc_domain.HistoryResponse:
         ),
         has_more=page.has_more,
         unchanged=page.unchanged,
-        fingerprint=page.fingerprint,
     )

@@ -23,15 +23,7 @@
       "type": "object"
     },
     "AckResult": {
-      "properties": {
-        "ok": {
-          "title": "Ok",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "ok"
-      ],
+      "properties": {},
       "title": "AckResult",
       "type": "object"
     },
@@ -179,15 +171,7 @@
       "type": "object"
     },
     "AddSpokenLinesResult": {
-      "properties": {
-        "added": {
-          "title": "Added",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "added"
-      ],
+      "properties": {},
       "title": "AddSpokenLinesResult",
       "type": "object"
     },
@@ -238,11 +222,6 @@
           "default": null,
           "title": "Reason"
         },
-        "smart_denied": {
-          "default": false,
-          "title": "Smart Denied",
-          "type": "boolean"
-        },
         "timeout_seconds": {
           "anyOf": [
             {
@@ -260,7 +239,6 @@
         "command",
         "reason",
         "actions",
-        "smart_denied",
         "timeout_seconds"
       ],
       "title": "ApprovalPromptWire",
@@ -437,11 +415,6 @@
     },
     "ChoicePickerPromptWire": {
       "properties": {
-        "allow_cancel": {
-          "default": true,
-          "title": "Allow Cancel",
-          "type": "boolean"
-        },
         "choices": {
           "items": {
             "$ref": "#/$defs/ChoicePickerOptionWire"
@@ -466,18 +439,6 @@
           "default": null,
           "title": "Subtitle"
         },
-        "timeout_seconds": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Timeout Seconds"
-        },
         "title": {
           "title": "Title",
           "type": "string"
@@ -487,9 +448,7 @@
         "title",
         "subtitle",
         "choices",
-        "allow_cancel",
-        "is_offer",
-        "timeout_seconds"
+        "is_offer"
       ],
       "title": "ChoicePickerPromptWire",
       "type": "object"
@@ -637,17 +596,6 @@
           "default": null,
           "title": "Title"
         },
-        "title_source": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/WireTitleSource"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
         "updated_at_ms": {
           "anyOf": [
             {
@@ -666,7 +614,6 @@
         "action",
         "timestamp_ms",
         "title",
-        "title_source",
         "latest_message_id",
         "created_at_ms",
         "updated_at_ms"
@@ -808,17 +755,6 @@
           "default": null,
           "title": "Title"
         },
-        "title_source": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/WireTitleSource"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
         "updated_at_ms": {
           "title": "Updated At Ms",
           "type": "integer"
@@ -827,7 +763,6 @@
       "required": [
         "conversation_id",
         "title",
-        "title_source",
         "latest_message_id",
         "latest_message_preview",
         "created_at_ms",
@@ -850,20 +785,7 @@
       "type": "object"
     },
     "DeleteResult": {
-      "properties": {
-        "conversation_id": {
-          "title": "Conversation Id",
-          "type": "string"
-        },
-        "deleted": {
-          "title": "Deleted",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "conversation_id",
-        "deleted"
-      ],
+      "properties": {},
       "title": "DeleteResult",
       "type": "object"
     },
@@ -881,16 +803,11 @@
           "default": false,
           "title": "Reset",
           "type": "boolean"
-        },
-        "timestamp_ms": {
-          "title": "Timestamp Ms",
-          "type": "integer"
         }
       },
       "required": [
         "conversation_id",
         "delta",
-        "timestamp_ms",
         "reset"
       ],
       "title": "DeltaEventParams",
@@ -972,35 +889,7 @@
       "type": "object"
     },
     "HelloResult": {
-      "properties": {
-        "can_start_live": {
-          "default": false,
-          "title": "Can Start Live",
-          "type": "boolean"
-        },
-        "max_protocol_version": {
-          "title": "Max Protocol Version",
-          "type": "integer"
-        },
-        "min_protocol_version": {
-          "title": "Min Protocol Version",
-          "type": "integer"
-        },
-        "plugin_version": {
-          "title": "Plugin Version",
-          "type": "string"
-        },
-        "protocol_version": {
-          "title": "Protocol Version",
-          "type": "integer"
-        }
-      },
-      "required": [
-        "protocol_version",
-        "plugin_version",
-        "min_protocol_version",
-        "max_protocol_version"
-      ],
+      "properties": {},
       "title": "HelloResult",
       "type": "object"
     },
@@ -1127,16 +1016,8 @@
           "title": "Fingerprint"
         },
         "limit": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Limit"
+          "title": "Limit",
+          "type": "integer"
         }
       },
       "required": [
@@ -1151,14 +1032,6 @@
     },
     "HistoryResult": {
       "properties": {
-        "conversation_id": {
-          "title": "Conversation Id",
-          "type": "string"
-        },
-        "fingerprint": {
-          "title": "Fingerprint",
-          "type": "string"
-        },
         "has_more": {
           "title": "Has More",
           "type": "boolean"
@@ -1176,11 +1049,9 @@
         }
       },
       "required": [
-        "conversation_id",
         "messages",
         "has_more",
-        "unchanged",
-        "fingerprint"
+        "unchanged"
       ],
       "title": "HistoryResult",
       "type": "object"
@@ -1299,18 +1170,10 @@
       "additionalProperties": false,
       "properties": {
         "agent_name": {
-          "anyOf": [
-            {
-              "maxLength": 32,
-              "pattern": "^\\S+( \\S+)*$",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Agent Name"
+          "maxLength": 32,
+          "pattern": "^\\S+( \\S+)*$",
+          "title": "Agent Name",
+          "type": "string"
         },
         "data": {
           "format": "binary",
@@ -1335,7 +1198,8 @@
         }
       },
       "required": [
-        "data"
+        "data",
+        "agent_name"
       ],
       "title": "LookAtScreenParams",
       "type": "object"
@@ -1519,18 +1383,6 @@
           "default": null,
           "title": "Current Model"
         },
-        "current_provider": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Current Provider"
-        },
         "current_provider_name": {
           "anyOf": [
             {
@@ -1549,26 +1401,12 @@
           },
           "title": "Providers",
           "type": "array"
-        },
-        "timeout_seconds": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Timeout Seconds"
         }
       },
       "required": [
         "current_model",
-        "current_provider",
         "current_provider_name",
-        "providers",
-        "timeout_seconds"
+        "providers"
       ],
       "title": "ModelPickerPromptWire",
       "type": "object"
@@ -1945,31 +1783,13 @@
     },
     "PromptClosedEventParams": {
       "properties": {
-        "conversation_id": {
-          "title": "Conversation Id",
-          "type": "string"
-        },
-        "kind": {
-          "$ref": "#/$defs/WirePromptKind"
-        },
         "prompt_id": {
           "title": "Prompt Id",
           "type": "string"
-        },
-        "reason": {
-          "$ref": "#/$defs/WirePromptCloseReason"
-        },
-        "timestamp_ms": {
-          "title": "Timestamp Ms",
-          "type": "integer"
         }
       },
       "required": [
-        "prompt_id",
-        "conversation_id",
-        "kind",
-        "reason",
-        "timestamp_ms"
+        "prompt_id"
       ],
       "title": "PromptClosedEventParams",
       "type": "object"
@@ -2077,16 +1897,6 @@
     },
     "QuestionPromptWire": {
       "properties": {
-        "allow_free_text": {
-          "default": true,
-          "title": "Allow Free Text",
-          "type": "boolean"
-        },
-        "allow_skip": {
-          "default": true,
-          "title": "Allow Skip",
-          "type": "boolean"
-        },
         "choices": {
           "items": {
             "$ref": "#/$defs/PromptChoiceWire"
@@ -2107,9 +1917,7 @@
       "required": [
         "question",
         "choices",
-        "multi_select",
-        "allow_free_text",
-        "allow_skip"
+        "multi_select"
       ],
       "title": "QuestionPromptWire",
       "type": "object"
@@ -2135,22 +1943,7 @@
       "type": "object"
     },
     "ReadConversationResult": {
-      "properties": {
-        "conversation_id": {
-          "title": "Conversation Id",
-          "type": "string"
-        },
-        "through_id": {
-          "exclusiveMinimum": 0,
-          "maximum": 9223372036854775807,
-          "title": "Through Id",
-          "type": "integer"
-        }
-      },
-      "required": [
-        "conversation_id",
-        "through_id"
-      ],
+      "properties": {},
       "title": "ReadConversationResult",
       "type": "object"
     },
@@ -2170,17 +1963,7 @@
       "type": "object"
     },
     "ReadInboxResult": {
-      "properties": {
-        "through_id": {
-          "exclusiveMinimum": 0,
-          "maximum": 9223372036854775807,
-          "title": "Through Id",
-          "type": "integer"
-        }
-      },
-      "required": [
-        "through_id"
-      ],
+      "properties": {},
       "title": "ReadInboxResult",
       "type": "object"
     },
@@ -2204,22 +1987,13 @@
     },
     "RenameResult": {
       "properties": {
-        "conversation_id": {
-          "title": "Conversation Id",
-          "type": "string"
-        },
         "title": {
           "title": "Title",
           "type": "string"
-        },
-        "title_source": {
-          "$ref": "#/$defs/WireTitleSource"
         }
       },
       "required": [
-        "conversation_id",
-        "title",
-        "title_source"
+        "title"
       ],
       "title": "RenameResult",
       "type": "object"
@@ -2399,29 +2173,7 @@
       "type": "object"
     },
     "RespondResult": {
-      "properties": {
-        "accepted": {
-          "title": "Accepted",
-          "type": "boolean"
-        },
-        "conversation_id": {
-          "title": "Conversation Id",
-          "type": "string"
-        },
-        "prompt_id": {
-          "title": "Prompt Id",
-          "type": "string"
-        },
-        "reason": {
-          "$ref": "#/$defs/WirePromptCloseReason"
-        }
-      },
-      "required": [
-        "prompt_id",
-        "conversation_id",
-        "accepted",
-        "reason"
-      ],
+      "properties": {},
       "title": "RespondResult",
       "type": "object"
     },
@@ -2431,7 +2183,7 @@
           "title": "Details",
           "type": "string"
         },
-        "max_protocol_version": {
+        "protocol_version": {
           "anyOf": [
             {
               "type": "integer"
@@ -2441,19 +2193,7 @@
             }
           ],
           "default": null,
-          "title": "Max Protocol Version"
-        },
-        "min_protocol_version": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Min Protocol Version"
+          "title": "Protocol Version"
         },
         "provider_message": {
           "anyOf": [
@@ -2487,9 +2227,7 @@
       },
       "required": [
         "reason",
-        "details",
-        "min_protocol_version",
-        "max_protocol_version"
+        "details"
       ],
       "title": "RpcErrorData",
       "type": "object"
@@ -2523,11 +2261,6 @@
         "conversation_id": {
           "title": "Conversation Id",
           "type": "string"
-        },
-        "elements": {
-          "default": false,
-          "title": "Elements",
-          "type": "boolean"
         },
         "picture": {
           "default": true,
@@ -2698,14 +2431,6 @@
           "title": "Attachments",
           "type": "array"
         },
-        "client_message_id": {
-          "title": "Client Message Id",
-          "type": "string"
-        },
-        "conversation_id": {
-          "title": "Conversation Id",
-          "type": "string"
-        },
         "deduplicated": {
           "title": "Deduplicated",
           "type": "boolean"
@@ -2717,8 +2442,6 @@
         }
       },
       "required": [
-        "conversation_id",
-        "client_message_id",
         "deduplicated"
       ],
       "title": "SendResult",
@@ -2823,18 +2546,6 @@
           "default": null,
           "title": "Args Hint"
         },
-        "category": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Category"
-        },
         "description": {
           "title": "Description",
           "type": "string"
@@ -2856,7 +2567,6 @@
         "description",
         "aliases",
         "args_hint",
-        "category",
         "subcommands"
       ],
       "title": "SlashCommandWire",
@@ -2897,18 +2607,6 @@
           "title": "Message",
           "type": "string"
         },
-        "timeout_seconds": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Timeout Seconds"
-        },
         "title": {
           "title": "Title",
           "type": "string"
@@ -2917,8 +2615,7 @@
       "required": [
         "title",
         "message",
-        "actions",
-        "timeout_seconds"
+        "actions"
       ],
       "title": "SlashConfirmPromptWire",
       "type": "object"
@@ -3013,35 +2710,19 @@
       "additionalProperties": false,
       "properties": {
         "agent_name": {
-          "anyOf": [
-            {
-              "maxLength": 32,
-              "pattern": "^\\S+( \\S+)*$",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Agent Name"
+          "maxLength": 32,
+          "pattern": "^\\S+( \\S+)*$",
+          "title": "Agent Name",
+          "type": "string"
         },
         "conversation_id": {
           "title": "Conversation Id",
           "type": "string"
         },
         "language": {
-          "anyOf": [
-            {
-              "maxLength": 64,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Language"
+          "maxLength": 64,
+          "title": "Language",
+          "type": "string"
         },
         "offer_sdp": {
           "maxLength": 65536,
@@ -3078,7 +2759,9 @@
       },
       "required": [
         "conversation_id",
-        "offer_sdp"
+        "offer_sdp",
+        "language",
+        "agent_name"
       ],
       "title": "StartLiveParams",
       "type": "object"
@@ -3088,14 +2771,9 @@
         "answer_sdp": {
           "title": "Answer Sdp",
           "type": "string"
-        },
-        "call_id": {
-          "title": "Call Id",
-          "type": "string"
         }
       },
       "required": [
-        "call_id",
         "answer_sdp"
       ],
       "title": "StartLiveResult",
@@ -3248,17 +2926,12 @@
     },
     "StopResult": {
       "properties": {
-        "conversation_id": {
-          "title": "Conversation Id",
-          "type": "string"
-        },
         "stopped": {
           "title": "Stopped",
           "type": "boolean"
         }
       },
       "required": [
-        "conversation_id",
         "stopped"
       ],
       "title": "StopResult",
@@ -3690,11 +3363,6 @@
       "title": "VisibilityParams",
       "type": "object"
     },
-    "VisibilityResult": {
-      "properties": {},
-      "title": "VisibilityResult",
-      "type": "object"
-    },
     "WireConversationAction": {
       "enum": [
         "created",
@@ -3762,16 +3430,6 @@
       "title": "WirePromptActionStyle",
       "type": "string"
     },
-    "WirePromptCloseReason": {
-      "enum": [
-        "answered",
-        "skipped",
-        "timed_out",
-        "cancelled"
-      ],
-      "title": "WirePromptCloseReason",
-      "type": "string"
-    },
     "WirePromptKind": {
       "enum": [
         "question",
@@ -3835,15 +3493,6 @@
         "long_press"
       ],
       "title": "WireTapGesture",
-      "type": "string"
-    },
-    "WireTitleSource": {
-      "enum": [
-        "derived",
-        "llm",
-        "user"
-      ],
-      "title": "WireTitleSource",
       "type": "string"
     },
     "WireTurnStatus": {
@@ -4079,9 +3728,6 @@
     },
     "visibility_params": {
       "$ref": "#/$defs/VisibilityParams"
-    },
-    "visibility_result": {
-      "$ref": "#/$defs/VisibilityResult"
     }
   },
   "required": [
@@ -4143,7 +3789,6 @@
     "check_telling_params",
     "check_telling_result",
     "visibility_params",
-    "visibility_result",
     "turn_event_params",
     "message_event_params",
     "pending_message_event_params",
@@ -4164,7 +3809,7 @@
   "title": "ApolloWireSchema",
   "type": "object",
   "x-rpc": {
-    "compression_dictionary": "\"reason\":\"invalid_params\",\"details\":\"gateway_unavailable\"unauthorized\"error\":{\"code\":-32602,\"message\":\"Invalid params\",\"data\":{\"reason\":\"not_found\",\"current_model\":\"\",\"current_provider\":\"\",\"current_provider_name\":\"\",\"providers\":[{\"slug\":\"\",\"name\":\"\",\"is_current\":false,\"total_models\":\"plan_line\":\"\",\"models\":[{\"model_id\":\"\",\"label\":\"\",\"is_current\":false}\"model_picker\",\"choice_picker\",\"slash_confirm\",\"timeout_seconds\":300\"command\":\"\",\"reason\":\"\",\"actions\":[{\"label\":\"\",\"choice\":\"\",\"style\":\"\"question\":{\"question\":\"\",\"choices\":[{\"label\":\"\",\"recommended\":false}],\"multi_select\":false,\"allow_free_text\":true,\"allow_skip\":true},\"approval\":null{\"commands\":[{\"name\":\"\",\"description\":\"\",\"aliases\":[],\"args_hint\":\"\",\"category\":\"\",\"subcommands\":[]},{\"name\":\"\"method\":\"phone_action\",\"action\":{\"kind\":\"tap\",\"app\":\"\",\"element\":\"method\":\"report_phone_action\",\"params\":{\"app\":\"\",\"elements\":\"\",\"request_id\":\"\"method\":\"screen_request\",\"params\":{\"request_id\":\"\",\"picture\":true,\"method\":\"share_screen\",\"params\":{\"app\":\"\",\"request_id\":\"\"method\":\"respond\",\"params\":{\"choice\":\"\",\"conversation_id\":\"\",\"prompt_id\":\"\"method\":\"start_live\",\"params\":{\"offer_sdp\":\"\\r\\na=\"method\":\"look_at_screen\",\"params\":{\"method\":\"live_status\"\"method\":\"rename\",\"params\":{\"method\":\"delete\",\"params\":{\"method\":\"stop\"\"method\":\"search\",\"params\":{\"before_id\":,\"query\":\"{\"matches\":[{\"conversation_id\":\"\",\"message_id\":,\"role\":\"user\",\"timestamp_ms\":\"match_count\":1,\"snippet\":[{\"text\":\"\",\"matched\":false},{\"text\":\"\",\"matched\":true}\"method\":\"read_inbox\",\"params\":{\"through_id\":\"method\":\"prompt_closed\",\"params\":{\"prompt_id\":\"\",\"kind\":\"approval\",\"reason\":\"\"method\":\"prompt\",\"params\":{\"event_id\":\"\",\"prompt_id\":\"\",\"conversation_id\":\"\"method\":\"inbox\",\"params\":{\"card_id\":,\"title\":null,\"content\":\"\",\"created_at_ms\":\"is_read\":false,\"conversation_id\":null}\"method\":\"pending_message\",\"params\":{\"conversation_id\":\"\",\"client_message_id\":\"\"text\":\"\",\"is_queued\":false,\"removed\":false}\"method\":\"get_attachment\",\"params\":{\"id\":\"\",\"offset\":\"file_sha256\":\"\",\"method\":\"upload_offset\"\"method\":\"upload_chunk\",\"params\":{\"client_message_id\":\"\",\"offset\":{\"jsonrpc\":\"2.0\",\"result\":{\"next_offset\":\"attachments\":[{\"id\":\"\",\"name\":\"\",\"mime_type\":\"image/jpeg\",\"size_bytes\":\"inline_image\":true}],\"inline_image\":false,\"sha256\":\"\"method\":\"send\",\"params\":{\"can_control_phone\":true,\"can_show_screen\":true,\"client_message_id\":\"\",\"conversation_id\":\"\",\"from_live\":true,\"text\":\"{\"jsonrpc\":\"2.0\",\"result\":{\"conversation_id\":\"\",\"client_message_id\":\"\"deduplicated\":false},\"id\":\"method\":\"sync\",\"params\":{\"conversation_cursor\":\"\",\"inbox_revision\":\"known_prompt_ids\":[]},\"id\":{\"jsonrpc\":\"2.0\",\"method\":\"synced\",\"params\":{\"result\":{\"conversation_cursor\":\"\"inbox_revision\":0,\"reset_conversations\":false,\"deleted_conversation_ids\":[],\"closed_prompt_ids\":[],\"conversations\":[],\"prompts\":[],\"inbox\":[]}}\"method\":\"history\",\"params\":{\"after_id\":,\"conversation_id\":\"\",\"fingerprint\":\"v2:\"limit\":50},\"id\":{\"jsonrpc\":\"2.0\",\"result\":{\"conversation_id\":\"\",\"messages\":[{\"message_id\":\"role\":\"user\",\"content\":\"\",\"timestamp_ms\":\"steps\":[]}],\"has_more\":false,\"unchanged\":true,\"fingerprint\":\"v2:\"method\":\"visibility\",\"params\":{\"can_control_phone\":true,\"conversation_id\":\"\"previews\":[\"\"],\"screen_conversation_id\":\"\"method\":\"read_conversation\",\"params\":{\"conversation_id\":\"\",\"through_id\":{\"jsonrpc\":\"2.0\",\"method\":\"conversation_read\",\"params\":{\"conversation_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"conversation\",\"params\":{\"conversation_id\":\"\"action\":\"updated\",\"timestamp_ms\":17,\"title\":\"\",\"title_source\":\"llm\",\"latest_message_id\":,\"latest_message_preview\":\"\",\"last_read_message_id\":\"created_at_ms\":17,\"updated_at_ms\":17},{\"conversation_id\":\"\",\"title\":\"\",\"emoji\":\"{\"jsonrpc\":\"2.0\",\"method\":\"turn\",\"params\":{\"event_id\":\"\",\"conversation_id\":\"\"status\":\"started\",\"status\":\"finished\",\"timestamp_ms\":17,\"client_message_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"message\",\"params\":{\"event_id\":\"\",\"activity\":{\"steps\":[\"conversation_id\":\"\",\"role\":\"assistant\",\"content\":\"\",\"timestamp_ms\":17,\"message_id\":,\"client_message_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"activity\",\"params\":{\"steps\":[{\"jsonrpc\":\"2.0\",\"method\":\"step\",\"params\":{\"conversation_id\":\"\",\"step_id\":\"\"kind\":\"tool\",\"status\":\"running\",\"timestamp_ms\":17,\"tool_name\":\"\",\"arguments\":\"{\"kind\":\"thought\",\"status\":\"completed\",\"timestamp_ms\":17,\"duration_ms\":\"text\":\"\",\"result\":\"{\\\"\",\"error\":null{\"jsonrpc\":\"2.0\",\"method\":\"step_delta\",\"params\":{\"conversation_id\":\"\"step_id\":\"\",\"delta\":\" the \"}}{\"jsonrpc\":\"2.0\",\"method\":\"delta\",\"params\":{\"conversation_id\":\"\",\"delta\":\"\",\"timestamp_ms\":17,\"reset\":false}}",
+    "compression_dictionary": "\"reason\":\"invalid_params\",\"details\":\"gateway_unavailable\"unauthorized\"error\":{\"code\":-32602,\"message\":\"Invalid params\",\"data\":{\"reason\":\"not_found\",\"current_model\":\"\",\"current_provider_name\":\"\",\"providers\":[{\"slug\":\"\",\"name\":\"\",\"is_current\":false,\"total_models\":\"plan_line\":\"\",\"models\":[{\"model_id\":\"\",\"label\":\"\",\"is_current\":false}\"model_picker\",\"choice_picker\",\"slash_confirm\",\"timeout_seconds\":300\"command\":\"\",\"reason\":\"\",\"actions\":[{\"label\":\"\",\"choice\":\"\",\"style\":\"\"question\":{\"question\":\"\",\"choices\":[{\"label\":\"\",\"recommended\":false}],\"multi_select\":false},\"approval\":null{\"commands\":[{\"name\":\"\",\"description\":\"\",\"aliases\":[],\"args_hint\":\"\",\"subcommands\":[]},{\"name\":\"\"method\":\"phone_action\",\"action\":{\"kind\":\"tap\",\"app\":\"\",\"element\":\"method\":\"report_phone_action\",\"params\":{\"app\":\"\",\"elements\":\"\",\"request_id\":\"\"method\":\"screen_request\",\"params\":{\"request_id\":\"\",\"picture\":true,\"method\":\"share_screen\",\"params\":{\"app\":\"\",\"request_id\":\"\"method\":\"respond\",\"params\":{\"choice\":\"\",\"conversation_id\":\"\",\"prompt_id\":\"\"method\":\"start_live\",\"params\":{\"offer_sdp\":\"\\r\\na=\"method\":\"look_at_screen\",\"params\":{\"method\":\"live_status\"\"method\":\"rename\",\"params\":{\"method\":\"delete\",\"params\":{\"method\":\"stop\"\"method\":\"search\",\"params\":{\"before_id\":,\"query\":\"{\"matches\":[{\"conversation_id\":\"\",\"message_id\":,\"role\":\"user\",\"timestamp_ms\":\"match_count\":1,\"snippet\":[{\"text\":\"\",\"matched\":false},{\"text\":\"\",\"matched\":true}\"method\":\"read_inbox\",\"params\":{\"through_id\":\"method\":\"prompt_closed\",\"params\":{\"prompt_id\":\"\"method\":\"prompt\",\"params\":{\"event_id\":\"\",\"prompt_id\":\"\",\"conversation_id\":\"\"method\":\"inbox\",\"params\":{\"card_id\":,\"title\":null,\"content\":\"\",\"created_at_ms\":\"is_read\":false,\"conversation_id\":null}\"method\":\"pending_message\",\"params\":{\"conversation_id\":\"\",\"client_message_id\":\"\"text\":\"\",\"is_queued\":false,\"removed\":false}\"method\":\"get_attachment\",\"params\":{\"id\":\"\",\"offset\":\"file_sha256\":\"\",\"method\":\"upload_offset\"\"method\":\"upload_chunk\",\"params\":{\"client_message_id\":\"\",\"offset\":{\"jsonrpc\":\"2.0\",\"result\":{\"next_offset\":\"attachments\":[{\"id\":\"\",\"name\":\"\",\"mime_type\":\"image/jpeg\",\"size_bytes\":\"inline_image\":true}],\"inline_image\":false,\"sha256\":\"\"method\":\"send\",\"params\":{\"can_control_phone\":true,\"can_show_screen\":true,\"client_message_id\":\"\",\"conversation_id\":\"\",\"from_live\":true,\"text\":\"{\"jsonrpc\":\"2.0\",\"result\":{\"deduplicated\":false},\"id\":\"method\":\"sync\",\"params\":{\"conversation_cursor\":\"\",\"inbox_revision\":\"known_prompt_ids\":[]},\"id\":{\"jsonrpc\":\"2.0\",\"method\":\"synced\",\"params\":{\"result\":{\"conversation_cursor\":\"\"inbox_revision\":0,\"reset_conversations\":false,\"deleted_conversation_ids\":[],\"closed_prompt_ids\":[],\"conversations\":[],\"prompts\":[],\"inbox\":[]}}\"method\":\"history\",\"params\":{\"after_id\":,\"conversation_id\":\"\",\"fingerprint\":\"v1:\"limit\":50},\"id\":{\"jsonrpc\":\"2.0\",\"result\":{\"messages\":[{\"message_id\":\"role\":\"user\",\"content\":\"\",\"timestamp_ms\":\"steps\":[]}],\"has_more\":false,\"unchanged\":true},\"id\":\"method\":\"visibility\",\"params\":{\"can_control_phone\":true,\"conversation_id\":\"\"previews\":[\"\"],\"screen_conversation_id\":\"\"method\":\"read_conversation\",\"params\":{\"conversation_id\":\"\",\"through_id\":{\"jsonrpc\":\"2.0\",\"method\":\"conversation_read\",\"params\":{\"conversation_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"conversation\",\"params\":{\"conversation_id\":\"\"action\":\"updated\",\"timestamp_ms\":17,\"title\":\"\",\"latest_message_id\":,\"latest_message_preview\":\"\",\"last_read_message_id\":\"created_at_ms\":17,\"updated_at_ms\":17},{\"conversation_id\":\"\",\"title\":\"\",\"emoji\":\"{\"jsonrpc\":\"2.0\",\"method\":\"turn\",\"params\":{\"event_id\":\"\",\"conversation_id\":\"\"status\":\"started\",\"status\":\"finished\",\"timestamp_ms\":17,\"client_message_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"message\",\"params\":{\"event_id\":\"\",\"activity\":{\"steps\":[\"conversation_id\":\"\",\"role\":\"assistant\",\"content\":\"\",\"timestamp_ms\":17,\"message_id\":,\"client_message_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"activity\",\"params\":{\"steps\":[{\"jsonrpc\":\"2.0\",\"method\":\"step\",\"params\":{\"conversation_id\":\"\",\"step_id\":\"\"kind\":\"tool\",\"status\":\"running\",\"timestamp_ms\":17,\"tool_name\":\"\",\"arguments\":\"{\"kind\":\"thought\",\"status\":\"completed\",\"timestamp_ms\":17,\"duration_ms\":\"text\":\"\",\"result\":\"{\\\"\",\"error\":null{\"jsonrpc\":\"2.0\",\"method\":\"step_delta\",\"params\":{\"conversation_id\":\"\"step_id\":\"\",\"delta\":\" the \"}}{\"jsonrpc\":\"2.0\",\"method\":\"delta\",\"params\":{\"conversation_id\":\"\",\"delta\":\"\",\"reset\":false}}",
     "errors": {
       "conflict": -32006,
       "gateway_unavailable": -32004,
@@ -4313,10 +3958,6 @@
     },
     "notifications": {
       "visibility": "VisibilityParams"
-    },
-    "standard_errors": {
-      "method_not_found": -32601,
-      "parse_error": -32700
     }
   }
 }

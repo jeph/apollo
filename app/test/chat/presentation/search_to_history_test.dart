@@ -73,7 +73,7 @@ void main() {
     );
 
     Future<ChatHistoryPage> serve(RecordedHistoryFetch request) async {
-      final limit = request.limit!;
+      final limit = request.limit;
       final after = request.afterId;
       final before = request.beforeId ?? _newest + 1;
       final first = after == null ? max(1, before - limit) : after + 1;
@@ -81,11 +81,9 @@ void main() {
       final ids = _ids(first, last);
       servedMessages += ids.length;
       return ChatHistoryPage(
-        conversationId: request.conversationId,
         unchanged: false,
         messages: [for (final id in ids) _message(request.conversationId, id)],
         hasMore: after == null ? first > 1 : last < _newest,
-        fingerprint: 'v2:$first',
       );
     }
 
@@ -218,7 +216,7 @@ void main() {
 
       final now = stack.clock.now();
       void stream(String delta) => stack.gatewayClient.emitEvent(
-        ChatDeltaEvent(conversationId: 'lease', delta: delta, timestamp: now),
+        ChatDeltaEvent(conversationId: 'lease', delta: delta),
       );
       void turn(ChatTurnStatus status) => stack.gatewayClient.emitEvent(
         ChatTurnEvent(conversationId: 'lease', status: status, timestamp: now),

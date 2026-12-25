@@ -2,7 +2,6 @@ import 'dart:typed_data';
 
 import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
-import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/pairing/domain/pairing_service.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
@@ -98,8 +97,7 @@ void main() {
             onPair: (_, _) => Future.error(
               const UnsupportedProtocolVersionException(
                 'protocol too old',
-                minProtocolVersion: 3,
-                maxProtocolVersion: 4,
+                protocolVersion: 3,
               ),
             ),
           ),
@@ -111,8 +109,7 @@ void main() {
         expect(result, isA<PairingVersionMismatch>());
         final mismatch = (result as PairingVersionMismatch).mismatch;
         expect(mismatch.appProtocolVersion, apolloProtocolVersion);
-        expect(mismatch.pluginMinProtocolVersion, equals(3));
-        expect(mismatch.pluginMaxProtocolVersion, equals(4));
+        expect(mismatch.pluginProtocolVersion, equals(3));
         expect(repo.stored, isNull);
       },
     );
@@ -160,18 +157,10 @@ void main() {
         final service = buildTestPairingService(
           repository: repo,
           connector: StubPairingGatewayConnector(
-            onPair: (_, _) async => const PairHandshakeResult(
-              helloInfo: HelloInfo(
-                protocolVersion: 1,
-                pluginVersion: '0.1.0',
-                minProtocolVersion: 1,
-                maxProtocolVersion: 1,
-              ),
-              credentials: PairCredentials(
-                deviceId: 'dev-bad',
-                deviceSecret: 'AAAA',
-                previewKey: 'BBBB',
-              ),
+            onPair: (_, _) async => const PairCredentials(
+              deviceId: 'dev-bad',
+              deviceSecret: 'AAAA',
+              previewKey: 'BBBB',
             ),
           ),
         );
@@ -206,7 +195,6 @@ void main() {
           deviceSecret: Uint8List(32),
           previewKey: Uint8List(32),
           gatewayFingerprint: '3F9AC21B77E04D18',
-          deviceName: 'iPhone',
         ),
         throwsA(isA<ArgumentError>()),
       );

@@ -79,11 +79,8 @@ final class AndroidLiveMicrophone implements LiveMicrophone {
 
   Future<void> _receive(MethodCall call) async {
     switch ((call.method, call.arguments)) {
-      case ('interrupted', final String name):
-        if (LiveInterruption.values.asNameMap()[name]
-            case final interruption?) {
-          _held?.add(LiveMicrophoneInterrupted(interruption));
-        }
+      case ('interrupted', null):
+        _held?.add(const LiveMicrophoneInterrupted());
       case ('resumed', null):
         _held?.add(const LiveMicrophoneResumed());
       case ('hungUp', null):

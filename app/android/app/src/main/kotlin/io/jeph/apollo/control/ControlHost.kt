@@ -93,7 +93,7 @@ internal class ControlHost(private val app: ApolloApplication) {
         val control = connection?.control
             ?: return reply.send(PhoneOutcome.Refused(PhoneError.OFF))
         val order = try {
-            ActionArguments(call.arguments as? Map<*, *> ?: emptyMap<Any, Any>()).order()
+            ActionArguments(call.arguments as Map<*, *>).order()
         } catch (refusal: ActionRefused) {
             return reply.send(PhoneOutcome.Refused(refusal.error, refusal.detail))
         }

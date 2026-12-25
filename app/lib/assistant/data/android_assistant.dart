@@ -94,7 +94,6 @@ final class AndroidAssistant implements AssistantPlatform {
         SharingProblem.unavailable => 'Couldn’t share. Try again',
         SharingProblem.usedUp => 'Your ChatGPT plan can’t read the screen now',
         SharingProblem.notSignedIn => 'Hermes isn’t signed in to ChatGPT',
-        SharingProblem.pluginTooOld => 'Sharing needs a newer Hermes',
         SharingProblem.screenshot => 'Your screenshot ended it. Share again',
       },
       'canRetry':

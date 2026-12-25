@@ -7,51 +7,6 @@ import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:meta/meta.dart';
 
 @immutable
-final class HelloInfo {
-  const new({
-    required this.protocolVersion,
-    required this.pluginVersion,
-    required this.minProtocolVersion,
-    required this.maxProtocolVersion,
-    this.canStartLive = false,
-  });
-
-  final int protocolVersion;
-  final String pluginVersion;
-  final int minProtocolVersion;
-  final int maxProtocolVersion;
-  final bool canStartLive;
-
-  @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is HelloInfo &&
-            other.protocolVersion == protocolVersion &&
-            other.pluginVersion == pluginVersion &&
-            other.minProtocolVersion == minProtocolVersion &&
-            other.maxProtocolVersion == maxProtocolVersion &&
-            other.canStartLive == canStartLive);
-  }
-
-  @override
-  int get hashCode => Object.hash(
-    protocolVersion,
-    pluginVersion,
-    minProtocolVersion,
-    maxProtocolVersion,
-    canStartLive,
-  );
-
-  @override
-  String toString() =>
-      'HelloInfo(protocolVersion: $protocolVersion, '
-      'pluginVersion: $pluginVersion, '
-      'minProtocolVersion: $minProtocolVersion, '
-      'maxProtocolVersion: $maxProtocolVersion, '
-      'canStartLive: $canStartLive)';
-}
-
-@immutable
 final class PairCredentials {
   const new({
     required this.deviceId,
@@ -79,28 +34,6 @@ final class PairCredentials {
   String toString() => 'PairCredentials(deviceId: $deviceId)';
 }
 
-@immutable
-final class StartedLiveCall {
-  const new({required this.callId, required this.answerSdp});
-
-  final String callId;
-  final String answerSdp;
-
-  @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is StartedLiveCall &&
-            other.callId == callId &&
-            other.answerSdp == answerSdp);
-  }
-
-  @override
-  int get hashCode => Object.hash(callId, answerSdp);
-
-  @override
-  String toString() => 'StartedLiveCall(callId: $callId)';
-}
-
 /// `isSignedIn` is null when Hermes can't tell.
 @immutable
 final class LiveStatus {
@@ -118,15 +51,11 @@ final class LiveStatus {
 @immutable
 final class SendReceipt {
   const new({
-    required this.conversationId,
-    required this.clientMessageId,
     required this.deduplicated,
     this.pending = false,
     this.attachments = const [],
   });
 
-  final String conversationId;
-  final String clientMessageId;
   final bool deduplicated;
   final bool pending;
   final List<ChatAttachment> attachments;
@@ -135,56 +64,24 @@ final class SendReceipt {
   bool operator ==(Object other) {
     return identical(this, other) ||
         (other is SendReceipt &&
-            other.conversationId == conversationId &&
-            other.clientMessageId == clientMessageId &&
             other.deduplicated == deduplicated &&
             other.pending == pending &&
             listsEqual(attachments, other.attachments));
   }
 
   @override
-  int get hashCode => Object.hash(
-    conversationId,
-    clientMessageId,
-    deduplicated,
-    pending,
-    Object.hashAll(attachments),
-  );
+  int get hashCode =>
+      Object.hash(deduplicated, pending, Object.hashAll(attachments));
 
   @override
   String toString() =>
-      'SendReceipt(conversationId: $conversationId, '
-      'clientMessageId: $clientMessageId, deduplicated: $deduplicated)';
-}
-
-@immutable
-final class StopReceipt {
-  const new({required this.conversationId, required this.stopped});
-
-  final String conversationId;
-  final bool stopped;
-
-  @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is StopReceipt &&
-            other.conversationId == conversationId &&
-            other.stopped == stopped);
-  }
-
-  @override
-  int get hashCode => Object.hash(conversationId, stopped);
-
-  @override
-  String toString() =>
-      'StopReceipt(conversationId: $conversationId, stopped: $stopped)';
+      'SendReceipt(deduplicated: $deduplicated, pending: $pending, '
+      'attachments: ${attachments.length})';
 }
 
 enum RpcTurnStatus { started, finished, stopped, failed }
 
 enum RpcMessageRole { user, assistant }
-
-enum RpcConversationTitleSource { derived, llm, user }
 
 enum RpcConversationAction { created, updated, deleted }
 
@@ -200,7 +97,6 @@ final class RpcConversationSummary {
     required this.updatedAtMs,
     this.title,
     this.emoji,
-    this.titleSource,
     this.latestMessageId,
     this.lastReadMessageId,
     this.latestMessagePreview,
@@ -209,7 +105,6 @@ final class RpcConversationSummary {
   final String conversationId;
   final String? title;
   final String? emoji;
-  final RpcConversationTitleSource? titleSource;
   final int? latestMessageId;
   final int? lastReadMessageId;
   final String? latestMessagePreview;
@@ -223,7 +118,6 @@ final class RpcConversationSummary {
             other.conversationId == conversationId &&
             other.title == title &&
             other.emoji == emoji &&
-            other.titleSource == titleSource &&
             other.latestMessageId == latestMessageId &&
             other.lastReadMessageId == lastReadMessageId &&
             other.latestMessagePreview == latestMessagePreview &&
@@ -236,7 +130,6 @@ final class RpcConversationSummary {
     conversationId,
     title,
     emoji,
-    titleSource,
     latestMessageId,
     lastReadMessageId,
     latestMessagePreview,
@@ -247,8 +140,8 @@ final class RpcConversationSummary {
   @override
   String toString() =>
       'RpcConversationSummary(conversationId: $conversationId, '
-      'title: $title, emoji: $emoji, titleSource: $titleSource, '
-      'latestMessageId: $latestMessageId, updatedAtMs: $updatedAtMs)';
+      'title: $title, emoji: $emoji, latestMessageId: $latestMessageId, '
+      'updatedAtMs: $updatedAtMs)';
 }
 
 enum RpcPromptKind {
@@ -260,8 +153,6 @@ enum RpcPromptKind {
 }
 
 enum RpcPromptActionStyle { primary, secondary, danger }
-
-enum RpcPromptCloseReason { answered, skipped, timedOut, cancelled }
 
 @immutable
 final class RpcPromptChoice {
@@ -292,15 +183,11 @@ final class RpcQuestionPrompt {
     required this.question,
     List<RpcPromptChoice> choices = const [],
     this.multiSelect = false,
-    this.allowFreeText = true,
-    this.allowSkip = true,
   }) : choices = List<RpcPromptChoice>.unmodifiable(choices);
 
   final String question;
   final List<RpcPromptChoice> choices;
   final bool multiSelect;
-  final bool allowFreeText;
-  final bool allowSkip;
 
   @override
   bool operator ==(Object other) {
@@ -308,25 +195,17 @@ final class RpcQuestionPrompt {
         (other is RpcQuestionPrompt &&
             other.question == question &&
             other.multiSelect == multiSelect &&
-            other.allowFreeText == allowFreeText &&
-            other.allowSkip == allowSkip &&
             listsEqual(other.choices, choices));
   }
 
   @override
-  int get hashCode => Object.hash(
-    question,
-    Object.hashAll(choices),
-    multiSelect,
-    allowFreeText,
-    allowSkip,
-  );
+  int get hashCode =>
+      Object.hash(question, Object.hashAll(choices), multiSelect);
 
   @override
   String toString() =>
       'RpcQuestionPrompt(choices: ${choices.length}, '
-      'multiSelect: $multiSelect, allowFreeText: $allowFreeText, '
-      'allowSkip: $allowSkip)';
+      'multiSelect: $multiSelect)';
 }
 
 @immutable
@@ -360,14 +239,12 @@ final class RpcApprovalPrompt {
     required this.command,
     required List<RpcApprovalAction> actions,
     this.reason,
-    this.smartDenied = false,
     this.timeoutSeconds,
   }) : actions = List<RpcApprovalAction>.unmodifiable(actions);
 
   final String command;
   final String? reason;
   final List<RpcApprovalAction> actions;
-  final bool smartDenied;
   final int? timeoutSeconds;
 
   @override
@@ -376,24 +253,18 @@ final class RpcApprovalPrompt {
         (other is RpcApprovalPrompt &&
             other.command == command &&
             other.reason == reason &&
-            other.smartDenied == smartDenied &&
             other.timeoutSeconds == timeoutSeconds &&
             listsEqual(other.actions, actions));
   }
 
   @override
-  int get hashCode => Object.hash(
-    command,
-    reason,
-    Object.hashAll(actions),
-    smartDenied,
-    timeoutSeconds,
-  );
+  int get hashCode =>
+      Object.hash(command, reason, Object.hashAll(actions), timeoutSeconds);
 
   @override
   String toString() =>
       'RpcApprovalPrompt(reason: $reason, actions: ${actions.length}, '
-      'smartDenied: $smartDenied, timeoutSeconds: $timeoutSeconds)';
+      'timeoutSeconds: $timeoutSeconds)';
 }
 
 @immutable
@@ -479,36 +350,25 @@ final class RpcModelPickerPrompt {
   new({
     required List<RpcModelPickerProvider> providers,
     this.currentModel,
-    this.currentProvider,
     this.currentProviderName,
-    this.timeoutSeconds,
   }) : providers = List<RpcModelPickerProvider>.unmodifiable(providers);
 
   final String? currentModel;
-  final String? currentProvider;
   final String? currentProviderName;
   final List<RpcModelPickerProvider> providers;
-  final int? timeoutSeconds;
 
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
         (other is RpcModelPickerPrompt &&
             other.currentModel == currentModel &&
-            other.currentProvider == currentProvider &&
             other.currentProviderName == currentProviderName &&
-            other.timeoutSeconds == timeoutSeconds &&
             listsEqual(other.providers, providers));
   }
 
   @override
-  int get hashCode => Object.hash(
-    currentModel,
-    currentProvider,
-    currentProviderName,
-    Object.hashAll(providers),
-    timeoutSeconds,
-  );
+  int get hashCode =>
+      Object.hash(currentModel, currentProviderName, Object.hashAll(providers));
 
   @override
   String toString() =>
@@ -547,17 +407,13 @@ final class RpcChoicePickerPrompt {
     required this.title,
     required List<RpcChoicePickerOption> choices,
     this.subtitle,
-    this.allowCancel = true,
     this.isOffer = false,
-    this.timeoutSeconds,
   }) : choices = List<RpcChoicePickerOption>.unmodifiable(choices);
 
   final String title;
   final String? subtitle;
   final List<RpcChoicePickerOption> choices;
-  final bool allowCancel;
   final bool isOffer;
-  final int? timeoutSeconds;
 
   @override
   bool operator ==(Object other) {
@@ -565,21 +421,13 @@ final class RpcChoicePickerPrompt {
         (other is RpcChoicePickerPrompt &&
             other.title == title &&
             other.subtitle == subtitle &&
-            other.allowCancel == allowCancel &&
             other.isOffer == isOffer &&
-            other.timeoutSeconds == timeoutSeconds &&
             listsEqual(other.choices, choices));
   }
 
   @override
-  int get hashCode => Object.hash(
-    title,
-    subtitle,
-    Object.hashAll(choices),
-    allowCancel,
-    isOffer,
-    timeoutSeconds,
-  );
+  int get hashCode =>
+      Object.hash(title, subtitle, Object.hashAll(choices), isOffer);
 
   @override
   String toString() =>
@@ -618,13 +466,11 @@ final class RpcSlashConfirmPrompt {
     required this.title,
     required this.message,
     required List<RpcSlashConfirmAction> actions,
-    this.timeoutSeconds,
   }) : actions = List<RpcSlashConfirmAction>.unmodifiable(actions);
 
   final String title;
   final String message;
   final List<RpcSlashConfirmAction> actions;
-  final int? timeoutSeconds;
 
   @override
   bool operator ==(Object other) {
@@ -632,13 +478,11 @@ final class RpcSlashConfirmPrompt {
         (other is RpcSlashConfirmPrompt &&
             other.title == title &&
             other.message == message &&
-            other.timeoutSeconds == timeoutSeconds &&
             listsEqual(other.actions, actions));
   }
 
   @override
-  int get hashCode =>
-      Object.hash(title, message, Object.hashAll(actions), timeoutSeconds);
+  int get hashCode => Object.hash(title, message, Object.hashAll(actions));
 
   @override
   String toString() =>
@@ -652,7 +496,6 @@ final class RpcSlashCommand {
     required this.description,
     List<String> aliases = const [],
     this.argsHint,
-    this.category,
     List<String> subcommands = const [],
   }) : aliases = List<String>.unmodifiable(aliases),
        subcommands = List<String>.unmodifiable(subcommands);
@@ -661,7 +504,6 @@ final class RpcSlashCommand {
   final String description;
   final List<String> aliases;
   final String? argsHint;
-  final String? category;
   final List<String> subcommands;
 
   @override
@@ -671,7 +513,6 @@ final class RpcSlashCommand {
             other.name == name &&
             other.description == description &&
             other.argsHint == argsHint &&
-            other.category == category &&
             listsEqual(other.aliases, aliases) &&
             listsEqual(other.subcommands, subcommands));
   }
@@ -682,7 +523,6 @@ final class RpcSlashCommand {
     description,
     Object.hashAll(aliases),
     argsHint,
-    category,
     Object.hashAll(subcommands),
   );
 
@@ -751,39 +591,6 @@ final class RpcActivePrompt {
 }
 
 @immutable
-final class RespondReceipt {
-  const new({
-    required this.promptId,
-    required this.conversationId,
-    required this.accepted,
-    required this.reason,
-  });
-
-  final String promptId;
-  final String conversationId;
-  final bool accepted;
-  final RpcPromptCloseReason reason;
-
-  @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is RespondReceipt &&
-            other.promptId == promptId &&
-            other.conversationId == conversationId &&
-            other.accepted == accepted &&
-            other.reason == reason);
-  }
-
-  @override
-  int get hashCode => Object.hash(promptId, conversationId, accepted, reason);
-
-  @override
-  String toString() =>
-      'RespondReceipt(promptId: $promptId, conversationId: $conversationId, '
-      'accepted: $accepted, reason: $reason)';
-}
-
-@immutable
 final class SyncSnapshot {
   new({
     required List<RpcConversationSummary> conversations,
@@ -846,59 +653,6 @@ final class SyncSnapshot {
   String toString() =>
       'SyncSnapshot(conversations: ${conversations.length}, '
       'prompts: ${prompts.length}, inbox: ${inbox.length})';
-}
-
-@immutable
-final class RenameReceipt {
-  const new({
-    required this.conversationId,
-    required this.title,
-    required this.titleSource,
-  });
-
-  final String conversationId;
-  final String title;
-  final RpcConversationTitleSource titleSource;
-
-  @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is RenameReceipt &&
-            other.conversationId == conversationId &&
-            other.title == title &&
-            other.titleSource == titleSource);
-  }
-
-  @override
-  int get hashCode => Object.hash(conversationId, title, titleSource);
-
-  @override
-  String toString() =>
-      'RenameReceipt(conversationId: $conversationId, title: $title, '
-      'titleSource: $titleSource)';
-}
-
-@immutable
-final class DeleteReceipt {
-  const new({required this.conversationId, required this.deleted});
-
-  final String conversationId;
-  final bool deleted;
-
-  @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is DeleteReceipt &&
-            other.conversationId == conversationId &&
-            other.deleted == deleted);
-  }
-
-  @override
-  int get hashCode => Object.hash(conversationId, deleted);
-
-  @override
-  String toString() =>
-      'DeleteReceipt(conversationId: $conversationId, deleted: $deleted)';
 }
 
 @immutable
@@ -1033,44 +787,31 @@ final class RpcHistoryMessage {
 @immutable
 final class RpcHistoryPage {
   new({
-    required this.conversationId,
     required List<RpcHistoryMessage> messages,
     required this.hasMore,
     required this.unchanged,
-    required this.fingerprint,
   }) : messages = List<RpcHistoryMessage>.unmodifiable(messages);
 
-  final String conversationId;
   final List<RpcHistoryMessage> messages;
   final bool hasMore;
   final bool unchanged;
-  final String fingerprint;
 
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
         (other is RpcHistoryPage &&
-            other.conversationId == conversationId &&
             other.hasMore == hasMore &&
             other.unchanged == unchanged &&
-            other.fingerprint == fingerprint &&
             listsEqual(other.messages, messages));
   }
 
   @override
-  int get hashCode => Object.hash(
-    conversationId,
-    Object.hashAll(messages),
-    hasMore,
-    unchanged,
-    fingerprint,
-  );
+  int get hashCode => Object.hash(Object.hashAll(messages), hasMore, unchanged);
 
   @override
   String toString() =>
-      'RpcHistoryPage(conversationId: $conversationId, '
-      'messages: ${messages.length}, hasMore: $hasMore, '
-      'unchanged: $unchanged, fingerprint: $fingerprint)';
+      'RpcHistoryPage(messages: ${messages.length}, hasMore: $hasMore, '
+      'unchanged: $unchanged)';
 }
 
 @immutable
@@ -1262,13 +1003,11 @@ final class DeltaServerEvent extends RpcServerEvent {
   const new({
     required this.conversationId,
     required this.delta,
-    required this.timestampMs,
     this.reset = false,
   });
 
   final String conversationId;
   final String delta;
-  final int timestampMs;
   final bool reset;
 
   @override
@@ -1277,17 +1016,15 @@ final class DeltaServerEvent extends RpcServerEvent {
         (other is DeltaServerEvent &&
             other.conversationId == conversationId &&
             other.delta == delta &&
-            other.timestampMs == timestampMs &&
             other.reset == reset);
   }
 
   @override
-  int get hashCode => Object.hash(conversationId, delta, timestampMs, reset);
+  int get hashCode => Object.hash(conversationId, delta, reset);
 
   @override
   String toString() =>
-      'DeltaServerEvent(conversationId: $conversationId, '
-      'timestampMs: $timestampMs, reset: $reset)';
+      'DeltaServerEvent(conversationId: $conversationId, reset: $reset)';
 }
 
 @immutable
@@ -1374,7 +1111,6 @@ final class ConversationServerEvent extends RpcServerEvent {
     required this.timestampMs,
     this.title,
     this.emoji,
-    this.titleSource,
     this.latestMessageId,
     this.createdAtMs,
     this.updatedAtMs,
@@ -1385,7 +1121,6 @@ final class ConversationServerEvent extends RpcServerEvent {
   final int timestampMs;
   final String? title;
   final String? emoji;
-  final RpcConversationTitleSource? titleSource;
   final int? latestMessageId;
   final int? createdAtMs;
   final int? updatedAtMs;
@@ -1399,7 +1134,6 @@ final class ConversationServerEvent extends RpcServerEvent {
             other.timestampMs == timestampMs &&
             other.title == title &&
             other.emoji == emoji &&
-            other.titleSource == titleSource &&
             other.latestMessageId == latestMessageId &&
             other.createdAtMs == createdAtMs &&
             other.updatedAtMs == updatedAtMs);
@@ -1412,7 +1146,6 @@ final class ConversationServerEvent extends RpcServerEvent {
     timestampMs,
     title,
     emoji,
-    titleSource,
     latestMessageId,
     createdAtMs,
     updatedAtMs,
@@ -1448,40 +1181,20 @@ final class PromptServerEvent extends RpcServerEvent {
 
 @immutable
 final class PromptClosedServerEvent extends RpcServerEvent {
-  const new({
-    required this.promptId,
-    required this.conversationId,
-    required this.kind,
-    required this.reason,
-    required this.timestampMs,
-  });
+  const new(this.promptId);
 
   final String promptId;
-  final String conversationId;
-  final RpcPromptKind kind;
-  final RpcPromptCloseReason reason;
-  final int timestampMs;
 
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is PromptClosedServerEvent &&
-            other.promptId == promptId &&
-            other.conversationId == conversationId &&
-            other.kind == kind &&
-            other.reason == reason &&
-            other.timestampMs == timestampMs);
-  }
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PromptClosedServerEvent && other.promptId == promptId);
 
   @override
-  int get hashCode =>
-      Object.hash(promptId, conversationId, kind, reason, timestampMs);
+  int get hashCode => promptId.hashCode;
 
   @override
-  String toString() =>
-      'PromptClosedServerEvent(promptId: $promptId, '
-      'conversationId: $conversationId, kind: $kind, reason: $reason, '
-      'timestampMs: $timestampMs)';
+  String toString() => 'PromptClosedServerEvent(promptId: $promptId)';
 }
 
 @immutable
@@ -1490,13 +1203,11 @@ final class ScreenRequestServerEvent extends RpcServerEvent {
     required this.requestId,
     required this.conversationId,
     required this.picture,
-    required this.elements,
   });
 
   final String requestId;
   final String conversationId;
   final bool picture;
-  final bool elements;
 
   @override
   bool operator ==(Object other) =>
@@ -1504,17 +1215,15 @@ final class ScreenRequestServerEvent extends RpcServerEvent {
       (other is ScreenRequestServerEvent &&
           other.requestId == requestId &&
           other.conversationId == conversationId &&
-          other.picture == picture &&
-          other.elements == elements);
+          other.picture == picture);
 
   @override
-  int get hashCode => Object.hash(requestId, conversationId, picture, elements);
+  int get hashCode => Object.hash(requestId, conversationId, picture);
 
   @override
   String toString() =>
       'ScreenRequestServerEvent(requestId: $requestId, '
-      'conversationId: $conversationId, picture: $picture, '
-      'elements: $elements)';
+      'conversationId: $conversationId, picture: $picture)';
 }
 
 final class PhoneActionServerEvent extends RpcServerEvent {
@@ -1532,17 +1241,8 @@ final class PhoneActionServerEvent extends RpcServerEvent {
 }
 
 @immutable
-final class UnknownServerEvent extends RpcServerEvent {
-  new({required this.method, required Map<String, Object?> params})
-    : params = Map<String, Object?>.unmodifiable(params);
-
-  final String method;
-  final Map<String, Object?> params;
-}
-
-@immutable
 final class RelayConnectionTarget {
-  new device({
+  const new device({
     required Uri relayUri,
     required String mailboxId,
     required String deviceId,
@@ -1555,7 +1255,7 @@ final class RelayConnectionTarget {
          relayPassword,
        );
 
-  new pairing({
+  const new pairing({
     required Uri relayUri,
     required String mailboxId,
     required String challengeId,
@@ -1568,14 +1268,13 @@ final class RelayConnectionTarget {
          relayPassword,
        );
 
-  new _(
+  const new _(
     this.relayUri,
-    String mailboxId,
+    this.mailboxId,
     this._identityParam,
-    String identity,
+    this._identity,
     this.relayPassword,
-  ) : mailboxId = mailboxId.trim(),
-      _identity = identity.trim();
+  );
 
   final Uri relayUri;
   final String mailboxId;
@@ -1583,26 +1282,8 @@ final class RelayConnectionTarget {
   final String _identityParam;
   final String _identity;
 
-  Uri toWebSocketUri() {
-    final wsScheme = switch (relayUri.scheme.toLowerCase()) {
-      'http' || 'ws' => 'ws',
-      'https' || 'wss' => 'wss',
-      final other => throw ArgumentError.value(
-        other,
-        'relayUri.scheme',
-        'must be ws, wss, http, or https',
-      ),
-    };
-
-    final basePath = relayUri.path.endsWith('/')
-        ? relayUri.path.substring(0, relayUri.path.length - 1)
-        : relayUri.path;
-    final fullPath = '$basePath$relayAppPathPrefix/$mailboxId';
-
-    return relayUri.replace(
-      scheme: wsScheme,
-      path: fullPath,
-      queryParameters: <String, String>{_identityParam: _identity},
-    );
-  }
+  Uri toWebSocketUri() => relayUri.replace(
+    path: '${relayUri.path}$relayAppPathPrefix/$mailboxId',
+    queryParameters: {_identityParam: _identity},
+  );
 }

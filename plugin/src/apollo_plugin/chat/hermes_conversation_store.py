@@ -11,6 +11,7 @@ from apollo_plugin.chat import conversations, hermes_media, hermes_persistence
 from apollo_plugin.chat import domain as chat_domain
 
 if TYPE_CHECKING:
+    import enum
     import pathlib
     from collections.abc import Callable, Mapping, Sequence
 
@@ -151,11 +152,13 @@ class HermesConversationStore:
                 store, sessions, media_root=str(self._persistence.media_root())
             )
             if removed_ids:
-                _run_after_sessions_removed(
-                    store,
-                    self._hermes_home,
+                importlib.import_module("session_retention").after_sessions_removed(
+                    store.handle,
+                    store.handle.scope.profile_dir,
                     removed_ids,
-                    primary_session_id=sessions[-1].session_id,
+                    reason="delete",
+                    primary=sessions[-1].session_id,
+                    sessions_dir=self._hermes_home / "sessions",
                 )
             return removed_ids
 
@@ -207,14 +210,17 @@ def _summary(
     *,
     include_history: bool = True,
 ) -> conversations.ConversationSummary:
-    raw_title = getattr(session, "title", None)
+    title = None
+    title_source = None
     created_at_ms = message.timestamp_ms
     if session is not None:
+        title = session.title or None
+        title_source = _map_title_source(session.title_source)
         created_at_ms = min(created_at_ms, round(session.started_at * 1000))
     return conversations.ConversationSummary(
         conversation_id=conversation_id,
-        title=raw_title if isinstance(raw_title, str) and raw_title else None,
-        title_source=_map_title_source(getattr(session, "title_source", None)),
+        title=title,
+        title_source=title_source,
         latest_message_id=message.message_id if include_history else None,
         latest_message_preview=_preview(message) if include_history else None,
         created_at_ms=created_at_ms,
@@ -230,13 +236,11 @@ def _preview(message: history.HistoryMessage) -> str:
     return conversations.message_preview(message.content)
 
 
-def _map_title_source(raw: object) -> conversations.TitleSource | None:
-    raw_value = getattr(raw, "value", raw)
-    if not isinstance(raw_value, str):
+def _map_title_source(raw: enum.Enum | None) -> conversations.TitleSource | None:
+    if raw is None:
         return None
-    normalized = raw_value.strip().lower()
     for candidate in conversations.TitleSource:
-        if candidate.value == normalized:
+        if candidate.value == raw.value:
             return candidate
     return None
 
@@ -263,7 +267,7 @@ def _delete_single_session(
     media_root: str,
 ) -> tuple[str, ...]:
     try:
-        raw_removed = store.sessions.delete(
+        return store.sessions.delete(
             session_id,
             refuse_guarded=True,
             include_compression_chain=True,
@@ -273,32 +277,3 @@ def _delete_single_session(
         if type(exc).__name__ in _CONFLICT_ERROR_NAMES:
             raise conversations.ConversationConflictError(str(exc)) from exc
         raise
-    if isinstance(raw_removed, (list, tuple)):
-        return tuple(str(item) for item in raw_removed)
-    return (session_id,) if raw_removed else ()
-
-
-def _run_after_sessions_removed(
-    store: hermes_persistence.Store,
-    hermes_home: pathlib.Path,
-    removed_ids: Sequence[str],
-    *,
-    primary_session_id: str,
-) -> None:
-    try:
-        module = importlib.import_module("session_retention")
-    except ImportError:
-        return
-    hook = getattr(module, "after_sessions_removed", None)
-    if not callable(hook):
-        return
-    scope = getattr(store.handle, "scope", None)
-    profile_dir = getattr(scope, "profile_dir", hermes_home)
-    hook(
-        store.handle,
-        profile_dir,
-        tuple(removed_ids),
-        reason="delete",
-        primary=primary_session_id,
-        sessions_dir=hermes_home / "sessions",
-    )

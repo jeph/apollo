@@ -53,7 +53,6 @@ void main() {
           ),
       ];
       stack.gatewayClient.onFetchHistory ??= (request) async => ChatHistoryPage(
-        conversationId: request.conversationId,
         unchanged: false,
         messages: [
           IncomingChatMessage(
@@ -65,7 +64,6 @@ void main() {
           ),
         ],
         hasMore: false,
-        fingerprint: 'v2:1',
       );
       final appearance = AppearanceController(
         repository: MemoryAppearanceRepository(),
@@ -325,7 +323,6 @@ void main() {
     testWidgets('should keep the reading position when a step joins an open '
         'activity', (tester) async {
       stack.gatewayClient.onFetchHistory = (request) async => ChatHistoryPage(
-        conversationId: 'trip',
         unchanged: false,
         messages: [
           for (var id = 1; id <= 30; id++)
@@ -338,7 +335,6 @@ void main() {
             ),
         ],
         hasMore: false,
-        fingerprint: 'v2:30',
       );
       await launch(tester, _phone);
       await openChat(tester, 'trip');
@@ -434,16 +430,7 @@ void main() {
       await tester.pump();
       expect(inChat(waiting), findsOneWidget);
 
-      await hermes(
-        tester,
-        ChatPromptClosedEvent(
-          conversationId: 'trip',
-          promptId: 'clarify:1',
-          kind: ChatPromptKind.question,
-          reason: ChatPromptCloseReason.answered,
-          timestamp: stack.clock.now(),
-        ),
-      );
+      await hermes(tester, const ChatPromptClosedEvent('clarify:1'));
       expect(inChat('Thinking'), findsOneWidget);
       expect(inList('Thinking'), findsOneWidget);
     });

@@ -12,10 +12,9 @@ from apollo_plugin.chat import domain as chat_domain
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-DEFAULT_HISTORY_PAGE_SIZE = 50
 MAX_HISTORY_PAGE_SIZE = 200
 MAX_FINGERPRINT_LENGTH = 128
-FINGERPRINT_VERSION = "v2"
+FINGERPRINT_VERSION = "v1"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -27,7 +26,6 @@ class HistoryMessage:
     client_message_id: str | None = None
     steps: tuple[activity.ActivityStep, ...] = ()
     attachments: tuple[media.Attachment, ...] = ()
-    is_steering: bool = False
     merged_client_message_ids: tuple[str, ...] = ()
     steering_lines: tuple[int, ...] = ()
     spoken_lines: tuple[talk.SpokenLine, ...] = ()
@@ -36,28 +34,17 @@ class HistoryMessage:
 @dataclasses.dataclass(frozen=True)
 class HistoryRequest:
     conversation_id: str
+    limit: int
     after_id: int | None = None
     before_id: int | None = None
-    limit: int | None = None
     fingerprint: str | None = None
 
 
 @dataclasses.dataclass(frozen=True)
 class HistoryPage:
-    conversation_id: str
     messages: tuple[HistoryMessage, ...]
     has_more: bool
     unchanged: bool
-    fingerprint: str
-
-
-@dataclasses.dataclass(frozen=True)
-class _ValidatedHistoryRequest:
-    conversation_id: str
-    after_id: int | None
-    before_id: int | None
-    limit: int
-    fingerprint: str | None
 
 
 class HistoryStore(Protocol):
@@ -140,35 +127,22 @@ def _update_optional_length_prefixed(
     _update_length_prefixed(hasher, value)
 
 
-def _validate_history_request(request: HistoryRequest) -> _ValidatedHistoryRequest:
-    conversation_id = chat_domain.validate_conversation_id(request.conversation_id)
-    after_id = _validate_optional_cursor(
-        request.after_id,
-        field_name="after_id",
-        minimum=0,
-    )
-    before_id = _validate_optional_cursor(
-        request.before_id,
-        field_name="before_id",
-        minimum=1,
-    )
-    limit = _validate_limit(request.limit)
-    fingerprint = _validate_fingerprint(request.fingerprint)
+def _validate_history_request(request: HistoryRequest) -> None:
+    chat_domain.validate_conversation_id(request.conversation_id)
+    _validate_optional_cursor(request.after_id, field_name="after_id", minimum=0)
+    _validate_optional_cursor(request.before_id, field_name="before_id", minimum=1)
+    if not 1 <= request.limit <= MAX_HISTORY_PAGE_SIZE:
+        msg = f"limit must be between 1 and {MAX_HISTORY_PAGE_SIZE}"
+        raise chat_domain.InvalidChatParamsError(msg)
+    if request.fingerprint is not None:
+        _validate_fingerprint(request.fingerprint)
 
-    if after_id is not None and before_id is not None:
+    if request.after_id is not None and request.before_id is not None:
         msg = "after_id and before_id cannot both be provided"
         raise chat_domain.InvalidChatParamsError(msg)
-    if after_id is not None and fingerprint is not None:
+    if request.after_id is not None and request.fingerprint is not None:
         msg = "fingerprint cannot be used with after_id"
         raise chat_domain.InvalidChatParamsError(msg)
-
-    return _ValidatedHistoryRequest(
-        conversation_id=conversation_id,
-        after_id=after_id,
-        before_id=before_id,
-        limit=limit,
-        fingerprint=fingerprint,
-    )
 
 
 def _validate_optional_cursor(
@@ -176,27 +150,13 @@ def _validate_optional_cursor(
     *,
     field_name: str,
     minimum: int,
-) -> int | None:
-    if value is None:
-        return None
-    if value < minimum:
+) -> None:
+    if value is not None and value < minimum:
         msg = f"{field_name} must be an integer >= {minimum}"
         raise chat_domain.InvalidChatParamsError(msg)
-    return value
 
 
-def _validate_limit(value: int | None) -> int:
-    if value is None:
-        return DEFAULT_HISTORY_PAGE_SIZE
-    if value < 1 or value > MAX_HISTORY_PAGE_SIZE:
-        msg = f"limit must be between 1 and {MAX_HISTORY_PAGE_SIZE}"
-        raise chat_domain.InvalidChatParamsError(msg)
-    return value
-
-
-def _validate_fingerprint(value: str | None) -> str | None:
-    if value is None:
-        return None
+def _validate_fingerprint(value: str) -> None:
     if not value.strip():
         msg = "fingerprint must not be empty"
         raise chat_domain.InvalidChatParamsError(msg)
@@ -206,7 +166,6 @@ def _validate_fingerprint(value: str | None) -> str | None:
     if any(unicodedata.category(ch) == "Cc" for ch in value):
         msg = "fingerprint must not contain control characters"
         raise chat_domain.InvalidChatParamsError(msg)
-    return value
 
 
 class HistoryService:
@@ -214,26 +173,26 @@ class HistoryService:
         self._store = store
 
     async def get_history(self, request: HistoryRequest) -> HistoryPage:
-        validated = _validate_history_request(request)
+        _validate_history_request(request)
         messages = await self._store.read_conversation_history(
-            validated.conversation_id,
-            after_id=validated.after_id,
-            before_id=validated.before_id,
-            limit=validated.limit + 1,
+            request.conversation_id,
+            after_id=request.after_id,
+            before_id=request.before_id,
+            limit=request.limit + 1,
         )
         if messages is None:
-            msg = f"conversation {validated.conversation_id!r} not found"
+            msg = f"conversation {request.conversation_id!r} not found"
             raise conversations.ConversationNotFoundError(msg)
 
-        has_more = len(messages) > validated.limit
+        has_more = len(messages) > request.limit
         if has_more:
-            messages = messages[:-1] if validated.after_id is not None else messages[1:]
-        fingerprint = compute_page_fingerprint(messages)
-        unchanged = validated.fingerprint == fingerprint
+            messages = messages[:-1] if request.after_id is not None else messages[1:]
+        unchanged = (
+            request.fingerprint is not None
+            and request.fingerprint == compute_page_fingerprint(messages)
+        )
         return HistoryPage(
-            conversation_id=validated.conversation_id,
             messages=() if unchanged else messages,
             has_more=has_more,
             unchanged=unchanged,
-            fingerprint=fingerprint,
         )

@@ -9,31 +9,23 @@ void main() {
       name: 'model',
       description: 'Switch model (session-scoped; --global to persist)',
       argsHint: '[provider:]model',
-      category: 'Configuration',
     ),
     SlashCommand(
       name: 'moa',
       description: 'Run one prompt through Mixture of Agents',
       argsHint: '<prompt>',
-      category: 'Tools',
     ),
     SlashCommand(
       name: 'new',
       description: 'Start a fresh session',
       aliases: const ['reset'],
-      category: 'Session',
     ),
     SlashCommand(
       name: 'reload',
       description: 'Reload MCP servers or skills',
       subcommands: const ['mcp', 'skills'],
-      category: 'Configuration',
     ),
-    SlashCommand(
-      name: 'status',
-      description: 'Show session status',
-      category: 'Session',
-    ),
+    SlashCommand(name: 'status', description: 'Show session status'),
   ];
 
   group('filterSlashCommandSuggestions', () {
@@ -120,7 +112,6 @@ void main() {
   group('modelPickerFilter', () {
     final picker = ChatModelPickerPrompt(
       currentModel: 'claude-sonnet-4.5',
-      currentProvider: 'anthropic',
       currentProviderName: 'Anthropic',
       providers: [
         ChatModelPickerProvider(

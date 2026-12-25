@@ -83,13 +83,11 @@ final class ActivityStepResultItem {
 
 @immutable
 final class ActivityStepStructuredResults {
-  new({required List<ActivityStepResultItem> items, this.totalCount})
+  new({required List<ActivityStepResultItem> items, required this.totalCount})
     : items = List<ActivityStepResultItem>.unmodifiable(items);
 
   final List<ActivityStepResultItem> items;
-  final int? totalCount;
-
-  int get displayCount => totalCount ?? items.length;
+  final int totalCount;
 }
 
 /// `picture` is null when Hermes shared none or its details are unusable.
@@ -755,7 +753,7 @@ String _formatResultForCopy(String rawResult) {
       else
         '- ${item.title}',
   ];
-  return '\nResult (${structured.displayCount}):\n${resultLines.join('\n')}';
+  return '\nResult (${structured.totalCount}):\n${resultLines.join('\n')}';
 }
 
 String _normalizeToolName(String? raw) {

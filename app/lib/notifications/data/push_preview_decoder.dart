@@ -31,19 +31,16 @@ final class PushPreviewDecoder {
     required Uint8List? key,
   }) async {
     final destination = pushDestination(data);
-    final tag = data['tag'];
-    if (destination == null || tag is! String) return null;
+    if (destination == null) return null;
 
     final kind = data['kind']! as String;
-    final identity = await noticeIdentity(_sha256, destination);
-    if (tag != identity.tag) return null;
     final preview = switch (kind) {
       'question_timeout' || 'approval_timeout' => null,
       _ => await _open(data['preview'], key, destination, kind),
     };
     return SystemNotice(
       destination: destination,
-      id: identity.id,
+      id: await noticeId(_sha256, destination),
       title: preview?.title ?? 'Hermes',
       body: preview?.body ?? _fallbackBodies[kind]!,
       waiting: kind == 'waiting',

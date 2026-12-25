@@ -22,7 +22,6 @@ class HubScreenRequester:
             request_id=request_id,
             conversation_id=conversation_id,
             picture=picture or not can_control_phone,
-            elements=can_control_phone,
         )
         session = self._hub.send_to_screen(
             conversation_id,

@@ -37,11 +37,6 @@ final class MicrophoneRefused extends CallEnd {
   int get hashCode => reason.hashCode;
 }
 
-/// Hermes, or its Apollo plugin, is too old for Live.
-final class NotSupported extends CallEnd {
-  const new();
-}
-
 sealed class CallFailure extends CallEnd implements Exception {
   const new();
 }
@@ -50,12 +45,10 @@ final class NotSignedIn extends CallFailure {
   const new();
 }
 
-/// Can stop a call from starting, or end one. `resetsAt` is null when the
-/// provider didn't say.
 final class UsedUp extends CallFailure {
-  const new({this.resetsAt});
+  const new({required this.resetsAt});
 
-  final DateTime? resetsAt;
+  final DateTime resetsAt;
 
   @override
   bool operator ==(Object other) =>

@@ -21,14 +21,12 @@ class FakeComposeRunner:
     def __init__(
         self,
         ports: dict[tuple[str, str, int], domain.HostPort] | None = None,
-        services: tuple[domain.ServiceStatus, ...] = _SERVICES,
         logs_exit_code: int = 0,
         exec_exit_code: int = 0,
         media_ports: range | None = None,
     ) -> None:
         self._media_ports = media_ports
         self._ports = {} if ports is None else ports
-        self._services = services
         self._logs_exit_code = logs_exit_code
         self._exec_exit_code = exec_exit_code
         self.calls: list[tuple[object, ...]] = []
@@ -54,7 +52,7 @@ class FakeComposeRunner:
 
     def list_services(self, project: str) -> tuple[domain.ServiceStatus, ...]:
         self.calls.append(("list_services", project))
-        return self._services
+        return _SERVICES
 
     def logs(
         self,
@@ -178,7 +176,6 @@ class TestStackController:
         assert compose.calls == [
             ("media_ports", "apollo-smoke"),
             ("up", "apollo-smoke", range(40_120, 40_130)),
-            ("list_services", "apollo-smoke"),
             ("resolve_port", "apollo-smoke", "relay", 8080),
             ("resolve_port", "apollo-smoke", "fake-llm", 8000),
             ("resolve_port", "apollo-smoke", "fake-voice", 8000),
@@ -237,21 +234,6 @@ class TestStackController:
         assert relay_checker.checked_urls == ["http://127.0.0.1:32779"]
         assert llm_checker.checked_urls == ["http://127.0.0.1:32778"]
         assert voice_checker.checked_urls == ["http://127.0.0.1:32777"]
-
-    def test_should_say_that_an_older_stack_runs_without_a_voice(self) -> None:
-        compose = FakeComposeRunner(
-            ports=_default_ports("apollo-smoke"),
-            services=(_running("relay"), _running("fake-llm")),
-        )
-        controller, _, _, voice_checker = _make_controller(compose)
-
-        endpoints = controller.info("smoke").endpoints
-        health = controller.health("smoke")
-
-        assert (endpoints.fake_voice_port, endpoints.fake_voice_url) == (None, None)
-        assert endpoints.fake_llm_url == "http://127.0.0.1:32778"
-        assert health.voice == domain.VoiceHealthSummary(status="not running")
-        assert voice_checker.checked_urls == []
 
     def test_should_only_look_up_the_service_that_is_asked_for(self) -> None:
         compose = FakeComposeRunner(ports=_default_ports("apollo-smoke"))

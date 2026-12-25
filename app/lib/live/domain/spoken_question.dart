@@ -34,7 +34,5 @@ ChatPromptResponse? answerTo(ChatQuestionPrompt prompt, List<String> said) {
           if (containsWords(text, label)) label,
       ],
   ].where((labels) => labels.isNotEmpty).firstOrNull;
-  if (named == null) return null;
-  if (prompt.isMultipleChoice) return ChatMultiChoiceResponse(named);
-  return named.length == 1 ? ChatSingleChoiceResponse(named.single) : null;
+  return named == null ? null : ChatMultiChoiceResponse(named);
 }

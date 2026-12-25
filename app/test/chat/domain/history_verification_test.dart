@@ -101,18 +101,16 @@ void main() {
               (after == null || key > after))
             value,
       ]..sort((a, b) => a.serverMessageId!.compareTo(b.serverMessageId!));
-      final skipped = (all.length - request.limit!).clamp(0, all.length);
+      final skipped = (all.length - request.limit).clamp(0, all.length);
       final page = after == null
           ? all.sublist(skipped)
           : all.sublist(0, all.length - skipped);
       final fingerprint = await fingerprintOf(page);
       final unchanged = fingerprint == request.fingerprint;
       return ChatHistoryPage(
-        conversationId: request.conversationId,
         unchanged: unchanged,
         messages: unchanged ? const [] : page,
         hasMore: skipped > 0,
-        fingerprint: fingerprint,
       );
     }
 
@@ -310,11 +308,7 @@ void main() {
             role: ChatMessageRole.user,
           ),
         );
-        return ChatSendReceipt(
-          conversationId: request.conversationId,
-          clientMessageId: request.clientMessageId,
-          deduplicated: true,
-        );
+        return ChatSendReceipt(deduplicated: true);
       };
       await stack.service.enqueueMessage(
         conversationId: 'dinner',

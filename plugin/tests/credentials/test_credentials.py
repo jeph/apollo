@@ -39,12 +39,14 @@ def make_device(
     name: str = "Jeph's iPhone",
     paired_at: dt.datetime | None = None,
 ) -> domain.PairedDevice:
+    paired_at = paired_at or dt.datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
     return domain.PairedDevice(
         device_id=device_id,
         name=name,
         shared_secret=bytes([0x11] * 32),
         preview_key=bytes([0x22] * 32),
-        paired_at=paired_at or dt.datetime(2026, 12, 11, 12, 0, tzinfo=UTC),
+        paired_at=paired_at,
+        last_seen_at=paired_at,
     )
 
 

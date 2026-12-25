@@ -2,7 +2,6 @@ import 'package:apollo/live/data/rpc_call_starter.dart';
 import 'package:apollo/live/domain/call_end.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
-import 'package:apollo/rpc/domain/rpc_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final class _FakeRpcClient extends Fake implements ApolloRpcClient {
@@ -10,13 +9,13 @@ final class _FakeRpcClient extends Fake implements ApolloRpcClient {
   ApolloRpcException? refusal;
 
   @override
-  Future<StartedLiveCall> startLive({
+  Future<String> startLive({
     required String conversationId,
     required String offerSdp,
+    required String language,
+    required String agentName,
     String? voice,
-    String? language,
     String? timeZone,
-    String? agentName,
   }) async {
     request = {
       'conversation': conversationId,
@@ -27,7 +26,7 @@ final class _FakeRpcClient extends Fake implements ApolloRpcClient {
       'agent name': agentName,
     };
     if (refusal case final refusal?) throw refusal;
-    return const StartedLiveCall(callId: 'call', answerSdp: 'the answer');
+    return 'the answer';
   }
 }
 

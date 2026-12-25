@@ -205,9 +205,6 @@ final class AssistantController extends ChangeNotifier {
 
   bool get isPaired => _isPaired();
 
-  /// Whether a Live call can share the screen.
-  bool get offersScreenSharing => _live.isSupported && _live.canShareScreen;
-
   bool get isLive => _live.isOn;
 
   /// The card was opened to talk rather than to type.

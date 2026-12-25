@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     import pathlib
     import sqlite3
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 1
 
 
 class ApolloSqlBase(sa_orm.DeclarativeBase):

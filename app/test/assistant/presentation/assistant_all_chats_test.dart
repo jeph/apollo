@@ -38,7 +38,6 @@ void main() {
           ChatConversationSummary(
             conversationId: '$i',
             title: 'Chat $i',
-            titleSource: ChatConversationTitleSource.user,
             latestMessageId: 1,
             createdAt: stack.clock.now(),
             updatedAt: stack.clock.now().subtract(Duration(minutes: i)),

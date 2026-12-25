@@ -104,10 +104,8 @@ final class _Replay {
         await _catchingUp?.future;
         final afterId = params['after_id'].asInt;
         return {
-          'conversation_id': 'chat',
           'has_more': false,
           'unchanged': false,
-          'fingerprint': '',
           'messages': [
             for (final message in _recorded)
               if (message['message_id'] case final int id when id > afterId)
@@ -121,16 +119,15 @@ final class _Replay {
           (letter) => !_sent[letter]!.isCompleted,
         );
         _sent[letter]!.complete(id);
-        return {
-          'conversation_id': 'chat',
-          'client_message_id': id,
-          'deduplicated': false,
-          'pending': _pendingSends[letter],
-        };
+        return {'deduplicated': false, 'pending': _pendingSends[letter]};
       })
+      ..registerMethod(
+        'read_conversation',
+        (json_rpc_2.Parameters _) => <String, Object?>{},
+      )
       ..registerMethod('stop', (json_rpc_2.Parameters _) async {
         _stopAsked.complete();
-        return {'conversation_id': 'chat', 'stopped': await _stopAnswer.future};
+        return {'stopped': await _stopAnswer.future};
       });
   }
 

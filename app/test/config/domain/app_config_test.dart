@@ -73,7 +73,6 @@ void main() {
         );
 
         expect(actual, expected);
-        expect(actual.isDev, isTrue);
         expect(actual.isProd, isFalse);
       },
     );
@@ -118,7 +117,6 @@ void main() {
       expect(actualDebug, expected);
       expect(actualRelease, expected);
       expect(actualRelease.isProd, isTrue);
-      expect(actualRelease.isDev, isFalse);
     });
   });
 }

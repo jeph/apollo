@@ -28,17 +28,12 @@ _DEFAULT_SENDER = chat_domain.AuthenticatedSender(
 
 class _InMemoryDedupStore:
     def __init__(self) -> None:
-        self.rows: dict[str, tuple[str, dt.datetime]] = {}
+        self.rows: dict[str, dt.datetime] = {}
 
-    def try_record(
-        self,
-        client_message_id: str,
-        conversation_id: str,
-        created_at: dt.datetime,
-    ) -> bool:
+    def try_record(self, client_message_id: str, created_at: dt.datetime) -> bool:
         if client_message_id in self.rows:
             return False
-        self.rows[client_message_id] = (conversation_id, created_at)
+        self.rows[client_message_id] = created_at
         return True
 
     def delete(self, client_message_id: str) -> None:
@@ -46,9 +41,7 @@ class _InMemoryDedupStore:
 
     def prune_older_than(self, cutoff: dt.datetime) -> int:
         expired = [
-            msg_id
-            for msg_id, (_, created_at) in self.rows.items()
-            if created_at < cutoff
+            msg_id for msg_id, created_at in self.rows.items() if created_at < cutoff
         ]
         for msg_id in expired:
             del self.rows[msg_id]
@@ -562,8 +555,6 @@ class TestChatService:
         )
 
         assert result == chat_domain.SendMessageResult(
-            conversation_id="conv-01",
-            client_message_id="msg-01",
             deduplicated=False,
         )
         assert dispatcher.dispatched == [
@@ -600,13 +591,9 @@ class TestChatService:
         second = asyncio.run(service.send_message(request, sender=_DEFAULT_SENDER))
 
         assert first == chat_domain.SendMessageResult(
-            conversation_id="conv-01",
-            client_message_id="msg-dup-1",
             deduplicated=False,
         )
         assert second == chat_domain.SendMessageResult(
-            conversation_id="conv-01",
-            client_message_id="msg-dup-1",
             deduplicated=True,
         )
         assert len(dispatcher.dispatched) == 1
@@ -635,8 +622,6 @@ class TestChatService:
         retried = asyncio.run(service.send_message(request, sender=_DEFAULT_SENDER))
 
         assert retried == chat_domain.SendMessageResult(
-            conversation_id="conv-01",
-            client_message_id="msg-retry-1",
             deduplicated=False,
         )
         assert len(dispatcher.dispatched) == 1
@@ -650,7 +635,7 @@ class TestChatService:
                 seconds=1,
             )
         )
-        store.try_record("msg-expired", "conv-01", old_time)
+        store.try_record("msg-expired", old_time)
         service, _, dispatcher, _, _ = _build_service(dedup_store=store)
 
         result = asyncio.run(
@@ -956,13 +941,11 @@ class TestChatServiceStreamingAndStop:
             chat_domain.DeltaEvent(
                 conversation_id="conv-1",
                 delta="Hello ",
-                timestamp_ms=_FIXED_TIME_MS,
                 reset=False,
             ),
             chat_domain.DeltaEvent(
                 conversation_id="conv-1",
                 delta="🌍🌍🌍",
-                timestamp_ms=_FIXED_TIME_MS,
                 reset=False,
             ),
         ]
@@ -1070,7 +1053,6 @@ class TestChatServiceStreamingAndStop:
         result = asyncio.run(_scenario())
 
         assert result == chat_domain.StopTurnResult(
-            conversation_id="conv-1",
             stopped=True,
         )
         assert dispatcher.stopped == [("conv-1", _DEFAULT_SENDER)]
@@ -1093,7 +1075,6 @@ class TestChatServiceStreamingAndStop:
             ),
         )
         assert result == chat_domain.StopTurnResult(
-            conversation_id="conv-idle",
             stopped=False,
         )
 
@@ -1127,9 +1108,6 @@ class TestChatServiceTurnFailure:
                 chat_domain.TurnFailure(
                     source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
                     message="Error code: 500 - Internal Server Error",
-                    reason="server_error",
-                    status_code=500,
-                    retryable=False,
                     turn_id="turn-1",
                     api_call_count=1,
                 ),
@@ -1209,7 +1187,6 @@ class TestChatServiceTurnFailure:
                 chat_domain.TurnFailure(
                     source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
                     message="HTTP 502: Bad Gateway",
-                    status_code=502,
                     turn_id="turn-2",
                     api_call_count=1,
                 ),
@@ -1261,8 +1238,6 @@ class TestChatServiceTurnFailure:
                 chat_domain.TurnFailure(
                     source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
                     message="HTTP 503: transient outage",
-                    status_code=503,
-                    retryable=True,
                     turn_id="turn-1",
                     api_call_count=1,
                 ),
@@ -1311,13 +1286,11 @@ class TestChatServiceTurnFailure:
             chat_domain.DeltaEvent(
                 conversation_id="conv-retry",
                 delta="Partial ",
-                timestamp_ms=_FIXED_TIME_MS,
                 reset=False,
             ),
             chat_domain.DeltaEvent(
                 conversation_id="conv-retry",
                 delta="Clean retry",
-                timestamp_ms=_FIXED_TIME_MS,
                 reset=True,
             ),
         ]
@@ -1354,8 +1327,6 @@ class TestChatServiceTurnFailure:
                 chat_domain.TurnFailure(
                     source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
                     message="model declined to respond (content_filter)",
-                    reason="content_policy_blocked",
-                    retryable=False,
                     turn_id="turn-1",
                     api_call_count=2,
                 ),
@@ -1393,8 +1364,6 @@ class TestChatServiceTurnFailure:
                 chat_domain.TurnFailure(
                     source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
                     message="HTTP 500: transient",
-                    status_code=500,
-                    retryable=True,
                     turn_id="turn-1",
                     api_call_count=1,
                 ),
@@ -1613,13 +1582,11 @@ class TestChatServiceTurnFailure:
             chat_domain.DeltaEvent(
                 conversation_id="conv-steps",
                 delta="Checking places...",
-                timestamp_ms=_FIXED_TIME_MS,
                 reset=False,
             ),
             chat_domain.DeltaEvent(
                 conversation_id="conv-steps",
                 delta="",
-                timestamp_ms=_FIXED_TIME_MS + 200,
                 reset=True,
             ),
         ]

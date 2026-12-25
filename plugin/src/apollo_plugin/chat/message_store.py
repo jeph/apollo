@@ -47,8 +47,6 @@ class MessageRow(sqlalchemy_db.ApolloSqlBase):
             client_message_id=event.client_message_id,
             steps=event.steps or (),
             attachments=event.attachments,
-            is_steering=event.role is chat_domain.MessageRole.USER
-            and event.steps is not None,
             merged_client_message_ids=event.merged_client_message_ids,
             steering_lines=event.steering_lines,
             spoken_lines=event.spoken_lines,

@@ -6,7 +6,7 @@ internal enum class Refusal { PERMISSION, BACKGROUND, CALL }
 internal enum class Interruption { BRIEF, LASTING }
 
 internal sealed interface LiveMicrophoneEvent {
-    data class Interrupted(val interruption: Interruption) : LiveMicrophoneEvent
+    data object Interrupted : LiveMicrophoneEvent
 
     data object Resumed : LiveMicrophoneEvent
 
@@ -76,6 +76,6 @@ internal class LiveMicrophone(
     private fun onInterruption(current: Interruption?) {
         if (!held || interruption == current) return
         interruption = current
-        emit(current?.let(LiveMicrophoneEvent::Interrupted) ?: LiveMicrophoneEvent.Resumed)
+        emit(if (current == null) LiveMicrophoneEvent.Resumed else LiveMicrophoneEvent.Interrupted)
     }
 }

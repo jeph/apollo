@@ -256,7 +256,12 @@ void main() {
           _app(
             _thread(
               card,
-              conversation: thread.copyWith(title: '[Replying to maintenance]'),
+              conversation: Conversation(
+                id: 'thread',
+                title: '[Replying to maintenance]',
+                createdAt: _now,
+                updatedAt: _now,
+              ),
               timeline: timeline,
             ),
           ),

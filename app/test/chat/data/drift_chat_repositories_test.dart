@@ -72,11 +72,7 @@ void main() {
       expect(listed.map((c) => c.id), equals(['conv-newer', 'conv-older']));
       expect(listed.first.hasUnread, isTrue);
 
-      await conversations.updateTitle(
-        'conv-older',
-        title: 'Renamed 🚀',
-        updatedAt: _utc(40),
-      );
+      await conversations.updateTitle('conv-older', title: 'Renamed 🚀');
       await conversations.markRead('conv-older', lastReadMessageId: 5);
       await conversations.markRead('conv-older', lastReadMessageId: 2);
 
@@ -92,14 +88,14 @@ void main() {
             lastReadMessageId: 5,
             latestMessagePreview: 'Old preview',
             createdAt: _utc(10),
-            updatedAt: _utc(40),
+            updatedAt: _utc(20),
           ),
         ),
       );
       expect(updated!.hasUnread, isFalse);
 
-      final reordered = await conversations.watchAll().first;
-      expect(reordered.map((c) => c.id), equals(['conv-older', 'conv-newer']));
+      final relisted = await conversations.watchAll().first;
+      expect(relisted.map((c) => c.id), equals(['conv-newer', 'conv-older']));
     });
   });
 
@@ -654,7 +650,7 @@ void main() {
 
     test(
       'should atomically enqueue local message, reconcile incoming server '
-      'message by clearing outbox, and preserve outbox on clearCache',
+      'message by clearing outbox, and discard everything on clearAll',
       () async {
         final offlineMessage = OutboxMessage(
           clientMessageId: 'client-msg-1',
@@ -709,16 +705,10 @@ void main() {
           ),
         );
 
-        await localStore.clearCache();
+        await localStore.clearAll();
 
         expect(await conversations.watchAll().first, isEmpty);
         expect(await messages.listByConversation('conv-offline'), isEmpty);
-        expect(
-          (await outbox.listNextPending()).map((m) => m.clientMessageId),
-          equals(['client-msg-2']),
-        );
-
-        await localStore.clearAll();
         expect(await outbox.listNextPending(), isEmpty);
       },
     );
@@ -985,7 +975,7 @@ void main() {
           ),
         ],
       );
-      expect(await queue.watchAll().first, isEmpty);
+      expect(await queue.watchByConversation('thread').first, isEmpty);
       expect(
         await reopened.select(reopened.outboxAttachmentsTable).get(),
         isEmpty,
@@ -1085,8 +1075,8 @@ void main() {
       }
     });
 
-    test('should reconcile synced conversations while preserving local '
-        'previews, read watermarks, and offline outbox threads', () async {
+    test('should reconcile synced conversations while preserving read '
+        'watermarks and offline outbox threads', () async {
       await localStore.recordServerMessage(
         IncomingChatMessage(
           conversationId: 'conv-keep',
@@ -1123,15 +1113,14 @@ void main() {
         ChatConversationSummary(
           conversationId: 'conv-keep',
           title: 'Updated title',
-          titleSource: ChatConversationTitleSource.llm,
           latestMessageId: 6,
+          latestMessagePreview: 'Synced preview text',
           createdAt: _utc(100),
           updatedAt: _utc(200),
         ),
         ChatConversationSummary(
           conversationId: 'conv-new-remote',
           title: 'Started on another phone',
-          titleSource: ChatConversationTitleSource.user,
           latestMessageId: 2,
           createdAt: _utc(210),
           updatedAt: _utc(220),
@@ -1149,7 +1138,7 @@ void main() {
       expect(kept!.title, equals('Updated title'));
       expect(kept.latestMessageId, equals(6));
       expect(kept.lastReadMessageId, equals(5));
-      expect(kept.latestMessagePreview, equals('Cached preview text'));
+      expect(kept.latestMessagePreview, equals('Synced preview text'));
 
       final remoteOnly = await conversations.findById('conv-new-remote');
       expect(remoteOnly!.title, equals('Started on another phone'));
@@ -1300,16 +1289,17 @@ void main() {
     test(
       'should apply an emoji without changing activity or read state',
       () async {
-        final initial = Conversation(
-          id: 'dinner',
-          title: 'Friday',
-          latestMessageId: 7,
-          lastReadMessageId: 5,
-          latestMessagePreview: 'Seven works.',
-          createdAt: _utc(10),
-          updatedAt: _utc(20),
+        await conversations.upsert(
+          Conversation(
+            id: 'dinner',
+            title: 'Friday',
+            latestMessageId: 7,
+            lastReadMessageId: 5,
+            latestMessagePreview: 'Seven works.',
+            createdAt: _utc(10),
+            updatedAt: _utc(20),
+          ),
         );
-        await conversations.upsert(initial);
 
         await localStore.applyConversationEvent(
           ChatConversationEvent(
@@ -1320,9 +1310,19 @@ void main() {
           ),
         );
 
-        final updated = await conversations.findById('dinner');
-        expect(updated, initial.copyWith(emoji: '👩🏽‍🍳'));
-        expect(updated, isNot(initial));
+        expect(
+          await conversations.findById('dinner'),
+          Conversation(
+            id: 'dinner',
+            title: 'Friday',
+            emoji: '👩🏽‍🍳',
+            latestMessageId: 7,
+            lastReadMessageId: 5,
+            latestMessagePreview: 'Seven works.',
+            createdAt: _utc(10),
+            updatedAt: _utc(20),
+          ),
+        );
       },
     );
 
@@ -1365,7 +1365,6 @@ void main() {
           action: ChatConversationAction.created,
           title: 'Initial title',
           emoji: '🎨',
-          titleSource: ChatConversationTitleSource.derived,
           latestMessageId: 1,
           createdAt: _utc(100),
           updatedAt: _utc(100),
@@ -1388,7 +1387,6 @@ void main() {
           conversationId: 'conv-live',
           action: ChatConversationAction.updated,
           title: 'Polished title ✨',
-          titleSource: ChatConversationTitleSource.llm,
           updatedAt: _utc(120),
           timestamp: _utc(120),
         ),

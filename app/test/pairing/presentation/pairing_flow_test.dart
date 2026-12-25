@@ -18,6 +18,7 @@ import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
+import 'package:apollo/rpc/domain/rpc_models.dart';
 import 'package:apollo/updates/data/native_updates.dart';
 import 'package:apollo/updates/domain/update_platform.dart';
 import 'package:flutter/services.dart';
@@ -340,7 +341,7 @@ void main() {
         'should prevent duplicate handshakes and retry a connection failure '
         'without showing transport details',
         (tester) async {
-          final pending = Completer<PairHandshakeResult>();
+          final pending = Completer<PairCredentials>();
           final connector = StubPairingGatewayConnector();
           var attempts = 0;
           final service = buildTestPairingService(
@@ -729,8 +730,7 @@ void main() {
         'upgrade required',
         mismatch: ProtocolMismatch(
           appProtocolVersion: apolloProtocolVersion,
-          pluginMinProtocolVersion: apolloProtocolVersion + 1,
-          pluginMaxProtocolVersion: apolloProtocolVersion + 1,
+          pluginProtocolVersion: apolloProtocolVersion + 1,
         ),
       );
       final connector = StubPairingGatewayConnector();
@@ -781,8 +781,7 @@ void main() {
         'upgrade required',
         mismatch: ProtocolMismatch(
           appProtocolVersion: apolloProtocolVersion,
-          pluginMinProtocolVersion: apolloProtocolVersion + 1,
-          pluginMaxProtocolVersion: apolloProtocolVersion + 1,
+          pluginProtocolVersion: apolloProtocolVersion + 1,
         ),
       );
       final controller = PairingController(
@@ -850,8 +849,7 @@ void main() {
             'unsupported',
             mismatch: ProtocolMismatch(
               appProtocolVersion: apolloProtocolVersion,
-              pluginMinProtocolVersion: pluginVersion,
-              pluginMaxProtocolVersion: pluginVersion,
+              pluginProtocolVersion: pluginVersion,
             ),
           );
 
@@ -915,8 +913,7 @@ void main() {
           deviceId: buildTestPairedGateway().deviceId,
           mismatch: const ProtocolMismatch(
             appProtocolVersion: apolloProtocolVersion,
-            pluginMinProtocolVersion: apolloProtocolVersion + 1,
-            pluginMaxProtocolVersion: apolloProtocolVersion + 1,
+            pluginProtocolVersion: apolloProtocolVersion + 1,
           ),
         );
         await tester.pumpAndSettle();
@@ -940,8 +937,7 @@ void main() {
             deviceId: 'old',
             mismatch: const ProtocolMismatch(
               appProtocolVersion: 5,
-              pluginMinProtocolVersion: 7,
-              pluginMaxProtocolVersion: 8,
+              pluginProtocolVersion: 7,
             ),
           );
       addTearDown(controller.dispose);
@@ -958,8 +954,7 @@ void main() {
             onPair: (_, _) => Future.error(
               const UnsupportedProtocolVersionException(
                 'upgrade required',
-                minProtocolVersion: apolloProtocolVersion + 1,
-                maxProtocolVersion: apolloProtocolVersion + 1,
+                protocolVersion: apolloProtocolVersion + 1,
               ),
             ),
           ),
@@ -996,8 +991,7 @@ void main() {
           const PairingVersionMismatchState(
             mismatch: ProtocolMismatch(
               appProtocolVersion: 1,
-              pluginMinProtocolVersion: 2,
-              pluginMaxProtocolVersion: 2,
+              pluginProtocolVersion: 2,
             ),
           ),
         ];

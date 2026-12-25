@@ -51,12 +51,6 @@ _SYNC_INDEX = (
     DELETE FROM chat_search
     WHERE rowid NOT IN (SELECT message_id FROM chat_messages)
     """,
-    """
-    INSERT INTO chat_search (rowid, content)
-    SELECT message_id, json_extract(CAST(payload AS TEXT), '$.content')
-    FROM chat_messages
-    WHERE message_id NOT IN (SELECT rowid FROM chat_search)
-    """,
 )
 
 _FIND_CONVERSATIONS = sqlalchemy.text(

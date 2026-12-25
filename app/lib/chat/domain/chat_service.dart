@@ -58,7 +58,6 @@ final class _StreamingDraftBuffer {
   new({
     required this.conversationId,
     required String initialText,
-    required this.updatedAt,
     required this.generation,
   }) : hasNonWhitespace = initialText.trimLeft().isNotEmpty {
     _buffer.write(initialText);
@@ -66,14 +65,12 @@ final class _StreamingDraftBuffer {
 
   final String conversationId;
   final StringBuffer _buffer = StringBuffer();
-  DateTime updatedAt;
   final int generation;
   bool hasNonWhitespace;
   StreamingDraft? _cached;
 
-  void append(String delta, DateTime timestamp) {
+  void append(String delta) {
     _buffer.write(delta);
-    updatedAt = timestamp;
     if (!hasNonWhitespace && delta.trimLeft().isNotEmpty) {
       hasNonWhitespace = true;
     }
@@ -83,7 +80,6 @@ final class _StreamingDraftBuffer {
   StreamingDraft toDraft() => _cached ??= StreamingDraft(
     conversationId: conversationId,
     text: _buffer.toString(),
-    updatedAt: updatedAt,
   );
 }
 
@@ -1141,31 +1137,27 @@ final class ChatService implements PhoneRequests {
     }
   }
 
-  Future<ChatRenameReceipt> renameConversation({
+  Future<void> renameConversation({
     required String conversationId,
     required String rawTitle,
   }) async {
     final normalizedTitle = validateConversationTitle(rawTitle);
-    final receipt = await _gatewayClient.renameConversation(
+    final title = await _gatewayClient.renameConversation(
       conversationId: conversationId,
       title: normalizedTitle,
     );
     _conversationUpdatesDuringSync?.add(conversationId);
-    await _conversations.updateTitle(conversationId, title: receipt.title);
-    return receipt;
+    await _conversations.updateTitle(conversationId, title: title);
   }
 
-  Future<bool> deleteConversation(String conversationId) async {
-    final receipt = await _gatewayClient.deleteConversation(
-      conversationId: conversationId,
-    );
+  Future<void> deleteConversation(String conversationId) async {
+    await _gatewayClient.deleteConversation(conversationId: conversationId);
     _invalidateConversationHistory(conversationId);
     await _localStore.deleteConversation(conversationId);
     _clearConversationLiveState(conversationId, clearPrompts: true);
     _clearFailedTurn(conversationId);
     _clearConversationHistoryState(conversationId);
     _emitDeletedConversation(conversationId);
-    return receipt.deleted;
   }
 
   Future<void> disconnect() async {
@@ -1313,45 +1305,43 @@ final class ChatService implements PhoneRequests {
     }
     _emitStoppingConversations();
     try {
-      final receipt = await _gatewayClient.stopTurn(
+      final stopped = await _gatewayClient.stopTurn(
         conversationId: validatedId,
       );
-      if (!receipt.stopped) {
+      if (!stopped) {
         _clearConversationLiveState(validatedId);
       }
-      return receipt.stopped;
+      return stopped;
     } finally {
       _stoppingConversations.remove(validatedId);
       _emitStoppingConversations();
     }
   }
 
-  Future<ChatRespondReceipt?> respondToPrompt({
+  Future<bool> respondToPrompt({
     required String promptId,
     required ChatPromptResponse response,
   }) async {
     final prompt = _openPrompts[promptId];
     if (prompt == null || !_respondingPromptIds.add(promptId)) {
-      return null;
+      return false;
     }
     _emitRespondingPromptIds();
     try {
-      final receipt = await _dispatchPromptResponse(prompt, response);
-      if (receipt.accepted) {
-        _recordAnsweredPromptStep(
-          prompt: prompt,
-          response: response,
-          answeredAt: _clock.now().toUtc(),
-        );
-        _closePrompt(promptId);
-      }
-      return receipt;
+      await _dispatchPromptResponse(prompt, response);
+      _recordAnsweredPromptStep(
+        prompt: prompt,
+        response: response,
+        answeredAt: _clock.now().toUtc(),
+      );
+      _closePrompt(promptId);
+      return true;
     } on ChatConversationNotFoundException {
       _closePrompt(promptId);
-      return null;
+      return false;
     } on ChatConversationConflictException {
       _closePrompt(promptId);
-      return null;
+      return false;
     } finally {
       if (_respondingPromptIds.remove(promptId)) {
         _emitRespondingPromptIds();
@@ -2109,11 +2099,7 @@ final class ChatService implements PhoneRequests {
 
   void _showConnected() {
     _versionMismatch = null;
-    _setConnectionSnapshot(
-      ChatConnectionSnapshot.connected(
-        canStartLive: _gatewayClient.canStartLive,
-      ),
-    );
+    _setConnectionSnapshot(const ChatConnectionSnapshot.connected());
   }
 
   void _setConnectionSnapshot(ChatConnectionSnapshot next) {
@@ -2225,18 +2211,8 @@ final class ChatService implements PhoneRequests {
         await _localStore.applySpokenLines(event);
       case ChatTurnEvent():
         _handleTurnEvent(event);
-      case ChatDeltaEvent(
-        :final conversationId,
-        :final delta,
-        :final timestamp,
-        :final reset,
-      ):
-        _applyDelta(
-          conversationId: conversationId,
-          delta: delta,
-          timestamp: timestamp,
-          reset: reset,
-        );
+      case ChatDeltaEvent(:final conversationId, :final delta, :final reset):
+        _applyDelta(conversationId: conversationId, delta: delta, reset: reset);
       case ChatStepEvent(:final conversationId, :final step):
         _applyActivityStep(conversationId: conversationId, step: step);
       case ChatStepDeltaEvent(
@@ -2292,12 +2268,7 @@ final class ChatService implements PhoneRequests {
     _clearConversationLiveState(conversationId);
     if (event.status == ChatTurnStatus.failed) {
       _setFailedTurn(
-        FailedTurnState(
-          conversationId: conversationId,
-          failedAt: event.timestamp,
-          clientMessageId: event.clientMessageId,
-          error: event.error,
-        ),
+        FailedTurnState(conversationId: conversationId, error: event.error),
       );
       return;
     }
@@ -2307,7 +2278,6 @@ final class ChatService implements PhoneRequests {
   void _applyDelta({
     required String conversationId,
     required String delta,
-    required DateTime timestamp,
     required bool reset,
   }) {
     if (!_activeTurnConversations.contains(conversationId)) {
@@ -2328,12 +2298,11 @@ final class ChatService implements PhoneRequests {
       return;
     }
     if (existing != null && !reset) {
-      existing.append(delta, timestamp);
+      existing.append(delta);
     } else {
       _streamingDrafts[conversationId] = _StreamingDraftBuffer(
         conversationId: conversationId,
         initialText: delta,
-        updatedAt: timestamp,
         generation: _nextDraftGeneration++,
       );
     }
@@ -2541,7 +2510,7 @@ final class ChatService implements PhoneRequests {
     }
   }
 
-  Future<ChatRespondReceipt> _dispatchPromptResponse(
+  Future<void> _dispatchPromptResponse(
     ChatActivePrompt prompt,
     ChatPromptResponse response,
   ) {

@@ -57,18 +57,6 @@ def _load_hermes_prompt_symbols() -> HermesPromptSymbols:
     guards_mod: Any = importlib.import_module("hermes_cli.model_selection_guards")
     providers_mod: Any = importlib.import_module("hermes_cli.providers")
     usage_mod: Any = importlib.import_module("hermes_cli.model_picker_usage")
-    raw_timeout = getattr(
-        slash_confirm_mod,
-        "DEFAULT_TIMEOUT_SECONDS",
-        prompts_domain.DEFAULT_SLASH_CONFIRM_TIMEOUT_SECONDS,
-    )
-    slash_timeout = (
-        raw_timeout
-        if isinstance(raw_timeout, int)
-        and not isinstance(raw_timeout, bool)
-        and raw_timeout > 0
-        else prompts_domain.DEFAULT_SLASH_CONFIRM_TIMEOUT_SECONDS
-    )
     return HermesPromptSymbols(
         resolve_gateway_clarify=clarify_mod.resolve_gateway_clarify,
         get_pending_clarify=clarify_mod.get_pending,
@@ -84,7 +72,7 @@ def _load_hermes_prompt_symbols() -> HermesPromptSymbols:
         get_pending_slash_confirm=slash_confirm_mod.get_pending,
         clear_slash_confirm=slash_confirm_mod.clear,
         clear_if_stale_slash_confirm=slash_confirm_mod.clear_if_stale,
-        slash_confirm_default_timeout=slash_timeout,
+        slash_confirm_default_timeout=slash_confirm_mod.DEFAULT_TIMEOUT_SECONDS,
         combined_selection_warning=guards_mod.combined_selection_warning,
         get_provider_label=providers_mod.get_label,
         picker_row_suffix=usage_mod.picker_row_suffix,

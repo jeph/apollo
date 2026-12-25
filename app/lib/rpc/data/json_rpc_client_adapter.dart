@@ -384,40 +384,26 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   Future<void> readConversation({
     required String conversationId,
     required int throughId,
-  }) async {
-    await _callTyped(
-      WireRequest.readConversation(
-        ReadConversationParams(
-          conversationId: conversationId,
-          throughId: throughId,
-        ),
+  }) => _callTyped(
+    WireRequest.readConversation(
+      ReadConversationParams(
+        conversationId: conversationId,
+        throughId: throughId,
       ),
-    );
-  }
+    ),
+  );
 
   @override
-  Future<void> readInbox({required int throughId}) async {
-    await _callTyped(
-      WireRequest.readInbox(ReadInboxParams(throughId: throughId)),
-    );
-  }
+  Future<void> readInbox({required int throughId}) =>
+      _callTyped(WireRequest.readInbox(ReadInboxParams(throughId: throughId)));
 
   @override
-  Future<void> ack({required String eventId, bool isSeen = true}) async {
-    final result = await _callTyped(
-      WireRequest.ack(
-        AckParams(eventId: eventId, isSeen: isSeen ? null : false),
-      ),
-    );
-    if (!result.ok) {
-      throw const GatewayUnavailableRpcException(
-        'Hermes did not accept the event acknowledgement',
-      );
-    }
-  }
+  Future<void> ack({required String eventId, bool isSeen = true}) => _callTyped(
+    WireRequest.ack(AckParams(eventId: eventId, isSeen: isSeen ? null : false)),
+  );
 
   @override
-  Future<bool> addSpokenLines({
+  Future<void> addSpokenLines({
     required String conversationId,
     required List<SpokenLine> lines,
   }) => _callTyped(
@@ -426,7 +412,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
         conversationId: conversationId,
         lines: [for (final line in lines) spokenLineToWire(line)],
       ),
-    ).map((result) => result.added),
+    ),
   );
 
   @override
@@ -445,15 +431,15 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   }
 
   @override
-  Future<StopReceipt> stop({required String conversationId}) {
+  Future<bool> stop({required String conversationId}) {
     return _callTyped(
       WireRequest.stop(StopParams(conversationId: conversationId))
-          .map(stopReceiptFromWire),
+          .map((result) => result.stopped),
     );
   }
 
   @override
-  Future<RespondReceipt> respond({
+  Future<void> respond({
     required String promptId,
     required String conversationId,
     String? choice,
@@ -475,7 +461,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
           skip: skip,
           cancel: cancel,
         ),
-      ).map(respondReceiptFromWire),
+      ),
     );
   }
 
@@ -568,31 +554,28 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   }
 
   @override
-  Future<RenameReceipt> rename({
+  Future<String> rename({
     required String conversationId,
     required String title,
   }) {
     return _callTyped(
       WireRequest.rename(
         RenameParams(conversationId: conversationId, title: title),
-      ).map(renameReceiptFromWire),
+      ).map((result) => result.title),
     );
   }
 
   @override
-  Future<DeleteReceipt> delete({required String conversationId}) {
-    return _callTyped(
-      WireRequest.delete(DeleteParams(conversationId: conversationId))
-          .map(deleteReceiptFromWire),
-    );
-  }
+  Future<void> delete({required String conversationId}) => _callTyped(
+    WireRequest.delete(DeleteParams(conversationId: conversationId)),
+  );
 
   @override
   Future<RpcHistoryPage> history({
     required String conversationId,
+    required int limit,
     int? afterId,
     int? beforeId,
-    int? limit,
     String? fingerprint,
   }) {
     return _callTyped(
@@ -615,13 +598,13 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   );
 
   @override
-  Future<StartedLiveCall> startLive({
+  Future<String> startLive({
     required String conversationId,
     required String offerSdp,
+    required String language,
+    required String agentName,
     String? voice,
-    String? language,
     String? timeZone,
-    String? agentName,
   }) => _callTyped(
     WireRequest.startLive(
       StartLiveParams(
@@ -632,15 +615,15 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
         timeZone: timeZone,
         agentName: agentName,
       ),
-    ).map(startedLiveCallFromWire),
+    ).map((result) => result.answerSdp),
     failureMessage: 'Could not start Live.',
   );
 
   @override
   Future<String?> lookAtScreen(
     Uint8List jpeg, {
+    required String agentName,
     String? question,
-    String? agentName,
   }) async {
     _checkPictureSize(jpeg);
     return await _callTyped(
@@ -876,8 +859,18 @@ final class JsonRpcClientFactory implements ApolloRpcClientFactory {
       );
 }
 
-Uint8List encodeHello({required int protocolVersion, SyncPosition? syncFrom}) {
-  final request = _helloRequest(protocolVersion, syncFrom: syncFrom);
+Uint8List encodeHello({SyncPosition? syncFrom}) {
+  final request = WireRequest.hello(
+    HelloParams(
+      protocolVersion: apolloProtocolVersion,
+      syncFrom: syncFrom == null
+          ? null
+          : SyncPositionWire(
+              conversationCursor: syncFrom.conversationCursor,
+              inboxRevision: syncFrom.inboxRevision,
+            ),
+    ),
+  );
   return encodeRpcMessage({
     'jsonrpc': '2.0',
     'method': request.method,
@@ -886,46 +879,30 @@ Uint8List encodeHello({required int protocolVersion, SyncPosition? syncFrom}) {
   });
 }
 
-HelloInfo decodeHello(Uint8List reply) {
+void checkHelloReply(Uint8List reply) {
   final Object? decoded;
   try {
     decoded = decodeRpcMessage(reply);
   } on FormatException catch (error) {
     throw RpcTransportException('invalid hello reply: $error');
   }
-  return switch (decoded) {
-    {
+  switch (decoded) {
+    case {
       'error':
           {'code': final int code, 'message': final String message} &&
           final Map<String, dynamic> error,
-    } =>
+    }:
       throw mapRpcErrorToDomain(
         code: code,
         message: message,
         data: error['data'],
-      ),
-    {'result': final result} => _decodeResult(
-      _helloRequest(apolloProtocolVersion),
-      result,
-    ),
-    _ => throw const RpcTransportException('invalid hello reply'),
-  };
+      );
+    case {'result': Map<String, dynamic>()}:
+      return;
+    default:
+      throw const RpcTransportException('invalid hello reply');
+  }
 }
-
-WireRequest<HelloInfo> _helloRequest(
-  int protocolVersion, {
-  SyncPosition? syncFrom,
-}) => WireRequest.hello(
-  HelloParams(
-    protocolVersion: protocolVersion,
-    syncFrom: syncFrom == null
-        ? null
-        : SyncPositionWire(
-            conversationCursor: syncFrom.conversationCursor,
-            inboxRevision: syncFrom.inboxRevision,
-          ),
-  ),
-).map(helloInfoFromWire);
 
 Future<void> _ignoreShutdownErrors(Future<void> future) async {
   try {

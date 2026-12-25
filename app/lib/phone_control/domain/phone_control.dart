@@ -1,7 +1,5 @@
 import 'package:meta/meta.dart';
 
-const int maxScreenElementsLength = 24000;
-
 enum TapGesture { tap, doubleTap, longPress }
 
 enum ScrollDirection { up, down, left, right }

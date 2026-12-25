@@ -16,8 +16,8 @@ class AttachmentPreview extends StatefulWidget {
     required this.mimeType,
     required this.load,
     required this.files,
+    required this.openPdf,
     this.initialDownload,
-    this.openPdf,
     super.key,
   });
 
@@ -25,7 +25,7 @@ class AttachmentPreview extends StatefulWidget {
   final String mimeType;
   final Future<Uint8List> Function() load;
   final AttachmentFiles files;
-  final OpenPdf? openPdf;
+  final OpenPdf openPdf;
   final Future<Uint8List>? initialDownload;
 
   @override
@@ -149,7 +149,7 @@ class _FileContents extends StatelessWidget {
     required this.bytes,
     required this.openPdf,
   });
-  final OpenPdf? openPdf;
+  final OpenPdf openPdf;
 
   final String name;
   final String mimeType;
@@ -160,10 +160,10 @@ class _FileContents extends StatelessWidget {
     const unavailable = _Notice(
       'No preview available. Save the file to open it in another app.',
     );
-    if (openPdf case final reader? when mimeType == 'application/pdf') {
+    if (mimeType == 'application/pdf') {
       return _PdfPreview(
         bytes: bytes,
-        reader: reader,
+        reader: openPdf,
         unavailable: unavailable,
       );
     }

@@ -49,8 +49,8 @@ class ConversationsScreen extends StatefulWidget {
     required this.chatController,
     required this.onSelectConversation,
     required this.onStartNewConversation,
+    required this.onOpenInbox,
     this.onOpenSettings,
-    this.onOpenInbox,
     this.searchFocus,
     this.selection,
     this.surface = ChatSurface.app,
@@ -62,7 +62,7 @@ class ConversationsScreen extends StatefulWidget {
   final ChatController chatController;
   final ChatSurface surface;
   final SelectConversationCallback onSelectConversation;
-  final VoidCallback? onOpenInbox;
+  final VoidCallback onOpenInbox;
   final FocusNode? searchFocus;
 
   /// Outlives this list when it moves between the sidebar and its own page.
@@ -464,21 +464,18 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       hasQuery: _searchQuery.isNotEmpty,
       onClear: _clearSearch,
     );
-    final inbox = switch (widget.onOpenInbox) {
-      final open? => _InboxTile(
-        cards: widget.chatController.inboxCards,
-        selected: widget.sidebar ? widget.chatController.showingInbox : null,
-        onTap: _selection.isActive ? null : open,
-      ),
-      null => null,
-    };
+    final inbox = _InboxTile(
+      cards: widget.chatController.inboxCards,
+      selected: widget.sidebar ? widget.chatController.showingInbox : null,
+      onTap: _selection.isActive ? null : widget.onOpenInbox,
+    );
     return Column(
       key: _controlsKey,
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (widget.card) ...[
-          ?inbox,
+          inbox,
           const SizedBox(height: 12),
           search,
         ] else ...[
@@ -490,7 +487,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
           ),
           SizedBox(height: isDesktop ? 16 : 6),
           search,
-          ?inbox,
+          inbox,
         ],
         const SizedBox(height: 6),
       ],

@@ -67,7 +67,7 @@ App  <-- Noise, end to end -->  Hermes plugin
 
 ### Syncing
 
-The app and plugin negotiate RPC protocol 4 before syncing. Upgrade them together. During alpha, the schema change recreates Apollo's local tables on both ends. Save any Inbox reports you need and send queued messages before upgrading.
+The app and plugin must use the same RPC protocol version, so update them together. During alpha, a schema change recreates Apollo's local tables on both ends.
 
 Apollo assigns increasing message IDs. Sync uses these IDs because timestamps can repeat or move backwards.
 
@@ -96,7 +96,7 @@ What was said in a Live call is stored with the messages Hermes got or sent, not
 
 Search covers titles and the text of every message, but not activity steps or Inbox cards.
 
-- **Hermes answers it.** The phone may hold only part of a conversation, so the app asks the plugin while it is connected. The plugin keeps an FTS5 index beside its messages. SQLite triggers keep the two in step, and startup indexes any message that is missing. The index can be rebuilt from the messages, so it needs no schema version of its own.
+- **Hermes answers it.** The phone may hold only part of a conversation, so the app asks the plugin while it is connected. The plugin keeps an FTS5 index beside its messages. SQLite triggers keep the two in step, and startup removes entries for messages lost to a schema reset.
 - **Offline, the phone answers it.** The app searches the messages it holds and says that older ones may be missing. It does the same if the plugin cannot search.
 - **Matching.** Every word must appear in the same message. A word matches from its beginning, so "run" finds "running" but "running" does not find "run". Case and punctuation are ignored. The plugin also ignores accents. Languages written without spaces match only from the start of a phrase.
 - **Results.** Each conversation appears once, with its newest matching message and the number of matches. Conversations with a matching title come first, then the rest from newest to oldest match. Hermes returns 50 at a time, and scrolling loads the next page from before the oldest match shown.
@@ -215,7 +215,7 @@ Choices inside that flow:
 - **Visible alerts for messages.** Silent pushes handle enrollment and help clear replies and Inbox cards read on another device. Android may delay background delivery and iOS may skip it.
 - **Ack timeout, not relay presence.** A backgrounded iOS app's socket can look connected when it is not.
 - **FCM for both platforms.** One integration in the relay and one package (`firebase_messaging`) in the app.
-- **The plugin stores grants** in private pairing credentials with a keyed fingerprint for deduplicating confirmed destinations. A previous raw registration cannot authorize a send.
+- **The plugin stores grants** in private pairing credentials with a keyed fingerprint for deduplicating confirmed destinations.
 
 ### Authorizing an installation
 
@@ -361,7 +361,7 @@ Why the app's handshake is written by us:
 **Routing.**
 
 - The mailbox ID is derived from the plugin's public key.
-- The app connects to `/v2/app/` followed by the mailbox ID. The query holds exactly one identifier: its device ID, or the challenge ID while pairing. The `Authorization` header holds `Noise` and the app's handshake message in base64url. The relay refuses anything else before the WebSocket upgrade and joins the rest to the plugin registered under that mailbox ID.
+- The app connects to `/v1/app/` followed by the mailbox ID. The query holds exactly one identifier: its device ID, or the challenge ID while pairing. The `Authorization` header holds `Noise` and the app's handshake message in base64url. The relay refuses anything else before the WebSocket upgrade and joins the rest to the plugin registered under that mailbox ID.
 - The relay passes the handshake message to the plugin as the first frame. The app has nothing else to send until the reply arrives, so the relay closes an app that sends a frame before the plugin has connected.
 - Not chosen: the handshake message in the URL. Proxies often log URLs, and a logged message could be replayed to take up a phone's sessions. Caddy redacts `Authorization` in its logs and nginx leaves it out by default.
 - The relay needs one DNS record and port 443. Stock Caddy passes the connections to the relay on the same machine.
@@ -375,9 +375,9 @@ Why the app's handshake is written by us:
 
 **Plugin-to-relay link.**
 
-- The plugin opens `/v2/plugin/control` over WSS and sends its 32-byte X25519 public key. The relay derives the mailbox ID from that key. It initiates `Noise_NK_25519_ChaChaPoly_SHA256` with this responder key, prologue `apollo-relay-v2:control` and fresh ephemeral keys. Each handshake message occupies one binary frame. Both payloads are empty. Only a successful handshake within five seconds can register or replace a plugin. The relay sends the text frame `ok` before JSON-RPC starts.
+- The plugin opens `/v1/plugin/control` over WSS and sends its 32-byte X25519 public key. The relay derives the mailbox ID from that key. It initiates `Noise_NK_25519_ChaChaPoly_SHA256` with this responder key, prologue `apollo-relay-v1:control` and fresh ephemeral keys. Each handshake message occupies one binary frame. Both payloads are empty. Only a successful handshake within five seconds can register or replace a plugin. The relay sends the text frame `ok` before JSON-RPC starts.
 - The relay sends a single-use random session ID and the app's identifier to the registered control connection when an app connects. The plugin admits the session only for a paired device ID or the challenge ID of its current pairing code. It answers anything else with an `app_reject` notification, without opening a connection, and the relay closes that app at once with code 4403. A plugin already serving its maximum number of sessions rejects with `busy`, which closes the app with code 4413.
-- For an admitted session the plugin opens `/v2/plugin/data` with the same identity, prologue `apollo-relay-v2:data` and that ASCII ID in the encrypted response payload. The relay acknowledges a matching pending session with `ok` before bridging phone traffic unchanged. Expiry, rejection, replacement and disconnect invalidate pending sessions.
+- For an admitted session the plugin opens `/v1/plugin/data` with the same identity, prologue `apollo-relay-v1:data` and that ASCII ID in the encrypted response payload. The relay acknowledges a matching pending session with `ok` before bridging phone traffic unchanged. Expiry, rejection, replacement and disconnect invalidate pending sessions.
 - A data connection that attaches to a pending session does not count against the plugin address's upgrade rate. Control connections and data connections that match no session do.
 - Push requests go over the first connection.
 - The relay holds only live connections, in memory.
@@ -457,7 +457,7 @@ Calls from the app:
 | `confirm_push` | Prove receipt for the outstanding request on this pairing. |
 | `clear_push` | Cancel pending enrollment and forget this device's grant. |
 | `rename`, `delete` | Manage a conversation |
-| `share_screen` | The picture, the element list or both that Hermes asked for with `screen_request`, or why there is neither. Only the connection that was asked can answer |
+| `share_screen` | The answer to a `screen_request`: the picture, the element list or both, or why there is neither. Only the connection that was asked can answer |
 | `report_phone_action` | How an action that Hermes asked for with `phone_action` ended, with the new element list. Only the connection that was asked can answer |
 | `start_live` | Start a Live call: passes the phone's WebRTC offer to OpenAI and returns the answer |
 | `live_status` | Whether Hermes is signed in for Live, and which voices there are |
@@ -491,7 +491,7 @@ Rules:
 - **Sending order.** Messages in one chat go in the order they were written, each after Hermes has accepted the one before. Chats don't wait for each other, so a large upload in one doesn't hold up a message in another. Only messages with attachments take turns across chats, oldest first, because the plugin keeps one unfinished upload per phone.
 - **Catching up.** After connecting, the app sends its queued messages without waiting for `sync` to finish. It then fetches the history of changed conversations, up to four at a time.
 - **Attachments.** Files move in chunks of 256 KiB, up to four at a time, so distance does not slow them down and live updates fit in between. All downloads share those four, so a chat full of photos does not hold up a message. The app sends the message right behind the last chunk. The plugin refuses it if any chunk is missing. A download that loses its connection waits for the next one and asks for the first missing chunk. The last chunk carries the SHA-256 checksum of the whole file. The app checks the saved file against it and downloads again on a mismatch. In the other direction, `send` carries a checksum per uploaded file, and the plugin discards the upload if one does not match. The plugin keeps an unfinished upload for 24 hours after its last chunk, one per phone, and drops it once it sees that the phone was revoked. When the app retries a message, it first asks how much of the upload arrived and sends the rest. The newest connection takes over, so a late chunk from an old one is refused.
-- **Versions.** `hello` carries a protocol version and the plugin refuses one it does not support. The app ignores events and fields it does not know.
+- **Versions.** `hello` carries the app's protocol version. The plugin refuses any version but its own and names its own in the error. The app ignores events and fields it does not know.
 - **Errors.** Failures are JSON-RPC error replies. A handshake with an unknown device ID or the wrong secret is refused before any call is accepted.
 - The exact fields of each call and event are settled when building, as the Pydantic classes described next.
 
@@ -650,7 +650,7 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 | A usage limit stopped the turn | The same; Hermes may also offer other models | Hermes's text, and its offer as a menu |
 | The pairing code is spent or too old | The pairing handshake is refused | "This code has expired", with a button to scan a new one |
 | The phone was revoked | The plugin refuses the phone's device ID and the relay closes with code 4403. A dropped or damaged handshake never counts as revoked | "This phone is no longer paired": pair again, or erase its conversations |
-| The app and the plugin do not match | `hello` carries each side's protocol version | "Update Apollo to keep talking" |
+| The app and the plugin do not match | The plugin refuses `hello` and names its own protocol version | "Update Apollo to keep talking" or "Update your Hermes plugin", whichever is older |
 
 - The app cannot tell a revoked phone from a plugin that lost its pairing data. Both need pairing again.
 - Telling the relay from Hermes depends on the relay saying that no plugin is connected. That belongs to the relay's interface, which is not designed yet.
@@ -788,8 +788,6 @@ flowchart LR
 - The fast model gets at most 3 seconds to judge an interrupted result and 8 for a question about the screen. After that the result counts as not told, and the question goes to Hermes.
 - Only Android has Live, because it starts from the assistant.
 
-**What Live replaced.** Earlier versions wrote down speech and read replies aloud on the phone. That code is gone, because a second kind of voice would have been one more thing to explain and maintain. Voice messages in the main chat stay.
-
 ### Phone control
 
 Hermes can operate other Android apps while it works on a question asked in the assistant. [Phone control](ANDROID_ASSISTANT.md#phone-control) describes it for users.
@@ -816,10 +814,10 @@ Hermes can operate other Android apps while it works on a question asked in the 
 - If an app hides its screen from pictures, Kotlin never describes it either. Hermes can't work in such an app.
 - The activity stores the app and the target, never the list. It stores the tool's arguments, so also typed text.
 
-**On the wire.** This needed no new protocol version, as everything is an addition.
+**On the wire.**
 
 - `can_control_phone` in `send` and in the app's visibility tells the plugin that the phone offers control. It is left out when false.
-- `screen_request` says whether a picture and a list are wanted. The app sends a list only when asked, because older plugins refuse `share_screen` with a field they don't know.
+- `screen_request` says whether a picture is wanted. The app adds the list whenever phone control is available.
 - `phone_action` carries one flat action with a `kind`. `report_phone_action` answers it with the app, the target and the list, or with an error.
 
 **Errors.** Each one tells Hermes whether the action was done, because repeating a finished step could send a message twice.

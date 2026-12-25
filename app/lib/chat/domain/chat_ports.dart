@@ -6,7 +6,6 @@ import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
-import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
@@ -27,8 +26,6 @@ abstract interface class ChatConnectivity {
   Stream<ChatNetwork> get changes;
 }
 
-enum ChatConversationTitleSource { derived, llm, user }
-
 enum ChatConversationAction { created, updated, deleted }
 
 @immutable
@@ -38,17 +35,15 @@ final class ChatConnectionSnapshot {
     this.unreachableReason,
     DateTime? disconnectedSince,
     this.detail,
-  }) : disconnectedSince = disconnectedSince?.toUtc(),
-       canStartLive = false;
+  }) : disconnectedSince = disconnectedSince?.toUtc();
 
   const new initial()
     : state = ChatGatewayConnectionState.disconnected,
       unreachableReason = null,
       disconnectedSince = null,
-      detail = null,
-      canStartLive = false;
+      detail = null;
 
-  const new connected({this.canStartLive = false})
+  const new connected()
     : state = ChatGatewayConnectionState.connected,
       unreachableReason = null,
       disconnectedSince = null,
@@ -58,9 +53,6 @@ final class ChatConnectionSnapshot {
   final ChatUnreachableReason? unreachableReason;
   final DateTime? disconnectedSince;
   final String? detail;
-
-  /// Whether Hermes can start a Live call. Never without a connection.
-  final bool canStartLive;
 
   bool get isConnected => state == ChatGatewayConnectionState.connected;
 
@@ -84,25 +76,18 @@ final class ChatConnectionSnapshot {
             other.state == state &&
             other.unreachableReason == unreachableReason &&
             other.disconnectedSince == disconnectedSince &&
-            other.detail == detail &&
-            other.canStartLive == canStartLive);
+            other.detail == detail);
   }
 
   @override
-  int get hashCode => Object.hash(
-    state,
-    unreachableReason,
-    disconnectedSince,
-    detail,
-    canStartLive,
-  );
+  int get hashCode =>
+      Object.hash(state, unreachableReason, disconnectedSince, detail);
 
   @override
   String toString() =>
       'ChatConnectionSnapshot(state: $state, '
       'unreachableReason: $unreachableReason, '
-      'disconnectedSince: $disconnectedSince, detail: $detail, '
-      'canStartLive: $canStartLive)';
+      'disconnectedSince: $disconnectedSince, detail: $detail)';
 }
 
 @immutable
@@ -166,17 +151,11 @@ final class ChatGatewayTarget {
 @immutable
 final class ChatSendReceipt {
   new({
-    required String conversationId,
-    required String clientMessageId,
     required this.deduplicated,
     this.pending = false,
     List<ChatAttachment> attachments = const [],
-  }) : attachments = List.unmodifiable(attachments),
-       conversationId = validateConversationId(conversationId),
-       clientMessageId = validateClientMessageId(clientMessageId);
+  }) : attachments = List.unmodifiable(attachments);
 
-  final String conversationId;
-  final String clientMessageId;
   final bool deduplicated;
   final bool pending;
   final List<ChatAttachment> attachments;
@@ -185,41 +164,14 @@ final class ChatSendReceipt {
   bool operator ==(Object other) {
     return identical(this, other) ||
         (other is ChatSendReceipt &&
-            other.conversationId == conversationId &&
-            other.clientMessageId == clientMessageId &&
             other.deduplicated == deduplicated &&
             other.pending == pending &&
             listsEqual(attachments, other.attachments));
   }
 
   @override
-  int get hashCode => Object.hash(
-    conversationId,
-    clientMessageId,
-    deduplicated,
-    pending,
-    Object.hashAll(attachments),
-  );
-}
-
-@immutable
-final class ChatStopReceipt {
-  new({required String conversationId, required this.stopped})
-    : conversationId = validateConversationId(conversationId);
-
-  final String conversationId;
-  final bool stopped;
-
-  @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatStopReceipt &&
-            other.conversationId == conversationId &&
-            other.stopped == stopped);
-  }
-
-  @override
-  int get hashCode => Object.hash(conversationId, stopped);
+  int get hashCode =>
+      Object.hash(deduplicated, pending, Object.hashAll(attachments));
 }
 
 @immutable
@@ -230,7 +182,6 @@ final class ChatConversationSummary {
     required DateTime updatedAt,
     this.title,
     this.emoji,
-    this.titleSource,
     this.latestMessageId,
     this.lastReadMessageId,
     this.latestMessagePreview,
@@ -240,7 +191,6 @@ final class ChatConversationSummary {
   final String conversationId;
   final String? title;
   final String? emoji;
-  final ChatConversationTitleSource? titleSource;
   final int? latestMessageId;
   final int? lastReadMessageId;
   final String? latestMessagePreview;
@@ -254,7 +204,6 @@ final class ChatConversationSummary {
             other.conversationId == conversationId &&
             other.title == title &&
             other.emoji == emoji &&
-            other.titleSource == titleSource &&
             other.latestMessageId == latestMessageId &&
             other.lastReadMessageId == lastReadMessageId &&
             other.latestMessagePreview == latestMessagePreview &&
@@ -267,7 +216,6 @@ final class ChatConversationSummary {
     conversationId,
     title,
     emoji,
-    titleSource,
     latestMessageId,
     lastReadMessageId,
     latestMessagePreview,
@@ -277,86 +225,28 @@ final class ChatConversationSummary {
 }
 
 @immutable
-final class ChatRenameReceipt {
-  new({
-    required String conversationId,
-    required this.title,
-    required this.titleSource,
-  }) : conversationId = validateConversationId(conversationId);
-
-  final String conversationId;
-  final String title;
-  final ChatConversationTitleSource titleSource;
-
-  @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatRenameReceipt &&
-            other.conversationId == conversationId &&
-            other.title == title &&
-            other.titleSource == titleSource);
-  }
-
-  @override
-  int get hashCode => Object.hash(conversationId, title, titleSource);
-}
-
-@immutable
-final class ChatDeleteReceipt {
-  new({required String conversationId, required this.deleted})
-    : conversationId = validateConversationId(conversationId);
-
-  final String conversationId;
-  final bool deleted;
-
-  @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatDeleteReceipt &&
-            other.conversationId == conversationId &&
-            other.deleted == deleted);
-  }
-
-  @override
-  int get hashCode => Object.hash(conversationId, deleted);
-}
-
-@immutable
 final class ChatHistoryPage {
   new({
-    required String conversationId,
     required List<IncomingChatMessage> messages,
     required this.hasMore,
     required this.unchanged,
-    required this.fingerprint,
-  }) : conversationId = validateConversationId(conversationId),
-       messages = List<IncomingChatMessage>.unmodifiable(messages);
+  }) : messages = List<IncomingChatMessage>.unmodifiable(messages);
 
-  final String conversationId;
   final List<IncomingChatMessage> messages;
   final bool hasMore;
   final bool unchanged;
-  final String fingerprint;
 
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
         (other is ChatHistoryPage &&
-            other.conversationId == conversationId &&
             other.hasMore == hasMore &&
             other.unchanged == unchanged &&
-            other.fingerprint == fingerprint &&
             listsEqual(other.messages, messages));
   }
 
   @override
-  int get hashCode => Object.hash(
-    conversationId,
-    Object.hashAll(messages),
-    hasMore,
-    unchanged,
-    fingerprint,
-  );
+  int get hashCode => Object.hash(Object.hashAll(messages), hasMore, unchanged);
 }
 
 @immutable
@@ -374,18 +264,12 @@ final class ConversationHistoryState {
   final bool hasVerifiedNewestPage;
 
   ConversationHistoryState copyWith({
-    int? oldestVerifiedServerMessageId,
-    bool clearOldestVerifiedServerMessageId = false,
-    bool? hasMoreOlder,
     bool? isLoadingOlder,
     bool? hasVerifiedNewestPage,
   }) {
     return ConversationHistoryState(
-      oldestVerifiedServerMessageId: clearOldestVerifiedServerMessageId
-          ? null
-          : (oldestVerifiedServerMessageId ??
-                this.oldestVerifiedServerMessageId),
-      hasMoreOlder: hasMoreOlder ?? this.hasMoreOlder,
+      oldestVerifiedServerMessageId: oldestVerifiedServerMessageId,
+      hasMoreOlder: hasMoreOlder,
       isLoadingOlder: isLoadingOlder ?? this.isLoadingOlder,
       hasVerifiedNewestPage:
           hasVerifiedNewestPage ?? this.hasVerifiedNewestPage,
@@ -535,16 +419,14 @@ final class ChatSpokenLinesEvent extends ChatGatewayEvent {
 
 @immutable
 final class ChatDeltaEvent extends ChatGatewayEvent {
-  new({
+  const new({
     required this.conversationId,
     required this.delta,
-    required DateTime timestamp,
     this.reset = false,
-  }) : timestamp = timestamp.toUtc();
+  });
 
   final String conversationId;
   final String delta;
-  final DateTime timestamp;
   final bool reset;
 
   @override
@@ -553,12 +435,11 @@ final class ChatDeltaEvent extends ChatGatewayEvent {
         (other is ChatDeltaEvent &&
             other.conversationId == conversationId &&
             other.delta == delta &&
-            other.timestamp == timestamp &&
             other.reset == reset);
   }
 
   @override
-  int get hashCode => Object.hash(conversationId, delta, timestamp, reset);
+  int get hashCode => Object.hash(conversationId, delta, reset);
 }
 
 @immutable
@@ -631,7 +512,6 @@ final class ChatConversationEvent extends ChatGatewayEvent {
     required DateTime timestamp,
     this.title,
     this.emoji,
-    this.titleSource,
     this.latestMessageId,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -644,7 +524,6 @@ final class ChatConversationEvent extends ChatGatewayEvent {
   final DateTime timestamp;
   final String? title;
   final String? emoji;
-  final ChatConversationTitleSource? titleSource;
   final int? latestMessageId;
   final DateTime? createdAt;
   final DateTime? updatedAt;
@@ -666,7 +545,6 @@ final class ChatConversationEvent extends ChatGatewayEvent {
             other.timestamp == timestamp &&
             other.title == title &&
             other.emoji == emoji &&
-            other.titleSource == titleSource &&
             other.latestMessageId == latestMessageId &&
             other.createdAt == createdAt &&
             other.updatedAt == updatedAt);
@@ -679,7 +557,6 @@ final class ChatConversationEvent extends ChatGatewayEvent {
     timestamp,
     title,
     emoji,
-    titleSource,
     latestMessageId,
     createdAt,
     updatedAt,
@@ -706,34 +583,18 @@ final class ChatPromptEvent extends ChatGatewayEvent {
 
 @immutable
 final class ChatPromptClosedEvent extends ChatGatewayEvent {
-  new({
-    required this.promptId,
-    required this.conversationId,
-    required this.kind,
-    required this.reason,
-    required DateTime timestamp,
-  }) : timestamp = timestamp.toUtc();
+  const new(this.promptId);
 
   final String promptId;
-  final String conversationId;
-  final ChatPromptKind kind;
-  final ChatPromptCloseReason reason;
-  final DateTime timestamp;
 
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
-        (other is ChatPromptClosedEvent &&
-            other.promptId == promptId &&
-            other.conversationId == conversationId &&
-            other.kind == kind &&
-            other.reason == reason &&
-            other.timestamp == timestamp);
+        (other is ChatPromptClosedEvent && other.promptId == promptId);
   }
 
   @override
-  int get hashCode =>
-      Object.hash(promptId, conversationId, kind, reason, timestamp);
+  int get hashCode => promptId.hashCode;
 }
 
 /// Something Hermes wants from the phone and waits for.
@@ -750,11 +611,9 @@ final class ChatScreenRequestEvent extends ChatPhoneRequestEvent {
     required super.requestId,
     required super.conversationId,
     this.picture = true,
-    this.elements = false,
   });
 
   final bool picture;
-  final bool elements;
 
   @override
   bool operator ==(Object other) =>
@@ -762,11 +621,10 @@ final class ChatScreenRequestEvent extends ChatPhoneRequestEvent {
       (other is ChatScreenRequestEvent &&
           other.requestId == requestId &&
           other.conversationId == conversationId &&
-          other.picture == picture &&
-          other.elements == elements);
+          other.picture == picture);
 
   @override
-  int get hashCode => Object.hash(requestId, conversationId, picture, elements);
+  int get hashCode => Object.hash(requestId, conversationId, picture);
 }
 
 final class ChatPhoneActionEvent extends ChatPhoneRequestEvent {
@@ -834,9 +692,6 @@ abstract interface class ChatGatewayClient implements PhoneAnswers {
 
   ChatGatewayConnectionState get connectionState;
 
-  /// Whether the connected Hermes can start a Live call.
-  bool get canStartLive;
-
   Future<void> connect(ChatGatewayTarget target, {SyncPosition? syncFrom});
 
   PushChannel? pushChannel({
@@ -858,8 +713,8 @@ abstract interface class ChatGatewayClient implements PhoneAnswers {
     bool resumeUpload = false,
   });
 
-  /// Adds to the newest message of the chat. False when there is none.
-  Future<bool> addSpokenLines({
+  /// Adds to the newest message of the chat, if there is one.
+  Future<void> addSpokenLines({
     required String conversationId,
     required List<SpokenLine> lines,
   });
@@ -886,9 +741,9 @@ abstract interface class ChatGatewayClient implements PhoneAnswers {
     required String clientMessageId,
   });
 
-  Future<ChatStopReceipt> stopTurn({required String conversationId});
+  Future<bool> stopTurn({required String conversationId});
 
-  Future<ChatRespondReceipt> respondToPrompt({
+  Future<void> respondToPrompt({
     required String promptId,
     required String conversationId,
     String? choice,
@@ -908,20 +763,18 @@ abstract interface class ChatGatewayClient implements PhoneAnswers {
 
   Future<List<SlashCommand>> fetchCommands();
 
-  Future<ChatRenameReceipt> renameConversation({
+  Future<String> renameConversation({
     required String conversationId,
     required String title,
   });
 
-  Future<ChatDeleteReceipt> deleteConversation({
-    required String conversationId,
-  });
+  Future<void> deleteConversation({required String conversationId});
 
   Future<ChatHistoryPage> fetchHistory({
     required String conversationId,
+    required int limit,
     int? afterId,
     int? beforeId,
-    int? limit,
     String? fingerprint,
   });
 

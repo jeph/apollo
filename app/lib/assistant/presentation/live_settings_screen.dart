@@ -237,8 +237,5 @@ class _LiveSettingsScreenState extends State<LiveSettingsScreen> {
 
 String _describe(LiveSetupFailure failure) => switch (failure) {
   LiveSetupFailure.offline => 'Apollo isn’t connected to Hermes',
-  LiveSetupFailure.outdated =>
-    'Live needs a newer Hermes. Update Hermes and its Apollo plugin on your '
-        'Hermes computer.',
   LiveSetupFailure.failed => 'Couldn’t ask Hermes about ChatGPT',
 };

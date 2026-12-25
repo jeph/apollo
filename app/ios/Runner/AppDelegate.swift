@@ -54,9 +54,7 @@ import firebase_messaging
     notifications.setMethodCallHandler { [readNotifications] call, result in
       switch call.method {
       case "clear":
-        let center = UNUserNotificationCenter.current()
-        center.removeAllDeliveredNotifications()
-        center.removeAllPendingNotificationRequests()
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
         result(nil)
       case "dismissRead":
         guard let dismissal = ReplyDismissal(arguments: call.arguments) else {

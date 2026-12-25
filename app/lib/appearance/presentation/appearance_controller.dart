@@ -3,13 +3,10 @@ import 'package:apollo/appearance/domain/appearance_preference_repository.dart';
 import 'package:flutter/foundation.dart';
 
 final class AppearanceController extends ChangeNotifier {
-  new({
-    required this._repository,
-    AppearanceMode initialMode = defaultAppearanceMode,
-  }) : _mode = initialMode;
+  new({required this._repository});
 
   final AppearancePreferenceRepository _repository;
-  AppearanceMode _mode;
+  AppearanceMode _mode = defaultAppearanceMode;
 
   AppearanceMode get mode => _mode;
 

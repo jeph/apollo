@@ -30,13 +30,13 @@ class AttachmentScope extends InheritedWidget {
     required this.playback,
     required this.download,
     required this.videos,
+    required this.openPdf,
     required super.child,
-    this.openPdf,
     super.key,
   });
 
   final AttachmentFiles files;
-  final OpenPdf? openPdf;
+  final OpenPdf openPdf;
   final VideoFiles videos;
   final VoiceRecorder recorder;
   final VoicePlayback playback;

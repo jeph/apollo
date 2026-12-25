@@ -44,7 +44,6 @@ final class AppConfig {
   final bool allowCleartextRelay;
   final bool showDebugBanner;
 
-  bool get isDev => environment == AppEnvironment.dev;
   bool get isProd => environment == AppEnvironment.prod;
 
   @override

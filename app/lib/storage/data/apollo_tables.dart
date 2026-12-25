@@ -124,13 +124,11 @@ class OutboxMessagesTable extends Table {
 
   IntColumn get inboxCardId => integer().nullable().unique()();
 
-  BoolColumn get canShowScreen =>
-      boolean().withDefault(const Constant(false))();
+  BoolColumn get canShowScreen => boolean()();
 
-  BoolColumn get canControlPhone =>
-      boolean().withDefault(const Constant(false))();
+  BoolColumn get canControlPhone => boolean()();
 
-  BoolColumn get fromLive => boolean().withDefault(const Constant(false))();
+  BoolColumn get fromLive => boolean()();
 
   TextColumn get callContextJson => text().nullable()();
 
@@ -138,14 +136,13 @@ class OutboxMessagesTable extends Table {
 
   TextColumn get content => text()();
 
-  BoolColumn get hasAttachments =>
-      boolean().withDefault(const Constant(false))();
+  BoolColumn get hasAttachments => boolean()();
 
   TextColumn get status => text()();
 
   TextColumn get errorMessage => text().nullable()();
 
-  IntColumn get attemptCount => integer().withDefault(const Constant(0))();
+  IntColumn get attemptCount => integer()();
 
   IntColumn get createdAtMs => integer()();
 
@@ -193,7 +190,7 @@ class InboxCardsTable extends Table {
 
   IntColumn get createdAtMs => integer()();
 
-  BoolColumn get isRead => boolean().withDefault(const Constant(false))();
+  BoolColumn get isRead => boolean()();
 
   TextColumn get conversationId => text().nullable()();
 
@@ -221,7 +218,7 @@ class InboxReadStateTable extends Table {
   @override
   String get tableName => 'inbox_read_state';
 
-  IntColumn get id => integer().withDefault(const Constant(1))();
+  IntColumn get id => integer()();
 
   IntColumn get throughId => integer()();
 

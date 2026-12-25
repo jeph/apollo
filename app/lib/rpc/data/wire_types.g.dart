@@ -24,15 +24,13 @@ final class AckParams {
 }
 
 final class AckResult {
-  AckResult({required this.ok});
-
-  final bool ok;
+  AckResult();
 
   factory AckResult.fromJson(Map<String, dynamic> json) {
-    return AckResult(ok: json['ok'] as bool);
+    return AckResult();
   }
 
-  Map<String, dynamic> toJson() => {'ok': ok};
+  Map<String, dynamic> toJson() => {};
 }
 
 final class ActivityEventParams {
@@ -133,15 +131,13 @@ final class AddSpokenLinesParams {
 }
 
 final class AddSpokenLinesResult {
-  AddSpokenLinesResult({required this.added});
-
-  final bool added;
+  AddSpokenLinesResult();
 
   factory AddSpokenLinesResult.fromJson(Map<String, dynamic> json) {
-    return AddSpokenLinesResult(added: json['added'] as bool);
+    return AddSpokenLinesResult();
   }
 
-  Map<String, dynamic> toJson() => {'added': added};
+  Map<String, dynamic> toJson() => {};
 }
 
 final class ApprovalActionWire {
@@ -175,14 +171,12 @@ final class ApprovalPromptWire {
     required this.actions,
     required this.command,
     required this.reason,
-    required this.smartDenied,
     required this.timeoutSeconds,
   });
 
   final List<ApprovalActionWire> actions;
   final String command;
   final String? reason;
-  final bool smartDenied;
   final int? timeoutSeconds;
 
   factory ApprovalPromptWire.fromJson(Map<String, dynamic> json) {
@@ -193,7 +187,6 @@ final class ApprovalPromptWire {
       ],
       command: json['command'] as String,
       reason: json['reason'] == null ? null : json['reason'] as String,
-      smartDenied: json['smart_denied'] as bool,
       timeoutSeconds: json['timeout_seconds'] == null
           ? null
           : json['timeout_seconds'] as int,
@@ -204,7 +197,6 @@ final class ApprovalPromptWire {
     'actions': actions.map((item) => item.toJson()).toList(growable: false),
     'command': command,
     'reason': reason,
-    'smart_denied': smartDenied,
     'timeout_seconds': timeoutSeconds,
   };
 }
@@ -378,43 +370,33 @@ final class ChoicePickerOptionWire {
 
 final class ChoicePickerPromptWire {
   ChoicePickerPromptWire({
-    required this.allowCancel,
     required this.choices,
     required this.isOffer,
     required this.subtitle,
-    required this.timeoutSeconds,
     required this.title,
   });
 
-  final bool allowCancel;
   final List<ChoicePickerOptionWire> choices;
   final bool isOffer;
   final String? subtitle;
-  final int? timeoutSeconds;
   final String title;
 
   factory ChoicePickerPromptWire.fromJson(Map<String, dynamic> json) {
     return ChoicePickerPromptWire(
-      allowCancel: json['allow_cancel'] as bool,
       choices: [
         for (final item in json['choices'] as List<dynamic>)
           ChoicePickerOptionWire.fromJson(item),
       ],
       isOffer: json['is_offer'] as bool,
       subtitle: json['subtitle'] == null ? null : json['subtitle'] as String,
-      timeoutSeconds: json['timeout_seconds'] == null
-          ? null
-          : json['timeout_seconds'] as int,
       title: json['title'] as String,
     );
   }
 
   Map<String, dynamic> toJson() => {
-    'allow_cancel': allowCancel,
     'choices': choices.map((item) => item.toJson()).toList(growable: false),
     'is_offer': isOffer,
     'subtitle': subtitle,
-    'timeout_seconds': timeoutSeconds,
     'title': title,
   };
 }
@@ -542,7 +524,6 @@ final class ConversationEventParams {
     required this.latestMessageId,
     required this.timestampMs,
     required this.title,
-    required this.titleSource,
     required this.updatedAtMs,
   });
 
@@ -553,7 +534,6 @@ final class ConversationEventParams {
   final int? latestMessageId;
   final int timestampMs;
   final String? title;
-  final WireTitleSource? titleSource;
   final int? updatedAtMs;
 
   factory ConversationEventParams.fromJson(Map<String, dynamic> json) {
@@ -569,9 +549,6 @@ final class ConversationEventParams {
           : json['latest_message_id'] as int,
       timestampMs: json['timestamp_ms'] as int,
       title: json['title'] == null ? null : json['title'] as String,
-      titleSource: json['title_source'] == null
-          ? null
-          : WireTitleSource.fromJson(json['title_source']),
       updatedAtMs: json['updated_at_ms'] == null
           ? null
           : json['updated_at_ms'] as int,
@@ -586,7 +563,6 @@ final class ConversationEventParams {
     'latest_message_id': latestMessageId,
     'timestamp_ms': timestampMs,
     'title': title,
-    'title_source': titleSource?.toJson(),
     'updated_at_ms': updatedAtMs,
   };
 }
@@ -663,7 +639,6 @@ final class ConversationSummaryWire {
     required this.latestMessageId,
     required this.latestMessagePreview,
     required this.title,
-    required this.titleSource,
     required this.updatedAtMs,
   });
 
@@ -674,7 +649,6 @@ final class ConversationSummaryWire {
   final int? latestMessageId;
   final String? latestMessagePreview;
   final String? title;
-  final WireTitleSource? titleSource;
   final int updatedAtMs;
 
   factory ConversationSummaryWire.fromJson(Map<String, dynamic> json) {
@@ -692,9 +666,6 @@ final class ConversationSummaryWire {
           ? null
           : json['latest_message_preview'] as String,
       title: json['title'] == null ? null : json['title'] as String,
-      titleSource: json['title_source'] == null
-          ? null
-          : WireTitleSource.fromJson(json['title_source']),
       updatedAtMs: json['updated_at_ms'] as int,
     );
   }
@@ -707,7 +678,6 @@ final class ConversationSummaryWire {
     'latest_message_id': latestMessageId,
     'latest_message_preview': latestMessagePreview,
     'title': title,
-    'title_source': titleSource?.toJson(),
     'updated_at_ms': updatedAtMs,
   };
 }
@@ -725,22 +695,13 @@ final class DeleteParams {
 }
 
 final class DeleteResult {
-  DeleteResult({required this.conversationId, required this.deleted});
-
-  final String conversationId;
-  final bool deleted;
+  DeleteResult();
 
   factory DeleteResult.fromJson(Map<String, dynamic> json) {
-    return DeleteResult(
-      conversationId: json['conversation_id'] as String,
-      deleted: json['deleted'] as bool,
-    );
+    return DeleteResult();
   }
 
-  Map<String, dynamic> toJson() => {
-    'conversation_id': conversationId,
-    'deleted': deleted,
-  };
+  Map<String, dynamic> toJson() => {};
 }
 
 final class DeltaEventParams {
@@ -748,20 +709,17 @@ final class DeltaEventParams {
     required this.conversationId,
     required this.delta,
     required this.reset,
-    required this.timestampMs,
   });
 
   final String conversationId;
   final String delta;
   final bool reset;
-  final int timestampMs;
 
   factory DeltaEventParams.fromJson(Map<String, dynamic> json) {
     return DeltaEventParams(
       conversationId: json['conversation_id'] as String,
       delta: json['delta'] as String,
       reset: json['reset'] as bool,
-      timestampMs: json['timestamp_ms'] as int,
     );
   }
 
@@ -769,7 +727,6 @@ final class DeltaEventParams {
     'conversation_id': conversationId,
     'delta': delta,
     'reset': reset,
-    'timestamp_ms': timestampMs,
   };
 }
 
@@ -834,39 +791,13 @@ final class HelloParams {
 }
 
 final class HelloResult {
-  HelloResult({
-    this.canStartLive,
-    required this.maxProtocolVersion,
-    required this.minProtocolVersion,
-    required this.pluginVersion,
-    required this.protocolVersion,
-  });
-
-  final bool? canStartLive;
-  final int maxProtocolVersion;
-  final int minProtocolVersion;
-  final String pluginVersion;
-  final int protocolVersion;
+  HelloResult();
 
   factory HelloResult.fromJson(Map<String, dynamic> json) {
-    return HelloResult(
-      canStartLive: json['can_start_live'] == null
-          ? null
-          : json['can_start_live'] as bool,
-      maxProtocolVersion: json['max_protocol_version'] as int,
-      minProtocolVersion: json['min_protocol_version'] as int,
-      pluginVersion: json['plugin_version'] as String,
-      protocolVersion: json['protocol_version'] as int,
-    );
+    return HelloResult();
   }
 
-  Map<String, dynamic> toJson() => {
-    if (canStartLive == true) 'can_start_live': canStartLive,
-    'max_protocol_version': maxProtocolVersion,
-    'min_protocol_version': minProtocolVersion,
-    'plugin_version': pluginVersion,
-    'protocol_version': protocolVersion,
-  };
+  Map<String, dynamic> toJson() => {};
 }
 
 final class HistoryMessageWire {
@@ -969,7 +900,7 @@ final class HistoryParams {
   final int? beforeId;
   final String conversationId;
   final String? fingerprint;
-  final int? limit;
+  final int limit;
 
   factory HistoryParams.fromJson(Map<String, dynamic> json) {
     return HistoryParams(
@@ -979,7 +910,7 @@ final class HistoryParams {
       fingerprint: json['fingerprint'] == null
           ? null
           : json['fingerprint'] as String,
-      limit: json['limit'] == null ? null : json['limit'] as int,
+      limit: json['limit'] as int,
     );
   }
 
@@ -994,23 +925,17 @@ final class HistoryParams {
 
 final class HistoryResult {
   HistoryResult({
-    required this.conversationId,
-    required this.fingerprint,
     required this.hasMore,
     required this.messages,
     required this.unchanged,
   });
 
-  final String conversationId;
-  final String fingerprint;
   final bool hasMore;
   final List<HistoryMessageWire> messages;
   final bool unchanged;
 
   factory HistoryResult.fromJson(Map<String, dynamic> json) {
     return HistoryResult(
-      conversationId: json['conversation_id'] as String,
-      fingerprint: json['fingerprint'] as String,
       hasMore: json['has_more'] as bool,
       messages: [
         for (final item in json['messages'] as List<dynamic>)
@@ -1021,8 +946,6 @@ final class HistoryResult {
   }
 
   Map<String, dynamic> toJson() => {
-    'conversation_id': conversationId,
-    'fingerprint': fingerprint,
     'has_more': hasMore,
     'messages': messages.map((item) => item.toJson()).toList(growable: false),
     'unchanged': unchanged,
@@ -1114,9 +1037,13 @@ final class LiveStatusResult {
 }
 
 final class LookAtScreenParams {
-  LookAtScreenParams({this.agentName, required this.data, this.question});
+  LookAtScreenParams({
+    required this.agentName,
+    required this.data,
+    this.question,
+  });
 
-  final String? agentName;
+  final String agentName;
   final Uint8List data;
   final String? question;
 
@@ -1126,16 +1053,14 @@ final class LookAtScreenParams {
     ))
       throw const FormatException('Unexpected field in LookAtScreenParams');
     return LookAtScreenParams(
-      agentName: json['agent_name'] == null
-          ? null
-          : json['agent_name'] as String,
+      agentName: json['agent_name'] as String,
       data: json['data'] as Uint8List,
       question: json['question'] == null ? null : json['question'] as String,
     );
   }
 
   Map<String, dynamic> toJson() => {
-    if (agentName != null) 'agent_name': agentName,
+    'agent_name': agentName,
     'data': data,
     if (question != null) 'question': question,
   };
@@ -1284,26 +1209,19 @@ final class ModelPickerModelWire {
 final class ModelPickerPromptWire {
   ModelPickerPromptWire({
     required this.currentModel,
-    required this.currentProvider,
     required this.currentProviderName,
     required this.providers,
-    required this.timeoutSeconds,
   });
 
   final String? currentModel;
-  final String? currentProvider;
   final String? currentProviderName;
   final List<ModelPickerProviderWire> providers;
-  final int? timeoutSeconds;
 
   factory ModelPickerPromptWire.fromJson(Map<String, dynamic> json) {
     return ModelPickerPromptWire(
       currentModel: json['current_model'] == null
           ? null
           : json['current_model'] as String,
-      currentProvider: json['current_provider'] == null
-          ? null
-          : json['current_provider'] as String,
       currentProviderName: json['current_provider_name'] == null
           ? null
           : json['current_provider_name'] as String,
@@ -1311,18 +1229,13 @@ final class ModelPickerPromptWire {
         for (final item in json['providers'] as List<dynamic>)
           ModelPickerProviderWire.fromJson(item),
       ],
-      timeoutSeconds: json['timeout_seconds'] == null
-          ? null
-          : json['timeout_seconds'] as int,
     );
   }
 
   Map<String, dynamic> toJson() => {
     'current_model': currentModel,
-    'current_provider': currentProvider,
     'current_provider_name': currentProviderName,
     'providers': providers.map((item) => item.toJson()).toList(growable: false),
-    'timeout_seconds': timeoutSeconds,
   };
 }
 
@@ -1577,37 +1490,15 @@ final class PromptChoiceWire {
 }
 
 final class PromptClosedEventParams {
-  PromptClosedEventParams({
-    required this.conversationId,
-    required this.kind,
-    required this.promptId,
-    required this.reason,
-    required this.timestampMs,
-  });
+  PromptClosedEventParams({required this.promptId});
 
-  final String conversationId;
-  final WirePromptKind kind;
   final String promptId;
-  final WirePromptCloseReason reason;
-  final int timestampMs;
 
   factory PromptClosedEventParams.fromJson(Map<String, dynamic> json) {
-    return PromptClosedEventParams(
-      conversationId: json['conversation_id'] as String,
-      kind: WirePromptKind.fromJson(json['kind']),
-      promptId: json['prompt_id'] as String,
-      reason: WirePromptCloseReason.fromJson(json['reason']),
-      timestampMs: json['timestamp_ms'] as int,
-    );
+    return PromptClosedEventParams(promptId: json['prompt_id'] as String);
   }
 
-  Map<String, dynamic> toJson() => {
-    'conversation_id': conversationId,
-    'kind': kind.toJson(),
-    'prompt_id': promptId,
-    'reason': reason.toJson(),
-    'timestamp_ms': timestampMs,
-  };
+  Map<String, dynamic> toJson() => {'prompt_id': promptId};
 }
 
 final class PromptEventParams {
@@ -1676,23 +1567,17 @@ final class PromptEventParams {
 
 final class QuestionPromptWire {
   QuestionPromptWire({
-    required this.allowFreeText,
-    required this.allowSkip,
     required this.choices,
     required this.multiSelect,
     required this.question,
   });
 
-  final bool allowFreeText;
-  final bool allowSkip;
   final List<PromptChoiceWire> choices;
   final bool multiSelect;
   final String question;
 
   factory QuestionPromptWire.fromJson(Map<String, dynamic> json) {
     return QuestionPromptWire(
-      allowFreeText: json['allow_free_text'] as bool,
-      allowSkip: json['allow_skip'] as bool,
       choices: [
         for (final item in json['choices'] as List<dynamic>)
           PromptChoiceWire.fromJson(item),
@@ -1703,8 +1588,6 @@ final class QuestionPromptWire {
   }
 
   Map<String, dynamic> toJson() => {
-    'allow_free_text': allowFreeText,
-    'allow_skip': allowSkip,
     'choices': choices.map((item) => item.toJson()).toList(growable: false),
     'multi_select': multiSelect,
     'question': question,
@@ -1734,25 +1617,13 @@ final class ReadConversationParams {
 }
 
 final class ReadConversationResult {
-  ReadConversationResult({
-    required this.conversationId,
-    required this.throughId,
-  });
-
-  final String conversationId;
-  final int throughId;
+  ReadConversationResult();
 
   factory ReadConversationResult.fromJson(Map<String, dynamic> json) {
-    return ReadConversationResult(
-      conversationId: json['conversation_id'] as String,
-      throughId: json['through_id'] as int,
-    );
+    return ReadConversationResult();
   }
 
-  Map<String, dynamic> toJson() => {
-    'conversation_id': conversationId,
-    'through_id': throughId,
-  };
+  Map<String, dynamic> toJson() => {};
 }
 
 final class ReadInboxParams {
@@ -1768,15 +1639,13 @@ final class ReadInboxParams {
 }
 
 final class ReadInboxResult {
-  ReadInboxResult({required this.throughId});
-
-  final int throughId;
+  ReadInboxResult();
 
   factory ReadInboxResult.fromJson(Map<String, dynamic> json) {
-    return ReadInboxResult(throughId: json['through_id'] as int);
+    return ReadInboxResult();
   }
 
-  Map<String, dynamic> toJson() => {'through_id': throughId};
+  Map<String, dynamic> toJson() => {};
 }
 
 final class RenameParams {
@@ -1799,29 +1668,15 @@ final class RenameParams {
 }
 
 final class RenameResult {
-  RenameResult({
-    required this.conversationId,
-    required this.title,
-    required this.titleSource,
-  });
+  RenameResult({required this.title});
 
-  final String conversationId;
   final String title;
-  final WireTitleSource titleSource;
 
   factory RenameResult.fromJson(Map<String, dynamic> json) {
-    return RenameResult(
-      conversationId: json['conversation_id'] as String,
-      title: json['title'] as String,
-      titleSource: WireTitleSource.fromJson(json['title_source']),
-    );
+    return RenameResult(title: json['title'] as String);
   }
 
-  Map<String, dynamic> toJson() => {
-    'conversation_id': conversationId,
-    'title': title,
-    'title_source': titleSource.toJson(),
-  };
+  Map<String, dynamic> toJson() => {'title': title};
 }
 
 final class ReportPhoneActionParams {
@@ -1941,48 +1796,26 @@ final class RespondParams {
 }
 
 final class RespondResult {
-  RespondResult({
-    required this.accepted,
-    required this.conversationId,
-    required this.promptId,
-    required this.reason,
-  });
-
-  final bool accepted;
-  final String conversationId;
-  final String promptId;
-  final WirePromptCloseReason reason;
+  RespondResult();
 
   factory RespondResult.fromJson(Map<String, dynamic> json) {
-    return RespondResult(
-      accepted: json['accepted'] as bool,
-      conversationId: json['conversation_id'] as String,
-      promptId: json['prompt_id'] as String,
-      reason: WirePromptCloseReason.fromJson(json['reason']),
-    );
+    return RespondResult();
   }
 
-  Map<String, dynamic> toJson() => {
-    'accepted': accepted,
-    'conversation_id': conversationId,
-    'prompt_id': promptId,
-    'reason': reason.toJson(),
-  };
+  Map<String, dynamic> toJson() => {};
 }
 
 final class RpcErrorData {
   RpcErrorData({
     required this.details,
-    required this.maxProtocolVersion,
-    required this.minProtocolVersion,
+    this.protocolVersion,
     this.providerMessage,
     required this.reason,
     this.resetsAtMs,
   });
 
   final String details;
-  final int? maxProtocolVersion;
-  final int? minProtocolVersion;
+  final int? protocolVersion;
   final String? providerMessage;
   final String reason;
   final int? resetsAtMs;
@@ -1990,12 +1823,9 @@ final class RpcErrorData {
   factory RpcErrorData.fromJson(Map<String, dynamic> json) {
     return RpcErrorData(
       details: json['details'] as String,
-      maxProtocolVersion: json['max_protocol_version'] == null
+      protocolVersion: json['protocol_version'] == null
           ? null
-          : json['max_protocol_version'] as int,
-      minProtocolVersion: json['min_protocol_version'] == null
-          ? null
-          : json['min_protocol_version'] as int,
+          : json['protocol_version'] as int,
       providerMessage: json['provider_message'] == null
           ? null
           : json['provider_message'] as String,
@@ -2008,8 +1838,7 @@ final class RpcErrorData {
 
   Map<String, dynamic> toJson() => {
     'details': details,
-    'max_protocol_version': maxProtocolVersion,
-    'min_protocol_version': minProtocolVersion,
+    if (protocolVersion != null) 'protocol_version': protocolVersion,
     if (providerMessage != null) 'provider_message': providerMessage,
     'reason': reason,
     if (resetsAtMs != null) 'resets_at_ms': resetsAtMs,
@@ -2041,20 +1870,17 @@ final class SaidLineWire {
 final class ScreenRequestEventParams {
   ScreenRequestEventParams({
     required this.conversationId,
-    this.elements,
     this.picture,
     required this.requestId,
   });
 
   final String conversationId;
-  final bool? elements;
   final bool? picture;
   final String requestId;
 
   factory ScreenRequestEventParams.fromJson(Map<String, dynamic> json) {
     return ScreenRequestEventParams(
       conversationId: json['conversation_id'] as String,
-      elements: json['elements'] == null ? null : json['elements'] as bool,
       picture: json['picture'] == null ? null : json['picture'] as bool,
       requestId: json['request_id'] as String,
     );
@@ -2062,7 +1888,6 @@ final class ScreenRequestEventParams {
 
   Map<String, dynamic> toJson() => {
     'conversation_id': conversationId,
-    if (elements == true) 'elements': elements,
     if (picture != null) 'picture': picture,
     'request_id': requestId,
   };
@@ -2195,17 +2020,9 @@ final class SendParams {
 }
 
 final class SendResult {
-  SendResult({
-    this.attachments,
-    required this.clientMessageId,
-    required this.conversationId,
-    required this.deduplicated,
-    this.pending,
-  });
+  SendResult({this.attachments, required this.deduplicated, this.pending});
 
   final List<AttachmentWire>? attachments;
-  final String clientMessageId;
-  final String conversationId;
   final bool deduplicated;
   final bool? pending;
 
@@ -2217,8 +2034,6 @@ final class SendResult {
               for (final item in json['attachments'] as List<dynamic>)
                 AttachmentWire.fromJson(item),
             ],
-      clientMessageId: json['client_message_id'] as String,
-      conversationId: json['conversation_id'] as String,
       deduplicated: json['deduplicated'] as bool,
       pending: json['pending'] == null ? null : json['pending'] as bool,
     );
@@ -2229,8 +2044,6 @@ final class SendResult {
       'attachments': attachments
           ?.map((item) => item.toJson())
           .toList(growable: false),
-    'client_message_id': clientMessageId,
-    'conversation_id': conversationId,
     'deduplicated': deduplicated,
     if (pending == true) 'pending': pending,
   };
@@ -2298,7 +2111,6 @@ final class SlashCommandWire {
   SlashCommandWire({
     required this.aliases,
     required this.argsHint,
-    required this.category,
     required this.description,
     required this.name,
     required this.subcommands,
@@ -2306,7 +2118,6 @@ final class SlashCommandWire {
 
   final List<String> aliases;
   final String? argsHint;
-  final String? category;
   final String description;
   final String name;
   final List<String> subcommands;
@@ -2317,7 +2128,6 @@ final class SlashCommandWire {
         for (final item in json['aliases'] as List<dynamic>) item as String,
       ],
       argsHint: json['args_hint'] == null ? null : json['args_hint'] as String,
-      category: json['category'] == null ? null : json['category'] as String,
       description: json['description'] as String,
       name: json['name'] as String,
       subcommands: [
@@ -2329,7 +2139,6 @@ final class SlashCommandWire {
   Map<String, dynamic> toJson() => {
     'aliases': aliases,
     'args_hint': argsHint,
-    'category': category,
     'description': description,
     'name': name,
     'subcommands': subcommands,
@@ -2366,13 +2175,11 @@ final class SlashConfirmPromptWire {
   SlashConfirmPromptWire({
     required this.actions,
     required this.message,
-    required this.timeoutSeconds,
     required this.title,
   });
 
   final List<SlashConfirmActionWire> actions;
   final String message;
-  final int? timeoutSeconds;
   final String title;
 
   factory SlashConfirmPromptWire.fromJson(Map<String, dynamic> json) {
@@ -2382,9 +2189,6 @@ final class SlashConfirmPromptWire {
           SlashConfirmActionWire.fromJson(item),
       ],
       message: json['message'] as String,
-      timeoutSeconds: json['timeout_seconds'] == null
-          ? null
-          : json['timeout_seconds'] as int,
       title: json['title'] as String,
     );
   }
@@ -2392,7 +2196,6 @@ final class SlashConfirmPromptWire {
   Map<String, dynamic> toJson() => {
     'actions': actions.map((item) => item.toJson()).toList(growable: false),
     'message': message,
-    'timeout_seconds': timeoutSeconds,
     'title': title,
   };
 }
@@ -2482,17 +2285,17 @@ final class SpokenTurnWire {
 
 final class StartLiveParams {
   StartLiveParams({
-    this.agentName,
+    required this.agentName,
     required this.conversationId,
-    this.language,
+    required this.language,
     required this.offerSdp,
     this.timeZone,
     this.voice,
   });
 
-  final String? agentName;
+  final String agentName;
   final String conversationId;
-  final String? language;
+  final String language;
   final String offerSdp;
   final String? timeZone;
   final String? voice;
@@ -2510,11 +2313,9 @@ final class StartLiveParams {
     ))
       throw const FormatException('Unexpected field in StartLiveParams');
     return StartLiveParams(
-      agentName: json['agent_name'] == null
-          ? null
-          : json['agent_name'] as String,
+      agentName: json['agent_name'] as String,
       conversationId: json['conversation_id'] as String,
-      language: json['language'] == null ? null : json['language'] as String,
+      language: json['language'] as String,
       offerSdp: json['offer_sdp'] as String,
       timeZone: json['time_zone'] == null ? null : json['time_zone'] as String,
       voice: json['voice'] == null ? null : json['voice'] as String,
@@ -2522,9 +2323,9 @@ final class StartLiveParams {
   }
 
   Map<String, dynamic> toJson() => {
-    if (agentName != null) 'agent_name': agentName,
+    'agent_name': agentName,
     'conversation_id': conversationId,
-    if (language != null) 'language': language,
+    'language': language,
     'offer_sdp': offerSdp,
     if (timeZone != null) 'time_zone': timeZone,
     if (voice != null) 'voice': voice,
@@ -2532,19 +2333,15 @@ final class StartLiveParams {
 }
 
 final class StartLiveResult {
-  StartLiveResult({required this.answerSdp, required this.callId});
+  StartLiveResult({required this.answerSdp});
 
   final String answerSdp;
-  final String callId;
 
   factory StartLiveResult.fromJson(Map<String, dynamic> json) {
-    return StartLiveResult(
-      answerSdp: json['answer_sdp'] as String,
-      callId: json['call_id'] as String,
-    );
+    return StartLiveResult(answerSdp: json['answer_sdp'] as String);
   }
 
-  Map<String, dynamic> toJson() => {'answer_sdp': answerSdp, 'call_id': callId};
+  Map<String, dynamic> toJson() => {'answer_sdp': answerSdp};
 }
 
 final class StepDeltaEventParams {
@@ -2646,22 +2443,15 @@ final class StopParams {
 }
 
 final class StopResult {
-  StopResult({required this.conversationId, required this.stopped});
+  StopResult({required this.stopped});
 
-  final String conversationId;
   final bool stopped;
 
   factory StopResult.fromJson(Map<String, dynamic> json) {
-    return StopResult(
-      conversationId: json['conversation_id'] as String,
-      stopped: json['stopped'] as bool,
-    );
+    return StopResult(stopped: json['stopped'] as bool);
   }
 
-  Map<String, dynamic> toJson() => {
-    'conversation_id': conversationId,
-    'stopped': stopped,
-  };
+  Map<String, dynamic> toJson() => {'stopped': stopped};
 }
 
 final class SyncParams {
@@ -3011,16 +2801,6 @@ final class VisibilityParams {
   };
 }
 
-final class VisibilityResult {
-  VisibilityResult();
-
-  factory VisibilityResult.fromJson(Map<String, dynamic> json) {
-    return VisibilityResult();
-  }
-
-  Map<String, dynamic> toJson() => {};
-}
-
 enum WireConversationAction {
   CREATED('created'),
   UPDATED('updated'),
@@ -3143,24 +2923,6 @@ enum WirePromptActionStyle {
   };
 }
 
-enum WirePromptCloseReason {
-  ANSWERED('answered'),
-  SKIPPED('skipped'),
-  TIMED_OUT('timed_out'),
-  CANCELLED('cancelled');
-
-  const WirePromptCloseReason(this.value);
-  final String value;
-  String toJson() => value;
-  factory WirePromptCloseReason.fromJson(Object? json) => switch (json) {
-    'answered' => WirePromptCloseReason.ANSWERED,
-    'skipped' => WirePromptCloseReason.SKIPPED,
-    'timed_out' => WirePromptCloseReason.TIMED_OUT,
-    'cancelled' => WirePromptCloseReason.CANCELLED,
-    _ => throw const FormatException('Invalid WirePromptCloseReason'),
-  };
-}
-
 enum WirePromptKind {
   QUESTION('question'),
   APPROVAL('approval'),
@@ -3277,22 +3039,6 @@ enum WireTapGesture {
   };
 }
 
-enum WireTitleSource {
-  DERIVED('derived'),
-  LLM('llm'),
-  USER('user');
-
-  const WireTitleSource(this.value);
-  final String value;
-  String toJson() => value;
-  factory WireTitleSource.fromJson(Object? json) => switch (json) {
-    'derived' => WireTitleSource.DERIVED,
-    'llm' => WireTitleSource.LLM,
-    'user' => WireTitleSource.USER,
-    _ => throw const FormatException('Invalid WireTitleSource'),
-  };
-}
-
 enum WireTurnStatus {
   STARTED('started'),
   FINISHED('finished'),
@@ -3312,7 +3058,7 @@ enum WireTurnStatus {
 }
 
 const rpcCompressionDictionary =
-    "\"reason\":\"invalid_params\",\"details\":\"gateway_unavailable\"unauthorized\"error\":{\"code\":-32602,\"message\":\"Invalid params\",\"data\":{\"reason\":\"not_found\",\"current_model\":\"\",\"current_provider\":\"\",\"current_provider_name\":\"\",\"providers\":[{\"slug\":\"\",\"name\":\"\",\"is_current\":false,\"total_models\":\"plan_line\":\"\",\"models\":[{\"model_id\":\"\",\"label\":\"\",\"is_current\":false}\"model_picker\",\"choice_picker\",\"slash_confirm\",\"timeout_seconds\":300\"command\":\"\",\"reason\":\"\",\"actions\":[{\"label\":\"\",\"choice\":\"\",\"style\":\"\"question\":{\"question\":\"\",\"choices\":[{\"label\":\"\",\"recommended\":false}],\"multi_select\":false,\"allow_free_text\":true,\"allow_skip\":true},\"approval\":null{\"commands\":[{\"name\":\"\",\"description\":\"\",\"aliases\":[],\"args_hint\":\"\",\"category\":\"\",\"subcommands\":[]},{\"name\":\"\"method\":\"phone_action\",\"action\":{\"kind\":\"tap\",\"app\":\"\",\"element\":\"method\":\"report_phone_action\",\"params\":{\"app\":\"\",\"elements\":\"\",\"request_id\":\"\"method\":\"screen_request\",\"params\":{\"request_id\":\"\",\"picture\":true,\"method\":\"share_screen\",\"params\":{\"app\":\"\",\"request_id\":\"\"method\":\"respond\",\"params\":{\"choice\":\"\",\"conversation_id\":\"\",\"prompt_id\":\"\"method\":\"start_live\",\"params\":{\"offer_sdp\":\"\\r\\na=\"method\":\"look_at_screen\",\"params\":{\"method\":\"live_status\"\"method\":\"rename\",\"params\":{\"method\":\"delete\",\"params\":{\"method\":\"stop\"\"method\":\"search\",\"params\":{\"before_id\":,\"query\":\"{\"matches\":[{\"conversation_id\":\"\",\"message_id\":,\"role\":\"user\",\"timestamp_ms\":\"match_count\":1,\"snippet\":[{\"text\":\"\",\"matched\":false},{\"text\":\"\",\"matched\":true}\"method\":\"read_inbox\",\"params\":{\"through_id\":\"method\":\"prompt_closed\",\"params\":{\"prompt_id\":\"\",\"kind\":\"approval\",\"reason\":\"\"method\":\"prompt\",\"params\":{\"event_id\":\"\",\"prompt_id\":\"\",\"conversation_id\":\"\"method\":\"inbox\",\"params\":{\"card_id\":,\"title\":null,\"content\":\"\",\"created_at_ms\":\"is_read\":false,\"conversation_id\":null}\"method\":\"pending_message\",\"params\":{\"conversation_id\":\"\",\"client_message_id\":\"\"text\":\"\",\"is_queued\":false,\"removed\":false}\"method\":\"get_attachment\",\"params\":{\"id\":\"\",\"offset\":\"file_sha256\":\"\",\"method\":\"upload_offset\"\"method\":\"upload_chunk\",\"params\":{\"client_message_id\":\"\",\"offset\":{\"jsonrpc\":\"2.0\",\"result\":{\"next_offset\":\"attachments\":[{\"id\":\"\",\"name\":\"\",\"mime_type\":\"image/jpeg\",\"size_bytes\":\"inline_image\":true}],\"inline_image\":false,\"sha256\":\"\"method\":\"send\",\"params\":{\"can_control_phone\":true,\"can_show_screen\":true,\"client_message_id\":\"\",\"conversation_id\":\"\",\"from_live\":true,\"text\":\"{\"jsonrpc\":\"2.0\",\"result\":{\"conversation_id\":\"\",\"client_message_id\":\"\"deduplicated\":false},\"id\":\"method\":\"sync\",\"params\":{\"conversation_cursor\":\"\",\"inbox_revision\":\"known_prompt_ids\":[]},\"id\":{\"jsonrpc\":\"2.0\",\"method\":\"synced\",\"params\":{\"result\":{\"conversation_cursor\":\"\"inbox_revision\":0,\"reset_conversations\":false,\"deleted_conversation_ids\":[],\"closed_prompt_ids\":[],\"conversations\":[],\"prompts\":[],\"inbox\":[]}}\"method\":\"history\",\"params\":{\"after_id\":,\"conversation_id\":\"\",\"fingerprint\":\"v2:\"limit\":50},\"id\":{\"jsonrpc\":\"2.0\",\"result\":{\"conversation_id\":\"\",\"messages\":[{\"message_id\":\"role\":\"user\",\"content\":\"\",\"timestamp_ms\":\"steps\":[]}],\"has_more\":false,\"unchanged\":true,\"fingerprint\":\"v2:\"method\":\"visibility\",\"params\":{\"can_control_phone\":true,\"conversation_id\":\"\"previews\":[\"\"],\"screen_conversation_id\":\"\"method\":\"read_conversation\",\"params\":{\"conversation_id\":\"\",\"through_id\":{\"jsonrpc\":\"2.0\",\"method\":\"conversation_read\",\"params\":{\"conversation_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"conversation\",\"params\":{\"conversation_id\":\"\"action\":\"updated\",\"timestamp_ms\":17,\"title\":\"\",\"title_source\":\"llm\",\"latest_message_id\":,\"latest_message_preview\":\"\",\"last_read_message_id\":\"created_at_ms\":17,\"updated_at_ms\":17},{\"conversation_id\":\"\",\"title\":\"\",\"emoji\":\"{\"jsonrpc\":\"2.0\",\"method\":\"turn\",\"params\":{\"event_id\":\"\",\"conversation_id\":\"\"status\":\"started\",\"status\":\"finished\",\"timestamp_ms\":17,\"client_message_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"message\",\"params\":{\"event_id\":\"\",\"activity\":{\"steps\":[\"conversation_id\":\"\",\"role\":\"assistant\",\"content\":\"\",\"timestamp_ms\":17,\"message_id\":,\"client_message_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"activity\",\"params\":{\"steps\":[{\"jsonrpc\":\"2.0\",\"method\":\"step\",\"params\":{\"conversation_id\":\"\",\"step_id\":\"\"kind\":\"tool\",\"status\":\"running\",\"timestamp_ms\":17,\"tool_name\":\"\",\"arguments\":\"{\"kind\":\"thought\",\"status\":\"completed\",\"timestamp_ms\":17,\"duration_ms\":\"text\":\"\",\"result\":\"{\\\"\",\"error\":null{\"jsonrpc\":\"2.0\",\"method\":\"step_delta\",\"params\":{\"conversation_id\":\"\"step_id\":\"\",\"delta\":\" the \"}}{\"jsonrpc\":\"2.0\",\"method\":\"delta\",\"params\":{\"conversation_id\":\"\",\"delta\":\"\",\"timestamp_ms\":17,\"reset\":false}}";
+    "\"reason\":\"invalid_params\",\"details\":\"gateway_unavailable\"unauthorized\"error\":{\"code\":-32602,\"message\":\"Invalid params\",\"data\":{\"reason\":\"not_found\",\"current_model\":\"\",\"current_provider_name\":\"\",\"providers\":[{\"slug\":\"\",\"name\":\"\",\"is_current\":false,\"total_models\":\"plan_line\":\"\",\"models\":[{\"model_id\":\"\",\"label\":\"\",\"is_current\":false}\"model_picker\",\"choice_picker\",\"slash_confirm\",\"timeout_seconds\":300\"command\":\"\",\"reason\":\"\",\"actions\":[{\"label\":\"\",\"choice\":\"\",\"style\":\"\"question\":{\"question\":\"\",\"choices\":[{\"label\":\"\",\"recommended\":false}],\"multi_select\":false},\"approval\":null{\"commands\":[{\"name\":\"\",\"description\":\"\",\"aliases\":[],\"args_hint\":\"\",\"subcommands\":[]},{\"name\":\"\"method\":\"phone_action\",\"action\":{\"kind\":\"tap\",\"app\":\"\",\"element\":\"method\":\"report_phone_action\",\"params\":{\"app\":\"\",\"elements\":\"\",\"request_id\":\"\"method\":\"screen_request\",\"params\":{\"request_id\":\"\",\"picture\":true,\"method\":\"share_screen\",\"params\":{\"app\":\"\",\"request_id\":\"\"method\":\"respond\",\"params\":{\"choice\":\"\",\"conversation_id\":\"\",\"prompt_id\":\"\"method\":\"start_live\",\"params\":{\"offer_sdp\":\"\\r\\na=\"method\":\"look_at_screen\",\"params\":{\"method\":\"live_status\"\"method\":\"rename\",\"params\":{\"method\":\"delete\",\"params\":{\"method\":\"stop\"\"method\":\"search\",\"params\":{\"before_id\":,\"query\":\"{\"matches\":[{\"conversation_id\":\"\",\"message_id\":,\"role\":\"user\",\"timestamp_ms\":\"match_count\":1,\"snippet\":[{\"text\":\"\",\"matched\":false},{\"text\":\"\",\"matched\":true}\"method\":\"read_inbox\",\"params\":{\"through_id\":\"method\":\"prompt_closed\",\"params\":{\"prompt_id\":\"\"method\":\"prompt\",\"params\":{\"event_id\":\"\",\"prompt_id\":\"\",\"conversation_id\":\"\"method\":\"inbox\",\"params\":{\"card_id\":,\"title\":null,\"content\":\"\",\"created_at_ms\":\"is_read\":false,\"conversation_id\":null}\"method\":\"pending_message\",\"params\":{\"conversation_id\":\"\",\"client_message_id\":\"\"text\":\"\",\"is_queued\":false,\"removed\":false}\"method\":\"get_attachment\",\"params\":{\"id\":\"\",\"offset\":\"file_sha256\":\"\",\"method\":\"upload_offset\"\"method\":\"upload_chunk\",\"params\":{\"client_message_id\":\"\",\"offset\":{\"jsonrpc\":\"2.0\",\"result\":{\"next_offset\":\"attachments\":[{\"id\":\"\",\"name\":\"\",\"mime_type\":\"image/jpeg\",\"size_bytes\":\"inline_image\":true}],\"inline_image\":false,\"sha256\":\"\"method\":\"send\",\"params\":{\"can_control_phone\":true,\"can_show_screen\":true,\"client_message_id\":\"\",\"conversation_id\":\"\",\"from_live\":true,\"text\":\"{\"jsonrpc\":\"2.0\",\"result\":{\"deduplicated\":false},\"id\":\"method\":\"sync\",\"params\":{\"conversation_cursor\":\"\",\"inbox_revision\":\"known_prompt_ids\":[]},\"id\":{\"jsonrpc\":\"2.0\",\"method\":\"synced\",\"params\":{\"result\":{\"conversation_cursor\":\"\"inbox_revision\":0,\"reset_conversations\":false,\"deleted_conversation_ids\":[],\"closed_prompt_ids\":[],\"conversations\":[],\"prompts\":[],\"inbox\":[]}}\"method\":\"history\",\"params\":{\"after_id\":,\"conversation_id\":\"\",\"fingerprint\":\"v1:\"limit\":50},\"id\":{\"jsonrpc\":\"2.0\",\"result\":{\"messages\":[{\"message_id\":\"role\":\"user\",\"content\":\"\",\"timestamp_ms\":\"steps\":[]}],\"has_more\":false,\"unchanged\":true},\"id\":\"method\":\"visibility\",\"params\":{\"can_control_phone\":true,\"conversation_id\":\"\"previews\":[\"\"],\"screen_conversation_id\":\"\"method\":\"read_conversation\",\"params\":{\"conversation_id\":\"\",\"through_id\":{\"jsonrpc\":\"2.0\",\"method\":\"conversation_read\",\"params\":{\"conversation_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"conversation\",\"params\":{\"conversation_id\":\"\"action\":\"updated\",\"timestamp_ms\":17,\"title\":\"\",\"latest_message_id\":,\"latest_message_preview\":\"\",\"last_read_message_id\":\"created_at_ms\":17,\"updated_at_ms\":17},{\"conversation_id\":\"\",\"title\":\"\",\"emoji\":\"{\"jsonrpc\":\"2.0\",\"method\":\"turn\",\"params\":{\"event_id\":\"\",\"conversation_id\":\"\"status\":\"started\",\"status\":\"finished\",\"timestamp_ms\":17,\"client_message_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"message\",\"params\":{\"event_id\":\"\",\"activity\":{\"steps\":[\"conversation_id\":\"\",\"role\":\"assistant\",\"content\":\"\",\"timestamp_ms\":17,\"message_id\":,\"client_message_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"activity\",\"params\":{\"steps\":[{\"jsonrpc\":\"2.0\",\"method\":\"step\",\"params\":{\"conversation_id\":\"\",\"step_id\":\"\"kind\":\"tool\",\"status\":\"running\",\"timestamp_ms\":17,\"tool_name\":\"\",\"arguments\":\"{\"kind\":\"thought\",\"status\":\"completed\",\"timestamp_ms\":17,\"duration_ms\":\"text\":\"\",\"result\":\"{\\\"\",\"error\":null{\"jsonrpc\":\"2.0\",\"method\":\"step_delta\",\"params\":{\"conversation_id\":\"\"step_id\":\"\",\"delta\":\" the \"}}{\"jsonrpc\":\"2.0\",\"method\":\"delta\",\"params\":{\"conversation_id\":\"\",\"delta\":\"\",\"reset\":false}}";
 const rpcMethodAck = 'ack';
 const rpcMethodAddSpokenLines = 'add_spoken_lines';
 const rpcMethodBeginPush = 'begin_push';
@@ -3385,8 +3131,6 @@ const rpcErrorNotFound = -32005;
 const rpcErrorPairingUnavailable = -32002;
 const rpcErrorUnauthorized = -32003;
 const rpcErrorUnsupportedProtocolVersion = -32001;
-const rpcErrorMethodNotFound = -32601;
-const rpcErrorParseError = -32700;
 
 final class WireRequest<T> {
   const new _(this.method, this.params, this.decode);
@@ -3589,7 +3333,6 @@ T? dispatchWireEvent<T>(
   required T Function(StepDeltaEventParams) stepDelta,
   required T Function(SyncedEventParams) synced,
   required T Function(TurnEventParams) turn,
-  required T Function(String, Map<String, dynamic>) unknown,
 }) => switch (method) {
   rpcEventActivity =>
     json == null ? null : activity(ActivityEventParams.fromJson(json)),
@@ -3623,5 +3366,5 @@ T? dispatchWireEvent<T>(
   rpcEventSynced =>
     json == null ? null : synced(SyncedEventParams.fromJson(json)),
   rpcEventTurn => json == null ? null : turn(TurnEventParams.fromJson(json)),
-  _ => unknown(method, json ?? const {}),
+  _ => null,
 };

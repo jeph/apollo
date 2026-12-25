@@ -98,7 +98,6 @@ class _AssistantSheetControlsState extends State<AssistantSheetControls> {
                 ),
                 if (introducing)
                   LiveIntroduction(
-                    offersSharing: _controller.offersScreenSharing,
                     onStart: () =>
                         unawaited(_controller.acceptLiveIntroduction()),
                     onDecline: _controller.declineLiveIntroduction,

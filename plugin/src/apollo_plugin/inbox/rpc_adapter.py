@@ -73,4 +73,4 @@ class InboxRpcAdapter:
         request: rpc_domain.ReadInboxRequest,
     ) -> rpc_domain.ReadInboxResponse:
         await self._inbox.mark_read(request.through_id)
-        return rpc_domain.ReadInboxResponse(through_id=request.through_id)
+        return rpc_domain.ReadInboxResponse()

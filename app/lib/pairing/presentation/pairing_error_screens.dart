@@ -158,7 +158,7 @@ class ProtocolVersionMismatchScreen extends StatelessWidget {
                   ),
                   ApolloInfoRow(
                     label: 'Hermes plugin',
-                    value: mismatch.pluginProtocolLabel,
+                    value: 'protocol ${mismatch.pluginProtocolVersion}',
                     isMono: true,
                   ),
                 ],

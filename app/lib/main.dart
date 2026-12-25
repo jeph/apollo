@@ -375,10 +375,7 @@ Future<void> main() async {
       bubble: SharedPreferencesAssistantBubble(),
       live: (
         settings: liveSettings,
-        setup: RpcLiveSetup(
-          () => gatewayClient.rpcClient,
-          canStartLive: () => gatewayClient.canStartLive,
-        ),
+        setup: RpcLiveSetup(() => gatewayClient.rpcClient),
       ),
       phoneControl: (
         platform: phoneControl,
@@ -421,7 +418,7 @@ Future<void> main() async {
             timeZone: () =>
                 const MethodChannel('apollo/time-zone')
                     .invokeMethod<String>('name'),
-            agentName: () => agent.customName,
+            agentName: () => agent.name,
           ),
           conversationId: conversationId,
           voice: liveSettings.preferences.voice,
@@ -436,7 +433,7 @@ Future<void> main() async {
           share: AndroidScreenShare(const MethodChannel('apollo/live-screen')),
           reader: RpcScreenReader(
             () => gatewayClient.rpcClient,
-            agentName: () => agent.customName,
+            agentName: () => agent.name,
           ),
         ),
         startTimer: Timer.new,

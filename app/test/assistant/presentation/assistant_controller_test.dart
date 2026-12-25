@@ -268,7 +268,7 @@ void main() {
         final stop = stack.gatewayClient.pendingStopCompleter = Completer();
         await send('Follow-up');
         assistant.startNewChat();
-        stop.complete(ChatStopReceipt(conversationId: 'conv-1', stopped: true));
+        stop.complete(true);
         await pumpEventQueue();
         final sent = stack.gatewayClient.sentMessages.last;
         expect((sent.conversationId, sent.text), ('conv-1', 'Follow-up'));
@@ -874,13 +874,7 @@ void main() {
       await pressStop();
       expect(assistant.mood, AssistantMood.resting);
       expect(stack.gatewayClient.stopRequests, isEmpty);
-      receipt.complete(
-        ChatSendReceipt(
-          conversationId: 'conv-1',
-          clientMessageId: 'msg-1',
-          deduplicated: false,
-        ),
-      );
+      receipt.complete(ChatSendReceipt(deduplicated: false));
       await startTurn();
       expect(stack.gatewayClient.stopRequests, ['conv-1']);
     });
@@ -897,9 +891,7 @@ void main() {
           await pressStop();
           expect(assistant.mood, AssistantMood.resting);
           stack.gatewayClient.pendingStopCompleter = null;
-          stop.complete(
-            ChatStopReceipt(conversationId: 'conv-1', stopped: !alreadyOver),
-          );
+          stop.complete(!alreadyOver);
           await pumpEventQueue();
           await turn(ChatTurnStatus.stopped);
           expect(stack.gatewayClient.stopRequests, ['conv-1']);
@@ -938,13 +930,9 @@ void main() {
     test('should stop the turn before a new message', () async {
       await ask('First');
       final stopsBeforeSend = <int>[];
-      stack.gatewayClient.onSendMessage = (request) async {
+      stack.gatewayClient.onSendMessage = (_) async {
         stopsBeforeSend.add(stack.gatewayClient.stopRequests.length);
-        return ChatSendReceipt(
-          conversationId: request.conversationId,
-          clientMessageId: request.clientMessageId,
-          deduplicated: false,
-        );
+        return ChatSendReceipt(deduplicated: false);
       };
       await send('Second');
       expect(stopsBeforeSend, [1]);
@@ -1009,10 +997,7 @@ void main() {
 
     test('should become a draft with the others when several answers '
         'fail', () async {
-      final answers = [
-        Completer<ChatRespondReceipt>(),
-        Completer<ChatRespondReceipt>(),
-      ];
+      final answers = [Completer<void>(), Completer<void>()];
       stack.gatewayClient.onRespondToPrompt = (_) =>
           answers[stack.gatewayClient.promptResponses.length - 1].future;
       await ask('Plan a trip');
@@ -1032,14 +1017,6 @@ void main() {
 
     final withoutText = <String, Future<void> Function()>{
       'an approval': askPermission,
-      'a choice-only question': () => prompt(
-        ChatPromptKind.question,
-        question: ChatQuestionPrompt(
-          question: 'Which city?',
-          choices: const [ChatPromptChoice(label: 'Lisboa')],
-          allowFreeText: false,
-        ),
-      ),
       'a question with several answers': () => prompt(
         ChatPromptKind.question,
         question: ChatQuestionPrompt(
@@ -1342,7 +1319,7 @@ void main() {
     for (final returned in [false, true]) {
       test('should go back to the chat they were meant for when they fail '
           '${returned ? 'after returning to it' : 'elsewhere'}', () async {
-        final answer = Completer<ChatRespondReceipt>();
+        final answer = Completer<void>();
         stack.gatewayClient.onRespondToPrompt = (_) => answer.future;
         await ask('Plan a trip');
         await prompt(
@@ -1929,15 +1906,7 @@ void main() {
         question: ChatQuestionPrompt(question: 'Which one?'),
       );
       expect(await assistant.submit('The yellow one'), isTrue);
-      await hermes(
-        ChatPromptClosedEvent(
-          conversationId: 'conv-1',
-          promptId: 'prompt:1',
-          kind: ChatPromptKind.question,
-          reason: ChatPromptCloseReason.answered,
-          timestamp: stack.clock.now(),
-        ),
-      );
+      await hermes(const ChatPromptClosedEvent('prompt:1'));
       expect(assistant.screenConversationId, isNull);
       await close();
       expect(assistant.screenConversationId, isNull);
@@ -1950,15 +1919,7 @@ void main() {
         question: ChatQuestionPrompt(question: 'Which one?'),
       );
       expect(await assistant.submit('The yellow one'), isTrue);
-      await hermes(
-        ChatPromptClosedEvent(
-          conversationId: 'conv-1',
-          promptId: 'prompt:1',
-          kind: ChatPromptKind.question,
-          reason: ChatPromptCloseReason.answered,
-          timestamp: stack.clock.now(),
-        ),
-      );
+      await hermes(const ChatPromptClosedEvent('prompt:1'));
       await close();
       expect(assistant.screenConversationId, 'conv-1');
     });

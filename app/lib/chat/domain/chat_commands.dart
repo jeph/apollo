@@ -8,7 +8,6 @@ final class SlashCommand {
     required this.description,
     List<String> aliases = const [],
     this.argsHint,
-    this.category,
     List<String> subcommands = const [],
   }) : aliases = List<String>.unmodifiable(aliases),
        subcommands = List<String>.unmodifiable(subcommands);
@@ -17,7 +16,6 @@ final class SlashCommand {
   final String description;
   final List<String> aliases;
   final String? argsHint;
-  final String? category;
   final List<String> subcommands;
 
   bool get expectsArguments =>
@@ -31,7 +29,6 @@ final class SlashCommand {
             other.name == name &&
             other.description == description &&
             other.argsHint == argsHint &&
-            other.category == category &&
             listsEqual(other.aliases, aliases) &&
             listsEqual(other.subcommands, subcommands));
   }
@@ -42,7 +39,6 @@ final class SlashCommand {
     description,
     Object.hashAll(aliases),
     argsHint,
-    category,
     Object.hashAll(subcommands),
   );
 
@@ -59,14 +55,12 @@ final class SlashCommandSuggestion {
     required this.displayCommand,
     required this.insertText,
     required this.description,
-    this.subcommand,
   });
 
   final SlashCommand command;
   final String displayCommand;
   final String insertText;
   final String description;
-  final String? subcommand;
 
   @override
   bool operator ==(Object other) {
@@ -75,13 +69,12 @@ final class SlashCommandSuggestion {
             other.command == command &&
             other.displayCommand == displayCommand &&
             other.insertText == insertText &&
-            other.description == description &&
-            other.subcommand == subcommand);
+            other.description == description);
   }
 
   @override
   int get hashCode =>
-      Object.hash(command, displayCommand, insertText, description, subcommand);
+      Object.hash(command, displayCommand, insertText, description);
 }
 
 bool isSlashCommandText(String raw) {
@@ -179,7 +172,6 @@ List<SlashCommandSuggestion> _filterSubcommandSuggestions(
       displayCommand: display,
       insertText: display,
       description: parent.description,
-      subcommand: subcommand,
     );
     (prefix ? prefixMatches : substringMatches).add(suggestion);
   }

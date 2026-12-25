@@ -100,9 +100,6 @@ pub(super) fn handle_incoming_message(raw: &str) -> Option<ControlAction> {
     }
 
     let decode: fn(Value) -> Option<Request> = match method.as_str() {
-        wire::METHOD_PING => {
-            return encode_success(id, wire::PingResult { ok: true }).map(ControlAction::Reply);
-        }
         wire::METHOD_BEGIN_PUSH => decode_begin_push,
         wire::METHOD_CONFIRM_PUSH => decode_confirm_push,
         wire::METHOD_PUSH => decode_push,
@@ -323,21 +320,6 @@ mod control_rpc_codec {
     }
 
     #[test]
-    fn should_reply_ok_to_ping_request() -> Result<(), Box<dyn Error>> {
-        let raw = r#"{"jsonrpc":"2.0","id":42,"method":"ping"}"#;
-        let expected = json!({
-            "jsonrpc": "2.0",
-            "id": 42,
-            "result": { "ok": true }
-        });
-
-        let actual = read_reply(raw)?;
-
-        assert_eq!(actual, expected);
-        Ok(())
-    }
-
-    #[test]
     fn should_reply_method_not_found_for_unknown_request() -> Result<(), Box<dyn Error>> {
         let raw = r#"{"jsonrpc":"2.0","id":"req-1","method":"unknown_rpc"}"#;
         let expected = json!({
@@ -487,9 +469,9 @@ mod control_rpc_codec {
 
         for raw in [
             "[]",
-            r#"{"jsonrpc":"1.0","id":1,"method":"ping"}"#,
+            r#"{"jsonrpc":"1.0","id":1,"method":"push"}"#,
             r#"{"jsonrpc":"2.0","id":1}"#,
-            r#"{"jsonrpc":"2.0","id":{"bad":true},"method":"ping"}"#,
+            r#"{"jsonrpc":"2.0","id":{"bad":true},"method":"push"}"#,
         ] {
             let actual = read_reply(raw)?;
             assert_eq!(actual, expected, "unexpected response for payload '{raw}'");

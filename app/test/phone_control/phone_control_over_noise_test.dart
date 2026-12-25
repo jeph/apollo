@@ -77,11 +77,7 @@ void main() {
               })
               ..sendNotification('turn', {...question, 'status': 'started'});
           });
-          return {
-            'conversation_id': params['conversation_id'].asString,
-            'client_message_id': params['client_message_id'].asString,
-            'deduplicated': false,
-          };
+          return {'deduplicated': false};
         })
         ..registerMethod('report_phone_action', (json_rpc_2.Parameters params) {
           answer(reports, params);
@@ -168,7 +164,7 @@ void main() {
         {'kind': 'open_link', 'link': 'geo:0,0?q=Lisboa'},
       ),
       (
-        {'kind': 'tap', 'element': 4},
+        {'kind': 'tap', 'element': 4, 'gesture': 'tap'},
         {'kind': 'tap', 'element': 4, 'gesture': 'tap'},
       ),
       (
@@ -180,7 +176,7 @@ void main() {
         {'kind': 'tap', 'element': 4, 'gesture': 'double_tap'},
       ),
       (
-        {'kind': 'type', 'text': 'olá'},
+        {'kind': 'type', 'text': 'olá', 'replace': false, 'submit': false},
         {'kind': 'type', 'text': 'olá', 'replace': false, 'submit': false},
       ),
       (
@@ -209,7 +205,7 @@ void main() {
         {'kind': 'scroll', 'direction': 'down', 'element': 2},
       ),
       (
-        {'kind': 'swipe', 'x': 1, 'y': 2, 'to_x': 3, 'to_y': 4},
+        {'kind': 'swipe', 'x': 1, 'y': 2, 'to_x': 3, 'to_y': 4, 'hold': false},
         {'kind': 'swipe', 'x': 1, 'y': 2, 'toX': 3, 'toY': 4, 'hold': false},
       ),
       (
@@ -303,16 +299,16 @@ void main() {
     });
 
     for (final action in <Object?>[
-      {'kind': 'tap'},
-      {'kind': 'tap', 'x': 3},
-      {'kind': 'tap', 'element': 4, 'x': 3, 'y': 5},
-      {'kind': 'tap', 'element': 'four'},
+      {'kind': 'tap', 'gesture': 'tap'},
+      {'kind': 'tap', 'gesture': 'tap', 'x': 3},
+      {'kind': 'tap', 'gesture': 'tap', 'element': 4, 'x': 3, 'y': 5},
+      {'kind': 'tap', 'gesture': 'tap', 'element': 'four'},
       {'kind': 'open_app'},
       {'kind': 'open_link'},
-      {'kind': 'type', 'element': 4},
+      {'kind': 'type', 'element': 4, 'replace': false, 'submit': false},
       {'kind': 'scroll'},
       {'kind': 'scroll', 'direction': 'sideways'},
-      {'kind': 'swipe', 'x': 1, 'y': 2, 'to_x': 3},
+      {'kind': 'swipe', 'x': 1, 'y': 2, 'to_x': 3, 'hold': false},
       {'kind': 'press_key'},
       {'kind': 'perform', 'element': 4},
       {'kind': 'teleport'},
@@ -357,9 +353,8 @@ void main() {
       ]);
     });
 
-    test('should send the elements Hermes asks for', () async {
-      await request('screen_request', {'picture': false, 'elements': true});
-      await request('screen_request', {'elements': true});
+    test('should send the elements with or without a picture', () async {
+      await request('screen_request', {'picture': false});
       await request('screen_request', {});
 
       expect(screens, [
@@ -373,11 +368,6 @@ void main() {
           'app': 'Chrome',
           'data': [1],
           'elements': '[1] button "Add alarm"',
-        },
-        {
-          'request_id': 'request-1',
-          'app': 'Chrome',
-          'data': [1],
         },
       ]);
     });

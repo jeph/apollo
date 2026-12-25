@@ -9,10 +9,6 @@ class LiveRpcAdapter:
     def __init__(self, live: domain.LiveService) -> None:
         self._live = live
 
-    @property
-    def can_start_live(self) -> bool:
-        return self._live.can_start
-
     async def handle_start_live(
         self, request: rpc_domain.StartLiveRequest
     ) -> rpc_domain.StartLiveResponse:
@@ -22,7 +18,7 @@ class LiveRpcAdapter:
             voice=request.voice,
             language=request.language,
             time_zone=request.time_zone,
-            agent_name=request.agent_name or domain.DEFAULT_AGENT_NAME,
+            agent_name=request.agent_name,
         )
         try:
             call = await self._live.start(offer)
@@ -30,9 +26,7 @@ class LiveRpcAdapter:
             raise rpc_domain.InvalidParamsError(exc.details) from exc
         except domain.LiveError as exc:
             raise _rpc_error(exc) from exc
-        return rpc_domain.StartLiveResponse(
-            call_id=call.call_id, answer_sdp=call.answer_sdp
-        )
+        return rpc_domain.StartLiveResponse(call.answer_sdp)
 
     async def handle_look_at_screen(
         self, request: rpc_domain.LookAtScreenRequest
@@ -40,7 +34,7 @@ class LiveRpcAdapter:
         look = domain.Look(
             jpeg=request.jpeg,
             question=request.question,
-            agent_name=request.agent_name or domain.DEFAULT_AGENT_NAME,
+            agent_name=request.agent_name,
         )
         try:
             text = await self._live.look(look)
@@ -77,9 +71,7 @@ def _rpc_error(error: domain.LiveError) -> rpc_domain.RpcDomainError:
         case domain.NotSignedInError():
             return rpc_domain.LiveNotSignedInError()
         case domain.UsedUpError():
-            return rpc_domain.LiveUsedUpError(
-                resets_at_ms=error.resets_at_ms, provider_message=error.message
-            )
+            return rpc_domain.LiveUsedUpError(resets_at_ms=error.resets_at_ms)
         case domain.RefusedError():
             return rpc_domain.LiveRefusedError(error.message)
         case domain.TooSlowError():

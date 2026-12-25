@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:apollo/pairing/domain/pairing_code.dart';
+import 'package:apollo/pairing/domain/pairing_constants.dart';
 import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -41,7 +42,6 @@ void main() {
           sha256: sha256,
         );
 
-        expect(parsed.version, equals(2));
         expect(
           parsed.relayUri,
           equals(Uri.parse('wss://relay.example.com:8443/apollo')),
@@ -82,25 +82,28 @@ void main() {
       }
     });
 
-    test('should name the version when given a version 1 code', () async {
+    test('should name the version when it is unsupported', () async {
       final current = Uri.parse(await buildValidPairingCodeUri());
-      final legacy = current
+      final unsupported = current
           .replace(
             queryParameters: {
-              for (final entry in current.queryParameters.entries)
-                if (entry.key != 'challenge') entry.key: entry.value,
-              'v': '1',
+              ...current.queryParameters,
+              'v': '${pairingCodeVersion + 1}',
             },
           )
           .toString();
 
       await expectLater(
-        PairingCode.parse(legacy, allowCleartextRelay: false, sha256: sha256),
+        PairingCode.parse(
+          unsupported,
+          allowCleartextRelay: false,
+          sha256: sha256,
+        ),
         throwsA(
           isA<InvalidPairingCodeException>().having(
             (error) => error.message,
             'message',
-            'Unsupported pairing code version 1.',
+            'Unsupported pairing code version 2.',
           ),
         ),
       );
@@ -181,7 +184,7 @@ void main() {
         'https://example.com',
         'apollo://other?v=1',
         'apollo://pair?v=99&relay=wss://r&mailbox=m&pk=a&psk=b',
-        'apollo://pair?v=2&relay=wss://relay.example.com',
+        'apollo://pair?v=1&relay=wss://relay.example.com',
       ]) {
         await expectLater(
           PairingCode.parse(invalid, allowCleartextRelay: true, sha256: sha256),

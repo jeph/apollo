@@ -32,10 +32,10 @@ internal class AssistantLook(
     val keepsBubble: Boolean,
     val seat: OrbPlace?,
     val live: BubbleLook?,
-    val approval: LiveApproval? = null,
+    val approval: LiveApproval?,
 
     /** Null while the call can't share the screen. */
-    val sharing: SharingLook? = null
+    val sharing: SharingLook?
 ) {
     val keepsChat get() = title != null && keepsBubble
 

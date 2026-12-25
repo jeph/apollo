@@ -78,7 +78,6 @@ class _Gateway:
         session = jsonrpc_adapter.JsonRpcNoiseSession(
             channel,
             rpc_domain.CoreRpcService(
-                plugin_version="0.1.0",
                 handlers=rpc_domain.RpcHandlers(
                     share_screen_handler=rpc_adapter.ScreenRpcAdapter(self.screens)
                 ),
@@ -161,14 +160,12 @@ class TestScreenRequestContents:
     @pytest.mark.parametrize(
         ("picture", "can_control_phone", "extra"),
         [
-            pytest.param(True, True, {"elements": True}, id="both"),
-            pytest.param(
-                False, True, {"picture": False, "elements": True}, id="elements only"
-            ),
+            pytest.param(True, True, {}, id="both"),
+            pytest.param(False, True, {"picture": False}, id="elements only"),
             pytest.param(False, False, {}, id="a picture when nothing else is offered"),
         ],
     )
-    def test_should_ask_for_elements_only_while_the_phone_offers_control(
+    def test_should_only_skip_the_picture_while_the_phone_offers_control(
         self,
         engine: sqlalchemy.Engine,
         *,
@@ -491,7 +488,5 @@ def _invalid(details: str) -> dict[str, object]:
         "data": {
             "reason": "invalid_params",
             "details": details,
-            "min_protocol_version": None,
-            "max_protocol_version": None,
         },
     }

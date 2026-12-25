@@ -24,7 +24,6 @@ void main() {
       final expected = buildTestPairedGateway(
         relayUri: Uri.parse('wss://relay.example.com:8443'),
         deviceId: 'dev-secure-1',
-        deviceName: "Jeph's iPhone",
         relayPassword: 'pässword 🔑',
       );
 
@@ -39,7 +38,6 @@ void main() {
       expect(loaded.deviceSecret, equals(expected.deviceSecret));
       expect(loaded.previewKey, equals(expected.previewKey));
       expect(loaded.gatewayFingerprint, equals(expected.gatewayFingerprint));
-      expect(loaded.deviceName, equals(expected.deviceName));
       expect(loaded.relayPassword, equals(expected.relayPassword));
 
       expect(await storage.read(key: secureStorageKeyPreviewKey), isNotNull);
@@ -81,7 +79,6 @@ void main() {
         secureStorageKeyDeviceSecret: 'not-valid-key',
         secureStorageKeyPreviewKey: 'not-valid-key',
         secureStorageKeyGatewayFingerprint: '3F9AC21B77E04D18',
-        secureStorageKeyDeviceName: 'iPhone',
       });
       const repository = SecureStorageCredentialRepository(
         storage: FlutterSecureStorage(),

@@ -28,7 +28,6 @@ Map<String, Object?> _prompt(String id) => {
     'command': 'ls',
     'reason': 'List files',
     'actions': <Object?>[],
-    'smart_denied': false,
     'timeout_seconds': 300,
   },
 };
@@ -50,7 +49,6 @@ Map<String, Object?> _page(
 Map<String, Object?> _conversation(String title, int updatedAtMs) => {
   'conversation_id': 'trip',
   'title': title,
-  'title_source': 'llm',
   'latest_message_id': null,
   'created_at_ms': 1700000000000,
   'updated_at_ms': updatedAtMs,
@@ -59,12 +57,7 @@ Map<String, Object?> _conversation(String title, int updatedAtMs) => {
 void main() {
   group('The hello of a reconnecting phone', () {
     test('should carry nothing but how far the phone has synced', () {
-      final hello = decodeRpcMessage(
-        encodeHello(
-          protocolVersion: apolloProtocolVersion,
-          syncFrom: _position,
-        ),
-      );
+      final hello = decodeRpcMessage(encodeHello(syncFrom: _position));
 
       expect((hello! as Map)['params'], {
         'protocol_version': apolloProtocolVersion,
@@ -77,7 +70,6 @@ void main() {
       const noiseOverhead = 32 + 16;
 
       final hello = encodeHello(
-        protocolVersion: apolloProtocolVersion,
         syncFrom: (
           conversationCursor: 'x' * 128,
           inboxRevision: 9223372036854775807,
@@ -197,7 +189,6 @@ void main() {
       void delta(String text) => hermes.sendNotification('delta', {
         'conversation_id': 'trip',
         'delta': text,
-        'timestamp_ms': 1700000000000,
         'reset': false,
       });
       List<String> received() => [
@@ -240,10 +231,15 @@ void main() {
     test('should keep a change that came right after the answer', () async {
       var syncRequests = 0;
       final gateway = await connectChat(
-        (peer) => peer.registerMethod('sync', (json_rpc_2.Parameters _) {
-          syncRequests++;
-          return _page('asked');
-        }),
+        (peer) => peer
+          ..registerMethod('sync', (json_rpc_2.Parameters _) {
+            syncRequests++;
+            return _page('asked');
+          })
+          ..registerMethod(
+            'commands',
+            (json_rpc_2.Parameters _) => {'commands': <Object?>[]},
+          ),
         answerHelloSync: (peer) => peer
           ..sendNotification('synced', {
             'result': _page(

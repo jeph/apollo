@@ -9,7 +9,6 @@ typedef LiveScreen = ({ScreenShare share, ScreenReader reader});
 enum SharingProblem {
   notSignedIn,
   usedUp,
-  pluginTooOld,
   unavailable,
 
   /// Taking one for the chat ends every other capture of the screen.

@@ -2029,11 +2029,10 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
     aliasedName,
     false,
     type: DriftSqlType.bool,
-    requiredDuringInsert: false,
+    requiredDuringInsert: true,
     defaultConstraints: GeneratedColumn.constraintIsAlways(
       'CHECK ("can_show_screen" IN (0, 1))',
     ),
-    defaultValue: const Constant(false),
   );
   static const VerificationMeta _canControlPhoneMeta = const VerificationMeta(
     'canControlPhone',
@@ -2044,11 +2043,10 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
     aliasedName,
     false,
     type: DriftSqlType.bool,
-    requiredDuringInsert: false,
+    requiredDuringInsert: true,
     defaultConstraints: GeneratedColumn.constraintIsAlways(
       'CHECK ("can_control_phone" IN (0, 1))',
     ),
-    defaultValue: const Constant(false),
   );
   static const VerificationMeta _fromLiveMeta = const VerificationMeta(
     'fromLive',
@@ -2059,11 +2057,10 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
     aliasedName,
     false,
     type: DriftSqlType.bool,
-    requiredDuringInsert: false,
+    requiredDuringInsert: true,
     defaultConstraints: GeneratedColumn.constraintIsAlways(
       'CHECK ("from_live" IN (0, 1))',
     ),
-    defaultValue: const Constant(false),
   );
   static const VerificationMeta _callContextJsonMeta = const VerificationMeta(
     'callContextJson',
@@ -2107,11 +2104,10 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
     aliasedName,
     false,
     type: DriftSqlType.bool,
-    requiredDuringInsert: false,
+    requiredDuringInsert: true,
     defaultConstraints: GeneratedColumn.constraintIsAlways(
       'CHECK ("has_attachments" IN (0, 1))',
     ),
-    defaultValue: const Constant(false),
   );
   static const VerificationMeta _statusMeta = const VerificationMeta('status');
   @override
@@ -2142,8 +2138,7 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
     aliasedName,
     false,
     type: DriftSqlType.int,
-    requiredDuringInsert: false,
-    defaultValue: const Constant(0),
+    requiredDuringInsert: true,
   );
   static const VerificationMeta _createdAtMsMeta = const VerificationMeta(
     'createdAtMs',
@@ -2236,6 +2231,8 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
           _canShowScreenMeta,
         ),
       );
+    } else if (isInserting) {
+      context.missing(_canShowScreenMeta);
     }
     if (data.containsKey('can_control_phone')) {
       context.handle(
@@ -2245,12 +2242,16 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
           _canControlPhoneMeta,
         ),
       );
+    } else if (isInserting) {
+      context.missing(_canControlPhoneMeta);
     }
     if (data.containsKey('from_live')) {
       context.handle(
         _fromLiveMeta,
         fromLive.isAcceptableOrUnknown(data['from_live']!, _fromLiveMeta),
       );
+    } else if (isInserting) {
+      context.missing(_fromLiveMeta);
     }
     if (data.containsKey('call_context_json')) {
       context.handle(
@@ -2286,6 +2287,8 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
           _hasAttachmentsMeta,
         ),
       );
+    } else if (isInserting) {
+      context.missing(_hasAttachmentsMeta);
     }
     if (data.containsKey('status')) {
       context.handle(
@@ -2312,6 +2315,8 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
           _attemptCountMeta,
         ),
       );
+    } else if (isInserting) {
+      context.missing(_attemptCountMeta);
     }
     if (data.containsKey('created_at_ms')) {
       context.handle(
@@ -2730,23 +2735,28 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     required String clientMessageId,
     required String conversationId,
     this.inboxCardId = const Value.absent(),
-    this.canShowScreen = const Value.absent(),
-    this.canControlPhone = const Value.absent(),
-    this.fromLive = const Value.absent(),
+    required bool canShowScreen,
+    required bool canControlPhone,
+    required bool fromLive,
     this.callContextJson = const Value.absent(),
     this.spokenLinesJson = const Value.absent(),
     required String content,
-    this.hasAttachments = const Value.absent(),
+    required bool hasAttachments,
     required String status,
     this.errorMessage = const Value.absent(),
-    this.attemptCount = const Value.absent(),
+    required int attemptCount,
     required int createdAtMs,
     required int updatedAtMs,
     this.rowid = const Value.absent(),
   }) : clientMessageId = Value(clientMessageId),
        conversationId = Value(conversationId),
+       canShowScreen = Value(canShowScreen),
+       canControlPhone = Value(canControlPhone),
+       fromLive = Value(fromLive),
        content = Value(content),
+       hasAttachments = Value(hasAttachments),
        status = Value(status),
+       attemptCount = Value(attemptCount),
        createdAtMs = Value(createdAtMs),
        updatedAtMs = Value(updatedAtMs);
   static Insertable<OutboxMessageRow> custom({
@@ -3391,11 +3401,10 @@ class $InboxCardsTableTable extends InboxCardsTable
     aliasedName,
     false,
     type: DriftSqlType.bool,
-    requiredDuringInsert: false,
+    requiredDuringInsert: true,
     defaultConstraints: GeneratedColumn.constraintIsAlways(
       'CHECK ("is_read" IN (0, 1))',
     ),
-    defaultValue: const Constant(false),
   );
   static const VerificationMeta _conversationIdMeta = const VerificationMeta(
     'conversationId',
@@ -3465,6 +3474,8 @@ class $InboxCardsTableTable extends InboxCardsTable
         _isReadMeta,
         isRead.isAcceptableOrUnknown(data['is_read']!, _isReadMeta),
       );
+    } else if (isInserting) {
+      context.missing(_isReadMeta);
     }
     if (data.containsKey('conversation_id')) {
       context.handle(
@@ -3670,10 +3681,11 @@ class InboxCardsTableCompanion extends UpdateCompanion<InboxCardRow> {
     this.title = const Value.absent(),
     required String content,
     required int createdAtMs,
-    this.isRead = const Value.absent(),
+    required bool isRead,
     this.conversationId = const Value.absent(),
   }) : content = Value(content),
-       createdAtMs = Value(createdAtMs);
+       createdAtMs = Value(createdAtMs),
+       isRead = Value(isRead);
   static Insertable<InboxCardRow> custom({
     Expression<int>? cardId,
     Expression<String>? title,
@@ -3762,7 +3774,6 @@ class $InboxReadStateTableTable extends InboxReadStateTable
     false,
     type: DriftSqlType.int,
     requiredDuringInsert: false,
-    defaultValue: const Constant(1),
   );
   static const VerificationMeta _throughIdMeta = const VerificationMeta(
     'throughId',
@@ -5749,16 +5760,16 @@ typedef $$OutboxMessagesTableTableCreateCompanionBuilder =
       required String clientMessageId,
       required String conversationId,
       Value<int?> inboxCardId,
-      Value<bool> canShowScreen,
-      Value<bool> canControlPhone,
-      Value<bool> fromLive,
+      required bool canShowScreen,
+      required bool canControlPhone,
+      required bool fromLive,
       Value<String?> callContextJson,
       Value<String?> spokenLinesJson,
       required String content,
-      Value<bool> hasAttachments,
+      required bool hasAttachments,
       required String status,
       Value<String?> errorMessage,
-      Value<int> attemptCount,
+      required int attemptCount,
       required int createdAtMs,
       required int updatedAtMs,
       Value<int> rowid,
@@ -6203,16 +6214,16 @@ class $$OutboxMessagesTableTableTableManager
                 required String clientMessageId,
                 required String conversationId,
                 Value<int?> inboxCardId = const Value.absent(),
-                Value<bool> canShowScreen = const Value.absent(),
-                Value<bool> canControlPhone = const Value.absent(),
-                Value<bool> fromLive = const Value.absent(),
+                required bool canShowScreen,
+                required bool canControlPhone,
+                required bool fromLive,
                 Value<String?> callContextJson = const Value.absent(),
                 Value<String?> spokenLinesJson = const Value.absent(),
                 required String content,
-                Value<bool> hasAttachments = const Value.absent(),
+                required bool hasAttachments,
                 required String status,
                 Value<String?> errorMessage = const Value.absent(),
-                Value<int> attemptCount = const Value.absent(),
+                required int attemptCount,
                 required int createdAtMs,
                 required int updatedAtMs,
                 Value<int> rowid = const Value.absent(),
@@ -6666,7 +6677,7 @@ typedef $$InboxCardsTableTableCreateCompanionBuilder =
       Value<String?> title,
       required String content,
       required int createdAtMs,
-      Value<bool> isRead,
+      required bool isRead,
       Value<String?> conversationId,
     });
 typedef $$InboxCardsTableTableUpdateCompanionBuilder =
@@ -6848,7 +6859,7 @@ class $$InboxCardsTableTableTableManager
                 Value<String?> title = const Value.absent(),
                 required String content,
                 required int createdAtMs,
-                Value<bool> isRead = const Value.absent(),
+                required bool isRead,
                 Value<String?> conversationId = const Value.absent(),
               }) => InboxCardsTableCompanion.insert(
                 cardId: cardId,

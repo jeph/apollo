@@ -14,16 +14,6 @@ import 'package:apollo/rpc/domain/rpc_models.dart';
 Map<String, dynamic>? tryAsStringKeyedMap(Object? value) =>
     value is Map<String, dynamic> ? value : null;
 
-HelloInfo helloInfoFromWire(HelloResult wire) {
-  return HelloInfo(
-    protocolVersion: wire.protocolVersion,
-    pluginVersion: wire.pluginVersion,
-    minProtocolVersion: wire.minProtocolVersion,
-    maxProtocolVersion: wire.maxProtocolVersion,
-    canStartLive: wire.canStartLive ?? false,
-  );
-}
-
 PairCredentials pairCredentialsFromWire(PairResult wire) {
   return PairCredentials(
     deviceId: wire.deviceId,
@@ -58,27 +48,10 @@ List<ChatAttachment> _attachmentsFromWire(List<AttachmentWire>? files) {
 
 SendReceipt sendReceiptFromWire(SendResult wire) {
   return SendReceipt(
-    conversationId: wire.conversationId,
-    clientMessageId: wire.clientMessageId,
     deduplicated: wire.deduplicated,
     pending: wire.pending ?? false,
     attachments: _attachmentsFromWire(wire.attachments),
   );
-}
-
-StopReceipt stopReceiptFromWire(StopResult wire) {
-  return StopReceipt(
-    conversationId: wire.conversationId,
-    stopped: wire.stopped,
-  );
-}
-
-RpcConversationTitleSource _titleSourceFromWire(WireTitleSource source) {
-  return switch (source) {
-    WireTitleSource.DERIVED => RpcConversationTitleSource.derived,
-    WireTitleSource.LLM => RpcConversationTitleSource.llm,
-    WireTitleSource.USER => RpcConversationTitleSource.user,
-  };
 }
 
 RpcConversationSummary conversationSummaryFromWire(
@@ -88,9 +61,6 @@ RpcConversationSummary conversationSummaryFromWire(
     conversationId: wire.conversationId,
     title: wire.title,
     emoji: wire.emoji,
-    titleSource: wire.titleSource == null
-        ? null
-        : _titleSourceFromWire(wire.titleSource!),
     latestMessageId: wire.latestMessageId,
     lastReadMessageId: wire.lastReadMessageId,
     latestMessagePreview: wire.latestMessagePreview,
@@ -117,15 +87,6 @@ RpcPromptActionStyle _promptActionStyleFromWire(WirePromptActionStyle style) {
   };
 }
 
-RpcPromptCloseReason _promptCloseReasonFromWire(WirePromptCloseReason reason) {
-  return switch (reason) {
-    WirePromptCloseReason.ANSWERED => RpcPromptCloseReason.answered,
-    WirePromptCloseReason.SKIPPED => RpcPromptCloseReason.skipped,
-    WirePromptCloseReason.TIMED_OUT => RpcPromptCloseReason.timedOut,
-    WirePromptCloseReason.CANCELLED => RpcPromptCloseReason.cancelled,
-  };
-}
-
 RpcQuestionPrompt _questionPromptFromWire(QuestionPromptWire wire) {
   return RpcQuestionPrompt(
     question: wire.question,
@@ -138,8 +99,6 @@ RpcQuestionPrompt _questionPromptFromWire(QuestionPromptWire wire) {
         )
         .toList(growable: false),
     multiSelect: wire.multiSelect,
-    allowFreeText: wire.allowFreeText,
-    allowSkip: wire.allowSkip,
   );
 }
 
@@ -156,7 +115,6 @@ RpcApprovalPrompt _approvalPromptFromWire(ApprovalPromptWire wire) {
           ),
         )
         .toList(growable: false),
-    smartDenied: wire.smartDenied,
     timeoutSeconds: wire.timeoutSeconds,
   );
 }
@@ -164,9 +122,7 @@ RpcApprovalPrompt _approvalPromptFromWire(ApprovalPromptWire wire) {
 RpcModelPickerPrompt _modelPickerPromptFromWire(ModelPickerPromptWire wire) {
   return RpcModelPickerPrompt(
     currentModel: wire.currentModel,
-    currentProvider: wire.currentProvider,
     currentProviderName: wire.currentProviderName,
-    timeoutSeconds: wire.timeoutSeconds,
     providers: wire.providers
         .map(
           (provider) => RpcModelPickerProvider(
@@ -195,9 +151,7 @@ RpcChoicePickerPrompt _choicePickerPromptFromWire(ChoicePickerPromptWire wire) {
   return RpcChoicePickerPrompt(
     title: wire.title,
     subtitle: wire.subtitle,
-    allowCancel: wire.allowCancel,
     isOffer: wire.isOffer,
-    timeoutSeconds: wire.timeoutSeconds,
     choices: wire.choices
         .map(
           (option) => RpcChoicePickerOption(
@@ -214,7 +168,6 @@ RpcSlashConfirmPrompt _slashConfirmPromptFromWire(SlashConfirmPromptWire wire) {
   return RpcSlashConfirmPrompt(
     title: wire.title,
     message: wire.message,
-    timeoutSeconds: wire.timeoutSeconds,
     actions: wire.actions
         .map(
           (action) => RpcSlashConfirmAction(
@@ -235,7 +188,6 @@ List<RpcSlashCommand> commandsFromWire(CommandsResult wire) {
           description: command.description,
           aliases: command.aliases,
           argsHint: command.argsHint,
-          category: command.category,
           subcommands: command.subcommands,
         ),
       )
@@ -270,27 +222,6 @@ PromptServerEvent promptServerEventFromWire(PromptEventParams wire) {
   return PromptServerEvent(
     prompt: activePromptFromWire(wire),
     eventId: wire.eventId,
-  );
-}
-
-PromptClosedServerEvent promptClosedServerEventFromWire(
-  PromptClosedEventParams wire,
-) {
-  return PromptClosedServerEvent(
-    promptId: wire.promptId,
-    conversationId: wire.conversationId,
-    kind: _promptKindFromWire(wire.kind),
-    reason: _promptCloseReasonFromWire(wire.reason),
-    timestampMs: wire.timestampMs,
-  );
-}
-
-RespondReceipt respondReceiptFromWire(RespondResult wire) {
-  return RespondReceipt(
-    promptId: wire.promptId,
-    conversationId: wire.conversationId,
-    accepted: wire.accepted,
-    reason: _promptCloseReasonFromWire(wire.reason),
   );
 }
 
@@ -332,29 +263,11 @@ SyncSnapshot syncSnapshotFromWire(
   );
 }
 
-StartedLiveCall startedLiveCallFromWire(StartLiveResult wire) =>
-    StartedLiveCall(callId: wire.callId, answerSdp: wire.answerSdp);
-
 LiveStatus liveStatusFromWire(LiveStatusResult wire) => LiveStatus(
   isSignedIn: wire.isSignedIn,
   voices: wire.voices,
   defaultVoice: wire.defaultVoice,
 );
-
-RenameReceipt renameReceiptFromWire(RenameResult wire) {
-  return RenameReceipt(
-    conversationId: wire.conversationId,
-    title: wire.title,
-    titleSource: _titleSourceFromWire(wire.titleSource),
-  );
-}
-
-DeleteReceipt deleteReceiptFromWire(DeleteResult wire) {
-  return DeleteReceipt(
-    conversationId: wire.conversationId,
-    deleted: wire.deleted,
-  );
-}
 
 RpcMessageRole _messageRoleFromWire(WireMessageRole role) {
   return switch (role) {
@@ -430,11 +343,9 @@ MessageMatch _messageMatchFromWire(ConversationMatchWire match) => MessageMatch(
 
 RpcHistoryPage historyPageFromWire(HistoryResult wire) {
   return RpcHistoryPage(
-    conversationId: wire.conversationId,
     messages: wire.messages.map(historyMessageFromWire).toList(growable: false),
     hasMore: wire.hasMore,
     unchanged: wire.unchanged,
-    fingerprint: wire.fingerprint,
   );
 }
 
@@ -451,9 +362,6 @@ ConversationServerEvent conversationServerEventFromWire(
     timestampMs: wire.timestampMs,
     title: wire.title,
     emoji: wire.emoji,
-    titleSource: wire.titleSource == null
-        ? null
-        : _titleSourceFromWire(wire.titleSource!),
     latestMessageId: wire.latestMessageId,
     createdAtMs: wire.createdAtMs,
     updatedAtMs: wire.updatedAtMs,
@@ -499,7 +407,6 @@ DeltaServerEvent deltaServerEventFromWire(DeltaEventParams wire) {
   return DeltaServerEvent(
     conversationId: wire.conversationId,
     delta: wire.delta,
-    timestampMs: wire.timestampMs,
     reset: wire.reset,
   );
 }
@@ -606,21 +513,28 @@ PhoneAction _phoneActionFromWire(PhoneActionWire wire) => switch (wire) {
     :final element?,
     x: null,
     y: null,
+    :final gesture?,
   ) =>
-    TapElementAction(element, _tapGestureFromWire(wire.gesture)),
+    TapElementAction(element, _tapGestureFromWire(gesture)),
   PhoneActionWire(
     kind: WirePhoneActionKind.TAP,
     element: null,
     :final x?,
     :final y?,
+    :final gesture?,
   ) =>
-    TapPointAction((x: x, y: y), _tapGestureFromWire(wire.gesture)),
-  PhoneActionWire(kind: WirePhoneActionKind.TYPE, :final text?) =>
+    TapPointAction((x: x, y: y), _tapGestureFromWire(gesture)),
+  PhoneActionWire(
+    kind: WirePhoneActionKind.TYPE,
+    :final text?,
+    :final replace?,
+    :final submit?,
+  ) =>
     TypeTextAction(
       text,
       element: wire.element,
-      replace: wire.replace ?? false,
-      submit: wire.submit ?? false,
+      replace: replace,
+      submit: submit,
     ),
   PhoneActionWire(kind: WirePhoneActionKind.SCROLL, :final direction?) =>
     ScrollAction(_scrollDirectionFromWire(direction), element: wire.element),
@@ -630,12 +544,9 @@ PhoneAction _phoneActionFromWire(PhoneActionWire wire) => switch (wire) {
     :final y?,
     :final toX?,
     :final toY?,
+    :final hold?,
   ) =>
-    SwipeAction(
-      from: (x: x, y: y),
-      to: (x: toX, y: toY),
-      hold: wire.hold ?? false,
-    ),
+    SwipeAction(from: (x: x, y: y), to: (x: toX, y: toY), hold: hold),
   PhoneActionWire(kind: WirePhoneActionKind.PRESS_KEY, :final key?) =>
     PressKeyAction(_phoneKeyFromWire(key)),
   PhoneActionWire(
@@ -647,8 +558,8 @@ PhoneAction _phoneActionFromWire(PhoneActionWire wire) => switch (wire) {
   _ => throw const FormatException('Incomplete phone action'),
 };
 
-TapGesture _tapGestureFromWire(WireTapGesture? gesture) => switch (gesture) {
-  null || WireTapGesture.TAP => TapGesture.tap,
+TapGesture _tapGestureFromWire(WireTapGesture gesture) => switch (gesture) {
+  WireTapGesture.TAP => TapGesture.tap,
   WireTapGesture.DOUBLE_TAP => TapGesture.doubleTap,
   WireTapGesture.LONG_PRESS => TapGesture.longPress,
 };
@@ -731,13 +642,12 @@ Iterable<RpcServerEvent> parseServerEvents({
             ),
           ],
           prompt: (wire) => [promptServerEventFromWire(wire)],
-          promptClosed: (wire) => [promptClosedServerEventFromWire(wire)],
+          promptClosed: (wire) => [PromptClosedServerEvent(wire.promptId)],
           screenRequest: (wire) => [
             ScreenRequestServerEvent(
               requestId: wire.requestId,
               conversationId: wire.conversationId,
               picture: wire.picture ?? true,
-              elements: wire.elements ?? false,
             ),
           ],
           spokenLines: (wire) => [
@@ -757,9 +667,6 @@ Iterable<RpcServerEvent> parseServerEvents({
             ),
           ],
           turn: (wire) => [turnServerEventFromWire(wire)],
-          unknown: (method, params) => [
-            UnknownServerEvent(method: method, params: params),
-          ],
         ) ??
         const [];
   } on Object {
@@ -787,18 +694,16 @@ ApolloRpcException mapRpcErrorToDomain({
     if (code == rpcErrorInvalidParams) {
       return InvalidRpcParamsException(details);
     }
-    if (code == rpcErrorMethodNotFound) {
-      return UnknownMethodRpcException(details);
-    }
     return RpcTransportException(details, errorCode: code);
   }
 
-  return switch (errorData.reason) {
-    rpcReasonUnsupportedProtocolVersion => UnsupportedProtocolVersionException(
-      details,
-      minProtocolVersion: errorData.minProtocolVersion,
-      maxProtocolVersion: errorData.maxProtocolVersion,
-    ),
+  final RpcErrorData(:reason, :protocolVersion, :resetsAtMs) = errorData;
+  return switch (reason) {
+    rpcReasonUnsupportedProtocolVersion when protocolVersion != null =>
+      UnsupportedProtocolVersionException(
+        details,
+        protocolVersion: protocolVersion,
+      ),
     rpcReasonPairingUnavailable => PairingUnavailableException(details),
     rpcReasonUnauthorized => UnauthorizedRpcException(details),
     rpcReasonGatewayUnavailable => GatewayUnavailableRpcException(details),
@@ -806,16 +711,9 @@ ApolloRpcException mapRpcErrorToDomain({
     rpcReasonConflict => ConflictRpcException(details),
     rpcReasonInvalidParams => InvalidRpcParamsException(details),
     rpcReasonLiveNotSignedIn => LiveNotSignedInRpcException(details),
-    rpcReasonLiveUsedUp => LiveUsedUpRpcException(
+    rpcReasonLiveUsedUp when resetsAtMs != null => LiveUsedUpRpcException(
       details,
-      resetsAt: switch (errorData.resetsAtMs) {
-        null => null,
-        final resetsAtMs => DateTime.fromMillisecondsSinceEpoch(
-          resetsAtMs,
-          isUtc: true,
-        ),
-      },
-      providerMessage: errorData.providerMessage,
+      resetsAt: DateTime.fromMillisecondsSinceEpoch(resetsAtMs, isUtc: true),
     ),
     rpcReasonLiveRefused => LiveRefusedRpcException(
       details,

@@ -1,6 +1,5 @@
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/domain/pairing_code.dart';
-import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 import 'package:meta/meta.dart';
 
@@ -8,41 +7,13 @@ import 'package:meta/meta.dart';
 final class ProtocolMismatch {
   const new({
     required this.appProtocolVersion,
-    required this.pluginMinProtocolVersion,
-    required this.pluginMaxProtocolVersion,
+    required this.pluginProtocolVersion,
   });
 
-  new unsupported(
-    UnsupportedProtocolVersionException error, {
-    required this.appProtocolVersion,
-  }) : pluginMinProtocolVersion = error.minProtocolVersion,
-       pluginMaxProtocolVersion = error.maxProtocolVersion;
-
   final int appProtocolVersion;
-  final int? pluginMinProtocolVersion;
-  final int? pluginMaxProtocolVersion;
+  final int pluginProtocolVersion;
 
-  bool get pluginIsNewer =>
-      pluginMinProtocolVersion == null ||
-      pluginMinProtocolVersion! > appProtocolVersion;
-
-  String get pluginProtocolLabel {
-    final minV = pluginMinProtocolVersion;
-    final maxV = pluginMaxProtocolVersion;
-    if (minV != null && maxV != null && minV != maxV) {
-      return 'protocol $minV–$maxV';
-    }
-    final single = minV ?? maxV;
-    return single != null ? 'protocol $single' : 'incompatible';
-  }
-}
-
-@immutable
-final class PairHandshakeResult {
-  const new({required this.helloInfo, required this.credentials});
-
-  final HelloInfo helloInfo;
-  final PairCredentials credentials;
+  bool get pluginIsNewer => pluginProtocolVersion > appProtocolVersion;
 }
 
 sealed class GatewaySessionCheck {
@@ -50,9 +21,7 @@ sealed class GatewaySessionCheck {
 }
 
 final class GatewayConnected extends GatewaySessionCheck {
-  const new(this.helloInfo);
-
-  final HelloInfo helloInfo;
+  const new();
 }
 
 final class GatewayRevoked extends GatewaySessionCheck {
@@ -66,9 +35,7 @@ final class GatewayVersionMismatch extends GatewaySessionCheck {
 }
 
 final class GatewayUnreachable extends GatewaySessionCheck {
-  const new(this.message);
-
-  final String message;
+  const new();
 }
 
 final class CredentialStorageException implements Exception {
@@ -84,7 +51,7 @@ abstract interface class GatewayCredentialRepository {
 }
 
 abstract interface class PairingGatewayConnector {
-  Future<PairHandshakeResult> pair({
+  Future<PairCredentials> pair({
     required PairingCode code,
     required String deviceName,
   });

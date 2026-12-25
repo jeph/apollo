@@ -348,10 +348,6 @@ void main() {
         ).wait;
 
         expect(utf8.decode(initResult.remotePayload), equals('server-hello'));
-        expect(
-          initResult.channel.handshakeHash,
-          equals(responder.handshakeHash),
-        );
 
         final largePayload = Uint8List.fromList(
           utf8.encode('🚀 Apollo chat history — 日本語 & café\n' * 5000),

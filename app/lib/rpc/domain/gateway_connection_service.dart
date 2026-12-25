@@ -7,15 +7,9 @@ import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 
 final class ConnectedGateway {
-  const new({
-    required this.client,
-    required this.helloInfo,
-    required this.handshakeHash,
-  });
+  const new({required this.client});
 
   final ApolloRpcClient client;
-  final HelloInfo helloInfo;
-  final Uint8List handshakeHash;
 
   Future<void> close() => client.close();
 }
@@ -35,7 +29,6 @@ final class GatewayConnectionService {
     required RelayConnectionTarget target,
     required Uint8List psk,
     required Uint8List remoteStaticPublicKey,
-    int protocolVersion = apolloProtocolVersion,
     SyncPosition? syncFrom,
   }) async {
     final GatewayChannel channel;
@@ -44,7 +37,6 @@ final class GatewayConnectionService {
         target: target,
         psk: psk,
         remoteStaticPublicKey: remoteStaticPublicKey,
-        protocolVersion: protocolVersion,
         syncFrom: syncFrom,
       );
     } on Exception catch (error, stackTrace) {
@@ -57,9 +49,7 @@ final class GatewayConnectionService {
       rethrow;
     }
     return ConnectedGateway(
-      helloInfo: channel.helloInfo,
       client: _rpcClientFactory.create(channel, syncFrom: syncFrom),
-      handshakeHash: channel.handshakeHash,
     );
   }
 }

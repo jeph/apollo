@@ -8,16 +8,12 @@ import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 
 final class RpcPairingGatewayConnector implements PairingGatewayConnector {
-  const new({
-    required this._connectionService,
-    this._protocolVersion = apolloProtocolVersion,
-  });
+  const new({required this._connectionService});
 
   final GatewayConnectionService _connectionService;
-  final int _protocolVersion;
 
   @override
-  Future<PairHandshakeResult> pair({
+  Future<PairCredentials> pair({
     required PairingCode code,
     required String deviceName,
   }) async {
@@ -31,14 +27,9 @@ final class RpcPairingGatewayConnector implements PairingGatewayConnector {
       target: target,
       psk: code.pairingSecret,
       remoteStaticPublicKey: code.pluginPublicKey,
-      protocolVersion: _protocolVersion,
     );
     try {
-      final credentials = await connected.client.pair(deviceName: deviceName);
-      return PairHandshakeResult(
-        helloInfo: connected.helloInfo,
-        credentials: credentials,
-      );
+      return await connected.client.pair(deviceName: deviceName);
     } finally {
       await connected.close();
     }
@@ -47,34 +38,26 @@ final class RpcPairingGatewayConnector implements PairingGatewayConnector {
   @override
   Future<GatewaySessionCheck> verifyPairedGateway(PairedGateway gateway) async {
     try {
-      return await _connectAndCheck(gateway);
+      final connected = await _connectionService.connectAndNegotiate(
+        target: gateway.toConnectionTarget(),
+        psk: gateway.deviceSecret,
+        remoteStaticPublicKey: gateway.pluginPublicKey,
+      );
+      await connected.close();
+      return const GatewayConnected();
     } on UnsupportedProtocolVersionException catch (error) {
       return GatewayVersionMismatch(
-        ProtocolMismatch.unsupported(
-          error,
-          appProtocolVersion: _protocolVersion,
+        ProtocolMismatch(
+          appProtocolVersion: apolloProtocolVersion,
+          pluginProtocolVersion: error.protocolVersion,
         ),
       );
     } on UnauthorizedRpcException {
       return const GatewayRevoked();
-    } on NoiseSessionException catch (error) {
-      return GatewayUnreachable(error.message);
-    } on ApolloRpcException catch (error) {
-      return GatewayUnreachable(error.message);
-    }
-  }
-
-  Future<GatewayConnected> _connectAndCheck(PairedGateway gateway) async {
-    final connected = await _connectionService.connectAndNegotiate(
-      target: gateway.toConnectionTarget(),
-      psk: gateway.deviceSecret,
-      remoteStaticPublicKey: gateway.pluginPublicKey,
-      protocolVersion: _protocolVersion,
-    );
-    try {
-      return GatewayConnected(connected.helloInfo);
-    } finally {
-      await connected.close();
+    } on NoiseSessionException {
+      return const GatewayUnreachable();
+    } on ApolloRpcException {
+      return const GatewayUnreachable();
     }
   }
 }

@@ -134,7 +134,7 @@ class TestPairingPayloadCodec:
         encoded = payload.encode_code()
         decoded = pairing_domain.PairingPayload.decode_code(f"  {encoded}\n")
 
-        assert encoded.startswith("apollo://pair?v=2&")
+        assert encoded.startswith("apollo://pair?v=1&")
         assert encoded.endswith("&challenge=AAECAwQFBgcICQoLDA0ODw")
         assert decoded == pairing_domain.PairingPayload(
             version=pairing_domain.PAIRING_CODE_VERSION,
@@ -178,9 +178,9 @@ class TestPairingPayloadCodec:
             "",
             "   ",
             "https://pair?v=2",
-            "apollo://wrong?v=2",
-            "apollo://pair/extra?v=2",
-            "apollo://pair?v=2&relay=wss://relay.example.com",
+            "apollo://wrong?v=1",
+            "apollo://pair/extra?v=1",
+            "apollo://pair?v=1&relay=wss://relay.example.com",
             "apollo://pair?v=notanint&relay=wss://r&mailbox=m&pk=a&psk=b&challenge=c",
         ],
     )
@@ -207,7 +207,7 @@ class TestPairingPayloadCodec:
         ):
             pairing_domain.PairingPayload.decode_code(tampered)
 
-    @pytest.mark.parametrize("version", ["1", "99"])
+    @pytest.mark.parametrize("version", ["2", "99"])
     def test_should_reject_pairing_code_with_unsupported_version(
         self, version: str
     ) -> None:
@@ -220,7 +220,7 @@ class TestPairingPayloadCodec:
             pairing_secret=bytes([0xCD] * 32),
             challenge_id="AAECAwQFBgcICQoLDA0ODw",
         ).encode_code()
-        other_version = valid.replace("v=2", f"v={version}")
+        other_version = valid.replace("v=1", f"v={version}")
 
         with pytest.raises(
             pairing_domain.InvalidPairingCodeError,
@@ -398,6 +398,7 @@ class TestDeviceRevocation:
                 shared_secret=bytes([idx + 1] * 32),
                 preview_key=bytes([idx + 50] * 32),
                 paired_at=paired_at,
+                last_seen_at=paired_at,
             )
             for idx, (device_id, name) in enumerate(names_and_ids)
         )

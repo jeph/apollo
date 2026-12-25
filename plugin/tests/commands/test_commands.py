@@ -26,7 +26,6 @@ class _FakeCatalog:
 class _FakeCommandDef:
     name: str
     description: str
-    category: str = "Session"
     aliases: tuple[str, ...] = ()
     args_hint: str = ""
     subcommands: tuple[str, ...] = ()
@@ -52,7 +51,6 @@ class TestCommandRegistryService:
                         description="Switch model — Claude & GPT 🚀",
                         aliases=("m", "/M", "model", ""),
                         args_hint="[provider:model]",
-                        category="Configuration",
                         subcommands=("--global", " --global ", ""),
                     ),
                     commands_domain.SlashCommand(
@@ -80,7 +78,6 @@ class TestCommandRegistryService:
                 description="Switch model — Claude & GPT 🚀",
                 aliases=("m",),
                 args_hint="[provider:model]",
-                category="Configuration",
                 subcommands=("--global",),
             ),
             commands_domain.SlashCommand(
@@ -88,7 +85,6 @@ class TestCommandRegistryService:
                 description="Start a new session",
                 aliases=("reset",),
                 args_hint=None,
-                category=None,
                 subcommands=(),
             ),
         )
@@ -103,7 +99,6 @@ class TestHermesCommandRegistryAdapter:
                 name="model",
                 description="English fallback",
                 localized_description="  Switch model (localized) ",
-                category=" Configuration ",
                 args_hint=" [provider:model] ",
             ),
             _FakeCommandDef(name="blank-built-in", description="   "),
@@ -115,14 +110,12 @@ class TestHermesCommandRegistryAdapter:
             _FakeCommandDef(
                 name="gated",
                 description="Enabled via config gate",
-                category="Tools & Skills",
                 cli_only=True,
                 gateway_config_gate="features.gated",
             ),
             _FakeCommandDef(
                 name="reload",
                 description="Reload MCP or skills",
-                category="Session",
                 subcommands=("mcp", "skills"),
             ),
         ]
@@ -142,7 +135,6 @@ class TestHermesCommandRegistryAdapter:
                     ("", "ignored", ""),
                     ("blank-description", "   ", ""),
                 ],
-                category_label=lambda cat: f"Cat:{cat}",
             ),
         )
 
@@ -154,7 +146,6 @@ class TestHermesCommandRegistryAdapter:
                 description="Switch model (localized)",
                 aliases=(),
                 args_hint="[provider:model]",
-                category="Cat:Configuration",
                 subcommands=(),
             ),
             commands_domain.SlashCommand(
@@ -162,7 +153,6 @@ class TestHermesCommandRegistryAdapter:
                 description="Enabled via config gate",
                 aliases=(),
                 args_hint=None,
-                category="Cat:Tools & Skills",
                 subcommands=(),
             ),
             commands_domain.SlashCommand(
@@ -170,7 +160,6 @@ class TestHermesCommandRegistryAdapter:
                 description="Reload MCP or skills",
                 aliases=(),
                 args_hint=None,
-                category="Cat:Session",
                 subcommands=("mcp", "skills"),
             ),
             commands_domain.SlashCommand(
@@ -178,7 +167,6 @@ class TestHermesCommandRegistryAdapter:
                 description="Manage Apollo mobile bridge",
                 aliases=(),
                 args_hint="[pair|status]",
-                category="Cat:Plugins",
                 subcommands=(),
             ),
         )
@@ -187,7 +175,6 @@ class TestHermesCommandRegistryAdapter:
         raw_cmd = _FakeCommandDef(
             name="status",
             description="Show status",
-            category="Info",
             aliases=(),
             args_hint="",
             subcommands=(),
@@ -201,17 +188,12 @@ class TestHermesCommandRegistryAdapter:
             msg = "unavailable"
             raise RuntimeError(msg)
 
-        def _raise_category(_category: str) -> str:
-            msg = "unavailable"
-            raise RuntimeError(msg)
-
         adapter = commands_hermes.HermesCommandRegistryAdapter(
             symbols=commands_hermes.HermesCommandSymbols(
                 command_registry=[raw_cmd],
                 is_gateway_available=lambda _cmd, _ov: True,
                 resolve_config_gates=_raise_gates,
                 iter_plugin_command_entries=_raise_plugins,
-                category_label=_raise_category,
             ),
         )
 
@@ -223,7 +205,6 @@ class TestHermesCommandRegistryAdapter:
                 description="Show status",
                 aliases=(),
                 args_hint=None,
-                category="Info",
                 subcommands=(),
             ),
         )
@@ -234,7 +215,7 @@ class TestCommandsRpcAdapter:
         self,
     ) -> None:
         async def _scenario() -> None:
-            rpc_service = rpc_domain.CoreRpcService(plugin_version="0.1.0")
+            rpc_service = rpc_domain.CoreRpcService()
 
             with pytest.raises(rpc_domain.UnauthorizedError):
                 await rpc_service.handle_commands(rpc_domain.CommandsRequest())
@@ -251,19 +232,16 @@ class TestCommandsRpcAdapter:
                             description="Start a new session",
                             aliases=("reset",),
                             args_hint="[name]",
-                            category="Session",
                         ),
                         commands_domain.SlashCommand(
                             name="reasoning",
                             description="Configure reasoning effort",
-                            category="Configuration",
                             subcommands=("none", "low", "medium", "high"),
                         ),
                     ],
                 ),
             )
             rpc_service = rpc_domain.CoreRpcService(
-                plugin_version="0.1.0",
                 handlers=rpc_domain.RpcHandlers(
                     commands_handler=commands_rpc.CommandsRpcAdapter(
                         command_service=command_service,
@@ -293,7 +271,6 @@ class TestCommandsRpcAdapter:
                             "description": "Start a new session",
                             "aliases": ["reset"],
                             "args_hint": "[name]",
-                            "category": "Session",
                             "subcommands": [],
                         },
                         {
@@ -301,7 +278,6 @@ class TestCommandsRpcAdapter:
                             "description": "Configure reasoning effort",
                             "aliases": [],
                             "args_hint": None,
-                            "category": "Configuration",
                             "subcommands": ["none", "low", "medium", "high"],
                         },
                     ],

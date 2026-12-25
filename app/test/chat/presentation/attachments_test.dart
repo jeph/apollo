@@ -156,7 +156,7 @@ void main() {
       await tester.pumpWidget(
         AttachmentScope(
           files: files,
-          openPdf: openPdf,
+          openPdf: openPdf ?? (_) async => throw StateError('No PDF expected'),
           recorder: microphone,
           playback: _Playback(),
           download: stack.controller.downloadAttachment,

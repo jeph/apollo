@@ -19,7 +19,7 @@ Future<HttpServer> _startServer(
 
 Future<BinaryTransportChannel> _connect(HttpServer server) async {
   final channel = await const WebSocketChannelConnector().connect(
-    Uri.parse('ws://127.0.0.1:${server.port}/v2/app/mbx?device_id=dev'),
+    Uri.parse('ws://127.0.0.1:${server.port}/v1/app/mbx?device_id=dev'),
     handshake: Uint8List.fromList([0xfb, 0xff, 0x01, 0x02]),
   );
   addTearDown(channel.close);
@@ -55,7 +55,7 @@ void main() {
 
       expect(await received.future, (
         'Noise -_8BAg',
-        '/v2/app/mbx?device_id=dev',
+        '/v1/app/mbx?device_id=dev',
       ));
     });
 
@@ -68,7 +68,7 @@ void main() {
 
       for (final password in [null, 'pässword 🔑']) {
         final channel = await const WebSocketChannelConnector().connect(
-          Uri.parse('ws://127.0.0.1:${server.port}/v2/app/mbx'),
+          Uri.parse('ws://127.0.0.1:${server.port}/v1/app/mbx'),
           handshake: Uint8List(1),
           relayPassword: password,
         );
@@ -86,7 +86,7 @@ void main() {
 
       await expectLater(
         const WebSocketChannelConnector().connect(
-          Uri.parse('ws://127.0.0.1:${server.port}/v2/app/mbx'),
+          Uri.parse('ws://127.0.0.1:${server.port}/v1/app/mbx'),
           handshake: Uint8List(1),
           relayPassword: 'wrong',
         ),
@@ -110,7 +110,7 @@ void main() {
         await expectLater(
           const WebSocketChannelConnector()
               .connect(
-                Uri.parse('ws://127.0.0.1:$unusedPort/v2/app/mbx'),
+                Uri.parse('ws://127.0.0.1:$unusedPort/v1/app/mbx'),
                 handshake: Uint8List(1),
               )
               .timeout(const Duration(seconds: 3)),

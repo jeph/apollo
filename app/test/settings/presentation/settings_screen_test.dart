@@ -141,8 +141,7 @@ void main() {
           connector: StubPairingGatewayConnector(
             onPair: (_, _) => throw const UnsupportedProtocolVersionException(
               'upgrade required',
-              minProtocolVersion: apolloProtocolVersion + 1,
-              maxProtocolVersion: apolloProtocolVersion + 1,
+              protocolVersion: apolloProtocolVersion + 1,
             ),
           ),
         );
@@ -151,7 +150,6 @@ void main() {
           ChatConversationSummary(
             conversationId: 'old',
             title: 'Original gateway',
-            titleSource: ChatConversationTitleSource.user,
             latestMessageId: 1,
             createdAt: DateTime.utc(2026, 12, 10, 12),
             updatedAt: DateTime.utc(2026, 12, 10, 12),
@@ -248,14 +246,14 @@ void main() {
       await tester.tap(find.text('Dark'));
       await tester.pumpAndSettle();
       expect(
-        tester.element(find.text('Appearance')).apolloColors.paletteName,
-        'Catppuccin Mocha',
+        tester.element(find.text('Appearance')).apolloColors.bg,
+        ApolloColors.mocha.bg,
       );
       await tester.tap(find.text('Auto'));
       await tester.pumpAndSettle();
       expect(
-        tester.element(find.text('Appearance')).apolloColors.paletteName,
-        'Catppuccin Latte',
+        tester.element(find.text('Appearance')).apolloColors.bg,
+        ApolloColors.latte.bg,
       );
       await tester.tap(find.text('Light'));
       await tester.pumpAndSettle();
@@ -368,12 +366,12 @@ void main() {
         await tester.tap(find.text('Dark'));
         await tester.pumpAndSettle();
         final darkContext = tester.element(find.byType(SettingsScreen));
-        expect(darkContext.apolloColors.paletteName, 'Catppuccin Mocha');
+        expect(darkContext.apolloColors.bg, ApolloColors.mocha.bg);
 
         await tester.tap(find.text('Light'));
         await tester.pumpAndSettle();
         final lightContext = tester.element(find.byType(SettingsScreen));
-        expect(lightContext.apolloColors.paletteName, 'Catppuccin Latte');
+        expect(lightContext.apolloColors.bg, ApolloColors.latte.bg);
 
         expect(
           repo.savedModes,
@@ -390,7 +388,7 @@ void main() {
             'Hermes gateway is currently unavailable (close code 4404)';
         final pairing = _readyPairingController(
           connector: StubPairingGatewayConnector(
-            onVerify: (_) async => const GatewayUnreachable(offline),
+            onVerify: (_) async => const GatewayUnreachable(),
           ),
         );
         await openDesktopSettings(tester, pairing);
@@ -465,7 +463,6 @@ void main() {
           ChatConversationSummary(
             conversationId: 'conv-old',
             title: 'Old Hermes chat',
-            titleSource: ChatConversationTitleSource.user,
             latestMessageId: 1,
             createdAt: DateTime.utc(2026, 12, 10, 12),
             updatedAt: DateTime.utc(2026, 12, 10, 12),
@@ -543,7 +540,6 @@ void main() {
           ChatConversationSummary(
             conversationId: 'conv-erase',
             title: 'Secret chat',
-            titleSource: ChatConversationTitleSource.user,
             latestMessageId: 1,
             createdAt: DateTime.utc(2026, 12, 10, 12),
             updatedAt: DateTime.utc(2026, 12, 10, 12),

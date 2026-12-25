@@ -8,7 +8,6 @@ import 'package:apollo/noise/data/zlib_message_compressor.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/noise/domain/message_compressor.dart';
 import 'package:apollo/noise/domain/noise_cipher_port.dart';
-import 'package:apollo/noise/domain/noise_framing.dart';
 import 'package:apollo/noise/domain/noise_session.dart';
 import 'package:apollo/rpc/data/json_rpc_client_adapter.dart';
 import 'package:apollo/rpc/data/noise_rpc_stream_channel.dart';
@@ -35,20 +34,17 @@ final class NoiseGatewayConnector implements GatewayConnector {
     required this._connector,
     required this._cipherFactory,
     required this._compressor,
-    this._framingConfig,
   });
 
   final WebSocketTransportConnector _connector;
   final NoiseCipherFactory _cipherFactory;
   final MessageCompressor _compressor;
-  final FramingConfig? _framingConfig;
 
   @override
   Future<GatewayChannel> connect({
     required RelayConnectionTarget target,
     required Uint8List psk,
     required Uint8List remoteStaticPublicKey,
-    required int protocolVersion,
     SyncPosition? syncFrom,
   }) async {
     final handshake = await InitiatorHandshake.start(
@@ -60,11 +56,7 @@ final class NoiseGatewayConnector implements GatewayConnector {
         ),
       ),
       compressor: _compressor,
-      framingConfig: _framingConfig,
-      initialPayload: encodeHello(
-        protocolVersion: protocolVersion,
-        syncFrom: syncFrom,
-      ),
+      initialPayload: encodeHello(syncFrom: syncFrom),
     );
     final transport = await _connector.connect(
       target.toWebSocketUri(),
@@ -73,11 +65,8 @@ final class NoiseGatewayConnector implements GatewayConnector {
     );
     try {
       final result = await handshake.complete(transport);
-      return _NoiseGatewayChannel(
-        result.channel,
-        transport: transport,
-        helloInfo: decodeHello(result.remotePayload),
-      );
+      checkHelloReply(result.remotePayload);
+      return _NoiseGatewayChannel(result.channel, transport: transport);
     } on Object {
       final closeCode = transport.closeCode;
       await transport.close();
@@ -97,18 +86,12 @@ final class NoiseGatewayConnector implements GatewayConnector {
 }
 
 final class _NoiseGatewayChannel implements GatewayChannel {
-  new(this._channel, {required this._transport, required this.helloInfo})
+  new(this._channel, {required this._transport})
     : _messages = NoiseRpcStreamChannel(_channel);
 
   final NoiseEncryptedChannel _channel;
   final BinaryTransportChannel _transport;
   final NoiseRpcStreamChannel _messages;
-
-  @override
-  final HelloInfo helloInfo;
-
-  @override
-  Uint8List get handshakeHash => _channel.handshakeHash;
 
   @override
   late final Stream<Object?> messages = _messages.stream.handleError(

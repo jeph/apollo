@@ -25,7 +25,6 @@ _RELAY_ACCESS_HEADER = "Apollo-Relay-Password"
 CLOSE_CODE_NORMAL = 1000
 CLOSE_CODE_GOING_AWAY = 1001
 CLOSE_CODE_PLUGIN_REPLACED = 4409
-CLOSE_CODE_SESSION_NOT_FOUND = 4410
 
 _CLEAN_CLOSE_CODES = frozenset({CLOSE_CODE_NORMAL, CLOSE_CODE_GOING_AWAY})
 _LOGGER = logging.getLogger(__name__)
@@ -205,7 +204,7 @@ class WebsocketsRelayTransport:
     ) -> websockets.asyncio.client.ClientConnection:
         try:
             connection = await websockets.asyncio.client.connect(
-                f"{self._config.relay_url}/v2/plugin/{channel}",
+                f"{self._config.relay_url}/v1/plugin/{channel}",
                 additional_headers=_password_headers(self._config.relay_password),
                 logger=_SOCKET_LOGGER,
                 compression=None,
@@ -264,7 +263,7 @@ class WebsocketsRelayTransport:
         responder.set_keypair_from_private_bytes(
             noise.connection.Keypair.STATIC, self._keypair.private_key
         )
-        responder.set_prologue(f"apollo-relay-v2:{channel}".encode("ascii"))
+        responder.set_prologue(f"apollo-relay-v1:{channel}".encode("ascii"))
         responder.start_handshake()
         proof = noiseprotocol_adapter.NoiseProtocolCipherState(responder)
         if proof.read_handshake_message(challenge):

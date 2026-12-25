@@ -134,7 +134,7 @@ void main() {
         stack.controller.openConversation('trip');
         await settleLiveStreams(tester);
         stack.gatewayClient.emitEvent(
-          ChatDeltaEvent(conversationId: 'trip', delta: '東京', timestamp: now),
+          const ChatDeltaEvent(conversationId: 'trip', delta: '東京'),
         );
         await settleLiveStreams(tester, settleAnimations: false);
         expect(stack.gatewayClient.conversationReads, isEmpty);
@@ -285,15 +285,7 @@ void main() {
       await settleLiveStreams(tester);
       expect(stack.controller.isConversationUnread('trip'), isTrue);
       expect(find.text('Waiting for your answer'), findsOneWidget);
-      stack.gatewayClient.emitEvent(
-        ChatPromptClosedEvent(
-          promptId: 'clarify:q',
-          conversationId: 'trip',
-          kind: ChatPromptKind.question,
-          reason: ChatPromptCloseReason.answered,
-          timestamp: now,
-        ),
-      );
+      stack.gatewayClient.emitEvent(const ChatPromptClosedEvent('clarify:q'));
       await settleLiveStreams(tester);
       expect(banner, findsNothing);
       expect(stack.controller.isConversationUnread('trip'), isFalse);
@@ -311,15 +303,7 @@ void main() {
         approval: ChatApprovalPrompt(command: 'rm x', actions: const []),
       );
       Future<void> close(String id) async {
-        stack.gatewayClient.emitEvent(
-          ChatPromptClosedEvent(
-            promptId: id,
-            conversationId: 'trip',
-            kind: ChatPromptKind.approval,
-            reason: ChatPromptCloseReason.answered,
-            timestamp: now,
-          ),
-        );
+        stack.gatewayClient.emitEvent(ChatPromptClosedEvent(id));
         await settleLiveStreams(tester);
       }
 

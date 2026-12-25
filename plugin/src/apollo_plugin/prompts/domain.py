@@ -19,7 +19,6 @@ RECOMMENDED_CHOICE_SUFFIX = "(Recommended)"
 DEFAULT_GENERIC_APPROVAL_REASON = "dangerous command"
 
 DEFAULT_PICKER_TIMEOUT_SECONDS = 120
-DEFAULT_SLASH_CONFIRM_TIMEOUT_SECONDS = 300
 DEFAULT_SLASH_CONFIRM_TITLE = "Confirm"
 DEFAULT_SLASH_CONFIRM_APPROVE_ONCE_LABEL = "Approve Once"
 DEFAULT_SLASH_CONFIRM_ALWAYS_APPROVE_LABEL = "Always Approve"
@@ -114,8 +113,6 @@ class QuestionPrompt:
     question: str
     choices: tuple[PromptChoice, ...] = ()
     multi_select: bool = False
-    allow_free_text: bool = True
-    allow_skip: bool = True
 
 
 @dataclasses.dataclass(frozen=True)
@@ -155,10 +152,8 @@ class ModelPickerProvider:
 @dataclasses.dataclass(frozen=True)
 class ModelPickerPrompt:
     current_model: str | None = None
-    current_provider: str | None = None
     current_provider_name: str | None = None
     providers: tuple[ModelPickerProvider, ...] = ()
-    timeout_seconds: int | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -173,9 +168,7 @@ class ChoicePickerPrompt:
     title: str
     subtitle: str | None = None
     choices: tuple[ChoicePickerOption, ...] = ()
-    allow_cancel: bool = True
     is_offer: bool = False
-    timeout_seconds: int | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -190,7 +183,6 @@ class SlashConfirmPrompt:
     title: str
     message: str
     actions: tuple[SlashConfirmAction, ...] = ()
-    timeout_seconds: int | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -227,7 +219,6 @@ class PromptClosedEvent:
     conversation_id: str
     kind: PromptKind
     reason: PromptCloseReason
-    timestamp_ms: int
 
 
 @dataclasses.dataclass(frozen=True)
@@ -318,10 +309,10 @@ class OpenSlashConfirmInput:
     confirm_id: str
     title: str
     raw_message: str
+    timeout_seconds: int
     approve_once_label: str = DEFAULT_SLASH_CONFIRM_APPROVE_ONCE_LABEL
     always_approve_label: str = DEFAULT_SLASH_CONFIRM_ALWAYS_APPROVE_LABEL
     cancel_label: str = DEFAULT_SLASH_CONFIRM_CANCEL_LABEL
-    timeout_seconds: int = DEFAULT_SLASH_CONFIRM_TIMEOUT_SECONDS
 
 
 @dataclasses.dataclass(frozen=True)
@@ -334,14 +325,6 @@ class RespondPromptRequest:
     text: str | None = None
     skip: bool = False
     cancel: bool = False
-
-
-@dataclasses.dataclass(frozen=True)
-class RespondPromptResult:
-    prompt_id: str
-    conversation_id: str
-    accepted: bool
-    reason: PromptCloseReason
 
 
 class ClarifyResolver(Protocol):
@@ -648,8 +631,6 @@ class PromptService:
                 question=question_text,
                 choices=choices,
                 multi_select=multi_select,
-                allow_free_text=True,
-                allow_skip=True,
             ),
         )
         self._active_prompts[prompt_id] = _PendingPromptEntry(
@@ -720,10 +701,8 @@ class PromptService:
             timestamp_ms=self._now_ms(),
             model_picker=ModelPickerPrompt(
                 current_model=current_model,
-                current_provider=current_provider,
                 current_provider_name=current_provider_name,
                 providers=providers,
-                timeout_seconds=spec.timeout_seconds,
             ),
         )
         entry = _PendingPromptEntry(
@@ -758,9 +737,7 @@ class PromptService:
                 title=title,
                 subtitle=subtitle,
                 choices=_build_choice_picker_options(spec.raw_choices),
-                allow_cancel=True,
                 is_offer=spec.is_offer,
-                timeout_seconds=spec.timeout_seconds,
             ),
         )
         entry = _PendingPromptEntry(
@@ -818,7 +795,6 @@ class PromptService:
                 title=title,
                 message=message,
                 actions=actions,
-                timeout_seconds=spec.timeout_seconds,
             ),
         )
         entry = _PendingPromptEntry(
@@ -830,7 +806,7 @@ class PromptService:
         await self._event_publisher.publish_prompt(prompt)
         return prompt
 
-    async def respond(self, request: RespondPromptRequest) -> RespondPromptResult:
+    async def respond(self, request: RespondPromptRequest) -> None:
         prompt_id = validate_prompt_id(request.prompt_id)
         conversation_id = _validate_conversation_id(request.conversation_id)
 
@@ -842,16 +818,17 @@ class PromptService:
             msg = "conversation_id does not match active prompt"
             raise InvalidPromptParamsError(msg)
 
-        kind = entry.prompt.kind
-        if kind is PromptKind.QUESTION:
-            return await self._respond_to_question(entry, request)
-        if kind is PromptKind.APPROVAL:
-            return await self._respond_to_approval(entry, request)
-        if kind is PromptKind.MODEL_PICKER:
-            return await self._respond_to_model_picker(entry, request)
-        if kind is PromptKind.CHOICE_PICKER:
-            return await self._respond_to_choice_picker(entry, request)
-        return await self._respond_to_slash_confirm(entry, request)
+        match entry.prompt.kind:
+            case PromptKind.QUESTION:
+                await self._respond_to_question(entry, request)
+            case PromptKind.APPROVAL:
+                await self._respond_to_approval(entry, request)
+            case PromptKind.MODEL_PICKER:
+                await self._respond_to_model_picker(entry, request)
+            case PromptKind.CHOICE_PICKER:
+                await self._respond_to_choice_picker(entry, request)
+            case PromptKind.SLASH_CONFIRM:
+                await self._respond_to_slash_confirm(entry, request)
 
     async def close_prompt_by_hermes_id(
         self,
@@ -943,7 +920,7 @@ class PromptService:
         self,
         entry: _PendingPromptEntry,
         request: RespondPromptRequest,
-    ) -> RespondPromptResult:
+    ) -> None:
         question = entry.prompt.question
         if question is None or entry.hermes_id is None:
             msg = "question prompt state is incomplete"
@@ -971,18 +948,12 @@ class PromptService:
             raise PromptConflictError(msg)
 
         await self._publish_closed(entry.prompt, reason=close_reason)
-        return RespondPromptResult(
-            prompt_id=entry.prompt.prompt_id,
-            conversation_id=entry.prompt.conversation_id,
-            accepted=True,
-            reason=close_reason,
-        )
 
     async def _respond_to_approval(
         self,
         entry: _PendingPromptEntry,
         request: RespondPromptRequest,
-    ) -> RespondPromptResult:
+    ) -> None:
         approval = entry.prompt.approval
         if approval is None:
             msg = "approval prompt state is incomplete"
@@ -1001,18 +972,12 @@ class PromptService:
             raise PromptConflictError(msg)
 
         await self._publish_closed(entry.prompt, reason=PromptCloseReason.ANSWERED)
-        return RespondPromptResult(
-            prompt_id=entry.prompt.prompt_id,
-            conversation_id=entry.prompt.conversation_id,
-            accepted=True,
-            reason=PromptCloseReason.ANSWERED,
-        )
 
     async def _cancel_menu_prompt(
         self,
         entry: _PendingPromptEntry,
         request: RespondPromptRequest,
-    ) -> RespondPromptResult:
+    ) -> None:
         if (
             request.choice is not None
             or request.choices is not None
@@ -1024,18 +989,12 @@ class PromptService:
             raise InvalidPromptParamsError(msg)
         self._pop_entry(entry.prompt.prompt_id)
         await self._publish_closed(entry.prompt, reason=PromptCloseReason.CANCELLED)
-        return RespondPromptResult(
-            prompt_id=entry.prompt.prompt_id,
-            conversation_id=entry.prompt.conversation_id,
-            accepted=True,
-            reason=PromptCloseReason.CANCELLED,
-        )
 
     async def _respond_to_model_picker(
         self,
         entry: _PendingPromptEntry,
         request: RespondPromptRequest,
-    ) -> RespondPromptResult:
+    ) -> None:
         picker = entry.prompt.model_picker
         on_selected = entry.on_model_selected
         if picker is None or on_selected is None:
@@ -1043,7 +1002,8 @@ class PromptService:
             raise PromptConflictError(msg)
 
         if request.cancel:
-            return await self._cancel_menu_prompt(entry, request)
+            await self._cancel_menu_prompt(entry, request)
+            return
 
         provider_slug, model_id = _resolve_model_picker_selection(picker, request)
         self._pop_entry(entry.prompt.prompt_id)
@@ -1059,12 +1019,7 @@ class PromptService:
                 warning=warning,
                 on_confirm=lambda: on_selected(entry.chat_id, model_id, provider_slug),
             )
-            return RespondPromptResult(
-                prompt_id=entry.prompt.prompt_id,
-                conversation_id=entry.prompt.conversation_id,
-                accepted=True,
-                reason=PromptCloseReason.ANSWERED,
-            )
+            return
 
         reply_text = await self._invoke_menu_callback(
             entry.prompt,
@@ -1072,18 +1027,12 @@ class PromptService:
         )
         await self._publish_closed(entry.prompt, reason=PromptCloseReason.ANSWERED)
         await self._publish_reply_text(entry.prompt.conversation_id, reply_text)
-        return RespondPromptResult(
-            prompt_id=entry.prompt.prompt_id,
-            conversation_id=entry.prompt.conversation_id,
-            accepted=True,
-            reason=PromptCloseReason.ANSWERED,
-        )
 
     async def _respond_to_choice_picker(
         self,
         entry: _PendingPromptEntry,
         request: RespondPromptRequest,
-    ) -> RespondPromptResult:
+    ) -> None:
         picker = entry.prompt.choice_picker
         on_selected = entry.on_choice_selected
         if picker is None or on_selected is None:
@@ -1091,7 +1040,8 @@ class PromptService:
             raise PromptConflictError(msg)
 
         if request.cancel:
-            return await self._cancel_menu_prompt(entry, request)
+            await self._cancel_menu_prompt(entry, request)
+            return
 
         selected_value = _resolve_choice_picker_selection(picker, request)
         self._pop_entry(entry.prompt.prompt_id)
@@ -1101,45 +1051,28 @@ class PromptService:
         )
         await self._publish_closed(entry.prompt, reason=PromptCloseReason.ANSWERED)
         await self._publish_reply_text(entry.prompt.conversation_id, reply_text)
-        return RespondPromptResult(
-            prompt_id=entry.prompt.prompt_id,
-            conversation_id=entry.prompt.conversation_id,
-            accepted=True,
-            reason=PromptCloseReason.ANSWERED,
-        )
 
     async def _respond_to_deferred_confirm(
         self,
         entry: _PendingPromptEntry,
         decision: SlashConfirmDecision,
         on_confirm: Callable[[], Awaitable[str | None]],
-    ) -> RespondPromptResult:
+    ) -> None:
         if decision is SlashConfirmDecision.CANCEL:
             await self._publish_closed(
                 entry.prompt,
                 reason=PromptCloseReason.CANCELLED,
             )
-            return RespondPromptResult(
-                prompt_id=entry.prompt.prompt_id,
-                conversation_id=entry.prompt.conversation_id,
-                accepted=True,
-                reason=PromptCloseReason.CANCELLED,
-            )
+            return
         reply_text = await self._invoke_menu_callback(entry.prompt, on_confirm)
         await self._publish_closed(entry.prompt, reason=PromptCloseReason.ANSWERED)
         await self._publish_reply_text(entry.prompt.conversation_id, reply_text)
-        return RespondPromptResult(
-            prompt_id=entry.prompt.prompt_id,
-            conversation_id=entry.prompt.conversation_id,
-            accepted=True,
-            reason=PromptCloseReason.ANSWERED,
-        )
 
     async def _respond_to_slash_confirm(
         self,
         entry: _PendingPromptEntry,
         request: RespondPromptRequest,
-    ) -> RespondPromptResult:
+    ) -> None:
         confirm = entry.prompt.slash_confirm
         if confirm is None:
             msg = "slash confirm prompt state is incomplete"
@@ -1149,11 +1082,12 @@ class PromptService:
         self._pop_entry(entry.prompt.prompt_id)
 
         if entry.on_deferred_confirm is not None:
-            return await self._respond_to_deferred_confirm(
+            await self._respond_to_deferred_confirm(
                 entry,
                 decision,
                 entry.on_deferred_confirm,
             )
+            return
 
         if entry.hermes_id is None:
             await self._publish_closed(entry.prompt, reason=PromptCloseReason.CANCELLED)
@@ -1180,12 +1114,6 @@ class PromptService:
             entry.prompt.conversation_id,
             resolution.reply_text,
         )
-        return RespondPromptResult(
-            prompt_id=entry.prompt.prompt_id,
-            conversation_id=entry.prompt.conversation_id,
-            accepted=True,
-            reason=close_reason,
-        )
 
     async def _open_model_guard_confirm(
         self,
@@ -1194,7 +1122,6 @@ class PromptService:
         warning: ModelSelectionWarning,
         on_confirm: Callable[[], Awaitable[str | None]],
     ) -> ActivePrompt:
-        timeout_seconds = DEFAULT_PICKER_TIMEOUT_SECONDS
         prompt_id = build_slash_confirm_prompt_id(f"guard-{self._id_factory()}")
         prompt = ActivePrompt(
             prompt_id=prompt_id,
@@ -1222,7 +1149,6 @@ class PromptService:
                         style=PromptActionStyle.SECONDARY,
                     ),
                 ),
-                timeout_seconds=timeout_seconds,
             ),
         )
         confirm_entry = _PendingPromptEntry(
@@ -1231,7 +1157,9 @@ class PromptService:
             hermes_id=None,
             on_deferred_confirm=on_confirm,
         )
-        self._store_with_timeout(confirm_entry, timeout_seconds=timeout_seconds)
+        self._store_with_timeout(
+            confirm_entry, timeout_seconds=DEFAULT_PICKER_TIMEOUT_SECONDS
+        )
         await self._event_publisher.publish_prompt(prompt)
         return prompt
 
@@ -1310,7 +1238,6 @@ class PromptService:
                 conversation_id=prompt.conversation_id,
                 kind=prompt.kind,
                 reason=reason,
-                timestamp_ms=self._now_ms(),
             ),
         )
 

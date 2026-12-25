@@ -258,7 +258,7 @@ class TestSessionEventHubAndPublisher:
             hub.set_catchup_events_factory(
                 tuple,
                 stream_snapshot=lambda key: chat_domain.DeltaEvent(
-                    key, "A", 1, reset=True
+                    key, "A", reset=True
                 ),
             )
             await hub.register(phone)
@@ -267,16 +267,16 @@ class TestSessionEventHubAndPublisher:
             promotion = asyncio.create_task(hub.set_visibility(phone, select))
             await asyncio.sleep(0)
             update = asyncio.create_task(
-                publisher.publish_delta(chat_domain.DeltaEvent("trip", "B", 2))
+                publisher.publish_delta(chat_domain.DeltaEvent("trip", "B"))
             )
             await asyncio.sleep(0)
             gate.set()
             await asyncio.gather(promotion, update)
             await hub.set_visibility(phone, preview)
-            await publisher.publish_delta(chat_domain.DeltaEvent("trip", "hidden", 3))
+            await publisher.publish_delta(chat_domain.DeltaEvent("trip", "hidden"))
             await hub.set_visibility(phone, rpc_domain.SessionVisibility())
             await hub.set_visibility(phone, select)
-            await publisher.publish_delta(chat_domain.DeltaEvent("trip", "C", 4))
+            await publisher.publish_delta(chat_domain.DeltaEvent("trip", "C"))
             assert [
                 (params["delta"], params["reset"]) for _, params in phone.events
             ] == [
@@ -305,10 +305,8 @@ class TestSessionEventHubAndPublisher:
             await publisher.publish_turn(
                 chat_domain.TurnEvent("trip", chat_domain.TurnStatus.STARTED, 1)
             )
-            for index in range(100):
-                await publisher.publish_delta(
-                    chat_domain.DeltaEvent("trip", "é", index)
-                )
+            for _ in range(100):
+                await publisher.publish_delta(chat_domain.DeltaEvent("trip", "é"))
             for method in ("prompt", "prompt_closed", "inbox", "pending_message"):
                 await hub.broadcast(method, {"conversation_id": "trip"})
             await publisher.publish_message(
@@ -499,12 +497,9 @@ class TestSessionEventHubAndPublisher:
             ]
             hub.set_catchup_events_factory(
                 stream_snapshot=lambda key: chat_domain.DeltaEvent(
-                    key, "Partial answer ", 1_700_000_000_500, reset=True
+                    key, "Partial answer ", reset=True
                 ),
-                factory=lambda: publisher.build_catchup_events(
-                    snapshots,
-                    timestamp_ms=1_700_000_000_500,
-                ),
+                factory=lambda: publisher.build_catchup_events(snapshots),
             )
 
             gate = asyncio.Event()
@@ -523,7 +518,6 @@ class TestSessionEventHubAndPublisher:
                     chat_domain.DeltaEvent(
                         conversation_id="conv-stream",
                         delta="continues.",
-                        timestamp_ms=1_700_000_000_600,
                         reset=False,
                     ),
                 ),
@@ -551,7 +545,6 @@ class TestSessionEventHubAndPublisher:
                 {
                     "conversation_id": "conv-stream",
                     "delta": "Partial answer ",
-                    "timestamp_ms": 1_700_000_000_500,
                     "reset": True,
                 },
             ),
@@ -560,7 +553,6 @@ class TestSessionEventHubAndPublisher:
                 {
                     "conversation_id": "conv-stream",
                     "delta": "continues.",
-                    "timestamp_ms": 1_700_000_000_600,
                     "reset": False,
                 },
             ),
@@ -606,7 +598,6 @@ class TestSessionEventHubAndPublisher:
                     conversation_id="conv-1",
                     action=conversations.ConversationEventAction.UPDATED,
                     title="NAS Cleanup",
-                    title_source=conversations.TitleSource.LLM,
                     latest_message_id=12,
                     created_at_ms=1_700_000_000_000,
                     updated_at_ms=1_700_000_005_000,
@@ -631,7 +622,6 @@ class TestSessionEventHubAndPublisher:
                     "action": "updated",
                     "timestamp_ms": 1_700_000_006_000,
                     "title": "NAS Cleanup",
-                    "title_source": "llm",
                     "latest_message_id": 12,
                     "created_at_ms": 1_700_000_000_000,
                     "updated_at_ms": 1_700_000_005_000,
@@ -644,7 +634,6 @@ class TestSessionEventHubAndPublisher:
                     "action": "deleted",
                     "timestamp_ms": 1_700_000_010_000,
                     "title": None,
-                    "title_source": None,
                     "latest_message_id": None,
                     "created_at_ms": None,
                     "updated_at_ms": None,

@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:apollo/shared/base64url.dart';
 import 'package:apollo/shared/crypto/sha256_digest.dart';
 
 typedef NoticeApproval = ({
@@ -10,15 +9,9 @@ typedef NoticeApproval = ({
   String denyLabel,
 });
 
-typedef NoticeIdentity = ({String tag, int id});
-
-Future<NoticeIdentity> noticeIdentity(
-  Sha256Digest sha256,
-  String destination,
-) async {
+Future<int> noticeId(Sha256Digest sha256, String destination) async {
   final digest = await sha256.hash(utf8.encode(destination));
-  final id = ByteData.sublistView(digest).getUint32(0) & 0x7fffffff;
-  return (tag: encodeBase64UrlNoPad(digest), id: id);
+  return ByteData.sublistView(digest).getUint32(0) & 0x7fffffff;
 }
 
 final class SystemNotice {

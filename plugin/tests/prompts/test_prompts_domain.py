@@ -263,15 +263,13 @@ class TestPromptServiceQuestions:
                         prompts_domain.PromptChoice(label="7:45 PM", recommended=False),
                     ),
                     multi_select=False,
-                    allow_free_text=True,
-                    allow_skip=True,
                 ),
             )
             assert opened == expected_prompt
             assert publisher.opened == [expected_prompt]
             assert service.list_active_prompts() == (expected_prompt,)
 
-            result = await service.respond(
+            await service.respond(
                 prompts_domain.RespondPromptRequest(
                     prompt_id="clarify:abc123",
                     conversation_id="conv-1",
@@ -279,12 +277,6 @@ class TestPromptServiceQuestions:
                 ),
             )
 
-            assert result == prompts_domain.RespondPromptResult(
-                prompt_id="clarify:abc123",
-                conversation_id="conv-1",
-                accepted=True,
-                reason=prompts_domain.PromptCloseReason.ANSWERED,
-            )
             assert clarify.resolved_answers == [("abc123", "7:30 PM")]
             assert service.list_active_prompts() == ()
             assert publisher.closed == [
@@ -293,7 +285,6 @@ class TestPromptServiceQuestions:
                     conversation_id="conv-1",
                     kind=prompts_domain.PromptKind.QUESTION,
                     reason=prompts_domain.PromptCloseReason.ANSWERED,
-                    timestamp_ms=_FIXED_TIME_MS,
                 ),
             ]
 
@@ -320,7 +311,7 @@ class TestPromptServiceQuestions:
                 ),
             )
 
-            result = await service.respond(
+            await service.respond(
                 prompts_domain.RespondPromptRequest(
                     prompt_id="clarify:multi1",
                     conversation_id="conv-2",
@@ -328,7 +319,6 @@ class TestPromptServiceQuestions:
                 ),
             )
 
-            assert result.reason is prompts_domain.PromptCloseReason.ANSWERED
             assert clarify.resolved_answers == [
                 (
                     "multi1",
@@ -383,7 +373,7 @@ class TestPromptServiceQuestions:
                     raw_choices=None,
                 ),
             )
-            skip_result = await service.respond(
+            await service.respond(
                 prompts_domain.RespondPromptRequest(
                     prompt_id="clarify:q-skip",
                     conversation_id="conv-1",
@@ -391,7 +381,6 @@ class TestPromptServiceQuestions:
                 ),
             )
 
-            assert skip_result.reason is prompts_domain.PromptCloseReason.SKIPPED
             assert clarify.skipped_ids == ["q-skip"]
             assert clarify.resolved_answers == []
             assert (
@@ -407,7 +396,7 @@ class TestPromptServiceQuestions:
                     raw_choices=None,
                 ),
             )
-            literal_result = await service.respond(
+            await service.respond(
                 prompts_domain.RespondPromptRequest(
                     prompt_id="clarify:q-literal",
                     conversation_id="conv-1",
@@ -415,7 +404,9 @@ class TestPromptServiceQuestions:
                 ),
             )
 
-            assert literal_result.reason is prompts_domain.PromptCloseReason.ANSWERED
+            assert (
+                publisher.closed[-1].reason is prompts_domain.PromptCloseReason.ANSWERED
+            )
             assert clarify.resolved_answers == [("q-literal", "skip")]
 
         asyncio.run(_scenario())
@@ -598,7 +589,7 @@ class TestPromptServiceApprovals:
                 ),
             )
 
-            result = await service.respond(
+            await service.respond(
                 prompts_domain.RespondPromptRequest(
                     prompt_id="approval:req-99",
                     conversation_id="conv-nas",
@@ -606,12 +597,6 @@ class TestPromptServiceApprovals:
                 ),
             )
 
-            assert result == prompts_domain.RespondPromptResult(
-                prompt_id="approval:req-99",
-                conversation_id="conv-nas",
-                accepted=True,
-                reason=prompts_domain.PromptCloseReason.ANSWERED,
-            )
             assert approval.decisions == [
                 (
                     "apollo:dm:conv-nas",
@@ -625,7 +610,6 @@ class TestPromptServiceApprovals:
                     conversation_id="conv-nas",
                     kind=prompts_domain.PromptKind.APPROVAL,
                     reason=prompts_domain.PromptCloseReason.ANSWERED,
-                    timestamp_ms=_FIXED_TIME_MS,
                 ),
             ]
 
@@ -673,14 +657,13 @@ class TestPromptServiceApprovals:
 
             assert approval.decisions == []
 
-            result = await service.respond(
+            await service.respond(
                 prompts_domain.RespondPromptRequest(
                     prompt_id="approval:req-deny-only",
                     conversation_id="conv-nas",
                     choice="deny",
                 ),
             )
-            assert result.accepted is True
             assert approval.decisions == [
                 (
                     "apollo:dm:conv-nas",

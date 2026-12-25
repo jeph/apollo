@@ -76,16 +76,15 @@ class NotSignedInError(LiveError):
 
 
 class UsedUpError(LiveError):
-    def __init__(self, *, resets_at_ms: int, message: str | None = None) -> None:
+    def __init__(self, *, resets_at_ms: int) -> None:
         super().__init__("the voice allowance is used up")
         self.resets_at_ms = resets_at_ms
-        self.message = None if message is None else _shortened(message)
 
 
 class RefusedError(LiveError):
     def __init__(self, message: str) -> None:
         super().__init__("the voice provider refused the call")
-        self.message = _shortened(message)
+        self.message = message.strip()[:MAX_PROVIDER_MESSAGE_LENGTH]
 
 
 class UnavailableError(LiveError):
@@ -125,10 +124,6 @@ class LiveService:
         self._screens = screens
         self._judge = judge
 
-    @property
-    def can_start(self) -> bool:
-        return self._calls is not None
-
     async def start(self, offer: Offer) -> Call:
         chat_domain.validate_conversation_id(offer.conversation_id)
         if self._calls is None:
@@ -153,7 +148,3 @@ class LiveService:
         if self._judge is None:
             raise UnavailableError
         return await self._judge.was_told(telling)
-
-
-def _shortened(message: str) -> str:
-    return message.strip()[:MAX_PROVIDER_MESSAGE_LENGTH]

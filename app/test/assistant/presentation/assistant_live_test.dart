@@ -104,7 +104,6 @@ void main() {
       ),
     );
     await assistant.initialize();
-    stack.gatewayClient.canStartLive = true;
     await stack.service.connect(
       ChatGatewayTarget(
         relayUri: Uri.parse('wss://relay.test'),
@@ -437,17 +436,6 @@ void main() {
   });
 
   group('Whether Live works now', () {
-    Future<void> connect({required bool canStartLive}) async {
-      stack.gatewayClient
-        ..canStartLive = canStartLive
-        ..emitConnectionState(ChatGatewayConnectionState.disconnected);
-      await pumpEventQueue();
-      stack.gatewayClient.emitConnectionState(
-        ChatGatewayConnectionState.connected,
-      );
-      await pumpEventQueue();
-    }
-
     Future<Completer<void>> loseConnection() async {
       final connecting = Completer<void>();
       stack.gatewayClient
@@ -456,17 +444,6 @@ void main() {
       await pumpEventQueue();
       return connecting;
     }
-
-    test('should say that Hermes is too old before anything else', () async {
-      introduction.isAccepted = false;
-      await connect(canStartLive: false);
-
-      await tapLive();
-
-      expect(assistant.offersScreenSharing, isFalse);
-      expect(assistant.liveNotice?.title, 'Live needs a newer Hermes');
-      expect(assistant.isIntroducingLive, isFalse);
-    });
 
     test('should be blocked until the allowance is back', () async {
       await tapLive();
@@ -591,7 +568,7 @@ void main() {
     test('should stay in text with the reason when no call starts', () async {
       await open();
 
-      await hear(const CallEnded(UsedUp()));
+      await hear(CallEnded(UsedUp(resetsAt: now)));
 
       expect(assistant.liveNotice?.title, contains('used up'));
       expect(assistant.isOpen, isTrue);
@@ -615,7 +592,7 @@ void main() {
       final before = platform.renders.last.keepsBubble;
 
       await open();
-      await hear(const CallEnded(UsedUp()));
+      await hear(CallEnded(UsedUp(resetsAt: now)));
       await android(const AssistantClosed());
 
       expect(before, isTrue);
@@ -799,9 +776,7 @@ void main() {
       await hear(const CallReady());
       final chat = await askForTable();
 
-      microphone.emit(
-        const LiveMicrophoneInterrupted(LiveInterruption.lasting),
-      );
+      microphone.emit(const LiveMicrophoneInterrupted());
       await pumpEventQueue();
       microphone.emit(const LiveMicrophoneResumed());
       await pumpEventQueue();
@@ -1124,7 +1099,6 @@ void main() {
         'Your ChatGPT voice is used up. '
             'It’s back on Saturday Dec 26 at 8:00 AM. You can keep typing.',
       ),
-      (const UsedUp(), 'Your ChatGPT voice is used up. You can keep typing.'),
       (
         const CallRefused(providerMessage: 'Not in your country.'),
         'OpenAI didn’t start Live. Not in your country.',

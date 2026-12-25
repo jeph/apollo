@@ -98,15 +98,8 @@ class SessionConversationResolver(Protocol):
 
 
 def read_hermes_session_env(name: str) -> str | None:
-    try:
-        module = importlib.import_module("gateway.session_context")
-    except ImportError:
-        return None
-    getter = getattr(module, "get_session_env", None)
-    if not callable(getter):
-        return None
-    raw = getter(name, "")
-    return raw if isinstance(raw, str) and raw else None
+    context = importlib.import_module("gateway.session_context")
+    return str(context.get_session_env(name, "")) or None
 
 
 class TurnHookHost(Protocol):
@@ -169,7 +162,7 @@ class HermesTurnHookBridge:
         kind = payload.get("kind")
         if kind == _REASONING_DELTA_KIND:
             self._handle_reasoning_delta(payload)
-        elif kind is None or kind == _TEXT_DELTA_KIND:
+        elif kind == _TEXT_DELTA_KIND:
             self._handle_text_delta(payload)
 
     def _handle_reasoning_delta(self, payload: Mapping[str, object]) -> None:
@@ -209,15 +202,6 @@ class HermesTurnHookBridge:
     def handle_stream_end(self, **payload: object) -> None:
         if not _is_apollo_surface(payload.get("surface")):
             return
-        error = _extract_non_empty_str(payload.get("error"))
-        raw_finished = payload.get("finished")
-        if isinstance(raw_finished, bool):
-            finished = raw_finished
-        elif error is not None:
-            finished = False
-        else:
-            return
-
         conversation_id = self._resolve_conversation_id(payload.get("session_id"))
         if conversation_id is None:
             return
@@ -226,8 +210,8 @@ class HermesTurnHookBridge:
         iteration = _extract_positive_int(payload.get("iteration"))
         event = _StreamEndArgs(
             conversation_id=conversation_id,
-            finished=finished,
-            error=error,
+            finished=payload.get("finished") is True,
+            error=_extract_non_empty_str(payload.get("error")),
             turn_id=turn_id,
             iteration=iteration,
         )
@@ -240,8 +224,6 @@ class HermesTurnHookBridge:
 
         reason = _extract_non_empty_str(payload.get("reason"))
         status_code = _extract_optional_int(payload.get("status_code"))
-        raw_retryable = payload.get("retryable")
-        retryable = raw_retryable if isinstance(raw_retryable, bool) else None
         turn_id = _extract_non_empty_str(payload.get("turn_id"))
         api_call_count = _extract_positive_int(payload.get("api_call_count"))
         message = _format_api_error_message(
@@ -252,9 +234,6 @@ class HermesTurnHookBridge:
         failure = chat_domain.TurnFailure(
             source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
             message=message,
-            reason=reason,
-            status_code=status_code,
-            retryable=retryable,
             turn_id=turn_id,
             api_call_count=api_call_count,
         )
@@ -370,14 +349,9 @@ class HermesTurnHookBridge:
         if tool_name is None:
             return
 
-        raw_status = _extract_non_empty_str(payload.get("status"))
         error_message = _extract_non_empty_str(payload.get("error_message"))
         error_type = _extract_non_empty_str(payload.get("error_type"))
-        failed = (
-            raw_status.lower() == _HERMES_TOOL_STATUS_ERROR
-            if raw_status is not None
-            else error_message is not None or error_type is not None
-        )
+        failed = payload.get("status") == _HERMES_TOOL_STATUS_ERROR
         tool_finish = activity.ToolFinishInput(
             tool_name=tool_name,
             tool_call_id=_extract_non_empty_str(payload.get("tool_call_id")),
@@ -469,10 +443,7 @@ class HermesTurnHookBridge:
             return None
         if platform is not None and platform.lower() != plugin_config.PLUGIN_NAME:
             return None
-        chat_id = self._session_env_reader("HERMES_SESSION_CHAT_ID")
-        if chat_id is not None:
-            return chat_id
-        return self._session_env_reader("HERMES_SESSION_THREAD_ID")
+        return self._session_env_reader("HERMES_SESSION_CHAT_ID")
 
     def _lookup_cached_session(self, session_id: str) -> str | None:
         with self._lock:
@@ -538,8 +509,6 @@ def _extract_non_negative_int(raw: object) -> int | None:
 
 
 def _extract_error_text(error_obj: object) -> str | None:
-    if isinstance(error_obj, str):
-        return chat_domain.normalize_turn_error_message(error_obj)
     if not isinstance(error_obj, Mapping):
         return None
     for key in ("message", "type"):
