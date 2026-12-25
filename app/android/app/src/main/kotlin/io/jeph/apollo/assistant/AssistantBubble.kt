@@ -49,6 +49,10 @@ internal fun AssistantBubble.appLeft() {
     if (look?.live != null) dismissed = false
 }
 
+/** Whether the sheet opens with a new chat to type in. [resume] is a tap on the bubble. */
+internal fun AssistantBubble.opensToType(resume: Boolean) =
+    showedNewChat && if (resume) look?.live == null && chat == null else !opensInLive
+
 internal class AssistantBubble(
     private val app: ApolloApplication,
     private val onGesture: (BubbleGesture) -> Unit,
@@ -108,6 +112,7 @@ internal class AssistantBubble(
             }
         }
     val opensInLive get() = memory.opensInLive
+    val showedNewChat get() = memory.showedNewChat
     private val sharingButton get() = look?.sharing?.button(context)
     private val working get() = look?.mood == OrbMood.WORKING
     val mood
@@ -167,8 +172,9 @@ internal class AssistantBubble(
         livePlace?.rest(app.overlayPreferences.activityVisible, screen.height() / density)
         view().apply {
             val agentName = app.agentName
+            val title = look?.title?.takeIf { working || memory.showedChat }
             contentDescription = look?.live?.let { liveDescription(agentName, it, look?.sharing) }
-                ?: bubbleDescription(agentName, look?.title, mood, memory.needsAnswer)
+                ?: bubbleDescription(agentName, title, mood, memory.needsAnswer)
             show()
             invalidate()
         }

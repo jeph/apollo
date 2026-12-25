@@ -80,7 +80,7 @@ internal class AssistantSheet(
         window.setTouchable(true)
         // While Flutter starts, the keyboard would cover the waiting bubble. Dart asks for it if no
         // Live call starts.
-        window.opensWithKeyboard(!resume && !cold && !assistant.bubble.opensInLive)
+        window.opensWithKeyboard(!cold && assistant.bubble.opensToType(resume))
         window.matchBars(app, assistant.bubble.look)
         if (cold) orb.appear(waiting, rest) else waiting?.let(orb::hold)
         container.afterFrame {

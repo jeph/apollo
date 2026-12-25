@@ -9,7 +9,8 @@ class BubbleMemoryTest {
     private val news = mapOf(
         "news.lunch" to "1700000000000:7",
         "news.travel" to "1700000900000:0",
-        "last" to "plants"
+        "last" to "plants",
+        "view" to "chats"
     )
 
     @Test
@@ -20,10 +21,34 @@ class BubbleMemoryTest {
     }
 
     @Test
-    fun shouldOpenTheLastChatWhenNothingIsNew() {
-        val memory = BubbleMemory(mapOf("last" to "plants"))
+    fun shouldOpenWhatTheSheetShowedLastWhenNothingIsNew() {
+        val memory = BubbleMemory(mapOf("last" to "plants", "view" to "new"))
 
-        assertEquals(false to "plants", memory.hasNews to memory.chat(working = false))
+        assertEquals(false to null, memory.hasNews to memory.chat(working = false))
+    }
+
+    @Test
+    fun shouldOpenTheNewestChatBeforeTheSheetHasShownAny() {
+        assertEquals("plants", BubbleMemory(mapOf("last" to "plants")).chat(working = false))
+    }
+
+    @Test
+    fun shouldOpenTheChatThatWaitsForAnAnswerWhateverTheSheetShowedLast() {
+        val memory = BubbleMemory(
+            mapOf("last" to "plants", "question" to "plants", "view" to "chats")
+        )
+
+        assertEquals("plants", memory.chat(working = false))
+    }
+
+    @Test
+    fun shouldTellANewChatFromOtherViews() {
+        assertEquals(
+            listOf(true to false, true to false, false to true, false to false, false to false),
+            listOf(null, "new", "chat:new", "chats", "inbox")
+                .map { BubbleMemory(mapOf("view" to it)) }
+                .map { it.showedNewChat to it.showedChat }
+        )
     }
 
     @Test
@@ -32,8 +57,8 @@ class BubbleMemoryTest {
     }
 
     @Test
-    fun shouldOpenTheChatThatHermesWorksInEvenWithNewsElsewhere() {
-        assertEquals("plants", BubbleMemory(news).chat(working = true))
+    fun shouldOpenWhatTheSheetShowedLastWhileHermesWorksEvenWithNews() {
+        assertEquals(null, BubbleMemory(news).chat(working = true))
     }
 
     @Test

@@ -10,6 +10,7 @@ HANGS_UP_WHEN_QUIET = "apollo.live.hangs_up_when_quiet"
 INTRODUCED = "apollo.live.introduced"
 CONTROLS_PHONE = "apollo.phone_control.enabled"
 AGENT_NAME = "apollo.agent_name"
+LAST_VIEW = "view"
 
 _ENTRY = b"\x0a"
 _KEY = b"\x0a"

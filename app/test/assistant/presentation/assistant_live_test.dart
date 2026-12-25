@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
+import 'package:apollo/assistant/domain/last_assistant_view.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_live.dart';
 import 'package:apollo/assistant/presentation/live_notice.dart';
@@ -79,6 +80,7 @@ void main() {
       preferences: MemoryAssistantPreferencesRepository(),
       isPaired: () => true,
       shelf: await ChatShelf.load(MemoryChatShelfRepository()),
+      lastView: await LastAssistantView.load(MemoryAssistantViewRepository()),
       appearance: AppearanceController(
         repository: MemoryAppearanceRepository(),
       ),
@@ -1223,14 +1225,16 @@ void main() {
   });
 
   group('Something else during a call', () {
-    test('should end it for a new chat with the power button', () async {
+    test('should end it and show its chat with the power button', () async {
       await talk();
       await askForTable();
+      final chat = assistant.liveConversationId;
 
       await open();
 
       expect((assistant.isLive, voice.hangUps), (false, 1));
-      expect(assistant.isNewChat, isTrue);
+      expect(chat, isNotNull);
+      expect(assistant.chat.activeConversationId, chat);
     });
 
     test('should go on when Apollo is opened', () async {

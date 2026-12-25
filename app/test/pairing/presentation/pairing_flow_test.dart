@@ -4,6 +4,7 @@ import 'package:apollo/app.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
+import 'package:apollo/assistant/domain/last_assistant_view.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
@@ -178,6 +179,7 @@ void main() {
         preferences: MemoryAssistantPreferencesRepository(),
         isPaired: () => pairing.state is PairingReady,
         shelf: await ChatShelf.load(removed),
+        lastView: await LastAssistantView.load(MemoryAssistantViewRepository()),
         appearance: AppearanceController(
           repository: MemoryAppearanceRepository(),
         ),

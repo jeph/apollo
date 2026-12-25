@@ -12,9 +12,11 @@ import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/data/android_assistant.dart';
 import 'package:apollo/assistant/data/shared_preferences_assistant_bubble.dart';
 import 'package:apollo/assistant/data/shared_preferences_assistant_preferences.dart';
+import 'package:apollo/assistant/data/shared_preferences_assistant_view.dart';
 import 'package:apollo/assistant/data/shared_preferences_chat_shelf.dart';
 import 'package:apollo/assistant/data/shared_preferences_live_introduction.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
+import 'package:apollo/assistant/domain/last_assistant_view.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_live.dart';
 import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
@@ -389,6 +391,9 @@ Future<void> main() async {
       preferences: assistantPreferences,
       isPaired: () => pairingController.state is PairingReady,
       shelf: await shelf!,
+      lastView: await LastAssistantView.load(
+        SharedPreferencesAssistantView(openAssistantFile()),
+      ),
       appearance: appearanceController,
       phoneControl: phoneControl,
       phoneControlPreferences: phoneControlPreferences,

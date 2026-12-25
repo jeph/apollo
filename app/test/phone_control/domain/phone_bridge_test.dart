@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
+import 'package:apollo/assistant/domain/last_assistant_view.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
@@ -60,6 +61,7 @@ void main() {
       preferences: preferences,
       isPaired: () => true,
       shelf: await ChatShelf.load(MemoryChatShelfRepository()),
+      lastView: await LastAssistantView.load(MemoryAssistantViewRepository()),
       appearance: AppearanceController(
         repository: MemoryAppearanceRepository(),
       ),
@@ -780,7 +782,8 @@ void main() {
       control.pendingAction = Completer();
       act('a', _back);
       await pumpEventQueue();
-      await ask('What about this?');
+      assistant.startNewChat();
+      await askNext('What about this?');
 
       expect(control.ends, 1);
       expect(stack.gatewayClient.phoneReports, [

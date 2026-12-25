@@ -112,7 +112,7 @@ def _with_the_power_button(play: stage.Stage) -> None:
     _start_work(play, 5)
     play.hear(lines.PARCEL_ANSWER)
     play.hold_power()
-    play.see("Ask Apollo")
+    play.see(lines.PARCEL_ANSWER)
     play.shoot("card")
     _see_it_over(play)
 
@@ -125,7 +125,7 @@ def _with_work_left(play: stage.Stage) -> None:
         "the result as unread in the chat", lambda: play.new_unread_chats() == 1
     )
     play.hold_power()
-    play.see("new reply")
+    play.see(lines.PARCEL_ANSWER)
     play.shoot("card")
 
 
@@ -303,14 +303,14 @@ CHAPTER = domain.Chapter(
         ),
         domain.Scene(
             "hang-up-power-button",
-            ("Holding the power button ends the call and opens the card",),
+            ("Holding the power button ends the call and opens its chat in the card",),
             _with_the_power_button,
         ),
         domain.Scene(
             "hang-up-before-result",
             (
                 "Hermes goes on after the call ended",
-                "The result is unread, and the card marks its chat",
+                "The result is unread, and the card opens with it",
             ),
             _with_work_left,
         ),

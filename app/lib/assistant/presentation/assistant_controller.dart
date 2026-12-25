@@ -6,6 +6,7 @@ import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
+import 'package:apollo/assistant/domain/last_assistant_view.dart';
 import 'package:apollo/assistant/presentation/assistant_live.dart';
 import 'package:apollo/assistant/presentation/live_notice.dart';
 import 'package:apollo/chat/domain/attachment_files.dart';
@@ -91,6 +92,7 @@ final class AssistantController extends ChangeNotifier {
     required this._preferences,
     required this._isPaired,
     required this.shelf,
+    required this._lastView,
     required this._appearance,
     required PhoneControlPlatform phoneControl,
     required PhoneControlPreferencesRepository phoneControlPreferences,
@@ -118,6 +120,7 @@ final class AssistantController extends ChangeNotifier {
   final AssistantPreferencesRepository _preferences;
   final bool Function() _isPaired;
   final ChatShelf shelf;
+  final LastAssistantView _lastView;
   final AppearanceController _appearance;
   final AssistantLive _live;
   final _appRequests = StreamController<AssistantAppRequest>.broadcast(
@@ -147,6 +150,10 @@ final class AssistantController extends ChangeNotifier {
   int _openings = 0;
   int _asked = 0;
   AssistantPlace _place = AssistantPlace.chat;
+
+  /// Whether [_chat] and [_place] are the last view. They aren't after a start
+  /// or once the bubble was dismissed, until the assistant opens again.
+  bool _showsLastView = false;
   bool _offersScreenAccess = false;
   bool _mayShowScreen = false;
   bool _hasScreenAccess = false;
@@ -166,8 +173,8 @@ final class AssistantController extends ChangeNotifier {
   bool _isStopping = false;
   ValueListenable<List<ActivityStep>>? _liveSteps;
 
-  /// The chat that a tap on the bubble brings back while none has news. Null
-  /// when that is a question Hermes doesn't have yet.
+  /// The chat last used here, whose waiting question the bubble tells of. Null
+  /// when that is one Hermes doesn't have yet.
   String? get lastConversationId {
     if (_edgeChat.activeConversationId case final id? when shelf.contains(id)) {
       return id;
@@ -608,6 +615,7 @@ final class AssistantController extends ChangeNotifier {
     _live.receive(event);
     switch (event) {
       case AssistantOpened(:final resume, :final conversationId):
+        if (opensLiveChat) _place = AssistantPlace.chat;
         _open(
           resume: resume,
           conversationId: opensLiveChat ? null : conversationId,
@@ -652,6 +660,7 @@ final class AssistantController extends ChangeNotifier {
     _askedMessageIds.removeAll(_spokenMessageIds);
     _spokenMessageIds.clear();
     _showChat(_createChat());
+    _showsLastView = false;
     _errands.removeWhere((errand) {
       if (_isPending(errand)) return false;
       _dropErrand(errand);
@@ -683,7 +692,8 @@ final class AssistantController extends ChangeNotifier {
       unawaited(openApp());
       return;
     }
-    if (!_isOpen) {
+    final wasOpen = _isOpen;
+    if (!wasOpen) {
       _openings++;
       _keepsBubble = resume || (_keepsBubble && needsConnection);
     }
@@ -692,28 +702,47 @@ final class AssistantController extends ChangeNotifier {
     _rendered = null;
     _mayOfferScreenAccess = false;
     unawaited(_prepareScreenAccess());
-    if (!resume) {
-      _isOpeningLive = _startsWithGesture;
+    if (!resume && _startsWithGesture) {
+      _isOpeningLive = true;
       startNewChat();
-      if (_isOpeningLive) unawaited(startLive());
+      unawaited(startLive());
       return;
     }
-    if (conversationId == inboxConversationId) {
-      _place = AssistantPlace.inbox;
-      _update();
-      return;
+    switch (conversationId) {
+      case null:
+        _showLastView();
+      case inboxConversationId:
+        _showsLastView = true;
+        _place = AssistantPlace.inbox;
+      case final id:
+        openConversation(id);
     }
-    _place = AssistantPlace.chat;
-    if (conversationId != null &&
-        conversationId != _chat.activeConversationId) {
-      _showChat(_createChat()..openConversation(conversationId));
-    } else if (conversationId == null && _wasClosed(_chat)) {
-      _showChat(_createChat());
-    } else {
-      _shelve(_chat);
-    }
-    _chat.setAtBottom(_chat.page, atBottom: true);
+    // The sheet was on its way out, which took the keyboard away. A new chat
+    // brings it back.
+    final isChat = _place == AssistantPlace.chat;
+    if (wasOpen && isChat && isNewChat && _question == null) startNewChat();
+    if (isChat) _chat.setAtBottom(_chat.page, atBottom: true);
     _update();
+  }
+
+  void _showLastView() {
+    if (_showsLastView) return;
+    final view = _lastView.value;
+    if (view?.conversationId case final id?) return openConversation(id);
+    _showsLastView = true;
+    _place = view?.place ?? AssistantPlace.chat;
+  }
+
+  void _rememberView() {
+    if (!_showsLastView) return;
+    final showsChat = _place == AssistantPlace.chat;
+    final id = showsChat ? _chat.activeConversationId : null;
+    // Only the Inbox can bring back a card that has no chat yet.
+    final showsCard = showsChat && id == null && _chat.activeInboxCard != null;
+    _lastView.remember((
+      place: showsCard ? AssistantPlace.inbox : _place,
+      conversationId: id,
+    ));
   }
 
   Future<void> _request(Future<void> Function() action) async {
@@ -767,6 +796,7 @@ final class AssistantController extends ChangeNotifier {
   void _showChat(ChatController next) {
     _storeDraft();
     _place = AssistantPlace.chat;
+    _showsLastView = true;
     _offersScreenAccess = false;
     final previous = _chat..removeListener(_scheduleUpdate);
     final errand = _Errand(
@@ -797,6 +827,7 @@ final class AssistantController extends ChangeNotifier {
   void _unshelve(String id) {
     shelf.remove(id);
     if (_lastId == id) _lastId = _newestId;
+    if (_lastView.value?.conversationId == id) _lastView.remember(newChatView);
   }
 
   /// Whether the user took this chat out of the row, perhaps while a list was
@@ -1081,6 +1112,7 @@ final class AssistantController extends ChangeNotifier {
 
   void _changed() {
     if (_isDisposed) return;
+    _rememberView();
     _phone.update();
     _render();
     notifyListeners();

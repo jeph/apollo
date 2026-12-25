@@ -52,8 +52,8 @@ final class AssistantOpened extends AssistantEvent {
 
   final bool resume;
 
-  /// The chat to resume, `inboxConversationId` for the Inbox, or null for the
-  /// chat the sheet showed last.
+  /// The chat to open, `inboxConversationId` for the Inbox, or null for what
+  /// the sheet showed last.
   final String? conversationId;
 
   @override
@@ -192,9 +192,9 @@ abstract interface class AssistantPlatform {
   /// it on the X. [AssistantClosed] comes first and then what the X leads to.
   Future<void> dismiss();
 
-  /// Opens the sheet with the last chat, as a tap on the bubble does outside a
-  /// Live call. Keep the Live look until [AssistantOpened], because Android may
-  /// stop Flutter when nothing is left for it to show.
+  /// Opens the sheet as a tap on the bubble does outside a Live call. Keep the
+  /// Live look until [AssistantOpened], because Android may stop Flutter when
+  /// nothing is left for it to show.
   Future<void> openSheet();
   Future<void> openApp();
 

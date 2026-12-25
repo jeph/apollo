@@ -6,6 +6,7 @@ import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
+import 'package:apollo/assistant/domain/last_assistant_view.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/chat/domain/attachment_files.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
@@ -14,6 +15,7 @@ import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
+import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/appearance_fakes.dart';
@@ -36,6 +38,7 @@ void main() {
   late AssistantController assistant;
   late AppearanceController appearance;
   late ChatShelf shelf;
+  late MemoryAssistantViewRepository views;
   late int lastMessageId;
   late bool paired;
 
@@ -49,6 +52,27 @@ void main() {
     ),
   );
 
+  Future<void> startAssistant() async {
+    assistant = AssistantController(
+      createChat: stack.controller.createView,
+      platform: platform,
+      preferences: preferences,
+      isPaired: () => paired,
+      shelf: shelf,
+      lastView: await LastAssistantView.load(views),
+      appearance: appearance,
+      phoneControl: FakePhoneControl(),
+      phoneControlPreferences: MemoryPhoneControlPreferencesRepository(),
+      live: await idleLive(platform, stack.service),
+    )..layout(coversNavigationBar: true, seat: _seat);
+    await assistant.initialize();
+  }
+
+  Future<void> restartAssistant() async {
+    assistant.dispose();
+    await startAssistant();
+  }
+
   setUp(() async {
     stack = await TestChatStack.open();
     platform = FakeAssistantPlatform();
@@ -56,19 +80,9 @@ void main() {
     lastMessageId = 0;
     paired = true;
     shelf = await ChatShelf.load(MemoryChatShelfRepository());
+    views = MemoryAssistantViewRepository();
     appearance = AppearanceController(repository: MemoryAppearanceRepository());
-    assistant = AssistantController(
-      createChat: stack.controller.createView,
-      platform: platform,
-      preferences: preferences,
-      isPaired: () => paired,
-      shelf: shelf,
-      appearance: appearance,
-      phoneControl: FakePhoneControl(),
-      phoneControlPreferences: MemoryPhoneControlPreferencesRepository(),
-      live: await idleLive(platform, stack.service),
-    )..layout(coversNavigationBar: true, seat: _seat);
-    await assistant.initialize();
+    await startAssistant();
     await connect();
     await pumpEventQueue();
   });
@@ -148,6 +162,7 @@ void main() {
 
   Future<void> ask(String text) async {
     await open();
+    assistant.startNewChat();
     await send(text);
     await startTurn();
   }
@@ -181,23 +196,33 @@ void main() {
   );
 
   group('Opening the assistant', () {
-    test('should start a new chat', () async {
-      await ask('First question');
+    test('should start with a new chat', () async {
       await open();
+
       expect(assistant.isOpen, isTrue);
-      expect(assistant.chat.activeConversationId, isNull);
+      expect(assistant.place, AssistantPlace.chat);
       expect(assistant.isNewChat, isTrue);
-      expect(platform.renders.last, (
-        mood: AssistantMood.resting,
-        appearance: AppearanceMode.auto,
-        coversNavigationBar: true,
-        title: 'First question',
-        seat: _seat,
-        live: null,
-        approval: null,
-        sharing: null,
-      ));
     });
+
+    test(
+      'should keep the bubble for an earlier chat beside a new one',
+      () async {
+        await ask('First question');
+        assistant.startNewChat();
+        await pumpEventQueue();
+        expect(assistant.isNewChat, isTrue);
+        expect(platform.renders.last, (
+          mood: AssistantMood.resting,
+          appearance: AppearanceMode.auto,
+          coversNavigationBar: true,
+          title: 'First question',
+          seat: _seat,
+          live: null,
+          approval: null,
+          sharing: null,
+        ));
+      },
+    );
 
     test('should return to a reply', () async {
       await ask('Which stop?');
@@ -223,13 +248,11 @@ void main() {
       expect(assistant.place, AssistantPlace.chat);
     });
 
-    test('should keep an unfinished send out of a chat opened right after '
+    test('should keep an unfinished send out of a new chat opened right after '
         'it', () async {
       await open();
       unawaited(assistant.submit('Old question'));
-      platform
-        ..emit(const AssistantClosed())
-        ..emit(const AssistantOpened(resume: false));
+      assistant.startNewChat();
       await pumpEventQueue();
       expect(sentTexts(), ['Old question']);
       expect(assistant.chat.activeConversationId, isNull);
@@ -243,7 +266,7 @@ void main() {
         await ask('First');
         final stop = stack.gatewayClient.pendingStopCompleter = Completer();
         await send('Follow-up');
-        await open();
+        assistant.startNewChat();
         stop.complete(ChatStopReceipt(conversationId: 'conv-1', stopped: true));
         await pumpEventQueue();
         final sent = stack.gatewayClient.sentMessages.last;
@@ -329,6 +352,205 @@ void main() {
     });
   });
 
+  group('Opening the assistant again', () {
+    AssistantView view() => (
+      place: assistant.place,
+      conversationId: assistant.chat.activeConversationId,
+    );
+
+    for (final (opener, resume) in [
+      ('the power button', false),
+      ('the bubble', true),
+    ]) {
+      group('with $opener', () {
+        test('should show the chat that was open', () async {
+          await open();
+          assistant
+            ..openConversation('trip')
+            ..openConversation('lunch')
+            ..openConversation('trip');
+          await close();
+          await open(resume: resume);
+
+          expect(view(), (place: AssistantPlace.chat, conversationId: 'trip'));
+        });
+
+        test('should show a new chat if that was open', () async {
+          await open();
+          assistant
+            ..openConversation('trip')
+            ..startNewChat();
+          await close();
+          await open(resume: resume);
+
+          expect(view(), newChatView);
+        });
+
+        for (final place in [AssistantPlace.allChats, AssistantPlace.inbox]) {
+          test('should show ${place.name} if that was open', () async {
+            await open();
+            assistant
+              ..openConversation('trip')
+              ..showPlace(place);
+            await close();
+            await open(resume: resume);
+
+            expect(assistant.place, place);
+          });
+        }
+      });
+    }
+
+    for (final (name, show, expected) in [
+      (
+        'the chat',
+        () => assistant.openConversation('trip'),
+        (place: AssistantPlace.chat, conversationId: 'trip'),
+      ),
+      ('the new chat', () => assistant.startNewChat(), newChatView),
+      (
+        'all chats',
+        () => assistant.showPlace(AssistantPlace.allChats),
+        (place: AssistantPlace.allChats, conversationId: null),
+      ),
+      (
+        'the Inbox',
+        () => assistant.showPlace(AssistantPlace.inbox),
+        (place: AssistantPlace.inbox, conversationId: null),
+      ),
+    ]) {
+      test('should show $name after a restart', () async {
+        await open();
+        assistant.openConversation('lunch');
+        show();
+        await close();
+        await restartAssistant();
+        expect(views.stored, expected);
+        await open();
+
+        expect(assistant.place, expected.place);
+        expect(
+          assistant.isNewChat,
+          expected != (place: AssistantPlace.chat, conversationId: 'trip'),
+        );
+      });
+    }
+
+    test('should show the chat of a message that was sent just before '
+        'closing', () async {
+      await open();
+      unawaited(assistant.submit('Which stop?'));
+      platform.emit(const AssistantClosed());
+      await pumpEventQueue();
+      await restartAssistant();
+      await open();
+
+      expect(view(), (place: AssistantPlace.chat, conversationId: 'conv-1'));
+    });
+
+    for (final (name, thread, expected) in <(String, String?, AssistantView)>[
+      (
+        'the chat of a card from the Inbox',
+        'trip',
+        (place: AssistantPlace.chat, conversationId: 'trip'),
+      ),
+      (
+        'the Inbox instead of a card without a chat',
+        null,
+        (place: AssistantPlace.inbox, conversationId: null),
+      ),
+    ]) {
+      test('should show $name after a restart', () async {
+        final card = InboxCard(
+          cardId: 3,
+          title: 'Trip',
+          content: 'Pack today',
+          createdAt: stack.clock.now(),
+          isRead: false,
+          conversationId: thread,
+        );
+        await hermes(ChatInboxEvent(card: card));
+        await open();
+        assistant.openInboxCard(card);
+        await pumpEventQueue();
+        expect(assistant.chat.activeInboxCard, isNotNull);
+        await close();
+        await restartAssistant();
+        await open();
+
+        expect(view(), expected);
+      });
+    }
+
+    test('should show the same after the bubble was dismissed', () async {
+      await open();
+      assistant.openConversation('trip');
+      await close();
+      await android(const AssistantDismissed());
+      await open();
+
+      expect(view(), (place: AssistantPlace.chat, conversationId: 'trip'));
+    });
+
+    test('should show the list after the bubble was dismissed there', () async {
+      await open();
+      assistant.showPlace(AssistantPlace.allChats);
+      await close();
+      await android(const AssistantDismissed());
+      await open();
+
+      expect(assistant.place, AssistantPlace.allChats);
+    });
+
+    test('should show a new chat once the last one was deleted', () async {
+      await stack.conversations.upsert(
+        Conversation(
+          id: 'trip',
+          createdAt: stack.clock.now(),
+          updatedAt: stack.clock.now(),
+        ),
+      );
+      await open();
+      assistant.openConversation('trip');
+      await close();
+      await android(const AssistantDismissed());
+      await stack.service.deleteConversation('trip');
+      await pumpEventQueue();
+      await open();
+
+      expect(view(), newChatView);
+    });
+
+    test('should show a new chat once unpaired', () async {
+      await open();
+      assistant
+        ..openConversation('trip')
+        ..unpair();
+
+      expect(views.stored, newChatView);
+    });
+
+    test('should show the chat with news and then stay there', () async {
+      await open();
+      assistant.showPlace(AssistantPlace.allChats);
+      await close();
+      await open(resume: true, chat: 'trip');
+      await close();
+      await open();
+
+      expect(view(), (place: AssistantPlace.chat, conversationId: 'trip'));
+    });
+
+    test('should change nothing while the assistant is open', () async {
+      await open();
+      assistant.openConversation('trip');
+      final chat = assistant.chat;
+      await open();
+
+      expect(assistant.chat, same(chat));
+    });
+  });
+
   group('The chat behind the bubble', () {
     test('should be the one Android names', () async {
       await ask('First');
@@ -345,7 +567,7 @@ void main() {
     test('should stay the last one after an unused new chat', () async {
       await ask('Which stop?');
       final id = assistant.chat.activeConversationId;
-      await open();
+      assistant.startNewChat();
       expect(assistant.mood, AssistantMood.resting);
       await close();
 
@@ -390,8 +612,9 @@ void main() {
 
     test('should be an unsent one before any other', () async {
       await ask('Which stop?');
-      await open();
-      assistant.chat.page.draft = 'And the way back?';
+      assistant
+        ..startNewChat()
+        ..chat.page.draft = 'And the way back?';
       await close();
       await finishTurn('Portas do Sol');
       expect(assistant.lastConversationId, isNull);
@@ -829,7 +1052,7 @@ void main() {
 
       Future<void> reopen() async {
         await close();
-        await open(resume: true, chat: assistant.lastConversationId);
+        await open(resume: true);
       }
 
       test('should not get the chat back that was open', () async {
@@ -843,7 +1066,7 @@ void main() {
         await reopen();
 
         expect(shelf.ids, ['plants', 'lunch']);
-        expect(assistant.chat.activeConversationId, 'lunch');
+        expect(assistant.isNewChat, isTrue);
       });
 
       test('should stay empty once all are closed', () async {
@@ -873,7 +1096,7 @@ void main() {
         await reopen();
 
         expect(shelf.ids, ['lunch']);
-        expect(assistant.chat.activeConversationId, 'lunch');
+        expect(assistant.isNewChat, isTrue);
       });
 
       test('should not get a chat back that was closed from a list', () async {
@@ -886,7 +1109,7 @@ void main() {
         await reopen();
 
         expect(shelf.ids, isEmpty);
-        expect(assistant.isNewChat, isTrue);
+        expect(assistant.place, AssistantPlace.allChats);
       });
 
       test('should get a chat back that has something new', () async {
@@ -982,6 +1205,7 @@ void main() {
       await open(resume: true, chat: 'conv-1');
       expect(assistant.chat.page.draft, 'And back');
 
+      assistant.startNewChat();
       await close();
       await open();
       expect(assistant.isNewChat, isTrue);

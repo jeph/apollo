@@ -7,6 +7,7 @@ import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
 import 'package:apollo/assistant/domain/bubble_approval.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
+import 'package:apollo/assistant/domain/last_assistant_view.dart';
 import 'package:apollo/assistant/domain/live_introduction.dart';
 import 'package:apollo/live/domain/live_state.dart';
 import 'package:apollo/live/domain/screen_sharing.dart';
@@ -240,6 +241,16 @@ final class MemoryChatShelfRepository implements ChatShelfRepository {
 
   @override
   Future<void> clear() async => stored = null;
+}
+
+final class MemoryAssistantViewRepository implements AssistantViewRepository {
+  AssistantView? stored;
+
+  @override
+  Future<AssistantView?> load() async => stored;
+
+  @override
+  Future<void> save(AssistantView view) async => stored = view;
 }
 
 final class MemoryAssistantBubbleRepository

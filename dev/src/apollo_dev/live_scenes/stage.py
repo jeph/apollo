@@ -93,9 +93,8 @@ class Stage:
         self.allow_bubble(is_allowed=True)
         self.set_preference(app_preferences.OPENS_IN_LIVE, value=False)
         self.set_preference(app_preferences.HANGS_UP_WHEN_QUIET, value=True)
-        self._run_as_app(
-            app_preferences.forget_assistant_text_command(app_preferences.AGENT_NAME)
-        )
+        for text in (app_preferences.AGENT_NAME, app_preferences.LAST_VIEW):
+            self._run_as_app(app_preferences.forget_assistant_text_command(text))
         self._run_as_app(f"rm -f {app_preferences.APP_FILE}")
         self.set_introduced(value=True)
         self.shell(f"cmd role add-role-holder {_ASSISTANT_ROLE} {APP}")

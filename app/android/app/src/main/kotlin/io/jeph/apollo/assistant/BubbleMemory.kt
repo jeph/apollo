@@ -1,6 +1,7 @@
 package io.jeph.apollo.assistant
 
 private const val NEWS_PREFIX = "news."
+private const val CHAT_PREFIX = "chat:"
 
 /** What was left for the bubble and the sheet, which start working before Flutter does. */
 internal class BubbleMemory(stored: Map<String, *>) {
@@ -8,7 +9,12 @@ internal class BubbleMemory(stored: Map<String, *>) {
         .maxByOrNull { (_, news) -> (news as String).substringBefore(':').toLong() }
         ?.key?.removePrefix(NEWS_PREFIX)
     private val last = stored["last"] as String?
+    private val view = stored["view"] as String?
     val hasNews = newest != null
+
+    /** What the sheet showed last. Before its first opening, it has a new chat ready. */
+    val showedNewChat = view == null || view == "new"
+    val showedChat = view?.startsWith(CHAT_PREFIX) == true
 
     /** Hermes waits for an answer in the last chat, which the user may have seen already. */
     val needsAnswer = last != null && stored["question"] == last
@@ -17,7 +23,7 @@ internal class BubbleMemory(stored: Map<String, *>) {
     val dismissed = stored[DISMISSED] == true
     val stays = stored["always"] == true && stored["paired"] == true && !dismissed
 
-    /** Starts a Live call with a new chat, which then needs no keyboard. */
+    /** The power button starts a Live call with a new chat, which then needs no keyboard. */
     val opensInLive = stored["apollo.live.opens_in_live"] == true
 
     /** The bubble's distance from the right of the screen when the sheet last closed, in dp. */
@@ -27,8 +33,16 @@ internal class BubbleMemory(stored: Map<String, *>) {
     fun holdsChat(title: String?, isLive: Boolean, isWorking: Boolean) =
         isLive || (title != null && (isWorking || !dismissed))
 
-    /** What a tap opens. The bubble shows no news while the last chat is [working]. */
-    fun chat(working: Boolean) = if (working) last else newest ?: last
+    /**
+     * What a tap opens, or null for what the sheet showed last. The bubble shows no news while
+     * Hermes is [working].
+     */
+    fun chat(working: Boolean) = when {
+        working -> null
+        newest != null -> newest
+        needsAnswer || view == null -> last
+        else -> null
+    }
 
     companion object {
         const val FILE = "apollo.assistant"

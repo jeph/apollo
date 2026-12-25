@@ -47,8 +47,8 @@ def _unread_chat(play: stage.Stage) -> None:
     play.wait_until(
         "the result as unread in the chat", lambda: play.new_unread_chats() == 1
     )
-    play.hold_power()
-    play.tap("All chats")
+    play.open_apollo()
+    play.tap("Conversations")
     play.see("Unread")
     play.shoot("chats")
     play.tap("Unread")

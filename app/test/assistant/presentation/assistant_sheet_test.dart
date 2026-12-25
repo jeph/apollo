@@ -5,6 +5,7 @@ import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
+import 'package:apollo/assistant/domain/last_assistant_view.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_row_circle.dart';
 import 'package:apollo/assistant/presentation/assistant_sheet.dart';
@@ -58,6 +59,7 @@ void main() {
       preferences: MemoryAssistantPreferencesRepository(),
       isPaired: () => true,
       shelf: await ChatShelf.load(MemoryChatShelfRepository()),
+      lastView: await LastAssistantView.load(MemoryAssistantViewRepository()),
       appearance: AppearanceController(
         repository: MemoryAppearanceRepository(),
       ),
@@ -1007,7 +1009,7 @@ void main() {
       await answer(tester, stops);
       final before = tester.getRect(sheet).top;
 
-      platform.emit(const AssistantOpened(resume: false));
+      assistant.startNewChat();
       await deliver(tester);
       expect(tester.getRect(sheet).top, closeTo(before, 1));
       await waitInVainForKeyboard(tester);
