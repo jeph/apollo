@@ -560,6 +560,7 @@ flowchart LR
   T18 --> T35[T35 Share screen controls] --> T20
   T28 --> T35
   T18 --> T37[T37 After the first real run] --> T20
+  T18 --> T38[T38 No notification for what the voice tells] --> T21
   T18 --> T20[T20 Emulator, fake voice]
   T19 --> T20
   T20 --> T21[T21 Emulator, real voice]
@@ -638,6 +639,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - [x] **T30 Share the screen.** Joins the capture, the quick look and the call: the [messages](#messages-while-sharing) that tell the voice what is on the screen or that it can no longer see, sending each hand-off to the quick look or Hermes, starting in the middle of a call, and the voice asking for it. Repeats T27's cases with real calls, plus a screen with text that tries to trick it.
 - [x] **T35 Share screen controls.** As in the [mockup](mockups/renders/live-share-overview.png): the icon next to Live, holding the bubble to share or stop, the badge while sharing, and the line in the first-use card.
 - [x] **T37 After the first real run.** The chat of the call you just ended is in view on the card. An approval you have already answered isn't mentioned any more. The bubble follows a change between light and dark.
+- [ ] **T38 No notification for what the voice tells.** During a call, a result, question or approval that the voice is telling shows no system notification and no banner. One that stays unread does, as soon as that is clear, and also when the call ends or the app dies. The same goes for approvals the bubble is showing.
 
 **Together**
 
@@ -680,3 +682,4 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - **2026-12-24.** T17 was too big. Its link to the chat is now T26.
 - **2026-12-24.** Not every request can steer. T7 found cases where Hermes would lose the answer, so those run next instead.
 - **2026-12-24.** T21 can't test the plugin's own sign-in, because only the production Hermes has one. T4 now checks the exact request, and T25 checks the sign-in itself.
+- **2026-12-24.** The run through every flow showed that Hermes's results are pushed as notifications while the voice is telling them, because telling takes longer than the three seconds the plugin waits. The test setups have no push service, so no earlier test showed it. T38 fixes it.
