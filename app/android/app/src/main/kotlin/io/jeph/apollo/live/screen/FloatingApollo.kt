@@ -10,15 +10,14 @@ private const val ARRIVED_AFTER_MS = 500L
 
 internal class FloatingApollo(private val app: ApolloApplication) : OwnWindows {
     private var draggedAt = -ARRIVED_AFTER_MS
-    override val areas
-        get() = app.assistant.floatingBubbles.map { it.boundsOnScreen } +
-            listOfNotNull(app.control.overlayBounds)
 
-    override val areMoving: Boolean
-        get() {
-            val now = SystemClock.uptimeMillis()
-            val isDragged = app.assistant.floatingBubbles.any { it is DockedBubble && it.dragged }
-            if (isDragged) draggedAt = now
-            return now - draggedAt < ARRIVED_AFTER_MS
-        }
+    override fun now(): OwnAreas {
+        val now = SystemClock.uptimeMillis()
+        val bubbles = app.assistant.floatingBubbles
+        if (bubbles.any { it is DockedBubble && it.dragged }) draggedAt = now
+        return OwnAreas(
+            bubbles.map { it.boundsOnScreen } + listOfNotNull(app.control.overlayBounds),
+            areMoving = now - draggedAt < ARRIVED_AFTER_MS
+        )
+    }
 }

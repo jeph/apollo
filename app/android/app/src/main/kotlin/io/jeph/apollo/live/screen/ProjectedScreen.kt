@@ -11,6 +11,7 @@ import android.hardware.display.VirtualDisplay
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
@@ -48,7 +49,7 @@ internal class ProjectedScreen(
     }
 
     override fun look(onLook: (ScreenLook?) -> Unit) {
-        projected?.watch?.look(onLook) ?: onLook(null)
+        projected?.look(onLook) ?: onLook(null)
     }
 
     override fun close() {
@@ -57,22 +58,31 @@ internal class ProjectedScreen(
     }
 }
 
+/**
+ * Android's side of the capture stays on the main thread, and so does [display]. The frames are
+ * watched on a thread of their own, for which the main thread never waits.
+ */
 private class Projected(
     private val context: Context,
     private val projection: MediaProjection,
     own: OwnWindows,
     private val isTakingScreenshot: () -> Boolean,
-    private val onEvent: (ScreenEvent) -> Unit
+    onEvent: (ScreenEvent) -> Unit
 ) : MediaProjection.Callback() {
     private val main = Handler(Looper.getMainLooper())
+    private val thread = HandlerThread("ScreenCapture").apply { start() }
+    private val capture = Handler(thread.looper)
+    private val findings = ScreenFindings(onEvent)
     private val keyguard = requireNotNull(context.getSystemService(KeyguardManager::class.java))
-    private val frames = ScreenFrames(context, own, { watch.frameArrived() }, ::resize)
-    val watch: ScreenWatch = ScreenWatch(frames, HandlerClock(main), onEvent)
+    private val frames = ScreenFrames(context, capture, own, { watch.frameArrived() }, ::resize)
+    private val watch: ScreenWatch = ScreenWatch(frames, HandlerClock(capture)) { event ->
+        main.post { findings.tell(event) }
+    }
     private var display: VirtualDisplay? = null
     private val density get() = context.resources.configuration.densityDpi
     private val onScreenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) =
-            onEvent(ScreenEvent.Ended(ScreenEnd.LOCKED))
+            findings.tell(ScreenEvent.Ended(ScreenEnd.LOCKED))
     }
 
     fun start() {
@@ -96,18 +106,30 @@ private class Projected(
         )
     }
 
+    fun look(onLook: (ScreenLook?) -> Unit) {
+        val answer = findings.ask(onLook)
+        capture.post { watch.look { look -> main.post { answer(look) } } }
+    }
+
     private fun resize(width: Int, height: Int) {
         if (width == frames.content.width() && height == frames.content.height()) return
-        // Resizing makes Android fit the content into the surface, so that has to be the new one.
-        display?.surface = frames.open(width, height)
-        display?.resize(frames.size.width, frames.size.height, density)
+        val surface = frames.open(width, height)
+        val size = frames.size
+        main.post {
+            // Resizing makes Android fit the content into the surface, so the new one goes first.
+            display?.surface = surface
+            display?.resize(size.width, size.height, density)
+        }
         watch.startOver()
     }
 
-    override fun onCapturedContentResize(width: Int, height: Int) = resize(width, height)
+    override fun onCapturedContentResize(width: Int, height: Int) {
+        capture.post { resize(width, height) }
+    }
 
-    override fun onCapturedContentVisibilityChanged(isVisible: Boolean) =
-        watch.setHidden(!isVisible)
+    override fun onCapturedContentVisibilityChanged(isVisible: Boolean) {
+        capture.post { watch.setHidden(!isVisible) }
+    }
 
     override fun onStop() {
         val end = when {
@@ -115,16 +137,20 @@ private class Projected(
             isTakingScreenshot() -> ScreenEnd.SCREENSHOT
             else -> ScreenEnd.STOPPED
         }
-        onEvent(ScreenEvent.Ended(end))
+        findings.tell(ScreenEvent.Ended(end))
     }
 
     fun close() {
-        watch.close()
+        findings.close()
         projection.unregisterCallback(this)
         context.unregisterReceiver(onScreenOff)
         display?.release()
+        display = null
         projection.stop()
-        frames.close()
+        capture.post {
+            watch.close()
+            frames.close(onDone = thread::quitSafely)
+        }
     }
 }
 
