@@ -18,6 +18,8 @@ from apollo_dev.voice_cases import domain as voice_cases_domain
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
+    from apollo_dev.device import domain as device_domain
+
 
 class FakeComposeRunner:
     def __init__(self, exec_exit_code: int = 0) -> None:
@@ -70,6 +72,10 @@ class FakeComposeRunner:
     def exec_hermes(self, project: str, command: tuple[str, ...]) -> int:
         self.calls.append(("exec_hermes", project, command))
         return self._exec_exit_code
+
+    def read_hermes(self, project: str, command: tuple[str, ...]) -> str:
+        self.calls.append(("read_hermes", project, command))
+        return ""
 
 
 class FakeRelayHealthChecker:
@@ -199,14 +205,22 @@ def _run_voice(
 
     stdout = io.StringIO()
     cli_app = app.CliApp(
-        stack_controller=_stack_controller(compose),
-        llm_controller_factory=lambda _: llm_domain.LlmController(FakeLlmClient()),
-        voice_controller_factory=voice_factory,
+        controllers=app.Controllers(
+            stack=_stack_controller(compose),
+            create_device=_no_device,
+            create_llm=lambda _: llm_domain.LlmController(FakeLlmClient()),
+            create_voice=voice_factory,
+        ),
         voice_runners=app.VoiceRunners(_serve_no_calls, lambda _, __: 0),
         streams=app.Streams(io.StringIO(stdin_text), stdout, io.StringIO()),
     )
     assert cli_app.execute(parser.parse_args(["voice", *arguments])) == 0
     return json.loads(stdout.getvalue()), client, urls
+
+
+def _no_device() -> device_domain.DeviceController:
+    msg = "This test has no device."
+    raise AssertionError(msg)
 
 
 def _serve_no_calls(
@@ -249,10 +263,11 @@ def _build_harness(
     stdout = io.StringIO()
     stderr = io.StringIO()
     cli_app = app.CliApp(
-        stack_controller=_stack_controller(compose),
-        llm_controller_factory=llm_factory,
-        voice_controller_factory=lambda _: voice_domain.VoiceController(
-            FakeVoiceClient()
+        controllers=app.Controllers(
+            stack=_stack_controller(compose),
+            create_device=_no_device,
+            create_llm=llm_factory,
+            create_voice=lambda _: voice_domain.VoiceController(FakeVoiceClient()),
         ),
         voice_runners=app.VoiceRunners(_serve_no_calls, lambda _, __: 0),
         streams=app.Streams(io.StringIO(stdin_text), stdout, stderr),
@@ -720,3 +735,53 @@ class TestVoiceCasesCommand:
     def test_should_ask_for_exactly_one_source(self, arguments: list[str]) -> None:
         with pytest.raises(parser.UsageError, match="exactly one"):
             parser.parse_args(["voice", "cases", *arguments])
+
+
+class TestDeviceArguments:
+    @pytest.mark.parametrize(
+        ("arguments", "expected"),
+        [
+            (["up", "demo"], parser.DeviceUpCommand(None, "demo", None)),
+            (
+                ["up", "demo", "--android", "31"],
+                parser.DeviceUpCommand(None, "demo", "31"),
+            ),
+            (
+                ["install", "demo"],
+                parser.DeviceInstallCommand(None, "demo", None, should_grant=True),
+            ),
+            (
+                ["install", "demo", "other.apk", "--no-grant"],
+                parser.DeviceInstallCommand(
+                    None, "demo", pathlib.Path("other.apk"), should_grant=False
+                ),
+            ),
+            (["pair", "demo"], parser.DevicePairCommand(None, "demo")),
+            (
+                ["tap", "demo", "New chat", "--nth", "2"],
+                parser.DeviceTapCommand(None, "demo", "New chat", 2),
+            ),
+            (
+                ["shot", "demo", "home.png"],
+                parser.DeviceShotCommand(None, "demo", pathlib.Path("home.png")),
+            ),
+            (
+                ["record", "demo", "scroll.mp4", "--seconds", "5"],
+                parser.DeviceRecordCommand(None, "demo", pathlib.Path("scroll.mp4"), 5),
+            ),
+            (["down", "demo"], parser.DeviceDownCommand(None, "demo")),
+        ],
+    )
+    def test_should_parse_device_commands(
+        self, arguments: list[str], expected: parser.DeviceCommand
+    ) -> None:
+        assert parser.parse_args(["device", *arguments]) == expected
+
+    @pytest.mark.parametrize("version", ["34-ext8", "Baklava", "", "-1"])
+    def test_should_refuse_an_android_version_that_is_no_api_level(
+        self, version: str
+    ) -> None:
+        with pytest.raises(SystemExit) as raised:
+            parser.parse_args(["device", "up", "demo", f"--android={version}"])
+
+        assert raised.value.code == 2

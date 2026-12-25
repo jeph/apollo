@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 
 _MAX_PORT = 65535
 _MEDIA_PORTS_VARIABLE = "APOLLO_FAKE_VOICE_MEDIA_PORTS"
+_EXEC_AS_HERMES = ("exec", "-T", "-u", "hermes", "hermes")
 
 
 class _PublisherDto(pydantic.BaseModel):
@@ -195,10 +196,15 @@ class DockerComposeAdapter:
         return self._run_passthrough(project, tuple(args))
 
     def exec_hermes(self, project: str, command: tuple[str, ...]) -> int:
-        return self._run_passthrough(
-            project,
-            ("exec", "-T", "-u", "hermes", "hermes", *command),
-        )
+        return self._run_passthrough(project, (*_EXEC_AS_HERMES, *command))
+
+    def read_hermes(self, project: str, command: tuple[str, ...]) -> str:
+        completed = self._run_captured(project, (*_EXEC_AS_HERMES, *command))
+        if completed.returncode != 0:
+            detail = completed.stderr.strip() or completed.stdout.strip()
+            msg = f"{' '.join(command)} failed in project {project!r}: {detail}"
+            raise domain.CommandFailedError(msg)
+        return completed.stdout
 
     def _resolve_docker_binary(self) -> str:
         if self._docker_binary is not None:

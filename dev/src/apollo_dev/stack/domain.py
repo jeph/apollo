@@ -176,6 +176,8 @@ class ComposeRunner(Protocol):
 
     def exec_hermes(self, project: str, command: tuple[str, ...]) -> int: ...
 
+    def read_hermes(self, project: str, command: tuple[str, ...]) -> str: ...
+
 
 class RelayHealthChecker(Protocol):
     def check_health(self, relay_http_url: str) -> RelayHealth: ...
@@ -266,6 +268,9 @@ class StackController:
             raise InvalidArgumentError(msg)
         project = project_name(task_id)
         return self._compose.exec_hermes(project, command)
+
+    def read_hermes(self, task_id: str, command: tuple[str, ...]) -> str:
+        return self._compose.read_hermes(project_name(task_id), command)
 
     def down(self, task_id: str) -> TeardownResult:
         validated_task_id = validate_task_id(task_id)

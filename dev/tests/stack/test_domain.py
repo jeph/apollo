@@ -69,6 +69,10 @@ class FakeComposeRunner:
         self.calls.append(("exec_hermes", project, command))
         return self._exec_exit_code
 
+    def read_hermes(self, project: str, command: tuple[str, ...]) -> str:
+        self.calls.append(("read_hermes", project, command))
+        return ""
+
 
 class FakeRelayHealthChecker:
     def __init__(self, result: domain.RelayHealth) -> None:

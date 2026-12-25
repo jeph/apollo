@@ -3,8 +3,10 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import pathlib
+import re
 from typing import TYPE_CHECKING, Literal
 
+from apollo_dev.device import domain as device_domain
 from apollo_dev.real_voice import domain as real_voice_domain
 from apollo_dev.stack import domain as stack_domain
 from apollo_dev.voice import domain as voice_domain
@@ -14,6 +16,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 _ALL_PERCENT = 100
+_ANDROID_VERSION = re.compile(r"\d+(\.\d+)?")
 
 OutputFormat = Literal["json", "env"]
 
@@ -209,6 +212,56 @@ class VoiceCasesCommand:
     options: voice_cases_domain.Options
 
 
+@dataclasses.dataclass(frozen=True)
+class DeviceUpCommand:
+    compose_file: pathlib.Path | None
+    task_id: str
+    android: str | None
+
+
+@dataclasses.dataclass(frozen=True)
+class DeviceInstallCommand:
+    compose_file: pathlib.Path | None
+    task_id: str
+    apk: pathlib.Path | None
+    should_grant: bool
+
+
+@dataclasses.dataclass(frozen=True)
+class DevicePairCommand:
+    compose_file: pathlib.Path | None
+    task_id: str
+
+
+@dataclasses.dataclass(frozen=True)
+class DeviceTapCommand:
+    compose_file: pathlib.Path | None
+    task_id: str
+    label: str
+    nth: int | None
+
+
+@dataclasses.dataclass(frozen=True)
+class DeviceShotCommand:
+    compose_file: pathlib.Path | None
+    task_id: str
+    output: pathlib.Path
+
+
+@dataclasses.dataclass(frozen=True)
+class DeviceRecordCommand:
+    compose_file: pathlib.Path | None
+    task_id: str
+    output: pathlib.Path
+    seconds: int
+
+
+@dataclasses.dataclass(frozen=True)
+class DeviceDownCommand:
+    compose_file: pathlib.Path | None
+    task_id: str
+
+
 StackCommand = (
     StackUpCommand
     | StackInfoCommand
@@ -235,8 +288,22 @@ VoiceCommand = (
     | VoiceInspectCommand
     | VoiceAudioCommand
 )
+DeviceCommand = (
+    DeviceUpCommand
+    | DeviceInstallCommand
+    | DevicePairCommand
+    | DeviceTapCommand
+    | DeviceShotCommand
+    | DeviceRecordCommand
+    | DeviceDownCommand
+)
 ParsedCommand = (
-    StackCommand | LlmCommand | VoiceCommand | VoiceRealCommand | VoiceCasesCommand
+    StackCommand
+    | DeviceCommand
+    | LlmCommand
+    | VoiceCommand
+    | VoiceRealCommand
+    | VoiceCasesCommand
 )
 
 _TARGET_ONLY_VOICE_COMMANDS = {
@@ -312,6 +379,69 @@ def _build_stack_subcommands(
         help="Stop and remove stack containers, volumes, network, and local images.",
     )
     down_parser.add_argument("task_id")
+
+
+def _build_device_subcommands(
+    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    device_parser = subparsers.add_parser(
+        "device",
+        help="Run one Android emulator per task and drive it.",
+    )
+    device_sub = device_parser.add_subparsers(dest="device_action", required=True)
+
+    def add_action(name: str, summary: str) -> argparse.ArgumentParser:
+        action_parser = device_sub.add_parser(name, help=summary)
+        action_parser.add_argument("task_id")
+        return action_parser
+
+    up_parser = add_action("up", "Create and boot the task's emulator.")
+    up_parser.add_argument(
+        "--android",
+        type=_android_version,
+        default=None,
+        help=f"Android API level (default: {device_domain.DEFAULT_ANDROID}).",
+    )
+
+    install_parser = add_action("install", "Install a build of Apollo Dev.")
+    install_parser.add_argument(
+        "apk",
+        nargs="?",
+        type=pathlib.Path,
+        default=None,
+        help="APK to install (default: this checkout's debug dev build).",
+    )
+    install_parser.add_argument(
+        "--no-grant",
+        dest="should_grant",
+        action="store_false",
+        help="Leave runtime permissions such as the microphone ungranted.",
+    )
+
+    add_action("pair", "Pair Apollo Dev with the stack of the same task.")
+
+    tap_parser = add_action("tap", "Tap what carries a label.")
+    tap_parser.add_argument("label")
+    tap_parser.add_argument(
+        "--nth",
+        type=_positive_int,
+        default=None,
+        help="Which one to tap when several carry the label, counting from 1.",
+    )
+
+    shot_parser = add_action("shot", "Save a screenshot as PNG.")
+    shot_parser.add_argument("output", type=pathlib.Path)
+
+    record_parser = add_action("record", "Record the screen as MP4.")
+    record_parser.add_argument("output", type=pathlib.Path)
+    record_parser.add_argument(
+        "--seconds",
+        type=_positive_int,
+        default=device_domain.DEFAULT_RECORD_SECONDS,
+        help=f"How long to record, up to {device_domain.MAX_RECORD_SECONDS}.",
+    )
+
+    add_action("down", "Stop the task's emulator and delete it.")
 
 
 def _build_llm_subcommands(
@@ -568,6 +698,13 @@ def _positive_int(raw: str) -> int:
     return value
 
 
+def _android_version(raw: str) -> str:
+    if not _ANDROID_VERSION.fullmatch(raw):
+        msg = f"{raw!r} is not an API level such as 36 or 37.0"
+        raise argparse.ArgumentTypeError(msg)
+    return raw
+
+
 def _percent(raw: str) -> int:
     value = _positive_int(raw)
     if value > _ALL_PERCENT:
@@ -579,7 +716,10 @@ def _percent(raw: str) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="apollo-dev",
-        description="Control Apollo's local Docker stack, fake-llm and fake-voice.",
+        description=(
+            "Control Apollo's local Docker stack, Android emulators, fake-llm and "
+            "fake-voice."
+        ),
     )
     parser.add_argument(
         "--compose-file",
@@ -589,6 +729,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     subparsers = parser.add_subparsers(dest="group", required=True)
     _build_stack_subcommands(subparsers)
+    _build_device_subcommands(subparsers)
     _build_llm_subcommands(subparsers)
     _build_voice_subcommands(subparsers)
     return parser
@@ -645,6 +786,36 @@ def _parse_stack_command(namespace: argparse.Namespace) -> StackCommand:
         return StackDownCommand(compose_file=compose_file, task_id=task_id)
     msg = f"Unknown stack action: {action!r}."
     raise UsageError(msg)
+
+
+def _parse_device_command(namespace: argparse.Namespace) -> DeviceCommand:
+    compose_file = namespace.compose_file
+    task_id = namespace.task_id
+    match namespace.device_action:
+        case "up":
+            command = DeviceUpCommand(compose_file, task_id, namespace.android)
+        case "install":
+            command = DeviceInstallCommand(
+                compose_file, task_id, namespace.apk, namespace.should_grant
+            )
+        case "pair":
+            command = DevicePairCommand(compose_file, task_id)
+        case "tap":
+            command = DeviceTapCommand(
+                compose_file, task_id, namespace.label, namespace.nth
+            )
+        case "shot":
+            command = DeviceShotCommand(compose_file, task_id, namespace.output)
+        case "record":
+            command = DeviceRecordCommand(
+                compose_file, task_id, namespace.output, namespace.seconds
+            )
+        case "down":
+            command = DeviceDownCommand(compose_file, task_id)
+        case action:
+            msg = f"Unknown device action: {action!r}."
+            raise UsageError(msg)
+    return command
 
 
 def _parse_llm_command(namespace: argparse.Namespace) -> LlmCommand:
@@ -794,6 +965,8 @@ def parse_args(argv: Sequence[str] | None = None) -> ParsedCommand:
     namespace = build_parser().parse_args(argv)
     if namespace.group == "stack":
         return _parse_stack_command(namespace)
+    if namespace.group == "device":
+        return _parse_device_command(namespace)
     if namespace.group == "voice" and namespace.voice_action == "real":
         return _parse_real_voice_command(namespace)
     if namespace.group == "voice" and namespace.voice_action == "cases":

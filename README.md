@@ -519,7 +519,34 @@ It needs macOS, which speaks for the user, and Flutter, because the app's own co
 
 Each call leaves a `.json` recording and a `.txt` transcript that ends with the reasons. The judge finds invented numbers and the phrases a case forbids, but no other invention, so read some transcripts of passed calls too.
 
-### Pair a simulator or emulator
+### Run an Android emulator
+
+`apollo-dev device` runs one emulator per task ID. It needs the Android SDK and JDK 21. If they aren't in the usual places, set `ANDROID_HOME` and `JAVA_HOME`.
+
+```bash
+(cd app && flutter build apk --debug --flavor dev --target-platform android-arm64)
+uv run --project dev apollo-dev stack up my-task
+uv run --project dev apollo-dev device up my-task
+uv run --project dev apollo-dev device install my-task
+uv run --project dev apollo-dev device pair my-task
+uv run --project dev apollo-dev device tap my-task "Conversations"
+uv run --project dev apollo-dev device shot my-task /tmp/conversations.png
+uv run --project dev apollo-dev device record my-task /tmp/scroll.mp4 --seconds 5
+uv run --project dev apollo-dev device down my-task
+```
+
+| Command | What it does |
+| --- | --- |
+| `up` | Creates the emulator, boots it and returns when Android is ready. Add `--android 31` for another API level whose system image is installed. The default is 36 |
+| `install` | Installs this checkout's debug dev build, or the APK you name, and grants its runtime permissions. Add `--no-grant` to test the permission prompts |
+| `pair` | Pairs a freshly installed app with the stack of the same task through the emulator's clipboard, then opens a new chat |
+| `tap` | Finds a button or text by its label and taps it. It looks for a whole label first, then a line of one, then part of one. If several match, choose with `--nth` |
+| `shot`, `record` | Save a PNG, or an MP4 of up to 180 seconds |
+| `down` | Stops the emulator and deletes it |
+
+The emulator keeps running in the background after `up` returns. All commands print JSON, including the `serial` to pass to `adb -s` for anything else. `tap` returns as soon as it has tapped, so give the app a moment before `shot`, or `record` the change instead. If `tap` finds nothing, the error lists the labels on screen. It reads only the window in front, so it can't see bubbles or panels that float over another app.
+
+### Pair a simulator or emulator by hand
 
 Use a debug `dev` build and load the shell variables from [the local stack](#local-docker-stack). The iOS Simulator shares the Mac's loopback address. On Android, run `adb reverse tcp:$RELAY_PORT tcp:$RELAY_PORT` for the emulator first.
 

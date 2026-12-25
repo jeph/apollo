@@ -3,6 +3,7 @@ from __future__ import annotations
 import dataclasses
 import importlib
 import json
+import os
 import pathlib
 import shlex
 import sys
@@ -13,6 +14,14 @@ from typing import TextIO
 import httpx
 
 from apollo_dev.cli import parser
+from apollo_dev.device import (
+    adb_adapter,
+    android_sdk,
+    clock_adapter,
+    emulator_adapter,
+    hermes_pairing_adapter,
+)
+from apollo_dev.device import domain as device_domain
 from apollo_dev.fakes import domain as fakes_domain
 from apollo_dev.llm import domain as llm_domain
 from apollo_dev.llm import http_adapter as llm_http_adapter
@@ -39,6 +48,7 @@ _EXIT_VALIDATION_ERROR = 2
 
 LlmControllerFactory = Callable[[str], llm_domain.LlmController]
 VoiceControllerFactory = Callable[[str], voice_domain.VoiceController]
+DeviceControllerFactory = Callable[[], device_domain.DeviceController]
 RealVoiceServer = Callable[[parser.VoiceRealCommand, Callable[[int], None]], None]
 VoiceCasesRunner = Callable[
     [parser.VoiceCasesCommand, Callable[[parser.ServiceTarget], str]], int
@@ -53,6 +63,11 @@ class VoiceRunners:
 
 def default_compose_file() -> pathlib.Path:
     return pathlib.Path(__file__).resolve().parents[3] / "docker-compose.yml"
+
+
+def default_apk() -> pathlib.Path:
+    outputs = pathlib.Path(__file__).resolve().parents[4] / "app/build/app/outputs"
+    return outputs / "flutter-apk/app-dev-debug.apk"
 
 
 def format_env_endpoints(endpoints: stack_domain.StackEndpoints) -> str:
@@ -179,24 +194,33 @@ class Streams:
     stderr: TextIO
 
 
+@dataclasses.dataclass(frozen=True)
+class Controllers:
+    stack: stack_domain.StackController
+    create_device: DeviceControllerFactory
+    create_llm: LlmControllerFactory
+    create_voice: VoiceControllerFactory
+
+
 class CliApp:
     def __init__(
         self,
-        stack_controller: stack_domain.StackController,
-        llm_controller_factory: LlmControllerFactory,
-        voice_controller_factory: VoiceControllerFactory,
+        controllers: Controllers,
         voice_runners: VoiceRunners,
         streams: Streams,
     ) -> None:
-        self._stack = stack_controller
-        self._llm_factory = llm_controller_factory
-        self._voice_factory = voice_controller_factory
+        self._stack = controllers.stack
+        self._create_device = controllers.create_device
+        self._llm_factory = controllers.create_llm
+        self._voice_factory = controllers.create_voice
         self._voice_runners = voice_runners
         self._streams = streams
 
     def execute(self, command: parser.ParsedCommand) -> int:
         if isinstance(command, parser.StackCommand):
             return self._execute_stack(command)
+        if isinstance(command, parser.DeviceCommand):
+            return self._execute_device(command)
         if isinstance(command, parser.VoiceRealCommand):
             return self._handle_voice_real(command)
         if isinstance(command, parser.VoiceCasesCommand):
@@ -217,6 +241,30 @@ class CliApp:
         if isinstance(command, parser.StackExecHermesCommand):
             return self._stack.exec_hermes(command.task_id, command.command)
         result = self._stack.down(command.task_id)
+        return self._write_json(dataclasses.asdict(result))
+
+    def _execute_device(self, command: parser.DeviceCommand) -> int:
+        devices = self._create_device()
+        task_id = command.task_id
+        match command:
+            case parser.DeviceUpCommand(android=android):
+                result = devices.up(task_id, android)
+            case parser.DeviceInstallCommand(apk=apk, should_grant=should_grant):
+                result = devices.install(
+                    task_id,
+                    default_apk() if apk is None else apk,
+                    should_grant=should_grant,
+                )
+            case parser.DevicePairCommand():
+                result = devices.pair(task_id)
+            case parser.DeviceTapCommand(label=label, nth=nth):
+                result = devices.tap(task_id, label, nth)
+            case parser.DeviceShotCommand(output=output):
+                result = devices.shot(task_id, output)
+            case parser.DeviceRecordCommand(output=output, seconds=seconds):
+                result = devices.record(task_id, output, seconds)
+            case parser.DeviceDownCommand():
+                result = devices.down(task_id)
         return self._write_json(dataclasses.asdict(result))
 
     def _execute_llm(self, command: parser.LlmCommand) -> int:
@@ -345,6 +393,23 @@ class CliApp:
         return _EXIT_OK
 
 
+def _device_controller(
+    stack: stack_domain.StackController,
+) -> device_domain.DeviceController:
+    # gRPC would slow down every other command.
+    clipboard = importlib.import_module("apollo_dev.device.grpc_clipboard_adapter")
+    sdk = android_sdk.locate(os.environ, pathlib.Path.home())
+    return device_domain.DeviceController(
+        device_domain.DevicePorts(
+            emulators=emulator_adapter.LocalEmulators(sdk),
+            phone=adb_adapter.AdbPhone(sdk.adb),
+            clipboard=clipboard.EmulatorClipboard(sdk),
+            pairing=hermes_pairing_adapter.StackPairingHost(stack),
+            clock=clock_adapter.SystemClock(),
+        )
+    )
+
+
 def _voice_runners(out: TextIO, err: TextIO) -> VoiceRunners:
     def real_calls(
         login_host: real_voice_domain.LoginHost, limits: real_voice_domain.Limits
@@ -427,9 +492,12 @@ def run_cli(
             return voice_domain.VoiceController(client)
 
         app = CliApp(
-            stack_controller=stack_controller,
-            llm_controller_factory=create_llm_controller,
-            voice_controller_factory=create_voice_controller,
+            controllers=Controllers(
+                stack=stack_controller,
+                create_device=lambda: _device_controller(stack_controller),
+                create_llm=create_llm_controller,
+                create_voice=create_voice_controller,
+            ),
             voice_runners=_voice_runners(out_stream, err_stream),
             streams=Streams(stdin=in_stream, stdout=out_stream, stderr=err_stream),
         )
@@ -447,6 +515,7 @@ def run_cli(
             stack_domain.CommandFailedError,
             stack_domain.EndpointResolutionError,
             stack_domain.HealthCheckError,
+            device_domain.DeviceError,
             fakes_domain.TransportError,
             voice_domain.UnknownCallError,
         ) as error:
