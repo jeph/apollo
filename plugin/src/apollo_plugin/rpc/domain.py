@@ -20,36 +20,6 @@ _HandlerT = TypeVar("_HandlerT")
 PROTOCOL_VERSION = 1
 MAX_DEVICE_NAME_LENGTH = 128
 
-METHOD_HELLO = "hello"
-METHOD_VISIBILITY = "visibility"
-METHOD_PAIR = "pair"
-METHOD_BEGIN_PUSH = "begin_push"
-METHOD_CONFIRM_PUSH = "confirm_push"
-METHOD_CLEAR_PUSH = "clear_push"
-METHOD_ACK = "ack"
-METHOD_SEND = "send"
-METHOD_UPLOAD_OFFSET = "upload_offset"
-METHOD_UPLOAD_CHUNK = "upload_chunk"
-METHOD_GET_ATTACHMENT = "get_attachment"
-METHOD_STOP = "stop"
-METHOD_CANCEL_QUEUED = "cancel_queued"
-METHOD_ADD_SPOKEN_LINES = "add_spoken_lines"
-METHOD_SYNC = "sync"
-METHOD_READ_INBOX = "read_inbox"
-METHOD_READ_CONVERSATION = "read_conversation"
-METHOD_RENAME = "rename"
-METHOD_DELETE = "delete"
-METHOD_HISTORY = "history"
-METHOD_SEARCH = "search"
-METHOD_RESPOND = "respond"
-METHOD_COMMANDS = "commands"
-METHOD_SHARE_SCREEN = "share_screen"
-METHOD_REPORT_PHONE_ACTION = "report_phone_action"
-METHOD_START_LIVE = "start_live"
-METHOD_LOOK_AT_SCREEN = "look_at_screen"
-METHOD_LIVE_STATUS = "live_status"
-METHOD_CHECK_TELLING = "check_telling"
-
 EVENT_TURN = "turn"
 EVENT_MESSAGE = "message"
 EVENT_PENDING_MESSAGE = "pending_message"
@@ -104,11 +74,6 @@ class HelloRequest:
 
 
 @dataclasses.dataclass(frozen=True)
-class HelloResponse:
-    pass
-
-
-@dataclasses.dataclass(frozen=True)
 class PairRequest:
     device_name: str
 
@@ -137,17 +102,7 @@ class ConfirmPushRequest(BeginPushRequest):
 
 
 @dataclasses.dataclass(frozen=True)
-class ConfirmPushResponse:
-    pass
-
-
-@dataclasses.dataclass(frozen=True)
 class ClearPushRequest:
-    pass
-
-
-@dataclasses.dataclass(frozen=True)
-class ClearPushResponse:
     pass
 
 
@@ -155,11 +110,6 @@ class ClearPushResponse:
 class AckRequest:
     event_id: str
     is_seen: bool = True
-
-
-@dataclasses.dataclass(frozen=True)
-class AckResponse:
-    pass
 
 
 @dataclasses.dataclass(frozen=True)
@@ -187,11 +137,6 @@ class SendResponse:
 class AddSpokenLinesRequest:
     conversation_id: str
     lines: tuple[talk.SpokenLine, ...]
-
-
-@dataclasses.dataclass(frozen=True)
-class AddSpokenLinesResponse:
-    pass
 
 
 @dataclasses.dataclass(frozen=True)
@@ -376,19 +321,9 @@ class ReadInboxRequest:
 
 
 @dataclasses.dataclass(frozen=True)
-class ReadInboxResponse:
-    pass
-
-
-@dataclasses.dataclass(frozen=True)
 class ReadConversationRequest:
     conversation_id: str
     through_id: int
-
-
-@dataclasses.dataclass(frozen=True)
-class ReadConversationResponse:
-    pass
 
 
 @dataclasses.dataclass(frozen=True)
@@ -401,11 +336,6 @@ class RespondRequest:
     text: str | None = None
     skip: bool = False
     cancel: bool = False
-
-
-@dataclasses.dataclass(frozen=True)
-class RespondResponse:
-    pass
 
 
 @dataclasses.dataclass(frozen=True)
@@ -511,11 +441,6 @@ class RenameResponse:
 @dataclasses.dataclass(frozen=True)
 class DeleteRequest:
     conversation_id: str
-
-
-@dataclasses.dataclass(frozen=True)
-class DeleteResponse:
-    pass
 
 
 @dataclasses.dataclass(frozen=True)
@@ -687,15 +612,11 @@ class PushHandler(Protocol):
         self, request: BeginPushRequest
     ) -> BeginPushResponse: ...
 
-    async def handle_confirm_push(
-        self, request: ConfirmPushRequest
-    ) -> ConfirmPushResponse: ...
+    async def handle_confirm_push(self, request: ConfirmPushRequest) -> None: ...
 
-    async def handle_clear_push(
-        self, request: ClearPushRequest
-    ) -> ClearPushResponse: ...
+    async def handle_clear_push(self, request: ClearPushRequest) -> None: ...
 
-    async def handle_ack(self, request: AckRequest) -> AckResponse: ...
+    async def handle_ack(self, request: AckRequest) -> None: ...
 
 
 class SendHandler(Protocol):
@@ -709,9 +630,7 @@ class GetAttachmentHandler(Protocol):
 
 
 class AddSpokenLinesHandler(Protocol):
-    async def handle_add_spoken_lines(
-        self, request: AddSpokenLinesRequest
-    ) -> AddSpokenLinesResponse: ...
+    async def handle_add_spoken_lines(self, request: AddSpokenLinesRequest) -> None: ...
 
 
 class CancelQueuedHandler(Protocol):
@@ -732,13 +651,13 @@ class ReadInboxHandler(Protocol):
     async def handle_read_inbox(
         self,
         request: ReadInboxRequest,
-    ) -> ReadInboxResponse: ...
+    ) -> None: ...
 
 
 class ReadConversationHandler(Protocol):
     async def handle_read_conversation(
         self, request: ReadConversationRequest
-    ) -> ReadConversationResponse: ...
+    ) -> None: ...
 
 
 class RenameHandler(Protocol):
@@ -746,7 +665,7 @@ class RenameHandler(Protocol):
 
 
 class DeleteHandler(Protocol):
-    async def handle_delete(self, request: DeleteRequest) -> DeleteResponse: ...
+    async def handle_delete(self, request: DeleteRequest) -> None: ...
 
 
 class HistoryHandler(Protocol):
@@ -758,7 +677,7 @@ class SearchHandler(Protocol):
 
 
 class RespondHandler(Protocol):
-    async def handle_respond(self, request: RespondRequest) -> RespondResponse: ...
+    async def handle_respond(self, request: RespondRequest) -> None: ...
 
 
 class CommandsHandler(Protocol):
@@ -844,7 +763,7 @@ class SessionEventObserver(Protocol):
 
 
 class RpcSessionServer(Protocol):
-    async def serve_channel(self, channel: EncryptedMessageChannel) -> None: ...
+    async def serve(self) -> None: ...
 
 
 @dataclasses.dataclass(frozen=True)
@@ -878,10 +797,9 @@ class CoreRpcService:
     ) -> None:
         self._handlers = handlers if handlers is not None else RpcHandlers()
 
-    def handle_hello(self, request: HelloRequest) -> HelloResponse:
+    def handle_hello(self, request: HelloRequest) -> None:
         if request.protocol_version != PROTOCOL_VERSION:
             raise UnsupportedProtocolVersionError(request.protocol_version)
-        return HelloResponse()
 
     async def handle_pair(self, request: PairRequest) -> PairResponse:
         device_name = _normalize_device_name(request.device_name)
@@ -895,16 +813,14 @@ class CoreRpcService:
     async def handle_begin_push(self, request: BeginPushRequest) -> BeginPushResponse:
         return await _paired(self._handlers.push_handler).handle_begin_push(request)
 
-    async def handle_confirm_push(
-        self, request: ConfirmPushRequest
-    ) -> ConfirmPushResponse:
-        return await _paired(self._handlers.push_handler).handle_confirm_push(request)
+    async def handle_confirm_push(self, request: ConfirmPushRequest) -> None:
+        await _paired(self._handlers.push_handler).handle_confirm_push(request)
 
-    async def handle_clear_push(self, request: ClearPushRequest) -> ClearPushResponse:
-        return await _paired(self._handlers.push_handler).handle_clear_push(request)
+    async def handle_clear_push(self, request: ClearPushRequest) -> None:
+        await _paired(self._handlers.push_handler).handle_clear_push(request)
 
-    async def handle_ack(self, request: AckRequest) -> AckResponse:
-        return await _paired(self._handlers.push_handler).handle_ack(request)
+    async def handle_ack(self, request: AckRequest) -> None:
+        await _paired(self._handlers.push_handler).handle_ack(request)
 
     def require_send_handler(self) -> SendHandler:
         return _paired(self._handlers.send_handler)
@@ -921,11 +837,9 @@ class CoreRpcService:
         handler = _paired(self._handlers.cancel_queued_handler)
         return await handler.handle_cancel_queued(request)
 
-    async def handle_add_spoken_lines(
-        self, request: AddSpokenLinesRequest
-    ) -> AddSpokenLinesResponse:
+    async def handle_add_spoken_lines(self, request: AddSpokenLinesRequest) -> None:
         handler = _paired(self._handlers.add_spoken_lines_handler)
-        return await handler.handle_add_spoken_lines(request)
+        await handler.handle_add_spoken_lines(request)
 
     async def handle_stop(self, request: StopRequest) -> StopResponse:
         return await _paired(self._handlers.stop_handler).handle_stop(request)
@@ -933,21 +847,19 @@ class CoreRpcService:
     async def handle_sync(self, request: SyncRequest) -> SyncResponse:
         return await _paired(self._handlers.sync_handler).handle_sync(request)
 
-    async def handle_read_inbox(self, request: ReadInboxRequest) -> ReadInboxResponse:
+    async def handle_read_inbox(self, request: ReadInboxRequest) -> None:
         handler = _paired(self._handlers.read_inbox_handler)
-        return await handler.handle_read_inbox(request)
+        await handler.handle_read_inbox(request)
 
-    async def handle_read_conversation(
-        self, request: ReadConversationRequest
-    ) -> ReadConversationResponse:
+    async def handle_read_conversation(self, request: ReadConversationRequest) -> None:
         handler = _paired(self._handlers.read_conversation_handler)
-        return await handler.handle_read_conversation(request)
+        await handler.handle_read_conversation(request)
 
     async def handle_rename(self, request: RenameRequest) -> RenameResponse:
         return await _paired(self._handlers.rename_handler).handle_rename(request)
 
-    async def handle_delete(self, request: DeleteRequest) -> DeleteResponse:
-        return await _paired(self._handlers.delete_handler).handle_delete(request)
+    async def handle_delete(self, request: DeleteRequest) -> None:
+        await _paired(self._handlers.delete_handler).handle_delete(request)
 
     async def handle_history(self, request: HistoryRequest) -> HistoryResponse:
         return await _paired(self._handlers.history_handler).handle_history(request)
@@ -955,8 +867,8 @@ class CoreRpcService:
     async def handle_search(self, request: SearchRequest) -> SearchResponse:
         return await _paired(self._handlers.search_handler).handle_search(request)
 
-    async def handle_respond(self, request: RespondRequest) -> RespondResponse:
-        return await _paired(self._handlers.respond_handler).handle_respond(request)
+    async def handle_respond(self, request: RespondRequest) -> None:
+        await _paired(self._handlers.respond_handler).handle_respond(request)
 
     async def handle_commands(self, request: CommandsRequest) -> CommandsResponse:
         return await _paired(self._handlers.commands_handler).handle_commands(request)

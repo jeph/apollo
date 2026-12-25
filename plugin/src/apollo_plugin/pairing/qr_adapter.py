@@ -4,15 +4,12 @@ import io
 
 import qrcode
 
-DEFAULT_QR_BORDER = 4
+_QR_BORDER = 4
 
 
 class QrcodeTerminalRenderer:
-    def __init__(self, *, border: int = DEFAULT_QR_BORDER) -> None:
-        self._border = border
-
     def render_terminal(self, data: str) -> str:
-        qr = qrcode.QRCode(border=self._border)
+        qr = qrcode.QRCode(border=_QR_BORDER)
         qr.add_data(data)
         qr.make(fit=True)
         buffer = io.StringIO()

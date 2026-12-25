@@ -25,11 +25,11 @@ class ChatRpcAdapter:
     ) -> rpc_domain.SendResponse:
         try:
             result = await self._chat_service.send_message(
-                chat_domain.SendMessageRequest(
+                chat_domain.InboundChatMessage(
                     conversation_id=request.conversation_id,
                     client_message_id=request.client_message_id,
                     text=request.text,
-                    inbox_card_id=request.inbox_card_id,
+                    sender=self._sender,
                     attachments=request.attachments,
                     can_show_screen=request.can_show_screen,
                     can_control_phone=request.can_control_phone,
@@ -37,7 +37,7 @@ class ChatRpcAdapter:
                     call_context=request.call_context,
                     spoken_lines=request.spoken_lines,
                 ),
-                sender=self._sender,
+                inbox_card_id=request.inbox_card_id,
             )
         except inbox_domain.CardNotFoundError as exc:
             raise rpc_domain.NotFoundError(str(exc)) from exc
@@ -82,28 +82,26 @@ class ChatRpcAdapter:
 
     async def handle_add_spoken_lines(
         self, request: rpc_domain.AddSpokenLinesRequest
-    ) -> rpc_domain.AddSpokenLinesResponse:
+    ) -> None:
         try:
             await self._chat_service.add_spoken_lines(
                 request.conversation_id, request.lines
             )
         except chat_domain.ChatError as exc:
             raise _rpc_error(exc) from exc
-        return rpc_domain.AddSpokenLinesResponse()
 
     async def handle_stop(
         self,
         request: rpc_domain.StopRequest,
     ) -> rpc_domain.StopResponse:
         try:
-            result = await self._chat_service.stop_turn(
-                chat_domain.StopTurnRequest(conversation_id=request.conversation_id),
-                sender=self._sender,
+            stopped = await self._chat_service.stop_turn(
+                request.conversation_id, sender=self._sender
             )
         except chat_domain.ChatError as exc:
             raise _rpc_error(exc) from exc
 
-        return rpc_domain.StopResponse(stopped=result.stopped)
+        return rpc_domain.StopResponse(stopped=stopped)
 
 
 class ConversationRpcAdapter:
@@ -118,47 +116,40 @@ class ConversationRpcAdapter:
 
     async def handle_read_conversation(
         self, request: rpc_domain.ReadConversationRequest
-    ) -> rpc_domain.ReadConversationResponse:
+    ) -> None:
         try:
             await self._conversation_service.read_conversation(
                 request.conversation_id, request.through_id
             )
         except chat_domain.ChatError as exc:
             raise _rpc_error(exc) from exc
-        return rpc_domain.ReadConversationResponse()
 
     async def handle_rename(
         self,
         request: rpc_domain.RenameRequest,
     ) -> rpc_domain.RenameResponse:
         try:
-            result = await self._conversation_service.rename_conversation(
-                conversations.RenameConversationRequest(
-                    conversation_id=request.conversation_id,
-                    title=request.title,
-                ),
+            title = await self._conversation_service.rename_conversation(
+                request.conversation_id, request.title
             )
         except chat_domain.ChatError as exc:
             raise _rpc_error(exc) from exc
 
-        return rpc_domain.RenameResponse(title=result.title)
+        return rpc_domain.RenameResponse(title=title)
 
     async def handle_delete(
         self,
         request: rpc_domain.DeleteRequest,
-    ) -> rpc_domain.DeleteResponse:
+    ) -> None:
         try:
             deleted = await self._conversation_service.delete_conversation(
-                conversations.DeleteConversationRequest(
-                    conversation_id=request.conversation_id,
-                ),
+                request.conversation_id
             )
         except chat_domain.ChatError as exc:
             raise _rpc_error(exc) from exc
 
         if deleted:
             await self._inbox.unlink_conversation(request.conversation_id)
-        return rpc_domain.DeleteResponse()
 
 
 class HistoryRpcAdapter:

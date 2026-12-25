@@ -122,7 +122,7 @@ class PromptRpcAdapter:
     async def handle_respond(
         self,
         request: rpc_domain.RespondRequest,
-    ) -> rpc_domain.RespondResponse:
+    ) -> None:
         try:
             await self._prompt_service.respond(
                 prompts_domain.RespondPromptRequest(
@@ -142,5 +142,3 @@ class PromptRpcAdapter:
             raise rpc_domain.NotFoundError(exc.details) from exc
         except prompts_domain.PromptConflictError as exc:
             raise rpc_domain.ConflictError(exc.details) from exc
-
-        return rpc_domain.RespondResponse()

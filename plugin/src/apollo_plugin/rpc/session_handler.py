@@ -71,7 +71,7 @@ class NoiseRpcSessionHandler:
     secrets_provider: DeviceSecretsProvider
     cipher_factory: noise_domain.NoiseCipherFactory
     rpc_server_factory: Callable[
-        [rpc_domain.RpcSessionContext],
+        [rpc_domain.RpcSessionContext, rpc_domain.EncryptedMessageChannel],
         rpc_domain.RpcSessionServer,
     ]
     pairing_challenge_provider: rpc_domain.PairingChallengeProvider
@@ -139,7 +139,7 @@ class NoiseRpcSessionHandler:
             device.device_id
         ):
             raise _DeviceRevokedError
-        await self.rpc_server_factory(auth.context).serve_channel(encrypted)
+        await self.rpc_server_factory(auth.context, encrypted).serve()
 
     async def _accept_encrypted_channel(
         self,

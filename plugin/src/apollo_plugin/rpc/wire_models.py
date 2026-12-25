@@ -45,6 +45,23 @@ _PushNonce: TypeAlias = Annotated[
 ]
 
 
+_Item = TypeVar("_Item")
+_OmitEmptyList: TypeAlias = Annotated[
+    list[_Item],
+    pydantic.Field(
+        default_factory=list,
+        exclude_if=lambda value: not value,
+        json_schema_extra={"minItems": 1},
+    ),
+]
+_OmitNone: TypeAlias = Annotated[
+    _Item | None, pydantic.Field(exclude_if=lambda value: value is None)
+]
+_OmitFalse: TypeAlias = Annotated[
+    bool, pydantic.Field(exclude_if=lambda value: not value)
+]
+
+
 class ApolloWireModel(pydantic.BaseModel):
     model_config = pydantic.ConfigDict(
         strict=True,
@@ -163,15 +180,9 @@ class WirePhoneError(enum.StrEnum):
 class VisibilityParams(ApolloWireModel):
     conversation_id: str | None
     previews: list[str]
-    screen_conversation_id: str | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    can_control_phone: bool = pydantic.Field(
-        default=False, exclude_if=lambda value: not value
-    )
-    telling_conversation_id: str | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
-    )
+    screen_conversation_id: _OmitNone[str] = None
+    can_control_phone: _OmitFalse = False
+    telling_conversation_id: _OmitNone[str] = None
 
     def to_domain(self) -> rpc_domain.SessionVisibility:
         try:
@@ -202,16 +213,12 @@ class VisibilityResult(ApolloWireModel):
 
 class SyncPositionWire(ApolloWireModel):
     inbox_revision: int = pydantic.Field(ge=0, le=2**63 - 1)
-    conversation_cursor: str | None = pydantic.Field(
-        default=None, max_length=128, exclude_if=lambda value: value is None
-    )
+    conversation_cursor: _OmitNone[str] = pydantic.Field(default=None, max_length=128)
 
 
 class HelloParams(ApolloWireModel):
     protocol_version: int
-    sync_from: SyncPositionWire | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
-    )
+    sync_from: _OmitNone[SyncPositionWire] = None
 
 
 class HelloResult(ApolloWireModel):
@@ -303,9 +310,7 @@ class UploadWire(ApolloWireModel):
         pattern=media.MIME_PATTERN, max_length=media.MAX_MIME_LENGTH
     )
     size_bytes: int = pydantic.Field(gt=0, le=media.MAX_BYTES)
-    sha256: _Sha256 | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
-    )
+    sha256: _OmitNone[_Sha256] = None
     inline_image: bool
 
 
@@ -314,9 +319,7 @@ class AttachmentWire(ApolloWireModel):
     name: str
     mime_type: str
     size_bytes: int = pydantic.Field(gt=0, le=media.MAX_BYTES)
-    inline_image: bool = pydantic.Field(
-        default=False, exclude_if=lambda value: not value
-    )
+    inline_image: _OmitFalse = False
 
 
 class GetAttachmentParams(ApolloWireModel):
@@ -327,20 +330,7 @@ class GetAttachmentParams(ApolloWireModel):
 
 class GetAttachmentResult(ApolloWireModel):
     data: bytes = pydantic.Field(max_length=media.CHUNK_BYTES, repr=False)
-    file_sha256: _Sha256 | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-
-
-_Item = TypeVar("_Item")
-_OmitEmptyList: TypeAlias = Annotated[
-    list[_Item],
-    pydantic.Field(
-        default_factory=list,
-        exclude_if=lambda value: not value,
-        json_schema_extra={"minItems": 1},
-    ),
-]
+    file_sha256: _OmitNone[_Sha256] = None
 
 
 class SpokenTurnWire(ApolloWireModel):
@@ -351,7 +341,7 @@ class SpokenTurnWire(ApolloWireModel):
 class SpokenLineWire(ApolloWireModel):
     speaker: WireSpeaker = pydantic.Field(strict=False)
     text: str = pydantic.Field(min_length=1)
-    is_request: bool = pydantic.Field(default=False, exclude_if=lambda value: not value)
+    is_request: _OmitFalse = False
 
 
 class SendParams(ApolloWireModel):
@@ -359,23 +349,14 @@ class SendParams(ApolloWireModel):
     conversation_id: str
     client_message_id: str
     text: str
-    inbox_card_id: _InboxCardId | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
-    )
+    inbox_card_id: _OmitNone[_InboxCardId] = None
     attachments: _OmitEmptyList[UploadWire] = pydantic.Field(max_length=media.MAX_COUNT)
-    data: bytes | None = pydantic.Field(
-        default=None,
-        max_length=media.CHUNK_BYTES,
-        repr=False,
-        exclude_if=lambda value: value is None,
+    data: _OmitNone[bytes] = pydantic.Field(
+        default=None, max_length=media.CHUNK_BYTES, repr=False
     )
-    can_show_screen: bool = pydantic.Field(
-        default=False, exclude_if=lambda value: not value
-    )
-    can_control_phone: bool = pydantic.Field(
-        default=False, exclude_if=lambda value: not value
-    )
-    from_live: bool = pydantic.Field(default=False, exclude_if=lambda value: not value)
+    can_show_screen: _OmitFalse = False
+    can_control_phone: _OmitFalse = False
+    from_live: _OmitFalse = False
     call_context: _OmitEmptyList[SpokenTurnWire] = pydantic.Field(
         max_length=live_context.MAX_TURNS
     )
@@ -386,7 +367,7 @@ class SendParams(ApolloWireModel):
 
 class SendResult(ApolloWireModel):
     deduplicated: bool
-    pending: bool = pydantic.Field(default=False, exclude_if=lambda value: not value)
+    pending: _OmitFalse = False
     attachments: _OmitEmptyList[AttachmentWire]
 
 
@@ -431,22 +412,16 @@ class StopResult(ApolloWireModel):
 class ConversationSummaryWire(ApolloWireModel):
     conversation_id: str
     title: str | None = None
-    emoji: str | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
-    )
+    emoji: _OmitNone[str] = None
     latest_message_id: int
     latest_message_preview: str
-    last_read_message_id: _MessageId | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
-    )
+    last_read_message_id: _OmitNone[_MessageId] = None
     updated_at_ms: int
 
 
 class SyncParams(SyncPositionWire):
     known_prompt_ids: list[str] = pydantic.Field(default_factory=list)
-    continuation: int | None = pydantic.Field(
-        default=None, gt=0, exclude_if=lambda value: value is None
-    )
+    continuation: _OmitNone[int] = pydantic.Field(default=None, gt=0)
 
 
 class PromptChoiceWire(ApolloWireModel):
@@ -520,10 +495,7 @@ class SlashConfirmPromptWire(ApolloWireModel):
 
 
 class _AcknowledgableEvent(ApolloWireModel):
-    event_id: _EventId | None = pydantic.Field(
-        default=None,
-        exclude_if=lambda value: value is None,
-    )
+    event_id: _OmitNone[_EventId] = None
 
 
 class PromptEventParams(_AcknowledgableEvent):
@@ -588,22 +560,12 @@ class ScreenRequestEventParams(ApolloWireModel):
 class ShareScreenParams(ApolloWireModel):
     model_config = pydantic.ConfigDict(extra="forbid", hide_input_in_errors=True)
     request_id: str
-    app: str | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
+    app: _OmitNone[str] = None
+    data: _OmitNone[bytes] = pydantic.Field(
+        default=None, min_length=1, max_length=screen_domain.MAX_JPEG_BYTES, repr=False
     )
-    data: bytes | None = pydantic.Field(
-        default=None,
-        min_length=1,
-        max_length=screen_domain.MAX_JPEG_BYTES,
-        repr=False,
-        exclude_if=lambda value: value is None,
-    )
-    elements: _Elements | None = pydantic.Field(
-        default=None, repr=False, exclude_if=lambda value: value is None
-    )
-    error: WireScreenError | None = pydantic.Field(
-        default=None, strict=False, exclude_if=lambda value: value is None
-    )
+    elements: _OmitNone[_Elements] = pydantic.Field(default=None, repr=False)
+    error: _OmitNone[WireScreenError] = pydantic.Field(default=None, strict=False)
 
 
 class ShareScreenResult(ApolloWireModel):
@@ -612,50 +574,22 @@ class ShareScreenResult(ApolloWireModel):
 
 class PhoneActionWire(ApolloWireModel):
     kind: WirePhoneActionKind
-    app: str | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    link: str | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    element: int | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    x: int | None = pydantic.Field(default=None, exclude_if=lambda value: value is None)
-    y: int | None = pydantic.Field(default=None, exclude_if=lambda value: value is None)
-    gesture: WireTapGesture | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    text: str | None = pydantic.Field(
-        default=None, repr=False, exclude_if=lambda value: value is None
-    )
-    replace: bool | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    submit: bool | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    direction: WireScrollDirection | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    to_x: int | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    to_y: int | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    hold: bool | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    key: WirePhoneKey | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    name: str | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    value: str | None = pydantic.Field(
-        default=None, repr=False, exclude_if=lambda value: value is None
-    )
+    app: _OmitNone[str] = None
+    link: _OmitNone[str] = None
+    element: _OmitNone[int] = None
+    x: _OmitNone[int] = None
+    y: _OmitNone[int] = None
+    gesture: _OmitNone[WireTapGesture] = None
+    text: _OmitNone[str] = pydantic.Field(default=None, repr=False)
+    replace: _OmitNone[bool] = None
+    submit: _OmitNone[bool] = None
+    direction: _OmitNone[WireScrollDirection] = None
+    to_x: _OmitNone[int] = None
+    to_y: _OmitNone[int] = None
+    hold: _OmitNone[bool] = None
+    key: _OmitNone[WirePhoneKey] = None
+    name: _OmitNone[str] = None
+    value: _OmitNone[str] = pydantic.Field(default=None, repr=False)
 
 
 class PhoneActionEventParams(ApolloWireModel):
@@ -667,21 +601,11 @@ class PhoneActionEventParams(ApolloWireModel):
 class ReportPhoneActionParams(ApolloWireModel):
     model_config = pydantic.ConfigDict(extra="forbid", hide_input_in_errors=True)
     request_id: str
-    app: str | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    target: str | None = pydantic.Field(
-        default=None, max_length=200, exclude_if=lambda value: value is None
-    )
-    elements: _Elements | None = pydantic.Field(
-        default=None, repr=False, exclude_if=lambda value: value is None
-    )
-    error: WirePhoneError | None = pydantic.Field(
-        default=None, strict=False, exclude_if=lambda value: value is None
-    )
-    detail: str | None = pydantic.Field(
-        default=None, max_length=500, exclude_if=lambda value: value is None
-    )
+    app: _OmitNone[str] = None
+    target: _OmitNone[str] = pydantic.Field(default=None, max_length=200)
+    elements: _OmitNone[_Elements] = pydantic.Field(default=None, repr=False)
+    error: _OmitNone[WirePhoneError] = pydantic.Field(default=None, strict=False)
+    detail: _OmitNone[str] = pydantic.Field(default=None, max_length=500)
 
 
 class ReportPhoneActionResult(ApolloWireModel):
@@ -702,16 +626,12 @@ class StartLiveParams(ApolloWireModel):
     offer_sdp: str = pydantic.Field(
         min_length=1, max_length=live_domain.MAX_SDP_LENGTH, repr=False
     )
-    voice: str | None = pydantic.Field(
-        default=None,
-        pattern=live_domain.VOICE_PATTERN,
-        exclude_if=lambda value: value is None,
+    voice: _OmitNone[str] = pydantic.Field(
+        default=None, pattern=live_domain.VOICE_PATTERN
     )
     language: str = pydantic.Field(max_length=live_domain.MAX_LOCALITY_LENGTH)
-    time_zone: str | None = pydantic.Field(
-        default=None,
-        max_length=live_domain.MAX_LOCALITY_LENGTH,
-        exclude_if=lambda value: value is None,
+    time_zone: _OmitNone[str] = pydantic.Field(
+        default=None, max_length=live_domain.MAX_LOCALITY_LENGTH
     )
     agent_name: _AgentName
 
@@ -725,20 +645,17 @@ class LookAtScreenParams(ApolloWireModel):
     data: bytes = pydantic.Field(
         min_length=1, max_length=screen_domain.MAX_JPEG_BYTES, repr=False
     )
-    question: str | None = pydantic.Field(
+    question: _OmitNone[str] = pydantic.Field(
         default=None,
         min_length=1,
         max_length=live_domain.MAX_QUESTION_LENGTH,
         repr=False,
-        exclude_if=lambda value: value is None,
     )
     agent_name: _AgentName
 
 
 class LookAtScreenResult(ApolloWireModel):
-    text: str | None = pydantic.Field(
-        default=None, repr=False, exclude_if=lambda value: value is None
-    )
+    text: _OmitNone[str] = pydantic.Field(default=None, repr=False)
 
 
 class LiveStatusParams(ApolloWireModel):
@@ -756,7 +673,7 @@ class SaidLineWire(ApolloWireModel):
     text: str = pydantic.Field(
         min_length=1, max_length=live_domain.MAX_SAID_LINE_LENGTH, repr=False
     )
-    cut_off: bool = pydantic.Field(default=False, exclude_if=lambda value: not value)
+    cut_off: _OmitFalse = False
 
 
 class CheckTellingParams(ApolloWireModel):
@@ -764,7 +681,7 @@ class CheckTellingParams(ApolloWireModel):
     text: str = pydantic.Field(
         min_length=1, max_length=live_domain.MAX_TOLD_TEXT_LENGTH, repr=False
     )
-    is_summary: bool = pydantic.Field(default=False, exclude_if=lambda value: not value)
+    is_summary: _OmitFalse = False
     said: list[SaidLineWire] = pydantic.Field(
         min_length=1, max_length=live_domain.MAX_SAID_LINES
     )
@@ -787,14 +704,10 @@ class SyncResult(ApolloWireModel):
     conversation_cursor: str
     inbox_revision: int
     reset_conversations: bool
-    continuation: int | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
-    )
+    continuation: _OmitNone[int] = None
     deleted_conversation_ids: list[str]
     closed_prompt_ids: list[str]
-    inbox_prefix: str | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
-    )
+    inbox_prefix: _OmitNone[str] = None
     conversations: list[ConversationSummaryWire]
     prompts: list[PromptEventParams] = pydantic.Field(default_factory=list)
     inbox: list[InboxCardWire] = pydantic.Field(default_factory=list)
@@ -903,7 +816,7 @@ class ConversationMatchWire(ApolloWireModel):
 
 class SearchResult(ApolloWireModel):
     matches: list[ConversationMatchWire]
-    has_more: bool = pydantic.Field(default=False, exclude_if=lambda value: not value)
+    has_more: _OmitFalse = False
 
 
 class TurnEventParams(_AcknowledgableEvent):
@@ -919,9 +832,7 @@ class CompletedActivityWire(ApolloWireModel):
 
 
 class MessageEventParams(_AcknowledgableEvent):
-    activity: CompletedActivityWire | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
-    )
+    activity: _OmitNone[CompletedActivityWire] = None
     conversation_id: str
     role: WireMessageRole
     content: str
@@ -973,9 +884,7 @@ class ConversationEventParams(ApolloWireModel):
     conversation_id: str
     action: WireConversationAction
     timestamp_ms: int
-    emoji: str | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
-    )
+    emoji: _OmitNone[str] = None
     title: str | None = None
     latest_message_id: int | None = None
     updated_at_ms: int | None = None
@@ -984,16 +893,10 @@ class ConversationEventParams(ApolloWireModel):
 class RpcErrorData(ApolloWireModel):
     reason: str
     details: str
-    protocol_version: int | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    resets_at_ms: int | None = pydantic.Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    provider_message: str | None = pydantic.Field(
-        default=None,
-        max_length=live_domain.MAX_PROVIDER_MESSAGE_LENGTH,
-        exclude_if=lambda value: value is None,
+    protocol_version: _OmitNone[int] = None
+    resets_at_ms: _OmitNone[int] = None
+    provider_message: _OmitNone[str] = pydantic.Field(
+        default=None, max_length=live_domain.MAX_PROVIDER_MESSAGE_LENGTH
     )
 
 
@@ -1006,11 +909,6 @@ def sync_position_to_domain(position: SyncPositionWire) -> rpc_domain.SyncReques
         inbox_revision=position.inbox_revision,
         conversation_cursor=position.conversation_cursor,
     )
-
-
-def hello_result_from_domain(response: rpc_domain.HelloResponse) -> HelloResult:
-    del response
-    return HelloResult()
 
 
 def pair_params_to_domain(params: PairParams) -> rpc_domain.PairRequest:
@@ -1043,32 +941,13 @@ def confirm_push_params_to_domain(
     )
 
 
-def confirm_push_result_from_domain(
-    response: rpc_domain.ConfirmPushResponse,
-) -> ConfirmPushResult:
-    del response
-    return ConfirmPushResult()
-
-
 def clear_push_params_to_domain(params: ClearPushParams) -> rpc_domain.ClearPushRequest:
     del params
     return rpc_domain.ClearPushRequest()
 
 
-def clear_push_result_from_domain(
-    response: rpc_domain.ClearPushResponse,
-) -> ClearPushResult:
-    del response
-    return ClearPushResult()
-
-
 def ack_params_to_domain(params: AckParams) -> rpc_domain.AckRequest:
     return rpc_domain.AckRequest(event_id=params.event_id, is_seen=params.is_seen)
-
-
-def ack_result_from_domain(response: rpc_domain.AckResponse) -> AckResult:
-    del response
-    return AckResult()
 
 
 def attachment_from_domain(attachment: media.Attachment) -> AttachmentWire:
@@ -1175,13 +1054,6 @@ def add_spoken_lines_params_to_domain(
     return rpc_domain.AddSpokenLinesRequest(
         params.conversation_id, _spoken_lines_to_domain(params.lines)
     )
-
-
-def add_spoken_lines_result_from_domain(
-    response: rpc_domain.AddSpokenLinesResponse,
-) -> AddSpokenLinesResult:
-    del response
-    return AddSpokenLinesResult()
 
 
 def cancel_queued_params_to_domain(
@@ -1377,24 +1249,10 @@ def read_inbox_params_to_domain(params: ReadInboxParams) -> rpc_domain.ReadInbox
     return rpc_domain.ReadInboxRequest(through_id=params.through_id)
 
 
-def read_inbox_result_from_domain(
-    response: rpc_domain.ReadInboxResponse,
-) -> ReadInboxResult:
-    del response
-    return ReadInboxResult()
-
-
 def read_conversation_params_to_domain(
     params: ReadConversationParams,
 ) -> rpc_domain.ReadConversationRequest:
     return rpc_domain.ReadConversationRequest(params.conversation_id, params.through_id)
-
-
-def read_conversation_result_from_domain(
-    response: rpc_domain.ReadConversationResponse,
-) -> ReadConversationResult:
-    del response
-    return ReadConversationResult()
 
 
 def respond_params_to_domain(params: RespondParams) -> rpc_domain.RespondRequest:
@@ -1408,11 +1266,6 @@ def respond_params_to_domain(params: RespondParams) -> rpc_domain.RespondRequest
         skip=params.skip,
         cancel=params.cancel,
     )
-
-
-def respond_result_from_domain(response: rpc_domain.RespondResponse) -> RespondResult:
-    del response
-    return RespondResult()
 
 
 def commands_params_to_domain(params: CommandsParams) -> rpc_domain.CommandsRequest:
@@ -1583,11 +1436,6 @@ def rename_result_from_domain(response: rpc_domain.RenameResponse) -> RenameResu
 
 def delete_params_to_domain(params: DeleteParams) -> rpc_domain.DeleteRequest:
     return rpc_domain.DeleteRequest(conversation_id=params.conversation_id)
-
-
-def delete_result_from_domain(response: rpc_domain.DeleteResponse) -> DeleteResult:
-    del response
-    return DeleteResult()
 
 
 def history_params_to_domain(params: HistoryParams) -> rpc_domain.HistoryRequest:

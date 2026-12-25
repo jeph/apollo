@@ -36,12 +36,12 @@ ERROR_CODE_LIVE_TOO_SLOW = -32011
 
 _DEFERRED_METHODS = frozenset(
     {
-        rpc_domain.METHOD_BEGIN_PUSH,
-        rpc_domain.METHOD_CONFIRM_PUSH,
-        rpc_domain.METHOD_START_LIVE,
-        rpc_domain.METHOD_LOOK_AT_SCREEN,
-        rpc_domain.METHOD_LIVE_STATUS,
-        rpc_domain.METHOD_CHECK_TELLING,
+        contract.BEGIN_PUSH.name,
+        contract.CONFIRM_PUSH.name,
+        contract.START_LIVE.name,
+        contract.LOOK_AT_SCREEN.name,
+        contract.LIVE_STATUS.name,
+        contract.CHECK_TELLING.name,
     }
 )
 
@@ -76,10 +76,16 @@ def _parse_error_payload(details: str) -> bytes:
     )
 
 
-_SIMPLE_ERROR_SPECS: tuple[
+_ERROR_SPECS: tuple[
     tuple[type[rpc_domain.RpcDomainError], int, str, str],
     ...,
 ] = (
+    (
+        rpc_domain.UnsupportedProtocolVersionError,
+        ERROR_CODE_UNSUPPORTED_PROTOCOL_VERSION,
+        "Unsupported protocol version",
+        wire_models.REASON_UNSUPPORTED_PROTOCOL_VERSION,
+    ),
     (
         rpc_domain.PairingUnavailableError,
         ERROR_CODE_PAIRING_UNAVAILABLE,
@@ -117,6 +123,18 @@ _SIMPLE_ERROR_SPECS: tuple[
         wire_models.REASON_LIVE_NOT_SIGNED_IN,
     ),
     (
+        rpc_domain.LiveUsedUpError,
+        ERROR_CODE_LIVE_USED_UP,
+        "Voice allowance used up",
+        wire_models.REASON_LIVE_USED_UP,
+    ),
+    (
+        rpc_domain.LiveRefusedError,
+        ERROR_CODE_LIVE_REFUSED,
+        "Call refused",
+        wire_models.REASON_LIVE_REFUSED,
+    ),
+    (
         rpc_domain.LiveUnavailableError,
         ERROR_CODE_LIVE_UNAVAILABLE,
         "Live unavailable",
@@ -128,19 +146,17 @@ _SIMPLE_ERROR_SPECS: tuple[
         "ChatGPT took too long",
         wire_models.REASON_LIVE_TOO_SLOW,
     ),
+    (
+        rpc_domain.RpcDomainError,
+        JSONRPC_INVALID_PARAMS_CODE,
+        "Invalid params",
+        wire_models.REASON_INVALID_PARAMS,
+    ),
 )
 
 
 def error_codes() -> dict[str, int]:
-    return {
-        wire_models.REASON_UNSUPPORTED_PROTOCOL_VERSION: (
-            ERROR_CODE_UNSUPPORTED_PROTOCOL_VERSION
-        ),
-        wire_models.REASON_INVALID_PARAMS: JSONRPC_INVALID_PARAMS_CODE,
-        wire_models.REASON_LIVE_USED_UP: ERROR_CODE_LIVE_USED_UP,
-        wire_models.REASON_LIVE_REFUSED: ERROR_CODE_LIVE_REFUSED,
-        **{reason: code for _, code, _, reason in _SIMPLE_ERROR_SPECS},
-    }
+    return {reason: code for _, code, _, reason in _ERROR_SPECS}
 
 
 def _domain_error_result(
@@ -148,54 +164,25 @@ def _domain_error_result(
     *,
     hide_details: bool = False,
 ) -> object:
-    details = "Request failed" if hide_details else error.details
-    if isinstance(error, rpc_domain.UnsupportedProtocolVersionError):
-        data = wire_models.RpcErrorData(
-            reason=wire_models.REASON_UNSUPPORTED_PROTOCOL_VERSION,
-            details=details,
-            protocol_version=rpc_domain.PROTOCOL_VERSION,
-        )
-        return _error_result(
-            ERROR_CODE_UNSUPPORTED_PROTOCOL_VERSION,
-            "Unsupported protocol version",
-            data=data.model_dump(mode="json"),
-        )
-    if isinstance(error, rpc_domain.LiveUsedUpError):
-        data = wire_models.RpcErrorData(
-            reason=wire_models.REASON_LIVE_USED_UP,
-            details=details,
-            resets_at_ms=error.resets_at_ms,
-        )
-        return _error_result(
-            ERROR_CODE_LIVE_USED_UP,
-            "Voice allowance used up",
-            data=data.model_dump(mode="json"),
-        )
-    if isinstance(error, rpc_domain.LiveRefusedError):
-        data = wire_models.RpcErrorData(
-            reason=wire_models.REASON_LIVE_REFUSED,
-            details=details,
-            provider_message=error.provider_message,
-        )
-        return _error_result(
-            ERROR_CODE_LIVE_REFUSED,
-            "Call refused",
-            data=data.model_dump(mode="json"),
-        )
-    for error_type, code, message, reason in _SIMPLE_ERROR_SPECS:
-        if isinstance(error, error_type):
-            data = wire_models.RpcErrorData(reason=reason, details=details)
-            return _error_result(code, message, data=data.model_dump(mode="json"))
-
+    code, message, reason = next(
+        (code, message, reason)
+        for error_type, code, message, reason in _ERROR_SPECS
+        if isinstance(error, error_type)
+    )
     data = wire_models.RpcErrorData(
-        reason=wire_models.REASON_INVALID_PARAMS,
-        details=details,
+        reason=reason,
+        details="Request failed" if hide_details else error.details,
+        protocol_version=rpc_domain.PROTOCOL_VERSION
+        if isinstance(error, rpc_domain.UnsupportedProtocolVersionError)
+        else None,
+        resets_at_ms=error.resets_at_ms
+        if isinstance(error, rpc_domain.LiveUsedUpError)
+        else None,
+        provider_message=error.provider_message
+        if isinstance(error, rpc_domain.LiveRefusedError)
+        else None,
     )
-    return _error_result(
-        JSONRPC_INVALID_PARAMS_CODE,
-        "Invalid params",
-        data=data.model_dump(mode="json"),
-    )
+    return _error_result(code, message, data=data.model_dump(mode="json"))
 
 
 def _make_typed_method(
@@ -297,19 +284,19 @@ def build_rpc_methods(
                 contract.CONFIRM_PUSH,
                 wire_models.confirm_push_params_to_domain,
                 service.handle_confirm_push,
-                wire_models.confirm_push_result_from_domain,
+                lambda _: wire_models.ConfirmPushResult(),
             ),
             _bind_async_method(
                 contract.CLEAR_PUSH,
                 wire_models.clear_push_params_to_domain,
                 service.handle_clear_push,
-                wire_models.clear_push_result_from_domain,
+                lambda _: wire_models.ClearPushResult(),
             ),
             _bind_async_method(
                 contract.ACK,
                 wire_models.ack_params_to_domain,
                 service.handle_ack,
-                wire_models.ack_result_from_domain,
+                lambda _: wire_models.AckResult(),
             ),
             _make_typed_method(contract.UPLOAD_OFFSET, _upload_offset),
             _make_typed_method(contract.UPLOAD_CHUNK, _upload_chunk),
@@ -330,7 +317,7 @@ def build_rpc_methods(
                 contract.ADD_SPOKEN_LINES,
                 wire_models.add_spoken_lines_params_to_domain,
                 service.handle_add_spoken_lines,
-                wire_models.add_spoken_lines_result_from_domain,
+                lambda _: wire_models.AddSpokenLinesResult(),
             ),
             _bind_async_method(
                 contract.STOP,
@@ -348,13 +335,13 @@ def build_rpc_methods(
                 contract.READ_INBOX,
                 wire_models.read_inbox_params_to_domain,
                 service.handle_read_inbox,
-                wire_models.read_inbox_result_from_domain,
+                lambda _: wire_models.ReadInboxResult(),
             ),
             _bind_async_method(
                 contract.READ_CONVERSATION,
                 wire_models.read_conversation_params_to_domain,
                 service.handle_read_conversation,
-                wire_models.read_conversation_result_from_domain,
+                lambda _: wire_models.ReadConversationResult(),
             ),
             _bind_async_method(
                 contract.RENAME,
@@ -366,7 +353,7 @@ def build_rpc_methods(
                 contract.DELETE,
                 wire_models.delete_params_to_domain,
                 service.handle_delete,
-                wire_models.delete_result_from_domain,
+                lambda _: wire_models.DeleteResult(),
             ),
             _bind_async_method(
                 contract.HISTORY,
@@ -384,7 +371,7 @@ def build_rpc_methods(
                 contract.RESPOND,
                 wire_models.respond_params_to_domain,
                 service.handle_respond,
-                wire_models.respond_result_from_domain,
+                lambda _: wire_models.RespondResult(),
             ),
             _bind_async_method(
                 contract.COMMANDS,
@@ -454,13 +441,11 @@ class JsonRpcNoiseSession:
             self._methods[name] = handler
 
     async def _hello(self, params: wire_models.HelloParams) -> wire_models.HelloResult:
-        response = self._service.handle_hello(
-            wire_models.hello_params_to_domain(params)
-        )
+        self._service.handle_hello(wire_models.hello_params_to_domain(params))
         if self._registered_observer is None:
             self._pending_registration = True
             self._sync_from = params.sync_from
-        return wire_models.hello_result_from_domain(response)
+        return wire_models.HelloResult()
 
     async def _visibility(
         self, params: wire_models.VisibilityParams
@@ -567,6 +552,13 @@ class JsonRpcNoiseSession:
 
     async def serve(self) -> None:
         try:
+            await self._serve_until_closed()
+        finally:
+            if self._event_observer is not None:
+                self._event_observer.unregister(self)
+
+    async def _serve_until_closed(self) -> None:
+        try:
             await self._serve_requests()
         finally:
             for task in self._deferred:
@@ -591,35 +583,3 @@ class JsonRpcNoiseSession:
     async def _send_bytes(self, payload: bytes) -> None:
         async with self._send_lock:
             await self._channel.send_message(payload)
-
-
-class JsonRpcNoiseServer:
-    def __init__(
-        self,
-        service: rpc_domain.CoreRpcService,
-        *,
-        event_observer: rpc_domain.SessionEventObserver | None = None,
-        uploads: upload_buffer.UploadSession | None = None,
-        max_pending_pushes: int = relay_domain.DEFAULT_LIMITS.max_pending_pushes,
-    ) -> None:
-        self._max_pending_pushes = max_pending_pushes
-        self._service = service
-        self._uploads = uploads
-        self._event_observer = event_observer
-
-    async def serve_channel(
-        self,
-        channel: rpc_domain.EncryptedMessageChannel,
-    ) -> None:
-        session = JsonRpcNoiseSession(
-            channel,
-            self._service,
-            event_observer=self._event_observer,
-            uploads=self._uploads,
-            max_pending_pushes=self._max_pending_pushes,
-        )
-        try:
-            await session.serve()
-        finally:
-            if self._event_observer is not None:
-                self._event_observer.unregister(session)

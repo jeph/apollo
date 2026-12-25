@@ -11,13 +11,13 @@ from apollo_plugin.chat import conversations, hermes_media, hermes_persistence
 from apollo_plugin.chat import domain as chat_domain
 
 if TYPE_CHECKING:
-    import enum
     import pathlib
     from collections.abc import Callable, Mapping, Sequence
 
     from apollo_plugin.chat import history, message_store
 
 _LOGGER = logging.getLogger(__name__)
+_FINAL_TITLE_SOURCES = frozenset({"llm", "user"})
 _CONFLICT_ERROR_NAMES = frozenset(
     {
         "TitleConflict",
@@ -204,14 +204,15 @@ def _summary(
     session: hermes_persistence.SessionRecord | None,
 ) -> conversations.ConversationSummary:
     title = None
-    title_source = None
+    is_title_final = False
     if session is not None:
         title = session.title or None
-        title_source = _map_title_source(session.title_source)
+        source = session.title_source
+        is_title_final = source is not None and source.value in _FINAL_TITLE_SOURCES
     return conversations.ConversationSummary(
         conversation_id=conversation_id,
         title=title,
-        title_source=title_source,
+        is_title_final=is_title_final,
         latest_message_id=message.message_id,
         latest_message_preview=_preview(message),
         updated_at_ms=message.timestamp_ms,
@@ -224,15 +225,6 @@ def _preview(message: history.HistoryMessage) -> str:
     if message.attachments and not message.content.strip():
         return conversations.message_preview(message.attachments[0].name)
     return conversations.message_preview(message.content)
-
-
-def _map_title_source(raw: enum.Enum | None) -> conversations.TitleSource | None:
-    if raw is None:
-        return None
-    for candidate in conversations.TitleSource:
-        if candidate.value == raw.value:
-            return candidate
-    return None
 
 
 def _set_session_title(

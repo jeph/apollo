@@ -807,8 +807,7 @@ class _ApolloAdapterCore:
             close_reason = prompts_hermes.map_approval_settle_reason(raw_reason)
             try:
                 loop.call_soon_threadsafe(
-                    self._schedule_background_prompt_close,
-                    prompts_domain.PromptKind.APPROVAL,
+                    self._schedule_approval_close,
                     request_id,
                     close_reason,
                 )
@@ -821,22 +820,17 @@ class _ApolloAdapterCore:
             _on_settle,
         )
         if not observed:
-            self._schedule_background_prompt_close(
-                prompts_domain.PromptKind.APPROVAL,
-                request_id,
-                prompts_domain.PromptCloseReason.CANCELLED,
+            self._schedule_approval_close(
+                request_id, prompts_domain.PromptCloseReason.CANCELLED
             )
 
-    def _schedule_background_prompt_close(
-        self,
-        kind: prompts_domain.PromptKind,
-        hermes_id: str,
-        reason: prompts_domain.PromptCloseReason,
+    def _schedule_approval_close(
+        self, request_id: str, reason: prompts_domain.PromptCloseReason
     ) -> None:
         task: asyncio.Task[object] = asyncio.create_task(
             self._runtime.prompt_service.close_prompt_by_hermes_id(
-                kind=kind,
-                hermes_id=hermes_id,
+                kind=prompts_domain.PromptKind.APPROVAL,
+                hermes_id=request_id,
                 reason=reason,
             ),
         )
@@ -856,6 +850,15 @@ class _ApolloAdapterCore:
             task.cancel()
         self._background_tasks.clear()
 
+    async def _open_menu(
+        self, opening: Awaitable[prompts_domain.ActivePrompt]
+    ) -> object:
+        try:
+            active = await opening
+        except prompts_domain.PromptError as exc:
+            return self._symbols.send_result_cls(success=False, error=exc.details)
+        return self._symbols.send_result_cls(success=True, message_id=active.prompt_id)
+
     async def send_model_picker(self, call: _ModelPickerHookCall) -> object:
         if not call.chat_id:
             return self._symbols.send_result_cls(success=False, error=_NO_CONVERSATION)
@@ -869,8 +872,8 @@ class _ApolloAdapterCore:
                 success=False,
                 error="model picker has no providers",
             )
-        try:
-            active = await self._runtime.prompt_service.open_model_picker(
+        return await self._open_menu(
+            self._runtime.prompt_service.open_model_picker(
                 prompts_domain.OpenModelPickerInput(
                     conversation_id=call.chat_id,
                     session_key=call.session_key,
@@ -885,14 +888,6 @@ class _ApolloAdapterCore:
                     cancel_label=prompt_bridge.cancel_label(),
                 ),
             )
-        except prompts_domain.PromptError as exc:
-            return self._symbols.send_result_cls(
-                success=False,
-                error=exc.details,
-            )
-        return self._symbols.send_result_cls(
-            success=True,
-            message_id=active.prompt_id,
         )
 
     async def send_choice_picker(self, call: _ChoicePickerHookCall) -> object:
@@ -905,8 +900,8 @@ class _ApolloAdapterCore:
                 success=False,
                 error="choice picker has no options",
             )
-        try:
-            active = await self._runtime.prompt_service.open_choice_picker(
+        return await self._open_menu(
+            self._runtime.prompt_service.open_choice_picker(
                 prompts_domain.OpenChoicePickerInput(
                     conversation_id=call.chat_id,
                     session_key=call.session_key,
@@ -916,14 +911,6 @@ class _ApolloAdapterCore:
                     is_offer=prompt_bridge.is_usage_limit_offer_title(call.title),
                 ),
             )
-        except prompts_domain.PromptError as exc:
-            return self._symbols.send_result_cls(
-                success=False,
-                error=exc.details,
-            )
-        return self._symbols.send_result_cls(
-            success=True,
-            message_id=active.prompt_id,
         )
 
     async def send_slash_confirm(self, call: _SlashConfirmHookCall) -> object:
@@ -933,8 +920,8 @@ class _ApolloAdapterCore:
         approve_once_label, always_approve_label, cancel_label = (
             prompt_bridge.slash_confirm_action_labels()
         )
-        try:
-            active = await self._runtime.prompt_service.open_slash_confirm(
+        return await self._open_menu(
+            self._runtime.prompt_service.open_slash_confirm(
                 prompts_domain.OpenSlashConfirmInput(
                     conversation_id=call.chat_id,
                     session_key=call.session_key,
@@ -947,14 +934,6 @@ class _ApolloAdapterCore:
                     timeout_seconds=prompt_bridge.slash_confirm_timeout_seconds(),
                 ),
             )
-        except prompts_domain.PromptError as exc:
-            return self._symbols.send_result_cls(
-                success=False,
-                error=exc.details,
-            )
-        return self._symbols.send_result_cls(
-            success=True,
-            message_id=active.prompt_id,
         )
 
     async def on_processing_complete(

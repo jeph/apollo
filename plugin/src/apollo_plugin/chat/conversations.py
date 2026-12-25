@@ -45,12 +45,6 @@ _INVISIBLE_TITLE_CHARS = frozenset(
 )
 
 
-class TitleSource(enum.StrEnum):
-    DERIVED = "derived"
-    LLM = "llm"
-    USER = "user"
-
-
 class ConversationEventAction(enum.StrEnum):
     UPDATED = "updated"
     DELETED = "deleted"
@@ -68,10 +62,10 @@ class ConversationConflictError(chat_domain.ChatError):
 class ConversationSummary:
     conversation_id: str
     title: str | None
-    title_source: TitleSource | None
     latest_message_id: int
     updated_at_ms: int
     latest_message_preview: str = dataclasses.field(repr=False)
+    is_title_final: bool
     last_read_message_id: int | None = None
     emoji: str | None = None
 
@@ -92,22 +86,6 @@ class ConversationEvent:
     latest_message_id: int | None = None
     updated_at_ms: int | None = None
     emoji: str | None = None
-
-
-@dataclasses.dataclass(frozen=True)
-class RenameConversationRequest:
-    conversation_id: str
-    title: str
-
-
-@dataclasses.dataclass(frozen=True)
-class RenameConversationResult:
-    title: str
-
-
-@dataclasses.dataclass(frozen=True)
-class DeleteConversationRequest:
-    conversation_id: str
 
 
 @dataclasses.dataclass(frozen=True)
@@ -192,10 +170,6 @@ class _TitlePollerState:
     poll_immediately: bool = False
 
 
-def is_final_title_source(source: TitleSource | None) -> bool:
-    return source in (TitleSource.LLM, TitleSource.USER)
-
-
 def validate_conversation_title(raw: str) -> str:
     if any(unicodedata.category(ch) == "Cc" and ch not in "\t\r\n" for ch in raw):
         msg = "title must not contain control characters"
@@ -274,16 +248,11 @@ class ConversationService:
             result = self._reads.advance(conversation_id, through_id)
         await self._event_publisher.publish_conversation_read(result)
 
-    async def rename_conversation(
-        self,
-        request: RenameConversationRequest,
-    ) -> RenameConversationResult:
-        conversation_id = chat_domain.validate_conversation_id(
-            request.conversation_id,
-        )
-        title = validate_conversation_title(request.title)
-        summary = await self._store.rename_conversation(conversation_id, title)
-        resolved_title = summary.title if summary.title is not None else title
+    async def rename_conversation(self, conversation_id: str, title: str) -> str:
+        chat_domain.validate_conversation_id(conversation_id)
+        cleaned_title = validate_conversation_title(title)
+        summary = await self._store.rename_conversation(conversation_id, cleaned_title)
+        resolved_title = summary.title if summary.title is not None else cleaned_title
         self._cancel_poller(conversation_id)
         self._known_titles[conversation_id] = resolved_title
         self._settled_conversations.add(conversation_id)
@@ -297,15 +266,10 @@ class ConversationService:
                 timestamp_ms=self._now_ms(),
             ),
         )
-        return RenameConversationResult(title=resolved_title)
+        return resolved_title
 
-    async def delete_conversation(
-        self,
-        request: DeleteConversationRequest,
-    ) -> bool:
-        conversation_id = chat_domain.validate_conversation_id(
-            request.conversation_id,
-        )
+    async def delete_conversation(self, conversation_id: str) -> bool:
+        chat_domain.validate_conversation_id(conversation_id)
         async with self._mutation_lock(conversation_id):
             if self._is_turn_active(conversation_id):
                 msg = "cannot delete a conversation while Hermes is responding"
@@ -466,7 +430,7 @@ class ConversationService:
 
     def _record_known_summary(self, summary: ConversationSummary) -> None:
         self._known_titles[summary.conversation_id] = summary.title
-        if is_final_title_source(summary.title_source):
+        if summary.is_title_final:
             self._settled_conversations.add(summary.conversation_id)
             self._cancel_poller(summary.conversation_id)
 

@@ -3,7 +3,6 @@ from __future__ import annotations
 import dataclasses
 import enum
 import json
-from collections.abc import Mapping
 
 MAX_STEP_TEXT_BYTES = 64 * 1024
 MAX_ERROR_MESSAGE_LENGTH = 512
@@ -100,10 +99,8 @@ def serialize_tool_payload(
         return None
     if isinstance(raw, str):
         return truncate_utf8_text(raw, max_bytes=max_bytes)
-    if isinstance(raw, (Mapping, list, tuple, bool, int, float)):
-        try:
-            rendered = json.dumps(raw, ensure_ascii=False, sort_keys=True)
-        except (TypeError, ValueError):
-            rendered = str(raw)
-        return truncate_utf8_text(rendered, max_bytes=max_bytes)
-    return truncate_utf8_text(str(raw), max_bytes=max_bytes)
+    try:
+        rendered = json.dumps(raw, ensure_ascii=False, sort_keys=True)
+    except (TypeError, ValueError):
+        rendered = str(raw)
+    return truncate_utf8_text(rendered, max_bytes=max_bytes)

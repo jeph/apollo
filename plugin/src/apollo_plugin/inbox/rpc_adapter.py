@@ -71,6 +71,5 @@ class InboxRpcAdapter:
     async def handle_read_inbox(
         self,
         request: rpc_domain.ReadInboxRequest,
-    ) -> rpc_domain.ReadInboxResponse:
+    ) -> None:
         await self._inbox.mark_read(request.through_id)
-        return rpc_domain.ReadInboxResponse()

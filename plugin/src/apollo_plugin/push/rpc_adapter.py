@@ -53,33 +53,24 @@ class PushRpcAdapter:
             )
         return rpc_domain.BeginPushResponse(authorized=authorized)
 
-    async def handle_confirm_push(
-        self, request: rpc_domain.ConfirmPushRequest
-    ) -> rpc_domain.ConfirmPushResponse:
+    async def handle_confirm_push(self, request: rpc_domain.ConfirmPushRequest) -> None:
         with _map_errors():
             await self._registrations.confirm(
                 self._pairing, request.fid, request.request_id, request.challenge
             )
-        return rpc_domain.ConfirmPushResponse()
 
-    async def handle_clear_push(
-        self, request: rpc_domain.ClearPushRequest
-    ) -> rpc_domain.ClearPushResponse:
+    async def handle_clear_push(self, request: rpc_domain.ClearPushRequest) -> None:
         del request
         with _map_errors():
             self._registrations.clear(self._pairing)
-        return rpc_domain.ClearPushResponse()
 
-    async def handle_ack(
-        self, request: rpc_domain.AckRequest
-    ) -> rpc_domain.AckResponse:
+    async def handle_ack(self, request: rpc_domain.AckRequest) -> None:
         with _map_errors():
             self._registrations.require_paired(self._pairing)
         if request.is_seen:
             self._acknowledge(request.event_id)
         else:
             self._leave_unread(self._pairing.device_id, request.event_id)
-        return rpc_domain.AckResponse()
 
 
 class TellingObserver:

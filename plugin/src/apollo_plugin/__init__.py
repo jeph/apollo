@@ -214,7 +214,10 @@ def _build_pushes(
 
 def _build_session(
     ctx: _CompositionContext,
-    rpc_server: Callable[[rpc_domain.RpcSessionContext], rpc_domain.RpcSessionServer],
+    rpc_server: Callable[
+        [rpc_domain.RpcSessionContext, rpc_domain.EncryptedMessageChannel],
+        rpc_domain.RpcSessionServer,
+    ],
     on_connected: Callable[[], None],
     on_device_revoked: Callable[[str], None],
 ) -> lifecycle_domain.ApolloGatewaySession:
@@ -338,6 +341,7 @@ def _build_platform_runtime(
 
     def _build_rpc_server(
         context: rpc_domain.RpcSessionContext,
+        channel: rpc_domain.EncryptedMessageChannel,
     ) -> rpc_domain.RpcSessionServer:
         if context.authenticated_device is None:
             handlers = rpc_domain.RpcHandlers(pair_handler=context.pair_handler)
@@ -391,7 +395,8 @@ def _build_platform_runtime(
                 event_hub, pushes, context.authenticated_device.device_id
             )
         rpc_service = rpc_domain.CoreRpcService(handlers=handlers)
-        return jsonrpc_adapter.JsonRpcNoiseServer(
+        return jsonrpc_adapter.JsonRpcNoiseSession(
+            channel,
             rpc_service,
             event_observer=observer,
             uploads=upload_store.connect(context.authenticated_device.device_id)

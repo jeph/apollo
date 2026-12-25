@@ -91,34 +91,10 @@ class AuthenticatedSender:
 
 
 @dataclasses.dataclass(frozen=True)
-class SendMessageRequest:
-    conversation_id: str
-    client_message_id: str
-    text: str
-    inbox_card_id: int | None = None
-    attachments: tuple[media.Upload, ...] = ()
-    can_show_screen: bool = False
-    can_control_phone: bool = False
-    from_live: bool = False
-    call_context: tuple[live_context.SpokenTurn, ...] = ()
-    spoken_lines: tuple[talk.SpokenLine, ...] = ()
-
-
-@dataclasses.dataclass(frozen=True)
 class SendMessageResult:
     deduplicated: bool
     attachments: tuple[media.Attachment, ...] = ()
     pending: bool = False
-
-
-@dataclasses.dataclass(frozen=True)
-class StopTurnRequest:
-    conversation_id: str
-
-
-@dataclasses.dataclass(frozen=True)
-class StopTurnResult:
-    stopped: bool
 
 
 @dataclasses.dataclass(frozen=True)
@@ -239,7 +215,7 @@ class ChatEventPublisher(Protocol):
 
 
 class TimerHandle(Protocol):
-    def cancel(self) -> None: ...
+    def cancel(self) -> object: ...
 
 
 class DeltaFlushScheduler(Protocol):
@@ -335,8 +311,7 @@ class _ActiveTurnState:
     reset_next_delta: bool = False
     last_succeeded_api_call: int = 0
     pending_failure: TurnFailure | None = None
-    steps: list[activity.ActivityStep] = dataclasses.field(default_factory=list)
-    step_index_by_id: dict[str, int] = dataclasses.field(default_factory=dict)
+    steps: dict[str, activity.ActivityStep] = dataclasses.field(default_factory=dict)
     next_step_seq: int = 0
     pending_tool_ids_by_name: dict[str, collections.deque[str]] = dataclasses.field(
         default_factory=dict,
@@ -387,10 +362,6 @@ def datetime_to_epoch_ms(value: dt.datetime) -> int:
     return round(value.timestamp() * 1000)
 
 
-def normalize_turn_error_message(raw: str | None) -> str | None:
-    return activity.normalize_error_message(raw)
-
-
 class ChatService:
     def __init__(
         self,
@@ -421,16 +392,14 @@ class ChatService:
 
     async def send_message(
         self,
-        request: SendMessageRequest,
+        message: InboundChatMessage,
         *,
-        sender: AuthenticatedSender,
+        inbox_card_id: int | None = None,
     ) -> SendMessageResult:
-        conversation_id = validate_conversation_id(request.conversation_id)
-        client_message_id = validate_client_message_id(request.client_message_id)
-        text = validate_message_text(
-            request.text, has_attachments=bool(request.attachments)
-        )
-        if not media.fits_message(request.attachments):
+        conversation_id = validate_conversation_id(message.conversation_id)
+        client_message_id = validate_client_message_id(message.client_message_id)
+        validate_message_text(message.text, has_attachments=bool(message.attachments))
+        if not media.fits_message(message.attachments):
             msg = "Invalid attachment or message attachment limit exceeded"
             raise InvalidChatParamsError(msg)
 
@@ -439,7 +408,7 @@ class ChatService:
         key = media.user_key(client_message_id)
         previous = (
             self._attachments.lookup(conversation_id, key)
-            if request.attachments
+            if message.attachments
             else ()
         )
         now = self._clock()
@@ -459,21 +428,7 @@ class ChatService:
                 attachments=previous,
             )
 
-        inbound = InboundChatMessage(
-            conversation_id=conversation_id,
-            client_message_id=client_message_id,
-            text=text,
-            sender=sender,
-            attachments=request.attachments,
-            can_show_screen=request.can_show_screen,
-            can_control_phone=request.can_control_phone,
-            from_live=request.from_live,
-            call_context=request.call_context,
-            spoken_lines=request.spoken_lines,
-        )
-        saved, event = await self._dispatch_once(
-            inbound, key, request.inbox_card_id, now
-        )
+        saved, event = await self._dispatch_once(message, key, inbox_card_id, now)
         is_pending = False
         if event is not None:
             is_pending = event.pending_kind is not None
@@ -679,9 +634,8 @@ class ChatService:
     ) -> None:
         if not messages:
             return
-        messages[0] = dataclasses.replace(messages[0], steps=tuple(turn.steps))
+        messages[0] = dataclasses.replace(messages[0], steps=tuple(turn.steps.values()))
         turn.steps.clear()
-        turn.step_index_by_id.clear()
         turn.pending_tool_ids_by_name.clear()
         if len(messages) <= 1 or any(
             item.attachments or item.is_update for item in messages
@@ -733,11 +687,11 @@ class ChatService:
 
     async def stop_turn(
         self,
-        request: StopTurnRequest,
+        conversation_id: str,
         *,
         sender: AuthenticatedSender,
-    ) -> StopTurnResult:
-        conversation_id = validate_conversation_id(request.conversation_id)
+    ) -> bool:
+        validate_conversation_id(conversation_id)
         turn = self._active_turns.get(conversation_id)
         if turn is None:
             stopped = await self._dispatcher.stop_conversation(
@@ -746,7 +700,7 @@ class ChatService:
             )
             if stopped:
                 await self._settle_pending(conversation_id, TurnStatus.STOPPED)
-            return StopTurnResult(stopped=stopped)
+            return stopped
 
         prior_stop_requested = turn.stop_requested
         prior_sealed = turn.stream_sealed
@@ -765,7 +719,7 @@ class ChatService:
             if not prior_stop_requested:
                 self._stopping.discard(conversation_id)
             raise
-        return StopTurnResult(stopped=True)
+        return True
 
     def has_active_turn(self, conversation_id: str) -> bool:
         return conversation_id in self._active_turns
@@ -971,7 +925,7 @@ class ChatService:
             tool_name=tool_start.tool_name,
             tool_call_id=tool_start.tool_call_id,
         )
-        existing = _lookup_turn_step(turn, step_id)
+        existing = turn.steps.get(step_id)
         if existing is not None and existing.status is not activity.StepStatus.RUNNING:
             return
 
@@ -1015,7 +969,7 @@ class ChatService:
         if turn is None or turn.stop_requested:
             return
 
-        normalized_error = normalize_turn_error_message(error)
+        normalized_error = activity.normalize_error_message(error)
         if finished and normalized_error is None:
             self._clear_stream_failure_if_superseded(turn, iteration)
             return
@@ -1072,7 +1026,7 @@ class ChatService:
 
     def _showing_progress(self, turn: _ActiveTurnState) -> bool:
         return self._has_active_prompt(turn.conversation_id) or any(
-            step.status is activity.StepStatus.RUNNING for step in turn.steps
+            step.status is activity.StepStatus.RUNNING for step in turn.steps.values()
         )
 
     async def on_status(self, conversation_id: str, content: str) -> str:
@@ -1132,7 +1086,7 @@ class ChatService:
             return ()
         self._seal_turn_stream(turn)
         await self._drain_pending_step_events(turn)
-        return tuple(turn.steps)
+        return tuple(turn.steps.values())
 
     async def _deliver_reply(
         self, turn: _ActiveTurnState | None, reply: ChatMessageEvent
@@ -1279,7 +1233,7 @@ class ChatService:
     def _record_and_enqueue_step(
         self, turn: _ActiveTurnState, step: activity.ActivityStep
     ) -> None:
-        _record_turn_step(turn, step)
+        turn.steps[step.step_id] = step
         self._enqueue_step_stream_item(
             turn,
             activity.StepEvent(conversation_id=turn.conversation_id, step=step),
@@ -1330,7 +1284,7 @@ class ChatService:
         reasoning.last_flush_at = self._clock()
         if reasoning.truncated:
             return
-        existing = _lookup_turn_step(turn, reasoning.step_id)
+        existing = turn.steps.get(reasoning.step_id)
         previous = "" if existing is None or existing.text is None else existing.text
         combined = previous + batch
         text = activity.truncate_utf8_text(combined)
@@ -1339,7 +1293,7 @@ class ChatService:
             self._record_and_enqueue_step(turn, _reasoning_step(reasoning, text))
             return
         step = dataclasses.replace(existing, text=text)
-        _record_turn_step(turn, step)
+        turn.steps[step.step_id] = step
         self._enqueue_step_stream_item(
             turn,
             activity.StepDeltaEvent(
@@ -1355,7 +1309,7 @@ class ChatService:
             return
         reasoning.duration_ms = max(0, self._now_ms() - reasoning.started_ms)
         self._flush_reasoning(turn, reasoning)
-        existing = _lookup_turn_step(turn, reasoning.step_id)
+        existing = turn.steps.get(reasoning.step_id)
         if existing is None or existing.status is activity.StepStatus.COMPLETED:
             return
         self._record_and_enqueue_step(
@@ -1488,25 +1442,6 @@ def _next_turn_step_id(turn: _ActiveTurnState, *, prefix: str) -> str:
     return f"{prefix}-{turn_scope}-{turn.next_step_seq}"
 
 
-def _lookup_turn_step(
-    turn: _ActiveTurnState,
-    step_id: str,
-) -> activity.ActivityStep | None:
-    existing_idx = turn.step_index_by_id.get(step_id)
-    if existing_idx is None:
-        return None
-    return turn.steps[existing_idx]
-
-
-def _record_turn_step(turn: _ActiveTurnState, step: activity.ActivityStep) -> None:
-    existing_idx = turn.step_index_by_id.get(step.step_id)
-    if existing_idx is None:
-        turn.step_index_by_id[step.step_id] = len(turn.steps)
-        turn.steps.append(step)
-    else:
-        turn.steps[existing_idx] = step
-
-
 def _is_stale_reasoning(current: _ReasoningStream, iteration: int | None) -> bool:
     return (
         iteration is not None
@@ -1586,7 +1521,7 @@ def _build_finished_tool_step(
         tool_name=tool_finish.tool_name,
         arguments=tool_finish.arguments,
         result=tool_finish.result,
-        error=normalize_turn_error_message(tool_finish.error),
+        error=activity.normalize_error_message(tool_finish.error),
     )
 
 

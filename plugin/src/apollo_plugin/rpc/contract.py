@@ -17,75 +17,57 @@ class Method(Generic[_ParamsT, _ResultT]):
     result: type[_ResultT]
 
 
-HELLO = Method(domain.METHOD_HELLO, wire.HelloParams, wire.HelloResult)
-PAIR = Method(domain.METHOD_PAIR, wire.PairParams, wire.PairResult)
-BEGIN_PUSH = Method(
-    domain.METHOD_BEGIN_PUSH, wire.BeginPushParams, wire.BeginPushResult
-)
-CONFIRM_PUSH = Method(
-    domain.METHOD_CONFIRM_PUSH, wire.ConfirmPushParams, wire.ConfirmPushResult
-)
-CLEAR_PUSH = Method(
-    domain.METHOD_CLEAR_PUSH, wire.ClearPushParams, wire.ClearPushResult
-)
-ACK = Method(domain.METHOD_ACK, wire.AckParams, wire.AckResult)
+HELLO = Method("hello", wire.HelloParams, wire.HelloResult)
+PAIR = Method("pair", wire.PairParams, wire.PairResult)
+BEGIN_PUSH = Method("begin_push", wire.BeginPushParams, wire.BeginPushResult)
+CONFIRM_PUSH = Method("confirm_push", wire.ConfirmPushParams, wire.ConfirmPushResult)
+CLEAR_PUSH = Method("clear_push", wire.ClearPushParams, wire.ClearPushResult)
+ACK = Method("ack", wire.AckParams, wire.AckResult)
 UPLOAD_OFFSET = Method(
-    domain.METHOD_UPLOAD_OFFSET, wire.UploadOffsetParams, wire.UploadOffsetResult
+    "upload_offset", wire.UploadOffsetParams, wire.UploadOffsetResult
 )
-UPLOAD_CHUNK = Method(
-    domain.METHOD_UPLOAD_CHUNK, wire.UploadChunkParams, wire.UploadChunkResult
-)
-SEND = Method(domain.METHOD_SEND, wire.SendParams, wire.SendResult)
+UPLOAD_CHUNK = Method("upload_chunk", wire.UploadChunkParams, wire.UploadChunkResult)
+SEND = Method("send", wire.SendParams, wire.SendResult)
 GET_ATTACHMENT = Method(
-    domain.METHOD_GET_ATTACHMENT, wire.GetAttachmentParams, wire.GetAttachmentResult
+    "get_attachment", wire.GetAttachmentParams, wire.GetAttachmentResult
 )
 CANCEL_QUEUED = Method(
-    domain.METHOD_CANCEL_QUEUED, wire.CancelQueuedParams, wire.CancelQueuedResult
+    "cancel_queued", wire.CancelQueuedParams, wire.CancelQueuedResult
 )
 ADD_SPOKEN_LINES = Method(
-    domain.METHOD_ADD_SPOKEN_LINES,
+    "add_spoken_lines",
     wire.AddSpokenLinesParams,
     wire.AddSpokenLinesResult,
 )
-STOP = Method(domain.METHOD_STOP, wire.StopParams, wire.StopResult)
-SYNC = Method(domain.METHOD_SYNC, wire.SyncParams, wire.SyncResult)
-READ_INBOX = Method(
-    domain.METHOD_READ_INBOX, wire.ReadInboxParams, wire.ReadInboxResult
-)
+STOP = Method("stop", wire.StopParams, wire.StopResult)
+SYNC = Method("sync", wire.SyncParams, wire.SyncResult)
+READ_INBOX = Method("read_inbox", wire.ReadInboxParams, wire.ReadInboxResult)
 READ_CONVERSATION = Method(
-    domain.METHOD_READ_CONVERSATION,
+    "read_conversation",
     wire.ReadConversationParams,
     wire.ReadConversationResult,
 )
-RENAME = Method(domain.METHOD_RENAME, wire.RenameParams, wire.RenameResult)
-DELETE = Method(domain.METHOD_DELETE, wire.DeleteParams, wire.DeleteResult)
-HISTORY = Method(domain.METHOD_HISTORY, wire.HistoryParams, wire.HistoryResult)
-SEARCH = Method(domain.METHOD_SEARCH, wire.SearchParams, wire.SearchResult)
-RESPOND = Method(domain.METHOD_RESPOND, wire.RespondParams, wire.RespondResult)
-COMMANDS = Method(domain.METHOD_COMMANDS, wire.CommandsParams, wire.CommandsResult)
-SHARE_SCREEN = Method(
-    domain.METHOD_SHARE_SCREEN, wire.ShareScreenParams, wire.ShareScreenResult
-)
+RENAME = Method("rename", wire.RenameParams, wire.RenameResult)
+DELETE = Method("delete", wire.DeleteParams, wire.DeleteResult)
+HISTORY = Method("history", wire.HistoryParams, wire.HistoryResult)
+SEARCH = Method("search", wire.SearchParams, wire.SearchResult)
+RESPOND = Method("respond", wire.RespondParams, wire.RespondResult)
+COMMANDS = Method("commands", wire.CommandsParams, wire.CommandsResult)
+SHARE_SCREEN = Method("share_screen", wire.ShareScreenParams, wire.ShareScreenResult)
 REPORT_PHONE_ACTION = Method(
-    domain.METHOD_REPORT_PHONE_ACTION,
+    "report_phone_action",
     wire.ReportPhoneActionParams,
     wire.ReportPhoneActionResult,
 )
-START_LIVE = Method(
-    domain.METHOD_START_LIVE, wire.StartLiveParams, wire.StartLiveResult
-)
+START_LIVE = Method("start_live", wire.StartLiveParams, wire.StartLiveResult)
 LOOK_AT_SCREEN = Method(
-    domain.METHOD_LOOK_AT_SCREEN, wire.LookAtScreenParams, wire.LookAtScreenResult
+    "look_at_screen", wire.LookAtScreenParams, wire.LookAtScreenResult
 )
-LIVE_STATUS = Method(
-    domain.METHOD_LIVE_STATUS, wire.LiveStatusParams, wire.LiveStatusResult
-)
+LIVE_STATUS = Method("live_status", wire.LiveStatusParams, wire.LiveStatusResult)
 CHECK_TELLING = Method(
-    domain.METHOD_CHECK_TELLING, wire.CheckTellingParams, wire.CheckTellingResult
+    "check_telling", wire.CheckTellingParams, wire.CheckTellingResult
 )
-VISIBILITY = Method(
-    domain.METHOD_VISIBILITY, wire.VisibilityParams, wire.VisibilityResult
-)
+VISIBILITY = Method("visibility", wire.VisibilityParams, wire.VisibilityResult)
 
 METHODS = (
     HELLO,

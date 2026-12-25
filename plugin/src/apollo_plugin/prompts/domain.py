@@ -24,12 +24,6 @@ DEFAULT_SLASH_CONFIRM_ALWAYS_APPROVE_LABEL = "Always Approve"
 DEFAULT_SLASH_CONFIRM_CANCEL_LABEL = "Cancel"
 DEFAULT_MODEL_WARNING_CONFIRM_LABEL = "Switch anyway"
 
-CLARIFY_PROMPT_ID_PREFIX = "clarify:"
-APPROVAL_PROMPT_ID_PREFIX = "approval:"
-MODEL_PICKER_PROMPT_ID_PREFIX = "model_picker:"
-CHOICE_PICKER_PROMPT_ID_PREFIX = "choice_picker:"
-SLASH_CONFIRM_PROMPT_ID_PREFIX = "slash_confirm:"
-
 MAX_PROMPT_ID_LENGTH = chat_domain.MAX_IDENTIFIER_LENGTH
 MAX_PROMPT_TEXT_BYTES = chat_domain.MAX_MESSAGE_TEXT_BYTES
 MAX_RESPONSE_TEXT_BYTES = chat_domain.MAX_MESSAGE_TEXT_BYTES
@@ -374,16 +368,12 @@ class PromptReplyPublisher(Protocol):
     ) -> None: ...
 
 
-class PromptTimerHandle(Protocol):
-    def cancel(self) -> None: ...
-
-
 class PromptTimerScheduler(Protocol):
     def schedule_later(
         self,
         delay_seconds: float,
         callback: Callable[[], Coroutine[object, object, None]],
-    ) -> PromptTimerHandle: ...
+    ) -> chat_domain.TimerHandle: ...
 
 
 class PromptEventPublisher(Protocol):
@@ -415,27 +405,12 @@ class _PendingPromptEntry:
     on_deferred_confirm: Callable[[], Awaitable[str | None]] | None = None
     warning_confirm_label: str = DEFAULT_MODEL_WARNING_CONFIRM_LABEL
     cancel_label: str = DEFAULT_SLASH_CONFIRM_CANCEL_LABEL
-    timeout_handle: PromptTimerHandle | None = None
+    timeout_handle: chat_domain.TimerHandle | None = None
 
 
-def build_clarify_prompt_id(clarify_id: str) -> str:
-    return f"{CLARIFY_PROMPT_ID_PREFIX}{clarify_id}"
-
-
-def build_approval_prompt_id(request_id: str) -> str:
-    return f"{APPROVAL_PROMPT_ID_PREFIX}{request_id}"
-
-
-def build_model_picker_prompt_id(picker_id: str) -> str:
-    return f"{MODEL_PICKER_PROMPT_ID_PREFIX}{picker_id}"
-
-
-def build_choice_picker_prompt_id(picker_id: str) -> str:
-    return f"{CHOICE_PICKER_PROMPT_ID_PREFIX}{picker_id}"
-
-
-def build_slash_confirm_prompt_id(confirm_id: str) -> str:
-    return f"{SLASH_CONFIRM_PROMPT_ID_PREFIX}{confirm_id}"
+def _build_prompt_id(kind: PromptKind, source_id: str) -> str:
+    prefix = "clarify" if kind is PromptKind.QUESTION else kind.value
+    return f"{prefix}:{source_id}"
 
 
 def validate_prompt_id(raw: str) -> str:
@@ -590,8 +565,7 @@ class PromptService:
         kind: PromptKind,
         hermes_id: str,
     ) -> str | None:
-        prompt_id = _prompt_id_for_hermes_id(kind, hermes_id)
-        entry = self._active_prompts.get(prompt_id)
+        entry = self._active_prompts.get(_build_prompt_id(kind, hermes_id))
         return entry.prompt.conversation_id if entry is not None else None
 
     async def open_question(self, spec: OpenQuestionInput) -> ActivePrompt:
@@ -601,7 +575,9 @@ class PromptService:
             msg = "clarify_id must not be empty"
             raise InvalidPromptParamsError(msg)
 
-        prompt_id = validate_prompt_id(build_clarify_prompt_id(clarify_id))
+        prompt_id = validate_prompt_id(
+            _build_prompt_id(PromptKind.QUESTION, clarify_id)
+        )
         question_text = activity.truncate_utf8_text(
             strip_clarify_skip_hint(
                 spec.raw_question,
@@ -632,7 +608,9 @@ class PromptService:
 
     async def open_approval(self, spec: OpenApprovalInput) -> ActivePrompt:
         conversation_id = _validate_conversation_id(spec.conversation_id)
-        prompt_id = validate_prompt_id(build_approval_prompt_id(spec.request_id))
+        prompt_id = validate_prompt_id(
+            _build_prompt_id(PromptKind.APPROVAL, spec.request_id)
+        )
         command = activity.truncate_utf8_text(
             spec.command,
             max_bytes=MAX_PROMPT_TEXT_BYTES,
@@ -679,7 +657,7 @@ class PromptService:
         )
         await self._close_menu_prompts_for_conversation(conversation_id)
 
-        prompt_id = build_model_picker_prompt_id(self._id_factory())
+        prompt_id = _build_prompt_id(PromptKind.MODEL_PICKER, self._id_factory())
         prompt = ActivePrompt(
             prompt_id=prompt_id,
             conversation_id=conversation_id,
@@ -712,7 +690,7 @@ class PromptService:
 
         await self._close_menu_prompts_for_conversation(conversation_id)
 
-        prompt_id = build_choice_picker_prompt_id(self._id_factory())
+        prompt_id = _build_prompt_id(PromptKind.CHOICE_PICKER, self._id_factory())
         prompt = ActivePrompt(
             prompt_id=prompt_id,
             conversation_id=conversation_id,
@@ -752,7 +730,9 @@ class PromptService:
         )
         await self._close_menu_prompts_for_conversation(conversation_id)
 
-        prompt_id = validate_prompt_id(build_slash_confirm_prompt_id(confirm_id))
+        prompt_id = validate_prompt_id(
+            _build_prompt_id(PromptKind.SLASH_CONFIRM, confirm_id)
+        )
         actions = (
             SlashConfirmAction(
                 label=spec.approve_once_label,
@@ -821,8 +801,7 @@ class PromptService:
         hermes_id: str,
         reason: PromptCloseReason,
     ) -> bool:
-        prompt_id = _prompt_id_for_hermes_id(kind, hermes_id)
-        entry = self._pop_entry(prompt_id)
+        entry = self._pop_entry(_build_prompt_id(kind, hermes_id))
         if entry is None:
             return False
         await self._publish_closed(entry.prompt, reason=reason)
@@ -1008,12 +987,10 @@ class PromptService:
             )
             return
 
-        reply_text = await self._invoke_menu_callback(
+        await self._apply_menu_choice(
             entry.prompt,
             lambda: on_selected(entry.prompt.conversation_id, model_id, provider_slug),
         )
-        await self._publish_closed(entry.prompt, reason=PromptCloseReason.ANSWERED)
-        await self._publish_reply_text(entry.prompt.conversation_id, reply_text)
 
     async def _respond_to_choice_picker(
         self,
@@ -1032,12 +1009,10 @@ class PromptService:
 
         selected_value = _resolve_choice_picker_selection(picker, request)
         self._pop_entry(entry.prompt.prompt_id)
-        reply_text = await self._invoke_menu_callback(
+        await self._apply_menu_choice(
             entry.prompt,
             lambda: on_selected(entry.prompt.conversation_id, selected_value),
         )
-        await self._publish_closed(entry.prompt, reason=PromptCloseReason.ANSWERED)
-        await self._publish_reply_text(entry.prompt.conversation_id, reply_text)
 
     async def _respond_to_deferred_confirm(
         self,
@@ -1051,9 +1026,7 @@ class PromptService:
                 reason=PromptCloseReason.CANCELLED,
             )
             return
-        reply_text = await self._invoke_menu_callback(entry.prompt, on_confirm)
-        await self._publish_closed(entry.prompt, reason=PromptCloseReason.ANSWERED)
-        await self._publish_reply_text(entry.prompt.conversation_id, reply_text)
+        await self._apply_menu_choice(entry.prompt, on_confirm)
 
     async def _respond_to_slash_confirm(
         self,
@@ -1108,10 +1081,11 @@ class PromptService:
         *,
         warning: ModelSelectionWarning,
         on_confirm: Callable[[], Awaitable[str | None]],
-    ) -> ActivePrompt:
-        prompt_id = build_slash_confirm_prompt_id(f"guard-{self._id_factory()}")
+    ) -> None:
         prompt = ActivePrompt(
-            prompt_id=prompt_id,
+            prompt_id=_build_prompt_id(
+                PromptKind.SLASH_CONFIRM, f"guard-{self._id_factory()}"
+            ),
             conversation_id=source_entry.prompt.conversation_id,
             kind=PromptKind.SLASH_CONFIRM,
             timestamp_ms=self._now_ms(),
@@ -1148,19 +1122,20 @@ class PromptService:
             confirm_entry, timeout_seconds=DEFAULT_PICKER_TIMEOUT_SECONDS
         )
         await self._event_publisher.publish_prompt(prompt)
-        return prompt
 
-    async def _invoke_menu_callback(
+    async def _apply_menu_choice(
         self,
         prompt: ActivePrompt,
         callback: Callable[[], Awaitable[str | None]],
-    ) -> str | None:
+    ) -> None:
         try:
-            return await callback()
+            reply_text = await callback()
         except Exception as exc:
             await self._publish_closed(prompt, reason=PromptCloseReason.CANCELLED)
             msg = f"failed to apply prompt selection: {exc}"
             raise PromptConflictError(msg) from exc
+        await self._publish_closed(prompt, reason=PromptCloseReason.ANSWERED)
+        await self._publish_reply_text(prompt.conversation_id, reply_text)
 
     async def _publish_reply_text(
         self,
@@ -1605,9 +1580,3 @@ def _resolve_slash_confirm_decision(
         msg = f"slash confirm choice {decision.value!r} was not offered for this prompt"
         raise InvalidPromptParamsError(msg)
     return decision
-
-
-def _prompt_id_for_hermes_id(kind: PromptKind, hermes_id: str) -> str:
-    if kind is PromptKind.QUESTION:
-        return build_clarify_prompt_id(hermes_id)
-    return build_approval_prompt_id(hermes_id)

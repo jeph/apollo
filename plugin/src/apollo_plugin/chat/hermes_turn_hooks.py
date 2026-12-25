@@ -215,9 +215,7 @@ class HermesTurnHookBridge:
 
         turn_id = _extract_non_empty_str(payload.get("turn_id"))
         api_call_count = _extract_positive_int(payload.get("api_call_count"))
-        message = (
-            chat_domain.normalize_turn_error_message(error["message"]) or error["type"]
-        )
+        message = activity.normalize_error_message(error["message"]) or error["type"]
         failure = chat_domain.TurnFailure(
             source=chat_domain.TurnFailureSource.API_REQUEST_ERROR,
             message=message,

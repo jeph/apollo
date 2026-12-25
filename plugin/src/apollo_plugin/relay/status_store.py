@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import dataclasses
-import datetime as dt
 import json
 import os
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
+
+import pydantic
 
 from apollo_plugin.relay import domain
 from apollo_plugin.shared import atomic_file
@@ -16,8 +17,28 @@ if TYPE_CHECKING:
 STATUS_SCHEMA_VERSION = 1
 
 
-class _InvalidStatusPayloadError(ValueError):
-    pass
+class _StatusFile(pydantic.BaseModel):
+    model_config = pydantic.ConfigDict(strict=True)
+
+    version: Literal[1]
+    state: domain.ConnectionState
+    relay_url: str
+    mailbox_id: str
+    active_sessions: int
+    pid: int
+    connected_at: pydantic.AwareDatetime | None = None
+    last_error: str | None = None
+
+    def to_domain(self) -> domain.RelayStatusSnapshot:
+        return domain.RelayStatusSnapshot(
+            state=self.state,
+            relay_url=self.relay_url,
+            mailbox_id=self.mailbox_id,
+            active_sessions=self.active_sessions,
+            pid=self.pid,
+            connected_at=self.connected_at,
+            last_error=self.last_error,
+        )
 
 
 def is_process_alive(pid: int) -> bool:
@@ -51,9 +72,10 @@ class FileStatusStore:
 
     def read_status(self) -> tuple[domain.RelayStatusSnapshot | None, bool]:
         try:
-            raw_payload = json.loads(self._path.read_text(encoding="utf-8"))
-            snapshot = _decode_snapshot(raw_payload)
-        except (OSError, json.JSONDecodeError, _InvalidStatusPayloadError):
+            snapshot = _StatusFile.model_validate_json(
+                self._path.read_text(encoding="utf-8")
+            ).to_domain()
+        except (OSError, pydantic.ValidationError):
             return None, False
 
         alive = self._is_pid_alive(snapshot.pid)
@@ -83,53 +105,3 @@ def _encode_snapshot(snapshot: domain.RelayStatusSnapshot) -> dict[str, Any]:
         ),
         "last_error": snapshot.last_error,
     }
-
-
-def _decode_snapshot(payload: object) -> domain.RelayStatusSnapshot:
-    if not isinstance(payload, dict) or payload.get("version") != STATUS_SCHEMA_VERSION:
-        raise _InvalidStatusPayloadError
-    try:
-        state = domain.ConnectionState(payload.get("state"))
-    except ValueError as exc:
-        raise _InvalidStatusPayloadError from exc
-
-    return domain.RelayStatusSnapshot(
-        state=state,
-        relay_url=_require_str(payload, "relay_url"),
-        mailbox_id=_require_str(payload, "mailbox_id"),
-        active_sessions=_require_int(payload, "active_sessions"),
-        pid=_require_int(payload, "pid"),
-        connected_at=_optional_timestamp(payload, "connected_at"),
-        last_error=_optional_str(payload, "last_error"),
-    )
-
-
-def _require_str(payload: dict[str, Any], key: str) -> str:
-    value = payload.get(key)
-    if not isinstance(value, str):
-        raise _InvalidStatusPayloadError
-    return value
-
-
-def _optional_str(payload: dict[str, Any], key: str) -> str | None:
-    value = payload.get(key)
-    if value is not None and not isinstance(value, str):
-        raise _InvalidStatusPayloadError
-    return value
-
-
-def _require_int(payload: dict[str, Any], key: str) -> int:
-    value = payload.get(key)
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise _InvalidStatusPayloadError
-    return value
-
-
-def _optional_timestamp(payload: dict[str, Any], key: str) -> dt.datetime | None:
-    raw = _optional_str(payload, key)
-    if raw is None:
-        return None
-    try:
-        return dt.datetime.fromisoformat(raw)
-    except ValueError as exc:
-        raise _InvalidStatusPayloadError from exc

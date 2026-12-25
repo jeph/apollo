@@ -392,14 +392,6 @@ def _delta_payload(event: chat_domain.DeltaEvent) -> Mapping[str, object]:
     ).model_dump(mode="json")
 
 
-class _TaskTimerHandle:
-    def __init__(self, task: asyncio.Task[None]) -> None:
-        self._task = task
-
-    def cancel(self) -> None:
-        self._task.cancel()
-
-
 class AsyncioDeltaFlushScheduler:
     def __init__(self) -> None:
         self._tasks: set[asyncio.Task[None]] = set()
@@ -414,8 +406,7 @@ class AsyncioDeltaFlushScheduler:
                 await asyncio.sleep(delay_seconds)
             await callback()
 
-        task = self._spawn(_delayed())
-        return _TaskTimerHandle(task)
+        return self._spawn(_delayed())
 
     def schedule_soon(
         self,
@@ -591,8 +582,8 @@ class RpcChatEventPublisher:
         snapshots: Sequence[chat_domain.ActiveTurnSnapshot],
         *,
         pending_messages: Sequence[chat_domain.ChatMessageEvent] = (),
-    ) -> tuple[tuple[str, dict[str, object]], ...]:
-        events: list[tuple[str, dict[str, object]]] = []
+    ) -> tuple[_Event, ...]:
+        events: list[_Event] = []
         for snapshot in snapshots:
             turn_payload = wire_models.TurnEventParams(
                 conversation_id=snapshot.conversation_id,
@@ -616,14 +607,12 @@ class RpcChatEventPublisher:
                     (rpc_domain.EVENT_STEP, step_payload.model_dump(mode="json")),
                 )
             if snapshot.accumulated_text:
-                delta_payload = wire_models.DeltaEventParams(
+                catchup = chat_domain.DeltaEvent(
                     conversation_id=snapshot.conversation_id,
                     delta=snapshot.accumulated_text,
                     reset=True,
                 )
-                events.append(
-                    (rpc_domain.EVENT_DELTA, delta_payload.model_dump(mode="json")),
-                )
+                events.append((rpc_domain.EVENT_DELTA, _delta_payload(catchup)))
         events.extend(
             (
                 rpc_domain.EVENT_PENDING_MESSAGE,
