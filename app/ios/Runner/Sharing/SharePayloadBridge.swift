@@ -20,11 +20,7 @@ final class SharePayloadBridge {
       }
     }
     channel.setMethodCallHandler { [weak self] call, result in
-      guard let self else {
-        ApolloMethodNotImplemented(result)
-        return
-      }
-      self.handle(call, result: result)
+      self?.handle(call, result: result)
     }
   }
 

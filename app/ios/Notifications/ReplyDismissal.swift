@@ -22,9 +22,8 @@ struct ReplyDismissal {
 
   init?(arguments: Any?) {
     guard let arguments = arguments as? [String: Any],
-      let pairing = arguments["pairing"] as? String, !pairing.isEmpty,
-      let reads = arguments["reads"] as? [String: Int],
-      !reads.isEmpty, reads.allSatisfy({ !$0.key.isEmpty && $0.value > 0 })
+      let pairing = arguments["pairing"] as? String,
+      let reads = arguments["reads"] as? [String: Int]
     else { return nil }
     self.pairing = pairing
     self.reads = reads
@@ -36,10 +35,8 @@ struct ReplyDismissal {
       userInfo["kind"] as? String == event.kind(for: conversation),
       let id = Self.messageID(in: userInfo)
     else { return nil }
-    let through = event == .read ? id : id - 1
-    guard through > 0 else { return nil }
     self.pairing = pairing
-    reads = [conversation: through]
+    reads = [conversation: event == .read ? id : id - 1]
   }
 
   func matches(_ userInfo: [AnyHashable: Any]) -> Bool {
