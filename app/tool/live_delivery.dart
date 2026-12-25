@@ -178,7 +178,7 @@ final class _RemoteChat implements LiveChat {
       return null;
     }
     final (:request, :needsScreen) = taken;
-    switch (await lookFirst(request.text, needsScreen: needsScreen)) {
+    switch (await lookFirst(request.latest, needsScreen: needsScreen)) {
       case SeenOnScreen(:final text):
         emit(
           NewsArrived(
@@ -186,7 +186,7 @@ final class _RemoteChat implements LiveChat {
               id: 'screen-$requestId',
               kind: NewsKind.result,
               text: text,
-              request: request.text,
+              request: request.latest,
             ),
           ),
         );

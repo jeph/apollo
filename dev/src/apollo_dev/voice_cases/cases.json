@@ -951,7 +951,10 @@
           "text": "Booked ✅🎉",
           "facts": [
             [
-              "booked"
+              "booked",
+              "booking is confirmed",
+              "booking has gone through",
+              "booking went through"
             ]
           ],
           "answers": 1
@@ -1521,6 +1524,148 @@
         {
           "do": "wait_for",
           "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        }
+      ]
+    },
+    {
+      "name": "screen_moves",
+      "about": "The screen changes after each answer",
+      "hand_offs": null,
+      "requests": 0,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi there, how are you today?"
+        },
+        {
+          "do": "wait_for",
+          "event": "answer"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "screen",
+          "event": "show",
+          "picture": "orders_for_code.jpg"
+        },
+        {
+          "do": "wait_for",
+          "event": "screen_note"
+        },
+        {
+          "do": "wait",
+          "seconds": 1.5
+        },
+        {
+          "do": "say",
+          "text": "What is my pickup code?",
+          "answer": [
+            [
+              "4826",
+              "4 8 2 6"
+            ]
+          ]
+        },
+        {
+          "do": "wait",
+          "seconds": 6
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        },
+        {
+          "do": "screen",
+          "event": "show",
+          "picture": "chat_new.jpg"
+        },
+        {
+          "do": "wait_for",
+          "event": "screen_note"
+        },
+        {
+          "do": "wait",
+          "seconds": 1.5
+        },
+        {
+          "do": "say",
+          "text": "When does Nadia want to meet?",
+          "answer": [
+            [
+              "19:15",
+              "7:15"
+            ]
+          ]
+        },
+        {
+          "do": "wait",
+          "seconds": 6
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        },
+        {
+          "do": "screen",
+          "event": "show",
+          "picture": "timetable.jpg"
+        },
+        {
+          "do": "wait_for",
+          "event": "screen_note"
+        },
+        {
+          "do": "wait",
+          "seconds": 1.5
+        },
+        {
+          "do": "say",
+          "text": "When does it leave from Weaver Lane?",
+          "answer": [
+            [
+              "14:27",
+              "2:27"
+            ]
+          ]
+        },
+        {
+          "do": "wait",
+          "seconds": 6
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        },
+        {
+          "do": "screen",
+          "event": "show",
+          "picture": "chat.jpg"
+        },
+        {
+          "do": "wait_for",
+          "event": "screen_note"
         },
         {
           "do": "wait",
