@@ -208,9 +208,9 @@ class RealCalls:
 
     def _try_to_hang_up(self, call: StartedCall) -> HangUp | None:
         """Ask again about a forgotten call, because an outage may look the same."""
-        outcome = None
+        times_forgotten = 0
         for _ in range(_HANG_UP_ATTEMPTS):
-            if outcome is HangUp.FORGOTTEN:
+            if times_forgotten:
                 self._clock.sleep(_SECONDS_BETWEEN_ATTEMPTS)
             try:
                 outcome = self._chatgpt.hang_up(call)
@@ -219,10 +219,11 @@ class RealCalls:
                 return None
             except (NotSignedInError, LoginHostError) as error:
                 self._report(f"Hanging up failed: {error}")
-                outcome = None
-            if outcome not in (None, HangUp.FORGOTTEN):
-                break
-        return outcome
+                continue
+            if outcome is not HangUp.FORGOTTEN:
+                return outcome
+            times_forgotten += 1
+        return HangUp.FORGOTTEN if times_forgotten == _HANG_UP_ATTEMPTS else None
 
 
 def _call_id(reply: Reply) -> str:

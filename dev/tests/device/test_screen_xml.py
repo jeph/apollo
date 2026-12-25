@@ -28,6 +28,21 @@ class TestParse:
             domain.Element(("Reply", "Message"), domain.Point(20, 120)),
         )
 
+    def test_should_read_every_window_of_the_screen(self) -> None:
+        windows = "".join(
+            '<window type="TYPE_SYSTEM"><hierarchy rotation="0">'
+            f'<node text="{label}" enabled="true" bounds="[0,0][20,20]" />'
+            "</hierarchy></window>"
+            for label in ("Apollo Live, listening", "Search")
+        )
+        displays = f'<displays><display id="0">{windows}</display></displays>'
+        dump = f"<?xml version='1.0' ?>{displays}UI hierchary dumped\n"
+
+        assert screen_xml.parse(dump.encode()) == (
+            domain.Element(("Apollo Live, listening",), domain.Point(10, 10)),
+            domain.Element(("Search",), domain.Point(10, 10)),
+        )
+
     @pytest.mark.parametrize(
         "node",
         [

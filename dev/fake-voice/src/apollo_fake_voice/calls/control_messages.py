@@ -16,6 +16,7 @@ _SCRIPT_FIELDS = {
     "results",
     "commentary",
     "refuse",
+    "answers_after",
     "interruptible",
     "repeat",
 }
@@ -44,6 +45,7 @@ def _parse_script(source: JsonObject) -> scripts.Script:
             refusal=None
             if refusal is None
             else json_fields.as_kind(refusal, "refuse", REFUSALS, tag="as"),
+            answers_after=json_fields.read_seconds(source, "answers_after", 0.0),
             interruptible=json_fields.read_flag(source, "interruptible", default=True),
             repeat=json_fields.read_flag(
                 source, "repeat", default=not has_own_conversation
@@ -131,6 +133,7 @@ _STEPS: json_fields.Kinds[scripts.Step] = {
     "wait_for_speech": (set(), lambda _: scripts.WaitForSpeech()),
     "wait_for_silence": (set(), lambda _: scripts.WaitForSilence()),
     "wait_for_result": (set(), lambda _: scripts.WaitForResult()),
+    "wait_for_cue": (set(), lambda _: scripts.WaitForCue()),
     "wait": ({"seconds"}, _parse_wait),
     "transcribe": ({"text", "wait"}, _parse_transcribe),
     "hand_over": ({"requests", "say"}, _parse_hand_over),

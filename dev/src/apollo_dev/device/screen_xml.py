@@ -8,12 +8,13 @@ from apollo_dev.device import domain
 _BOUNDS = re.compile(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]")
 _LABEL_ATTRIBUTES = ("text", "content-desc", "hint")
 _START = b"<?xml"
-_END = b"</hierarchy>"
+_ENDS = (b"</displays>", b"</hierarchy>")
 _IS_WHOLE_DOCUMENT = True
 
 
 def parse(dump: bytes) -> tuple[domain.Element, ...]:
-    start, end = dump.find(_START), dump.rfind(_END)
+    start = dump.find(_START)
+    end = max(dump.rfind(tag) + len(tag) if tag in dump else -1 for tag in _ENDS)
     if start < 0 or end < 0:
         reason = dump.decode(errors="replace").strip() or "it returned nothing"
         msg = f"uiautomator could not read the screen: {reason}"
@@ -41,7 +42,7 @@ def parse(dump: bytes) -> tuple[domain.Element, ...]:
     parser = expat.ParserCreate()
     parser.StartElementHandler = add_node
     try:
-        parser.Parse(dump[start : end + len(_END)], _IS_WHOLE_DOCUMENT)
+        parser.Parse(dump[start:end], _IS_WHOLE_DOCUMENT)
     except expat.ExpatError as error:
         msg = f"uiautomator returned a broken screen: {error}"
         raise domain.ScreenUnreadableError(msg) from error

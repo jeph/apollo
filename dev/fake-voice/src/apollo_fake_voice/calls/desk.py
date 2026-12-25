@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import collections
 import dataclasses
 from typing import TYPE_CHECKING, Literal, Protocol
@@ -172,6 +173,14 @@ class VoiceDesk:
         self.calls.clear()
         await self._connector.hang_up_all("reset")
 
+    def cue(self) -> Call:
+        for call in reversed(self.calls):
+            if call.state in {"connecting", "active"}:
+                call.conversation.cue()
+                return call
+        msg = "No call is on that could get the cue."
+        raise UnknownCallError(msg)
+
     def find_call(self, call_id: str) -> Call:
         for call in self.calls:
             if call.id == call_id:
@@ -194,6 +203,7 @@ class VoiceDesk:
                 return RefusedAsNotSignedIn()
         answer = await self._connector.connect(call)
         self.calls.append(call)
+        await asyncio.sleep(script.answers_after)
         return Answered(call.id, answer)
 
     def _next_script(self) -> scripts.Script:

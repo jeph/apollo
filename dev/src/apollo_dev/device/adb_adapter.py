@@ -63,6 +63,19 @@ class AdbPhone:
         completed = self._run(serial, "exec-out", "uiautomator", "dump", "/dev/tty")
         return screen_xml.parse(completed.stdout or completed.stderr)
 
+    def read_windows(self, serial: str) -> tuple[domain.Element, ...]:
+        remote = f"/sdcard/apollo-dev-{uuid.uuid4().hex}.xml"
+        dump = f"uiautomator dump --windows {remote} >&2; cat {remote}; rm -f {remote}"
+        completed = self._run(serial, "exec-out", dump)
+        return screen_xml.parse(completed.stdout)
+
+    def shell(self, serial: str, command: str) -> str:
+        completed = self._check(serial, "shell", command)
+        return completed.stdout.decode(errors="replace")
+
+    def console(self, serial: str, command: str) -> None:
+        self._check(serial, "emu", *command.split())
+
     def tap(self, serial: str, point: domain.Point) -> None:
         self._check(serial, "shell", "input", "tap", str(point.x), str(point.y))
 

@@ -105,6 +105,7 @@ class Conversation:
         self._delegation_ids: set[str] = set()
         self._results_over = 0
         self._results_awaited = 0
+        self._cues = 0
         self._user_is_speaking = False
         self._has_unanswered_speech = False
         self._has_heard_audio = False
@@ -127,6 +128,9 @@ class Conversation:
 
     def receive(self, command: events.Command) -> None:
         self._inbox.append(command)
+
+    def cue(self) -> None:
+        self._cues += 1
 
     def tick(self, hearing: Hearing) -> tuple[events.Event, ...]:
         opening = () if self._ticks else (self._started,)
@@ -368,6 +372,7 @@ class Conversation:
                 scripts.WaitForSpeech()
                 | scripts.WaitForSilence()
                 | scripts.WaitForResult()
+                | scripts.WaitForCue()
                 | scripts.Wait()
             ):
                 yield from self._wait_for(step)
@@ -387,6 +392,7 @@ class Conversation:
         step: scripts.WaitForSpeech
         | scripts.WaitForSilence
         | scripts.WaitForResult
+        | scripts.WaitForCue
         | scripts.Wait,
     ) -> Iterator[None]:
         match step:
@@ -399,6 +405,10 @@ class Conversation:
                     yield
             case scripts.WaitForResult():
                 yield from self._wait_for_result()
+            case scripts.WaitForCue():
+                while not self._cues:
+                    yield
+                self._cues -= 1
             case scripts.Wait(seconds=seconds):
                 for _ in range(math.ceil(seconds * 1000 / TICK_MS)):
                     yield

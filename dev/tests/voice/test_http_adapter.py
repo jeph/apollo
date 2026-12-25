@@ -36,6 +36,7 @@ ANSWERS: dict[tuple[str, str], dict[str, object]] = {
         "rate_limit": {"allowed": False, "primary_window": WINDOW},
     },
     ("POST", "/_control/reset"): {"status": "reset"},
+    ("POST", "/_control/cue"): {"call_id": "rtc_1"},
     ("GET", "/_control/calls"): {"calls": [CALL]},
 }
 
@@ -78,6 +79,7 @@ class TestHttpFakeVoiceClient:
             )
             assert client.set_allowance(allowance) == allowance
             assert client.reset() == domain.ResetResult(status="reset")
+            assert client.cue() == domain.CueResult(call_id="rtc_1")
             assert client.audio("rtc_1") == b"RIFF"
             assert client.calls() == (
                 domain.VoiceCall(

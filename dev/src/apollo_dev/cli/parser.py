@@ -7,6 +7,7 @@ import re
 from typing import TYPE_CHECKING, Literal
 
 from apollo_dev.device import domain as device_domain
+from apollo_dev.live_scenes import domain as live_scenes_domain
 from apollo_dev.real_voice import domain as real_voice_domain
 from apollo_dev.stack import domain as stack_domain
 from apollo_dev.voice import domain as voice_domain
@@ -166,6 +167,12 @@ class VoiceResetCommand:
 
 
 @dataclasses.dataclass(frozen=True)
+class VoiceCueCommand:
+    compose_file: pathlib.Path | None
+    target: ServiceTarget
+
+
+@dataclasses.dataclass(frozen=True)
 class VoiceCallsCommand:
     compose_file: pathlib.Path | None
     target: ServiceTarget
@@ -262,6 +269,18 @@ class DeviceDownCommand:
     task_id: str
 
 
+@dataclasses.dataclass(frozen=True)
+class LiveListCommand:
+    compose_file: pathlib.Path | None
+
+
+@dataclasses.dataclass(frozen=True)
+class LiveRunCommand:
+    compose_file: pathlib.Path | None
+    task_id: str
+    options: live_scenes_domain.Options
+
+
 StackCommand = (
     StackUpCommand
     | StackInfoCommand
@@ -284,6 +303,7 @@ VoiceCommand = (
     | VoiceLooksCommand
     | VoiceAllowanceCommand
     | VoiceResetCommand
+    | VoiceCueCommand
     | VoiceCallsCommand
     | VoiceInspectCommand
     | VoiceAudioCommand
@@ -297,9 +317,11 @@ DeviceCommand = (
     | DeviceRecordCommand
     | DeviceDownCommand
 )
+LiveCommand = LiveListCommand | LiveRunCommand
 ParsedCommand = (
     StackCommand
     | DeviceCommand
+    | LiveCommand
     | LlmCommand
     | VoiceCommand
     | VoiceRealCommand
@@ -309,6 +331,7 @@ ParsedCommand = (
 _TARGET_ONLY_VOICE_COMMANDS = {
     "health": VoiceHealthCommand,
     "reset": VoiceResetCommand,
+    "cue": VoiceCueCommand,
     "calls": VoiceCallsCommand,
     "looks": VoiceLooksCommand,
 }
@@ -591,6 +614,7 @@ def _build_voice_subcommands(
     )
 
     add_action("reset", "Hang up and forget scripts, calls, looks and the allowance.")
+    add_action("cue", "Let the call go on past its next 'wait_for_cue' step.")
     add_action("calls", "List the calls.")
 
     inspect_parser = add_action("inspect", "Show everything about one call.")
@@ -738,7 +762,43 @@ def build_parser() -> argparse.ArgumentParser:
     _build_device_subcommands(subparsers)
     _build_llm_subcommands(subparsers)
     _build_voice_subcommands(subparsers)
+    _build_live_subcommands(subparsers)
     return parser
+
+
+def _build_live_subcommands(
+    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    live_parser = subparsers.add_parser(
+        "live", help="Play Live calls on the emulator of a task and check them."
+    )
+    live_subparsers = live_parser.add_subparsers(dest="live_action", required=True)
+    live_subparsers.add_parser(
+        "list", help="Print every scene with what must be seen in it."
+    )
+    run_parser = live_subparsers.add_parser(
+        "run",
+        help=(
+            "Play scenes on the task's emulator, whose app must be a debug build "
+            "that is paired with the task's stack."
+        ),
+    )
+    run_parser.add_argument("task_id", help="Task ID of the stack and the emulator.")
+    run_parser.add_argument(
+        "--scene",
+        dest="names",
+        action="append",
+        default=[],
+        help="Name of a scene. Repeat it for more (default: all).",
+    )
+    run_parser.add_argument(
+        "--output",
+        type=pathlib.Path,
+        help=(
+            "Folder for pictures and results, which keeps the results of earlier "
+            "runs (default: a new temporary one)."
+        ),
+    )
 
 
 def _extract_target(namespace: argparse.Namespace) -> ServiceTarget:
@@ -968,16 +1028,34 @@ def _voice_cases_source(
     return _extract_target(namespace)
 
 
+def _parse_live_command(namespace: argparse.Namespace) -> LiveCommand:
+    if namespace.live_action == "list":
+        return LiveListCommand(namespace.compose_file)
+    return LiveRunCommand(
+        namespace.compose_file,
+        namespace.task_id,
+        live_scenes_domain.Options(tuple(namespace.names), namespace.output),
+    )
+
+
 def parse_args(argv: Sequence[str] | None = None) -> ParsedCommand:
     namespace = build_parser().parse_args(argv)
     if namespace.group == "stack":
         return _parse_stack_command(namespace)
     if namespace.group == "device":
         return _parse_device_command(namespace)
-    if namespace.group == "voice" and namespace.voice_action == "real":
-        return _parse_real_voice_command(namespace)
-    if namespace.group == "voice" and namespace.voice_action == "cases":
-        return _parse_voice_cases_command(namespace)
+    if namespace.group == "live":
+        return _parse_live_command(namespace)
     if namespace.group == "voice":
-        return _parse_voice_command(namespace)
+        return _parse_any_voice_command(namespace)
     return _parse_llm_command(namespace)
+
+
+def _parse_any_voice_command(
+    namespace: argparse.Namespace,
+) -> VoiceCommand | VoiceRealCommand | VoiceCasesCommand:
+    if namespace.voice_action == "real":
+        return _parse_real_voice_command(namespace)
+    if namespace.voice_action == "cases":
+        return _parse_voice_cases_command(namespace)
+    return _parse_voice_command(namespace)

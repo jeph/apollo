@@ -33,6 +33,11 @@ class ResetResult:
 
 
 @dataclasses.dataclass(frozen=True)
+class CueResult:
+    call_id: str
+
+
+@dataclasses.dataclass(frozen=True)
 class Allowance:
     used_percent: int
     resets_at: int | None = None
@@ -115,6 +120,8 @@ class FakeVoiceClient(Protocol):
 
     def reset(self) -> ResetResult: ...
 
+    def cue(self) -> CueResult: ...
+
     def calls(self) -> tuple[VoiceCall, ...]: ...
 
     def audio(self, call_id: str) -> bytes: ...
@@ -144,6 +151,9 @@ class VoiceController:
 
     def reset(self) -> ResetResult:
         return self._client.reset()
+
+    def cue(self) -> CueResult:
+        return self._client.cue()
 
     def calls(self) -> tuple[CallSummary, ...]:
         return tuple(call.summarize() for call in self._client.calls())

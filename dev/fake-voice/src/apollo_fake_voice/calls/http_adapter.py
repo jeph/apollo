@@ -37,6 +37,7 @@ def create_app(
             web.post("/_control/queue", handlers.queue),
             web.post("/_control/usage", handlers.set_usage),
             web.post("/_control/reset", handlers.reset),
+            web.post("/_control/cue", handlers.cue),
             web.get("/_control/calls", handlers.calls),
             web.get("/_control/calls/{call_id}/audio", handlers.audio),
             *looks_http_adapter.routes(look_desk),
@@ -119,6 +120,9 @@ class _Handlers:
         self._look_desk.reset()
         await self._desk.reset()
         return web.json_response({"status": "reset"})
+
+    async def cue(self, _request: web.Request) -> web.Response:
+        return web.json_response({"call_id": self._desk.cue().id})
 
     async def calls(self, _request: web.Request) -> web.Response:
         return web.json_response(control_messages.format_calls(self._desk.calls))

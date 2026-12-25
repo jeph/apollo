@@ -244,6 +244,9 @@ class DeviceController:
             lambda serial, path: self._phone.record(serial, path, seconds),
         )
 
+    def find(self, task_id: str) -> Emulator:
+        return self._running(task_id)
+
     def down(self, task_id: str) -> DeviceRemoved:
         self._emulators.remove(avd_name(task_id))
         return DeviceRemoved(task_id, "down")

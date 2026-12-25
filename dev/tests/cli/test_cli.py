@@ -184,6 +184,9 @@ class FakeVoiceClient:
     def reset(self) -> voice_domain.ResetResult:
         return voice_domain.ResetResult(status="reset")
 
+    def cue(self) -> voice_domain.CueResult:
+        return voice_domain.CueResult(call_id="rtc_1")
+
     def calls(self) -> tuple[voice_domain.VoiceCall, ...]:
         return (voice_call("rtc_1"), voice_call("rtc_2"))
 

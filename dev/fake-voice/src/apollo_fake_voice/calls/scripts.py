@@ -25,6 +25,11 @@ class WaitForResult:
 
 
 @dataclasses.dataclass(frozen=True)
+class WaitForCue:
+    pass
+
+
+@dataclasses.dataclass(frozen=True)
 class Wait:
     seconds: float
 
@@ -62,6 +67,7 @@ type Step = (
     WaitForSpeech
     | WaitForSilence
     | WaitForResult
+    | WaitForCue
     | Wait
     | Transcribe
     | HandOver
@@ -119,6 +125,7 @@ class Script:
     results: tuple[Reaction, ...] = ()
     commentary: tuple[Reaction, ...] = ()
     refusal: Refusal | None = None
+    answers_after: float = 0.0
     interruptible: bool = True
     repeat: bool = False
 

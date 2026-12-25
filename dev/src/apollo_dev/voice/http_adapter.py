@@ -58,6 +58,10 @@ class HttpFakeVoiceClient:
         response = self._http.request("POST", "/_control/reset")
         return schemas.parse_reset_response(response.text)
 
+    def cue(self) -> domain.CueResult:
+        response = self._http.request("POST", "/_control/cue")
+        return schemas.parse_cue_response(response.text)
+
     def calls(self) -> tuple[domain.VoiceCall, ...]:
         response = self._http.request("GET", "/_control/calls")
         return schemas.parse_calls_response(response.text)

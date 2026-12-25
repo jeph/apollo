@@ -1,0 +1,42 @@
+"""Settings of the installed debug build, in the files where the app keeps them."""
+
+from __future__ import annotations
+
+ASSISTANT_FILE = "shared_prefs/apollo.assistant.xml"
+APP_FILE = "files/datastore/FlutterSharedPreferences.preferences_pb"
+
+OPENS_IN_LIVE = "apollo.live.opens_in_live"
+HANGS_UP_WHEN_QUIET = "apollo.live.hangs_up_when_quiet"
+INTRODUCED = "apollo.live.introduced"
+CONTROLS_PHONE = "apollo.phone_control.enabled"
+
+_ENTRY = b"\x0a"
+_KEY = b"\x0a"
+_VALUE = b"\x12"
+_BOOLEAN = b"\x08"
+
+
+def assistant_command(name: str, *, value: bool) -> str:
+    entry = f'<boolean name="{name}" value="{str(value).lower()}" />'
+    old = f'<boolean name="{name}" value="[a-z]*" />'
+    return (
+        f"[ -s {ASSISTANT_FILE} ] || {{ mkdir -p shared_prefs; "
+        f"echo '<map></map>' > {ASSISTANT_FILE}; }}; "
+        f"sed -i -e 's|{old}||' -e 's|</map>|{entry}</map>|' {ASSISTANT_FILE}"
+    )
+
+
+def app_command(name: str, *, value: bool) -> str:
+    # In a protobuf map, the last entry with the same key wins.
+    octal = "".join(f"\\{byte:03o}" for byte in _entry(name, value=value))
+    return f"mkdir -p files/datastore; printf '{octal}' >> {APP_FILE}"
+
+
+def _entry(name: str, *, value: bool) -> bytes:
+    stored = _BOOLEAN + bytes([value])
+    entry = _field(_KEY, name.encode()) + _field(_VALUE, stored)
+    return _field(_ENTRY, entry)
+
+
+def _field(tag: bytes, content: bytes) -> bytes:
+    return tag + bytes([len(content)]) + content

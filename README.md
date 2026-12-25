@@ -473,12 +473,14 @@ For anything else about a call, write the scripts as JSON and pass them with `--
 | `results` | What the voice does with each result it gets, in order. After the last entry it decides by itself |
 | `commentary` | The same for messages on the `commentary` channel, which are otherwise never spoken |
 | `refuse` | Refuse the call: `{"as": "not_signed_in"}` or `{"as": "used_up"}`, with optional `resets_at` and `voice_limit_message` |
+| `answers_after` | Seconds until the call is answered (default `0`) |
 | `interruptible` | Whether speaking stops the voice (default `true`) |
 | `repeat` | Start over after the last step (default `false`, or `true` without `steps` and `hears`) |
 
 | Step | Meaning |
 | --- | --- |
 | `wait_for_speech`, `wait_for_silence`, `wait_for_result` | Wait until the user speaks, is quiet, or a result is dealt with |
+| `wait_for_cue` | Wait for `voice cue my-task`, so that your test decides when the call goes on |
 | `wait` | Wait for `seconds` |
 | `transcribe` | Understand `text` as said by the user. `"wait": false` goes on at once |
 | `hand_over` | Hand over `requests` (default: the last `transcribe`) and `say` something (default "I'm on it.", `null` for nothing) |
@@ -590,6 +592,20 @@ uv run --project dev apollo-dev device down my-task
 | `down` | Stops the emulator and deletes it |
 
 The emulator keeps running in the background after `up` returns. All commands print JSON, including the `serial` to pass to `adb -s` for anything else. `tap` returns as soon as it has tapped, so give the app a moment before `shot`, or `record` the change instead. If `tap` finds nothing, the error lists the labels on screen. It reads only the window in front, so it can't see bubbles or panels that float over another app.
+
+### Play Live calls on the emulator
+
+`apollo-dev live run` plays Live calls on a task's emulator by itself and checks what the phone shows, what the voice says and what Hermes gets. The fake voice and the fake model are scripted, so nothing leaves your computer. Run the scenes that your change touches, and all of them (over an hour) before a release that changes Live.
+
+```bash
+uv run --project dev apollo-dev live list
+uv run --project dev apollo-dev live run my-task --scene start-button --scene talk-result
+uv run --project dev apollo-dev live run my-task --output /tmp/live-scenes
+```
+
+`live list` prints each scene with what must be seen in it, and names the few that you have to play by hand. `live run` needs the task's stack, its emulator and a paired debug build, as set up above. It changes the emulator's settings, starts the app again for each scene and resets the fake voice and the fake model, so don't use that task for anything else meanwhile.
+
+The output folder gets `results.md` with a table of all results, screenshots, and for each failed scene a `.txt` with what was on the screen and what the voice was told. If you use the folder again, only the scenes you repeat are replaced. The table shows how busy your computer was, because a busy one can make scenes fail. Look at the screenshots of passed scenes too: the command can't judge how something looks. The emulator hears only silence, so check with a real phone that the voice understands speech.
 
 ### Pair a simulator or emulator by hand
 

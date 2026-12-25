@@ -23,6 +23,9 @@ from apollo_dev.device import (
 )
 from apollo_dev.device import domain as device_domain
 from apollo_dev.fakes import domain as fakes_domain
+from apollo_dev.live_scenes import command as live_scenes
+from apollo_dev.live_scenes import domain as live_scenes_domain
+from apollo_dev.live_scenes import hermes_adapter, machine_adapter, stage
 from apollo_dev.llm import domain as llm_domain
 from apollo_dev.llm import http_adapter as llm_http_adapter
 from apollo_dev.llm import schemas as llm_schemas
@@ -218,16 +221,41 @@ class CliApp:
 
     def execute(self, command: parser.ParsedCommand) -> int:
         if isinstance(command, parser.StackCommand):
-            return self._execute_stack(command)
-        if isinstance(command, parser.DeviceCommand):
-            return self._execute_device(command)
-        if isinstance(command, parser.VoiceRealCommand):
-            return self._handle_voice_real(command)
-        if isinstance(command, parser.VoiceCasesCommand):
-            return self._handle_voice_cases(command)
-        if isinstance(command, parser.VoiceCommand):
-            return self._execute_voice(command)
-        return self._execute_llm(command)
+            code = self._execute_stack(command)
+        elif isinstance(command, parser.DeviceCommand):
+            code = self._execute_device(command)
+        elif isinstance(command, parser.LiveCommand):
+            code = self._execute_live(command)
+        elif isinstance(command, parser.VoiceRealCommand):
+            code = self._handle_voice_real(command)
+        elif isinstance(command, parser.VoiceCasesCommand):
+            code = self._handle_voice_cases(command)
+        elif isinstance(command, parser.VoiceCommand):
+            code = self._execute_voice(command)
+        else:
+            code = self._execute_llm(command)
+        return code
+
+    def _execute_live(self, command: parser.LiveCommand) -> int:
+        if isinstance(command, parser.LiveListCommand):
+            return live_scenes.list_scenes(self._streams.stdout)
+        task_id = command.task_id
+        ports = stage.Ports(
+            phone=adb_adapter.AdbPhone(
+                android_sdk.locate(os.environ, pathlib.Path.home()).adb
+            ),
+            voice=self._voice_factory(self._stack.resolve_url(task_id, "fake-voice")),
+            llm=self._llm_factory(self._stack.resolve_url(task_id, "fake-llm")),
+            hermes=hermes_adapter.StackHermes(self._stack, task_id),
+            clock=clock_adapter.SystemClock(),
+        )
+        return live_scenes.play_scenes(
+            self._create_device().find(task_id).serial,
+            ports,
+            machine_adapter.LocalMachine(),
+            command.options,
+            self._streams.stdout,
+        )
 
     def _execute_stack(self, command: parser.StackCommand) -> int:
         if isinstance(command, parser.StackUpCommand):
@@ -287,14 +315,23 @@ class CliApp:
             return self._write_json({"requests": requests})
         return self._write_json(dataclasses.asdict(controller.reset()))
 
-    def _execute_voice(self, command: parser.VoiceCommand) -> int:
-        if isinstance(command, parser.VoiceQueueCommand):
+    def _queue_voice(
+        self, command: parser.VoiceQueueCommand | parser.VoiceLookCommand
+    ) -> int:
+        if isinstance(command, parser.VoiceLookCommand):
+            result = self._resolve_voice_controller(command.target).queue_look(
+                command.look
+            )
+        else:
             scripts = resolve_voice_scripts(command.options, self._streams.stdin)
             result = self._resolve_voice_controller(command.target).queue_scripts(
                 scripts
             )
-            return self._write_json(dataclasses.asdict(result))
+        return self._write_json(dataclasses.asdict(result))
 
+    def _execute_voice(self, command: parser.VoiceCommand) -> int:
+        if isinstance(command, parser.VoiceQueueCommand | parser.VoiceLookCommand):
+            return self._queue_voice(command)
         controller = self._resolve_voice_controller(command.target)
         payload: object
         match command:
@@ -307,8 +344,8 @@ class CliApp:
                 payload = dataclasses.asdict(controller.set_allowance(allowance))
             case parser.VoiceResetCommand():
                 payload = dataclasses.asdict(controller.reset())
-            case parser.VoiceLookCommand():
-                payload = dataclasses.asdict(controller.queue_look(command.look))
+            case parser.VoiceCueCommand():
+                payload = dataclasses.asdict(controller.cue())
             case parser.VoiceLooksCommand():
                 payload = {
                     "looks": [dataclasses.asdict(look) for look in controller.looks()]
@@ -508,6 +545,7 @@ def run_cli(
             stack_domain.InvalidTaskIdError,
             stack_domain.InvalidArgumentError,
             fakes_domain.SchemaError,
+            live_scenes_domain.UnknownSceneError,
         ) as error:
             err_stream.write(f"error: {error}\n")
             return _EXIT_VALIDATION_ERROR

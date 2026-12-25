@@ -1,0 +1,169 @@
+from __future__ import annotations
+
+import collections
+import dataclasses
+from typing import TYPE_CHECKING
+
+import httpx
+
+from apollo_dev.device import domain as device_domain
+from apollo_dev.live_scenes import domain, rehearsal, stage
+from apollo_dev.llm import domain as llm_domain
+from apollo_dev.llm import http_adapter as llm_http_adapter
+from apollo_dev.voice import domain as voice_domain
+from apollo_dev.voice import http_adapter as voice_http_adapter
+
+if TYPE_CHECKING:
+    import pathlib
+    from collections.abc import Callable
+
+_SERIAL = "emulator-5558"
+
+
+class FakeClock:
+    def __init__(self) -> None:
+        self._seconds = 0.0
+
+    def now(self) -> float:
+        return self._seconds
+
+    def sleep(self, seconds: float) -> None:
+        self._seconds += seconds
+
+
+class FakePhone:
+    """Shows one screen after the other, and the last one from then on.
+
+    None stands for a screen that can't be read.
+    """
+
+    def __init__(self, *screens: tuple[device_domain.Element, ...] | None) -> None:
+        self._screens = collections.deque(screens or ((),))
+        self.console_lines: list[str] = []
+
+    def read_windows(self, serial: str) -> tuple[device_domain.Element, ...]:
+        assert serial == _SERIAL
+        screen = self._screens[0]
+        if len(self._screens) > 1:
+            self._screens.popleft()
+        if screen is None:
+            msg = "uiautomator gave nothing"
+            raise device_domain.ScreenUnreadableError(msg)
+        return screen
+
+    def shell(self, serial: str, command: str) -> str:
+        assert serial == _SERIAL
+        is_about_assistant = command == "dumpsys voiceinteraction"
+        return "mBound=true mService=android" if is_about_assistant else ""
+
+    def console(self, serial: str, command: str) -> None:
+        assert serial == _SERIAL
+        self.console_lines.append(command)
+
+    def screenshot(self, serial: str, output: pathlib.Path) -> None:
+        assert serial == _SERIAL
+        output.write_bytes(b"png")
+
+
+def _answer(request: httpx.Request) -> httpx.Response:
+    is_reset = request.url.path == "/_control/reset"
+    return httpx.Response(200, json={"status": "reset"} if is_reset else {"calls": []})
+
+
+class FakeHermes:
+    def finish_work(self) -> None:
+        pass
+
+
+class FakeMachine:
+    def load(self) -> float:
+        return 4.0
+
+
+@dataclasses.dataclass
+class Theatre:
+    folder: pathlib.Path
+    phone: FakePhone
+    results: list[domain.Result] = dataclasses.field(default_factory=list)
+
+    def play(self, *scenes: domain.Scene | domain.OpenScene) -> None:
+        http = httpx.Client(transport=httpx.MockTransport(_answer))
+        ports = stage.Ports(
+            phone=self.phone,
+            voice=voice_domain.VoiceController(
+                voice_http_adapter.HttpFakeVoiceClient("http://voice", http)
+            ),
+            llm=llm_domain.LlmController(
+                llm_http_adapter.HttpFakeLlmClient("http://llm", http)
+            ),
+            hermes=FakeHermes(),
+            clock=FakeClock(),
+        )
+        rehearsal.Rehearsal(
+            _SERIAL, ports, FakeMachine(), self.folder, self.results.append
+        ).play(scenes)
+
+
+def _element(label: str, x: int, y: int) -> device_domain.Element:
+    return device_domain.Element((label,), device_domain.Point(x, y))
+
+
+def _scene(name: str, play: Callable[[stage.Stage], None]) -> domain.Scene:
+    return domain.Scene(name, ("something",), play)
+
+
+def test_should_go_on_after_a_failed_scene_and_keep_what_it_showed(
+    tmp_path: pathlib.Path,
+) -> None:
+    theatre = Theatre(tmp_path, FakePhone((_element("Try again", 10, 20),)))
+
+    theatre.play(
+        _scene("breaks", lambda play: play.must_not_see("Try again")),
+        _scene("works", lambda play: play.shoot("done")),
+        domain.OpenScene("waits", ("something",), "Waits for T30"),
+    )
+
+    assert theatre.results == [
+        domain.Result(
+            "breaks",
+            "failed",
+            "Expected no 'Try again' on the screen.",
+            2.0,
+            4.0,
+            ("breaks-1-failed.png",),
+        ),
+        domain.Result("works", "passed", "", 2.0, 4.0, ("works-1-done.png",)),
+        domain.Result("waits", "not scripted", "Waits for T30"),
+    ]
+    assert (
+        tmp_path / "breaks.txt"
+    ).read_text() == "'Try again'\nThe fake voice has no calls yet.\n"
+
+
+def test_should_not_take_an_unreadable_screen_for_an_empty_one(
+    tmp_path: pathlib.Path,
+) -> None:
+    theatre = Theatre(tmp_path, FakePhone(None, (_element("Try again", 10, 20),)))
+
+    theatre.play(_scene("breaks", lambda play: play.must_not_see("Try again")))
+
+    assert [result.reason for result in theatre.results] == [
+        "Expected no 'Try again' on the screen."
+    ]
+
+
+def test_should_tap_a_label_only_once_it_stands_still(tmp_path: pathlib.Path) -> None:
+    phone = FakePhone(
+        (),
+        (_element("Talk live", 50, 300),),
+        (_element("Talk live", 50, 200),),
+        (_element("Talk live", 50, 200),),
+    )
+    theatre = Theatre(tmp_path, phone)
+
+    theatre.play(_scene("taps", lambda play: play.tap("Talk live")))
+
+    assert [line for line in phone.console_lines if "mouse" in line] == [
+        "event mouse 50 200 0 1",
+        "event mouse 50 200 0 0",
+    ]

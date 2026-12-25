@@ -123,6 +123,25 @@ class TestScriptedHearing:
 
         assert [phone.heard()] == [" Olá, 你好 👋🏽"]
 
+    async def test_should_go_on_once_for_each_cue(self) -> None:
+        steps = [
+            {"do": "wait_for_cue"},
+            {"do": "transcribe", "text": "First."},
+            {"do": "wait_for_cue"},
+            {"do": "transcribe", "text": "Second."},
+            {"do": "wait_for_cue"},
+            {"do": "transcribe", "text": "Never."},
+        ]
+        async with phones.phone_at_fake() as phone:
+            await phone.queue({"steps": steps})
+            async with phone.http.post("/_control/cue") as too_early:
+                await phone.call()
+            for _ in range(2):
+                await phone.http.post("/_control/cue")
+            await phone.wait_until(lambda: phone.heard().endswith("Second."))
+
+        assert (too_early.status, phone.heard()) == (404, " First. Second.")
+
     async def test_should_hand_over_two_requests_at_once(self) -> None:
         async with phones.phone_at_fake() as phone:
             await phone.queue(

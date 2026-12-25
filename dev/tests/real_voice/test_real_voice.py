@@ -61,6 +61,7 @@ class _OpenAi(http.server.ThreadingHTTPServer):
         self.start_body = _ANSWER
         self.location = "/v1/live/rtc_first"
         self.hang_up_status = 101
+        self.unfinished_hang_ups = 0
         self.empty_hang_up_answers = 0
         self.says_closed = True
         self.commands: list[object] = []
@@ -125,6 +126,10 @@ class _OpenAiHandler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _hang_up(self, openai: _OpenAi) -> None:
+        if openai.unfinished_hang_ups > 0:
+            openai.unfinished_hang_ups -= 1
+            self.close_connection = True
+            return
         if openai.empty_hang_up_answers > 0:
             openai.empty_hang_up_answers -= 1
             self._send(503, b"")
@@ -738,6 +743,18 @@ class TestEndingACall:
         bridge.calls.hang_up_all()
 
         assert bridge.reports[1:] == [report]
+
+    def test_should_warn_when_openai_forgot_the_call_only_in_its_last_answer(
+        self, bridge: _Bridge, openai: _OpenAi
+    ) -> None:
+        bridge.start()
+        openai.unfinished_hang_ups = 2
+        openai.empty_hang_up_answers = 1
+
+        bridge.calls.hang_up_all()
+
+        assert len(openai.received) == 5
+        assert bridge.reports[-1] == "CALL 1 MAY STILL BE RUNNING. End it on the phone."
 
     def test_should_not_take_a_lost_connection_for_a_closed_call(
         self, bridge: _Bridge, openai: _OpenAi

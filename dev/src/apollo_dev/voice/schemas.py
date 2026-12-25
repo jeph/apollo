@@ -31,6 +31,10 @@ class _ResetDto(_StrictDto):
     status: Literal["reset"]
 
 
+class _CueDto(_StrictDto):
+    call_id: pydantic.StrictStr
+
+
 class _UsageWindowDto(pydantic.BaseModel):
     used_percent: pydantic.StrictInt
     reset_at: pydantic.StrictInt
@@ -110,6 +114,12 @@ def parse_reset_response(raw_json: str) -> domain.ResetResult:
     context = "Invalid fake-voice /_control/reset response"
     dto = fakes_schemas.parse_json(_ResetDto, raw_json, context)
     return domain.ResetResult(status=dto.status)
+
+
+def parse_cue_response(raw_json: str) -> domain.CueResult:
+    context = "Invalid fake-voice /_control/cue response"
+    dto = fakes_schemas.parse_json(_CueDto, raw_json, context)
+    return domain.CueResult(call_id=dto.call_id)
 
 
 def parse_looks_response(raw_json: str) -> tuple[domain.AskedLook, ...]:

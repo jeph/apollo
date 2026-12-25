@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from apollo_fake_voice.calls import http_adapter
@@ -31,6 +33,14 @@ class TestStart:
         assert response.content_type == "application/sdp"
         assert response.headers["Location"] == f"/v1/live/{call['id']}"
         assert answer.startswith("v=0\r\n")
+
+    async def test_should_answer_as_late_as_the_script_says(self) -> None:
+        async with phones.phone_at_fake() as phone:
+            await phone.queue({"steps": [], "answers_after": 0.3})
+            dialed_at = time.monotonic()
+            await phone.dial()
+
+        assert time.monotonic() - dialed_at >= 0.3
 
     async def test_should_refuse_once_as_used_up(self) -> None:
         async with phones.phone_at_fake() as phone:
