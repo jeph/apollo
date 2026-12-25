@@ -8,11 +8,12 @@ final class DeliveryRules {
     this.toldShare = 0.6,
     this.toldShareOfSummary = 0.25,
     this.toldShareInSilence = 0.15,
-    this.toldLength = 0.8,
     this.longWordsInSummary = 20,
     this.fewestOwnWords = 2,
     this.longestToldInFull = 300,
-    this.longestCompared = 4000,
+    this.longestExcerpt = 4000,
+    this.longestJudgement = const Duration(seconds: 3),
+    this.mostJudgements = 5,
     this.soundLevel = 0.02,
     this.longestSoundWithoutWords = const Duration(seconds: 3),
   });
@@ -40,11 +41,6 @@ final class DeliveryRules {
   /// in other words had 0.33, and one that confused two results had 0.07.
   final double toldShareInSilence;
 
-  /// How long a telling must be, compared with the news, when the user spoke
-  /// before or during it. Almost all complete ones had 0.84 or more. Those
-  /// cut off with all the words to recognize had up to 0.79.
-  final double toldLength;
-
   /// However long the result is, a summary has only about this many words to
   /// recognize it by.
   final int longWordsInSummary;
@@ -58,7 +54,13 @@ final class DeliveryRules {
 
   /// In characters. Every talk shares some words with a very long result, so
   /// only its beginning and end count. Not measured.
-  final int longestCompared;
+  final int longestExcerpt;
+
+  /// The model needs 1.6 seconds in the median and rarely more than 2.
+  final Duration longestJudgement;
+
+  /// For each result.
+  final int mostJudgements;
 
   /// From 0 to 1. Not measured on a phone.
   final double soundLevel;

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:apollo/live/domain/call_end.dart';
 import 'package:apollo/live/domain/live_call.dart';
 import 'package:apollo/live/domain/live_state.dart';
@@ -7,6 +9,7 @@ import 'package:apollo/live/domain/telling.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'fake_telling_judge.dart';
 import 'fake_timers.dart';
 import 'fake_voice_call.dart';
 
@@ -71,6 +74,7 @@ final class _Conversation {
   }
 
   final voice = FakeVoiceCall();
+  final judge = FakeTellingJudge();
   final timers = FakeTimers();
   late final call = LiveCall(
     voice: voice,
@@ -80,6 +84,7 @@ final class _Conversation {
   late final delivery = NewsDelivery(
     call: call,
     voice: voice,
+    judge: judge,
     startTimer: timers.start,
   );
   final reports = <NewsReport>[];
@@ -600,6 +605,7 @@ void main() {
         await conversation.userSays('word ' * word);
         await conversation.pass(const Duration(milliseconds: 500));
       }
+      conversation.judge.verdict = true;
       await conversation.voiceSays('Sounds lovely. And $_tableTold');
 
       expect(conversation.tellings, [_telling(_table)]);
@@ -647,20 +653,6 @@ void main() {
       text: 'Canto da Vila moved the table to 8:45.',
       request: 'Find a table for two tonight',
     );
-
-    test('should not take an answer about an earlier result for it', () async {
-      delivery
-        ..add(_table)
-        ..add(moved);
-      await conversation.giveNext();
-      await conversation.voiceSays(_tableTold);
-      await conversation.giveNext();
-      await conversation.userSays('What time was that table again?');
-
-      await conversation.voiceSays('Canto da Vila has it at eight fifteen.');
-
-      expect(conversation.reports, [_told(_table)]);
-    });
 
     test('should not take a shared name for an unread result', () async {
       delivery
@@ -740,21 +732,6 @@ void main() {
         _telling(_table),
         _telling(_table, reason: TellingReason.wasSkipped),
       ]);
-    });
-
-    test('should not take the words of the request for the result', () async {
-      const arrived = News(
-        id: 'arrived',
-        kind: NewsKind.result,
-        text: 'Yes, your parcel has arrived.',
-        request: 'Has my parcel arrived?',
-      );
-      delivery.add(arrived);
-      await conversation.giveNext();
-      await conversation.userSays('Any news?');
-      await conversation.voiceSays('Still checking if your parcel arrived.');
-
-      expect(conversation.reports, isEmpty);
     });
 
     test('should not trust one shared word in silence', () async {
@@ -854,17 +831,6 @@ void main() {
 
       expect(conversation.reports, [_unread(_backup), _told(_backup)]);
     });
-
-    test('should doubt an answer when nothing can be compared', () async {
-      const done = News(id: 'done', kind: NewsKind.result, text: '👍');
-      delivery.add(done);
-      await conversation.giveNext();
-      await conversation.userSays('How are you?');
-
-      await conversation.voiceSays('I’m doing well.');
-
-      expect(conversation.reports, isEmpty);
-    });
   });
 
   group('Cut off', () {
@@ -879,6 +845,7 @@ void main() {
       expect(conversation.tellings, [_telling(_terrace)]);
 
       await conversation.pass(const Duration(seconds: 2));
+      conversation.judge.verdict = true;
       await conversation.voiceSays(
         'It’s a six-minute walk. They’ll hold it until seven, and they need a '
         'phone number.',
@@ -889,23 +856,6 @@ void main() {
         _telling(_terrace, reason: TellingReason.wasCutOff),
       ]);
       expect(conversation.reports, [_told(_terrace)]);
-    });
-
-    test('should not count a telling that stops in a sentence', () async {
-      delivery.add(_table);
-      await conversation.giveNext();
-      await conversation.voiceIsCutOff(
-        'Canto da Vila has—',
-        byUser: 'So this morning I saw a lovely little shop.',
-      );
-      expect(conversation.reports, isEmpty);
-
-      await conversation.voiceSays(
-        'That sounds lovely. By the way, $_tableTold',
-      );
-
-      expect(conversation.tellings, [_telling(_table)]);
-      expect(conversation.reports, [_told(_table)]);
     });
 
     test('should not count small talk as the rest of a telling', () async {
@@ -922,33 +872,13 @@ void main() {
       expect(conversation.reports, isEmpty);
     });
 
-    test(
-      'should not repeat a result the voice has nothing to add to',
-      () async {
-        delivery.add(_table);
-        await conversation.giveNext();
-        await conversation.voiceIsCutOff(
-          'Canto da Vila has a table for two at eight',
-          byUser: 'So this morning I saw a lovely little shop.',
-        );
-        await conversation.voiceSays('fifteen— Oh, that sounds lovely.');
-        await conversation.pass(const Duration(seconds: 4));
-        await conversation.staySilentUntilSkipped();
-
-        expect(conversation.tellings, [
-          _telling(_table),
-          _telling(_table, reason: TellingReason.wasCutOff),
-        ]);
-        expect(conversation.reports, [_unread(_table)]);
-      },
-    );
-
     test('should count a telling that the user answers quickly', () async {
       delivery.add(_terrace);
       await conversation.giveNext();
       const told =
           'Canto da Vila has a table on the terrace, six minutes on foot. '
           'They’ll hold it until seven and need a phone number.';
+      conversation.judge.verdict = true;
       final turnId = await conversation.voiceBegins(told);
       await conversation.emit([
         const UserStartedSpeaking(),
@@ -956,29 +886,6 @@ void main() {
         const VoiceStoppedSpeaking(),
       ]);
 
-      expect(conversation.reports, [_told(_terrace)]);
-    });
-
-    test('should ask for the fact that the voice was interrupted at', () async {
-      delivery.add(_terrace);
-      await conversation.giveNext();
-      await conversation.voiceIsCutOff(
-        'Canto da Vila has a terrace table for two at eight fifteen, about a '
-        'six—',
-        byUser: 'Okay, thanks.',
-      );
-      await conversation.voiceSays(
-        'They’ll hold it until seven, and they need a phone number.',
-      );
-      expect(conversation.reports, isEmpty);
-
-      await conversation.pass(const Duration(seconds: 4));
-      await conversation.voiceSays('It’s six minutes away on foot.');
-
-      expect(conversation.tellings, [
-        _telling(_terrace),
-        _telling(_terrace, reason: TellingReason.wasCutOff),
-      ]);
       expect(conversation.reports, [_told(_terrace)]);
     });
 
@@ -1018,74 +925,6 @@ void main() {
       expect(conversation.reports, [_unread(_approval)]);
     });
 
-    test('should not count a name that is only repeated', () async {
-      delivery.add(_table);
-      await conversation.giveNext();
-      await conversation.voiceIsCutOff(
-        'Canto da Vila has a table for—',
-        byUser: 'Wait, which restaurant?',
-      );
-
-      await conversation.voiceSays('Canto da Vila.');
-
-      expect(conversation.reports, isEmpty);
-    });
-
-    test('should not count a common word that is only repeated', () async {
-      const shopping = News(
-        id: 'shopping',
-        kind: NewsKind.result,
-        text: 'Your list has bread, butter, apples and coffee.',
-      );
-      delivery.add(shopping);
-      await conversation.giveNext();
-      await conversation.voiceIsCutOff(
-        'Your list has bread, butter, apples and—',
-        byUser: 'Okay, thanks.',
-      );
-
-      await conversation.voiceSays('You’re welcome. Enjoy your breakfast.');
-
-      expect(conversation.reports, isEmpty);
-    });
-
-    test('should doubt the rest when nothing can be compared', () async {
-      const ramen = News(
-        id: 'ramen',
-        kind: NewsKind.result,
-        text: '東京ラーメンに席があります。八時半から入れます。',
-      );
-      delivery.add(ramen);
-      await conversation.giveNext();
-      await conversation.voiceIsCutOff('東京ラーメンに—', byUser: 'ちょっと待って。');
-      await conversation.pass(const Duration(seconds: 4));
-      await conversation.voiceSays('はい、お待ちします。');
-      await conversation.staySilentUntilSkipped();
-
-      expect(conversation.tellings, [
-        _telling(ramen),
-        _telling(ramen, reason: TellingReason.wasCutOff),
-      ]);
-      expect(conversation.reports, [_unread(ramen)]);
-    });
-
-    test('should count other words when the user answers quickly', () async {
-      delivery.add(_terrace);
-      await conversation.giveNext();
-      const told =
-          'Canto da Vila has a table for two at eight fifteen, on the terrace, '
-          'six minutes on foot. They’ll keep it till seven and need a phone '
-          'number.';
-      final turnId = await conversation.voiceBegins(told);
-      await conversation.emit([
-        const UserStartedSpeaking(),
-        VoiceSaid(turnId: turnId, text: told, turn: VoiceTurn.finished),
-        const VoiceStoppedSpeaking(),
-      ]);
-
-      expect(conversation.reports, [_told(_terrace)]);
-    });
-
     test('should not repeat what the voice finishes by itself', () async {
       delivery.add(_terrace);
       await conversation.giveNext();
@@ -1094,6 +933,7 @@ void main() {
         'minutes',
         byUser: 'Okay, thanks.',
       );
+      conversation.judge.verdict = true;
       await conversation.voiceSays(
         'They’ll hold it until seven, and they need a phone number.',
       );
@@ -1124,65 +964,6 @@ void main() {
       );
     });
 
-    test('should notice a telling that is too short to be complete', () async {
-      delivery.add(_table);
-      await conversation.giveNext();
-      final turnId = await conversation.voiceBegins('Canto da Vila.');
-      await conversation.emit([
-        const UserStartedSpeaking(),
-        VoiceSaid(
-          turnId: turnId,
-          text: 'Canto da Vila.',
-          turn: VoiceTurn.finished,
-        ),
-        const VoiceStoppedSpeaking(),
-      ]);
-
-      expect(conversation.reports, isEmpty);
-    });
-
-    test('should notice a short start after the user spoke', () async {
-      delivery.add(_table);
-      await conversation.giveNext();
-      await conversation.userSays('So this morning');
-      await conversation.voiceSays('That sounds lovely, do tell me more.');
-      await conversation.userSays('Well, I saw a shop');
-
-      await conversation.voiceSays('Canto da Vila.');
-
-      expect(conversation.reports, isEmpty);
-    });
-
-    test('should notice that only the last sentence is missing', () async {
-      delivery.add(_terrace);
-      await conversation.giveNext();
-      const told =
-          'Canto da Vila has a table on the terrace, six minutes on foot. '
-          'They’ll hold it until seven.';
-      final turnId = await conversation.voiceBegins(told);
-      await conversation.emit([
-        const UserStartedSpeaking(),
-        VoiceSaid(turnId: turnId, text: told, turn: VoiceTurn.finished),
-        const VoiceStoppedSpeaking(),
-      ]);
-
-      expect(conversation.reports, isEmpty);
-    });
-
-    test('should not take other words in silence for the rest', () async {
-      delivery.add(_terrace);
-      await conversation.giveNext();
-      await conversation.voiceIsCutOff(
-        'Canto da Vila has a terrace',
-        byUser: 'Wait, hold on a second.',
-      );
-      await conversation.pass(const Duration(seconds: 4));
-
-      await conversation.voiceSays('Sure.');
-
-      expect(conversation.reports, isEmpty);
-    });
-
     test('should ask once more when the voice keeps holding on', () async {
       delivery.add(_terrace);
       await conversation.giveNext();
@@ -1192,6 +973,7 @@ void main() {
       );
       await conversation.pass(const Duration(seconds: 4));
       await conversation.staySilentUntilSkipped();
+      conversation.judge.verdict = true;
       await conversation.voiceSays(
         'It’s six minutes on foot, held until seven, and they need a number.',
       );
@@ -1354,6 +1136,143 @@ void main() {
     });
   });
 
+  group('Checking what was heard', () {
+    Future<void> interrupt(News news) async {
+      delivery.add(news);
+      await conversation.giveNext();
+      await conversation.voiceIsCutOff(
+        'Canto da Vila has a—',
+        byUser: 'Wait, hold on.',
+      );
+    }
+
+    test('should give the judge all that was said since the telling', () async {
+      await conversation.voiceSays('I’m on it.');
+      await interrupt(_terrace);
+      await conversation.voiceSays('Sure.');
+
+      const cutOff = (
+        isUser: false,
+        text: 'Canto da Vila has a—',
+        isCutOff: true,
+      );
+      const user = (isUser: true, text: 'Wait, hold on.', isCutOff: false);
+      const answer = (isUser: false, text: 'Sure.', isCutOff: false);
+      expect(
+        [for (final judged in conversation.judge.judged) judged.said],
+        [
+          [cutOff],
+          [cutOff, user, answer],
+        ],
+      );
+    });
+
+    test('should not need the judge when nobody interrupted', () async {
+      delivery.add(_table);
+      await conversation.giveNext();
+      await conversation.voiceSays(_tableTold);
+
+      expect(conversation.judge.judged, isEmpty);
+    });
+
+    test('should give the judge a long result only in part', () async {
+      final report = News(
+        id: 'report',
+        kind: NewsKind.result,
+        text: 'Trains run again. ${'They stop. ' * 1000}Buy tickets early.',
+      );
+      await interrupt(report);
+
+      final (:text, :isSummary, said: _) = conversation.judge.judged.single;
+      expect(isSummary, isTrue);
+      expect(text, startsWith('Trains run again.'));
+      expect(text, endsWith('Buy tickets early.'));
+      expect(text.length, 4001);
+    });
+
+    test('should take an answer to the user for the result', () async {
+      conversation.judge.verdict = true;
+      delivery.add(_table);
+      await conversation.giveNext();
+      await conversation.userSays('And what did you find?');
+      await conversation.voiceSays('テーブルが見つかりました。');
+
+      expect(conversation.reports, [_told(_table)]);
+    });
+
+    test('should go on without a judge that is too slow', () async {
+      final late = Completer<bool?>();
+      conversation.judge.verdict = late.future;
+      await interrupt(_terrace);
+      await conversation.pass(const Duration(seconds: 4));
+      late.complete(true);
+      await conversation.staySilentUntilSkipped();
+
+      expect(conversation.tellings, [
+        _telling(_terrace),
+        _telling(_terrace, reason: TellingReason.wasCutOff),
+      ]);
+      expect(conversation.reports, [_unread(_terrace)]);
+    });
+
+    test('should not repeat what nobody could judge', () async {
+      conversation.judge.verdict = null;
+      await interrupt(_terrace);
+      await conversation.pass(const Duration(seconds: 4));
+      await conversation.staySilentUntilSkipped();
+
+      expect(conversation.tellings, [
+        _telling(_terrace),
+        _telling(_terrace, reason: TellingReason.wasCutOff),
+      ]);
+      expect(conversation.reports, [_unread(_terrace)]);
+    });
+
+    test('should not ask the judge more than five times', () async {
+      delivery.add(_table);
+      await conversation.giveNext();
+      for (var turn = 0; turn < 8; turn++) {
+        await conversation.userSays('How are you?');
+        await conversation.voiceSays('I’m doing well.');
+      }
+
+      expect(conversation.judge.judged, hasLength(5));
+    });
+
+    test('should not have an approval judged', () async {
+      await interrupt(_approval);
+
+      expect(conversation.judge.judged, isEmpty);
+    });
+
+    test('should still hear the judge after the user hangs up', () async {
+      final verdict = Completer<bool?>();
+      conversation.judge.verdict = verdict.future;
+      await interrupt(_terrace);
+
+      await conversation.call.hangUp();
+      await pumpEventQueue();
+      final reportsAtFirst = [...conversation.reports];
+      verdict.complete(true);
+      await pumpEventQueue();
+
+      expect(reportsAtFirst, isEmpty);
+      expect(conversation.reports, [_told(_terrace)]);
+      expect(conversation.isClosed, isTrue);
+    });
+
+    test('should not wait for the judge forever after the end', () async {
+      conversation.judge.verdict = Completer<bool?>().future;
+      await interrupt(_terrace);
+
+      await conversation.call.hangUp();
+      await conversation.pass(const Duration(seconds: 3));
+
+      expect(conversation.reports, [_unread(_terrace)]);
+      expect(conversation.isClosed, isTrue);
+    });
+  });
+
   group('Settled elsewhere', () {
     test('should let the voice know that its question was answered', () async {
       delivery.add(_question);
@@ -1510,51 +1429,6 @@ void main() {
       expect(conversation.reports, [_told(trip)]);
     });
 
-    test('should recognize a summary that follows an answer', () async {
-      final trip = News(
-        id: 'trip',
-        kind: NewsKind.result,
-        text: 'The train leaves Lisbon at nine and arrives at noon. ' * 8,
-      );
-      delivery.add(trip);
-      await conversation.giveNext();
-      await conversation.userSays('It is late already.');
-
-      await conversation.voiceSays(
-        'It is. Your trip starts in Lisbon by train.',
-      );
-
-      expect(conversation.reports, [_told(trip)]);
-    });
-
-    test('should have the voice finish a summary', () async {
-      final trip = News(
-        id: 'trip',
-        kind: NewsKind.result,
-        text:
-            'The train leaves Lisbon at nine and arrives in Porto at noon. '
-            'The hotel costs 212 euros with breakfast. ${'It rains. ' * 20}'
-            'Please confirm the guided tour before tomorrow.',
-      );
-      delivery.add(trip);
-      await conversation.giveNext();
-      await conversation.voiceIsCutOff(
-        'Your train leaves Lisbon at nine and arrives in Porto, the hotel—',
-        byUser: 'Okay, thanks.',
-      );
-      await conversation.voiceSays('You’re welcome. Breakfast is included.');
-      expect(conversation.reports, isEmpty);
-
-      await conversation.pass(const Duration(seconds: 4));
-      await conversation.voiceSays('Please confirm the tour.');
-
-      expect(conversation.tellings.map((telling) => telling.reason), [
-        TellingReason.isNew,
-        TellingReason.wasCutOff,
-      ]);
-      expect(conversation.reports, [_told(trip)]);
-    });
-
     test('should recognize a short summary of a very long result', () async {
       String word(int number) => 'word${String.fromCharCode(0x4E00 + number)}';
       final report = News(
@@ -1600,26 +1474,6 @@ void main() {
       expect(conversation.voice.notedRests, [
         _telling(_table, reason: TellingReason.wasSkipped),
       ]);
-    });
-
-    test('should not take small talk for a very long result', () async {
-      final report = News(
-        id: 'report',
-        kind: NewsKind.result,
-        text:
-            'The trains run again. ${'They stop at every station. ' * 200}'
-            'It should be really lovely weather tomorrow morning, probably. '
-            '${'They stop at every station. ' * 200}Buy tickets early.',
-      );
-      delivery.add(report);
-      await conversation.giveNext();
-      await conversation.userSays('How is the weather?');
-
-      await conversation.voiceSays(
-        'Tomorrow morning should be really lovely weather, probably.',
-      );
-
-      expect(conversation.reports, isEmpty);
     });
   });
 

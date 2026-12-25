@@ -17,8 +17,11 @@ RESETS_AT = 4_000_000_000
 PICTURE = b"\xff\xd8\xff" + b"private" * 150_000
 
 
-def look_request(field: str = "answer", picture: bytes = PICTURE) -> phones.Message:
-    image = base64.b64encode(picture).decode()
+def look_request(
+    field: str = "answer", picture: bytes | None = PICTURE
+) -> phones.Message:
+    image = base64.b64encode(picture or b"").decode()
+    pictures = [{"type": "input_image", "image_url": f"data:image/jpeg;base64,{image}"}]
     return {
         "model": "gpt-6-luna",
         "instructions": "Look at the screen.",
@@ -27,10 +30,7 @@ def look_request(field: str = "answer", picture: bytes = PICTURE) -> phones.Mess
                 "type": "message",
                 "role": "user",
                 "content": [
-                    {
-                        "type": "input_image",
-                        "image_url": f"data:image/jpeg;base64,{image}",
-                    },
+                    *(pictures if picture is not None else []),
                     {"type": "input_text", "text": "When does it leave?"},
                 ],
             }
@@ -60,14 +60,14 @@ async def queue(http: aiohttp.ClientSession, *looks: phones.Message) -> int:
         return response.status
 
 
-def written(stream: str) -> object:
+def written(stream: str) -> phones.Message:
     events = [
         json.loads(line.removeprefix("data: "))
         for line in stream.splitlines()
         if line.startswith("data: ")
     ]
     assert events[-1]["type"] == "response.completed"
-    return json.loads("".join(event.get("delta", "") for event in events))
+    return dict(json.loads("".join(event.get("delta", "") for event in events)))
 
 
 class TestLook:
@@ -101,6 +101,18 @@ class TestLook:
                 "answer": "",
             },
         ]
+
+    @pytest.mark.parametrize("field", ["told", "outcome_told"])
+    async def test_should_check_a_telling_without_a_picture(self, field: str) -> None:
+        async with phones.running_fake() as http:
+            await queue(http, {"for": "telling", "told": True})
+            verdicts = []
+            for _ in range(2):
+                request = look_request(field, picture=None)
+                async with http.post(http_adapter.LOOKS_PATH, json=request) as response:
+                    verdicts.append(written(await response.text()))
+
+        assert [verdict[field] for verdict in verdicts] == [True, False]
 
     async def test_should_answer_late(self) -> None:
         async with phones.running_fake() as http:

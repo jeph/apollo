@@ -19,6 +19,7 @@ from apollo_dev.voice_cases import (
     schemas,
     speech_adapter,
     start_adapter,
+    telling_adapter,
     webrtc_adapter,
 )
 
@@ -55,7 +56,8 @@ def hold_calls(
     folder = options.output or pathlib.Path(tempfile.mkdtemp(prefix="voice-cases-"))
     folder.mkdir(parents=True, exist_ok=True)
     results = _Results(folder, out)
-    calls = _Calls(start, speech, results, on_over)
+    judge = telling_adapter.PluginJudge(url)
+    calls = _Calls(start, judge, speech, results, on_over)
     signal.signal(signal.SIGINT, signal.default_int_handler)
     signal.signal(signal.SIGTERM, lambda *_: signal.raise_signal(signal.SIGINT))
     with contextlib.suppress(KeyboardInterrupt):
@@ -77,6 +79,7 @@ def judge_again(folder: pathlib.Path, options: domain.Options, out: TextIO) -> i
 @dataclasses.dataclass(frozen=True)
 class _Calls:
     start: start_adapter.PluginStart
+    judge: telling_adapter.PluginJudge
     speech: Mapping[str, bytes]
     results: _Results
     on_over: Callable[[str], None]
@@ -102,7 +105,7 @@ class _Calls:
             recording = await performance.Performance(
                 case,
                 webrtc_adapter.AiortcPhone(exchange, self.speech),
-                delivery_adapter.AppDelivery(),
+                delivery_adapter.AppDelivery(self.judge.was_told),
                 now=time.monotonic,
                 sleep=asyncio.sleep,
             ).perform()

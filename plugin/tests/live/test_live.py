@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from apollo_plugin.live import domain, rpc_adapter
+from apollo_plugin.live import call_context, domain, rpc_adapter
 from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.rpc import jsonrpc_adapter
 
@@ -53,6 +53,18 @@ class _Screens:
         return self._outcome
 
 
+class _Judge:
+    def __init__(self, *, outcome: bool | domain.LiveError) -> None:
+        self._outcome = outcome
+        self.tellings: list[domain.Telling] = []
+
+    async def was_told(self, telling: domain.Telling) -> bool:
+        self.tellings.append(telling)
+        if isinstance(self._outcome, domain.LiveError):
+            raise self._outcome
+        return self._outcome
+
+
 class _ClosedChannel:
     async def send_message(self, payload: bytes) -> None:
         raise AssertionError(payload)
@@ -65,14 +77,13 @@ class _ClosedChannel:
 
 
 def _call(
-    calls: domain.CallStarter | None,
+    service: domain.LiveService,
     method: str,
     params: dict[str, object],
     *,
     paired: bool = True,
-    screens: domain.ScreenReader | None = None,
 ) -> dict[str, Any]:
-    live = rpc_adapter.LiveRpcAdapter(domain.LiveService(calls, screens))
+    live = rpc_adapter.LiveRpcAdapter(service)
     session = jsonrpc_adapter.JsonRpcNoiseSession(
         _ClosedChannel(),
         rpc_domain.CoreRpcService(
@@ -94,7 +105,7 @@ def _start(
     paired: bool = True,
 ) -> dict[str, Any]:
     return _call(
-        calls,
+        domain.LiveService(calls),
         "start_live",
         {
             "conversation_id": conversation_id,
@@ -240,10 +251,9 @@ class TestLookingAtTheScreen:
         image = base64.b64encode(_LARGE_JPEG).decode()
 
         reply = _call(
-            None,
+            domain.LiveService(None, screens),
             "look_at_screen",
             {"image_base64": image, "question": "What does she want?"},
-            screens=screens,
         )
 
         assert reply["result"] == ({} if text is None else {"text": text})
@@ -264,18 +274,77 @@ class TestLookingAtTheScreen:
         self, error: domain.LiveError, reason: str
     ) -> None:
         reply = _call(
-            None,
+            domain.LiveService(None, _Screens(error)),
             "look_at_screen",
             {"image_base64": "/9j/AAE="},
-            screens=_Screens(error),
         )
 
         assert reply["error"]["data"]["reason"] == reason
 
     def test_should_refuse_an_unpaired_phone(self) -> None:
         reply = _call(
-            None, "look_at_screen", {"image_base64": "/9j/AAE="}, paired=False
+            domain.LiveService(None),
+            "look_at_screen",
+            {"image_base64": "/9j/AAE="},
+            paired=False,
         )
+
+        assert reply["error"]["data"]["reason"] == "unauthorized"
+
+
+_CUT_OFF_TELLING: dict[str, object] = {
+    "text": "The train leaves at 9:39 🚆",
+    "said": [
+        {"speaker": "voice", "text": "The train leaves at", "cut_off": True},
+        {"speaker": "user", "text": "Hold on."},
+    ],
+}
+
+
+def _check(judge: domain.TellingJudge | None, *, paired: bool = True) -> dict[str, Any]:
+    service = domain.LiveService(None, judge=judge)
+    return _call(service, "check_telling", _CUT_OFF_TELLING, paired=paired)
+
+
+class TestCheckingATelling:
+    @pytest.mark.parametrize("is_told", [True, False])
+    def test_should_say_whether_the_user_heard_it(self, *, is_told: bool) -> None:
+        judge = _Judge(outcome=is_told)
+
+        reply = _check(judge)
+
+        assert reply["result"] == {"is_told": is_told}
+        assert judge.tellings == [
+            domain.Telling(
+                "The train leaves at 9:39 🚆",
+                (
+                    domain.SaidLine(
+                        call_context.Speaker.VOICE,
+                        "The train leaves at",
+                        is_cut_off=True,
+                    ),
+                    domain.SaidLine(call_context.Speaker.USER, "Hold on."),
+                ),
+            )
+        ]
+
+    @pytest.mark.parametrize(
+        ("judge", "reason"),
+        [
+            (_Judge(outcome=domain.RefusedError("Too many")), "live_refused"),
+            (_Judge(outcome=domain.TooSlowError()), "live_too_slow"),
+            (None, "live_unavailable"),
+        ],
+    )
+    def test_should_tell_the_phone_why_nobody_checked(
+        self, judge: domain.TellingJudge | None, reason: str
+    ) -> None:
+        reply = _check(judge)
+
+        assert reply["error"]["data"]["reason"] == reason
+
+    def test_should_refuse_an_unpaired_phone(self) -> None:
+        reply = _check(None, paired=False)
 
         assert reply["error"]["data"]["reason"] == "unauthorized"
 
@@ -322,8 +391,20 @@ class _SlowCalls:
         return _STATUS
 
 
-def _serve(channel: _PhoneChannel, calls: domain.CallStarter) -> asyncio.Task[None]:
-    live = rpc_adapter.LiveRpcAdapter(domain.LiveService(calls))
+class _SlowScreens:
+    def __init__(self) -> None:
+        self.finish = asyncio.Event()
+
+    async def describe(self, jpeg: bytes) -> str | None:
+        await self.finish.wait()
+        return f"{len(jpeg)} bytes"
+
+    async def answer(self, question: str, jpeg: bytes) -> str | None:
+        raise AssertionError(question, jpeg)
+
+
+def _serve(channel: _PhoneChannel, service: domain.LiveService) -> asyncio.Task[None]:
+    live = rpc_adapter.LiveRpcAdapter(service)
     session = jsonrpc_adapter.JsonRpcNoiseSession(
         channel,
         rpc_domain.CoreRpcService(
@@ -337,7 +418,7 @@ class TestSlowStart:
     def test_should_answer_other_requests_while_a_call_starts(self) -> None:
         async def exercise() -> tuple[dict[str, Any], dict[str, Any]]:
             channel, calls = _PhoneChannel(), _SlowCalls()
-            serving = _serve(channel, calls)
+            serving = _serve(channel, domain.LiveService(calls))
             channel.request(1, "start_live", conversation_id="trip", offer_sdp="v=0")
             await calls.started.wait()
             channel.request(2, "hello", protocol_version=rpc_domain.PROTOCOL_VERSION)
@@ -360,7 +441,7 @@ class TestSlowStart:
     def test_should_give_up_the_start_when_the_phone_disconnects(self) -> None:
         async def exercise() -> tuple[bool, bool]:
             channel, calls = _PhoneChannel(), _SlowCalls()
-            serving = _serve(channel, calls)
+            serving = _serve(channel, domain.LiveService(calls))
             channel.request(1, "start_live", conversation_id="trip", offer_sdp="v=0")
             await calls.started.wait()
             channel.inbound.put_nowait(None)
@@ -372,7 +453,9 @@ class TestSlowStart:
 
 class TestStatus:
     def test_should_tell_the_phone_the_sign_in_and_the_voices(self) -> None:
-        reply = _call(_Calls(domain.UnavailableError()), "live_status", {})
+        reply = _call(
+            domain.LiveService(_Calls(domain.UnavailableError())), "live_status", {}
+        )
 
         assert reply["result"] == {
             "is_signed_in": False,
@@ -388,9 +471,29 @@ class TestStatus:
     def test_should_say_nothing_without_calls(
         self, *, paired: bool, reason: str
     ) -> None:
-        reply = _call(None, "live_status", {}, paired=paired)
+        reply = _call(domain.LiveService(None), "live_status", {}, paired=paired)
 
         assert reply["error"]["data"]["reason"] == reason
+
+
+class TestSlowLooks:
+    def test_should_check_a_telling_while_many_looks_are_running(self) -> None:
+        async def exercise() -> dict[str, Any]:
+            channel, screens = _PhoneChannel(), _SlowScreens()
+            judge = _Judge(outcome=True)
+            serving = _serve(channel, domain.LiveService(None, screens, judge))
+            for look in range(4):
+                channel.request(look, "look_at_screen", image_base64="/9j/AAE=")
+            channel.request(4, "check_telling", **_CUT_OFF_TELLING)
+            checked = await channel.reply()
+            screens.finish.set()
+            channel.inbound.put_nowait(None)
+            await serving
+            return checked
+
+        checked = asyncio.run(asyncio.wait_for(exercise(), 5))
+
+        assert checked == {"jsonrpc": "2.0", "id": 4, "result": {"is_told": True}}
 
 
 class TestAvailability:
@@ -407,7 +510,7 @@ class TestAvailability:
     ) -> None:
         version = rpc_domain.PROTOCOL_VERSION
 
-        reply = _call(calls, "hello", {"protocol_version": version})
+        reply = _call(domain.LiveService(calls), "hello", {"protocol_version": version})
 
         assert reply["result"] == {
             "protocol_version": version,

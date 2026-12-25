@@ -16,6 +16,7 @@ DEFAULT_TEXT = "The fake voice can't see, but the picture arrived."
 class Kind(enum.Enum):
     NOTE = "note"
     QUESTION = "question"
+    TELLING = "telling"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -36,6 +37,7 @@ class Look:
     kind: Kind
     text: str | None = None
     orders: tuple[str, ...] = ()
+    is_told: bool = False
     delay_seconds: float = 0
     failure: Failure | None = None
 
@@ -45,7 +47,7 @@ class AskedLook:
     kind: Kind
     model: str
     asked: str
-    picture_bytes: int
+    picture_bytes: int | None
     headers: Mapping[str, object]
 
 

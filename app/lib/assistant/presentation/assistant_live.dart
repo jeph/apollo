@@ -12,6 +12,7 @@ import 'package:apollo/live/domain/live_microphone.dart';
 import 'package:apollo/live/domain/live_session.dart';
 import 'package:apollo/live/domain/live_settings.dart';
 import 'package:apollo/live/domain/live_state.dart';
+import 'package:apollo/live/domain/telling_judge.dart';
 import 'package:apollo/live/domain/voice_call.dart';
 import 'package:apollo/phone_control/domain/phone_bridge.dart';
 import 'package:flutter/foundation.dart';
@@ -34,6 +35,7 @@ final class AssistantLive extends ChangeNotifier {
     required this._microphone,
     required this._openChat,
     required this._createVoice,
+    required this._judge,
     required this._service,
     required this._introduction,
     required this._settings,
@@ -50,6 +52,7 @@ final class AssistantLive extends ChangeNotifier {
   /// Goes on in the given chat, or in a new one.
   final Future<LiveChat> Function(String? conversationId) _openChat;
   final VoiceCall Function(String conversationId) _createVoice;
+  final TellingJudge _judge;
   final ChatService _service;
   final LiveIntroductionRepository _introduction;
   final LiveSettings _settings;
@@ -338,6 +341,7 @@ final class AssistantLive extends ChangeNotifier {
       microphone: _microphone,
       chat: chat,
       voice: _createVoice(chat.conversationId),
+      judge: _judge,
       phoneAccess: phoneAccess,
       quietTime: _settings.quietTime,
       startTimer: _startTimer,

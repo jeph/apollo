@@ -8,6 +8,7 @@ import 'package:apollo/live/domain/live_call.dart';
 import 'package:apollo/live/domain/live_state.dart';
 import 'package:apollo/live/domain/news.dart';
 import 'package:apollo/live/domain/telling.dart';
+import 'package:apollo/live/domain/telling_judge.dart';
 import 'package:apollo/live/domain/voice_call.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 
@@ -17,11 +18,12 @@ final class NewsDelivery {
   new({
     required this._call,
     required this._voice,
-    required Timer Function(Duration, void Function()) startTimer,
+    required this._judge,
+    required this._startTimer,
     this._rules = const DeliveryRules(),
-  }) : _pause = ConversationPause(startTimer: startTimer, rules: _rules) {
+  }) : _pause = ConversationPause(startTimer: _startTimer, rules: _rules) {
     _subscriptions = [
-      _call.events.listen(_onEvent, onDone: _onEnd),
+      _call.events.listen(_onEvent, onDone: () => unawaited(_onEnd())),
       _call.states.listen(_followHold),
       _voice.microphoneLevel.listen(
         (level) => _pause.hearMicrophone(_hearsUser ? level : 0),
@@ -31,6 +33,8 @@ final class NewsDelivery {
 
   final LiveCall _call;
   final VoiceCall _voice;
+  final TellingJudge _judge;
+  final Timer Function(Duration, void Function()) _startTimer;
   final DeliveryRules _rules;
   final ConversationPause _pause;
   late final List<StreamSubscription<void>> _subscriptions;
@@ -41,6 +45,7 @@ final class NewsDelivery {
   final _earlyNotes = <String>[];
   final _settled = <GivenNews>[];
   GivenNews? _outstanding;
+  Future<bool>? _judgement;
   bool _wasAnswered = false;
   bool _isOnHold = false;
 
@@ -154,6 +159,7 @@ final class NewsDelivery {
   void _tellNext() {
     final next = GivenNews(_queue.removeFirst(), _rules);
     _outstanding = next;
+    _judgement = null;
     _showWhetherResultIsNext();
     _tell(next, TellingReason.isNew);
   }
@@ -203,10 +209,16 @@ final class NewsDelivery {
         }
         _earlyNotes.clear();
         _waitForGap();
-      case UserStartedSpeaking() || UserSaid(isFinal: false):
-        _hasUserSpoken = true;
-        _wasAnswered = true;
+      case UserStartedSpeaking():
         _onUserSpoke();
+      case UserSaid(isFinal: false, :final turnId, :final text):
+        _onUserSpoke();
+        if (_isOnHold) return;
+        _outstanding?.record(turnId, (
+          isUser: true,
+          text: text,
+          isCutOff: false,
+        ));
       case VoiceSaid():
         _onVoiceSaid(event);
       case _:
@@ -216,6 +228,8 @@ final class NewsDelivery {
   /// The voice may be cut off before it has said a word, and then its turn has
   /// no text that would show it.
   void _onUserSpoke() {
+    _hasUserSpoken = true;
+    _wasAnswered = true;
     final outstanding = _outstanding;
     if (outstanding == null || !_pause.isVoiceTalking) return;
     if (outstanding.isBeingFinished) outstanding.isPartlyHeard = true;
@@ -227,34 +241,62 @@ final class NewsDelivery {
       _mayTurnBeAnswer = _hasUserSpoken;
       _hasUserSpoken = false;
     }
-    if (said.turn == VoiceTurn.ongoing || _isOnHold) return;
-    final words = longWordsOf(said.text);
-    final wasInterrupted = said.turn == VoiceTurn.cutOff || _hasUserSpoken;
+    if (_isOnHold) return;
     final outstanding = _outstanding;
-    if (outstanding == null || said.turnId == _turnIdBeforeTelling) {
+    final isLate = said.turnId == _turnIdBeforeTelling;
+    final isCutOff = said.turn == VoiceTurn.cutOff;
+    if (!isLate) {
+      outstanding?.record(said.turnId, (
+        isUser: false,
+        text: said.text,
+        isCutOff: isCutOff,
+      ));
+    }
+    if (said.turn == VoiceTurn.ongoing) return;
+    final words = longWordsOf(said.text);
+    if (outstanding == null || isLate) {
       if (said.turn == VoiceTurn.finished) _findToldLate(words);
       return;
     }
-    final length = said.text.length;
-    final hasMore = outstanding.hear(words, length: length);
-    if (said.turn == VoiceTurn.finished) {
-      final inSilence = !_mayTurnBeAnswer && !wasInterrupted;
-      final wasTold = inSilence && !outstanding.wasInterrupted
-          ? _wasToldInSilence(outstanding, words)
-          : (inSilence || !_isAboutOther(outstanding, words)) &&
-                (outstanding.isToldBy(words, length: length) ||
-                    hasMore && outstanding.isFinished(inSilence: inSilence));
-      if (wasTold) {
-        _settle(outstanding, NewsOutcome.told);
-        return;
-      }
-      _findToldLate(words);
+    outstanding.hear(words);
+    final wasInterrupted = isCutOff || _hasUserSpoken;
+    final isInDoubt =
+        wasInterrupted || _mayTurnBeAnswer || outstanding.wasInterrupted;
+    if (!isInDoubt && _wasToldInSilence(outstanding, words)) {
+      _settle(outstanding, NewsOutcome.told);
+      return;
     }
+    if (said.turn == VoiceTurn.finished) _findToldLate(words);
     if (wasInterrupted &&
         (outstanding.isBeingFinished || outstanding.shareIn(words) != 0)) {
       outstanding.isPartlyHeard = true;
     }
     _pause.waitFor(_rules.retryPause, () => _onNotTold(outstanding));
+    if (isInDoubt) unawaited(_settleOnceTold(outstanding));
+  }
+
+  Future<void> _settleOnceTold(GivenNews given) async {
+    if (!given.startJudgement()) return;
+    final wasTold = await (_judgement = _judgeInTime(given));
+    if (wasTold && !_hasEnded && identical(_outstanding, given)) {
+      _settle(given, NewsOutcome.told);
+    }
+  }
+
+  Future<bool> _judgeInTime(GivenNews given) async {
+    final late = Completer<bool?>();
+    final timer = _startTimer(_rules.longestJudgement, late.complete);
+    final verdict = await Future.any([
+      _judge.wasTold(
+        given.excerpt,
+        isSummary: given.isSummary,
+        said: given.said,
+      ),
+      late.future,
+    ]);
+    timer.cancel();
+    given.isUndecided = verdict == null;
+    return verdict ?? false;
   }
 
   /// The voice had hardly another reason to speak, so little of the news is
@@ -297,14 +339,18 @@ final class NewsDelivery {
     }
   }
 
-  void _onEnd() {
+  Future<void> _onEnd() async {
     _pause.dispose();
     for (final subscription in _subscriptions) {
       unawaited(subscription.cancel());
     }
     final outstanding = _outstanding;
     if (outstanding != null && !outstanding.isWithdrawn) {
-      _report(outstanding.news, NewsOutcome.leftUnread);
+      final wasTold = await _judgement ?? false;
+      _report(
+        outstanding.news,
+        wasTold ? NewsOutcome.told : NewsOutcome.leftUnread,
+      );
     }
     for (final news in _queue) {
       _report(news, NewsOutcome.leftUnread);

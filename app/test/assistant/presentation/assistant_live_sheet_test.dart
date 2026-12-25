@@ -17,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../live/domain/fake_live_microphone.dart';
+import '../../live/domain/fake_telling_judge.dart';
 import '../../live/domain/fake_timers.dart';
 import '../../live/domain/fake_voice_call.dart';
 import '../../support/assistant_fakes.dart';

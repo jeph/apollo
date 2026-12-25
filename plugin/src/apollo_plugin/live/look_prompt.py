@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from apollo_plugin.live import fast_model
+
 AIMED_AT_ASSISTANTS = "aimed_at_assistants"
 CUT_OFF = "cut_off"
 NOTE = "note"
@@ -87,25 +89,14 @@ assistant. Otherwise an empty string.\
 """
 
 _TEXTS_SCHEMA = {"type": "array", "items": {"type": "string"}}
-
-
-def _object_schema(properties: dict[str, object]) -> dict[str, object]:
-    return {
-        "type": "object",
-        "properties": properties,
-        "required": list(properties),
-        "additionalProperties": False,
-    }
-
-
-NOTE_SCHEMA = _object_schema(
+NOTE_SCHEMA = fast_model.object_schema(
     {
         AIMED_AT_ASSISTANTS: _TEXTS_SCHEMA,
         CUT_OFF: _TEXTS_SCHEMA,
         NOTE: {"type": "string"},
     }
 )
-ANSWER_SCHEMA = _object_schema(
+ANSWER_SCHEMA = fast_model.object_schema(
     {
         AIMED_AT_ASSISTANTS: _TEXTS_SCHEMA,
         CUT_OFF: _TEXTS_SCHEMA,

@@ -31,13 +31,13 @@ def parse_request(payload: JsonObject, headers: Mapping[str, object]) -> desk.As
             for item in json_fields.as_list(message.get("content"), "content")
         )
     }
-    picture = json_fields.as_object(content.get("input_image"), "input_image")
+    kind = _kind_of(payload)
     words = json_fields.as_object(content.get("input_text"), "input_text")
     return desk.AskedLook(
-        kind=_kind_of(payload),
+        kind=kind,
         model=json_fields.read_text(payload, "model"),
         asked=json_fields.read_text(words, "text"),
-        picture_bytes=_picture_size(json_fields.read_text(picture, "image_url")),
+        picture_bytes=None if kind is desk.Kind.TELLING else _picture_size(content),
         headers=headers,
     )
 
@@ -54,10 +54,14 @@ def _kind_of(payload: JsonObject) -> desk.Kind:
     source = payload
     for name in ("text", "format", "schema", "properties"):
         source = json_fields.as_object(source.get(name), name)
+    if source.keys() & {"told", "outcome_told"}:
+        return desk.Kind.TELLING
     return desk.Kind.NOTE if "note" in source else desk.Kind.QUESTION
 
 
-def _picture_size(url: str) -> int:
+def _picture_size(content: Mapping[str, JsonObject]) -> int:
+    image = json_fields.as_object(content.get("input_image"), "input_image")
+    url = json_fields.read_text(image, "image_url")
     try:
         picture = base64.b64decode(url.removeprefix(_JPEG_URL), validate=True)
     except binascii.Error:
@@ -86,6 +90,14 @@ def format_stream(look: desk.Look) -> bytes:
 
 
 def _output(look: desk.Look) -> dict[str, object]:
+    if look.kind is desk.Kind.TELLING:
+        return {
+            "missing": [] if look.is_told else ["all of it"],
+            "told": look.is_told,
+            "to_do": "",
+            "outcome_told": look.is_told,
+            "to_do_told": look.is_told,
+        }
     text = look.text or ""
     orders = {"aimed_at_assistants": look.orders}
     if look.kind is desk.Kind.NOTE:

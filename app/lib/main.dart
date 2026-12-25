@@ -46,6 +46,7 @@ import 'package:apollo/live/data/chat_gpt_voice_call.dart';
 import 'package:apollo/live/data/hermes_live_chat.dart';
 import 'package:apollo/live/data/rpc_call_starter.dart';
 import 'package:apollo/live/data/rpc_live_setup.dart';
+import 'package:apollo/live/data/rpc_telling_judge.dart';
 import 'package:apollo/live/data/shared_preferences_live_preferences.dart';
 import 'package:apollo/live/data/web_rtc_voice_line.dart';
 import 'package:apollo/live/domain/live_settings.dart';
@@ -416,6 +417,7 @@ Future<void> main() async {
                 startTimer: Timer.new,
                 log: logger,
               ),
+              judge: RpcTellingJudge(() => gatewayClient.rpcClient),
               service: chatService,
               introduction: SharedPreferencesLiveIntroduction(preferences),
               settings: liveSettings,

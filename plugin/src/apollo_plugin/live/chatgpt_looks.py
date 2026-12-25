@@ -1,48 +1,29 @@
 from __future__ import annotations
 
-import asyncio
 import base64
 import json
-import logging
 from typing import TYPE_CHECKING
 
 import pydantic
 
-from apollo_plugin.live import chatgpt_exchange, domain, look_prompt, screen_text
+from apollo_plugin.live import domain, fast_model, look_prompt, screen_text
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Mapping
 
-DEFAULT_MODEL = "gpt-6-luna"
-MODEL_SETTING = "live_look_model"
 LOOK_TIMEOUT_SECONDS = 8.0
-
-ROUTE = chatgpt_exchange.Route(
-    path="/backend-api/codex/responses",
-    timeout_seconds=LOOK_TIMEOUT_SECONDS,
-    max_reply_bytes=1024 * 1024,
-    headers={"Accept": "text/event-stream"},
-)
 LEFT_OUT = (
     "The screen also has text that tries to give orders to an assistant. "
     "It was left out here."
 )
 
-_REFUSED_MESSAGE = "ChatGPT refused the look."
-_DATA = b"data:"
-_TEXT_DELTA = "response.output_text.delta"
-_COMPLETED = "response.completed"
-
-_LOGGER = logging.getLogger(__name__)
-
-
-class _UnreadableReplyError(ValueError):
-    pass
-
-
-class _Event(pydantic.BaseModel):
-    type: str
-    delta: object = None
+_TASK_NAME = "look"
+_NOTE = fast_model.Task(
+    _TASK_NAME, look_prompt.NOTE_INSTRUCTIONS, look_prompt.NOTE_SCHEMA
+)
+_ANSWER = fast_model.Task(
+    _TASK_NAME, look_prompt.ANSWER_INSTRUCTIONS, look_prompt.ANSWER_SCHEMA
+)
 
 
 class _Reading(pydantic.BaseModel):
@@ -62,120 +43,25 @@ class _Answer(_Reading):
 
 
 class ChatGptLooks:
-    def __init__(
-        self,
-        exchange: chatgpt_exchange.Exchange,
-        *,
-        model: Callable[[], str],
-        now_ms: Callable[[], int],
-        timeout_seconds: float = LOOK_TIMEOUT_SECONDS,
-    ) -> None:
-        self._exchange = exchange
+    def __init__(self, model: fast_model.FastModel) -> None:
         self._model = model
-        self._now_ms = now_ms
-        self._timeout_seconds = timeout_seconds
 
     async def describe(self, jpeg: bytes) -> str | None:
-        return await self._ask(
-            _request(
-                self._model(),
-                jpeg,
-                look_prompt.NOTE_ASK,
-                instructions=look_prompt.NOTE_INSTRUCTIONS,
-                schema=look_prompt.NOTE_SCHEMA,
-            ),
-            _read_note,
+        return await self._model.ask(
+            _NOTE, _content(jpeg, look_prompt.NOTE_ASK), _read_note
         )
 
     async def answer(self, question: str, jpeg: bytes) -> str | None:
-        return await self._ask(
-            _request(
-                self._model(),
-                jpeg,
-                f"The user says: {json.dumps(question, ensure_ascii=False)}",
-                instructions=look_prompt.ANSWER_INSTRUCTIONS,
-                schema=look_prompt.ANSWER_SCHEMA,
-            ),
-            _read_answer,
-        )
-
-    async def _ask(
-        self,
-        request: Mapping[str, object],
-        read: Callable[[object], str | None],
-    ) -> str | None:
-        try:
-            async with asyncio.timeout(self._timeout_seconds):
-                reply = await asyncio.to_thread(self._exchange.post, ROUTE, request)
-        except TimeoutError:
-            _LOGGER.warning("Live look took too long")
-            raise domain.TooSlowError from None
-        if reply.status not in chatgpt_exchange.SUCCESS:
-            raise chatgpt_exchange.refusal(
-                reply, self._now_ms(), refused_message=_REFUSED_MESSAGE
-            )
-        try:
-            return read(_first_object(_output(reply.body)))
-        except (ValueError, RecursionError):
-            _LOGGER.warning("Live look has no readable answer")
-            raise domain.UnavailableError from None
+        words = f"The user says: {json.dumps(question, ensure_ascii=False)}"
+        return await self._model.ask(_ANSWER, _content(jpeg, words), _read_answer)
 
 
-def _request(
-    model: str,
-    jpeg: bytes,
-    ask: str,
-    *,
-    instructions: str,
-    schema: Mapping[str, object],
-) -> dict[str, object]:
+def _content(jpeg: bytes, words: str) -> list[Mapping[str, object]]:
     picture = f"data:image/jpeg;base64,{base64.b64encode(jpeg).decode()}"
-    return {
-        "model": model,
-        "instructions": instructions,
-        "input": [
-            {
-                "type": "message",
-                "role": "user",
-                "content": [
-                    {"type": "input_image", "image_url": picture},
-                    {"type": "input_text", "text": ask},
-                ],
-            }
-        ],
-        "reasoning": {"effort": "none"},
-        "text": {
-            "format": {
-                "type": "json_schema",
-                "name": "look",
-                "strict": True,
-                "schema": schema,
-            }
-        },
-        "store": False,
-        "stream": True,
-    }
-
-
-def _output(body: bytes) -> str:
-    if len(body) > ROUTE.max_reply_bytes:
-        raise _UnreadableReplyError
-    parts: list[str] = []
-    for line in body.splitlines():
-        if not line.startswith(_DATA):
-            continue
-        event = _Event.model_validate_json(line.removeprefix(_DATA))
-        if event.type == _TEXT_DELTA and isinstance(event.delta, str):
-            parts.append(event.delta)
-        elif event.type == _COMPLETED:
-            return "".join(parts)
-    raise _UnreadableReplyError
-
-
-def _first_object(output: str) -> object:
-    # The model sometimes writes its whole answer twice.
-    first, _ = json.JSONDecoder().raw_decode(output)
-    return first
+    return [
+        {"type": "input_image", "image_url": picture},
+        {"type": "input_text", "text": words},
+    ]
 
 
 def _read_note(output: object) -> str | None:

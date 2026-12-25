@@ -43,6 +43,7 @@ _DEFERRED_METHODS = frozenset(
         rpc_domain.METHOD_START_LIVE,
         rpc_domain.METHOD_LOOK_AT_SCREEN,
         rpc_domain.METHOD_LIVE_STATUS,
+        rpc_domain.METHOD_CHECK_TELLING,
     }
 )
 
@@ -416,6 +417,12 @@ def build_rpc_methods(
                 service.handle_live_status,
                 wire_models.live_status_result_from_domain,
             ),
+            _bind_async_method(
+                contract.CHECK_TELLING,
+                wire_models.check_telling_params_to_domain,
+                service.handle_check_telling,
+                wire_models.check_telling_result_from_domain,
+            ),
         )
     )
 
@@ -446,7 +453,7 @@ class JsonRpcNoiseSession:
         )
         self._methods[name] = handler
         self._send_lock = asyncio.Lock()
-        self._deferred: set[asyncio.Task[None]] = set()
+        self._deferred: dict[asyncio.Task[None], str] = {}
         self._pending_registration = False
         self._registered = False
         if event_observer is not None:
@@ -490,18 +497,18 @@ class JsonRpcNoiseSession:
         except (ValueError, RecursionError):
             return _parse_error_payload("Invalid JSON")
 
-        if (
-            can_defer
-            and len(self._deferred) < self._max_pending_pushes
-            and isinstance(request, dict)
-            and request.get("method") in _DEFERRED_METHODS
-        ):
+        if can_defer and isinstance(request, dict) and self._can_defer(request):
             task = asyncio.create_task(self._reply_later(request_text, request))
-            self._deferred.add(task)
+            self._deferred[task] = request["method"]
             task.add_done_callback(self._reply_done)
             await asyncio.sleep(0)
             return None
         return await self._dispatch(request_text, request)
+
+    def _can_defer(self, request: Mapping[str, object]) -> bool:
+        method = request.get("method")
+        running = list(self._deferred.values()).count(str(method))
+        return method in _DEFERRED_METHODS and running < self._max_pending_pushes
 
     async def _reply_later(self, text: str, request: dict[str, Any]) -> None:
         reply = await self._dispatch(text, request)
@@ -509,7 +516,7 @@ class JsonRpcNoiseSession:
             await self._send_bytes(reply)
 
     def _reply_done(self, task: asyncio.Task[None]) -> None:
-        self._deferred.discard(task)
+        del self._deferred[task]
         if not task.cancelled() and (error := task.exception()) is not None:
             _LOGGER.warning("Deferred response failed: %s", type(error).__name__)
 

@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 
     from apollo_fake_voice.json_fields import JsonObject
 
-_LOOK_FIELDS = {"for", "text", "orders", "delay", "refuse"}
+_LOOK_FIELDS = {"for", "text", "orders", "told", "delay", "refuse"}
 
 
 def parse_looks(payload: JsonObject) -> tuple[desk.Look, ...]:
@@ -29,6 +29,7 @@ def _parse_look(source: JsonObject) -> desk.Look:
         kind=_parse_kind(json_fields.read_text(source, "for")),
         text=json_fields.read_optional_text(source, "text"),
         orders=json_fields.read_texts(source, "orders"),
+        is_told=json_fields.read_flag(source, "told", default=False),
         delay_seconds=json_fields.read_seconds(source, "delay", default=0),
         failure=None
         if refusal is None

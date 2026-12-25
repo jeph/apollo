@@ -752,6 +752,29 @@ class LiveStatusResult(ApolloWireModel):
     default_voice: str = pydantic.Field(pattern=live_domain.VOICE_PATTERN)
 
 
+class SaidLineWire(ApolloWireModel):
+    speaker: WireSpeaker = pydantic.Field(strict=False)
+    text: str = pydantic.Field(
+        min_length=1, max_length=live_domain.MAX_SAID_LINE_LENGTH, repr=False
+    )
+    cut_off: bool = pydantic.Field(default=False, exclude_if=lambda value: not value)
+
+
+class CheckTellingParams(ApolloWireModel):
+    model_config = pydantic.ConfigDict(extra="forbid", hide_input_in_errors=True)
+    text: str = pydantic.Field(
+        min_length=1, max_length=live_domain.MAX_TOLD_TEXT_LENGTH, repr=False
+    )
+    is_summary: bool = pydantic.Field(default=False, exclude_if=lambda value: not value)
+    said: list[SaidLineWire] = pydantic.Field(
+        min_length=1, max_length=live_domain.MAX_SAID_LINES
+    )
+
+
+class CheckTellingResult(ApolloWireModel):
+    is_told: bool
+
+
 class InboxCardWire(_AcknowledgableEvent):
     card_id: _InboxCardId
     title: str | None = None
@@ -1676,3 +1699,23 @@ def look_at_screen_result_from_domain(
     response: rpc_domain.LookAtScreenResponse,
 ) -> LookAtScreenResult:
     return LookAtScreenResult(text=response.text)
+
+
+def check_telling_params_to_domain(
+    params: CheckTellingParams,
+) -> rpc_domain.CheckTellingRequest:
+    said = tuple(
+        live_domain.SaidLine(
+            live_context.Speaker(line.speaker), line.text, is_cut_off=line.cut_off
+        )
+        for line in params.said
+    )
+    return rpc_domain.CheckTellingRequest(
+        live_domain.Telling(params.text, said, is_summary=params.is_summary)
+    )
+
+
+def check_telling_result_from_domain(
+    response: rpc_domain.CheckTellingResponse,
+) -> CheckTellingResult:
+    return CheckTellingResult(is_told=response.is_told)

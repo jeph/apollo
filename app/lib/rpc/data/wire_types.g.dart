@@ -266,6 +266,47 @@ final class CancelQueuedResult {
   Map<String, dynamic> toJson() => {'cancelled': cancelled};
 }
 
+final class CheckTellingParams {
+  CheckTellingParams({this.isSummary, required this.said, required this.text});
+
+  final bool? isSummary;
+  final List<SaidLineWire> said;
+  final String text;
+
+  factory CheckTellingParams.fromJson(Map<String, dynamic> json) {
+    if (json.keys.any(
+      (key) => !const {'is_summary', 'said', 'text'}.contains(key),
+    ))
+      throw const FormatException('Unexpected field in CheckTellingParams');
+    return CheckTellingParams(
+      isSummary: json['is_summary'] == null ? null : json['is_summary'] as bool,
+      said: [
+        for (final item in json['said'] as List<dynamic>)
+          SaidLineWire.fromJson(item),
+      ],
+      text: json['text'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    if (isSummary == true) 'is_summary': isSummary,
+    'said': said.map((item) => item.toJson()).toList(growable: false),
+    'text': text,
+  };
+}
+
+final class CheckTellingResult {
+  CheckTellingResult({required this.isTold});
+
+  final bool isTold;
+
+  factory CheckTellingResult.fromJson(Map<String, dynamic> json) {
+    return CheckTellingResult(isTold: json['is_told'] as bool);
+  }
+
+  Map<String, dynamic> toJson() => {'is_told': isTold};
+}
+
 final class ChoicePickerOptionWire {
   ChoicePickerOptionWire({
     required this.isCurrent,
@@ -1894,6 +1935,28 @@ final class RpcErrorData {
   };
 }
 
+final class SaidLineWire {
+  SaidLineWire({this.cutOff, required this.speaker, required this.text});
+
+  final bool? cutOff;
+  final WireSpeaker speaker;
+  final String text;
+
+  factory SaidLineWire.fromJson(Map<String, dynamic> json) {
+    return SaidLineWire(
+      cutOff: json['cut_off'] == null ? null : json['cut_off'] as bool,
+      speaker: WireSpeaker.fromJson(json['speaker']),
+      text: json['text'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    if (cutOff == true) 'cut_off': cutOff,
+    'speaker': speaker.toJson(),
+    'text': text,
+  };
+}
+
 final class ScreenRequestEventParams {
   ScreenRequestEventParams({
     required this.conversationId,
@@ -3048,6 +3111,7 @@ enum WireTurnStatus {
 const rpcMethodAck = 'ack';
 const rpcMethodBeginPush = 'begin_push';
 const rpcMethodCancelQueued = 'cancel_queued';
+const rpcMethodCheckTelling = 'check_telling';
 const rpcMethodClearPush = 'clear_push';
 const rpcMethodCommands = 'commands';
 const rpcMethodConfirmPush = 'confirm_push';
@@ -3142,6 +3206,14 @@ final class WireRequest<T> {
     rpcMethodCancelQueued,
     params.toJson(),
     CancelQueuedResult.fromJson,
+  );
+
+  static WireRequest<CheckTellingResult> checkTelling(
+    CheckTellingParams params,
+  ) => WireRequest._(
+    rpcMethodCheckTelling,
+    params.toJson(),
+    CheckTellingResult.fromJson,
   );
 
   static WireRequest<ClearPushResult> clearPush(ClearPushParams params) =>

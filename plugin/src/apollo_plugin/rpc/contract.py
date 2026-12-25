@@ -75,6 +75,9 @@ LOOK_AT_SCREEN = Method(
 LIVE_STATUS = Method(
     domain.METHOD_LIVE_STATUS, wire.LiveStatusParams, wire.LiveStatusResult
 )
+CHECK_TELLING = Method(
+    domain.METHOD_CHECK_TELLING, wire.CheckTellingParams, wire.CheckTellingResult
+)
 VISIBILITY = Method(
     domain.METHOD_VISIBILITY, wire.VisibilityParams, wire.VisibilityResult
 )
@@ -106,6 +109,7 @@ METHODS = (
     START_LIVE,
     LOOK_AT_SCREEN,
     LIVE_STATUS,
+    CHECK_TELLING,
 )
 
 NOTIFICATIONS = (VISIBILITY,)

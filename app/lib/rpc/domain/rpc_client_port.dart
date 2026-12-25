@@ -5,6 +5,7 @@ import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/message_search.dart';
+import 'package:apollo/live/domain/telling_judge.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
@@ -125,6 +126,13 @@ abstract interface class ApolloRpcClient {
   Future<String?> lookAtScreen(Uint8List jpeg, {String? question});
 
   Future<LiveStatus> liveStatus();
+
+  /// Whether the user has heard all of [text], given what was [said] since.
+  Future<bool> checkTelling(
+    String text, {
+    required bool isSummary,
+    required List<SaidLine> said,
+  });
 
   Stream<RpcServerEvent> get events;
 

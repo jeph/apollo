@@ -11,6 +11,7 @@ from apollo_plugin.live import (
     chatgpt_exchange,
     chatgpt_looks,
     domain,
+    fast_model,
     look_prompt,
 )
 
@@ -18,6 +19,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
 _NOW_MS = 1_797_000_000_000
+_TIMEOUT_SECONDS = 5.0
 _JPEG = b"\xff\xd8\xffprivate-picture"
 _JPEG_BASE64 = "/9j/cHJpdmF0ZS1waWN0dXJl"
 _QUESTION = 'What does "Nadia" want?'
@@ -35,7 +37,7 @@ class _Exchange:
     def post(
         self, route: chatgpt_exchange.Route, request: Mapping[str, object]
     ) -> chatgpt_exchange.Reply:
-        assert route == chatgpt_looks.ROUTE
+        assert route == fast_model.route(_TIMEOUT_SECONDS)
         self.requests.append(dict(request))
         return self._reply
 
@@ -99,13 +101,15 @@ def _answer(
 
 
 def _looks(
-    exchange: chatgpt_exchange.Exchange, timeout_seconds: float = 5
+    exchange: chatgpt_exchange.Exchange, timeout_seconds: float = _TIMEOUT_SECONDS
 ) -> chatgpt_looks.ChatGptLooks:
     return chatgpt_looks.ChatGptLooks(
-        exchange,
-        model=lambda: "gpt-look",
-        now_ms=lambda: _NOW_MS,
-        timeout_seconds=timeout_seconds,
+        fast_model.FastModel(
+            exchange,
+            model=lambda: "gpt-look",
+            now_ms=lambda: _NOW_MS,
+            timeout_seconds=timeout_seconds,
+        )
     )
 
 

@@ -23,6 +23,7 @@ import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../live/domain/fake_live_microphone.dart';
+import '../../live/domain/fake_telling_judge.dart';
 import '../../live/domain/fake_timers.dart';
 import '../../live/domain/fake_voice_call.dart';
 import '../../support/assistant_fakes.dart';
@@ -89,6 +90,7 @@ void main() {
         microphone: microphone,
         openChat: (conversationId) => openChat(conversationId),
         createVoice: (_) => voice,
+        judge: FakeTellingJudge(),
         service: stack.service,
         introduction: introduction,
         settings: settings,

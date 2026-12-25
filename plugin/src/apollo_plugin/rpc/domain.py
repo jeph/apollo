@@ -11,6 +11,7 @@ if TYPE_CHECKING:
     from apollo_plugin.chat import attachments as media
     from apollo_plugin.chat import search
     from apollo_plugin.live import call_context as live_context
+    from apollo_plugin.live import domain as live_domain
     from apollo_plugin.phone import domain as phone_domain
     from apollo_plugin.screen import domain as screen_domain
 
@@ -44,6 +45,7 @@ METHOD_REPORT_PHONE_ACTION = "report_phone_action"
 METHOD_START_LIVE = "start_live"
 METHOD_LOOK_AT_SCREEN = "look_at_screen"
 METHOD_LIVE_STATUS = "live_status"
+METHOD_CHECK_TELLING = "check_telling"
 
 EVENT_TURN = "turn"
 EVENT_MESSAGE = "message"
@@ -500,6 +502,16 @@ class LiveStatusResponse:
 
 
 @dataclasses.dataclass(frozen=True)
+class CheckTellingRequest:
+    telling: live_domain.Telling
+
+
+@dataclasses.dataclass(frozen=True)
+class CheckTellingResponse:
+    is_told: bool
+
+
+@dataclasses.dataclass(frozen=True)
 class RenameRequest:
     conversation_id: str
     title: str
@@ -814,6 +826,10 @@ class LiveHandler(Protocol):
         self, request: LiveStatusRequest
     ) -> LiveStatusResponse: ...
 
+    async def handle_check_telling(
+        self, request: CheckTellingRequest
+    ) -> CheckTellingResponse: ...
+
 
 @dataclasses.dataclass(frozen=True)
 class SessionVisibility:
@@ -1040,6 +1056,13 @@ class CoreRpcService:
         if self._live_handler is None:
             raise UnauthorizedError
         return await self._live_handler.handle_live_status(request)
+
+    async def handle_check_telling(
+        self, request: CheckTellingRequest
+    ) -> CheckTellingResponse:
+        if self._live_handler is None:
+            raise UnauthorizedError
+        return await self._live_handler.handle_check_telling(request)
 
 
 def _normalize_device_name(raw_name: str) -> str:

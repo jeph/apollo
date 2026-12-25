@@ -1,14 +1,20 @@
 from __future__ import annotations
 
 import dataclasses
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from apollo_plugin.chat import domain as chat_domain
+
+if TYPE_CHECKING:
+    from apollo_plugin.live import call_context
 
 MAX_SDP_LENGTH = 64 * 1024
 MAX_PROVIDER_MESSAGE_LENGTH = 300
 MAX_QUESTION_LENGTH = 2000
 MAX_LOOK_TEXT_BYTES = 900
+MAX_TOLD_TEXT_LENGTH = 5000
+MAX_SAID_LINES = 50
+MAX_SAID_LINE_LENGTH = 4000
 VOICE_PATTERN = "^[A-Za-z0-9_-]{1,64}$"
 
 
@@ -37,6 +43,20 @@ class Status:
     is_signed_in: bool | None
     voices: tuple[str, ...]
     default_voice: str
+
+
+@dataclasses.dataclass(frozen=True)
+class SaidLine:
+    speaker: call_context.Speaker
+    text: str = dataclasses.field(repr=False)
+    is_cut_off: bool = False
+
+
+@dataclasses.dataclass(frozen=True)
+class Telling:
+    text: str = dataclasses.field(repr=False)
+    said: tuple[SaidLine, ...]
+    is_summary: bool = False
 
 
 class LiveError(Exception):
@@ -80,12 +100,20 @@ class ScreenReader(Protocol):
     async def answer(self, question: str, jpeg: bytes) -> str | None: ...
 
 
+class TellingJudge(Protocol):
+    async def was_told(self, telling: Telling) -> bool: ...
+
+
 class LiveService:
     def __init__(
-        self, calls: CallStarter | None, screens: ScreenReader | None = None
+        self,
+        calls: CallStarter | None,
+        screens: ScreenReader | None = None,
+        judge: TellingJudge | None = None,
     ) -> None:
         self._calls = calls
         self._screens = screens
+        self._judge = judge
 
     @property
     def can_start(self) -> bool:
@@ -108,6 +136,11 @@ class LiveService:
         if self._calls is None:
             raise UnavailableError
         return await self._calls.status()
+
+    async def was_told(self, telling: Telling) -> bool:
+        if self._judge is None:
+            raise UnavailableError
+        return await self._judge.was_told(telling)
 
 
 def _shortened(message: str) -> str:

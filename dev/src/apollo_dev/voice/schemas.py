@@ -48,7 +48,7 @@ class _LookDto(_StrictDto):
     kind: domain.LookKind = pydantic.Field(alias="for")
     model: pydantic.StrictStr
     asked: pydantic.StrictStr
-    picture_bytes: pydantic.StrictInt
+    picture_bytes: pydantic.StrictInt | None
     headers: dict[str, Any]
 
 

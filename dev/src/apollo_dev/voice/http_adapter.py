@@ -34,6 +34,7 @@ class HttpFakeVoiceClient:
             "for": look.kind,
             "text": look.text,
             "orders": look.orders,
+            "told": look.is_told,
             "delay": look.delay_seconds,
             "refuse": None if look.refuse_as is None else {"as": look.refuse_as},
         }

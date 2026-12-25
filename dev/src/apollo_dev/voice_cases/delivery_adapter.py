@@ -3,19 +3,24 @@ from __future__ import annotations
 import asyncio
 import json
 import pathlib
+import time
 from typing import TYPE_CHECKING
 
 from apollo_dev.voice_cases import domain, performance
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Awaitable, Callable
+
+    type WasTold = Callable[[domain.Message], Awaitable[bool | None]]
 
 _APP = pathlib.Path(__file__).parents[4] / "app"
 _STOP_SECONDS = 5
 
 
 class AppDelivery:
-    def __init__(self) -> None:
+    def __init__(self, was_told: WasTold) -> None:
+        self._was_told = was_told
+        self._judging: set[asyncio.Task[None]] = set()
         self._process: asyncio.subprocess.Process | None = None
         self._reading: asyncio.Task[None] | None = None
 
@@ -42,7 +47,7 @@ class AppDelivery:
             msg = "app/tool/live_delivery.dart did not start"
             raise performance.CallFailedError(msg)
         self._reading = asyncio.create_task(
-            _read(process.stdout, on_send, on_happening, on_lost)
+            self._read(process.stdout, on_send, on_happening, on_lost)
         )
 
     def hear(self, message: str) -> None:
@@ -68,6 +73,8 @@ class AppDelivery:
             return
         if self._reading is not None:
             self._reading.cancel()
+        for judging in self._judging:
+            judging.cancel()
         if process.stdin is not None:
             process.stdin.close()
         try:
@@ -82,17 +89,35 @@ class AppDelivery:
             line = json.dumps({"type": command_type, **details}) + "\n"
             self._process.stdin.write(line.encode())
 
+    async def _read(
+        self,
+        lines: asyncio.StreamReader,
+        on_send: Callable[[str], None],
+        on_happening: Callable[[domain.Message], None],
+        on_lost: Callable[[], None],
+    ) -> None:
+        async for line in lines:
+            match json.loads(line):
+                case {"type": "send", "message": str(message)}:
+                    on_send(message)
+                case {"type": "judge", "id": int(number), "telling": dict(telling)}:
+                    judging = asyncio.create_task(
+                        self._judge(number, telling, on_happening)
+                    )
+                    self._judging.add(judging)
+                    judging.add_done_callback(self._judging.discard)
+                case happening:
+                    on_happening(happening)
+        on_lost()
 
-async def _read(
-    lines: asyncio.StreamReader,
-    on_send: Callable[[str], None],
-    on_happening: Callable[[domain.Message], None],
-    on_lost: Callable[[], None],
-) -> None:
-    async for line in lines:
-        match json.loads(line):
-            case {"type": "send", "message": str(message)}:
-                on_send(message)
-            case happening:
-                on_happening(happening)
-    on_lost()
+    async def _judge(
+        self,
+        number: int,
+        telling: domain.Message,
+        on_happening: Callable[[domain.Message], None],
+    ) -> None:
+        started_at = time.monotonic()
+        verdict = await self._was_told(telling)
+        seconds = round(time.monotonic() - started_at, 2)
+        on_happening({"type": "judged", "told": verdict, "seconds": seconds})
+        self._command("judged", id=number, told=verdict)

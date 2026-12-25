@@ -1,14 +1,17 @@
 from __future__ import annotations
 
 import functools
+import time
 from typing import TYPE_CHECKING, Any
 
 from apollo_plugin.live import (
     chatgpt_calls,
     chatgpt_exchange,
+    chatgpt_judge,
     chatgpt_looks,
     development_exchange,
     domain,
+    fast_model,
     home_time_zone,
     signed_in_exchange,
 )
@@ -39,27 +42,28 @@ def build_service(
         )
     else:
         return domain.LiveService(calls=None)
+    read_model = functools.partial(_model, get_setting)
+    fast_model_name = functools.partial(
+        read_model, fast_model.MODEL_SETTING, fast_model.DEFAULT_MODEL
+    )
+    build_fast_model = functools.partial(
+        fast_model.FastModel, exchange, model=fast_model_name, now_ms=now_ms
+    )
     return domain.LiveService(
         calls=chatgpt_calls.ChatGptCalls(
             exchange,
             model=functools.partial(
-                _model,
-                get_setting,
-                chatgpt_calls.MODEL_SETTING,
-                chatgpt_calls.DEFAULT_MODEL,
+                read_model, chatgpt_calls.MODEL_SETTING, chatgpt_calls.DEFAULT_MODEL
             ),
             home_time_zone=home_time_zone.read_home_time_zone,
             now_ms=now_ms,
         ),
         screens=chatgpt_looks.ChatGptLooks(
-            exchange,
-            model=functools.partial(
-                _model,
-                get_setting,
-                chatgpt_looks.MODEL_SETTING,
-                chatgpt_looks.DEFAULT_MODEL,
-            ),
-            now_ms=now_ms,
+            build_fast_model(timeout_seconds=chatgpt_looks.LOOK_TIMEOUT_SECONDS)
+        ),
+        judge=chatgpt_judge.ChatGptJudge(
+            build_fast_model(timeout_seconds=chatgpt_judge.JUDGE_TIMEOUT_SECONDS),
+            monotonic_seconds=time.monotonic,
         ),
     )
 

@@ -9,8 +9,8 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 
-type LookKind = Literal["note", "question"]
-LOOK_KINDS: tuple[LookKind, ...] = ("note", "question")
+type LookKind = Literal["note", "question", "telling"]
+LOOK_KINDS: tuple[LookKind, ...] = ("note", "question", "telling")
 
 
 class UnknownCallError(LookupError):
@@ -43,6 +43,7 @@ class Look:
     kind: LookKind
     text: str | None = None
     orders: tuple[str, ...] = ()
+    is_told: bool = False
     delay_seconds: float = 0
     refuse_as: str | None = None
 
@@ -52,7 +53,7 @@ class AskedLook:
     kind: LookKind
     model: str
     asked: str
-    picture_bytes: int
+    picture_bytes: int | None
     headers: Mapping[str, object]
 
 

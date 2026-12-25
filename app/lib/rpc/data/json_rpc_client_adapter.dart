@@ -8,6 +8,7 @@ import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/message_search.dart';
+import 'package:apollo/live/domain/telling_judge.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/rpc/data/wire_mappers.dart';
 import 'package:apollo/rpc/data/wire_types.g.dart';
@@ -557,6 +558,22 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
   @override
   Future<LiveStatus> liveStatus() => _callTyped(
     WireRequest.liveStatus(LiveStatusParams()).map(liveStatusFromWire),
+  );
+
+  @override
+  Future<bool> checkTelling(
+    String text, {
+    required bool isSummary,
+    required List<SaidLine> said,
+  }) => _callTyped(
+    WireRequest.checkTelling(
+      CheckTellingParams(
+        text: text,
+        isSummary: isSummary ? true : null,
+        said: [for (final line in said) saidLineToWire(line)],
+      ),
+    ).map((result) => result.isTold),
+    failureMessage: 'Could not check what the user heard.',
   );
 
   @override

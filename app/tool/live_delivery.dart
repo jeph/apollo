@@ -9,6 +9,7 @@ import 'package:apollo/live/data/voice_line.dart';
 import 'package:apollo/live/domain/live_call.dart';
 import 'package:apollo/live/domain/news.dart';
 import 'package:apollo/live/domain/news_delivery.dart';
+import 'package:apollo/live/domain/telling_judge.dart';
 import 'package:apollo/live/domain/voice_call.dart';
 
 /// Lets `apollo-dev voice cases` hold a call with the app's own wording and
@@ -26,9 +27,11 @@ Future<void> main() async {
     ),
   );
   final call = LiveCall(voice: voice, quietTime: null, startTimer: Timer.new);
+  final judge = _RemoteJudge();
   final delivery = NewsDelivery(
     call: call,
     voice: voice,
+    judge: judge,
     startTimer: Timer.new,
   );
   delivery.reports.listen(
@@ -70,6 +73,8 @@ Future<void> main() async {
         );
       case {'type': 'note', 'text': final String text}:
         delivery.note(text);
+      case {'type': 'judged', 'id': final int id, 'told': final bool? wasTold}:
+        judge.decide(id, wasTold: wasTold);
       case {'type': 'hang_up'}:
         unawaited(call.hangUp());
       case final unknown:
@@ -115,6 +120,40 @@ final class _RemoteLine implements VoiceLine {
 
   @override
   Future<void> close() async {}
+}
+
+final class _RemoteJudge implements TellingJudge {
+  final _verdicts = <Completer<bool?>>[];
+
+  void decide(int id, {required bool? wasTold}) =>
+      _verdicts[id].complete(wasTold);
+
+  @override
+  Future<bool?> wasTold(
+    String text, {
+    required bool isSummary,
+    required List<SaidLine> said,
+  }) {
+    final verdict = Completer<bool?>();
+    _write({
+      'type': 'judge',
+      'id': _verdicts.length,
+      'telling': {
+        'text': text,
+        'is_summary': isSummary,
+        'said': [
+          for (final line in said)
+            {
+              'speaker': line.isUser ? 'user' : 'voice',
+              'text': line.text,
+              'is_cut_off': line.isCutOff,
+            },
+        ],
+      },
+    });
+    _verdicts.add(verdict);
+    return verdict.future;
+  }
 }
 
 final class _StartedElsewhere implements CallStarter {

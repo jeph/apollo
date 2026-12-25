@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:apollo/live/domain/delivery_rules.dart';
 import 'package:apollo/live/domain/news.dart';
 import 'package:apollo/live/domain/telling.dart';
+import 'package:apollo/live/domain/telling_judge.dart';
 
 final _longWord = RegExp(
   r'(?:(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}'
@@ -26,17 +27,21 @@ final class GivenNews {
   final DeliveryRules _rules;
 
   /// In the order of the news.
-  late final List<String> ownWords = longWordsOf(_comparedText)
+  late final List<String> ownWords = longWordsOf(excerpt)
       .difference(longWordsOf(news.request ?? ''))
       .toList();
 
   final _heard = <String>{};
-  int _heardLength = 0;
+  final _said = <String, SaidLine>{};
+  int _judgements = 0;
   final _usedReasons = <TellingReason>{};
   late Telling lastTelling;
   bool _hasGoneOn = false;
 
   bool isWithdrawn = false;
+
+  /// Whether nobody could decide if it was told.
+  bool isUndecided = false;
 
   /// Whether the user interrupted the last telling after it had begun.
   bool isPartlyHeard = false;
@@ -55,21 +60,40 @@ final class GivenNews {
   /// Null when it went as often as it may, which is once for each reason. After
   /// "hold on", the voice sometimes doesn't finish until it is told that the
   /// user hasn't heard it. A second interruption means the user doesn't want
-  /// it now. When the voice went on, or had nothing to add to all the words of
-  /// the news, asking again would only repeat them.
+  /// it now. When the voice went on, or may have told all of it, asking again
+  /// would only repeat it.
   TellingReason? get nextReason {
     if (isWithdrawn) return null;
-    if (isBeingFinished && (_hasGoneOn || isHeardWithoutGap)) return null;
+    if (isBeingFinished && (_hasGoneOn || isUndecided)) return null;
     final reason = isPartlyHeard
         ? TellingReason.wasCutOff
         : TellingReason.wasSkipped;
     return _usedReasons.contains(reason) ? null : reason;
   }
 
-  String get _comparedText {
-    final text = news.text;
-    if (text.length <= _rules.longestCompared) return text;
-    final half = _rules.longestCompared ~/ 2;
+  /// All of it, or only the beginning and the end when it is very long.
+  late final String excerpt = _excerptOf(news.text);
+
+  /// Everything both have said since the voice got it.
+  List<SaidLine> get said => [
+    for (final line in _said.values)
+      if (line.text.isNotEmpty) line,
+  ];
+
+  void record(String turnId, SaidLine line) => _said[turnId] = line;
+
+  /// Returns false when it was judged often enough. Approvals have no text that
+  /// could be missing.
+  bool startJudgement() {
+    if (isWithdrawn || excerpt.isEmpty) return false;
+    isUndecided = _judgements == _rules.mostJudgements;
+    if (!isUndecided) _judgements++;
+    return !isUndecided;
+  }
+
+  String _excerptOf(String text) {
+    if (text.length <= _rules.longestExcerpt) return text;
+    final half = _rules.longestExcerpt ~/ 2;
     return '${text.substring(0, half)} ${text.substring(text.length - half)}';
   }
 
@@ -86,54 +110,13 @@ final class GivenNews {
     );
   }
 
-  /// Returns whether the user heard something of the news for the first time.
-  /// That is assumed when it has too few words to recognize it by.
-  bool hear(Set<String> words, {required int length}) {
+  void hear(Set<String> words) {
     final shareBefore = shareHeard;
     _heard.addAll(words);
-    final isMore = shareBefore == null || shareHeard! > shareBefore;
-    if (isMore) {
-      _heardLength += length;
-      _hasGoneOn = true;
-    }
-    return isMore;
+    if (shareBefore == null || shareHeard! > shareBefore) _hasGoneOn = true;
   }
-
-  /// Whether nothing is missing after a turn that told more of the news. What
-  /// the user interrupted is lost when the voice goes on after it. A summary
-  /// leaves things out anyway, so the voice must have been asked to finish it.
-  bool isFinished({required bool inSilence}) {
-    if (isSummary) {
-      return isBeingFinished && (shareHeard ?? 0) >= _rules.toldShareOfSummary;
-    }
-    return isHeardWithoutGap && (inSilence || _isFullLength(_heardLength));
-  }
-
-  /// Whether one turn told it from start to end.
-  bool isToldBy(Set<String> words, {required int length}) {
-    final share = shareIn(words) ?? 0;
-    return isSummary
-        ? share >= _rules.toldShareOfSummary
-        : share >= _rules.toldShare && _isFullLength(length);
-  }
-
-  bool _isFullLength(int length) =>
-      length >= news.text.length * _rules.toldLength;
 
   double? get shareHeard => shareIn(_heard);
-
-  /// Other words can replace one of the news. Two in a row are missing when the
-  /// voice left out a fact, such as the one it was interrupted at.
-  bool get isHeardWithoutGap {
-    if ((shareHeard ?? 0) < _rules.toldShare) return false;
-    var wasLastHeard = true;
-    for (final word in ownWords) {
-      final isHeard = _isIn(_heard, word);
-      if (!isHeard && !wasLastHeard) return false;
-      wasLastHeard = isHeard;
-    }
-    return true;
-  }
 
   /// Null when the news has too few words to recognize it by.
   double? shareIn(Set<String> words) {

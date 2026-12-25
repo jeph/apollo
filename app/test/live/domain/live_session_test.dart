@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'fake_live_chat.dart';
 import 'fake_live_microphone.dart';
+import 'fake_telling_judge.dart';
 import 'fake_timers.dart';
 import 'fake_voice_call.dart';
 
@@ -47,6 +48,7 @@ void main() {
       chat: chat,
       voice: voice,
       quietTime: null,
+      judge: FakeTellingJudge(),
       phoneAccess: () => (canShowScreen: true, canControlPhone: false),
       startTimer: timers.start,
       onChanged: () {},

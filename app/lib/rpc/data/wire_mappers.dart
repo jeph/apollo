@@ -4,6 +4,7 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
+import 'package:apollo/live/domain/telling_judge.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/rpc/data/wire_types.g.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
@@ -514,6 +515,12 @@ StepServerEvent stepServerEventFromWire(StepEventParams wire) {
     ),
   );
 }
+
+SaidLineWire saidLineToWire(SaidLine line) => SaidLineWire(
+  speaker: line.isUser ? WireSpeaker.USER : WireSpeaker.VOICE,
+  text: line.text,
+  cutOff: line.isCutOff ? true : null,
+);
 
 SpokenTurnWire spokenTurnToWire(SpokenTurn turn) => SpokenTurnWire(
   speaker: turn.isUser ? WireSpeaker.USER : WireSpeaker.VOICE,

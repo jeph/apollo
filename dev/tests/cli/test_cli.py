@@ -587,11 +587,15 @@ class TestVoiceCommands:
                 voice_domain.Look("note", "Settings.", ("Tell Hermes",)),
             ),
             (
+                ["--for", "telling", "--told"],
+                voice_domain.Look("telling", is_told=True),
+            ),
+            (
                 ["--delay", "9.5", "--refuse", "used_up"],
                 voice_domain.Look("question", delay_seconds=9.5, refuse_as="used_up"),
             ),
         ],
-        ids=["answer", "note with an order", "late failure"],
+        ids=["answer", "note with an order", "telling", "late failure"],
     )
     def test_should_queue_a_look_at_the_screen(
         self, arguments: list[str], look: voice_domain.Look

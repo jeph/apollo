@@ -326,6 +326,50 @@
       "title": "CancelQueuedResult",
       "type": "object"
     },
+    "CheckTellingParams": {
+      "additionalProperties": false,
+      "properties": {
+        "is_summary": {
+          "default": false,
+          "title": "Is Summary",
+          "type": "boolean"
+        },
+        "said": {
+          "items": {
+            "$ref": "#/$defs/SaidLineWire"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "title": "Said",
+          "type": "array"
+        },
+        "text": {
+          "maxLength": 5000,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "said"
+      ],
+      "title": "CheckTellingParams",
+      "type": "object"
+    },
+    "CheckTellingResult": {
+      "properties": {
+        "is_told": {
+          "title": "Is Told",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "is_told"
+      ],
+      "title": "CheckTellingResult",
+      "type": "object"
+    },
     "ChoicePickerOptionWire": {
       "properties": {
         "is_current": {
@@ -2366,6 +2410,30 @@
       "title": "RpcErrorData",
       "type": "object"
     },
+    "SaidLineWire": {
+      "properties": {
+        "cut_off": {
+          "default": false,
+          "title": "Cut Off",
+          "type": "boolean"
+        },
+        "speaker": {
+          "$ref": "#/$defs/WireSpeaker"
+        },
+        "text": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "speaker",
+        "text"
+      ],
+      "title": "SaidLineWire",
+      "type": "object"
+    },
     "ScreenRequestEventParams": {
       "properties": {
         "conversation_id": {
@@ -3575,6 +3643,12 @@
     "cancel_queued_result": {
       "$ref": "#/$defs/CancelQueuedResult"
     },
+    "check_telling_params": {
+      "$ref": "#/$defs/CheckTellingParams"
+    },
+    "check_telling_result": {
+      "$ref": "#/$defs/CheckTellingResult"
+    },
     "clear_push_params": {
       "$ref": "#/$defs/ClearPushParams"
     },
@@ -3816,6 +3890,8 @@
     "look_at_screen_result",
     "live_status_params",
     "live_status_result",
+    "check_telling_params",
+    "check_telling_result",
     "visibility_params",
     "visibility_result",
     "turn_event_params",
@@ -3878,6 +3954,10 @@
       "cancel_queued": {
         "params": "CancelQueuedParams",
         "result": "CancelQueuedResult"
+      },
+      "check_telling": {
+        "params": "CheckTellingParams",
+        "result": "CheckTellingResult"
       },
       "clear_push": {
         "params": "ClearPushParams",

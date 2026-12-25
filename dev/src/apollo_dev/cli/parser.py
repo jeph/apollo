@@ -551,7 +551,7 @@ def _build_voice_subcommands(
         dest="look_kind",
         choices=voice_domain.LOOK_KINDS,
         default="question",
-        help="For the next question or the next note (default: %(default)s).",
+        help="What the next one of this kind returns (default: %(default)s).",
     )
     look_parser.add_argument(
         "--text",
@@ -564,6 +564,12 @@ def _build_voice_subcommands(
         action="append",
         default=[],
         help="Text on the screen that gives an assistant orders. Can be repeated.",
+    )
+    look_parser.add_argument(
+        "--told",
+        dest="is_told",
+        action="store_true",
+        help="The user has heard all of the result. Only for a telling.",
     )
     look_parser.add_argument(
         "--delay", type=float, default=0, help="Seconds before it answers."
@@ -879,6 +885,7 @@ def _parse_voice_command(namespace: argparse.Namespace) -> VoiceCommand:
                 kind=namespace.look_kind,
                 text=namespace.text,
                 orders=tuple(namespace.orders),
+                is_told=namespace.is_told,
                 delay_seconds=namespace.delay,
                 refuse_as=namespace.refuse,
             ),

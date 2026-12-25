@@ -55,6 +55,15 @@ class LiveRpcAdapter:
             default_voice=status.default_voice,
         )
 
+    async def handle_check_telling(
+        self, request: rpc_domain.CheckTellingRequest
+    ) -> rpc_domain.CheckTellingResponse:
+        try:
+            is_told = await self._live.was_told(request.telling)
+        except domain.LiveError as exc:
+            raise _rpc_error(exc) from exc
+        return rpc_domain.CheckTellingResponse(is_told)
+
 
 def _rpc_error(error: domain.LiveError) -> rpc_domain.RpcDomainError:
     match error:

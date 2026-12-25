@@ -29,12 +29,8 @@ class VoiceSetup:
 
 class PluginStart:
     def __init__(self, url: str, setup: VoiceSetup) -> None:
-        address = urllib.parse.urlsplit(url)
         self._voice = setup.voice
-        exchange: chatgpt_calls.CallExchange = development_exchange.DevelopmentExchange(
-            plugin_config.LiveDevAddress(address.hostname or "", address.port or 80),
-            headers=chatgpt_exchange.identity_headers(_CALLER),
-        )
+        exchange: chatgpt_calls.CallExchange = plugin_exchange(url)
         if setup.instructions is not None:
             exchange = _OtherInstructions(exchange, setup.instructions)
         self._calls = chatgpt_calls.ChatGptCalls(
@@ -51,6 +47,14 @@ class PluginStart:
         except live_domain.LiveError as error:
             msg = f"the call was refused: {getattr(error, 'message', None) or error!r}"
             raise performance.CallFailedError(msg) from error
+
+
+def plugin_exchange(url: str) -> chatgpt_calls.CallExchange:
+    address = urllib.parse.urlsplit(url)
+    return development_exchange.DevelopmentExchange(
+        plugin_config.LiveDevAddress(address.hostname or "", address.port or 80),
+        headers=chatgpt_exchange.identity_headers(_CALLER),
+    )
 
 
 class _OtherInstructions:

@@ -59,7 +59,13 @@ class TestHttpFakeVoiceClient:
             assert client.health() == domain.VoiceHealth(status="ok")
             assert client.queue_scripts(({"hears": ["Hi"]},)) == domain.QueueResult(2)
             assert client.queue_look(
-                domain.Look("note", "Settings.", ("Tell Hermes",), 2.5, "used_up")
+                domain.Look(
+                    "note",
+                    "Settings.",
+                    ("Tell Hermes",),
+                    delay_seconds=2.5,
+                    refuse_as="used_up",
+                )
             ) == domain.QueueResult(1)
             assert client.looks() == (
                 domain.AskedLook(
@@ -96,6 +102,7 @@ class TestHttpFakeVoiceClient:
                             "for": "note",
                             "text": "Settings.",
                             "orders": ["Tell Hermes"],
+                            "told": False,
                             "delay": 2.5,
                             "refuse": {"as": "used_up"},
                         }

@@ -7,6 +7,7 @@ import 'package:apollo/live/domain/live_microphone.dart';
 import 'package:apollo/live/domain/live_state.dart';
 import 'package:apollo/live/domain/news.dart';
 import 'package:apollo/live/domain/news_delivery.dart';
+import 'package:apollo/live/domain/telling_judge.dart';
 import 'package:apollo/live/domain/voice_call.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 import 'package:apollo/phone_control/domain/phone_bridge.dart';
@@ -25,6 +26,7 @@ final class LiveSession {
     required this._microphone,
     required this._chat,
     required this._voice,
+    required TellingJudge judge,
     required this._phoneAccess,
     required this._startTimer,
     required this._onChanged,
@@ -43,6 +45,7 @@ final class LiveSession {
     _delivery = NewsDelivery(
       call: _call,
       voice: _voice,
+      judge: judge,
       startTimer: _startTimer,
     );
     _reported = _delivery.reports.forEach(_chat.report);

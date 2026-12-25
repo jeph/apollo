@@ -1657,6 +1657,40 @@ void main() {
       ]);
     });
 
+    test('should ask whether the user heard a result', () async {
+      final requests = <Object?>[];
+      final client = await connect((peer) {
+        peer.registerMethod('check_telling', (json_rpc_2.Parameters params) {
+          requests.add(params.value);
+          return {'is_told': requests.length == 1};
+        });
+      });
+      const cutOff = (isUser: false, text: 'It leaves at—', isCutOff: true);
+      const user = (isUser: true, text: 'Hold on 🚆', isCutOff: false);
+
+      final verdicts = [
+        for (final isSummary in [false, true])
+          await client.checkTelling(
+            'The train leaves at 9:39.',
+            isSummary: isSummary,
+            said: [cutOff, user],
+          ),
+      ];
+
+      expect(verdicts, [true, false]);
+      const request = {
+        'text': 'The train leaves at 9:39.',
+        'said': [
+          {'speaker': 'voice', 'text': 'It leaves at—', 'cut_off': true},
+          {'speaker': 'user', 'text': 'Hold on 🚆'},
+        ],
+      };
+      expect(requests, [
+        request,
+        {...request, 'is_summary': true},
+      ]);
+    });
+
     test('should send a large picture and read what is on it', () async {
       final jpeg = Uint8List(maxScreenCaptureBytes)..fillRange(0, 9, 0xff);
       final requests = <Object?>[];
