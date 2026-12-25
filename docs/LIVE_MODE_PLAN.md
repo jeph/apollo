@@ -619,7 +619,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 
 - [x] **T26 Live and the chat.** Sends the voice's requests to Hermes and turns Hermes's events into news for the voice, by [these rules](#which-result-belongs-to-which-request). A request keeps its Live mark through a retry or restart, and lets Hermes see the screen and control the phone as a typed one does.
 - [x] **T33 Told too early.** With real calls, the app sometimes counts a result as told although the voice was cut off after a few words, and then it is lost. When in doubt it must stay unread.
-- [ ] **T34 Judge interruptions.** After an interruption, or when the words don't show it, the [fast model](#the-check-with-the-fast-model) decides whether a result was told. If it can't answer within 3 seconds, the result stays unread. Replaces the word-counting rules for these cases.
+- [x] **T34 Judge interruptions.** After an interruption, or when the words don't show it, the [fast model](#the-check-with-the-fast-model) decides whether a result was told. If it can't answer within 3 seconds, the result stays unread. Replaces the word-counting rules for these cases.
 - [x] **T32 Several approvals.** The app keeps one question or approval per chat, so a second one hides the first until the next sync. Keep all, and show them in order.
 - [x] **T17 Live controller.** Joins the call, the chat, the results and the bubble. Behind a switch that is off in releases. Dropping the bubble on the X always ends the call on screen, even if hanging up fails.
 - [x] **T18 Live button.** In the text field, with the first-use card, the microphone permission and the used-up notice.
