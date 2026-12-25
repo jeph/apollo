@@ -1380,6 +1380,87 @@ void main() {
       expect(stack.service.activeTurnConversations, isEmpty);
     });
 
+    group('a full replacement of a streaming reply', () {
+      const reply = 'First line.\n\nSecond line.\n\nThird line.';
+
+      Future<String?> replaceWith(
+        String replacement, {
+        required String? openConversationId,
+      }) async {
+        final stack = TestChatStack.create();
+        addTearDown(stack.dispose);
+        await stack.service.connect(_buildTarget());
+        final now = stack.clock.now();
+        stack.gatewayClient
+          ..emitEvent(
+            ChatTurnEvent(
+              conversationId: 'conv-1',
+              status: ChatTurnStatus.started,
+              timestamp: now,
+            ),
+          )
+          ..emitEvent(
+            ChatDeltaEvent(
+              conversationId: 'conv-1',
+              delta: reply,
+              timestamp: now,
+            ),
+          );
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        stack.service.setVisibility(
+          conversationId: openConversationId,
+          previews: {'conv-1'},
+        );
+        stack.gatewayClient.emitEvent(
+          ChatDeltaEvent(
+            conversationId: 'conv-1',
+            delta: replacement,
+            timestamp: now,
+            reset: true,
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        return stack.service.streamingDrafts['conv-1']?.text;
+      }
+
+      for (final openConversationId in [null, 'conv-2']) {
+        test('should be ignored when it only has the beginning and '
+            '$openConversationId is open', () async {
+          expect(
+            await replaceWith(
+              'First line. Second li…',
+              openConversationId: openConversationId,
+            ),
+            reply,
+          );
+        });
+      }
+
+      test('should be used when it has more text', () async {
+        expect(
+          await replaceWith(
+            'First line. Second line. Third line. Fourth line.',
+            openConversationId: null,
+          ),
+          'First line. Second line. Third line. Fourth line.',
+        );
+      });
+
+      test('should be used when the text is different', () async {
+        expect(
+          await replaceWith('Another reply', openConversationId: null),
+          'Another reply',
+        );
+      });
+
+      test('should be used when the chat is open', () async {
+        expect(
+          await replaceWith('First', openConversationId: 'conv-1'),
+          'First',
+        );
+      });
+    });
+
     test('should clear active turns and streaming drafts when gateway drops '
         'mid-turn and restore cleanly on reconnect catch-up', () async {
       final stack = TestChatStack.create();

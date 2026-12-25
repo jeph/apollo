@@ -214,6 +214,7 @@ final class ChatService implements PhoneRequests {
   int _liveMessageCount = 0;
   final _liveArrivals = <(String, int), int>{};
   final _liveMessagesBeforeFetch = Expando<int>();
+  String? _openConversationId;
   bool _disposed = false;
 
   void setVisibility({
@@ -223,6 +224,7 @@ final class ChatService implements PhoneRequests {
     bool canControlPhone = false,
     String? tellingConversationId,
   }) {
+    _openConversationId = conversationId;
     _gatewayClient.setVisibility(
       conversationId: conversationId,
       previews: previews,
@@ -2292,8 +2294,15 @@ final class ChatService implements PhoneRequests {
       }
       return;
     }
-    final existing = reset ? null : _streamingDrafts[conversationId];
-    if (existing != null) {
+    final existing = _streamingDrafts[conversationId];
+    // While a chat isn't open, Hermes only sends the beginning of its reply.
+    if (reset &&
+        existing != null &&
+        conversationId != _openConversationId &&
+        isPreviewOf(delta, existing.toDraft().text)) {
+      return;
+    }
+    if (existing != null && !reset) {
       existing.append(delta, timestamp);
     } else {
       _streamingDrafts[conversationId] = _StreamingDraftBuffer(

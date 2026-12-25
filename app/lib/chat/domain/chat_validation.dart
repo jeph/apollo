@@ -116,8 +116,18 @@ String messagePreviewSource(String content, List<AttachmentMetadata> files) {
   return isVoiceMessage(content, files) ? 'Voice message' : files.first.name;
 }
 
+String _collapseWhitespace(String content) =>
+    content.replaceAll(_whitespaceCollapsePattern, ' ').trim();
+
+bool isPreviewOf(String preview, String content) {
+  final start = preview.endsWith('…')
+      ? preview.substring(0, preview.length - 1)
+      : preview;
+  return _collapseWhitespace(content).startsWith(start);
+}
+
 String deriveMessagePreview(String content) {
-  final collapsed = content.replaceAll(_whitespaceCollapsePattern, ' ').trim();
+  final collapsed = _collapseWhitespace(content);
   final runes = collapsed.runes;
   if (runes.length <= maxConversationPreviewCharacters) {
     return collapsed;

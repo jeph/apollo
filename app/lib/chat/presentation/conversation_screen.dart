@@ -310,11 +310,6 @@ class _ConversationScreenState extends State<ConversationScreen>
         };
   }
 
-  double _streamingOffset() {
-    if (widget.streamingText == null || !_scrollController.hasClients) return 0;
-    return _scrollController.position.extentBefore;
-  }
-
   @override
   void dispose() {
     _promptPauseTimer?.cancel();
@@ -726,7 +721,7 @@ class _ConversationScreenState extends State<ConversationScreen>
               reveal: focus == null ? null : _focusIndex(rows),
               reachesNewest: widget.reachesNewest,
               spaceBelow: () => _timeline?.geometry?.paintOrigin ?? 0,
-              streamingOffset: _streamingOffset,
+              isStreaming: widget.streamingText != null,
               delegate: SliverChildBuilderDelegate(
                 (context, index) {
                   final row = _buildRow(rows[rows.length - 1 - index]);
@@ -1004,7 +999,8 @@ final class _HistoryKey extends ValueKey<(String, bool)> {
   const new(super.value);
 }
 
-typedef _Bookmark = ({_MessageKey? message, double offset});
+/// With `inReply`, the offset is from the top of the reply after the message.
+typedef _Bookmark = ({_MessageKey? message, double offset, bool inReply});
 
 typedef _ReadingPosition = ({
   RenderBox message,
@@ -1100,7 +1096,7 @@ class _HistoryList extends SliverList {
     required this.reveal,
     required this.reachesNewest,
     required this.spaceBelow,
-    required this.streamingOffset,
+    required this.isStreaming,
     super.key,
   });
 
@@ -1108,7 +1104,7 @@ class _HistoryList extends SliverList {
   final int? reveal;
   final bool reachesNewest;
   final ValueGetter<double> spaceBelow;
-  final ValueGetter<double> streamingOffset;
+  final bool isStreaming;
 
   _MessageKey? get _windowEnd => reachesNewest ? null : rows.newestMessage;
 
@@ -1116,7 +1112,7 @@ class _HistoryList extends SliverList {
   RenderSliverList createRenderObject(BuildContext context) {
     final list = _HistorySliver(
       childManager: context as SliverMultiBoxAdaptorElement,
-      streamingOffset: streamingOffset,
+      isStreaming: isStreaming,
     )..windowEnd = _windowEnd;
     if (reveal != null) return list..reveal = reveal;
     if (key == null) return list;
@@ -1125,7 +1121,15 @@ class _HistoryList extends SliverList {
     if (saved is! _Bookmark) return list;
     final message = saved.message;
     final index = message == null ? null : rows.findIndex(message);
-    if (message == null || index != null) list.restore = (index, saved.offset);
+    if (saved.inReply && message == rows.newestMessage && isStreaming) {
+      list.restore = (index: 0, offset: saved.offset, fromStart: false);
+    } else if (message == null || index != null) {
+      list.restore = (
+        index: index,
+        offset: saved.offset,
+        fromStart: saved.inReply,
+      );
+    }
     return list;
   }
 
@@ -1139,14 +1143,16 @@ class _HistoryList extends SliverList {
         renderObject.holdAbove(added, spaceBelow());
       }
     }
-    renderObject.windowEnd = _windowEnd;
+    renderObject
+      ..windowEnd = _windowEnd
+      ..isStreaming = isStreaming;
   }
 }
 
 class _HistorySliver extends RenderSliverList implements ProgressiveViewport {
-  new({required super.childManager, required this.streamingOffset});
+  new({required super.childManager, required this.isStreaming});
 
-  final ValueGetter<double> streamingOffset;
+  bool isStreaming;
 
   static const _revealMargin = 24.0;
 
@@ -1159,7 +1165,7 @@ class _HistorySliver extends RenderSliverList implements ProgressiveViewport {
 
   _MessageKey? windowEnd;
   bool lostWindowEnd = false;
-  (int?, double)? restore;
+  ({int? index, double offset, bool fromStart})? restore;
   int? reveal;
 
   @override
@@ -1260,10 +1266,18 @@ class _HistorySliver extends RenderSliverList implements ProgressiveViewport {
         return (
           message: _MessageKey(row.entry.stableKey, row.fromEnd),
           offset: pixels - _end(child),
+          inReply: false,
+        );
+      }
+      if (row is _StreamingTailRow) {
+        return (
+          message: rows.newestMessage,
+          offset: pixels - _end(child),
+          inReply: true,
         );
       }
     }
-    return (message: null, offset: pixels);
+    return (message: null, offset: pixels, inReply: false);
   }
 
   void keepReadingPosition() {
@@ -1418,7 +1432,11 @@ class _HistorySliver extends RenderSliverList implements ProgressiveViewport {
       ? 0
       : constraints.scrollOffset + constraints.precedingScrollExtent;
 
-  double _restoreCorrection(int? index, double offset) {
+  double _restoreCorrection(
+    int? index,
+    double offset, {
+    required bool fromStart,
+  }) {
     final last = lastChild;
     final scrolled = constraints.scrollOffset;
     if (index != null &&
@@ -1432,7 +1450,8 @@ class _HistorySliver extends RenderSliverList implements ProgressiveViewport {
     final pixels = _pixels;
     for (var child = firstChild; child != null; child = childAfter(child)) {
       if (indexOf(child) == index) {
-        return math.max(0, _end(child) + offset) - pixels;
+        final edge = fromStart ? childScrollOffset(child)! : _end(child);
+        return math.max(0, edge + offset) - pixels;
       }
     }
     return 0;
@@ -1454,11 +1473,14 @@ class _HistorySliver extends RenderSliverList implements ProgressiveViewport {
   }
 
   double _replyCorrection() {
-    if (restore != null || windowEnd != null) return 0;
+    if (!isStreaming || restore != null || windowEnd != null) return 0;
     final reply = firstChild;
     if (reply == null || indexOf(reply) != 0 || !reply.hasSize) return 0;
-    final pixels = streamingOffset();
-    if (pixels == 0) return 0;
+    // The scroll controller has no usable position while a list is being opened
+    // or replaced, so ask the viewport.
+    final viewport = RenderAbstractViewport.of(this) as RenderViewportBase;
+    final pixels = viewport.offset.pixels;
+    if (pixels <= 0) return 0;
 
     // A large chunk can evict the visible history before SliverList finishes
     // layout. Measure the reply first so the cache follows the reader.
@@ -1524,8 +1546,12 @@ class _HistorySliver extends RenderSliverList implements ProgressiveViewport {
       _reveal(index);
       return;
     }
-    if (restore case (final index, final offset)) {
-      final correction = _restoreCorrection(index, offset);
+    if (restore case (:final index, :final offset, :final fromStart)) {
+      final correction = _restoreCorrection(
+        index,
+        offset,
+        fromStart: fromStart,
+      );
       if (correction != 0) {
         geometry = SliverGeometry(scrollOffsetCorrection: correction);
       }
