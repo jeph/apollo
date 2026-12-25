@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
@@ -8,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:json_rpc_2/json_rpc_2.dart' as json_rpc_2;
 
+import '../support/appearance_fakes.dart';
 import '../support/assistant_fakes.dart';
 import '../support/chat_fakes.dart';
 import '../support/noise_rpc_server.dart';
@@ -117,6 +119,9 @@ void main() {
         preferences: MemoryAssistantPreferencesRepository(handsFree),
         isPaired: () => true,
         shelf: await ChatShelf.load(MemoryChatShelfRepository()),
+        appearance: AppearanceController(
+          repository: MemoryAppearanceRepository(),
+        ),
         phoneControl: AndroidPhoneControl(channel),
         phoneControlPreferences: MemoryPhoneControlPreferencesRepository(
           enabled: true,

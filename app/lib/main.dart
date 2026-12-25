@@ -393,6 +393,7 @@ Future<void> main() async {
       preferences: assistantPreferences,
       isPaired: () => pairingController.state is PairingReady,
       shelf: await shelf!,
+      appearance: appearanceController,
       phoneControl: phoneControl,
       phoneControlPreferences: phoneControlPreferences,
       live: liveSettings == null

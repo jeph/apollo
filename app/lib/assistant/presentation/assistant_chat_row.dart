@@ -120,6 +120,7 @@ class _AssistantChatRowState extends State<AssistantChatRow>
     });
   _Drag? _drag;
   bool _hadChats = false;
+  bool _wereChatsShown = false;
   double _chatsWidth = 0;
   ({int index, double width})? _revealed;
 
@@ -271,7 +272,9 @@ class _AssistantChatRowState extends State<AssistantChatRow>
         if (ids.contains(other.id)) other.id: other,
     };
     final shown = [for (final id in ids) ?byId[id]];
-    _reveal(shown.indexWhere((chat) => chat.id == _openId), width);
+    final revealedId = _openId ?? _idAtStart(shown);
+    _reveal(shown.indexWhere((chat) => chat.id == revealedId), width);
+    _wereChatsShown |= shown.isNotEmpty;
     const top = (AssistantChatRow.height - AssistantRowCircle.size) / 2;
 
     return Stack(
@@ -309,7 +312,19 @@ class _AssistantChatRowState extends State<AssistantChatRow>
     );
   }
 
-  /// Scrolls to the open chat, and a bit further to show that there are more.
+  /// Chats keep their places, so one with news can be out of sight. The row
+  /// only starts there and doesn't move under the user's finger later.
+  String? _idAtStart(List<Conversation> shown) {
+    if (_wereChatsShown) return null;
+    final ids = {for (final chat in shown) chat.id};
+    return widget.chat.conversations
+        .where((chat) => ids.contains(chat.id))
+        .where((chat) => widget.chat.isConversationUnread(chat.id))
+        .firstOrNull
+        ?.id;
+  }
+
+  /// Scrolls to a chat, and a bit further to show that there are more.
   void _reveal(int index, double width) {
     final target = index < 0 ? null : (index: index, width: width);
     if (target == _revealed) return;

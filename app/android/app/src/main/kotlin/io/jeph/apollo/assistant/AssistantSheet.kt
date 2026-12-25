@@ -45,6 +45,11 @@ internal class AssistantSheet(
         }
     val container = object : HomeSwipeLayout(context) {
         override fun onHomeSwipe() = hide()
+
+        override fun onConfigurationChanged(newConfig: Configuration) {
+            super.onConfigurationChanged(newConfig)
+            window.matchBars(app, assistant.bubble.look)
+        }
     }
 
     init {
@@ -220,12 +225,13 @@ private fun Window.opensWithKeyboard(opens: Boolean) = setSoftInputMode(
 )
 
 internal fun Window.matchBars(context: Context, look: AssistantLook?) {
-    val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-    val light = night != Configuration.UI_MODE_NIGHT_YES
+    val phone = context.resources.configuration
+    val light = !phone.isNight
     val card = look?.takeIf { it.coversNavigationBar }
     insets.apply {
         isAppearanceLightStatusBars = light
-        isAppearanceLightNavigationBars = if (card == null) light else !card.dark
+        isAppearanceLightNavigationBars =
+            if (card == null) light else !card.appearance.isDark(phone)
     }
     isNavigationBarContrastEnforced = card == null
 }

@@ -1,5 +1,6 @@
 package io.jeph.apollo.assistant
 
+import android.content.res.Configuration
 import io.flutter.plugin.common.MethodCall
 import io.jeph.apollo.assistant.orb.BubbleLook
 import io.jeph.apollo.assistant.orb.LiveLook
@@ -7,9 +8,25 @@ import io.jeph.apollo.assistant.orb.OrbMood
 import io.jeph.apollo.assistant.orb.OrbPlace
 import java.util.Locale
 
+internal val Configuration.isNight
+    get() = uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+
+/** The colors chosen in Apollo. Flutter doesn't hear of a change of the phone's while it is hidden. */
+internal enum class Appearance {
+    AUTO,
+    LIGHT,
+    DARK;
+
+    fun isDark(phone: Configuration) = when (this) {
+        AUTO -> phone.isNight
+        LIGHT -> false
+        DARK -> true
+    }
+}
+
 internal class AssistantLook(
     val mood: OrbMood,
-    val dark: Boolean,
+    val appearance: Appearance,
     val coversNavigationBar: Boolean,
     val title: String?,
     val seat: OrbPlace?,
@@ -24,7 +41,9 @@ internal class AssistantLook(
 
 internal fun MethodCall.assistantLook() = AssistantLook(
     mood = OrbMood.valueOf(requireNotNull(argument<String>("mood")).uppercase(Locale.ROOT)),
-    dark = requireNotNull(argument("dark")),
+    appearance = Appearance.valueOf(
+        requireNotNull(argument<String>("appearance")).uppercase(Locale.ROOT)
+    ),
     coversNavigationBar = requireNotNull(argument("coversNavigationBar")),
     title = argument("title"),
     seat = argument<Map<String, Number>>("seat")?.let {

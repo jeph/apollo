@@ -33,17 +33,21 @@ void main() {
   });
   tearDown(() => stack.dispose());
 
-  ChatConversationSummary summary(String id, {String? title, int age = 0}) =>
-      ChatConversationSummary(
-        conversationId: id,
-        title: title ?? 'Chat $id',
-        titleSource: ChatConversationTitleSource.user,
-        emoji: '🍝',
-        latestMessageId: 1,
-        lastReadMessageId: 1,
-        createdAt: stack.clock.now(),
-        updatedAt: stack.clock.now().subtract(Duration(minutes: age)),
-      );
+  ChatConversationSummary summary(
+    String id, {
+    String? title,
+    int age = 0,
+    bool isUnread = false,
+  }) => ChatConversationSummary(
+    conversationId: id,
+    title: title ?? 'Chat $id',
+    titleSource: ChatConversationTitleSource.user,
+    emoji: '🍝',
+    latestMessageId: 1,
+    lastReadMessageId: isUnread ? 0 : 1,
+    createdAt: stack.clock.now(),
+    updatedAt: stack.clock.now().subtract(Duration(minutes: age)),
+  );
 
   Future<void> connect(
     WidgetTester tester,
@@ -239,6 +243,22 @@ void main() {
       await tester.tap(find.bySemanticsLabel('All chats'));
 
       expect(opened, ['all']);
+    });
+
+    testWidgets('should start at the newest unread chat', (tester) async {
+      openIds = [for (var i = 0; i < 9; i++) '$i'];
+      await connect(tester, [
+        for (var i = 0; i < 9; i++)
+          summary('$i', age: 9 - i, isUnread: i == 0 || i == 7),
+      ]);
+      await show(tester);
+      expect(circle('7').hitTestable(), findsOneWidget);
+
+      await tester.drag(circle('7'), const Offset(600, 0));
+      await tester.pumpAndSettle();
+      await show(tester);
+
+      expect(circle('0').hitTestable(), findsOneWidget);
     });
 
     testWidgets('should say which chats work and which have a new reply', (

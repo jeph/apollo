@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/appearance/domain/appearance_mode.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/bubble_approval.dart';
 import 'package:apollo/chat/domain/approval_wording.dart';
@@ -52,7 +53,7 @@ final class AndroidAssistant implements AssistantPlatform {
   @override
   Future<void> render({
     required AssistantMood mood,
-    required bool dark,
+    required AppearanceMode appearance,
     required bool coversNavigationBar,
     required String? title,
     required OrbPlace? seat,
@@ -61,7 +62,7 @@ final class AndroidAssistant implements AssistantPlatform {
     required ScreenSharing? sharing,
   }) => _invoke('render', {
     'mood': mood.name,
-    'dark': dark,
+    'appearance': appearance.name,
     'coversNavigationBar': coversNavigationBar,
     'title': title,
     'seat': seat == null

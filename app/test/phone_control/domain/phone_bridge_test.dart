@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/domain/speech.dart';
@@ -12,6 +13,7 @@ import 'package:apollo/phone_control/domain/phone_bridge.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/appearance_fakes.dart';
 import '../../support/assistant_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/phone_control_fakes.dart';
@@ -66,6 +68,9 @@ void main() {
       preferences: preferences,
       isPaired: () => true,
       shelf: await ChatShelf.load(MemoryChatShelfRepository()),
+      appearance: AppearanceController(
+        repository: MemoryAppearanceRepository(),
+      ),
       phoneControl: control,
       phoneControlPreferences: controlPreferences,
     );

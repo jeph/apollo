@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:apollo/appearance/domain/appearance_mode.dart';
 import 'package:apollo/assistant/domain/bubble_approval.dart';
 import 'package:apollo/live/domain/live_state.dart';
 import 'package:apollo/live/domain/screen_sharing.dart';
@@ -147,6 +148,8 @@ abstract interface class AssistantPlatform {
   /// Shows what Android allows Apollo, which closes the sheet.
   Future<void> openAppSettings();
 
+  /// The bubble's cards follow [appearance] while the sheet is closed.
+  ///
   /// [live] is null outside a Live call. During one, the bubble at the edge of
   /// the screen shows it instead of [mood] and news, and [approval] beside it.
   /// An approval that can't be shown whole or safely can only be denied there.
@@ -156,7 +159,7 @@ abstract interface class AssistantPlatform {
   /// the bubble offers to start or stop it.
   Future<void> render({
     required AssistantMood mood,
-    required bool dark,
+    required AppearanceMode appearance,
     required bool coversNavigationBar,
     required String? title,
     required OrbPlace? seat,

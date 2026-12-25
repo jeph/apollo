@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:apollo/appearance/domain/appearance_mode.dart';
+import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
@@ -49,10 +51,11 @@ typedef _Draft = ({
   bool dictated,
 });
 
-typedef _Look = ({bool dark, bool coversNavigationBar, OrbPlace? seat});
+typedef _Look = ({bool coversNavigationBar, OrbPlace? seat});
 typedef _Frame = ({
   AssistantMood mood,
   String? title,
+  AppearanceMode appearance,
   _Look look,
   BubbleLook? live,
   LiveApproval? approval,
@@ -120,6 +123,7 @@ final class AssistantController extends ChangeNotifier {
     required this._preferences,
     required this._isPaired,
     required this.shelf,
+    required this._appearance,
     required PhoneControlPlatform phoneControl,
     required PhoneControlPreferencesRepository phoneControlPreferences,
     this._live,
@@ -138,6 +142,7 @@ final class AssistantController extends ChangeNotifier {
     );
     _deletions = _chat.deletedConversations.listen(_unshelve);
     _live?.addListener(_changed);
+    _appearance.addListener(_render);
   }
 
   final ChatController Function() _createChat;
@@ -148,6 +153,7 @@ final class AssistantController extends ChangeNotifier {
   final AssistantPreferencesRepository _preferences;
   final bool Function() _isPaired;
   final ChatShelf shelf;
+  final AppearanceController _appearance;
 
   /// Null while Live mode isn't offered.
   final AssistantLive? _live;
@@ -436,12 +442,8 @@ final class AssistantController extends ChangeNotifier {
     }
   }
 
-  void layout({
-    required bool dark,
-    required bool coversNavigationBar,
-    required OrbPlace? seat,
-  }) {
-    _look = (dark: dark, coversNavigationBar: coversNavigationBar, seat: seat);
+  void layout({required bool coversNavigationBar, required OrbPlace? seat}) {
+    _look = (coversNavigationBar: coversNavigationBar, seat: seat);
     _render();
   }
 
@@ -1449,6 +1451,7 @@ final class AssistantController extends ChangeNotifier {
     final frame = (
       mood: mood,
       title: _title,
+      appearance: _appearance.mode,
       look: look,
       live: _live?.look,
       approval: _live?.approval,
@@ -1463,7 +1466,7 @@ final class AssistantController extends ChangeNotifier {
     try {
       await _platform.render(
         mood: frame.mood,
-        dark: frame.look.dark,
+        appearance: frame.appearance,
         coversNavigationBar: frame.look.coversNavigationBar,
         title: frame.title,
         seat: frame.look.seat,
@@ -1481,6 +1484,7 @@ final class AssistantController extends ChangeNotifier {
     _isDisposed = true;
     unawaited(_events?.cancel());
     _live?.removeListener(_changed);
+    _appearance.removeListener(_render);
     _live?.dispose();
     _phone.dispose();
     unawaited(_deletions.cancel());

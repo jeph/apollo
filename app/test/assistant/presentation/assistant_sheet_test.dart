@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
+import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/domain/speech.dart';
@@ -19,6 +20,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/appearance_fakes.dart';
 import '../../support/assistant_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/chat_widget_helpers.dart';
@@ -65,6 +67,9 @@ void main() {
       preferences: MemoryAssistantPreferencesRepository(handsFree),
       isPaired: () => true,
       shelf: await ChatShelf.load(MemoryChatShelfRepository()),
+      appearance: AppearanceController(
+        repository: MemoryAppearanceRepository(),
+      ),
       phoneControl: FakePhoneControl(),
       phoneControlPreferences: MemoryPhoneControlPreferencesRepository(),
     );
@@ -205,7 +210,6 @@ void main() {
       expect(seat.centerX, closeTo(place.center.dx * 2.5, 0.01));
       expect(seat.centerY, closeTo(place.center.dy * 2.5, 0.01));
       expect(seat.diameter, 52 * 2.5);
-      expect(platform.renders.last.dark, isTrue);
     });
 
     testWidgets('should report its place again when the sheet is dragged', (

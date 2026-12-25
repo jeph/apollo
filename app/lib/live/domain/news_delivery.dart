@@ -48,6 +48,8 @@ final class NewsDelivery {
   Future<bool>? _judgement;
   bool _wasAnswered = false;
   bool _isOnHold = false;
+  bool _isSilenced = false;
+  bool _wasTurnSilenced = false;
 
   String? _turnId;
   String? _turnIdBeforeTelling;
@@ -100,6 +102,7 @@ final class NewsDelivery {
     _settled.removeWhere((given) => given.news.id == newsId);
     final outstanding = _outstanding;
     if (outstanding?.news.id == newsId) outstanding?.isWithdrawn = true;
+    _silenceSettledApproval();
     _showWhetherResultIsNext();
     _waitForGap();
   }
@@ -117,10 +120,29 @@ final class NewsDelivery {
             'This question is settled, so do not ask it again: ${news.text}',
           );
         case NewsKind.approval:
-          note('The approval Hermes was waiting for is settled.');
+          note(
+            'The user has already dealt with the approval, so do not mention '
+            'it again.',
+          );
         case NewsKind.result || NewsKind.failure || NewsKind.unrequested:
       }
     }
+  }
+
+  /// The voice says what it was asked to, whatever it hears later. Asking for
+  /// an approval that was just given would only confuse the user.
+  void _silenceSettledApproval() {
+    final outstanding = _outstanding;
+    final isSettled =
+        outstanding != null &&
+        outstanding.isWithdrawn &&
+        outstanding.news.kind == NewsKind.approval;
+    final isStillTalking = _isSilenced && _pause.isVoiceTalking;
+    final silenced = !_wasAnswered && (isSettled || isStillTalking);
+    if (silenced == _isSilenced) return;
+    _isSilenced = silenced;
+    _wasTurnSilenced |= silenced;
+    _call.setSilenced(silenced: silenced).ignore();
   }
 
   void _showWhetherResultIsNext() =>
@@ -191,6 +213,7 @@ final class NewsDelivery {
       _settled.add(given);
       _report(given.news, outcome);
     }
+    _silenceSettledApproval();
     _waitForGap();
   }
 
@@ -223,6 +246,7 @@ final class NewsDelivery {
         _onVoiceSaid(event);
       case _:
     }
+    _silenceSettledApproval();
   }
 
   /// The voice may be cut off before it has said a word, and then its turn has
@@ -240,10 +264,18 @@ final class NewsDelivery {
       _turnId = said.turnId;
       _mayTurnBeAnswer = _hasUserSpoken;
       _hasUserSpoken = false;
+      _wasTurnSilenced = _isSilenced;
     }
     if (_isOnHold) return;
     final outstanding = _outstanding;
     final isLate = said.turnId == _turnIdBeforeTelling;
+    if (_wasTurnSilenced) {
+      final isOver = said.turn != VoiceTurn.ongoing;
+      if (outstanding != null && !isLate && isOver) {
+        _settle(outstanding, NewsOutcome.leftUnread);
+      }
+      return;
+    }
     final isCutOff = said.turn == VoiceTurn.cutOff;
     if (!isLate) {
       outstanding?.record(said.turnId, (

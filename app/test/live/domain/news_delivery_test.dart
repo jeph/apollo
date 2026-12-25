@@ -1330,9 +1330,11 @@ void main() {
 
       delivery.withdraw(_approval.id);
 
-      expect(conversation.voice.notes, [
-        'The approval Hermes was waiting for is settled.',
-      ]);
+      expect(
+        conversation.voice.notes.single,
+        'The user has already dealt with the approval, so do not mention it '
+        'again.',
+      );
     });
 
     test('should not mention a question the voice never got', () {
@@ -1341,6 +1343,112 @@ void main() {
         ..withdraw(_question.id);
 
       expect(conversation.voice.notes, isEmpty);
+    });
+  });
+
+  group('An approval given while the voice asks for it', () {
+    const asking = 'Please look at the buttons on your screen.';
+    (bool, LiveLook) heard() =>
+        (conversation.voice.isAudible, conversation.call.state.bubble.look);
+
+    test('should cut the voice short, but not what it says next', () async {
+      delivery
+        ..add(_approval)
+        ..add(_table);
+      await conversation.giveNext();
+      final turnId = await conversation.voiceBegins(asking);
+      expect(heard(), (true, LiveLook.talking));
+
+      delivery.withdraw(_approval.id);
+      expect(heard(), (false, LiveLook.resultNext));
+
+      await conversation.emit([
+        VoiceSaid(turnId: turnId, text: asking, turn: VoiceTurn.finished),
+      ]);
+      expect(conversation.voice.isAudible, isFalse);
+      await conversation.emit([const VoiceStoppedSpeaking()]);
+      expect(conversation.voice.isAudible, isTrue);
+
+      await conversation.giveNext();
+      await conversation.voiceBegins(_tableTold);
+      expect(conversation.tellings, [_telling(_approval), _telling(_table)]);
+      expect(heard(), (true, LiveLook.talking));
+    });
+
+    test('should keep the voice silent that is about to ask', () async {
+      delivery.add(_approval);
+      await conversation.giveNext();
+
+      delivery.withdraw(_approval.id);
+      await conversation.voiceBegins(asking);
+
+      expect(heard(), (false, LiveLook.listening));
+    });
+
+    test('should let the voice be heard again when it never asks', () async {
+      delivery.add(_approval);
+      await conversation.giveNext();
+
+      delivery.withdraw(_approval.id);
+      await conversation.staySilentUntilSkipped();
+
+      expect(conversation.voice.isAudible, isTrue);
+    });
+
+    test('should ask aloud once the answer has failed', () async {
+      const again = News.approval(id: 'pay-deposit-1');
+      delivery.add(_approval);
+      await conversation.giveNext();
+      final turnId = await conversation.voiceBegins(asking);
+
+      delivery
+        ..withdraw(_approval.id)
+        ..add(again);
+      await conversation.emit([
+        VoiceSaid(turnId: turnId, text: asking, turn: VoiceTurn.finished),
+        const VoiceStoppedSpeaking(),
+      ]);
+      await conversation.giveNext();
+      await conversation.voiceSays(asking);
+
+      expect(conversation.tellings, [_telling(_approval), _telling(again)]);
+      expect(conversation.voice.isAudible, isTrue);
+      expect(conversation.reports, [_told(again)]);
+    });
+
+    for (final isSpokenOver in [false, true]) {
+      test('should not take a result for told that nobody heard, '
+          'spoken over: $isSpokenOver', () async {
+        delivery.add(_table);
+        await conversation.giveNext();
+        await conversation.staySilentUntilSkipped();
+        await conversation.staySilentUntilSkipped();
+        expect(conversation.reports, [_unread(_table)]);
+        delivery.add(_approval);
+        await conversation.giveNext();
+        delivery.withdraw(_approval.id);
+
+        final turnId = await conversation.voiceBegins(_tableTold);
+        await conversation.emit([
+          if (isSpokenOver) const UserStartedSpeaking(),
+          VoiceSaid(turnId: turnId, text: _tableTold, turn: VoiceTurn.finished),
+          const VoiceStoppedSpeaking(),
+        ]);
+        expect(conversation.reports, [_unread(_table)]);
+
+        await conversation.voiceSays(_tableTold);
+        expect(conversation.reports, [_unread(_table), _told(_table)]);
+      });
+    }
+
+    test('should never silence the answer to what the user says', () async {
+      delivery.add(_approval);
+      await conversation.giveNext();
+      delivery.withdraw(_approval.id);
+
+      await conversation.emit([const UserStartedSpeaking()]);
+
+      expect(conversation.voice.isAudible, isTrue);
     });
   });
 

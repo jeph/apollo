@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:apollo/appearance/domain/appearance_mode.dart';
+import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
@@ -17,6 +19,7 @@ import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/voice_recorder.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/appearance_fakes.dart';
 import '../../support/assistant_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/phone_control_fakes.dart';
@@ -32,6 +35,7 @@ void main() {
   late FakeVoiceRecorder recorder;
   late MemoryAssistantPreferencesRepository preferences;
   late AssistantController assistant;
+  late AppearanceController appearance;
   late ChatShelf shelf;
   late int lastMessageId;
   late bool paired;
@@ -56,6 +60,7 @@ void main() {
     lastMessageId = 0;
     paired = true;
     shelf = await ChatShelf.load(MemoryChatShelfRepository());
+    appearance = AppearanceController(repository: MemoryAppearanceRepository());
     assistant = AssistantController(
       createChat: stack.controller.createView,
       platform: platform,
@@ -65,9 +70,10 @@ void main() {
       preferences: preferences,
       isPaired: () => paired,
       shelf: shelf,
+      appearance: appearance,
       phoneControl: FakePhoneControl(),
       phoneControlPreferences: MemoryPhoneControlPreferencesRepository(),
-    )..layout(dark: true, coversNavigationBar: true, seat: _seat);
+    )..layout(coversNavigationBar: true, seat: _seat);
     await assistant.initialize();
     await connect();
     await pumpEventQueue();
@@ -211,7 +217,7 @@ void main() {
       expect(input.isListening, isFalse);
       expect(platform.renders.last, (
         mood: AssistantMood.resting,
-        dark: true,
+        appearance: AppearanceMode.auto,
         coversNavigationBar: true,
         title: 'First question',
         seat: _seat,
@@ -316,13 +322,22 @@ void main() {
       await close();
       platform.renders.clear();
       assistant
-        ..layout(dark: true, coversNavigationBar: true, seat: _seat)
-        ..layout(dark: false, coversNavigationBar: true, seat: _seat)
-        ..layout(dark: false, coversNavigationBar: true, seat: null);
+        ..layout(coversNavigationBar: true, seat: _seat)
+        ..layout(coversNavigationBar: false, seat: _seat)
+        ..layout(coversNavigationBar: false, seat: null);
       expect(
-        [for (final render in platform.renders) (render.dark, render.seat)],
+        [
+          for (final render in platform.renders)
+            (render.coversNavigationBar, render.seat),
+        ],
         [(false, _seat), (false, null)],
       );
+    });
+
+    test('should recolor the bubble as soon as the colors change', () async {
+      await appearance.setMode(AppearanceMode.dark);
+
+      expect(platform.renders.last.appearance, AppearanceMode.dark);
     });
 
     test('should show an earlier chat without reading it aloud', () async {
@@ -732,6 +747,9 @@ void main() {
         preferences: preferences,
         isPaired: () => paired,
         shelf: shelf,
+        appearance: AppearanceController(
+          repository: MemoryAppearanceRepository(),
+        ),
         phoneControl: FakePhoneControl(),
         phoneControlPreferences: MemoryPhoneControlPreferencesRepository(),
       );

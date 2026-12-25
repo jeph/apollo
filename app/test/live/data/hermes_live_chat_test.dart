@@ -137,7 +137,10 @@ ChatGatewayEvent _closed(ChatActivePrompt prompt) => ChatPromptClosedEvent(
 
 final class _Call {
   new _(this.stack, this.live, this.timers) {
-    live.events.map(describe).listen(_events.add);
+    live.events.listen((event) {
+      events.add(event);
+      _news.add(describe(event));
+    });
   }
 
   static Future<_Call> start({
@@ -170,7 +173,8 @@ final class _Call {
   /// Nothing on the screen helps, unless a test shares one.
   Future<LookAnswer> Function(String question) look = (_) async =>
       const ForHermes();
-  final _events = <String>[];
+  final events = <LiveChatEvent>[];
+  final _news = <String>[];
   int _turns = 0;
 
   FakeChatGatewayClient get gateway => stack.gatewayClient;
@@ -178,8 +182,8 @@ final class _Call {
   /// What happened since this was last asked.
   Future<List<String>> get news async {
     await pumpEventQueue();
-    final news = [..._events];
-    _events.clear();
+    final news = [..._news];
+    _news.clear();
     return news;
   }
 
@@ -782,22 +786,49 @@ There is a file in the chat: times.csv.''',
         ),
       ]);
       expect(await call.news, [
+        'withdrawn approval',
         'approval of "rm x" submitting',
         'withdrawn approval',
         'approval gone',
       ]);
     });
 
-    test('should show why an answer did not get through', () async {
+    test('should be told again when an answer did not get through', () async {
       final call = await askApproval();
       call.gateway.respondError = _unavailable;
 
       await call.live.answerApproval(_approval.promptId, 'once');
 
       expect(await call.news, [
+        'withdrawn approval',
         'approval of "rm x" submitting',
+        'approval for "Clean up"',
         'approval of "rm x" failed: Hermes offline (4404)',
       ]);
+
+      await call.hear([_closed(_approval)]);
+      expect(await call.news, ['withdrawn approval', 'approval gone']);
+    });
+
+    test('should be news of its own after each failed answer', () async {
+      final call = await _Call.start();
+      await call.hear([ChatPromptEvent(_approval)]);
+      call.gateway.respondError = _unavailable;
+
+      for (var i = 0; i < 2; i++) {
+        await call.live.answerApproval(_approval.promptId, 'once');
+      }
+      await call.hear([_closed(_approval)]);
+
+      final arrived = [
+        for (final event in call.events)
+          if (event case NewsArrived(:final news)) news.id,
+      ];
+      expect(arrived.toSet(), hasLength(3));
+      expect([
+        for (final event in call.events)
+          if (event case NewsWithdrawn(:final newsId)) newsId,
+      ], arrived);
     });
 
     test('should go when it is answered elsewhere', () async {
@@ -855,6 +886,7 @@ There is a file in the chat: times.csv.''',
 
       await call.live.answerApproval(_approval.promptId, 'once');
       expect(await call.news, [
+        'withdrawn approval',
         'approval of "rm x" submitting',
         'withdrawn approval',
         'approval',
@@ -886,6 +918,7 @@ There is a file in the chat: times.csv.''',
       await answering;
 
       expect(await call.news, [
+        'withdrawn approval',
         'approval of "rm x" submitting',
         'withdrawn approval',
         'approval',

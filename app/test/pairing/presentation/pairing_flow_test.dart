@@ -194,6 +194,9 @@ void main() {
         preferences: MemoryAssistantPreferencesRepository(),
         isPaired: () => pairing.state is PairingReady,
         shelf: await ChatShelf.load(removed),
+        appearance: AppearanceController(
+          repository: MemoryAppearanceRepository(),
+        ),
         phoneControl: FakePhoneControl(),
         phoneControlPreferences: MemoryPhoneControlPreferencesRepository(),
       );

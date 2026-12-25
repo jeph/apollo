@@ -26,6 +26,7 @@ final class LiveCall {
   StreamSubscription<VoiceEvent>? _subscription;
   Timer? _quietTimer;
   Future<void> _microphoneFreed = Future.value();
+  bool _isSilenced = false;
 
   LiveState get state => _state;
 
@@ -71,11 +72,26 @@ final class LiveCall {
     await _setSound(current.copyWith(isOnHold: onHold));
   }
 
+  /// Keeps what the voice says from the user, who is still heard. The bubble
+  /// doesn't show it as talking then.
+  Future<void> setSilenced({required bool silenced}) async {
+    final current = _state;
+    if (current is! LiveOngoing) return;
+    _isSilenced = silenced;
+    if (silenced && current.phase == LivePhase.talking) {
+      _become(current.copyWith(phase: LivePhase.listening));
+    }
+    await _setAudible(current);
+  }
+
   Future<void> _setSound(LiveOngoing next) async {
     _become(next);
     await _voice.setMuted(muted: !next.hearsUser);
-    await _voice.setAudible(audible: !next.isOnHold);
+    await _setAudible(next);
   }
+
+  Future<void> _setAudible(LiveOngoing next) =>
+      _voice.setAudible(audible: !next.isOnHold && !_isSilenced);
 
   /// Completes when the microphone is free, whatever ended the call.
   Future<void> hangUp([CallEnd reason = const HungUp()]) {
@@ -121,7 +137,9 @@ final class LiveCall {
       CallReady() when current.phase == LivePhase.starting => current.copyWith(
         phase: LivePhase.listening,
       ),
-      VoiceStartedSpeaking() => current.copyWith(phase: LivePhase.talking),
+      VoiceStartedSpeaking() when !_isSilenced => current.copyWith(
+        phase: LivePhase.talking,
+      ),
       VoiceStoppedSpeaking() when current.phase == LivePhase.talking =>
         current.copyWith(phase: LivePhase.listening),
       UserStartedSpeaking() => current.copyWith(isUserSpeaking: true),
@@ -129,6 +147,7 @@ final class LiveCall {
       RequestHandedOver() => current.copyWith(openRequests: _open.length),
       CallEnded(:final reason) => LiveEnded(reason),
       CallReady() ||
+      VoiceStartedSpeaking() ||
       VoiceStoppedSpeaking() ||
       UserSaid() ||
       VoiceSaid() ||

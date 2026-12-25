@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:apollo/appearance/domain/appearance_mode.dart';
 import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
@@ -14,7 +15,7 @@ import 'package:apollo/live/domain/screen_sharing.dart';
 
 typedef AssistantRender = ({
   AssistantMood mood,
-  bool dark,
+  AppearanceMode appearance,
   bool coversNavigationBar,
   String? title,
   OrbPlace? seat,
@@ -112,7 +113,7 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   @override
   Future<void> render({
     required AssistantMood mood,
-    required bool dark,
+    required AppearanceMode appearance,
     required bool coversNavigationBar,
     required String? title,
     required OrbPlace? seat,
@@ -123,7 +124,7 @@ final class FakeAssistantPlatform implements AssistantPlatform {
     _throwFailure();
     renders.add((
       mood: mood,
-      dark: dark,
+      appearance: appearance,
       coversNavigationBar: coversNavigationBar,
       title: title,
       seat: seat,

@@ -18,8 +18,9 @@ internal class BubbleSide(
 
     fun show(look: AssistantLook, spot: CardSpot) {
         val open = offer.follow(look.sharing, isHermesAsking = look.approval != null)
-        if (open == null) button.hide() else button.show(open, look.dark, spot)
-        if (look.approval == null) card.hide() else card.show(look.approval, look.dark, spot)
+        val dark = look.appearance.isDark(context.resources.configuration)
+        if (open == null) button.hide() else button.show(open, dark, spot)
+        if (look.approval == null) card.hide() else card.show(look.approval, dark, spot)
     }
 
     /** Whether there is something to offer. A question of Hermes comes first. */

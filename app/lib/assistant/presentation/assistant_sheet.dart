@@ -182,11 +182,7 @@ class _AssistantSheetState extends State<AssistantSheet>
     WidgetsBinding.instance.addPostFrameCallback(_reportSeat);
     if (_pinnedSlide != null) return;
     _reportedSlide = _remainingSlide;
-    _controller.layout(
-      dark: Theme.of(context).brightness == Brightness.dark,
-      coversNavigationBar: !_floats,
-      seat: _seatPlace(),
-    );
+    _controller.layout(coversNavigationBar: !_floats, seat: _seatPlace());
   }
 
   OrbPlace? _seatPlace() {

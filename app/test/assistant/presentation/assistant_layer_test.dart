@@ -66,6 +66,9 @@ void main() {
       preferences: MemoryAssistantPreferencesRepository(handsFree),
       isPaired: () => true,
       shelf: await ChatShelf.load(MemoryChatShelfRepository()),
+      appearance: AppearanceController(
+        repository: MemoryAppearanceRepository(),
+      ),
       phoneControl: phoneControl,
       phoneControlPreferences: MemoryPhoneControlPreferencesRepository(
         enabled: true,

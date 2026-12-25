@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/domain/speech.dart';
@@ -30,6 +31,7 @@ import '../../live/domain/fake_screen_share.dart';
 import '../../live/domain/fake_telling_judge.dart';
 import '../../live/domain/fake_timers.dart';
 import '../../live/domain/fake_voice_call.dart';
+import '../../support/appearance_fakes.dart';
 import '../../support/assistant_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/live_fakes.dart';
@@ -87,6 +89,9 @@ void main() {
       preferences: MemoryAssistantPreferencesRepository(handsFree),
       isPaired: () => true,
       shelf: await ChatShelf.load(MemoryChatShelfRepository()),
+      appearance: AppearanceController(
+        repository: MemoryAppearanceRepository(),
+      ),
       phoneControl: phone,
       phoneControlPreferences: MemoryPhoneControlPreferencesRepository(
         enabled: true,
@@ -104,7 +109,7 @@ void main() {
         startTimer: timers.start,
         now: () => now,
       ),
-    )..layout(dark: false, coversNavigationBar: true, seat: null);
+    )..layout(coversNavigationBar: true, seat: null);
     await assistant.initialize();
     stack.gatewayClient.canStartLive = true;
     await stack.service.connect(

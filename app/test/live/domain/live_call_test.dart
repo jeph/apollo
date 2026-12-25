@@ -254,6 +254,16 @@ void main() {
     });
   });
 
+  test('should stay on hold when the voice may be heard again', () async {
+    startAndGetReady();
+    await call.setSilenced(silenced: true);
+    await call.setOnHold(onHold: true);
+
+    await call.setSilenced(silenced: false);
+
+    expect(voice.isAudible, isFalse);
+  });
+
   group('Hermes working', () {
     test('should work on a request handed over while the voice talks', () {
       startAndGetReady();

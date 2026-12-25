@@ -48,7 +48,7 @@ class AssistantLookTest {
         "render",
         mapOf(
             "mood" to "resting",
-            "dark" to false,
+            "appearance" to "auto",
             "coversNavigationBar" to false,
             "title" to null,
             "seat" to null,

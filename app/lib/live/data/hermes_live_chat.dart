@@ -107,6 +107,11 @@ final class HermesLiveChat implements LiveChat {
   LiveApproval? _approval;
   String? _approvalError;
 
+  /// A new one after each answer that didn't get through, because the same news
+  /// is only told once.
+  String? _approvalNewsId;
+  int _failedAnswers = 0;
+
   PhoneTask? _phoneTask;
 
   Future<void>? _stopping;
@@ -339,7 +344,11 @@ final class HermesLiveChat implements LiveChat {
         ),
       );
     } on ChatException catch (error) {
-      if (_approvalPrompt?.promptId == promptId) _approvalError = error.message;
+      if (_approvalPrompt case final prompt? when prompt.promptId == promptId) {
+        _approvalError = error.message;
+        final newsId = _approvalNewsId = '$promptId-${++_failedAnswers}';
+        _emit(NewsArrived(_newsOf(prompt, id: newsId)));
+      }
     }
     _showPrompts();
   }
@@ -546,36 +555,41 @@ final class HermesLiveChat implements LiveChat {
   /// answers the approval.
   void _showPrompts() {
     final question = _oldest(ChatPromptKind.question);
-    if (_replaceNews(_question, question)) {
+    if (_replaceNews(_question, question, newsId: _question?.promptId)) {
       _question = question;
       _isQuestionTold = false;
       if (question != null) _spoken.onQuestion();
     }
     final approval = _oldest(ChatPromptKind.approval);
-    if (_replaceNews(_approvalPrompt, approval)) {
+    if (_replaceNews(_approvalPrompt, approval, newsId: _approvalNewsId)) {
       _approvalPrompt = approval;
+      _approvalNewsId = approval?.promptId;
       _approvalError = null;
     }
     _showApproval();
   }
 
   /// Without a connection the app knows no prompts, although they still wait.
-  bool _replaceNews(ChatActivePrompt? previous, ChatActivePrompt? next) {
+  bool _replaceNews(
+    ChatActivePrompt? previous,
+    ChatActivePrompt? next, {
+    required String? newsId,
+  }) {
     if (next?.promptId == previous?.promptId) return false;
     if (next == null && !_service.conversationsSynced) return false;
-    if (previous != null) _emit(NewsWithdrawn(previous.promptId));
-    if (next != null) _emit(NewsArrived(_newsOf(next)));
+    if (newsId != null) _emit(NewsWithdrawn(newsId));
+    if (next != null) _emit(NewsArrived(_newsOf(next, id: next.promptId)));
     return true;
   }
 
-  News _newsOf(ChatActivePrompt prompt) {
+  News _newsOf(ChatActivePrompt prompt, {required String id}) {
     final question = prompt.question;
     final request = _follower.currentRequest;
     if (question == null) {
-      return News.approval(id: prompt.promptId, request: request);
+      return News.approval(id: id, request: request);
     }
     return News(
-      id: prompt.promptId,
+      id: id,
       kind: NewsKind.question,
       text: spokenQuestion(question),
       request: request,
@@ -597,6 +611,10 @@ final class HermesLiveChat implements LiveChat {
           );
     if (next == _approval) return;
     _approval = next;
+    // The answer is on its way, so nothing needs to be said about it.
+    if (_approvalNewsId case final newsId? when next?.isSubmitting ?? false) {
+      _emit(NewsWithdrawn(newsId));
+    }
     _emit(ApprovalChanged(next));
   }
 }

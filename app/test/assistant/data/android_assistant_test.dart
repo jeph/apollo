@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/appearance/domain/appearance_mode.dart';
 import 'package:apollo/assistant/data/android_assistant.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
@@ -97,7 +98,7 @@ void main() {
 
       await assistant.render(
         mood: AssistantMood.speaking,
-        dark: true,
+        appearance: AppearanceMode.dark,
         coversNavigationBar: true,
         title: 'Trip',
         seat: (centerX: 540, centerY: 900.5, diameter: 320),
@@ -111,7 +112,7 @@ void main() {
           'render',
           arguments: {
             'mood': 'speaking',
-            'dark': true,
+            'appearance': 'dark',
             'coversNavigationBar': true,
             'title': 'Trip',
             'seat': {'centerX': 540.0, 'centerY': 900.5, 'diameter': 320.0},
@@ -128,7 +129,7 @@ void main() {
 
       await assistant.render(
         mood: AssistantMood.resting,
-        dark: false,
+        appearance: AppearanceMode.auto,
         coversNavigationBar: false,
         title: null,
         seat: null,
@@ -142,7 +143,7 @@ void main() {
           'render',
           arguments: {
             'mood': 'resting',
-            'dark': false,
+            'appearance': 'auto',
             'coversNavigationBar': false,
             'title': null,
             'seat': null,
@@ -159,7 +160,7 @@ void main() {
 
       await assistant.render(
         mood: AssistantMood.resting,
-        dark: false,
+        appearance: AppearanceMode.auto,
         coversNavigationBar: false,
         title: null,
         seat: null,
@@ -173,7 +174,7 @@ void main() {
           'render',
           arguments: {
             'mood': 'resting',
-            'dark': false,
+            'appearance': 'auto',
             'coversNavigationBar': false,
             'title': null,
             'seat': null,
@@ -204,7 +205,7 @@ void main() {
 
       await assistant.render(
         mood: AssistantMood.resting,
-        dark: false,
+        appearance: AppearanceMode.auto,
         coversNavigationBar: false,
         title: null,
         seat: null,
@@ -295,7 +296,7 @@ void main() {
 
         await assistant.render(
           mood: AssistantMood.resting,
-          dark: false,
+          appearance: AppearanceMode.auto,
           coversNavigationBar: false,
           title: null,
           seat: null,
