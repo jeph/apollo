@@ -6,11 +6,8 @@ import 'package:apollo/chat/presentation/chat_header_icons.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:material_ui/material_ui.dart';
 
-class ChatMenuButton extends StatelessWidget {
-  const new({required this.onPressed, super.key});
-
-  final VoidCallback onPressed;
-
+class const ChatMenuButton({required final VoidCallback onPressed, super.key})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sidebar = SidebarLayout.maybeOf(context);
@@ -23,17 +20,12 @@ class ChatMenuButton extends StatelessWidget {
   }
 }
 
-class SidebarLayout extends InheritedWidget {
-  const new({
-    required this.open,
-    required this.settledPaneWidth,
-    required super.child,
-    super.key,
-  });
-
-  final bool? open;
-  final double settledPaneWidth;
-
+class const SidebarLayout({
+  required final bool? open,
+  required final double settledPaneWidth,
+  required super.child,
+  super.key,
+}) extends InheritedWidget {
   static SidebarLayout? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<SidebarLayout>();
 
@@ -44,20 +36,13 @@ class SidebarLayout extends InheritedWidget {
 
 typedef _Frame = ({Rect? hinge, bool overlay, double sidebarWidth});
 
-class ChatWorkspace extends StatelessWidget {
-  const new({
-    required this.sidebar,
-    required this.showSidebar,
-    required this.onDismissSidebar,
-    required this.child,
-    super.key,
-  });
-
-  final Widget sidebar;
-  final bool showSidebar;
-  final VoidCallback onDismissSidebar;
-  final Widget child;
-
+class const ChatWorkspace({
+  required final Widget sidebar,
+  required final bool showSidebar,
+  required final VoidCallback onDismissSidebar,
+  required final Widget child,
+  super.key,
+}) extends StatelessWidget {
   static const sidebarDuration = Duration(milliseconds: 220);
   static const sidebarBreakpoint = 600.0;
   static const columnWidth = 720.0;

@@ -2,7 +2,7 @@ import 'package:drift/drift.dart';
 
 @DataClassName('ConversationRow')
 @TableIndex(name: 'idx_conversations_updated_at', columns: {#updatedAtMs})
-class ConversationsTable extends Table {
+class ConversationsTable() extends Table {
   @override
   String get tableName => 'conversations';
 
@@ -31,7 +31,7 @@ class ConversationsTable extends Table {
   name: 'idx_messages_conversation_order',
   columns: {#conversationId, #serverMessageId, #createdAtMs, #localId},
 )
-class MessagesTable extends Table {
+class MessagesTable() extends Table {
   @override
   String get tableName => 'messages';
 
@@ -66,7 +66,7 @@ class MessagesTable extends Table {
   name: 'idx_activity_steps_message_order',
   columns: {#messageLocalId, #stepOrder},
 )
-class ActivityStepsTable extends Table {
+class ActivityStepsTable() extends Table {
   @override
   String get tableName => 'activity_steps';
 
@@ -110,7 +110,7 @@ class ActivityStepsTable extends Table {
   columns: {#conversationId, #createdAtMs},
 )
 @TableIndex(name: 'idx_outbox_status_created', columns: {#status, #createdAtMs})
-class OutboxMessagesTable extends Table {
+class OutboxMessagesTable() extends Table {
   @override
   String get tableName => 'outbox_messages';
 
@@ -145,7 +145,7 @@ class OutboxMessagesTable extends Table {
 }
 
 @DataClassName('OutboxAttachmentRow')
-class OutboxAttachmentsTable extends Table {
+class OutboxAttachmentsTable() extends Table {
   @override
   String get tableName => 'outbox_attachments';
 
@@ -170,7 +170,7 @@ class OutboxAttachmentsTable extends Table {
 }
 
 @DataClassName('InboxCardRow')
-class InboxCardsTable extends Table {
+class InboxCardsTable() extends Table {
   @override
   String get tableName => 'inbox_cards';
 
@@ -191,7 +191,7 @@ class InboxCardsTable extends Table {
 }
 
 @DataClassName('SyncPositionRow')
-class SyncPositionTable extends Table {
+class SyncPositionTable() extends Table {
   @override
   String get tableName => 'sync_position';
 
@@ -206,7 +206,7 @@ class SyncPositionTable extends Table {
 }
 
 @DataClassName('InboxReadStateRow')
-class InboxReadStateTable extends Table {
+class InboxReadStateTable() extends Table {
   @override
   String get tableName => 'inbox_read_state';
 

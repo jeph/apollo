@@ -9,11 +9,9 @@ const _inbox = 'inbox';
 const _chatPrefix = 'chat:';
 
 /// Android reads this as well, in `BubbleMemory`.
-final class SharedPreferencesAssistantView implements AssistantViewRepository {
-  const new(this._preferences);
-
-  final SharedPreferencesAsync _preferences;
-
+final class const SharedPreferencesAssistantView(
+  final SharedPreferencesAsync _preferences,
+) implements AssistantViewRepository {
   @override
   Future<AssistantView?> load() async =>
       switch (await _preferences.getString(_viewKey)) {

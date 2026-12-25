@@ -6,26 +6,21 @@ import 'package:flutter/widgets.dart';
 
 /// Tells about the connection without taking any space. It says nothing about a
 /// short wait, because Apollo often connects again when the sheet opens.
-class AssistantConnectionNotice extends StatefulWidget {
-  const new({
-    required this.snapshot,
-    required this.onRetry,
-    required this.title,
-    super.key,
-  });
-
-  final ChatConnectionSnapshot snapshot;
-  final VoidCallback onRetry;
+class const AssistantConnectionNotice({
+  required final ChatConnectionSnapshot snapshot,
+  required final VoidCallback onRetry,
 
   /// What the notice takes the place of.
-  final Widget title;
-
+  required final Widget title,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<AssistantConnectionNotice> createState() =>
       _AssistantConnectionNoticeState();
 }
 
-class _AssistantConnectionNoticeState extends State<AssistantConnectionNotice> {
+class _AssistantConnectionNoticeState()
+    extends State<AssistantConnectionNotice> {
   static const _shortWait = Duration(seconds: 1);
 
   /// As high as the buttons beside the title.

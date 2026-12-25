@@ -3,68 +3,40 @@ import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/pairing/domain/pairing_service.dart';
 import 'package:flutter/foundation.dart';
 
-sealed class PairingFlowState {
-  const new();
-}
+sealed class const PairingFlowState();
 
-final class PairingWelcome extends PairingFlowState {
-  const new();
-}
+final class const PairingWelcome() extends PairingFlowState;
 
-final class PairingEntry extends PairingFlowState {
-  const new({
-    this.inlineError,
-    this.isPairing = false,
-    this.canRetry = false,
-    this.returnState,
-  });
+final class const PairingEntry({
+  final String? inlineError,
+  final bool isPairing = false,
+  final bool canRetry = false,
+  final PairingFlowState? returnState,
+}) extends PairingFlowState;
 
-  final String? inlineError;
-  final bool isPairing;
-  final bool canRetry;
-  final PairingFlowState? returnState;
-}
+final class const PairingExpired({final PairingFlowState? returnState})
+    extends PairingFlowState;
 
-final class PairingExpired extends PairingFlowState {
-  const new({this.returnState});
+final class const PairingSuccess(final PairedGateway gateway)
+    extends PairingFlowState;
 
-  final PairingFlowState? returnState;
-}
+final class const PairingReady(final PairedGateway gateway)
+    extends PairingFlowState;
 
-final class PairingSuccess extends PairingFlowState {
-  const new(this.gateway);
+final class const PairingRevoked(final PairedGateway gateway)
+    extends PairingFlowState;
 
-  final PairedGateway gateway;
-}
+final class const PairingVersionMismatchState({
+  required final ProtocolMismatch mismatch,
+  final PairedGateway? pairedGateway,
+  final PairingFlowState? returnState,
+}) extends PairingFlowState;
 
-final class PairingReady extends PairingFlowState {
-  const new(this.gateway);
-
-  final PairedGateway gateway;
-}
-
-final class PairingRevoked extends PairingFlowState {
-  const new(this.gateway);
-
-  final PairedGateway gateway;
-}
-
-final class PairingVersionMismatchState extends PairingFlowState {
-  const new({required this.mismatch, this.pairedGateway, this.returnState});
-
-  final ProtocolMismatch mismatch;
-  final PairedGateway? pairedGateway;
-  final PairingFlowState? returnState;
-}
-
-final class PairingController extends ChangeNotifier {
-  new({
-    required this._service,
-    PairingFlowState initialState = const PairingWelcome(),
-  }) : _state = initialState;
-
-  final PairingService _service;
-  PairingFlowState _state;
+final class PairingController({
+  required final PairingService _service,
+  PairingFlowState initialState = const PairingWelcome(),
+}) extends ChangeNotifier {
+  PairingFlowState _state = initialState;
   PairingReady? _checking;
   bool _isSubmitting = false;
 

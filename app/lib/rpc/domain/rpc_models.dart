@@ -7,17 +7,11 @@ import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:meta/meta.dart';
 
 @immutable
-final class PairCredentials {
-  const new({
-    required this.deviceId,
-    required this.deviceSecret,
-    required this.previewKey,
-  });
-
-  final String deviceId;
-  final String deviceSecret;
-  final String previewKey;
-
+final class const PairCredentials({
+  required final String deviceId,
+  required final String deviceSecret,
+  required final String previewKey,
+}) {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -33,30 +27,18 @@ final class PairCredentials {
 
 /// `isSignedIn` is null when Hermes can't tell.
 @immutable
-final class LiveStatus {
-  const new({
-    required this.isSignedIn,
-    required this.voices,
-    required this.defaultVoice,
-  });
-
-  final bool? isSignedIn;
-  final List<String> voices;
-  final String defaultVoice;
-}
+final class const LiveStatus({
+  required final bool? isSignedIn,
+  required final List<String> voices,
+  required final String defaultVoice,
+});
 
 @immutable
-final class SendReceipt {
-  const new({
-    required this.deduplicated,
-    this.pending = false,
-    this.attachments = const [],
-  });
-
-  final bool deduplicated;
-  final bool pending;
-  final List<ChatAttachment> attachments;
-
+final class const SendReceipt({
+  required final bool deduplicated,
+  final bool pending = false,
+  final List<ChatAttachment> attachments = const [],
+}) {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -82,25 +64,15 @@ enum RpcStepKind { thought, tool }
 enum RpcStepStatus { running, completed, failed }
 
 @immutable
-final class RpcConversationSummary {
-  const new({
-    required this.conversationId,
-    required this.updatedAtMs,
-    required this.latestMessageId,
-    required this.latestMessagePreview,
-    this.title,
-    this.emoji,
-    this.lastReadMessageId,
-  });
-
-  final String conversationId;
-  final String? title;
-  final String? emoji;
-  final int latestMessageId;
-  final int? lastReadMessageId;
-  final String latestMessagePreview;
-  final int updatedAtMs;
-
+final class const RpcConversationSummary({
+  required final String conversationId,
+  required final int updatedAtMs,
+  required final int latestMessageId,
+  required final String latestMessagePreview,
+  final String? title,
+  final String? emoji,
+  final int? lastReadMessageId,
+}) {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -137,12 +109,10 @@ enum RpcPromptKind {
 enum RpcPromptActionStyle { primary, secondary, danger }
 
 @immutable
-final class RpcPromptChoice {
-  const new({required this.label, this.recommended = false});
-
-  final String label;
-  final bool recommended;
-
+final class const RpcPromptChoice({
+  required final String label,
+  final bool recommended = false,
+}) {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -182,13 +152,11 @@ final class RpcQuestionPrompt {
 }
 
 @immutable
-final class RpcPromptAction {
-  const new({required this.label, required this.choice, required this.style});
-
-  final String label;
-  final String choice;
-  final RpcPromptActionStyle style;
-
+final class const RpcPromptAction({
+  required final String label,
+  required final String choice,
+  required final RpcPromptActionStyle style,
+}) {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -232,13 +200,11 @@ final class RpcApprovalPrompt {
 }
 
 @immutable
-final class RpcModelPickerModel {
-  const new({required this.modelId, this.isCurrent = false, this.usageBadge});
-
-  final String modelId;
-  final bool isCurrent;
-  final String? usageBadge;
-}
+final class const RpcModelPickerModel({
+  required final String modelId,
+  final bool isCurrent = false,
+  final String? usageBadge,
+});
 
 @immutable
 final class RpcModelPickerProvider {
@@ -273,13 +239,11 @@ final class RpcModelPickerPrompt {
 }
 
 @immutable
-final class RpcChoicePickerOption {
-  const new({required this.value, required this.label, this.isCurrent = false});
-
-  final String value;
-  final String label;
-  final bool isCurrent;
-}
+final class const RpcChoicePickerOption({
+  required final String value,
+  required final String label,
+  final bool isCurrent = false,
+});
 
 @immutable
 final class RpcChoicePickerPrompt {
@@ -348,29 +312,17 @@ final class RpcSlashCommand {
 }
 
 @immutable
-final class RpcActivePrompt {
-  const new({
-    required this.promptId,
-    required this.conversationId,
-    required this.kind,
-    required this.timestampMs,
-    this.question,
-    this.approval,
-    this.modelPicker,
-    this.choicePicker,
-    this.slashConfirm,
-  });
-
-  final String promptId;
-  final String conversationId;
-  final RpcPromptKind kind;
-  final int timestampMs;
-  final RpcQuestionPrompt? question;
-  final RpcApprovalPrompt? approval;
-  final RpcModelPickerPrompt? modelPicker;
-  final RpcChoicePickerPrompt? choicePicker;
-  final RpcSlashConfirmPrompt? slashConfirm;
-
+final class const RpcActivePrompt({
+  required final String promptId,
+  required final String conversationId,
+  required final RpcPromptKind kind,
+  required final int timestampMs,
+  final RpcQuestionPrompt? question,
+  final RpcApprovalPrompt? approval,
+  final RpcModelPickerPrompt? modelPicker,
+  final RpcChoicePickerPrompt? choicePicker,
+  final RpcSlashConfirmPrompt? slashConfirm,
+}) {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -461,29 +413,17 @@ final class SyncSnapshot {
 }
 
 @immutable
-final class RpcActivityStep {
-  const new({
-    required this.stepId,
-    required this.kind,
-    required this.status,
-    this.durationMs,
-    this.text,
-    this.toolName,
-    this.arguments,
-    this.result,
-    this.error,
-  });
-
-  final String stepId;
-  final RpcStepKind kind;
-  final RpcStepStatus status;
-  final int? durationMs;
-  final String? text;
-  final String? toolName;
-  final String? arguments;
-  final String? result;
-  final String? error;
-
+final class const RpcActivityStep({
+  required final String stepId,
+  required final RpcStepKind kind,
+  required final RpcStepStatus status,
+  final int? durationMs,
+  final String? text,
+  final String? toolName,
+  final String? arguments,
+  final String? result,
+  final String? error,
+}) {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -600,55 +540,33 @@ final class RpcHistoryPage {
 }
 
 @immutable
-sealed class RpcServerEvent {
-  const new({this.eventId});
-
-  final String? eventId;
-}
+sealed class const RpcServerEvent({final String? eventId});
 
 @immutable
-final class PendingMessageServerEvent extends RpcServerEvent {
-  const new({
-    required this.conversationId,
-    required this.clientMessageId,
-    required this.text,
-    required this.isQueued,
-    required this.removed,
-    required this.attachments,
-  });
-
-  final String conversationId;
-  final String clientMessageId;
-  final String text;
-  final bool isQueued;
-  final bool removed;
-  final List<ChatAttachment> attachments;
-}
+final class const PendingMessageServerEvent({
+  required final String conversationId,
+  required final String clientMessageId,
+  required final String text,
+  required final bool isQueued,
+  required final bool removed,
+  required final List<ChatAttachment> attachments,
+}) extends RpcServerEvent;
 
 @immutable
-final class InboxServerEvent extends RpcServerEvent {
-  const new({required this.card, super.eventId});
-
-  final InboxCard card;
-}
+final class const InboxServerEvent({
+  required final InboxCard card,
+  super.eventId,
+}) extends RpcServerEvent;
 
 @immutable
-final class TurnServerEvent extends RpcServerEvent {
-  const new({
-    required this.conversationId,
-    required this.status,
-    required this.timestampMs,
-    this.clientMessageId,
-    this.error,
-    super.eventId,
-  });
-
-  final String conversationId;
-  final RpcTurnStatus status;
-  final int timestampMs;
-  final String? clientMessageId;
-  final String? error;
-
+final class const TurnServerEvent({
+  required final String conversationId,
+  required final RpcTurnStatus status,
+  required final int timestampMs,
+  final String? clientMessageId,
+  final String? error,
+  super.eventId,
+}) extends RpcServerEvent {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -673,35 +591,20 @@ final class TurnServerEvent extends RpcServerEvent {
 }
 
 @immutable
-final class MessageServerEvent extends RpcServerEvent {
-  const new({
-    required this.conversationId,
-    required this.role,
-    required this.content,
-    required this.timestampMs,
-    this.steps,
-    this.messageId,
-    this.clientMessageId,
-    this.attachments = const [],
-    this.mergedClientMessageIds = const [],
-    this.steeringLines = const [],
-    this.spokenLines = const [],
-    super.eventId,
-  });
-
-  final String conversationId;
-  final RpcMessageRole role;
-  final String content;
-  final int timestampMs;
-  final int? messageId;
-  final String? clientMessageId;
-  final List<ChatAttachment> attachments;
-  final List<String> mergedClientMessageIds;
-  final List<int> steeringLines;
-  final List<SpokenLine> spokenLines;
-
-  final List<RpcActivityStep>? steps;
-
+final class const MessageServerEvent({
+  required final String conversationId,
+  required final RpcMessageRole role,
+  required final String content,
+  required final int timestampMs,
+  final List<RpcActivityStep>? steps,
+  final int? messageId,
+  final String? clientMessageId,
+  final List<ChatAttachment> attachments = const [],
+  final List<String> mergedClientMessageIds = const [],
+  final List<int> steeringLines = const [],
+  final List<SpokenLine> spokenLines = const [],
+  super.eventId,
+}) extends RpcServerEvent {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -738,30 +641,18 @@ final class MessageServerEvent extends RpcServerEvent {
 }
 
 @immutable
-final class SpokenLinesServerEvent extends RpcServerEvent {
-  const new({
-    required this.conversationId,
-    required this.messageId,
-    required this.lines,
-  });
-
-  final String conversationId;
-  final int messageId;
-  final List<SpokenLine> lines;
-}
+final class const SpokenLinesServerEvent({
+  required final String conversationId,
+  required final int messageId,
+  required final List<SpokenLine> lines,
+}) extends RpcServerEvent;
 
 @immutable
-final class DeltaServerEvent extends RpcServerEvent {
-  const new({
-    required this.conversationId,
-    required this.delta,
-    this.reset = false,
-  });
-
-  final String conversationId;
-  final String delta;
-  final bool reset;
-
+final class const DeltaServerEvent({
+  required final String conversationId,
+  required final String delta,
+  final bool reset = false,
+}) extends RpcServerEvent {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -776,12 +667,10 @@ final class DeltaServerEvent extends RpcServerEvent {
 }
 
 @immutable
-final class StepServerEvent extends RpcServerEvent {
-  const new({required this.conversationId, required this.step});
-
-  final String conversationId;
-  final RpcActivityStep step;
-
+final class const StepServerEvent({
+  required final String conversationId,
+  required final RpcActivityStep step,
+}) extends RpcServerEvent {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -795,17 +684,11 @@ final class StepServerEvent extends RpcServerEvent {
 }
 
 @immutable
-final class StepDeltaServerEvent extends RpcServerEvent {
-  const new({
-    required this.conversationId,
-    required this.stepId,
-    required this.delta,
-  });
-
-  final String conversationId;
-  final String stepId;
-  final String delta;
-
+final class const StepDeltaServerEvent({
+  required final String conversationId,
+  required final String stepId,
+  required final String delta,
+}) extends RpcServerEvent {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -820,33 +703,21 @@ final class StepDeltaServerEvent extends RpcServerEvent {
 }
 
 @immutable
-final class ConversationReadServerEvent extends RpcServerEvent {
-  const new({required this.conversationId, required this.throughId});
-
-  final String conversationId;
-  final int throughId;
-}
+final class const ConversationReadServerEvent({
+  required final String conversationId,
+  required final int throughId,
+}) extends RpcServerEvent;
 
 @immutable
-final class ConversationServerEvent extends RpcServerEvent {
-  const new({
-    required this.conversationId,
-    required this.action,
-    required this.timestampMs,
-    this.title,
-    this.emoji,
-    this.latestMessageId,
-    this.updatedAtMs,
-  });
-
-  final String conversationId;
-  final RpcConversationAction action;
-  final int timestampMs;
-  final String? title;
-  final String? emoji;
-  final int? latestMessageId;
-  final int? updatedAtMs;
-
+final class const ConversationServerEvent({
+  required final String conversationId,
+  required final RpcConversationAction action,
+  required final int timestampMs,
+  final String? title,
+  final String? emoji,
+  final int? latestMessageId,
+  final int? updatedAtMs,
+}) extends RpcServerEvent {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -873,11 +744,10 @@ final class ConversationServerEvent extends RpcServerEvent {
 }
 
 @immutable
-final class PromptServerEvent extends RpcServerEvent {
-  const new({required this.prompt, super.eventId});
-
-  final RpcActivePrompt prompt;
-
+final class const PromptServerEvent({
+  required final RpcActivePrompt prompt,
+  super.eventId,
+}) extends RpcServerEvent {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -891,11 +761,8 @@ final class PromptServerEvent extends RpcServerEvent {
 }
 
 @immutable
-final class PromptClosedServerEvent extends RpcServerEvent {
-  const new(this.promptId);
-
-  final String promptId;
-
+final class const PromptClosedServerEvent(final String promptId)
+    extends RpcServerEvent {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -906,34 +773,28 @@ final class PromptClosedServerEvent extends RpcServerEvent {
 }
 
 @immutable
-final class ScreenRequestServerEvent extends RpcServerEvent {
-  const new({
-    required this.requestId,
-    required this.conversationId,
-    required this.picture,
-  });
+final class const ScreenRequestServerEvent({
+  required final String requestId,
+  required final String conversationId,
+  required final bool picture,
+}) extends RpcServerEvent;
 
-  final String requestId;
-  final String conversationId;
-  final bool picture;
-}
-
-final class PhoneActionServerEvent extends RpcServerEvent {
-  const new({
-    required this.requestId,
-    required this.conversationId,
-    required this.action,
-  });
-
-  final String requestId;
-  final String conversationId;
+final class const PhoneActionServerEvent({
+  required final String requestId,
+  required final String conversationId,
 
   /// Null when Apollo can't tell what to do.
-  final PhoneAction? action;
-}
+  required final PhoneAction? action,
+}) extends RpcServerEvent;
 
 @immutable
-final class RelayConnectionTarget {
+final class const RelayConnectionTarget._(
+  final Uri relayUri,
+  final String mailboxId,
+  final String _identityParam,
+  final String _identity,
+  final String? relayPassword,
+) {
   const new device({
     required Uri relayUri,
     required String mailboxId,
@@ -959,20 +820,6 @@ final class RelayConnectionTarget {
          challengeId,
          relayPassword,
        );
-
-  const new _(
-    this.relayUri,
-    this.mailboxId,
-    this._identityParam,
-    this._identity,
-    this.relayPassword,
-  );
-
-  final Uri relayUri;
-  final String mailboxId;
-  final String? relayPassword;
-  final String _identityParam;
-  final String _identity;
 
   Uri toWebSocketUri() => relayUri.replace(
     path: '${relayUri.path}$relayAppPathPrefix/$mailboxId',

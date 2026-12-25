@@ -1,10 +1,7 @@
 import 'package:apollo/config/domain/app_logger.dart';
 
-sealed class ApolloRpcException implements Exception {
-  const new(this.message);
-
-  final String message;
-
+sealed class const ApolloRpcException(final String message)
+    implements Exception {
   String get errorType => switch (this) {
     UnsupportedProtocolVersionException() =>
       'UnsupportedProtocolVersionException',
@@ -26,66 +23,50 @@ sealed class ApolloRpcException implements Exception {
   String toString() => '$errorType: $message';
 }
 
-final class UnsupportedProtocolVersionException extends ApolloRpcException {
-  const new(super.message, {required this.protocolVersion});
+final class const UnsupportedProtocolVersionException(
+  super.message, {
+  required final int protocolVersion,
+}) extends ApolloRpcException;
 
-  final int protocolVersion;
-}
+final class const PairingUnavailableException(super.message)
+    extends ApolloRpcException;
 
-final class PairingUnavailableException extends ApolloRpcException {
-  const new(super.message);
-}
+final class const UnauthorizedRpcException(super.message)
+    extends ApolloRpcException;
 
-final class UnauthorizedRpcException extends ApolloRpcException {
-  const new(super.message);
-}
+final class const GatewayUnavailableRpcException(super.message)
+    extends ApolloRpcException;
 
-final class GatewayUnavailableRpcException extends ApolloRpcException {
-  const new(super.message);
-}
+final class const NotFoundRpcException(super.message)
+    extends ApolloRpcException;
 
-final class NotFoundRpcException extends ApolloRpcException {
-  const new(super.message);
-}
+final class const ConflictRpcException(super.message)
+    extends ApolloRpcException;
 
-final class ConflictRpcException extends ApolloRpcException {
-  const new(super.message);
-}
+final class const InvalidRpcParamsException(super.message)
+    extends ApolloRpcException;
 
-final class InvalidRpcParamsException extends ApolloRpcException {
-  const new(super.message);
-}
+final class const LiveNotSignedInRpcException(super.message)
+    extends ApolloRpcException;
 
-final class LiveNotSignedInRpcException extends ApolloRpcException {
-  const new(super.message);
-}
+final class const LiveUsedUpRpcException(
+  super.message, {
+  required final DateTime resetsAt,
+}) extends ApolloRpcException;
 
-final class LiveUsedUpRpcException extends ApolloRpcException {
-  const new(super.message, {required this.resetsAt});
+final class const LiveRefusedRpcException(
+  super.message, {
+  final String? providerMessage,
+}) extends ApolloRpcException;
 
-  final DateTime resetsAt;
-}
+final class const LiveUnavailableRpcException(super.message)
+    extends ApolloRpcException;
 
-final class LiveRefusedRpcException extends ApolloRpcException {
-  const new(super.message, {this.providerMessage});
+final class const LiveTooSlowRpcException(super.message)
+    extends ApolloRpcException;
 
-  final String? providerMessage;
-}
-
-final class LiveUnavailableRpcException extends ApolloRpcException {
-  const new(super.message);
-}
-
-final class LiveTooSlowRpcException extends ApolloRpcException {
-  const new(super.message);
-}
-
-final class RpcTransportException extends ApolloRpcException
-    implements LoggableError {
-  const new(super.message, {this.errorCode, this.logDetail});
-
-  final int? errorCode;
-
-  @override
-  final String? logDetail;
-}
+final class const RpcTransportException(
+  super.message, {
+  final int? errorCode,
+  @override final String? logDetail,
+}) extends ApolloRpcException implements LoggableError;

@@ -6,11 +6,8 @@ import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/drift.dart';
 
-final class DriftConversationRepository implements ConversationRepository {
-  const new(this._db);
-
-  final ApolloDatabase _db;
-
+final class const DriftConversationRepository(final ApolloDatabase _db)
+    implements ConversationRepository {
   @override
   Stream<List<Conversation>> watchAll() {
     return _selectOrderedConversations()

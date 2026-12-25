@@ -8,11 +8,8 @@ typedef SelectionNote = ({String text, bool isError});
 
 enum SelectionMarkState { none, some, all }
 
-class SelectionMark extends StatelessWidget {
-  const new({required this.state, super.key});
-
-  final SelectionMarkState state;
-
+class const SelectionMark({required final SelectionMarkState state, super.key})
+    extends StatelessWidget {
   static double get size => isDesktop ? 19 : 20;
 
   @override
@@ -41,31 +38,21 @@ class SelectionMark extends StatelessWidget {
 }
 
 /// What is picked in the conversation list, and what to do with it.
-class ConversationSelectionBar extends StatelessWidget {
-  const new({
-    required this.title,
-    required this.note,
-    required this.deleteLabel,
-    required this.compact,
-    required this.onClear,
-    required this.onRename,
-    required this.onDelete,
-    super.key,
-  });
+class const ConversationSelectionBar({
+  required final String title,
+  required final SelectionNote? note,
+  required final String deleteLabel,
 
+  /// Whether the bar takes the place of the sidebar's footer.
+  required final bool compact,
+  required final VoidCallback onClear,
+  required final VoidCallback? onRename,
+  required final VoidCallback? onDelete,
+  super.key,
+}) extends StatelessWidget {
   static const height = 64.0;
   static const compactHeight = 49.0;
   static const _maxTextScale = 1.3;
-
-  final String title;
-  final SelectionNote? note;
-  final String deleteLabel;
-
-  /// Whether the bar takes the place of the sidebar's footer.
-  final bool compact;
-  final VoidCallback onClear;
-  final VoidCallback? onRename;
-  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -139,12 +126,10 @@ class ConversationSelectionBar extends StatelessWidget {
   );
 }
 
-class _DeleteButton extends StatelessWidget {
-  const new({required this.label, required this.onPressed});
-
-  final String label;
-  final VoidCallback? onPressed;
-
+class const _DeleteButton({
+  required final String label,
+  required final VoidCallback? onPressed,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;

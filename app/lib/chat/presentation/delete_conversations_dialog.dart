@@ -4,17 +4,16 @@ import 'package:apollo/shared/desktop.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Pops with true once the user confirms.
-class DeleteConversationsDialog extends StatelessWidget {
-  const new({required this.deleting, required this.keeping, super.key});
-
-  static const _namedTitles = 3;
-  static const _width = BoxConstraints(minWidth: 280, maxWidth: 400);
-
+class const DeleteConversationsDialog({
   /// The titles of the conversations to delete.
-  final List<String> deleting;
+  required final List<String> deleting,
 
   /// The titles of picked conversations that Hermes is still working on.
-  final List<String> keeping;
+  required final List<String> keeping,
+  super.key,
+}) extends StatelessWidget {
+  static const _namedTitles = 3;
+  static const _width = BoxConstraints(minWidth: 280, maxWidth: 400);
 
   static String _names(List<String> titles) {
     final quoted = [for (final title in titles) '"$title"'];

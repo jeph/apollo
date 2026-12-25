@@ -13,22 +13,14 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 
-class ApolloMarkdownBody extends StatelessWidget {
-  const new({
-    required this.data,
-    this.selectable = true,
-    this.streaming = false,
-    this.streamGeneration,
-    this.highlighter,
-    super.key,
-  });
-
-  final String data;
-  final bool streaming;
-  final int? streamGeneration;
-  final bool selectable;
-  final ApolloCodeHighlighter? highlighter;
-
+class const ApolloMarkdownBody({
+  required final String data,
+  final bool selectable = true,
+  final bool streaming = false,
+  final int? streamGeneration,
+  final ApolloCodeHighlighter? highlighter,
+  super.key,
+}) extends StatelessWidget {
   static const _blockSpacing = 10.0;
   static const paragraphPadding = EdgeInsets.only(bottom: 8);
 
@@ -49,12 +41,11 @@ class ApolloMarkdownBody extends StatelessWidget {
 
 /// Marks a list of messages that is read from the bottom up. Long messages in
 /// it appear over several frames, and [retained] keeps them for the way back.
-class MarkdownHistoryScope extends StatefulWidget {
-  const new({required this.retained, required this.child, super.key});
-
-  final RetainedMarkdown? retained;
-  final Widget child;
-
+class const MarkdownHistoryScope({
+  required final RetainedMarkdown? retained,
+  required final Widget child,
+  super.key,
+}) extends StatefulWidget {
   static MarkdownHistory? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<MarkdownHistory>();
 
@@ -62,7 +53,7 @@ class MarkdownHistoryScope extends StatefulWidget {
   State<MarkdownHistoryScope> createState() => _MarkdownHistoryScopeState();
 }
 
-class _MarkdownHistoryScopeState extends State<MarkdownHistoryScope> {
+class _MarkdownHistoryScopeState() extends State<MarkdownHistoryScope> {
   final _streamed = LatestStreamedMarkdown();
 
   @override
@@ -73,17 +64,12 @@ class _MarkdownHistoryScopeState extends State<MarkdownHistoryScope> {
   );
 }
 
-class MarkdownHistory extends InheritedWidget {
-  const new({
-    required this.retained,
-    required this.streamed,
-    required super.child,
-    super.key,
-  });
-
-  final RetainedMarkdown? retained;
-  final LatestStreamedMarkdown streamed;
-
+class const MarkdownHistory({
+  required final RetainedMarkdown? retained,
+  required final LatestStreamedMarkdown streamed,
+  required super.child,
+  super.key,
+}) extends InheritedWidget {
   @override
   bool updateShouldNotify(MarkdownHistory oldWidget) =>
       retained != oldWidget.retained || streamed != oldWidget.streamed;
@@ -91,12 +77,12 @@ class MarkdownHistory extends InheritedWidget {
 
 /// The parsed text of the reply that was streamed last. The finished message
 /// takes over from it.
-final class LatestStreamedMarkdown {
+final class LatestStreamedMarkdown() {
   StreamedMarkdown? latest;
 }
 
 /// The long messages that stay built after they scroll out of view.
-final class RetainedMarkdown {
+final class RetainedMarkdown() {
   static const _capacity = 60000;
   static const _minLength = 1000;
 
@@ -121,16 +107,14 @@ final class RetainedMarkdown {
       _length -= _messages.remove(message) ?? 0;
 }
 
-class _CompletedMarkdown extends StatefulWidget {
-  const new({required this.body});
-
-  final ApolloMarkdownBody body;
-
+class const _CompletedMarkdown({required final ApolloMarkdownBody body})
+    extends StatefulWidget {
   @override
   State<_CompletedMarkdown> createState() => _CompletedMarkdownState();
 }
 
-class _CompletedMarkdownState extends State<_CompletedMarkdown>
+class _CompletedMarkdownState()
+    extends State<_CompletedMarkdown>
     with AutomaticKeepAliveClientMixin {
   late List<Widget> _blocks;
   RetainedMarkdown? _retainedMarkdown;
@@ -198,8 +182,8 @@ class _CompletedMarkdownState extends State<_CompletedMarkdown>
   }
 }
 
-class _MarkdownColumn extends Column {
-  const new({required super.children})
+class const _MarkdownColumn({required super.children}) extends Column {
+  this
     : super(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -207,16 +191,13 @@ class _MarkdownColumn extends Column {
       );
 }
 
-class _StreamingMarkdown extends StatefulWidget {
-  const new({required this.body});
-
-  final ApolloMarkdownBody body;
-
+class const _StreamingMarkdown({required final ApolloMarkdownBody body})
+    extends StatefulWidget {
   @override
   State<_StreamingMarkdown> createState() => _StreamingMarkdownState();
 }
 
-class _StreamingMarkdownState extends State<_StreamingMarkdown> {
+class _StreamingMarkdownState() extends State<_StreamingMarkdown> {
   var _markdown = StreamedMarkdown();
   var _blocks = <_MarkdownBlock>[];
 
@@ -278,26 +259,20 @@ class _StreamingMarkdownState extends State<_StreamingMarkdown> {
   }
 }
 
-class _MarkdownBlock extends StatefulWidget {
-  const new({
-    required this.node,
-    required this.streaming,
-    required this.selectable,
-    required this.openCode,
-    required this.highlighter,
-  });
-
-  final md.Element node;
-  final bool streaming;
-  final bool selectable;
-  final bool openCode;
-  final ApolloCodeHighlighter? highlighter;
-
+class const _MarkdownBlock({
+  required final md.Element node,
+  required final bool streaming,
+  required final bool selectable,
+  required final bool openCode,
+  required final ApolloCodeHighlighter? highlighter,
+}) extends StatefulWidget {
   @override
   State<_MarkdownBlock> createState() => _MarkdownBlockState();
 }
 
-class _MarkdownBlockState extends State<_MarkdownBlock> with MarkdownRendering {
+class _MarkdownBlockState()
+    extends State<_MarkdownBlock>
+    with MarkdownRendering {
   static final _styles = Expando<MarkdownStyleSheet>();
 
   @override

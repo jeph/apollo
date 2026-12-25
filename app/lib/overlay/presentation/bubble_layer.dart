@@ -11,28 +11,22 @@ import 'package:apollo/overlay/presentation/bubble_controller.dart';
 import 'package:apollo/overlay/presentation/bubble_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
-class BubbleLayer extends StatefulWidget {
-  const new({
-    required this.controller,
-    required this.primary,
-    required this.child,
-    required this.sharedContent,
-    this.assistantChat,
-    super.key,
-  });
-  final BubbleController controller;
-  final ChatController primary;
-  final Widget child;
-  final Stream<SharedContent> sharedContent;
+class const BubbleLayer({
+  required final BubbleController controller,
+  required final ChatController primary,
+  required final Widget child,
+  required final Stream<SharedContent> sharedContent,
 
   /// The chat in the assistant sheet while the sheet covers this layer.
-  final ChatController? assistantChat;
-
+  final ChatController? assistantChat,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<BubbleLayer> createState() => _BubbleLayerState();
 }
 
-final class _BubbleLayerState extends State<BubbleLayer>
+final class _BubbleLayerState()
+    extends State<BubbleLayer>
     with WidgetsBindingObserver {
   final _threads = <String>{};
   final GlobalKey<State<StatefulWidget>> _panel = GlobalKey();

@@ -6,17 +6,11 @@ import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 
-final class GatewayConnectionService {
-  const new({
-    required this._connector,
-    required this._rpcClientFactory,
-    required this._log,
-  });
-
-  final GatewayConnector _connector;
-  final ApolloRpcClientFactory _rpcClientFactory;
-  final AppLogger _log;
-
+final class const GatewayConnectionService({
+  required final GatewayConnector _connector,
+  required final ApolloRpcClientFactory _rpcClientFactory,
+  required final AppLogger _log,
+}) {
   Future<ApolloRpcClient> connectAndNegotiate({
     required RelayConnectionTarget target,
     required Uint8List psk,

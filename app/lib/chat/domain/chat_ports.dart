@@ -21,7 +21,7 @@ extension type const ChatNetwork(int interfaceMask) {
   static const offline = ChatNetwork(0);
 }
 
-abstract interface class ChatConnectivity {
+abstract interface class ChatConnectivity() {
   Future<ChatNetwork> check();
   Stream<ChatNetwork> get changes;
 }
@@ -91,15 +91,10 @@ final class ChatConnectionSnapshot {
 }
 
 @immutable
-final class ChatReconnectPolicy {
-  const new({
-    this.initialDelay = defaultInitialReconnectDelay,
-    this.maxDelay = defaultMaxReconnectDelay,
-  });
-
-  final Duration initialDelay;
-  final Duration maxDelay;
-
+final class const ChatReconnectPolicy({
+  final Duration initialDelay = defaultInitialReconnectDelay,
+  final Duration maxDelay = defaultMaxReconnectDelay,
+}) {
   Duration delayForAttempt(int attempt, {required bool foreground}) {
     if (attempt <= 1) {
       return initialDelay;
@@ -115,23 +110,14 @@ final class ChatReconnectPolicy {
 }
 
 @immutable
-final class ChatGatewayTarget {
-  const new({
-    required this.relayUri,
-    required this.mailboxId,
-    required this.deviceId,
-    required this.deviceSecret,
-    required this.pluginPublicKey,
-    this.relayPassword,
-  });
-
-  final Uri relayUri;
-  final String mailboxId;
-  final String deviceId;
-  final Uint8List deviceSecret;
-  final Uint8List pluginPublicKey;
-  final String? relayPassword;
-}
+final class const ChatGatewayTarget({
+  required final Uri relayUri,
+  required final String mailboxId,
+  required final String deviceId,
+  required final Uint8List deviceSecret,
+  required final Uint8List pluginPublicKey,
+  final String? relayPassword,
+});
 
 @immutable
 final class ChatSendReceipt {
@@ -173,19 +159,12 @@ final class ChatHistoryPage {
 }
 
 @immutable
-final class ConversationHistoryState {
-  const new({
-    this.oldestVerifiedServerMessageId,
-    this.hasMoreOlder = true,
-    this.isLoadingOlder = false,
-    this.hasVerifiedNewestPage = false,
-  });
-
-  final int? oldestVerifiedServerMessageId;
-  final bool hasMoreOlder;
-  final bool isLoadingOlder;
-  final bool hasVerifiedNewestPage;
-
+final class const ConversationHistoryState({
+  final int? oldestVerifiedServerMessageId,
+  final bool hasMoreOlder = true,
+  final bool isLoadingOlder = false,
+  final bool hasVerifiedNewestPage = false,
+}) {
   ConversationHistoryState copyWith({
     bool? isLoadingOlder,
     bool? hasVerifiedNewestPage,
@@ -220,32 +199,21 @@ final class ConversationHistoryState {
 }
 
 @immutable
-sealed class ChatGatewayEvent {
-  const new({this.eventId});
-
-  final String? eventId;
-}
+sealed class const ChatGatewayEvent({final String? eventId});
 
 /// Hermes may have sent more that never arrived.
 @immutable
-final class ChatConnectionLostEvent extends ChatGatewayEvent {
-  const new();
-}
+final class const ChatConnectionLostEvent() extends ChatGatewayEvent;
 
 @immutable
-final class ChatPendingMessageEvent extends ChatGatewayEvent {
-  const new(this.message, {this.removed = false});
-
-  final PendingChatMessage message;
-  final bool removed;
-}
+final class const ChatPendingMessageEvent(
+  final PendingChatMessage message, {
+  final bool removed = false,
+}) extends ChatGatewayEvent;
 
 @immutable
-final class ChatInboxEvent extends ChatGatewayEvent {
-  const new({required this.card, super.eventId});
-
-  final InboxCard card;
-
+final class const ChatInboxEvent({required final InboxCard card, super.eventId})
+    extends ChatGatewayEvent {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -298,11 +266,10 @@ final class ChatTurnEvent extends ChatGatewayEvent {
 }
 
 @immutable
-final class ChatIncomingMessageEvent extends ChatGatewayEvent {
-  const new(this.message, {super.eventId});
-
-  final IncomingChatMessage message;
-
+final class const ChatIncomingMessageEvent(
+  final IncomingChatMessage message, {
+  super.eventId,
+}) extends ChatGatewayEvent {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -317,30 +284,18 @@ final class ChatIncomingMessageEvent extends ChatGatewayEvent {
 
 /// Something was said in a Live call after the message, without a new one.
 @immutable
-final class ChatSpokenLinesEvent extends ChatGatewayEvent {
-  const new({
-    required this.conversationId,
-    required this.messageId,
-    required this.lines,
-  });
-
-  final String conversationId;
-  final int messageId;
-  final List<SpokenLine> lines;
-}
+final class const ChatSpokenLinesEvent({
+  required final String conversationId,
+  required final int messageId,
+  required final List<SpokenLine> lines,
+}) extends ChatGatewayEvent;
 
 @immutable
-final class ChatDeltaEvent extends ChatGatewayEvent {
-  const new({
-    required this.conversationId,
-    required this.delta,
-    this.reset = false,
-  });
-
-  final String conversationId;
-  final String delta;
-  final bool reset;
-
+final class const ChatDeltaEvent({
+  required final String conversationId,
+  required final String delta,
+  final bool reset = false,
+}) extends ChatGatewayEvent {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -355,12 +310,10 @@ final class ChatDeltaEvent extends ChatGatewayEvent {
 }
 
 @immutable
-final class ChatStepEvent extends ChatGatewayEvent {
-  const new({required this.conversationId, required this.step});
-
-  final String conversationId;
-  final ActivityStep step;
-
+final class const ChatStepEvent({
+  required final String conversationId,
+  required final ActivityStep step,
+}) extends ChatGatewayEvent {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -374,17 +327,11 @@ final class ChatStepEvent extends ChatGatewayEvent {
 }
 
 @immutable
-final class ChatStepDeltaEvent extends ChatGatewayEvent {
-  const new({
-    required this.conversationId,
-    required this.stepId,
-    required this.delta,
-  });
-
-  final String conversationId;
-  final String stepId;
-  final String delta;
-
+final class const ChatStepDeltaEvent({
+  required final String conversationId,
+  required final String stepId,
+  required final String delta,
+}) extends ChatGatewayEvent {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -399,12 +346,10 @@ final class ChatStepDeltaEvent extends ChatGatewayEvent {
 }
 
 @immutable
-final class ChatConversationReadEvent extends ChatGatewayEvent {
-  const new({required this.conversationId, required this.throughId});
-
-  final String conversationId;
-  final int throughId;
-
+final class const ChatConversationReadEvent({
+  required final String conversationId,
+  required final int throughId,
+}) extends ChatGatewayEvent {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -470,11 +415,10 @@ final class ChatConversationEvent extends ChatGatewayEvent {
 }
 
 @immutable
-final class ChatPromptEvent extends ChatGatewayEvent {
-  const new(this.prompt, {super.eventId});
-
-  final ChatActivePrompt prompt;
-
+final class const ChatPromptEvent(
+  final ChatActivePrompt prompt, {
+  super.eventId,
+}) extends ChatGatewayEvent {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -488,11 +432,8 @@ final class ChatPromptEvent extends ChatGatewayEvent {
 }
 
 @immutable
-final class ChatPromptClosedEvent extends ChatGatewayEvent {
-  const new(this.promptId);
-
-  final String promptId;
-
+final class const ChatPromptClosedEvent(final String promptId)
+    extends ChatGatewayEvent {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -504,23 +445,17 @@ final class ChatPromptClosedEvent extends ChatGatewayEvent {
 }
 
 /// Something Hermes wants from the phone and waits for.
-sealed class ChatPhoneRequestEvent extends ChatGatewayEvent {
-  const new({required this.requestId, required this.conversationId});
-
-  final String requestId;
-  final String conversationId;
-}
+sealed class const ChatPhoneRequestEvent({
+  required final String requestId,
+  required final String conversationId,
+}) extends ChatGatewayEvent;
 
 @immutable
-final class ChatScreenRequestEvent extends ChatPhoneRequestEvent {
-  const new({
-    required super.requestId,
-    required super.conversationId,
-    this.picture = true,
-  });
-
-  final bool picture;
-
+final class const ChatScreenRequestEvent({
+  required super.requestId,
+  required super.conversationId,
+  final bool picture = true,
+}) extends ChatPhoneRequestEvent {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -533,18 +468,15 @@ final class ChatScreenRequestEvent extends ChatPhoneRequestEvent {
   int get hashCode => Object.hash(requestId, conversationId, picture);
 }
 
-final class ChatPhoneActionEvent extends ChatPhoneRequestEvent {
-  const new({
-    required super.requestId,
-    required super.conversationId,
-    required this.action,
-  });
+final class const ChatPhoneActionEvent({
+  required super.requestId,
+  required super.conversationId,
 
   /// Null when Apollo can't tell what to do.
-  final PhoneAction? action;
-}
+  required final PhoneAction? action,
+}) extends ChatPhoneRequestEvent;
 
-abstract interface class PhoneAnswers {
+abstract interface class PhoneAnswers() {
   Future<bool> shareScreen(String requestId, SharedScreen screen);
 
   Future<bool> refuseScreen(String requestId, ScreenCaptureFailure reason);
@@ -559,14 +491,14 @@ abstract interface class PhoneAnswers {
 
 /// The requests come in after everything Hermes sent before them has had its
 /// effect on the chats.
-abstract interface class PhoneRequests implements PhoneAnswers {
+abstract interface class PhoneRequests() implements PhoneAnswers {
   Stream<ChatPhoneRequestEvent> get phoneRequests;
 
   /// Fires when Hermes gave up on every request it made so far.
   Stream<void> get connectionLosses;
 }
 
-abstract interface class PushChannel {
+abstract interface class PushChannel() {
   Future<bool> beginPush({required String fid, required String requestId});
 
   Future<void> confirmPush({
@@ -580,23 +512,15 @@ abstract interface class PushChannel {
 
 /// What the phone shows of the chats, and what Hermes may use it for.
 @immutable
-final class VisibleChats {
-  const new({
-    required this.conversationId,
-    required this.previews,
-    this.screenConversationId,
-    this.canControlPhone = false,
-    this.tellingConversationId,
-  });
+final class const VisibleChats({
+  required final String? conversationId,
+  required final Set<String> previews,
+  final String? screenConversationId,
+  final bool canControlPhone = false,
+  final String? tellingConversationId,
+});
 
-  final String? conversationId;
-  final Set<String> previews;
-  final String? screenConversationId;
-  final bool canControlPhone;
-  final String? tellingConversationId;
-}
-
-abstract interface class ChatGatewayClient implements PhoneAnswers {
+abstract interface class ChatGatewayClient() implements PhoneAnswers {
   void setAwaitingReply({required bool awaiting});
 
   /// Closes the connection within seconds if Hermes can no longer be reached.
@@ -689,7 +613,7 @@ abstract interface class ChatGatewayClient implements PhoneAnswers {
   Future<void> disconnect();
 }
 
-abstract interface class ChatIdGenerator {
+abstract interface class ChatIdGenerator() {
   String nextConversationId();
 
   String nextClientMessageId();

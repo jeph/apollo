@@ -38,27 +38,19 @@ enum ScreenCaptureFailure implements Exception {
 enum AssistantFailure implements Exception { failed }
 
 @immutable
-sealed class AssistantEvent {
-  const new();
-}
+sealed class const AssistantEvent();
 
-final class AssistantOpened extends AssistantEvent {
-  const new({
-    required this.resume,
-    this.startsOver = false,
-    this.conversationId,
-  });
-
-  final bool resume;
+final class const AssistantOpened({
+  required final bool resume,
 
   /// The bubble wasn't on the screen, so a new chat opens and no earlier chats
   /// come along.
-  final bool startsOver;
+  final bool startsOver = false,
 
   /// The chat to open, `inboxConversationId` for the Inbox, or null for what
   /// the sheet showed last.
-  final String? conversationId;
-
+  final String? conversationId,
+}) extends AssistantEvent {
   @override
   bool operator ==(Object other) =>
       other is AssistantOpened &&
@@ -71,19 +63,13 @@ final class AssistantOpened extends AssistantEvent {
 }
 
 /// The assistant gesture was used while Apollo itself was in front.
-final class AssistantRequestedInApp extends AssistantEvent {
-  const new();
-}
+final class const AssistantRequestedInApp() extends AssistantEvent;
 
-final class AssistantClosed extends AssistantEvent {
-  const new();
-}
+final class const AssistantClosed() extends AssistantEvent;
 
 /// The user removed the bubble. What was typed goes on without it, so render
 /// a look without a title only once that is done.
-final class AssistantDismissed extends AssistantEvent {
-  const new();
-}
+final class const AssistantDismissed() extends AssistantEvent;
 
 /// What the user chose at the bubble during a Live call, by touch or with
 /// TalkBack.
@@ -105,11 +91,8 @@ enum BubbleGesture {
   stopSharing,
 }
 
-final class BubbleTouched extends AssistantEvent {
-  const new(this.gesture);
-
-  final BubbleGesture gesture;
-
+final class const BubbleTouched(final BubbleGesture gesture)
+    extends AssistantEvent {
   @override
   bool operator ==(Object other) =>
       other is BubbleTouched && gesture == other.gesture;
@@ -120,12 +103,10 @@ final class BubbleTouched extends AssistantEvent {
 
 /// The user tapped a choice of the approval beside the bubble. It may no longer
 /// be the one that waits, so check [promptId] before answering.
-final class ApprovalAnswered extends AssistantEvent {
-  const new({required this.promptId, required this.choice});
-
-  final String promptId;
-  final String choice;
-
+final class const ApprovalAnswered({
+  required final String promptId,
+  required final String choice,
+}) extends AssistantEvent {
   @override
   bool operator ==(Object other) =>
       other is ApprovalAnswered &&
@@ -136,7 +117,7 @@ final class ApprovalAnswered extends AssistantEvent {
   int get hashCode => Object.hash(promptId, choice);
 }
 
-abstract interface class AssistantPlatform {
+abstract interface class AssistantPlatform() {
   /// Listen before calling [state], which can report an earlier opening here.
   Stream<AssistantEvent> get events;
 

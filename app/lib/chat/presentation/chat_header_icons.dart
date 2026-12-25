@@ -1,11 +1,10 @@
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
-class NewConversationButton extends StatelessWidget {
-  const new({required this.onPressed, super.key});
-
-  final VoidCallback onPressed;
-
+class const NewConversationButton({
+  required final VoidCallback onPressed,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ApolloRoundIconButton(
     tooltip: 'New conversation',
@@ -33,12 +32,8 @@ class ChatHeaderIcon extends StatelessWidget {
   }
 }
 
-class _HeaderIconPainter extends CustomPainter {
-  const new(this.color, this.glyph);
-
-  final Color color;
-  final _Glyph glyph;
-
+class const _HeaderIconPainter(final Color color, final _Glyph glyph)
+    extends CustomPainter {
   static final _sidebar = Path()
     ..addRRect(RRect.fromLTRBR(3, 4, 21, 20, const Radius.circular(3)))
     ..moveTo(9, 4)

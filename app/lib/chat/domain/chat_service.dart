@@ -26,15 +26,12 @@ typedef ChatVersionMismatch = ({String deviceId, ProtocolMismatch mismatch});
 
 enum _ConnectTrigger { attach, replace, immediate, automatic }
 
-final class _ReadDelivery {
-  new(this.throughId);
-
-  final int throughId;
+final class _ReadDelivery(final int throughId) {
   int attempts = 0;
   Timer? retry;
 }
 
-final class _HistoryQueue {
+final class _HistoryQueue() {
   Completer<void>? tail;
   final liveIds = <int>{};
   bool missedChange = false;
@@ -61,15 +58,16 @@ typedef _AnsweredPrompt = ({
   Map<String, Object?> result,
 });
 
-final class _StreamingDraftBuffer {
-  new({required String initialText, required this.generation})
-    : hasNonWhitespace = initialText.trimLeft().isNotEmpty {
+final class _StreamingDraftBuffer({
+  required String initialText,
+  required final int generation,
+}) {
+  this {
     _buffer.write(initialText);
   }
 
   final StringBuffer _buffer = StringBuffer();
-  final int generation;
-  bool hasNonWhitespace;
+  bool hasNonWhitespace = initialText.trimLeft().isNotEmpty;
   String? _cached;
 
   void append(String delta) {
@@ -83,36 +81,21 @@ final class _StreamingDraftBuffer {
   String get text => _cached ??= _buffer.toString();
 }
 
-final class ChatService implements PhoneRequests {
-  new({
-    required this._conversations,
-    required this._messages,
-    required this._outbox,
-    required this._localStore,
-    required this._gatewayClient,
-    required this._attachments,
-    required this._idGenerator,
-    required this._now,
-    required this._startTimer,
-    required this._connectivity,
-    this._reconnectPolicy = const ChatReconnectPolicy(),
-    this._backgroundDisconnectDelay = defaultBackgroundDisconnectDelay,
-    this._historyPageSize = defaultMessagePageSize,
-  });
-
-  final ConversationRepository _conversations;
-  final MessageRepository _messages;
-  final OutboxRepository _outbox;
-  final ChatLocalStore _localStore;
-  final ChatGatewayClient _gatewayClient;
-  final AttachmentCache _attachments;
-  final ChatIdGenerator _idGenerator;
-  final DateTime Function() _now;
-  final Timer Function(Duration, void Function()) _startTimer;
-  final ChatConnectivity _connectivity;
-  final ChatReconnectPolicy _reconnectPolicy;
-  final Duration _backgroundDisconnectDelay;
-  final int _historyPageSize;
+final class ChatService({
+  required final ConversationRepository _conversations,
+  required final MessageRepository _messages,
+  required final OutboxRepository _outbox,
+  required final ChatLocalStore _localStore,
+  required final ChatGatewayClient _gatewayClient,
+  required final AttachmentCache _attachments,
+  required final ChatIdGenerator _idGenerator,
+  required final DateTime Function() _now,
+  required final Timer Function(Duration, void Function()) _startTimer,
+  required final ChatConnectivity _connectivity,
+  final ChatReconnectPolicy _reconnectPolicy = const ChatReconnectPolicy(),
+  final Duration _backgroundDisconnectDelay = defaultBackgroundDisconnectDelay,
+  final int _historyPageSize = defaultMessagePageSize,
+}) implements PhoneRequests {
   Set<int>? _inboxUpdatesDuringSync;
   Set<String>? _promptUpdatesDuringSync;
   final _suspendedPrompts = <String, ChatActivePrompt>{};

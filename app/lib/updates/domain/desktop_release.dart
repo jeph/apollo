@@ -16,20 +16,20 @@ bool isNewerRelease(String version, String installed) {
   return false;
 }
 
-abstract interface class DesktopPackages {
+abstract interface class DesktopPackages() {
   Future<bool> ready(DesktopRelease release);
   Future<void> discard();
   Future<void> download(DesktopRelease release, void Function(int) progress);
   Future<bool> open(DesktopRelease release);
 }
 
-final class DesktopRelease {
-  new({
-    required this.version,
-    required this.size,
-    required this.digest,
-    required this.notes,
-  }) {
+final class DesktopRelease({
+  required final String version,
+  required final int size,
+  required final String digest,
+  required final String notes,
+}) {
+  this {
     if (!_version.hasMatch(version) ||
         size <= 0 ||
         size > 512 * 1024 * 1024 ||
@@ -37,9 +37,4 @@ final class DesktopRelease {
       throw invalidRelease;
     }
   }
-
-  final String version;
-  final int size;
-  final String digest;
-  final String notes;
 }

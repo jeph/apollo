@@ -9,25 +9,18 @@ import 'package:apollo/chat/presentation/chat_controls.dart';
 import 'package:apollo/chat/presentation/prompts/prompt_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
-class ModelPickerPanel extends StatefulWidget {
-  const new({
-    required this.picker,
-    required this.onRespond,
-    required this.isSubmitting,
-    required this.errorText,
-    super.key,
-  });
-
-  final ChatModelPickerPrompt picker;
-  final ChatPromptResponseHandler onRespond;
-  final bool isSubmitting;
-  final String? errorText;
-
+class const ModelPickerPanel({
+  required final ChatModelPickerPrompt picker,
+  required final ChatPromptResponseHandler onRespond,
+  required final bool isSubmitting,
+  required final String? errorText,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<ModelPickerPanel> createState() => _ModelPickerPanelState();
 }
 
-class _ModelPickerPanelState extends State<ModelPickerPanel> {
+class _ModelPickerPanelState() extends State<ModelPickerPanel> {
   final TextEditingController _searchController = TextEditingController();
   final TextEditingController _customModelController = TextEditingController();
   ChatModelPickerProvider? _selectedProvider;
@@ -310,19 +303,12 @@ String _formatCrossProviderMeta(ModelPickerSearchMatch match) {
   };
 }
 
-class _ModelPickerHeader extends StatelessWidget {
-  const new({
-    required this.showBack,
-    required this.isSubmitting,
-    required this.onBack,
-    required this.onCancel,
-  });
-
-  final bool showBack;
-  final bool isSubmitting;
-  final VoidCallback onBack;
-  final VoidCallback onCancel;
-
+class const _ModelPickerHeader({
+  required final bool showBack,
+  required final bool isSubmitting,
+  required final VoidCallback onBack,
+  required final VoidCallback onCancel,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -389,18 +375,12 @@ class _ModelPickerHeader extends StatelessWidget {
   }
 }
 
-class _MenuSearchField extends StatelessWidget {
-  const new({
-    required this.controller,
-    required this.placeholder,
-    required this.enabled,
-    super.key,
-  });
-
-  final TextEditingController controller;
-  final String placeholder;
-  final bool enabled;
-
+class const _MenuSearchField({
+  required final TextEditingController controller,
+  required final String placeholder,
+  required final bool enabled,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -456,12 +436,10 @@ class _MenuSearchField extends StatelessWidget {
   }
 }
 
-class _CurrentModelFactsLine extends StatelessWidget {
-  const new({required this.model, this.providerName});
-
-  final String model;
-  final String? providerName;
-
+class const _CurrentModelFactsLine({
+  required final String model,
+  final String? providerName,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -500,18 +478,12 @@ class _CurrentModelFactsLine extends StatelessWidget {
   }
 }
 
-class _ProviderOptionRow extends StatelessWidget {
-  const new({
-    required this.provider,
-    required this.enabled,
-    required this.onTap,
-    super.key,
-  });
-
-  final ChatModelPickerProvider provider;
-  final bool enabled;
-  final VoidCallback onTap;
-
+class const _ProviderOptionRow({
+  required final ChatModelPickerProvider provider,
+  required final bool enabled,
+  required final VoidCallback onTap,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -553,22 +525,14 @@ class _ProviderOptionRow extends StatelessWidget {
   }
 }
 
-class _ModelOptionRow extends StatelessWidget {
-  const new({
-    required this.label,
-    required this.selected,
-    required this.enabled,
-    required this.onTap,
-    this.metaText,
-    super.key,
-  });
-
-  final String label;
-  final bool selected;
-  final String? metaText;
-  final bool enabled;
-  final VoidCallback onTap;
-
+class const _ModelOptionRow({
+  required final String label,
+  required final bool selected,
+  required final bool enabled,
+  required final VoidCallback onTap,
+  final String? metaText,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;

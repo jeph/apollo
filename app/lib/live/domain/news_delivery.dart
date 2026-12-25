@@ -14,13 +14,13 @@ import 'package:apollo/live/domain/voice_event.dart';
 
 /// Has the voice tell the user what Hermes sends during one call, one thing at
 /// a time and only when nobody talks. Create it before the call starts.
-final class NewsDelivery {
-  new({
-    required this._call,
-    required this._voice,
-    required this._judge,
-    required this._startTimer,
-  }) : _pause = ConversationPause(startTimer: _startTimer) {
+final class NewsDelivery({
+  required final LiveCall _call,
+  required final VoiceCall _voice,
+  required final TellingJudge _judge,
+  required final Timer Function(Duration, void Function()) _startTimer,
+}) {
+  this {
     _subscriptions = [
       _call.events.listen(_onEvent, onDone: () => unawaited(_onEnd())),
       _call.states.listen(_followHold),
@@ -28,11 +28,7 @@ final class NewsDelivery {
     ];
   }
 
-  final LiveCall _call;
-  final VoiceCall _voice;
-  final TellingJudge _judge;
-  final Timer Function(Duration, void Function()) _startTimer;
-  final ConversationPause _pause;
+  final ConversationPause _pause = ConversationPause(startTimer: _startTimer);
   late final List<StreamSubscription<void>> _subscriptions;
 
   final _reports = StreamController<NewsReport>.broadcast();

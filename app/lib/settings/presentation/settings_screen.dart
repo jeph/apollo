@@ -17,9 +17,7 @@ import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/updates/presentation/update_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
-class SettingsLinks extends StatelessWidget {
-  const new({super.key});
-
+class const SettingsLinks({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 12),
@@ -39,11 +37,10 @@ class SettingsLinks extends StatelessWidget {
   );
 }
 
-class UnpairedSettingsScreen extends StatelessWidget {
-  const new({required this.appearanceController, super.key});
-
-  final AppearanceController appearanceController;
-
+class const UnpairedSettingsScreen({
+  required final AppearanceController appearanceController,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _SettingsScaffold(
     children: [
@@ -54,28 +51,17 @@ class UnpairedSettingsScreen extends StatelessWidget {
   );
 }
 
-class SettingsScreen extends StatelessWidget {
-  const new({
-    required this.appearanceController,
-    required this.gateway,
-    required this.connection,
-    required this.onCheckConnection,
-    required this.onPairDifferentGateway,
-    required this.onUnpair,
-    this.bubbles,
-    this.assistant,
-    super.key,
-  });
-
-  final AppearanceController appearanceController;
-  final PairedGateway gateway;
-  final ChatConnectionSnapshot connection;
-  final BubbleController? bubbles;
-  final AssistantSettingsPorts? assistant;
-  final VoidCallback onCheckConnection;
-  final VoidCallback onPairDifferentGateway;
-  final VoidCallback onUnpair;
-
+class const SettingsScreen({
+  required final AppearanceController appearanceController,
+  required final PairedGateway gateway,
+  required final ChatConnectionSnapshot connection,
+  required final VoidCallback onCheckConnection,
+  required final VoidCallback onPairDifferentGateway,
+  required final VoidCallback onUnpair,
+  final BubbleController? bubbles,
+  final AssistantSettingsPorts? assistant,
+  super.key,
+}) extends StatelessWidget {
   static Future<bool> confirmUnpair(BuildContext context) async {
     final device = isDesktop ? 'computer' : 'phone';
     final colors = context.apolloColors;
@@ -172,11 +158,8 @@ class SettingsScreen extends StatelessWidget {
   }
 }
 
-class _SettingsScaffold extends StatelessWidget {
-  const new({required this.children});
-
-  final List<Widget> children;
-
+class const _SettingsScaffold({required final List<Widget> children})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (isDesktop) {
@@ -235,11 +218,8 @@ class _SettingsScaffold extends StatelessWidget {
   }
 }
 
-class _AssistantEntry extends StatelessWidget {
-  const new({required this.ports});
-
-  final AssistantSettingsPorts ports;
-
+class const _AssistantEntry({required final AssistantSettingsPorts ports})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -267,11 +247,8 @@ class _AssistantEntry extends StatelessWidget {
   }
 }
 
-class _BubbleSection extends StatelessWidget {
-  const new({required this.controller});
-
-  final BubbleController controller;
-
+class const _BubbleSection({required final BubbleController controller})
+    extends StatelessWidget {
   void _toggle() {
     unawaited(controller.enabled ? controller.disable() : controller.enable());
   }
@@ -325,11 +302,8 @@ class _BubbleSection extends StatelessWidget {
   }
 }
 
-class _SettingsTopBar extends StatelessWidget {
-  const new({required this.onBack});
-
-  final VoidCallback onBack;
-
+class const _SettingsTopBar({required final VoidCallback onBack})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -360,17 +334,11 @@ class _SettingsTopBar extends StatelessWidget {
   }
 }
 
-class _HermesGatewaySection extends StatelessWidget {
-  const new({
-    required this.gateway,
-    required this.connection,
-    required this.onCheckConnection,
-  });
-
-  final PairedGateway gateway;
-  final ChatConnectionSnapshot connection;
-  final VoidCallback onCheckConnection;
-
+class const _HermesGatewaySection({
+  required final PairedGateway gateway,
+  required final ChatConnectionSnapshot connection,
+  required final VoidCallback onCheckConnection,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -432,11 +400,8 @@ class _HermesGatewaySection extends StatelessWidget {
   }
 }
 
-class _AppearanceSection extends StatelessWidget {
-  const new({required this.controller});
-
-  final AppearanceController controller;
-
+class const _AppearanceSection({required final AppearanceController controller})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;

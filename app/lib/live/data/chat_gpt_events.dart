@@ -22,30 +22,23 @@ const _usedTypes = {
 
 /// Translates what OpenAI sends during one call. Emits [CallEnded] once, as the
 /// last event.
-final class ChatGptEvents {
-  new({
-    required this._emit,
-    required this._onTextAccepted,
-    required this._onTooManyTokens,
-    required Timer Function(Duration, void Function()) startTimer,
-    required this._log,
-  }) : _user = _Speaker(
-         onStarted: () => _emit(const UserStartedSpeaking()),
-         onStopped: () => _emit(const UserStoppedSpeaking()),
-         startTimer: startTimer,
-       ),
-       _voice = _Speaker(
-         onStarted: () => _emit(const VoiceStartedSpeaking()),
-         onStopped: () => _emit(const VoiceStoppedSpeaking()),
-         startTimer: startTimer,
-       );
-
-  final void Function(VoiceEvent) _emit;
-  final void Function() _onTextAccepted;
-  final void Function() _onTooManyTokens;
-  final AppLogger _log;
-  final _Speaker _user;
-  final _Speaker _voice;
+final class ChatGptEvents({
+  required final void Function(VoiceEvent) _emit,
+  required final void Function() _onTextAccepted,
+  required final void Function() _onTooManyTokens,
+  required Timer Function(Duration, void Function()) startTimer,
+  required final AppLogger _log,
+}) {
+  final _Speaker _user = _Speaker(
+    onStarted: () => _emit(const UserStartedSpeaking()),
+    onStopped: () => _emit(const UserStoppedSpeaking()),
+    startTimer: startTimer,
+  );
+  final _Speaker _voice = _Speaker(
+    onStarted: () => _emit(const VoiceStartedSpeaking()),
+    onStopped: () => _emit(const VoiceStoppedSpeaking()),
+    startTimer: startTimer,
+  );
   bool _isReady = false;
   bool _hasEnded = false;
 
@@ -230,20 +223,14 @@ final class ChatGptEvents {
   void _warn(String message) => _log.warning(message, tag: liveLogTag);
 }
 
-final class _Speaker {
-  new({
-    required this._onStarted,
-    required this._onStopped,
-    required this._startTimer,
-  });
-
+final class _Speaker({
+  required final void Function() _onStarted,
+  required final void Function() _onStopped,
+  required final Timer Function(Duration, void Function()) _startTimer,
+}) {
   /// In real calls, the voice's turn was done about 2 seconds after its last
   /// word. The user's stayed open for 12 seconds when the voice didn't answer.
   static const _longestPause = Duration(seconds: 3);
-
-  final void Function() _onStarted;
-  final void Function() _onStopped;
-  final Timer Function(Duration, void Function()) _startTimer;
 
   /// The open turn. Its first words arrive before it does.
   String? turnId;

@@ -12,10 +12,7 @@ bool isChatVisible(AppLifecycleState? state) =>
 
 enum ChatSurface { app, bubble, assistant }
 
-final class ChatVisibility {
-  new(this._send);
-
-  final void Function(VisibleChats) _send;
+final class ChatVisibility(final void Function(VisibleChats) _send) {
   final _rows = <Object, ({String id, ChatSurface surface})>{};
   String? _primary;
   String? _overlay;
@@ -143,25 +140,18 @@ final class ChatVisibility {
   }
 }
 
-class PreviewVisibility extends StatefulWidget {
-  const new({
-    required this.visibility,
-    required this.conversationId,
-    required this.surface,
-    required this.child,
-    super.key,
-  });
-
-  final ChatVisibility visibility;
-  final String conversationId;
-  final ChatSurface surface;
-  final Widget child;
-
+class const PreviewVisibility({
+  required final ChatVisibility visibility,
+  required final String conversationId,
+  required final ChatSurface surface,
+  required final Widget child,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<PreviewVisibility> createState() => _PreviewVisibilityState();
 }
 
-class _PreviewVisibilityState extends State<PreviewVisibility> {
+class _PreviewVisibilityState() extends State<PreviewVisibility> {
   ScrollPosition? _position;
   bool _current = false;
   bool _scheduled = false;
@@ -216,26 +206,20 @@ class _PreviewVisibilityState extends State<PreviewVisibility> {
   Widget build(BuildContext context) => widget.child;
 }
 
-class VisibleChatBuilder extends StatefulWidget {
-  const new({
-    required this.listenable,
-    required this.builder,
-    this.select,
-    super.key,
-  });
-
-  final Listenable listenable;
-  final WidgetBuilder builder;
+class const VisibleChatBuilder({
+  required final Listenable listenable,
+  required final WidgetBuilder builder,
 
   /// What [builder] shows of [listenable]. While this stays equal, changes of
   /// [listenable] don't rebuild it.
-  final Object? Function()? select;
-
+  final Object? Function()? select,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<VisibleChatBuilder> createState() => _VisibleChatBuilderState();
 }
 
-class _VisibleChatBuilderState extends State<VisibleChatBuilder> {
+class _VisibleChatBuilderState() extends State<VisibleChatBuilder> {
   bool _visible = false;
   Object? _selected;
 
@@ -274,16 +258,13 @@ class _VisibleChatBuilderState extends State<VisibleChatBuilder> {
   }
 }
 
-class ViewportTickerMode extends StatefulWidget {
-  const new({required this.child, super.key});
-
-  final Widget child;
-
+class const ViewportTickerMode({required final Widget child, super.key})
+    extends StatefulWidget {
   @override
   State<ViewportTickerMode> createState() => _ViewportTickerModeState();
 }
 
-class _ViewportTickerModeState extends State<ViewportTickerMode> {
+class _ViewportTickerModeState() extends State<ViewportTickerMode> {
   ScrollNotificationObserverState? _observer;
   bool _scheduled = false;
   bool _visible = true;

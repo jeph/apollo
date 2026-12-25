@@ -33,20 +33,13 @@ String formatSlashConfirmMessageBody(String rawMessage) {
   return rawMessage.trim();
 }
 
-class SlashConfirmPanel extends StatelessWidget {
-  const new({
-    required this.confirm,
-    required this.onRespond,
-    required this.isSubmitting,
-    required this.errorText,
-    super.key,
-  });
-
-  final ChatSlashConfirmPrompt confirm;
-  final ChatPromptResponseHandler onRespond;
-  final bool isSubmitting;
-  final String? errorText;
-
+class const SlashConfirmPanel({
+  required final ChatSlashConfirmPrompt confirm,
+  required final ChatPromptResponseHandler onRespond,
+  required final bool isSubmitting,
+  required final String? errorText,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final displayTitle = formatSlashConfirmTitle(confirm.title);

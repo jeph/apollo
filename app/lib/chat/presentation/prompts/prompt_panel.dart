@@ -15,26 +15,18 @@ typedef ChatPromptResponseHandler = Future<bool> Function(
   ChatPromptResponse response,
 );
 
-class PromptPanel extends StatelessWidget {
-  const new({
-    required this.prompt,
-    required this.onRespond,
-    this.laterCount = 0,
-    this.connectionSnapshot = const ChatConnectionSnapshot.connected(),
-    this.isSubmitting = false,
-    this.errorText,
-    super.key,
-  });
-
-  final ChatActivePrompt prompt;
+class const PromptPanel({
+  required final ChatActivePrompt prompt,
+  required final ChatPromptResponseHandler onRespond,
 
   /// How many prompts wait behind the [prompt].
-  final int laterCount;
-  final ChatPromptResponseHandler onRespond;
-  final ChatConnectionSnapshot connectionSnapshot;
-  final bool isSubmitting;
-  final String? errorText;
-
+  final int laterCount = 0,
+  final ChatConnectionSnapshot connectionSnapshot =
+      const ChatConnectionSnapshot.connected(),
+  final bool isSubmitting = false,
+  final String? errorText,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -124,26 +116,16 @@ Widget? promptErrorText(BuildContext context, String? message) {
   );
 }
 
-class PromptOptionRow extends StatelessWidget {
-  const new({
-    required this.selected,
-    required this.enabled,
-    required this.onTap,
-    required this.label,
-    this.detail,
-    this.leading,
-    this.trailing,
-    super.key,
-  });
-
-  final bool selected;
-  final bool enabled;
-  final VoidCallback onTap;
-  final Widget label;
-  final Widget? detail;
-  final Widget? leading;
-  final Widget? trailing;
-
+class const PromptOptionRow({
+  required final bool selected,
+  required final bool enabled,
+  required final VoidCallback onTap,
+  required final Widget label,
+  final Widget? detail,
+  final Widget? leading,
+  final Widget? trailing,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -189,12 +171,11 @@ class PromptOptionRow extends StatelessWidget {
   }
 }
 
-class PromptHeader extends StatelessWidget {
-  const new({required this.label, required this.dismissButton, super.key});
-
-  final String label;
-  final PromptHeaderButton dismissButton;
-
+class const PromptHeader({
+  required final String label,
+  required final PromptHeaderButton dismissButton,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -218,18 +199,12 @@ class PromptHeader extends StatelessWidget {
   }
 }
 
-class PromptHeaderButton extends StatelessWidget {
-  const new({
-    required this.label,
-    required this.onTap,
-    this.semanticLabel,
-    super.key,
-  });
-
-  final String label;
-  final String? semanticLabel;
-  final VoidCallback? onTap;
-
+class const PromptHeaderButton({
+  required final String label,
+  required final VoidCallback? onTap,
+  final String? semanticLabel,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -256,22 +231,14 @@ class PromptHeaderButton extends StatelessWidget {
   }
 }
 
-class PromptActionButton extends StatelessWidget {
-  const new({
-    required this.label,
-    required this.style,
-    required this.onPressed,
-    this.compact = false,
-    this.quiet = false,
-    super.key,
-  });
-
-  final String label;
-  final ChatPromptActionStyle style;
-  final VoidCallback? onPressed;
-  final bool compact;
-  final bool quiet;
-
+class const PromptActionButton({
+  required final String label,
+  required final ChatPromptActionStyle style,
+  required final VoidCallback? onPressed,
+  final bool compact = false,
+  final bool quiet = false,
+  super.key,
+}) extends StatelessWidget {
   static const compactFontSize = 15.0;
 
   @override

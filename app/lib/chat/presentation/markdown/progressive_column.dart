@@ -6,7 +6,7 @@ import 'package:flutter/widgets.dart';
 
 /// The ancestor that decides how much of a [ProgressiveColumn] has to exist in
 /// the current frame: a list, or a column with this one somewhere inside it.
-abstract interface class ProgressiveViewport {
+abstract interface class ProgressiveViewport() {
   /// The height that [column] must cover, measured up from its bottom edge.
   double extentNeeded(RenderProgressiveColumn column);
 
@@ -65,9 +65,8 @@ class ProgressiveColumn extends RenderObjectWidget {
     ..onComplete = onComplete;
 }
 
-class _ProgressiveColumnElement extends RenderObjectElement {
-  new(ProgressiveColumn super.widget);
-
+class _ProgressiveColumnElement(ProgressiveColumn super.widget)
+    extends RenderObjectElement {
   late List<Element?> _children;
 
   @override
@@ -134,25 +133,20 @@ class _ProgressiveColumnElement extends RenderObjectElement {
       renderObject.remove(child);
 }
 
-class _ColumnParentData extends ContainerBoxParentData<RenderBox>;
+class _ColumnParentData() extends ContainerBoxParentData<RenderBox>;
 
-class RenderProgressiveColumn extends RenderBox
+class RenderProgressiveColumn({
+  required final double _extentPerFrame,
+  required var double _spacing,
+  required var VoidCallback? onComplete,
+  required var int _missing,
+}) extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _ColumnParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _ColumnParentData>
     implements ProgressiveViewport {
-  new({
-    required this._extentPerFrame,
-    required this._spacing,
-    required this.onComplete,
-    required this._missing,
-  });
-
-  final double _extentPerFrame;
-  VoidCallback? onComplete;
   late ValueSetter<int> _buildChild;
   final _filling = <RenderProgressiveColumn>{};
-  int _missing;
   bool _resuming = false;
   bool _completed = false;
   double? _laidOutWidth;
@@ -160,7 +154,6 @@ class RenderProgressiveColumn extends RenderBox
   double _growthInside = 0;
 
   double get spacing => _spacing;
-  double _spacing;
   set spacing(double value) {
     if (value == _spacing) return;
     _spacing = value;

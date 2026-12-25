@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-abstract interface class BinaryTransportChannel {
+abstract interface class BinaryTransportChannel() {
   int? get closeCode;
 
   Future<Uint8List?> receiveBytes();

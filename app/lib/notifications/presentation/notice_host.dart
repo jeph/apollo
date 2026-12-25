@@ -6,25 +6,18 @@ import 'package:apollo/notifications/domain/notice.dart';
 import 'package:apollo/notifications/presentation/in_app_banner.dart';
 import 'package:material_ui/material_ui.dart';
 
-class NoticeHost extends StatefulWidget {
-  const new({
-    required this.controller,
-    required this.child,
-    this.showingChat = true,
-    this.showBanners = true,
-    super.key,
-  });
-
-  final bool showingChat;
-  final bool showBanners;
-  final ChatController controller;
-  final Widget child;
-
+class const NoticeHost({
+  required final ChatController controller,
+  required final Widget child,
+  final bool showingChat = true,
+  final bool showBanners = true,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<NoticeHost> createState() => _NoticeHostState();
 }
 
-class _NoticeHostState extends State<NoticeHost> with WidgetsBindingObserver {
+class _NoticeHostState() extends State<NoticeHost> with WidgetsBindingObserver {
   late final StreamSubscription<Notice> _subscription;
   late final StreamSubscription<String> _deletions;
   OverlayEntry? _entry;

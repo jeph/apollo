@@ -13,16 +13,11 @@ import 'package:apollo/shared/utc_epoch.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/drift.dart';
 
-final class DriftChatLocalStore implements ChatLocalStore {
-  new(this._db)
-    : _inbox = DriftInboxStore(_db),
-      _messages = DriftMessageRepository(_db),
-      _outbox = DriftOutboxRepository(_db);
-
-  final ApolloDatabase _db;
-  final DriftInboxStore _inbox;
-  final DriftMessageRepository _messages;
-  final DriftOutboxRepository _outbox;
+final class DriftChatLocalStore(final ApolloDatabase _db)
+    implements ChatLocalStore {
+  final DriftInboxStore _inbox = DriftInboxStore(_db);
+  final DriftMessageRepository _messages = DriftMessageRepository(_db);
+  final DriftOutboxRepository _outbox = DriftOutboxRepository(_db);
 
   @override
   Future<SyncPosition> syncPosition() async {

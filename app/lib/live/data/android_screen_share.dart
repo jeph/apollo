@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:apollo/live/domain/screen_share.dart';
 import 'package:flutter/services.dart';
 
-final class AndroidScreenShare implements ScreenShare {
-  new(this._channel) {
+final class AndroidScreenShare(final MethodChannel _channel)
+    implements ScreenShare {
+  this {
     _channel.setMethodCallHandler(_receive);
   }
 
-  final MethodChannel _channel;
   StreamController<ScreenShareEvent>? _shared;
 
   @override

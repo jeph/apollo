@@ -1,27 +1,25 @@
 import 'package:material_ui/material_ui.dart';
 
 @immutable
-final class ApolloColors extends ThemeExtension<ApolloColors> {
-  const new({
-    required this.bg,
-    required this.raise,
-    required this.sunk,
-    required this.popSunk,
-    required this.halo,
-    required this.ink,
-    required this.ink2,
-    required this.ink3,
-    required this.line,
-    required this.line2,
-    required this.accent,
-    required this.accentInk,
-    required this.wash,
-    required this.alert,
-    required this.bubble,
-    required this.bubbleInk,
-    required this.scrim,
-  });
-
+final class const ApolloColors({
+  required final Color bg,
+  required final Color raise,
+  required final Color sunk,
+  required final Color popSunk,
+  required final Color halo,
+  required final Color ink,
+  required final Color ink2,
+  required final Color ink3,
+  required final Color line,
+  required final Color line2,
+  required final Color accent,
+  required final Color accentInk,
+  required final Color wash,
+  required final Color alert,
+  required final Color bubble,
+  required final Color bubbleInk,
+  required final Color scrim,
+}) extends ThemeExtension<ApolloColors> {
   static const voicePlay = Color(0xFF5865F2);
   static const Color voicePlayInk = Colors.white;
 
@@ -64,24 +62,6 @@ final class ApolloColors extends ThemeExtension<ApolloColors> {
     bubbleInk: Color(0xFFEFF1F5),
     scrim: Color(0x6B4C4F69),
   );
-
-  final Color bg;
-  final Color raise;
-  final Color sunk;
-  final Color popSunk;
-  final Color halo;
-  final Color ink;
-  final Color ink2;
-  final Color ink3;
-  final Color line;
-  final Color line2;
-  final Color accent;
-  final Color accentInk;
-  final Color wash;
-  final Color alert;
-  final Color bubble;
-  final Color bubbleInk;
-  final Color scrim;
 
   @override
   ApolloColors copyWith() => this;

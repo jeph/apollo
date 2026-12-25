@@ -10,15 +10,13 @@ const _maxSafeNonce = 0x1fffffffffffff;
 
 typedef EphemeralKeyPairGenerator = Future<SimpleKeyPair> Function();
 
-final class CryptographyNoiseCipherFactory implements NoiseCipherFactory {
-  new({this._generateEphemeralKeyPair});
-
+final class CryptographyNoiseCipherFactory({
+  final EphemeralKeyPairGenerator? _generateEphemeralKeyPair,
+}) implements NoiseCipherFactory {
   final _keyExchange = X25519();
   final _aeadCipher = Chacha20.poly1305Aead();
   final _hashAlgorithm = Sha256();
   final _macAlgorithm = Hmac.sha256();
-  final EphemeralKeyPairGenerator? _generateEphemeralKeyPair;
-
   @override
   Future<NoiseCipherState> create(NoiseHandshakeConfig config) async {
     final primitives = _CryptoPrimitives(
@@ -77,39 +75,22 @@ _resolveStaticKeys(NoiseHandshakeConfig config, X25519 keyExchange) async {
   );
 }
 
-final class _CryptoPrimitives {
-  const new({
-    required this.keyExchange,
-    required this.aeadCipher,
-    required this.hashAlgorithm,
-    required this.macAlgorithm,
-  });
+final class const _CryptoPrimitives({
+  required final X25519 keyExchange,
+  required final Chacha20 aeadCipher,
+  required final Sha256 hashAlgorithm,
+  required final Hmac macAlgorithm,
+});
 
-  final X25519 keyExchange;
-  final Chacha20 aeadCipher;
-  final Sha256 hashAlgorithm;
-  final Hmac macAlgorithm;
-}
-
-final class CryptographyNoiseCipherState implements NoiseCipherState {
-  new _({
-    required this._role,
-    required this._psk,
-    required this._symmetric,
-    required this._primitives,
-    required this._localStaticKeyPair,
-    required this._remoteStaticPublicKey,
-    required this._generateEphemeralKeyPair,
-  });
-
-  final NoiseRole _role;
-  final Uint8List _psk;
-  final _SymmetricState _symmetric;
-  final _CryptoPrimitives _primitives;
-  final SimpleKeyPair? _localStaticKeyPair;
-  final SimplePublicKey? _remoteStaticPublicKey;
-  final EphemeralKeyPairGenerator _generateEphemeralKeyPair;
-
+final class CryptographyNoiseCipherState._({
+  required final NoiseRole _role,
+  required final Uint8List _psk,
+  required final _SymmetricState _symmetric,
+  required final _CryptoPrimitives _primitives,
+  required final SimpleKeyPair? _localStaticKeyPair,
+  required final SimplePublicKey? _remoteStaticPublicKey,
+  required final EphemeralKeyPairGenerator _generateEphemeralKeyPair,
+}) implements NoiseCipherState {
   SimpleKeyPair? _localEphemeralKeyPair;
   SimplePublicKey? _remoteEphemeralPublicKey;
   int _handshakeStep = 0;
@@ -337,10 +318,7 @@ final class CryptographyNoiseCipherState implements NoiseCipherState {
   }
 }
 
-final class _CipherState {
-  new(this._aeadCipher);
-
-  final Chacha20 _aeadCipher;
+final class _CipherState(final Chacha20 _aeadCipher) {
   late SecretKey _key;
   int _nonce = 0;
 
@@ -395,18 +373,12 @@ final class _CipherState {
   }
 }
 
-final class _SymmetricState {
-  new _({
-    required this._chainingKey,
-    required this._handshakeHash,
-    required this._primitives,
-  }) : _cipherState = _CipherState(_primitives.aeadCipher);
-
-  final _CryptoPrimitives _primitives;
-  final _CipherState _cipherState;
-  Uint8List _chainingKey;
-  Uint8List _handshakeHash;
-
+final class _SymmetricState._({
+  required var Uint8List _chainingKey,
+  required var Uint8List _handshakeHash,
+  required final _CryptoPrimitives _primitives,
+}) {
+  final _CipherState _cipherState = _CipherState(_primitives.aeadCipher);
   static Future<_SymmetricState> initialize(
     _CryptoPrimitives primitives,
   ) async {

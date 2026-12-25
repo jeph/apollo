@@ -4,11 +4,8 @@ import 'dart:typed_data';
 import 'package:apollo/noise/domain/message_compressor.dart';
 import 'package:apollo/noise/domain/noise_exceptions.dart';
 
-final class ZlibMessageCompressor implements MessageCompressor {
-  const new({required this._dictionary});
-
-  final Uint8List _dictionary;
-
+final class const ZlibMessageCompressor({required final Uint8List _dictionary})
+    implements MessageCompressor {
   @override
   Uint8List compress(Uint8List message) {
     final compressed = BytesBuilder(copy: false);

@@ -4,26 +4,17 @@ import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// An icon in a circle beside a title, with a [subtitle] in monospace.
-class IconHeader extends StatelessWidget {
-  const new({
-    required this.icon,
-    required this.title,
-    this.subtitle,
-    this.iconColor,
-    this.truncates = false,
-    this.subtitleHeight = 17,
-    super.key,
-  });
-
-  final IconData icon;
-  final String title;
-  final String? subtitle;
-  final Color? iconColor;
+class const IconHeader({
+  required final IconData icon,
+  required final String title,
+  final String? subtitle,
+  final Color? iconColor,
 
   /// Cuts the title off after two lines and the subtitle after one.
-  final bool truncates;
-  final double subtitleHeight;
-
+  final bool truncates = false,
+  final double subtitleHeight = 17,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -74,12 +65,11 @@ class IconHeader extends StatelessWidget {
   }
 }
 
-class CodeBox extends StatelessWidget {
-  const new({required this.text, this.textColor, super.key});
-
-  final String text;
-  final Color? textColor;
-
+class const CodeBox({
+  required final String text,
+  final Color? textColor,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -102,22 +92,14 @@ class CodeBox extends StatelessWidget {
   }
 }
 
-class PillButton extends StatelessWidget {
-  const new({
-    required this.icon,
-    required this.label,
-    required this.background,
-    required this.foreground,
-    required this.onPressed,
-    super.key,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color background;
-  final Color foreground;
-  final VoidCallback? onPressed;
-
+class const PillButton({
+  required final IconData icon,
+  required final String label,
+  required final Color background,
+  required final Color foreground,
+  required final VoidCallback? onPressed,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
     color: background,
@@ -142,22 +124,14 @@ class PillButton extends StatelessWidget {
 }
 
 /// A round button that goes gray while [onPressed] is null.
-class FilledCircleButton extends StatelessWidget {
-  const new({
-    required this.label,
-    required this.background,
-    required this.foreground,
-    required this.onPressed,
-    required this.icon,
-    super.key,
-  });
-
-  final String label;
-  final Color background;
-  final Color foreground;
-  final VoidCallback? onPressed;
-  final Widget Function(Color color) icon;
-
+class const FilledCircleButton({
+  required final String label,
+  required final Color background,
+  required final Color foreground,
+  required final VoidCallback? onPressed,
+  required final Widget Function(Color color) icon,
+  super.key,
+}) extends StatelessWidget {
   static Widget sendIcon(Color color) =>
       Icon(Icons.arrow_upward_rounded, size: 20, color: color);
 

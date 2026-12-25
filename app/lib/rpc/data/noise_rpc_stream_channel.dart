@@ -5,8 +5,9 @@ import 'package:apollo/noise/domain/noise_session.dart';
 import 'package:apollo/rpc/data/rpc_message_codec.dart';
 import 'package:stream_channel/stream_channel.dart';
 
-final class NoiseRpcStreamChannel extends StreamChannelMixin<Object?> {
-  new(this._noiseChannel) {
+final class NoiseRpcStreamChannel(final NoiseEncryptedChannel _noiseChannel)
+    extends StreamChannelMixin<Object?> {
+  this {
     _outboundSubscription = _outboundController.stream.listen(
       _enqueueSend,
       onDone: _closeFromOutbound,
@@ -15,7 +16,6 @@ final class NoiseRpcStreamChannel extends StreamChannelMixin<Object?> {
     unawaited(_pumpInbound());
   }
 
-  final NoiseEncryptedChannel _noiseChannel;
   final StreamController<Object?> _inboundController =
       StreamController<Object?>();
   final StreamController<Object?> _outboundController =

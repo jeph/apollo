@@ -1,4 +1,4 @@
-abstract interface class PhoneControlPreferencesRepository {
+abstract interface class PhoneControlPreferencesRepository() {
   /// Fires after a preference was saved.
   Stream<void> get changes;
 

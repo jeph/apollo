@@ -1,11 +1,11 @@
 import 'dart:typed_data';
 
-abstract interface class VoicePlayback {
+abstract interface class VoicePlayback() {
   Future<VoiceTrack> open(Uint8List bytes);
   Future<void> pause();
 }
 
-abstract interface class VoiceTrack {
+abstract interface class VoiceTrack() {
   Duration get duration;
   List<double> get samples;
   Stream<Duration> get positions;

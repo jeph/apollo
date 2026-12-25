@@ -17,15 +17,14 @@ import 'package:apollo/notifications/domain/notice.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:flutter/foundation.dart';
 
-final class ShareDraft {
-  new(this.controller, SharedContent content, this.previousText)
-    : text = content.text,
-      files = Set<OutgoingAttachment>.identity()..addAll(content.attachments);
-
-  final ChatController controller;
-  final String previousText;
-  String? text;
-  final Set<OutgoingAttachment> files;
+final class ShareDraft(
+  final ChatController controller,
+  SharedContent content,
+  final String previousText,
+) {
+  String? text = content.text;
+  final Set<OutgoingAttachment> files = Set<OutgoingAttachment>.identity()
+    ..addAll(content.attachments);
 
   String message(String question) {
     final selection = text;
@@ -35,12 +34,11 @@ final class ShareDraft {
   }
 }
 
-final class ChatPage {
-  new({this.conversationId, this.reply, this.inbox = false});
-
-  final String? conversationId;
-  final InboxCard? reply;
-  final bool inbox;
+final class ChatPage({
+  final String? conversationId,
+  final InboxCard? reply,
+  final bool inbox = false,
+}) {
   String draft = '';
   ShareDraft? share;
   List<OutgoingAttachment> draftAttachments = const [];
@@ -75,15 +73,11 @@ final class ChatPage {
   bool get _isNew => _draftId == null && !inbox;
 }
 
-final class MessageFocus {
-  new(this.serverMessageId);
-
-  final int serverMessageId;
-}
+final class MessageFocus(final int serverMessageId);
 
 enum _HistoryEnd { older, newer }
 
-final class _ActiveWindow {
+final class _ActiveWindow() {
   MessageWindow? _history;
   MessageWindow get history => _history ?? const MessageWindow();
   set history(MessageWindow history) => _history = history;
@@ -96,19 +90,14 @@ final class _ActiveWindow {
   Future<void> lastExtension = Future.value();
 }
 
-final class LoadedConversation {
-  new _(this._id, this._window, this._outbox);
+final class LoadedConversation._(
+  final String _id,
+  final MessageWindow _window,
+  final List<OutboxMessage> _outbox,
+);
 
-  final String _id;
-  final MessageWindow _window;
-  final List<OutboxMessage> _outbox;
-}
-
-final class StreamingTextNotifier extends ValueNotifier<String> {
-  new(super._value, {required this._generation});
-
-  int _generation;
-
+final class StreamingTextNotifier(super._value, {required var int _generation})
+    extends ValueNotifier<String> {
   int get generation => _generation;
 
   void update(String text, {required int generation}) {
@@ -117,29 +106,22 @@ final class StreamingTextNotifier extends ValueNotifier<String> {
   }
 }
 
-final class _SignalNotifier extends ChangeNotifier {
+final class _SignalNotifier() extends ChangeNotifier {
   void emit() => notifyListeners();
 }
 
-final class ChatController extends ChangeNotifier {
+final class ChatController._(
+  final ChatService _service,
+  final Map<String, Notice> _transientUnread,
+  final Map<String, String> _seenPrompts,
+  final Map<String, MessageWindow> _recentThreads,
+  final List<ChatPage>? _history,
+  final ChatVisibility visibility,
+) extends ChangeNotifier {
   new({required ChatService service})
     : this._(service, {}, {}, {}, [], ChatVisibility(service.setVisibility));
 
-  new _(
-    this._service,
-    this._transientUnread,
-    this._seenPrompts,
-    this._recentThreads,
-    this._history,
-    this.visibility,
-  ) : _connectionSnapshot = _service.connectionSnapshot,
-      _activeTurnConversations = _service.activeTurnConversations,
-      _stoppingConversations = _service.stoppingConversations,
-      _openPrompts = _service.openPrompts,
-      _respondingPromptIds = _service.respondingPromptIds,
-      _slashCommands = _service.commands,
-      _failedTurns = _service.failedTurns,
-      _historyStates = _service.historyStates {
+  this {
     _listen(_service.watchInbox(), (cards) {
       final activeId = _activeConversationId;
       final previousCard = _threadCards[activeId];
@@ -238,8 +220,6 @@ final class ChatController extends ChangeNotifier {
     });
   }
 
-  final ChatService _service;
-  final ChatVisibility visibility;
   final _SignalNotifier _conversationListChanges = _SignalNotifier();
   final _SignalNotifier _activePaneChanges = _SignalNotifier();
 
@@ -267,13 +247,10 @@ final class ChatController extends ChangeNotifier {
 
   List<InboxCard> _inboxCards = const [];
   Map<String, InboxCard> _threadCards = const {};
-  final List<ChatPage>? _history;
   final _savedDrafts = <Object, ChatPage>{};
   ChatPage _page = ChatPage();
   List<Conversation> _conversations = const [];
   Set<String> _unread = const {};
-  final Map<String, Notice> _transientUnread;
-  final Map<String, String> _seenPrompts;
   int? _lastVisibleMessage;
   bool _atBottom = false;
   String? get _activeConversationId => _page.conversationId;
@@ -282,21 +259,20 @@ final class ChatController extends ChangeNotifier {
   List<ChatMessage> get _activeMessages => _window.history.messages;
   MessageFocus? _pendingFocus;
   MessageFocus? _focus;
-  final Map<String, MessageWindow> _recentThreads;
   final _readingPlaces = <String, ChatMessage>{};
   List<ChatMessage> _pendingRecordedMessages = const [];
   List<OutboxMessage> _activeOutbox = const [];
   List<ChatTimelineEntry> _activeTimeline = const [];
-  Set<String> _activeTurnConversations;
-  Set<String> _stoppingConversations;
+  Set<String> _activeTurnConversations = _service.activeTurnConversations;
+  Set<String> _stoppingConversations = _service.stoppingConversations;
   final _streamingText = <String, StreamingTextNotifier>{};
   final _liveActivitySteps = <String, ValueNotifier<List<ActivityStep>>>{};
-  Map<String, List<ChatActivePrompt>> _openPrompts;
-  Set<String> _respondingPromptIds;
-  List<SlashCommand> _slashCommands;
-  Map<String, FailedTurnState> _failedTurns;
-  Map<String, ConversationHistoryState> _historyStates;
-  ChatConnectionSnapshot _connectionSnapshot;
+  Map<String, List<ChatActivePrompt>> _openPrompts = _service.openPrompts;
+  Set<String> _respondingPromptIds = _service.respondingPromptIds;
+  List<SlashCommand> _slashCommands = _service.commands;
+  Map<String, FailedTurnState> _failedTurns = _service.failedTurns;
+  Map<String, ConversationHistoryState> _historyStates = _service.historyStates;
+  ChatConnectionSnapshot _connectionSnapshot = _service.connectionSnapshot;
   String? _composerError;
   String? _promptError;
   bool _isSyncing = false;

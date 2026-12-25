@@ -7,20 +7,13 @@ import 'package:apollo/chat/presentation/chat_workspace.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:material_ui/material_ui.dart';
 
-class FloatingChatControls extends StatelessWidget {
-  const new({
-    required this.child,
-    required this.onOpenMenu,
-    required this.onStartNewConversation,
-    required this.hidden,
-    super.key,
-  });
-
-  final Widget child;
-  final VoidCallback onOpenMenu;
-  final VoidCallback? onStartNewConversation;
-  final bool hidden;
-
+class const FloatingChatControls({
+  required final Widget child,
+  required final VoidCallback onOpenMenu,
+  required final VoidCallback? onStartNewConversation,
+  required final bool hidden,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Stack(
     fit: StackFit.expand,
@@ -40,19 +33,16 @@ class FloatingChatControls extends StatelessWidget {
   );
 }
 
-class _ChatBody extends InheritedWidget {
-  const new({required super.child});
-
+class const _ChatBody({required super.child}) extends InheritedWidget {
   @override
   bool updateShouldNotify(_ChatBody oldWidget) => false;
 }
 
-class ChatPane extends StatelessWidget {
-  const new({required this.header, required this.child, super.key});
-
-  final Widget header;
-  final Widget child;
-
+class const ChatPane({
+  required final Widget header,
+  required final Widget child,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
@@ -88,18 +78,12 @@ class ChatColumn extends SizedBox {
       : 0;
 }
 
-class ChatTopBar extends StatelessWidget {
-  const new({
-    required this.onOpenMenu,
-    this.title,
-    this.onStartNewConversation,
-    super.key,
-  });
-
-  final VoidCallback onOpenMenu;
-  final String? title;
-  final VoidCallback? onStartNewConversation;
-
+class const ChatTopBar({
+  required final VoidCallback onOpenMenu,
+  final String? title,
+  final VoidCallback? onStartNewConversation,
+  super.key,
+}) extends StatelessWidget {
   static bool compactInput(MediaQueryData media, {required bool hasPrompt}) =>
       media.viewInsets.bottom > 0 &&
       media.size.height - media.viewInsets.bottom < (hasPrompt ? 440 : 360);

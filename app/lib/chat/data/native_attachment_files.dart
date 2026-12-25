@@ -9,26 +9,15 @@ import 'package:image_picker/image_picker.dart';
 import 'package:mime/mime.dart';
 import 'package:pdfx/pdfx.dart' as pdfx;
 
-final class NativeAttachmentFiles implements AttachmentFiles {
-  const new(
-    this._picker, {
-    required this.camera,
-    required this.now,
-    required this.clearTemporaryFiles,
-    required this.storage,
-    required this.screenshot,
-    this.onPickerVisibility,
-  });
-
-  final ImagePicker camera;
-  final Future<Uint8List?> Function()? screenshot;
-  final DateTime Function() now;
-  final bool clearTemporaryFiles;
-  final AttachmentStorage storage;
-
-  final FilePickerPlatform _picker;
-  final Future<void> Function(bool)? onPickerVisibility;
-
+final class const NativeAttachmentFiles(
+  final FilePickerPlatform _picker, {
+  required final ImagePicker camera,
+  required final DateTime Function() now,
+  required final bool clearTemporaryFiles,
+  required final AttachmentStorage storage,
+  required final Future<Uint8List?> Function()? screenshot,
+  final Future<void> Function(bool)? onPickerVisibility,
+}) implements AttachmentFiles {
   Future<T> _withPicker<T>(Future<T> Function() operation) async {
     await onPickerVisibility?.call(true);
     try {
@@ -160,20 +149,16 @@ final class NativeAttachmentFiles implements AttachmentFiles {
   }) => storage.save(name, mimeType, bytes);
 }
 
-sealed class AttachmentStorage {
-  const new();
-
+sealed class const AttachmentStorage() {
   Future<bool> save(String name, String mimeType, Uint8List bytes);
   Future<bool> saveVideo(ChatAttachment video, File source);
   Future<PdfDocument> openPdf(Uint8List bytes);
 }
 
-final class MobileAttachmentStorage extends AttachmentStorage {
-  const new(this._channel, this._temporaryDirectory);
-
-  final MethodChannel _channel;
-  final Future<Directory> Function() _temporaryDirectory;
-
+final class const MobileAttachmentStorage(
+  final MethodChannel _channel,
+  final Future<Directory> Function() _temporaryDirectory,
+) extends AttachmentStorage {
   @override
   Future<PdfDocument> openPdf(Uint8List bytes) async {
     final root = await _temporaryDirectory();
@@ -261,11 +246,9 @@ void _validateName(String name) {
   }
 }
 
-final class DesktopDownloads extends AttachmentStorage {
-  const new(this._downloadsDirectory);
-
-  final Future<Directory?> Function() _downloadsDirectory;
-
+final class const DesktopDownloads(
+  final Future<Directory?> Function() _downloadsDirectory,
+) extends AttachmentStorage {
   @override
   Future<PdfDocument> openPdf(Uint8List bytes) async {
     final document = await pdfx.PdfDocument.openData(bytes);

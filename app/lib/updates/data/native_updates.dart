@@ -1,11 +1,8 @@
 import 'package:apollo/updates/domain/update_platform.dart';
 import 'package:flutter/services.dart';
 
-final class NativeUpdates implements UpdatePlatform {
-  const new(this._channel);
-
-  final MethodChannel _channel;
-
+final class const NativeUpdates(final MethodChannel _channel)
+    implements UpdatePlatform {
   @override
   void listen(void Function()? onChanged) {
     if (onChanged == null) {

@@ -9,23 +9,18 @@ import 'package:material_ui/material_ui.dart';
 
 typedef _Snapshot = ({ui.Image image, double pixelRatio, Size size});
 
-class SidebarReflow extends StatefulWidget {
-  const new({
-    required this.sidebarOpen,
-    required this.width,
-    required this.child,
-    super.key,
-  });
-
-  final bool? sidebarOpen;
-  final double width;
-  final Widget child;
-
+class const SidebarReflow({
+  required final bool? sidebarOpen,
+  required final double width,
+  required final Widget child,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<SidebarReflow> createState() => _SidebarReflowState();
 }
 
-class _SidebarReflowState extends State<SidebarReflow>
+class _SidebarReflowState()
+    extends State<SidebarReflow>
     with SingleTickerProviderStateMixin {
   final GlobalKey _boundary = GlobalKey();
   late final _progress = AnimationController(
@@ -132,18 +127,13 @@ class _SidebarReflowState extends State<SidebarReflow>
   }
 }
 
-class _SnapshotPainter extends CustomPainter {
-  new({
-    required this.snapshot,
-    required this.left,
-    required this.background,
-    required this.opacity,
-  }) : super(repaint: opacity);
-
-  final _Snapshot snapshot;
-  final double left;
-  final Color background;
-  final Animation<double> opacity;
+class _SnapshotPainter({
+  required final _Snapshot snapshot,
+  required final double left,
+  required final Color background,
+  required final Animation<double> opacity,
+}) extends CustomPainter {
+  this : super(repaint: opacity);
 
   // The snapshot is opaque, so fading it over the new layout blends the two
   // without the offscreen layers that a pair of opacity widgets would need.
@@ -172,14 +162,13 @@ class _SnapshotPainter extends CustomPainter {
       opacity != oldDelegate.opacity;
 }
 
-class _SnapshotBoundary extends SingleChildRenderObjectWidget {
-  const new({required super.child, super.key});
-
+class const _SnapshotBoundary({required super.child, super.key})
+    extends SingleChildRenderObjectWidget {
   @override
   RenderObject createRenderObject(BuildContext context) => _RenderSnapshot();
 }
 
-class _RenderSnapshot extends RenderRepaintBoundary {
+class _RenderSnapshot() extends RenderRepaintBoundary {
   // RenderRepaintBoundary.toImageSync rejects a boundary that is waiting to
   // repaint. The last painted layer is what the reader currently sees.
   _Snapshot? capture(double pixelRatio) {

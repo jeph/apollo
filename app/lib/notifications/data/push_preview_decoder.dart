@@ -10,9 +10,7 @@ import 'package:cryptography/cryptography.dart';
 
 typedef _Preview = ({String title, String body, NoticeApproval? approval});
 
-final class PushPreviewDecoder {
-  new({required this._sha256});
-
+final class PushPreviewDecoder({required final Sha256Digest _sha256}) {
   static const _maxEnvelopeBytes = 2250;
   static const _fallbackBodies = {
     'reply': 'New reply',
@@ -23,7 +21,6 @@ final class PushPreviewDecoder {
     'approval_timeout': 'The approval timed out',
   };
 
-  final Sha256Digest _sha256;
   final _cipher = Chacha20.poly1305Aead();
 
   Future<SystemNotice?> decode(

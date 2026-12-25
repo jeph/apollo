@@ -20,16 +20,13 @@ Future<void> showLiveQuestion(
   assistant.dismissLiveQuestion();
 }
 
-class _LiveQuestion extends StatefulWidget {
-  const new(this.assistant);
-
-  final AssistantController assistant;
-
+class const _LiveQuestion(final AssistantController assistant)
+    extends StatefulWidget {
   @override
   State<_LiveQuestion> createState() => _LiveQuestionState();
 }
 
-class _LiveQuestionState extends State<_LiveQuestion> {
+class _LiveQuestionState() extends State<_LiveQuestion> {
   late Widget _question = _build();
 
   @override

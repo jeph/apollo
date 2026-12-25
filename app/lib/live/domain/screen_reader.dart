@@ -4,7 +4,7 @@ import 'package:meta/meta.dart';
 
 /// A fast model that reads pictures of the shared screen. Throws a
 /// [LookFailure].
-abstract interface class ScreenReader {
+abstract interface class ScreenReader() {
   /// Null when there is nothing to tell.
   Future<String?> describe(Uint8List jpeg);
 
@@ -16,11 +16,7 @@ abstract interface class ScreenReader {
 enum LookProblem { notSignedIn, usedUp, unavailable }
 
 @immutable
-final class LookFailure implements Exception {
-  const new(this.problem);
-
-  final LookProblem problem;
-
+final class const LookFailure(final LookProblem problem) implements Exception {
   @override
   bool operator ==(Object other) =>
       other is LookFailure && problem == other.problem;

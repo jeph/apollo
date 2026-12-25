@@ -14,10 +14,9 @@ final voiceAudio = AudioContext(
   ),
 );
 
-abstract base class _Playback implements VoicePlayback {
-  new({required this.createPlayer});
-
-  final AudioPlayer Function() createPlayer;
+abstract base class _Playback({
+  required final AudioPlayer Function() createPlayer,
+}) implements VoicePlayback {
   _Track? _active;
 
   @override
@@ -43,15 +42,12 @@ abstract base class _Playback implements VoicePlayback {
   }
 }
 
-base class _Track implements VoiceTrack {
-  new(this.owner, this.player, this.duration);
-
-  final _Playback owner;
-  final AudioPlayer player;
+base class _Track(
+  final _Playback owner,
+  final AudioPlayer player,
+  @override final Duration duration,
+) implements VoiceTrack {
   bool _closed = false;
-
-  @override
-  final Duration duration;
 
   @override
   List<double> get samples => const [];
@@ -89,9 +85,8 @@ base class _Track implements VoiceTrack {
   }
 }
 
-final class WindowsVoicePlayback extends _Playback {
-  new({required super.createPlayer});
-
+final class WindowsVoicePlayback({required super.createPlayer})
+    extends _Playback {
   @override
   Future<VoiceTrack> open(Uint8List bytes) async {
     final (player, duration) = await _prepare(BytesSource(bytes));
@@ -99,15 +94,11 @@ final class WindowsVoicePlayback extends _Playback {
   }
 }
 
-final class NativeVoicePlayback extends _Playback {
-  new(
-    this._channel, {
-    required this.temporaryDirectory,
-    required super.createPlayer,
-  });
-
-  final MethodChannel _channel;
-  final Future<Directory> Function() temporaryDirectory;
+final class NativeVoicePlayback(
+  final MethodChannel _channel, {
+  required final Future<Directory> Function() temporaryDirectory,
+  required super.createPlayer,
+}) extends _Playback {
   late final Future<Directory> _cache = _emptyCache();
 
   Future<void> clearInterruptedPlayback() => _cache;
@@ -150,18 +141,20 @@ final class NativeVoicePlayback extends _Playback {
   }
 }
 
-final class _FileTrack extends _Track {
-  new(super.owner, super.player, super.duration, this.folder, this.samples) {
+final class _FileTrack(
+  super.owner,
+  super.player,
+  super.duration,
+  final Directory folder,
+  @override final List<double> samples,
+) extends _Track {
+  this {
     _completion = player.onPlayerComplete.listen(
       (_) => unawaited(seek(Duration.zero)),
     );
   }
 
-  final Directory folder;
   late final StreamSubscription<void> _completion;
-
-  @override
-  final List<double> samples;
 
   @override
   Future<void> close() async {

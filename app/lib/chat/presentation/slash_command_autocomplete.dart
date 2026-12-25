@@ -4,12 +4,11 @@ import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:material_ui/material_ui.dart';
 
-class SlashCommandAutocomplete extends StatelessWidget {
-  const new({required this.suggestions, required this.onSelect, super.key});
-
-  final List<SlashCommandSuggestion> suggestions;
-  final ValueChanged<SlashCommandSuggestion> onSelect;
-
+class const SlashCommandAutocomplete({
+  required final List<SlashCommandSuggestion> suggestions,
+  required final ValueChanged<SlashCommandSuggestion> onSelect,
+  super.key,
+}) extends StatelessWidget {
   static const double _maxHeight = 224;
 
   @override
@@ -49,19 +48,12 @@ class SlashCommandAutocomplete extends StatelessWidget {
   }
 }
 
-class _SlashCommandRow extends StatelessWidget {
-  const new({
-    required this.suggestion,
-    required this.maxCommandWidth,
-    required this.highlighted,
-    required this.onTap,
-  });
-
-  final SlashCommandSuggestion suggestion;
-  final double maxCommandWidth;
-  final bool highlighted;
-  final VoidCallback onTap;
-
+class const _SlashCommandRow({
+  required final SlashCommandSuggestion suggestion,
+  required final double maxCommandWidth,
+  required final bool highlighted,
+  required final VoidCallback onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;

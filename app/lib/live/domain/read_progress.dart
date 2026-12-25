@@ -3,7 +3,7 @@ import 'dart:collection';
 /// How far a chat counts as read when only some of its messages were told. The
 /// app keeps one position for this, so it stops before the first message the
 /// user doesn't know.
-final class ReadProgress {
+final class ReadProgress() {
   final _isKnown = SplayTreeMap<int, bool>();
   final _seen = <int>{};
 

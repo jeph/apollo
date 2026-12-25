@@ -26,24 +26,17 @@ typedef _HeldRequest = ({
 
 /// Turns hand-offs into requests for Hermes. Only the voice's next words show
 /// whether they were for the app instead.
-final class SpokenRequests {
-  new({
-    required this._startTimer,
-    required this._onStop,
-    required this._onScreenNeeded,
-    required this._onScreenLeft,
-  });
-
-  final Timer Function(Duration, void Function()) _startTimer;
+final class SpokenRequests({
+  required final Timer Function(Duration, void Function()) _startTimer,
 
   /// Gets what was handed over, unless the voice stopped without that.
-  final void Function(String? words) _onStop;
+  required final void Function(String? words) _onStop,
 
   /// Gets the user's question for [take], unless the voice hands it over by
   /// itself or has done so before.
-  final void Function(String? question) _onScreenNeeded;
-  final void Function() _onScreenLeft;
-
+  required final void Function(String? question) _onScreenNeeded,
+  required final void Function() _onScreenLeft,
+}) {
   final _transcript = CallTranscript();
   String? _voiceTurnId;
   bool _mayBecomeSignal = false;

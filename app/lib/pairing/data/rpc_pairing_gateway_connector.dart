@@ -7,11 +7,9 @@ import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 
-final class RpcPairingGatewayConnector implements PairingGatewayConnector {
-  const new({required this._connectionService});
-
-  final GatewayConnectionService _connectionService;
-
+final class const RpcPairingGatewayConnector({
+  required final GatewayConnectionService _connectionService,
+}) implements PairingGatewayConnector {
   @override
   Future<PairCredentials> pair({
     required PairingCode code,

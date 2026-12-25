@@ -2,7 +2,7 @@ import 'package:apollo/notifications/domain/notice.dart';
 
 /// Keeps back the notices of the chat whose news the voice is telling, until
 /// it is clear that one stays unread.
-final class HeldNotices {
+final class HeldNotices() {
   String? _conversationId;
   final _notices = <String, Notice>{};
 

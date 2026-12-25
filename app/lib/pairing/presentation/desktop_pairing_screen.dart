@@ -17,11 +17,8 @@ import 'package:material_ui/material_ui.dart';
 const _command = 'hermes apollo pair';
 const _fieldRadius = BorderRadius.all(Radius.circular(14));
 
-class DesktopPairingLayout extends StatelessWidget {
-  const new({required this.child, super.key});
-
-  final Widget child;
-
+class const DesktopPairingLayout({required final Widget child, super.key})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     body: SafeArea(
@@ -60,11 +57,7 @@ class DesktopPairingLayout extends StatelessWidget {
   );
 }
 
-class _PairingHero extends StatelessWidget {
-  const new({required this.size});
-
-  final Size size;
-
+class const _PairingHero({required final Size size}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -125,23 +118,17 @@ class _PairingHero extends StatelessWidget {
   }
 }
 
-class DesktopPairingScreen extends StatefulWidget {
-  const new({
-    required this.controller,
-    required this.onSubmitCode,
-    required this.onErase,
-    super.key,
-  });
-
-  final PairingController controller;
-  final Future<void> Function(String code) onSubmitCode;
-  final Future<void> Function() onErase;
-
+class const DesktopPairingScreen({
+  required final PairingController controller,
+  required final Future<void> Function(String code) onSubmitCode,
+  required final Future<void> Function() onErase,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<DesktopPairingScreen> createState() => _DesktopPairingScreenState();
 }
 
-class _DesktopPairingScreenState extends State<DesktopPairingScreen> {
+class _DesktopPairingScreenState() extends State<DesktopPairingScreen> {
   final _code = TextEditingController();
   final _focus = FocusNode();
   Key _fieldKey = UniqueKey();
@@ -446,9 +433,7 @@ class _DesktopPairingScreenState extends State<DesktopPairingScreen> {
   }
 }
 
-class _PairingCommand extends StatelessWidget {
-  const new();
-
+class const _PairingCommand() extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;

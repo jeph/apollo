@@ -18,29 +18,23 @@ enum HeightHold {
 ///
 /// Unlike [AnimatedSize], it keeps its speed when the child changes again
 /// halfway, as a streaming reply does.
-class SmoothHeight extends StatefulWidget {
-  const new({
-    required this.alignment,
-    required this.child,
-    this.subject,
-    this.held,
-    super.key,
-  });
-
-  final Alignment alignment;
+class const SmoothHeight({
+  required final Alignment alignment,
+  required final Widget child,
 
   /// What the child shows. The height changes quickly to that of another one.
-  final Object? subject;
+  final Object? subject,
 
   /// Keeps the height until this is null again.
-  final HeightHold? held;
-  final Widget child;
-
+  final HeightHold? held,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<SmoothHeight> createState() => _SmoothHeightState();
 }
 
-class _SmoothHeightState extends State<SmoothHeight>
+class _SmoothHeightState()
+    extends State<SmoothHeight>
     with SingleTickerProviderStateMixin {
   late final _height = AnimationController.unbounded(vsync: this);
 
@@ -61,22 +55,14 @@ class _SmoothHeightState extends State<SmoothHeight>
   );
 }
 
-class _SmoothHeightBox extends SingleChildRenderObjectWidget {
-  const new({
-    required this.height,
-    required this.animate,
-    required this.alignment,
-    required this.subject,
-    required this.held,
-    required super.child,
-  });
-
-  final AnimationController height;
-  final bool animate;
-  final Alignment alignment;
-  final Object? subject;
-  final HeightHold? held;
-
+class const _SmoothHeightBox({
+  required final AnimationController height,
+  required final bool animate,
+  required final Alignment alignment,
+  required final Object? subject,
+  required final HeightHold? held,
+  required super.child,
+}) extends SingleChildRenderObjectWidget {
   @override
   RenderObject createRenderObject(BuildContext context) => _RenderSmoothHeight(
     height,
@@ -97,14 +83,14 @@ class _SmoothHeightBox extends SingleChildRenderObjectWidget {
     ..held = held;
 }
 
-class _RenderSmoothHeight extends RenderAligningShiftedBox {
-  new(
-    this._height, {
-    required this.animate,
-    required super.alignment,
-    required this._subject,
-    required this._held,
-  }) : super(textDirection: null);
+class _RenderSmoothHeight(
+  final AnimationController _height, {
+  required var bool animate,
+  required super.alignment,
+  required var Object? _subject,
+  required var HeightHold? _held,
+}) extends RenderAligningShiftedBox {
+  this : super(textDirection: null);
 
   static const _softRate = 16.0;
 
@@ -117,14 +103,10 @@ class _RenderSmoothHeight extends RenderAligningShiftedBox {
   static SpringDescription _springOf(double rate) =>
       SpringDescription.withDampingRatio(mass: 1, stiffness: rate * rate);
 
-  final AnimationController _height;
   final LayerHandle<ClipRectLayer> _clip = LayerHandle();
-  bool animate;
   double? _target;
   double? _width;
   bool _full = false;
-  Object? _subject;
-  HeightHold? _held;
   bool _waitedForKeyboard = false;
   bool _switched = false;
 

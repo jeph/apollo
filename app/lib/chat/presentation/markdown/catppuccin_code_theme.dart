@@ -1,6 +1,21 @@
 import 'package:flutter/widgets.dart';
 
-enum _CatppuccinSyntaxPalette {
+enum _CatppuccinSyntaxPalette({
+  required final Color text,
+  required final Color comment,
+  required final Color mauve,
+  required final Color green,
+  required final Color peach,
+  required final Color yellow,
+  required final Color blue,
+  required final Color teal,
+  required final Color lavender,
+  required final Color red,
+  required final Color maroon,
+  required final Color sky,
+  required final Color pink,
+  required final Color punctuation,
+}) {
   mocha(
     text: Color(0xFFCDD6F4),
     comment: Color(0xFF7F849C),
@@ -32,39 +47,7 @@ enum _CatppuccinSyntaxPalette {
     sky: Color(0xFF04A5E5),
     pink: Color(0xFFEA76CB),
     punctuation: Color(0xFF6C6F85),
-  );
-
-  new({
-    required this.text,
-    required this.comment,
-    required this.mauve,
-    required this.green,
-    required this.peach,
-    required this.yellow,
-    required this.blue,
-    required this.teal,
-    required this.lavender,
-    required this.red,
-    required this.maroon,
-    required this.sky,
-    required this.pink,
-    required this.punctuation,
-  });
-
-  final Color text;
-  final Color comment;
-  final Color mauve;
-  final Color green;
-  final Color peach;
-  final Color yellow;
-  final Color blue;
-  final Color teal;
-  final Color lavender;
-  final Color red;
-  final Color maroon;
-  final Color sky;
-  final Color pink;
-  final Color punctuation;
+  ),
 }
 
 /// The entry in a code theme for text without a syntax scope.

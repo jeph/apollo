@@ -5,12 +5,11 @@ import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Says once, before the first call, where the user's voice and screen go.
-class LiveIntroduction extends StatelessWidget {
-  const new({required this.onStart, required this.onDecline, super.key});
-
-  final VoidCallback onStart;
-  final VoidCallback onDecline;
-
+class const LiveIntroduction({
+  required final VoidCallback onStart,
+  required final VoidCallback onDecline,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -78,12 +77,8 @@ class LiveIntroduction extends StatelessWidget {
   }
 }
 
-class _Point extends StatelessWidget {
-  const new({required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
-
+class const _Point({required final IconData icon, required final String text})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;

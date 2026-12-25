@@ -8,7 +8,7 @@ typedef LiveSetup = ({
 
 enum LiveSetupFailure implements Exception { offline, failed }
 
-abstract interface class LiveSetupSource {
+abstract interface class LiveSetupSource() {
   /// Throws a [LiveSetupFailure].
   Future<LiveSetup> load();
 }

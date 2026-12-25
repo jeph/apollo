@@ -10,80 +10,47 @@ enum PhoneKey { back, home, recents, enter, notifications, quickSettings }
 typedef PicturePoint = ({int x, int y});
 
 @immutable
-sealed class PhoneAction {
-  const new();
-}
+sealed class const PhoneAction();
 
-final class OpenAppAction extends PhoneAction {
-  const new(this.app);
+final class const OpenAppAction(final String app) extends PhoneAction;
 
-  final String app;
-}
+final class const OpenLinkAction(final String link) extends PhoneAction;
 
-final class OpenLinkAction extends PhoneAction {
-  const new(this.link);
+final class const TapElementAction(final int element, final TapGesture gesture)
+    extends PhoneAction;
 
-  final String link;
-}
+final class const TapPointAction(
+  final PicturePoint point,
+  final TapGesture gesture,
+) extends PhoneAction;
 
-final class TapElementAction extends PhoneAction {
-  const new(this.element, this.gesture);
-
-  final int element;
-  final TapGesture gesture;
-}
-
-final class TapPointAction extends PhoneAction {
-  const new(this.point, this.gesture);
-
-  final PicturePoint point;
-  final TapGesture gesture;
-}
-
-final class TypeTextAction extends PhoneAction {
-  const new(
-    this.text, {
-    required this.element,
-    required this.replace,
-    required this.submit,
-  });
-
-  final String text;
+final class const TypeTextAction(
+  final String text, {
 
   /// Null for the field that has the focus.
-  final int? element;
-  final bool replace;
-  final bool submit;
-}
+  required final int? element,
+  required final bool replace,
+  required final bool submit,
+}) extends PhoneAction;
 
-final class ScrollAction extends PhoneAction {
-  const new(this.direction, {required this.element});
+final class const ScrollAction(
+  final ScrollDirection direction, {
+  required final int? element,
+}) extends PhoneAction;
 
-  final ScrollDirection direction;
-  final int? element;
-}
+final class const SwipeAction({
+  required final PicturePoint from,
+  required final PicturePoint to,
+  required final bool hold,
+}) extends PhoneAction;
 
-final class SwipeAction extends PhoneAction {
-  const new({required this.from, required this.to, required this.hold});
+final class const PressKeyAction(final PhoneKey key) extends PhoneAction;
 
-  final PicturePoint from;
-  final PicturePoint to;
-  final bool hold;
-}
-
-final class PressKeyAction extends PhoneAction {
-  const new(this.key);
-
-  final PhoneKey key;
-}
-
-final class PerformElementAction extends PhoneAction {
-  const new(this.element, this.name, {required this.value});
-
-  final int element;
-  final String name;
-  final String? value;
-}
+final class const PerformElementAction(
+  final int element,
+  final String name, {
+  required final String? value,
+}) extends PhoneAction;
 
 typedef ScreenDescription = ({String? app, String elements});
 
@@ -102,19 +69,17 @@ enum PhoneControlError {
 }
 
 @immutable
-final class PhoneControlFailure implements Exception {
-  const new(this.error, {this.detail, this.app, this.elements});
-
-  final PhoneControlError error;
-  final String? detail;
-  final String? app;
-  final String? elements;
-}
+final class const PhoneControlFailure(
+  final PhoneControlError error, {
+  final String? detail,
+  final String? app,
+  final String? elements,
+}) implements Exception;
 
 /// `enabled` is whether the user turned on Apollo's accessibility service.
 typedef PhoneControlState = ({bool enabled});
 
-abstract interface class PhoneControlPlatform {
+abstract interface class PhoneControlPlatform() {
   /// Fires when the user turned the accessibility service on or off.
   Stream<void> get changes;
 

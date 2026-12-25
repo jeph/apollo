@@ -4,13 +4,11 @@ import 'package:apollo/live/domain/screen_reader.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 
-final class RpcScreenReader implements ScreenReader {
-  const new(this._client, {required this._agentName});
-
+final class const RpcScreenReader(
   /// Returns null while the phone isn't connected to Hermes.
-  final ApolloRpcClient? Function() _client;
-  final String Function() _agentName;
-
+  final ApolloRpcClient? Function() _client, {
+  required final String Function() _agentName,
+}) implements ScreenReader {
   @override
   Future<String?> describe(Uint8List jpeg) => _look(jpeg);
 

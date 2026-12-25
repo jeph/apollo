@@ -8,10 +8,7 @@ typedef _SentText = ({int bytes, void Function() sendShorter});
 
 /// Gives texts to the voice, and gives one again in a shorter form when it had
 /// too many tokens. OpenAI confirms every other text.
-final class VoiceTexts {
-  new(this._send);
-
-  final void Function(String message) _send;
+final class VoiceTexts(final void Function(String message) _send) {
   final _unconfirmed = <_SentText>[];
   final _textsWithManyTokens = <String>{};
   int _screenReports = 0;

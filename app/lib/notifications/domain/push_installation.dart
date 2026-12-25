@@ -2,37 +2,24 @@ import 'package:apollo/notifications/domain/push_binding.dart';
 import 'package:apollo/notifications/domain/push_messaging.dart';
 import 'package:pool/pool.dart';
 
-final class PushState {
-  const new({
-    this.pairing,
-    this.active,
-    this.retired,
-    this.cleanupPending = false,
-  });
-
-  final String? pairing;
-  final String? active;
-  final String? retired;
-  final bool cleanupPending;
-
+final class const PushState({
+  final String? pairing,
+  final String? active,
+  final String? retired,
+  final bool cleanupPending = false,
+}) {
   String? get enabledPairing =>
       !cleanupPending && active != null ? pairing : null;
 }
 
-final class PushInstallation {
-  new({
-    required this._state,
-    required this._save,
-    required this.messaging,
-    required this.binding,
-  });
-
-  final PushMessaging messaging;
-  final PushBinding binding;
-  final Future<void> Function(PushState) _save;
+final class PushInstallation({
+  required var PushState _state,
+  required final Future<void> Function(PushState) _save,
+  required final PushMessaging messaging,
+  required final PushBinding binding,
+}) {
   final _writes = Pool(1);
   final _firebase = Pool(1);
-  PushState _state;
   PushState? _saved;
 
   String? get pairing => _state.pairing;

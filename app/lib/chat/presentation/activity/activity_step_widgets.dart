@@ -18,12 +18,11 @@ const ValueListenable<List<ActivityStep>> noLiveActivitySteps =
 
 typedef _LiveHeadline = ({Key key, IconData icon, String label, bool failed});
 
-class LiveActivityLine extends StatelessWidget {
-  const new({required this.steps, this.activePrompt, super.key});
-
-  final ValueListenable<List<ActivityStep>> steps;
-  final ChatActivePrompt? activePrompt;
-
+class const LiveActivityLine({
+  required final ValueListenable<List<ActivityStep>> steps,
+  final ChatActivePrompt? activePrompt,
+  super.key,
+}) extends StatelessWidget {
   _LiveHeadline _headline() {
     if (activePrompt case final prompt?) {
       return (
@@ -80,15 +79,13 @@ class LiveActivityLine extends StatelessWidget {
   }
 }
 
-class _LiveActivityLabel extends StatelessWidget {
-  const new({
-    required this.switcherKey,
-    required this.icon,
-    required this.iconColor,
-    required this.label,
-    required this.animate,
-  });
-
+class const _LiveActivityLabel({
+  required final Key switcherKey,
+  required final IconData icon,
+  required final Color iconColor,
+  required final String label,
+  required final bool animate,
+}) extends StatelessWidget {
   static const _breath = Duration(milliseconds: 1800);
   static final _opacity = TweenSequence<double>([
     for (final (begin, end) in [(1.0, 0.55), (0.55, 1.0)])
@@ -100,12 +97,6 @@ class _LiveActivityLabel extends StatelessWidget {
         weight: 1,
       ),
   ]);
-
-  final Key switcherKey;
-  final IconData icon;
-  final Color iconColor;
-  final String label;
-  final bool animate;
 
   @override
   Widget build(BuildContext context) {
@@ -160,17 +151,16 @@ class _LiveActivityLabel extends StatelessWidget {
 
 typedef LoadActivitySteps = Future<List<ActivityStep>> Function(ChatMessage);
 
-class CompletedActivityFold extends StatefulWidget {
-  const new({required this.message, this.loadSteps, super.key});
-
-  final ChatMessage message;
-  final LoadActivitySteps? loadSteps;
-
+class const CompletedActivityFold({
+  required final ChatMessage message,
+  final LoadActivitySteps? loadSteps,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<CompletedActivityFold> createState() => _CompletedActivityFoldState();
 }
 
-class _CompletedActivityFoldState extends State<CompletedActivityFold> {
+class _CompletedActivityFoldState() extends State<CompletedActivityFold> {
   late List<ActivityStep>? _steps = widget.message.steps;
   StoredActivity? _requested;
 
@@ -235,44 +225,32 @@ class _CompletedActivityFoldState extends State<CompletedActivityFold> {
   }
 }
 
-final class ActivityResizeNotification extends Notification {
-  const new(this.heightChange);
+final class const ActivityResizeNotification(final double heightChange)
+    extends Notification;
 
-  final double heightChange;
-}
-
-class _ExpandableActivitySection extends StatefulWidget {
-  const new({
-    required this.steps,
-    required this.header,
-    required this.expandHeader,
-    this.stepCount,
-    this.expansionId,
-    this.loadSteps,
-    super.key,
-  });
-
-  final ValueListenable<List<ActivityStep>> steps;
+class const _ExpandableActivitySection({
+  required final ValueListenable<List<ActivityStep>> steps,
+  required final Widget header,
+  required final bool expandHeader,
 
   /// The number of steps in storage, set for steps that load on demand.
-  final int? stepCount;
+  final int? stepCount,
 
   /// The section folds again when this changes. Defaults to the first step's
   /// ID.
-  final String? expansionId;
-  final Widget header;
-  final bool expandHeader;
+  final String? expansionId,
 
   /// Called when a press on the header may expand the section, so the steps
   /// are there by the time it does.
-  final VoidCallback? loadSteps;
-
+  final VoidCallback? loadSteps,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<_ExpandableActivitySection> createState() =>
       _ExpandableActivitySectionState();
 }
 
-class _ExpandableActivitySectionState
+class _ExpandableActivitySectionState()
     extends State<_ExpandableActivitySection> {
   late String? _expandedId =
       PageStorage.maybeOf(context)?.readState(context) as String?;
@@ -401,19 +379,12 @@ class _ExpandableActivitySectionState
   }
 }
 
-class _ActivityRow extends StatelessWidget {
-  const new({
-    required this.height,
-    required this.onTap,
-    required this.child,
-    this.selected = false,
-  });
-
-  final double height;
-  final VoidCallback? onTap;
-  final Widget child;
-  final bool selected;
-
+class const _ActivityRow({
+  required final double height,
+  required final VoidCallback? onTap,
+  required final Widget child,
+  final bool selected = false,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const inset = 10.0;
@@ -445,23 +416,17 @@ class _ActivityRow extends StatelessWidget {
   }
 }
 
-class ActivityStepList extends StatefulWidget {
-  const new({
-    required this.steps,
-    required this.onSelectStep,
-    this.selectedStepId,
-    super.key,
-  });
-
-  final List<ActivityStep> steps;
-  final String? selectedStepId;
-  final ValueChanged<ActivityStep> onSelectStep;
-
+class const ActivityStepList({
+  required final List<ActivityStep> steps,
+  required final ValueChanged<ActivityStep> onSelectStep,
+  final String? selectedStepId,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<ActivityStepList> createState() => _ActivityStepListState();
 }
 
-class _ActivityStepListState extends State<ActivityStepList> {
+class _ActivityStepListState() extends State<ActivityStepList> {
   final _rows = <String, _ActivityStepRow>{};
 
   /// Reuses the widget of an unchanged step, so that its row doesn't rebuild
@@ -502,19 +467,13 @@ class _ActivityStepListState extends State<ActivityStepList> {
   }
 }
 
-class _ActivityStepRow extends StatelessWidget {
-  const new({
-    required this.step,
-    required this.selected,
-    required this.onTap,
-    super.key,
-  });
-
+class const _ActivityStepRow({
+  required final ActivityStep step,
+  required final bool selected,
+  required final VoidCallback onTap,
+  super.key,
+}) extends StatelessWidget {
   static const height = 38.0;
-
-  final ActivityStep step;
-  final bool selected;
-  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {

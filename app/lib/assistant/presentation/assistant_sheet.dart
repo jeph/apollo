@@ -25,17 +25,17 @@ import 'package:apollo/chat/presentation/smooth_height.dart';
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 
-class AssistantSheet extends StatefulWidget {
-  const new({required this.controller, required this.onOpenApp, super.key});
-
-  final AssistantController controller;
-  final VoidCallback onOpenApp;
-
+class const AssistantSheet({
+  required final AssistantController controller,
+  required final VoidCallback onOpenApp,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<AssistantSheet> createState() => _AssistantSheetState();
 }
 
-class _AssistantSheetState extends State<AssistantSheet>
+class _AssistantSheetState()
+    extends State<AssistantSheet>
     with TickerProviderStateMixin, WidgetsBindingObserver {
   static const _margin = 8.0;
   static const _rowGap = 5.0;
@@ -523,26 +523,17 @@ class _AssistantSheetState extends State<AssistantSheet>
   }
 }
 
-class _Header extends StatelessWidget {
-  const new({
-    required this.title,
-    required this.conversation,
-    required this.connection,
-    required this.live,
-    required this.onReconnect,
-    required this.onOpenApp,
-  });
-
+class const _Header({
   /// Null for the title of the [conversation].
-  final String? title;
-  final Conversation? conversation;
-  final ChatConnectionSnapshot connection;
+  required final String? title,
+  required final Conversation? conversation,
+  required final ChatConnectionSnapshot connection,
 
   /// Null where no call can start.
-  final Widget? live;
-  final VoidCallback onReconnect;
-  final VoidCallback onOpenApp;
-
+  required final Widget? live,
+  required final VoidCallback onReconnect,
+  required final VoidCallback onOpenApp,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -585,9 +576,7 @@ class _Header extends StatelessWidget {
 }
 
 /// Shows snack bars above the text field.
-class _Notices extends StatelessWidget {
-  const new();
-
+class const _Notices() extends StatelessWidget {
   @override
   Widget build(BuildContext context) => IgnorePointer(
     child: MediaQuery.removePadding(

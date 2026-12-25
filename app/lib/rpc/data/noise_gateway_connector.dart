@@ -29,17 +29,11 @@ GatewayConnector webSocketGatewayConnector() => NoiseGatewayConnector(
 MessageCompressor rpcMessageCompressor() =>
     ZlibMessageCompressor(dictionary: utf8.encode(rpcCompressionDictionary));
 
-final class NoiseGatewayConnector implements GatewayConnector {
-  const new({
-    required this._connector,
-    required this._cipherFactory,
-    required this._compressor,
-  });
-
-  final WebSocketTransportConnector _connector;
-  final NoiseCipherFactory _cipherFactory;
-  final MessageCompressor _compressor;
-
+final class const NoiseGatewayConnector({
+  required final WebSocketTransportConnector _connector,
+  required final NoiseCipherFactory _cipherFactory,
+  required final MessageCompressor _compressor,
+}) implements GatewayConnector {
   @override
   Future<GatewayChannel> connect({
     required RelayConnectionTarget target,
@@ -85,13 +79,11 @@ final class NoiseGatewayConnector implements GatewayConnector {
   }
 }
 
-final class _NoiseGatewayChannel implements GatewayChannel {
-  new(this._channel, {required this._transport})
-    : _messages = NoiseRpcStreamChannel(_channel);
-
-  final NoiseEncryptedChannel _channel;
-  final BinaryTransportChannel _transport;
-  final NoiseRpcStreamChannel _messages;
+final class _NoiseGatewayChannel(
+  final NoiseEncryptedChannel _channel, {
+  required final BinaryTransportChannel _transport,
+}) implements GatewayChannel {
+  final NoiseRpcStreamChannel _messages = NoiseRpcStreamChannel(_channel);
 
   @override
   late final Stream<Object?> messages = _messages.stream.handleError(

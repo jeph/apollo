@@ -4,45 +4,27 @@ import 'package:apollo/rpc/domain/rpc_models.dart';
 import 'package:meta/meta.dart';
 
 @immutable
-final class ProtocolMismatch {
-  const new({
-    required this.appProtocolVersion,
-    required this.pluginProtocolVersion,
-  });
-
-  final int appProtocolVersion;
-  final int pluginProtocolVersion;
-
+final class const ProtocolMismatch({
+  required final int appProtocolVersion,
+  required final int pluginProtocolVersion,
+}) {
   bool get pluginIsNewer => pluginProtocolVersion > appProtocolVersion;
 }
 
-sealed class GatewaySessionCheck {
-  const new();
-}
+sealed class const GatewaySessionCheck();
 
-final class GatewayConnected extends GatewaySessionCheck {
-  const new();
-}
+final class const GatewayConnected() extends GatewaySessionCheck;
 
-final class GatewayRevoked extends GatewaySessionCheck {
-  const new();
-}
+final class const GatewayRevoked() extends GatewaySessionCheck;
 
-final class GatewayVersionMismatch extends GatewaySessionCheck {
-  const new(this.mismatch);
+final class const GatewayVersionMismatch(final ProtocolMismatch mismatch)
+    extends GatewaySessionCheck;
 
-  final ProtocolMismatch mismatch;
-}
+final class const GatewayUnreachable() extends GatewaySessionCheck;
 
-final class GatewayUnreachable extends GatewaySessionCheck {
-  const new();
-}
+final class const CredentialStorageException() implements Exception;
 
-final class CredentialStorageException implements Exception {
-  const new();
-}
-
-abstract interface class GatewayCredentialRepository {
+abstract interface class GatewayCredentialRepository() {
   Future<PairedGateway?> load();
 
   Future<void> save(PairedGateway gateway);
@@ -50,7 +32,7 @@ abstract interface class GatewayCredentialRepository {
   Future<void> clear();
 }
 
-abstract interface class PairingGatewayConnector {
+abstract interface class PairingGatewayConnector() {
   Future<PairCredentials> pair({
     required PairingCode code,
     required String deviceName,
@@ -59,6 +41,6 @@ abstract interface class PairingGatewayConnector {
   Future<GatewaySessionCheck> verifyPairedGateway(PairedGateway gateway);
 }
 
-abstract interface class DeviceNameProvider {
+abstract interface class DeviceNameProvider() {
   String resolveDeviceName();
 }

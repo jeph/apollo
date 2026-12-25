@@ -5,31 +5,20 @@ import 'package:material_ui/material_ui.dart';
 
 typedef ApolloSettingAction = ({String label, VoidCallback onPressed});
 
-class ApolloSettingRow extends StatelessWidget {
-  const new({
-    required this.icon,
-    required this.title,
-    this.description,
-    this.error,
-    this.value,
-    this.trailing,
-    this.onTap,
-    this.action,
-    super.key,
-  });
-
+class const ApolloSettingRow({
+  required final IconData icon,
+  required final String title,
+  final String? description,
+  final String? error,
+  final String? value,
+  final Widget? trailing,
+  final VoidCallback? onTap,
+  final ApolloSettingAction? action,
+  super.key,
+}) extends StatelessWidget {
   static const _inlineActionMinLetters = 20;
   static const _textInset = 52.0;
   static const _buttonPadding = 12.0;
-
-  final IconData icon;
-  final String title;
-  final String? description;
-  final String? error;
-  final String? value;
-  final Widget? trailing;
-  final VoidCallback? onTap;
-  final ApolloSettingAction? action;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(

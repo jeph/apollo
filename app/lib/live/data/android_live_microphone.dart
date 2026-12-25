@@ -4,14 +4,15 @@ import 'package:apollo/live/domain/live_microphone.dart';
 import 'package:apollo/shared/microphone.dart';
 import 'package:flutter/services.dart';
 
-final class AndroidLiveMicrophone implements LiveMicrophone {
-  new(this._channel, this._microphone, {required this._pausePlayback}) {
+final class AndroidLiveMicrophone(
+  final MethodChannel _channel,
+  final Microphone _microphone, {
+  required final Future<void> Function() _pausePlayback,
+}) implements LiveMicrophone {
+  this {
     _channel.setMethodCallHandler(_receive);
   }
 
-  final MethodChannel _channel;
-  final Microphone _microphone;
-  final Future<void> Function() _pausePlayback;
   StreamController<LiveMicrophoneEvent>? _held;
 
   @override

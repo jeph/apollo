@@ -1,11 +1,7 @@
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
 
-sealed class ChatException implements Exception {
-  const new(this.message);
-
-  final String message;
-
+sealed class const ChatException(final String message) implements Exception {
   String get errorType => switch (this) {
     ChatVersionMismatchException() => 'ChatVersionMismatchException',
     ChatGatewayUnavailableException() => 'ChatGatewayUnavailableException',
@@ -21,35 +17,27 @@ sealed class ChatException implements Exception {
   String toString() => '$errorType: $message';
 }
 
-final class ChatGatewayUnavailableException extends ChatException {
-  const new(super.message, {this.reason = ChatUnreachableReason.hermes});
+final class const ChatGatewayUnavailableException(
+  super.message, {
+  final ChatUnreachableReason reason = ChatUnreachableReason.hermes,
+}) extends ChatException;
 
-  final ChatUnreachableReason reason;
-}
+final class const ChatVersionMismatchException(
+  super.message, {
+  required final ProtocolMismatch mismatch,
+}) extends ChatGatewayUnavailableException;
 
-final class ChatVersionMismatchException
-    extends ChatGatewayUnavailableException {
-  const new(super.message, {required this.mismatch});
+final class const ChatAttachmentUnavailableException(super.message)
+    extends ChatException;
 
-  final ProtocolMismatch mismatch;
-}
+final class const ChatSendRejectedException(super.message)
+    extends ChatException;
 
-final class ChatAttachmentUnavailableException extends ChatException {
-  const new(super.message);
-}
+final class const ChatConversationNotFoundException(super.message)
+    extends ChatException;
 
-final class ChatSendRejectedException extends ChatException {
-  const new(super.message);
-}
+final class const ChatConversationConflictException(super.message)
+    extends ChatException;
 
-final class ChatConversationNotFoundException extends ChatException {
-  const new(super.message);
-}
-
-final class ChatConversationConflictException extends ChatException {
-  const new(super.message);
-}
-
-final class ChatUnauthorizedException extends ChatException {
-  const new(super.message);
-}
+final class const ChatUnauthorizedException(super.message)
+    extends ChatException;

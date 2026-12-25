@@ -22,7 +22,7 @@ SharedPreferencesAsync openAssistantFile() => SharedPreferencesAsync(
   ),
 );
 
-final class SharedPreferencesAssistantBubble
+final class SharedPreferencesAssistantBubble()
     implements AssistantBubbleRepository {
   final SharedPreferencesAsync _preferences = openAssistantFile();
   Set<String> _reported = const {};

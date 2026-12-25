@@ -23,19 +23,13 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mime/mime.dart';
 
-class ChatDraftScope extends InheritedWidget {
-  const new({
-    required this.page,
-    required super.child,
-    this.composerFocus,
-    this.allowScreenshot = false,
-    super.key,
-  });
-
-  final ChatPage page;
-  final FocusNode? composerFocus;
-  final bool allowScreenshot;
-
+class const ChatDraftScope({
+  required final ChatPage page,
+  required super.child,
+  final FocusNode? composerFocus,
+  final bool allowScreenshot = false,
+  super.key,
+}) extends InheritedWidget {
   @override
   bool updateShouldNotify(ChatDraftScope oldWidget) =>
       page != oldWidget.page || allowScreenshot != oldWidget.allowScreenshot;
@@ -50,43 +44,27 @@ typedef TakeQueuedMessage = Future<List<OutgoingAttachment>?> Function(
   PendingChatMessage message,
 );
 
-class ChatComposer extends StatefulWidget {
-  const new({
-    required this.onSubmit,
-    this.placeholder = 'Ask anything',
-    this.connectionSnapshot = const ChatConnectionSnapshot.connected(),
-    this.slashCommands = const [],
-    this.isWorking = false,
-    this.isStopping = false,
-    this.onStop,
-    this.pendingMessages = const [],
-    this.onTakeQueuedMessage,
-    this.errorText,
-    this.padding = const EdgeInsets.fromLTRB(14, 10, 14, 14),
-    this.offersVoiceMessages = true,
-    super.key,
-  });
-
-  final String placeholder;
-  final SubmitChatMessage onSubmit;
-  final ChatConnectionSnapshot connectionSnapshot;
-  final List<SlashCommand> slashCommands;
-  final bool isWorking;
-  final bool isStopping;
-  final Future<void> Function()? onStop;
-  final List<PendingChatMessage> pendingMessages;
-  final TakeQueuedMessage? onTakeQueuedMessage;
-  final String? errorText;
-
-  final EdgeInsets padding;
-
-  final bool offersVoiceMessages;
-
+class const ChatComposer({
+  required final SubmitChatMessage onSubmit,
+  final String placeholder = 'Ask anything',
+  final ChatConnectionSnapshot connectionSnapshot =
+      const ChatConnectionSnapshot.connected(),
+  final List<SlashCommand> slashCommands = const [],
+  final bool isWorking = false,
+  final bool isStopping = false,
+  final Future<void> Function()? onStop,
+  final List<PendingChatMessage> pendingMessages = const [],
+  final TakeQueuedMessage? onTakeQueuedMessage,
+  final String? errorText,
+  final EdgeInsets padding = const EdgeInsets.fromLTRB(14, 10, 14, 14),
+  final bool offersVoiceMessages = true,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<ChatComposer> createState() => _ChatComposerState();
 }
 
-class _ChatComposerState extends State<ChatComposer> {
+class _ChatComposerState() extends State<ChatComposer> {
   late final ChatPage _page;
   ShareDraft? _share;
   late final TextEditingController _textController;
@@ -672,17 +650,11 @@ class _ChatComposerState extends State<ChatComposer> {
   }
 }
 
-class _PendingMessages extends StatelessWidget {
-  const new({
-    required this.messages,
-    required this.editingId,
-    required this.onEdit,
-  });
-
-  final List<PendingChatMessage> messages;
-  final String? editingId;
-  final Future<void> Function(PendingChatMessage)? onEdit;
-
+class const _PendingMessages({
+  required final List<PendingChatMessage> messages,
+  required final String? editingId,
+  required final Future<void> Function(PendingChatMessage)? onEdit,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -720,11 +692,8 @@ class _PendingMessages extends StatelessWidget {
   }
 }
 
-class _SteeringGroup extends StatelessWidget {
-  const new({required this.messages});
-
-  final List<PendingChatMessage> messages;
-
+class const _SteeringGroup({required final List<PendingChatMessage> messages})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -746,17 +715,11 @@ class _SteeringGroup extends StatelessWidget {
   }
 }
 
-class _QueuedRow extends StatelessWidget {
-  const new({
-    required this.message,
-    required this.editingId,
-    required this.onEdit,
-  });
-
-  final PendingChatMessage message;
-  final String? editingId;
-  final Future<void> Function(PendingChatMessage)? onEdit;
-
+class const _QueuedRow({
+  required final PendingChatMessage message,
+  required final String? editingId,
+  required final Future<void> Function(PendingChatMessage)? onEdit,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -788,11 +751,8 @@ class _QueuedRow extends StatelessWidget {
   }
 }
 
-class _PendingPreview extends StatelessWidget {
-  const new({required this.message});
-
-  final PendingChatMessage message;
-
+class const _PendingPreview({required final PendingChatMessage message})
+    extends StatelessWidget {
   static final _whitespace = RegExp(r'\s+');
 
   String get _preview {
@@ -820,12 +780,10 @@ class _PendingPreview extends StatelessWidget {
   }
 }
 
-class _EditQueuedButton extends StatelessWidget {
-  const new({required this.editing, required this.onPressed});
-
-  final bool editing;
-  final VoidCallback? onPressed;
-
+class const _EditQueuedButton({
+  required final bool editing,
+  required final VoidCallback? onPressed,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -852,13 +810,11 @@ class _EditQueuedButton extends StatelessWidget {
   }
 }
 
-class _AttachmentTray extends StatelessWidget {
-  const new({required this.width, required this.files, required this.onRemove});
-
-  final double width;
-  final List<OutgoingAttachment> files;
-  final ValueChanged<int> onRemove;
-
+class const _AttachmentTray({
+  required final double width,
+  required final List<OutgoingAttachment> files,
+  required final ValueChanged<int> onRemove,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cardConstraints = BoxConstraints(

@@ -4,7 +4,7 @@ import 'package:apollo/live/domain/telling.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 
 /// One call. Once it has ended, every command but [hangUp] does nothing.
-abstract interface class VoiceCall {
+abstract interface class VoiceCall() {
   /// Starts when subscribed. [CallEnded] is the last event, also when the call
   /// couldn't start.
   Stream<VoiceEvent> start();
@@ -40,7 +40,7 @@ abstract interface class VoiceCall {
   Future<void> hangUp();
 }
 
-abstract interface class CallStarter {
+abstract interface class CallStarter() {
   /// Exchanges the phone's connection offer for the provider's answer. Throws a
   /// [CallFailure]. The provider picks the voice when `voice` is null.
   Future<String> answer(String offer, {String? voice});

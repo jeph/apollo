@@ -1,8 +1,6 @@
 import 'package:meta/meta.dart';
 
-final class InboxReplyUnavailableException implements Exception {
-  const new();
-}
+final class const InboxReplyUnavailableException() implements Exception;
 
 @immutable
 final class InboxCard {

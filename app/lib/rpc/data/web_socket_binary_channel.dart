@@ -11,15 +11,13 @@ import 'package:apollo/shared/base64url.dart';
 import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
-final class WebSocketBinaryChannel implements BinaryTransportChannel {
-  new(WebSocket socket)
-    : _socket = socket,
-      _channel = IOWebSocketChannel(socket) {
+final class WebSocketBinaryChannel(final WebSocket _socket)
+    implements BinaryTransportChannel {
+  this {
     checkConnectionEvery(waitingConnectionCheckInterval);
   }
 
-  final WebSocket _socket;
-  final WebSocketChannel _channel;
+  final WebSocketChannel _channel = IOWebSocketChannel(_socket);
   late final _iterator = StreamIterator<Object?>(_channel.stream);
   late Duration _checkInterval;
   Duration? _urgentInterval;
@@ -104,11 +102,9 @@ final class WebSocketBinaryChannel implements BinaryTransportChannel {
   }
 }
 
-final class WebSocketChannelConnector implements WebSocketTransportConnector {
-  const new({this.connectTimeout = defaultRelayConnectTimeout});
-
-  final Duration connectTimeout;
-
+final class const WebSocketChannelConnector({
+  final Duration connectTimeout = defaultRelayConnectTimeout,
+}) implements WebSocketTransportConnector {
   @override
   Future<BinaryTransportChannel> connect(
     Uri uri, {

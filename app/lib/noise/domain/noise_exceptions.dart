@@ -1,10 +1,7 @@
 import 'package:apollo/config/domain/app_logger.dart';
 
-sealed class NoiseSessionException implements Exception, LoggableError {
-  const new(this.message);
-
-  final String message;
-
+sealed class const NoiseSessionException(final String message)
+    implements Exception, LoggableError {
   @override
   String get logDetail => message;
 
@@ -21,26 +18,20 @@ sealed class NoiseSessionException implements Exception, LoggableError {
   String toString() => '$errorType: $message';
 }
 
-final class NoiseHandshakeFailedException extends NoiseSessionException {
-  const new(super.message);
-}
+final class const NoiseHandshakeFailedException(super.message)
+    extends NoiseSessionException;
 
-final class NoiseAuthenticationException extends NoiseSessionException {
-  const new(super.message);
-}
+final class const NoiseAuthenticationException(super.message)
+    extends NoiseSessionException;
 
-final class NoiseStateException extends NoiseSessionException {
-  const new(super.message);
-}
+final class const NoiseStateException(super.message)
+    extends NoiseSessionException;
 
-final class InvalidFrameException extends NoiseSessionException {
-  const new(super.message);
-}
+final class const InvalidFrameException(super.message)
+    extends NoiseSessionException;
 
-final class MessageTooLargeException extends NoiseSessionException {
-  const new(super.message);
-}
+final class const MessageTooLargeException(super.message)
+    extends NoiseSessionException;
 
-final class TruncatedMessageException extends NoiseSessionException {
-  const new(super.message);
-}
+final class const TruncatedMessageException(super.message)
+    extends NoiseSessionException;

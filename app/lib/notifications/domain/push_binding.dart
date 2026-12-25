@@ -21,11 +21,7 @@ String newPushRequestId(Random random) {
   return encodeBase64UrlNoPad(bytes);
 }
 
-final class PushBinding {
-  const new(this._sha256);
-
-  final Sha256Digest _sha256;
-
+final class const PushBinding(final Sha256Digest _sha256) {
   Future<String> pairing(String mailboxId, String deviceId) =>
       _digest('apollo-pairing-v1\n$mailboxId\n$deviceId');
 

@@ -7,12 +7,11 @@ import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:material_ui/material_ui.dart';
 
-class InboxCardView extends StatelessWidget {
-  const new({required this.card, this.onOpen, super.key});
-
-  final InboxCard card;
-  final VoidCallback? onOpen;
-
+class const InboxCardView({
+  required final InboxCard card,
+  final VoidCallback? onOpen,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -65,12 +64,11 @@ class InboxCardView extends StatelessWidget {
   }
 }
 
-class InboxDayHeader extends StatelessWidget {
-  const new({required this.createdAt, required this.now, super.key});
-
-  final DateTime createdAt;
-  final DateTime now;
-
+class const InboxDayHeader({
+  required final DateTime createdAt,
+  required final DateTime now,
+  super.key,
+}) extends StatelessWidget {
   String get _label =>
       switch (classifyConversationDateBucket(createdAt, now: now)) {
         ConversationDateBucket.earlier => formatLongCalendarDate(
@@ -90,12 +88,10 @@ class InboxDayHeader extends StatelessWidget {
   );
 }
 
-class _CardAction extends StatelessWidget {
-  const new({required this.card, required this.onOpen});
-
-  final InboxCard card;
-  final VoidCallback onOpen;
-
+class const _CardAction({
+  required final InboxCard card,
+  required final VoidCallback onOpen,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;

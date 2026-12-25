@@ -5,11 +5,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const _enabledKey = 'apollo.phone_control.enabled';
 
-final class SharedPreferencesPhoneControlPreferences
-    implements PhoneControlPreferencesRepository {
-  new(this._preferences);
-
-  final SharedPreferencesAsync _preferences;
+final class SharedPreferencesPhoneControlPreferences(
+  final SharedPreferencesAsync _preferences,
+) implements PhoneControlPreferencesRepository {
   final _changes = StreamController<void>.broadcast();
 
   @override

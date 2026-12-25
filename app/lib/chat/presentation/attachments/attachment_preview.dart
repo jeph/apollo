@@ -10,39 +10,29 @@ import 'package:apollo/shared/desktop.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
-class AttachmentPreview extends StatefulWidget {
-  const new({
-    required this.name,
-    required this.mimeType,
-    required this.load,
-    required this.files,
-    required this.openPdf,
-    this.initialDownload,
-    super.key,
-  });
-
-  final String name;
-  final String mimeType;
-  final Future<Uint8List> Function() load;
-  final AttachmentFiles files;
-  final OpenPdf openPdf;
-  final Future<Uint8List>? initialDownload;
-
+class const AttachmentPreview({
+  required final String name,
+  required final String mimeType,
+  required final Future<Uint8List> Function() load,
+  required final AttachmentFiles files,
+  required final OpenPdf openPdf,
+  final Future<Uint8List>? initialDownload,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<AttachmentPreview> createState() => _AttachmentPreviewState();
 }
 
-class SaveAttachmentButton extends StatefulWidget {
-  const new({required this.tooltip, required this.save, super.key});
-
-  final String tooltip;
-  final Future<bool> Function() save;
-
+class const SaveAttachmentButton({
+  required final String tooltip,
+  required final Future<bool> Function() save,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<SaveAttachmentButton> createState() => _SaveAttachmentButtonState();
 }
 
-class _SaveAttachmentButtonState extends State<SaveAttachmentButton> {
+class _SaveAttachmentButtonState() extends State<SaveAttachmentButton> {
   bool _saving = false;
 
   Future<void> _save() async {
@@ -82,7 +72,7 @@ class _SaveAttachmentButtonState extends State<SaveAttachmentButton> {
   );
 }
 
-class _AttachmentPreviewState extends State<AttachmentPreview> {
+class _AttachmentPreviewState() extends State<AttachmentPreview> {
   late Future<Uint8List> _download = widget.initialDownload ?? widget.load();
 
   @override
@@ -142,19 +132,12 @@ class _AttachmentPreviewState extends State<AttachmentPreview> {
   }
 }
 
-class _FileContents extends StatelessWidget {
-  const new({
-    required this.name,
-    required this.mimeType,
-    required this.bytes,
-    required this.openPdf,
-  });
-  final OpenPdf openPdf;
-
-  final String name;
-  final String mimeType;
-  final Uint8List bytes;
-
+class const _FileContents({
+  required final String name,
+  required final String mimeType,
+  required final Uint8List bytes,
+  required final OpenPdf openPdf,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const unavailable = _Notice(
@@ -216,20 +199,16 @@ class _FileContents extends StatelessWidget {
   }
 }
 
-class _PdfPreview extends StatefulWidget {
-  const new({
-    required this.bytes,
-    required this.reader,
-    required this.unavailable,
-  });
-  final Uint8List bytes;
-  final OpenPdf reader;
-  final Widget unavailable;
+class const _PdfPreview({
+  required final Uint8List bytes,
+  required final OpenPdf reader,
+  required final Widget unavailable,
+}) extends StatefulWidget {
   @override
   State<_PdfPreview> createState() => _PdfPreviewState();
 }
 
-class _PdfPreviewState extends State<_PdfPreview> {
+class _PdfPreviewState() extends State<_PdfPreview> {
   int _index = 0;
   PdfDocument? _document;
   late Future<PdfPage?> _page = _open();
@@ -300,14 +279,10 @@ class _PdfPreviewState extends State<_PdfPreview> {
   );
 }
 
-enum AttachmentImageSize {
+enum AttachmentImageSize(final int extent) {
   thumbnail(160),
   inline(1024),
-  full(2048);
-
-  new(this.extent);
-
-  final int extent;
+  full(2048),
 }
 
 Widget attachmentImage(
@@ -350,12 +325,8 @@ bool _isSvg(String name, String mimeType) =>
     mimeType.toLowerCase() == 'image/svg+xml' ||
     name.toLowerCase().endsWith('.svg');
 
-class _Notice extends StatelessWidget {
-  const new(this.message, {this.onRetry});
-
-  final String message;
-  final VoidCallback? onRetry;
-
+class const _Notice(final String message, {final VoidCallback? onRetry})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: SingleChildScrollView(

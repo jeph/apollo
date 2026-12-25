@@ -3,35 +3,28 @@ import 'package:apollo/appearance/presentation/apollo_radii.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:material_ui/material_ui.dart';
 
-class ApolloInkWell extends InkWell {
-  const new({
-    required super.onTap,
-    required super.child,
-    super.borderRadius,
-    super.customBorder,
-    super.onLongPress,
-    super.onSecondaryTap,
-    super.onHover,
-    super.key,
-  }) : super(mouseCursor: WidgetStateMouseCursor.clickable);
+class const ApolloInkWell({
+  required super.onTap,
+  required super.child,
+  super.borderRadius,
+  super.customBorder,
+  super.onLongPress,
+  super.onSecondaryTap,
+  super.onHover,
+  super.key,
+}) extends InkWell {
+  this : super(mouseCursor: WidgetStateMouseCursor.clickable);
 }
 
 enum ApolloButtonVariant { primary, soft, quiet, danger }
 
-class ApolloButton extends StatelessWidget {
-  const new({
-    required this.label,
-    required this.onPressed,
-    this.variant = ApolloButtonVariant.primary,
-    this.icon,
-    super.key,
-  });
-
-  final String label;
-  final VoidCallback? onPressed;
-  final ApolloButtonVariant variant;
-  final Widget? icon;
-
+class const ApolloButton({
+  required final String label,
+  required final VoidCallback? onPressed,
+  final ApolloButtonVariant variant = ApolloButtonVariant.primary,
+  final Widget? icon,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -110,20 +103,13 @@ class ApolloButton extends StatelessWidget {
   }
 }
 
-class ApolloRoundIconButton extends StatelessWidget {
-  const new({
-    required this.icon,
-    required this.onPressed,
-    required this.tooltip,
-    this.transparent = false,
-    super.key,
-  });
-
-  final Widget icon;
-  final VoidCallback? onPressed;
-  final String tooltip;
-  final bool transparent;
-
+class const ApolloRoundIconButton({
+  required final Widget icon,
+  required final VoidCallback? onPressed,
+  required final String tooltip,
+  final bool transparent = false,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -152,26 +138,18 @@ class ApolloRoundIconButton extends StatelessWidget {
 }
 
 @immutable
-final class ApolloSegmentOption<T> {
-  const new({required this.value, required this.label, required this.icon});
+final class const ApolloSegmentOption<T>({
+  required final T value,
+  required final String label,
+  required final IconData icon,
+});
 
-  final T value;
-  final String label;
-  final IconData icon;
-}
-
-class ApolloSegmentedControl<T> extends StatelessWidget {
-  const new({
-    required this.options,
-    required this.selected,
-    required this.onChanged,
-    super.key,
-  });
-
-  final List<ApolloSegmentOption<T>> options;
-  final T selected;
-  final ValueChanged<T> onChanged;
-
+class const ApolloSegmentedControl<T>({
+  required final List<ApolloSegmentOption<T>> options,
+  required final T selected,
+  required final ValueChanged<T> onChanged,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -199,17 +177,11 @@ class ApolloSegmentedControl<T> extends StatelessWidget {
   }
 }
 
-class _SegmentItem<T> extends StatelessWidget {
-  const new({
-    required this.option,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  final ApolloSegmentOption<T> option;
-  final bool isSelected;
-  final VoidCallback onTap;
-
+class const _SegmentItem<T>({
+  required final ApolloSegmentOption<T> option,
+  required final bool isSelected,
+  required final VoidCallback onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -249,11 +221,8 @@ class _SegmentItem<T> extends StatelessWidget {
   }
 }
 
-class ApolloGroupedCard extends StatelessWidget {
-  const new({required this.rows, super.key});
-
-  final List<Widget> rows;
-
+class const ApolloGroupedCard({required final List<Widget> rows, super.key})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -274,12 +243,11 @@ class ApolloGroupedCard extends StatelessWidget {
   }
 }
 
-class ApolloSwitch extends StatelessWidget {
-  const new({required this.value, required this.onChanged, super.key});
-
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
+class const ApolloSwitch({
+  required final bool value,
+  required final ValueChanged<bool> onChanged,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -315,22 +283,14 @@ class ApolloSwitch extends StatelessWidget {
   }
 }
 
-class ApolloInfoRow extends StatelessWidget {
-  const new({
-    required this.label,
-    required this.value,
-    this.isMono = false,
-    this.valueLeading,
-    this.onTap,
-    super.key,
-  });
-
-  final String label;
-  final String value;
-  final bool isMono;
-  final Widget? valueLeading;
-  final VoidCallback? onTap;
-
+class const ApolloInfoRow({
+  required final String label,
+  required final String value,
+  final bool isMono = false,
+  final Widget? valueLeading,
+  final VoidCallback? onTap,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -377,11 +337,10 @@ class ApolloInfoRow extends StatelessWidget {
 
 enum ApolloHermesDotStyle { accent, muted, outline }
 
-class ApolloHermesDot extends StatelessWidget {
-  const new({this.style = ApolloHermesDotStyle.accent, super.key});
-
-  final ApolloHermesDotStyle style;
-
+class const ApolloHermesDot({
+  final ApolloHermesDotStyle style = ApolloHermesDotStyle.accent,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;

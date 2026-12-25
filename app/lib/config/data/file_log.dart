@@ -16,17 +16,11 @@ FileLog openDeviceLog() =>
 /// Holds up to two files of the newest entries. The text of an error is left
 /// out unless it is a [LoggableError], because it can quote messages or
 /// addresses.
-final class FileLog implements LogSink, LogHistory {
-  new({
-    required this._directory,
-    required this._now,
-    this._maxBytes = _maxFileBytes,
-  });
-
-  final Future<Directory> Function() _directory;
-  final DateTime Function() _now;
-  final int _maxBytes;
-
+final class FileLog({
+  required final Future<Directory> Function() _directory,
+  required final DateTime Function() _now,
+  final int _maxBytes = _maxFileBytes,
+}) implements LogSink, LogHistory {
   Future<void> _writing = Future<void>.syncValue(null);
   String? _lastText;
   DateTime? _lastAt;

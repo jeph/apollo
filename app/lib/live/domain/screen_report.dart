@@ -4,29 +4,17 @@ import 'package:meta/meta.dart';
 /// What the voice has to know about the user's screen. The newest one replaces
 /// all earlier ones.
 @immutable
-sealed class ScreenReport {
-  const new();
-}
+sealed class const ScreenReport();
 
-final class ScreenShared extends ScreenReport {
-  const new();
-}
+final class const ScreenShared() extends ScreenReport;
 
 /// The user said no to Android's question.
-final class ScreenNotShared extends ScreenReport {
-  const new();
-}
+final class const ScreenNotShared() extends ScreenReport;
 
 /// Another report follows once the screen is still.
-final class ScreenMovedOn extends ScreenReport {
-  const new();
-}
+final class const ScreenMovedOn() extends ScreenReport;
 
-final class ScreenDescribed extends ScreenReport {
-  const new(this.text);
-
-  final String text;
-
+final class const ScreenDescribed(final String text) extends ScreenReport {
   @override
   bool operator ==(Object other) =>
       other is ScreenDescribed && text == other.text;
@@ -38,11 +26,8 @@ final class ScreenDescribed extends ScreenReport {
   String toString() => 'ScreenDescribed($text)';
 }
 
-final class ScreenOutOfSight extends ScreenReport {
-  const new(this.obstacle);
-
-  final ScreenObstacle obstacle;
-
+final class const ScreenOutOfSight(final ScreenObstacle obstacle)
+    extends ScreenReport {
   @override
   bool operator ==(Object other) =>
       other is ScreenOutOfSight && obstacle == other.obstacle;
@@ -54,6 +39,4 @@ final class ScreenOutOfSight extends ScreenReport {
   String toString() => 'ScreenOutOfSight(${obstacle.name})';
 }
 
-final class ScreenNoLongerShared extends ScreenReport {
-  const new();
-}
+final class const ScreenNoLongerShared() extends ScreenReport;

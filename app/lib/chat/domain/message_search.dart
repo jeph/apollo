@@ -5,12 +5,7 @@ import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:meta/meta.dart';
 
 @immutable
-final class SnippetPart {
-  const new(this.text, {this.isMatch = false});
-
-  final String text;
-  final bool isMatch;
-
+final class const SnippetPart(final String text, {final bool isMatch = false}) {
   @override
   bool operator ==(Object other) =>
       other is SnippetPart && other.text == text && other.isMatch == isMatch;
@@ -23,23 +18,14 @@ final class SnippetPart {
 }
 
 @immutable
-final class MessageMatch {
-  const new({
-    required this.conversationId,
-    required this.messageId,
-    required this.role,
-    required this.sentAt,
-    required this.matchCount,
-    required this.snippet,
-  });
-
-  final String conversationId;
-  final int messageId;
-  final ChatMessageRole role;
-  final DateTime sentAt;
-  final int matchCount;
-  final List<SnippetPart> snippet;
-
+final class const MessageMatch({
+  required final String conversationId,
+  required final int messageId,
+  required final ChatMessageRole role,
+  required final DateTime sentAt,
+  required final int matchCount,
+  required final List<SnippetPart> snippet,
+}) {
   @override
   bool operator ==(Object other) =>
       other is MessageMatch &&
@@ -74,19 +60,16 @@ typedef MessageSearchResult = ({
   MessageSearchReach reach,
 });
 
-final class WordQuery {
-  new(String query)
-    : terms = [
-        for (final word in _words.allMatches(query.toLowerCase())) word[0]!,
-      ];
-
+final class WordQuery(String query) {
   static const _excerptLead = 60;
   static const _excerptLength = 240;
   static const _letter = r'[\p{L}\p{M}\p{N}]';
   static final _words = RegExp('$_letter+', unicode: true);
   static final _space = RegExp(r'\s');
 
-  final List<String> terms;
+  final List<String> terms = [
+    for (final word in _words.allMatches(query.toLowerCase())) word[0]!,
+  ];
   late final List<RegExp> _patterns = [
     for (final term in terms) _pattern(_wordStartingWith(term)),
   ];

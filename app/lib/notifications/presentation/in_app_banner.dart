@@ -6,20 +6,13 @@ import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart'
 import 'package:apollo/notifications/domain/notice.dart';
 import 'package:material_ui/material_ui.dart';
 
-final class InAppBanner extends StatelessWidget {
-  const new({
-    required this.title,
-    required this.body,
-    required this.kind,
-    required this.onTap,
-    super.key,
-  });
-
-  final String title;
-  final String body;
-  final NoticeKind kind;
-  final VoidCallback onTap;
-
+final class const InAppBanner({
+  required final String title,
+  required final String body,
+  required final NoticeKind kind,
+  required final VoidCallback onTap,
+  super.key,
+}) extends StatelessWidget {
   IconData get _icon => switch (kind) {
     NoticeKind.reply => Icons.check_circle_outline_rounded,
     NoticeKind.question => activityStepIconDataForKind(

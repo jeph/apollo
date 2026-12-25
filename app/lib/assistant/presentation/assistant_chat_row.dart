@@ -40,28 +40,20 @@ typedef _Circle = ({
   VoidCallback onRemove,
 });
 
-final class _Drag {
-  new({
-    required this.circle,
-    required this.start,
-    required this.grip,
-    required this.keyboard,
-    required this.bottomInset,
-  });
+final class _Drag({
+  required final _Circle circle,
+  required final Offset start,
 
-  final _Circle circle;
+  /// From the finger to the middle of the circle.
+  required final Offset grip,
+  required final double keyboard,
 
-  final Offset start;
-
+  /// The keyboard or the navigation bar.
+  required final double bottomInset,
+}) {
   /// Whether it left its place, so that the others may close the gap.
   bool away = false;
 
-  /// From the finger to the middle of the circle.
-  final Offset grip;
-  final double keyboard;
-
-  /// The keyboard or the navigation bar.
-  final double bottomInset;
   bool onTarget = false;
 
   /// Where the circle goes after it was let go away from the X.
@@ -72,59 +64,44 @@ final class _Drag {
 /// Fills the width it is given and is [height] tall. Its circles line up at the
 /// right, and scroll once they don't fit. The X that takes chats out of the row
 /// or dismisses the assistant draws itself over the whole screen during a drag.
-class AssistantChatRow extends StatefulWidget {
-  const new({
-    required this.chat,
-    required this.openIds,
-    required this.bubble,
-    required this.draggedBubble,
-    required this.bubbleLanded,
-    required this.place,
-    required this.margin,
-    required this.onNewChat,
-    required this.onOpenChat,
-    required this.onCloseChat,
-    required this.onOpenAll,
-    required this.onClose,
-    required this.onDismiss,
-    super.key,
-  });
-
-  static const height = 62.0;
-
-  final ChatController chat;
-  final Iterable<String> openIds;
+class const AssistantChatRow({
+  required final ChatController chat,
+  required final Iterable<String> openIds,
 
   /// Apollo's living bubble, drawn on the button for a new chat.
-  final Widget bubble;
+  required final Widget bubble,
 
   /// Stands in for [bubble] under the user's finger.
-  final Widget draggedBubble;
+  required final Widget draggedBubble,
 
   /// Whether [bubble] is in its place, and not still on its way there.
-  final bool bubbleLanded;
-  final AssistantPlace place;
+  required final bool bubbleLanded,
+  required final AssistantPlace place,
 
   /// The space before the first and after the last circle, which scrolls too.
-  final double margin;
-  final VoidCallback onNewChat;
-  final ValueChanged<String> onOpenChat;
-  final ValueChanged<String> onCloseChat;
-  final VoidCallback onOpenAll;
+  required final double margin,
+  required final VoidCallback onNewChat,
+  required final ValueChanged<String> onOpenChat,
+  required final ValueChanged<String> onCloseChat,
+  required final VoidCallback onOpenAll,
 
   /// Closes the assistant, which a tap on whatever is open and one on an empty
   /// spot do.
-  final VoidCallback onClose;
+  required final VoidCallback onClose,
 
   /// Closes the assistant without leaving its bubble on the screen, which
   /// dropping the bubble or All chats on the X does.
-  final VoidCallback onDismiss;
+  required final VoidCallback onDismiss,
+  super.key,
+}) extends StatefulWidget {
+  static const height = 62.0;
 
   @override
   State<AssistantChatRow> createState() => _AssistantChatRowState();
 }
 
-class _AssistantChatRowState extends State<AssistantChatRow>
+class _AssistantChatRowState()
+    extends State<AssistantChatRow>
     with TickerProviderStateMixin {
   static const Duration _duration = Duration(milliseconds: 220);
 
@@ -681,11 +658,7 @@ class _AssistantChatRowState extends State<AssistantChatRow>
 }
 
 /// The X that circles are dropped on, like the one of the chat bubbles.
-class _DropTarget extends StatelessWidget {
-  const new({required this.hit});
-
-  final double hit;
-
+class const _DropTarget({required final double hit}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     key: const ValueKey('assistant-row-remove'),

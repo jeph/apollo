@@ -2,7 +2,7 @@ typedef PushRead = ({String pairing, String conversationId, int throughId});
 typedef PushTap = ({String pairing, String destination});
 typedef PushChallenge = ({String requestId, String challenge, String binding});
 
-abstract interface class PushMessaging {
+abstract interface class PushMessaging() {
   bool get autoInitEnabled;
   Stream<String> get registered;
   Stream<String> get unregistered;
@@ -23,6 +23,4 @@ abstract interface class PushMessaging {
   Future<void> clearNotifications();
 }
 
-final class MessagingUnavailable implements Exception {
-  const new();
-}
+final class const MessagingUnavailable() implements Exception;

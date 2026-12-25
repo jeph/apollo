@@ -27,17 +27,15 @@ typedef ShareDestination = ({
   bool draft,
 });
 
-abstract interface class SharedContentReceiver {
+abstract interface class SharedContentReceiver() {
   Stream<SharedContent> get sharedContent;
   Future<void> publish(List<ShareDestination> destinations);
   Future<void> clear();
   void dispose();
 }
 
-final class SharedContentException implements Exception {
-  const new(this.message);
-  final String message;
-
+final class const SharedContentException(final String message)
+    implements Exception {
   @override
   String toString() => message;
 }

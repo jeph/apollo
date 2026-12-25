@@ -20,32 +20,22 @@ const _maxRefusals = 2;
 
 /// The user's screen in one call, from Android's question to the end. Keeps the
 /// voice informed about it and answers questions from it.
-final class SharedScreen {
-  new({
-    required LiveScreen screen,
-    required this._voice,
-    required this._startTimer,
-    required this._isAnswering,
-    required this._onActivity,
-    required this._onChanged,
-    required this._onProblem,
-  }) : _share = screen.share,
-       _quickLook = QuickLook(screen.reader);
-
-  final ScreenShare _share;
-  final QuickLook _quickLook;
-  final VoiceCall _voice;
-  final Timer Function(Duration, void Function()) _startTimer;
+final class SharedScreen({
+  required LiveScreen screen,
+  required final VoiceCall _voice,
+  required final Timer Function(Duration, void Function()) _startTimer,
 
   /// Whether the user still waits for an answer. The voice would answer from a
   /// new note as well, so the note comes after that.
-  final bool Function() _isAnswering;
+  required final bool Function() _isAnswering,
 
   /// Something has changed on the screen, or in whether it is shared.
-  final void Function() _onActivity;
-  final void Function() _onChanged;
-  final void Function(SharingProblem problem) _onProblem;
-
+  required final void Function() _onActivity,
+  required final void Function() _onChanged,
+  required final void Function(SharingProblem problem) _onProblem,
+}) {
+  final ScreenShare _share = screen.share;
+  final QuickLook _quickLook = QuickLook(screen.reader);
   StreamSubscription<ScreenShareEvent>? _events;
   ScreenSharing _state = const NotSharing();
   Completer<void> _answered = Completer();

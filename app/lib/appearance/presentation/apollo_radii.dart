@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-abstract final class ApolloRadii {
+abstract final class ApolloRadii() {
   static const double switchTrack = 14;
   static const double segment = 21;
   static const double card = 26;

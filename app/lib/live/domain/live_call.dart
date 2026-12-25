@@ -7,17 +7,11 @@ import 'package:apollo/live/domain/voice_event.dart';
 
 /// One call from start to end. Never hangs up by itself when `quietTime` is
 /// null.
-final class LiveCall {
-  new({
-    required this._voice,
-    required this._quietTime,
-    required this._startTimer,
-  });
-
-  final VoiceCall _voice;
-  final Duration? _quietTime;
-  final Timer Function(Duration, void Function()) _startTimer;
-
+final class LiveCall({
+  required final VoiceCall _voice,
+  required final Duration? _quietTime,
+  required final Timer Function(Duration, void Function()) _startTimer,
+}) {
   final _states = StreamController<LiveState>.broadcast();
   final _events = StreamController<VoiceEvent>.broadcast();
   final _handedOver = <String>{};

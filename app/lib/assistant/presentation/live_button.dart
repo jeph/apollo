@@ -3,22 +3,15 @@ import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Starts a Live call, or gives up on one that is still starting.
-class LiveButton extends StatelessWidget {
-  const new({
-    required this.isStarting,
-    required this.isBlocked,
-    required this.onStart,
-    required this.onCancel,
-    super.key,
-  });
-
-  final bool isStarting;
+class const LiveButton({
+  required final bool isStarting,
 
   /// Looks turned off, but a tap still says why.
-  final bool isBlocked;
-  final VoidCallback onStart;
-  final VoidCallback onCancel;
-
+  required final bool isBlocked,
+  required final VoidCallback onStart,
+  required final VoidCallback onCancel,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;

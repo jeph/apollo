@@ -23,29 +23,17 @@ enum ActivityStepKind { thought, tool }
 enum ActivityStepStatus { running, completed, failed }
 
 @immutable
-final class ActivityStep {
-  const new({
-    required this.stepId,
-    required this.kind,
-    required this.status,
-    this.durationMs,
-    this.text,
-    this.toolName,
-    this.arguments,
-    this.result,
-    this.error,
-  });
-
-  final String stepId;
-  final ActivityStepKind kind;
-  final ActivityStepStatus status;
-  final int? durationMs;
-  final String? text;
-  final String? toolName;
-  final String? arguments;
-  final String? result;
-  final String? error;
-
+final class const ActivityStep({
+  required final String stepId,
+  required final ActivityStepKind kind,
+  required final ActivityStepStatus status,
+  final int? durationMs,
+  final String? text,
+  final String? toolName,
+  final String? arguments,
+  final String? result,
+  final String? error,
+}) {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -242,19 +230,12 @@ final class ChatMessage {
 }
 
 @immutable
-final class MessageWindow {
-  const new({
-    this.messages = const [],
-    this.fetched = const [],
-    this.hasOlder = false,
-    this.hasNewer = false,
-  });
-
-  final List<ChatMessage> messages;
-  final List<IncomingChatMessage> fetched;
-  final bool hasOlder;
-  final bool hasNewer;
-
+final class const MessageWindow({
+  final List<ChatMessage> messages = const [],
+  final List<IncomingChatMessage> fetched = const [],
+  final bool hasOlder = false,
+  final bool hasNewer = false,
+}) {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -385,28 +366,29 @@ final class PendingChatMessage {
 }
 
 @immutable
-final class OutboxMessage {
-  new({
-    required String clientMessageId,
-    required String conversationId,
-    required String text,
-    required DateTime createdAt,
-    List<OutgoingAttachment> attachments = const [],
-    this.inboxCardId,
-    this.canShowScreen = false,
-    this.canControlPhone = false,
-    this.fromLive = false,
-    List<SpokenTurn> callContext = const [],
-    List<SpokenLine> spokenLines = const [],
-    this.status = OutboxMessageStatus.pending,
-    this.attemptCount = 0,
-  }) : clientMessageId = validateClientMessageId(clientMessageId),
-       conversationId = validateConversationId(conversationId),
-       text = validateOutgoingMessageText(text, attachments: attachments),
-       attachments = List.unmodifiable(attachments),
-       callContext = List.unmodifiable(callContext),
-       spokenLines = List.unmodifiable(spokenLines),
-       createdAt = createdAt.toUtc() {
+final class OutboxMessage({
+  required String clientMessageId,
+  required String conversationId,
+  required String text,
+  required DateTime createdAt,
+  List<OutgoingAttachment> attachments = const [],
+  final int? inboxCardId,
+
+  /// Whether Hermes may try to look at the screen of the phone this was asked
+  /// on.
+  final bool canShowScreen = false,
+
+  /// Whether Hermes may try to operate that phone.
+  final bool canControlPhone = false,
+
+  /// Whether the user said this in a Live call.
+  final bool fromLive = false,
+  List<SpokenTurn> callContext = const [],
+  List<SpokenLine> spokenLines = const [],
+  final OutboxMessageStatus status = OutboxMessageStatus.pending,
+  final int attemptCount = 0,
+}) {
+  this {
     if (inboxCardId case final id? when id <= 0) {
       throw ArgumentError.value(id, 'inboxCardId', 'must be positive');
     }
@@ -419,30 +401,20 @@ final class OutboxMessage {
     }
   }
 
-  final String clientMessageId;
-  final String conversationId;
-  final String text;
-  final List<OutgoingAttachment> attachments;
-  final int? inboxCardId;
-
-  /// Whether Hermes may try to look at the screen of the phone this was asked
-  /// on.
-  final bool canShowScreen;
-
-  /// Whether Hermes may try to operate that phone.
-  final bool canControlPhone;
-
-  /// Whether the user said this in a Live call.
-  final bool fromLive;
+  final String clientMessageId = validateClientMessageId(clientMessageId);
+  final String conversationId = validateConversationId(conversationId);
+  final String text = validateOutgoingMessageText(
+    text,
+    attachments: attachments,
+  );
+  final List<OutgoingAttachment> attachments = List.unmodifiable(attachments);
 
   /// What was said in the call before it. Only Hermes gets to see this.
-  final List<SpokenTurn> callContext;
+  final List<SpokenTurn> callContext = List.unmodifiable(callContext);
 
   /// What the chat shows of the call up to here.
-  final List<SpokenLine> spokenLines;
-  final OutboxMessageStatus status;
-  final int attemptCount;
-  final DateTime createdAt;
+  final List<SpokenLine> spokenLines = List.unmodifiable(spokenLines);
+  final DateTime createdAt = createdAt.toUtc();
 
   @override
   bool operator ==(Object other) {
@@ -492,20 +464,15 @@ final class OutboxMessage {
 typedef FailedTurnState = ({String? error});
 
 @immutable
-sealed class ChatTimelineEntry {
-  const new();
-
+sealed class const ChatTimelineEntry() {
   DateTime get createdAt;
 
   String get stableKey;
 }
 
 @immutable
-final class PersistedMessageEntry extends ChatTimelineEntry {
-  const new(this.message);
-
-  final ChatMessage message;
-
+final class const PersistedMessageEntry(final ChatMessage message)
+    extends ChatTimelineEntry {
   @override
   DateTime get createdAt => message.createdAt;
 
@@ -526,11 +493,8 @@ final class PersistedMessageEntry extends ChatTimelineEntry {
 }
 
 @immutable
-final class OutboxMessageEntry extends ChatTimelineEntry {
-  const new(this.outboxMessage);
-
-  final OutboxMessage outboxMessage;
-
+final class const OutboxMessageEntry(final OutboxMessage outboxMessage)
+    extends ChatTimelineEntry {
   @override
   DateTime get createdAt => outboxMessage.createdAt;
 

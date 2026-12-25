@@ -21,20 +21,22 @@ const longestEndingStep = Duration(seconds: 8);
 
 /// One Live call with everything around it: the microphone, the chat Hermes
 /// answers in, and what the voice tells from there.
-final class LiveSession {
-  new({
-    required this._microphone,
-    required this._chat,
-    required this._voice,
-    required TellingJudge judge,
-    required this._phoneAccess,
-    required this._startTimer,
-    required this._onChanged,
-    required this._onRequestSent,
-    required this._onStopAsked,
-    required Duration? quietTime,
-    required LiveScreen screen,
-  }) {
+final class LiveSession({
+  required final LiveMicrophone _microphone,
+  required final LiveChat _chat,
+  required final VoiceCall _voice,
+  required TellingJudge judge,
+  required final PhoneAccess Function() _phoneAccess,
+  required final Timer Function(Duration, void Function()) _startTimer,
+  required final void Function() _onChanged,
+
+  /// Gets the ID of the message in the chat.
+  required final void Function(String messageId) _onRequestSent,
+  required final void Function() _onStopAsked,
+  required Duration? quietTime,
+  required LiveScreen screen,
+}) {
+  this {
     _call = LiveCall(
       voice: _voice,
       quietTime: quietTime,
@@ -63,17 +65,6 @@ final class LiveSession {
       onProblem: _onSharingProblem,
     );
   }
-
-  final LiveMicrophone _microphone;
-  final LiveChat _chat;
-  final VoiceCall _voice;
-  final PhoneAccess Function() _phoneAccess;
-  final Timer Function(Duration, void Function()) _startTimer;
-  final void Function() _onChanged;
-
-  /// Gets the ID of the message in the chat.
-  final void Function(String messageId) _onRequestSent;
-  final void Function() _onStopAsked;
 
   late final LiveCall _call;
   late final NewsDelivery _delivery;

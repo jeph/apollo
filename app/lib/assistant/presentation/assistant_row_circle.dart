@@ -11,39 +11,26 @@ const double _stroke = 3;
 const Color _news = Color(0xFFF5A3D7);
 
 /// A round button of the assistant's row, with its rings and its dot around it.
-class AssistantRowCircle extends StatelessWidget {
-  const new({
-    required this.label,
-    required this.onTap,
-    required this.removeLabel,
-    required this.onRemove,
-    required this.child,
-    this.selected = false,
-    this.outlined = true,
-    this.working = false,
-    this.hasNews = false,
-    this.tapHint,
-    super.key,
-  });
-
-  static const size = 52.0;
-
-  final String label;
-  final VoidCallback onTap;
-  final Widget child;
-  final bool selected;
-
-  /// Whether there is something to outline while this is [selected].
-  final bool outlined;
-  final bool working;
-  final bool hasNews;
-
-  /// What a tap does where the [label] doesn't say so.
-  final String? tapHint;
+class const AssistantRowCircle({
+  required final String label,
+  required final VoidCallback onTap,
 
   /// What dropping this on the X does, for TalkBack.
-  final String removeLabel;
-  final VoidCallback onRemove;
+  required final String removeLabel,
+  required final VoidCallback onRemove,
+  required final Widget child,
+  final bool selected = false,
+
+  /// Whether there is something to outline while this is [selected].
+  final bool outlined = true,
+  final bool working = false,
+  final bool hasNews = false,
+
+  /// What a tap does where the [label] doesn't say so.
+  final String? tapHint,
+  super.key,
+}) extends StatelessWidget {
+  static const size = 52.0;
 
   @override
   Widget build(BuildContext context) {
@@ -135,12 +122,11 @@ class AssistantRowCircle extends StatelessWidget {
 }
 
 /// What lies on a circle, lifted off whatever is behind the row.
-class AssistantRowFace extends StatelessWidget {
-  const new({required this.child, this.color, super.key});
-
-  final Color? color;
-  final Widget child;
-
+class const AssistantRowFace({
+  required final Widget child,
+  final Color? color,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
@@ -158,12 +144,10 @@ class AssistantRowFace extends StatelessWidget {
   );
 }
 
-class _OutlinePainter extends CustomPainter {
-  const new({required this.gap, required this.color});
-
-  final Color gap;
-  final Color color;
-
+class const _OutlinePainter({
+  required final Color gap,
+  required final Color color,
+}) extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
@@ -183,11 +167,9 @@ class _OutlinePainter extends CustomPainter {
       oldDelegate.gap != gap || oldDelegate.color != color;
 }
 
-class _ArcPainter extends CustomPainter {
-  const new(this.turn, this.color) : super(repaint: turn);
-
-  final Animation<double> turn;
-  final Color color;
+class const _ArcPainter(final Animation<double> turn, final Color color)
+    extends CustomPainter {
+  this : super(repaint: turn);
 
   @override
   void paint(Canvas canvas, Size size) => canvas.drawArc(

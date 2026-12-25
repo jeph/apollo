@@ -9,18 +9,14 @@ enum LiveLook { resting, listening, talking, resultNext, muted }
 typedef BubbleLook = ({LiveLook look, bool isHermesWorking});
 
 @immutable
-sealed class LiveState {
-  const new();
-
+sealed class const LiveState() {
   BubbleLook get bubble => (look: LiveLook.resting, isHermesWorking: false);
 }
 
-final class LiveIdle extends LiveState {
-  const new({this.isMuted = false});
-
+final class const LiveIdle({
   /// Whether the call starts muted.
-  final bool isMuted;
-
+  final bool isMuted = false,
+}) extends LiveState {
   @override
   BubbleLook get bubble =>
       isMuted ? (look: LiveLook.muted, isHermesWorking: false) : super.bubble;
@@ -35,27 +31,18 @@ final class LiveIdle extends LiveState {
 
 enum LivePhase { starting, listening, talking }
 
-final class LiveOngoing extends LiveState {
-  const new({
-    this.phase = LivePhase.starting,
-    this.isUserSpeaking = false,
-    this.isMuted = false,
-    this.isOnHold = false,
-    this.openRequests = 0,
-    this.isResultNext = false,
-  });
-
-  final LivePhase phase;
-  final bool isUserSpeaking;
+final class const LiveOngoing({
+  final LivePhase phase = LivePhase.starting,
+  final bool isUserSpeaking = false,
 
   /// The user's own choice, which outlasts [isOnHold].
-  final bool isMuted;
+  final bool isMuted = false,
 
   /// Something else, such as a phone call, has the phone's sound.
-  final bool isOnHold;
-  final int openRequests;
-  final bool isResultNext;
-
+  final bool isOnHold = false,
+  final int openRequests = 0,
+  final bool isResultNext = false,
+}) extends LiveState {
   bool get hearsUser => !isMuted && !isOnHold;
 
   bool get isQuiet =>
@@ -120,11 +107,7 @@ final class LiveOngoing extends LiveState {
   );
 }
 
-final class LiveEnded extends LiveState {
-  const new(this.reason);
-
-  final CallEnd reason;
-
+final class const LiveEnded(final CallEnd reason) extends LiveState {
   @override
   bool operator ==(Object other) =>
       other is LiveEnded && reason == other.reason;

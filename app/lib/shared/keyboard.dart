@@ -44,12 +44,12 @@ bool isHardwareEnter(KeyEvent event) {
 
 /// Android's keyboard app can take Enter from a physical keyboard before Apollo
 /// sees the key. It reports a send only to fields that offer one.
-class PhysicalKeyboardScope extends InheritedNotifier<ValueListenable<bool>> {
-  const new({
-    required ValueListenable<bool>? connected,
-    required super.child,
-    super.key,
-  }) : super(notifier: connected);
+class const PhysicalKeyboardScope({
+  required ValueListenable<bool>? connected,
+  required super.child,
+  super.key,
+}) extends InheritedNotifier<ValueListenable<bool>> {
+  this : super(notifier: connected);
 
   static bool isConnected(BuildContext context) =>
       context
@@ -69,17 +69,16 @@ ValueListenable<bool> watchPhysicalKeyboard(EventChannel channel) {
 
 /// Handles [bindings] while [child] is visible on the current route, even after
 /// the focused widget inside it goes away.
-class KeyboardShortcuts extends StatefulWidget {
-  const new({required this.bindings, required this.child, super.key});
-
-  final Map<ShortcutActivator, VoidCallback> bindings;
-  final Widget child;
-
+class const KeyboardShortcuts({
+  required final Map<ShortcutActivator, VoidCallback> bindings,
+  required final Widget child,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<KeyboardShortcuts> createState() => _KeyboardShortcutsState();
 }
 
-class _KeyboardShortcutsState extends State<KeyboardShortcuts> {
+class _KeyboardShortcutsState() extends State<KeyboardShortcuts> {
   final _scope = FocusScopeNode();
   bool _active = false;
 

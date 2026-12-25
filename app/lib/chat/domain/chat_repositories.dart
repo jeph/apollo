@@ -4,7 +4,7 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 
-abstract interface class ConversationRepository {
+abstract interface class ConversationRepository() {
   Stream<List<Conversation>> watchAll();
 
   Stream<Conversation?> watchById(String conversationId);
@@ -21,7 +21,7 @@ abstract interface class ConversationRepository {
 
 typedef SavedHistoryPage = ({int oldestServerMessageId, String fingerprint});
 
-abstract interface class MessageRepository {
+abstract interface class MessageRepository() {
   Stream<MessageWindow> watchByConversation(
     String conversationId, {
     required int limit,
@@ -49,7 +49,7 @@ abstract interface class MessageRepository {
   Future<List<MessageMatch>> search(String query);
 }
 
-abstract interface class OutboxRepository {
+abstract interface class OutboxRepository() {
   Stream<List<OutboxMessage>> watchByConversation(String conversationId);
 
   /// The oldest waiting message of each chat that isn't busy. At most one has
@@ -87,7 +87,7 @@ typedef ConversationSyncResult = ({
   Map<String, int> readPositions,
 });
 
-abstract interface class ChatLocalStore {
+abstract interface class ChatLocalStore() {
   Future<SyncPosition> syncPosition();
 
   Stream<List<InboxCard>> watchInbox();

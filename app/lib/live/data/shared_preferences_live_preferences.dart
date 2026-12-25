@@ -6,12 +6,9 @@ const _voiceKey = 'apollo.live.voice';
 const _hangsUpWhenQuietKey = 'apollo.live.hangs_up_when_quiet';
 
 /// Android reads whether to open in Live as well, in `BubbleMemory`.
-final class SharedPreferencesLivePreferences
-    implements LivePreferencesRepository {
-  const new(this._preferences);
-
-  final SharedPreferencesAsync _preferences;
-
+final class const SharedPreferencesLivePreferences(
+  final SharedPreferencesAsync _preferences,
+) implements LivePreferencesRepository {
   @override
   Future<LivePreferences> load() async => (
     opensInLive:

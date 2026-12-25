@@ -20,11 +20,7 @@ Set<String> longWordsOf(String text) => {
 };
 
 /// News the voice got to tell, and how much of it the user has heard.
-final class GivenNews {
-  new(this.news);
-
-  final News news;
-
+final class GivenNews(final News news) {
   /// In the order of the news.
   late final List<String> ownWords = longWordsOf(excerpt)
       .difference(longWordsOf(news.request ?? ''))

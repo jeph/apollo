@@ -9,28 +9,20 @@ import 'package:apollo/notifications/domain/push_installation.dart';
 import 'package:apollo/notifications/domain/push_messaging.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 
-final class PushService {
-  new({
-    required this._installation,
-    required this._client,
-    required this._chat,
-    required this._unregister,
-    required this._newRequestId,
-    required this._now,
-  });
-
+final class PushService({
+  required final PushInstallation _installation,
+  required final ChatGatewayClient _client,
+  required final ChatService _chat,
+  required final Future<void> Function(PairedGateway) _unregister,
+  required final String Function() _newRequestId,
+  required final DateTime Function() _now,
+}) {
   static const _challengeLifetime = Duration(seconds: 60);
   static const _cooldown = Duration(minutes: 20);
   static const _registrationRetry = Duration(seconds: 10);
   static const _cleanupRetry = Duration(minutes: 1);
   static const _clearTimeout = Duration(seconds: 5);
 
-  final PushInstallation _installation;
-  final ChatGatewayClient _client;
-  final ChatService _chat;
-  final Future<void> Function(PairedGateway) _unregister;
-  final String Function() _newRequestId;
-  final DateTime Function() _now;
   PushMessaging get _messaging => _installation.messaging;
 
   PairedGateway? _requesting;
@@ -483,14 +475,13 @@ final class PushService {
   }
 }
 
-final class _Authorization {
-  new(this.gateway, this.channel, this.fid, this.id, this.binding);
-
-  final PairedGateway gateway;
-  final PushChannel channel;
-  final String fid;
-  final String id;
-  final String binding;
+final class _Authorization(
+  final PairedGateway gateway,
+  final PushChannel channel,
+  final String fid,
+  final String id,
+  final String binding,
+) {
   final challenge = Completer<String?>();
   late final Timer timeout;
 

@@ -10,23 +10,17 @@ import 'package:material_ui/material_ui.dart';
 String liveVoiceName(String voice) =>
     '${voice[0].toUpperCase()}${voice.substring(1)}';
 
-class LiveVoiceScreen extends StatefulWidget {
-  const new({
-    required this.voices,
-    required this.selected,
-    required this.onSelected,
-    super.key,
-  });
-
-  final List<String> voices;
-  final String selected;
-  final Future<void> Function(String voice) onSelected;
-
+class const LiveVoiceScreen({
+  required final List<String> voices,
+  required final String selected,
+  required final Future<void> Function(String voice) onSelected,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<LiveVoiceScreen> createState() => _LiveVoiceScreenState();
 }
 
-class _LiveVoiceScreenState extends State<LiveVoiceScreen> {
+class _LiveVoiceScreenState() extends State<LiveVoiceScreen> {
   late String _selected = widget.selected;
   String? _unsaved;
 

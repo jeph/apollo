@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 /// Moves every running [AmbientAnimation] on in the same frame.
-final class AmbientClock extends ChangeNotifier {
+final class AmbientClock() extends ChangeNotifier {
   static const step = Duration(
     microseconds: Duration.microsecondsPerSecond ~/ 12,
   );
@@ -47,16 +47,14 @@ final class AmbientClock extends ChangeNotifier {
 }
 
 /// Runs the [AmbientAnimation]s below it while the app has the focus.
-class AmbientScope extends StatefulWidget {
-  const new({required this.child, super.key});
-
-  final Widget child;
-
+class const AmbientScope({required final Widget child, super.key})
+    extends StatefulWidget {
   @override
   State<AmbientScope> createState() => _AmbientScopeState();
 }
 
-class _AmbientScopeState extends State<AmbientScope>
+class _AmbientScopeState()
+    extends State<AmbientScope>
     with WidgetsBindingObserver {
   final _clock = AmbientClock();
 
@@ -85,11 +83,10 @@ class _AmbientScopeState extends State<AmbientScope>
       _ClockProvider(clock: _clock, child: widget.child);
 }
 
-class _ClockProvider extends InheritedWidget {
-  const new({required this.clock, required super.child});
-
-  final AmbientClock clock;
-
+class const _ClockProvider({
+  required final AmbientClock clock,
+  required super.child,
+}) extends InheritedWidget {
   @override
   bool updateShouldNotify(_ClockProvider oldWidget) => oldWidget.clock != clock;
 }
@@ -97,25 +94,20 @@ class _ClockProvider extends InheritedWidget {
 /// Repeats an animation that runs for as long as Hermes works. It only draws a
 /// frame when the [AmbientClock] of the [AmbientScope] moves on, and stands
 /// still without one.
-class AmbientAnimation extends StatefulWidget {
-  const new({
-    required this.period,
-    required this.builder,
-    this.running = true,
-    super.key,
-  });
-
-  final Duration period;
+class const AmbientAnimation({
+  required final Duration period,
+  required final Widget Function(AnimationController phase) builder,
 
   /// Goes back to the start of the animation when false.
-  final bool running;
-  final Widget Function(AnimationController phase) builder;
-
+  final bool running = true,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<AmbientAnimation> createState() => _AmbientAnimationState();
 }
 
-class _AmbientAnimationState extends State<AmbientAnimation>
+class _AmbientAnimationState()
+    extends State<AmbientAnimation>
     with SingleTickerProviderStateMixin {
   late final _phase = AnimationController(vsync: this);
   AmbientClock? _clock;

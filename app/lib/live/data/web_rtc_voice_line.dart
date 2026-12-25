@@ -19,12 +19,11 @@ const Map<String, Object> _offerSettings = {
   'optional': <Object>[],
 };
 
-final class WebRtcVoiceLine implements VoiceLine {
-  new _(this._connection, this._microphoneLoudness, this._voiceLoudness);
-
-  final RTCPeerConnection _connection;
-  final EventChannel _microphoneLoudness;
-  final EventChannel _voiceLoudness;
+final class WebRtcVoiceLine._(
+  final RTCPeerConnection _connection,
+  final EventChannel _microphoneLoudness,
+  final EventChannel _voiceLoudness,
+) implements VoiceLine {
   final _events = StreamController<LineEvent>();
   MediaStream? _sound;
   MediaStreamTrack? _microphone;

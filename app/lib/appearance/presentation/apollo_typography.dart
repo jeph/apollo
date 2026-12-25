@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 const apolloSansFontFamily = 'Plus Jakarta Sans';
 const apolloMonoFontFamily = 'Geist Mono';
 
-abstract final class ApolloTypography {
+abstract final class ApolloTypography() {
   static TextStyle wordmark(ApolloColors colors) => TextStyle(
     fontFamily: apolloSansFontFamily,
     fontSize: 86,

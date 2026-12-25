@@ -1,4 +1,4 @@
-abstract interface class ChatShelfRepository {
+abstract interface class ChatShelfRepository() {
   /// Null until something is saved, and again once it is cleared.
   Future<List<String>?> load();
 
@@ -10,17 +10,15 @@ abstract interface class ChatShelfRepository {
 /// The chats beside the assistant's bubble, by id, in the order they were
 /// opened. Each stays until the user takes it out or deletes it, or until the
 /// assistant starts over.
-final class ChatShelf {
-  new _(this._repository, List<String>? ids)
-    : _ids = [...?ids],
-      _wasUsed = ids != null;
-
+final class ChatShelf._(
+  final ChatShelfRepository _repository,
+  List<String>? ids,
+) {
   static Future<ChatShelf> load(ChatShelfRepository repository) async =>
       ChatShelf._(repository, await repository.load());
 
-  final ChatShelfRepository _repository;
-  final List<String> _ids;
-  bool _wasUsed;
+  final List<String> _ids = [...?ids];
+  bool _wasUsed = ids != null;
 
   Iterable<String> get ids => _ids;
 

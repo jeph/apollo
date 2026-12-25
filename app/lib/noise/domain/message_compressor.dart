@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-abstract interface class MessageCompressor {
+abstract interface class MessageCompressor() {
   Uint8List compress(Uint8List message);
 
   Uint8List decompress(Uint8List compressed, {required int maxBytes});

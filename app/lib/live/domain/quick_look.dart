@@ -13,15 +13,9 @@ const _longestNote = Duration(seconds: 17);
 const _maxNotesAtOnce = 2;
 
 @immutable
-sealed class ScreenNote {
-  const new();
-}
+sealed class const ScreenNote();
 
-final class NoteTaken extends ScreenNote {
-  const new(this.text);
-
-  final String text;
-
+final class const NoteTaken(final String text) extends ScreenNote {
   @override
   bool operator ==(Object other) => other is NoteTaken && text == other.text;
 
@@ -31,11 +25,7 @@ final class NoteTaken extends ScreenNote {
 
 /// `problem` says why the look failed. It is null when there is nothing to
 /// tell, or when the picture went out of date meanwhile.
-final class NoNote extends ScreenNote {
-  const new({this.problem});
-
-  final LookProblem? problem;
-
+final class const NoNote({final LookProblem? problem}) extends ScreenNote {
   @override
   bool operator ==(Object other) => other is NoNote && problem == other.problem;
 
@@ -44,15 +34,9 @@ final class NoNote extends ScreenNote {
 }
 
 @immutable
-sealed class LookAnswer {
-  const new();
-}
+sealed class const LookAnswer();
 
-final class SeenOnScreen extends LookAnswer {
-  const new(this.text);
-
-  final String text;
-
+final class const SeenOnScreen(final String text) extends LookAnswer {
   @override
   bool operator ==(Object other) => other is SeenOnScreen && text == other.text;
 
@@ -62,11 +46,7 @@ final class SeenOnScreen extends LookAnswer {
 
 /// Hermes has to answer. `problem` says why the look failed, and is null when
 /// it worked.
-final class ForHermes extends LookAnswer {
-  const new({this.problem});
-
-  final LookProblem? problem;
-
+final class const ForHermes({final LookProblem? problem}) extends LookAnswer {
   @override
   bool operator ==(Object other) =>
       other is ForHermes && problem == other.problem;
@@ -76,21 +56,14 @@ final class ForHermes extends LookAnswer {
 }
 
 /// The user didn't want to show the screen, so Hermes isn't asked either.
-final class NotShown extends LookAnswer {
-  const new();
-}
+final class const NotShown() extends LookAnswer;
 
 /// Turns pictures of the shared screen into notes and answers for the voice.
-final class QuickLook {
-  new(
-    this._reader, {
-    this._notePatience = _longestNote,
-    this._patience = lookPatience,
-  });
-
-  final ScreenReader _reader;
-  final Duration _notePatience;
-  final Duration _patience;
+final class QuickLook(
+  final ScreenReader _reader, {
+  final Duration _notePatience = _longestNote,
+  final Duration _patience = lookPatience,
+}) {
   final _running = <Future<void>>{};
   int _newest = 0;
 

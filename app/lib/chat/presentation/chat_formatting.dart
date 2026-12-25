@@ -26,14 +26,10 @@ const List<String> _shortMonthNames = [
   'Dec',
 ];
 
-enum ConversationDateBucket {
+enum ConversationDateBucket(final String label) {
   today('Today'),
   yesterday('Yesterday'),
-  earlier('Earlier');
-
-  new(this.label);
-
-  final String label;
+  earlier('Earlier'),
 }
 
 typedef ConversationDateSection = ({

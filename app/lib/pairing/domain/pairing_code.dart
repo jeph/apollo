@@ -7,11 +7,8 @@ import 'package:apollo/shared/crypto/sha256_digest.dart';
 import 'package:apollo/shared/hex.dart';
 import 'package:meta/meta.dart';
 
-final class InvalidPairingCodeException implements Exception {
-  const new(this.message);
-
-  final String message;
-
+final class const InvalidPairingCodeException(final String message)
+    implements Exception {
   @override
   String toString() => 'InvalidPairingCodeException: $message';
 }
@@ -49,23 +46,14 @@ String formatGatewayFingerprint(String hex) {
 }
 
 @immutable
-final class PairingCode {
-  const new({
-    required this.relayUri,
-    required this.mailboxId,
-    required this.pluginPublicKey,
-    required this.pairingSecret,
-    required this.challengeId,
-    this.relayPassword,
-  });
-
-  final Uri relayUri;
-  final String mailboxId;
-  final Uint8List pluginPublicKey;
-  final Uint8List pairingSecret;
-  final String challengeId;
-  final String? relayPassword;
-
+final class const PairingCode({
+  required final Uri relayUri,
+  required final String mailboxId,
+  required final Uint8List pluginPublicKey,
+  required final Uint8List pairingSecret,
+  required final String challengeId,
+  final String? relayPassword,
+}) {
   static Future<PairingCode> parse(
     String raw, {
     required bool allowCleartextRelay,

@@ -1,11 +1,11 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-class ExternalLinks extends InheritedWidget {
-  const new({required this.launch, required super.child, super.key});
-
-  final Future<bool> Function(Uri) launch;
-
+class const ExternalLinks({
+  required final Future<bool> Function(Uri) launch,
+  required super.child,
+  super.key,
+}) extends InheritedWidget {
   static Uri? destination(String? href) {
     if (href == null) return null;
     final uri = Uri.tryParse(href.trim());

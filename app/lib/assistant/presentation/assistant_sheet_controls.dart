@@ -14,26 +14,20 @@ import 'package:apollo/chat/presentation/smooth_height.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The text field, and what can be in its place or above it.
-class AssistantSheetControls extends StatefulWidget {
-  const new({
-    required this.controller,
-    required this.focus,
-    required this.keyboardOpen,
-    super.key,
-  });
-
+class const AssistantSheetControls({
+  required final AssistantController controller,
+  required final FocusNode focus,
+  required final bool keyboardOpen,
+  super.key,
+}) extends StatefulWidget {
   /// Its height while it holds a single line of text.
   static const height = 68.0;
-
-  final AssistantController controller;
-  final FocusNode focus;
-  final bool keyboardOpen;
 
   @override
   State<AssistantSheetControls> createState() => _AssistantSheetControlsState();
 }
 
-class _AssistantSheetControlsState extends State<AssistantSheetControls> {
+class _AssistantSheetControlsState() extends State<AssistantSheetControls> {
   AssistantController get _controller => widget.controller;
 
   /// Not while a list is open, or the user types an answer into the prompt
@@ -139,16 +133,13 @@ class _AssistantSheetControlsState extends State<AssistantSheetControls> {
   }
 }
 
-class _ScreenAccessLine extends StatefulWidget {
-  const new({required this.onAllow});
-
-  final Future<void> Function() onAllow;
-
+class const _ScreenAccessLine({required final Future<void> Function() onAllow})
+    extends StatefulWidget {
   @override
   State<_ScreenAccessLine> createState() => _ScreenAccessLineState();
 }
 
-class _ScreenAccessLineState extends State<_ScreenAccessLine> {
+class _ScreenAccessLineState() extends State<_ScreenAccessLine> {
   bool _asking = false;
   bool _wasRefused = false;
 

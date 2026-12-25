@@ -8,23 +8,17 @@ import 'package:apollo/chat/domain/voice_playback.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:material_ui/material_ui.dart';
 
-class VoiceMemo extends StatefulWidget {
-  const new({
-    required this.playback,
-    required this.load,
-    required this.onOpen,
-    super.key,
-  });
-
-  final VoicePlayback playback;
-  final Future<Uint8List> Function() load;
-  final VoidCallback onOpen;
-
+class const VoiceMemo({
+  required final VoicePlayback playback,
+  required final Future<Uint8List> Function() load,
+  required final VoidCallback onOpen,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<VoiceMemo> createState() => _VoiceMemoState();
 }
 
-class _VoiceMemoState extends State<VoiceMemo> with WidgetsBindingObserver {
+class _VoiceMemoState() extends State<VoiceMemo> with WidgetsBindingObserver {
   VoiceTrack? _track;
   StreamSubscription<Duration>? _positions;
   StreamSubscription<bool>? _playing;
@@ -211,16 +205,11 @@ class _VoiceMemoState extends State<VoiceMemo> with WidgetsBindingObserver {
   }
 }
 
-class _Waveform extends StatelessWidget {
-  const new({
-    required this.samples,
-    required this.progress,
-    required this.onSeek,
-  });
-  final List<double> samples;
-  final double progress;
-  final ValueChanged<double>? onSeek;
-
+class const _Waveform({
+  required final List<double> samples,
+  required final double progress,
+  required final ValueChanged<double>? onSeek,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final width = (samples.length * 6.0).clamp(44.0, 78.0);
@@ -253,13 +242,12 @@ class _Waveform extends StatelessWidget {
   }
 }
 
-class _Bars extends CustomPainter {
-  const new(this.samples, this.progress, this.idle, this.played);
-  final List<double> samples;
-  final double progress;
-  final Color idle;
-  final Color played;
-
+class const _Bars(
+  final List<double> samples,
+  final double progress,
+  final Color idle,
+  final Color played,
+) extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()

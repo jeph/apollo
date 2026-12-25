@@ -65,23 +65,14 @@ Future<void> receiveBackgroundPush(RemoteMessage message) async {
   }
 }
 
-final class AndroidPushHandler {
-  const new({
-    required this._decoder,
-    required this._binding,
-    required this._enabledPairing,
-    required this._read,
-    required this._post,
-    required this._dismissRead,
-  });
-
-  final PushPreviewDecoder _decoder;
-  final PushBinding _binding;
-  final Future<String?> Function() _enabledPairing;
-  final Future<String?> Function(String) _read;
-  final Future<void> Function(SystemNotice, String) _post;
-  final Future<void> Function(String, Map<String, int>) _dismissRead;
-
+final class const AndroidPushHandler({
+  required final PushPreviewDecoder _decoder,
+  required final PushBinding _binding,
+  required final Future<String?> Function() _enabledPairing,
+  required final Future<String?> Function(String) _read,
+  required final Future<void> Function(SystemNotice, String) _post,
+  required final Future<void> Function(String, Map<String, int>) _dismissRead,
+}) {
   Future<Uint8List?> _previewKey(Map<String, Object?> data) async {
     if (data['preview'] is! String) return null;
     final stored = await _read(secureStorageKeyPreviewKey);

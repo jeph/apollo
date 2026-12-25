@@ -5,12 +5,11 @@ import 'package:apollo/pairing/presentation/pairing_widgets.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:material_ui/material_ui.dart';
 
-class PairedScreen extends StatelessWidget {
-  const new({required this.gateway, required this.onContinue, super.key});
-
-  final PairedGateway gateway;
-  final VoidCallback onContinue;
-
+class const PairedScreen({
+  required final PairedGateway gateway,
+  required final VoidCallback onContinue,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final top = Column(

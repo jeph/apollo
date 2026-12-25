@@ -70,15 +70,10 @@ Future<void> receiveApprovalAction(NotificationResponse response) async {
   }
 }
 
-final class RpcApprovalResponse {
-  const new({
-    required this._connectionService,
-    this._timeout = const Duration(seconds: 8),
-  });
-
-  final GatewayConnectionService _connectionService;
-  final Duration _timeout;
-
+final class const RpcApprovalResponse({
+  required final GatewayConnectionService _connectionService,
+  final Duration _timeout = const Duration(seconds: 8),
+}) {
   Future<ApprovalOutcome> respond(
     PairedGateway gateway,
     ApprovalAction action,

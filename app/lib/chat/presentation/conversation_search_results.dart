@@ -3,7 +3,11 @@ import 'package:apollo/chat/domain/conversation_search.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 
-final class ConversationSearchResults {
+final class const ConversationSearchResults._({
+  required final List<Conversation> byTitle,
+  required final List<Conversation> byMessage,
+  required final Map<String, MessageMatch> _matches,
+}) {
   factory from({
     required String query,
     required List<Conversation> conversations,
@@ -41,22 +45,12 @@ final class ConversationSearchResults {
     );
   }
 
-  const new _({
-    required this.byTitle,
-    required this.byMessage,
-    required this._matches,
-  });
-
-  final List<Conversation> byTitle;
-  final List<Conversation> byMessage;
-  final Map<String, MessageMatch> _matches;
-
   bool get isEmpty => byTitle.isEmpty && byMessage.isEmpty;
 
   MessageMatch? matchIn(Conversation conversation) => _matches[conversation.id];
 }
 
-final class _Ranked {
+final class _Ranked() {
   final _exact = <Conversation>[];
   final _similar = <Conversation>[];
 

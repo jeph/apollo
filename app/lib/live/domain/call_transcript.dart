@@ -53,7 +53,7 @@ SpokenLine spokenLine(
 
 /// What both said in the call since the last request. A hand-off holds only the
 /// user's last words, and after a question from the voice, that is just "Yes".
-final class CallTranscript {
+final class CallTranscript() {
   final _turns = <_Turn>[];
   int _questionStart = 0;
   String _takenWords = '';
@@ -204,11 +204,7 @@ final class CallTranscript {
   }
 }
 
-final class _Turn {
-  new(this.id, {required this.isUser});
-
-  final String id;
-  final bool isUser;
+final class _Turn(final String id, {required final bool isUser}) {
   String text = '';
 
   /// Without news from Hermes, which can only be at the end of it.

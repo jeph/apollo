@@ -5,11 +5,9 @@ import 'package:apollo/live/domain/voice_event.dart';
 
 /// Finds the moments when nobody talks. The end of the user's turn is only
 /// reported when the voice next speaks, so this goes by sounds and words.
-final class ConversationPause {
-  new({required this._startTimer});
-
-  final Timer Function(Duration, void Function()) _startTimer;
-
+final class ConversationPause({
+  required final Timer Function(Duration, void Function()) _startTimer,
+}) {
   Duration _length = Duration.zero;
   void Function()? _onPause;
   Timer? _timer;

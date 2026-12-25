@@ -8,20 +8,13 @@ import 'package:apollo/chat/presentation/chat_controls.dart';
 import 'package:apollo/chat/presentation/prompts/prompt_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
-class ApprovalPromptPanel extends StatelessWidget {
-  const new({
-    required this.approval,
-    required this.onRespond,
-    required this.isSubmitting,
-    required this.errorText,
-    super.key,
-  });
-
-  final ChatApprovalPrompt approval;
-  final ChatPromptResponseHandler onRespond;
-  final bool isSubmitting;
-  final String? errorText;
-
+class const ApprovalPromptPanel({
+  required final ChatApprovalPrompt approval,
+  required final ChatPromptResponseHandler onRespond,
+  required final bool isSubmitting,
+  required final String? errorText,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;

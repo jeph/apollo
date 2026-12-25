@@ -21,12 +21,10 @@ enum ChatPromptKind {
 enum ChatPromptActionStyle { primary, secondary, danger }
 
 @immutable
-final class ChatPromptChoice {
-  const new({required this.label, this.recommended = false});
-
-  final String label;
-  final bool recommended;
-
+final class const ChatPromptChoice({
+  required final String label,
+  final bool recommended = false,
+}) {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -44,7 +42,7 @@ final class ChatPromptChoice {
 }
 
 @immutable
-sealed class ChatPromptContent;
+sealed class const ChatPromptContent();
 
 @immutable
 final class ChatQuestionPrompt extends ChatPromptContent {
@@ -82,13 +80,11 @@ final class ChatQuestionPrompt extends ChatPromptContent {
 }
 
 @immutable
-final class ChatPromptAction {
-  const new({required this.label, required this.choice, required this.style});
-
-  final String label;
-  final String choice;
-  final ChatPromptActionStyle style;
-
+final class const ChatPromptAction({
+  required final String label,
+  required final String choice,
+  required final ChatPromptActionStyle style,
+}) {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -141,13 +137,11 @@ final class ChatApprovalPrompt extends ChatPromptContent {
 }
 
 @immutable
-final class ChatModelPickerModel {
-  const new({required this.modelId, this.isCurrent = false, this.usageBadge});
-
-  final String modelId;
-  final bool isCurrent;
-  final String? usageBadge;
-
+final class const ChatModelPickerModel({
+  required final String modelId,
+  final bool isCurrent = false,
+  final String? usageBadge,
+}) {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -229,13 +223,11 @@ final class ChatModelPickerPrompt extends ChatPromptContent {
 }
 
 @immutable
-final class ChatChoicePickerOption {
-  const new({required this.value, required this.label, this.isCurrent = false});
-
-  final String value;
-  final String label;
-  final bool isCurrent;
-
+final class const ChatChoicePickerOption({
+  required final String value,
+  required final String label,
+  final bool isCurrent = false,
+}) {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -345,16 +337,11 @@ final class ChatActivePrompt {
 }
 
 @immutable
-sealed class ChatPromptResponse {
-  const new();
-}
+sealed class const ChatPromptResponse();
 
 @immutable
-final class ChatSingleChoiceResponse extends ChatPromptResponse {
-  const new(this.choice);
-
-  final String choice;
-
+final class const ChatSingleChoiceResponse(final String choice)
+    extends ChatPromptResponse {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -383,11 +370,8 @@ final class ChatMultiChoiceResponse extends ChatPromptResponse {
 }
 
 @immutable
-final class ChatFreeTextResponse extends ChatPromptResponse {
-  const new(this.text);
-
-  final String text;
-
+final class const ChatFreeTextResponse(final String text)
+    extends ChatPromptResponse {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -399,9 +383,7 @@ final class ChatFreeTextResponse extends ChatPromptResponse {
 }
 
 @immutable
-final class ChatSkipQuestionResponse extends ChatPromptResponse {
-  const new();
-
+final class const ChatSkipQuestionResponse() extends ChatPromptResponse {
   @override
   bool operator ==(Object other) => other is ChatSkipQuestionResponse;
 
@@ -410,12 +392,10 @@ final class ChatSkipQuestionResponse extends ChatPromptResponse {
 }
 
 @immutable
-final class ChatApprovalDecisionResponse extends ChatPromptResponse {
-  const new({required this.choice, required this.label});
-
-  final String choice;
-  final String label;
-
+final class const ChatApprovalDecisionResponse({
+  required final String choice,
+  required final String label,
+}) extends ChatPromptResponse {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -429,12 +409,10 @@ final class ChatApprovalDecisionResponse extends ChatPromptResponse {
 }
 
 @immutable
-final class ChatModelSelectionResponse extends ChatPromptResponse {
-  const new({required this.provider, required this.modelId});
-
-  final String provider;
-  final String modelId;
-
+final class const ChatModelSelectionResponse({
+  required final String provider,
+  required final String modelId,
+}) extends ChatPromptResponse {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -448,9 +426,7 @@ final class ChatModelSelectionResponse extends ChatPromptResponse {
 }
 
 @immutable
-final class ChatCancelPromptResponse extends ChatPromptResponse {
-  const new();
-
+final class const ChatCancelPromptResponse() extends ChatPromptResponse {
   @override
   bool operator ==(Object other) => other is ChatCancelPromptResponse;
 

@@ -18,28 +18,21 @@ typedef DesktopUpdateState = ({
   DesktopRelease? release,
 });
 
-abstract interface class DesktopUpdateStore {
+abstract interface class DesktopUpdateStore() {
   Future<DesktopUpdateState?> load();
   Future<void> save(DesktopUpdateState state);
   Future<String?> lastAnnouncement();
   Future<void> announce(String version);
 }
 
-final class DesktopUpdates implements UpdatePlatform {
-  new({
-    required this.installedVersion,
-    required this.store,
-    required this.latestRelease,
-    required this.packages,
-    required this.now,
-  });
-
-  final Future<String> Function() installedVersion;
-  final DesktopUpdateStore store;
-  final Future<DesktopRelease?> Function(String installed) latestRelease;
-  final DesktopPackages packages;
-  final DateTime Function() now;
-
+final class DesktopUpdates({
+  required final Future<String> Function() installedVersion,
+  required final DesktopUpdateStore store,
+  required final Future<DesktopRelease?> Function(String installed)
+  latestRelease,
+  required final DesktopPackages packages,
+  required final DateTime Function() now,
+}) implements UpdatePlatform {
   void Function()? _changed;
   Timer? _timer;
   Future<void>? _loading;

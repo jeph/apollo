@@ -3,22 +3,14 @@ import 'dart:async';
 import 'package:apollo/updates/domain/update_platform.dart';
 import 'package:flutter/widgets.dart';
 
-class UpdateScope extends StatefulWidget {
-  const new({
-    required this.updates,
-    required this.onOpen,
-    required this.child,
-    this.onAvailable,
-    this.now = DateTime.now,
-    super.key,
-  });
-
-  final UpdatePlatform updates;
-  final Widget child;
-  final VoidCallback onOpen;
-  final ValueChanged<String>? onAvailable;
-  final DateTime Function() now;
-
+class const UpdateScope({
+  required final UpdatePlatform updates,
+  required final VoidCallback onOpen,
+  required final Widget child,
+  final ValueChanged<String>? onAvailable,
+  final DateTime Function() now = DateTime.now,
+  super.key,
+}) extends StatefulWidget {
   static UpdateView? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<UpdateView>();
 
@@ -26,20 +18,13 @@ class UpdateScope extends StatefulWidget {
   State<UpdateScope> createState() => _UpdateScopeState();
 }
 
-class UpdateView extends InheritedWidget {
-  const new _({
-    required this._owner,
-    required this.status,
-    required this.error,
-    required this.busy,
-    required super.child,
-  });
-
-  final _UpdateScopeState _owner;
-  final UpdateStatus? status;
-  final String? error;
-  final bool busy;
-
+class const UpdateView._({
+  required final _UpdateScopeState _owner,
+  required final UpdateStatus? status,
+  required final String? error,
+  required final bool busy,
+  required super.child,
+}) extends InheritedWidget {
   Duration get checkWait =>
       status?.nextManualCheck?.difference(_owner.widget.now()) ?? Duration.zero;
 
@@ -65,7 +50,9 @@ class UpdateView extends InheritedWidget {
       busy != oldWidget.busy;
 }
 
-class _UpdateScopeState extends State<UpdateScope> with WidgetsBindingObserver {
+class _UpdateScopeState()
+    extends State<UpdateScope>
+    with WidgetsBindingObserver {
   UpdateStatus? _status;
   String? _error;
   bool _busy = false;

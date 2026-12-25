@@ -35,37 +35,24 @@ typedef _GatewaySnapshot = ({
   ChatConnectionSnapshot connection,
 });
 
-class ChatShell extends StatefulWidget {
-  const new({
-    required this.appearanceController,
-    required this.chatController,
-    required this.gateway,
-    required this.onCheckConnection,
-    required this.onPairDifferentGateway,
-    required this.onUnpair,
-    this.sharedContentReceiver,
-    this.bubbles,
-    this.assistant,
-    this.assistantController,
-    super.key,
-  });
-
-  final AppearanceController appearanceController;
-  final ChatController chatController;
-  final PairedGateway gateway;
-  final BubbleController? bubbles;
-  final AssistantSettingsPorts? assistant;
-  final AssistantController? assistantController;
-  final SharedContentReceiver? sharedContentReceiver;
-  final VoidCallback onCheckConnection;
-  final VoidCallback onPairDifferentGateway;
-  final VoidCallback onUnpair;
-
+class const ChatShell({
+  required final AppearanceController appearanceController,
+  required final ChatController chatController,
+  required final PairedGateway gateway,
+  required final VoidCallback onCheckConnection,
+  required final VoidCallback onPairDifferentGateway,
+  required final VoidCallback onUnpair,
+  final SharedContentReceiver? sharedContentReceiver,
+  final BubbleController? bubbles,
+  final AssistantSettingsPorts? assistant,
+  final AssistantController? assistantController,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<ChatShell> createState() => _ChatShellState();
 }
 
-class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
+class _ChatShellState() extends State<ChatShell> with WidgetsBindingObserver {
   static const List<LogicalKeyboardKey> _recentChatKeys = [
     LogicalKeyboardKey.digit1,
     LogicalKeyboardKey.digit2,
@@ -810,18 +797,17 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   }
 }
 
-class _ChatPageStack extends StatefulWidget {
-  const new({required this.depth, required this.previous, required this.child});
-
-  final int depth;
-  final ChatPage? previous;
-  final ChatDraftScope child;
-
+class const _ChatPageStack({
+  required final int depth,
+  required final ChatPage? previous,
+  required final ChatDraftScope child,
+}) extends StatefulWidget {
   @override
   State<_ChatPageStack> createState() => _ChatPageStackState();
 }
 
-class _ChatPageStackState extends State<_ChatPageStack>
+class _ChatPageStackState()
+    extends State<_ChatPageStack>
     with SingleTickerProviderStateMixin {
   late final _controller = AnimationController(
     vsync: this,

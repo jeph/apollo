@@ -3,20 +3,13 @@ import 'package:apollo/live/domain/voice_call.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 
-final class RpcCallStarter implements CallStarter {
-  const new(
-    this._client, {
-    required this._language,
-    required this._timeZone,
-    required this._agentName,
-  });
-
+final class const RpcCallStarter(
   /// Returns null while the phone isn't connected to Hermes.
-  final ApolloRpcClient? Function() _client;
-  final String Function() _language;
-  final Future<String?> Function() _timeZone;
-  final String Function() _agentName;
-
+  final ApolloRpcClient? Function() _client, {
+  required final String Function() _language,
+  required final Future<String?> Function() _timeZone,
+  required final String Function() _agentName,
+}) implements CallStarter {
   @override
   Future<String> answer(String offer, {String? voice}) async {
     final client = _client();

@@ -8,7 +8,7 @@ const AssistantView newChatView = (
   conversationId: null,
 );
 
-abstract interface class AssistantViewRepository {
+abstract interface class AssistantViewRepository() {
   /// Null until something is saved.
   Future<AssistantView?> load();
 
@@ -16,15 +16,13 @@ abstract interface class AssistantViewRepository {
 }
 
 /// What the assistant showed when it was last open, also after a restart.
-final class LastAssistantView {
-  new _(this._repository, this._value);
-
+final class LastAssistantView._(
+  final AssistantViewRepository _repository,
+  var AssistantView? _value,
+) {
   static Future<LastAssistantView> load(
     AssistantViewRepository repository,
   ) async => LastAssistantView._(repository, await repository.load());
-
-  final AssistantViewRepository _repository;
-  AssistantView? _value;
 
   /// Null before the first opening.
   AssistantView? get value => _value;

@@ -6,17 +6,12 @@ import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:material_ui/material_ui.dart';
 
-class ShareDestinationButton extends StatelessWidget {
-  const new({
-    required this.share,
-    required this.onError,
-    required this.enabled,
-    super.key,
-  });
-  final ShareDraft share;
-  final ValueChanged<String> onError;
-  final bool enabled;
-
+class const ShareDestinationButton({
+  required final ShareDraft share,
+  required final ValueChanged<String> onError,
+  required final bool enabled,
+  super.key,
+}) extends StatelessWidget {
   Future<void> _choose(BuildContext context) async {
     final controller = share.controller;
     final page = controller.page;
@@ -77,14 +72,13 @@ class ShareDestinationButton extends StatelessWidget {
 }
 
 /// Pops with the chosen conversation id, or an empty string for a new chat.
-class _Picker extends StatefulWidget {
-  const new({required this.controller});
-  final ChatController controller;
+class const _Picker({required final ChatController controller})
+    extends StatefulWidget {
   @override
   State<_Picker> createState() => _PickerState();
 }
 
-class _PickerState extends State<_Picker> {
+class _PickerState() extends State<_Picker> {
   String _query = '';
 
   @override
@@ -300,10 +294,11 @@ Widget _textPreview(String text) {
   );
 }
 
-class SharedTextCard extends StatelessWidget {
-  const new({required this.text, required this.onRemove, super.key});
-  final String text;
-  final VoidCallback? onRemove;
+class const SharedTextCard({
+  required final String text,
+  required final VoidCallback? onRemove,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;

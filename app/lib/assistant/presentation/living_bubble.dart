@@ -6,13 +6,12 @@ import 'package:flutter/widgets.dart';
 
 /// A bubble that Android draws and Flutter places, so that it never trails
 /// behind what is around it. It glows a little outside its [diameter].
-class LivingBubble extends StatelessWidget {
-  const new({required this.texture, required this.diameter, super.key});
-
+class const LivingBubble({
+  required final int? texture,
+  required final double diameter,
+  super.key,
+}) extends StatelessWidget {
   static const _bodyShare = 0.6;
-
-  final int? texture;
-  final double diameter;
 
   @override
   Widget build(BuildContext context) => IgnorePointer(
@@ -34,31 +33,22 @@ class LivingBubble extends StatelessWidget {
 
 /// Lets its child fly in from [from], a place on the screen in logical pixels,
 /// while the sheet around it still has to rise by the distance [slide] tells.
-class BubbleFlight extends StatefulWidget {
-  const new({
-    required this.flight,
-    required this.from,
-    required this.slide,
-    required this.slideDistance,
-    required this.pinnedAt,
-    required this.child,
-    super.key,
-  });
-
-  final Animation<double> flight;
-  final OrbPlace? from;
-  final Animation<double> slide;
-  final double Function() slideDistance;
+class const BubbleFlight({
+  required final Animation<double> flight,
+  required final OrbPlace? from,
+  required final Animation<double> slide,
+  required final double Function() slideDistance,
 
   /// Keeps the child where it was at this distance while the sheet moves on.
-  final double? Function() pinnedAt;
-  final Widget child;
-
+  required final double? Function() pinnedAt,
+  required final Widget child,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<BubbleFlight> createState() => _BubbleFlightState();
 }
 
-class _BubbleFlightState extends State<BubbleFlight> {
+class _BubbleFlightState() extends State<BubbleFlight> {
   /// Whether the bubble set off from above its seat. It then stays above it,
   /// because a rising keyboard would cover it otherwise.
   bool? _staysAbove;
@@ -95,26 +85,21 @@ class _BubbleFlightState extends State<BubbleFlight> {
   );
 }
 
-class _FlightDelegate extends FlowDelegate {
-  new({
-    required this.flight,
-    required this.from,
-    required this.place,
-    required Animation<double> slide,
-    required this.slideDistance,
-    required this.pinnedAt,
-  }) : super(repaint: Listenable.merge([flight, slide]));
+class _FlightDelegate({
+  required final Animation<double> flight,
+  required final OrbPlace? from,
+
+  /// Where the bubble is on its way, seen from where the sheet is now.
+  required final Offset Function(OrbPlace from, double across, double along)
+  place,
+  required Animation<double> slide,
+  required final double Function() slideDistance,
+  required final double? Function() pinnedAt,
+}) extends FlowDelegate {
+  this : super(repaint: Listenable.merge([flight, slide]));
 
   static const _across = Cubic(0.3, 1.25, 0.5, 1);
   static const _along = Cubic(0.35, 1, 0.4, 1);
-
-  final Animation<double> flight;
-  final OrbPlace? from;
-
-  /// Where the bubble is on its way, seen from where the sheet is now.
-  final Offset Function(OrbPlace from, double across, double along) place;
-  final double Function() slideDistance;
-  final double? Function() pinnedAt;
 
   @override
   void paintChildren(FlowPaintingContext context) {

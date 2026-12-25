@@ -23,7 +23,7 @@ final _voiceName = RegExp(
 String voiceMemoName(DateTime recordedAt) =>
     '$_voicePrefix${recordedAt.millisecondsSinceEpoch}$_voiceExtension';
 
-abstract interface class AttachmentMetadata {
+abstract interface class AttachmentMetadata() {
   String get name;
   String get mimeType;
 }
@@ -50,23 +50,13 @@ bool isValidAttachmentMimeType(String mimeType) =>
     mimeType.length <= _maxMetadataLength && _mimeType.hasMatch(mimeType);
 
 @immutable
-final class ChatAttachment implements AttachmentMetadata {
-  const new({
-    required this.id,
-    required this.name,
-    required this.mimeType,
-    required this.sizeBytes,
-    this.inlineImage = false,
-  });
-
-  final String id;
-  @override
-  final String name;
-  @override
-  final String mimeType;
-  final int sizeBytes;
-  final bool inlineImage;
-
+final class const ChatAttachment({
+  required final String id,
+  @override required final String name,
+  @override required final String mimeType,
+  required final int sizeBytes,
+  final bool inlineImage = false,
+}) implements AttachmentMetadata {
   bool get isValid =>
       _attachmentId.hasMatch(id) &&
       isSafeAttachmentName(name) &&

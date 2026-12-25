@@ -2,7 +2,7 @@ enum MicrophoneUse { live, voiceMessage }
 
 /// Decides who may record. The app has one, and everything that records asks
 /// it first.
-final class Microphone {
+final class Microphone() {
   final _claims = <MicrophoneClaim>{};
 
   /// Returns null while Live and [use] would record together. Voice messages
@@ -18,11 +18,9 @@ final class Microphone {
   }
 }
 
-final class MicrophoneClaim {
-  const new _(this._claims, this._use);
-
-  final Set<MicrophoneClaim> _claims;
-  final MicrophoneUse _use;
-
+final class const MicrophoneClaim._(
+  final Set<MicrophoneClaim> _claims,
+  final MicrophoneUse _use,
+) {
   void release() => _claims.remove(this);
 }

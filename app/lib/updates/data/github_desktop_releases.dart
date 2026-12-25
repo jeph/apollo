@@ -34,17 +34,11 @@ String _notes(Object? body) {
   return text.length > 4000 ? text.substring(0, 4000) : text;
 }
 
-final class GitHubDesktopReleases implements DesktopPackages {
-  const new({
-    required this.createClient,
-    required this.cacheDirectory,
-    required this.launch,
-  });
-
-  final http.Client Function() createClient;
-  final Future<Directory> Function() cacheDirectory;
-  final Future<bool> Function(Uri) launch;
-
+final class const GitHubDesktopReleases({
+  required final http.Client Function() createClient,
+  required final Future<Directory> Function() cacheDirectory,
+  required final Future<bool> Function(Uri) launch,
+}) implements DesktopPackages {
   String _name(String version) => 'apollo-v$version-$_suffix';
 
   Uri _downloadUri(String version) => Uri.https(

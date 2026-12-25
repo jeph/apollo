@@ -43,38 +43,25 @@ typedef LiveCallbacks = ({
 
 /// Joins a Live call to the assistant's bubble and sheet. The card is for text
 /// and Live is only the bubble, so opening the sheet ends the call.
-final class AssistantLive extends ChangeNotifier {
-  new({
-    required this._platform,
-    required this._microphone,
-    required this._openChat,
-    required this._createVoice,
-    required this._judge,
-    required this._service,
-    required this._introduction,
-    required this._settings,
-    required this._screen,
-    required this._startTimer,
-    required this._now,
-    required this._agentName,
-  }) {
-    _connections = _service.watchConnectionSnapshot().listen(_followConnection);
-  }
-
-  final AssistantPlatform _platform;
-  final LiveMicrophone _microphone;
+final class AssistantLive({
+  required final AssistantPlatform _platform,
+  required final LiveMicrophone _microphone,
 
   /// Goes on in the given chat, or in a new one.
-  final Future<LiveChat> Function(String? conversationId) _openChat;
-  final VoiceCall Function() _createVoice;
-  final TellingJudge _judge;
-  final ChatService _service;
-  final LiveIntroductionRepository _introduction;
-  final LiveSettings _settings;
-  final LiveScreen _screen;
-  final Timer Function(Duration, void Function()) _startTimer;
-  final DateTime Function() _now;
-  final String Function() _agentName;
+  required final Future<LiveChat> Function(String? conversationId) _openChat,
+  required final VoiceCall Function() _createVoice,
+  required final TellingJudge _judge,
+  required final ChatService _service,
+  required final LiveIntroductionRepository _introduction,
+  required final LiveSettings _settings,
+  required final LiveScreen _screen,
+  required final Timer Function(Duration, void Function()) _startTimer,
+  required final DateTime Function() _now,
+  required final String Function() _agentName,
+}) extends ChangeNotifier {
+  this {
+    _connections = _service.watchConnectionSnapshot().listen(_followConnection);
+  }
 
   final _messageIds = <String>{};
   LiveSession? _session;

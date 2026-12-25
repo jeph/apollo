@@ -49,13 +49,11 @@ typedef CodeTokenizer = Future<List<CodeRun>> Function(
 typedef _HighlightCacheKey = ({String code, String language});
 
 /// Code with its syntax, but without colors.
-final class HighlightedCode {
-  const new(this.code, this._runs);
-
+final class const HighlightedCode(
+  final String code,
+  final List<CodeRun> _runs,
+) {
   const new plain(String code) : this(code, const []);
-
-  final String code;
-  final List<CodeRun> _runs;
 
   bool get isPlain => _runs.every((run) => run.scope == null);
 
@@ -94,19 +92,15 @@ final class HighlightedCode {
   }
 }
 
-final class ApolloCodeHighlighter {
-  new({
-    this._cacheCapacity = defaultHighlightCacheCapacity,
-    this._tokenizeInBackground = _tokenizeInIsolate,
-  });
-
+final class ApolloCodeHighlighter({
+  final int _cacheCapacity = defaultHighlightCacheCapacity,
+  final CodeTokenizer _tokenizeInBackground = _tokenizeInIsolate,
+}) {
   static final ApolloCodeHighlighter shared = ApolloCodeHighlighter();
 
   /// About a millisecond of work. Anything longer goes to the background.
   static const _immediateLength = 1000;
 
-  final int _cacheCapacity;
-  final CodeTokenizer _tokenizeInBackground;
   final _syntax = _Syntax();
   final _cache = <_HighlightCacheKey, HighlightedCode>{};
   final _running = <_HighlightCacheKey, Future<HighlightedCode>>{};
@@ -180,7 +174,7 @@ final class ApolloCodeHighlighter {
 Future<List<CodeRun>> _tokenizeInIsolate(String code, String language) =>
     Isolate.run(() => _Syntax().tokenize(code, language));
 
-final class _Syntax {
+final class _Syntax() {
   final _engine = Highlight();
   bool _loadedAll = false;
 
@@ -207,10 +201,7 @@ final class _Syntax {
   }
 }
 
-final class _RunCollector implements HighlightRenderer {
-  new(this._code);
-
-  final String _code;
+final class _RunCollector(final String _code) implements HighlightRenderer {
   final _scopes = <String?>[];
   final _runs = <CodeRun>[];
   int _end = 0;

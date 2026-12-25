@@ -8,25 +8,20 @@ import 'package:apollo/phone_control/presentation/phone_control_explanation.dart
 import 'package:apollo/phone_control/presentation/phone_control_settings_controller.dart';
 import 'package:material_ui/material_ui.dart';
 
-class PhoneControlSection extends StatefulWidget {
-  const new({
-    required this.ports,
-    required this.seesScreen,
-    required this.onTurnOnScreen,
-    super.key,
-  });
-
-  final PhoneControlSettingsPorts ports;
+class const PhoneControlSection({
+  required final PhoneControlSettingsPorts ports,
 
   /// Whether Hermes may look at the screen, which phone control needs.
-  final bool seesScreen;
-  final Future<void> Function() onTurnOnScreen;
-
+  required final bool seesScreen,
+  required final Future<void> Function() onTurnOnScreen,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<PhoneControlSection> createState() => _PhoneControlSectionState();
 }
 
-class _PhoneControlSectionState extends State<PhoneControlSection>
+class _PhoneControlSectionState()
+    extends State<PhoneControlSection>
     with AutomaticKeepAliveClientMixin {
   late final PhoneControlSettingsController _controller;
   late final AppLifecycleListener _lifecycle;

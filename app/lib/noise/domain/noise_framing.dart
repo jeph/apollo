@@ -6,15 +6,10 @@ import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:meta/meta.dart';
 
 @immutable
-final class FramingConfig {
-  const new({
-    this.maxChunkPayloadBytes = noiseMaxChunkPayloadBytes,
-    this.maxMessageBytes = defaultMaxMessageBytes,
-  });
-
-  final int maxChunkPayloadBytes;
-  final int maxMessageBytes;
-}
+final class const FramingConfig({
+  final int maxChunkPayloadBytes = noiseMaxChunkPayloadBytes,
+  final int maxMessageBytes = defaultMaxMessageBytes,
+});
 
 const defaultFramingConfig = FramingConfig();
 
@@ -74,11 +69,10 @@ List<Uint8List> encodeChunks(
   return frames;
 }
 
-final class FrameReassembler {
-  new({required this._compressor, this._config = defaultFramingConfig});
-
-  final MessageCompressor _compressor;
-  final FramingConfig _config;
+final class FrameReassembler({
+  required final MessageCompressor _compressor,
+  final FramingConfig _config = defaultFramingConfig,
+}) {
   final BytesBuilder _buffer = BytesBuilder(copy: false);
 
   bool get hasPending => _buffer.isNotEmpty;

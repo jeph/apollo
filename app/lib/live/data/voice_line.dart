@@ -2,33 +2,21 @@ import 'package:apollo/config/domain/app_logger.dart';
 import 'package:meta/meta.dart';
 
 @immutable
-sealed class LineEvent {
-  const new();
-}
+sealed class const LineEvent();
 
 /// Also reported when an interrupted line is back.
-final class LineConnected extends LineEvent {
-  const new();
-}
+final class const LineConnected() extends LineEvent;
 
 /// The line may come back by itself.
-final class LineInterrupted extends LineEvent {
-  const new();
-}
+final class const LineInterrupted() extends LineEvent;
 
-final class LineClosed extends LineEvent {
-  const new();
-}
+final class const LineClosed() extends LineEvent;
 
-final class LineMessage extends LineEvent {
-  const new(this.text);
-
-  final String text;
-}
+final class const LineMessage(final String text) extends LineEvent;
 
 /// The sound and messages of one call. Every command can throw a
 /// [VoiceLineException].
-abstract interface class VoiceLine {
+abstract interface class VoiceLine() {
   /// Has one listener, and keeps what happens before it listens.
   Stream<LineEvent> get events;
 
@@ -61,11 +49,8 @@ abstract interface class VoiceLine {
 }
 
 /// Leaves out what the library said, which can contain addresses.
-final class VoiceLineException implements Exception, LoggableError {
-  const new(this.step);
-
-  final String step;
-
+final class const VoiceLineException(final String step)
+    implements Exception, LoggableError {
   @override
   String get logDetail => step;
 

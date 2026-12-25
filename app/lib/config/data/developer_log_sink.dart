@@ -3,9 +3,7 @@ import 'dart:developer' as developer;
 import 'package:apollo/config/domain/app_logger.dart';
 import 'package:apollo/config/domain/log_level.dart';
 
-final class DeveloperLogSink implements LogSink {
-  const new();
-
+final class const DeveloperLogSink() implements LogSink {
   @override
   void write(LogEntry entry) {
     developer.log(

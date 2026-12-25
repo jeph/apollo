@@ -16,7 +16,7 @@ typedef AssistantBubbleReport = ({
 });
 
 /// What the assistant's bubble shows and opens while Apollo isn't running.
-abstract interface class AssistantBubbleRepository {
+abstract interface class AssistantBubbleRepository() {
   Future<bool> isAlwaysShown();
 
   Future<void> setAlwaysShown({required bool shown});

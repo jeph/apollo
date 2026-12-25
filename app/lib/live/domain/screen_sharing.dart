@@ -17,16 +17,12 @@ enum SharingProblem {
 
 /// Whether the user shares their screen in a call.
 @immutable
-sealed class ScreenSharing {
-  const new();
-}
+sealed class const ScreenSharing();
 
-final class NotSharing extends ScreenSharing {
-  const new({this.problem});
-
+final class const NotSharing({
   /// Null when the user said no or ended it.
-  final SharingProblem? problem;
-
+  final SharingProblem? problem,
+}) extends ScreenSharing {
   @override
   bool operator ==(Object other) =>
       other is NotSharing && problem == other.problem;
@@ -39,16 +35,12 @@ final class NotSharing extends ScreenSharing {
 }
 
 /// Android's question is on the screen.
-final class AskingToShare extends ScreenSharing {
-  const new();
-}
+final class const AskingToShare() extends ScreenSharing;
 
-final class Sharing extends ScreenSharing {
-  const new({this.obstacle});
-
+final class const Sharing({
   /// Why there is nothing to see at the moment.
-  final ScreenObstacle? obstacle;
-
+  final ScreenObstacle? obstacle,
+}) extends ScreenSharing {
   @override
   bool operator ==(Object other) =>
       other is Sharing && obstacle == other.obstacle;

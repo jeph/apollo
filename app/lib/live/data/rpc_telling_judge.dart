@@ -2,12 +2,10 @@ import 'package:apollo/live/domain/telling_judge.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 
-final class RpcTellingJudge implements TellingJudge {
-  const new(this._client);
-
+final class const RpcTellingJudge(
   /// Returns null while the phone isn't connected to Hermes.
-  final ApolloRpcClient? Function() _client;
-
+  final ApolloRpcClient? Function() _client,
+) implements TellingJudge {
   @override
   Future<bool?> wasTold(
     String text, {

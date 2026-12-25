@@ -17,25 +17,18 @@ String formatMultiSelectSubmitLabel(int selectedCount) {
   return 'Send $selectedCount choices';
 }
 
-class QuestionPromptPanel extends StatefulWidget {
-  const new({
-    required this.question,
-    required this.onRespond,
-    required this.isSubmitting,
-    required this.errorText,
-    super.key,
-  });
-
-  final ChatQuestionPrompt question;
-  final ChatPromptResponseHandler onRespond;
-  final bool isSubmitting;
-  final String? errorText;
-
+class const QuestionPromptPanel({
+  required final ChatQuestionPrompt question,
+  required final ChatPromptResponseHandler onRespond,
+  required final bool isSubmitting,
+  required final String? errorText,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<QuestionPromptPanel> createState() => _QuestionPromptPanelState();
 }
 
-class _QuestionPromptPanelState extends State<QuestionPromptPanel> {
+class _QuestionPromptPanelState() extends State<QuestionPromptPanel> {
   final TextEditingController _textController = TextEditingController();
   final Set<int> _selectedIndices = <int>{};
   bool _hasNonBlankText = false;
@@ -192,22 +185,14 @@ class _QuestionPromptPanelState extends State<QuestionPromptPanel> {
   }
 }
 
-class _QuestionChoiceRow extends StatelessWidget {
-  const new({
-    required this.label,
-    required this.multiSelect,
-    required this.selected,
-    required this.enabled,
-    required this.onTap,
-    super.key,
-  });
-
-  final String label;
-  final bool multiSelect;
-  final bool selected;
-  final bool enabled;
-  final VoidCallback onTap;
-
+class const _QuestionChoiceRow({
+  required final String label,
+  required final bool multiSelect,
+  required final bool selected,
+  required final bool enabled,
+  required final VoidCallback onTap,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -226,11 +211,8 @@ class _QuestionChoiceRow extends StatelessWidget {
   }
 }
 
-class _ChoiceCheckCircle extends StatelessWidget {
-  const new({required this.selected});
-
-  final bool selected;
-
+class const _ChoiceCheckCircle({required final bool selected})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -254,21 +236,13 @@ class _ChoiceCheckCircle extends StatelessWidget {
   }
 }
 
-class _QuestionFreeTextField extends StatelessWidget {
-  const new({
-    required this.controller,
-    required this.placeholder,
-    required this.canSend,
-    required this.enabled,
-    required this.onSubmit,
-  });
-
-  final TextEditingController controller;
-  final String placeholder;
-  final bool canSend;
-  final bool enabled;
-  final VoidCallback onSubmit;
-
+class const _QuestionFreeTextField({
+  required final TextEditingController controller,
+  required final String placeholder,
+  required final bool canSend,
+  required final bool enabled,
+  required final VoidCallback onSubmit,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;

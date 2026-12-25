@@ -6,11 +6,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const _key = 'apollo.updates';
 
-final class SharedPreferencesUpdateStore implements DesktopUpdateStore {
-  const new(this._preferences);
-
-  final SharedPreferencesAsync _preferences;
-
+final class const SharedPreferencesUpdateStore(
+  final SharedPreferencesAsync _preferences,
+) implements DesktopUpdateStore {
   @override
   Future<DesktopUpdateState?> load() async {
     final saved = await _preferences.getString(_key);

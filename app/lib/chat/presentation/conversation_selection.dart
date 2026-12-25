@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 enum ConversationDeletion { none, running, failed }
 
 /// The conversations picked in the list to rename or delete.
-final class ConversationSelection extends ChangeNotifier {
+final class ConversationSelection() extends ChangeNotifier {
   final Set<String> _ids = {};
   String? _anchor;
   ConversationDeletion _deletion = ConversationDeletion.none;

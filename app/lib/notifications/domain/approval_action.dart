@@ -14,26 +14,16 @@ typedef ApprovalAction = ({
   ApprovalDecision decision,
 });
 
-final class ApprovalActionHandler {
-  const new({
-    required this._sha256,
-    required this._enabledPairing,
-    required this._gateway,
-    required this._isLocked,
-    required this._respond,
-    required this._onClosed,
-    required this._post,
-  });
-
-  final Sha256Digest _sha256;
-  final Future<String?> Function() _enabledPairing;
-  final Future<PairedGateway?> Function() _gateway;
-  final bool Function() _isLocked;
-  final Future<ApprovalOutcome> Function(PairedGateway, ApprovalAction)
-  _respond;
-  final Future<void> Function(String conversationId) _onClosed;
-  final Future<void> Function(SystemNotice, String) _post;
-
+final class const ApprovalActionHandler({
+  required final Sha256Digest _sha256,
+  required final Future<String?> Function() _enabledPairing,
+  required final Future<PairedGateway?> Function() _gateway,
+  required final bool Function() _isLocked,
+  required final Future<ApprovalOutcome> Function(PairedGateway, ApprovalAction)
+  _respond,
+  required final Future<void> Function(String conversationId) _onClosed,
+  required final Future<void> Function(SystemNotice, String) _post,
+}) {
   Future<void> handle(ApprovalAction action) async {
     if (action.pairing != await _enabledPairing()) return;
     if (action.decision == ApprovalDecision.once && _isLocked()) {

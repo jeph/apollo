@@ -14,17 +14,16 @@ typedef LiveSettingsPorts = ({LiveSettings settings, LiveSetupSource setup});
 
 enum _Switch { opensInLive, hangsUpWhenQuiet }
 
-class LiveSettingsScreen extends StatefulWidget {
-  const new({required this.ports, required this.isDefaultAssistant, super.key});
-
-  final LiveSettingsPorts ports;
-  final bool isDefaultAssistant;
-
+class const LiveSettingsScreen({
+  required final LiveSettingsPorts ports,
+  required final bool isDefaultAssistant,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<LiveSettingsScreen> createState() => _LiveSettingsScreenState();
 }
 
-class _LiveSettingsScreenState extends State<LiveSettingsScreen> {
+class _LiveSettingsScreenState() extends State<LiveSettingsScreen> {
   late final AppLifecycleListener _lifecycle;
   LiveSetup? _setup;
   LiveSetupFailure? _failure;

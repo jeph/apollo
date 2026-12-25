@@ -24,15 +24,15 @@ import 'package:stream_channel/stream_channel.dart';
 
 const _sendAttachmentsFailure = 'Could not send attachments.';
 
-final class JsonRpcClientAdapter implements ApolloRpcClient {
-  new(
-    StreamChannel<Object?> channel, {
-    required this._checkConnectionEvery,
-    required this._checkConnectionNow,
-    required this._remoteEnd,
-    required this._log,
-    this._helloSyncFrom,
-  }) : _peer = json_rpc_2.Peer.withoutJson(channel) {
+final class JsonRpcClientAdapter(
+  StreamChannel<Object?> channel, {
+  required final void Function(Duration interval) _checkConnectionEvery,
+  required final void Function(Duration patience) _checkConnectionNow,
+  required final RpcTransportException? Function() _remoteEnd,
+  required final AppLogger _log,
+  var SyncPosition? _helloSyncFrom,
+}) implements ApolloRpcClient {
+  this {
     _updateConnectionCheck();
     _eventsController = StreamController<RpcServerEvent>.broadcast(
       onListen: _flushPendingEvents,
@@ -42,13 +42,8 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     unawaited(_finishWithConnection());
   }
 
-  final json_rpc_2.Peer _peer;
-  final void Function(Duration interval) _checkConnectionEvery;
-  final void Function(Duration patience) _checkConnectionNow;
-  final RpcTransportException? Function() _remoteEnd;
-  final AppLogger _log;
+  final json_rpc_2.Peer _peer = json_rpc_2.Peer.withoutJson(channel);
   final Completer<SyncResult?> _helloSync = Completer<SyncResult?>();
-  SyncPosition? _helloSyncFrom;
   List<RpcServerEvent>? _eventsAfterHelloSync;
   Duration? _connectionCheckInterval;
   int _pendingRequests = 0;
@@ -834,11 +829,8 @@ T _decodeResult<T>(
   }
 }
 
-final class JsonRpcClientFactory implements ApolloRpcClientFactory {
-  const new({required this._log});
-
-  final AppLogger _log;
-
+final class const JsonRpcClientFactory({required final AppLogger _log})
+    implements ApolloRpcClientFactory {
   @override
   ApolloRpcClient create(GatewayChannel channel, {SyncPosition? syncFrom}) =>
       JsonRpcClientAdapter(

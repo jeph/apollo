@@ -14,27 +14,19 @@ typedef PairingScannerViewBuilder = Widget Function(
   ValueChanged<String> onCodeDetected,
 );
 
-class PairingScanScreen extends StatefulWidget {
-  const new({
-    required this.onClose,
-    required this.onSubmitCode,
-    this.inlineError,
-    this.isPairing = false,
-    this.scannerViewBuilder,
-    super.key,
-  });
-
-  final VoidCallback onClose;
-  final ValueChanged<String> onSubmitCode;
-  final String? inlineError;
-  final bool isPairing;
-  final PairingScannerViewBuilder? scannerViewBuilder;
-
+class const PairingScanScreen({
+  required final VoidCallback onClose,
+  required final ValueChanged<String> onSubmitCode,
+  final String? inlineError,
+  final bool isPairing = false,
+  final PairingScannerViewBuilder? scannerViewBuilder,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<PairingScanScreen> createState() => _PairingScanScreenState();
 }
 
-class _PairingScanScreenState extends State<PairingScanScreen> {
+class _PairingScanScreenState() extends State<PairingScanScreen> {
   String? _lastScannedValue;
 
   void _handleScannedCode(String rawValue) {
@@ -101,11 +93,8 @@ class _PairingScanScreenState extends State<PairingScanScreen> {
   }
 }
 
-class _ScanStatusText extends StatelessWidget {
-  const new({required this.isPairing});
-
-  final bool isPairing;
-
+class const _ScanStatusText({required final bool isPairing})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const colors = ApolloColors.mocha;
@@ -135,12 +124,10 @@ class _ScanStatusText extends StatelessWidget {
   }
 }
 
-class _ScanPasteBar extends StatelessWidget {
-  const new({required this.disabled, required this.onPressed});
-
-  final bool disabled;
-  final VoidCallback onPressed;
-
+class const _ScanPasteBar({
+  required final bool disabled,
+  required final VoidCallback onPressed,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -155,17 +142,11 @@ class _ScanPasteBar extends StatelessWidget {
   }
 }
 
-class _ScannerViewfinder extends StatelessWidget {
-  const new({
-    required this.isPairing,
-    required this.onCodeDetected,
-    this.scannerViewBuilder,
-  });
-
-  final bool isPairing;
-  final ValueChanged<String> onCodeDetected;
-  final PairingScannerViewBuilder? scannerViewBuilder;
-
+class const _ScannerViewfinder({
+  required final bool isPairing,
+  required final ValueChanged<String> onCodeDetected,
+  final PairingScannerViewBuilder? scannerViewBuilder,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const colors = ApolloColors.mocha;
@@ -220,11 +201,9 @@ class _ScannerViewfinder extends StatelessWidget {
   }
 }
 
-class _LiveMobileScanner extends StatelessWidget {
-  const new({required this.onCodeDetected});
-
-  final ValueChanged<String> onCodeDetected;
-
+class const _LiveMobileScanner({
+  required final ValueChanged<String> onCodeDetected,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const colors = ApolloColors.mocha;
@@ -261,11 +240,8 @@ class _LiveMobileScanner extends StatelessWidget {
   }
 }
 
-class _ViewfinderCorner extends StatelessWidget {
-  const new({required this.alignment});
-
-  final Alignment alignment;
-
+class const _ViewfinderCorner({required final Alignment alignment})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const colors = ApolloColors.mocha;
@@ -298,11 +274,8 @@ class _ViewfinderCorner extends StatelessWidget {
   }
 }
 
-class _ScanInlineError extends StatelessWidget {
-  const new({required this.message});
-
-  final String message;
-
+class const _ScanInlineError({required final String message})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const colors = ApolloColors.mocha;
@@ -324,14 +297,12 @@ class _ScanInlineError extends StatelessWidget {
   }
 }
 
-class _PastePairingCodeSheet extends StatefulWidget {
-  const new();
-
+class const _PastePairingCodeSheet() extends StatefulWidget {
   @override
   State<_PastePairingCodeSheet> createState() => _PastePairingCodeSheetState();
 }
 
-class _PastePairingCodeSheetState extends State<_PastePairingCodeSheet> {
+class _PastePairingCodeSheetState() extends State<_PastePairingCodeSheet> {
   final TextEditingController _controller = TextEditingController();
 
   @override

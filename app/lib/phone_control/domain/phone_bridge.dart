@@ -30,8 +30,8 @@ const maxPhoneReplyTime = Duration(seconds: 30);
 
 typedef _Reply = Future<bool> Function();
 
-final class _Request {
-  new(this.event, this.task) {
+final class _Request(final ChatPhoneRequestEvent event, final PhoneTask? task) {
+  this {
     _queueTimer = Timer(maxPhoneQueueTime, _expire);
     _requestTimer = Timer(maxPhoneRequestTime, () {
       _expire();
@@ -39,8 +39,6 @@ final class _Request {
     });
   }
 
-  final ChatPhoneRequestEvent event;
-  final PhoneTask? task;
   late final Timer _queueTimer;
   late final Timer _requestTimer;
   final _overdue = Completer<void>();
@@ -65,17 +63,17 @@ final class _Request {
 }
 
 /// Answers what Hermes wants from the phone, one request at a time.
-final class PhoneBridge {
-  new({
-    required this._requests,
-    required this._control,
-    required this._preferences,
-    required this._capture,
-    required this._currentTask,
-    required this._screenAccess,
-    required this._loadScreenAccess,
-    required this._onChanged,
-  }) {
+final class PhoneBridge({
+  required final PhoneRequests _requests,
+  required final PhoneControlPlatform _control,
+  required final PhoneControlPreferencesRepository _preferences,
+  required final Future<ScreenCapture> Function() _capture,
+  required final PhoneTask? Function() _currentTask,
+  required final ScreenAccess Function() _screenAccess,
+  required final Future<void> Function() _loadScreenAccess,
+  required final void Function() _onChanged,
+}) {
+  this {
     _subscriptions = [
       _requests.phoneRequests.listen(_receive),
       _requests.connectionLosses.listen((_) => _abandon()),
@@ -84,15 +82,6 @@ final class PhoneBridge {
     ];
     unawaited(refresh());
   }
-
-  final PhoneRequests _requests;
-  final PhoneControlPlatform _control;
-  final PhoneControlPreferencesRepository _preferences;
-  final Future<ScreenCapture> Function() _capture;
-  final PhoneTask? Function() _currentTask;
-  final ScreenAccess Function() _screenAccess;
-  final Future<void> Function() _loadScreenAccess;
-  final void Function() _onChanged;
 
   late final List<StreamSubscription<void>> _subscriptions;
   final _unanswered = <_Request>[];

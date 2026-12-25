@@ -34,17 +34,16 @@ const _screenRule = 'Only while it works on what you asked in the assistant';
 
 const _bubbleRule = 'Even if you didn’t ask anything, until you open Apollo';
 
-class AssistantSettingsScreen extends StatefulWidget {
-  const new({required this.ports, super.key});
-
-  final AssistantSettingsPorts ports;
-
+class const AssistantSettingsScreen({
+  required final AssistantSettingsPorts ports,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<AssistantSettingsScreen> createState() =>
       _AssistantSettingsScreenState();
 }
 
-class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
+class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
   late final AppLifecycleListener _lifecycle;
   final _running = <_Request>{};
   final _errors = <_Request, String>{};

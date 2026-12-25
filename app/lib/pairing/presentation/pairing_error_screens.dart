@@ -6,12 +6,11 @@ import 'package:apollo/updates/presentation/update_scope.dart';
 import 'package:apollo/updates/presentation/update_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
-class PairingExpiredScreen extends StatelessWidget {
-  const new({required this.onScanNewCode, required this.onClose, super.key});
-
-  final VoidCallback onScanNewCode;
-  final VoidCallback onClose;
-
+class const PairingExpiredScreen({
+  required final VoidCallback onScanNewCode,
+  required final VoidCallback onClose,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return PairingDarkSurface(
@@ -57,16 +56,11 @@ class PairingExpiredScreen extends StatelessWidget {
   }
 }
 
-class PairingRevokedScreen extends StatelessWidget {
-  const new({
-    required this.onPairAgain,
-    required this.onEraseConversations,
-    super.key,
-  });
-
-  final VoidCallback onPairAgain;
-  final VoidCallback onEraseConversations;
-
+class const PairingRevokedScreen({
+  required final VoidCallback onPairAgain,
+  required final VoidCallback onEraseConversations,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -106,18 +100,12 @@ class PairingRevokedScreen extends StatelessWidget {
   }
 }
 
-class ProtocolVersionMismatchScreen extends StatelessWidget {
-  const new({
-    required this.mismatch,
-    required this.onRetry,
-    required this.onBack,
-    super.key,
-  });
-
-  final ProtocolMismatch mismatch;
-  final VoidCallback onRetry;
-  final VoidCallback onBack;
-
+class const ProtocolVersionMismatchScreen({
+  required final ProtocolMismatch mismatch,
+  required final VoidCallback onRetry,
+  required final VoidCallback onBack,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final title = mismatch.pluginIsNewer

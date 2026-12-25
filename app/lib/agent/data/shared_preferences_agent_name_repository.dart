@@ -4,12 +4,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 const _agentNameKey = 'apollo.agent_name';
 
 /// Android reads the name as well, in `AgentName.kt`.
-final class SharedPreferencesAgentNameRepository
-    implements AgentNameRepository {
-  const new(this._preferences);
-
-  final SharedPreferencesAsync _preferences;
-
+final class const SharedPreferencesAgentNameRepository(
+  final SharedPreferencesAsync _preferences,
+) implements AgentNameRepository {
   @override
   Future<String?> load() => _preferences.getString(_agentNameKey);
 

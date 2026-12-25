@@ -31,49 +31,52 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
-class ConversationScreen extends StatefulWidget {
-  const new({
-    required this.conversation,
-    required this.timeline,
-    required this.isWorking,
-    required this.onOpenMenu,
-    required this.onStartNewConversation,
-    required this.onSubmitMessage,
-    required this.now,
-    this.inboxCard,
-    this.connectionSnapshot = const ChatConnectionSnapshot.connected(),
-    this.streamingText,
-    this.liveActivitySteps,
-    this.slashCommands = const [],
-    this.activePrompt,
-    this.laterPromptCount = 0,
-    this.isRespondingToPrompt = false,
-    this.promptError,
-    this.failedTurn,
-    this.isStopping = false,
-    this.isFetchingMessages = false,
-    this.isLoadingOlderHistory = false,
-    this.canLoadOlderHistory = false,
-    this.onLoadOlderHistory,
-    this.reachesNewest = true,
-    this.isLoadingNewerHistory = false,
-    this.onLoadNewerHistory,
-    this.onJumpToNewest,
-    this.onStopTurn,
-    this.onRespondToPrompt,
-    this.onRetryOutboxMessage,
-    this.onRetryFailedTurn,
-    this.composerError,
-    this.pendingMessages = const [],
-    this.onTakeQueuedMessage,
-    this.loadActivitySteps,
-    this.onBottomChanged,
-    this.focus,
-    this.isLocatingFocus = false,
-    this.hugsMessages = false,
-    super.key,
-  });
+class const ConversationScreen({
+  required final Conversation? conversation,
+  required final List<ChatTimelineEntry> timeline,
+  required final bool isWorking,
+  required final VoidCallback? onOpenMenu,
+  required final VoidCallback onStartNewConversation,
+  required final SubmitChatMessage onSubmitMessage,
+  required final DateTime now,
+  final InboxCard? inboxCard,
+  final ChatConnectionSnapshot connectionSnapshot =
+      const ChatConnectionSnapshot.connected(),
+  final ValueListenable<String>? streamingText,
+  final ValueListenable<List<ActivityStep>>? liveActivitySteps,
+  final List<SlashCommand> slashCommands = const [],
+  final ChatActivePrompt? activePrompt,
+  final int laterPromptCount = 0,
+  final bool isRespondingToPrompt = false,
+  final String? promptError,
+  final FailedTurnState? failedTurn,
+  final bool isStopping = false,
+  final bool isFetchingMessages = false,
+  final bool isLoadingOlderHistory = false,
+  final bool canLoadOlderHistory = false,
+  final Future<void> Function()? onLoadOlderHistory,
+  final bool reachesNewest = true,
+  final bool isLoadingNewerHistory = false,
+  final Future<void> Function()? onLoadNewerHistory,
+  final Future<void> Function()? onJumpToNewest,
+  final Future<void> Function()? onStopTurn,
+  final Future<bool> Function(String promptId, ChatPromptResponse response)?
+  onRespondToPrompt,
+  final Future<void> Function(String clientMessageId)? onRetryOutboxMessage,
+  final Future<void> Function()? onRetryFailedTurn,
+  final String? composerError,
+  final List<PendingChatMessage> pendingMessages = const [],
+  final TakeQueuedMessage? onTakeQueuedMessage,
+  final LoadActivitySteps? loadActivitySteps,
+  final ValueChanged<bool>? onBottomChanged,
+  final MessageFocus? focus,
+  final bool isLocatingFocus = false,
 
+  /// Makes the conversation only as tall as its messages instead of filling the
+  /// space it gets, and leaves the composer to the parent.
+  final bool hugsMessages = false,
+  super.key,
+}) extends StatefulWidget {
   factory fromController({
     required ChatController controller,
     required VoidCallback? onOpenMenu,
@@ -132,54 +135,12 @@ class ConversationScreen extends StatefulWidget {
     );
   }
 
-  final Conversation? conversation;
-  final ValueChanged<bool>? onBottomChanged;
-  final InboxCard? inboxCard;
-  final DateTime now;
-  final List<ChatTimelineEntry> timeline;
-  final ChatConnectionSnapshot connectionSnapshot;
-  final ValueListenable<String>? streamingText;
-  final ValueListenable<List<ActivityStep>>? liveActivitySteps;
-  final List<SlashCommand> slashCommands;
-  final ChatActivePrompt? activePrompt;
-  final int laterPromptCount;
-  final bool isRespondingToPrompt;
-  final String? promptError;
-  final FailedTurnState? failedTurn;
-  final bool isWorking;
-  final bool isStopping;
-  final bool isFetchingMessages;
-  final bool isLoadingOlderHistory;
-  final bool canLoadOlderHistory;
-  final Future<void> Function()? onLoadOlderHistory;
-  final bool reachesNewest;
-  final bool isLoadingNewerHistory;
-  final Future<void> Function()? onLoadNewerHistory;
-  final Future<void> Function()? onJumpToNewest;
-  final VoidCallback? onOpenMenu;
-  final VoidCallback onStartNewConversation;
-  final SubmitChatMessage onSubmitMessage;
-  final Future<void> Function()? onStopTurn;
-  final Future<bool> Function(String promptId, ChatPromptResponse response)?
-  onRespondToPrompt;
-  final Future<void> Function(String clientMessageId)? onRetryOutboxMessage;
-  final Future<void> Function()? onRetryFailedTurn;
-  final String? composerError;
-  final List<PendingChatMessage> pendingMessages;
-  final TakeQueuedMessage? onTakeQueuedMessage;
-  final LoadActivitySteps? loadActivitySteps;
-  final MessageFocus? focus;
-  final bool isLocatingFocus;
-
-  /// Makes the conversation only as tall as its messages instead of filling the
-  /// space it gets, and leaves the composer to the parent.
-  final bool hugsMessages;
-
   @override
   State<ConversationScreen> createState() => _ConversationScreenState();
 }
 
-class _ConversationScreenState extends State<ConversationScreen>
+class _ConversationScreenState()
+    extends State<ConversationScreen>
     with SingleTickerProviderStateMixin {
   static const double _loadThreshold = 120;
   static const _focusHighlightDuration = Duration(milliseconds: 2800);
@@ -873,7 +834,7 @@ class _ConversationScreenState extends State<ConversationScreen>
   }
 }
 
-class _HistoryScrollController extends ScrollController {
+class _HistoryScrollController() extends ScrollController {
   @override
   ScrollPosition createScrollPosition(
     ScrollPhysics physics,
@@ -892,21 +853,22 @@ class _HistoryScrollController extends ScrollController {
   }
 }
 
-class _HistoryScrollPosition extends ScrollPositionWithSingleContext {
-  new({required super.physics, required super.context, super.oldPosition})
-    : super(keepScrollOffset: false);
+class _HistoryScrollPosition({
+  required super.physics,
+  required super.context,
+  super.oldPosition,
+}) extends ScrollPositionWithSingleContext {
+  this : super(keepScrollOffset: false);
 
   void stopAnimating() {
     if (activity is DrivenScrollActivity) goIdle();
   }
 }
 
-class _JumpToBottomButton extends StatelessWidget {
-  const new({required this.controller, required this.onJumpToNewest});
-
-  final ScrollController controller;
-  final VoidCallback? onJumpToNewest;
-
+class const _JumpToBottomButton({
+  required final ScrollController controller,
+  required final VoidCallback? onJumpToNewest,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -936,16 +898,13 @@ class _JumpToBottomButton extends StatelessWidget {
   }
 }
 
-class _SelectableRow extends StatefulWidget {
-  const new({required this.child, super.key});
-
-  final Widget child;
-
+class const _SelectableRow({required final Widget child, super.key})
+    extends StatefulWidget {
   @override
   State<_SelectableRow> createState() => _SelectableRowState();
 }
 
-class _SelectableRowState extends State<_SelectableRow> {
+class _SelectableRowState() extends State<_SelectableRow> {
   final _selection = _MessageSelection();
 
   @override
@@ -959,7 +918,7 @@ class _SelectableRowState extends State<_SelectableRow> {
       SelectionContainer(delegate: _selection, child: widget.child);
 }
 
-class _MessageSelection extends StaticSelectionContainerDelegate {
+class _MessageSelection() extends StaticSelectionContainerDelegate {
   bool _startPastMessage = false;
   bool _endPastMessage = false;
 
@@ -1006,9 +965,7 @@ class _MessageSelection extends StaticSelectionContainerDelegate {
   }
 }
 
-final class _HistoryKey extends ValueKey<(String, bool)> {
-  const new(super.value);
-}
+final class const _HistoryKey(super.value) extends ValueKey<(String, bool)>;
 
 /// The offset is from the top of the message, or from its bottom with
 /// `fromStart`. With `inReply`, it is from the top of the reply after it.
@@ -1036,21 +993,20 @@ typedef _NewerRows = ({
   double spaceBelow,
 });
 
-class _TopAlignedSliver extends SingleChildRenderObjectWidget {
-  const new({required this.fillsViewport, required Widget sliver, super.key})
-    : super(child: sliver);
-
-  final bool fillsViewport;
+class const _TopAlignedSliver({
+  required final bool fillsViewport,
+  required Widget sliver,
+  super.key,
+}) extends SingleChildRenderObjectWidget {
+  this : super(child: sliver);
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
       _RenderTopAlignedSliver(fillsViewport: fillsViewport);
 }
 
-class _RenderTopAlignedSliver extends RenderProxySliver {
-  new({required this.fillsViewport});
-
-  final bool fillsViewport;
+class _RenderTopAlignedSliver({required final bool fillsViewport})
+    extends RenderProxySliver {
   double _activityDelta = 0;
 
   void adjustForActivity(double heightChange) {
@@ -1097,23 +1053,15 @@ class _RenderTopAlignedSliver extends RenderProxySliver {
   }
 }
 
-class _HistoryList extends SliverList {
-  const new({
-    required super.delegate,
-    required this.rows,
-    required this.reveal,
-    required this.reachesNewest,
-    required this.spaceBelow,
-    required this.isStreaming,
-    super.key,
-  });
-
-  final _ConversationRows rows;
-  final int? reveal;
-  final bool reachesNewest;
-  final ValueGetter<double> spaceBelow;
-  final bool isStreaming;
-
+class const _HistoryList({
+  required super.delegate,
+  required final _ConversationRows rows,
+  required final int? reveal,
+  required final bool reachesNewest,
+  required final ValueGetter<double> spaceBelow,
+  required final bool isStreaming,
+  super.key,
+}) extends SliverList {
   _MessageKey? get _windowEnd => reachesNewest ? null : rows.newestMessage;
 
   @override
@@ -1157,11 +1105,10 @@ class _HistoryList extends SliverList {
   }
 }
 
-class _HistorySliver extends RenderSliverList implements ProgressiveViewport {
-  new({required super.childManager, required this.isStreaming});
-
-  bool isStreaming;
-
+class _HistorySliver({
+  required super.childManager,
+  required var bool isStreaming,
+}) extends RenderSliverList implements ProgressiveViewport {
   static const _revealMargin = 24.0;
 
   _ReadingPosition? _reading;
@@ -1586,70 +1533,45 @@ class _HistorySliver extends RenderSliverList implements ProgressiveViewport {
   }
 }
 
-sealed class _ConversationListRow {
-  const new();
-}
+sealed class const _ConversationListRow();
 
-final class _OlderHistoryRow extends _ConversationListRow {
-  const new();
-}
+final class const _OlderHistoryRow() extends _ConversationListRow;
 
-final class _InboxSeedRow extends _ConversationListRow {
-  const new(this.card);
+final class const _InboxSeedRow(final InboxCard card)
+    extends _ConversationListRow;
 
-  final InboxCard card;
-}
-
-final class _UsageLimitRow extends _ConversationListRow {
-  const new();
-}
+final class const _UsageLimitRow() extends _ConversationListRow;
 
 const _liveActivityKey = ValueKey<String>('live-activity-tail');
 const _inboxSeedKey = ValueKey<String>('inbox-thread-seed');
 
-final class _MessageKey extends ValueKey<String> {
-  const new(super.value, this.fromEnd);
+final class const _MessageKey(super.value, final int fromEnd)
+    extends ValueKey<String>;
 
-  final int fromEnd;
-}
+final class const _TimelineEntryRow({
+  required final ChatTimelineEntry entry,
+  required final int fromEnd,
+  required final bool showDaySeparator,
+}) extends _ConversationListRow;
 
-final class _TimelineEntryRow extends _ConversationListRow {
-  const new({
-    required this.entry,
-    required this.fromEnd,
-    required this.showDaySeparator,
-  });
+final class const _StreamingTailRow({
+  required final ValueListenable<String> streamingText,
+}) extends _ConversationListRow;
 
-  final ChatTimelineEntry entry;
-  final int fromEnd;
-  final bool showDaySeparator;
-}
+final class const _LiveActivityTailRow({
+  required final ValueListenable<List<ActivityStep>>? steps,
+  final ChatActivePrompt? activePrompt,
+}) extends _ConversationListRow;
 
-final class _StreamingTailRow extends _ConversationListRow {
-  const new({required this.streamingText});
+final class const _FailedTurnTailRow({
+  required final FailedTurnState failedTurn,
+  required final bool showFallbackError,
+}) extends _ConversationListRow;
 
-  final ValueListenable<String> streamingText;
-}
-
-final class _LiveActivityTailRow extends _ConversationListRow {
-  const new({required this.steps, this.activePrompt});
-
-  final ValueListenable<List<ActivityStep>>? steps;
-  final ChatActivePrompt? activePrompt;
-}
-
-final class _FailedTurnTailRow extends _ConversationListRow {
-  const new({required this.failedTurn, required this.showFallbackError});
-
-  final FailedTurnState failedTurn;
-  final bool showFallbackError;
-}
-
-final class _ConversationRows {
-  new(this.timeline, this.seed);
-
-  final List<ChatTimelineEntry> timeline;
-  final InboxCard? seed;
+final class _ConversationRows(
+  final List<ChatTimelineEntry> timeline,
+  final InboxCard? seed,
+) {
   final _insertions = <(int, _ConversationListRow)>[];
 
   int get length => timeline.length + _insertions.length;
@@ -1781,9 +1703,7 @@ const _olderHistoryIndicator = _HistoryLoadingIndicator(
   key: ValueKey<String>('loading-older-history'),
 );
 
-class _HistoryLoadingIndicator extends StatelessWidget {
-  const new({super.key});
-
+class const _HistoryLoadingIndicator({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -1801,29 +1721,20 @@ class _HistoryLoadingIndicator extends StatelessWidget {
   }
 }
 
-class _TimelineItem extends StatefulWidget {
-  const new({
-    required this.entry,
-    required this.isFirst,
-    required this.showDaySeparator,
-    this.onRetryOutboxMessage,
-    this.loadActivitySteps,
-    this.highlight,
-    super.key,
-  });
-
-  final ChatTimelineEntry entry;
-  final bool isFirst;
-  final bool showDaySeparator;
-  final Animation<double>? highlight;
-  final Future<void> Function(String clientMessageId)? onRetryOutboxMessage;
-  final LoadActivitySteps? loadActivitySteps;
-
+class const _TimelineItem({
+  required final ChatTimelineEntry entry,
+  required final bool isFirst,
+  required final bool showDaySeparator,
+  final Future<void> Function(String clientMessageId)? onRetryOutboxMessage,
+  final LoadActivitySteps? loadActivitySteps,
+  final Animation<double>? highlight,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<_TimelineItem> createState() => _TimelineItemState();
 }
 
-class _TimelineItemState extends State<_TimelineItem> {
+class _TimelineItemState() extends State<_TimelineItem> {
   _TimelineEntryWidget? _content;
 
   @override
@@ -1871,11 +1782,11 @@ class _TimelineItemState extends State<_TimelineItem> {
   }
 }
 
-class _FocusHighlightPainter extends CustomPainter {
-  new({required this.progress, required this.color}) : super(repaint: progress);
-
-  final Animation<double> progress;
-  final Color color;
+class _FocusHighlightPainter({
+  required final Animation<double> progress,
+  required final Color color,
+}) extends CustomPainter {
+  this : super(repaint: progress);
 
   static const _fade = Interval(0.6, 1, curve: Curves.easeOut);
 
@@ -1900,17 +1811,11 @@ class _FocusHighlightPainter extends CustomPainter {
       oldDelegate.progress != progress || oldDelegate.color != color;
 }
 
-class _TimelineEntryWidget extends StatelessWidget {
-  const new({
-    required this.entry,
-    this.onRetryOutboxMessage,
-    this.loadActivitySteps,
-  });
-
-  final ChatTimelineEntry entry;
-  final Future<void> Function(String clientMessageId)? onRetryOutboxMessage;
-  final LoadActivitySteps? loadActivitySteps;
-
+class const _TimelineEntryWidget({
+  required final ChatTimelineEntry entry,
+  final Future<void> Function(String clientMessageId)? onRetryOutboxMessage,
+  final LoadActivitySteps? loadActivitySteps,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return switch (entry) {
@@ -1933,12 +1838,10 @@ class _TimelineEntryWidget extends StatelessWidget {
   }
 }
 
-class _PersistedMessageBlock extends StatelessWidget {
-  const new({required this.message, this.loadActivitySteps});
-
-  final ChatMessage message;
-  final LoadActivitySteps? loadActivitySteps;
-
+class const _PersistedMessageBlock({
+  required final ChatMessage message,
+  final LoadActivitySteps? loadActivitySteps,
+}) extends StatelessWidget {
   Widget _reply() {
     final body = ApolloMarkdownBody(data: message.content);
     if (isDesktop) return body;
@@ -2000,11 +1903,7 @@ Widget _spokenLine(SpokenLine line) => line.isUser
       )
     : _VoiceLine(line.text);
 
-class _MessageLines extends StatelessWidget {
-  const new(this.lines);
-
-  final List<Widget> lines;
-
+class const _MessageLines(final List<Widget> lines) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2014,21 +1913,13 @@ class _MessageLines extends StatelessWidget {
 }
 
 /// Requests in [spokenLines] are shown instead of [parts].
-class _UserMessage extends StatelessWidget {
-  const new({
-    required this.parts,
-    required this.spokenLines,
-    required this.attachments,
-    this.outboxStatus,
-    this.onRetry,
-  });
-
-  final List<String> parts;
-  final List<SpokenLine> spokenLines;
-  final Iterable<AttachmentCard> attachments;
-  final OutboxMessageStatus? outboxStatus;
-  final VoidCallback? onRetry;
-
+class const _UserMessage({
+  required final List<String> parts,
+  required final List<SpokenLine> spokenLines,
+  required final Iterable<AttachmentCard> attachments,
+  final OutboxMessageStatus? outboxStatus,
+  final VoidCallback? onRetry,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lines = [
@@ -2053,11 +1944,7 @@ class _UserMessage extends StatelessWidget {
 }
 
 /// What the voice said in a Live call. Quieter than an answer from Hermes.
-class _VoiceLine extends StatelessWidget {
-  const new(this.text);
-
-  final String text;
-
+class const _VoiceLine(final String text) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -2086,12 +1973,8 @@ class _VoiceLine extends StatelessWidget {
   }
 }
 
-class _MessageText extends StatelessWidget {
-  const new(this.text, {required this.style});
-
-  final String text;
-  final TextStyle style;
-
+class const _MessageText(final String text, {required final TextStyle style})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       SelectionContainer.maybeOf(context) != null
@@ -2099,24 +1982,15 @@ class _MessageText extends StatelessWidget {
       : SelectableText(text, style: style);
 }
 
-class _UserMessageBubble extends StatelessWidget {
-  const new({
-    required this.text,
-    required this.attachments,
-    this.isRequest = true,
-    this.outboxStatus,
-    this.onRetry,
-  });
-
-  final Iterable<AttachmentCard> attachments;
-
-  final String text;
+class const _UserMessageBubble({
+  required final String text,
+  required final Iterable<AttachmentCard> attachments,
 
   /// Whether Hermes gets it, instead of only the voice.
-  final bool isRequest;
-  final OutboxMessageStatus? outboxStatus;
-  final VoidCallback? onRetry;
-
+  final bool isRequest = true,
+  final OutboxMessageStatus? outboxStatus,
+  final VoidCallback? onRetry,
+}) extends StatelessWidget {
   static const BorderRadius _bubbleRadius = BorderRadius.only(
     topLeft: Radius.circular(24),
     topRight: Radius.circular(24),
@@ -2205,12 +2079,10 @@ class _UserMessageBubble extends StatelessWidget {
   }
 }
 
-class _OutboxStatusMeta extends StatelessWidget {
-  const new({required this.status, this.onRetry});
-
-  final OutboxMessageStatus status;
-  final VoidCallback? onRetry;
-
+class const _OutboxStatusMeta({
+  required final OutboxMessageStatus status,
+  final VoidCallback? onRetry,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -2264,17 +2136,11 @@ class _OutboxStatusMeta extends StatelessWidget {
   }
 }
 
-class _FailedTurnRetrySection extends StatelessWidget {
-  const new({
-    required this.failedTurn,
-    required this.showFallbackError,
-    this.onRetry,
-  });
-
-  final FailedTurnState failedTurn;
-  final bool showFallbackError;
-  final Future<void> Function()? onRetry;
-
+class const _FailedTurnRetrySection({
+  required final FailedTurnState failedTurn,
+  required final bool showFallbackError,
+  final Future<void> Function()? onRetry,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -2305,15 +2171,13 @@ class _FailedTurnRetrySection extends StatelessWidget {
   }
 }
 
-class _DashedRRectBorderPainter extends CustomPainter {
-  const new({required this.color, required this.borderRadius});
-
+class const _DashedRRectBorderPainter({
+  required final Color color,
+  required final BorderRadius borderRadius,
+}) extends CustomPainter {
   static const double _strokeWidth = 1.5;
   static const double _dashLength = 5;
   static const double _gapLength = 4;
-
-  final Color color;
-  final BorderRadius borderRadius;
 
   @override
   void paint(Canvas canvas, Size size) {

@@ -6,24 +6,18 @@ import 'package:flutter/widgets.dart';
 
 /// Follows the height of its child softly, and fades from one child to the next
 /// when the [id] changes.
-class AssistantCardContent extends StatefulWidget {
-  const new({
-    required this.id,
-    required this.held,
-    required this.child,
-    super.key,
-  });
-
-  final Object id;
-
-  final HeightHold? held;
-  final Widget child;
-
+class const AssistantCardContent({
+  required final Object id,
+  required final HeightHold? held,
+  required final Widget child,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<AssistantCardContent> createState() => _AssistantCardContentState();
 }
 
-class _AssistantCardContentState extends State<AssistantCardContent>
+class _AssistantCardContentState()
+    extends State<AssistantCardContent>
     with SingleTickerProviderStateMixin {
   final GlobalKey _shown = GlobalKey();
   late final _fade = AnimationController(
@@ -100,14 +94,13 @@ class _AssistantCardContentState extends State<AssistantCardContent>
   );
 }
 
-class _Pictured extends SingleChildRenderObjectWidget {
-  const new({required super.child, super.key});
-
+class const _Pictured({required super.child, super.key})
+    extends SingleChildRenderObjectWidget {
   @override
   RenderObject createRenderObject(BuildContext context) => _RenderPictured();
 }
 
-class _RenderPictured extends RenderProxyBox {
+class _RenderPictured() extends RenderProxyBox {
   @override
   bool get isRepaintBoundary => true;
 

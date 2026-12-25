@@ -5,20 +5,13 @@ import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:material_ui/material_ui.dart';
 
-class HighlightedText extends StatelessWidget {
-  const new({
-    required this.parts,
-    required this.style,
-    this.prefix = '',
-    this.maxLines = 1,
-    super.key,
-  });
-
-  final List<SnippetPart> parts;
-  final TextStyle style;
-  final String prefix;
-  final int maxLines;
-
+class const HighlightedText({
+  required final List<SnippetPart> parts,
+  required final TextStyle style,
+  final String prefix = '',
+  final int maxLines = 1,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -48,12 +41,11 @@ TextStyle _snippetStyle(ApolloColors colors) {
       .copyWith(fontSize: size, height: 20 / size, color: colors.ink2);
 }
 
-class HighlightedPreview extends StatelessWidget {
-  const new({required this.text, required this.words, super.key});
-
-  final String text;
-  final WordQuery words;
-
+class const HighlightedPreview({
+  required final String text,
+  required final WordQuery words,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => HighlightedText(
     parts: plainSnippet(words.highlight(text)),
@@ -61,11 +53,8 @@ class HighlightedPreview extends StatelessWidget {
   );
 }
 
-class MessageMatchSnippet extends StatelessWidget {
-  const new({required this.match, super.key});
-
-  final MessageMatch match;
-
+class const MessageMatchSnippet({required final MessageMatch match, super.key})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;

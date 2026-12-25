@@ -18,16 +18,11 @@ typedef _Transfer = ({
   List<void Function(double)> listeners,
 });
 
-final class FileAttachmentStore implements AttachmentStore {
-  new({
-    required this._cacheDirectory,
-    required this._now,
-    this._diskLimit = 500 * 1000 * 1000,
-  });
-
-  final Future<Directory> Function() _cacheDirectory;
-  final DateTime Function() _now;
-  final int _diskLimit;
+final class FileAttachmentStore({
+  required final Future<Directory> Function() _cacheDirectory,
+  required final DateTime Function() _now,
+  final int _diskLimit = 500 * 1000 * 1000,
+}) implements AttachmentStore {
   Directory? _directory;
   final _oneAtATime = Pool(1);
   Map<String, int> _sizes = {};

@@ -22,14 +22,14 @@ const _retryDelay = Duration(seconds: 2);
 /// How long a request may be neither here nor with Hermes, between two events.
 const _settleDelay = Duration(seconds: 3);
 
-final class HermesLiveChat implements LiveChat {
-  new _({
-    required this._service,
-    required this.conversationId,
-    required this._startTimer,
-    required this._describeStep,
-    required Conversation? conversation,
-  }) {
+final class HermesLiveChat._({
+  required final ChatService _service,
+  @override required final String conversationId,
+  required final Timer Function(Duration, void Function()) _startTimer,
+  required final String Function(ActivityStep step) _describeStep,
+  required Conversation? conversation,
+}) implements LiveChat {
+  this {
     _follower = ChatFollower(
       emit: _emit,
       onReadThrough: (messageId) =>
@@ -83,9 +83,6 @@ final class HermesLiveChat implements LiveChat {
         : await service.watchConversation(conversationId).first,
   );
 
-  final ChatService _service;
-  final Timer Function(Duration, void Function()) _startTimer;
-  final String Function(ActivityStep step) _describeStep;
   late final ChatFollower _follower;
   late final SpokenRequests _spoken;
   late final ProgressNotes _progress;
@@ -128,9 +125,6 @@ final class HermesLiveChat implements LiveChat {
 
   String? _outageId;
   int _outages = 0;
-
-  @override
-  final String conversationId;
 
   @override
   Stream<LiveChatEvent> get events => _events.stream;

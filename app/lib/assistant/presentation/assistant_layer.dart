@@ -9,32 +9,24 @@ import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/notifications/presentation/notice_host.dart';
 import 'package:flutter/widgets.dart';
 
-class AssistantLayer extends StatefulWidget {
-  const new({
-    required this.controller,
-    required this.primary,
-    required this.bubble,
-    required this.onOpenList,
-    required this.builder,
-    super.key,
-  });
-
-  final AssistantController controller;
-  final ChatController primary;
-  final AssistantBubbleRepository bubble;
+class const AssistantLayer({
+  required final AssistantController controller,
+  required final ChatController primary,
+  required final AssistantBubbleRepository bubble,
 
   /// Shows the list of chats in the app, once the sheet is gone.
-  final VoidCallback onOpenList;
+  required final VoidCallback onOpenList,
 
   /// Builds the app underneath. It receives the sheet's chat while the sheet
   /// covers it, and stays alive but hidden during that time.
-  final Widget Function(ChatController? assistantChat) builder;
-
+  required final Widget Function(ChatController? assistantChat) builder,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<AssistantLayer> createState() => _AssistantLayerState();
 }
 
-class _AssistantLayerState extends State<AssistantLayer> {
+class _AssistantLayerState() extends State<AssistantLayer> {
   late final AppLifecycleListener _lifecycle;
   late final AssistantBubbleReporter _reporter;
   ChatController? _chat;

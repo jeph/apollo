@@ -3,11 +3,8 @@ import 'dart:async';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 
-final class NativeChatConnectivity implements ChatConnectivity {
-  const new(this._connectivity);
-
-  final Connectivity _connectivity;
-
+final class const NativeChatConnectivity(final Connectivity _connectivity)
+    implements ChatConnectivity {
   @override
   Future<ChatNetwork> check() async {
     try {

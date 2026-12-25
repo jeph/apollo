@@ -1,11 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
-class ApolloLogo extends StatelessWidget {
-  const new({required this.size, this.brightness, super.key});
-
-  final double size;
-  final Brightness? brightness;
-
+class const ApolloLogo({
+  required final double size,
+  final Brightness? brightness,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final background = brightness ?? Theme.of(context).brightness;

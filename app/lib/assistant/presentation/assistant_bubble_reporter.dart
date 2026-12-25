@@ -10,12 +10,12 @@ import 'package:flutter/widgets.dart';
 
 /// Tells the assistant's bubble about all chats and the Inbox while Apollo is
 /// paired.
-final class AssistantBubbleReporter {
-  new({
-    required this._bubble,
-    required this._assistant,
-    required this._primary,
-  }) {
+final class AssistantBubbleReporter({
+  required final AssistantBubbleRepository _bubble,
+  required final AssistantController _assistant,
+  required final ChatController _primary,
+}) {
+  this {
     _lifecycle = AppLifecycleListener(onStateChange: (_) => _schedule());
     _syncChanges = _primary.conversationSyncChanges.listen((_) => _schedule());
     _primary.conversationListChanges.addListener(_schedule);
@@ -23,9 +23,6 @@ final class AssistantBubbleReporter {
     _schedule();
   }
 
-  final AssistantBubbleRepository _bubble;
-  final AssistantController _assistant;
-  final ChatController _primary;
   late final AppLifecycleListener _lifecycle;
   late final StreamSubscription<void> _syncChanges;
   AssistantBubbleReport? _reported;

@@ -260,14 +260,13 @@ class AttachmentCard extends StatelessWidget implements AttachmentMetadata {
   }
 }
 
-class _VideoAttachment extends StatefulWidget {
-  const new({required this.card, super.key});
-  final AttachmentCard card;
+class const _VideoAttachment({required final AttachmentCard card, super.key})
+    extends StatefulWidget {
   @override
   State<_VideoAttachment> createState() => _VideoAttachmentState();
 }
 
-class _VideoAttachmentState extends State<_VideoAttachment> {
+class _VideoAttachmentState() extends State<_VideoAttachment> {
   Uint8List? _poster;
 
   @override
@@ -350,17 +349,16 @@ class _VideoAttachmentState extends State<_VideoAttachment> {
   }
 }
 
-class _InlineImage extends StatefulWidget {
-  const new({required this.card, required this.load, super.key});
-
-  final AttachmentCard card;
-  final Future<Uint8List> Function() load;
-
+class const _InlineImage({
+  required final AttachmentCard card,
+  required final Future<Uint8List> Function() load,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<_InlineImage> createState() => _InlineImageState();
 }
 
-class _InlineImageState extends State<_InlineImage> {
+class _InlineImageState() extends State<_InlineImage> {
   late final Future<Uint8List> _download = widget.load();
 
   static const _loading = AspectRatio(

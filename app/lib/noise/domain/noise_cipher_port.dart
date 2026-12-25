@@ -6,21 +6,14 @@ import 'package:meta/meta.dart';
 enum NoiseRole { initiator, responder }
 
 @immutable
-final class NoiseHandshakeConfig {
-  new({
-    required this.role,
-    required Uint8List psk,
-    Uint8List? localStaticPrivateKey,
-    Uint8List? remoteStaticPublicKey,
-    Uint8List? prologue,
-  }) : psk = Uint8List.fromList(psk),
-       localStaticPrivateKey = localStaticPrivateKey == null
-           ? null
-           : Uint8List.fromList(localStaticPrivateKey),
-       remoteStaticPublicKey = remoteStaticPublicKey == null
-           ? null
-           : Uint8List.fromList(remoteStaticPublicKey),
-       prologue = Uint8List.fromList(prologue ?? apolloNoisePrologue) {
+final class NoiseHandshakeConfig({
+  required final NoiseRole role,
+  required Uint8List psk,
+  Uint8List? localStaticPrivateKey,
+  Uint8List? remoteStaticPublicKey,
+  Uint8List? prologue,
+}) {
+  this {
     _requireKeyLength(this.psk, 'psk');
     switch (role) {
       case NoiseRole.initiator:
@@ -30,11 +23,16 @@ final class NoiseHandshakeConfig {
     }
   }
 
-  final NoiseRole role;
-  final Uint8List psk;
-  final Uint8List? localStaticPrivateKey;
-  final Uint8List? remoteStaticPublicKey;
-  final Uint8List prologue;
+  final Uint8List psk = Uint8List.fromList(psk);
+  final Uint8List? localStaticPrivateKey = localStaticPrivateKey == null
+      ? null
+      : Uint8List.fromList(localStaticPrivateKey);
+  final Uint8List? remoteStaticPublicKey = remoteStaticPublicKey == null
+      ? null
+      : Uint8List.fromList(remoteStaticPublicKey);
+  final Uint8List prologue = Uint8List.fromList(
+    prologue ?? apolloNoisePrologue,
+  );
 
   void _validateInitiatorKeys() {
     if (remoteStaticPublicKey == null) {
@@ -75,7 +73,7 @@ void _requireKeyLength(Uint8List bytes, String fieldName) {
   }
 }
 
-abstract interface class NoiseCipherState {
+abstract interface class NoiseCipherState() {
   bool get handshakeFinished;
 
   Future<Uint8List> writeHandshakeMessage(Uint8List payload);
@@ -89,6 +87,6 @@ abstract interface class NoiseCipherState {
   Uint8List handshakeHash();
 }
 
-abstract interface class NoiseCipherFactory {
+abstract interface class NoiseCipherFactory() {
   Future<NoiseCipherState> create(NoiseHandshakeConfig config);
 }

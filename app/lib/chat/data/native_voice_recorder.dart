@@ -5,24 +5,14 @@ import 'package:apollo/chat/domain/voice_recorder.dart';
 import 'package:apollo/shared/microphone.dart';
 import 'package:record/record.dart';
 
-final class NativeVoiceRecorder implements VoiceRecorder {
-  const new({
-    required this.microphone,
-    required this.now,
-    required this.temporaryDirectory,
-    required this.createRecorder,
-    required this.pausePlayback,
-    this.onMicrophoneUse,
-  });
-
-  final Microphone microphone;
-  final DateTime Function() now;
-  final Future<Directory> Function() temporaryDirectory;
-  final AudioRecorder Function() createRecorder;
-  final Future<void> Function() pausePlayback;
-
-  final Future<void> Function(bool)? onMicrophoneUse;
-
+final class const NativeVoiceRecorder({
+  required final Microphone microphone,
+  required final DateTime Function() now,
+  required final Future<Directory> Function() temporaryDirectory,
+  required final AudioRecorder Function() createRecorder,
+  required final Future<void> Function() pausePlayback,
+  final Future<void> Function(bool)? onMicrophoneUse,
+}) implements VoiceRecorder {
   @override
   Future<({VoiceRecording? recording, MicrophoneAccess access})> start() async {
     final claim = microphone.claim(MicrophoneUse.voiceMessage);
@@ -68,21 +58,13 @@ final class NativeVoiceRecorder implements VoiceRecorder {
   }
 }
 
-final class _NativeRecording implements VoiceRecording {
-  const new(
-    this.claim,
-    this.recorder,
-    this.file,
-    this.name,
-    this.onMicrophoneUse,
-  );
-
-  final MicrophoneClaim claim;
-  final Future<void> Function(bool)? onMicrophoneUse;
-  final AudioRecorder recorder;
-  final File file;
-  final String name;
-
+final class const _NativeRecording(
+  final MicrophoneClaim claim,
+  final AudioRecorder recorder,
+  final File file,
+  final String name,
+  final Future<void> Function(bool)? onMicrophoneUse,
+) implements VoiceRecording {
   @override
   Future<OutgoingAttachment> finish() async {
     try {

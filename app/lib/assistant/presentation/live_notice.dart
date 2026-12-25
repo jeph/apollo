@@ -5,15 +5,11 @@ import 'package:apollo/live/domain/live_microphone.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// What the user can do about a [LiveNotice] with one tap.
-enum LiveRemedy {
+enum LiveRemedy(final String label) {
   retry('Try again'),
   allowMicrophone('Allow'),
   allowBubble('Allow'),
-  openSettings('Open settings');
-
-  new(this.label);
-
-  final String label;
+  openSettings('Open settings'),
 }
 
 typedef LiveNotice = ({

@@ -11,23 +11,17 @@ typedef AttachmentLoader = Future<List<OutgoingAttachment>> Function(
   List<OutgoingAttachment> existing,
 );
 
-class AttachmentDropTarget extends StatefulWidget {
-  const new({
-    required this.canDrop,
-    required this.onDrop,
-    required this.child,
-    super.key,
-  });
-
-  final bool Function() canDrop;
-  final ValueChanged<AttachmentLoader> onDrop;
-  final Widget child;
-
+class const AttachmentDropTarget({
+  required final bool Function() canDrop,
+  required final ValueChanged<AttachmentLoader> onDrop,
+  required final Widget child,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<AttachmentDropTarget> createState() => _AttachmentDropTargetState();
 }
 
-class _AttachmentDropTargetState extends State<AttachmentDropTarget> {
+class _AttachmentDropTargetState() extends State<AttachmentDropTarget> {
   bool _hovering = false;
 
   @override

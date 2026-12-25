@@ -14,24 +14,20 @@ const _lost = 'Hermes stopped before it was done.';
 ///
 /// Hermes works in turns, and one reply covers everything the user said during
 /// the turn.
-final class ChatFollower {
-  new({
-    required this._emit,
-    required this._onReadThrough,
-    required this._onLeftUnread,
-    required this._lastMessageId,
-    bool hasUnread = false,
-  }) {
-    if (hasUnread) _read.add(_lastMessageId, isKnown: false);
-  }
-
-  final void Function(LiveChatEvent) _emit;
+final class ChatFollower({
+  required final void Function(LiveChatEvent) _emit,
 
   /// The chat counts as read up to this message.
-  final void Function(int messageId) _onReadThrough;
+  required final void Function(int messageId) _onReadThrough,
 
   /// No news comes of what Hermes sent with this event ID.
-  final void Function(String eventId) _onLeftUnread;
+  required final void Function(String eventId) _onLeftUnread,
+  required var int _lastMessageId,
+  bool hasUnread = false,
+}) {
+  this {
+    if (hasUnread) _read.add(_lastMessageId, isKnown: false);
+  }
 
   final ReadProgress _read = ReadProgress();
   final _requests = <String, _Request>{};
@@ -40,7 +36,6 @@ final class ChatFollower {
 
   /// Of the failure that is being followed, until news has come of it.
   String? _failureEventId;
-  int _lastMessageId;
   _Turn? _turn;
 
   /// The latest message known here. Anything newer was missed.
@@ -376,34 +371,31 @@ String _spoken(IncomingChatMessage message) {
   return text.isEmpty ? 'The answer is in the chat.' : text;
 }
 
-final class _Request {
-  new(this.id, this.text);
-
-  final String id;
+final class _Request(
+  final String id,
 
   /// Null for an answer, which says little about what the user wanted.
-  final String? text;
-
+  final String? text,
+) {
   /// Until its outcome is known. The reply to a later retry still counts as
   /// the result.
   bool isOpen = true;
 }
 
-final class _Turn {
-  new({this.startedBy, this.isConfirmed = false})
-    : latestMessageId = startedBy {
-    if (startedBy case final messageId?) messageIds.add(messageId);
-  }
-
-  String? startedBy;
+final class _Turn({
+  var String? startedBy,
 
   /// Whether Hermes will say when this turn ends. If not, its reply is the end.
-  bool isConfirmed;
+  var bool isConfirmed = false,
+}) {
+  this {
+    if (startedBy case final messageId?) messageIds.add(messageId);
+  }
 
   bool isStopping = false;
 
   /// What the user said last in it, here or on another device.
-  String? latestMessageId;
+  String? latestMessageId = startedBy;
 
   /// What the reply will cover.
   final Set<String> messageIds = {};

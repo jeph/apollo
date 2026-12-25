@@ -18,11 +18,8 @@ Future<void> recordBubbleNotification(String id) async {
   }
 }
 
-final class AndroidBubbles implements BubblePlatform {
-  const new(this._channel);
-
-  final MethodChannel _channel;
-
+final class const AndroidBubbles(final MethodChannel _channel)
+    implements BubblePlatform {
   @override
   void listen({
     required void Function(bool) onVisibility,

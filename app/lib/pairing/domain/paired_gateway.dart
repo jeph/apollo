@@ -5,30 +5,21 @@ import 'package:apollo/rpc/domain/rpc_models.dart';
 import 'package:meta/meta.dart';
 
 @immutable
-final class PairedGateway {
-  new({
-    required this.relayUri,
-    required this.mailboxId,
-    required this.pluginPublicKey,
-    required this.deviceId,
-    required this.deviceSecret,
-    required this.previewKey,
-    required this.gatewayFingerprint,
-    this.relayPassword,
-  }) {
+final class PairedGateway({
+  required final Uri relayUri,
+  required final String mailboxId,
+  required final Uint8List pluginPublicKey,
+  required final String deviceId,
+  required final Uint8List deviceSecret,
+  required final Uint8List previewKey,
+  required final String gatewayFingerprint,
+  final String? relayPassword,
+}) {
+  this {
     if (deviceId.trim().isEmpty) {
       throw ArgumentError.value(deviceId, 'deviceId', 'must not be empty');
     }
   }
-
-  final Uri relayUri;
-  final String mailboxId;
-  final Uint8List pluginPublicKey;
-  final String deviceId;
-  final Uint8List deviceSecret;
-  final Uint8List previewKey;
-  final String gatewayFingerprint;
-  final String? relayPassword;
 
   String get formattedFingerprint =>
       formatGatewayFingerprint(gatewayFingerprint);

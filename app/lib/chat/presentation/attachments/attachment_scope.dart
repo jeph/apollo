@@ -7,41 +7,25 @@ import 'package:apollo/chat/domain/voice_playback.dart';
 import 'package:apollo/chat/domain/voice_recorder.dart';
 import 'package:material_ui/material_ui.dart';
 
-final class VideoFiles {
-  const new({
-    required this.open,
-    required this.save,
-    required this.temporaryDirectory,
-    required this.poster,
-    required this.remember,
-  });
-  final Uint8List? Function(ChatAttachment) poster;
-  final void Function(ChatAttachment, Uint8List) remember;
+final class const VideoFiles({
+  required final Future<File> Function(ChatAttachment, void Function(double))
+  open,
+  required final Future<bool> Function(ChatAttachment, File) save,
+  required final Future<Directory> Function() temporaryDirectory,
+  required final Uint8List? Function(ChatAttachment) poster,
+  required final void Function(ChatAttachment, Uint8List) remember,
+});
 
-  final Future<File> Function(ChatAttachment, void Function(double)) open;
-  final Future<bool> Function(ChatAttachment, File) save;
-  final Future<Directory> Function() temporaryDirectory;
-}
-
-class AttachmentScope extends InheritedWidget {
-  const new({
-    required this.files,
-    required this.recorder,
-    required this.playback,
-    required this.download,
-    required this.videos,
-    required this.openPdf,
-    required super.child,
-    super.key,
-  });
-
-  final AttachmentFiles files;
-  final OpenPdf openPdf;
-  final VideoFiles videos;
-  final VoiceRecorder recorder;
-  final VoicePlayback playback;
-  final Future<Uint8List> Function(ChatAttachment) download;
-
+class const AttachmentScope({
+  required final AttachmentFiles files,
+  required final VoiceRecorder recorder,
+  required final VoicePlayback playback,
+  required final Future<Uint8List> Function(ChatAttachment) download,
+  required final VideoFiles videos,
+  required final OpenPdf openPdf,
+  required super.child,
+  super.key,
+}) extends InheritedWidget {
   static AttachmentScope of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<AttachmentScope>()!;
 

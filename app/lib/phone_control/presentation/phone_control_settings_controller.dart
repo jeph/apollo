@@ -18,13 +18,14 @@ enum PhoneControlRequest {
   openAppInfo,
 }
 
-final class PhoneControlSettingsController extends ChangeNotifier {
-  new(this._ports, {required this._saveScreenOn}) {
+final class PhoneControlSettingsController(
+  final PhoneControlSettingsPorts _ports, {
+  required final Future<void> Function() _saveScreenOn,
+}) extends ChangeNotifier {
+  this {
     _changes = _ports.platform.changes.listen((_) => unawaited(refresh()));
   }
 
-  final PhoneControlSettingsPorts _ports;
-  final Future<void> Function() _saveScreenOn;
   late final StreamSubscription<void> _changes;
   final _latest = <PhoneControlRequest, Object>{};
   final _errors = <PhoneControlRequest, String>{};

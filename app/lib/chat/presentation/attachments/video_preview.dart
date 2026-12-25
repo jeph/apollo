@@ -10,11 +10,8 @@ import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
-class VideoPoster extends StatelessWidget {
-  const new({required this.image, super.key});
-
-  final Uint8List? image;
-
+class const VideoPoster({required final Uint8List? image, super.key})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AspectRatio(
     aspectRatio: 16 / 9,
@@ -47,30 +44,23 @@ class VideoPoster extends StatelessWidget {
   );
 }
 
-class VideoPreview extends StatefulWidget {
-  const new({
-    required this.name,
-    required this.load,
-    required this.save,
-    required this.onFrame,
-    required this.pauseAudio,
-    super.key,
-  });
-
-  final String name;
-  final Future<({File file, Directory? temporary})> Function(
+class const VideoPreview({
+  required final String name,
+  required final Future<({File file, Directory? temporary})> Function(
     void Function(double),
   )
-  load;
-  final Future<bool> Function(File) save;
-  final void Function(Uint8List)? onFrame;
-  final Future<void> Function() pauseAudio;
-
+  load,
+  required final Future<bool> Function(File) save,
+  required final void Function(Uint8List)? onFrame,
+  required final Future<void> Function() pauseAudio,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<VideoPreview> createState() => _VideoPreviewState();
 }
 
-class _VideoPreviewState extends State<VideoPreview>
+class _VideoPreviewState()
+    extends State<VideoPreview>
     with WidgetsBindingObserver {
   final GlobalKey _boundary = GlobalKey();
   VideoPlayerController? _player;

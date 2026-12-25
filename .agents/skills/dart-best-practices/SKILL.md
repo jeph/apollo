@@ -735,6 +735,23 @@ class Logger {
 }
 ```
 
+#### PREFER a primary constructor for classes that mostly store their parameters (Dart 3.13+)
+Declare each field once in the class header. Setup code goes in a `this { ... }` body. Keep an in-body `new` for `@immutable` classes that copy or validate a parameter (such as `List.unmodifiable`), because `prefer_const_constructors_in_immutables` wrongly asks for `const` there. Don't add `()` to plain enums.
+
+```dart
+// Good
+class const UserTile({required final User user, super.key})
+    extends StatelessWidget { ... }
+
+// Bad
+class UserTile extends StatelessWidget {
+  const new({required this.user, super.key});
+
+  final User user;
+  ...
+}
+```
+
 #### DON'T use `new` at call sites and DON'T use `const` redundantly
 Omit `const` inside already-const contexts (const collection literals, const constructor calls, metadata annotations, const initializers, switch case patterns — not default parameter values).
 

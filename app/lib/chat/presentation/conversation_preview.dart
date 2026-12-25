@@ -5,16 +5,14 @@ import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 
-class ConversationPreview extends StatefulWidget {
-  const new({
-    required this.text,
-    required this.style,
-    this.prefix = '',
-    this.streaming = false,
-    this.plain = false,
-    super.key,
-  });
-
+class const ConversationPreview({
+  required final String text,
+  required final TextStyle style,
+  final String prefix = '',
+  final bool streaming = false,
+  final bool plain = false,
+  super.key,
+}) extends StatefulWidget {
   factory title(Conversation conversation, {required TextStyle style}) =>
       ConversationPreview(
         text: resolveConversationDisplayTitle(conversation),
@@ -22,17 +20,11 @@ class ConversationPreview extends StatefulWidget {
         plain: conversation.title?.trim().isNotEmpty ?? false,
       );
 
-  final String text;
-  final TextStyle style;
-  final String prefix;
-  final bool streaming;
-  final bool plain;
-
   @override
   State<ConversationPreview> createState() => _ConversationPreviewState();
 }
 
-class _ConversationPreviewState extends State<ConversationPreview> {
+class _ConversationPreviewState() extends State<ConversationPreview> {
   static final _markup = RegExp(r'[*_`~\[<&\\@]|://|www\.|^(?:#{1,6}|[-+>]) ');
   (String, bool, Color)? _source;
   late TextSpan _span;

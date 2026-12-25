@@ -4,11 +4,9 @@ import 'package:apollo/overlay/domain/bubble_platform.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
-final class BubbleController extends ChangeNotifier
+final class BubbleController(final BubblePlatform _platform)
+    extends ChangeNotifier
     with WidgetsBindingObserver {
-  new(this._platform);
-
-  final BubblePlatform _platform;
   final _selections = StreamController<String?>.broadcast();
   final _closures = StreamController<String>.broadcast();
   BubbleState _state = (enabled: false, expanded: false);

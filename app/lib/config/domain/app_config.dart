@@ -3,16 +3,14 @@ import 'package:apollo/config/domain/log_level.dart';
 import 'package:meta/meta.dart';
 
 @immutable
-final class AppConfig {
-  const new({
-    required this.environment,
-    required this.appName,
-    required this.appId,
-    required this.minimumLogLevel,
-    required this.allowCleartextRelay,
-    required this.showDebugBanner,
-  });
-
+final class const AppConfig({
+  required final AppEnvironment environment,
+  required final String appName,
+  required final String appId,
+  required final LogLevel minimumLogLevel,
+  required final bool allowCleartextRelay,
+  required final bool showDebugBanner,
+}) {
   factory forEnvironment(
     AppEnvironment environment, {
     required bool isReleaseMode,
@@ -36,13 +34,6 @@ final class AppConfig {
       ),
     };
   }
-
-  final AppEnvironment environment;
-  final String appName;
-  final String appId;
-  final LogLevel minimumLogLevel;
-  final bool allowCleartextRelay;
-  final bool showDebugBanner;
 
   bool get isProd => environment == AppEnvironment.prod;
 

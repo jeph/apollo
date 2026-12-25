@@ -3,12 +3,11 @@ import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:material_ui/material_ui.dart';
 
-class ApolloSettingsPage extends StatelessWidget {
-  const new({required this.title, required this.children, super.key});
-
-  final String title;
-  final List<Widget> children;
-
+class const ApolloSettingsPage({
+  required final String title,
+  required final List<Widget> children,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -31,11 +30,8 @@ class ApolloSettingsPage extends StatelessWidget {
   );
 }
 
-class ApolloSettingsNote extends StatelessWidget {
-  const new(this.text, {super.key});
-
-  final String text;
-
+class const ApolloSettingsNote(final String text, {super.key})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;

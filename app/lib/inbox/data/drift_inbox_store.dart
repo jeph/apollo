@@ -4,11 +4,7 @@ import 'package:apollo/shared/utc_epoch.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/drift.dart';
 
-final class DriftInboxStore {
-  const new(this._db);
-
-  final ApolloDatabase _db;
-
+final class const DriftInboxStore(final ApolloDatabase _db) {
   Stream<List<InboxCard>> watchInbox() {
     final query = _db.select(_db.inboxCardsTable)
       ..orderBy([

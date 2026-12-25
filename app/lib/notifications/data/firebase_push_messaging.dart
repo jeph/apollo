@@ -6,13 +6,11 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/services.dart';
 
-final class FirebasePushMessaging implements PushMessaging {
-  const new(this._client, this._installations, this._notifications);
-
-  final FirebaseMessaging _client;
-  final FirebaseInstallations _installations;
-  final AndroidNotifications? _notifications;
-
+final class const FirebasePushMessaging(
+  final FirebaseMessaging _client,
+  final FirebaseInstallations _installations,
+  final AndroidNotifications? _notifications,
+) implements PushMessaging {
   static Future<FirebasePushMessaging?> initialize({
     required AndroidNotifications? notifications,
   }) async {

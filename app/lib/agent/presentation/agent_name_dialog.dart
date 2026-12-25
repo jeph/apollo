@@ -8,16 +8,13 @@ import 'package:material_ui/material_ui.dart';
 const _charactersLeftWhenCounted = 8;
 const _minHeightWithHeader = 400.0;
 
-class AgentNameDialog extends StatefulWidget {
-  const new({required this.initialName, super.key});
-
-  final String initialName;
-
+class const AgentNameDialog({required final String initialName, super.key})
+    extends StatefulWidget {
   @override
   State<AgentNameDialog> createState() => _AgentNameDialogState();
 }
 
-class _AgentNameDialogState extends State<AgentNameDialog> {
+class _AgentNameDialogState() extends State<AgentNameDialog> {
   late final _name = TextEditingController(text: widget.initialName);
 
   @override
@@ -70,9 +67,7 @@ class _AgentNameDialogState extends State<AgentNameDialog> {
   }
 }
 
-class _Header extends StatelessWidget {
-  const new();
-
+class const _Header() extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -103,12 +98,10 @@ class _Header extends StatelessWidget {
   }
 }
 
-class _NameField extends StatelessWidget {
-  const new({required this.controller, required this.onSubmitted});
-
-  final TextEditingController controller;
-  final VoidCallback onSubmitted;
-
+class const _NameField({
+  required final TextEditingController controller,
+  required final VoidCallback onSubmitted,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;

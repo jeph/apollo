@@ -5,18 +5,17 @@ import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/pairing/presentation/pairing_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
-final class NotificationPermissionScreen extends StatefulWidget {
-  const new({required this.onAllow, required this.onSkip, super.key});
-
-  final Future<void> Function() onAllow;
-  final VoidCallback onSkip;
-
+final class const NotificationPermissionScreen({
+  required final Future<void> Function() onAllow,
+  required final VoidCallback onSkip,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<NotificationPermissionScreen> createState() =>
       _NotificationPermissionScreenState();
 }
 
-final class _NotificationPermissionScreenState
+final class _NotificationPermissionScreenState()
     extends State<NotificationPermissionScreen> {
   var _requesting = false;
 
@@ -82,9 +81,7 @@ final class _NotificationPermissionScreenState
   }
 }
 
-final class _PermissionExplanation extends StatelessWidget {
-  const new();
-
+final class const _PermissionExplanation() extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -119,11 +116,7 @@ final class _PermissionExplanation extends StatelessWidget {
   }
 }
 
-final class _Benefit extends StatelessWidget {
-  const new(this.text);
-
-  final String text;
-
+final class const _Benefit(final String text) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -147,9 +140,7 @@ final class _Benefit extends StatelessWidget {
   }
 }
 
-final class _NotificationPreview extends StatelessWidget {
-  const new();
-
+final class const _NotificationPreview() extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;

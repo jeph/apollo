@@ -22,17 +22,12 @@ typedef DatabaseTaskRunner = Future<T> Function<T>(
 Future<T> _runInTemporaryIsolate<T>(ApolloDatabase db, DatabaseTask<T> task) =>
     db.computeWithDatabase(connect: ApolloDatabase.new, computation: task);
 
-final class DriftMessageRepository implements MessageRepository {
-  new(
-    this._db, {
-    Sha256Digest? sha256,
-    this._runInBackground = _runInTemporaryIsolate,
-  }) : _sha256 = sha256 ?? CryptographySha256Digest();
-
-  final ApolloDatabase _db;
-  final Sha256Digest _sha256;
-  final DatabaseTaskRunner _runInBackground;
-
+final class DriftMessageRepository(
+  final ApolloDatabase _db, {
+  Sha256Digest? sha256,
+  final DatabaseTaskRunner _runInBackground = _runInTemporaryIsolate,
+}) implements MessageRepository {
+  final Sha256Digest _sha256 = sha256 ?? CryptographySha256Digest();
   @override
   Stream<MessageWindow> watchByConversation(
     String conversationId, {
@@ -635,19 +630,12 @@ final class DriftMessageRepository implements MessageRepository {
 
 typedef _Floor = ({int serverMessageId, int createdAtMs});
 
-final class _Timeline {
-  const new({
-    this.limit,
-    this.floor,
-    this.messages = const [],
-    this.lastLocalId = 0,
-  });
-
-  final int? limit;
-  final _Floor? floor;
-  final List<ChatMessage> messages;
-  final int lastLocalId;
-
+final class const _Timeline({
+  final int? limit,
+  final _Floor? floor,
+  final List<ChatMessage> messages = const [],
+  final int lastLocalId = 0,
+}) {
   MessageWindow get window =>
       MessageWindow(messages: messages, hasOlder: floor != null);
 

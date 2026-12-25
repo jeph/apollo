@@ -28,12 +28,11 @@ String conversationEmojiFor(String? emoji) {
   return glyph == null || glyph.isEmpty ? '💬' : glyph;
 }
 
-class ConversationAvatar extends StatelessWidget {
-  const new({required this.conversation, required this.diameter, super.key});
-
-  final Conversation conversation;
-  final double diameter;
-
+class const ConversationAvatar({
+  required final Conversation conversation,
+  required final double diameter,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ExcludeSemantics(

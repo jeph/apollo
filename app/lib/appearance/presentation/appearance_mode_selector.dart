@@ -2,12 +2,11 @@ import 'package:apollo/appearance/domain/appearance_mode.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
-class AppearanceModeSelector extends StatelessWidget {
-  const new({required this.selected, required this.onChanged, super.key});
-
-  final AppearanceMode selected;
-  final ValueChanged<AppearanceMode> onChanged;
-
+class const AppearanceModeSelector({
+  required final AppearanceMode selected,
+  required final ValueChanged<AppearanceMode> onChanged,
+  super.key,
+}) extends StatelessWidget {
   static const List<ApolloSegmentOption<AppearanceMode>> _options = [
     ApolloSegmentOption(
       value: AppearanceMode.auto,

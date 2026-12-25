@@ -20,13 +20,9 @@ typedef UpdateStatus = ({
 
 typedef UpdateReport = ({UpdateStatus status, bool open, bool announce});
 
-final class UpdateFailure implements Exception {
-  const new(this.message);
+final class const UpdateFailure(final String message) implements Exception;
 
-  final String message;
-}
-
-abstract interface class UpdatePlatform {
+abstract interface class UpdatePlatform() {
   void listen(void Function()? onChanged);
   Future<UpdateReport> status();
   Future<void> run(UpdateAction action);

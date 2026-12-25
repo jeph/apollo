@@ -1,9 +1,7 @@
 enum ConversationMatch { none, similar, exact }
 
-final class ConversationSearch {
-  new(String query) : _query = query.trim().toLowerCase();
-
-  final String _query;
+final class ConversationSearch(String query) {
+  final String _query = query.trim().toLowerCase();
   late final List<_Term> _terms = _tokens
       .allMatches(_query)
       .map(_Term.new)
@@ -37,13 +35,10 @@ final class ConversationSearch {
 
 final _tokens = RegExp(r'([\p{L}\p{M}]+)|\p{N}+|\S', unicode: true);
 
-final class _Term {
-  new(RegExpMatch token)
-    : text = token[0]!,
-      letters = token[1]?.runes.toList(growable: false) ?? const <int>[];
-
-  final String text;
-  final List<int> letters;
+final class _Term(RegExpMatch token) {
+  final String text = token[0]!;
+  final List<int> letters =
+      token[1]?.runes.toList(growable: false) ?? const <int>[];
   late final int edits = _allowedEdits(letters.length);
 
   bool matches(RegExpMatch token) {

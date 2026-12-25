@@ -18,19 +18,12 @@ enum ScreenShareEnding { stopped, locked, screenshot }
 enum ScreenObstacle { blocked, hidden }
 
 @immutable
-sealed class ScreenShareEvent {
-  const new();
-}
+sealed class const ScreenShareEvent();
 
-final class ScreenShareStarted extends ScreenShareEvent {
-  const new();
-}
+final class const ScreenShareStarted() extends ScreenShareEvent;
 
-final class ScreenShareRefused extends ScreenShareEvent {
-  const new(this.reason);
-
-  final ScreenShareRefusal reason;
-
+final class const ScreenShareRefused(final ScreenShareRefusal reason)
+    extends ScreenShareEvent {
   @override
   bool operator ==(Object other) =>
       other is ScreenShareRefused && reason == other.reason;
@@ -41,15 +34,10 @@ final class ScreenShareRefused extends ScreenShareEvent {
 
 /// The last [ScreenLook] is out of date. The next one follows once the screen
 /// is still.
-final class ScreenChanged extends ScreenShareEvent {
-  const new();
-}
+final class const ScreenChanged() extends ScreenShareEvent;
 
-final class ScreenShareEnded extends ScreenShareEvent {
-  const new(this.ending);
-
-  final ScreenShareEnding ending;
-
+final class const ScreenShareEnded(final ScreenShareEnding ending)
+    extends ScreenShareEvent {
   @override
   bool operator ==(Object other) =>
       other is ScreenShareEnded && ending == other.ending;
@@ -59,22 +47,13 @@ final class ScreenShareEnded extends ScreenShareEvent {
 }
 
 /// What the screen shows, without Apollo's own bubble and cards.
-sealed class ScreenLook extends ScreenShareEvent {
-  const new();
-}
+sealed class const ScreenLook() extends ScreenShareEvent;
 
 /// Upright, at most 720 pixels on the short side and 1600 on the long one.
-final class ScreenPicture extends ScreenLook {
-  const new(this.jpeg);
+final class const ScreenPicture(final Uint8List jpeg) extends ScreenLook;
 
-  final Uint8List jpeg;
-}
-
-final class ScreenUnseen extends ScreenLook {
-  const new(this.obstacle);
-
-  final ScreenObstacle obstacle;
-
+final class const ScreenUnseen(final ScreenObstacle obstacle)
+    extends ScreenLook {
   @override
   bool operator ==(Object other) =>
       other is ScreenUnseen && obstacle == other.obstacle;
@@ -83,7 +62,7 @@ final class ScreenUnseen extends ScreenLook {
   int get hashCode => obstacle.hashCode;
 }
 
-abstract interface class ScreenShare {
+abstract interface class ScreenShare() {
   /// Asks for Android's permission when subscribed, and shares until the
   /// subscription is cancelled. A refusal or an ending closes the stream.
   Stream<ScreenShareEvent> share();

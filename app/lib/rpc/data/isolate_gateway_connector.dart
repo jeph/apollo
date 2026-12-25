@@ -7,11 +7,9 @@ import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 
-final class IsolateGatewayConnector implements GatewayConnector {
-  const new(this._createConnector);
-
-  final GatewayConnector Function() _createConnector;
-
+final class const IsolateGatewayConnector(
+  final GatewayConnector Function() _createConnector,
+) implements GatewayConnector {
   @override
   Future<GatewayChannel> connect({
     required RelayConnectionTarget target,
@@ -49,63 +47,30 @@ typedef _ConnectionRequest = ({
   SyncPosition? syncFrom,
 });
 
-sealed class _Command {
-  const new();
-}
+sealed class const _Command();
 
-final class _Send extends _Command {
-  const new(this.message);
+final class const _Send(final Object? message) extends _Command;
 
-  final Object? message;
-}
+final class const _CheckConnection(final Duration interval) extends _Command;
 
-final class _CheckConnection extends _Command {
-  const new(this.interval);
+final class const _CheckConnectionNow(final Duration patience) extends _Command;
 
-  final Duration interval;
-}
+final class const _Close() extends _Command;
 
-final class _CheckConnectionNow extends _Command {
-  const new(this.patience);
+sealed class const _Event();
 
-  final Duration patience;
-}
+final class const _Opened(final SendPort commands) extends _Event;
 
-final class _Close extends _Command {
-  const new();
-}
+final class const _Received(final Object? message) extends _Event;
 
-sealed class _Event {
-  const new();
-}
+final class const _Failed(final Object error, final StackTrace stackTrace)
+    extends _Event;
 
-final class _Opened extends _Event {
-  const new(this.commands);
+final class const _Closed(final RpcTransportException? remoteEnd)
+    extends _Event;
 
-  final SendPort commands;
-}
-
-final class _Received extends _Event {
-  const new(this.message);
-
-  final Object? message;
-}
-
-final class _Failed extends _Event {
-  const new(this.error, this.stackTrace);
-
-  final Object error;
-  final StackTrace stackTrace;
-}
-
-final class _Closed extends _Event {
-  const new(this.remoteEnd);
-
-  final RpcTransportException? remoteEnd;
-}
-
-final class _IsolateGatewayChannel implements GatewayChannel {
-  new() {
+final class _IsolateGatewayChannel() implements GatewayChannel {
+  this {
     _events.listen((event) => _handle(event as _Event?));
   }
 

@@ -28,7 +28,7 @@ typedef LookFirst = Future<LookAnswer> Function(
 
 /// Takes what the user asks for in one call into the chat, and brings back what
 /// Hermes does there.
-abstract interface class LiveChat {
+abstract interface class LiveChat() {
   /// The chat only exists once something was handed over in it.
   String get conversationId;
 
@@ -80,15 +80,9 @@ abstract interface class LiveChat {
 }
 
 @immutable
-sealed class LiveChatEvent {
-  const new();
-}
+sealed class const LiveChatEvent();
 
-final class NewsArrived extends LiveChatEvent {
-  const new(this.news);
-
-  final News news;
-
+final class const NewsArrived(final News news) extends LiveChatEvent {
   @override
   bool operator ==(Object other) => other is NewsArrived && news == other.news;
 
@@ -100,11 +94,7 @@ final class NewsArrived extends LiveChatEvent {
 }
 
 /// The user answered it in the chat, or it is no longer true.
-final class NewsWithdrawn extends LiveChatEvent {
-  const new(this.newsId);
-
-  final String newsId;
-
+final class const NewsWithdrawn(final String newsId) extends LiveChatEvent {
   @override
   bool operator ==(Object other) =>
       other is NewsWithdrawn && newsId == other.newsId;
@@ -117,11 +107,7 @@ final class NewsWithdrawn extends LiveChatEvent {
 }
 
 /// For the voice to know, but not to bring up by itself.
-final class ProgressNoted extends LiveChatEvent {
-  const new(this.text);
-
-  final String text;
-
+final class const ProgressNoted(final String text) extends LiveChatEvent {
   @override
   bool operator ==(Object other) =>
       other is ProgressNoted && text == other.text;
@@ -134,11 +120,8 @@ final class ProgressNoted extends LiveChatEvent {
 }
 
 /// Comes after the news about the request.
-final class RequestFinished extends LiveChatEvent {
-  const new(this.requestId);
-
-  final String requestId;
-
+final class const RequestFinished(final String requestId)
+    extends LiveChatEvent {
   @override
   bool operator ==(Object other) =>
       other is RequestFinished && requestId == other.requestId;
@@ -151,11 +134,8 @@ final class RequestFinished extends LiveChatEvent {
 }
 
 /// Null also while there is no connection to answer it over.
-final class ApprovalChanged extends LiveChatEvent {
-  const new(this.approval);
-
-  final LiveApproval? approval;
-
+final class const ApprovalChanged(final LiveApproval? approval)
+    extends LiveChatEvent {
   @override
   bool operator ==(Object other) =>
       other is ApprovalChanged && approval == other.approval;
@@ -168,18 +148,14 @@ final class ApprovalChanged extends LiveChatEvent {
 }
 
 /// The user said that Hermes should stop, which it may take a while to do.
-final class StopAsked extends LiveChatEvent {
-  const new();
-}
+final class const StopAsked() extends LiveChatEvent;
 
 /// The voice has asked the user to show the screen.
-final class ScreenNeeded extends LiveChatEvent {
-  const new(this.question);
-
+final class const ScreenNeeded(
   /// Has to go to [LiveChat.handOver]. Null when the voice hands it over by
   /// itself or has done so before.
-  final String? question;
-
+  final String? question,
+) extends LiveChatEvent {
   @override
   bool operator ==(Object other) =>
       other is ScreenNeeded && question == other.question;
@@ -192,18 +168,13 @@ final class ScreenNeeded extends LiveChatEvent {
 }
 
 /// The user said that they no longer want to share the screen.
-final class ScreenLeft extends LiveChatEvent {
-  const new();
-}
+final class const ScreenLeft() extends LiveChatEvent;
 
 /// The spoken request Hermes may see the screen and control the phone for. Null
 /// once Hermes is done, was asked to stop, or can't be reached, and while it
 /// works on something else.
-final class PhoneTaskChanged extends LiveChatEvent {
-  const new(this.task);
-
-  final PhoneTask? task;
-
+final class const PhoneTaskChanged(final PhoneTask? task)
+    extends LiveChatEvent {
   @override
   bool operator ==(Object other) =>
       other is PhoneTaskChanged && task == other.task;

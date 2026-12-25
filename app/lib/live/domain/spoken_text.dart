@@ -27,9 +27,8 @@ String spokenText(String markdown, {bool mentionsHidden = false}) {
 String withoutAddresses(String text) =>
     text.replaceAll(_address, '(link in the chat)');
 
-final class _SpokenText implements md.NodeVisitor {
-  new({required this._mentionsHidden});
-
+final class _SpokenText({required final bool _mentionsHidden})
+    implements md.NodeVisitor {
   static const _silent = {'pre', 'img', 'sup', 'section'};
   static const _mentions = {
     'pre': 'There is code in the chat.',
@@ -54,7 +53,6 @@ final class _SpokenText implements md.NodeVisitor {
     'br',
   };
 
-  final bool _mentionsHidden;
   final _mentioned = <String>{};
   final _buffer = StringBuffer();
 

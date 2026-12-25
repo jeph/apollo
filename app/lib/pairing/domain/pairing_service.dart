@@ -9,53 +9,29 @@ import 'package:apollo/rpc/domain/rpc_models.dart';
 import 'package:apollo/shared/base64url.dart';
 import 'package:apollo/shared/crypto/sha256_digest.dart';
 
-sealed class PairingAttemptResult {
-  const new();
-}
+sealed class const PairingAttemptResult();
 
-final class PairingSucceeded extends PairingAttemptResult {
-  const new(this.gateway);
+final class const PairingSucceeded(final PairedGateway gateway)
+    extends PairingAttemptResult;
 
-  final PairedGateway gateway;
-}
+final class const PairingCodeInvalid(final String message)
+    extends PairingAttemptResult;
 
-final class PairingCodeInvalid extends PairingAttemptResult {
-  const new(this.message);
+final class const PairingCodeExpired() extends PairingAttemptResult;
 
-  final String message;
-}
+final class const PairingVersionMismatch(final ProtocolMismatch mismatch)
+    extends PairingAttemptResult;
 
-final class PairingCodeExpired extends PairingAttemptResult {
-  const new();
-}
+final class const PairingConnectionFailed(final String message)
+    extends PairingAttemptResult;
 
-final class PairingVersionMismatch extends PairingAttemptResult {
-  const new(this.mismatch);
-
-  final ProtocolMismatch mismatch;
-}
-
-final class PairingConnectionFailed extends PairingAttemptResult {
-  const new(this.message);
-
-  final String message;
-}
-
-final class PairingService {
-  const new({
-    required this._credentialRepository,
-    required this._gatewayConnector,
-    required this._sha256,
-    required this._deviceNameProvider,
-    required this._allowCleartextRelay,
-  });
-
-  final GatewayCredentialRepository _credentialRepository;
-  final PairingGatewayConnector _gatewayConnector;
-  final Sha256Digest _sha256;
-  final DeviceNameProvider _deviceNameProvider;
-  final bool _allowCleartextRelay;
-
+final class const PairingService({
+  required final GatewayCredentialRepository _credentialRepository,
+  required final PairingGatewayConnector _gatewayConnector,
+  required final Sha256Digest _sha256,
+  required final DeviceNameProvider _deviceNameProvider,
+  required final bool _allowCleartextRelay,
+}) {
   Future<PairedGateway?> loadPairedGateway() {
     return _credentialRepository.load();
   }

@@ -52,17 +52,17 @@ Future<void> showActivityStepDetailSheet(
   );
 }
 
-class ActivityStepDetailSheet extends StatefulWidget {
-  const new({required this.step, super.key});
-
-  final ValueListenable<ActivityStep> step;
-
+class const ActivityStepDetailSheet({
+  required final ValueListenable<ActivityStep> step,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<ActivityStepDetailSheet> createState() =>
       _ActivityStepDetailSheetState();
 }
 
-class _ActivityStepDetailSheetState extends State<ActivityStepDetailSheet>
+class _ActivityStepDetailSheetState()
+    extends State<ActivityStepDetailSheet>
     with ClipboardCopyFeedbackMixin {
   static const _followThreshold = 24.0;
 
@@ -158,12 +158,10 @@ class _ActivityStepDetailSheetState extends State<ActivityStepDetailSheet>
   }
 }
 
-class _DetailSheetHeader extends StatelessWidget {
-  const new({required this.step, required this.onClose});
-
-  final ActivityStep step;
-  final VoidCallback onClose;
-
+class const _DetailSheetHeader({
+  required final ActivityStep step,
+  required final VoidCallback onClose,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -196,11 +194,8 @@ class _DetailSheetHeader extends StatelessWidget {
   }
 }
 
-class _ThoughtDetailBody extends StatelessWidget {
-  const new({required this.step});
-
-  final ActivityStep step;
-
+class const _ThoughtDetailBody({required final ActivityStep step})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -226,11 +221,8 @@ class _ThoughtDetailBody extends StatelessWidget {
   }
 }
 
-class _ToolDetailBody extends StatelessWidget {
-  const new({required this.step});
-
-  final ActivityStep step;
-
+class const _ToolDetailBody({required final ActivityStep step})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -299,12 +291,8 @@ class _ToolDetailBody extends StatelessWidget {
   }
 }
 
-class _SectionHeading extends StatelessWidget {
-  const new({required this.label, this.color});
-
-  final String label;
-  final Color? color;
-
+class const _SectionHeading({required final String label, final Color? color})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -316,11 +304,9 @@ class _SectionHeading extends StatelessWidget {
   }
 }
 
-class _StructuredResultList extends StatelessWidget {
-  const new({required this.results});
-
-  final ActivityStepStructuredResults results;
-
+class const _StructuredResultList({
+  required final ActivityStepStructuredResults results,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -336,11 +322,8 @@ class _StructuredResultList extends StatelessWidget {
   }
 }
 
-class _ResultRow extends StatelessWidget {
-  const new({required this.item});
-
-  final ActivityStepResultItem item;
-
+class const _ResultRow({required final ActivityStepResultItem item})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;

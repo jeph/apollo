@@ -8,15 +8,15 @@ import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/chat/domain/shared_content.dart';
 import 'package:flutter/services.dart';
 
-final class MethodChannelSharedContentReceiver
-    implements SharedContentReceiver {
-  new(this._channel, {required this.publishDestinations}) {
+final class MethodChannelSharedContentReceiver(
+  final MethodChannel _channel, {
+  required final bool publishDestinations,
+}) implements SharedContentReceiver {
+  this {
     _channel.setMethodCallHandler(_handleCall);
     _contents.onListen = () => unawaited(_ready());
   }
 
-  final MethodChannel _channel;
-  final bool publishDestinations;
   final _contents = StreamController<SharedContent>.broadcast(sync: true);
 
   @override

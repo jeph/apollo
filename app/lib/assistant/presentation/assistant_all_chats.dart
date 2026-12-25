@@ -10,24 +10,15 @@ import 'package:flutter/widgets.dart';
 
 /// All chats or the Inbox, without a header. As tall as its content, up to the
 /// height it is given.
-class AssistantAllChats extends StatelessWidget {
-  const new({
-    required this.chat,
-    required this.place,
-    required this.onOpenChat,
-    required this.onOpenCard,
-    required this.onOpenInbox,
-    required this.onNewChat,
-    super.key,
-  });
-
-  final ChatController chat;
-  final AssistantPlace place;
-  final SelectConversationCallback onOpenChat;
-  final ValueChanged<InboxCard> onOpenCard;
-  final VoidCallback onOpenInbox;
-  final VoidCallback onNewChat;
-
+class const AssistantAllChats({
+  required final ChatController chat,
+  required final AssistantPlace place,
+  required final SelectConversationCallback onOpenChat,
+  required final ValueChanged<InboxCard> onOpenCard,
+  required final VoidCallback onOpenInbox,
+  required final VoidCallback onNewChat,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (place == AssistantPlace.inbox) {

@@ -12,7 +12,7 @@ ThemeMode toFlutterThemeMode(AppearanceMode mode) {
   };
 }
 
-abstract final class ApolloTheme {
+abstract final class ApolloTheme() {
   static ThemeData dark() => _build(ApolloColors.mocha, Brightness.dark);
 
   static ThemeData light() => _build(ApolloColors.latte, Brightness.light);

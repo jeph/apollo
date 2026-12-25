@@ -16,9 +16,7 @@ part 'apollo_database.g.dart';
     SyncPositionTable,
   ],
 )
-class ApolloDatabase extends _$ApolloDatabase {
-  new(super.e);
-
+class ApolloDatabase(super.e) extends _$ApolloDatabase {
   factory open({Future<Object> Function()? databaseDirectory}) {
     return ApolloDatabase(
       driftDatabase(

@@ -2,10 +2,8 @@ import 'package:apollo/agent/domain/agent_name.dart';
 import 'package:apollo/agent/domain/agent_name_repository.dart';
 import 'package:flutter/foundation.dart';
 
-final class AgentNameController extends ChangeNotifier {
-  new(this._repository);
-
-  final AgentNameRepository _repository;
+final class AgentNameController(final AgentNameRepository _repository)
+    extends ChangeNotifier {
   String? _customName;
 
   String get name => _customName ?? defaultAgentName;

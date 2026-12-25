@@ -6,27 +6,22 @@ import 'package:apollo/chat/domain/voice_recorder.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:material_ui/material_ui.dart';
 
-class VoiceButton extends StatefulWidget {
-  const new({
-    required this.enabled,
-    required this.recorder,
-    required this.onRecorded,
-    required this.onError,
-    super.key,
-  });
-
-  final bool enabled;
-  final VoiceRecorder Function() recorder;
-  final ValueChanged<OutgoingAttachment> onRecorded;
-  final ValueChanged<String?> onError;
-
+class const VoiceButton({
+  required final bool enabled,
+  required final VoiceRecorder Function() recorder,
+  required final ValueChanged<OutgoingAttachment> onRecorded,
+  required final ValueChanged<String?> onError,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<VoiceButton> createState() => _VoiceButtonState();
 }
 
 enum _CaptureState { idle, active, stopping }
 
-class _VoiceButtonState extends State<VoiceButton> with WidgetsBindingObserver {
+class _VoiceButtonState()
+    extends State<VoiceButton>
+    with WidgetsBindingObserver {
   static const _minimum = Duration(milliseconds: 500);
   static const _cancelDistance = 64.0;
   final _tooltip = GlobalKey<TooltipState>();

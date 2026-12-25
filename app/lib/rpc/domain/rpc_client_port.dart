@@ -11,7 +11,7 @@ import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 
-abstract interface class ApolloRpcClient {
+abstract interface class ApolloRpcClient() {
   void setAwaitingReply({required bool awaiting});
 
   void checkConnection();
@@ -156,11 +156,11 @@ abstract interface class ApolloRpcClient {
   Future<void> close();
 }
 
-abstract interface class ApolloRpcClientFactory {
+abstract interface class ApolloRpcClientFactory() {
   ApolloRpcClient create(GatewayChannel channel, {SyncPosition? syncFrom});
 }
 
-abstract interface class GatewayChannel {
+abstract interface class GatewayChannel() {
   Stream<Object?> get messages;
 
   StreamSink<Object?> get sink;
@@ -174,7 +174,7 @@ abstract interface class GatewayChannel {
   RpcTransportException? get remoteEnd;
 }
 
-abstract interface class GatewayConnector {
+abstract interface class GatewayConnector() {
   Future<GatewayChannel> connect({
     required RelayConnectionTarget target,
     required Uint8List psk,
@@ -183,7 +183,7 @@ abstract interface class GatewayConnector {
   });
 }
 
-abstract interface class WebSocketTransportConnector {
+abstract interface class WebSocketTransportConnector() {
   Future<BinaryTransportChannel> connect(
     Uri uri, {
     required Uint8List handshake,

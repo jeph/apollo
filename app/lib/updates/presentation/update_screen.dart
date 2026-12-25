@@ -39,11 +39,10 @@ String _summary(UpdateView view) {
   };
 }
 
-class UpdateSettingsButton extends StatelessWidget {
-  const new({required this.onPressed, super.key});
-
-  final VoidCallback onPressed;
-
+class const UpdateSettingsButton({
+  required final VoidCallback onPressed,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final available = UpdateScope.maybeOf(context)?.status?.version != null;
@@ -69,9 +68,7 @@ class UpdateSettingsButton extends StatelessWidget {
 
 const _updateDotSize = 9.0;
 
-class UpdatesEntry extends StatelessWidget {
-  const new({super.key});
-
+class const UpdatesEntry({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final view = UpdateScope.maybeOf(context);
@@ -108,9 +105,7 @@ class UpdatesEntry extends StatelessWidget {
   }
 }
 
-class _UpdateScreen extends StatelessWidget {
-  const new();
-
+class const _UpdateScreen() extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final view = UpdateScope.maybeOf(context)!;
@@ -198,12 +193,10 @@ class _UpdateScreen extends StatelessWidget {
   }
 }
 
-class _Release extends StatelessWidget {
-  const new({required this.view, required this.status});
-
-  final UpdateView view;
-  final UpdateStatus status;
-
+class const _Release({
+  required final UpdateView view,
+  required final UpdateStatus status,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -294,17 +287,15 @@ class _Release extends StatelessWidget {
   );
 }
 
-class _CheckButton extends StatefulWidget {
-  const new({required this.view, required this.status});
-
-  final UpdateView view;
-  final UpdateStatus status;
-
+class const _CheckButton({
+  required final UpdateView view,
+  required final UpdateStatus status,
+}) extends StatefulWidget {
   @override
   State<_CheckButton> createState() => _CheckButtonState();
 }
 
-class _CheckButtonState extends State<_CheckButton> {
+class _CheckButtonState() extends State<_CheckButton> {
   Timer? _timer;
   var _label = 'Check now';
 
@@ -369,12 +360,10 @@ class _CheckButtonState extends State<_CheckButton> {
   }
 }
 
-class _Preferences extends StatelessWidget {
-  const new({required this.view, required this.status});
-
-  final UpdateView view;
-  final UpdateStatus status;
-
+class const _Preferences({
+  required final UpdateView view,
+  required final UpdateStatus status,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;

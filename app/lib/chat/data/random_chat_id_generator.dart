@@ -4,10 +4,8 @@ import 'dart:typed_data';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/shared/hex.dart';
 
-final class RandomChatIdGenerator implements ChatIdGenerator {
-  new({Random? random}) : _random = random ?? Random.secure();
-
-  final Random _random;
+final class RandomChatIdGenerator({Random? random}) implements ChatIdGenerator {
+  final Random _random = random ?? Random.secure();
 
   @override
   String nextConversationId() => _nextUuidV4();

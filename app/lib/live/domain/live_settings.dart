@@ -14,22 +14,20 @@ const LivePreferences defaultLivePreferences = (
   hangsUpWhenQuiet: true,
 );
 
-abstract interface class LivePreferencesRepository {
+abstract interface class LivePreferencesRepository() {
   Future<LivePreferences> load();
 
   Future<void> save(LivePreferences preferences);
 }
 
 /// Loaded once, because the power button must not wait for them.
-final class LiveSettings {
-  new _(this._repository, this._preferences);
-
+final class LiveSettings._(
+  final LivePreferencesRepository _repository,
+  var LivePreferences _preferences,
+) {
   static Future<LiveSettings> load(
     LivePreferencesRepository repository,
   ) async => LiveSettings._(repository, await repository.load());
-
-  final LivePreferencesRepository _repository;
-  LivePreferences _preferences;
 
   LivePreferences get preferences => _preferences;
 

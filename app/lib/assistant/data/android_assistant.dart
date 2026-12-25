@@ -10,10 +10,8 @@ import 'package:apollo/live/domain/live_state.dart';
 import 'package:apollo/live/domain/screen_sharing.dart';
 import 'package:flutter/services.dart';
 
-final class AndroidAssistant implements AssistantPlatform {
-  new(this._channel);
-
-  final MethodChannel _channel;
+final class AndroidAssistant(final MethodChannel _channel)
+    implements AssistantPlatform {
   late final _events = StreamController<AssistantEvent>.broadcast(
     sync: true,
     onListen: () => _channel.setMethodCallHandler(_receive),

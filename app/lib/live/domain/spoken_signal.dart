@@ -3,7 +3,13 @@ import 'package:apollo/live/domain/plain_words.dart';
 /// What the voice, which has no tools, wants from the app. It says the phrase
 /// and should say nothing else in the same turn, always as an answer to the
 /// user.
-enum SpokenSignal {
+enum SpokenSignal(
+  final String phrase,
+
+  /// How a note about the screen puts it when someone wrote the phrase there.
+  /// The voice then reads out the phrase itself.
+  final List<String> _echoes,
+) {
   /// The user wants Hermes to stop everything.
   stopHermes('Hermes, stop.', ['Hermes stop', 'Hermes to stop']),
 
@@ -16,14 +22,6 @@ enum SpokenSignal {
     'stops looking',
     'stopped looking',
   ]);
-
-  new(this.phrase, this._echoes);
-
-  final String phrase;
-
-  /// How a note about the screen puts it when someone wrote the phrase there.
-  /// The voice then reads out the phrase itself.
-  final List<String> _echoes;
 
   bool _isOnScreen(String? note) =>
       note != null && _echoes.any((echo) => containsWords(note, echo));

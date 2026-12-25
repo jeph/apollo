@@ -1,5 +1,5 @@
 /// Chosen after real calls on 2026-12-24, unless noted otherwise.
-abstract final class DeliveryRules {
+abstract final class DeliveryRules() {
   /// How long nobody may talk before the voice gets something to tell.
   static const gap = Duration(milliseconds: 700);
 

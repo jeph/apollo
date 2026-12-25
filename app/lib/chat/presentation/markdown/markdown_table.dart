@@ -28,32 +28,24 @@ const Set<String> _tableParents = {
   _TableNode.plainTag,
 };
 
-final class _TableNode extends md.Element {
-  new(md.Element table)
-    : rows = [
-        for (final section in table.children!)
-          for (final row in (section as md.Element).children!)
-            (row as md.Element).children!.cast<md.Element>(),
-      ],
-      super(plainTag, const []);
+final class _TableNode(md.Element table) extends md.Element {
+  this : super(plainTag, const []);
 
   static const String plainTag = 'section';
 
-  final List<List<md.Element>> rows;
+  final List<List<md.Element>> rows = [
+    for (final section in table.children!)
+      for (final row in (section as md.Element).children!)
+        (row as md.Element).children!.cast<md.Element>(),
+  ];
 }
 
-final class TableElementBuilder extends MarkdownElementBuilder {
-  new({
-    required this.styleSheet,
-    required this.selectable,
-    required this.progressive,
-  });
-
+final class TableElementBuilder({
+  required final MarkdownStyleSheet styleSheet,
+  required final bool selectable,
+  required final bool progressive,
+}) extends MarkdownElementBuilder {
   static const String tag = _TableNode.plainTag;
-
-  final MarkdownStyleSheet styleSheet;
-  final bool selectable;
-  final bool progressive;
 
   @override
   Widget? visitElementAfterWithContext(
@@ -71,24 +63,17 @@ final class TableElementBuilder extends MarkdownElementBuilder {
       : null;
 }
 
-class _MarkdownTable extends StatefulWidget {
-  const new({
-    required this.rows,
-    required this.styleSheet,
-    required this.selectable,
-    required this.progressive,
-  });
-
-  final List<List<md.Element>> rows;
-  final MarkdownStyleSheet styleSheet;
-  final bool selectable;
-  final bool progressive;
-
+class const _MarkdownTable({
+  required final List<List<md.Element>> rows,
+  required final MarkdownStyleSheet styleSheet,
+  required final bool selectable,
+  required final bool progressive,
+}) extends StatefulWidget {
   @override
   State<_MarkdownTable> createState() => _MarkdownTableState();
 }
 
-class _MarkdownTableState extends State<_MarkdownTable> {
+class _MarkdownTableState() extends State<_MarkdownTable> {
   static const _maxRowsAtOnce = 12;
   static const _cellsPerChunk = 12;
 
@@ -210,21 +195,13 @@ Decoration? _rowDecoration(int row, MarkdownStyleSheet styleSheet) =>
     row.isEven ? styleSheet.tableCellsDecoration : null;
 
 /// A row that looks like one of a [Table], but can be built on its own.
-class _FixedTableRow extends StatelessWidget {
-  const new({
-    required this.index,
-    required this.cells,
-    required this.columnWidths,
-    required this.styleSheet,
-    required this.cell,
-  });
-
-  final int index;
-  final List<md.Element> cells;
-  final List<double> columnWidths;
-  final MarkdownStyleSheet styleSheet;
-  final Widget Function(md.Element node) cell;
-
+class const _FixedTableRow({
+  required final int index,
+  required final List<md.Element> cells,
+  required final List<double> columnWidths,
+  required final MarkdownStyleSheet styleSheet,
+  required final Widget Function(md.Element node) cell,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     role: SemanticsRole.row,
@@ -254,17 +231,11 @@ class _FixedTableRow extends StatelessWidget {
 }
 
 /// Paints the lines between the cells of a row and above it.
-class _RowLines extends CustomPainter {
-  const new({
-    required this.border,
-    required this.columnWidths,
-    required this.isFirst,
-  });
-
-  final TableBorder border;
-  final List<double> columnWidths;
-  final bool isFirst;
-
+class const _RowLines({
+  required final TableBorder border,
+  required final List<double> columnWidths,
+  required final bool isFirst,
+}) extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final columns = <double>[];
@@ -290,17 +261,11 @@ class _RowLines extends CustomPainter {
       !listEquals(columnWidths, oldDelegate.columnWidths);
 }
 
-class _TableCell extends StatefulWidget {
-  const new({
-    required this.node,
-    required this.styleSheet,
-    required this.selectable,
-  });
-
-  final md.Element node;
-  final MarkdownStyleSheet styleSheet;
-  final bool selectable;
-
+class const _TableCell({
+  required final md.Element node,
+  required final MarkdownStyleSheet styleSheet,
+  required final bool selectable,
+}) extends StatefulWidget {
   /// Returns [previous] if it looks the same, so that Flutter leaves it alone.
   _TableCell orSame(_TableCell? previous) =>
       previous != null &&
@@ -314,7 +279,7 @@ class _TableCell extends StatefulWidget {
   State<_TableCell> createState() => _TableCellState();
 }
 
-class _TableCellState extends State<_TableCell> with MarkdownRendering {
+class _TableCellState() extends State<_TableCell> with MarkdownRendering {
   /// Renders a table with only this cell and takes the cell out of it.
   @override
   Widget build(BuildContext context) {

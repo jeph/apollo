@@ -7,11 +7,8 @@ import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/drift.dart';
 
-final class DriftOutboxRepository implements OutboxRepository {
-  const new(this._db);
-
-  final ApolloDatabase _db;
-
+final class const DriftOutboxRepository(final ApolloDatabase _db)
+    implements OutboxRepository {
   @override
   Stream<List<OutboxMessage>> watchByConversation(String conversationId) {
     final validatedId = validateConversationId(conversationId);

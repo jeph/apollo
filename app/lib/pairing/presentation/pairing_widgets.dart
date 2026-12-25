@@ -9,11 +9,8 @@ const Color pairingCameraButtonBackground = Color(0x1AFFFFFF);
 
 enum ApolloStatusDiscTone { accent, quiet, alert }
 
-class PairingDarkSurface extends StatelessWidget {
-  const new({required this.child, super.key});
-
-  final Widget child;
-
+class const PairingDarkSurface({required final Widget child, super.key})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Theme(
@@ -30,11 +27,10 @@ class PairingDarkSurface extends StatelessWidget {
   }
 }
 
-class PairingCameraTopBar extends StatelessWidget {
-  const new({required this.onClose, super.key});
-
-  final VoidCallback onClose;
-
+class const PairingCameraTopBar({
+  required final VoidCallback onClose,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const colors = ApolloColors.mocha;
@@ -77,18 +73,12 @@ class PairingCameraTopBar extends StatelessWidget {
   }
 }
 
-class PairingScreenBody extends StatelessWidget {
-  const new({
-    required this.top,
-    required this.bottom,
-    this.padding = const EdgeInsets.fromLTRB(20, 48, 20, 32),
-    super.key,
-  });
-
-  final Widget top;
-  final Widget bottom;
-  final EdgeInsets padding;
-
+class const PairingScreenBody({
+  required final Widget top,
+  required final Widget bottom,
+  final EdgeInsets padding = const EdgeInsets.fromLTRB(20, 48, 20, 32),
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
@@ -116,12 +106,11 @@ class PairingScreenBody extends StatelessWidget {
   }
 }
 
-class PairingHeaderBlock extends StatelessWidget {
-  const new({required this.title, required this.subtitle, super.key});
-
-  final String title;
-  final String subtitle;
-
+class const PairingHeaderBlock({
+  required final String title,
+  required final String subtitle,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -146,16 +135,11 @@ class PairingHeaderBlock extends StatelessWidget {
   }
 }
 
-class ApolloStatusDisc extends StatelessWidget {
-  const new({
-    required this.icon,
-    this.tone = ApolloStatusDiscTone.accent,
-    super.key,
-  });
-
-  final IconData icon;
-  final ApolloStatusDiscTone tone;
-
+class const ApolloStatusDisc({
+  required final IconData icon,
+  final ApolloStatusDiscTone tone = ApolloStatusDiscTone.accent,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -190,13 +174,12 @@ class ApolloStatusDisc extends StatelessWidget {
   }
 }
 
-class DesktopGatewayCard extends StatelessWidget {
-  const new({required this.gateway, this.status, super.key});
-
-  final PairedGateway gateway;
+class const DesktopGatewayCard({
+  required final PairedGateway gateway,
   final ({String label, ApolloHermesDotStyle dotStyle, VoidCallback? onCheck})?
-  status;
-
+  status,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -261,11 +244,8 @@ class DesktopGatewayCard extends StatelessWidget {
   }
 }
 
-class ApolloInlineCodeChip extends StatelessWidget {
-  const new(this.text, {super.key});
-
-  final String text;
-
+class const ApolloInlineCodeChip(final String text, {super.key})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -280,18 +260,12 @@ class ApolloInlineCodeChip extends StatelessWidget {
   }
 }
 
-class ApolloCommandHint extends StatelessWidget {
-  const new({
-    required this.prefix,
-    required this.command,
-    required this.suffix,
-    super.key,
-  });
-
-  final String prefix;
-  final String command;
-  final String suffix;
-
+class const ApolloCommandHint({
+  required final String prefix,
+  required final String command,
+  required final String suffix,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;

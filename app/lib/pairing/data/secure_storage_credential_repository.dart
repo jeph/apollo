@@ -26,13 +26,10 @@ const List<String> _defaultCredentialKeys = [
   secureStorageKeyRelayPassword,
 ];
 
-final class SecureStorageCredentialRepository
-    implements GatewayCredentialRepository {
-  const new({required this._storage, this._previewGroup});
-
-  final FlutterSecureStorage _storage;
-  final String? _previewGroup;
-
+final class const SecureStorageCredentialRepository({
+  required final FlutterSecureStorage _storage,
+  final String? _previewGroup,
+}) implements GatewayCredentialRepository {
   IOSOptions? get _previewOptions {
     final group = _previewGroup;
     if (group == null) return null;

@@ -6,16 +6,12 @@ import 'package:apollo/noise/domain/noise_cipher_port.dart';
 import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/noise/domain/noise_framing.dart';
 
-final class NoiseSession {
-  new({
-    required this._cipher,
-    required this._compressor,
-    FramingConfig? framingConfig,
-  }) : _framingConfig = framingConfig ?? defaultFramingConfig;
-
-  final NoiseCipherState _cipher;
-  final MessageCompressor _compressor;
-  final FramingConfig _framingConfig;
+final class NoiseSession({
+  required final NoiseCipherState _cipher,
+  required final MessageCompressor _compressor,
+  FramingConfig? framingConfig,
+}) {
+  final FramingConfig _framingConfig = framingConfig ?? defaultFramingConfig;
   late final _reassembler = FrameReassembler(
     compressor: _compressor,
     config: _framingConfig,
@@ -54,17 +50,11 @@ final class NoiseSession {
   }
 }
 
-final class NoiseEncryptedChannel {
-  new({
-    required this._transport,
-    required this._session,
-    this._handshakeMessage,
-  });
-
-  final BinaryTransportChannel _transport;
-  final NoiseSession _session;
-  Uint8List? _handshakeMessage;
-
+final class NoiseEncryptedChannel({
+  required final BinaryTransportChannel _transport,
+  required final NoiseSession _session,
+  var Uint8List? _handshakeMessage,
+}) {
   Future<void> sendMessage(Uint8List payload) async {
     if (!_session.handshakeFinished) {
       await _transport.sendBytes(await _session.writeHandshakeMessage(payload));
@@ -107,16 +97,15 @@ final class NoiseEncryptedChannel {
   Future<void> close() => _transport.close();
 }
 
-final class HandshakeResult {
-  const new({required this.channel, required this.remotePayload});
+final class const HandshakeResult({
+  required final NoiseEncryptedChannel channel,
+  required final Uint8List remotePayload,
+});
 
-  final NoiseEncryptedChannel channel;
-  final Uint8List remotePayload;
-}
-
-final class InitiatorHandshake {
-  const new _({required this._session, required this.firstMessage});
-
+final class const InitiatorHandshake._({
+  required final NoiseSession _session,
+  required final Uint8List firstMessage,
+}) {
   static Future<InitiatorHandshake> start({
     required NoiseCipherState cipher,
     required MessageCompressor compressor,
@@ -128,9 +117,6 @@ final class InitiatorHandshake {
       firstMessage: await session.writeHandshakeMessage(initialPayload),
     );
   }
-
-  final NoiseSession _session;
-  final Uint8List firstMessage;
 
   Future<HandshakeResult> complete(BinaryTransportChannel transport) async {
     final replyMessage = await _receiveHandshakeFrame(

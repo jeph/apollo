@@ -2,21 +2,13 @@ import 'package:apollo/config/domain/log_level.dart';
 import 'package:meta/meta.dart';
 
 @immutable
-final class LogEntry {
-  const new({
-    required this.level,
-    required this.message,
-    required this.tag,
-    this.error,
-    this.stackTrace,
-  });
-
-  final LogLevel level;
-  final String message;
-  final String tag;
-  final Object? error;
-  final StackTrace? stackTrace;
-
+final class const LogEntry({
+  required final LogLevel level,
+  required final String message,
+  required final String tag,
+  final Object? error,
+  final StackTrace? stackTrace,
+}) {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -35,24 +27,20 @@ final class LogEntry {
       'LogEntry(level: $level, tag: $tag, message: $message, error: $error)';
 }
 
-abstract interface class LogSink {
+abstract interface class LogSink() {
   void write(LogEntry entry);
 }
 
-abstract interface class LogHistory {
+abstract interface class LogHistory() {
   Future<String> read();
 }
 
-abstract interface class LoggableError {
+abstract interface class LoggableError() {
   /// Never holds messages, addresses or credentials, because people share it.
   String? get logDetail;
 }
 
-final class FanOutLogSink implements LogSink {
-  const new(this._sinks);
-
-  final List<LogSink> _sinks;
-
+final class const FanOutLogSink(final List<LogSink> _sinks) implements LogSink {
   @override
   void write(LogEntry entry) {
     for (final sink in _sinks) {
@@ -61,7 +49,7 @@ final class FanOutLogSink implements LogSink {
   }
 }
 
-abstract interface class AppLogger {
+abstract interface class AppLogger() {
   void debug(String message, {required String tag});
 
   void info(String message, {required String tag});
@@ -81,12 +69,10 @@ abstract interface class AppLogger {
   });
 }
 
-final class FilteringAppLogger implements AppLogger {
-  const new({required this.minimumLevel, required this.sink});
-
-  final LogLevel minimumLevel;
-  final LogSink sink;
-
+final class const FilteringAppLogger({
+  required final LogLevel minimumLevel,
+  required final LogSink sink,
+}) implements AppLogger {
   @override
   void debug(String message, {required String tag}) {
     _emit(LogLevel.debug, message, tag: tag);

@@ -8,18 +8,12 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:material_ui/material_ui.dart';
 
-class ChatConnectionOverlay extends StatelessWidget {
-  const new({
-    required this.snapshot,
-    required this.now,
-    required this.child,
-    super.key,
-  });
-
-  final ChatConnectionSnapshot snapshot;
-  final DateTime now;
-  final Widget child;
-
+class const ChatConnectionOverlay({
+  required final ChatConnectionSnapshot snapshot,
+  required final DateTime now,
+  required final Widget child,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Stack(
     children: [
@@ -39,17 +33,15 @@ class ChatConnectionOverlay extends StatelessWidget {
   );
 }
 
-class _ConnectionNotice extends StatefulWidget {
-  const new({required this.snapshot, required this.now});
-
-  final ChatConnectionSnapshot snapshot;
-  final DateTime now;
-
+class const _ConnectionNotice({
+  required final ChatConnectionSnapshot snapshot,
+  required final DateTime now,
+}) extends StatefulWidget {
   @override
   State<_ConnectionNotice> createState() => _ConnectionNoticeState();
 }
 
-class _ConnectionNoticeState extends State<_ConnectionNotice> {
+class _ConnectionNoticeState() extends State<_ConnectionNotice> {
   Timer? _timer;
 
   @override
@@ -80,22 +72,15 @@ class _ConnectionNoticeState extends State<_ConnectionNotice> {
 }
 
 /// What is wrong with the connection, or that Apollo is still [connecting].
-class ChatConnectionLabel extends StatelessWidget {
-  const new({
-    required this.snapshot,
-    required this.connecting,
-    required this.floating,
-    this.onRetry,
-    super.key,
-  });
-
+class const ChatConnectionLabel({
+  required final ChatConnectionSnapshot snapshot,
+  required final bool connecting,
+  required final bool floating,
+  final VoidCallback? onRetry,
+  super.key,
+}) extends StatelessWidget {
   /// How long connecting may take before it counts as a problem.
   static const warningDelay = Duration(seconds: 5);
-
-  final ChatConnectionSnapshot snapshot;
-  final bool connecting;
-  final bool floating;
-  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {

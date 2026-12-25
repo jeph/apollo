@@ -8,9 +8,7 @@ import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:material_ui/material_ui.dart';
 
-class AgentNameEntry extends StatelessWidget {
-  const new({super.key});
-
+class const AgentNameEntry({super.key}) extends StatelessWidget {
   Future<void> _rename(BuildContext context, AgentNameController agent) async {
     final name = await showDialog<String>(
       context: context,

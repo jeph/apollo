@@ -8,12 +8,10 @@ import 'package:apollo/chat/presentation/prompts/prompt_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
 @immutable
-final class ChoicePickerFact {
-  const new({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
+final class const ChoicePickerFact({
+  required final String label,
+  required final String value,
+}) {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -116,20 +114,13 @@ String _deriveChoiceHeaderLabel(String title) {
   return firstWord;
 }
 
-class ChoicePickerPanel extends StatelessWidget {
-  const new({
-    required this.picker,
-    required this.onRespond,
-    required this.isSubmitting,
-    required this.errorText,
-    super.key,
-  });
-
-  final ChatChoicePickerPrompt picker;
-  final ChatPromptResponseHandler onRespond;
-  final bool isSubmitting;
-  final String? errorText;
-
+class const ChoicePickerPanel({
+  required final ChatChoicePickerPrompt picker,
+  required final ChatPromptResponseHandler onRespond,
+  required final bool isSubmitting,
+  required final String? errorText,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -192,11 +183,8 @@ class ChoicePickerPanel extends StatelessWidget {
   }
 }
 
-class _ChoicePickerFactsRow extends StatelessWidget {
-  const new({required this.facts});
-
-  final List<ChoicePickerFact> facts;
-
+class const _ChoicePickerFactsRow({required final List<ChoicePickerFact> facts})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -231,18 +219,12 @@ class _ChoicePickerFactsRow extends StatelessWidget {
   }
 }
 
-class _ChoiceOptionRow extends StatelessWidget {
-  const new({
-    required this.option,
-    required this.enabled,
-    required this.onTap,
-    super.key,
-  });
-
-  final ChatChoicePickerOption option;
-  final bool enabled;
-  final VoidCallback onTap;
-
+class const _ChoiceOptionRow({
+  required final ChatChoicePickerOption option,
+  required final bool enabled,
+  required final VoidCallback onTap,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;

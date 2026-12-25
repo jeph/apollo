@@ -15,23 +15,14 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 
-final class CodeBlockElementBuilder extends MarkdownElementBuilder {
-  new({
-    required this.colors,
-    required this.brightness,
-    required this.highlighter,
-    required this.isOpen,
-    required this.selectable,
-    required this.progressive,
-  });
-
-  final ApolloColors colors;
-  final Brightness brightness;
-  final ApolloCodeHighlighter? highlighter;
-  final bool isOpen;
-  final bool selectable;
-  final bool progressive;
-
+final class CodeBlockElementBuilder({
+  required final ApolloColors colors,
+  required final Brightness brightness,
+  required final ApolloCodeHighlighter? highlighter,
+  required final bool isOpen,
+  required final bool selectable,
+  required final bool progressive,
+}) extends MarkdownElementBuilder {
   @override
   Widget? visitElementAfterWithContext(
     BuildContext context,
@@ -86,34 +77,24 @@ final class CodeBlockElementBuilder extends MarkdownElementBuilder {
   }
 }
 
-class _CodeBlockCard extends StatefulWidget {
-  const new({
-    required this.code,
-    required this.language,
-    required this.colors,
-    required this.brightness,
-    required this.highlighter,
-    required this.isOpen,
-    required this.selectable,
-    required this.progressive,
-  });
-
-  final String code;
-  final String? language;
-  final ApolloColors colors;
-  final Brightness brightness;
-  final ApolloCodeHighlighter highlighter;
-  final bool isOpen;
+class const _CodeBlockCard({
+  required final String code,
+  required final String? language,
+  required final ApolloColors colors,
+  required final Brightness brightness,
+  required final ApolloCodeHighlighter highlighter,
+  required final bool isOpen,
 
   /// Whether the text handles its own selection, which can't span chunks.
-  final bool selectable;
-  final bool progressive;
-
+  required final bool selectable,
+  required final bool progressive,
+}) extends StatefulWidget {
   @override
   State<_CodeBlockCard> createState() => _CodeBlockCardState();
 }
 
-class _CodeBlockCardState extends State<_CodeBlockCard>
+class _CodeBlockCardState()
+    extends State<_CodeBlockCard>
     with ClipboardCopyFeedbackMixin {
   static const _chunksColoredPerFrame = 2;
 
@@ -287,19 +268,12 @@ class _CodeBlockCardState extends State<_CodeBlockCard>
   }
 }
 
-class _CodeChunk extends StatelessWidget {
-  const new({
-    required this.lines,
-    required this.highlighted,
-    required this.theme,
-    required this.selectable,
-  });
-
-  final CodeLines lines;
-  final HighlightedCode? highlighted;
-  final Map<String, TextStyle> theme;
-  final bool selectable;
-
+class const _CodeChunk({
+  required final CodeLines lines,
+  required final HighlightedCode? highlighted,
+  required final Map<String, TextStyle> theme,
+  required final bool selectable,
+}) extends StatelessWidget {
   /// Returns [previous] if it looks the same, so that Flutter leaves it alone.
   _CodeChunk orSame(_CodeChunk? previous) =>
       previous != null &&
@@ -324,7 +298,7 @@ class _CodeChunk extends StatelessWidget {
 }
 
 /// Copies the chunks of a code block as the text they were split from.
-class _CodeSelection extends StaticSelectionContainerDelegate {
+class _CodeSelection() extends StaticSelectionContainerDelegate {
   @override
   SelectedContent? getSelectedContent() {
     if (currentSelectionStartIndex == -1 || currentSelectionEndIndex == -1) {
@@ -344,19 +318,12 @@ class _CodeSelection extends StaticSelectionContainerDelegate {
   }
 }
 
-class _CodeBlockHeader extends StatelessWidget {
-  const new({
-    required this.label,
-    required this.copied,
-    required this.colors,
-    required this.onCopy,
-  });
-
-  final String label;
-  final bool copied;
-  final ApolloColors colors;
-  final VoidCallback onCopy;
-
+class const _CodeBlockHeader({
+  required final String label,
+  required final bool copied,
+  required final ApolloColors colors,
+  required final VoidCallback onCopy,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final actionColor = copied ? colors.accent : colors.ink2;

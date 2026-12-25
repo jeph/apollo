@@ -21,11 +21,9 @@ import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 import 'package:apollo/shared/utc_epoch.dart';
 
-final class RpcChatGatewayClient implements ChatGatewayClient {
-  new({required this._connectionService});
-
-  final GatewayConnectionService _connectionService;
-
+final class RpcChatGatewayClient({
+  required final GatewayConnectionService _connectionService,
+}) implements ChatGatewayClient {
   final StreamController<ChatGatewayEvent> _eventsController =
       StreamController<ChatGatewayEvent>.broadcast();
   final StreamController<ChatGatewayConnectionState> _connectionController =
@@ -981,11 +979,8 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
   }
 }
 
-final class _RpcPushChannel implements PushChannel {
-  const new(this._session);
-
-  final ApolloRpcClient _session;
-
+final class const _RpcPushChannel(final ApolloRpcClient _session)
+    implements PushChannel {
   @override
   Future<bool> beginPush({required String fid, required String requestId}) =>
       _call(_session.beginPush(fid: fid, requestId: requestId));

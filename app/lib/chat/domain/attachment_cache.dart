@@ -10,7 +10,7 @@ typedef AttachmentDownload = Future<String> Function(
   required Future<void> Function(Uint8List) write,
 });
 
-abstract interface class AttachmentStore {
+abstract interface class AttachmentStore() {
   Future<Uint8List?> load(ChatAttachment file, AttachmentDownload download);
   Future<void> touch(ChatAttachment file);
   Future<void> clear();
@@ -18,18 +18,12 @@ abstract interface class AttachmentStore {
 
 typedef _PendingDownloads = Map<(String, int), Future<Uint8List>>;
 
-final class AttachmentCache {
-  new({
-    required this._download,
-    required this._sha256,
-    this._store,
-    this._memoryLimit = 32 * 1024 * 1024,
-  });
-
-  final AttachmentDownload _download;
-  final Future<String> Function(Uint8List) _sha256;
-  final AttachmentStore? _store;
-  final int _memoryLimit;
+final class AttachmentCache({
+  required final AttachmentDownload _download,
+  required final Future<String> Function(Uint8List) _sha256,
+  final AttachmentStore? _store,
+  final int _memoryLimit = 32 * 1024 * 1024,
+}) {
   final _memory = <String, Uint8List>{};
   _PendingDownloads _pending = {};
   int _memoryBytes = 0;

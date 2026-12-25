@@ -27,41 +27,26 @@ import 'package:apollo/updates/presentation/update_scope.dart';
 import 'package:apollo/updates/presentation/update_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
-class ApolloApp extends StatefulWidget {
-  const new({
-    required this.config,
-    required this.appearanceController,
-    required this.pairingController,
-    required this.chatController,
-    this.sharedContentReceiver,
-    this.push,
-    this.bubbles,
-    this.assistant,
-    this.assistantController,
-    this.updates,
-    this.windowBuilder,
-    this.scannerViewBuilder,
-    super.key,
-  });
-
-  final AppConfig config;
-  final AppearanceController appearanceController;
-  final PairingController pairingController;
-  final ChatController chatController;
-  final SharedContentReceiver? sharedContentReceiver;
-  final Future<PushService?>? push;
-  final BubbleController? bubbles;
-  final AssistantSettingsPorts? assistant;
-  final AssistantController? assistantController;
-  final UpdatePlatform? updates;
-  final TransitionBuilder? windowBuilder;
-  final PairingScannerViewBuilder? scannerViewBuilder;
-
+class const ApolloApp({
+  required final AppConfig config,
+  required final AppearanceController appearanceController,
+  required final PairingController pairingController,
+  required final ChatController chatController,
+  final SharedContentReceiver? sharedContentReceiver,
+  final Future<PushService?>? push,
+  final BubbleController? bubbles,
+  final AssistantSettingsPorts? assistant,
+  final AssistantController? assistantController,
+  final UpdatePlatform? updates,
+  final TransitionBuilder? windowBuilder,
+  final PairingScannerViewBuilder? scannerViewBuilder,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<ApolloApp> createState() => _ApolloAppState();
 }
 
-class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
+class _ApolloAppState() extends State<ApolloApp> with WidgetsBindingObserver {
   bool _askingPermission = false;
   bool _viewingUpdates = false;
   bool _hasOutdatedPages = false;

@@ -21,21 +21,13 @@ const _longestWithoutConnection = Duration(seconds: 15);
 /// OpenAI confirmed the end of real calls within half a second.
 const _longestGoodbye = Duration(seconds: 1);
 
-final class ChatGptVoiceCall implements VoiceCall {
-  new({
-    required this._openLine,
-    required this._starter,
-    required this._startTimer,
-    required this._log,
-    this._voice,
-  });
-
-  final Future<VoiceLine> Function() _openLine;
-  final CallStarter _starter;
-  final String? _voice;
-  final Timer Function(Duration, void Function()) _startTimer;
-  final AppLogger _log;
-
+final class ChatGptVoiceCall({
+  required final Future<VoiceLine> Function() _openLine,
+  required final CallStarter _starter,
+  required final Timer Function(Duration, void Function()) _startTimer,
+  required final AppLogger _log,
+  final String? _voice,
+}) implements VoiceCall {
   late final _events = StreamController<VoiceEvent>(
     onListen: () => unawaited(_connect()),
   );

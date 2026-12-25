@@ -3,10 +3,8 @@ import 'dart:async';
 import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:flutter/services.dart';
 
-final class AndroidPhoneControl implements PhoneControlPlatform {
-  new(this._channel);
-
-  final MethodChannel _channel;
+final class AndroidPhoneControl(final MethodChannel _channel)
+    implements PhoneControlPlatform {
   late final _changes = StreamController<void>.broadcast(
     onListen: () => _channel.setMethodCallHandler(_receive),
     onCancel: () => _channel.setMethodCallHandler(null),

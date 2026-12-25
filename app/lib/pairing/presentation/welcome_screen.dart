@@ -7,17 +7,11 @@ import 'package:apollo/settings/presentation/settings_screen.dart';
 import 'package:apollo/updates/presentation/update_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
-class WelcomeScreen extends StatelessWidget {
-  const new({
-    required this.onStartPairing,
-    required this.appearanceController,
-    super.key,
-  });
-
-  final AppearanceController appearanceController;
-
-  final VoidCallback onStartPairing;
-
+class const WelcomeScreen({
+  required final VoidCallback onStartPairing,
+  required final AppearanceController appearanceController,
+  super.key,
+}) extends StatelessWidget {
   void _openSettings(BuildContext context) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(

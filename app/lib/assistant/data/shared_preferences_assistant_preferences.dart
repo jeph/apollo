@@ -3,12 +3,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const _screenAccessKey = 'apollo.assistant.screen_access';
 
-final class SharedPreferencesAssistantPreferences
-    implements AssistantPreferencesRepository {
-  const new(this._preferences);
-
-  final SharedPreferencesAsync _preferences;
-
+final class const SharedPreferencesAssistantPreferences(
+  final SharedPreferencesAsync _preferences,
+) implements AssistantPreferencesRepository {
   @override
   Future<bool> maySeeScreen() async =>
       await _preferences.getBool(_screenAccessKey) ?? true;

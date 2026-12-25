@@ -45,43 +45,30 @@ typedef SelectConversationCallback = void Function(
 
 enum ConversationListLayout { page, sidebar, overlay, card }
 
-class ConversationsScreen extends StatefulWidget {
-  const new({
-    required this.chatController,
-    required this.onSelectConversation,
-    required this.onStartNewConversation,
-    required this.onOpenInbox,
-    this.onOpenSettings,
-    this.searchFocus,
-    this.selection,
-    this.surface = ChatSurface.app,
-    this.onCloseMenu,
-    this.layout = ConversationListLayout.page,
-    super.key,
-  });
-
-  final ChatController chatController;
-  final ChatSurface surface;
-  final SelectConversationCallback onSelectConversation;
-  final VoidCallback onOpenInbox;
-  final FocusNode? searchFocus;
+class const ConversationsScreen({
+  required final ChatController chatController,
+  required final SelectConversationCallback onSelectConversation,
+  required final VoidCallback onStartNewConversation,
+  required final VoidCallback onOpenInbox,
+  final VoidCallback? onOpenSettings,
+  final FocusNode? searchFocus,
 
   /// Outlives this list when it moves between the sidebar and its own page.
-  final ConversationSelection? selection;
-  final VoidCallback? onCloseMenu;
-  final ConversationListLayout layout;
+  final ConversationSelection? selection,
+  final ChatSurface surface = ChatSurface.app,
+  final VoidCallback? onCloseMenu,
+  final ConversationListLayout layout = ConversationListLayout.page,
+  super.key,
+}) extends StatefulWidget {
   bool get sidebar =>
       layout == ConversationListLayout.sidebar ||
       layout == ConversationListLayout.overlay;
   bool get card => layout == ConversationListLayout.card;
-  final VoidCallback onStartNewConversation;
-  final VoidCallback? onOpenSettings;
-
   @override
   State<ConversationsScreen> createState() => _ConversationsScreenState();
 }
 
-class _ConversationsScreenState extends State<ConversationsScreen> {
+class _ConversationsScreenState() extends State<ConversationsScreen> {
   final TextEditingController _searchController = TextEditingController();
   final GlobalKey<State<StatefulWidget>> _controlsKey = GlobalKey();
   final ScrollController _ownScroll = ScrollController();
@@ -768,58 +755,36 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   }
 }
 
-sealed class _ConversationListEntry {
-  const new();
-}
+sealed class const _ConversationListEntry();
 
-final class _SectionHeaderEntry extends _ConversationListEntry {
-  const new(this.label, this.conversations);
+final class const _SectionHeaderEntry(
+  final String label,
+  final List<Conversation> conversations,
+) extends _ConversationListEntry;
 
-  final String label;
-  final List<Conversation> conversations;
-}
+final class const _ConversationTileEntry(
+  final Conversation conversation, {
+  final WordQuery? words,
+  final MessageMatch? match,
+}) extends _ConversationListEntry;
 
-final class _ConversationTileEntry extends _ConversationListEntry {
-  const new(this.conversation, {this.words, this.match});
+final class const _PartialSearchEntry({required final bool isOffline})
+    extends _ConversationListEntry;
 
-  final Conversation conversation;
-  final WordQuery? words;
-  final MessageMatch? match;
-}
+final class const _MoreResultsEntry({required final List<MessageMatch> shown})
+    extends _ConversationListEntry;
 
-final class _PartialSearchEntry extends _ConversationListEntry {
-  const new({required this.isOffline});
+final class const _RetryMoreEntry() extends _ConversationListEntry;
 
-  final bool isOffline;
-}
-
-final class _MoreResultsEntry extends _ConversationListEntry {
-  const new({required this.shown});
-
-  final List<MessageMatch> shown;
-}
-
-final class _RetryMoreEntry extends _ConversationListEntry {
-  const new();
-}
-
-class _SectionHeader extends StatelessWidget {
-  const new({
-    required this.label,
-    required this.style,
-    required this.padding,
-    required this.mark,
-    required this.onToggle,
-  });
-
-  final String label;
-  final TextStyle style;
-  final EdgeInsets padding;
+class const _SectionHeader({
+  required final String label,
+  required final TextStyle style,
+  required final EdgeInsets padding,
 
   /// Null while nothing is picked.
-  final SelectionMarkState? mark;
-  final VoidCallback onToggle;
-
+  required final SelectionMarkState? mark,
+  required final VoidCallback onToggle,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mark = this.mark;
@@ -848,19 +813,12 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
-class _ConversationsHeader extends StatelessWidget {
-  const new({
-    required this.onStartNewConversation,
-    required this.onOpenSettings,
-    required this.onCloseMenu,
-    required this.layout,
-  });
-
-  final VoidCallback onStartNewConversation;
-  final VoidCallback? onOpenSettings;
-  final VoidCallback? onCloseMenu;
-  final ConversationListLayout layout;
-
+class const _ConversationsHeader({
+  required final VoidCallback onStartNewConversation,
+  required final VoidCallback? onOpenSettings,
+  required final VoidCallback? onCloseMenu,
+  required final ConversationListLayout layout,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -952,12 +910,10 @@ class _ConversationsHeader extends StatelessWidget {
   }
 }
 
-class _SidebarFooter extends StatelessWidget {
-  const new({required this.connection, required this.onOpenSettings});
-
-  final ChatGatewayConnectionState connection;
-  final VoidCallback onOpenSettings;
-
+class const _SidebarFooter({
+  required final ChatGatewayConnectionState connection,
+  required final VoidCallback onOpenSettings,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -999,19 +955,12 @@ class _SidebarFooter extends StatelessWidget {
   }
 }
 
-class _ConversationsSearchBar extends StatelessWidget {
-  const new({
-    required this.controller,
-    required this.hasQuery,
-    required this.focusNode,
-    required this.onClear,
-  });
-
-  final TextEditingController controller;
-  final bool hasQuery;
-  final FocusNode? focusNode;
-  final VoidCallback onClear;
-
+class const _ConversationsSearchBar({
+  required final TextEditingController controller,
+  required final bool hasQuery,
+  required final FocusNode? focusNode,
+  required final VoidCallback onClear,
+}) extends StatelessWidget {
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
     if (isComposing(controller.value)) {
       return KeyEventResult.skipRemainingHandlers;
@@ -1128,9 +1077,7 @@ class _ConversationsSearchBar extends StatelessWidget {
   }
 }
 
-class _InboxAvatar extends StatelessWidget {
-  const new();
-
+class const _InboxAvatar() extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (isDesktop) return const ApolloLogo(size: 20);
@@ -1148,15 +1095,13 @@ class _InboxAvatar extends StatelessWidget {
   }
 }
 
-class _InboxTile extends StatelessWidget {
-  const new({required this.cards, required this.selected, required this.onTap});
-
-  final List<InboxCard> cards;
-  final bool? selected;
+class const _InboxTile({
+  required final List<InboxCard> cards,
+  required final bool? selected,
 
   /// Null while conversations are picked.
-  final VoidCallback? onTap;
-
+  required final VoidCallback? onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Opacity(opacity: onTap == null ? 0.4 : 1, child: _buildTile(context));
@@ -1246,59 +1191,37 @@ class _InboxTile extends StatelessWidget {
   }
 }
 
-class _ConversationListTile extends StatefulWidget {
-  const new({
-    required this.visibility,
-    required this.surface,
-    required this.showAvatar,
-    required this.conversation,
-    required this.now,
-    required this.selected,
-    required this.isPicked,
-    required this.isWorking,
-    required this.isUnread,
-    required this.waitingPrompt,
-    required this.onTap,
-    required this.onTogglePicked,
-    required this.onPick,
-    required this.onRename,
-    required this.onDelete,
-    this.streamingText,
-    this.liveActivitySteps,
-    this.words,
-    this.match,
-    super.key,
-  });
-
-  final WordQuery? words;
-  final MessageMatch? match;
-  final ChatVisibility visibility;
-  final ChatSurface surface;
-  final bool showAvatar;
-  final Conversation conversation;
-  final DateTime now;
+class const _ConversationListTile({
+  required final ChatVisibility visibility,
+  required final ChatSurface surface,
+  required final bool showAvatar,
+  required final Conversation conversation,
+  required final DateTime now,
 
   /// Whether this is the open chat, or null in a list that shows no open chat.
-  final bool? selected;
+  required final bool? selected,
 
   /// Null while nothing in the list is picked.
-  final bool? isPicked;
-  final bool isWorking;
-  final bool isUnread;
-  final ChatActivePrompt? waitingPrompt;
-  final ValueListenable<String>? streamingText;
-  final ValueListenable<List<ActivityStep>>? liveActivitySteps;
-  final VoidCallback onTap;
-  final VoidCallback onTogglePicked;
-  final VoidCallback onPick;
-  final VoidCallback onRename;
-  final VoidCallback onDelete;
-
+  required final bool? isPicked,
+  required final bool isWorking,
+  required final bool isUnread,
+  required final ChatActivePrompt? waitingPrompt,
+  required final VoidCallback onTap,
+  required final VoidCallback onTogglePicked,
+  required final VoidCallback onPick,
+  required final VoidCallback onRename,
+  required final VoidCallback onDelete,
+  final ValueListenable<String>? streamingText,
+  final ValueListenable<List<ActivityStep>>? liveActivitySteps,
+  final WordQuery? words,
+  final MessageMatch? match,
+  super.key,
+}) extends StatefulWidget {
   @override
   State<_ConversationListTile> createState() => _ConversationListTileState();
 }
 
-class _ConversationListTileState extends State<_ConversationListTile> {
+class _ConversationListTileState() extends State<_ConversationListTile> {
   bool _isHovered = false;
 
   void _pick() {
@@ -1479,27 +1402,16 @@ class _ConversationListTileState extends State<_ConversationListTile> {
   }
 }
 
-class _ConversationTileContent extends StatelessWidget {
-  const new({
-    required this.showAvatar,
-    required this.conversation,
-    required this.preview,
-    required this.timestamp,
-    required this.mark,
-    required this.isWorking,
-    required this.isUnread,
-    this.words,
-  });
-
-  final bool showAvatar;
-  final Conversation conversation;
-  final WordQuery? words;
-  final Widget? preview;
-  final String timestamp;
-  final Widget? mark;
-  final bool isWorking;
-  final bool isUnread;
-
+class const _ConversationTileContent({
+  required final bool showAvatar,
+  required final Conversation conversation,
+  required final Widget? preview,
+  required final String timestamp,
+  required final Widget? mark,
+  required final bool isWorking,
+  required final bool isUnread,
+  final WordQuery? words,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final details = _details(context.apolloColors);
@@ -1590,9 +1502,7 @@ class _ConversationTileContent extends StatelessWidget {
   }
 }
 
-class _WorkingIndicator extends StatelessWidget {
-  const new();
-
+class const _WorkingIndicator() extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = context.apolloColors.accent;
@@ -1633,23 +1543,14 @@ class _WorkingIndicator extends StatelessWidget {
   }
 }
 
-class _ConversationPreviewLine extends StatelessWidget {
-  const new({
-    required this.text,
-    this.prefix = '',
-    this.plain = false,
-    this.icon,
-    this.isWorking = false,
-    this.isUnread = false,
-  });
-
-  final String prefix;
-  final bool plain;
-  final String text;
-  final IconData? icon;
-  final bool isWorking;
-  final bool isUnread;
-
+class const _ConversationPreviewLine({
+  required final String text,
+  final String prefix = '',
+  final bool plain = false,
+  final IconData? icon,
+  final bool isWorking = false,
+  final bool isUnread = false,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -1680,17 +1581,11 @@ class _ConversationPreviewLine extends StatelessWidget {
   }
 }
 
-class _CenteredMessage extends StatelessWidget {
-  const new({
-    required this.title,
-    required this.detail,
-    required this.children,
-  });
-
-  final String title;
-  final String detail;
-  final List<Widget> children;
-
+class const _CenteredMessage({
+  required final String title,
+  required final String detail,
+  required final List<Widget> children,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -1723,11 +1618,8 @@ String _partialSearchWarning(bool isOffline) => isOffline
     ? 'Hermes is offline. Older messages may be missing.'
     : "Couldn't search all messages. Older ones may be missing.";
 
-class _PartialSearchNotice extends StatelessWidget {
-  const new({required this.isOffline});
-
-  final bool isOffline;
-
+class const _PartialSearchNotice({required final bool isOffline})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -1754,9 +1646,7 @@ class _PartialSearchNotice extends StatelessWidget {
   }
 }
 
-class _SearchingIndicator extends StatelessWidget {
-  const new();
-
+class const _SearchingIndicator() extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
@@ -1772,16 +1662,13 @@ class _SearchingIndicator extends StatelessWidget {
   }
 }
 
-class _MoreResultsLoader extends StatefulWidget {
-  const new({required this.onShown, super.key});
-
-  final VoidCallback onShown;
-
+class const _MoreResultsLoader({required final VoidCallback onShown, super.key})
+    extends StatefulWidget {
   @override
   State<_MoreResultsLoader> createState() => _MoreResultsLoaderState();
 }
 
-class _MoreResultsLoaderState extends State<_MoreResultsLoader> {
+class _MoreResultsLoaderState() extends State<_MoreResultsLoader> {
   @override
   void initState() {
     super.initState();
@@ -1797,11 +1684,8 @@ class _MoreResultsLoaderState extends State<_MoreResultsLoader> {
   );
 }
 
-class _RetryMoreResults extends StatelessWidget {
-  const new({required this.onRetry});
-
-  final VoidCallback onRetry;
-
+class const _RetryMoreResults({required final VoidCallback onRetry})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -1821,18 +1705,17 @@ class _RetryMoreResults extends StatelessWidget {
   }
 }
 
-class _RenameConversationDialog extends StatefulWidget {
-  const new({required this.initialTitle, required this.onSubmit});
-
-  final String initialTitle;
-  final Future<String?> Function(String rawTitle) onSubmit;
-
+class const _RenameConversationDialog({
+  required final String initialTitle,
+  required final Future<String?> Function(String rawTitle) onSubmit,
+}) extends StatefulWidget {
   @override
   State<_RenameConversationDialog> createState() =>
       _RenameConversationDialogState();
 }
 
-class _RenameConversationDialogState extends State<_RenameConversationDialog> {
+class _RenameConversationDialogState()
+    extends State<_RenameConversationDialog> {
   late final TextEditingController _controller;
   String? _errorText;
   bool _isSubmitting = false;

@@ -4,14 +4,12 @@ import 'package:apollo/live/domain/spoken_text.dart';
 
 /// Lets the voice know from time to time what Hermes is busy with. Most steps
 /// are over before anyone could ask about them.
-final class ProgressNotes {
-  new({required this._startTimer, required this._onNote});
-
+final class ProgressNotes({
+  required final Timer Function(Duration, void Function()) _startTimer,
+  required final void Function(String text) _onNote,
+}) {
   static const _interval = Duration(seconds: 15);
   static const _maxLength = 120;
-
-  final Timer Function(Duration, void Function()) _startTimer;
-  final void Function(String text) _onNote;
 
   Timer? _timer;
   String? _current;

@@ -13,18 +13,12 @@ const List<(AttachmentSource, String, IconData)> _mobileSources = [
   ..._sources,
 ];
 
-class AttachmentButton extends StatelessWidget {
-  const new({
-    required this.enabled,
-    required this.allowScreenshot,
-    required this.onSelected,
-    super.key,
-  });
-
-  final bool enabled;
-  final bool allowScreenshot;
-  final ValueChanged<AttachmentSource> onSelected;
-
+class const AttachmentButton({
+  required final bool enabled,
+  required final bool allowScreenshot,
+  required final ValueChanged<AttachmentSource> onSelected,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;

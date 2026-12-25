@@ -11,12 +11,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const _waitingChannel = 'waiting';
 
-final class AndroidNotifications {
-  new(this._plugin, this._preferences, {required this._onAction});
-
-  final FlutterLocalNotificationsPlugin _plugin;
-  final SharedPreferencesAsync _preferences;
-  final DidReceiveBackgroundNotificationResponseCallback _onAction;
+final class AndroidNotifications(
+  final FlutterLocalNotificationsPlugin _plugin,
+  final SharedPreferencesAsync _preferences, {
+  required final DidReceiveBackgroundNotificationResponseCallback _onAction,
+}) {
   final _opened = StreamController<PushTap>.broadcast();
   var _launchConsumed = false;
 

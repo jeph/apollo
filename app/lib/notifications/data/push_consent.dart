@@ -5,12 +5,8 @@ import 'package:apollo/notifications/domain/push_messaging.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-final class PushConsent {
-  const new(this._preferences);
-
+final class const PushConsent(final SharedPreferencesAsync _preferences) {
   static const _key = 'apollo.push_device';
-  final SharedPreferencesAsync _preferences;
-
   Future<PushState> load() async {
     try {
       final value = await _preferences.getString(_key);

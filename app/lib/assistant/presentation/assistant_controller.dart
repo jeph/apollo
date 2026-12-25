@@ -44,23 +44,20 @@ typedef _Frame = ({
   ScreenSharing? sharing,
 });
 
-final class _Question {
-  new({required this.chat, required this.earlierIds});
-
-  final ChatController chat;
-  final Set<String> earlierIds;
+final class _Question({
+  required final ChatController chat,
+  required final Set<String> earlierIds,
+}) {
   bool started = false;
 }
 
 /// A chat that was left while Hermes had yet to answer a question from here.
-final class _Errand {
-  new({required this.chat, required this.question, required this.delivery})
-    : _wasWorking = chat.isActiveConversationWorking;
-
-  final ChatController chat;
-  final _Question? question;
-  final Future<void> delivery;
-  bool _wasWorking;
+final class _Errand({
+  required final ChatController chat,
+  required final _Question? question,
+  required final Future<void> delivery,
+}) {
+  bool _wasWorking = chat.isActiveConversationWorking;
   bool _hasEnded = false;
 
   /// Whether a turn ended. Without a connection that isn't known yet.
@@ -86,19 +83,19 @@ final class _Errand {
 
 final _queueCommand = RegExp(r'^\s*/queue\s');
 
-final class AssistantController extends ChangeNotifier {
-  new({
-    required this._createChat,
-    required this._platform,
-    required this._preferences,
-    required this._isPaired,
-    required this.shelf,
-    required this._lastView,
-    required this._appearance,
-    required PhoneControlPlatform phoneControl,
-    required PhoneControlPreferencesRepository phoneControlPreferences,
-    required this._live,
-  }) {
+final class AssistantController({
+  required final ChatController Function() _createChat,
+  required final AssistantPlatform _platform,
+  required final AssistantPreferencesRepository _preferences,
+  required final bool Function() _isPaired,
+  required final ChatShelf shelf,
+  required final LastAssistantView _lastView,
+  required final AppearanceController _appearance,
+  required PhoneControlPlatform phoneControl,
+  required PhoneControlPreferencesRepository phoneControlPreferences,
+  required final AssistantLive _live,
+}) extends ChangeNotifier {
+  this {
     _chat = _createChat()..addListener(_scheduleUpdate);
     _phone = PhoneBridge(
       requests: _chat.phoneRequests,
@@ -116,14 +113,6 @@ final class AssistantController extends ChangeNotifier {
     _appearance.addListener(_render);
   }
 
-  final ChatController Function() _createChat;
-  final AssistantPlatform _platform;
-  final AssistantPreferencesRepository _preferences;
-  final bool Function() _isPaired;
-  final ChatShelf shelf;
-  final LastAssistantView _lastView;
-  final AppearanceController _appearance;
-  final AssistantLive _live;
   final _appRequests = StreamController<AssistantAppRequest>.broadcast(
     sync: true,
   );

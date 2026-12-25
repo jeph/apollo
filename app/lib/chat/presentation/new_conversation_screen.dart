@@ -13,28 +13,18 @@ import 'package:apollo/chat/presentation/conversation_avatar.dart';
 import 'package:apollo/chat/presentation/conversation_preview.dart';
 import 'package:material_ui/material_ui.dart';
 
-class NewConversationScreen extends StatelessWidget {
-  const new({
-    required this.now,
-    required this.recentConversations,
-    required this.onOpenMenu,
-    required this.onOpenConversation,
-    required this.onSubmitMessage,
-    this.slashCommands = const [],
-    this.connectionSnapshot = const ChatConnectionSnapshot.connected(),
-    this.composerError,
-    super.key,
-  });
-
-  final DateTime now;
-  final List<Conversation> recentConversations;
-  final VoidCallback onOpenMenu;
-  final ValueChanged<String> onOpenConversation;
-  final SubmitChatMessage onSubmitMessage;
-  final List<SlashCommand> slashCommands;
-  final ChatConnectionSnapshot connectionSnapshot;
-  final String? composerError;
-
+class const NewConversationScreen({
+  required final DateTime now,
+  required final List<Conversation> recentConversations,
+  required final VoidCallback onOpenMenu,
+  required final ValueChanged<String> onOpenConversation,
+  required final SubmitChatMessage onSubmitMessage,
+  final List<SlashCommand> slashCommands = const [],
+  final ChatConnectionSnapshot connectionSnapshot =
+      const ChatConnectionSnapshot.connected(),
+  final String? composerError,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -110,9 +100,7 @@ class NewConversationScreen extends StatelessWidget {
   }
 }
 
-class _AccentHalo extends StatelessWidget {
-  const new();
-
+class const _AccentHalo() extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -130,11 +118,8 @@ class _AccentHalo extends StatelessWidget {
   }
 }
 
-class _GreetingHeader extends StatelessWidget {
-  const new({required this.localNow});
-
-  final DateTime localNow;
-
+class const _GreetingHeader({required final DateTime localNow})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
@@ -162,17 +147,11 @@ class _GreetingHeader extends StatelessWidget {
   }
 }
 
-class _RecentConversationsSection extends StatelessWidget {
-  const new({
-    required this.conversations,
-    required this.now,
-    required this.onSelect,
-  });
-
-  final List<Conversation> conversations;
-  final DateTime now;
-  final ValueChanged<String> onSelect;
-
+class const _RecentConversationsSection({
+  required final List<Conversation> conversations,
+  required final DateTime now,
+  required final ValueChanged<String> onSelect,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;

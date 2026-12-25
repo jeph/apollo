@@ -5,15 +5,14 @@ import 'package:flutter/foundation.dart';
 
 const messageSearchDelay = Duration(milliseconds: 200);
 
-final class MessageSearchController extends ChangeNotifier {
-  new({required this._search, required this._searchOlder});
-
-  final Future<MessageSearchResult> Function(String query) _search;
-  final Future<MessageSearchResult> Function(
+final class MessageSearchController({
+  required final Future<MessageSearchResult> Function(String query) _search,
+  required final Future<MessageSearchResult> Function(
     String query, {
     required List<MessageMatch> shown,
   })
-  _searchOlder;
+  _searchOlder,
+}) extends ChangeNotifier {
   Timer? _delay;
   String _query = '';
   int _request = 0;

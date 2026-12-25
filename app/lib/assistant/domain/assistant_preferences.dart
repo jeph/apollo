@@ -1,4 +1,4 @@
-abstract interface class AssistantPreferencesRepository {
+abstract interface class AssistantPreferencesRepository() {
   /// Whether Hermes may look at the screen for what was asked here.
   Future<bool> maySeeScreen();
 

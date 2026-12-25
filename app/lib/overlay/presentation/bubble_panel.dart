@@ -11,27 +11,17 @@ import 'package:apollo/chat/presentation/new_conversation_screen.dart';
 import 'package:apollo/inbox/presentation/inbox_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
-class BubblePanel extends StatelessWidget {
-  const new({
-    required this.controller,
-    required this.panelKey,
-    required this.switcher,
-    required this.animateSelection,
-    required this.onSelect,
-    required this.onOpenInbox,
-    required this.onDismiss,
-    required this.onLayout,
-    super.key,
-  });
-  final ChatController controller;
-  final GlobalKey panelKey;
-  final bool switcher;
-  final bool animateSelection;
-  final void Function(String? id, {int? messageId}) onSelect;
-  final VoidCallback onOpenInbox;
-  final VoidCallback onDismiss;
-  final VoidCallback onLayout;
-
+class const BubblePanel({
+  required final ChatController controller,
+  required final GlobalKey panelKey,
+  required final bool switcher,
+  required final bool animateSelection,
+  required final void Function(String? id, {int? messageId}) onSelect,
+  required final VoidCallback onOpenInbox,
+  required final VoidCallback onDismiss,
+  required final VoidCallback onLayout,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);

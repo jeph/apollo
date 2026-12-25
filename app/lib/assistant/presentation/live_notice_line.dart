@@ -3,12 +3,11 @@ import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/assistant/presentation/live_notice.dart';
 import 'package:material_ui/material_ui.dart';
 
-class LiveNoticeLine extends StatelessWidget {
-  const new({required this.notice, required this.onRemedy, super.key});
-
-  final LiveNotice notice;
-  final ValueChanged<LiveRemedy> onRemedy;
-
+class const LiveNoticeLine({
+  required final LiveNotice notice,
+  required final ValueChanged<LiveRemedy> onRemedy,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;

@@ -6,25 +6,15 @@ import 'package:apollo/chat/domain/chat_validation.dart';
 
 enum NoticeKind { reply, question, approval, inbox, failure }
 
-final class Notice {
-  const new _(
-    this.eventId,
-    this.conversationId,
-    this.kind,
-    this.body, {
-    this.promptId,
-    this.messageId,
-    this.afterMessageId,
-  });
-
-  final String eventId;
-  final String conversationId;
-  final NoticeKind kind;
-  final String body;
-  final String? promptId;
-  final int? messageId;
-  final int? afterMessageId;
-
+final class const Notice._(
+  final String eventId,
+  final String conversationId,
+  final NoticeKind kind,
+  final String body, {
+  final String? promptId,
+  final int? messageId,
+  final int? afterMessageId,
+}) {
   bool get isTransient =>
       messageId == null &&
       (kind == NoticeKind.failure || kind == NoticeKind.reply);

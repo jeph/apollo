@@ -27,7 +27,7 @@ typedef BubblePanel = ({
 
 enum BubbleFailure implements Exception { unavailable, failed }
 
-abstract interface class BubblePlatform {
+abstract interface class BubblePlatform() {
   void listen({
     required void Function(bool) onVisibility,
     required void Function() onDisabled,
