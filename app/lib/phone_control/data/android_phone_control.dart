@@ -73,8 +73,6 @@ final class AndroidPhoneControl implements PhoneControlPlatform {
   ]) async {
     try {
       return await _channel.invokeMethod<Object?>(method, arguments);
-    } on MissingPluginException {
-      throw const PhoneControlFailure(PhoneControlError.failed);
     } on PlatformException catch (error) {
       throw _failure(error);
     }

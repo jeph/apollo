@@ -87,10 +87,9 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
   }
 
   Future<void> _loadPush() async {
-    final loading = widget.push;
-    final push = await loading;
+    final push = await widget.push;
     if (push == null) return;
-    if (!mounted || loading != widget.push) {
+    if (!mounted) {
       push.dispose();
       return;
     }
@@ -112,30 +111,6 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
   Future<void> _forgetPush(PairedGateway gateway) async {
     final push = await widget.push;
     await push?.forget(gateway);
-  }
-
-  @override
-  void didUpdateWidget(covariant ApolloApp oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.pairingController != widget.pairingController) {
-      oldWidget.pairingController.removeListener(_handlePairingStateChanged);
-      widget.pairingController.addListener(_handlePairingStateChanged);
-    }
-    if (oldWidget.chatController != widget.chatController) {
-      oldWidget.chatController.removeListener(_checkPairing);
-      widget.chatController.addListener(_checkPairing);
-    }
-    if (widget.bubbles != oldWidget.bubbles) {
-      oldWidget.bubbles?.removeListener(_onBubbleVisibility);
-      widget.bubbles?.addListener(_onBubbleVisibility);
-    }
-    if (oldWidget.push != widget.push ||
-        oldWidget.pairingController != widget.pairingController) {
-      _push?.detach();
-      if (oldWidget.push != widget.push) _push = null;
-      _handlePairingStateChanged();
-    }
-    if (oldWidget.push != widget.push) unawaited(_loadPush());
   }
 
   @override

@@ -433,7 +433,7 @@ void main() {
           await session.channel.sendJson(ofBytes(defaultMaxMessageBytes));
           await session.channel.sendJson(ofBytes(defaultMaxMessageBytes + 1));
         },
-        framingConfig: FramingConfig(
+        framingConfig: const FramingConfig(
           maxMessageBytes: defaultMaxMessageBytes + 1,
         ),
       );

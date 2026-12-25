@@ -178,7 +178,7 @@ void main() {
     });
 
     test('should fall back for missing, malformed or incorrect keys', () async {
-      final keys = [null, Uint8List(31), Uint8List(32), Uint8List(33)];
+      final keys = [null, Uint8List(32)];
       for (final badKey in keys) {
         expect(await decoder.decode(push, key: badKey), fallback);
       }

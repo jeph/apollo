@@ -74,15 +74,6 @@ class _ActivityStepDetailSheetState extends State<ActivityStepDetailSheet>
   }
 
   @override
-  void didUpdateWidget(covariant ActivityStepDetailSheet oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.step != widget.step) {
-      oldWidget.step.removeListener(_onStepChanged);
-      widget.step.addListener(_onStepChanged);
-    }
-  }
-
-  @override
   void dispose() {
     widget.step.removeListener(_onStepChanged);
     _scrollController.dispose();

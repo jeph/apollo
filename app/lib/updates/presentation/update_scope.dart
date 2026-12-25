@@ -80,18 +80,6 @@ class _UpdateScopeState extends State<UpdateScope> with WidgetsBindingObserver {
   }
 
   @override
-  void didUpdateWidget(UpdateScope oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.updates == widget.updates) return;
-    oldWidget.updates.listen(null);
-    _status = null;
-    _error = null;
-    _busy = false;
-    widget.updates.listen(refresh);
-    refresh();
-  }
-
-  @override
   void dispose() {
     widget.updates.listen(null);
     WidgetsBinding.instance.removeObserver(this);
@@ -110,10 +98,9 @@ class _UpdateScopeState extends State<UpdateScope> with WidgetsBindingObserver {
       return;
     }
     final revision = ++_revision;
-    final updates = widget.updates;
     try {
-      final report = await updates.status();
-      if (!mounted || updates != widget.updates) return;
+      final report = await widget.updates.status();
+      if (!mounted) return;
       if (revision == _revision) {
         setState(() {
           _status = report.status;
@@ -137,16 +124,14 @@ class _UpdateScopeState extends State<UpdateScope> with WidgetsBindingObserver {
 
   Future<void> perform(Future<void> Function(UpdatePlatform) command) async {
     if (_busy) return;
-    final updates = widget.updates;
     setState(() => _busy = true);
     try {
-      await command(updates);
-      if (mounted && updates == widget.updates) await _load();
+      await command(widget.updates);
+      if (mounted) await _load();
     } on UpdateFailure catch (failure) {
-      if (!mounted || updates != widget.updates) return;
       _error = failure.message;
     } finally {
-      if (mounted && updates == widget.updates) setState(() => _busy = false);
+      if (mounted) setState(() => _busy = false);
     }
   }
 

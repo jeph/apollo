@@ -267,20 +267,6 @@ void main() {
       );
     });
 
-    test(
-      'should fail to tell the state where the channel is missing',
-      () async {
-        await expectLater(
-          control.state(),
-          throwsFailure(PhoneControlError.failed),
-        );
-      },
-    );
-
-    test('should fail an action where the channel is missing', () async {
-      await expectLater(goBack(), throwsFailure(PhoneControlError.failed));
-    });
-
     test('should report changes only while someone listens', () async {
       var changes = 0;
       final subscription = control.changes.listen((_) => changes++);

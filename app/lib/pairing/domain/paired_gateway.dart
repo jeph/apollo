@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 
 import 'package:apollo/pairing/domain/pairing_code.dart';
-import 'package:apollo/pairing/domain/pairing_constants.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 import 'package:meta/meta.dart';
 
@@ -19,27 +18,6 @@ final class PairedGateway {
   }) {
     if (deviceId.trim().isEmpty) {
       throw ArgumentError.value(deviceId, 'deviceId', 'must not be empty');
-    }
-    if (pluginPublicKey.length != pairingKeyByteLength) {
-      throw ArgumentError.value(
-        pluginPublicKey.length,
-        'pluginPublicKey',
-        'must be $pairingKeyByteLength bytes',
-      );
-    }
-    if (deviceSecret.length != pairingKeyByteLength) {
-      throw ArgumentError.value(
-        deviceSecret.length,
-        'deviceSecret',
-        'must be $pairingKeyByteLength bytes',
-      );
-    }
-    if (previewKey.length != pairingKeyByteLength) {
-      throw ArgumentError.value(
-        previewKey.length,
-        'previewKey',
-        'must be $pairingKeyByteLength bytes',
-      );
     }
   }
 

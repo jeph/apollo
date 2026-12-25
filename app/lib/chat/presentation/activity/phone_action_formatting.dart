@@ -37,15 +37,13 @@ final _bidiControls = RegExp('[\u202A-\u202E\u2066-\u2069]');
 
 bool isPhoneControlTool(String? toolName) => _wordings.containsKey(toolName);
 
-/// Null when [toolName] is not a phone control tool.
-PhoneStep? describePhoneStep({
+PhoneStep describePhoneStep({
   required String? toolName,
   required ActivityStepStatus status,
   required Map<String, Object?> arguments,
   required Map<String, Object?> result,
 }) {
-  final describe = _wordings[toolName];
-  if (describe == null) return null;
+  final describe = _wordings[toolName]!;
   final wording = describe(
     arguments,
     _readText(result['target']),

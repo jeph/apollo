@@ -32,8 +32,8 @@ final class ParsedChoicePickerHeader {
   new({
     required this.headerLabel,
     required this.title,
-    List<ChoicePickerFact> facts = const [],
-    this.fallbackSubtitle,
+    required List<ChoicePickerFact> facts,
+    required this.fallbackSubtitle,
   }) : facts = List<ChoicePickerFact>.unmodifiable(facts);
 
   final String headerLabel;
@@ -63,17 +63,9 @@ ParsedChoicePickerHeader parseChoicePickerHeader(
       ? 'Hermes offers'
       : _deriveChoiceHeaderLabel(cleanedTitle);
 
-  final rawSubtitle = picker.subtitle?.trim();
-  if (rawSubtitle == null || rawSubtitle.isEmpty) {
-    return ParsedChoicePickerHeader(
-      headerLabel: headerLabel,
-      title: cleanedTitle,
-    );
-  }
-
   final facts = <ChoicePickerFact>[];
   final remainingLines = <String>[];
-  for (final rawLine in rawSubtitle.split('\n')) {
+  for (final rawLine in (picker.subtitle ?? '').split('\n')) {
     final line = rawLine.trim();
     if (line.isEmpty) {
       continue;

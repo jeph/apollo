@@ -10,9 +10,6 @@ String encodeBase64UrlPadded(Uint8List bytes) {
 }
 
 Uint8List decodeBase64Url(String raw) {
-  if (raw.isEmpty) {
-    throw const FormatException('base64url input must not be empty');
-  }
   return Uint8List.fromList(base64Url.decode(base64Url.normalize(raw)));
 }
 

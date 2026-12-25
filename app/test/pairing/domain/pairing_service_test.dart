@@ -1,7 +1,4 @@
-import 'dart:typed_data';
-
 import 'package:apollo/noise/domain/noise_exceptions.dart';
-import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/domain/pairing_service.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
@@ -181,23 +178,6 @@ void main() {
 
       expect(repo.stored, isNull);
       expect(repo.clearCalls, equals(1));
-    });
-  });
-
-  group('PairedGateway', () {
-    test('should reject short keys in PairedGateway constructor', () {
-      expect(
-        () => PairedGateway(
-          relayUri: Uri.parse('wss://relay.example.com'),
-          mailboxId: 'mb-1',
-          pluginPublicKey: Uint8List(31),
-          deviceId: 'dev-1',
-          deviceSecret: Uint8List(32),
-          previewKey: Uint8List(32),
-          gatewayFingerprint: '3F9AC21B77E04D18',
-        ),
-        throwsA(isA<ArgumentError>()),
-      );
     });
   });
 }

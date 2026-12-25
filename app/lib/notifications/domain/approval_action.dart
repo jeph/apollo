@@ -51,14 +51,11 @@ final class ApprovalActionHandler {
                 .pairing(gateway.mailboxId, gateway.deviceId)) {
       return;
     }
-    final outcome = await _respond(gateway, action);
-    if (outcome != ApprovalOutcome.unconfirmed) {
-      await _onClosed(action.conversationId);
-    }
-    switch (outcome) {
+    switch (await _respond(gateway, action)) {
       case ApprovalOutcome.answered:
-        return;
+        await _onClosed(action.conversationId);
       case ApprovalOutcome.closed:
+        await _onClosed(action.conversationId);
         await _notify(
           action,
           title: 'Approval already closed',

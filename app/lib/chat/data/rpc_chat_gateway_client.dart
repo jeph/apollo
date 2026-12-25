@@ -782,8 +782,8 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
 
   ChatModelPickerPrompt _mapModelPickerPrompt(RpcModelPickerPrompt picker) {
     return ChatModelPickerPrompt(
-      currentModel: picker.currentModel,
-      currentProviderName: picker.currentProviderName,
+      currentModel: _nonBlank(picker.currentModel),
+      currentProviderName: _nonBlank(picker.currentProviderName),
       providers: picker.providers
           .map(
             (provider) => ChatModelPickerProvider(
@@ -791,13 +791,13 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
               name: provider.name,
               isCurrent: provider.isCurrent,
               totalModels: provider.totalModels,
-              planLine: provider.planLine,
+              planLine: _nonBlank(provider.planLine),
               models: provider.models
                   .map(
                     (model) => ChatModelPickerModel(
                       modelId: model.modelId,
                       isCurrent: model.isCurrent,
-                      usageBadge: model.usageBadge,
+                      usageBadge: _nonBlank(model.usageBadge),
                     ),
                   )
                   .toList(growable: false),
@@ -1094,6 +1094,11 @@ final class _RpcPushChannel implements PushChannel {
       throw ChatGatewayUnavailableException(error.message);
     }
   }
+}
+
+String? _nonBlank(String? text) {
+  final trimmed = text?.trim();
+  return trimmed == null || trimmed.isEmpty ? null : trimmed;
 }
 
 ChatUnreachableReason _classifyTransportUnreachableReason(

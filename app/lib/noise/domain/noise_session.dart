@@ -40,10 +40,7 @@ final class NoiseSession {
 
   bool get hasPendingChunks => _reassembler.hasPending;
 
-  Uint8List handshakeHash() {
-    _requireHandshakeFinished();
-    return _cipher.handshakeHash();
-  }
+  Uint8List handshakeHash() => _cipher.handshakeHash();
 
   Future<Uint8List> writeHandshakeMessage(Uint8List payload) {
     return _cipher.writeHandshakeMessage(payload);
@@ -54,7 +51,6 @@ final class NoiseSession {
   }
 
   Future<List<Uint8List>> encryptMessage(Uint8List payload) async {
-    _requireHandshakeFinished();
     final chunks = encodeMessage(
       payload,
       compressor: _compressor,
@@ -68,15 +64,8 @@ final class NoiseSession {
   }
 
   Future<Uint8List?> decryptFrame(Uint8List ciphertext) async {
-    _requireHandshakeFinished();
     final plaintext = await _cipher.decrypt(ciphertext);
     return _reassembler.feed(plaintext);
-  }
-
-  void _requireHandshakeFinished() {
-    if (!_cipher.handshakeFinished) {
-      throw const NoiseStateException('Noise handshake is not finished');
-    }
   }
 }
 

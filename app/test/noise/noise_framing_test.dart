@@ -20,7 +20,7 @@ Uint8List _randomBytes(int length) {
   );
 }
 
-FrameReassembler _reassembler({FramingConfig? config}) =>
+FrameReassembler _reassembler({FramingConfig config = defaultFramingConfig}) =>
     FrameReassembler(compressor: rpcMessageCompressor(), config: config);
 
 void main() {
@@ -96,7 +96,7 @@ void main() {
     });
 
     test('should reject oversized message when encoding', () {
-      final config = FramingConfig(
+      const config = FramingConfig(
         maxChunkPayloadBytes: 16,
         maxMessageBytes: 32,
       );
@@ -108,7 +108,7 @@ void main() {
     });
 
     test('should reject oversized message when reassembling', () {
-      final config = FramingConfig(
+      const config = FramingConfig(
         maxChunkPayloadBytes: 16,
         maxMessageBytes: 32,
       );
@@ -184,7 +184,7 @@ void main() {
     });
 
     test('should accept a message that expands to the exact limit', () async {
-      final config = FramingConfig(
+      const config = FramingConfig(
         maxChunkPayloadBytes: 1024,
         maxMessageBytes: 100000,
       );
@@ -202,7 +202,7 @@ void main() {
     test('should reject a message that expands past the limit', () async {
       final bomb = compressor.compress(Uint8List(100001));
       final reassembler = _reassembler(
-        config: FramingConfig(
+        config: const FramingConfig(
           maxChunkPayloadBytes: 1024,
           maxMessageBytes: 100000,
         ),

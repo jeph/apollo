@@ -1,1 +1,0 @@
-const defaultDatabaseName = 'apollo';

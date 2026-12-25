@@ -7,26 +7,10 @@ import 'package:meta/meta.dart';
 
 @immutable
 final class FramingConfig {
-  new({
+  const new({
     this.maxChunkPayloadBytes = noiseMaxChunkPayloadBytes,
     this.maxMessageBytes = defaultMaxMessageBytes,
-  }) {
-    if (maxChunkPayloadBytes < 1 ||
-        maxChunkPayloadBytes > noiseMaxChunkPayloadBytes) {
-      throw ArgumentError.value(
-        maxChunkPayloadBytes,
-        'maxChunkPayloadBytes',
-        'must be between 1 and $noiseMaxChunkPayloadBytes',
-      );
-    }
-    if (maxMessageBytes < maxChunkPayloadBytes) {
-      throw ArgumentError.value(
-        maxMessageBytes,
-        'maxMessageBytes',
-        'must be >= maxChunkPayloadBytes',
-      );
-    }
-  }
+  });
 
   final int maxChunkPayloadBytes;
   final int maxMessageBytes;
@@ -43,38 +27,36 @@ final class FramingConfig {
   int get hashCode => Object.hash(maxChunkPayloadBytes, maxMessageBytes);
 }
 
-final defaultFramingConfig = FramingConfig();
+const defaultFramingConfig = FramingConfig();
 
 List<Uint8List> encodeMessage(
   Uint8List payload, {
   required MessageCompressor compressor,
-  FramingConfig? config,
+  FramingConfig config = defaultFramingConfig,
 }) {
-  final effectiveConfig = config ?? defaultFramingConfig;
-  if (payload.length > effectiveConfig.maxMessageBytes) {
-    return encodeChunks(payload, config: effectiveConfig);
+  if (payload.length > config.maxMessageBytes) {
+    return encodeChunks(payload, config: config);
   }
   final compressed = compressor.compress(payload);
   if (compressed.length >= payload.length) {
-    return encodeChunks(payload, config: effectiveConfig);
+    return encodeChunks(payload, config: config);
   }
   return encodeChunks(
     compressed,
-    config: effectiveConfig,
+    config: config,
     finalFlag: frameFlagFinalCompressed,
   );
 }
 
 List<Uint8List> encodeChunks(
   Uint8List payload, {
-  FramingConfig? config,
+  FramingConfig config = defaultFramingConfig,
   int finalFlag = frameFlagFinal,
 }) {
-  final effectiveConfig = config ?? defaultFramingConfig;
-  if (payload.length > effectiveConfig.maxMessageBytes) {
+  if (payload.length > config.maxMessageBytes) {
     throw MessageTooLargeException(
       'message size ${payload.length} exceeds maximum '
-      '${effectiveConfig.maxMessageBytes} bytes',
+      '${config.maxMessageBytes} bytes',
     );
   }
 
@@ -84,7 +66,7 @@ List<Uint8List> encodeChunks(
     ];
   }
 
-  final chunkSize = effectiveConfig.maxChunkPayloadBytes;
+  final chunkSize = config.maxChunkPayloadBytes;
   final totalLength = payload.length;
   final frames = <Uint8List>[];
 
@@ -104,20 +86,13 @@ List<Uint8List> encodeChunks(
 }
 
 final class FrameReassembler {
-  new({required this._compressor, FramingConfig? config})
-    : _config = config ?? defaultFramingConfig;
+  new({required this._compressor, this._config = defaultFramingConfig});
 
   final MessageCompressor _compressor;
   final FramingConfig _config;
   final BytesBuilder _buffer = BytesBuilder(copy: false);
-  bool _hasPending = false;
 
-  bool get hasPending => _hasPending;
-
-  void reset() {
-    _buffer.clear();
-    _hasPending = false;
-  }
+  bool get hasPending => _buffer.isNotEmpty;
 
   Uint8List? feed(Uint8List frame) {
     if (frame.isEmpty) {
@@ -166,20 +141,18 @@ final class FrameReassembler {
     if (chunkLength > 0) {
       _buffer.add(Uint8List.sublistView(frame, frameHeaderBytes));
     }
-    _hasPending = true;
 
     if (flag == frameFlagMore) {
       return null;
     }
 
     final assembled = _buffer.takeBytes();
-    _hasPending = false;
     if (flag == frameFlagFinal) return assembled;
     return _compressor.decompress(assembled, maxBytes: _config.maxMessageBytes);
   }
 
   Never _fail(NoiseSessionException exception) {
-    reset();
+    _buffer.clear();
     throw exception;
   }
 }

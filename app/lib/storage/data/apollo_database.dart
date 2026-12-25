@@ -1,5 +1,4 @@
 import 'package:apollo/storage/data/apollo_tables.dart';
-import 'package:apollo/storage/data/storage_constants.dart';
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
@@ -20,13 +19,10 @@ part 'apollo_database.g.dart';
 class ApolloDatabase extends _$ApolloDatabase {
   new(super.e);
 
-  factory open({
-    String name = defaultDatabaseName,
-    Future<Object> Function()? databaseDirectory,
-  }) {
+  factory open({Future<Object> Function()? databaseDirectory}) {
     return ApolloDatabase(
       driftDatabase(
-        name: name,
+        name: 'apollo',
         native: DriftNativeOptions(databaseDirectory: databaseDirectory),
       ),
     );

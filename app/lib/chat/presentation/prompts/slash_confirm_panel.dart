@@ -34,12 +34,6 @@ String formatSlashConfirmMessageBody(String rawMessage) {
   return rawMessage.trim();
 }
 
-bool _isCommandConfirmTitle(String rawTitle) {
-  final trimmed = rawTitle.trim();
-  return trimmed.startsWith('/') ||
-      trimmed.toLowerCase().startsWith('confirm /');
-}
-
 class SlashConfirmPanel extends StatelessWidget {
   const new({
     required this.confirm,
@@ -54,18 +48,10 @@ class SlashConfirmPanel extends StatelessWidget {
   final bool isSubmitting;
   final String? errorText;
 
-  Future<void> _submitAction(ChatSlashConfirmAction action) async {
-    if (action.choice.trim().toLowerCase() == _slashConfirmCancelChoice) {
-      await onRespond(const ChatCancelPromptResponse());
-      return;
-    }
-    await onRespond(ChatSlashConfirmDecisionResponse(action.choice));
-  }
-
   @override
   Widget build(BuildContext context) {
     final displayTitle = formatSlashConfirmTitle(confirm.title);
-    final isCommand = _isCommandConfirmTitle(confirm.title);
+    final isCommand = displayTitle.toLowerCase().startsWith('confirm /');
     final bodyMessage = formatSlashConfirmMessageBody(confirm.message);
 
     return Column(
@@ -91,11 +77,12 @@ class SlashConfirmPanel extends StatelessWidget {
             key: ValueKey<String>('slash-confirm-action-${action.choice}'),
             label: action.label,
             style: action.style,
-            quiet:
-                action.choice.trim().toLowerCase() == _slashConfirmCancelChoice,
+            quiet: action.choice == _slashConfirmCancelChoice,
             onPressed: isSubmitting
                 ? null
-                : () => unawaited(_submitAction(action)),
+                : () => unawaited(
+                    onRespond(ChatSlashConfirmDecisionResponse(action.choice)),
+                  ),
           ),
         ],
       ],

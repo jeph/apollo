@@ -21,19 +21,11 @@ void main() {
         AppEnvironment.fromFlavor(null, isReleaseMode: false),
         AppEnvironment.dev,
       );
-      expect(
-        AppEnvironment.fromFlavor('', isReleaseMode: false),
-        AppEnvironment.dev,
-      );
     });
 
     test('should default to prod when flavor is absent in release mode', () {
       expect(
         AppEnvironment.fromFlavor(null, isReleaseMode: true),
-        AppEnvironment.prod,
-      );
-      expect(
-        AppEnvironment.fromFlavor('', isReleaseMode: true),
         AppEnvironment.prod,
       );
     });

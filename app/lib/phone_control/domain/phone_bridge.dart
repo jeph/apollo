@@ -322,17 +322,15 @@ final class PhoneBridge {
     PhoneAction? action,
   ) async {
     await _load();
-    final task = request.task;
     final refusal = _refusal(request);
-    if (task == null || refusal != null) {
-      throw PhoneControlFailure(refusal ?? PhoneControlError.closed);
-    }
+    if (refusal != null) throw PhoneControlFailure(refusal);
     if (action == null) {
       throw const PhoneControlFailure(
         PhoneControlError.failed,
         detail: 'Apollo can’t read this action.',
       );
     }
+    final task = request.task!;
     _controlledTask = task;
     request.wasPassedOn = true;
     final PhoneActionResult result;
@@ -355,17 +353,14 @@ final class PhoneBridge {
   }
 
   PhoneTask _checkCanShow(_Request request) {
-    final task = request.task;
-    if (task == null ||
-        !_isCurrent(request) ||
-        request.refusal == PhoneControlError.closed) {
+    if (!_isCurrent(request) || request.refusal == PhoneControlError.closed) {
       throw ScreenCaptureFailure.closed;
     }
     if (request.refusal == PhoneControlError.expired) {
       throw ScreenCaptureFailure.failed;
     }
     if (!_screenAccess().isWanted) throw ScreenCaptureFailure.denied;
-    return task;
+    return request.task!;
   }
 
   PhoneControlError? _refusal(_Request request) {

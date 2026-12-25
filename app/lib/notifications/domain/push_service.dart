@@ -66,9 +66,7 @@ final class PushService {
 
   Future<void> restore(PairedGateway? gateway) async {
     final consent = _installation.pairing;
-    if (gateway != null &&
-        consent != null &&
-        consent == await _pairing(gateway)) {
+    if (gateway != null && consent == await _pairing(gateway)) {
       _approved = gateway;
     } else if (consent != null || _installation.needsRetirement) {
       await _retire(forget: true);
@@ -110,12 +108,12 @@ final class PushService {
     });
     unawaited(_dismissCachedReads(gateway));
     _prompts = _chat.watchOpenPrompts().listen(
-      (_) => unawaited(_dismissAnswered(gateway)),
+      (_) => unawaited(_dismissAnswered()),
     );
     _syncs = _chat.conversationSyncChanges.listen(
-      (_) => unawaited(_dismissAnswered(gateway)),
+      (_) => unawaited(_dismissAnswered()),
     );
-    unawaited(_dismissAnswered(gateway));
+    unawaited(_dismissAnswered());
     _opened = _messaging.opened.listen((tap) {
       if (tap.pairing == _installation.enabledPairing) {
         unawaited(_open(gateway, tap, ++_tap, navigate));
@@ -165,11 +163,9 @@ final class PushService {
     }
   }
 
-  Future<void> _dismissAnswered(PairedGateway gateway) async {
+  Future<void> _dismissAnswered() async {
     final pairing = _installation.enabledPairing;
-    if (pairing == null || _attached != gateway || !_chat.conversationsSynced) {
-      return;
-    }
+    if (pairing == null || !_chat.conversationsSynced) return;
     try {
       await _messaging.dismissAnswered(pairing, {
         for (final MapEntry(key: id, value: prompts)
@@ -218,7 +214,7 @@ final class PushService {
     if (active) {
       if (_attached case final gateway?) {
         unawaited(_dismissCachedReads(gateway));
-        unawaited(_dismissAnswered(gateway));
+        unawaited(_dismissAnswered());
       }
       unawaited(refresh());
     } else {
@@ -305,17 +301,9 @@ final class PushService {
     String binding,
   ) {
     _retry?.cancel();
-    final now = _now();
-    final request = _Authorization(
-      gateway,
-      channel,
-      fid,
-      id,
-      binding,
-      now.add(_challengeLifetime),
-    );
+    final request = _Authorization(gateway, channel, fid, id, binding);
     _pending = request;
-    _cooldownUntil = (fid: fid, until: now.add(_cooldown));
+    _cooldownUntil = (fid: fid, until: _now().add(_cooldown));
     request.timeout = Timer(
       _challengeLifetime,
       () => _finish(request, authorized: false),
@@ -324,12 +312,7 @@ final class PushService {
   }
 
   bool _current(_Authorization request) =>
-      _pending == request &&
-      _attached == request.gateway &&
-      _foreground &&
-      _fid == request.fid &&
-      _channel(request.gateway) == request.channel &&
-      _now().isBefore(request.deadline);
+      _pending == request && _channel(request.gateway) == request.channel;
 
   void _challenge(PushChallenge value) {
     final request = _pending;
@@ -377,7 +360,7 @@ final class PushService {
       );
       _finish(request, authorized: true);
     } on ChatUnauthorizedException {
-      if (_current(request)) await _revoke(request.gateway);
+      if (_current(request)) await _revoke();
     } on ChatException {
       _finish(request, authorized: false);
     } on MessagingUnavailable {
@@ -451,11 +434,10 @@ final class PushService {
     }
     if (_approved != gateway) return;
     unawaited(_clearRemote(gateway, _channel(gateway)));
-    await _revoke(gateway);
+    await _revoke();
   }
 
-  Future<void> _revoke(PairedGateway gateway) async {
-    if (_approved != gateway) return;
+  Future<void> _revoke() async {
     detach();
     _approved = null;
     _cooldownUntil = null;
@@ -502,21 +484,13 @@ final class PushService {
 }
 
 final class _Authorization {
-  new(
-    this.gateway,
-    this.channel,
-    this.fid,
-    this.id,
-    this.binding,
-    this.deadline,
-  );
+  new(this.gateway, this.channel, this.fid, this.id, this.binding);
 
   final PairedGateway gateway;
   final PushChannel channel;
   final String fid;
   final String id;
   final String binding;
-  final DateTime deadline;
   final challenge = Completer<String?>();
   late final Timer timeout;
 

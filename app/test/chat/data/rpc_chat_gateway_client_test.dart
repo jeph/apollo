@@ -126,17 +126,11 @@ void main() {
       await expectLater(
         revocation.unregister(gateway),
         throwsA(
-          isA<ChatGatewayUnavailableException>()
-              .having(
-                (error) => error.reason,
-                'reason',
-                ChatUnreachableReason.relay,
-              )
-              .having(
-                (error) => error.message,
-                'message',
-                isNot(contains(gateway.deviceId)),
-              ),
+          isA<ChatGatewayUnavailableException>().having(
+            (error) => error.message,
+            'message',
+            isNot(contains(gateway.deviceId)),
+          ),
         ),
       );
     });

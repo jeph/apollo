@@ -142,13 +142,13 @@ final class ChatController extends ChangeNotifier {
       _historyStates = _service.historyStates {
     _inboxSub = _service.watchInbox().listen((cards) {
       final activeId = _activeConversationId;
-      final previousCard = activeId == null ? null : _threadCards[activeId];
+      final previousCard = _threadCards[activeId];
       _inboxCards = cards;
       _threadCards = {
         for (final card in cards)
           if (card.conversationId case final String id) id: card,
       };
-      final nextCard = activeId == null ? null : _threadCards[activeId];
+      final nextCard = _threadCards[activeId];
       _notify(list: true, pane: showingInbox || previousCard != nextCard);
     });
     _conversationsSub = _service.watchConversations().listen((items) {
@@ -170,9 +170,8 @@ final class ChatController extends ChangeNotifier {
     _activeTurnsSub = _service.watchActiveTurnConversations().listen((active) {
       final activeId = _activeConversationId;
       final activeChanged =
-          activeId != null &&
           _activeTurnConversations.contains(activeId) !=
-              active.contains(activeId);
+          active.contains(activeId);
       _activeTurnConversations = active;
       if (activeChanged) {
         _rebuildTimeline();
@@ -184,9 +183,8 @@ final class ChatController extends ChangeNotifier {
     ) {
       final activeId = _activeConversationId;
       final activeChanged =
-          activeId != null &&
           _stoppingConversations.contains(activeId) !=
-              stopping.contains(activeId);
+          stopping.contains(activeId);
       _stoppingConversations = stopping;
       _notify(pane: activeChanged);
     });
@@ -213,7 +211,6 @@ final class ChatController extends ChangeNotifier {
     _respondingPromptIdsSub = _service.watchRespondingPromptIds().listen((ids) {
       final promptId = activePrompt?.promptId;
       final changed =
-          promptId != null &&
           _respondingPromptIds.contains(promptId) != ids.contains(promptId);
       _respondingPromptIds = ids;
       _notify(pane: changed);
@@ -224,15 +221,13 @@ final class ChatController extends ChangeNotifier {
     });
     _failedTurnsSub = _service.watchFailedTurns().listen((failed) {
       final activeId = _activeConversationId;
-      final changed =
-          activeId != null && _failedTurns[activeId] != failed[activeId];
+      final changed = _failedTurns[activeId] != failed[activeId];
       _failedTurns = failed;
       _notify(pane: changed);
     });
     _historyStatesSub = _service.watchHistoryStates().listen((states) {
       final activeId = _activeConversationId;
-      final changed =
-          activeId != null && _historyStates[activeId] != states[activeId];
+      final changed = _historyStates[activeId] != states[activeId];
       _historyStates = states;
       _notify(pane: changed);
     });
@@ -489,13 +484,10 @@ final class ChatController extends ChangeNotifier {
   /// How many prompts come after the [activePrompt].
   int get laterPromptCount => math.max(0, _activeOpenPrompts.length - 1);
 
-  bool get isActivePromptResponding {
-    final prompt = activePrompt;
-    return prompt != null && _respondingPromptIds.contains(prompt.promptId);
-  }
+  bool get isActivePromptResponding =>
+      _respondingPromptIds.contains(activePrompt?.promptId);
 
   bool get isActiveConversationWorking =>
-      _activeConversationId != null &&
       _activeTurnConversations.contains(_activeConversationId);
 
   String? get activeTurnMessageId => _activeConversationId == null
@@ -503,7 +495,6 @@ final class ChatController extends ChangeNotifier {
       : _service.turnMessageIdFor(_activeConversationId!);
 
   bool get isActiveConversationStopping =>
-      _activeConversationId != null &&
       _stoppingConversations.contains(_activeConversationId);
 
   ValueListenable<String>? get activeStreamingText =>
@@ -512,9 +503,7 @@ final class ChatController extends ChangeNotifier {
   ValueListenable<List<ActivityStep>>? get activeLiveActivitySteps =>
       _liveActivitySteps[_activeConversationId];
 
-  FailedTurnState? get activeFailedTurn => _activeConversationId == null
-      ? null
-      : _failedTurns[_activeConversationId];
+  FailedTurnState? get activeFailedTurn => _failedTurns[_activeConversationId];
 
   bool get reachesNewest => !_window.history.hasNewer;
 
@@ -591,7 +580,6 @@ final class ChatController extends ChangeNotifier {
       return null;
     }
     _isSyncing = true;
-    notifyListeners();
     try {
       await _service.syncConversations();
       return null;
@@ -599,9 +587,6 @@ final class ChatController extends ChangeNotifier {
       return error.message;
     } finally {
       _isSyncing = false;
-      if (!_isDisposed) {
-        notifyListeners();
-      }
     }
   }
 
@@ -803,12 +788,11 @@ final class ChatController extends ChangeNotifier {
   }
 
   Future<LoadedConversation> loadConversation(String conversationId) async {
-    final id = validateConversationId(conversationId);
     final (window, outbox) = await (
-      _service.watchMessages(id).first,
-      _service.watchOutbox(id).first,
+      _service.watchMessages(conversationId).first,
+      _service.watchOutbox(conversationId).first,
     ).wait;
-    return LoadedConversation._(id, window, outbox);
+    return LoadedConversation._(conversationId, window, outbox);
   }
 
   void openLoadedConversation(LoadedConversation conversation) {

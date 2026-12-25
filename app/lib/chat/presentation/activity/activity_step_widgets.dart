@@ -322,11 +322,7 @@ class _ExpandableActivitySectionState
       _ActivityStepRow.height * (widget.stepCount ?? widget.steps.value.length);
 
   void _toggleExpanded() {
-    final expansionId = _expansionId;
-    if (expansionId == null) {
-      return;
-    }
-    setState(() => _expandedId = _expanded ? null : expansionId);
+    setState(() => _expandedId = _expanded ? null : _expansionId);
     if (_expanded) widget.loadSteps?.call();
     PageStorage.maybeOf(context)?.writeState(context, _expandedId);
     final height = _stepsHeight;
@@ -349,11 +345,7 @@ class _ExpandableActivitySectionState
       await showActivityStepDetailSheet(context, step: selected);
     } finally {
       selected.dispose();
-      if (mounted) {
-        setState(() => _selectedStep = null);
-      } else {
-        _selectedStep = null;
-      }
+      if (mounted) setState(() => _selectedStep = null);
     }
   }
 

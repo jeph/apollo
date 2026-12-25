@@ -59,7 +59,6 @@ final class PushPreviewDecoder {
     String kind,
   ) async {
     if (key == null ||
-        key.length != _cipher.secretKeyLength ||
         preview is! String ||
         preview.length > _maxEnvelopeBytes * 4 ~/ 3) {
       return null;

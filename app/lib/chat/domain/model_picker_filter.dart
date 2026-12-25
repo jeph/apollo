@@ -29,8 +29,6 @@ final class ModelPickerCrossProviderSearchResult {
     required this.matchedProviderCount,
   }) : matches = List<ModelPickerSearchMatch>.unmodifiable(matches);
 
-  const new empty() : matches = const [], matchedProviderCount = 0;
-
   final List<ModelPickerSearchMatch> matches;
   final int matchedProviderCount;
 
@@ -42,10 +40,6 @@ ModelPickerCrossProviderSearchResult searchModelPickerAcrossProviders(
   String rawQuery,
 ) {
   final query = rawQuery.trim().toLowerCase();
-  if (query.isEmpty) {
-    return const ModelPickerCrossProviderSearchResult.empty();
-  }
-
   final matches = <ModelPickerSearchMatch>[];
   var matchedProviders = 0;
 

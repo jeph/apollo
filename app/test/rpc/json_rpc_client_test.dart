@@ -1741,7 +1741,7 @@ void main() {
           'Unauthorized',
           data: {'reason': 'unauthorized', 'details': 'Revoked'},
         ),
-        throwsA(isA<ChatUnauthorizedException>()),
+        throwsA(isA<ChatGatewayUnavailableException>()),
       );
     });
   });

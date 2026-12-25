@@ -101,9 +101,7 @@ final class NoiseRpcStreamChannel extends StreamChannelMixin<Object?> {
     }
     _closed = true;
     await _outboundSubscription.cancel();
-    if (!_outboundController.isClosed) {
-      await _outboundController.close();
-    }
+    await _outboundController.close();
     await _noiseChannel.close();
     await _inboundController.close();
   }

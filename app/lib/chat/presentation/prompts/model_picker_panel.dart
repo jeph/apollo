@@ -29,78 +29,28 @@ class ModelPickerPanel extends StatefulWidget {
 class _ModelPickerPanelState extends State<ModelPickerPanel> {
   final TextEditingController _searchController = TextEditingController();
   final TextEditingController _customModelController = TextEditingController();
-  String? _selectedProviderSlug;
-  String _searchQuery = '';
+  ChatModelPickerProvider? _selectedProvider;
 
   @override
   void initState() {
     super.initState();
-    _searchController.addListener(_handleSearchChanged);
-    _customModelController.addListener(_handleCustomModelChanged);
-  }
-
-  @override
-  void didUpdateWidget(covariant ModelPickerPanel oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.picker != widget.picker &&
-        _resolveSelectedProvider() == null) {
-      _selectedProviderSlug = null;
-      _searchController.clear();
-      _customModelController.clear();
-    }
+    _searchController.addListener(_rebuild);
+    _customModelController.addListener(_rebuild);
   }
 
   @override
   void dispose() {
-    _searchController
-      ..removeListener(_handleSearchChanged)
-      ..dispose();
-    _customModelController
-      ..removeListener(_handleCustomModelChanged)
-      ..dispose();
+    _searchController.dispose();
+    _customModelController.dispose();
     super.dispose();
   }
 
-  void _handleSearchChanged() {
-    final next = _searchController.text;
-    if (next != _searchQuery) {
-      setState(() => _searchQuery = next);
-    }
-  }
+  void _rebuild() => setState(() {});
 
-  void _handleCustomModelChanged() {
-    setState(() {});
-  }
-
-  ChatModelPickerProvider? _resolveSelectedProvider() {
-    final slug = _selectedProviderSlug;
-    if (slug == null) {
-      return null;
-    }
-    for (final provider in widget.picker.providers) {
-      if (provider.slug == slug) {
-        return provider;
-      }
-    }
-    return null;
-  }
-
-  void _openProvider(ChatModelPickerProvider provider) {
+  void _showProvider(ChatModelPickerProvider? provider) {
     _searchController.clear();
     _customModelController.clear();
-    setState(() {
-      _selectedProviderSlug = provider.slug;
-      _searchQuery = '';
-    });
-  }
-
-  void _backToProviders() {
-    _searchController.clear();
-    _customModelController.clear();
-    setState(() {
-      _selectedProviderSlug = null;
-      _searchQuery = '';
-    });
+    setState(() => _selectedProvider = provider);
   }
 
   Future<void> _selectModel({
@@ -118,9 +68,9 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final selectedProvider = _resolveSelectedProvider();
+    final selectedProvider = _selectedProvider;
     final isProvidersStep = selectedProvider == null;
-    final hasSearch = _searchQuery.trim().isNotEmpty;
+    final hasSearch = _searchController.text.trim().isNotEmpty;
 
     return Column(
       key: const ValueKey<String>('model-picker-panel'),
@@ -130,7 +80,7 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
         _ModelPickerHeader(
           showBack: !isProvidersStep,
           isSubmitting: widget.isSubmitting,
-          onBack: _backToProviders,
+          onBack: () => _showProvider(null),
           onCancel: () =>
               unawaited(widget.onRespond(const ChatCancelPromptResponse())),
         ),
@@ -147,13 +97,12 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
               ),
             ),
           ),
-          if (selectedProvider.planLine != null &&
-              selectedProvider.planLine!.trim().isNotEmpty) ...[
+          if (selectedProvider.planLine case final planLine?) ...[
             const SizedBox(height: 2),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Text(
-                selectedProvider.planLine!.trim(),
+                planLine,
                 style: ApolloTypography.caption(context.apolloColors)
                     .copyWith(fontSize: 13.5, color: context.apolloColors.ink2),
               ),
@@ -187,15 +136,12 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
   }
 
   List<Widget> _buildProvidersBody(BuildContext context) {
-    final currentModel = widget.picker.currentModel?.trim();
-    final currentProviderName = widget.picker.currentProviderName?.trim();
-
     return [
-      if (currentModel != null && currentModel.isNotEmpty) ...[
+      if (widget.picker.currentModel case final currentModel?) ...[
         const SizedBox(height: 8),
         _CurrentModelFactsLine(
           model: currentModel,
-          providerName: currentProviderName,
+          providerName: widget.picker.currentProviderName,
         ),
       ],
       for (final provider in widget.picker.providers) ...[
@@ -204,7 +150,7 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
           key: ValueKey<String>('model-provider-${provider.slug}'),
           provider: provider,
           enabled: !widget.isSubmitting,
-          onTap: () => _openProvider(provider),
+          onTap: () => _showProvider(provider),
         ),
       ],
     ];
@@ -214,7 +160,7 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
     final colors = context.apolloColors;
     final result = searchModelPickerAcrossProviders(
       widget.picker,
-      _searchQuery,
+      _searchController.text,
     );
 
     if (result.isEmpty) {
@@ -327,7 +273,7 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
       ];
     }
 
-    final models = filterProviderModels(provider, _searchQuery);
+    final models = filterProviderModels(provider, _searchController.text);
     if (models.isEmpty) {
       return _emptySearchResults(colors);
     }
@@ -351,20 +297,16 @@ class _ModelPickerPanelState extends State<ModelPickerPanel> {
 }
 
 String? _formatModelMeta(ChatModelPickerModel model) {
-  final badge = model.usageBadge?.trim();
-  final hasBadge = badge != null && badge.isNotEmpty;
-  if (model.isCurrent) {
-    return hasBadge ? 'Current · $badge' : 'Current';
-  }
-  return hasBadge ? badge : null;
+  final badge = model.usageBadge;
+  if (!model.isCurrent) return badge;
+  return badge == null ? 'Current' : 'Current · $badge';
 }
 
 String _formatCrossProviderMeta(ModelPickerSearchMatch match) {
-  final badge = match.model.usageBadge?.trim();
-  if (badge != null && badge.isNotEmpty) {
-    return '${match.provider.name} · $badge';
-  }
-  return match.provider.name;
+  return switch (match.model.usageBadge) {
+    final badge? => '${match.provider.name} · $badge',
+    null => match.provider.name,
+  };
 }
 
 class _ModelPickerHeader extends StatelessWidget {
@@ -540,7 +482,7 @@ class _CurrentModelFactsLine extends StatelessWidget {
                 color: colors.ink,
               ),
             ),
-            if (providerName != null && providerName!.isNotEmpty) ...[
+            if (providerName != null) ...[
               const TextSpan(text: ' on '),
               TextSpan(
                 text: providerName,
@@ -574,7 +516,6 @@ class _ProviderOptionRow extends StatelessWidget {
     final colors = context.apolloColors;
     final countText = formatProviderModelCount(provider.totalModels);
     final metaText = provider.isCurrent ? 'Current · $countText' : countText;
-    final planLine = provider.planLine?.trim();
 
     return PromptOptionRow(
       selected: provider.isCurrent,
@@ -589,7 +530,7 @@ class _ProviderOptionRow extends StatelessWidget {
             style: ApolloTypography.body(colors)
                 .copyWith(height: 22 / 16, fontWeight: FontWeight.w500),
           ),
-          if (planLine != null && planLine.isNotEmpty) ...[
+          if (provider.planLine case final planLine?) ...[
             const SizedBox(height: 2),
             Text(
               planLine,

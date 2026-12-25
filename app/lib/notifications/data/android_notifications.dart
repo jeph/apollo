@@ -135,14 +135,12 @@ final class AndroidNotifications {
     Map<String, int> reads,
   ) async {
     for (final notification in active) {
-      final id = notification.id;
-      final tag = notification.tag;
-      if (id == null || tag == null) continue;
-      if (tag.split(':') case ['reply', final owner, final chat, final raw]
+      if (notification.tag?.split(':')
+          case ['reply', final owner, final chat, final raw]
           when owner == pairing) {
         final message = int.tryParse(raw);
         if (message != null && message <= (reads[chat] ?? 0)) {
-          await _plugin.cancel(id: id, tag: tag);
+          await _plugin.cancel(id: notification.id!, tag: notification.tag);
         }
       }
     }

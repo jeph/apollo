@@ -125,10 +125,7 @@ final class ApolloColors extends ThemeExtension<ApolloColors> {
   }
 
   @override
-  ApolloColors lerp(covariant ThemeExtension<ApolloColors>? other, double t) {
-    if (other is! ApolloColors) {
-      return this;
-    }
+  ApolloColors lerp(covariant ApolloColors other, double t) {
     return ApolloColors(
       bg: Color.lerp(bg, other.bg, t)!,
       raise: Color.lerp(raise, other.raise, t)!,

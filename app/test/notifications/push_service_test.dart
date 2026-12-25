@@ -17,7 +17,7 @@ import 'package:apollo/notifications/domain/push_messaging.dart';
 import 'package:apollo/notifications/domain/push_service.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
-import 'package:flutter/widgets.dart' show Placeholder, Widget;
+import 'package:flutter/widgets.dart' show Placeholder;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -184,7 +184,6 @@ void main() {
     late PushService push;
     late PushConsent consent;
     late FakeChatGatewayClient client;
-    late Widget Function(Future<PushService?>) buildApp;
     String? revoked;
 
     setUp(() async {
@@ -244,19 +243,18 @@ void main() {
       );
       addTearDown(appearance.dispose);
       addTearDown(pairing.dispose);
-      buildApp = (push) => ApolloApp(
-        config: AppConfig.forEnvironment(
-          AppEnvironment.dev,
-          isReleaseMode: false,
-        ),
-        appearanceController: appearance,
-        pairingController: pairing,
-        chatController: stack.controller,
-        push: push,
-        scannerViewBuilder: (_, _) => const Placeholder(),
-      );
       await tester.pumpWidget(
-        buildApp(ready?.future ?? Future.syncValue(push)),
+        ApolloApp(
+          config: AppConfig.forEnvironment(
+            AppEnvironment.dev,
+            isReleaseMode: false,
+          ),
+          appearanceController: appearance,
+          pairingController: pairing,
+          chatController: stack.controller,
+          push: ready?.future ?? Future.syncValue(push),
+          scannerViewBuilder: (_, _) => const Placeholder(),
+        ),
       );
       await settleLiveStreams(tester);
       if (paired) return;
@@ -828,26 +826,6 @@ void main() {
       await settleLiveStreams(tester);
       expect(messaging.taps.hasListener, isFalse);
       expect(client.pushRequests, isEmpty);
-    });
-    testWidgets('should follow only the new notifications once they replace '
-        'the old ones', (tester) async {
-      await launch(tester);
-      final (oldPush, oldMessaging) = (push, messaging);
-      addTearDown(oldMessaging.dispose);
-      addTearDown(oldPush.dispose);
-      messaging = _Messaging();
-      push = await createService(tester);
-      await push.restore(gateway);
-
-      await tester.pumpWidget(buildApp(Future.syncValue(push)));
-      await settleLiveStreams(tester);
-
-      oldMessaging.taps.add(_inbox);
-      await settleLiveStreams(tester);
-      expect(stack.controller.showingInbox, isFalse);
-      messaging.taps.add(_inbox);
-      await settleLiveStreams(tester);
-      expect(stack.controller.showingInbox, isTrue);
     });
     testWidgets('should ask for permission after pairing only once '
         'notifications are ready', (tester) async {

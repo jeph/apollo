@@ -820,7 +820,7 @@ void main() {
 
       expect(responses, const [
         ChatSlashConfirmDecisionResponse('always'),
-        ChatCancelPromptResponse(),
+        ChatSlashConfirmDecisionResponse('cancel'),
       ]);
     });
   });

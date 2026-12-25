@@ -124,14 +124,10 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
       if (!mounted) return;
       _syncSidebarEntry(_sidebar && !_defaultSplit);
       if (_phone && selecting) _openConversations(context, animated: false);
+      if (!_phone && route != null && route.isActive) {
+        route.navigator?.removeRoute(route);
+      }
     });
-    if (!phone && route != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_phone && route.isActive) {
-          route.navigator?.removeRoute(route);
-        }
-      });
-    }
   }
 
   @override
@@ -252,7 +248,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     if (receiver == null) return;
     _sharedContentSub = receiver.sharedContent.listen(
       (content) {
-        if (!mounted || content.isEmpty) return;
+        if (!mounted) return;
         Navigator.of(context).popUntil((route) => route.isFirst);
         if (_bubbleOpen && _bubbleShares.hasListener) {
           _bubbleShares.add(content);

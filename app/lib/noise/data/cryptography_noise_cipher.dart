@@ -11,21 +11,12 @@ const _maxSafeNonce = 0x1fffffffffffff;
 typedef EphemeralKeyPairGenerator = Future<SimpleKeyPair> Function();
 
 final class CryptographyNoiseCipherFactory implements NoiseCipherFactory {
-  new({
-    this._generateEphemeralKeyPair,
-    X25519? keyExchange,
-    Chacha20? aeadCipher,
-    Sha256? hashAlgorithm,
-    Hmac? macAlgorithm,
-  }) : _keyExchange = keyExchange ?? X25519(),
-       _aeadCipher = aeadCipher ?? Chacha20.poly1305Aead(),
-       _hashAlgorithm = hashAlgorithm ?? Sha256(),
-       _macAlgorithm = macAlgorithm ?? Hmac.sha256();
+  new({this._generateEphemeralKeyPair});
 
-  final X25519 _keyExchange;
-  final Chacha20 _aeadCipher;
-  final Sha256 _hashAlgorithm;
-  final Hmac _macAlgorithm;
+  final _keyExchange = X25519();
+  final _aeadCipher = Chacha20.poly1305Aead();
+  final _hashAlgorithm = Sha256();
+  final _macAlgorithm = Hmac.sha256();
   final EphemeralKeyPairGenerator? _generateEphemeralKeyPair;
 
   @override

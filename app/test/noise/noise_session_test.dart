@@ -373,7 +373,7 @@ void main() {
       'should throw TruncatedMessageException when peer closes mid-chunk',
       () async {
         final sessions = await _makeCompletedSessions(
-          framingConfig: FramingConfig(
+          framingConfig: const FramingConfig(
             maxChunkPayloadBytes: 8,
             maxMessageBytes: 64,
           ),

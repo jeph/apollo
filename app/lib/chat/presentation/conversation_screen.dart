@@ -1935,13 +1935,11 @@ class _TimelineEntryWidget extends StatelessWidget {
         spokenLines: outboxMessage.spokenLines,
         attachments: outboxMessage.attachments.map(AttachmentCard.local),
         outboxStatus: outboxMessage.status,
-        onRetry:
-            outboxMessage.status == OutboxMessageStatus.failed &&
-                onRetryOutboxMessage != null
-            ? () => unawaited(
+        onRetry: onRetryOutboxMessage == null
+            ? null
+            : () => unawaited(
                 onRetryOutboxMessage!(outboxMessage.clientMessageId),
-              )
-            : null,
+              ),
       ),
     };
   }

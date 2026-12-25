@@ -192,9 +192,7 @@ final class DesktopUpdates implements UpdatePlatform {
       case UpdateAction.install:
         await _open();
       case UpdateAction.permission:
-        throw const UpdateFailure(
-          'Desktop updates need no install permission.',
-        );
+        return;
     }
   }
 

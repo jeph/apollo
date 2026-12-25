@@ -1,9 +1,7 @@
 import 'package:apollo/chat/domain/chat_exceptions.dart';
-import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
-import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 
 final class RpcPushRevocation {
@@ -14,20 +12,13 @@ final class RpcPushRevocation {
   Future<void> unregister(PairedGateway gateway) async {
     try {
       await _clearGrant(gateway);
-    } on UnauthorizedRpcException catch (error) {
-      throw ChatUnauthorizedException(error.message);
-    } on RpcTransportException catch (error) {
-      throw ChatGatewayUnavailableException(
-        'Could not connect to the gateway to clear push authorization',
-        reason: isHermesUnavailableRelayCloseCode(error.errorCode)
-            ? ChatUnreachableReason.hermes
-            : ChatUnreachableReason.relay,
+    } on ApolloRpcException {
+      throw const ChatGatewayUnavailableException(
+        'Could not clear push authorization',
       );
-    } on ApolloRpcException catch (error) {
-      throw ChatGatewayUnavailableException(error.message);
     } on NoiseSessionException {
       throw const ChatGatewayUnavailableException(
-        'Could not establish a secure session to clear push authorization',
+        'Could not clear push authorization',
       );
     }
   }
