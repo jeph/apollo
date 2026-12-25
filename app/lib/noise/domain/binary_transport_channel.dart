@@ -9,5 +9,7 @@ abstract interface class BinaryTransportChannel {
 
   void checkConnectionEvery(Duration interval);
 
+  void checkConnectionNow(Duration patience);
+
   Future<void> close();
 }

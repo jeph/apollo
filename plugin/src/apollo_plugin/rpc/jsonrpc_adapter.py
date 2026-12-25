@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 from typing import TYPE_CHECKING, Any, TypeVar
 
@@ -11,7 +10,7 @@ import pydantic
 
 from apollo_plugin.noise import domain as noise_domain
 from apollo_plugin.relay import domain as relay_domain
-from apollo_plugin.rpc import contract, upload_buffer, wire_models
+from apollo_plugin.rpc import contract, message_codec, upload_buffer, wire_models
 from apollo_plugin.rpc import domain as rpc_domain
 
 if TYPE_CHECKING:
@@ -65,16 +64,17 @@ def _error_result(code: int, message: str, *, data: object) -> object:
 
 
 def _parse_error_payload(details: str) -> bytes:
-    payload = {
-        "jsonrpc": "2.0",
-        "error": {
-            "code": JSONRPC_PARSE_ERROR_CODE,
-            "message": "Parse error",
-            "data": details,
-        },
-        "id": None,
-    }
-    return json.dumps(payload).encode("utf-8")
+    return message_codec.encode(
+        {
+            "jsonrpc": "2.0",
+            "error": {
+                "code": JSONRPC_PARSE_ERROR_CODE,
+                "message": "Parse error",
+                "data": details,
+            },
+            "id": None,
+        }
+    )
 
 
 _SIMPLE_ERROR_SPECS: tuple[
@@ -223,7 +223,7 @@ def _make_typed_method(
                 raise
             message = f"Request failed ({type(exc).__name__})"
             raise RuntimeError(message) from None
-        return _success_result(result_model.model_dump(mode="json"))
+        return _success_result(result_model.model_dump())
 
     return method.name, _method
 
@@ -245,12 +245,12 @@ def build_rpc_methods(
     service: rpc_domain.CoreRpcService,
     uploads: upload_buffer.UploadSession | None,
     *,
-    on_hello: Callable[[], None] | None = None,
+    on_hello: Callable[[wire_models.HelloParams], None] | None = None,
 ) -> dict[str, JsonRpcMethod]:
     async def _hello(params: wire_models.HelloParams) -> wire_models.HelloResult:
         response = service.handle_hello(wire_models.hello_params_to_domain(params))
         if on_hello is not None:
-            on_hello()
+            on_hello(params)
         return wire_models.hello_result_from_domain(response)
 
     def _require_uploads() -> upload_buffer.UploadSession:
@@ -272,14 +272,15 @@ def build_rpc_methods(
         offset = await _require_uploads().append(
             params.client_message_id,
             params.offset,
-            wire_models.decode_chunk(params.data_base64),
+            params.data,
         )
         return wire_models.UploadChunkResult(next_offset=offset)
 
     async def _send(params: wire_models.SendParams) -> wire_models.SendResult:
         handler = service.require_send_handler()
-        if not params.attachments or params.attachments[0].size_bytes is None:
-            request = wire_models.send_params_to_domain(params)
+        if params.data is not None or not params.attachments:
+            files = wire_models.inline_files(params.attachments, params.data or b"")
+            request = wire_models.send_params_to_domain(params, files)
             return wire_models.send_result_from_domain(
                 await handler.handle_send(request)
             )
@@ -453,15 +454,20 @@ class JsonRpcNoiseSession:
         )
         self._methods[name] = handler
         self._send_lock = asyncio.Lock()
+        self._event_lock = asyncio.Lock()
         self._deferred: dict[asyncio.Task[None], str] = {}
         self._pending_registration = False
         self._registered = False
+        self._sync_from: wire_models.SyncPositionWire | None = None
         if event_observer is not None:
             name, handler = _make_typed_method(contract.VISIBILITY, self._visibility)
             self._methods[name] = handler
 
-    def _on_hello(self) -> None:
-        self._pending_registration = not self._registered
+    def _on_hello(self, params: wire_models.HelloParams) -> None:
+        if self._registered:
+            return
+        self._pending_registration = True
+        self._sync_from = params.sync_from
 
     async def _visibility(
         self, params: wire_models.VisibilityParams
@@ -492,26 +498,25 @@ class JsonRpcNoiseSession:
         self, raw_message: bytes, *, can_defer: bool = False
     ) -> bytes | None:
         try:
-            request_text = raw_message.decode("utf-8")
-            request = json.loads(request_text)
+            request = message_codec.decode(raw_message)
         except (ValueError, RecursionError):
             return _parse_error_payload("Invalid JSON")
 
-        if can_defer and isinstance(request, dict) and self._can_defer(request):
-            task = asyncio.create_task(self._reply_later(request_text, request))
+        if can_defer and self._can_defer(request):
+            task = asyncio.create_task(self._reply_later(request))
             self._deferred[task] = request["method"]
             task.add_done_callback(self._reply_done)
             await asyncio.sleep(0)
             return None
-        return await self._dispatch(request_text, request)
+        return await self._dispatch(request)
 
     def _can_defer(self, request: Mapping[str, object]) -> bool:
         method = request.get("method")
         running = list(self._deferred.values()).count(str(method))
         return method in _DEFERRED_METHODS and running < self._max_pending_pushes
 
-    async def _reply_later(self, text: str, request: dict[str, Any]) -> None:
-        reply = await self._dispatch(text, request)
+    async def _reply_later(self, request: dict[str, Any]) -> None:
+        reply = await self._dispatch(request)
         if reply is not None:
             await self._send_bytes(reply)
 
@@ -520,26 +525,52 @@ class JsonRpcNoiseSession:
         if not task.cancelled() and (error := task.exception()) is not None:
             _LOGGER.warning("Deferred response failed: %s", type(error).__name__)
 
-    async def _dispatch(
-        self, request_text: str, request: dict[str, Any] | list[dict[str, Any]]
-    ) -> bytes | None:
-        response_text = await jsonrpcserver.async_dispatch(
-            request_text,
+    async def _dispatch(self, request: dict[str, Any]) -> bytes | None:
+        response = await jsonrpcserver.async_dispatch_to_serializable(
+            "",
             methods=self._methods,
             deserializer=lambda _: request,
-            max_batch_size=1,
         )
-        if not response_text:
-            return None
-        return response_text.encode("utf-8")
+        return message_codec.encode(response) if isinstance(response, dict) else None
 
     async def send_event(
         self,
         method: str,
         params: Mapping[str, object],
     ) -> None:
-        payload = jsonrpcclient.notification_json(method, params=dict(params))
-        await self._send_bytes(payload.encode("utf-8"))
+        async with self._event_lock:
+            await self._notify(method, params)
+
+    async def _notify(self, method: str, params: Mapping[str, object]) -> None:
+        notification = jsonrpcclient.notification(method, params=dict(params))
+        await self._send_bytes(message_codec.encode(notification))
+
+    async def _register(self, observer: rpc_domain.SessionEventObserver) -> None:
+        self._pending_registration = False
+        self._registered = True
+        await observer.register(self)
+        if self._sync_from is None:
+            return
+        # An event sent before the answer could be newer than the answer, and
+        # the app would then replace it with the older state.
+        async with self._event_lock:
+            result = await self._sync_result(self._sync_from)
+            await self._notify(
+                rpc_domain.EVENT_SYNCED,
+                wire_models.SyncedEventParams(result=result).model_dump(mode="json"),
+            )
+
+    async def _sync_result(
+        self, position: wire_models.SyncPositionWire
+    ) -> wire_models.SyncResult | None:
+        try:
+            response = await self._service.handle_sync(
+                wire_models.sync_position_to_domain(position)
+            )
+            return wire_models.sync_result_from_domain(response)
+        except Exception:
+            _LOGGER.exception("could not sync along with the handshake")
+            return None
 
     async def serve(self) -> None:
         try:
@@ -563,9 +594,7 @@ class JsonRpcNoiseSession:
             if reply is not None:
                 await self._send_bytes(reply)
             if self._pending_registration and self._event_observer is not None:
-                self._pending_registration = False
-                self._registered = True
-                await self._event_observer.register(self)
+                await self._register(self._event_observer)
 
     async def _send_bytes(self, payload: bytes) -> None:
         async with self._send_lock:

@@ -129,4 +129,5 @@ EVENTS = {
     domain.EVENT_PROMPT_CLOSED: wire.PromptClosedEventParams,
     domain.EVENT_SCREEN_REQUEST: wire.ScreenRequestEventParams,
     domain.EVENT_PHONE_ACTION: wire.PhoneActionEventParams,
+    domain.EVENT_SYNCED: wire.SyncedEventParams,
 }

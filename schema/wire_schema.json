@@ -880,9 +880,10 @@
     },
     "GetAttachmentResult": {
       "properties": {
-        "data_base64": {
-          "maxLength": 349528,
-          "title": "Data Base64",
+        "data": {
+          "format": "binary",
+          "maxLength": 262144,
+          "title": "Data",
           "type": "string"
         },
         "file_sha256": {
@@ -900,7 +901,7 @@
         }
       },
       "required": [
-        "data_base64"
+        "data"
       ],
       "title": "GetAttachmentResult",
       "type": "object"
@@ -910,6 +911,17 @@
         "protocol_version": {
           "title": "Protocol Version",
           "type": "integer"
+        },
+        "sync_from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SyncPositionWire"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -1237,10 +1249,11 @@
     "LookAtScreenParams": {
       "additionalProperties": false,
       "properties": {
-        "image_base64": {
-          "maxLength": 1398104,
-          "minLength": 4,
-          "title": "Image Base64",
+        "data": {
+          "format": "binary",
+          "maxLength": 1048576,
+          "minLength": 1,
+          "title": "Data",
           "type": "string"
         },
         "question": {
@@ -1259,7 +1272,7 @@
         }
       },
       "required": [
-        "image_base64"
+        "data"
       ],
       "title": "LookAtScreenParams",
       "type": "object"
@@ -2549,6 +2562,20 @@
           "title": "Conversation Id",
           "type": "string"
         },
+        "data": {
+          "anyOf": [
+            {
+              "format": "binary",
+              "maxLength": 262144,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Data"
+        },
         "from_live": {
           "default": false,
           "title": "From Live",
@@ -2632,6 +2659,21 @@
           "default": null,
           "title": "App"
         },
+        "data": {
+          "anyOf": [
+            {
+              "format": "binary",
+              "maxLength": 1048576,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Data"
+        },
         "elements": {
           "anyOf": [
             {
@@ -2655,20 +2697,6 @@
             }
           ],
           "default": null
-        },
-        "image_base64": {
-          "anyOf": [
-            {
-              "maxLength": 1398104,
-              "minLength": 4,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Image Base64"
         },
         "request_id": {
           "title": "Request Id",
@@ -3142,6 +3170,34 @@
       "title": "SyncParams",
       "type": "object"
     },
+    "SyncPositionWire": {
+      "properties": {
+        "conversation_cursor": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Conversation Cursor"
+        },
+        "inbox_revision": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "title": "Inbox Revision",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "inbox_revision"
+      ],
+      "title": "SyncPositionWire",
+      "type": "object"
+    },
     "SyncResult": {
       "properties": {
         "closed_prompt_ids": {
@@ -3229,6 +3285,25 @@
       "title": "SyncResult",
       "type": "object"
     },
+    "SyncedEventParams": {
+      "properties": {
+        "result": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SyncResult"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "title": "SyncedEventParams",
+      "type": "object"
+    },
     "TurnEventParams": {
       "properties": {
         "client_message_id": {
@@ -3300,10 +3375,11 @@
           "title": "Client Message Id",
           "type": "string"
         },
-        "data_base64": {
-          "maxLength": 349528,
-          "minLength": 4,
-          "title": "Data Base64",
+        "data": {
+          "format": "binary",
+          "maxLength": 262144,
+          "minLength": 1,
+          "title": "Data",
           "type": "string"
         },
         "offset": {
@@ -3316,7 +3392,7 @@
       "required": [
         "client_message_id",
         "offset",
-        "data_base64"
+        "data"
       ],
       "title": "UploadChunkParams",
       "type": "object"
@@ -3369,20 +3445,6 @@
     "UploadWire": {
       "additionalProperties": false,
       "properties": {
-        "data_base64": {
-          "anyOf": [
-            {
-              "maxLength": 349528,
-              "minLength": 4,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Data Base64"
-        },
         "inline_image": {
           "title": "Inline Image",
           "type": "boolean"
@@ -3413,23 +3475,16 @@
           "title": "Sha256"
         },
         "size_bytes": {
-          "anyOf": [
-            {
-              "exclusiveMinimum": 0,
-              "maximum": 134217728,
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Size Bytes"
+          "exclusiveMinimum": 0,
+          "maximum": 134217728,
+          "title": "Size Bytes",
+          "type": "integer"
         }
       },
       "required": [
         "name",
         "mime_type",
+        "size_bytes",
         "inline_image"
       ],
       "title": "UploadWire",
@@ -3840,6 +3895,9 @@
     "sync_result": {
       "$ref": "#/$defs/SyncResult"
     },
+    "synced_event_params": {
+      "$ref": "#/$defs/SyncedEventParams"
+    },
     "turn_event_params": {
       "$ref": "#/$defs/TurnEventParams"
     },
@@ -3933,11 +3991,13 @@
     "prompt_event_params",
     "prompt_closed_event_params",
     "screen_request_event_params",
-    "phone_action_event_params"
+    "phone_action_event_params",
+    "synced_event_params"
   ],
   "title": "ApolloWireSchema",
   "type": "object",
   "x-rpc": {
+    "compression_dictionary": "\"reason\":\"invalid_params\",\"details\":\"gateway_unavailable\"unauthorized\"error\":{\"code\":-32602,\"message\":\"Invalid params\",\"data\":{\"reason\":\"not_found\",\"current_model\":\"\",\"current_provider\":\"\",\"current_provider_name\":\"\",\"providers\":[{\"slug\":\"\",\"name\":\"\",\"is_current\":false,\"total_models\":\"plan_line\":\"\",\"models\":[{\"model_id\":\"\",\"label\":\"\",\"is_current\":false}\"model_picker\",\"choice_picker\",\"slash_confirm\",\"timeout_seconds\":300\"command\":\"\",\"reason\":\"\",\"actions\":[{\"label\":\"\",\"choice\":\"\",\"style\":\"\"question\":{\"question\":\"\",\"choices\":[{\"label\":\"\",\"recommended\":false}],\"multi_select\":false,\"allow_free_text\":true,\"allow_skip\":true},\"approval\":null{\"commands\":[{\"name\":\"\",\"description\":\"\",\"aliases\":[],\"args_hint\":\"\",\"category\":\"\",\"subcommands\":[]},{\"name\":\"\"method\":\"phone_action\",\"action\":{\"kind\":\"tap\",\"app\":\"\",\"element\":\"method\":\"report_phone_action\",\"params\":{\"app\":\"\",\"elements\":\"\",\"request_id\":\"\"method\":\"screen_request\",\"params\":{\"request_id\":\"\",\"picture\":true,\"method\":\"share_screen\",\"params\":{\"app\":\"\",\"request_id\":\"\"method\":\"respond\",\"params\":{\"choice\":\"\",\"conversation_id\":\"\",\"prompt_id\":\"\"method\":\"start_live\",\"params\":{\"offer_sdp\":\"\\r\\na=\"method\":\"look_at_screen\",\"params\":{\"method\":\"live_status\"\"method\":\"rename\",\"params\":{\"method\":\"delete\",\"params\":{\"method\":\"stop\"\"method\":\"search\",\"params\":{\"before_id\":,\"query\":\"{\"matches\":[{\"conversation_id\":\"\",\"message_id\":,\"role\":\"user\",\"timestamp_ms\":\"match_count\":1,\"snippet\":[{\"text\":\"\",\"matched\":false},{\"text\":\"\",\"matched\":true}\"method\":\"read_inbox\",\"params\":{\"through_id\":\"method\":\"prompt_closed\",\"params\":{\"prompt_id\":\"\",\"kind\":\"approval\",\"reason\":\"\"method\":\"prompt\",\"params\":{\"event_id\":\"\",\"prompt_id\":\"\",\"conversation_id\":\"\"method\":\"inbox\",\"params\":{\"card_id\":,\"title\":null,\"content\":\"\",\"created_at_ms\":\"is_read\":false,\"conversation_id\":null}\"method\":\"pending_message\",\"params\":{\"conversation_id\":\"\",\"client_message_id\":\"\"text\":\"\",\"is_queued\":false,\"removed\":false}\"method\":\"get_attachment\",\"params\":{\"id\":\"\",\"offset\":\"file_sha256\":\"\",\"method\":\"upload_offset\"\"method\":\"upload_chunk\",\"params\":{\"client_message_id\":\"\",\"offset\":{\"jsonrpc\":\"2.0\",\"result\":{\"next_offset\":\"attachments\":[{\"id\":\"\",\"name\":\"\",\"mime_type\":\"image/jpeg\",\"size_bytes\":\"inline_image\":true}],\"inline_image\":false,\"sha256\":\"\"method\":\"send\",\"params\":{\"can_control_phone\":true,\"can_show_screen\":true,\"client_message_id\":\"\",\"conversation_id\":\"\",\"from_live\":true,\"text\":\"{\"jsonrpc\":\"2.0\",\"result\":{\"conversation_id\":\"\",\"client_message_id\":\"\"deduplicated\":false},\"id\":\"method\":\"sync\",\"params\":{\"conversation_cursor\":\"\",\"inbox_revision\":\"known_prompt_ids\":[]},\"id\":{\"jsonrpc\":\"2.0\",\"method\":\"synced\",\"params\":{\"result\":{\"conversation_cursor\":\"\"inbox_revision\":0,\"reset_conversations\":false,\"deleted_conversation_ids\":[],\"closed_prompt_ids\":[],\"conversations\":[],\"prompts\":[],\"inbox\":[]}}\"method\":\"history\",\"params\":{\"after_id\":,\"conversation_id\":\"\",\"fingerprint\":\"v2:\"limit\":50},\"id\":{\"jsonrpc\":\"2.0\",\"result\":{\"conversation_id\":\"\",\"messages\":[{\"message_id\":\"role\":\"user\",\"content\":\"\",\"timestamp_ms\":\"steps\":[]}],\"has_more\":false,\"unchanged\":true,\"fingerprint\":\"v2:\"method\":\"visibility\",\"params\":{\"can_control_phone\":true,\"conversation_id\":\"\"previews\":[\"\"],\"screen_conversation_id\":\"\"method\":\"read_conversation\",\"params\":{\"conversation_id\":\"\",\"through_id\":{\"jsonrpc\":\"2.0\",\"method\":\"conversation_read\",\"params\":{\"conversation_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"conversation\",\"params\":{\"conversation_id\":\"\"action\":\"updated\",\"timestamp_ms\":17,\"title\":\"\",\"title_source\":\"llm\",\"latest_message_id\":,\"latest_message_preview\":\"\",\"last_read_message_id\":\"created_at_ms\":17,\"updated_at_ms\":17},{\"conversation_id\":\"\",\"title\":\"\",\"emoji\":\"{\"jsonrpc\":\"2.0\",\"method\":\"turn\",\"params\":{\"event_id\":\"\",\"conversation_id\":\"\"status\":\"started\",\"status\":\"finished\",\"timestamp_ms\":17,\"client_message_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"message\",\"params\":{\"event_id\":\"\",\"activity\":{\"steps\":[\"conversation_id\":\"\",\"role\":\"assistant\",\"content\":\"\",\"timestamp_ms\":17,\"message_id\":,\"client_message_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"activity\",\"params\":{\"steps\":[{\"jsonrpc\":\"2.0\",\"method\":\"step\",\"params\":{\"conversation_id\":\"\",\"step_id\":\"\"kind\":\"tool\",\"status\":\"running\",\"timestamp_ms\":17,\"tool_name\":\"\",\"arguments\":\"{\"kind\":\"thought\",\"status\":\"completed\",\"timestamp_ms\":17,\"duration_ms\":\"text\":\"\",\"result\":\"{\\\"\",\"error\":null{\"jsonrpc\":\"2.0\",\"method\":\"step_delta\",\"params\":{\"conversation_id\":\"\"step_id\":\"\",\"delta\":\" the \"}}{\"jsonrpc\":\"2.0\",\"method\":\"delta\",\"params\":{\"conversation_id\":\"\",\"delta\":\"\",\"timestamp_ms\":17,\"reset\":false}}",
     "errors": {
       "conflict": -32006,
       "gateway_unavailable": -32004,
@@ -3966,6 +4026,7 @@
       "screen_request": "ScreenRequestEventParams",
       "step": "StepEventParams",
       "step_delta": "StepDeltaEventParams",
+      "synced": "SyncedEventParams",
       "turn": "TurnEventParams"
     },
     "methods": {

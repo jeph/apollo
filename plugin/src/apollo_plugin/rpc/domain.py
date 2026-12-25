@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from apollo_plugin.phone import domain as phone_domain
     from apollo_plugin.screen import domain as screen_domain
 
-PROTOCOL_VERSION = 3
+PROTOCOL_VERSION = 4
 MAX_DEVICE_NAME_LENGTH = 128
 
 METHOD_HELLO = "hello"
@@ -61,6 +61,7 @@ EVENT_PROMPT = "prompt"
 EVENT_PROMPT_CLOSED = "prompt_closed"
 EVENT_SCREEN_REQUEST = "screen_request"
 EVENT_PHONE_ACTION = "phone_action"
+EVENT_SYNCED = "synced"
 
 
 class ConversationTitleSource(enum.StrEnum):

@@ -51,8 +51,7 @@ List<Uint8List> encodeMessage(
   FramingConfig? config,
 }) {
   final effectiveConfig = config ?? defaultFramingConfig;
-  if (payload.length < noiseMinCompressibleBytes ||
-      payload.length > effectiveConfig.maxMessageBytes) {
+  if (payload.length > effectiveConfig.maxMessageBytes) {
     return encodeChunks(payload, config: effectiveConfig);
   }
   final compressed = compressor.compress(payload);

@@ -6,6 +6,7 @@ import zlib
 from typing import TYPE_CHECKING, NoReturn, Protocol
 
 from apollo_plugin.credentials import domain as credentials_domain
+from apollo_plugin.noise import compression_dictionary
 
 if TYPE_CHECKING:
     from apollo_plugin.relay import domain as relay_domain
@@ -21,8 +22,6 @@ FRAME_HEADER_BYTES = 1
 FRAME_FLAG_FINAL = 0x00
 FRAME_FLAG_MORE = 0x01
 FRAME_FLAG_FINAL_COMPRESSED = 0x02
-MIN_COMPRESSIBLE_BYTES = 512
-_RAW_DEFLATE_WINDOW_BITS = -15
 MAX_CHUNK_PAYLOAD_BYTES = NOISE_MAX_PLAINTEXT_BYTES - FRAME_HEADER_BYTES
 DEFAULT_MAX_MESSAGE_BYTES = 16 * 1024 * 1024
 
@@ -130,12 +129,12 @@ class NoiseHandshakeConfig:
 
 
 def compress(message: bytes) -> bytes:
-    compressor = zlib.compressobj(wbits=_RAW_DEFLATE_WINDOW_BITS)
+    compressor = zlib.compressobj(zdict=compression_dictionary.DICTIONARY)
     return compressor.compress(message) + compressor.flush()
 
 
 def decompress(compressed: bytes, *, max_message_bytes: int) -> bytes:
-    decompressor = zlib.decompressobj(wbits=_RAW_DEFLATE_WINDOW_BITS)
+    decompressor = zlib.decompressobj(zdict=compression_dictionary.DICTIONARY)
     try:
         message = decompressor.decompress(compressed, max_message_bytes + 1)
     except zlib.error as exc:
@@ -154,7 +153,7 @@ def encode_message(
     payload: bytes,
     config: FramingConfig = DEFAULT_FRAMING_CONFIG,
 ) -> list[bytes]:
-    if not MIN_COMPRESSIBLE_BYTES <= len(payload) <= config.max_message_bytes:
+    if len(payload) > config.max_message_bytes:
         return encode_chunks(payload, config)
     compressed = compress(payload)
     if len(compressed) >= len(payload):

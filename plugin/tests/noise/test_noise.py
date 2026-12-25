@@ -4,11 +4,17 @@ import asyncio
 import hashlib
 import json
 import pathlib
+import zlib
 
 import pytest
 
 from apollo_plugin.credentials import crypto_adapter
-from apollo_plugin.noise import domain, noiseprotocol_adapter
+from apollo_plugin.noise import (
+    compression_dictionary,
+    domain,
+    noiseprotocol_adapter,
+)
+from apollo_plugin.rpc import domain as rpc_domain
 
 VECTOR_PATH = pathlib.Path(__file__).with_name("cacophony_nkpsk0.json")
 
@@ -320,6 +326,15 @@ class TestFramingAndChunking:
         assert reassembler.has_pending is False
 
 
+def _flip_last_bit(data: bytes) -> bytes:
+    return data[:-1] + bytes([data[-1] ^ 1])
+
+
+def _compress_with(dictionary: bytes, message: bytes) -> bytes:
+    compressor = zlib.compressobj(zdict=dictionary)
+    return compressor.compress(message) + compressor.flush()
+
+
 class TestMessageCompression:
     def test_should_shrink_repetitive_text_and_restore_it_exactly(self) -> None:
         initiator, responder = make_completed_sessions()
@@ -354,17 +369,40 @@ class TestMessageCompression:
     @pytest.mark.parametrize(
         "message",
         [
-            b"a" * (domain.MIN_COMPRESSIBLE_BYTES - 1),
+            b"",
+            b"{",
             hashlib.shake_256(b"apollo").digest(4_096),
         ],
-        ids=["short", "incompressible"],
+        ids=["empty", "one byte", "incompressible"],
     )
-    def test_should_send_short_and_incompressible_messages_unchanged(
+    def test_should_send_messages_unchanged_when_compression_cannot_help(
         self, message: bytes
     ) -> None:
         assert domain.encode_message(message) == [
             bytes([domain.FRAME_FLAG_FINAL]) + message
         ]
+
+    def test_should_shrink_a_short_streaming_update_to_about_half_its_size(
+        self,
+    ) -> None:
+        update = (
+            b'{"jsonrpc":"2.0","method":"delta","params":{'
+            b'"conversation_id":"20260311_142530_a1b2c3d4",'
+            b'"delta":"Three flights to Lisbon would work",'
+            b'"timestamp_ms":1773238530123,"reset":false}}'
+        )
+
+        (frame,) = domain.encode_message(update)
+
+        assert len(frame) < len(update) * 0.55
+        assert domain.FrameReassembler().feed(frame) == update
+
+    def test_should_keep_the_dictionary_of_a_protocol_version_unchanged(self) -> None:
+        checksum = zlib.adler32(compression_dictionary.DICTIONARY)
+
+        assert (rpc_domain.PROTOCOL_VERSION, checksum) == (4, 3831955261), (
+            "Changing the dictionary needs a new protocol version"
+        )
 
     def test_should_accept_a_message_that_expands_to_the_exact_limit(self) -> None:
         config = domain.FramingConfig(
@@ -395,8 +433,17 @@ class TestMessageCompression:
             b"\xff\xff",
             domain.compress(b"history " * 1_000)[:-4],
             domain.compress(b"history " * 1_000) + b"extra",
+            _flip_last_bit(domain.compress(b"history " * 1_000)),
+            _compress_with(b"another dictionary", b"history " * 1_000),
         ],
-        ids=["empty", "corrupt", "truncated", "trailing"],
+        ids=[
+            "empty",
+            "corrupt",
+            "truncated",
+            "trailing",
+            "wrong checksum",
+            "other dictionary",
+        ],
     )
     def test_should_reject_damaged_compressed_messages(self, damaged: bytes) -> None:
         reassembler = domain.FrameReassembler()

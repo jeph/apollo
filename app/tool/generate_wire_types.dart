@@ -97,7 +97,13 @@ String _bindings(_Json schema) {
   final events = rpc['events']! as _Json;
   final errors = rpc['errors']! as _Json;
   final standardErrors = rpc['standard_errors']! as _Json;
-  final output = StringBuffer()..writeln();
+  final dictionary = jsonEncode(rpc['compression_dictionary']! as String);
+  final output = StringBuffer()
+    ..writeln()
+    ..writeln(
+      'const rpcCompressionDictionary = '
+      '${dictionary.replaceAll(r'$', r'\$')};',
+    );
 
   void constants(String prefix, Iterable<String> names) {
     for (final name in names) {

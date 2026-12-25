@@ -6,7 +6,8 @@ String _models(_Json schema) {
     ..writeln('// Generated code. Do not edit manually.')
     ..writeln(
       '// Regenerate with `cd app && dart run tool/generate_wire_types.dart`.',
-    );
+    )
+    ..writeln("import 'dart:typed_data';");
   for (final entry in definitions.entries) {
     final model = entry.value! as _Json;
     final name = entry.key;
@@ -118,6 +119,7 @@ String _type(_Json shape) => switch (shape) {
   {'type': 'array', 'items': final _Json items} => 'List<${_type(items)}>',
   {'type': 'boolean'} => 'bool',
   {'type': 'integer'} => 'int',
+  {'type': 'string', 'format': 'binary'} => 'Uint8List',
   {'type': 'string'} => 'String',
   _ => throw FormatException('Unsupported wire field $shape'),
 };

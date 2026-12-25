@@ -13,6 +13,8 @@ import 'package:apollo/rpc/domain/rpc_models.dart';
 abstract interface class ApolloRpcClient {
   void setAwaitingReply({required bool awaiting});
 
+  void checkConnection();
+
   void setVisibility({
     required String? conversationId,
     required Set<String> previews,
@@ -142,7 +144,7 @@ abstract interface class ApolloRpcClient {
 }
 
 abstract interface class ApolloRpcClientFactory {
-  ApolloRpcClient create(GatewayChannel channel);
+  ApolloRpcClient create(GatewayChannel channel, {SyncPosition? syncFrom});
 }
 
 abstract interface class GatewayChannel {
@@ -155,6 +157,8 @@ abstract interface class GatewayChannel {
   StreamSink<Object?> get sink;
 
   void checkConnectionEvery(Duration interval);
+
+  void checkConnectionNow(Duration patience);
 }
 
 abstract interface class GatewayConnector {
@@ -163,6 +167,7 @@ abstract interface class GatewayConnector {
     required Uint8List psk,
     required Uint8List remoteStaticPublicKey,
     required int protocolVersion,
+    SyncPosition? syncFrom,
   });
 }
 

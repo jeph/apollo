@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 import pydantic
 
+from apollo_plugin.noise import compression_dictionary
 from apollo_plugin.relay import schema_export as relay_schema
 from apollo_plugin.rpc import contract, jsonrpc_adapter, wire_models
 from apollo_plugin.shared import atomic_file
@@ -29,6 +30,7 @@ def build_wire_schema() -> dict[str, Any]:
     root = pydantic.create_model("ApolloWireSchema", **fields)
     schema = json_schema.serialization_schema(root)
     schema["x-rpc"] = {
+        "compression_dictionary": compression_dictionary.DICTIONARY.decode("ascii"),
         "methods": {
             method.name: {
                 "params": method.params.__name__,

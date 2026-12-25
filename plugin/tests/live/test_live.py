@@ -1,15 +1,13 @@
 from __future__ import annotations
 
 import asyncio
-import base64
-import json
 from typing import Any
 
 import pytest
 
 from apollo_plugin.live import call_context, domain, rpc_adapter
 from apollo_plugin.rpc import domain as rpc_domain
-from apollo_plugin.rpc import jsonrpc_adapter
+from apollo_plugin.rpc import jsonrpc_adapter, message_codec
 
 _LARGE_OFFER = "v=0\r\n" + "a=candidate:1 1 udp 1 192.0.2.7 9 typ host\r\n" * 1000
 _LARGE_ANSWER = "v=0\r\n" + "a=candidate:2 1 udp 1 192.0.2.8 9 typ host\r\n" * 1000
@@ -92,10 +90,9 @@ def _call(
         ),
     )
     request = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
-    reply = asyncio.run(session.handle_raw_message(json.dumps(request).encode()))
+    reply = asyncio.run(session.handle_raw_message(message_codec.encode(request)))
     assert reply is not None
-    parsed: dict[str, Any] = json.loads(reply)
-    return parsed
+    return message_codec.decode(reply)
 
 
 def _start(
@@ -248,12 +245,11 @@ class TestLookingAtTheScreen:
     )
     def test_should_answer_from_a_large_picture(self, text: str | None) -> None:
         screens = _Screens(text)
-        image = base64.b64encode(_LARGE_JPEG).decode()
 
         reply = _call(
             domain.LiveService(None, screens),
             "look_at_screen",
-            {"image_base64": image, "question": "What does she want?"},
+            {"data": _LARGE_JPEG, "question": "What does she want?"},
         )
 
         assert reply["result"] == ({} if text is None else {"text": text})
@@ -276,7 +272,7 @@ class TestLookingAtTheScreen:
         reply = _call(
             domain.LiveService(None, _Screens(error)),
             "look_at_screen",
-            {"image_base64": "/9j/AAE="},
+            {"data": b"\xff\xd8\xff\x00\x01"},
         )
 
         assert reply["error"]["data"]["reason"] == reason
@@ -285,7 +281,7 @@ class TestLookingAtTheScreen:
         reply = _call(
             domain.LiveService(None),
             "look_at_screen",
-            {"image_base64": "/9j/AAE="},
+            {"data": b"\xff\xd8\xff\x00\x01"},
             paired=False,
         )
 
@@ -365,10 +361,10 @@ class _PhoneChannel:
 
     def request(self, request_id: int, method: str, **params: object) -> None:
         request = {"jsonrpc": "2.0", "id": request_id, "method": method}
-        self.inbound.put_nowait(json.dumps({**request, "params": params}).encode())
+        self.inbound.put_nowait(message_codec.encode({**request, "params": params}))
 
     async def reply(self) -> dict[str, Any]:
-        parsed: dict[str, Any] = json.loads(await self.outbound.get())
+        parsed: dict[str, Any] = message_codec.decode(await self.outbound.get())
         return parsed
 
 
@@ -483,7 +479,7 @@ class TestSlowLooks:
             judge = _Judge(outcome=True)
             serving = _serve(channel, domain.LiveService(None, screens, judge))
             for look in range(4):
-                channel.request(look, "look_at_screen", image_base64="/9j/AAE=")
+                channel.request(look, "look_at_screen", data=b"\xff\xd8\xff\x00\x01")
             channel.request(4, "check_telling", **_CUT_OFF_TELLING)
             checked = await channel.reply()
             screens.finish.set()

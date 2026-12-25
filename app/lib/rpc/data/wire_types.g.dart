@@ -1,5 +1,7 @@
 // Generated code. Do not edit manually.
 // Regenerate with `cd app && dart run tool/generate_wire_types.dart`.
+import 'dart:typed_data';
+
 final class AckParams {
   AckParams({required this.eventId});
 
@@ -749,14 +751,14 @@ final class GetAttachmentParams {
 }
 
 final class GetAttachmentResult {
-  GetAttachmentResult({required this.dataBase64, this.fileSha256});
+  GetAttachmentResult({required this.data, this.fileSha256});
 
-  final String dataBase64;
+  final Uint8List data;
   final String? fileSha256;
 
   factory GetAttachmentResult.fromJson(Map<String, dynamic> json) {
     return GetAttachmentResult(
-      dataBase64: json['data_base64'] as String,
+      data: json['data'] as Uint8List,
       fileSha256: json['file_sha256'] == null
           ? null
           : json['file_sha256'] as String,
@@ -764,21 +766,30 @@ final class GetAttachmentResult {
   }
 
   Map<String, dynamic> toJson() => {
-    'data_base64': dataBase64,
+    'data': data,
     if (fileSha256 != null) 'file_sha256': fileSha256,
   };
 }
 
 final class HelloParams {
-  HelloParams({required this.protocolVersion});
+  HelloParams({required this.protocolVersion, this.syncFrom});
 
   final int protocolVersion;
+  final SyncPositionWire? syncFrom;
 
   factory HelloParams.fromJson(Map<String, dynamic> json) {
-    return HelloParams(protocolVersion: json['protocol_version'] as int);
+    return HelloParams(
+      protocolVersion: json['protocol_version'] as int,
+      syncFrom: json['sync_from'] == null
+          ? null
+          : SyncPositionWire.fromJson(json['sync_from']),
+    );
   }
 
-  Map<String, dynamic> toJson() => {'protocol_version': protocolVersion};
+  Map<String, dynamic> toJson() => {
+    'protocol_version': protocolVersion,
+    if (syncFrom != null) 'sync_from': syncFrom?.toJson(),
+  };
 }
 
 final class HelloResult {
@@ -1050,24 +1061,22 @@ final class LiveStatusResult {
 }
 
 final class LookAtScreenParams {
-  LookAtScreenParams({required this.imageBase64, this.question});
+  LookAtScreenParams({required this.data, this.question});
 
-  final String imageBase64;
+  final Uint8List data;
   final String? question;
 
   factory LookAtScreenParams.fromJson(Map<String, dynamic> json) {
-    if (json.keys.any(
-      (key) => !const {'image_base64', 'question'}.contains(key),
-    ))
+    if (json.keys.any((key) => !const {'data', 'question'}.contains(key)))
       throw const FormatException('Unexpected field in LookAtScreenParams');
     return LookAtScreenParams(
-      imageBase64: json['image_base64'] as String,
+      data: json['data'] as Uint8List,
       question: json['question'] == null ? null : json['question'] as String,
     );
   }
 
   Map<String, dynamic> toJson() => {
-    'image_base64': imageBase64,
+    'data': data,
     if (question != null) 'question': question,
   };
 }
@@ -2033,6 +2042,7 @@ final class SendParams {
     this.canShowScreen,
     required this.clientMessageId,
     required this.conversationId,
+    this.data,
     this.fromLive,
     this.inboxCardId,
     required this.text,
@@ -2044,6 +2054,7 @@ final class SendParams {
   final bool? canShowScreen;
   final String clientMessageId;
   final String conversationId;
+  final Uint8List? data;
   final bool? fromLive;
   final int? inboxCardId;
   final String text;
@@ -2070,6 +2081,7 @@ final class SendParams {
           : json['can_show_screen'] as bool,
       clientMessageId: json['client_message_id'] as String,
       conversationId: json['conversation_id'] as String,
+      data: json['data'] == null ? null : json['data'] as Uint8List,
       fromLive: json['from_live'] == null ? null : json['from_live'] as bool,
       inboxCardId: json['inbox_card_id'] == null
           ? null
@@ -2091,6 +2103,7 @@ final class SendParams {
     if (canShowScreen == true) 'can_show_screen': canShowScreen,
     'client_message_id': clientMessageId,
     'conversation_id': conversationId,
+    if (data != null) 'data': data,
     if (fromLive == true) 'from_live': fromLive,
     if (inboxCardId != null) 'inbox_card_id': inboxCardId,
     'text': text,
@@ -2142,47 +2155,45 @@ final class SendResult {
 final class ShareScreenParams {
   ShareScreenParams({
     this.app,
+    this.data,
     this.elements,
     this.error,
-    this.imageBase64,
     required this.requestId,
   });
 
   final String? app;
+  final Uint8List? data;
   final String? elements;
   final WireScreenError? error;
-  final String? imageBase64;
   final String requestId;
 
   factory ShareScreenParams.fromJson(Map<String, dynamic> json) {
     if (json.keys.any(
       (key) => !const {
         'app',
+        'data',
         'elements',
         'error',
-        'image_base64',
         'request_id',
       }.contains(key),
     ))
       throw const FormatException('Unexpected field in ShareScreenParams');
     return ShareScreenParams(
       app: json['app'] == null ? null : json['app'] as String,
+      data: json['data'] == null ? null : json['data'] as Uint8List,
       elements: json['elements'] == null ? null : json['elements'] as String,
       error: json['error'] == null
           ? null
           : WireScreenError.fromJson(json['error']),
-      imageBase64: json['image_base64'] == null
-          ? null
-          : json['image_base64'] as String,
       requestId: json['request_id'] as String,
     );
   }
 
   Map<String, dynamic> toJson() => {
     if (app != null) 'app': app,
+    if (data != null) 'data': data,
     if (elements != null) 'elements': elements,
     if (error != null) 'error': error?.toJson(),
-    if (imageBase64 != null) 'image_base64': imageBase64,
     'request_id': requestId,
   };
 }
@@ -2548,6 +2559,27 @@ final class SyncParams {
   };
 }
 
+final class SyncPositionWire {
+  SyncPositionWire({this.conversationCursor, required this.inboxRevision});
+
+  final String? conversationCursor;
+  final int inboxRevision;
+
+  factory SyncPositionWire.fromJson(Map<String, dynamic> json) {
+    return SyncPositionWire(
+      conversationCursor: json['conversation_cursor'] == null
+          ? null
+          : json['conversation_cursor'] as String,
+      inboxRevision: json['inbox_revision'] as int,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    if (conversationCursor != null) 'conversation_cursor': conversationCursor,
+    'inbox_revision': inboxRevision,
+  };
+}
+
 final class SyncResult {
   SyncResult({
     required this.closedPromptIds,
@@ -2623,6 +2655,22 @@ final class SyncResult {
   };
 }
 
+final class SyncedEventParams {
+  SyncedEventParams({required this.result});
+
+  final SyncResult? result;
+
+  factory SyncedEventParams.fromJson(Map<String, dynamic> json) {
+    return SyncedEventParams(
+      result: json['result'] == null
+          ? null
+          : SyncResult.fromJson(json['result']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {'result': result?.toJson()};
+}
+
 final class TurnEventParams {
   TurnEventParams({
     required this.clientMessageId,
@@ -2666,30 +2714,29 @@ final class TurnEventParams {
 final class UploadChunkParams {
   UploadChunkParams({
     required this.clientMessageId,
-    required this.dataBase64,
+    required this.data,
     required this.offset,
   });
 
   final String clientMessageId;
-  final String dataBase64;
+  final Uint8List data;
   final int offset;
 
   factory UploadChunkParams.fromJson(Map<String, dynamic> json) {
     if (json.keys.any(
-      (key) =>
-          !const {'client_message_id', 'data_base64', 'offset'}.contains(key),
+      (key) => !const {'client_message_id', 'data', 'offset'}.contains(key),
     ))
       throw const FormatException('Unexpected field in UploadChunkParams');
     return UploadChunkParams(
       clientMessageId: json['client_message_id'] as String,
-      dataBase64: json['data_base64'] as String,
+      data: json['data'] as Uint8List,
       offset: json['offset'] as int,
     );
   }
 
   Map<String, dynamic> toJson() => {
     'client_message_id': clientMessageId,
-    'data_base64': dataBase64,
+    'data': data,
     'offset': offset,
   };
 }
@@ -2734,25 +2781,22 @@ final class UploadOffsetResult {
 
 final class UploadWire {
   UploadWire({
-    this.dataBase64,
     required this.inlineImage,
     required this.mimeType,
     required this.name,
     this.sha256,
-    this.sizeBytes,
+    required this.sizeBytes,
   });
 
-  final String? dataBase64;
   final bool inlineImage;
   final String mimeType;
   final String name;
   final String? sha256;
-  final int? sizeBytes;
+  final int sizeBytes;
 
   factory UploadWire.fromJson(Map<String, dynamic> json) {
     if (json.keys.any(
       (key) => !const {
-        'data_base64',
         'inline_image',
         'mime_type',
         'name',
@@ -2762,24 +2806,20 @@ final class UploadWire {
     ))
       throw const FormatException('Unexpected field in UploadWire');
     return UploadWire(
-      dataBase64: json['data_base64'] == null
-          ? null
-          : json['data_base64'] as String,
       inlineImage: json['inline_image'] as bool,
       mimeType: json['mime_type'] as String,
       name: json['name'] as String,
       sha256: json['sha256'] == null ? null : json['sha256'] as String,
-      sizeBytes: json['size_bytes'] == null ? null : json['size_bytes'] as int,
+      sizeBytes: json['size_bytes'] as int,
     );
   }
 
   Map<String, dynamic> toJson() => {
-    if (dataBase64 != null) 'data_base64': dataBase64,
     'inline_image': inlineImage,
     'mime_type': mimeType,
     'name': name,
     if (sha256 != null) 'sha256': sha256,
-    if (sizeBytes != null) 'size_bytes': sizeBytes,
+    'size_bytes': sizeBytes,
   };
 }
 
@@ -3122,6 +3162,8 @@ enum WireTurnStatus {
   };
 }
 
+const rpcCompressionDictionary =
+    "\"reason\":\"invalid_params\",\"details\":\"gateway_unavailable\"unauthorized\"error\":{\"code\":-32602,\"message\":\"Invalid params\",\"data\":{\"reason\":\"not_found\",\"current_model\":\"\",\"current_provider\":\"\",\"current_provider_name\":\"\",\"providers\":[{\"slug\":\"\",\"name\":\"\",\"is_current\":false,\"total_models\":\"plan_line\":\"\",\"models\":[{\"model_id\":\"\",\"label\":\"\",\"is_current\":false}\"model_picker\",\"choice_picker\",\"slash_confirm\",\"timeout_seconds\":300\"command\":\"\",\"reason\":\"\",\"actions\":[{\"label\":\"\",\"choice\":\"\",\"style\":\"\"question\":{\"question\":\"\",\"choices\":[{\"label\":\"\",\"recommended\":false}],\"multi_select\":false,\"allow_free_text\":true,\"allow_skip\":true},\"approval\":null{\"commands\":[{\"name\":\"\",\"description\":\"\",\"aliases\":[],\"args_hint\":\"\",\"category\":\"\",\"subcommands\":[]},{\"name\":\"\"method\":\"phone_action\",\"action\":{\"kind\":\"tap\",\"app\":\"\",\"element\":\"method\":\"report_phone_action\",\"params\":{\"app\":\"\",\"elements\":\"\",\"request_id\":\"\"method\":\"screen_request\",\"params\":{\"request_id\":\"\",\"picture\":true,\"method\":\"share_screen\",\"params\":{\"app\":\"\",\"request_id\":\"\"method\":\"respond\",\"params\":{\"choice\":\"\",\"conversation_id\":\"\",\"prompt_id\":\"\"method\":\"start_live\",\"params\":{\"offer_sdp\":\"\\r\\na=\"method\":\"look_at_screen\",\"params\":{\"method\":\"live_status\"\"method\":\"rename\",\"params\":{\"method\":\"delete\",\"params\":{\"method\":\"stop\"\"method\":\"search\",\"params\":{\"before_id\":,\"query\":\"{\"matches\":[{\"conversation_id\":\"\",\"message_id\":,\"role\":\"user\",\"timestamp_ms\":\"match_count\":1,\"snippet\":[{\"text\":\"\",\"matched\":false},{\"text\":\"\",\"matched\":true}\"method\":\"read_inbox\",\"params\":{\"through_id\":\"method\":\"prompt_closed\",\"params\":{\"prompt_id\":\"\",\"kind\":\"approval\",\"reason\":\"\"method\":\"prompt\",\"params\":{\"event_id\":\"\",\"prompt_id\":\"\",\"conversation_id\":\"\"method\":\"inbox\",\"params\":{\"card_id\":,\"title\":null,\"content\":\"\",\"created_at_ms\":\"is_read\":false,\"conversation_id\":null}\"method\":\"pending_message\",\"params\":{\"conversation_id\":\"\",\"client_message_id\":\"\"text\":\"\",\"is_queued\":false,\"removed\":false}\"method\":\"get_attachment\",\"params\":{\"id\":\"\",\"offset\":\"file_sha256\":\"\",\"method\":\"upload_offset\"\"method\":\"upload_chunk\",\"params\":{\"client_message_id\":\"\",\"offset\":{\"jsonrpc\":\"2.0\",\"result\":{\"next_offset\":\"attachments\":[{\"id\":\"\",\"name\":\"\",\"mime_type\":\"image/jpeg\",\"size_bytes\":\"inline_image\":true}],\"inline_image\":false,\"sha256\":\"\"method\":\"send\",\"params\":{\"can_control_phone\":true,\"can_show_screen\":true,\"client_message_id\":\"\",\"conversation_id\":\"\",\"from_live\":true,\"text\":\"{\"jsonrpc\":\"2.0\",\"result\":{\"conversation_id\":\"\",\"client_message_id\":\"\"deduplicated\":false},\"id\":\"method\":\"sync\",\"params\":{\"conversation_cursor\":\"\",\"inbox_revision\":\"known_prompt_ids\":[]},\"id\":{\"jsonrpc\":\"2.0\",\"method\":\"synced\",\"params\":{\"result\":{\"conversation_cursor\":\"\"inbox_revision\":0,\"reset_conversations\":false,\"deleted_conversation_ids\":[],\"closed_prompt_ids\":[],\"conversations\":[],\"prompts\":[],\"inbox\":[]}}\"method\":\"history\",\"params\":{\"after_id\":,\"conversation_id\":\"\",\"fingerprint\":\"v2:\"limit\":50},\"id\":{\"jsonrpc\":\"2.0\",\"result\":{\"conversation_id\":\"\",\"messages\":[{\"message_id\":\"role\":\"user\",\"content\":\"\",\"timestamp_ms\":\"steps\":[]}],\"has_more\":false,\"unchanged\":true,\"fingerprint\":\"v2:\"method\":\"visibility\",\"params\":{\"can_control_phone\":true,\"conversation_id\":\"\"previews\":[\"\"],\"screen_conversation_id\":\"\"method\":\"read_conversation\",\"params\":{\"conversation_id\":\"\",\"through_id\":{\"jsonrpc\":\"2.0\",\"method\":\"conversation_read\",\"params\":{\"conversation_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"conversation\",\"params\":{\"conversation_id\":\"\"action\":\"updated\",\"timestamp_ms\":17,\"title\":\"\",\"title_source\":\"llm\",\"latest_message_id\":,\"latest_message_preview\":\"\",\"last_read_message_id\":\"created_at_ms\":17,\"updated_at_ms\":17},{\"conversation_id\":\"\",\"title\":\"\",\"emoji\":\"{\"jsonrpc\":\"2.0\",\"method\":\"turn\",\"params\":{\"event_id\":\"\",\"conversation_id\":\"\"status\":\"started\",\"status\":\"finished\",\"timestamp_ms\":17,\"client_message_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"message\",\"params\":{\"event_id\":\"\",\"activity\":{\"steps\":[\"conversation_id\":\"\",\"role\":\"assistant\",\"content\":\"\",\"timestamp_ms\":17,\"message_id\":,\"client_message_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"activity\",\"params\":{\"steps\":[{\"jsonrpc\":\"2.0\",\"method\":\"step\",\"params\":{\"conversation_id\":\"\",\"step_id\":\"\"kind\":\"tool\",\"status\":\"running\",\"timestamp_ms\":17,\"tool_name\":\"\",\"arguments\":\"{\"kind\":\"thought\",\"status\":\"completed\",\"timestamp_ms\":17,\"duration_ms\":\"text\":\"\",\"result\":\"{\\\"\",\"error\":null{\"jsonrpc\":\"2.0\",\"method\":\"step_delta\",\"params\":{\"conversation_id\":\"\"step_id\":\"\",\"delta\":\" the \"}}{\"jsonrpc\":\"2.0\",\"method\":\"delta\",\"params\":{\"conversation_id\":\"\",\"delta\":\"\",\"timestamp_ms\":17,\"reset\":false}}";
 const rpcMethodAck = 'ack';
 const rpcMethodBeginPush = 'begin_push';
 const rpcMethodCancelQueued = 'cancel_queued';
@@ -3164,6 +3206,7 @@ const rpcEventPromptClosed = 'prompt_closed';
 const rpcEventScreenRequest = 'screen_request';
 const rpcEventStep = 'step';
 const rpcEventStepDelta = 'step_delta';
+const rpcEventSynced = 'synced';
 const rpcEventTurn = 'turn';
 
 const rpcReasonConflict = 'conflict';
@@ -3384,6 +3427,7 @@ T? dispatchWireEvent<T>(
   required T Function(ScreenRequestEventParams) screenRequest,
   required T Function(StepEventParams) step,
   required T Function(StepDeltaEventParams) stepDelta,
+  required T Function(SyncedEventParams) synced,
   required T Function(TurnEventParams) turn,
   required T Function(String, Map<String, dynamic>) unknown,
 }) => switch (method) {
@@ -3414,6 +3458,8 @@ T? dispatchWireEvent<T>(
   rpcEventStep => json == null ? null : step(StepEventParams.fromJson(json)),
   rpcEventStepDelta =>
     json == null ? null : stepDelta(StepDeltaEventParams.fromJson(json)),
+  rpcEventSynced =>
+    json == null ? null : synced(SyncedEventParams.fromJson(json)),
   rpcEventTurn => json == null ? null : turn(TurnEventParams.fromJson(json)),
   _ => unknown(method, json ?? const {}),
 };

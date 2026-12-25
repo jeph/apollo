@@ -129,6 +129,9 @@ final class NoiseEncryptedChannel {
   void checkConnectionEvery(Duration interval) =>
       _transport.checkConnectionEvery(interval);
 
+  void checkConnectionNow(Duration patience) =>
+      _transport.checkConnectionNow(patience);
+
   Future<void> close() => _transport.close();
 }
 

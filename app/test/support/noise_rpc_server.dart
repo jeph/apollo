@@ -1,15 +1,16 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:apollo/chat/data/rpc_chat_gateway_client.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
-import 'package:apollo/noise/data/zlib_message_compressor.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/noise/domain/noise_cipher_port.dart';
 import 'package:apollo/noise/domain/noise_session.dart';
 import 'package:apollo/rpc/data/json_rpc_client_adapter.dart';
 import 'package:apollo/rpc/data/noise_gateway_connector.dart';
-import 'package:apollo/rpc/data/noise_stream_channel.dart';
+import 'package:apollo/rpc/data/noise_rpc_stream_channel.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
@@ -32,7 +33,7 @@ GatewayConnectionService connectionServiceOver(
   connector: NoiseGatewayConnector(
     connector: connector,
     cipherFactory: CryptographyNoiseCipherFactory(),
-    compressor: const ZlibMessageCompressor(),
+    compressor: rpcMessageCompressor(),
   ),
   rpcClientFactory: const JsonRpcClientFactory(),
 );
@@ -72,9 +73,9 @@ Future<({json_rpc_2.Peer peer, Future<void> done})> startFakeNoiseRpcServer({
   final channel = await performResponderHandshake(
     transport: transport,
     cipher: responderCipher,
-    compressor: const ZlibMessageCompressor(),
+    compressor: rpcMessageCompressor(),
   );
-  final peer = json_rpc_2.Peer(NoiseStringStreamChannel(channel));
+  final peer = json_rpc_2.Peer.withoutJson(NoiseRpcStreamChannel(channel));
   registerHandlers(peer);
   final done = peer.listen();
   return (peer: peer, done: done);
@@ -87,6 +88,9 @@ Map<String, Object> helloReply(json_rpc_2.Parameters _) => const {
   'max_protocol_version': apolloProtocolVersion,
 };
 
+void _declineHelloSync(json_rpc_2.Peer peer) =>
+    peer.sendNotification('synced', {'result': null});
+
 Future<
   ({
     RpcChatGatewayClient client,
@@ -95,7 +99,11 @@ Future<
     Future<void> Function() reconnect,
   })
 >
-connectChat(void Function(json_rpc_2.Peer peer) registerHandlers) async {
+connectChat(
+  void Function(json_rpc_2.Peer peer) registerHandlers, {
+  SyncPosition? syncFrom,
+  void Function(json_rpc_2.Peer peer) answerHelloSync = _declineHelloSync,
+}) async {
   final keyPair = await generateX25519KeyPair();
   final psk = Uint8List(32);
   final servers = <Future<({json_rpc_2.Peer peer, Future<void> done})>>[];
@@ -105,7 +113,12 @@ connectChat(void Function(json_rpc_2.Peer peer) registerHandlers) async {
       responderPrivateKey: keyPair.privateKey,
       psk: psk,
       registerHandlers: (peer) {
-        peer.registerMethod('hello', helloReply);
+        peer.registerMethod('hello', (json_rpc_2.Parameters params) {
+          if (params.asMap.containsKey('sync_from')) {
+            Timer.run(() => answerHelloSync(peer));
+          }
+          return helloReply(params);
+        });
         registerHandlers(peer);
       },
     ),
@@ -120,7 +133,7 @@ connectChat(void Function(json_rpc_2.Peer peer) registerHandlers) async {
     deviceSecret: psk,
     pluginPublicKey: keyPair.publicKey,
   );
-  Future<void> connect() => client.connect(target);
+  Future<void> connect() => client.connect(target, syncFrom: syncFrom);
   await connect();
   final server = await servers.first;
   addTearDown(() async {

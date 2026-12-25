@@ -111,7 +111,7 @@ typedef ConversationSyncResult = ({
 });
 
 abstract interface class ChatLocalStore {
-  Future<({String? conversationCursor, int inboxRevision})> syncPosition();
+  Future<SyncPosition> syncPosition();
 
   Stream<List<InboxCard>> watchInbox();
 

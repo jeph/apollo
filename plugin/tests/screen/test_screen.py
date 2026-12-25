@@ -1,17 +1,15 @@
 from __future__ import annotations
 
 import asyncio
-import base64
 import dataclasses
 import itertools
-import json
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from apollo_plugin.chat import attachment_store, event_broadcaster
 from apollo_plugin.rpc import domain as rpc_domain
-from apollo_plugin.rpc import jsonrpc_adapter
+from apollo_plugin.rpc import jsonrpc_adapter, message_codec
 from apollo_plugin.screen import domain, rpc_adapter
 from apollo_plugin.shared import session_requests
 from apollo_plugin.storage import sqlalchemy_db
@@ -36,7 +34,7 @@ class _PhoneChannel:
         self.received: asyncio.Queue[dict[str, object]] = asyncio.Queue()
 
     async def send_message(self, payload: bytes) -> None:
-        self.received.put_nowait(json.loads(payload))
+        self.received.put_nowait(message_codec.decode(payload))
 
     async def recv_message(self) -> bytes | None:
         return None
@@ -52,13 +50,12 @@ class _Phone:
 
     async def share(self, **params: object) -> dict[str, Any]:
         reply = await self.session.handle_raw_message(
-            json.dumps(
+            message_codec.encode(
                 {"jsonrpc": "2.0", "id": 1, "method": "share_screen", "params": params}
-            ).encode()
+            )
         )
         assert reply is not None
-        parsed: dict[str, Any] = json.loads(reply)
-        return parsed
+        return message_codec.decode(reply)
 
 
 class _Gateway:
@@ -102,10 +99,6 @@ def engine(tmp_path: pathlib.Path) -> Iterator[sqlalchemy.Engine]:
         engine.dispose()
 
 
-def _image(data: bytes) -> str:
-    return base64.b64encode(data).decode()
-
-
 def _accepted(*, value: bool) -> dict[str, object]:
     return {"jsonrpc": "2.0", "result": {"accepted": value}, "id": 1}
 
@@ -125,9 +118,7 @@ class TestScreenRequestRouting:
             look = asyncio.create_task(gateway.screens.look("trip"))
 
             assert await phone.channel.received.get() == _TRIP_REQUEST
-            await phone.share(
-                request_id="look-1", app="Maps", image_base64=_image(_JPEG)
-            )
+            await phone.share(request_id="look-1", app="Maps", data=_JPEG)
             assert await look == domain.Picture("Maps", "picture", _JPEG)
             assert other_chat.channel.received.empty()
             assert screen_off.channel.received.empty()
@@ -229,7 +220,7 @@ class TestScreenAnswers:
         ("params", "expected"),
         [
             pytest.param(
-                {"image_base64": _image(_JPEG), "elements": '[1] button "重庆"'},
+                {"data": _JPEG, "elements": '[1] button "重庆"'},
                 domain.Picture(
                     "Maps",
                     "picture",
@@ -240,7 +231,7 @@ class TestScreenAnswers:
                 id="picture and elements",
             ),
             pytest.param(
-                {"image_base64": _image(_JPEG)},
+                {"data": _JPEG},
                 domain.Picture("Maps", "picture", _JPEG, can_control_phone=True),
                 id="picture without elements",
             ),
@@ -299,7 +290,7 @@ class TestScreenAnswers:
             await asked.channel.received.get()
 
             wrong = await other.share(request_id="look-1", error="closed")
-            right = await asked.share(request_id="look-1", image_base64=_image(_JPEG))
+            right = await asked.share(request_id="look-1", data=_JPEG)
 
             assert (wrong, right) == (_accepted(value=False), _accepted(value=True))
             assert await look == domain.Picture(None, "picture", _JPEG)
@@ -335,21 +326,19 @@ class TestScreenAnswers:
         "params",
         [
             {},
-            {"image_base64": _image(_JPEG), "error": "failed"},
+            {"data": _JPEG, "error": "failed"},
             {"error": "timed_out"},
-            {"image_base64": "????"},
-            {"image_base64": _image(b"\x89PNG\r\n\x1a\n")},
-            {"image_base64": _image(_JPEG.ljust(domain.MAX_JPEG_BYTES + 1, b"x"))},
-            {"image_base64": _image(_JPEG.ljust(domain.MAX_JPEG_BYTES + 3, b"x"))},
+            {"data": "/9j/AAE="},
+            {"data": b"\x89PNG\r\n\x1a\n"},
+            {"data": _JPEG.ljust(domain.MAX_JPEG_BYTES + 1, b"x")},
         ],
         ids=[
             "neither",
             "both",
             "gateway-only reason",
-            "not base64",
+            "picture as text",
             "png",
             "one byte over",
-            "longer than the schema allows",
         ],
     )
     def test_should_reject_an_invalid_answer_and_keep_waiting_for_a_valid_one(
@@ -394,7 +383,7 @@ class TestEndedLooks:
             await phone.channel.received.get()
 
             await gateway.hub.set_visibility(phone.session, visibility)
-            late = await phone.share(request_id="look-1", image_base64=_image(_JPEG))
+            late = await phone.share(request_id="look-1", data=_JPEG)
 
             assert late == _accepted(value=False)
             assert await look == domain.Failure(domain.FailureReason.CLOSED)
@@ -420,7 +409,7 @@ class TestEndedLooks:
             await phone.channel.received.get()
 
             await gateway.hub.set_visibility(phone.session, visibility)
-            await phone.share(request_id="look-1", image_base64=_image(_JPEG))
+            await phone.share(request_id="look-1", data=_JPEG)
 
             assert await look == domain.Picture(None, "picture", _JPEG)
 
@@ -453,7 +442,7 @@ class TestEndedLooks:
             phone = await gateway.connect(_SHOWING_TRIP)
 
             look = await gateway.screens.look("trip")
-            late = await phone.share(request_id="look-1", image_base64=_image(_JPEG))
+            late = await phone.share(request_id="look-1", data=_JPEG)
 
             assert look == domain.Failure(domain.FailureReason.TIMED_OUT)
             assert late == _accepted(value=False)
@@ -473,7 +462,7 @@ class TestEndedLooks:
             with pytest.raises(asyncio.CancelledError):
                 await look
 
-            late = await phone.share(request_id="look-1", image_base64=_image(_JPEG))
+            late = await phone.share(request_id="look-1", data=_JPEG)
             assert late == _accepted(value=False)
 
         asyncio.run(scenario())
@@ -488,7 +477,7 @@ class TestEndedLooks:
             await phone.channel.received.get()
             attachment_store.AttachmentRow.metadata.drop_all(engine)
 
-            await phone.share(request_id="look-1", image_base64=_image(_JPEG))
+            await phone.share(request_id="look-1", data=_JPEG)
 
             assert await look == domain.Failure(domain.FailureReason.FAILED)
 

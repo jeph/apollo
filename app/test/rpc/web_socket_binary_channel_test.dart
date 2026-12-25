@@ -26,16 +26,17 @@ Future<BinaryTransportChannel> _connect(HttpServer server) async {
   return channel;
 }
 
-Future<Socket> _upgradeWithoutAnsweringPings(HttpRequest request) async {
+Future<Socket> _upgradeWithoutAnsweringPings(HttpRequest request) async =>
+    (await _upgrade(request))..listen((_) {});
+
+Future<Socket> _upgrade(HttpRequest request) async {
   final key = request.headers.value('sec-websocket-key')!;
   request.response
     ..statusCode = HttpStatus.switchingProtocols
     ..headers.set(HttpHeaders.connectionHeader, 'Upgrade')
     ..headers.set(HttpHeaders.upgradeHeader, 'websocket')
     ..headers.set('Sec-WebSocket-Accept', WebSocketChannel.signKey(key));
-  final socket = await request.response.detachSocket();
-  socket.listen((_) {});
-  return socket;
+  return await request.response.detachSocket();
 }
 
 void main() {
@@ -188,6 +189,87 @@ void main() {
       relay.add([7]);
 
       expect(await next, [7]);
+    });
+
+    test(
+      'should notice a dead connection soon after a network change',
+      () async {
+        final server = await _startServer(_upgradeWithoutAnsweringPings);
+        final channel = await _connect(server)
+          ..checkConnectionEvery(const Duration(minutes: 1))
+          ..checkConnectionNow(const Duration(milliseconds: 50));
+
+        expect(
+          await channel.receiveBytes().timeout(const Duration(seconds: 5)),
+          isNull,
+        );
+      },
+    );
+
+    test(
+      'should not let requests or more changes postpone the check',
+      () async {
+        final server = await _startServer(_upgradeWithoutAnsweringPings);
+        final channel = await _connect(server);
+        final repeated = Timer.periodic(const Duration(milliseconds: 20), (_) {
+          channel
+            ..checkConnectionEvery(const Duration(minutes: 1))
+            ..checkConnectionNow(const Duration(milliseconds: 100));
+        });
+        addTearDown(repeated.cancel);
+
+        expect(
+          await channel.receiveBytes().timeout(const Duration(seconds: 5)),
+          isNull,
+        );
+      },
+    );
+
+    test('should keep a healthy connection after a network change and then '
+        'check it as rarely as before', () async {
+      final pings = <DateTime>[];
+      final server = await _startServer((request) async {
+        final socket = await _upgrade(request);
+        socket.listen((frame) {
+          if (frame.first != 0x89) return;
+          pings.add(DateTime.now());
+          socket.add([0x8a, 0]);
+        });
+      });
+      final channel = await _connect(server)
+        ..checkConnectionEvery(const Duration(minutes: 1));
+      final closed = channel.receiveBytes();
+
+      channel.checkConnectionNow(const Duration(milliseconds: 100));
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      final during = pings.length;
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+
+      expect(during, inInclusiveRange(1, 3));
+      expect(pings, hasLength(during));
+      expect(
+        closed.timeout(const Duration(milliseconds: 50)),
+        throwsA(isA<TimeoutException>()),
+      );
+    });
+
+    test('should stay open after a network change while data arrives ahead of '
+        'the pong', () async {
+      final server = await _startServer((request) async {
+        final socket = await _upgradeWithoutAnsweringPings(request);
+        for (var i = 0; i < 20; i++) {
+          socket.add([0x82, 1, i]);
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+      });
+      final channel = await _connect(server)
+        ..checkConnectionNow(const Duration(milliseconds: 250));
+
+      final received = [
+        for (var i = 0; i < 20; i++) ...?await channel.receiveBytes(),
+      ];
+
+      expect(received, List.generate(20, (i) => i));
     });
 
     test('should stay open while data arrives ahead of the pong', () async {

@@ -4,13 +4,13 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
-import 'package:apollo/noise/data/zlib_message_compressor.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/noise/domain/noise_cipher_port.dart';
 import 'package:apollo/noise/domain/noise_constants.dart';
 import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/noise/domain/noise_framing.dart';
 import 'package:apollo/noise/domain/noise_session.dart';
+import 'package:apollo/rpc/data/noise_gateway_connector.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -59,6 +59,9 @@ final class _MemoryTransportChannel implements BinaryTransportChannel {
   void checkConnectionEvery(Duration interval) {}
 
   @override
+  void checkConnectionNow(Duration patience) {}
+
+  @override
   Future<void> close() async {
     _outbound.add(null);
   }
@@ -87,7 +90,7 @@ Future<NoiseSession> _makePendingResponderSession() async {
   final keyPair = await _generateX25519KeyPair();
   final factory = CryptographyNoiseCipherFactory();
   return NoiseSession(
-    compressor: const ZlibMessageCompressor(),
+    compressor: rpcMessageCompressor(),
     cipher: await factory.create(
       NoiseHandshakeConfig(
         role: NoiseRole.responder,
@@ -105,7 +108,7 @@ _makeCompletedSessions({FramingConfig? framingConfig}) async {
   final factory = CryptographyNoiseCipherFactory();
 
   final initiator = NoiseSession(
-    compressor: const ZlibMessageCompressor(),
+    compressor: rpcMessageCompressor(),
     cipher: await factory.create(
       NoiseHandshakeConfig(
         role: NoiseRole.initiator,
@@ -116,7 +119,7 @@ _makeCompletedSessions({FramingConfig? framingConfig}) async {
     framingConfig: framingConfig,
   );
   final responder = NoiseSession(
-    compressor: const ZlibMessageCompressor(),
+    compressor: rpcMessageCompressor(),
     cipher: await factory.create(
       NoiseHandshakeConfig(
         role: NoiseRole.responder,
@@ -326,7 +329,7 @@ void main() {
 
         final handshake = await InitiatorHandshake.start(
           cipher: initCipher,
-          compressor: const ZlibMessageCompressor(),
+          compressor: rpcMessageCompressor(),
           initialPayload: Uint8List.fromList(utf8.encode('client-hello')),
         );
         await initTransport.sendBytes(handshake.firstMessage);
@@ -335,7 +338,7 @@ void main() {
           performResponderHandshake(
             transport: respTransport,
             cipher: respCipher,
-            compressor: const ZlibMessageCompressor(),
+            compressor: rpcMessageCompressor(),
           ).then((channel) async {
             final message = await channel.receiveMessage();
             expect(utf8.decode(message!), 'client-hello');

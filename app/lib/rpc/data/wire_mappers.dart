@@ -310,14 +310,18 @@ InboxCard _inboxCardFromWire(InboxCardWire wire, {String prefix = ''}) =>
       },
     );
 
-SyncSnapshot syncSnapshotFromWire(SyncResult wire, {String prefix = ''}) {
+SyncSnapshot syncSnapshotFromWire(
+  SyncResult wire, {
+  String prefix = '',
+  List<String>? closedPromptIds,
+}) {
   return SyncSnapshot(
     conversationCursor: wire.conversationCursor,
     inboxRevision: wire.inboxRevision,
     resetConversations: wire.resetConversations,
     continuation: wire.continuation,
     deletedConversationIds: wire.deletedConversationIds,
-    closedPromptIds: wire.closedPromptIds,
+    closedPromptIds: closedPromptIds ?? wire.closedPromptIds,
     conversations: wire.conversations
         .map(conversationSummaryFromWire)
         .toList(growable: false),
@@ -720,6 +724,7 @@ Iterable<RpcServerEvent> parseServerEvents({
             ),
           ],
           step: (wire) => [stepServerEventFromWire(wire)],
+          synced: (_) => const [],
           stepDelta: (wire) => [
             StepDeltaServerEvent(
               conversationId: wire.conversationId,
@@ -737,6 +742,11 @@ Iterable<RpcServerEvent> parseServerEvents({
     return _unreadableEvent(method, rawParams);
   }
 }
+
+SyncResult? syncedFromWire(Object? params) => _tryParseJson(
+  tryAsStringKeyedMap(params),
+  SyncedEventParams.fromJson,
+)?.result;
 
 ApolloRpcException mapRpcErrorToDomain({
   required int code,

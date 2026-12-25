@@ -13,6 +13,5 @@ const frameHeaderBytes = 1;
 const frameFlagFinal = 0x00;
 const frameFlagMore = 0x01;
 const frameFlagFinalCompressed = 0x02;
-const noiseMinCompressibleBytes = 512;
 const int noiseMaxChunkPayloadBytes = noiseMaxPlaintextBytes - frameHeaderBytes;
 const int defaultMaxMessageBytes = 16 * 1024 * 1024;

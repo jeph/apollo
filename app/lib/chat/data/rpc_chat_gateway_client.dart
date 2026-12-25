@@ -57,6 +57,9 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
   }
 
   @override
+  void checkConnection() => _session?.client.checkConnection();
+
+  @override
   void setVisibility({
     required String? conversationId,
     required Set<String> previews,
@@ -124,10 +127,13 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
   bool get canStartLive => _session?.helloInfo.canStartLive ?? false;
 
   @override
-  Future<void> connect(ChatGatewayTarget target) async {
+  Future<void> connect(
+    ChatGatewayTarget target, {
+    SyncPosition? syncFrom,
+  }) async {
     _target = target;
     await _closeActiveSession();
-    await _ensureConnected();
+    await _ensureConnected(syncFrom: syncFrom);
   }
 
   @override
@@ -527,7 +533,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     await _closeActiveSession();
   }
 
-  Future<void> _ensureConnected() async {
+  Future<void> _ensureConnected({SyncPosition? syncFrom}) async {
     if (_session != null &&
         _connectionState == ChatGatewayConnectionState.connected) {
       return;
@@ -543,7 +549,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       throw const ChatGatewayUnavailableException('No paired gateway attached');
     }
 
-    final connectFuture = _openSession(target);
+    final connectFuture = _openSession(target, syncFrom);
     _pendingConnect = connectFuture;
     try {
       await connectFuture;
@@ -552,7 +558,10 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     }
   }
 
-  Future<void> _openSession(ChatGatewayTarget target) async {
+  Future<void> _openSession(
+    ChatGatewayTarget target,
+    SyncPosition? syncFrom,
+  ) async {
     _setConnectionState(ChatGatewayConnectionState.connecting);
     try {
       final session = await _connectionService.connectAndNegotiate(
@@ -565,6 +574,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
         psk: target.deviceSecret,
         remoteStaticPublicKey: target.pluginPublicKey,
         protocolVersion: _protocolVersion,
+        syncFrom: syncFrom,
       );
       if (_target != target) {
         await session.close();

@@ -366,10 +366,14 @@ void main() {
         {
           'request_id': 'request-1',
           'app': 'Chrome',
-          'image_base64': 'AQ==',
+          'data': [1],
           'elements': '[1] button "Add alarm"',
         },
-        {'request_id': 'request-1', 'app': 'Chrome', 'image_base64': 'AQ=='},
+        {
+          'request_id': 'request-1',
+          'app': 'Chrome',
+          'data': [1],
+        },
       ]);
     });
   });

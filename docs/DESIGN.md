@@ -67,11 +67,11 @@ App  <-- Noise, end to end -->  Hermes plugin
 
 ### Syncing
 
-The app and plugin negotiate RPC protocol 2 before syncing. Upgrade them together. During alpha, the schema change recreates Apollo's local tables on both ends. Save any Inbox reports you need and send queued messages before upgrading.
+The app and plugin negotiate RPC protocol 4 before syncing. Upgrade them together. During alpha, the schema change recreates Apollo's local tables on both ends. Save any Inbox reports you need and send queued messages before upgrading.
 
 Apollo assigns increasing message IDs. Sync uses these IDs because timestamps can repeat or move backwards.
 
-1. On connect, the app sends its saved conversation cursor and Inbox revision along with the IDs of prompts it still holds. The plugin returns pages of changed summaries, deleted conversation IDs, changed cards, new prompts and closed prompt IDs. A page can contain only part of a large report.
+1. On connect, the app sends its saved conversation cursor and Inbox revision in the `hello`. The plugin answers with the first page of changes right after its hello reply, which saves a round trip. The page holds changed summaries, deleted conversation IDs, changed cards and the open prompts. The app closes the prompts it still holds that are missing there. Later pages, and any other sync, use the `sync` call, which also takes the IDs of the prompts the app holds. A page can contain only part of a large report.
 2. The app saves each complete Inbox page and its revision together. Changes to read status and reply links also advance that revision. The app applies conversation changes only after the last page. On first sync, after a plugin restart or when the cursor is too old, it reconciles the full list of conversations. The Inbox checkpoint survives plugin restarts.
 3. For a conversation that moved on, the app asks for everything after the last ID it holds. It does this in the background right after connecting, so opening the conversation is instant.
 4. For a conversation not on the phone, the app fetches the newest page when it is opened, and older pages on scrolling up.
@@ -287,7 +287,7 @@ Read from the Hermes source at commit `5c4ff01`, not run: the plugin is told whe
 - Every connection uses fresh keys, agreed with X25519. Each message is then encrypted with ChaCha20-Poly1305 and a counter.
 - This provides confidentiality, integrity, replay protection and forward secrecy.
 - The app's handshake message travels in the request that opens the WebSocket, so the handshake adds no round trip of its own.
-- The app's `hello` and its reply travel inside the two handshake messages, which saves a round trip on every connection. The app's handshake message has neither replay protection nor forward secrecy, so it carries only the protocol version. Someone who replays one can open a session but cannot read it or call anything.
+- The app's `hello` and its reply travel inside the two handshake messages, which saves a round trip on every connection. The app's handshake message has neither replay protection nor forward secrecy, so it carries only the protocol version and how far the app has synced: a cursor made up by the plugin and a counter. Someone who replays one makes the plugin look up the changes since then, but cannot read the answer or call anything. The answer itself is encrypted with fresh keys, like every later message.
 - No cryptography of our own design: the protocol is a published standard, and the key exchange, cipher and hashing come from libraries.
 
 | Job | Library |
@@ -311,13 +311,14 @@ Why the app's handshake is written by us:
 - **Each other.** The app's code completes a handshake with the plugin's code and exchanges messages both ways.
 - **Refusals.** A wrong secret, a wrong plugin key and an altered message must each fail.
 
-**Compression.** Each message of 512 bytes or more is compressed with raw deflate before it is encrypted, because encrypted bytes don't compress.
+**Compression.** Each message is compressed with zlib before it is encrypted, because encrypted bytes don't compress.
 
-- Synthetic history pages shrank by 65% with text only and by 92% with tool output. Attachment chunks lose nearly all of the base64 overhead (measured 2026-12-23).
+- Synthetic history pages shrank by 65% with text only and by 92% with tool output (measured 2026-12-23).
+- Both sides start each message from the same fixed dictionary of field names. It roughly halves small messages, such as each part of a streamed answer: a typical one went from 241 to 128 encrypted bytes. The plugin defines the dictionary and exports it to the app with the wire schema. It holds only names that are public in this repository. Changing it needs a new protocol version. zlib notices when the two sides use different ones.
 - Every encrypted frame starts with one flag byte: `0x00` for the last frame, `0x01` when more follow and `0x02` for the last frame of a compressed message. A message that would not shrink is sent as it is.
 - The receiver stops expanding a message at the 16 MB limit that applies to every message.
-- Messages are compressed one by one. Sharing a dictionary between them would shrink the small streaming updates further, but would let the size of one message reveal text from another. The parts of a single history page, sync page or tool result still share one stream (see "Accepted risks" below).
-- The version check at the start of a connection stays below 512 bytes, so an app or plugin from before compression can still read the reply that asks for an update.
+- Messages are compressed one by one. Carrying text over from earlier messages would shrink small updates further, but would let the size of one message reveal text from another. The parts of a single history page, sync page or tool result still share one stream (see "Accepted risks" below).
+- The version check happens inside the handshake, which is never compressed. An app or plugin with another dictionary can still read the reply that asks for an update.
 - Not chosen: a binary format such as Protocol Buffers or MessagePack. MessagePack made the same history pages only 4% smaller.
 
 **Post-quantum.**
@@ -375,7 +376,7 @@ Why the app's handshake is written by us:
 - The app's handshake code is ours. A mistake could weaken the end-to-end layer; the tests above guard against that, and HTTPS still protects against everyone but the relay.
 - `noiseprotocol` was last released in 2020. If a future Python or `cryptography` version breaks it, the replacement is a handshake like the app's, checked against the same test vector.
 - Anyone can create a plugin identity and request rate-limited silent challenges. Only a matching installation proof authorizes visible pushes. A malicious paired plugin can still send unwanted alerts to its authorized phone within the limits.
-- The relay sees timing, sizes, IP addresses, mailbox IDs, device IDs, challenge IDs and the FID during enrollment and delivery. Someone who watches sizes there and can also put text into a chat, for example by email, could test guesses about other text in the same message. Firebase sees the destination, pairing marker, notification kind, conversation ID and ciphertext.
+- The relay sees timing, sizes, IP addresses, mailbox IDs, device IDs, challenge IDs and the FID during enrollment and delivery. Someone who watches sizes there and can also put text into a chat, for example by email, could test guesses about other text in the same message, however short. Firebase sees the destination, pairing marker, notification kind, conversation ID and ciphertext.
 - Whoever learns a mailbox ID can make the relay ask the plugin about connections, within the relay's per-address limits. The plugin answers each with one small control message and opens nothing.
 
 **Tested on 2026-12-11.** Throwaway code on a Mac, not kept in this repository. Python 3.14 with `noiseprotocol` 0.3.1, `websockets` 15.0.1 and `cryptography` 50.0.2; Dart 3.14.3 with `cryptography` 2.9.0 and `web_socket_channel` 3.0.3.
@@ -403,10 +404,11 @@ Why the app's handshake is written by us:
 How the app and the plugin talk inside the encrypted channel.
 
 - **Layers:** a secure WebSocket to the relay, then Noise, then JSON-RPC 2.0. One JSON object per Noise message, sent as one binary WebSocket message.
+- **File bytes:** a message that carries part of a file or a picture is the JSON object, a zero byte and then the bytes as they are. JSON never contains a zero byte. The bytes are the `data` field of the call or reply. Base64 would add a third, which compression removes for photos but not for documents.
 - **Size limit:** a Noise message holds at most 65,535 bytes. A longer JSON object, such as a page of history, is split across several frames.
 - **Why:** every layer is a standard with Dart and Python libraries. Only the list of calls and events below is ours.
 - **Direction:** the app makes calls and gets replies. The plugin sends events as notifications, which need no reply.
-- **Connection:** open only while the app is in use, kept alive by WebSocket pings. The app also pings, because a connection can die without either side being told. It pings after 10 seconds without incoming data while it waits for an answer, and after 30 seconds when idle or uploading. If nothing arrives for as long again, it reconnects. An upload gets more time because the ping queues behind the data being sent.
+- **Connection:** open only while the app is in use, kept alive by WebSocket pings. The app also pings, because a connection can die without either side being told. It pings after 10 seconds without incoming data while it waits for an answer, and after 30 seconds when idle or uploading. If nothing arrives for as long again, it reconnects. An upload gets more time because the ping queues behind the data being sent. When the phone changes networks, for example from Wi-Fi to mobile data or when a VPN turns on, the app checks at once: it pings after 3 quiet seconds and gives up 3 seconds later. While a file is moving, both are 10 seconds.
 - **Libraries, not our own code.** WebSocket and JSON-RPC are handled by existing libraries on both sides. Apollo does not implement either protocol itself; it only registers its calls and events with the library.
 
 Libraries:
@@ -430,7 +432,7 @@ Calls from the app:
 | Call | Purpose |
 |---|---|
 | `pair` | First connection only: name the phone and receive its device ID, its secret and its preview key |
-| `hello` | Every connection, inside the Noise handshake: protocol version |
+| `hello` | Every connection, inside the Noise handshake: protocol version and, for chat, how far the app has synced |
 | `sync` | Pages of changes to conversation summaries, Inbox cards and pending prompts since the app last synced |
 | `history` | One conversation's messages and steps. Either a page before or after a given message, or the newest page. The app can send its fingerprint of a page it holds, answered with "nothing changed" or the fresh page |
 | `search` | A page of conversations with their newest matching message and a short excerpt marking the matched words |
@@ -450,6 +452,7 @@ Events from the plugin:
 
 | Event | Meaning |
 |---|---|
+| `synced` | The first page of the sync asked for in `hello`, or nothing if it failed. The app then asks with `sync` |
 | `message` | The current version of one message from the user or Hermes. Replaces any copy the app holds under the same ID |
 | `delta` | The next part of an answer being written. Live only, never stored |
 | `step` | A thought or tool call starting or finishing |
@@ -469,7 +472,7 @@ Rules:
 - **Streaming.** The plugin batches `delta` chunks instead of sending one per token. The finished answer arrives once more as a single `message`. An app that connects mid-answer first gets the text so far. The plugin holds back the first 200 characters each time the model starts writing, because the short line a model writes before a tool call looks like an answer until the tool starts. That line then goes straight to the activity, and an answer too short to outgrow the hold arrives whole as its `message`. The model's thinking streams the same way as `step_delta` chunks. The step's final `step` event carries its whole text, and an app that missed chunks gets the whole step.
 - **Catching up.** After connecting, the app sends its queued messages without waiting for `sync` to finish. It then fetches the history of changed conversations, up to four at a time.
 - **Attachments.** Files move in chunks of 256 KiB, up to four at a time, so distance does not slow them down and live updates fit in between. The app sends the message right behind the last chunk. The plugin refuses it if any chunk is missing. A download that loses its connection waits for the next one and asks for the first missing chunk. The last chunk carries the SHA-256 checksum of the whole file. The app checks the saved file against it and downloads again on a mismatch. In the other direction, `send` carries a checksum per uploaded file, and the plugin discards the upload if one does not match. The plugin keeps an unfinished upload for 24 hours after its last chunk, one per phone, and drops it once it sees that the phone was revoked. When the app retries a message, it first asks how much of the upload arrived and sends the rest. The newest connection takes over, so a late chunk from an old one is refused.
-- **Versions.** `hello` carries a protocol version and the plugin refuses one it does not support. An empty handshake reply means the plugin is older than version 3. The app ignores events and fields it does not know.
+- **Versions.** `hello` carries a protocol version and the plugin refuses one it does not support. The app ignores events and fields it does not know.
 - **Errors.** Failures are JSON-RPC error replies. A handshake with an unknown device ID or the wrong secret is refused before any call is accepted.
 - The exact fields of each call and event are settled when building, as the Pydantic classes described next.
 
@@ -484,7 +487,7 @@ Message definitions:
 - The relay cannot read encrypted app messages. Python defines its separate control protocol with the plugin and generates `schema/relay_schema.json` and the Rust wire types. The relay handles authorization and delivery in Rust.
 - Both generators support `--check`. Tests compare the committed files with fresh output to detect stale schemas or bindings.
 - **Omission and null have different meanings.** The generator reads Pydantic's serialization schema. A required nullable field keeps its `null` value. For example, `respond.choices` is `null` for a single choice and an array for a multi-select answer. Optional fields such as `send.inbox_card_id` are omitted when absent. An empty inbox is sent as `inbox: []` on every sync.
-- **Supported shapes.** The app protocol uses objects, string enums, strings, integers, booleans, lists and nullable fields. Separate fields distinguish the different prompt types. Extend the generator when adding a new shape.
+- **Supported shapes.** The app protocol uses objects, string enums, strings, integers, booleans, file bytes, lists and nullable fields. Separate fields distinguish the different prompt types. Extend the generator when adding a new shape.
 
 Considered and not chosen:
 

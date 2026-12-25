@@ -11,9 +11,7 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
-import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
-import 'package:apollo/noise/domain/noise_cipher_port.dart';
 import 'package:apollo/noise/domain/noise_constants.dart';
 import 'package:apollo/notifications/data/rpc_push_revocation.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
@@ -156,15 +154,18 @@ void main() {
     const quiet = quietConnectionCheckInterval;
     late json_rpc_2.Peer hermes;
     late List<Duration> checks;
+    late List<Duration> urgentChecks;
     late JsonRpcClientAdapter client;
 
     setUp(() {
       final channel = StreamChannelController<String>();
       hermes = json_rpc_2.Peer(channel.foreign);
       checks = [];
+      urgentChecks = [];
       client = JsonRpcClientAdapter(
         jsonDocument.bind(channel.local),
         checkConnectionEvery: checks.add,
+        checkConnectionNow: urgentChecks.add,
       );
       addTearDown(client.close);
     });
@@ -216,6 +217,54 @@ void main() {
         expect(checks, [quiet, waiting]);
       },
     );
+
+    test('should be more patient after a network change during a file '
+        'transfer', () async {
+      final replies = <Completer<Map<String, Object?>>>[];
+      for (final method in ['share_screen', 'get_attachment']) {
+        hermes.registerMethod(method, (json_rpc_2.Parameters _) {
+          replies.add(Completer());
+          return replies.last.future;
+        });
+      }
+      unawaited(hermes.listen());
+      Future<void> checkDuring(Future<void> transfer) async {
+        transfer.ignore();
+        final started = replies.length + 1;
+        await _until(() => replies.length == started);
+        client.checkConnection();
+        replies.last.complete({});
+        await expectLater(transfer, throwsA(isA<RpcTransportException>()));
+      }
+
+      client.checkConnection();
+      await checkDuring(
+        client.refuseScreen('look', ScreenCaptureFailure.failed),
+      );
+      await checkDuring(
+        client.shareScreen('look', (
+          app: 'Maps',
+          image: Uint8List(3),
+          elements: null,
+        )),
+      );
+      await checkDuring(
+        client.downloadAttachment(
+          ChatAttachment(
+            id: 'a' * 32,
+            name: 'a.png',
+            mimeType: 'image/png',
+            sizeBytes: 3,
+          ),
+          offset: 0,
+          write: (_) async {},
+        ),
+      );
+      client.checkConnection();
+
+      const short = networkChangeCheckInterval;
+      expect(urgentChecks, [short, short, waiting, waiting, short]);
+    });
 
     test('should give a slow upload more time', () async {
       final reply = Completer<Map<String, Object?>>();
@@ -464,8 +513,8 @@ void main() {
         isFalse,
       );
       expect(answers, [
-        {'request_id': 'look-1', 'app': 'Café 🚀', 'image_base64': '/9j/4A=='},
-        {'request_id': 'expired', 'image_base64': '/9j/4A=='},
+        {'request_id': 'look-1', 'app': 'Café 🚀', 'data': jpeg},
+        {'request_id': 'expired', 'data': jpeg},
       ]);
     });
 
@@ -493,7 +542,7 @@ void main() {
         {
           'request_id': 'both',
           'app': 'Clock',
-          'image_base64': '/9j/4A==',
+          'data': jpeg,
           'elements': '[1] button "Add alarm"',
         },
         {'request_id': 'elements', 'elements': '[2] switch "Wi-Fi" on'},
@@ -524,7 +573,7 @@ void main() {
       final sizes = <int>[];
       final gateway = await connectChat((peer) {
         peer.registerMethod('share_screen', (json_rpc_2.Parameters params) {
-          sizes.add(base64Decode(params['image_base64'].asString).length);
+          sizes.add((params['data'].value as Uint8List).length);
           return {'accepted': true};
         });
       });
@@ -651,10 +700,11 @@ void main() {
               {
                 'name': 'café.png',
                 'mime_type': 'image/png',
-                'data_base64': 'AP+A',
+                'size_bytes': 3,
                 'inline_image': false,
               },
             ],
+            'data': [0, 255, 128],
           },
         ]);
         expect(
@@ -698,7 +748,10 @@ void main() {
             )
             ..registerMethod('get_attachment', (json_rpc_2.Parameters params) {
               downloads.add(params.asMap);
-              return {'data_base64': 'AP+A', 'file_sha256': _checksum};
+              return {
+                'data': Uint8List.fromList([0, 255, 128]),
+                'file_sha256': _checksum,
+              };
             });
         });
         final event = gateway.client.events.first;
@@ -750,22 +803,24 @@ void main() {
       },
     );
 
-    for (final payload in ['*BAD', 'AQI=', 'AAECAw==', 'AP+A']) {
-      test(
-        'should reject malformed, wrong-size or unchecked download $payload',
-        () async {
-          final gateway = await connectChat((peer) {
-            peer.registerMethod(
-              'get_attachment',
-              (json_rpc_2.Parameters _) => {'data_base64': payload},
-            );
-          });
-          await expectLater(
-            _download(gateway.client, file),
-            throwsA(isA<ChatAttachmentUnavailableException>()),
+    for (final (problem, data) in [
+      ('empty', Uint8List(0)),
+      ('too short', Uint8List(2)),
+      ('too long', Uint8List(4)),
+      ('without a checksum', Uint8List(3)),
+    ]) {
+      test('should reject a download that is $problem', () async {
+        final gateway = await connectChat((peer) {
+          peer.registerMethod(
+            'get_attachment',
+            (json_rpc_2.Parameters _) => {'data': data},
           );
-        },
-      );
+        });
+        await expectLater(
+          _download(gateway.client, file),
+          throwsA(isA<ChatAttachmentUnavailableException>()),
+        );
+      });
     }
 
     test(
@@ -776,10 +831,10 @@ void main() {
           ..first = 254
           ..last = 192;
         final gateway = await connectChat((peer) {
-          late String encoded;
+          late Uint8List received;
           peer
             ..registerMethod('send', (json_rpc_2.Parameters params) {
-              encoded = params['attachments'][0]['data_base64'].asString;
+              received = params['data'].value as Uint8List;
               uploads.add(params['attachments'][0].asMap['inline_image']);
               return {
                 'conversation_id': 'thread',
@@ -793,7 +848,7 @@ void main() {
             ..registerMethod(
               'get_attachment',
               (json_rpc_2.Parameters _) => {
-                'data_base64': encoded,
+                'data': received,
                 'file_sha256': _checksum,
               },
             );
@@ -849,7 +904,7 @@ void main() {
             ..registerMethod('upload_chunk', (json_rpc_2.Parameters params) {
               final offset = params['offset'].asInt;
               offsets.add(offset);
-              final data = base64Decode(params['data_base64'].asString);
+              final data = params['data'].value as Uint8List;
               return {'next_offset': offset + data.length};
             })
             ..registerMethod('send', (json_rpc_2.Parameters _) {
@@ -892,16 +947,16 @@ void main() {
         ..[rpcAttachmentChunkBytes - 1] = 71
         ..[rpcAttachmentChunkBytes] = 128
         ..last = 255;
-      final chunks = <int, String>{};
+      final chunks = <int, Uint8List>{};
       final uploads = <Object?>[];
       final downloads = <Object?>[];
       final gateway = await connectChat((peer) {
         peer
           ..registerMethod('upload_chunk', (json_rpc_2.Parameters params) {
             final offset = params['offset'].asInt;
-            final data = params['data_base64'].asString;
+            final data = params['data'].value as Uint8List;
             chunks[offset] = data;
-            final size = base64Decode(data).length;
+            final size = data.length;
             uploads.add((params['client_message_id'].asString, offset, size));
             return {'next_offset': offset + size};
           })
@@ -919,7 +974,7 @@ void main() {
           ..registerMethod('get_attachment', (json_rpc_2.Parameters params) {
             downloads.add(params.asMap);
             return {
-              'data_base64': chunks[params['offset'].asInt],
+              'data': chunks[params['offset'].asInt],
               'file_sha256': _checksum,
             };
           });
@@ -981,7 +1036,7 @@ void main() {
           peer
             ..registerMethod('upload_chunk', (json_rpc_2.Parameters params) {
               final offset = params['offset'].asInt;
-              final data = base64Decode(params['data_base64'].asString);
+              final data = params['data'].value as Uint8List;
               final id = params['client_message_id'].asString;
               requests.add((id, offset, data.length, data.first));
               if (id == 'rejected') {
@@ -1194,9 +1249,7 @@ void main() {
               bytes.length,
             );
             value.complete({
-              'data_base64': base64Encode(
-                Uint8List.sublistView(bytes, offset, end),
-              ),
+              'data': Uint8List.sublistView(bytes, offset, end),
               'file_sha256': _checksum,
             });
             answered++;
@@ -1208,33 +1261,31 @@ void main() {
       },
     );
 
-    test(
-      'should reject a truncated final chunk with valid base64 padding',
-      () async {
-        final gateway = await connectChat((peer) {
-          peer.registerMethod('get_attachment', (json_rpc_2.Parameters params) {
-            return {
-              'data_base64': params['offset'].asInt == 0
-                  ? base64Encode(Uint8List(rpcAttachmentChunkBytes))
-                  : 'AQI=',
-            };
-          });
-        });
-
-        await expectLater(
-          _download(
-            gateway.client,
-            ChatAttachment(
-              id: file.id,
-              name: file.name,
-              mimeType: file.mimeType,
-              sizeBytes: rpcAttachmentChunkBytes + 3,
+    test('should reject a truncated final chunk', () async {
+      final gateway = await connectChat((peer) {
+        peer.registerMethod('get_attachment', (json_rpc_2.Parameters params) {
+          return {
+            'data': Uint8List(
+              params['offset'].asInt == 0 ? rpcAttachmentChunkBytes : 2,
             ),
+            'file_sha256': _checksum,
+          };
+        });
+      });
+
+      await expectLater(
+        _download(
+          gateway.client,
+          ChatAttachment(
+            id: file.id,
+            name: file.name,
+            mimeType: file.mimeType,
+            sizeBytes: rpcAttachmentChunkBytes + 3,
           ),
-          throwsA(isA<ChatAttachmentUnavailableException>()),
-        );
-      },
-    );
+        ),
+        throwsA(isA<ChatAttachmentUnavailableException>()),
+      );
+    });
 
     test('should continue a dropped download from the missing chunk', () async {
       final bytes = Uint8List.fromList([
@@ -1255,9 +1306,7 @@ void main() {
           }
           final end = (offset + rpcAttachmentChunkBytes).clamp(0, bytes.length);
           return {
-            'data_base64': base64Encode(
-              Uint8List.sublistView(bytes, offset, end),
-            ),
+            'data': Uint8List.sublistView(bytes, offset, end),
             'file_sha256': _checksum,
           };
         });
@@ -1714,8 +1763,8 @@ void main() {
       expect(await client.lookAtScreen(jpeg), 'Settings ⚙️');
       expect(await client.lookAtScreen(jpeg, question: 'Call her.'), isNull);
       expect(requests, [
-        {'image_base64': base64Encode(jpeg)},
-        {'image_base64': base64Encode(jpeg), 'question': 'Call her.'},
+        {'data': jpeg},
+        {'data': jpeg, 'question': 'Call her.'},
       ]);
       await expectLater(
         client.lookAtScreen(Uint8List(maxScreenCaptureBytes + 1)),
@@ -2560,46 +2609,8 @@ void main() {
       expect(clientTransport.closed, isTrue);
     });
 
-    test('should report an older plugin that leaves the handshake reply '
-        'empty', () async {
-      final keyPair = await generateX25519KeyPair();
-      final psk = Uint8List.fromList(List<int>.filled(32, 0x55));
-      final (clientTransport, serverTransport) = makeChannelPair();
-      final cipher = await CryptographyNoiseCipherFactory().create(
-        NoiseHandshakeConfig(
-          role: NoiseRole.responder,
-          psk: psk,
-          localStaticPrivateKey: keyPair.privateKey,
-        ),
-      );
-      unawaited(
-        serverTransport.receiveBytes().then((message) async {
-          await cipher.readHandshakeMessage(message!);
-          await serverTransport.sendBytes(await cipher.writeHandshakeMessage());
-        }),
-      );
-      final service = connectionServiceOver(_FakeConnector(clientTransport));
-
-      await expectLater(
-        service.connectAndNegotiate(
-          target: RelayConnectionTarget.device(
-            relayUri: Uri.parse('ws://127.0.0.1:8080'),
-            mailboxId: 'mbx-abc',
-            deviceId: 'dev-1',
-          ),
-          psk: psk,
-          remoteStaticPublicKey: keyPair.publicKey,
-        ),
-        throwsA(
-          isA<UnsupportedProtocolVersionException>()
-              .having((e) => e.minProtocolVersion, 'minProtocolVersion', 2)
-              .having((e) => e.maxProtocolVersion, 'maxProtocolVersion', 2),
-        ),
-      );
-      expect(clientTransport.closed, isTrue);
-    });
-
     for (final (reason, reply) in [
+      ('empty', ''),
       ('not JSON', '{'),
       ('not an object', '[]'),
       ('without a result or an error', '{"id":0}'),

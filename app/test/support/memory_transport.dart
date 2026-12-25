@@ -37,6 +37,7 @@ final class MemoryTransportChannel implements BinaryTransportChannel {
   final AsyncQueue<Uint8List?> _outbound;
   final List<Uint8List> sentFrames = [];
   final List<Duration> checkIntervals = [];
+  final List<Duration> urgentChecks = [];
   bool closed = false;
 
   @override
@@ -50,6 +51,9 @@ final class MemoryTransportChannel implements BinaryTransportChannel {
 
   @override
   void checkConnectionEvery(Duration interval) => checkIntervals.add(interval);
+
+  @override
+  void checkConnectionNow(Duration patience) => urgentChecks.add(patience);
 
   @override
   Future<void> close() async {

@@ -1,7 +1,5 @@
 import 'dart:async';
 import 'dart:collection';
-import 'dart:convert';
-import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:apollo/assistant/domain/assistant_platform.dart';
@@ -10,6 +8,7 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/live/domain/telling_judge.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
+import 'package:apollo/rpc/data/rpc_message_codec.dart';
 import 'package:apollo/rpc/data/wire_mappers.dart';
 import 'package:apollo/rpc/data/wire_types.g.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
@@ -23,8 +22,12 @@ import 'package:stream_channel/stream_channel.dart';
 const _sendAttachmentsFailure = 'Could not send attachments.';
 
 final class JsonRpcClientAdapter implements ApolloRpcClient {
-  new(StreamChannel<Object?> channel, {required this._checkConnectionEvery})
-    : _peer = json_rpc_2.Peer.withoutJson(channel) {
+  new(
+    StreamChannel<Object?> channel, {
+    required this._checkConnectionEvery,
+    required this._checkConnectionNow,
+    this._helloSyncFrom,
+  }) : _peer = json_rpc_2.Peer.withoutJson(channel) {
     _updateConnectionCheck();
     _eventsController = StreamController<RpcServerEvent>.broadcast(
       onListen: _flushPendingEvents,
@@ -36,9 +39,14 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
 
   final json_rpc_2.Peer _peer;
   final void Function(Duration interval) _checkConnectionEvery;
+  final void Function(Duration patience) _checkConnectionNow;
+  final Completer<SyncResult?> _helloSync = Completer<SyncResult?>();
+  SyncPosition? _helloSyncFrom;
+  List<RpcServerEvent>? _eventsAfterHelloSync;
   Duration? _connectionCheckInterval;
   int _pendingRequests = 0;
   int _pendingUploads = 0;
+  int _pendingDownloads = 0;
   bool _awaitingReply = false;
   late final StreamController<RpcServerEvent> _eventsController;
   final List<RpcServerEvent> _pendingEvents = <RpcServerEvent>[];
@@ -54,6 +62,14 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     _awaitingReply = awaiting;
     _updateConnectionCheck();
   }
+
+  @override
+  void checkConnection() => _checkConnectionNow(
+    // A ping queues behind file data on a slow connection.
+    _pendingUploads + _pendingDownloads > 0
+        ? waitingConnectionCheckInterval
+        : networkChangeCheckInterval,
+  );
 
   void _updateConnectionCheck() {
     // A ping queues behind upload data, so a slow upload needs more time.
@@ -94,7 +110,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
       ShareScreenParams(
         requestId: requestId,
         app: screen.app,
-        imageBase64: image == null ? null : await _encodeChunk(image),
+        data: image,
         elements: screen.elements,
       ),
       isUpload: image != null,
@@ -182,9 +198,10 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     List<SpokenTurn> callContext = const [],
     bool resumeUpload = false,
   }) async {
-    Future<SendReceipt> submit(List<UploadWire>? uploads) {
+    Future<SendReceipt> submit(List<UploadWire>? uploads, {Uint8List? data}) {
       final params = SendParams(
         attachments: uploads,
+        data: data,
         conversationId: conversationId,
         clientMessageId: clientMessageId,
         text: text,
@@ -207,7 +224,13 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
       (sum, file) => sum + file.bytes.length,
     );
     if (total <= rpcAttachmentChunkBytes) {
-      return await submit(await _encodeUploads(attachments));
+      final data = BytesBuilder(copy: false);
+      for (final file in attachments) {
+        data.add(file.bytes);
+      }
+      return await submit([
+        for (final file in attachments) _uploadToWire(file),
+      ], data: data.takeBytes());
     }
 
     final files = attachments.toList(growable: false);
@@ -222,13 +245,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
       final sha256 = await checksums;
       final receipt = submit([
         for (final (index, file) in files.indexed)
-          UploadWire(
-            name: file.name,
-            mimeType: file.mimeType,
-            sizeBytes: file.bytes.length,
-            sha256: sha256[index],
-            inlineImage: file.inlineImage,
-          ),
+          _uploadToWire(file, sha256: sha256[index]),
       ])..ignore();
       await Future.wait(chunks);
       return await receipt;
@@ -252,7 +269,6 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
       return await _uploadChunks(clientMessageId, files, 0);
     }
     for (final chunk in missing) {
-      final encoded = await _encodeChunk(chunk);
       if (inFlight.length == maxInFlightAttachmentChunks) {
         await inFlight.removeFirst();
       }
@@ -261,7 +277,8 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
           UploadChunkParams(
             clientMessageId: clientMessageId,
             offset: offset,
-            dataBase64: encoded,
+            // Without a copy, sending a view would copy the whole file.
+            data: Uint8List.fromList(chunk),
           ),
           nextOffset: offset + chunk.length,
         )..ignore(),
@@ -327,20 +344,26 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     ChatAttachment attachment,
     int offset,
   ) async {
-    final result = await _callTyped(
-      WireRequest.getAttachment(
-        GetAttachmentParams(id: attachment.id, offset: offset),
-      ),
-      failureMessage: 'Could not retrieve the attachment.',
-    );
+    final GetAttachmentResult result;
+    _pendingDownloads++;
+    try {
+      result = await _callTyped(
+        WireRequest.getAttachment(
+          GetAttachmentParams(id: attachment.id, offset: offset),
+        ),
+        failureMessage: 'Could not retrieve the attachment.',
+      );
+    } finally {
+      _pendingDownloads--;
+    }
     final size = (attachment.sizeBytes - offset).clamp(
       0,
       rpcAttachmentChunkBytes,
     );
-    return (
-      bytes: await _decodeDownload(result.dataBase64, size),
-      fileSha256: result.fileSha256,
-    );
+    if (result.data.length != size) {
+      throw const InvalidRpcParamsException('Invalid attachment data.');
+    }
+    return (bytes: result.data, fileSha256: result.fileSha256);
   }
 
   @override
@@ -434,17 +457,35 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     List<String> knownPromptIds = const [],
     int? continuation,
   }) async {
-    var page = await _callTyped(
-      WireRequest.sync(
-        SyncParams(
-          inboxRevision: inboxRevision,
-          conversationCursor: conversationCursor,
-          knownPromptIds: knownPromptIds,
-          continuation: continuation,
-        ),
-      ),
+    final synced = await _takeHelloSync(
+      (conversationCursor: conversationCursor, inboxRevision: inboxRevision),
+      knownPromptIds: knownPromptIds,
+      continuation: continuation,
     );
-    if (page.inboxPrefix == null) return syncSnapshotFromWire(page);
+    var page =
+        synced ??
+        await _callTyped<SyncResult>(
+          WireRequest.sync(
+            SyncParams(
+              inboxRevision: inboxRevision,
+              conversationCursor: conversationCursor,
+              knownPromptIds: knownPromptIds,
+              continuation: continuation,
+            ),
+          ),
+        );
+    if (page.inboxPrefix == null) {
+      final open = {for (final prompt in page.prompts) prompt.promptId};
+      return syncSnapshotFromWire(
+        page,
+        closedPromptIds: synced == null
+            ? page.closedPromptIds
+            : [
+                for (final id in knownPromptIds)
+                  if (!open.contains(id)) id,
+              ],
+      );
+    }
     final prefix = StringBuffer();
     var previous = continuation ?? 0;
     while (page.inboxPrefix != null) {
@@ -469,6 +510,25 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
       throw const RpcTransportException('Missing Inbox card after fragment');
     }
     return syncSnapshotFromWire(page, prefix: prefix.toString());
+  }
+
+  /// The answer to the sync asked for in the hello, if it fits this one.
+  Future<SyncResult?> _takeHelloSync(
+    SyncPosition position, {
+    required List<String> knownPromptIds,
+    required int? continuation,
+  }) async {
+    final askedFrom = _helloSyncFrom;
+    final laterEvents = _eventsAfterHelloSync;
+    _helloSyncFrom = null;
+    _eventsAfterHelloSync = null;
+    laterEvents?.forEach(_emitEvent);
+    if (askedFrom != position || continuation != null) return null;
+    final synced = await _whilePending(() => _helloSync.future);
+    // Hermes didn't know the prompts, so only a complete list shows which
+    // ones have closed.
+    final isIncomplete = synced?.continuation != null;
+    return isIncomplete && knownPromptIds.isNotEmpty ? null : synced;
   }
 
   @override
@@ -550,10 +610,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     _checkPictureSize(jpeg);
     return await _callTyped(
       WireRequest.lookAtScreen(
-        LookAtScreenParams(
-          imageBase64: await _encodeChunk(jpeg),
-          question: question,
-        ),
+        LookAtScreenParams(data: jpeg, question: question),
       ).map((result) => result.text),
       failureMessage: 'Could not look at the screen.',
     );
@@ -598,14 +655,11 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
       throw const RpcTransportException('RPC connection is closed');
     }
     final Object? rawResult;
-    _pendingRequests++;
-    if (isUpload) {
-      _pendingUploads++;
-      _connectionCheckInterval = null;
-    }
-    _updateConnectionCheck();
     try {
-      rawResult = await _peer.sendRequest(method, request.params);
+      rawResult = await _whilePending(
+        () => _peer.sendRequest(method, request.params),
+        isUpload: isUpload,
+      );
     } on json_rpc_2.RpcException catch (error) {
       throw mapRpcErrorToDomain(
         code: error.code,
@@ -617,10 +671,6 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
       throw RpcTransportException(
         failureMessage ?? 'RPC request $method failed: $error',
       );
-    } finally {
-      _pendingRequests--;
-      if (isUpload) _pendingUploads--;
-      _updateConnectionCheck();
     }
 
     return await _decodeResult(
@@ -630,8 +680,31 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     );
   }
 
+  Future<T> _whilePending<T>(
+    Future<T> Function() reply, {
+    bool isUpload = false,
+  }) async {
+    _pendingRequests++;
+    if (isUpload) {
+      _pendingUploads++;
+      _connectionCheckInterval = null;
+    }
+    _updateConnectionCheck();
+    try {
+      return await reply();
+    } finally {
+      _pendingRequests--;
+      if (isUpload) _pendingUploads--;
+      _updateConnectionCheck();
+    }
+  }
+
   void _handleServerNotification(json_rpc_2.Parameters parameters) {
     if (_eventsController.isClosed) {
+      return;
+    }
+    if (parameters.method == rpcEventSynced) {
+      _receiveHelloSync(parameters.value);
       return;
     }
     parseServerEvents(
@@ -640,7 +713,19 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     ).forEach(_emitEvent);
   }
 
+  void _receiveHelloSync(Object? params) {
+    if (_helloSync.isCompleted) return;
+    _helloSync.complete(syncedFromWire(params));
+    if (_helloSyncFrom != null) _eventsAfterHelloSync = [];
+  }
+
   void _emitEvent(RpcServerEvent event) {
+    // Whoever merges the answer to the hello has to start watching for newer
+    // changes first, or the answer would undo them.
+    if (_eventsAfterHelloSync case final laterEvents?) {
+      laterEvents.add(event);
+      return;
+    }
     if (_eventsController.hasListener) {
       _eventsController.add(event);
       return;
@@ -659,6 +744,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
 
   Future<void> _closeEvents() async {
     _pendingEvents.clear();
+    if (!_helloSync.isCompleted) _helloSync.complete(null);
     if (!_eventsController.isClosed) {
       await _eventsController.close();
     }
@@ -670,29 +756,6 @@ void _checkPictureSize(Uint8List jpeg) {
   throw const InvalidRpcParamsException('The screen picture is too large.');
 }
 
-Future<List<UploadWire>> _encodeUploads(List<OutgoingAttachment> files) {
-  final uploads = [
-    for (final file in files)
-      (
-        name: file.name,
-        mimeType: file.mimeType,
-        data: TransferableTypedData.fromList([file.bytes]),
-        inlineImage: file.inlineImage,
-      ),
-  ];
-  return Isolate.run(
-    () => [
-      for (final upload in uploads)
-        UploadWire(
-          name: upload.name,
-          mimeType: upload.mimeType,
-          inlineImage: upload.inlineImage,
-          dataBase64: base64Encode(upload.data.materialize().asUint8List()),
-        ),
-    ],
-  );
-}
-
 Iterable<Uint8List> _chunksOf(OutgoingAttachment file) sync* {
   final bytes = file.bytes;
   for (var start = 0; start < bytes.length; start += rpcAttachmentChunkBytes) {
@@ -701,29 +764,20 @@ Iterable<Uint8List> _chunksOf(OutgoingAttachment file) sync* {
   }
 }
 
+UploadWire _uploadToWire(OutgoingAttachment file, {String? sha256}) =>
+    UploadWire(
+      name: file.name,
+      mimeType: file.mimeType,
+      sizeBytes: file.bytes.length,
+      sha256: sha256,
+      inlineImage: file.inlineImage,
+    );
+
 typedef _DownloadedChunk = ({Uint8List bytes, String? fileSha256});
 
 Future<List<String>> _checksums(List<OutgoingAttachment> files) async => [
   for (final file in files) await sha256OfBytes(file.bytes),
 ];
-
-Future<String> _encodeChunk(Uint8List chunk) {
-  final data = TransferableTypedData.fromList([chunk]);
-  return Isolate.run(() => base64Encode(data.materialize().asUint8List()));
-}
-
-Future<Uint8List> _decodeDownload(String encoded, int expectedSize) =>
-    Isolate.run(() {
-      const invalid = InvalidRpcParamsException('Invalid attachment data.');
-      if (encoded.length != ((expectedSize + 2) ~/ 3) * 4) throw invalid;
-      try {
-        final bytes = base64Decode(encoded);
-        if (bytes.length != expectedSize) throw invalid;
-        return bytes;
-      } on FormatException {
-        throw invalid;
-      }
-    });
 
 T _decodeResult<T>(
   WireRequest<T> request,
@@ -748,35 +802,29 @@ final class JsonRpcClientFactory implements ApolloRpcClientFactory {
   const new();
 
   @override
-  ApolloRpcClient create(GatewayChannel channel) => JsonRpcClientAdapter(
-    StreamChannel.withCloseGuarantee(channel.messages, channel.sink),
-    checkConnectionEvery: channel.checkConnectionEvery,
-  );
+  ApolloRpcClient create(GatewayChannel channel, {SyncPosition? syncFrom}) =>
+      JsonRpcClientAdapter(
+        StreamChannel.withCloseGuarantee(channel.messages, channel.sink),
+        checkConnectionEvery: channel.checkConnectionEvery,
+        checkConnectionNow: channel.checkConnectionNow,
+        helloSyncFrom: syncFrom,
+      );
 }
 
-Uint8List encodeHello({required int protocolVersion}) {
-  final request = _helloRequest(protocolVersion);
-  return utf8.encode(
-    jsonEncode({
-      'jsonrpc': '2.0',
-      'method': request.method,
-      'params': request.params,
-      'id': 0,
-    }),
-  );
+Uint8List encodeHello({required int protocolVersion, SyncPosition? syncFrom}) {
+  final request = _helloRequest(protocolVersion, syncFrom: syncFrom);
+  return encodeRpcMessage({
+    'jsonrpc': '2.0',
+    'method': request.method,
+    'params': request.params,
+    'id': 0,
+  });
 }
 
 HelloInfo decodeHello(Uint8List reply) {
-  if (reply.isEmpty) {
-    throw const UnsupportedProtocolVersionException(
-      'The Hermes plugin is too old for this version of Apollo.',
-      minProtocolVersion: lastProtocolVersionWithoutHandshakeHello,
-      maxProtocolVersion: lastProtocolVersionWithoutHandshakeHello,
-    );
-  }
   final Object? decoded;
   try {
-    decoded = jsonDecode(utf8.decode(reply));
+    decoded = decodeRpcMessage(reply);
   } on FormatException catch (error) {
     throw RpcTransportException('invalid hello reply: $error');
   }
@@ -799,9 +847,20 @@ HelloInfo decodeHello(Uint8List reply) {
   };
 }
 
-WireRequest<HelloInfo> _helloRequest(int protocolVersion) =>
-    WireRequest.hello(HelloParams(protocolVersion: protocolVersion))
-        .map(helloInfoFromWire);
+WireRequest<HelloInfo> _helloRequest(
+  int protocolVersion, {
+  SyncPosition? syncFrom,
+}) => WireRequest.hello(
+  HelloParams(
+    protocolVersion: protocolVersion,
+    syncFrom: syncFrom == null
+        ? null
+        : SyncPositionWire(
+            conversationCursor: syncFrom.conversationCursor,
+            inboxRevision: syncFrom.inboxRevision,
+          ),
+  ),
+).map(helloInfoFromWire);
 
 Future<void> _ignoreShutdownErrors(Future<void> future) async {
   try {

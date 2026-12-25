@@ -27,6 +27,7 @@ from apollo_plugin.relay import domain as relay_domain
 from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.rpc import (
     jsonrpc_adapter,
+    message_codec,
     schema_export,
     session_handler,
     wire_models,
@@ -34,7 +35,6 @@ from apollo_plugin.rpc import (
 from apollo_plugin.screen import domain as screen_domain
 
 _JPEG = b"\xff\xd8\xffpicture"
-_JPEG_BASE64 = "/9j/cGljdHVyZQ=="
 _PUSH_FID = "c1234567890123456789-_"
 _PUSH_REQUEST = "r" * 42 + "A"
 _SPOKEN = [
@@ -119,6 +119,34 @@ class _ReportPhoneActionHandler:
     ) -> rpc_domain.ReportPhoneActionResponse:
         self.reports.append((session, request))
         return rpc_domain.ReportPhoneActionResponse(accepted=True)
+
+
+class _CatchUp:
+    async def register(self, sender: rpc_domain.EventSender) -> None:
+        await sender.send_event("turn", {"conversation_id": "trip"})
+
+    async def set_visibility(
+        self, sender: rpc_domain.EventSender, visibility: rpc_domain.SessionVisibility
+    ) -> None:
+        pass
+
+    def unregister(self, sender: rpc_domain.EventSender) -> None:
+        pass
+
+
+class _SyncHandler:
+    def __init__(self, response: rpc_domain.SyncResponse | None) -> None:
+        self._response = response
+        self.requests: list[rpc_domain.SyncRequest] = []
+
+    async def handle_sync(
+        self, request: rpc_domain.SyncRequest
+    ) -> rpc_domain.SyncResponse:
+        self.requests.append(request)
+        if self._response is None:
+            msg = "disk full"
+            raise OSError(msg)
+        return self._response
 
 
 class _PushHandler:
@@ -210,6 +238,12 @@ async def _send_rpc(
     assert raw_resp is not None
     parsed: dict[str, Any] = json.loads(raw_resp.decode("utf-8"))
     return parsed
+
+
+async def _receive(channel: noise_domain.NoiseEncryptedChannel) -> dict[str, Any]:
+    raw = await channel.recv_message()
+    assert raw is not None
+    return message_codec.decode(raw)
 
 
 async def _push_rpc(
@@ -462,7 +496,9 @@ class TestWireSchemaExport:
             "StopParams",
             "StopResult",
             "SyncParams",
+            "SyncPositionWire",
             "SyncResult",
+            "SyncedEventParams",
             "TurnEventParams",
             "UploadChunkParams",
             "UploadChunkResult",
@@ -699,7 +735,7 @@ class TestScreenWire:
         ("shared", "answer"),
         [
             (
-                {"app": "Maps", "image_base64": _JPEG_BASE64},
+                {"app": "Maps", "data": _JPEG},
                 screen_domain.Capture("Maps", _JPEG),
             ),
             (
@@ -707,7 +743,7 @@ class TestScreenWire:
                 screen_domain.Capture("Maps", elements='[1] button "Go 🚆"'),
             ),
             (
-                {"image_base64": _JPEG_BASE64, "elements": "[1] button"},
+                {"data": _JPEG, "elements": "[1] button"},
                 screen_domain.Capture(None, _JPEG, "[1] button"),
             ),
             (
@@ -733,11 +769,11 @@ class TestScreenWire:
         [
             {},
             {"app": "Maps"},
-            {"error": "failed", "image_base64": _JPEG_BASE64},
+            {"error": "failed", "data": _JPEG},
             {"error": "failed", "elements": "[1] button"},
             {
                 "error": "failed",
-                "image_base64": _JPEG_BASE64,
+                "data": _JPEG,
                 "elements": "[1] button",
             },
         ],
@@ -1053,8 +1089,8 @@ class TestLiveWire:
     def test_should_read_a_screen_picture(
         self, question: str | None, sent: dict[str, str]
     ) -> None:
-        params = wire_models.LookAtScreenParams.model_validate_json(
-            json.dumps({"image_base64": "/9j/AAE=", **sent})
+        params = wire_models.LookAtScreenParams.model_validate(
+            {"data": b"\xff\xd8\xff\x00\x01", **sent}
         )
 
         assert wire_models.look_at_screen_params_to_domain(
@@ -1066,8 +1102,9 @@ class TestLiveWire:
     @pytest.mark.parametrize(
         ("field", "value"),
         [
-            ("image_base64", ""),
-            ("image_base64", "A" * (4 * ((1024 * 1024 + 2) // 3) + 4)),
+            ("data", b""),
+            ("data", b"\xff\xd8\xff".ljust(1024 * 1024 + 1)),
+            ("data", "/9j/private"),
             ("question", ""),
             ("question", "x" * 2001),
             ("model", "gpt-large"),
@@ -1076,6 +1113,7 @@ class TestLiveWire:
         ids=[
             "no picture",
             "oversized picture",
+            "picture as text",
             "empty question",
             "long question",
             "model",
@@ -1083,18 +1121,17 @@ class TestLiveWire:
         ],
     )
     def test_should_reject_a_look_the_phone_may_not_ask_for_without_echoing_it(
-        self, field: str, value: str
+        self, field: str, value: str | bytes
     ) -> None:
-        look = {"image_base64": "/9j/private", "question": "private words"}
+        look = {"data": b"private", "question": "private words"}
 
         with pytest.raises(pydantic.ValidationError, match=field) as exc_info:
             wire_models.LookAtScreenParams.model_validate({**look, field: value})
 
         assert "private" not in str(exc_info.value)
 
-    @pytest.mark.parametrize("image", ["not base64!", "aGVsbG8="])
-    def test_should_reject_a_picture_that_is_no_jpeg(self, image: str) -> None:
-        params = wire_models.LookAtScreenParams(image_base64=image)
+    def test_should_reject_a_picture_that_is_no_jpeg(self) -> None:
+        params = wire_models.LookAtScreenParams(data=b"\x89PNG\r\n\x1a\n")
 
         with pytest.raises(rpc_domain.InvalidParamsError):
             wire_models.look_at_screen_params_to_domain(params)
@@ -1294,30 +1331,6 @@ class TestJsonRpcNoiseSession:
 
             await init_ch.close()
             await server_task
-
-        asyncio.run(_scenario())
-
-    def test_should_keep_version_errors_readable_by_apps_without_compression(
-        self,
-    ) -> None:
-        async def _scenario() -> None:
-            _, resp_ch = await _open_noise_pair()
-            session = jsonrpc_adapter.JsonRpcNoiseSession(
-                resp_ch, rpc_domain.CoreRpcService(plugin_version="0.1.0")
-            )
-            request = {
-                "jsonrpc": "2.0",
-                "method": rpc_domain.METHOD_HELLO,
-                "params": {"protocol_version": 2**31},
-                "id": 2**31,
-            }
-
-            reply = await session.handle_raw_message(json.dumps(request).encode())
-
-            assert reply is not None
-            assert noise_domain.encode_message(reply) == noise_domain.encode_chunks(
-                reply
-            )
 
         asyncio.run(_scenario())
 
@@ -1719,6 +1732,104 @@ class TestJsonRpcNoiseSession:
             await resp_ch.close()
 
         asyncio.run(_scenario())
+
+
+class TestSyncAskedForInTheHello:
+    @pytest.mark.parametrize("fails", [False, True], ids=["succeeds", "fails"])
+    def test_should_answer_after_the_catch_up_events_and_before_later_requests(
+        self, *, fails: bool
+    ) -> None:
+        async def _scenario() -> None:
+            init_ch, resp_ch = await _open_noise_pair()
+            response = rpc_domain.SyncResponse("test:4", 7, reset_conversations=False)
+            syncs = _SyncHandler(None if fails else response)
+            session = jsonrpc_adapter.JsonRpcNoiseSession(
+                resp_ch,
+                rpc_domain.CoreRpcService(
+                    plugin_version="0.1.0",
+                    handlers=rpc_domain.RpcHandlers(sync_handler=syncs),
+                ),
+                event_observer=_CatchUp(),
+            )
+            hello = {
+                "protocol_version": rpc_domain.PROTOCOL_VERSION,
+                "sync_from": {"inbox_revision": 6, "conversation_cursor": "test:3"},
+            }
+            server_task = asyncio.create_task(session.serve())
+            for method, params in (
+                ("hello", hello),
+                ("stop", {"conversation_id": "trip"}),
+                ("hello", hello),
+                ("stop", {"conversation_id": "trip"}),
+            ):
+                await init_ch.send_message(
+                    message_codec.encode(jsonrpcclient.request(method, params))
+                )
+
+            received = [await _receive(init_ch) for _ in range(6)]
+
+            assert [
+                message.get("method") or ("error" if "error" in message else "result")
+                for message in received
+            ] == ["result", "turn", "synced", "error", "result", "error"]
+            result = received[2]["params"]["result"]
+            assert (result is None) is fails
+            if result is not None:
+                assert result["conversation_cursor"] == "test:4"
+            assert syncs.requests == [rpc_domain.SyncRequest(6, "test:3")]
+            await init_ch.close()
+            await server_task
+
+        asyncio.run(asyncio.wait_for(_scenario(), timeout=5))
+
+    def test_should_hold_back_events_until_the_answer_is_sent(self) -> None:
+        async def _scenario() -> None:
+            init_ch, resp_ch = await _open_noise_pair()
+            deliveries: list[asyncio.Task[None]] = []
+
+            class _ChangeDuringSync:
+                async def handle_sync(
+                    self, request: rpc_domain.SyncRequest
+                ) -> rpc_domain.SyncResponse:
+                    del request
+                    deliveries.append(
+                        asyncio.create_task(
+                            session.send_event("turn", {"conversation_id": "new"})
+                        )
+                    )
+                    await asyncio.sleep(0.02)
+                    return rpc_domain.SyncResponse(
+                        "test:4", 7, reset_conversations=False
+                    )
+
+            session = jsonrpc_adapter.JsonRpcNoiseSession(
+                resp_ch,
+                rpc_domain.CoreRpcService(
+                    plugin_version="0.1.0",
+                    handlers=rpc_domain.RpcHandlers(sync_handler=_ChangeDuringSync()),
+                ),
+                event_observer=_CatchUp(),
+            )
+            server_task = asyncio.create_task(session.serve())
+            hello = {
+                "protocol_version": rpc_domain.PROTOCOL_VERSION,
+                "sync_from": {"inbox_revision": 6, "conversation_cursor": "test:3"},
+            }
+            await init_ch.send_message(
+                message_codec.encode(jsonrpcclient.request("hello", hello))
+            )
+
+            received = [await _receive(init_ch) for _ in range(4)]
+
+            assert "result" in received[0]
+            assert received[1]["params"] == {"conversation_id": "trip"}
+            assert received[2]["method"] == "synced"
+            assert received[3]["params"] == {"conversation_id": "new"}
+            await asyncio.gather(*deliveries)
+            await init_ch.close()
+            await server_task
+
+        asyncio.run(asyncio.wait_for(_scenario(), timeout=5))
 
 
 class TestNoiseRpcSessionHandler:

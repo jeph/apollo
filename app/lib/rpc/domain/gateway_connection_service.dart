@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
@@ -29,16 +30,18 @@ final class GatewayConnectionService {
     required Uint8List psk,
     required Uint8List remoteStaticPublicKey,
     int protocolVersion = apolloProtocolVersion,
+    SyncPosition? syncFrom,
   }) async {
     final channel = await _connector.connect(
       target: target,
       psk: psk,
       remoteStaticPublicKey: remoteStaticPublicKey,
       protocolVersion: protocolVersion,
+      syncFrom: syncFrom,
     );
     return ConnectedGateway(
       helloInfo: channel.helloInfo,
-      client: _rpcClientFactory.create(channel),
+      client: _rpcClientFactory.create(channel, syncFrom: syncFrom),
       handshakeHash: channel.handshakeHash,
     );
   }

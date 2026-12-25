@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
@@ -17,6 +18,7 @@ final class IsolateGatewayConnector implements GatewayConnector {
     required Uint8List psk,
     required Uint8List remoteStaticPublicKey,
     required int protocolVersion,
+    SyncPosition? syncFrom,
   }) async {
     final channel = _IsolateGatewayChannel();
     await Isolate.spawn(
@@ -29,6 +31,7 @@ final class IsolateGatewayConnector implements GatewayConnector {
         psk: psk,
         remoteStaticPublicKey: remoteStaticPublicKey,
         protocolVersion: protocolVersion,
+        syncFrom: syncFrom,
       ),
       onExit: channel.events,
       debugName: 'gateway connection',
@@ -46,6 +49,7 @@ typedef _ConnectionRequest = ({
   Uint8List psk,
   Uint8List remoteStaticPublicKey,
   int protocolVersion,
+  SyncPosition? syncFrom,
 });
 
 sealed class _Command {
@@ -62,6 +66,12 @@ final class _CheckConnection extends _Command {
   const new(this.interval);
 
   final Duration interval;
+}
+
+final class _CheckConnectionNow extends _Command {
+  const new(this.patience);
+
+  final Duration patience;
 }
 
 final class _Close extends _Command {
@@ -131,6 +141,10 @@ final class _IsolateGatewayChannel implements GatewayChannel {
   @override
   void checkConnectionEvery(Duration interval) =>
       _commands.send(_CheckConnection(interval));
+
+  @override
+  void checkConnectionNow(Duration patience) =>
+      _commands.send(_CheckConnectionNow(patience));
 
   void _handle(_Event? event) {
     switch (event) {
@@ -211,6 +225,7 @@ Future<void> _relay(_ConnectionRequest request, ReceivePort commands) async {
       psk: request.psk,
       remoteStaticPublicKey: request.remoteStaticPublicKey,
       protocolVersion: request.protocolVersion,
+      syncFrom: request.syncFrom,
     );
   } on Object catch (error, stackTrace) {
     release();
@@ -231,6 +246,8 @@ Future<void> _relay(_ConnectionRequest request, ReceivePort commands) async {
         channel.sink.add(message);
       case _CheckConnection(:final interval):
         channel.checkConnectionEvery(interval);
+      case _CheckConnectionNow(:final patience):
+        channel.checkConnectionNow(patience);
       case _Close() || null:
         unawaited(channel.sink.close());
     }

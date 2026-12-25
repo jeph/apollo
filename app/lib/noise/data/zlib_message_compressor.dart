@@ -5,13 +5,15 @@ import 'package:apollo/noise/domain/message_compressor.dart';
 import 'package:apollo/noise/domain/noise_exceptions.dart';
 
 final class ZlibMessageCompressor implements MessageCompressor {
-  const new();
+  const new({required this._dictionary});
+
+  final Uint8List _dictionary;
 
   @override
   Uint8List compress(Uint8List message) {
     final compressed = BytesBuilder(copy: false);
     _run(
-      RawZLibFilter.deflateFilter(raw: true),
+      RawZLibFilter.deflateFilter(dictionary: _dictionary),
       message,
     ).forEach(compressed.add);
     return compressed.takeBytes();
@@ -22,7 +24,7 @@ final class ZlibMessageCompressor implements MessageCompressor {
     final message = BytesBuilder(copy: false);
     try {
       for (final part in _run(
-        RawZLibFilter.inflateFilter(raw: true),
+        RawZLibFilter.inflateFilter(dictionary: _dictionary),
         compressed,
       )) {
         if (message.length + part.length > maxBytes) {

@@ -25,8 +25,7 @@ final class DriftChatLocalStore implements ChatLocalStore {
   final DriftOutboxRepository _outbox;
 
   @override
-  Future<({String? conversationCursor, int inboxRevision})>
-  syncPosition() async {
+  Future<SyncPosition> syncPosition() async {
     final position = await _db.select(_db.syncPositionTable).getSingleOrNull();
     return (
       conversationCursor: position?.conversationCursor,

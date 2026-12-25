@@ -348,6 +348,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   final List<String> deleteRequests = <String>[];
   final List<RecordedHistoryFetch> historyRequests = <RecordedHistoryFetch>[];
   final List<ChatGatewayTarget> connectedTargets = <ChatGatewayTarget>[];
+  final List<SyncPosition?> helloSyncPositions = [];
   int syncCount = 0;
   int disconnectCount = 0;
   Completer<void>? disconnectGate;
@@ -386,6 +387,11 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
 
   @override
   void setAwaitingReply({required bool awaiting}) => awaitingReply = awaiting;
+
+  int connectionChecks = 0;
+
+  @override
+  void checkConnection() => connectionChecks++;
 
   @override
   void setVisibility({
@@ -458,8 +464,12 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   }
 
   @override
-  Future<void> connect(ChatGatewayTarget target) async {
+  Future<void> connect(
+    ChatGatewayTarget target, {
+    SyncPosition? syncFrom,
+  }) async {
     connectedTargets.add(target);
+    helloSyncPositions.add(syncFrom);
     if (pendingConnect case final pending?) await pending.future;
     if (connectError != null) {
       _setState(ChatGatewayConnectionState.disconnected);

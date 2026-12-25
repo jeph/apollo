@@ -8,6 +8,7 @@ import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/config/domain/app_environment.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
+import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
 import 'package:apollo/shared/desktop.dart';
@@ -140,8 +141,8 @@ void main() {
           connector: StubPairingGatewayConnector(
             onPair: (_, _) => throw const UnsupportedProtocolVersionException(
               'upgrade required',
-              minProtocolVersion: 4,
-              maxProtocolVersion: 4,
+              minProtocolVersion: apolloProtocolVersion + 1,
+              maxProtocolVersion: apolloProtocolVersion + 1,
             ),
           ),
         );

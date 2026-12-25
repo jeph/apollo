@@ -8,6 +8,8 @@ enum ChatMessageRole { user, assistant }
 /// What the user or the voice said in a Live call before the other spoke.
 typedef SpokenTurn = ({bool isUser, String text});
 
+typedef SyncPosition = ({String? conversationCursor, int inboxRevision});
+
 enum OutboxMessageStatus { pending, sending, failed }
 
 enum ChatUnreachableReason { relay, hermes }

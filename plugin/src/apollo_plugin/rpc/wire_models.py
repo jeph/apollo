@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import base64
 import enum
+import itertools
 import json
 from typing import Annotated, TypeAlias, TypeVar
 
@@ -203,8 +203,18 @@ class VisibilityResult(ApolloWireModel):
     pass
 
 
+class SyncPositionWire(ApolloWireModel):
+    inbox_revision: int = pydantic.Field(ge=0, le=2**63 - 1)
+    conversation_cursor: str | None = pydantic.Field(
+        default=None, max_length=128, exclude_if=lambda value: value is None
+    )
+
+
 class HelloParams(ApolloWireModel):
     protocol_version: int
+    sync_from: SyncPositionWire | None = pydantic.Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 class HelloResult(ApolloWireModel):
@@ -267,11 +277,6 @@ class AckResult(ApolloWireModel):
 _AttachmentId: TypeAlias = Annotated[str, pydantic.Field(pattern="^[0-9a-f]{32}$")]
 
 
-def _base64_length(size_bytes: int) -> int:
-    return 4 * ((size_bytes + 2) // 3)
-
-
-_MAX_BASE64_LENGTH = _base64_length(media.CHUNK_BYTES)
 _Sha256: TypeAlias = Annotated[str, pydantic.Field(pattern=r"^[0-9a-f]{64}$")]
 _Offset: TypeAlias = Annotated[int, pydantic.Field(ge=0, lt=media.MAX_BYTES)]
 
@@ -292,9 +297,7 @@ class UploadChunkParams(ApolloWireModel):
         min_length=1, max_length=chat_domain.MAX_IDENTIFIER_LENGTH
     )
     offset: _Offset
-    data_base64: str = pydantic.Field(
-        min_length=4, max_length=_MAX_BASE64_LENGTH, repr=False
-    )
+    data: bytes = pydantic.Field(min_length=1, max_length=media.CHUNK_BYTES, repr=False)
 
 
 class UploadChunkResult(ApolloWireModel):
@@ -307,16 +310,7 @@ class UploadWire(ApolloWireModel):
     mime_type: str = pydantic.Field(
         pattern=media.MIME_PATTERN, max_length=media.MAX_MIME_LENGTH
     )
-    data_base64: str | None = pydantic.Field(
-        default=None,
-        min_length=4,
-        max_length=_MAX_BASE64_LENGTH,
-        repr=False,
-        exclude_if=lambda value: value is None,
-    )
-    size_bytes: int | None = pydantic.Field(
-        default=None, gt=0, le=media.MAX_BYTES, exclude_if=lambda value: value is None
-    )
+    size_bytes: int = pydantic.Field(gt=0, le=media.MAX_BYTES)
     sha256: _Sha256 | None = pydantic.Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -340,7 +334,7 @@ class GetAttachmentParams(ApolloWireModel):
 
 
 class GetAttachmentResult(ApolloWireModel):
-    data_base64: str = pydantic.Field(max_length=_MAX_BASE64_LENGTH, repr=False)
+    data: bytes = pydantic.Field(max_length=media.CHUNK_BYTES, repr=False)
     file_sha256: _Sha256 | None = pydantic.Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -371,6 +365,12 @@ class SendParams(ApolloWireModel):
         default=None, exclude_if=lambda value: value is None
     )
     attachments: _OmitEmptyList[UploadWire] = pydantic.Field(max_length=media.MAX_COUNT)
+    data: bytes | None = pydantic.Field(
+        default=None,
+        max_length=media.CHUNK_BYTES,
+        repr=False,
+        exclude_if=lambda value: value is None,
+    )
     can_show_screen: bool = pydantic.Field(
         default=False, exclude_if=lambda value: not value
     )
@@ -434,11 +434,7 @@ class ConversationSummaryWire(ApolloWireModel):
     updated_at_ms: int
 
 
-class SyncParams(ApolloWireModel):
-    inbox_revision: int = pydantic.Field(ge=0, le=2**63 - 1)
-    conversation_cursor: str | None = pydantic.Field(
-        default=None, max_length=128, exclude_if=lambda value: value is None
-    )
+class SyncParams(SyncPositionWire):
     known_prompt_ids: list[str] = pydantic.Field(default_factory=list)
     continuation: int | None = pydantic.Field(
         default=None, gt=0, exclude_if=lambda value: value is None
@@ -605,10 +601,10 @@ class ShareScreenParams(ApolloWireModel):
     app: str | None = pydantic.Field(
         default=None, exclude_if=lambda value: value is None
     )
-    image_base64: str | None = pydantic.Field(
+    data: bytes | None = pydantic.Field(
         default=None,
-        min_length=4,
-        max_length=_base64_length(screen_domain.MAX_JPEG_BYTES),
+        min_length=1,
+        max_length=screen_domain.MAX_JPEG_BYTES,
         repr=False,
         exclude_if=lambda value: value is None,
     )
@@ -733,10 +729,8 @@ class StartLiveResult(ApolloWireModel):
 
 class LookAtScreenParams(ApolloWireModel):
     model_config = pydantic.ConfigDict(extra="forbid", hide_input_in_errors=True)
-    image_base64: str = pydantic.Field(
-        min_length=4,
-        max_length=_base64_length(screen_domain.MAX_JPEG_BYTES),
-        repr=False,
+    data: bytes = pydantic.Field(
+        min_length=1, max_length=screen_domain.MAX_JPEG_BYTES, repr=False
     )
     question: str | None = pydantic.Field(
         default=None,
@@ -810,6 +804,10 @@ class SyncResult(ApolloWireModel):
     conversations: list[ConversationSummaryWire]
     prompts: list[PromptEventParams] = pydantic.Field(default_factory=list)
     inbox: list[InboxCardWire] = pydantic.Field(default_factory=list)
+
+
+class SyncedEventParams(ApolloWireModel):
+    result: SyncResult | None
 
 
 class ReadInboxParams(ApolloWireModel):
@@ -1011,6 +1009,13 @@ def hello_params_to_domain(params: HelloParams) -> rpc_domain.HelloRequest:
     return rpc_domain.HelloRequest(protocol_version=params.protocol_version)
 
 
+def sync_position_to_domain(position: SyncPositionWire) -> rpc_domain.SyncRequest:
+    return rpc_domain.SyncRequest(
+        inbox_revision=position.inbox_revision,
+        conversation_cursor=position.conversation_cursor,
+    )
+
+
 def hello_result_from_domain(response: rpc_domain.HelloResponse) -> HelloResult:
     return HelloResult(
         protocol_version=response.protocol_version,
@@ -1098,52 +1103,32 @@ def get_attachment_result_from_domain(
     response: rpc_domain.GetAttachmentResponse,
 ) -> GetAttachmentResult:
     return GetAttachmentResult(
-        data_base64=base64.b64encode(response.data).decode("ascii"),
+        data=response.data,
         file_sha256=response.file_sha256,
     )
-
-
-def decode_chunk(encoded: str) -> bytes:
-    return _decode_base64(encoded, media.CHUNK_BYTES)
-
-
-def _decode_base64(encoded: str, max_bytes: int) -> bytes:
-    try:
-        data = base64.b64decode(encoded, validate=True)
-    except ValueError as exc:
-        msg = "invalid attachment encoding"
-        raise rpc_domain.InvalidParamsError(msg) from exc
-    if not 0 < len(data) <= max_bytes:
-        msg = "invalid attachment size"
-        raise rpc_domain.InvalidParamsError(msg)
-    return data
 
 
 def staged_files(items: list[UploadWire]) -> list[rpc_domain.StagedFile]:
     files: list[rpc_domain.StagedFile] = []
     for item in items:
-        if (
-            item.size_bytes is None
-            or item.sha256 is None
-            or item.data_base64 is not None
-        ):
+        if item.sha256 is None:
             msg = "invalid staged attachment"
             raise rpc_domain.InvalidParamsError(msg)
         files.append(rpc_domain.StagedFile(item.size_bytes, item.sha256))
     return files
 
 
-def _inline_bytes(item: UploadWire) -> bytes:
-    if item.data_base64 is None or item.size_bytes is not None:
-        msg = "invalid inline attachment"
+def inline_files(items: list[UploadWire], data: bytes) -> tuple[bytes, ...]:
+    ends = list(itertools.accumulate((item.size_bytes for item in items), initial=0))
+    if ends[-1] != len(data):
+        msg = "attachment sizes do not match the data"
         raise rpc_domain.InvalidParamsError(msg)
-    return decode_chunk(item.data_base64)
+    return tuple(data[start:end] for start, end in itertools.pairwise(ends))
 
 
 def send_params_to_domain(
-    params: SendParams, staged: tuple[bytes, ...] = ()
+    params: SendParams, files: tuple[bytes, ...] = ()
 ) -> rpc_domain.SendRequest:
-    data = staged or tuple(_inline_bytes(item) for item in params.attachments)
     return rpc_domain.SendRequest(
         conversation_id=params.conversation_id,
         client_message_id=params.client_message_id,
@@ -1153,7 +1138,7 @@ def send_params_to_domain(
             media.Upload(
                 item.name, item.mime_type, payload, inline_image=item.inline_image
             )
-            for item, payload in zip(params.attachments, data, strict=True)
+            for item, payload in zip(params.attachments, files, strict=True)
         ),
         can_show_screen=params.can_show_screen,
         can_control_phone=params.can_control_phone,
@@ -1455,24 +1440,23 @@ def share_screen_params_to_domain(
     params: ShareScreenParams,
 ) -> rpc_domain.ShareScreenRequest:
     answer: screen_domain.Answer
-    match params.image_base64, params.elements, params.error:
+    match params.data, params.elements, params.error:
         case None, None, WireScreenError(value=reason):
             answer = screen_domain.Failure(screen_domain.FailureReason(reason))
         case (None, None, None) | (_, _, WireScreenError()):
-            msg = "either error alone or image_base64 and/or elements is required"
+            msg = "either error alone or a picture and/or elements is required"
             raise rpc_domain.InvalidParamsError(msg)
-        case encoded, elements, None:
-            jpeg = _decode_jpeg(encoded) if encoded is not None else None
+        case picture, elements, None:
+            jpeg = _checked_jpeg(picture) if picture is not None else None
             answer = screen_domain.Capture(params.app, jpeg, elements)
     return rpc_domain.ShareScreenRequest(params.request_id, answer)
 
 
-def _decode_jpeg(encoded: str) -> bytes:
-    jpeg = _decode_base64(encoded, screen_domain.MAX_JPEG_BYTES)
-    if not screen_jpeg.is_jpeg(jpeg):
+def _checked_jpeg(picture: bytes) -> bytes:
+    if not screen_jpeg.is_jpeg(picture):
         msg = "image must be a JPEG"
         raise rpc_domain.InvalidParamsError(msg)
-    return jpeg
+    return picture
 
 
 def phone_action_from_domain(action: phone_domain.Action) -> PhoneActionWire:
@@ -1704,7 +1688,7 @@ def look_at_screen_params_to_domain(
     params: LookAtScreenParams,
 ) -> rpc_domain.LookAtScreenRequest:
     return rpc_domain.LookAtScreenRequest(
-        jpeg=_decode_jpeg(params.image_base64), question=params.question
+        jpeg=_checked_jpeg(params.data), question=params.question
     )
 
 

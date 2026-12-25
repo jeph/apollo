@@ -5,11 +5,12 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
-import 'package:apollo/noise/data/zlib_message_compressor.dart';
 import 'package:apollo/noise/domain/noise_cipher_port.dart';
 import 'package:apollo/noise/domain/noise_constants.dart';
 import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/noise/domain/noise_session.dart';
+import 'package:apollo/rpc/data/noise_gateway_connector.dart';
+import 'package:apollo/rpc/data/rpc_message_codec.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'hex_codec.dart';
@@ -79,7 +80,7 @@ _completeHandshakeWithPeer(
 }) async {
   final factory = CryptographyNoiseCipherFactory();
   final session = NoiseSession(
-    compressor: const ZlibMessageCompressor(),
+    compressor: rpcMessageCompressor(),
     cipher: await factory.create(
       NoiseHandshakeConfig(
         role: NoiseRole.initiator,
@@ -231,6 +232,38 @@ void main() {
       },
     );
 
+    test('should exchange file bytes and short messages with Python '
+        'plugin', () async {
+      final psk = Uint8List.fromList(List<int>.generate(32, (i) => i + 4));
+      final random = Random(7);
+      final peer = await _PythonNoisePeer.start(mode: 'rpc', psk: psk);
+
+      try {
+        final result = await _completeHandshakeWithPeer(peer, psk: psk);
+        for (final params in <Map<String, Object?>>[
+          {'conversation_id': 'trip', 'delta': 'Olá 🚆', 'reset': false},
+          {'name': 'a\u0000b', 'data': 'text'},
+          for (final length in [0, 1, 2, 65000, 256 * 1024])
+            {
+              'offset': length,
+              'data': Uint8List.fromList(
+                List<int>.generate(length, (_) => random.nextInt(256)),
+              ),
+            },
+          {'data': Uint8List(256 * 1024)},
+        ]) {
+          final reply = await _roundTripPayload(
+            result.session,
+            peer,
+            encodeRpcMessage({'method': 'upload_chunk', 'params': params}),
+          );
+          expect(decodeRpcMessage(reply), {'result': params});
+        }
+      } finally {
+        await peer.close();
+      }
+    });
+
     test(
       'should be refused by Python plugin when Dart uses the wrong PSK',
       () async {
@@ -241,7 +274,7 @@ void main() {
         try {
           final factory = CryptographyNoiseCipherFactory();
           final session = NoiseSession(
-            compressor: const ZlibMessageCompressor(),
+            compressor: rpcMessageCompressor(),
             cipher: await factory.create(
               NoiseHandshakeConfig(
                 role: NoiseRole.initiator,

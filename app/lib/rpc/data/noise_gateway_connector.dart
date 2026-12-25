@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
 import 'package:apollo/noise/data/zlib_message_compressor.dart';
 import 'package:apollo/noise/domain/message_compressor.dart';
@@ -8,21 +10,24 @@ import 'package:apollo/noise/domain/noise_cipher_port.dart';
 import 'package:apollo/noise/domain/noise_framing.dart';
 import 'package:apollo/noise/domain/noise_session.dart';
 import 'package:apollo/rpc/data/json_rpc_client_adapter.dart';
-import 'package:apollo/rpc/data/noise_stream_channel.dart';
+import 'package:apollo/rpc/data/noise_rpc_stream_channel.dart';
 import 'package:apollo/rpc/data/web_socket_binary_channel.dart';
+import 'package:apollo/rpc/data/wire_types.g.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 import 'package:json_rpc_2/error_code.dart' as error_code;
 import 'package:json_rpc_2/json_rpc_2.dart' as json_rpc_2;
-import 'package:stream_channel/stream_channel.dart';
 
 GatewayConnector webSocketGatewayConnector() => NoiseGatewayConnector(
   connector: const WebSocketChannelConnector(),
   cipherFactory: CryptographyNoiseCipherFactory(),
-  compressor: const ZlibMessageCompressor(),
+  compressor: rpcMessageCompressor(),
 );
+
+MessageCompressor rpcMessageCompressor() =>
+    ZlibMessageCompressor(dictionary: utf8.encode(rpcCompressionDictionary));
 
 final class NoiseGatewayConnector implements GatewayConnector {
   const new({
@@ -43,6 +48,7 @@ final class NoiseGatewayConnector implements GatewayConnector {
     required Uint8List psk,
     required Uint8List remoteStaticPublicKey,
     required int protocolVersion,
+    SyncPosition? syncFrom,
   }) async {
     final handshake = await InitiatorHandshake.start(
       cipher: await _cipherFactory.create(
@@ -54,7 +60,10 @@ final class NoiseGatewayConnector implements GatewayConnector {
       ),
       compressor: _compressor,
       framingConfig: _framingConfig,
-      initialPayload: encodeHello(protocolVersion: protocolVersion),
+      initialPayload: encodeHello(
+        protocolVersion: protocolVersion,
+        syncFrom: syncFrom,
+      ),
     );
     final transport = await _connector.connect(
       target.toWebSocketUri(),
@@ -86,10 +95,10 @@ final class NoiseGatewayConnector implements GatewayConnector {
 
 final class _NoiseGatewayChannel implements GatewayChannel {
   new(this._channel, {required this.helloInfo})
-    : _json = jsonDocument.bind(NoiseStringStreamChannel(_channel));
+    : _messages = NoiseRpcStreamChannel(_channel);
 
   final NoiseEncryptedChannel _channel;
-  final StreamChannel<Object?> _json;
+  final NoiseRpcStreamChannel _messages;
 
   @override
   final HelloInfo helloInfo;
@@ -98,17 +107,21 @@ final class _NoiseGatewayChannel implements GatewayChannel {
   Uint8List get handshakeHash => _channel.handshakeHash;
 
   @override
-  late final Stream<Object?> messages = _json.stream.handleError(
+  late final Stream<Object?> messages = _messages.stream.handleError(
     (Object error) => _reportInvalidJson(error as FormatException),
     test: (error) => error is FormatException,
   );
 
   @override
-  StreamSink<Object?> get sink => _json.sink;
+  StreamSink<Object?> get sink => _messages.sink;
 
   @override
   void checkConnectionEvery(Duration interval) =>
       _channel.checkConnectionEvery(interval);
+
+  @override
+  void checkConnectionNow(Duration patience) =>
+      _channel.checkConnectionNow(patience);
 
   void _reportInvalidJson(FormatException error) => sink.add(
     json_rpc_2.RpcException(

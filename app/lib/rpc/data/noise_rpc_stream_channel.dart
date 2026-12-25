@@ -1,10 +1,11 @@
 import 'dart:async';
-import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:apollo/noise/domain/noise_session.dart';
+import 'package:apollo/rpc/data/rpc_message_codec.dart';
 import 'package:stream_channel/stream_channel.dart';
 
-final class NoiseStringStreamChannel extends StreamChannelMixin<String> {
+final class NoiseRpcStreamChannel extends StreamChannelMixin<Object?> {
   new(this._noiseChannel) {
     _outboundSubscription = _outboundController.stream.listen(
       _enqueueSend,
@@ -15,26 +16,26 @@ final class NoiseStringStreamChannel extends StreamChannelMixin<String> {
   }
 
   final NoiseEncryptedChannel _noiseChannel;
-  final StreamController<String> _inboundController =
-      StreamController<String>();
-  final StreamController<String> _outboundController =
-      StreamController<String>();
-  late final StreamSubscription<String> _outboundSubscription;
+  final StreamController<Object?> _inboundController =
+      StreamController<Object?>();
+  final StreamController<Object?> _outboundController =
+      StreamController<Object?>();
+  late final StreamSubscription<Object?> _outboundSubscription;
   Future<void> _sendChain = Future<void>.syncValue(null);
   bool _closed = false;
 
   @override
-  Stream<String> get stream => _inboundController.stream;
+  Stream<Object?> get stream => _inboundController.stream;
 
   @override
-  StreamSink<String> get sink => _outboundController.sink;
+  StreamSink<Object?> get sink => _outboundController.sink;
 
-  void _enqueueSend(String message) {
+  void _enqueueSend(Object? message) {
     _sendChain = _sendChain.then((_) async {
       if (_closed) {
         return;
       }
-      await _noiseChannel.sendMessage(utf8.encode(message));
+      await _noiseChannel.sendMessage(encodeRpcMessage(message));
     });
     unawaited(
       _sendChain.catchError((Object error, StackTrace stackTrace) {
@@ -53,9 +54,8 @@ final class NoiseStringStreamChannel extends StreamChannelMixin<String> {
         if (rawMessage == null) {
           break;
         }
-        final decoded = utf8.decode(rawMessage);
         if (!_inboundController.isClosed) {
-          _inboundController.add(decoded);
+          _deliver(rawMessage);
         }
       }
     } on Object catch (error, stackTrace) {
@@ -65,6 +65,17 @@ final class NoiseStringStreamChannel extends StreamChannelMixin<String> {
     } finally {
       await _closeTransport();
     }
+  }
+
+  void _deliver(Uint8List rawMessage) {
+    final Object? message;
+    try {
+      message = decodeRpcMessage(rawMessage);
+    } on FormatException catch (error, stackTrace) {
+      _inboundController.addError(error, stackTrace);
+      return;
+    }
+    _inboundController.add(message);
   }
 
   void _closeFromOutbound() {

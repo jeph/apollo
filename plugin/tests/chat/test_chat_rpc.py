@@ -1,11 +1,9 @@
 from __future__ import annotations
 
 import asyncio
-import base64
 import dataclasses
 import datetime as dt
 import hashlib
-import json
 from typing import TYPE_CHECKING, Any
 
 import jsonrpcclient
@@ -41,6 +39,7 @@ from apollo_plugin.relay import domain as relay_domain
 from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.rpc import (
     jsonrpc_adapter,
+    message_codec,
     session_handler,
     upload_buffer,
     wire_models,
@@ -438,8 +437,7 @@ async def _recv_json(
 ) -> dict[str, Any]:
     raw = await channel.recv_message()
     assert raw is not None
-    parsed: dict[str, Any] = json.loads(raw.decode("utf-8"))
-    return parsed
+    return message_codec.decode(raw)
 
 
 async def _request(
@@ -448,7 +446,7 @@ async def _request(
     data: dict[str, Any],
 ) -> dict[str, Any]:
     await channel.send_message(
-        jsonrpcclient.request_json(method, params=data, id=1).encode()
+        message_codec.encode(jsonrpcclient.request(method, params=data, id=1))
     )
     return await _recv_json(channel)
 
@@ -457,7 +455,7 @@ def _upload_chunk(offset: int, data: bytes) -> dict[str, Any]:
     return {
         "client_message_id": "upload",
         "offset": offset,
-        "data_base64": base64.b64encode(data).decode(),
+        "data": data,
     }
 
 
@@ -501,7 +499,7 @@ async def _connect_client(
     psk: bytes,
     device_id: str | None,
     session_id: str,
-    negotiate_hello: bool = True,
+    handshake_message: bytes | None = None,
 ) -> tuple[noise_domain.NoiseEncryptedChannel, asyncio.Task[None]]:
     init_transport, resp_transport = _make_channel_pair()
     session = harness.handler.admit(
@@ -524,8 +522,9 @@ async def _connect_client(
     client_channel, _ = await noise_domain.perform_initiator_handshake(
         init_transport,
         cipher,
+        initial_payload=handshake_message or b"",
     )
-    if negotiate_hello:
+    if handshake_message is None:
         hello_req = jsonrpcclient.request_json(
             rpc_domain.METHOD_HELLO,
             params={"protocol_version": rpc_domain.PROTOCOL_VERSION},
@@ -784,6 +783,205 @@ class TestIncrementalSync:
         asyncio.run(scenario())
 
 
+class TestSyncAlongWithTheHandshake:
+    @staticmethod
+    async def _connect(
+        harness: _RpcHarness,
+        *,
+        psk: bytes = _PHONE_A_PSK,
+        device_id: str | None = "phone-a",
+        version: int = rpc_domain.PROTOCOL_VERSION,
+        **position: object,
+    ) -> tuple[noise_domain.NoiseEncryptedChannel, asyncio.Task[None]]:
+        hello = jsonrpcclient.request(
+            "hello",
+            params={"protocol_version": version, "sync_from": position},
+            id="hello",
+        )
+        return await _connect_client(
+            harness,
+            psk=psk,
+            device_id=device_id,
+            session_id="with-sync",
+            handshake_message=message_codec.encode(hello),
+        )
+
+    def test_should_answer_exactly_like_a_sync_request(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        async def scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            store = harness.conversation_store.items
+            store["trip"] = conversations.ConversationSummary(
+                "trip", "Café 🚆", None, 1, 100, 100
+            )
+            store["gone"] = conversations.ConversationSummary(
+                "gone", "Old", None, 2, 100, 100
+            )
+            harness.inbox.deliver(title=None, content="Report")
+            asked = await _connect_client(
+                harness, psk=_PHONE_B_PSK, device_id="phone-b", session_id="asked"
+            )
+            fresh = await self._connect(harness, inbox_revision=0)
+            try:
+                first = await _recv_json(fresh[0])
+                assert first["method"] == "synced"
+                result = first["params"]["result"]
+                everything = await _request(asked[0], "sync", {"inbox_revision": 0})
+                assert result == everything["result"]
+
+                position = {
+                    "inbox_revision": result["inbox_revision"],
+                    "conversation_cursor": result["conversation_cursor"],
+                }
+                del store["gone"]
+                await fresh[0].close()
+                await fresh[1]
+                again = await self._connect(harness, **position)
+                changes = (await _recv_json(again[0]))["params"]["result"]
+                assert changes["deleted_conversation_ids"] == ["gone"]
+                assert changes["conversations"] == []
+                assert changes["inbox"] == []
+            finally:
+                await _close_sessions(harness, [asked, fresh, again])
+
+        asyncio.run(asyncio.wait_for(scenario(), timeout=5))
+
+    def test_should_continue_a_long_sync_with_ordinary_requests(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        async def scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            for key in range(150):
+                harness.conversation_store.items[str(key)] = (
+                    conversations.ConversationSummary(
+                        str(key), None, None, key + 1, 100, 100
+                    )
+                )
+            phone = await self._connect(harness, inbox_revision=0)
+            try:
+                first = (await _recv_json(phone[0]))["params"]["result"]
+                rest = await _request(
+                    phone[0],
+                    "sync",
+                    {"inbox_revision": 0, "continuation": first["continuation"]},
+                )
+                assert [
+                    item["conversation_id"]
+                    for item in first["conversations"] + rest["result"]["conversations"]
+                ] == [str(key) for key in range(150)]
+            finally:
+                await _close_sessions(harness, [phone])
+
+        asyncio.run(asyncio.wait_for(scenario(), timeout=5))
+
+    def test_should_reset_when_the_cursor_is_from_before_a_restart(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        async def scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            phone = await self._connect(
+                harness, inbox_revision=0, conversation_cursor="expired:9"
+            )
+            try:
+                synced = await _recv_json(phone[0])
+                assert synced["params"]["result"]["reset_conversations"] is True
+            finally:
+                await _close_sessions(harness, [phone])
+
+        asyncio.run(asyncio.wait_for(scenario(), timeout=5))
+
+    def test_should_tell_an_unpaired_phone_nothing(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        async def scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            harness.inbox.deliver(title=None, content="Private")
+            unpaired = await self._connect(
+                harness, psk=harness.pairing_psk, device_id=None, inbox_revision=0
+            )
+            try:
+                reply = await _request(unpaired[0], "sync", {"inbox_revision": 0})
+                assert reply["error"]["data"]["reason"] == "unauthorized"
+            finally:
+                await _close_sessions(harness, [unpaired])
+
+        asyncio.run(asyncio.wait_for(scenario(), timeout=5))
+
+    @pytest.mark.parametrize(
+        "changes",
+        [
+            {"version": rpc_domain.PROTOCOL_VERSION - 1, "inbox_revision": 0},
+            {"inbox_revision": -1},
+            {"inbox_revision": 0, "conversation_cursor": "x" * 129},
+        ],
+        ids=["old version", "invalid revision", "overlong cursor"],
+    )
+    def test_should_not_sync_after_a_refused_hello(
+        self, tmp_path: pathlib.Path, changes: dict[str, Any]
+    ) -> None:
+        async def scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            phone = await self._connect(harness, **changes)
+            try:
+                reply = await _request(phone[0], "history", {"conversation_id": "a/b"})
+                assert "error" in reply
+            finally:
+                await _close_sessions(harness, [phone])
+
+        asyncio.run(asyncio.wait_for(scenario(), timeout=5))
+
+    def test_should_tell_someone_replaying_the_first_message_nothing(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        async def scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            harness.inbox.deliver(title=None, content="Private")
+            cipher = noiseprotocol_adapter.NoiseProtocolCipherFactory().create(
+                noise_domain.NoiseHandshakeConfig(
+                    role=noise_domain.NoiseRole.INITIATOR,
+                    psk=_PHONE_A_PSK,
+                    remote_static_public_key=harness.keypair.public_key,
+                ),
+            )
+            first_message = cipher.write_handshake_message(
+                message_codec.encode(
+                    jsonrpcclient.request(
+                        "hello",
+                        params={
+                            "protocol_version": rpc_domain.PROTOCOL_VERSION,
+                            "sync_from": {"inbox_revision": 0},
+                        },
+                    )
+                )
+            )
+            seen: list[list[bytes]] = []
+            for session_id in ("original", "replayed"):
+                phone, plugin = _make_channel_pair()
+                session = harness.handler.admit(
+                    relay_domain.AppConnectSignal(
+                        session_id, harness.keypair.mailbox_id, "phone-a"
+                    )
+                )
+                assert session is not None
+                task = asyncio.create_task(session(plugin))
+                await phone.send_bytes(first_message)
+                frames = [await phone.recv_bytes(), await phone.recv_bytes()]
+                seen.append([frame for frame in frames if frame is not None])
+                await phone.close()
+                await task
+
+            original, replayed = seen
+            cipher.read_handshake_message(original[0])
+            assert b"Private" not in b"".join(replayed)
+            assert set(original).isdisjoint(replayed)
+            with pytest.raises(noise_domain.NoiseAuthenticationError):
+                cipher.decrypt(replayed[1])
+            await _close_sessions(harness, [])
+
+        asyncio.run(asyncio.wait_for(scenario(), timeout=5))
+
+
 class TestScreenOverNoise:
     def test_should_keep_a_picture_out_of_chat_and_delete_it_with_the_conversation(
         self, tmp_path: pathlib.Path
@@ -829,17 +1027,14 @@ class TestScreenOverNoise:
                     {
                         "request_id": "look",
                         "app": "Café 🚆",
-                        "image_base64": base64.b64encode(jpeg).decode(),
+                        "data": jpeg,
                     },
                 )
                 assert reply["result"] == {"accepted": True}
                 assert await look == screen_domain.Picture("Café 🚆", "1" * 32, jpeg)
 
                 saved = await _request(phone[0], "get_attachment", download)
-                assert (
-                    base64.b64decode(saved["result"]["data_base64"])
-                    == jpeg[: attachments.CHUNK_BYTES]
-                )
+                assert saved["result"]["data"] == jpeg[: attachments.CHUNK_BYTES]
                 assert (
                     await _request(phone[0], "history", history_params)
                     == history_before
@@ -1140,7 +1335,7 @@ class TestChatRpcOverNoise:
                 psk=_PHONE_B_PSK,
                 device_id="phone-b",
                 session_id="filtered",
-                negotiate_hello=False,
+                handshake_message=b"",
             )
             phone = client[0]
             service = harness.chat_service
@@ -1396,7 +1591,7 @@ class TestChatRpcOverNoise:
             unpaired = await _connect_client(
                 harness, psk=harness.pairing_psk, device_id=None, session_id="pairing"
             )
-            chunk = {"client_message_id": "upload", "offset": 0, "data_base64": "YWJj"}
+            chunk = {"client_message_id": "upload", "offset": 0, "data": b"abc"}
             params = {
                 "conversation_id": "thread",
                 "client_message_id": "upload",
@@ -1421,14 +1616,14 @@ class TestChatRpcOverNoise:
                     dict(chunk, offset=1),
                     dict(chunk, offset=4),
                     dict(chunk, offset=3, client_message_id="other"),
-                    dict(chunk, offset=3, data_base64="!!!!"),
+                    dict(chunk, offset=3, data="ZA=="),
                     dict(chunk, offset=attachments.MAX_BYTES - 1),
                 ):
                     bad = await _request(phone[0], "upload_chunk", invalid)
                     assert bad["error"]["data"]["reason"] == "invalid_params"
                 incomplete = await _request(phone[0], "send", params)
                 assert incomplete["error"]["data"]["reason"] == "invalid_params"
-                tail = dict(chunk, offset=3, data_base64="ZA==")
+                tail = dict(chunk, offset=3, data=b"d")
                 last = await _request(phone[0], "upload_chunk", tail)
                 assert last["result"] == {"next_offset": 4}
                 stolen = await _request(peer[0], "send", params)
@@ -1455,7 +1650,7 @@ class TestChatRpcOverNoise:
                     phone[0], "get_attachment", {"id": "1" * 32, "offset": 2}
                 )
                 assert part["result"] == {
-                    "data_base64": "Y2Q=",
+                    "data": b"cd",
                     "file_sha256": hashlib.sha256(b"abcd").hexdigest(),
                 }
                 replay = await _request(phone[0], "send", params)
@@ -1586,10 +1781,11 @@ class TestChatRpcOverNoise:
                     {
                         "name": "東京.txt",
                         "mime_type": "text/plain",
-                        "data_base64": "YWJj",
+                        "size_bytes": 3,
                         "inline_image": False,
                     }
                 ],
+                "data": b"abc",
             }
             metadata = {
                 "name": "東京.txt",
@@ -1602,7 +1798,9 @@ class TestChatRpcOverNoise:
                 "client_message_id": "upload",
                 "attachments": [metadata],
             }
-            send = jsonrpcclient.request_json("send", params=params, id=1).encode()
+            send = message_codec.encode(
+                jsonrpcclient.request("send", params=params, id=1)
+            )
             download = jsonrpcclient.request_json(
                 "get_attachment", params={"id": "1" * 32}, id=2
             ).encode()
@@ -1644,7 +1842,7 @@ class TestChatRpcOverNoise:
                 ]
                 await peer[0].send_message(download)
                 assert (await _recv_json(peer[0]))["result"] == {
-                    "data_base64": "YWJj",
+                    "data": b"abc",
                     "file_sha256": hashlib.sha256(b"abc").hexdigest(),
                 }
                 await unpaired[0].send_message(download)
@@ -1670,13 +1868,14 @@ class TestChatRpcOverNoise:
             {"name": ".secret"},
             {"name": "文" * 86},
             {"mime_type": "not a type"},
-            {"data_base64": ""},
-            {"data_base64": "????"},
+            {"size_bytes": 0},
+            {"size_bytes": 5},
+            {"size_bytes": 7},
             {"path": "/etc/passwd"},
         ],
     )
     def test_should_reject_unsafe_uploads_without_echoing_payload_or_dispatching(
-        self, tmp_path: pathlib.Path, invalid: dict[str, str]
+        self, tmp_path: pathlib.Path, invalid: dict[str, str | int]
     ) -> None:
         async def _scenario() -> None:
             harness = _build_rpc_harness(tmp_path)
@@ -1686,26 +1885,29 @@ class TestChatRpcOverNoise:
             upload = {
                 "name": "private.txt",
                 "mime_type": "text/plain",
-                "data_base64": "c2VjcmV0",
+                "size_bytes": 6,
                 "inline_image": False,
                 **invalid,
             }
             try:
                 await phone[0].send_message(
-                    jsonrpcclient.request_json(
-                        "send",
-                        params={
-                            "conversation_id": "thread",
-                            "client_message_id": "upload",
-                            "text": "caption",
-                            "attachments": [upload],
-                        },
-                        id=1,
-                    ).encode()
+                    message_codec.encode(
+                        jsonrpcclient.request(
+                            "send",
+                            params={
+                                "conversation_id": "thread",
+                                "client_message_id": "upload",
+                                "text": "caption",
+                                "attachments": [upload],
+                                "data": b"secret",
+                            },
+                            id=1,
+                        )
+                    )
                 )
                 response = await _recv_json(phone[0])
                 assert response["error"]["data"]["reason"] == "invalid_params"
-                assert "c2VjcmV0" not in str(response)
+                assert "secret" not in str(response)
                 assert "private.txt" not in str(response)
                 assert harness.dispatcher.messages == []
             finally:
@@ -2003,7 +2205,7 @@ class TestChatRpcOverNoise:
                     psk=_PHONE_B_PSK,
                     device_id="phone-b",
                     session_id="sess-bad-ver",
-                    negotiate_hello=False,
+                    handshake_message=b"",
                 )
                 bad_hello = jsonrpcclient.request_json(
                     rpc_domain.METHOD_HELLO,

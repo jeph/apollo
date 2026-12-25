@@ -22,13 +22,33 @@ final class WebSocketBinaryChannel implements BinaryTransportChannel {
   final WebSocketChannel _channel;
   late final _iterator = StreamIterator<Object?>(_channel.stream);
   late Duration _checkInterval;
+  Duration? _urgentInterval;
+  Timer? _urgentCheckEnd;
   bool _closed = false;
 
   @override
   void checkConnectionEvery(Duration interval) {
     _checkInterval = interval;
-    _socket.pingInterval = interval;
+    if (_urgentInterval == null) _restartCheck();
   }
+
+  @override
+  void checkConnectionNow(Duration patience) {
+    if (_closed) return;
+    // Restarting a running check would let frequent changes postpone it.
+    if (_urgentInterval == null) {
+      _urgentInterval = patience;
+      _restartCheck();
+    }
+    _urgentCheckEnd?.cancel();
+    _urgentCheckEnd = Timer(_urgentInterval! * 3, () {
+      _urgentInterval = null;
+      _restartCheck();
+    });
+  }
+
+  void _restartCheck() =>
+      _socket.pingInterval = _urgentInterval ?? _checkInterval;
 
   @override
   int? get closeCode => _channel.closeCode;
@@ -46,7 +66,7 @@ final class WebSocketBinaryChannel implements BinaryTransportChannel {
     } on WebSocketChannelException catch (error) {
       throw RpcTransportException('WebSocket receive failed: $error');
     }
-    checkConnectionEvery(_checkInterval);
+    _restartCheck();
 
     final frame = _iterator.current;
     if (frame is Uint8List) {
@@ -72,6 +92,7 @@ final class WebSocketBinaryChannel implements BinaryTransportChannel {
       return;
     }
     _closed = true;
+    _urgentCheckEnd?.cancel();
     await _iterator.cancel();
     await _channel.sink.close();
   }

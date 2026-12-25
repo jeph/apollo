@@ -6,6 +6,7 @@ import 'package:apollo/noise/data/zlib_message_compressor.dart';
 import 'package:apollo/noise/domain/noise_constants.dart';
 import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/noise/domain/noise_framing.dart';
+import 'package:apollo/rpc/data/noise_gateway_connector.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Uint8List _sequentialBytes(int length) {
@@ -20,7 +21,7 @@ Uint8List _randomBytes(int length) {
 }
 
 FrameReassembler _reassembler({FramingConfig? config}) =>
-    FrameReassembler(compressor: const ZlibMessageCompressor(), config: config);
+    FrameReassembler(compressor: rpcMessageCompressor(), config: config);
 
 void main() {
   group('Noise framing and chunking', () {
@@ -127,7 +128,7 @@ void main() {
   });
 
   group('Message compression', () {
-    const compressor = ZlibMessageCompressor();
+    final compressor = rpcMessageCompressor();
 
     test('should shrink repetitive text and restore it exactly', () async {
       final message = utf8.encode('🚀 chat history — 日本語 & café\n' * 9000);
@@ -156,15 +157,30 @@ void main() {
       expect(reassembler.feed(frames.last), message);
     });
 
-    test('should send short and incompressible messages unchanged', () async {
-      final short = utf8.encode('a' * (noiseMinCompressibleBytes - 1));
-      final random = _randomBytes(4096);
+    test('should send messages unchanged when compression cannot help', () {
+      for (final message in [
+        Uint8List(0),
+        utf8.encode('{'),
+        _randomBytes(4096),
+      ]) {
+        expect(
+          encodeMessage(message, compressor: compressor),
+          encodeChunks(message),
+        );
+      }
+    });
 
-      expect(encodeMessage(short, compressor: compressor), encodeChunks(short));
-      expect(
-        encodeMessage(random, compressor: compressor),
-        encodeChunks(random),
+    test('should shrink a short update to about half its size', () {
+      final update = utf8.encode(
+        '{"jsonrpc":"2.0","method":"visibility","params":'
+        '{"conversation_id":"20260311_142530_a1b2c3d4","previews":'
+        '["20260311_142530_a1b2c3d4"]}}',
       );
+
+      final frame = encodeMessage(update, compressor: compressor).single;
+
+      expect(frame.length, lessThan(update.length * 0.6));
+      expect(_reassembler().feed(frame), update);
     });
 
     test('should accept a message that expands to the exact limit', () async {
@@ -201,13 +217,31 @@ void main() {
       expect(reassembler.hasPending, isFalse);
     });
 
-    test('should reject corrupt compressed messages', () {
-      expect(
-        () => _reassembler().feed(
-          Uint8List.fromList(const [frameFlagFinalCompressed, 0xff, 0xff]),
-        ),
-        throwsA(isA<InvalidFrameException>()),
-      );
-    });
+    final intact = rpcMessageCompressor().compress(
+      utf8.encode('history ' * 1000),
+    );
+    final otherDictionary = ZlibMessageCompressor(
+      dictionary: utf8.encode('another dictionary'),
+    );
+    for (final (damage, compressed) in [
+      ('corrupt', [0xff, 0xff]),
+      (
+        'given the wrong checksum',
+        [...intact.take(intact.length - 1), intact.last ^ 1],
+      ),
+      (
+        'compressed with another dictionary',
+        otherDictionary.compress(utf8.encode('history ' * 1000)),
+      ),
+    ]) {
+      test('should reject a compressed message that is $damage', () {
+        expect(
+          () => _reassembler().feed(
+            Uint8List.fromList([frameFlagFinalCompressed, ...compressed]),
+          ),
+          throwsA(isA<InvalidFrameException>()),
+        );
+      });
+    }
   });
 }

@@ -9,7 +9,6 @@ import 'package:apollo/chat/data/rpc_chat_gateway_client.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
-import 'package:apollo/noise/data/zlib_message_compressor.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
 import 'package:apollo/noise/domain/message_compressor.dart';
 import 'package:apollo/noise/domain/noise_cipher_port.dart';
@@ -23,7 +22,7 @@ import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/rpc/data/isolate_gateway_connector.dart';
 import 'package:apollo/rpc/data/json_rpc_client_adapter.dart';
 import 'package:apollo/rpc/data/noise_gateway_connector.dart';
-import 'package:apollo/rpc/data/noise_stream_channel.dart';
+import 'package:apollo/rpc/data/noise_rpc_stream_channel.dart';
 import 'package:apollo/rpc/data/web_socket_binary_channel.dart';
 import 'package:apollo/rpc/data/wire_types.g.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
@@ -86,6 +85,10 @@ final class _PhoneTransport implements BinaryTransportChannel {
       _channel.checkConnectionEvery(interval);
 
   @override
+  void checkConnectionNow(Duration patience) =>
+      _channel.checkConnectionNow(patience);
+
+  @override
   Future<void> close() => _channel.close();
 }
 
@@ -112,6 +115,12 @@ final class _ObservedTransport implements BinaryTransportChannel {
     if (interval == _exitInterval) Isolate.exit();
     _checks.send(interval);
     _transport.checkConnectionEvery(interval);
+  }
+
+  @override
+  void checkConnectionNow(Duration patience) {
+    _checks.send(-patience);
+    _transport.checkConnectionNow(patience);
   }
 
   @override
@@ -142,7 +151,7 @@ final class _ReportingCompressor implements MessageCompressor {
   const new(this._isolates);
 
   final SendPort _isolates;
-  static const _zlib = ZlibMessageCompressor();
+  static final MessageCompressor _zlib = rpcMessageCompressor();
 
   @override
   Uint8List compress(Uint8List message) {
@@ -239,7 +248,9 @@ final class _Hermes {
   static Future<_Hermes> serving(
     void Function(json_rpc_2.Peer peer) registerHandlers,
   ) => answering((session) async {
-    final peer = json_rpc_2.Peer(NoiseStringStreamChannel(session.channel));
+    final peer = json_rpc_2.Peer.withoutJson(
+      NoiseRpcStreamChannel(session.channel),
+    );
     registerHandlers(peer);
     await peer.listen();
   });
@@ -266,7 +277,7 @@ final class _Hermes {
           localStaticPrivateKey: _keys.privateKey,
         ),
       ),
-      compressor: const ZlibMessageCompressor(),
+      compressor: rpcMessageCompressor(),
       framingConfig: framingConfig,
     );
     final hello = await channel.receiveMessage();
@@ -381,7 +392,7 @@ void main() {
         {'a': 1, 'b': -2.5, 'c': true, 'd': null},
         'café 日本語 🇵🇹 \u0000 "quoted" \\ \n',
         for (final length in [
-          noiseMinCompressibleBytes,
+          512,
           noiseMaxChunkPayloadBytes,
           noiseMaxChunkPayloadBytes + 1,
         ])
@@ -582,10 +593,12 @@ void main() {
       const intervals = [Duration(seconds: 3), Duration(seconds: 4)];
 
       intervals.forEach(channel.checkConnectionEvery);
-      channel.sink.add('sent');
+      channel
+        ..checkConnectionNow(const Duration(seconds: 5))
+        ..sink.add('sent');
       await channel.messages.first;
 
-      expect(phone.checks, intervals);
+      expect(phone.checks, [...intervals, const Duration(seconds: -5)]);
       await channel.sink.close();
       await _expectReleased(phone, hermes);
     });
@@ -748,7 +761,7 @@ void main() {
         peer
           ..registerMethod('upload_chunk', (json_rpc_2.Parameters params) {
             expect(params['offset'].asInt, stored.length);
-            stored.add(base64Decode(params['data_base64'].asString));
+            stored.add(params['data'].value as Uint8List);
             return {'next_offset': stored.length};
           })
           ..registerMethod(
@@ -763,9 +776,7 @@ void main() {
             final offset = params['offset'].asInt;
             final end = min(offset + rpcAttachmentChunkBytes, bytes.length);
             return {
-              'data_base64': base64Encode(
-                Uint8List.sublistView(bytes, offset, end),
-              ),
+              'data': Uint8List.sublistView(bytes, offset, end),
               'file_sha256': 'a' * 64,
             };
           });

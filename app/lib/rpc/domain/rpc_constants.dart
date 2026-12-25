@@ -1,5 +1,4 @@
-const apolloProtocolVersion = 3;
-const lastProtocolVersionWithoutHandshakeHello = 2;
+const apolloProtocolVersion = 4;
 const int rpcAttachmentChunkBytes = 256 * 1024;
 const maxInFlightAttachmentChunks = 4;
 const maxPhoneTargetLength = 200;
@@ -12,6 +11,7 @@ const relayPasswordHeader = 'Apollo-Relay-Password';
 const defaultRelayConnectTimeout = Duration(seconds: 10);
 const waitingConnectionCheckInterval = Duration(seconds: 10);
 const quietConnectionCheckInterval = Duration(seconds: 30);
+const networkChangeCheckInterval = Duration(seconds: 3);
 
 const relayCloseCodeAppRefused = 4403;
 const relayCloseCodePluginOffline = 4404;

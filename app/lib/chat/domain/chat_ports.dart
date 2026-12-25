@@ -792,6 +792,9 @@ abstract interface class PushChannel {
 abstract interface class ChatGatewayClient implements PhoneAnswers {
   void setAwaitingReply({required bool awaiting});
 
+  /// Closes the connection within seconds if Hermes can no longer be reached.
+  void checkConnection();
+
   void setVisibility({
     required String? conversationId,
     required Set<String> previews,
@@ -808,7 +811,7 @@ abstract interface class ChatGatewayClient implements PhoneAnswers {
   /// Whether the connected Hermes can start a Live call.
   bool get canStartLive;
 
-  Future<void> connect(ChatGatewayTarget target);
+  Future<void> connect(ChatGatewayTarget target, {SyncPosition? syncFrom});
 
   PushChannel? pushChannel({
     required String mailboxId,

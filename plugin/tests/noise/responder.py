@@ -5,6 +5,7 @@ import sys
 
 from apollo_plugin.credentials import crypto_adapter
 from apollo_plugin.noise import domain, noiseprotocol_adapter
+from apollo_plugin.rpc import message_codec
 
 
 def _send(**message: object) -> None:
@@ -51,7 +52,11 @@ def main() -> None:
             continue
         if message is None:
             continue
-        frames = session.encrypt_message(b"py-echo:" + message)
+        reply = b"py-echo:" + message
+        if mode == "rpc":
+            request = message_codec.decode(message)
+            reply = message_codec.encode({"result": request["params"]})
+        frames = session.encrypt_message(reply)
         if mode == "tamper_reply":
             corrupted = bytearray(frames[0])
             corrupted[0] ^= 0x80

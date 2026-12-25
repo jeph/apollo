@@ -170,6 +170,54 @@ void main() {
       },
     );
 
+    test('should say how far it has synced when it reconnects', () async {
+      client.onSync = (revision, _, _, _) async => ChatSyncSnapshot(
+        conversations: const [],
+        conversationCursor: 'epoch:9',
+        inboxRevision: revision + 3,
+      );
+      await stack.service.connect(_target());
+      client.emitConnectionState(ChatGatewayConnectionState.disconnected);
+      await _settle();
+      scheduler.fireNext();
+      await _settle();
+
+      expect(client.helloSyncPositions, [
+        (conversationCursor: null, inboxRevision: 0),
+        (conversationCursor: 'epoch:9', inboxRevision: 3),
+      ]);
+    });
+
+    test('should check the connection whenever the network changes', () async {
+      await stack.service.connect(_target());
+      final checks = <int>[];
+      for (final next in [
+        _wifi,
+        _mobile,
+        _mobile,
+        ChatNetwork.offline,
+        _wifi,
+        ChatNetwork.unknown,
+      ]) {
+        network.report(next);
+        checks.add(client.connectionChecks);
+      }
+
+      expect(checks, [0, 1, 1, 2, 3, 3]);
+      expect(client.connectedTargets, hasLength(1));
+      expect(stack.service.connectionSnapshot.isConnected, isTrue);
+    });
+
+    test('should have no connection to check while reconnecting', () async {
+      client.connectError = _unavailable;
+      await stack.service.connect(_target());
+
+      network.report(_mobile);
+
+      expect(client.connectionChecks, 0);
+      expect(scheduler.pending, hasLength(1));
+    });
+
     test('should recover from a missed network event on user retry', () async {
       network.current = ChatNetwork.offline;
       await stack.service.connect(_target());

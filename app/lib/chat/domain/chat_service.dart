@@ -684,9 +684,12 @@ final class ChatService implements PhoneRequests {
     if (target == null ||
         previous == network ||
         _refusedDeviceId != null ||
-        _sessionReady ||
         _backgroundSuspended ||
         (network == ChatNetwork.unknown && previous != ChatNetwork.offline)) {
+      return;
+    }
+    if (_sessionReady) {
+      _gatewayClient.checkConnection();
       return;
     }
     if (_connectTask != null) {
@@ -1400,7 +1403,9 @@ final class ChatService implements PhoneRequests {
       ),
     );
     try {
-      await _gatewayClient.connect(target);
+      final position = await _localStore.syncPosition();
+      if (_isTargetStale(target)) return;
+      await _gatewayClient.connect(target, syncFrom: position);
       if (_isTargetStale(target)) {
         return;
       }
