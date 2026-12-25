@@ -541,7 +541,7 @@ uv run --project dev apollo-dev voice cases --login-host my-hermes \
 uv run --project dev apollo-dev voice cases --recordings /path/to/recordings
 ```
 
-It needs macOS, which speaks for the user, and Flutter, because the app's own code decides what the voice is told and when. Like the app, it has the [fast model](#script-a-voice-call) check what was told. All 31 cases take about 13 minutes, two calls at a time. Some cases share an invented screen, which the real fast model reads. In a file for `--cases-file`, pictures are relative to that file. The command exits with `1` unless every call passed.
+It needs macOS, which speaks for the user, and Flutter, because the app's own code decides what the voice is told and when. Like the app, it has the [fast model](#script-a-voice-call) check what was told. All 32 cases take about 13 minutes, two calls at a time. Some cases share an invented screen, which the real fast model reads. In a file for `--cases-file`, pictures are relative to that file. The command exits with `1` unless every call passed.
 
 | Option | Meaning |
 | --- | --- |

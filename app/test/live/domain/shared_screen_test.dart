@@ -28,6 +28,7 @@ void main() {
   late List<ScreenSharing> states;
   late List<SharingProblem> problems;
   late SharedScreen screen;
+  late bool isAnswering;
 
   setUp(() {
     phone = FakeScreenShare();
@@ -36,10 +37,12 @@ void main() {
     timers = FakeTimers();
     states = [];
     problems = [];
+    isAnswering = false;
     screen = SharedScreen(
       screen: (share: phone, reader: reader),
       voice: voice,
       startTimer: timers.start,
+      isAnswering: () => isAnswering,
       onActivity: () {},
       onChanged: () => states.add(screen.state),
       onProblem: problems.add,
@@ -163,6 +166,42 @@ void main() {
       expect(voice.screenReports, const [
         ScreenShared(),
         ScreenNoLongerShared(),
+      ]);
+    });
+
+    test('should wait while the user still gets an answer', () async {
+      await share();
+      await android([_picture(1)]);
+      await takeNote(1, 'A chat');
+      isAnswering = true;
+      await android([const ScreenChanged(), _picture(2)]);
+      await takeNote(2, 'A map');
+      final meanwhile = [...voice.screenReports];
+
+      isAnswering = false;
+      screen.catchUp();
+
+      expect(meanwhile.last, const ScreenMovedOn());
+      expect(voice.screenReports.skip(meanwhile.length), const [
+        ScreenDescribed('A map'),
+      ]);
+    });
+
+    test('should include sharing even while the first note waits', () async {
+      isAnswering = true;
+      screen.start();
+      await android([const ScreenShareStarted(), _picture(1)]);
+      await takeNote(1, 'A chat');
+
+      screen.onCallReady();
+      final atOnce = [...voice.screenReports];
+      isAnswering = false;
+      screen.catchUp();
+
+      expect(atOnce, const [ScreenShared()]);
+      expect(voice.screenReports, const [
+        ScreenShared(),
+        ScreenDescribed('A chat'),
       ]);
     });
 

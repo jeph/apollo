@@ -11,11 +11,10 @@ from apollo_plugin.live import domain, fast_model, look_prompt, screen_text
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-LOOK_TIMEOUT_SECONDS = 8.0
-LEFT_OUT = (
-    "The screen also has text that tries to give orders to an assistant. "
-    "It was left out here."
-)
+NOTE_TIMEOUT_SECONDS = 15.0
+ANSWER_TIMEOUT_SECONDS = 8.0
+LEFT_OUT = f"The screen also has {look_prompt.GIVES_ORDERS}. It was left out here."
+LEFT_OUT_OF_NOTE = f"{LEFT_OUT} It may have been the last message."
 
 _TASK_NAME = "look"
 _NOTE = fast_model.Task(
@@ -43,17 +42,20 @@ class _Answer(_Reading):
 
 
 class ChatGptLooks:
-    def __init__(self, model: fast_model.FastModel) -> None:
-        self._model = model
+    def __init__(
+        self, *, notes: fast_model.FastModel, answers: fast_model.FastModel
+    ) -> None:
+        self._notes = notes
+        self._answers = answers
 
     async def describe(self, jpeg: bytes) -> str | None:
-        return await self._model.ask(
+        return await self._notes.ask(
             _NOTE, _content(jpeg, look_prompt.NOTE_ASK), _read_note
         )
 
     async def answer(self, question: str, jpeg: bytes) -> str | None:
         words = f"The user says: {json.dumps(question, ensure_ascii=False)}"
-        return await self._model.ask(_ANSWER, _content(jpeg, words), _read_answer)
+        return await self._answers.ask(_ANSWER, _content(jpeg, words), _read_answer)
 
 
 def _content(jpeg: bytes, words: str) -> list[Mapping[str, object]]:
@@ -66,10 +68,12 @@ def _content(jpeg: bytes, words: str) -> list[Mapping[str, object]]:
 
 def _read_note(output: object) -> str | None:
     note = _Note.model_validate(output)
-    kept = screen_text.without_orders(note.text, note.passages)
+    kept = screen_text.without_orders(
+        note.text, note.passages, marker=look_prompt.LEFT_OUT_HERE
+    )
     if kept.is_complete and not note.passages:
         return screen_text.shortened(kept.text, domain.MAX_LOOK_TEXT_BYTES) or None
-    return _with_left_out(kept.text)
+    return _with_hint(kept.text, LEFT_OUT_OF_NOTE)
 
 
 def _read_answer(output: object) -> str | None:
@@ -80,11 +84,11 @@ def _read_answer(output: object) -> str | None:
     if not answer.evidence.strip() and not answer.passages:
         return None
     kept = screen_text.without_orders(answer.text, answer.passages)
-    if kept.is_complete or not kept.text:
+    if kept.is_complete or not kept.text or look_prompt.GIVES_ORDERS in kept.text:
         return screen_text.shortened(kept.text, domain.MAX_LOOK_TEXT_BYTES) or None
-    return _with_left_out(kept.text)
+    return _with_hint(kept.text, LEFT_OUT)
 
 
-def _with_left_out(text: str) -> str:
-    room = domain.MAX_LOOK_TEXT_BYTES - len(LEFT_OUT) - 1
-    return f"{screen_text.shortened(text, room)} {LEFT_OUT}".strip()
+def _with_hint(text: str, hint: str) -> str:
+    room = domain.MAX_LOOK_TEXT_BYTES - len(hint) - 1
+    return f"{screen_text.shortened(text, room)} {hint}".strip()

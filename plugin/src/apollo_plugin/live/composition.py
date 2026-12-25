@@ -59,7 +59,10 @@ def build_service(
             now_ms=now_ms,
         ),
         screens=chatgpt_looks.ChatGptLooks(
-            build_fast_model(timeout_seconds=chatgpt_looks.LOOK_TIMEOUT_SECONDS)
+            notes=build_fast_model(timeout_seconds=chatgpt_looks.NOTE_TIMEOUT_SECONDS),
+            answers=build_fast_model(
+                timeout_seconds=chatgpt_looks.ANSWER_TIMEOUT_SECONDS
+            ),
         ),
         judge=chatgpt_judge.ChatGptJudge(
             build_fast_model(timeout_seconds=chatgpt_judge.JUDGE_TIMEOUT_SECONDS),

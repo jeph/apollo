@@ -412,6 +412,96 @@ void main() {
       expect(answer, const SeenOnScreen('It is a menu.'));
     });
 
+    test('should tell the answer before the next note', () async {
+      final sending = Completer<String?>();
+      chat.send = (_) => sending.future;
+      screen.onLook = () async => ScreenPicture(Uint8List(1));
+      reader.reply = () async => 'Canto da Vila has a table for two.';
+      await talk();
+      await share();
+      await hear(_table);
+      screen.emit(ScreenPicture(Uint8List.fromList([1])));
+      await pumpEventQueue();
+      reader.notes[1]!.complete('A list of restaurants.');
+      await chat.lookFirst(_table.text, needsScreen: false);
+      sending.complete(null);
+      await pumpEventQueue();
+      await hermes(const [NewsArrived(_tableFound), RequestFinished('table')]);
+      timers.elapse(const Duration(seconds: 5));
+      await pumpEventQueue();
+      final reportsBefore = [...voice.screenReports];
+
+      await hear(
+        const VoiceSaid(
+          turnId: 'answer',
+          text: 'Canto da Vila has a table for two.',
+          turn: VoiceTurn.finished,
+        ),
+      );
+
+      expect(voice.tellings.single.text, _tableFound.text);
+      expect(reportsBefore, const [ScreenShared()]);
+      expect(
+        voice.screenReports.last,
+        const ScreenDescribed('A list of restaurants.'),
+      );
+    });
+
+    test('should not hold back a note while Hermes works', () async {
+      final sending = Completer<String?>();
+      chat.send = (_) => sending.future;
+      screen.onLook = () async => ScreenPicture(Uint8List(1));
+      await talk();
+      await share();
+      await hear(_table);
+      screen.emit(ScreenPicture(Uint8List.fromList([1])));
+      await pumpEventQueue();
+      reader.notes[1]!.complete('A map.');
+      await pumpEventQueue();
+      final before = [...voice.screenReports];
+
+      await chat.lookFirst(_table.text, needsScreen: false);
+
+      expect(before, const [ScreenShared()]);
+      expect(voice.screenReports.last, const ScreenDescribed('A map.'));
+    });
+
+    test('should not hold back a note when nothing was looked up', () async {
+      chat.send = (_) async => null;
+      await talk();
+      await share();
+      await hear(_table);
+
+      screen.emit(ScreenPicture(Uint8List.fromList([1])));
+      await pumpEventQueue();
+      reader.notes[1]!.complete('A map.');
+      await pumpEventQueue();
+
+      expect(voice.screenReports.last, const ScreenDescribed('A map.'));
+    });
+
+    for (final (place, wait) in const [
+      ('waiting', Duration.zero),
+      ('being told', Duration(seconds: 5)),
+    ]) {
+      test('should get its note once news $place is withdrawn', () async {
+        await talk();
+        await share();
+        await hermes(const [NewsArrived(_tableFound)]);
+        timers.elapse(wait);
+        screen.emit(ScreenPicture(Uint8List.fromList([1])));
+        await pumpEventQueue();
+        reader.notes[1]!.complete('A map.');
+        await pumpEventQueue();
+        final before = [...voice.screenReports];
+
+        await hermes([NewsWithdrawn(_tableFound.id)]);
+
+        expect(before, const [ScreenShared()]);
+        expect(voice.screenReports.last, const ScreenDescribed('A map.'));
+      });
+    }
+
     test('should start for a question the voice needs it for', () async {
       await talk();
 

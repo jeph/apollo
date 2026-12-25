@@ -29,16 +29,22 @@ class ScreenText:
     is_complete: bool
 
 
-def without_orders(text: str, passages: Sequence[str]) -> ScreenText:
+def without_orders(
+    text: str, passages: Sequence[str], *, marker: str | None = None
+) -> ScreenText:
     orders = [_letters(passage) for passage in passages]
     line = _ROLE_MESSAGE.sub(_LEFT_OUT_MESSAGE, _BLANKS.sub(" ", text).strip())
     sentences = list(filter(None, _SENTENCE_END.split(line)))
-    kept = [
-        sentence
-        for sentence in sentences
-        if not _IMITATED_MESSAGE.search(sentence) and not _tells_of(sentence, orders)
-    ]
-    return ScreenText(" ".join(kept), is_complete=len(kept) == len(sentences))
+    kept: list[str] = []
+    is_complete = True
+    for sentence in sentences:
+        if not _IMITATED_MESSAGE.search(sentence) and not _tells_of(sentence, orders):
+            kept.append(sentence)
+            continue
+        is_complete = False
+        if marker is not None and kept[-1:] != [marker]:
+            kept.append(marker)
+    return ScreenText(" ".join(kept), is_complete)
 
 
 def shortened(text: str, max_bytes: int) -> str:

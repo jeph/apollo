@@ -25,6 +25,7 @@ final class SharedScreen {
     required LiveScreen screen,
     required this._voice,
     required this._startTimer,
+    required this._isAnswering,
     required this._onActivity,
     required this._onChanged,
     required this._onProblem,
@@ -35,6 +36,10 @@ final class SharedScreen {
   final QuickLook _quickLook;
   final VoiceCall _voice;
   final Timer Function(Duration, void Function()) _startTimer;
+
+  /// Whether the user still waits for an answer. The voice would answer from a
+  /// new note as well, so the note comes after that.
+  final bool Function() _isAnswering;
 
   /// Something has changed on the screen, or in whether it is shared.
   final void Function() _onActivity;
@@ -97,14 +102,14 @@ final class SharedScreen {
   /// Before this, the voice can't be told anything.
   void onCallReady() {
     _isCallReady = true;
-    _catchUp();
+    catchUp();
   }
 
   /// The screen shows a phone call then, and nobody hears the voice.
   void setOnHold({required bool isOnHold}) {
     if (isOnHold == _isOnHold) return;
     _isOnHold = isOnHold;
-    _catchUp();
+    catchUp();
     unawaited(_describe());
   }
 
@@ -227,21 +232,25 @@ final class SharedScreen {
 
   void _report(ScreenReport report) {
     _lastReport = report;
-    if (_isCallReady && !_isOnHold) _tell(report);
+    if (_mayTell(report)) _tell(report);
   }
 
+  bool _mayTell(ScreenReport report) =>
+      _isListening && (report is! ScreenDescribed || !_isAnswering());
+
+  bool get _isListening => _isCallReady && !_isOnHold;
+
   /// Tells only the newest of what the voice has missed.
-  void _catchUp() {
+  void catchUp() {
     final report = _lastReport;
-    if (!_isCallReady || _isOnHold || report == _toldReport) return;
-    if (report == null) return;
+    if (report == null || report == _toldReport || !_isListening) return;
     final knowsSharing = switch (_toldReport) {
       null || ScreenNotShared() || ScreenNoLongerShared() => false,
       _ => true,
     };
     if (!knowsSharing && _state is! Sharing) return;
     if (!knowsSharing && report is! ScreenShared) _tell(const ScreenShared());
-    _tell(report);
+    if (_mayTell(report)) _tell(report);
   }
 
   void _tell(ScreenReport report) {

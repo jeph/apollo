@@ -8,9 +8,12 @@ from apollo_dev.voice_cases import start_adapter
 class PluginLooks:
     def __init__(self, url: str) -> None:
         self._looks = chatgpt_looks.ChatGptLooks(
-            start_adapter.fast_model_at(
-                url, timeout_seconds=chatgpt_looks.LOOK_TIMEOUT_SECONDS
-            )
+            notes=start_adapter.fast_model_at(
+                url, timeout_seconds=chatgpt_looks.NOTE_TIMEOUT_SECONDS
+            ),
+            answers=start_adapter.fast_model_at(
+                url, timeout_seconds=chatgpt_looks.ANSWER_TIMEOUT_SECONDS
+            ),
         )
 
     async def look(self, question: str | None, jpeg: bytes) -> str | None:

@@ -52,13 +52,17 @@ final class LiveSession {
       judge: judge,
       startTimer: _startTimer,
     );
-    _reported = _delivery.reports.forEach(_chat.report);
+    _reported = _delivery.reports.forEach((report) {
+      _chat.report(report);
+      _screen?.catchUp();
+    });
     _screen = screen == null
         ? null
         : SharedScreen(
             screen: screen,
             voice: _voice,
             startTimer: _startTimer,
+            isAnswering: () => _looking.isNotEmpty || _delivery.hasNews,
             onActivity: _call.noteActivity,
             onChanged: _onChanged,
             onProblem: _onSharingProblem,
@@ -86,6 +90,9 @@ final class LiveSession {
   final _ended = Completer<CallEnd>();
   LiveApproval? _approval;
   PhoneTask? _phoneTask;
+
+  /// The requests the screen may still answer.
+  final _looking = <String>{};
   int _screenQuestions = 0;
   int _unshownQuestions = 0;
   int _sharingProblems = 0;
@@ -180,6 +187,7 @@ final class LiveSession {
       isTellingNews: _delivery.isTelling,
       screen: _screen?.inCall,
     );
+    _screen?.catchUp();
     switch (event) {
       case CallReady():
         _screen?.onCallReady();
@@ -191,15 +199,22 @@ final class LiveSession {
   }
 
   Future<void> _handOver(String requestId, String text) async {
+    _looking.add(requestId);
     final (:canShowScreen, :canControlPhone) = _phoneAccess();
     final String? messageId;
+    var isOnScreen = false;
     try {
       messageId = await _chat.handOver(
         requestId: requestId,
         text: text,
         canShowScreen: canShowScreen,
         canControlPhone: canControlPhone,
-        lookFirst: _lookFirst,
+        lookFirst: (question, {required needsScreen}) async {
+          final answer = await _lookFirst(question, needsScreen: needsScreen);
+          isOnScreen = answer is SeenOnScreen;
+          if (!isOnScreen) _stopLooking(requestId);
+          return answer;
+        },
       );
     } on Exception {
       _delivery.add(
@@ -211,9 +226,18 @@ final class LiveSession {
         ),
       );
       _call.requestFinished(requestId);
+      _stopLooking(requestId);
       return;
     }
+    if (!isOnScreen) _stopLooking(requestId);
     if (messageId != null) _onRequestSent(messageId);
+  }
+
+  /// After an answer from the screen has become news, so that a new note can't
+  /// come in between.
+  void _stopLooking(String requestId) {
+    _looking.remove(requestId);
+    _screen?.catchUp();
   }
 
   Future<LookAnswer> _lookFirst(
@@ -272,10 +296,12 @@ final class LiveSession {
         _delivery.add(news);
       case NewsWithdrawn(:final newsId):
         _delivery.withdraw(newsId);
+        _screen?.catchUp();
       case ProgressNoted(:final text):
         _delivery.note(text);
       case RequestFinished(:final requestId):
         _call.requestFinished(requestId);
+        _stopLooking(requestId);
       case ApprovalChanged(:final approval):
         _approval = approval;
         _onChanged();

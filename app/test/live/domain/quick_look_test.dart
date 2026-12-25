@@ -84,7 +84,7 @@ void main() {
     }
 
     test('should go on after a slow look', () async {
-      look = QuickLook(reader, patience: const Duration(milliseconds: 200));
+      look = QuickLook(reader, notePatience: const Duration(milliseconds: 200));
       expect(
         await look.describe(_picture(1)),
         const NoNote(problem: LookProblem.tooSlow),

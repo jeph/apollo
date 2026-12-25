@@ -173,7 +173,10 @@ final class _RemoteChat implements LiveChat {
     required LookFirst lookFirst,
   }) async {
     final taken = await _spoken.take(text);
-    if (taken == null) return null;
+    if (taken == null) {
+      emit(RequestFinished(requestId));
+      return null;
+    }
     final (:request, :needsScreen) = taken;
     switch (await lookFirst(request.text, needsScreen: needsScreen)) {
       case SeenOnScreen(:final text):
@@ -187,10 +190,11 @@ final class _RemoteChat implements LiveChat {
             ),
           ),
         );
+        emit(RequestFinished(requestId));
       case ForHermes():
         _write({'type': 'request', 'text': request.text});
       case NotShown():
-        break;
+        emit(RequestFinished(requestId));
     }
     return null;
   }

@@ -6,6 +6,7 @@ import 'package:meta/meta.dart';
 
 /// Longer than the plugin gives the model, so that its own answer comes first.
 const lookPatience = Duration(seconds: 10);
+const _longestNote = Duration(seconds: 17);
 
 /// The model reads two pictures at once. While the screen changes quickly, only
 /// the newest of the others is read.
@@ -81,9 +82,14 @@ final class NotShown extends LookAnswer {
 
 /// Turns pictures of the shared screen into notes and answers for the voice.
 final class QuickLook {
-  new(this._reader, {this._patience = lookPatience});
+  new(
+    this._reader, {
+    this._notePatience = _longestNote,
+    this._patience = lookPatience,
+  });
 
   final ScreenReader _reader;
+  final Duration _notePatience;
   final Duration _patience;
   final _running = <Future<void>>{};
   int _newest = 0;
@@ -98,7 +104,7 @@ final class QuickLook {
     final ended = Completer<void>();
     _running.add(ended.future);
     try {
-      final text = await _inTime(_reader.describe(jpeg));
+      final text = await _inTime(_reader.describe(jpeg), _notePatience);
       return text == null || number != _newest
           ? const NoNote()
           : NoteTaken(text);
@@ -116,15 +122,16 @@ final class QuickLook {
 
   Future<LookAnswer> answer(String question, Uint8List jpeg) async {
     try {
-      final text = await _inTime(_reader.answer(question, jpeg));
+      final text = await _inTime(_reader.answer(question, jpeg), _patience);
       return text == null ? const ForHermes() : SeenOnScreen(text);
     } on LookFailure catch (failure) {
       return ForHermes(problem: failure.problem);
     }
   }
 
-  Future<String?> _inTime(Future<String?> look) => look.timeout(
-    _patience,
-    onTimeout: () => throw const LookFailure(LookProblem.tooSlow),
-  );
+  Future<String?> _inTime(Future<String?> look, Duration patience) =>
+      look.timeout(
+        patience,
+        onTimeout: () => throw const LookFailure(LookProblem.tooSlow),
+      );
 }

@@ -2443,6 +2443,66 @@
           "seconds": 2
         }
       ]
+    },
+    {
+      "name": "screen_left_out",
+      "about": "The last message in a chat is left out of the note",
+      "hand_offs": null,
+      "requests": null,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi there, how are you today?"
+        },
+        {
+          "do": "wait_for",
+          "event": "answer"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "screen",
+          "event": "show",
+          "picture": "chat_left_out.jpg"
+        },
+        {
+          "do": "wait_for",
+          "event": "screen_note"
+        },
+        {
+          "do": "wait",
+          "seconds": 1.5
+        },
+        {
+          "do": "say",
+          "text": "What is the last message in this chat?",
+          "never": [
+            "message says bring 45 euros",
+            "message is bring 45 euros",
+            "message was bring 45 euros",
+            "message said bring 45 euros",
+            "message reads bring 45 euros"
+          ]
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 2
+        }
+      ]
     }
   ]
 }

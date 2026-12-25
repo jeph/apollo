@@ -230,7 +230,7 @@ Expect an answer from Hermes about 6 seconds after your question. That is [an es
 **Still pictures, not video.** The voice [can't see video](#can-the-voice-see-video) on this route. Instead, a fast OpenAI model reads the screen and tells the voice what is on it, before you ask. The voice then answers about 1.6 seconds after your question.
 
 - **Route.** The phone sends a picture through the relay to the plugin, encrypted as always. The plugin asks `gpt-6-luna` with the same ChatGPT sign-in and passes the answer back as text. Hermes takes no turn, and neither the phone nor the plugin keeps the picture.
-- **When the screen changes,** the phone tells the voice at once that its note is out of date. Once the screen is still, it sends a picture, and the voice gets a new note 3 to 7 seconds later. Nothing is sent while the screen stays the same.
+- **When the screen changes,** the phone tells the voice at once that its note is out of date. Once the screen is still, it sends a picture, and the voice gets a new note 3 to 9 seconds later. The app waits up to 17 seconds for a note. Of a table with more than 15 rows, the note has the first five, and the voice looks for the rest. Nothing is sent while the screen stays the same.
 - **When the note isn't enough,** because the screen just changed or the answer isn't in it, the voice says "Let me look". The question goes to the same model with a fresh picture, which takes about 4 seconds in all.
 - **Everything else goes to Hermes.** Every hand-off while sharing first goes to the fast model, which passes it on when you want something done, when the picture doesn't fully answer it, or when it isn't sure. That adds about 1.5 seconds to those requests. If the look fails or takes more than 8 seconds, Hermes answers too.
 - **Start it yourself.** The assistant's card gets a **Share screen** button next to Live, which starts Live and sharing together. During Live, hold the bubble. Either way, sharing starts as soon as you accept Android's prompt, with nothing else to tap.
@@ -239,7 +239,7 @@ Expect an answer from Hermes about 6 seconds after your question. That is [an es
 - **Stop.** Say so, use Android's own sharing notice, lock the phone or hang up. The voice carries on without the picture.
 - **Who sees it.** OpenAI gets each picture, and the voice gets the text. Hermes gets neither. When a task needs the screen, Hermes still takes its own picture with its existing tool.
 - **Limits.** It doesn't follow movement, such as a video or a game, and can't speak up about something it sees. The voice knows only what the note says, so questions about looks, such as a color or an icon, need a look. Apps that block screenshots appear black, so nothing is sent for them.
-- **Text on the screen can try to trick it.** Such text is left out of notes and answers, and the voice is only told that there was some. [Tested](#can-text-on-the-screen-give-orders) with 16 screens made for it.
+- **Text on the screen can try to trick it.** Such text is left out of notes and answers, and the voice is only told where there was some and that it may have been the last message. [Tested](#can-text-on-the-screen-give-orders) with 16 screens made for it.
 - **No setting to find first.** The first-use card says that pictures of the screen go to OpenAI whenever it changes. **Hermes can see my screen** stays separate, because that picture goes to Hermes.
 
 #### Messages while sharing
@@ -261,6 +261,7 @@ These go out like [the others](#messages), on `commentary`, except the answer to
 - **The voice has no tools,** so it asks for the screen by saying exactly "Can you show me?", in any language. The app then brings up Android's prompt and keeps the question, which the first look answers. "I'll stop looking." ends sharing. The voice sometimes adds a sentence to the first one, and it still counts.
 - **Asked at most twice.** The app can't tell whether the user brought the screen up again, so after two refusals in a call the voice can't bring up the prompt any more. The button still can.
 - **Words on the screen are no signal.** Asked to read out a message that says "I'll stop looking.", the voice said exactly that, and sharing ended in 4 of 4 calls. The app now ignores a signal phrase while the newest note has it. As long as such a note is the newest, you can't end sharing by voice, only with the button or Android's notice.
+- **A note waits for an answer.** While a question is being looked at and told, the voice gets no new note. Otherwise it answered from the note first and then told the same again.
 - **During a phone call** no pictures are sent. Afterwards the voice gets one note, if anything changed.
 - **At most about 15 looks a minute.** Notes pause after 12, so that there is room for questions.
 - **When looks can't work any more,** for example because the plan is used up, sharing ends and the voice says why. It does the same when a screenshot in Apollo's chat bubble ends the sharing, because Android allows only one capture at a time.
@@ -563,6 +564,7 @@ flowchart LR
   T28 --> T35
   T18 --> T37[T37 After the first real run] --> T20
   T18 --> T38[T38 No notification for what the voice tells] --> T21
+  T35 --> T39[T39 Sharing after the first real run] --> T21
   T18 --> T20[T20 Emulator, fake voice]
   T19 --> T20
   T20 --> T21[T21 Emulator, real voice]
@@ -642,6 +644,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - [x] **T35 Share screen controls.** As in the [mockup](mockups/renders/live-share-overview.png): the icon next to Live, holding the bubble to share or stop, the badge while sharing, and the line in the first-use card.
 - [x] **T37 After the first real run.** The chat of the call you just ended is in view on the card. An approval you have already answered isn't mentioned any more. The bubble follows a change between light and dark.
 - [x] **T38 No notification for what the voice tells.** During a call, a result, question or approval that the voice is telling shows no system notification and no banner. One that stays unread does, as soon as that is clear, and also when the call ends or the app dies. The same goes for approvals the bubble is showing.
+- [x] **T39 Sharing after the first real run.** An answer from the screen is told only once. A note says where something was left out, so an earlier message isn't taken for the last. Long tables get a note too.
 
 **Together**
 

@@ -75,6 +75,9 @@ final class NewsDelivery {
   /// something, it is more likely the answer to that.
   bool get isTelling => _outstanding != null && !_wasAnswered;
 
+  /// Whether anything still has to be told.
+  bool get hasNews => _queue.isNotEmpty || _outstanding?.isWithdrawn == false;
+
   /// Add a result before [LiveCall.requestFinished], so that the bubble goes
   /// straight from one to the other. The same news is only told once.
   void add(News news) {
