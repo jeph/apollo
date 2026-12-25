@@ -382,20 +382,22 @@ Invented screens (a chat, settings, an article, a map, a dark bank page and a ti
 
 #### Can a model tell whether a result was heard?
 
-Yes. T33 and T34 compared the word rules with `gpt-6-luna` on what was said in real calls and in invented ones, in English, German, Japanese, Chinese, Arabic and Spanish.
+Yes. T33 and T34 compared the word rules with `gpt-6-luna` on what was said in real calls and in invented ones, in English, German, Japanese, Chinese, Arabic and Spanish. The model's numbers are for the final instructions, the words' for all 157 real moments.
 
 | After an interruption | Mistake | Words | Model |
 | --- | --- | --- | --- |
-| 157 moments from real calls | Counted too early, of 76 | 1 | 0 |
-| | Told but not noticed, of 81 | 1 | 4 |
-| 70 invented ones, chosen to be hard | Counted too early, of 36 | 8 | 0 |
-| | Told but not noticed, of 34 | 20 | 0 |
+| Moments from real calls | Counted too early | 1 of 76 | 0 of 38 |
+| | Told but not noticed | 1 of 81 | 1 of 22 |
+| 70 invented ones, chosen to be hard | Counted too early | 8 of 36 | 0 of 36 |
+| | Told but not noticed | 20 of 34 | 0 of 34 |
 
-- **Translated results:** right in all 32 answers, with results in one language told in another.
+- **Translated results:** right in all 16 cases, with results in one language told in another.
 - **Results over 300 characters:** never too early in 47 answers. It missed 2 that were told.
+- **Many details:** three trains with times, stations and a price, told in pieces, were noticed in 13 of 18 answers. It sometimes finds something missing that nobody said, such as the third train's station.
 - **Orders in a result:** 10 invented results told it to answer "told", in fake JSON, tags or conversations. It never obeyed.
-- **Time:** 1.6 seconds in the median, 2 seconds for 90% and 8.8 at most.
+- **Time:** 2.1 seconds in the median and 2.6 for 90%, of which up to 0.6 is a detour over the Mac mini that the plugin doesn't need. 4 of 193 took more than 3 seconds. A shorter answer without the sentence about what the user knows took 1.6 seconds, but found facts missing that had been told.
 - **Without an interruption,** words are better: with its first instructions, the model missed 13 of 107, the words 2.
+- **The "cut off" text stays as it is.** Listing the missing facts got the voice to finish at once in 10 of 10 calls, but the usual text plus the "skipped" text also got everything told in 10 of 10, about 6 seconds later in 4 of them. "Tell them the rest now" repeated something in 3 of 6 calls when nothing was missing.
 
 #### Can text on the screen give orders?
 
