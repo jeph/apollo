@@ -97,8 +97,8 @@ final class NewsDelivery {
     _earlyNotes.add(text);
   }
 
-  /// For news the user has read, answered or decided in the chat, and for what
-  /// Hermes took back. It is not reported.
+  /// For news the user has answered or decided in the chat, for what Hermes
+  /// took back, and for a deleted chat. It is not reported.
   void withdraw(String newsId) {
     _queue.removeWhere((news) => news.id == newsId);
     _noteSettled(newsId);

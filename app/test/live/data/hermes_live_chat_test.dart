@@ -673,7 +673,7 @@ There is a file in the chat: times.csv.''',
       expect(await call.readThrough, 5);
     });
 
-    test('should not be told once they read it in the chat', () async {
+    test('should still be told when they have the chat open', () async {
       final call = await _Call.start();
       final first = await call.askAndStart('item_1', 'Find a train', 1);
       await call.hear([_message(_answered(2, 'At 9.')), _finished(first)]);
@@ -681,24 +681,28 @@ There is a file in the chat: times.csv.''',
 
       await call.stack.service.markRead(_chat, 2);
       final second = await call.askAndStart('item_2', 'Book a table', 3);
-      final withdrawn = await call.news;
+      final afterRead = await call.news;
       await call.hear([
         _message(_answered(4, 'Booked.')),
         const ChatConversationReadEvent(conversationId: _chat, throughId: 4),
         _finished(second),
       ]);
 
-      expect(withdrawn, isEmpty);
-      expect(await call.news, ['finished item_2', 'phone off limits']);
+      expect(afterRead, isEmpty);
+      expect(await call.news, [
+        'result for "Book a table"\n→ Booked.',
+        'finished item_2',
+        'phone off limits',
+      ]);
     });
 
-    test('should be withdrawn when they read it first', () async {
+    test('should be withdrawn when they delete the chat', () async {
       final call = await _Call.start();
       final id = await call.askAndStart('item_1', 'Find a train', 1);
       await call.hear([_message(_answered(2, 'At 9.')), _finished(id)]);
       await call.news;
 
-      await call.stack.service.markRead(_chat, 2);
+      await call.stack.service.deleteConversation(_chat);
 
       expect(await call.news, ['withdrawn 2']);
     });

@@ -217,7 +217,7 @@ After an interruption, or when the words don't show it, the plugin asks `gpt-6-l
 
 In [tests](#can-a-model-tell-whether-a-result-was-heard) it never counted a result too early. It is sometimes too strict instead, so a result can come up again or stay unread although you heard it.
 
-The result stays in the chat either way.
+The result stays in the chat either way. Reading it there doesn't count as heard: an open chat marks every result as read at once, and the voice would never learn of it. Only answering a question, deciding an approval or deleting the chat takes news back.
 
 ### Seeing the screen
 

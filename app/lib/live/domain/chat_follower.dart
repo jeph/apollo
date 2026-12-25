@@ -186,16 +186,16 @@ final class ChatFollower {
     _advanceRead();
   }
 
-  void onReadThrough(int messageId) {
-    for (final id in _read.markReadThrough(messageId)) {
-      if (!_told.add(id)) _emit(NewsWithdrawn('$id'));
-    }
-  }
+  /// The voice still tells it. The chat may just be open during the call, and
+  /// the voice can only answer questions about what it knows.
+  void onReadThrough(int messageId) => _read.markReadThrough(messageId);
 
   void onDeleted() {
     _turn = null;
     openMessageIds.forEach(dropRequest);
-    onReadThrough(_lastMessageId);
+    for (final id in _read.markReadThrough(_lastMessageId)) {
+      if (!_told.add(id)) _emit(NewsWithdrawn('$id'));
+    }
   }
 
   void _onMessage(IncomingChatMessage message) {

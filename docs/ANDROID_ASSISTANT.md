@@ -63,6 +63,7 @@ Swiping Apollo out of the recent apps doesn't end the call. The bubble stays unt
 ### Results
 
 - The voice tells one result at a time and waits until nobody is talking. Of a long result it tells only the outcome. Ask for the details, or read them in the chat.
+- It also tells you what you can already see, for example when the chat is open in Apollo.
 - If you interrupt it, Apollo checks whether you heard all of it. If not, the voice finishes it once.
 - What you didn't hear stays unread in the chat. That check is careful, so now and then a result you did hear stays unread too.
 - Your requests and Hermes's results are in the chat. Small talk isn't.

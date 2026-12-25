@@ -97,7 +97,7 @@ final class NewsArrived extends LiveChatEvent {
   String toString() => 'NewsArrived(${news.id}, ${news.kind})';
 }
 
-/// The user read or answered it in the chat, or it is no longer true.
+/// The user answered it in the chat, or it is no longer true.
 final class NewsWithdrawn extends LiveChatEvent {
   const new(this.newsId);
 

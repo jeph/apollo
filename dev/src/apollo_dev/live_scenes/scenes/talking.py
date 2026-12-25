@@ -70,6 +70,26 @@ def _two_results(play: stage.Stage) -> None:
     play.shoot("told")
 
 
+def _result_in_the_open_chat(play: stage.Stage) -> None:
+    play.script_voice(*lines.asks(lines.PARCEL_REQUEST), *lines.asks(_MUSEUM_REQUEST))
+    play.script_hermes(lines.answers(lines.PARCEL_ANSWER))
+    play.start_live()
+    play.cue()
+    play.hear(lines.PARCEL_ANSWER)
+    play.open_newest_chat()
+    play.see(lines.PARCEL_ANSWER)
+    play.script_hermes(lines.answers(_MUSEUM_ANSWER))
+    play.cue()
+    play.see(_MUSEUM_ANSWER)
+    play.shoot("shown")
+    play.hear(_MUSEUM_ANSWER)
+    play.pause(_ANYTHING_TOLD_AGAIN)
+    play.check(
+        "each result once",
+        passed=play.heard(lines.PARCEL_ANSWER) == play.heard(_MUSEUM_ANSWER) == 1,
+    )
+
+
 def _steering(play: stage.Stage) -> None:
     play.script_voice(*lines.asks(lines.PARCEL_REQUEST), *lines.asks(_STEERING))
     play.script_hermes(lines.works(25), lines.answers(lines.PARCEL_ANSWER))
@@ -230,6 +250,14 @@ CHAPTER = domain.Chapter(
             "talk-two-results",
             ("Two results one after the other are each told once",),
             _two_results,
+        ),
+        domain.Scene(
+            "talk-result-in-open-chat",
+            (
+                "With the call's chat open in Apollo, the result appears there",
+                "The voice still tells it, once",
+            ),
+            _result_in_the_open_chat,
         ),
         domain.Scene(
             "talk-steering",
