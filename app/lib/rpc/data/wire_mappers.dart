@@ -403,6 +403,7 @@ RpcHistoryMessage historyMessageFromWire(HistoryMessageWire wire) {
     steps: wire.steps.map(activityStepFromWire).toList(growable: false),
     mergedClientMessageIds: wire.mergedClientMessageIds ?? const [],
     steeringLines: wire.steeringLines ?? const [],
+    spokenLines: _spokenLinesFromWire(wire.spokenLines),
     attachments: _attachmentsFromWire(wire.attachments),
   );
 }
@@ -490,6 +491,7 @@ MessageServerEvent messageServerEventFromWire(MessageEventParams wire) {
     attachments: _attachmentsFromWire(wire.attachments),
     mergedClientMessageIds: wire.mergedClientMessageIds ?? const [],
     steeringLines: wire.steeringLines ?? const [],
+    spokenLines: _spokenLinesFromWire(wire.spokenLines),
   );
 }
 
@@ -525,6 +527,21 @@ SaidLineWire saidLineToWire(SaidLine line) => SaidLineWire(
   text: line.text,
   cutOff: line.isCutOff ? true : null,
 );
+
+SpokenLineWire spokenLineToWire(SpokenLine line) => SpokenLineWire(
+  speaker: line.isUser ? WireSpeaker.USER : WireSpeaker.VOICE,
+  text: line.text,
+  isRequest: line.isRequest ? true : null,
+);
+
+List<SpokenLine> _spokenLinesFromWire(List<SpokenLineWire>? lines) => [
+  for (final line in lines ?? const <SpokenLineWire>[])
+    (
+      isUser: line.speaker == WireSpeaker.USER,
+      isRequest: line.isRequest ?? false,
+      text: line.text,
+    ),
+];
 
 SpokenTurnWire spokenTurnToWire(SpokenTurn turn) => SpokenTurnWire(
   speaker: turn.isUser ? WireSpeaker.USER : WireSpeaker.VOICE,
@@ -721,6 +738,13 @@ Iterable<RpcServerEvent> parseServerEvents({
               conversationId: wire.conversationId,
               picture: wire.picture ?? true,
               elements: wire.elements ?? false,
+            ),
+          ],
+          spokenLines: (wire) => [
+            SpokenLinesServerEvent(
+              conversationId: wire.conversationId,
+              messageId: wire.messageId,
+              lines: _spokenLinesFromWire(wire.lines),
             ),
           ],
           step: (wire) => [stepServerEventFromWire(wire)],

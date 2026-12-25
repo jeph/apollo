@@ -90,7 +90,7 @@ Changes to older messages. Asking for "everything after" misses a change to a me
 - While connected, the plugin sends the changed message again under its ID, and the app replaces its copy.
 - When a conversation is first opened on a connection, the app sends a fingerprint of its cached page. The plugin compares it with the same page in Apollo's database and sends a fresh copy if anything changed. Older pages are checked as the user scrolls.
 
-Files delivered with an existing reply update that message under its original ID. Deleting a conversation removes its history and linked Hermes sessions.
+What was said in a Live call is stored with the messages Hermes got or sent, not as messages of its own. So it never counts as unread, and search doesn't cover it. Files delivered with an existing reply update that message under its original ID. Deleting a conversation removes its history and linked Hermes sessions.
 
 ### Search
 
@@ -448,7 +448,8 @@ Calls from the app:
 | `sync` | Pages of changes to conversation summaries, Inbox cards and pending prompts since the app last synced |
 | `history` | One conversation's messages and steps. Either a page before or after a given message, or the newest page. The app can send its fingerprint of a page it holds, answered with "nothing changed" or the fresh page |
 | `search` | A page of conversations with their newest matching message and a short excerpt marking the matched words |
-| `send` | A message for a conversation |
+| `send` | A message for a conversation. From Live, it comes with what was said in the call before it |
+| `add_spoken_lines` | What was said in a Live call after its last request. The plugin adds it to the newest message |
 | `respond` | The answer to a question, an approval or a menu, including Skip and Cancel |
 | `stop` | Stop the running task in a conversation |
 | `ack` | Acknowledge a live notification by `event_id` while the app is on screen, or say that the voice of a Live call left it unread. This also covers prompts, failures and Inbox arrivals without a chat message ID. |
@@ -470,6 +471,7 @@ Events from the plugin:
 |---|---|
 | `synced` | The first page of the sync asked for in `hello`, or nothing if it failed. The app then asks with `sync` |
 | `message` | The current version of one message from the user or Hermes. Replaces any copy the app holds under the same ID |
+| `spoken_lines` | What was said around a stored message in a Live call. Replaces only that part of the message |
 | `delta` | The next part of an answer being written. Live only, never stored |
 | `step` | A thought or tool call starting or finishing |
 | `step_delta` | The next part of a thought being written. Appends to the step with that ID |

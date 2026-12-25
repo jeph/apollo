@@ -508,6 +508,31 @@ final class ChatIncomingMessageEvent extends ChatGatewayEvent {
   int get hashCode => Object.hash(message, eventId);
 }
 
+/// Something was said in a Live call after the message, without a new one.
+@immutable
+final class ChatSpokenLinesEvent extends ChatGatewayEvent {
+  const new({
+    required this.conversationId,
+    required this.messageId,
+    required this.lines,
+  });
+
+  final String conversationId;
+  final int messageId;
+  final List<SpokenLine> lines;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ChatSpokenLinesEvent &&
+      other.conversationId == conversationId &&
+      other.messageId == messageId &&
+      listsEqual(lines, other.lines);
+
+  @override
+  int get hashCode =>
+      Object.hash(conversationId, messageId, Object.hashAll(lines));
+}
+
 @immutable
 final class ChatDeltaEvent extends ChatGatewayEvent {
   new({
@@ -829,7 +854,14 @@ abstract interface class ChatGatewayClient implements PhoneAnswers {
     bool canControlPhone = false,
     bool fromLive = false,
     List<SpokenTurn> callContext = const [],
+    List<SpokenLine> spokenLines = const [],
     bool resumeUpload = false,
+  });
+
+  /// Adds to the newest message of the chat. False when there is none.
+  Future<bool> addSpokenLines({
+    required String conversationId,
+    required List<SpokenLine> lines,
   });
 
   Future<String> downloadAttachment(

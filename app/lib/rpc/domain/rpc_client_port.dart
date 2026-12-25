@@ -57,6 +57,7 @@ abstract interface class ApolloRpcClient {
     bool canControlPhone = false,
     bool fromLive = false,
     List<SpokenTurn> callContext = const [],
+    List<SpokenLine> spokenLines = const [],
     bool resumeUpload = false,
   });
 
@@ -74,6 +75,11 @@ abstract interface class ApolloRpcClient {
   });
 
   Future<void> ack({required String eventId, bool isSeen = true});
+
+  Future<bool> addSpokenLines({
+    required String conversationId,
+    required List<SpokenLine> lines,
+  });
 
   Future<bool> cancelQueued({
     required String conversationId,

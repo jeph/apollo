@@ -42,6 +42,11 @@ GET_ATTACHMENT = Method(
 CANCEL_QUEUED = Method(
     domain.METHOD_CANCEL_QUEUED, wire.CancelQueuedParams, wire.CancelQueuedResult
 )
+ADD_SPOKEN_LINES = Method(
+    domain.METHOD_ADD_SPOKEN_LINES,
+    wire.AddSpokenLinesParams,
+    wire.AddSpokenLinesResult,
+)
 STOP = Method(domain.METHOD_STOP, wire.StopParams, wire.StopResult)
 SYNC = Method(domain.METHOD_SYNC, wire.SyncParams, wire.SyncResult)
 READ_INBOX = Method(
@@ -94,6 +99,7 @@ METHODS = (
     SEND,
     GET_ATTACHMENT,
     CANCEL_QUEUED,
+    ADD_SPOKEN_LINES,
     STOP,
     SYNC,
     READ_INBOX,
@@ -118,6 +124,7 @@ EVENTS = {
     domain.EVENT_TURN: wire.TurnEventParams,
     domain.EVENT_MESSAGE: wire.MessageEventParams,
     domain.EVENT_PENDING_MESSAGE: wire.PendingMessageParams,
+    domain.EVENT_SPOKEN_LINES: wire.SpokenLinesEventParams,
     domain.EVENT_DELTA: wire.DeltaEventParams,
     domain.EVENT_STEP: wire.StepEventParams,
     domain.EVENT_STEP_DELTA: wire.StepDeltaEventParams,

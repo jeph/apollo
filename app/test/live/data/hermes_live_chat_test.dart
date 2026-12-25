@@ -30,6 +30,7 @@ final Map<String, dynamic> _wireTypes =
         as Map<String, dynamic>;
 final int _maxTurns = _limit('SendParams', 'call_context', 'maxItems');
 final int _maxTurnLength = _limit('SpokenTurnWire', 'text', 'maxLength');
+final int _maxLines = _limit('SendParams', 'spoken_lines', 'maxItems');
 
 /// What Hermes refuses to go beyond.
 int _limit(String type, String field, String limit) {
@@ -305,6 +306,22 @@ final class _Call {
   void report(String newsId, NewsOutcome outcome) =>
       live.report((newsId: newsId, outcome: outcome));
 
+  /// A request is marked with "→", because Hermes got it.
+  static List<String> describeLines(List<SpokenLine> lines) => [
+    for (final (:isUser, :isRequest, :text) in lines)
+      '${isUser ? 'User' : 'Voice'}${isRequest ? ' →' : ':'} $text',
+  ];
+
+  List<List<String>> get chatLines => [
+    for (final sent in gateway.sentMessages) describeLines(sent.spokenLines),
+  ];
+
+  Future<List<List<String>>> endCall() async {
+    await live.close();
+    await pumpEventQueue();
+    return [for (final added in gateway.addedLines) describeLines(added.lines)];
+  }
+
   Future<int?> get readThrough async {
     await pumpEventQueue();
     final conversation = await stack.service.watchConversation(_chat).first;
@@ -313,6 +330,170 @@ final class _Call {
 }
 
 void main() {
+  group('The chat of a call', () {
+    test(
+      'should show what the voice answered itself before a request',
+      () async {
+        final call = await _Call.start();
+        call
+          ..userSays('What is the capital of Portugal?')
+          ..voiceSays('Lisbon.');
+
+        await call.ask('item_1', 'Find a train there');
+
+        expect(call.chatLines, [
+          [
+            'User: What is the capital of Portugal?',
+            'Voice: Lisbon.',
+            'User → Find a train there',
+          ],
+        ]);
+      },
+    );
+
+    test('should show a request that took a question from the voice', () async {
+      final call = await _Call.start();
+      call
+        ..userSays("Text Ana that I'm late")
+        ..voiceSays('To Ana Silva, shall I?');
+
+      await call.ask('item_1', 'Yes.');
+
+      expect(call.chatLines, [
+        [
+          "User → Text Ana that I'm late",
+          'Voice: To Ana Silva, shall I?',
+          'User → Yes.',
+        ],
+      ]);
+    });
+
+    test('should leave out answers from Hermes and what the voice says when it '
+        'hands over', () async {
+      final call = await _Call.start();
+      await call.ask('item_1', 'Find a train', answer: 'Let me look.');
+      call.voiceSays('It leaves at 9.', isTellingNews: true);
+
+      await call.ask('item_2', 'Book it');
+
+      expect(call.chatLines, [
+        ['User → Find a train'],
+        ['User → Book it'],
+      ]);
+    });
+
+    test('should show what the voice said before it told an answer in the same '
+        'breath', () async {
+      final call = await _Call.start();
+      await call.ask('item_1', 'Find a train');
+      call
+        ..userSays('How are you?')
+        ..voiceSays('Great.', turnId: 'voice', turn: VoiceTurn.ongoing)
+        ..voiceSays(
+          'Great. It leaves at 9.',
+          turnId: 'voice',
+          isTellingNews: true,
+        );
+
+      expect(await call.endCall(), [
+        ['User: How are you?', 'Voice: Great.'],
+      ]);
+    });
+
+    test(
+      'should leave out an answer from Hermes that the user interrupts',
+      () async {
+        final call = await _Call.start();
+        await call.ask('item_1', 'Find a train');
+        call
+          ..userSays('How are you?')
+          ..voiceSays('Great.')
+          ..voiceSays(
+            'It leaves',
+            turnId: 'news',
+            turn: VoiceTurn.ongoing,
+            isTellingNews: true,
+          )
+          ..userSays('Book it')
+          ..voiceSays('It leaves at', turnId: 'news', turn: VoiceTurn.cutOff);
+
+        final handOver = call.handOverOnly('item_2', 'Book it');
+        call.voiceSays('On it.');
+        await handOver;
+        await pumpEventQueue();
+
+        expect(call.chatLines.last, [
+          'User → How are you?',
+          'Voice: Great.',
+          'User → Book it',
+        ]);
+      },
+    );
+
+    test('should get what is said after the last request', () async {
+      final call = await _Call.start();
+      await call.ask('item_1', 'Find a train');
+      call
+        ..userSays('Thanks! 🚆')
+        ..voiceSays("You're welcome.");
+
+      expect(await call.endCall(), [
+        ['User: Thanks! 🚆', "Voice: You're welcome."],
+      ]);
+    });
+
+    test('should not exist when Hermes was asked nothing', () async {
+      final call = await _Call.start(conversationId: null);
+      call
+        ..userSays('How are you?')
+        ..voiceSays('Great.');
+
+      expect(await call.endCall(), isEmpty);
+      expect(call.gateway.sentMessages, isEmpty);
+      expect(await call.stack.service.watchConversations().first, isEmpty);
+    });
+
+    test(
+      'should show an answer from the screen with the next request',
+      () async {
+        final call = await _Call.start()
+          ..look = (_) async => const SeenOnScreen('It leaves at 14:31.');
+        await call.ask('item_1', 'When does it leave?');
+        call.look = (_) async => const ForHermes();
+
+        await call.ask('item_2', 'Book it');
+
+        expect(call.chatLines, [
+          [
+            'User: When does it leave?',
+            'Voice: It leaves at 14:31.',
+            'User → Book it',
+          ],
+        ]);
+      },
+    );
+
+    test('should get the latest of a long call', () async {
+      final call = await _Call.start();
+      for (var i = 0; i < 100; i++) {
+        call
+          ..userSays('Fact $i? ${'🚆' * 1000}')
+          ..voiceSays('Yes.');
+      }
+
+      await call.ask('item_1', 'Text it to Ana.');
+
+      final lines = call.gateway.sentMessages.single.spokenLines;
+      expect(lines, hasLength(_maxLines));
+      expect(lines.last.text, 'Text it to Ana.');
+      expect(
+        lines.map((line) => line.text.length),
+        everyElement(lessThanOrEqualTo(1000)),
+      );
+      expect(lines[1].text, startsWith('…🚆'));
+    });
+  });
+
   group('A request from the voice', () {
     test('should be sent once, marked as from Live and with the access '
         'the user gives', () async {
@@ -330,6 +511,7 @@ void main() {
           canShowScreen: true,
           canControlPhone: true,
           fromLive: true,
+          spokenLines: [(isUser: true, isRequest: true, text: 'Find a train')],
         ),
       ]);
     });

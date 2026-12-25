@@ -1,0 +1,39 @@
+from __future__ import annotations
+
+import dataclasses
+from typing import TYPE_CHECKING
+
+from apollo_plugin.live import call_context
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+MAX_LINES = 100
+
+
+@dataclasses.dataclass(frozen=True)
+class SpokenLine:
+    speaker: call_context.Speaker
+    text: str
+    is_request: bool = False
+
+
+@dataclasses.dataclass(frozen=True)
+class SpokenLinesEvent:
+    conversation_id: str
+    message_id: int
+    lines: tuple[SpokenLine, ...]
+
+
+def merge(
+    requests: Iterable[tuple[str, tuple[SpokenLine, ...]]],
+) -> tuple[SpokenLine, ...]:
+    """Join the lines of several requests, of which only some were spoken."""
+    merged: list[SpokenLine] = []
+    has_spoken = False
+    for text, lines in requests:
+        has_spoken = has_spoken or bool(lines)
+        merged.extend(
+            lines or (SpokenLine(call_context.Speaker.USER, text, is_request=True),)
+        )
+    return tuple(merged) if has_spoken else ()

@@ -10,7 +10,7 @@ import sqlalchemy.exc
 from sqlalchemy import orm as sa_orm
 
 from apollo_plugin.chat import domain as chat_domain
-from apollo_plugin.chat import history
+from apollo_plugin.chat import history, talk
 from apollo_plugin.storage import sqlalchemy_db
 
 if TYPE_CHECKING:
@@ -51,6 +51,7 @@ class MessageRow(sqlalchemy_db.ApolloSqlBase):
             and event.steps is not None,
             merged_client_message_ids=event.merged_client_message_ids,
             steering_lines=event.steering_lines,
+            spoken_lines=event.spoken_lines,
         )
 
 
@@ -108,6 +109,27 @@ class SqlAlchemyMessageStore:
     def contains_client(self, client_message_id: str) -> bool:
         with self._transaction() as session:
             return session.get(ClientMessageRow, client_message_id) is not None
+
+    def append_spoken_lines(
+        self, conversation_id: str, lines: tuple[talk.SpokenLine, ...]
+    ) -> talk.SpokenLinesEvent | None:
+        latest = (
+            sqlalchemy.select(MessageRow)
+            .where(MessageRow.conversation_id == conversation_id)
+            .order_by(MessageRow.message_id.desc())
+            .limit(1)
+        )
+        with self._transaction() as session:
+            row = session.scalar(latest)
+            if row is None:
+                return None
+            event = row.event()
+            all_lines = (*event.spoken_lines, *lines)
+            row.payload = _EVENT.dump_json(
+                dataclasses.replace(event, spoken_lines=all_lines),
+                exclude={"message_id"},
+            )
+            return talk.SpokenLinesEvent(conversation_id, row.message_id, all_lines)
 
     def latest(
         self, conversation_id: str | None = None

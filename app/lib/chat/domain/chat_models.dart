@@ -8,6 +8,10 @@ enum ChatMessageRole { user, assistant }
 /// What the user or the voice said in a Live call before the other spoke.
 typedef SpokenTurn = ({bool isUser, String text});
 
+/// A line of a Live call as the chat shows it. `isRequest` is whether it is
+/// what Hermes was asked, not only talk with the voice.
+typedef SpokenLine = ({bool isUser, bool isRequest, String text});
+
 typedef SyncPosition = ({String? conversationCursor, int inboxRevision});
 
 enum OutboxMessageStatus { pending, sending, failed }
@@ -184,6 +188,7 @@ final class ChatMessage {
     required this.content,
     required DateTime createdAt,
     List<String> steeringParts = const [],
+    List<SpokenLine> spokenLines = const [],
     this.localId,
     this.serverMessageId,
     String? clientMessageId,
@@ -194,6 +199,9 @@ final class ChatMessage {
        steeringParts = steeringParts.isEmpty
            ? const []
            : List.unmodifiable(steeringParts),
+       spokenLines = spokenLines.isEmpty
+           ? const []
+           : List.unmodifiable(spokenLines),
        conversationId = validateConversationId(conversationId),
        clientMessageId = clientMessageId == null
            ? null
@@ -214,6 +222,11 @@ final class ChatMessage {
   final ChatMessageRole role;
   final String content;
   final List<String> steeringParts;
+
+  /// What was said in a Live call before this message and, in the last one of
+  /// the call, after it. If it has requests, the chat shows them instead
+  /// of [content].
+  final List<SpokenLine> spokenLines;
   final DateTime createdAt;
   final List<ChatAttachment> attachments;
   final StoredActivity? storedActivity;
@@ -243,6 +256,7 @@ final class ChatMessage {
         other.role == role &&
         other.content == content &&
         listsEqual(steeringParts, other.steeringParts) &&
+        listsEqual(spokenLines, other.spokenLines) &&
         listsEqual(attachments, other.attachments) &&
         other.createdAt == createdAt &&
         other.storedActivity == storedActivity &&
@@ -258,6 +272,7 @@ final class ChatMessage {
     role,
     content,
     Object.hashAll(steeringParts),
+    Object.hashAll(spokenLines),
     createdAt,
     Object.hashAll(attachments),
     storedActivity,
@@ -317,6 +332,7 @@ final class IncomingChatMessage {
     required this.content,
     required DateTime createdAt,
     List<String> steeringParts = const [],
+    List<SpokenLine> spokenLines = const [],
     this.serverMessageId,
     this.clientMessageId,
     List<String> mergedClientMessageIds = const [],
@@ -326,6 +342,9 @@ final class IncomingChatMessage {
        steeringParts = steeringParts.isEmpty
            ? const []
            : List.unmodifiable(steeringParts),
+       spokenLines = spokenLines.isEmpty
+           ? const []
+           : List.unmodifiable(spokenLines),
        conversationId = validateConversationId(conversationId),
        createdAt = createdAt.toUtc(),
        mergedClientMessageIds = List.unmodifiable(mergedClientMessageIds),
@@ -337,6 +356,7 @@ final class IncomingChatMessage {
   final ChatMessageRole role;
   final String content;
   final List<String> steeringParts;
+  final List<SpokenLine> spokenLines;
   final DateTime createdAt;
   final List<ChatAttachment> attachments;
   final List<ActivityStep>? steps;
@@ -351,6 +371,7 @@ final class IncomingChatMessage {
       role: role,
       content: content,
       steeringParts: steeringParts,
+      spokenLines: spokenLines,
       createdAt: createdAt,
       steps: steps ?? const [],
       attachments: attachments,
@@ -368,6 +389,7 @@ final class IncomingChatMessage {
       steps: nextSteps,
       mergedClientMessageIds: mergedClientMessageIds,
       steeringParts: steeringParts,
+      spokenLines: spokenLines,
       attachments: attachments,
     );
   }
@@ -385,6 +407,7 @@ final class IncomingChatMessage {
         other.role == role &&
         other.content == content &&
         listsEqual(steeringParts, other.steeringParts) &&
+        listsEqual(spokenLines, other.spokenLines) &&
         listsEqual(attachments, other.attachments) &&
         other.createdAt == createdAt &&
         listsEqual(other.steps, steps);
@@ -398,6 +421,7 @@ final class IncomingChatMessage {
     role,
     content,
     Object.hashAll(steeringParts),
+    Object.hashAll(spokenLines),
     createdAt,
     Object.hashAll(attachments),
     steps == null ? null : Object.hashAll(steps!),
@@ -436,6 +460,7 @@ final class OutboxMessage {
     this.canControlPhone = false,
     this.fromLive = false,
     List<SpokenTurn> callContext = const [],
+    List<SpokenLine> spokenLines = const [],
     this.status = OutboxMessageStatus.pending,
     this.attemptCount = 0,
     this.errorMessage,
@@ -444,6 +469,7 @@ final class OutboxMessage {
        text = validateOutgoingMessageText(text, attachments: attachments),
        attachments = List.unmodifiable(attachments),
        callContext = List.unmodifiable(callContext),
+       spokenLines = List.unmodifiable(spokenLines),
        createdAt = createdAt.toUtc(),
        updatedAt = updatedAt.toUtc() {
     if (inboxCardId case final id? when id <= 0) {
@@ -476,6 +502,9 @@ final class OutboxMessage {
 
   /// What was said in the call before it. Only Hermes gets to see this.
   final List<SpokenTurn> callContext;
+
+  /// What the chat shows of the call up to here.
+  final List<SpokenLine> spokenLines;
   final OutboxMessageStatus status;
   final int attemptCount;
   final String? errorMessage;
@@ -495,6 +524,7 @@ final class OutboxMessage {
             other.canControlPhone == canControlPhone &&
             other.fromLive == fromLive &&
             listsEqual(callContext, other.callContext) &&
+            listsEqual(spokenLines, other.spokenLines) &&
             other.status == status &&
             other.attemptCount == attemptCount &&
             other.errorMessage == errorMessage &&
@@ -513,6 +543,7 @@ final class OutboxMessage {
     canControlPhone,
     fromLive,
     Object.hashAll(callContext),
+    Object.hashAll(spokenLines),
     status,
     attemptCount,
     errorMessage,

@@ -8,7 +8,7 @@ import enum
 import re
 from typing import TYPE_CHECKING, Protocol, TypeAlias
 
-from apollo_plugin.chat import activity
+from apollo_plugin.chat import activity, talk
 from apollo_plugin.chat import attachments as media
 from apollo_plugin.inbox import domain as inbox_domain
 
@@ -106,6 +106,7 @@ class SendMessageRequest:
     can_control_phone: bool = False
     from_live: bool = False
     call_context: tuple[live_context.SpokenTurn, ...] = ()
+    spoken_lines: tuple[talk.SpokenLine, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -140,6 +141,7 @@ class InboundChatMessage:
     can_control_phone: bool = False
     from_live: bool = False
     call_context: tuple[live_context.SpokenTurn, ...] = ()
+    spoken_lines: tuple[talk.SpokenLine, ...] = ()
 
     @property
     def follow_up_text(self) -> str | None:
@@ -171,6 +173,7 @@ class ChatMessageEvent:
     steps: tuple[activity.ActivityStep, ...] | None = None
     merged_client_message_ids: tuple[str, ...] = ()
     steering_lines: tuple[int, ...] = ()
+    spoken_lines: tuple[talk.SpokenLine, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -195,6 +198,10 @@ class MessageStore(Protocol):
     def save(self, event: ChatMessageEvent) -> ChatMessageEvent: ...
 
     def contains_client(self, client_message_id: str) -> bool: ...
+
+    def append_spoken_lines(
+        self, conversation_id: str, lines: tuple[talk.SpokenLine, ...]
+    ) -> talk.SpokenLinesEvent | None: ...
 
 
 class ClientMessageDedupStore(Protocol):
@@ -235,6 +242,8 @@ class ChatEventPublisher(Protocol):
     async def publish_turn(self, event: TurnEvent) -> None: ...
 
     async def publish_message(self, event: ChatMessageEvent) -> None: ...
+
+    async def publish_spoken_lines(self, event: talk.SpokenLinesEvent) -> None: ...
 
     async def publish_delta(self, event: DeltaEvent) -> None: ...
 
@@ -478,6 +487,7 @@ class ChatService:
             can_control_phone=request.can_control_phone,
             from_live=request.from_live,
             call_context=request.call_context,
+            spoken_lines=request.spoken_lines,
         )
         saved, event = await self._dispatch_once(
             inbound, key, request.inbox_card_id, now
@@ -517,6 +527,7 @@ class ChatService:
                 timestamp_ms=datetime_to_epoch_ms(now),
                 client_message_id=client_id,
                 attachments=saved.attachments if saved else (),
+                spoken_lines=inbound.spoken_lines,
             )
             self._submitting[client_id] = event
             turn = self._active_turns.get(inbound.conversation_id)
@@ -588,6 +599,17 @@ class ChatService:
             return await self._dispatcher.dispatch_message(
                 dataclasses.replace(inbound, reply_to=card)
             )
+
+    async def add_spoken_lines(
+        self, conversation_id: str, lines: tuple[talk.SpokenLine, ...]
+    ) -> bool:
+        event = self._messages.append_spoken_lines(
+            validate_conversation_id(conversation_id), lines
+        )
+        if event is None:
+            return False
+        await self._event_publisher.publish_spoken_lines(event)
+        return True
 
     def pending_messages(self) -> tuple[ChatMessageEvent, ...]:
         return tuple(self._pending_messages.values())
@@ -703,6 +725,9 @@ class ChatService:
             ),
             steering_lines=tuple(
                 item.content.count("\n") + 1 for item in messages[:-1]
+            ),
+            spoken_lines=talk.merge(
+                (item.content, item.spoken_lines) for item in messages
             ),
         )
         self._enqueue_step_stream_item(turn, self._messages.save(merged))

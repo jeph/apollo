@@ -378,6 +378,7 @@ def _build_rpc_harness(
                 get_attachment_handler=chat_handler,
                 stop_handler=chat_handler,
                 cancel_queued_handler=chat_handler,
+                add_spoken_lines_handler=chat_handler,
                 sync_handler=sync_adapter.SyncSession(
                     index=index,
                     service=conversation_service,
@@ -1106,6 +1107,61 @@ class TestScreenOverNoise:
                 ) == passed_on
             finally:
                 await _close_sessions(harness, [phone])
+
+        asyncio.run(asyncio.wait_for(scenario(), timeout=5))
+
+    def test_should_show_a_live_call_on_every_device(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        asked: list[dict[str, object]] = [
+            {"speaker": "user", "text": "Olá! 🚆"},
+            {"speaker": "voice", "text": "Hey. " * 1000},
+            {"speaker": "user", "text": "Find a train", "is_request": True},
+        ]
+        thanks: dict[str, object] = {"speaker": "user", "text": "Thanks"}
+
+        async def scenario() -> None:
+            harness = _build_rpc_harness(tmp_path)
+            phone = await _connect_client(
+                harness, psk=_PHONE_A_PSK, device_id="phone-a", session_id="a"
+            )
+            other = await _connect_client(
+                harness, psk=_PHONE_B_PSK, device_id="phone-b", session_id="b"
+            )
+            try:
+                send = {
+                    "conversation_id": "trip",
+                    "client_message_id": "message-1",
+                    "text": "Find a train",
+                    "spoken_lines": asked,
+                }
+                await _request(phone[0], "send", send)
+                await harness.chat_service.on_turn_started(
+                    "trip", client_message_id="message-1"
+                )
+                await phone[0].send_message(
+                    message_codec.encode(
+                        jsonrpcclient.request(
+                            "add_spoken_lines",
+                            params={"conversation_id": "trip", "lines": [thanks]},
+                            id=2,
+                        )
+                    )
+                )
+                seen = [await _recv_json(other[0])]
+                while seen[-1]["method"] != "spoken_lines":
+                    seen.append(await _recv_json(other[0]))
+
+                [shown] = [item for item in seen if item["method"] == "message"]
+                assert shown["params"]["content"] == "Find a train"
+                assert shown["params"]["spoken_lines"] == asked
+                assert seen[-1]["params"] == {
+                    "conversation_id": "trip",
+                    "message_id": shown["params"]["message_id"],
+                    "lines": [*asked, thanks],
+                }
+            finally:
+                await _close_sessions(harness, [phone, other])
 
         asyncio.run(asyncio.wait_for(scenario(), timeout=5))
 

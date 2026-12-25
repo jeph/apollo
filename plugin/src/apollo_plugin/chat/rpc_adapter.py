@@ -35,6 +35,7 @@ class ChatRpcAdapter:
                     can_control_phone=request.can_control_phone,
                     from_live=request.from_live,
                     call_context=request.call_context,
+                    spoken_lines=request.spoken_lines,
                 ),
                 sender=self._sender,
             )
@@ -84,6 +85,19 @@ class ChatRpcAdapter:
         except chat_domain.GatewayUnavailableError as exc:
             raise rpc_domain.GatewayUnavailableError(exc.details) from exc
         return rpc_domain.CancelQueuedResponse(cancelled)
+
+    async def handle_add_spoken_lines(
+        self, request: rpc_domain.AddSpokenLinesRequest
+    ) -> rpc_domain.AddSpokenLinesResponse:
+        try:
+            added = await self._chat_service.add_spoken_lines(
+                request.conversation_id, request.lines
+            )
+        except chat_domain.InvalidChatParamsError as exc:
+            raise rpc_domain.InvalidParamsError(exc.details) from exc
+        except chat_domain.GatewayUnavailableError as exc:
+            raise rpc_domain.GatewayUnavailableError(exc.details) from exc
+        return rpc_domain.AddSpokenLinesResponse(added)
 
     async def handle_stop(
         self,
@@ -263,6 +277,7 @@ def _history_response(page: history.HistoryPage) -> rpc_domain.HistoryResponse:
                 client_message_id=item.client_message_id,
                 merged_client_message_ids=item.merged_client_message_ids,
                 steering_lines=item.steering_lines,
+                spoken_lines=item.spoken_lines,
                 attachments=item.attachments,
                 steps=tuple(
                     rpc_domain.ActivityStep(

@@ -5,8 +5,9 @@ import dataclasses
 
 import pytest
 
-from apollo_plugin.chat import activity, conversations, history
+from apollo_plugin.chat import activity, conversations, history, talk
 from apollo_plugin.chat import domain as chat_domain
+from apollo_plugin.live import call_context
 
 
 class _InMemoryHistoryStore:
@@ -66,6 +67,23 @@ class TestComputePageFingerprint:
         assert first == second
         assert first.startswith(f"{history.FINGERPRINT_VERSION}:")
         assert len(first) == len(history.FINGERPRINT_VERSION) + 1 + 64
+
+    def test_should_match_the_app_for_spoken_lines(self) -> None:
+        message = dataclasses.replace(
+            _msg(1, chat_domain.MessageRole.USER, "Find a train"),
+            spoken_lines=(
+                talk.SpokenLine(call_context.Speaker.USER, "Olá!"),
+                talk.SpokenLine(call_context.Speaker.VOICE, "Hey 🚆"),
+                talk.SpokenLine(
+                    call_context.Speaker.USER, "Find a train", is_request=True
+                ),
+            ),
+        )
+
+        assert (
+            history.compute_page_fingerprint((message,))
+            == "v2:d92338e93062b069f5c04fcd068e7f2a5cc9b13d5927b0120d25c8fe9a1fccf9"
+        )
 
     def test_should_change_on_content_id_role_or_order_change(self) -> None:
         base = (

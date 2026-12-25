@@ -9,8 +9,9 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.chat import messages, stubs
 
-from apollo_plugin.chat import activity, attachment_store, attachments
+from apollo_plugin.chat import activity, attachment_store, attachments, talk
 from apollo_plugin.chat import domain as chat_domain
+from apollo_plugin.live import call_context
 from apollo_plugin.storage import sqlalchemy_db
 
 if TYPE_CHECKING:
@@ -352,6 +353,10 @@ class TestChatService:
     def test_should_stream_a_merged_follow_up_until_the_original_processing_hook_closes(
         self,
     ) -> None:
+        small_talk = talk.SpokenLine(call_context.Speaker.VOICE, "Sure?")
+        spoken = talk.SpokenLine(
+            call_context.Speaker.USER, "After noon", is_request=True
+        )
         scheduler = _ManualFlushScheduler()
         service, _, dispatcher, publisher, _ = _build_service(scheduler=scheduler)
         dispatcher.pending_kind = chat_domain.PendingKind.STEERING
@@ -365,7 +370,9 @@ class TestChatService:
                 sender=_DEFAULT_SENDER,
             )
             await service.send_message(
-                chat_domain.SendMessageRequest("trip", "b", "After noon"),
+                chat_domain.SendMessageRequest(
+                    "trip", "b", "After noon", spoken_lines=(small_talk, spoken)
+                ),
                 sender=_DEFAULT_SENDER,
             )
             await service.on_assistant_reply(
@@ -399,6 +406,11 @@ class TestChatService:
         ] == ["First", "Direct only\nAfter noon"]
         assert publisher.messages[-1].merged_client_message_ids == ("b",)
         assert publisher.messages[-1].steering_lines == (1,)
+        assert publisher.messages[-1].spoken_lines == (
+            talk.SpokenLine(call_context.Speaker.USER, "Direct only", is_request=True),
+            small_talk,
+            spoken,
+        )
         assert [
             (event.status, event.client_message_id) for event in publisher.turns
         ] == [

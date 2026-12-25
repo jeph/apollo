@@ -33,7 +33,7 @@ class ApolloDatabase extends _$ApolloDatabase {
   }
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(

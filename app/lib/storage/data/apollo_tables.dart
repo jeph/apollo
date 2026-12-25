@@ -52,6 +52,8 @@ class MessagesTable extends Table {
 
   TextColumn get attachmentsJson => text().nullable()();
 
+  TextColumn get spokenLinesJson => text().nullable()();
+
   IntColumn get createdAtMs => integer()();
 
   @override
@@ -131,6 +133,8 @@ class OutboxMessagesTable extends Table {
   BoolColumn get fromLive => boolean().withDefault(const Constant(false))();
 
   TextColumn get callContextJson => text().nullable()();
+
+  TextColumn get spokenLinesJson => text().nullable()();
 
   TextColumn get content => text()();
 

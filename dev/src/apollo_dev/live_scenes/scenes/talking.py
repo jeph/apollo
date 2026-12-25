@@ -12,6 +12,7 @@ _MUSEUM_REQUEST = "When does the museum open?"
 _MUSEUM_ANSWER = "The museum opens tomorrow morning at ten."
 _STEERING = "Make that a parcel from Lisbon."
 _NEWS = "The backup of your photos has finished without any errors."
+_GOODBYE = "You're welcome, have a good day."
 _ANYTHING_TOLD_AGAIN = 12
 _TRIES = 2
 _REPEATS = 4
@@ -113,6 +114,36 @@ def _repeated_request(play: stage.Stage) -> None:
     play.open_newest_chat()
     play.see(lines.PARCEL_ANSWER)
     play.shoot("asked-once")
+
+
+def _as_it_was_said(play: stage.Stage) -> None:
+    play.script_voice(
+        lines.CUE,
+        lines.user_says("How are you?"),
+        lines.voice_says("Very well, thank you."),
+        *lines.asks(lines.PARCEL_REQUEST, "Let me look."),
+        lines.CUE,
+        lines.user_says("Great, thanks!"),
+        lines.voice_says(_GOODBYE),
+    )
+    play.script_hermes(lines.answers(lines.PARCEL_ANSWER))
+    play.start_live()
+    play.cue()
+    play.hear("Very well, thank you.")
+    play.cue()
+    play.hear(lines.PARCEL_ANSWER)
+    play.see_bubble("listening")
+    play.cue()
+    play.hear(_GOODBYE)
+    play.see_bubble("listening")
+    play.drag_bubble_to_the_x()
+    play.see_microphone_free()
+    play.open_newest_chat()
+    play.see(_GOODBYE)
+    for text in ("How are you?", "Very well, thank you.", "Great, thanks!"):
+        play.see(text)
+    play.must_not_see("Let me look.")
+    play.shoot("in-the-chat")
 
 
 def _steering(play: stage.Stage) -> None:
@@ -291,6 +322,15 @@ CHAPTER = domain.Chapter(
                 "The chat shows the request once, with one answer",
             ),
             _repeated_request,
+        ),
+        domain.Scene(
+            "talk-as-it-was-said",
+            (
+                "The chat shows what the voice answered itself, in quieter colours",
+                "Goodbyes after the last answer are there when the call has ended",
+                '"Let me look" isn\'t',
+            ),
+            _as_it_was_said,
         ),
         domain.Scene(
             "talk-steering",

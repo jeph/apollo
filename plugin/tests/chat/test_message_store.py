@@ -9,13 +9,16 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from apollo_plugin.chat import activity, attachments, history, message_store
+from apollo_plugin.chat import activity, attachments, history, message_store, talk
 from apollo_plugin.chat import domain as chat_domain
+from apollo_plugin.live import call_context
 from apollo_plugin.storage import sqlalchemy_db
 
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Generator
+
+_USER = call_context.Speaker.USER
 
 
 @contextlib.contextmanager
@@ -116,6 +119,26 @@ class TestSqlAlchemyMessageStore:
             assert reopened.save(question).message_id == user.message_id
             assert asyncio.run(reopened.read_conversation_history("one")) == expected
             assert reopened.latest("one") == {"one": expected[1]}
+
+    def test_should_add_spoken_lines_to_the_newest_message_of_the_chat(
+        self, store: message_store.SqlAlchemyMessageStore
+    ) -> None:
+        asked = talk.SpokenLine(_USER, "Find a train", is_request=True)
+        thanks = talk.SpokenLine(_USER, "Obrigado 🚆")
+        store.save(_reply("Earlier"))
+        store.save(dataclasses.replace(_reply("At 9"), spoken_lines=(asked,)))
+        store.save(_reply("Elsewhere", "two"))
+
+        event = store.append_spoken_lines("one", (thanks,))
+
+        assert event == talk.SpokenLinesEvent("one", 2, (asked, thanks))
+        saved = asyncio.run(store.read_conversation_history("one"))
+        assert saved is not None
+        assert [(line.content, line.spoken_lines) for line in saved] == [
+            ("Earlier", ()),
+            ("At 9", (asked, thanks)),
+        ]
+        assert store.append_spoken_lines("deleted", (thanks,)) is None
 
     def test_should_record_concurrent_retries_once(
         self, store: message_store.SqlAlchemyMessageStore

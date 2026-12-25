@@ -65,7 +65,8 @@ Swiping Apollo out of the recent apps doesn't end the call. The bubble stays unt
 - It also tells you what you can already see, for example when the chat is open in Apollo.
 - If you interrupt it, Apollo checks whether you heard all of it. If not, the voice finishes it once.
 - What you didn't hear stays unread in the chat. That check is careful, so now and then a result you did hear stays unread too.
-- Your requests and Hermes's results are in the chat. Small talk isn't.
+- The chat shows the call as it was said. Your requests and Hermes's results look as usual. What the voice answered itself is there in quieter colours, up to the end of the call.
+- A call in which Hermes got nothing leaves no chat.
 - If you hang up while Hermes works, it goes on. The result is in the chat, marked as new.
 
 ### Approvals
@@ -124,7 +125,7 @@ If [phone control](#phone-control) is on, Hermes can use other apps during a cal
 - Live doesn't send OpenAI the names of your chats or earlier messages in them. If a result or a step mentions something private, OpenAI gets that too.
 - OpenAI sees the phone's internet address, because the call goes there directly.
 - The ChatGPT sign-in stays on your Hermes computer. The phone never gets it.
-- Apollo doesn't record calls. How long OpenAI keeps something is up to OpenAI.
+- Apollo doesn't record the sound of calls. If Hermes got a request, the words of the call are kept in its chat, on your Hermes computer and your devices. How long OpenAI keeps something is up to OpenAI.
 - While you're muted, Apollo sends silence. Android still shows its microphone indicator, because the call stays open.
 
 ### When something doesn't work

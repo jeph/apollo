@@ -1930,8 +1930,9 @@ class _TimelineEntryWidget extends StatelessWidget {
         message: message,
         loadActivitySteps: loadActivitySteps,
       ),
-      OutboxMessageEntry(:final outboxMessage) => _UserMessageBubble(
-        text: outboxMessage.text,
+      OutboxMessageEntry(:final outboxMessage) => _UserMessage(
+        parts: [outboxMessage.text],
+        spokenLines: outboxMessage.spokenLines,
         attachments: outboxMessage.attachments.map(AttachmentCard.local),
         outboxStatus: outboxMessage.status,
         onRetry:
@@ -1975,14 +1976,13 @@ class _PersistedMessageBlock extends StatelessWidget {
         spacing: 16,
         children: [
           ?activity,
-          if (message.steeringParts.isNotEmpty)
-            for (final part in message.steeringParts)
-              _UserMessageBubble(text: part, attachments: const [])
-          else
-            _UserMessageBubble(
-              text: message.content,
-              attachments: message.attachments.map(AttachmentCard.remote),
-            ),
+          _UserMessage(
+            parts: message.steeringParts.isEmpty
+                ? [message.content]
+                : message.steeringParts,
+            spokenLines: message.spokenLines,
+            attachments: message.attachments.map(AttachmentCard.remote),
+          ),
         ],
       ),
       ChatMessageRole.assistant => Column(
@@ -1996,16 +1996,128 @@ class _PersistedMessageBlock extends StatelessWidget {
                 .voicePlayer(context)
           else
             for (final file in message.attachments) AttachmentCard.remote(file),
+          if (message.spokenLines.isNotEmpty)
+            _MessageLines([
+              for (final line in message.spokenLines) _spokenLine(line),
+            ]),
         ],
       ),
     };
   }
 }
 
+Widget _spokenLine(SpokenLine line) => line.isUser
+    ? _UserMessageBubble(
+        text: line.text,
+        attachments: const [],
+        isRequest: line.isRequest,
+      )
+    : _VoiceLine(line.text);
+
+class _MessageLines extends StatelessWidget {
+  const new(this.lines);
+
+  final List<Widget> lines;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 16,
+    children: lines,
+  );
+}
+
+/// Requests in [spokenLines] are shown instead of [parts].
+class _UserMessage extends StatelessWidget {
+  const new({
+    required this.parts,
+    required this.spokenLines,
+    required this.attachments,
+    this.outboxStatus,
+    this.onRetry,
+  });
+
+  final List<String> parts;
+  final List<SpokenLine> spokenLines;
+  final Iterable<AttachmentCard> attachments;
+  final OutboxMessageStatus? outboxStatus;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final lines = [
+      if (!spokenLines.any((line) => line.isRequest))
+        for (final part in parts) (isUser: true, isRequest: true, text: part),
+      ...spokenLines,
+    ];
+    final last = lines.lastIndexWhere((line) => line.isRequest);
+    return _MessageLines([
+      for (final (index, line) in lines.indexed)
+        if (index == last)
+          _UserMessageBubble(
+            text: line.text,
+            attachments: attachments,
+            outboxStatus: outboxStatus,
+            onRetry: onRetry,
+          )
+        else
+          _spokenLine(line),
+    ]);
+  }
+}
+
+/// What the voice said in a Live call. Quieter than an answer from Hermes.
+class _VoiceLine extends StatelessWidget {
+  const new(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 10,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Icon(
+            Icons.graphic_eq_rounded,
+            size: 16,
+            color: colors.accent,
+            semanticLabel: 'Voice',
+          ),
+        ),
+        Expanded(
+          child: _MessageText(
+            text,
+            style: ApolloTypography.message(colors)
+                .copyWith(color: colors.ink2),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MessageText extends StatelessWidget {
+  const new(this.text, {required this.style});
+
+  final String text;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) =>
+      SelectionContainer.maybeOf(context) != null
+      ? Text(text, style: style)
+      : SelectableText(text, style: style);
+}
+
 class _UserMessageBubble extends StatelessWidget {
   const new({
     required this.text,
     required this.attachments,
+    this.isRequest = true,
     this.outboxStatus,
     this.onRetry,
   });
@@ -2013,6 +2125,9 @@ class _UserMessageBubble extends StatelessWidget {
   final Iterable<AttachmentCard> attachments;
 
   final String text;
+
+  /// Whether Hermes gets it, instead of only the voice.
+  final bool isRequest;
   final OutboxMessageStatus? outboxStatus;
   final VoidCallback? onRetry;
 
@@ -2039,16 +2154,14 @@ class _UserMessageBubble extends StatelessWidget {
     final isQueued = outboxStatus == OutboxMessageStatus.pending;
     final isFailed = outboxStatus == OutboxMessageStatus.failed;
     final isOutlined = isQueued || isFailed;
-    final textColor = isOutlined ? colors.ink : colors.bubbleInk;
+    final textColor = isOutlined || !isRequest ? colors.ink : colors.bubbleInk;
 
     final textStyle = isSlashCommandText(text)
         ? ApolloTypography.mono(colors)
               .copyWith(fontSize: 14.5, height: 22 / 14.5, color: textColor)
         : ApolloTypography.message(colors).copyWith(color: textColor);
 
-    final message = SelectionContainer.maybeOf(context) != null
-        ? Text(text, style: textStyle)
-        : SelectableText(text, style: textStyle);
+    final message = _MessageText(text, style: textStyle);
     final body = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
       child: attachments.isEmpty
@@ -2072,7 +2185,11 @@ class _UserMessageBubble extends StatelessWidget {
     } else {
       bubble = DecoratedBox(
         decoration: BoxDecoration(
-          color: isFailed ? Colors.transparent : colors.bubble,
+          color: switch (isRequest) {
+            _ when isFailed => Colors.transparent,
+            true => colors.bubble,
+            false => colors.sunk,
+          },
           borderRadius: _bubbleRadius,
           border: isFailed ? Border.all(color: colors.alert, width: 1.5) : null,
         ),

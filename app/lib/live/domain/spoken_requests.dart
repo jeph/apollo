@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/live/domain/call_transcript.dart';
 import 'package:apollo/live/domain/spoken_signal.dart';
 import 'package:apollo/live/domain/voice_event.dart';
@@ -64,7 +65,11 @@ final class SpokenRequests {
       case UserSaid(:final turnId, :final text):
         _transcript.add(turnId: turnId, text: text, isUser: true);
       case VoiceSaid():
-        _onVoiceSaid(event, isTellingNews ? const [] : possibleSignals(screen));
+        _onVoiceSaid(
+          event,
+          isTellingNews ? const [] : possibleSignals(screen),
+          isTellingNews: isTellingNews,
+        );
       case CallEnded():
         release();
       case _:
@@ -73,6 +78,9 @@ final class SpokenRequests {
   }
 
   void onQuestion() => _transcript.onQuestion();
+
+  /// What was said since the last request.
+  List<SpokenLine> takeRest() => _transcript.takeRest();
 
   /// Null when it was for the app, or when it was taken before.
   Future<TakenRequest?> take(String handedOver) {
@@ -101,12 +109,21 @@ final class SpokenRequests {
   void release() =>
       _decide((held) => (request: held.request, needsScreen: false));
 
-  void _onVoiceSaid(VoiceSaid said, Iterable<SpokenSignal> possible) {
+  void _onVoiceSaid(
+    VoiceSaid said,
+    Iterable<SpokenSignal> possible, {
+    required bool isTellingNews,
+  }) {
     if (said.turnId != _voiceTurnId) {
       _voiceTurnId = said.turnId;
       _mayBecomeSignal = _transcript.isUserLast;
     }
-    _transcript.add(turnId: said.turnId, text: said.text, isUser: false);
+    _transcript.add(
+      turnId: said.turnId,
+      text: said.text,
+      isUser: false,
+      isTellingNews: isTellingNews,
+    );
     if (!possible.mayBecomeSignal(said.text)) _mayBecomeSignal = false;
     if (said.turn != VoiceTurn.ongoing) {
       final signal = _mayBecomeSignal && said.turn == VoiceTurn.finished

@@ -3,11 +3,11 @@ from __future__ import annotations
 import enum
 import itertools
 import json
-from typing import Annotated, TypeAlias, TypeVar
+from typing import TYPE_CHECKING, Annotated, TypeAlias, TypeVar
 
 import pydantic
 
-from apollo_plugin.chat import activity
+from apollo_plugin.chat import activity, talk
 from apollo_plugin.chat import attachments as media
 from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.live import call_context as live_context
@@ -18,6 +18,9 @@ from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.screen import domain as screen_domain
 from apollo_plugin.screen import jpeg as screen_jpeg
 from apollo_plugin.shared import schema
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 PAGE_BUDGET = noise_domain.DEFAULT_MAX_MESSAGE_BYTES - 1024
 
@@ -365,6 +368,12 @@ class SpokenTurnWire(ApolloWireModel):
     text: str = pydantic.Field(min_length=1, max_length=live_context.MAX_TURN_LENGTH)
 
 
+class SpokenLineWire(ApolloWireModel):
+    speaker: WireSpeaker = pydantic.Field(strict=False)
+    text: str = pydantic.Field(min_length=1)
+    is_request: bool = pydantic.Field(default=False, exclude_if=lambda value: not value)
+
+
 class SendParams(ApolloWireModel):
     model_config = pydantic.ConfigDict(hide_input_in_errors=True)
     conversation_id: str
@@ -390,6 +399,9 @@ class SendParams(ApolloWireModel):
     call_context: _OmitEmptyList[SpokenTurnWire] = pydantic.Field(
         max_length=live_context.MAX_TURNS
     )
+    spoken_lines: _OmitEmptyList[SpokenLineWire] = pydantic.Field(
+        max_length=talk.MAX_LINES
+    )
 
 
 class SendResult(ApolloWireModel):
@@ -398,6 +410,18 @@ class SendResult(ApolloWireModel):
     deduplicated: bool
     pending: bool = pydantic.Field(default=False, exclude_if=lambda value: not value)
     attachments: _OmitEmptyList[AttachmentWire]
+
+
+class AddSpokenLinesParams(ApolloWireModel):
+    model_config = pydantic.ConfigDict(hide_input_in_errors=True)
+    conversation_id: str
+    lines: list[SpokenLineWire] = pydantic.Field(
+        min_length=1, max_length=talk.MAX_LINES
+    )
+
+
+class AddSpokenLinesResult(ApolloWireModel):
+    added: bool
 
 
 class CancelQueuedParams(ApolloWireModel):
@@ -896,6 +920,7 @@ class HistoryMessageWire(ApolloWireModel):
     steps: list[ActivityStepWire] = pydantic.Field(default_factory=list)
     merged_client_message_ids: _OmitEmptyList[str]
     steering_lines: _OmitEmptyList[int]
+    spoken_lines: _OmitEmptyList[SpokenLineWire]
     attachments: _OmitEmptyList[AttachmentWire]
 
 
@@ -963,7 +988,14 @@ class MessageEventParams(_AcknowledgableEvent):
     client_message_id: str | None = None
     merged_client_message_ids: _OmitEmptyList[str]
     steering_lines: _OmitEmptyList[int]
+    spoken_lines: _OmitEmptyList[SpokenLineWire]
     attachments: _OmitEmptyList[AttachmentWire]
+
+
+class SpokenLinesEventParams(ApolloWireModel):
+    conversation_id: str
+    message_id: int
+    lines: list[SpokenLineWire]
 
 
 class DeltaEventParams(ApolloWireModel):
@@ -1168,6 +1200,7 @@ def send_params_to_domain(
             live_context.SpokenTurn(live_context.Speaker(turn.speaker), turn.text)
             for turn in params.call_context
         ),
+        spoken_lines=_spoken_lines_to_domain(params.spoken_lines),
     )
 
 
@@ -1179,6 +1212,42 @@ def send_result_from_domain(response: rpc_domain.SendResponse) -> SendResult:
         pending=response.pending,
         attachments=[attachment_from_domain(item) for item in response.attachments],
     )
+
+
+def _spoken_lines_to_domain(
+    lines: Iterable[SpokenLineWire],
+) -> tuple[talk.SpokenLine, ...]:
+    return tuple(
+        talk.SpokenLine(
+            live_context.Speaker(line.speaker), line.text, is_request=line.is_request
+        )
+        for line in lines
+    )
+
+
+def spoken_lines_from_domain(lines: Iterable[talk.SpokenLine]) -> list[SpokenLineWire]:
+    return [
+        SpokenLineWire(
+            speaker=WireSpeaker(line.speaker.value),
+            text=line.text,
+            is_request=line.is_request,
+        )
+        for line in lines
+    ]
+
+
+def add_spoken_lines_params_to_domain(
+    params: AddSpokenLinesParams,
+) -> rpc_domain.AddSpokenLinesRequest:
+    return rpc_domain.AddSpokenLinesRequest(
+        params.conversation_id, _spoken_lines_to_domain(params.lines)
+    )
+
+
+def add_spoken_lines_result_from_domain(
+    response: rpc_domain.AddSpokenLinesResponse,
+) -> AddSpokenLinesResult:
+    return AddSpokenLinesResult(added=response.added)
 
 
 def cancel_queued_params_to_domain(
@@ -1689,6 +1758,7 @@ def _history_message_from_domain(
         client_message_id=message.client_message_id,
         merged_client_message_ids=list(message.merged_client_message_ids),
         steering_lines=list(message.steering_lines),
+        spoken_lines=spoken_lines_from_domain(message.spoken_lines),
         steps=[_activity_step_from_domain(step) for step in message.steps],
         attachments=[attachment_from_domain(item) for item in message.attachments],
     )

@@ -55,6 +55,29 @@ void main() {
         );
       },
     );
+    test('should match the plugin for spoken lines', () async {
+      final hash = await computeHistoryPageFingerprint([
+        ChatMessage(
+          localId: 1,
+          serverMessageId: 1,
+          conversationId: 'thread',
+          role: ChatMessageRole.user,
+          content: 'Find a train',
+          createdAt: DateTime.utc(2026),
+          spokenLines: const [
+            (isUser: true, isRequest: false, text: 'Olá!'),
+            (isUser: false, isRequest: false, text: 'Hey 🚆'),
+            (isUser: true, isRequest: true, text: 'Find a train'),
+          ],
+        ),
+      ], sha256: sha256);
+
+      expect(
+        hash,
+        'v2:d92338e93062b069f5c04fcd068e7f2a5cc9b13d5927b0120d25c8fe9a1fccf9',
+      );
+    });
+
     test('should match plugin v2 golden vectors for empty, Unicode multiline, '
         'delimiter-boundary, and activity-step messages', () async {
       final emptyFp = await computeHistoryPageFingerprint(

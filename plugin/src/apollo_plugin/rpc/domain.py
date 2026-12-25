@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from apollo_plugin.chat import attachments as media
-    from apollo_plugin.chat import search
+    from apollo_plugin.chat import search, talk
     from apollo_plugin.live import call_context as live_context
     from apollo_plugin.live import domain as live_domain
     from apollo_plugin.phone import domain as phone_domain
@@ -31,6 +31,7 @@ METHOD_UPLOAD_CHUNK = "upload_chunk"
 METHOD_GET_ATTACHMENT = "get_attachment"
 METHOD_STOP = "stop"
 METHOD_CANCEL_QUEUED = "cancel_queued"
+METHOD_ADD_SPOKEN_LINES = "add_spoken_lines"
 METHOD_SYNC = "sync"
 METHOD_READ_INBOX = "read_inbox"
 METHOD_READ_CONVERSATION = "read_conversation"
@@ -50,6 +51,7 @@ METHOD_CHECK_TELLING = "check_telling"
 EVENT_TURN = "turn"
 EVENT_MESSAGE = "message"
 EVENT_PENDING_MESSAGE = "pending_message"
+EVENT_SPOKEN_LINES = "spoken_lines"
 EVENT_DELTA = "delta"
 EVENT_STEP = "step"
 EVENT_STEP_DELTA = "step_delta"
@@ -184,6 +186,7 @@ class SendRequest:
     can_control_phone: bool = False
     from_live: bool = False
     call_context: tuple[live_context.SpokenTurn, ...] = ()
+    spoken_lines: tuple[talk.SpokenLine, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -193,6 +196,17 @@ class SendResponse:
     deduplicated: bool
     attachments: tuple[media.Attachment, ...] = ()
     pending: bool = False
+
+
+@dataclasses.dataclass(frozen=True)
+class AddSpokenLinesRequest:
+    conversation_id: str
+    lines: tuple[talk.SpokenLine, ...]
+
+
+@dataclasses.dataclass(frozen=True)
+class AddSpokenLinesResponse:
+    added: bool
 
 
 @dataclasses.dataclass(frozen=True)
@@ -566,6 +580,7 @@ class HistoryMessage:
     attachments: tuple[media.Attachment, ...] = ()
     merged_client_message_ids: tuple[str, ...] = ()
     steering_lines: tuple[int, ...] = ()
+    spoken_lines: tuple[talk.SpokenLine, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -734,6 +749,12 @@ class GetAttachmentHandler(Protocol):
     ) -> GetAttachmentResponse: ...
 
 
+class AddSpokenLinesHandler(Protocol):
+    async def handle_add_spoken_lines(
+        self, request: AddSpokenLinesRequest
+    ) -> AddSpokenLinesResponse: ...
+
+
 class CancelQueuedHandler(Protocol):
     async def handle_cancel_queued(
         self, request: CancelQueuedRequest
@@ -877,6 +898,7 @@ class RpcHandlers:
     get_attachment_handler: GetAttachmentHandler | None = None
     stop_handler: StopHandler | None = None
     cancel_queued_handler: CancelQueuedHandler | None = None
+    add_spoken_lines_handler: AddSpokenLinesHandler | None = None
     sync_handler: SyncHandler | None = None
     rename_handler: RenameHandler | None = None
     delete_handler: DeleteHandler | None = None
@@ -907,6 +929,7 @@ class CoreRpcService:
         self._get_attachment_handler = resolved.get_attachment_handler
         self._stop_handler = resolved.stop_handler
         self._cancel_queued_handler = resolved.cancel_queued_handler
+        self._add_spoken_lines_handler = resolved.add_spoken_lines_handler
         self._sync_handler = resolved.sync_handler
         self._read_inbox_handler = resolved.read_inbox_handler
         self._read_conversation_handler = resolved.read_conversation_handler
@@ -976,6 +999,13 @@ class CoreRpcService:
         if self._cancel_queued_handler is None:
             raise UnauthorizedError
         return await self._cancel_queued_handler.handle_cancel_queued(request)
+
+    async def handle_add_spoken_lines(
+        self, request: AddSpokenLinesRequest
+    ) -> AddSpokenLinesResponse:
+        if self._add_spoken_lines_handler is None:
+            raise UnauthorizedError
+        return await self._add_spoken_lines_handler.handle_add_spoken_lines(request)
 
     async def handle_stop(self, request: StopRequest) -> StopResponse:
         if self._stop_handler is None:

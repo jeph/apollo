@@ -1223,6 +1223,7 @@ final class ChatService implements PhoneRequests {
     bool canControlPhone = false,
     bool fromLive = false,
     List<SpokenTurn> callContext = const [],
+    List<SpokenLine> spokenLines = const [],
   }) {
     final validatedConversationId = validateConversationId(conversationId);
     final text = validateOutgoingMessageText(rawText, attachments: attachments);
@@ -1235,7 +1236,25 @@ final class ChatService implements PhoneRequests {
       canControlPhone: canControlPhone,
       fromLive: fromLive,
       callContext: callContext,
+      spokenLines: spokenLines,
     );
+  }
+
+  /// Keeps what was said in a Live call after its last request. Without a
+  /// connection it is lost.
+  Future<void> addSpokenLines(
+    String conversationId,
+    List<SpokenLine> lines,
+  ) async {
+    await waitForSend(conversationId);
+    try {
+      await _gatewayClient.addSpokenLines(
+        conversationId: conversationId,
+        lines: lines,
+      );
+    } on ChatException {
+      return;
+    }
   }
 
   Future<void> flushOutbox({bool userInitiated = false}) {
@@ -1546,6 +1565,7 @@ final class ChatService implements PhoneRequests {
         canControlPhone: message.canControlPhone,
         fromLive: message.fromLive,
         callContext: message.callContext,
+        spokenLines: message.spokenLines,
         resumeUpload: message.attemptCount > 0,
       );
       if (receipt.pending) {
@@ -1564,6 +1584,7 @@ final class ChatService implements PhoneRequests {
           clientMessageId: message.clientMessageId,
           role: ChatMessageRole.user,
           content: message.text,
+          spokenLines: message.spokenLines,
           attachments: receipt.attachments,
           createdAt: message.createdAt,
         ),
@@ -1937,6 +1958,7 @@ final class ChatService implements PhoneRequests {
     bool canControlPhone = false,
     bool fromLive = false,
     List<SpokenTurn> callContext = const [],
+    List<SpokenLine> spokenLines = const [],
   }) async {
     final timestamp = _clock.now().toUtc();
     final outboxMessage = OutboxMessage(
@@ -1948,6 +1970,7 @@ final class ChatService implements PhoneRequests {
       canControlPhone: canControlPhone,
       fromLive: fromLive,
       callContext: callContext,
+      spokenLines: spokenLines,
       text: text,
       createdAt: timestamp,
       updatedAt: timestamp,
@@ -2198,6 +2221,8 @@ final class ChatService implements PhoneRequests {
           _clearStreamingDraft(message.conversationId);
           _clearLiveActivitySteps(message.conversationId);
         }
+      case ChatSpokenLinesEvent():
+        await _localStore.applySpokenLines(event);
       case ChatTurnEvent():
         _handleTurnEvent(event);
       case ChatDeltaEvent(

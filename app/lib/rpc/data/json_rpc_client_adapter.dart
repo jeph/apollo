@@ -206,6 +206,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     bool canControlPhone = false,
     bool fromLive = false,
     List<SpokenTurn> callContext = const [],
+    List<SpokenLine> spokenLines = const [],
     bool resumeUpload = false,
   }) async {
     Future<SendReceipt> submit(List<UploadWire>? uploads, {Uint8List? data}) {
@@ -220,6 +221,7 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
         canControlPhone: canControlPhone ? true : null,
         fromLive: fromLive ? true : null,
         callContext: [for (final turn in callContext) spokenTurnToWire(turn)],
+        spokenLines: [for (final line in spokenLines) spokenLineToWire(line)],
       );
       return _callTyped(
         WireRequest.send(params).map(sendReceiptFromWire),
@@ -413,6 +415,19 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
       );
     }
   }
+
+  @override
+  Future<bool> addSpokenLines({
+    required String conversationId,
+    required List<SpokenLine> lines,
+  }) => _callTyped(
+    WireRequest.addSpokenLines(
+      AddSpokenLinesParams(
+        conversationId: conversationId,
+        lines: [for (final line in lines) spokenLineToWire(line)],
+      ),
+    ).map((result) => result.added),
+  );
 
   @override
   Future<bool> cancelQueued({

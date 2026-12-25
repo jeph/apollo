@@ -361,6 +361,7 @@ def _build_platform_runtime(
                 get_attachment_handler=chat_handler,
                 stop_handler=chat_handler,
                 cancel_queued_handler=chat_handler,
+                add_spoken_lines_handler=chat_handler,
                 sync_handler=sync_adapter.SyncSession(
                     index=index,
                     service=conversation_service,

@@ -341,6 +341,12 @@ def build_rpc_methods(
                 wire_models.cancel_queued_result_from_domain,
             ),
             _bind_async_method(
+                contract.ADD_SPOKEN_LINES,
+                wire_models.add_spoken_lines_params_to_domain,
+                service.handle_add_spoken_lines,
+                wire_models.add_spoken_lines_result_from_domain,
+            ),
+            _bind_async_method(
                 contract.STOP,
                 wire_models.stop_params_to_domain,
                 service.handle_stop,

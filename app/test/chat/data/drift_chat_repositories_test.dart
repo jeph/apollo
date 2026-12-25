@@ -567,6 +567,50 @@ void main() {
   });
 
   group('DriftChatLocalStore', () {
+    test('should keep the lines of a Live call and take newer ones', () async {
+      const asked = (isUser: true, isRequest: true, text: 'Find a train');
+      const thanks = (isUser: true, isRequest: false, text: 'Obrigado 🚆');
+      final waiting = OutboxMessage(
+        clientMessageId: 'one',
+        conversationId: 'trip',
+        text: 'Find a train',
+        spokenLines: const [asked],
+        createdAt: _utc(1),
+        updatedAt: _utc(1),
+      );
+      await localStore.enqueueLocalMessage(
+        outboxMessage: waiting,
+        conversationCreatedAt: _utc(1),
+      );
+      expect(await outbox.findByClientMessageId('one'), waiting);
+
+      for (final (id, conversationId) in [(4, 'trip'), (5, 'other')]) {
+        await localStore.recordServerMessage(
+          IncomingChatMessage(
+            conversationId: conversationId,
+            serverMessageId: id,
+            role: ChatMessageRole.user,
+            content: 'Find a train',
+            spokenLines: const [asked],
+            createdAt: _utc(1),
+          ),
+        );
+      }
+      await localStore.applySpokenLines(
+        const ChatSpokenLinesEvent(
+          conversationId: 'trip',
+          messageId: 4,
+          lines: [asked, thanks],
+        ),
+      );
+
+      expect((await messages.listPage('trip')).single.spokenLines, [
+        asked,
+        thanks,
+      ]);
+      expect((await messages.listPage('other')).single.spokenLines, [asked]);
+    });
+
     test(
       'should reconcile multiple steering messages folded into one turn',
       () async {

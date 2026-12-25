@@ -30,6 +30,12 @@ Future<String> computeHistoryPageFingerprint(
       final lines = '\n'.allMatches(message.steeringParts[i]).length + 1;
       builder.add(ascii.encode('steer:$lines\n'));
     }
+    for (final line in message.spokenLines) {
+      final speaker = line.isUser ? 'user' : 'voice';
+      builder.add(ascii.encode('spoken:$speaker:${line.isRequest ? 1 : 0}:'));
+      _appendLengthPrefixed(builder, line.text);
+      builder.addByte(0x0a);
+    }
     for (final step in steps) {
       _appendStepFingerprint(builder, step);
     }

@@ -324,6 +324,7 @@ final class DriftMessageRepository implements MessageRepository {
             attachmentsJson: Value(
               encodeMessageAttachments(message.attachments),
             ),
+            spokenLinesJson: Value(spokenLinesToJson(message.spokenLines)),
             createdAtMs: toUtcEpochMs(message.createdAt),
           ),
         );
@@ -349,6 +350,7 @@ final class DriftMessageRepository implements MessageRepository {
       role: body.role,
       content: body.content,
       attachmentsJson: encodeMessageAttachments(incoming.attachments),
+      spokenLinesJson: spokenLinesToJson(incoming.spokenLines),
       createdAtMs: toUtcEpochMs(incoming.createdAt),
     );
     if (next != existing) {
@@ -441,6 +443,23 @@ final class DriftMessageRepository implements MessageRepository {
         decodeMessageAttachments(row.attachmentsJson),
       ),
     );
+  }
+
+  Future<void> replaceSpokenLines(
+    String conversationId,
+    int serverMessageId,
+    List<SpokenLine> lines,
+  ) async {
+    await (_db.update(_db.messagesTable)..where(
+          (table) =>
+              table.conversationId.equals(conversationId) &
+              table.serverMessageId.equals(serverMessageId),
+        ))
+        .write(
+          MessagesTableCompanion(
+            spokenLinesJson: Value(spokenLinesToJson(lines)),
+          ),
+        );
   }
 
   Future<MessageRow?> _findByServerId(

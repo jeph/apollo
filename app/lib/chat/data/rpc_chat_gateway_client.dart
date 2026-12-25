@@ -165,6 +165,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     bool canControlPhone = false,
     bool fromLive = false,
     List<SpokenTurn> callContext = const [],
+    List<SpokenLine> spokenLines = const [],
     bool resumeUpload = false,
   }) {
     return _runSessionCall((session) async {
@@ -180,6 +181,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
           canControlPhone: canControlPhone,
           fromLive: fromLive,
           callContext: callContext,
+          spokenLines: spokenLines,
           resumeUpload: resumeUpload,
         );
       } on NotFoundRpcException catch (error) {
@@ -197,6 +199,17 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       );
     });
   }
+
+  @override
+  Future<bool> addSpokenLines({
+    required String conversationId,
+    required List<SpokenLine> lines,
+  }) => _runSessionCall(
+    (session) => session.client.addSpokenLines(
+      conversationId: conversationId,
+      lines: lines,
+    ),
+  );
 
   @override
   Future<bool> cancelQueued({
@@ -471,6 +484,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
           clientMessageId: item.clientMessageId,
           mergedClientMessageIds: item.mergedClientMessageIds,
           steeringLines: item.steeringLines,
+          spokenLines: item.spokenLines,
           role: item.role,
           content: item.content,
           timestampMs: item.timestampMs,
@@ -663,6 +677,14 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
                   attachments: event.attachments,
                 ),
                 removed: event.removed,
+              )
+            : null,
+      SpokenLinesServerEvent() =>
+        isValidConversationId(event.conversationId)
+            ? ChatSpokenLinesEvent(
+                conversationId: event.conversationId,
+                messageId: event.messageId,
+                lines: event.lines,
               )
             : null,
       DeltaServerEvent() => _mapDeltaEvent(event),
@@ -1062,6 +1084,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       clientMessageId: event.clientMessageId,
       mergedClientMessageIds: event.mergedClientMessageIds,
       steeringLines: event.steeringLines,
+      spokenLines: event.spokenLines,
       role: event.role,
       content: event.content,
       timestampMs: event.timestampMs,
@@ -1079,6 +1102,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     required RpcMessageRole role,
     required List<String> mergedClientMessageIds,
     required List<int> steeringLines,
+    required List<SpokenLine> spokenLines,
     required String content,
     required int timestampMs,
     required List<ChatAttachment> attachments,
@@ -1102,6 +1126,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       steeringParts: role == RpcMessageRole.user && attachments.isEmpty
           ? _splitSteers(content, steeringLines)
           : const [],
+      spokenLines: spokenLines,
       content: content,
       createdAt: DateTime.fromMillisecondsSinceEpoch(timestampMs, isUtc: true),
       steps: mappedSteps,

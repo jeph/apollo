@@ -94,6 +94,10 @@ final class HermesLiveChat implements LiveChat {
   final _events = StreamController<LiveChatEvent>();
   final _handedOver = <String>{};
   final _handOvers = <Future<String?>>{};
+
+  /// What was said but isn't in the chat, because it was no request to Hermes.
+  final _unsavedLines = <SpokenLine>[];
+  bool _hasAskedHermes = false;
   Map<String, OutboxMessage> _unsent = const {};
 
   /// Held back while it isn't known what happened before them.
@@ -186,6 +190,7 @@ final class HermesLiveChat implements LiveChat {
     final (:request, :needsScreen) = taken;
     if (!needsScreen &&
         await _answerQuestion(requestId, request.sinceQuestion)) {
+      _unsavedLines.addAll(request.lines.where((line) => !line.isRequest));
       return null;
     }
     final earlier = _earlierRequest;
@@ -204,6 +209,7 @@ final class HermesLiveChat implements LiveChat {
           canControlPhone: canControlPhone,
         );
       }
+      if (!isStopped) _keepUnasked(request, answer);
       if (answer is SeenOnScreen && !isStopped) {
         _emit(NewsArrived(_newsFromScreen(requestId, request.latest, answer)));
       }
@@ -214,12 +220,24 @@ final class HermesLiveChat implements LiveChat {
     }
   }
 
+  void _keepUnasked(SpokenRequest request, LookAnswer answer) {
+    for (final line in request.lines) {
+      _unsavedLines.add(spokenLine(line.text, isUser: line.isUser));
+    }
+    if (answer case SeenOnScreen(:final text)) {
+      _unsavedLines.add(spokenLine(text, isUser: false));
+    }
+  }
+
   Future<String> _send(
     String requestId,
     SpokenRequest request, {
     required bool canShowScreen,
     required bool canControlPhone,
   }) async {
+    final lines = newestLines([..._unsavedLines, ...request.lines]);
+    _unsavedLines.clear();
+    _hasAskedHermes = true;
     final message = await _service.enqueueMessage(
       conversationId: conversationId,
       rawText: request.text,
@@ -227,6 +245,7 @@ final class HermesLiveChat implements LiveChat {
       canControlPhone: canControlPhone,
       fromLive: true,
       callContext: request.context,
+      spokenLines: lines,
     );
     final messageId = message.clientMessageId;
     _follower.addRequest(requestId, messageId: messageId, text: request.text);
@@ -382,6 +401,7 @@ final class HermesLiveChat implements LiveChat {
     await [
       for (final handOver in _handOvers) handOver.then((_) {}, onError: (_) {}),
     ].wait;
+    _saveRest();
     _progress.stop();
     _retry?.cancel();
     _settling?.cancel();
@@ -389,6 +409,13 @@ final class HermesLiveChat implements LiveChat {
     await [for (final subscription in _subscriptions) subscription.cancel()]
         .wait;
     unawaited(_events.close());
+  }
+
+  /// A call without a request to Hermes leaves no trace in the chat.
+  void _saveRest() {
+    final lines = newestLines([..._unsavedLines, ..._spoken.takeRest()]);
+    if (!_hasAskedHermes || lines.isEmpty) return;
+    unawaited(_service.addSpokenLines(conversationId, lines));
   }
 
   void _emit(LiveChatEvent event) {

@@ -52,6 +52,7 @@ final class RecordedChatSend {
     this.canControlPhone = false,
     this.fromLive = false,
     this.callContext = const [],
+    this.spokenLines = const [],
   });
 
   final String conversationId;
@@ -61,6 +62,7 @@ final class RecordedChatSend {
   final bool canControlPhone;
   final bool fromLive;
   final List<SpokenTurn> callContext;
+  final List<SpokenLine> spokenLines;
   final int? inboxCardId;
   final List<OutgoingAttachment> attachments;
 
@@ -76,6 +78,7 @@ final class RecordedChatSend {
           canControlPhone == other.canControlPhone &&
           fromLive == other.fromLive &&
           listsEqual(callContext, other.callContext) &&
+          listsEqual(spokenLines, other.spokenLines) &&
           listsEqual(attachments, other.attachments);
 
   @override
@@ -88,6 +91,7 @@ final class RecordedChatSend {
     canControlPhone,
     fromLive,
     Object.hashAll(callContext),
+    Object.hashAll(spokenLines),
     Object.hashAll(attachments),
   );
 }
@@ -532,6 +536,17 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   final resumedUploads = <String>[];
   ChatException? downloadError;
 
+  final addedLines = <({String conversationId, List<SpokenLine> lines})>[];
+
+  @override
+  Future<bool> addSpokenLines({
+    required String conversationId,
+    required List<SpokenLine> lines,
+  }) async {
+    addedLines.add((conversationId: conversationId, lines: lines));
+    return true;
+  }
+
   @override
   Future<bool> cancelQueued({
     required String conversationId,
@@ -567,6 +582,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
     bool canControlPhone = false,
     bool fromLive = false,
     List<SpokenTurn> callContext = const [],
+    List<SpokenLine> spokenLines = const [],
     bool resumeUpload = false,
   }) async {
     if (resumeUpload) resumedUploads.add(clientMessageId);
@@ -576,6 +592,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
       canControlPhone: canControlPhone,
       fromLive: fromLive,
       callContext: callContext,
+      spokenLines: spokenLines,
       inboxCardId: inboxCardId,
       conversationId: conversationId,
       clientMessageId: clientMessageId,

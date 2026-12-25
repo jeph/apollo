@@ -155,6 +155,42 @@
       "title": "ActivityStepWire",
       "type": "object"
     },
+    "AddSpokenLinesParams": {
+      "properties": {
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "lines": {
+          "items": {
+            "$ref": "#/$defs/SpokenLineWire"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "title": "Lines",
+          "type": "array"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "lines"
+      ],
+      "title": "AddSpokenLinesParams",
+      "type": "object"
+    },
+    "AddSpokenLinesResult": {
+      "properties": {
+        "added": {
+          "title": "Added",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "added"
+      ],
+      "title": "AddSpokenLinesResult",
+      "type": "object"
+    },
     "ApprovalActionWire": {
       "properties": {
         "choice": {
@@ -1009,6 +1045,14 @@
         "role": {
           "$ref": "#/$defs/WireMessageRole"
         },
+        "spoken_lines": {
+          "items": {
+            "$ref": "#/$defs/SpokenLineWire"
+          },
+          "minItems": 1,
+          "title": "Spoken Lines",
+          "type": "array"
+        },
         "steering_lines": {
           "items": {
             "type": "integer"
@@ -1391,6 +1435,14 @@
         },
         "role": {
           "$ref": "#/$defs/WireMessageRole"
+        },
+        "spoken_lines": {
+          "items": {
+            "$ref": "#/$defs/SpokenLineWire"
+          },
+          "minItems": 1,
+          "title": "Spoken Lines",
+          "type": "array"
         },
         "steering_lines": {
           "items": {
@@ -2614,6 +2666,15 @@
           "default": null,
           "title": "Inbox Card Id"
         },
+        "spoken_lines": {
+          "items": {
+            "$ref": "#/$defs/SpokenLineWire"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "title": "Spoken Lines",
+          "type": "array"
+        },
         "text": {
           "title": "Text",
           "type": "string"
@@ -2878,6 +2939,55 @@
         "matched"
       ],
       "title": "SnippetPartWire",
+      "type": "object"
+    },
+    "SpokenLineWire": {
+      "properties": {
+        "is_request": {
+          "default": false,
+          "title": "Is Request",
+          "type": "boolean"
+        },
+        "speaker": {
+          "$ref": "#/$defs/WireSpeaker"
+        },
+        "text": {
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "speaker",
+        "text"
+      ],
+      "title": "SpokenLineWire",
+      "type": "object"
+    },
+    "SpokenLinesEventParams": {
+      "properties": {
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "lines": {
+          "items": {
+            "$ref": "#/$defs/SpokenLineWire"
+          },
+          "title": "Lines",
+          "type": "array"
+        },
+        "message_id": {
+          "title": "Message Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "message_id",
+        "lines"
+      ],
+      "title": "SpokenLinesEventParams",
       "type": "object"
     },
     "SpokenTurnWire": {
@@ -3757,6 +3867,12 @@
     "activity_event_params": {
       "$ref": "#/$defs/ActivityEventParams"
     },
+    "add_spoken_lines_params": {
+      "$ref": "#/$defs/AddSpokenLinesParams"
+    },
+    "add_spoken_lines_result": {
+      "$ref": "#/$defs/AddSpokenLinesResult"
+    },
     "begin_push_params": {
       "$ref": "#/$defs/BeginPushParams"
     },
@@ -3916,6 +4032,9 @@
     "share_screen_result": {
       "$ref": "#/$defs/ShareScreenResult"
     },
+    "spoken_lines_event_params": {
+      "$ref": "#/$defs/SpokenLinesEventParams"
+    },
     "start_live_params": {
       "$ref": "#/$defs/StartLiveParams"
     },
@@ -3989,6 +4108,8 @@
     "get_attachment_result",
     "cancel_queued_params",
     "cancel_queued_result",
+    "add_spoken_lines_params",
+    "add_spoken_lines_result",
     "stop_params",
     "stop_result",
     "sync_params",
@@ -4026,6 +4147,7 @@
     "turn_event_params",
     "message_event_params",
     "pending_message_event_params",
+    "spoken_lines_event_params",
     "delta_event_params",
     "step_event_params",
     "step_delta_event_params",
@@ -4069,6 +4191,7 @@
       "prompt": "PromptEventParams",
       "prompt_closed": "PromptClosedEventParams",
       "screen_request": "ScreenRequestEventParams",
+      "spoken_lines": "SpokenLinesEventParams",
       "step": "StepEventParams",
       "step_delta": "StepDeltaEventParams",
       "synced": "SyncedEventParams",
@@ -4078,6 +4201,10 @@
       "ack": {
         "params": "AckParams",
         "result": "AckResult"
+      },
+      "add_spoken_lines": {
+        "params": "AddSpokenLinesParams",
+        "result": "AddSpokenLinesResult"
       },
       "begin_push": {
         "params": "BeginPushParams",

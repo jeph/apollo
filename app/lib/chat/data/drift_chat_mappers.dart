@@ -213,6 +213,7 @@ ChatMessage chatMessageFromRow(
     role: chatMessageRoleFromStorage(row.role),
     content: messageTextFromRow(row),
     steeringParts: steeringPartsFromRow(row),
+    spokenLines: _spokenLinesFromJson(row.spokenLinesJson),
     createdAt: fromUtcEpochMs(row.createdAtMs),
     steps: steps,
     storedActivity: storedActivity,
@@ -237,6 +238,28 @@ List<SpokenTurn> _spokenTurnsFromJson(String? encoded) {
   ];
 }
 
+String? spokenLinesToJson(List<SpokenLine> lines) {
+  if (lines.isEmpty) return null;
+  return jsonEncode([
+    for (final line in lines)
+      {'isUser': line.isUser, 'isRequest': line.isRequest, 'text': line.text},
+  ]);
+}
+
+List<SpokenLine> _spokenLinesFromJson(String? encoded) {
+  if (encoded == null) return const [];
+  final lines = (jsonDecode(encoded) as List<Object?>)
+      .cast<Map<String, Object?>>();
+  return [
+    for (final line in lines)
+      (
+        isUser: line['isUser']! as bool,
+        isRequest: line['isRequest']! as bool,
+        text: line['text']! as String,
+      ),
+  ];
+}
+
 OutboxMessage outboxMessageFromRow(
   OutboxMessageRow row,
   List<OutgoingAttachment> attachments,
@@ -249,6 +272,7 @@ OutboxMessage outboxMessageFromRow(
     canControlPhone: row.canControlPhone,
     fromLive: row.fromLive,
     callContext: _spokenTurnsFromJson(row.callContextJson),
+    spokenLines: _spokenLinesFromJson(row.spokenLinesJson),
     text: row.content,
     attachments: attachments,
     status: outboxStatusFromStorage(row.status),
@@ -268,6 +292,7 @@ OutboxMessagesTableCompanion outboxMessageToCompanion(OutboxMessage message) {
     canControlPhone: Value(message.canControlPhone),
     fromLive: Value(message.fromLive),
     callContextJson: Value(_spokenTurnsToJson(message.callContext)),
+    spokenLinesJson: Value(spokenLinesToJson(message.spokenLines)),
     content: message.text,
     hasAttachments: Value(message.attachments.isNotEmpty),
     status: outboxStatusToStorage(message.status),

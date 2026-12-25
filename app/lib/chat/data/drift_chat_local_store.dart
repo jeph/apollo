@@ -92,6 +92,10 @@ final class DriftChatLocalStore implements ChatLocalStore {
   }
 
   @override
+  Future<void> applySpokenLines(ChatSpokenLinesEvent event) => _messages
+      .replaceSpokenLines(event.conversationId, event.messageId, event.lines);
+
+  @override
   Future<void> recordHistoryBatch(List<IncomingChatMessage> messages) async {
     if (messages.isEmpty) {
       return;

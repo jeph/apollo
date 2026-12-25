@@ -1,4 +1,5 @@
 import 'package:apollo/chat/domain/chat_attachment.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
@@ -972,11 +973,13 @@ final class RpcHistoryMessage {
     this.clientMessageId,
     List<String> mergedClientMessageIds = const [],
     List<int> steeringLines = const [],
+    List<SpokenLine> spokenLines = const [],
     List<RpcActivityStep> steps = const [],
     List<ChatAttachment> attachments = const [],
   }) : attachments = List.unmodifiable(attachments),
        mergedClientMessageIds = List.unmodifiable(mergedClientMessageIds),
        steeringLines = List.unmodifiable(steeringLines),
+       spokenLines = List.unmodifiable(spokenLines),
        steps = List<RpcActivityStep>.unmodifiable(steps);
 
   final int messageId;
@@ -986,6 +989,7 @@ final class RpcHistoryMessage {
   final String? clientMessageId;
   final List<String> mergedClientMessageIds;
   final List<int> steeringLines;
+  final List<SpokenLine> spokenLines;
   final List<RpcActivityStep> steps;
   final List<ChatAttachment> attachments;
 
@@ -1000,6 +1004,7 @@ final class RpcHistoryMessage {
             other.clientMessageId == clientMessageId &&
             listsEqual(mergedClientMessageIds, other.mergedClientMessageIds) &&
             listsEqual(steeringLines, other.steeringLines) &&
+            listsEqual(spokenLines, other.spokenLines) &&
             listsEqual(attachments, other.attachments) &&
             listsEqual(other.steps, steps));
   }
@@ -1014,6 +1019,7 @@ final class RpcHistoryMessage {
     Object.hashAll(steps),
     Object.hashAll(mergedClientMessageIds),
     Object.hashAll(steeringLines),
+    Object.hashAll(spokenLines),
     Object.hashAll(attachments),
   );
 
@@ -1169,6 +1175,7 @@ final class MessageServerEvent extends RpcServerEvent {
     this.attachments = const [],
     this.mergedClientMessageIds = const [],
     this.steeringLines = const [],
+    this.spokenLines = const [],
     super.eventId,
   });
 
@@ -1181,6 +1188,7 @@ final class MessageServerEvent extends RpcServerEvent {
   final List<ChatAttachment> attachments;
   final List<String> mergedClientMessageIds;
   final List<int> steeringLines;
+  final List<SpokenLine> spokenLines;
 
   final List<RpcActivityStep>? steps;
 
@@ -1198,6 +1206,7 @@ final class MessageServerEvent extends RpcServerEvent {
             listsEqual(attachments, other.attachments) &&
             listsEqual(mergedClientMessageIds, other.mergedClientMessageIds) &&
             listsEqual(steeringLines, other.steeringLines) &&
+            listsEqual(spokenLines, other.spokenLines) &&
             other.clientMessageId == clientMessageId);
   }
 
@@ -1214,6 +1223,7 @@ final class MessageServerEvent extends RpcServerEvent {
     steps == null ? null : Object.hashAll(steps!),
     Object.hashAll(mergedClientMessageIds),
     Object.hashAll(steeringLines),
+    Object.hashAll(spokenLines),
   );
 
   @override
@@ -1221,6 +1231,30 @@ final class MessageServerEvent extends RpcServerEvent {
       'MessageServerEvent(conversationId: $conversationId, role: $role, '
       'timestampMs: $timestampMs, messageId: $messageId, '
       'clientMessageId: $clientMessageId)';
+}
+
+@immutable
+final class SpokenLinesServerEvent extends RpcServerEvent {
+  const new({
+    required this.conversationId,
+    required this.messageId,
+    required this.lines,
+  });
+
+  final String conversationId;
+  final int messageId;
+  final List<SpokenLine> lines;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SpokenLinesServerEvent &&
+      other.conversationId == conversationId &&
+      other.messageId == messageId &&
+      listsEqual(lines, other.lines);
+
+  @override
+  int get hashCode =>
+      Object.hash(conversationId, messageId, Object.hashAll(lines));
 }
 
 @immutable

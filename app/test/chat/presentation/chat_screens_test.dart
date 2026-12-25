@@ -749,6 +749,69 @@ void main() {
       );
     });
 
+    testWidgets('should show a Live call as it was said, without touching what '
+        'Hermes is writing', (tester) async {
+      await tester.pumpWidget(_buildShell(stack: stack));
+      await settleLiveStreams(tester);
+      stack.controller.openConversation('travel');
+      final now = stack.clock.now();
+      const lines = <SpokenLine>[
+        (isUser: true, isRequest: false, text: 'How are you?'),
+        (isUser: false, isRequest: false, text: 'Great.'),
+        (isUser: true, isRequest: true, text: 'Find a train.'),
+        (isUser: false, isRequest: false, text: 'To Porto?'),
+        (isUser: true, isRequest: true, text: 'Yes'),
+      ];
+      stack.gatewayClient
+        ..emitEvent(
+          ChatIncomingMessageEvent(
+            IncomingChatMessage(
+              conversationId: 'travel',
+              role: ChatMessageRole.user,
+              content: 'For Hermes',
+              spokenLines: lines,
+              createdAt: now,
+              serverMessageId: 1,
+            ),
+          ),
+        )
+        ..emitEvent(
+          ChatTurnEvent(
+            conversationId: 'travel',
+            status: ChatTurnStatus.started,
+            timestamp: now,
+          ),
+        )
+        ..emitEvent(
+          ChatDeltaEvent(
+            conversationId: 'travel',
+            delta: 'Two routes',
+            timestamp: now,
+          ),
+        )
+        ..emitEvent(
+          const ChatSpokenLinesEvent(
+            conversationId: 'travel',
+            messageId: 1,
+            lines: [...lines, (isUser: true, isRequest: false, text: 'Thanks')],
+          ),
+        );
+      await settleLiveStreams(tester, settleAnimations: false);
+
+      final shown = [
+        for (final line in lines) line.text,
+        'Thanks',
+        'Two routes',
+      ];
+      final tops = [
+        for (final text in shown)
+          tester.getTopLeft(find.textContaining(text)).dy,
+      ];
+      expect(tops, [...tops]..sort());
+      expect(find.widgetWithText(SelectableText, 'For Hermes'), findsNothing);
+      expect(find.byIcon(Icons.graphic_eq_rounded), findsNWidgets(2));
+    });
+
     testWidgets('should move only the steers added to context into chat', (
       tester,
     ) async {

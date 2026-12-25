@@ -127,8 +127,17 @@ GPT-Live can't call tools itself. It hands work either to the app, which is how 
 - A new request steers the current work, whatever Hermes's `/busy` mode is. A separate request is passed on as "also do this", so it doesn't replace the first.
 - It runs as the next message instead when there is no turn to steer: Hermes is just starting or finishing, is busy with a background result, or the request has a file.
 - "Stop everything" ends all work through the existing stop request. The voice confirms it with exactly "Hermes, stop.", and that is what the app acts on. "Forget the restaurant" is an ordinary request.
-- **The voice can't word a request.** A hand-off holds only the user's last words, so after a spoken confirmation it would be just "Yes." The app adds what both said since the previous hand-off, so Hermes sees who said what. The request itself, which the chat shows, leaves out questions the voice has already answered. A question back from the voice, such as "Delete it?", keeps the request together. While the user is silent, words that were already handed over aren't sent again. The fast model gets only what the user said since the voice last finished a statement, because it must find the whole answer on one screen.
+- **The voice can't word a request.** A hand-off holds only the user's last words, so after a spoken confirmation it would be just "Yes." The app adds what both said since the previous hand-off, so Hermes sees who said what. The request itself leaves out questions the voice has already answered. A question back from the voice, such as "Delete it?", keeps the request together. While the user is silent, words that were already handed over aren't sent again. The fast model gets only what the user said since the voice last finished a statement, because it must find the whole answer on one screen.
 - Answers to Hermes's questions go through `respond`. A steer would cancel the question.
+
+### What the chat shows of a call
+
+The chat shows the call [as it was said](mockups/live-chat.html):
+
+- What Hermes got looks like any other message. What the voice answered itself is there too, in quieter colours, and so are the voice's own words.
+- Left out are "On it", "Let me look" and Hermes's answers read aloud, because the answer itself is in the chat. An answer from the shared screen is shown.
+- The lines arrive with the next request to Hermes. Those after the last request arrive when the call ends. They are lost if there is no connection at that moment.
+- A call in which Hermes got nothing leaves no chat.
 
 ### Which result belongs to which request
 
@@ -693,5 +702,6 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - **2026-12-25.** T21 passed: about 340 real calls, one of 20 minutes. Its last bugs were about sharing the screen: answered questions sent to Hermes again, long tables cut without saying so, and Android's moving home screen. A rule in the app that dropped repeated questions was left out, because it could swallow a question the user still waits for.
 - **2026-12-25.** On Jeph's phone, one "Cool" reached Hermes five times: with the screen changing, the voice kept handing over the same words while he was silent. In 12 real calls like that, 10 repeats reached Hermes. The app now drops words that were already handed over, until the user speaks again. Unlike the rule that was left out, this never touches a question that hasn't been handed over yet.
 - **2026-12-25.** The plugin's own sign-in was tested with a made-up login and a stand-in for ChatGPT. Its requests are the same as the bridge's, which OpenAI accepted. Signing in a test Hermes with the same account is not an option, because OpenAI may then revoke the first login.
+- **2026-12-25.** Jeph missed what the voice said when he read a chat after a call. Of three [mock-ups](mockups/live-chat.html), he chose the one that shows the call [as it was said](#what-the-chat-shows-of-a-call). Calls without a request to Hermes still leave no chat.
 - **2026-12-25.** T40 added. Jeph doesn't like the double tap. It waits until the new [ways to start Live](mockups/live-entry.html) are decided.
 - **2026-12-25.** Jeph chose D of those, with the button at the top of the card. Sharing and muting moved into buttons that a tap on the bubble unfolds. Dropping the bubble used to take the phone from Hermes in every chat. Now typed requests finish.

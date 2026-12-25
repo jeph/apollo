@@ -134,6 +134,8 @@ abstract interface class ChatLocalStore {
 
   Future<ChatMessage> recordServerMessage(IncomingChatMessage message);
 
+  Future<void> applySpokenLines(ChatSpokenLinesEvent event);
+
   Future<void> recordHistoryBatch(List<IncomingChatMessage> messages);
 
   Future<void> reconcileHistoryPage({

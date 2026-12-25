@@ -7,6 +7,8 @@ const _maxTextLength = 1000;
 // Hermes refuses a request with more or longer turns.
 const _maxTurns = 10;
 const _maxTurnLength = 400;
+const _maxLines = 100;
+const _maxLineLength = 1000;
 
 final _blanks = RegExp(r'[\s\p{Cc}]+', unicode: true);
 
@@ -34,7 +36,20 @@ typedef SpokenRequest = ({
 
   /// What the user said since Hermes last asked something, one text per turn.
   List<String> sinceQuestion,
+
+  /// What the chat shows of the call since the last request, up to this one.
+  List<SpokenLine> lines,
 });
+
+List<SpokenLine> newestLines(List<SpokenLine> lines) =>
+    lines.length > _maxLines ? lines.sublist(lines.length - _maxLines) : lines;
+
+SpokenLine spokenLine(
+  String text, {
+  required bool isUser,
+  bool isRequest = false,
+}) =>
+    (isUser: isUser, isRequest: isRequest, text: _ending(text, _maxLineLength));
 
 /// What both said in the call since the last request. A hand-off holds only the
 /// user's last words, and after a question from the voice, that is just "Yes".
@@ -60,18 +75,22 @@ final class CallTranscript {
       .lastOrNull
       ?.rest;
 
-  /// [text] is everything said in that turn so far.
+  /// [text] is everything said in that turn so far. With [isTellingNews], the
+  /// new part and what follows it are in the chat already.
   void add({
     required String turnId,
     required String text,
     required bool isUser,
+    bool isTellingNews = false,
   }) {
-    final known = _turns.where((turn) => turn.id == turnId).firstOrNull;
-    if (known == null) {
-      _turns.add(_Turn(turnId, text, isUser: isUser));
-    } else {
-      known.text = text;
+    var turn = _turns.where((turn) => turn.id == turnId).firstOrNull;
+    if (turn == null) {
+      turn = _Turn(turnId, isUser: isUser);
+      _turns.add(turn);
     }
+    turn.text = text;
+    if (isTellingNews) turn.hasNews = true;
+    if (!turn.hasNews) turn.ownText = text;
   }
 
   /// Nothing the user said before this can be an answer.
@@ -95,18 +114,49 @@ final class CallTranscript {
         if (turn.index >= start) turn.text,
     ]).reduce((before, next) => '${_asSentence(before)} $next');
     final end = said.last.index;
+    final latestStart = _startAfterResponse(end, onlyToQuestions: false);
     final request = (
       text: join(_startAfterResponse(end, onlyToQuestions: true)),
-      latest: join(_startAfterResponse(end, onlyToQuestions: false)),
+      latest: join(latestStart),
       context: _contextBefore(end),
       sinceQuestion: [
         for (final turn in said)
           if (turn.index >= _questionStart) turn.text,
       ],
+      lines: [
+        ..._linesBefore(end, requestStart: latestStart),
+        spokenLine(said.last.text, isUser: true, isRequest: true),
+      ],
     );
     _takenWords = '${request.text} $handedOver';
     drop();
     return request;
+  }
+
+  /// What the chat could show of the call since the last request.
+  List<SpokenLine> takeRest() {
+    final lines = _linesBefore(_turns.length);
+    drop();
+    return lines;
+  }
+
+  /// What the voice says without a word from the user before it belongs to the
+  /// last request, such as "On it."
+  List<SpokenLine> _linesBefore(int end, {int? requestStart}) {
+    final lines = <SpokenLine>[];
+    for (final (index, turn) in _turns.take(end).indexed) {
+      final text = turn.ownRest;
+      if (!_hasWords(text) || !turn.isUser && lines.isEmpty) continue;
+      lines.add(
+        spokenLine(
+          text,
+          isUser: turn.isUser,
+          isRequest:
+              turn.isUser && requestStart != null && index >= requestStart,
+        ),
+      );
+    }
+    return lines;
   }
 
   /// Keeps the latest turns, because they can still go on.
@@ -146,7 +196,7 @@ final class CallTranscript {
     final before = [
       for (final turn in _turns.take(end))
         if (_hasWords(turn.rest))
-          (isUser: turn.isUser, text: _ending(turn.rest)),
+          (isUser: turn.isUser, text: _ending(turn.rest, _maxTurnLength)),
     ];
     if (before.every((turn) => turn.isUser)) return const [];
     final tooMany = before.length - _maxTurns;
@@ -155,17 +205,24 @@ final class CallTranscript {
 }
 
 final class _Turn {
-  new(this.id, this.text, {required this.isUser});
+  new(this.id, {required this.isUser});
 
   final String id;
   final bool isUser;
-  String text;
+  String text = '';
+
+  /// Without news from Hermes, which can only be at the end of it.
+  String ownText = '';
+  bool hasNews = false;
 
   /// The part that belongs to an earlier request.
   String taken = '';
 
-  String get rest =>
-      text.startsWith(taken) ? _onOneLine(text.substring(taken.length)) : '';
+  String get rest => _restOf(text);
+  String get ownRest => _restOf(ownText);
+
+  String _restOf(String said) =>
+      said.startsWith(taken) ? _onOneLine(said.substring(taken.length)) : '';
 }
 
 /// A line break could make the rest of a turn look like another one.
@@ -186,8 +243,8 @@ List<String> _newest(List<String> texts) {
   return texts.sublist(start);
 }
 
-String _ending(String text) {
-  if (text.length <= _maxTurnLength) return text;
-  final ending = text.substring(text.length - _maxTurnLength + 1);
+String _ending(String text, int maxLength) {
+  if (text.length <= maxLength) return text;
+  final ending = text.substring(text.length - maxLength + 1);
   return '…${ending.replaceFirst(_cutOff, '')}';
 }

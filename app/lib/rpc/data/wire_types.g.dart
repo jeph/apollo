@@ -110,6 +110,40 @@ final class ActivityStepWire {
   };
 }
 
+final class AddSpokenLinesParams {
+  AddSpokenLinesParams({required this.conversationId, required this.lines});
+
+  final String conversationId;
+  final List<SpokenLineWire> lines;
+
+  factory AddSpokenLinesParams.fromJson(Map<String, dynamic> json) {
+    return AddSpokenLinesParams(
+      conversationId: json['conversation_id'] as String,
+      lines: [
+        for (final item in json['lines'] as List<dynamic>)
+          SpokenLineWire.fromJson(item),
+      ],
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'conversation_id': conversationId,
+    'lines': lines.map((item) => item.toJson()).toList(growable: false),
+  };
+}
+
+final class AddSpokenLinesResult {
+  AddSpokenLinesResult({required this.added});
+
+  final bool added;
+
+  factory AddSpokenLinesResult.fromJson(Map<String, dynamic> json) {
+    return AddSpokenLinesResult(added: json['added'] as bool);
+  }
+
+  Map<String, dynamic> toJson() => {'added': added};
+}
+
 final class ApprovalActionWire {
   ApprovalActionWire({
     required this.choice,
@@ -843,6 +877,7 @@ final class HistoryMessageWire {
     this.mergedClientMessageIds,
     required this.messageId,
     required this.role,
+    this.spokenLines,
     this.steeringLines,
     required this.steps,
     required this.timestampMs,
@@ -854,6 +889,7 @@ final class HistoryMessageWire {
   final List<String>? mergedClientMessageIds;
   final int messageId;
   final WireMessageRole role;
+  final List<SpokenLineWire>? spokenLines;
   final List<int>? steeringLines;
   final List<ActivityStepWire> steps;
   final int timestampMs;
@@ -879,6 +915,12 @@ final class HistoryMessageWire {
             ],
       messageId: json['message_id'] as int,
       role: WireMessageRole.fromJson(json['role']),
+      spokenLines: json['spoken_lines'] == null
+          ? null
+          : [
+              for (final item in json['spoken_lines'] as List<dynamic>)
+                SpokenLineWire.fromJson(item),
+            ],
       steeringLines: json['steering_lines'] == null
           ? null
           : [
@@ -904,6 +946,10 @@ final class HistoryMessageWire {
       'merged_client_message_ids': mergedClientMessageIds,
     'message_id': messageId,
     'role': role.toJson(),
+    if (spokenLines?.isNotEmpty ?? false)
+      'spoken_lines': spokenLines
+          ?.map((item) => item.toJson())
+          .toList(growable: false),
     if (steeringLines?.isNotEmpty ?? false) 'steering_lines': steeringLines,
     'steps': steps.map((item) => item.toJson()).toList(growable: false),
     'timestamp_ms': timestampMs,
@@ -1120,6 +1166,7 @@ final class MessageEventParams {
     this.mergedClientMessageIds,
     required this.messageId,
     required this.role,
+    this.spokenLines,
     this.steeringLines,
     required this.timestampMs,
   });
@@ -1133,6 +1180,7 @@ final class MessageEventParams {
   final List<String>? mergedClientMessageIds;
   final int? messageId;
   final WireMessageRole role;
+  final List<SpokenLineWire>? spokenLines;
   final List<int>? steeringLines;
   final int timestampMs;
 
@@ -1162,6 +1210,12 @@ final class MessageEventParams {
             ],
       messageId: json['message_id'] == null ? null : json['message_id'] as int,
       role: WireMessageRole.fromJson(json['role']),
+      spokenLines: json['spoken_lines'] == null
+          ? null
+          : [
+              for (final item in json['spoken_lines'] as List<dynamic>)
+                SpokenLineWire.fromJson(item),
+            ],
       steeringLines: json['steering_lines'] == null
           ? null
           : [
@@ -1186,6 +1240,10 @@ final class MessageEventParams {
       'merged_client_message_ids': mergedClientMessageIds,
     'message_id': messageId,
     'role': role.toJson(),
+    if (spokenLines?.isNotEmpty ?? false)
+      'spoken_lines': spokenLines
+          ?.map((item) => item.toJson())
+          .toList(growable: false),
     if (steeringLines?.isNotEmpty ?? false) 'steering_lines': steeringLines,
     'timestamp_ms': timestampMs,
   };
@@ -2059,6 +2117,7 @@ final class SendParams {
     this.data,
     this.fromLive,
     this.inboxCardId,
+    this.spokenLines,
     required this.text,
   });
 
@@ -2071,6 +2130,7 @@ final class SendParams {
   final Uint8List? data;
   final bool? fromLive;
   final int? inboxCardId;
+  final List<SpokenLineWire>? spokenLines;
   final String text;
 
   factory SendParams.fromJson(Map<String, dynamic> json) {
@@ -2100,6 +2160,12 @@ final class SendParams {
       inboxCardId: json['inbox_card_id'] == null
           ? null
           : json['inbox_card_id'] as int,
+      spokenLines: json['spoken_lines'] == null
+          ? null
+          : [
+              for (final item in json['spoken_lines'] as List<dynamic>)
+                SpokenLineWire.fromJson(item),
+            ],
       text: json['text'] as String,
     );
   }
@@ -2120,6 +2186,10 @@ final class SendParams {
     if (data != null) 'data': data,
     if (fromLive == true) 'from_live': fromLive,
     if (inboxCardId != null) 'inbox_card_id': inboxCardId,
+    if (spokenLines?.isNotEmpty ?? false)
+      'spoken_lines': spokenLines
+          ?.map((item) => item.toJson())
+          .toList(growable: false),
     'text': text,
   };
 }
@@ -2341,6 +2411,57 @@ final class SnippetPartWire {
   }
 
   Map<String, dynamic> toJson() => {'matched': matched, 'text': text};
+}
+
+final class SpokenLineWire {
+  SpokenLineWire({this.isRequest, required this.speaker, required this.text});
+
+  final bool? isRequest;
+  final WireSpeaker speaker;
+  final String text;
+
+  factory SpokenLineWire.fromJson(Map<String, dynamic> json) {
+    return SpokenLineWire(
+      isRequest: json['is_request'] == null ? null : json['is_request'] as bool,
+      speaker: WireSpeaker.fromJson(json['speaker']),
+      text: json['text'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    if (isRequest == true) 'is_request': isRequest,
+    'speaker': speaker.toJson(),
+    'text': text,
+  };
+}
+
+final class SpokenLinesEventParams {
+  SpokenLinesEventParams({
+    required this.conversationId,
+    required this.lines,
+    required this.messageId,
+  });
+
+  final String conversationId;
+  final List<SpokenLineWire> lines;
+  final int messageId;
+
+  factory SpokenLinesEventParams.fromJson(Map<String, dynamic> json) {
+    return SpokenLinesEventParams(
+      conversationId: json['conversation_id'] as String,
+      lines: [
+        for (final item in json['lines'] as List<dynamic>)
+          SpokenLineWire.fromJson(item),
+      ],
+      messageId: json['message_id'] as int,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'conversation_id': conversationId,
+    'lines': lines.map((item) => item.toJson()).toList(growable: false),
+    'message_id': messageId,
+  };
 }
 
 final class SpokenTurnWire {
@@ -3193,6 +3314,7 @@ enum WireTurnStatus {
 const rpcCompressionDictionary =
     "\"reason\":\"invalid_params\",\"details\":\"gateway_unavailable\"unauthorized\"error\":{\"code\":-32602,\"message\":\"Invalid params\",\"data\":{\"reason\":\"not_found\",\"current_model\":\"\",\"current_provider\":\"\",\"current_provider_name\":\"\",\"providers\":[{\"slug\":\"\",\"name\":\"\",\"is_current\":false,\"total_models\":\"plan_line\":\"\",\"models\":[{\"model_id\":\"\",\"label\":\"\",\"is_current\":false}\"model_picker\",\"choice_picker\",\"slash_confirm\",\"timeout_seconds\":300\"command\":\"\",\"reason\":\"\",\"actions\":[{\"label\":\"\",\"choice\":\"\",\"style\":\"\"question\":{\"question\":\"\",\"choices\":[{\"label\":\"\",\"recommended\":false}],\"multi_select\":false,\"allow_free_text\":true,\"allow_skip\":true},\"approval\":null{\"commands\":[{\"name\":\"\",\"description\":\"\",\"aliases\":[],\"args_hint\":\"\",\"category\":\"\",\"subcommands\":[]},{\"name\":\"\"method\":\"phone_action\",\"action\":{\"kind\":\"tap\",\"app\":\"\",\"element\":\"method\":\"report_phone_action\",\"params\":{\"app\":\"\",\"elements\":\"\",\"request_id\":\"\"method\":\"screen_request\",\"params\":{\"request_id\":\"\",\"picture\":true,\"method\":\"share_screen\",\"params\":{\"app\":\"\",\"request_id\":\"\"method\":\"respond\",\"params\":{\"choice\":\"\",\"conversation_id\":\"\",\"prompt_id\":\"\"method\":\"start_live\",\"params\":{\"offer_sdp\":\"\\r\\na=\"method\":\"look_at_screen\",\"params\":{\"method\":\"live_status\"\"method\":\"rename\",\"params\":{\"method\":\"delete\",\"params\":{\"method\":\"stop\"\"method\":\"search\",\"params\":{\"before_id\":,\"query\":\"{\"matches\":[{\"conversation_id\":\"\",\"message_id\":,\"role\":\"user\",\"timestamp_ms\":\"match_count\":1,\"snippet\":[{\"text\":\"\",\"matched\":false},{\"text\":\"\",\"matched\":true}\"method\":\"read_inbox\",\"params\":{\"through_id\":\"method\":\"prompt_closed\",\"params\":{\"prompt_id\":\"\",\"kind\":\"approval\",\"reason\":\"\"method\":\"prompt\",\"params\":{\"event_id\":\"\",\"prompt_id\":\"\",\"conversation_id\":\"\"method\":\"inbox\",\"params\":{\"card_id\":,\"title\":null,\"content\":\"\",\"created_at_ms\":\"is_read\":false,\"conversation_id\":null}\"method\":\"pending_message\",\"params\":{\"conversation_id\":\"\",\"client_message_id\":\"\"text\":\"\",\"is_queued\":false,\"removed\":false}\"method\":\"get_attachment\",\"params\":{\"id\":\"\",\"offset\":\"file_sha256\":\"\",\"method\":\"upload_offset\"\"method\":\"upload_chunk\",\"params\":{\"client_message_id\":\"\",\"offset\":{\"jsonrpc\":\"2.0\",\"result\":{\"next_offset\":\"attachments\":[{\"id\":\"\",\"name\":\"\",\"mime_type\":\"image/jpeg\",\"size_bytes\":\"inline_image\":true}],\"inline_image\":false,\"sha256\":\"\"method\":\"send\",\"params\":{\"can_control_phone\":true,\"can_show_screen\":true,\"client_message_id\":\"\",\"conversation_id\":\"\",\"from_live\":true,\"text\":\"{\"jsonrpc\":\"2.0\",\"result\":{\"conversation_id\":\"\",\"client_message_id\":\"\"deduplicated\":false},\"id\":\"method\":\"sync\",\"params\":{\"conversation_cursor\":\"\",\"inbox_revision\":\"known_prompt_ids\":[]},\"id\":{\"jsonrpc\":\"2.0\",\"method\":\"synced\",\"params\":{\"result\":{\"conversation_cursor\":\"\"inbox_revision\":0,\"reset_conversations\":false,\"deleted_conversation_ids\":[],\"closed_prompt_ids\":[],\"conversations\":[],\"prompts\":[],\"inbox\":[]}}\"method\":\"history\",\"params\":{\"after_id\":,\"conversation_id\":\"\",\"fingerprint\":\"v2:\"limit\":50},\"id\":{\"jsonrpc\":\"2.0\",\"result\":{\"conversation_id\":\"\",\"messages\":[{\"message_id\":\"role\":\"user\",\"content\":\"\",\"timestamp_ms\":\"steps\":[]}],\"has_more\":false,\"unchanged\":true,\"fingerprint\":\"v2:\"method\":\"visibility\",\"params\":{\"can_control_phone\":true,\"conversation_id\":\"\"previews\":[\"\"],\"screen_conversation_id\":\"\"method\":\"read_conversation\",\"params\":{\"conversation_id\":\"\",\"through_id\":{\"jsonrpc\":\"2.0\",\"method\":\"conversation_read\",\"params\":{\"conversation_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"conversation\",\"params\":{\"conversation_id\":\"\"action\":\"updated\",\"timestamp_ms\":17,\"title\":\"\",\"title_source\":\"llm\",\"latest_message_id\":,\"latest_message_preview\":\"\",\"last_read_message_id\":\"created_at_ms\":17,\"updated_at_ms\":17},{\"conversation_id\":\"\",\"title\":\"\",\"emoji\":\"{\"jsonrpc\":\"2.0\",\"method\":\"turn\",\"params\":{\"event_id\":\"\",\"conversation_id\":\"\"status\":\"started\",\"status\":\"finished\",\"timestamp_ms\":17,\"client_message_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"message\",\"params\":{\"event_id\":\"\",\"activity\":{\"steps\":[\"conversation_id\":\"\",\"role\":\"assistant\",\"content\":\"\",\"timestamp_ms\":17,\"message_id\":,\"client_message_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"activity\",\"params\":{\"steps\":[{\"jsonrpc\":\"2.0\",\"method\":\"step\",\"params\":{\"conversation_id\":\"\",\"step_id\":\"\"kind\":\"tool\",\"status\":\"running\",\"timestamp_ms\":17,\"tool_name\":\"\",\"arguments\":\"{\"kind\":\"thought\",\"status\":\"completed\",\"timestamp_ms\":17,\"duration_ms\":\"text\":\"\",\"result\":\"{\\\"\",\"error\":null{\"jsonrpc\":\"2.0\",\"method\":\"step_delta\",\"params\":{\"conversation_id\":\"\"step_id\":\"\",\"delta\":\" the \"}}{\"jsonrpc\":\"2.0\",\"method\":\"delta\",\"params\":{\"conversation_id\":\"\",\"delta\":\"\",\"timestamp_ms\":17,\"reset\":false}}";
 const rpcMethodAck = 'ack';
+const rpcMethodAddSpokenLines = 'add_spoken_lines';
 const rpcMethodBeginPush = 'begin_push';
 const rpcMethodCancelQueued = 'cancel_queued';
 const rpcMethodCheckTelling = 'check_telling';
@@ -3232,6 +3354,7 @@ const rpcEventPhoneAction = 'phone_action';
 const rpcEventPrompt = 'prompt';
 const rpcEventPromptClosed = 'prompt_closed';
 const rpcEventScreenRequest = 'screen_request';
+const rpcEventSpokenLines = 'spoken_lines';
 const rpcEventStep = 'step';
 const rpcEventStepDelta = 'step_delta';
 const rpcEventSynced = 'synced';
@@ -3277,6 +3400,14 @@ final class WireRequest<T> {
 
   static WireRequest<AckResult> ack(AckParams params) =>
       WireRequest._(rpcMethodAck, params.toJson(), AckResult.fromJson);
+
+  static WireRequest<AddSpokenLinesResult> addSpokenLines(
+    AddSpokenLinesParams params,
+  ) => WireRequest._(
+    rpcMethodAddSpokenLines,
+    params.toJson(),
+    AddSpokenLinesResult.fromJson,
+  );
 
   static WireRequest<BeginPushResult> beginPush(BeginPushParams params) =>
       WireRequest._(
@@ -3453,6 +3584,7 @@ T? dispatchWireEvent<T>(
   required T Function(PromptEventParams) prompt,
   required T Function(PromptClosedEventParams) promptClosed,
   required T Function(ScreenRequestEventParams) screenRequest,
+  required T Function(SpokenLinesEventParams) spokenLines,
   required T Function(StepEventParams) step,
   required T Function(StepDeltaEventParams) stepDelta,
   required T Function(SyncedEventParams) synced,
@@ -3483,6 +3615,8 @@ T? dispatchWireEvent<T>(
     json == null
         ? null
         : screenRequest(ScreenRequestEventParams.fromJson(json)),
+  rpcEventSpokenLines =>
+    json == null ? null : spokenLines(SpokenLinesEventParams.fromJson(json)),
   rpcEventStep => json == null ? null : step(StepEventParams.fromJson(json)),
   rpcEventStepDelta =>
     json == null ? null : stepDelta(StepDeltaEventParams.fromJson(json)),

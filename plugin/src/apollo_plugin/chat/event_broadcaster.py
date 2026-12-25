@@ -20,7 +20,7 @@ from apollo_plugin.rpc import wire_models
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine, Sequence
 
-    from apollo_plugin.chat import activity
+    from apollo_plugin.chat import activity, talk
 
 _LOGGER = logging.getLogger(__name__)
 _BROADCAST_DELIVERY_ERRORS = (
@@ -507,6 +507,16 @@ class RpcChatEventPublisher:
             _message_payload(event, event_id).model_dump(mode="json"),
         )
 
+    async def publish_spoken_lines(self, event: talk.SpokenLinesEvent) -> None:
+        payload = wire_models.SpokenLinesEventParams(
+            conversation_id=event.conversation_id,
+            message_id=event.message_id,
+            lines=wire_models.spoken_lines_from_domain(event.lines),
+        )
+        await self._hub.broadcast(
+            rpc_domain.EVENT_SPOKEN_LINES, payload.model_dump(mode="json")
+        )
+
     async def publish_delta(self, event: chat_domain.DeltaEvent) -> None:
         await self._hub.broadcast(rpc_domain.EVENT_DELTA, _delta_payload(event))
 
@@ -658,6 +668,7 @@ def _message_payload(
         message_id=event.message_id,
         merged_client_message_ids=list(event.merged_client_message_ids),
         steering_lines=list(event.steering_lines),
+        spoken_lines=wire_models.spoken_lines_from_domain(event.spoken_lines),
         attachments=[
             wire_models.attachment_from_domain(item) for item in event.attachments
         ],

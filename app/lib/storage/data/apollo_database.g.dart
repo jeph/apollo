@@ -698,6 +698,17 @@ class $MessagesTableTable extends MessagesTable
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _spokenLinesJsonMeta = const VerificationMeta(
+    'spokenLinesJson',
+  );
+  @override
+  late final GeneratedColumn<String> spokenLinesJson = GeneratedColumn<String>(
+    'spoken_lines_json',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMsMeta = const VerificationMeta(
     'createdAtMs',
   );
@@ -718,6 +729,7 @@ class $MessagesTableTable extends MessagesTable
     role,
     content,
     attachmentsJson,
+    spokenLinesJson,
     createdAtMs,
   ];
   @override
@@ -792,6 +804,15 @@ class $MessagesTableTable extends MessagesTable
         ),
       );
     }
+    if (data.containsKey('spoken_lines_json')) {
+      context.handle(
+        _spokenLinesJsonMeta,
+        spokenLinesJson.isAcceptableOrUnknown(
+          data['spoken_lines_json']!,
+          _spokenLinesJsonMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at_ms')) {
       context.handle(
         _createdAtMsMeta,
@@ -845,6 +866,10 @@ class $MessagesTableTable extends MessagesTable
         DriftSqlType.string,
         data['${effectivePrefix}attachments_json'],
       ),
+      spokenLinesJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}spoken_lines_json'],
+      ),
       createdAtMs: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}created_at_ms'],
@@ -866,6 +891,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
   final String role;
   final String content;
   final String? attachmentsJson;
+  final String? spokenLinesJson;
   final int createdAtMs;
   const MessageRow({
     required this.localId,
@@ -875,6 +901,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
     required this.role,
     required this.content,
     this.attachmentsJson,
+    this.spokenLinesJson,
     required this.createdAtMs,
   });
   @override
@@ -892,6 +919,9 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
     map['content'] = Variable<String>(content);
     if (!nullToAbsent || attachmentsJson != null) {
       map['attachments_json'] = Variable<String>(attachmentsJson);
+    }
+    if (!nullToAbsent || spokenLinesJson != null) {
+      map['spoken_lines_json'] = Variable<String>(spokenLinesJson);
     }
     map['created_at_ms'] = Variable<int>(createdAtMs);
     return map;
@@ -912,6 +942,9 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       attachmentsJson: attachmentsJson == null && nullToAbsent
           ? const Value.absent()
           : Value(attachmentsJson),
+      spokenLinesJson: spokenLinesJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(spokenLinesJson),
       createdAtMs: Value(createdAtMs),
     );
   }
@@ -929,6 +962,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       role: serializer.fromJson<String>(json['role']),
       content: serializer.fromJson<String>(json['content']),
       attachmentsJson: serializer.fromJson<String?>(json['attachmentsJson']),
+      spokenLinesJson: serializer.fromJson<String?>(json['spokenLinesJson']),
       createdAtMs: serializer.fromJson<int>(json['createdAtMs']),
     );
   }
@@ -943,6 +977,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       'role': serializer.toJson<String>(role),
       'content': serializer.toJson<String>(content),
       'attachmentsJson': serializer.toJson<String?>(attachmentsJson),
+      'spokenLinesJson': serializer.toJson<String?>(spokenLinesJson),
       'createdAtMs': serializer.toJson<int>(createdAtMs),
     };
   }
@@ -955,6 +990,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
     String? role,
     String? content,
     Value<String?> attachmentsJson = const Value.absent(),
+    Value<String?> spokenLinesJson = const Value.absent(),
     int? createdAtMs,
   }) => MessageRow(
     localId: localId ?? this.localId,
@@ -970,6 +1006,9 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
     attachmentsJson: attachmentsJson.present
         ? attachmentsJson.value
         : this.attachmentsJson,
+    spokenLinesJson: spokenLinesJson.present
+        ? spokenLinesJson.value
+        : this.spokenLinesJson,
     createdAtMs: createdAtMs ?? this.createdAtMs,
   );
   MessageRow copyWithCompanion(MessagesTableCompanion data) {
@@ -989,6 +1028,9 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       attachmentsJson: data.attachmentsJson.present
           ? data.attachmentsJson.value
           : this.attachmentsJson,
+      spokenLinesJson: data.spokenLinesJson.present
+          ? data.spokenLinesJson.value
+          : this.spokenLinesJson,
       createdAtMs: data.createdAtMs.present
           ? data.createdAtMs.value
           : this.createdAtMs,
@@ -1005,6 +1047,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
           ..write('role: $role, ')
           ..write('content: $content, ')
           ..write('attachmentsJson: $attachmentsJson, ')
+          ..write('spokenLinesJson: $spokenLinesJson, ')
           ..write('createdAtMs: $createdAtMs')
           ..write(')'))
         .toString();
@@ -1019,6 +1062,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
     role,
     content,
     attachmentsJson,
+    spokenLinesJson,
     createdAtMs,
   );
   @override
@@ -1032,6 +1076,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
           other.role == this.role &&
           other.content == this.content &&
           other.attachmentsJson == this.attachmentsJson &&
+          other.spokenLinesJson == this.spokenLinesJson &&
           other.createdAtMs == this.createdAtMs);
 }
 
@@ -1043,6 +1088,7 @@ class MessagesTableCompanion extends UpdateCompanion<MessageRow> {
   final Value<String> role;
   final Value<String> content;
   final Value<String?> attachmentsJson;
+  final Value<String?> spokenLinesJson;
   final Value<int> createdAtMs;
   const MessagesTableCompanion({
     this.localId = const Value.absent(),
@@ -1052,6 +1098,7 @@ class MessagesTableCompanion extends UpdateCompanion<MessageRow> {
     this.role = const Value.absent(),
     this.content = const Value.absent(),
     this.attachmentsJson = const Value.absent(),
+    this.spokenLinesJson = const Value.absent(),
     this.createdAtMs = const Value.absent(),
   });
   MessagesTableCompanion.insert({
@@ -1062,6 +1109,7 @@ class MessagesTableCompanion extends UpdateCompanion<MessageRow> {
     required String role,
     required String content,
     this.attachmentsJson = const Value.absent(),
+    this.spokenLinesJson = const Value.absent(),
     required int createdAtMs,
   }) : conversationId = Value(conversationId),
        role = Value(role),
@@ -1075,6 +1123,7 @@ class MessagesTableCompanion extends UpdateCompanion<MessageRow> {
     Expression<String>? role,
     Expression<String>? content,
     Expression<String>? attachmentsJson,
+    Expression<String>? spokenLinesJson,
     Expression<int>? createdAtMs,
   }) {
     return RawValuesInsertable({
@@ -1085,6 +1134,7 @@ class MessagesTableCompanion extends UpdateCompanion<MessageRow> {
       if (role != null) 'role': role,
       if (content != null) 'content': content,
       if (attachmentsJson != null) 'attachments_json': attachmentsJson,
+      if (spokenLinesJson != null) 'spoken_lines_json': spokenLinesJson,
       if (createdAtMs != null) 'created_at_ms': createdAtMs,
     });
   }
@@ -1097,6 +1147,7 @@ class MessagesTableCompanion extends UpdateCompanion<MessageRow> {
     Value<String>? role,
     Value<String>? content,
     Value<String?>? attachmentsJson,
+    Value<String?>? spokenLinesJson,
     Value<int>? createdAtMs,
   }) {
     return MessagesTableCompanion(
@@ -1107,6 +1158,7 @@ class MessagesTableCompanion extends UpdateCompanion<MessageRow> {
       role: role ?? this.role,
       content: content ?? this.content,
       attachmentsJson: attachmentsJson ?? this.attachmentsJson,
+      spokenLinesJson: spokenLinesJson ?? this.spokenLinesJson,
       createdAtMs: createdAtMs ?? this.createdAtMs,
     );
   }
@@ -1135,6 +1187,9 @@ class MessagesTableCompanion extends UpdateCompanion<MessageRow> {
     if (attachmentsJson.present) {
       map['attachments_json'] = Variable<String>(attachmentsJson.value);
     }
+    if (spokenLinesJson.present) {
+      map['spoken_lines_json'] = Variable<String>(spokenLinesJson.value);
+    }
     if (createdAtMs.present) {
       map['created_at_ms'] = Variable<int>(createdAtMs.value);
     }
@@ -1151,6 +1206,7 @@ class MessagesTableCompanion extends UpdateCompanion<MessageRow> {
           ..write('role: $role, ')
           ..write('content: $content, ')
           ..write('attachmentsJson: $attachmentsJson, ')
+          ..write('spokenLinesJson: $spokenLinesJson, ')
           ..write('createdAtMs: $createdAtMs')
           ..write(')'))
         .toString();
@@ -2020,6 +2076,17 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _spokenLinesJsonMeta = const VerificationMeta(
+    'spokenLinesJson',
+  );
+  @override
+  late final GeneratedColumn<String> spokenLinesJson = GeneratedColumn<String>(
+    'spoken_lines_json',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _contentMeta = const VerificationMeta(
     'content',
   );
@@ -2109,6 +2176,7 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
     canControlPhone,
     fromLive,
     callContextJson,
+    spokenLinesJson,
     content,
     hasAttachments,
     status,
@@ -2190,6 +2258,15 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
         callContextJson.isAcceptableOrUnknown(
           data['call_context_json']!,
           _callContextJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('spoken_lines_json')) {
+      context.handle(
+        _spokenLinesJsonMeta,
+        spokenLinesJson.isAcceptableOrUnknown(
+          data['spoken_lines_json']!,
+          _spokenLinesJsonMeta,
         ),
       );
     }
@@ -2295,6 +2372,10 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
         DriftSqlType.string,
         data['${effectivePrefix}call_context_json'],
       ),
+      spokenLinesJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}spoken_lines_json'],
+      ),
       content: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}content'],
@@ -2341,6 +2422,7 @@ class OutboxMessageRow extends DataClass
   final bool canControlPhone;
   final bool fromLive;
   final String? callContextJson;
+  final String? spokenLinesJson;
   final String content;
   final bool hasAttachments;
   final String status;
@@ -2356,6 +2438,7 @@ class OutboxMessageRow extends DataClass
     required this.canControlPhone,
     required this.fromLive,
     this.callContextJson,
+    this.spokenLinesJson,
     required this.content,
     required this.hasAttachments,
     required this.status,
@@ -2377,6 +2460,9 @@ class OutboxMessageRow extends DataClass
     map['from_live'] = Variable<bool>(fromLive);
     if (!nullToAbsent || callContextJson != null) {
       map['call_context_json'] = Variable<String>(callContextJson);
+    }
+    if (!nullToAbsent || spokenLinesJson != null) {
+      map['spoken_lines_json'] = Variable<String>(spokenLinesJson);
     }
     map['content'] = Variable<String>(content);
     map['has_attachments'] = Variable<bool>(hasAttachments);
@@ -2403,6 +2489,9 @@ class OutboxMessageRow extends DataClass
       callContextJson: callContextJson == null && nullToAbsent
           ? const Value.absent()
           : Value(callContextJson),
+      spokenLinesJson: spokenLinesJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(spokenLinesJson),
       content: Value(content),
       hasAttachments: Value(hasAttachments),
       status: Value(status),
@@ -2428,6 +2517,7 @@ class OutboxMessageRow extends DataClass
       canControlPhone: serializer.fromJson<bool>(json['canControlPhone']),
       fromLive: serializer.fromJson<bool>(json['fromLive']),
       callContextJson: serializer.fromJson<String?>(json['callContextJson']),
+      spokenLinesJson: serializer.fromJson<String?>(json['spokenLinesJson']),
       content: serializer.fromJson<String>(json['content']),
       hasAttachments: serializer.fromJson<bool>(json['hasAttachments']),
       status: serializer.fromJson<String>(json['status']),
@@ -2448,6 +2538,7 @@ class OutboxMessageRow extends DataClass
       'canControlPhone': serializer.toJson<bool>(canControlPhone),
       'fromLive': serializer.toJson<bool>(fromLive),
       'callContextJson': serializer.toJson<String?>(callContextJson),
+      'spokenLinesJson': serializer.toJson<String?>(spokenLinesJson),
       'content': serializer.toJson<String>(content),
       'hasAttachments': serializer.toJson<bool>(hasAttachments),
       'status': serializer.toJson<String>(status),
@@ -2466,6 +2557,7 @@ class OutboxMessageRow extends DataClass
     bool? canControlPhone,
     bool? fromLive,
     Value<String?> callContextJson = const Value.absent(),
+    Value<String?> spokenLinesJson = const Value.absent(),
     String? content,
     bool? hasAttachments,
     String? status,
@@ -2483,6 +2575,9 @@ class OutboxMessageRow extends DataClass
     callContextJson: callContextJson.present
         ? callContextJson.value
         : this.callContextJson,
+    spokenLinesJson: spokenLinesJson.present
+        ? spokenLinesJson.value
+        : this.spokenLinesJson,
     content: content ?? this.content,
     hasAttachments: hasAttachments ?? this.hasAttachments,
     status: status ?? this.status,
@@ -2512,6 +2607,9 @@ class OutboxMessageRow extends DataClass
       callContextJson: data.callContextJson.present
           ? data.callContextJson.value
           : this.callContextJson,
+      spokenLinesJson: data.spokenLinesJson.present
+          ? data.spokenLinesJson.value
+          : this.spokenLinesJson,
       content: data.content.present ? data.content.value : this.content,
       hasAttachments: data.hasAttachments.present
           ? data.hasAttachments.value
@@ -2542,6 +2640,7 @@ class OutboxMessageRow extends DataClass
           ..write('canControlPhone: $canControlPhone, ')
           ..write('fromLive: $fromLive, ')
           ..write('callContextJson: $callContextJson, ')
+          ..write('spokenLinesJson: $spokenLinesJson, ')
           ..write('content: $content, ')
           ..write('hasAttachments: $hasAttachments, ')
           ..write('status: $status, ')
@@ -2562,6 +2661,7 @@ class OutboxMessageRow extends DataClass
     canControlPhone,
     fromLive,
     callContextJson,
+    spokenLinesJson,
     content,
     hasAttachments,
     status,
@@ -2581,6 +2681,7 @@ class OutboxMessageRow extends DataClass
           other.canControlPhone == this.canControlPhone &&
           other.fromLive == this.fromLive &&
           other.callContextJson == this.callContextJson &&
+          other.spokenLinesJson == this.spokenLinesJson &&
           other.content == this.content &&
           other.hasAttachments == this.hasAttachments &&
           other.status == this.status &&
@@ -2598,6 +2699,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
   final Value<bool> canControlPhone;
   final Value<bool> fromLive;
   final Value<String?> callContextJson;
+  final Value<String?> spokenLinesJson;
   final Value<String> content;
   final Value<bool> hasAttachments;
   final Value<String> status;
@@ -2614,6 +2716,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     this.canControlPhone = const Value.absent(),
     this.fromLive = const Value.absent(),
     this.callContextJson = const Value.absent(),
+    this.spokenLinesJson = const Value.absent(),
     this.content = const Value.absent(),
     this.hasAttachments = const Value.absent(),
     this.status = const Value.absent(),
@@ -2631,6 +2734,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     this.canControlPhone = const Value.absent(),
     this.fromLive = const Value.absent(),
     this.callContextJson = const Value.absent(),
+    this.spokenLinesJson = const Value.absent(),
     required String content,
     this.hasAttachments = const Value.absent(),
     required String status,
@@ -2653,6 +2757,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     Expression<bool>? canControlPhone,
     Expression<bool>? fromLive,
     Expression<String>? callContextJson,
+    Expression<String>? spokenLinesJson,
     Expression<String>? content,
     Expression<bool>? hasAttachments,
     Expression<String>? status,
@@ -2670,6 +2775,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
       if (canControlPhone != null) 'can_control_phone': canControlPhone,
       if (fromLive != null) 'from_live': fromLive,
       if (callContextJson != null) 'call_context_json': callContextJson,
+      if (spokenLinesJson != null) 'spoken_lines_json': spokenLinesJson,
       if (content != null) 'content': content,
       if (hasAttachments != null) 'has_attachments': hasAttachments,
       if (status != null) 'status': status,
@@ -2689,6 +2795,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     Value<bool>? canControlPhone,
     Value<bool>? fromLive,
     Value<String?>? callContextJson,
+    Value<String?>? spokenLinesJson,
     Value<String>? content,
     Value<bool>? hasAttachments,
     Value<String>? status,
@@ -2706,6 +2813,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
       canControlPhone: canControlPhone ?? this.canControlPhone,
       fromLive: fromLive ?? this.fromLive,
       callContextJson: callContextJson ?? this.callContextJson,
+      spokenLinesJson: spokenLinesJson ?? this.spokenLinesJson,
       content: content ?? this.content,
       hasAttachments: hasAttachments ?? this.hasAttachments,
       status: status ?? this.status,
@@ -2740,6 +2848,9 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     }
     if (callContextJson.present) {
       map['call_context_json'] = Variable<String>(callContextJson.value);
+    }
+    if (spokenLinesJson.present) {
+      map['spoken_lines_json'] = Variable<String>(spokenLinesJson.value);
     }
     if (content.present) {
       map['content'] = Variable<String>(content.value);
@@ -2778,6 +2889,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
           ..write('canControlPhone: $canControlPhone, ')
           ..write('fromLive: $fromLive, ')
           ..write('callContextJson: $callContextJson, ')
+          ..write('spokenLinesJson: $spokenLinesJson, ')
           ..write('content: $content, ')
           ..write('hasAttachments: $hasAttachments, ')
           ..write('status: $status, ')
@@ -4651,6 +4763,7 @@ typedef $$MessagesTableTableCreateCompanionBuilder =
       required String role,
       required String content,
       Value<String?> attachmentsJson,
+      Value<String?> spokenLinesJson,
       required int createdAtMs,
     });
 typedef $$MessagesTableTableUpdateCompanionBuilder =
@@ -4662,6 +4775,7 @@ typedef $$MessagesTableTableUpdateCompanionBuilder =
       Value<String> role,
       Value<String> content,
       Value<String?> attachmentsJson,
+      Value<String?> spokenLinesJson,
       Value<int> createdAtMs,
     });
 
@@ -4758,6 +4872,11 @@ class $$MessagesTableTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get spokenLinesJson => $composableBuilder(
+    column: $table.spokenLinesJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<int> get createdAtMs => $composableBuilder(
     column: $table.createdAtMs,
     builder: (column) => ColumnFilters(column),
@@ -4851,6 +4970,11 @@ class $$MessagesTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get spokenLinesJson => $composableBuilder(
+    column: $table.spokenLinesJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get createdAtMs => $composableBuilder(
     column: $table.createdAtMs,
     builder: (column) => ColumnOrderings(column),
@@ -4910,6 +5034,11 @@ class $$MessagesTableTableAnnotationComposer
 
   GeneratedColumn<String> get attachmentsJson => $composableBuilder(
     column: $table.attachmentsJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get spokenLinesJson => $composableBuilder(
+    column: $table.spokenLinesJson,
     builder: (column) => column,
   );
 
@@ -5009,6 +5138,7 @@ class $$MessagesTableTableTableManager
                 Value<String> role = const Value.absent(),
                 Value<String> content = const Value.absent(),
                 Value<String?> attachmentsJson = const Value.absent(),
+                Value<String?> spokenLinesJson = const Value.absent(),
                 Value<int> createdAtMs = const Value.absent(),
               }) => MessagesTableCompanion(
                 localId: localId,
@@ -5018,6 +5148,7 @@ class $$MessagesTableTableTableManager
                 role: role,
                 content: content,
                 attachmentsJson: attachmentsJson,
+                spokenLinesJson: spokenLinesJson,
                 createdAtMs: createdAtMs,
               ),
           createCompanionCallback:
@@ -5029,6 +5160,7 @@ class $$MessagesTableTableTableManager
                 required String role,
                 required String content,
                 Value<String?> attachmentsJson = const Value.absent(),
+                Value<String?> spokenLinesJson = const Value.absent(),
                 required int createdAtMs,
               }) => MessagesTableCompanion.insert(
                 localId: localId,
@@ -5038,6 +5170,7 @@ class $$MessagesTableTableTableManager
                 role: role,
                 content: content,
                 attachmentsJson: attachmentsJson,
+                spokenLinesJson: spokenLinesJson,
                 createdAtMs: createdAtMs,
               ),
           withReferenceMapper: (p0) => p0
@@ -5620,6 +5753,7 @@ typedef $$OutboxMessagesTableTableCreateCompanionBuilder =
       Value<bool> canControlPhone,
       Value<bool> fromLive,
       Value<String?> callContextJson,
+      Value<String?> spokenLinesJson,
       required String content,
       Value<bool> hasAttachments,
       required String status,
@@ -5638,6 +5772,7 @@ typedef $$OutboxMessagesTableTableUpdateCompanionBuilder =
       Value<bool> canControlPhone,
       Value<bool> fromLive,
       Value<String?> callContextJson,
+      Value<String?> spokenLinesJson,
       Value<String> content,
       Value<bool> hasAttachments,
       Value<String> status,
@@ -5733,6 +5868,11 @@ class $$OutboxMessagesTableTableFilterComposer
 
   ColumnFilters<String> get callContextJson => $composableBuilder(
     column: $table.callContextJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get spokenLinesJson => $composableBuilder(
+    column: $table.spokenLinesJson,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5842,6 +5982,11 @@ class $$OutboxMessagesTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get spokenLinesJson => $composableBuilder(
+    column: $table.spokenLinesJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get content => $composableBuilder(
     column: $table.content,
     builder: (column) => ColumnOrderings(column),
@@ -5917,6 +6062,11 @@ class $$OutboxMessagesTableTableAnnotationComposer
 
   GeneratedColumn<String> get callContextJson => $composableBuilder(
     column: $table.callContextJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get spokenLinesJson => $composableBuilder(
+    column: $table.spokenLinesJson,
     builder: (column) => column,
   );
 
@@ -6021,6 +6171,7 @@ class $$OutboxMessagesTableTableTableManager
                 Value<bool> canControlPhone = const Value.absent(),
                 Value<bool> fromLive = const Value.absent(),
                 Value<String?> callContextJson = const Value.absent(),
+                Value<String?> spokenLinesJson = const Value.absent(),
                 Value<String> content = const Value.absent(),
                 Value<bool> hasAttachments = const Value.absent(),
                 Value<String> status = const Value.absent(),
@@ -6037,6 +6188,7 @@ class $$OutboxMessagesTableTableTableManager
                 canControlPhone: canControlPhone,
                 fromLive: fromLive,
                 callContextJson: callContextJson,
+                spokenLinesJson: spokenLinesJson,
                 content: content,
                 hasAttachments: hasAttachments,
                 status: status,
@@ -6055,6 +6207,7 @@ class $$OutboxMessagesTableTableTableManager
                 Value<bool> canControlPhone = const Value.absent(),
                 Value<bool> fromLive = const Value.absent(),
                 Value<String?> callContextJson = const Value.absent(),
+                Value<String?> spokenLinesJson = const Value.absent(),
                 required String content,
                 Value<bool> hasAttachments = const Value.absent(),
                 required String status,
@@ -6071,6 +6224,7 @@ class $$OutboxMessagesTableTableTableManager
                 canControlPhone: canControlPhone,
                 fromLive: fromLive,
                 callContextJson: callContextJson,
+                spokenLinesJson: spokenLinesJson,
                 content: content,
                 hasAttachments: hasAttachments,
                 status: status,

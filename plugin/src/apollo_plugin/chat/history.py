@@ -5,7 +5,7 @@ import hashlib
 import unicodedata
 from typing import TYPE_CHECKING, Protocol
 
-from apollo_plugin.chat import activity, conversations
+from apollo_plugin.chat import activity, conversations, talk
 from apollo_plugin.chat import attachments as media
 from apollo_plugin.chat import domain as chat_domain
 
@@ -30,6 +30,7 @@ class HistoryMessage:
     is_steering: bool = False
     merged_client_message_ids: tuple[str, ...] = ()
     steering_lines: tuple[int, ...] = ()
+    spoken_lines: tuple[talk.SpokenLine, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -82,6 +83,12 @@ def compute_page_fingerprint(messages: Sequence[HistoryMessage]) -> str:
         hasher.update(f":{len(message.steps)}\n".encode("ascii"))
         for count in message.steering_lines:
             hasher.update(f"steer:{count}\n".encode("ascii"))
+        for line in message.spoken_lines:
+            hasher.update(
+                f"spoken:{line.speaker.value}:{int(line.is_request)}:".encode("ascii")
+            )
+            _update_length_prefixed(hasher, line.text)
+            hasher.update(b"\n")
         for step in message.steps:
             _update_step_fingerprint(hasher, step)
         for attachment in message.attachments:
