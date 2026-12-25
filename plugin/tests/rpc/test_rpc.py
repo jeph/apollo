@@ -14,6 +14,7 @@ if TYPE_CHECKING:
 import jsonrpcclient
 import pydantic
 import pytest
+from tests.noise import initiator
 
 from apollo_plugin.credentials import crypto_adapter
 from apollo_plugin.credentials import domain as credentials_domain
@@ -208,26 +209,18 @@ async def _open_noise_pair(
     factory = noiseprotocol_adapter.NoiseProtocolCipherFactory()
     init_transport, resp_transport = _make_channel_pair()
 
-    init_cipher = factory.create(
-        noise_domain.NoiseHandshakeConfig(
-            role=noise_domain.NoiseRole.INITIATOR,
-            psk=resolved_psk,
-            remote_static_public_key=keypair.public_key,
-        ),
-    )
+    init_cipher = initiator.cipher(resolved_psk, keypair.public_key)
     resp_cipher = factory.create(
         noise_domain.NoiseHandshakeConfig(
-            role=noise_domain.NoiseRole.RESPONDER,
-            psk=resolved_psk,
-            local_static_private_key=keypair.private_key,
+            psk=resolved_psk, local_static_private_key=keypair.private_key
         ),
     )
-    initiator = noise_domain.NoiseSession(init_cipher)
+    init_session = noise_domain.NoiseSession(init_cipher)
     responder = noise_domain.NoiseSession(resp_cipher)
-    responder.read_handshake_message(initiator.write_handshake_message(b""))
-    initiator.read_handshake_message(responder.write_handshake_message(b""))
+    responder.read_handshake_message(init_session.write_handshake_message(b""))
+    init_session.read_handshake_message(responder.write_handshake_message(b""))
     return (
-        noise_domain.NoiseEncryptedChannel(init_transport, initiator),
+        noise_domain.NoiseEncryptedChannel(init_transport, init_session),
         noise_domain.NoiseEncryptedChannel(resp_transport, responder),
     )
 
@@ -1885,15 +1878,8 @@ class TestNoiseRpcSessionHandler:
                 _admitted(handler, signal)(resp_transport)
             )
 
-            factory = noiseprotocol_adapter.NoiseProtocolCipherFactory()
-            init_cipher = factory.create(
-                noise_domain.NoiseHandshakeConfig(
-                    role=noise_domain.NoiseRole.INITIATOR,
-                    psk=device_psk,
-                    remote_static_public_key=keypair.public_key,
-                ),
-            )
-            init_ch, reply = await noise_domain.perform_initiator_handshake(
+            init_cipher = initiator.cipher(device_psk, keypair.public_key)
+            init_ch, reply = await initiator.handshake(
                 init_transport, init_cipher, initial_payload=_HELLO
             )
             assert message_codec.decode(reply)["result"] == {}
@@ -1944,13 +1930,7 @@ class TestNoiseRpcSessionHandler:
             handler_task = asyncio.create_task(
                 _admitted(handler, signal)(resp_transport)
             )
-            cipher = noiseprotocol_adapter.NoiseProtocolCipherFactory().create(
-                noise_domain.NoiseHandshakeConfig(
-                    role=noise_domain.NoiseRole.INITIATOR,
-                    psk=device.shared_secret,
-                    remote_static_public_key=keypair.public_key,
-                ),
-            )
+            cipher = initiator.cipher(device.shared_secret, keypair.public_key)
             hello = {
                 "jsonrpc": "2.0",
                 "method": rpc_domain.METHOD_HELLO,
@@ -1958,7 +1938,7 @@ class TestNoiseRpcSessionHandler:
                 "id": 0,
             }
 
-            channel, reply = await noise_domain.perform_initiator_handshake(
+            channel, reply = await initiator.handshake(
                 init_transport, cipher, initial_payload=json.dumps(hello).encode()
             )
 
@@ -2087,16 +2067,9 @@ class TestNoiseRpcSessionHandler:
                 _admitted(handler, signal)(resp_transport)
             )
 
-            factory = noiseprotocol_adapter.NoiseProtocolCipherFactory()
-            wrong_cipher = factory.create(
-                noise_domain.NoiseHandshakeConfig(
-                    role=noise_domain.NoiseRole.INITIATOR,
-                    psk=bytes([0x99] * 32),
-                    remote_static_public_key=keypair.public_key,
-                ),
-            )
+            wrong_cipher = initiator.cipher(bytes([0x99] * 32), keypair.public_key)
             with pytest.raises(noise_domain.NoiseHandshakeFailedError):
-                await noise_domain.perform_initiator_handshake(
+                await initiator.handshake(
                     init_transport, wrong_cipher, initial_payload=_HELLO
                 )
             await handler_task
@@ -2147,15 +2120,10 @@ class TestNoiseRpcSessionHandler:
                 _admitted(handler, pair_signal)(resp_transport)
             )
 
-            factory = noiseprotocol_adapter.NoiseProtocolCipherFactory()
-            init_cipher = factory.create(
-                noise_domain.NoiseHandshakeConfig(
-                    role=noise_domain.NoiseRole.INITIATOR,
-                    psk=issued.payload.pairing_secret,
-                    remote_static_public_key=issued.payload.public_key,
-                ),
+            init_cipher = initiator.cipher(
+                issued.payload.pairing_secret, issued.payload.public_key
             )
-            init_ch, hello_reply = await noise_domain.perform_initiator_handshake(
+            init_ch, hello_reply = await initiator.handshake(
                 init_transport, init_cipher, initial_payload=_HELLO
             )
             assert message_codec.decode(hello_reply)["result"] == {}
@@ -2214,14 +2182,8 @@ class TestNoiseRpcSessionHandler:
             device_task = asyncio.create_task(
                 _admitted(handler, device_signal)(device_resp)
             )
-            device_cipher = factory.create(
-                noise_domain.NoiseHandshakeConfig(
-                    role=noise_domain.NoiseRole.INITIATOR,
-                    psk=device_secret,
-                    remote_static_public_key=keypair.public_key,
-                ),
-            )
-            device_ch, device_hello = await noise_domain.perform_initiator_handshake(
+            device_cipher = initiator.cipher(device_secret, keypair.public_key)
+            device_ch, device_hello = await initiator.handshake(
                 device_init, device_cipher, initial_payload=_HELLO
             )
             assert message_codec.decode(device_hello)["result"] == {}
@@ -2285,15 +2247,8 @@ class TestNoiseRpcSessionHandler:
             handler_task = asyncio.create_task(
                 _admitted(handler, signal)(resp_transport)
             )
-            factory = noiseprotocol_adapter.NoiseProtocolCipherFactory()
-            init_cipher = factory.create(
-                noise_domain.NoiseHandshakeConfig(
-                    role=noise_domain.NoiseRole.INITIATOR,
-                    psk=device_psk,
-                    remote_static_public_key=keypair.public_key,
-                ),
-            )
-            init_ch, _ = await noise_domain.perform_initiator_handshake(
+            init_cipher = initiator.cipher(device_psk, keypair.public_key)
+            init_ch, _ = await initiator.handshake(
                 init_transport, init_cipher, initial_payload=_HELLO
             )
             pair_reply = await _send_rpc(
@@ -2346,7 +2301,6 @@ class TestNoiseRpcSessionHandler:
                 secrets_service=secrets_service,
                 pairing_challenge_provider=pairing_service,
             )
-            factory = noiseprotocol_adapter.NoiseProtocolCipherFactory()
 
             bad_init, bad_resp = _make_channel_pair()
             bad_signal = relay_domain.ChallengeConnectSignal(
@@ -2355,15 +2309,9 @@ class TestNoiseRpcSessionHandler:
                 challenge_id=issued.token.challenge_id,
             )
             bad_task = asyncio.create_task(_admitted(handler, bad_signal)(bad_resp))
-            wrong_cipher = factory.create(
-                noise_domain.NoiseHandshakeConfig(
-                    role=noise_domain.NoiseRole.INITIATOR,
-                    psk=bytes([0xEE] * 32),
-                    remote_static_public_key=keypair.public_key,
-                ),
-            )
+            wrong_cipher = initiator.cipher(bytes([0xEE] * 32), keypair.public_key)
             with pytest.raises(noise_domain.NoiseHandshakeFailedError):
-                await noise_domain.perform_initiator_handshake(
+                await initiator.handshake(
                     bad_init, wrong_cipher, initial_payload=_HELLO
                 )
             await bad_task
@@ -2377,14 +2325,10 @@ class TestNoiseRpcSessionHandler:
                 challenge_id=issued.token.challenge_id,
             )
             good_task = asyncio.create_task(_admitted(handler, good_signal)(good_resp))
-            good_cipher = factory.create(
-                noise_domain.NoiseHandshakeConfig(
-                    role=noise_domain.NoiseRole.INITIATOR,
-                    psk=issued.payload.pairing_secret,
-                    remote_static_public_key=keypair.public_key,
-                ),
+            good_cipher = initiator.cipher(
+                issued.payload.pairing_secret, keypair.public_key
             )
-            good_ch, _ = await noise_domain.perform_initiator_handshake(
+            good_ch, _ = await initiator.handshake(
                 good_init, good_cipher, initial_payload=_HELLO
             )
             pair_reply = await _send_rpc(

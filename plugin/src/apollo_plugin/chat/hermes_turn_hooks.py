@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import contextvars
-import dataclasses
 import importlib
 import threading
 from collections.abc import Mapping
@@ -160,12 +159,12 @@ class HermesTurnHookBridge:
         conversation_id = self._conversation_id()
         if conversation_id is None:
             return
+        turn_id = _extract_non_empty_str(payload.get("turn_id"))
+        iteration = _extract_positive_int(payload.get("iteration"))
         self._dispatch(
-            _dispatch_reasoning_delta,
-            conversation_id,
-            delta,
-            _extract_non_empty_str(payload.get("turn_id")),
-            _extract_positive_int(payload.get("iteration")),
+            lambda sink: sink.on_reasoning_delta(
+                conversation_id, delta, turn_id=turn_id, iteration=iteration
+            )
         )
 
     def _handle_text_delta(self, payload: Mapping[str, object]) -> None:
@@ -181,10 +180,7 @@ class HermesTurnHookBridge:
             return
 
         self._dispatch(
-            _dispatch_delta,
-            conversation_id,
-            delta,
-            turn_id,
+            lambda sink: sink.on_stream_delta(conversation_id, delta, turn_id=turn_id)
         )
 
     def handle_stream_end(self, **payload: object) -> None:
@@ -196,14 +192,17 @@ class HermesTurnHookBridge:
 
         turn_id = _extract_non_empty_str(payload.get("turn_id"))
         iteration = _extract_positive_int(payload.get("iteration"))
-        event = _StreamEndArgs(
-            conversation_id=conversation_id,
-            finished=payload.get("finished") is True,
-            error=_extract_non_empty_str(payload.get("error")),
-            turn_id=turn_id,
-            iteration=iteration,
+        finished = payload.get("finished") is True
+        error = _extract_non_empty_str(payload.get("error"))
+        self._dispatch(
+            lambda sink: sink.on_stream_end(
+                conversation_id,
+                finished=finished,
+                error=error,
+                turn_id=turn_id,
+                iteration=iteration,
+            )
         )
-        self._dispatch(_dispatch_stream_end, event)
 
     def handle_api_request_error(
         self, *, error: Mapping[str, str], **payload: object
@@ -223,11 +222,7 @@ class HermesTurnHookBridge:
             turn_id=turn_id,
             api_call_count=api_call_count,
         )
-        self._dispatch(
-            _dispatch_api_request_error,
-            conversation_id,
-            failure,
-        )
+        self._dispatch(lambda sink: sink.on_api_request_error(conversation_id, failure))
 
     def _connect_stream(self, conversation_id: str, turn_id: str) -> None:
         with self._lock:
@@ -250,7 +245,7 @@ class HermesTurnHookBridge:
         def deliver(text: str | None) -> None:
             if text is not None and text:
                 loop.call_soon_threadsafe(
-                    _dispatch_delta, sink, conversation_id, text, turn_id
+                    lambda: sink.on_stream_delta(conversation_id, text, turn_id=turn_id)
                 )
                 _DIRECT_TURN.set(turn_id)
 
@@ -267,21 +262,22 @@ class HermesTurnHookBridge:
         if not isinstance(rows, list):
             return
         for row in reversed(rows):
-            if not isinstance(row, Mapping) or row.get("role") != "user":
-                continue
-            content = hermes_persistence.extract_text_content(row.get("content"))
-            steer = hermes_persistence.steering_from_content(
-                content,
-                conversation_id,
-                marked=row.get("display_kind") == hermes_persistence.STEER_DISPLAY_KIND,
-            )
-            self._dispatch(
-                _dispatch_guidance,
-                conversation_id,
-                steer.client_ids if steer else (),
-                turn_id,
-            )
+            if isinstance(row, Mapping) and row.get("role") == "user":
+                break
+        else:
             return
+        content = hermes_persistence.extract_text_content(row.get("content"))
+        steer = hermes_persistence.steering_from_content(
+            content,
+            conversation_id,
+            marked=row.get("display_kind") == hermes_persistence.STEER_DISPLAY_KIND,
+        )
+        client_ids = steer.client_ids if steer else ()
+        self._dispatch(
+            lambda sink: sink.on_guidance_injected(
+                conversation_id, client_ids, turn_id=turn_id
+            )
+        )
 
     def handle_post_api_request(self, **payload: object) -> None:
         conversation_id = self._api_conversation_id(payload)
@@ -291,10 +287,9 @@ class HermesTurnHookBridge:
         turn_id = _extract_non_empty_str(payload.get("turn_id"))
         api_call_count = _extract_positive_int(payload.get("api_call_count"))
         self._dispatch(
-            _dispatch_api_request_succeeded,
-            conversation_id,
-            turn_id,
-            api_call_count,
+            lambda sink: sink.on_api_request_succeeded(
+                conversation_id, turn_id=turn_id, api_call_count=api_call_count
+            )
         )
 
     def handle_interim_message(self, **payload: object) -> None:
@@ -309,7 +304,9 @@ class HermesTurnHookBridge:
             return
 
         turn_id = _extract_non_empty_str(payload.get("turn_id"))
-        self._dispatch(_dispatch_interim_message, conversation_id, text, turn_id)
+        self._dispatch(
+            lambda sink: sink.on_interim_message(conversation_id, text, turn_id=turn_id)
+        )
 
     def handle_tool_start(self, **payload: object) -> None:
         conversation_id = self._conversation_id()
@@ -325,7 +322,7 @@ class HermesTurnHookBridge:
             arguments=activity.serialize_tool_payload(payload.get("args")),
             turn_id=_extract_non_empty_str(payload.get("turn_id")),
         )
-        self._dispatch(_dispatch_tool_start, conversation_id, tool_start)
+        self._dispatch(lambda sink: sink.on_tool_start(conversation_id, tool_start))
 
     def handle_post_tool_call(self, *, duration_ms: int, **payload: object) -> None:
         conversation_id = self._conversation_id()
@@ -350,23 +347,17 @@ class HermesTurnHookBridge:
             error=(error_message or error_type) if failed else None,
             turn_id=_extract_non_empty_str(payload.get("turn_id")),
         )
-        self._dispatch(_dispatch_tool_finish, conversation_id, tool_finish)
+        self._dispatch(lambda sink: sink.on_tool_finish(conversation_id, tool_finish))
 
-    def _dispatch(
-        self,
-        callback: Callable[..., None],
-        *args: object,
-    ) -> None:
+    def _dispatch(self, call: Callable[[TurnHookSink], None]) -> None:
         with self._lock:
             binding = self._binding
         if binding is None:
             return
 
         loop, sink = binding
-        if loop.is_closed():
-            return
         try:
-            loop.call_soon_threadsafe(callback, sink, *args)
+            loop.call_soon_threadsafe(call, sink)
         except RuntimeError:
             return
 
@@ -409,101 +400,3 @@ def _extract_non_empty_str(raw: object) -> str | None:
 
 def _extract_positive_int(raw: object) -> int | None:
     return raw if isinstance(raw, int) and raw > 0 else None
-
-
-def _dispatch_guidance(
-    sink: TurnHookSink,
-    conversation_id: str,
-    client_ids: tuple[str, ...],
-    turn_id: str | None,
-) -> None:
-    sink.on_guidance_injected(conversation_id, client_ids, turn_id=turn_id)
-
-
-def _dispatch_delta(
-    sink: TurnHookSink,
-    conversation_id: str,
-    delta: str,
-    turn_id: str | None,
-) -> None:
-    sink.on_stream_delta(conversation_id, delta, turn_id=turn_id)
-
-
-def _dispatch_reasoning_delta(
-    sink: TurnHookSink,
-    conversation_id: str,
-    delta: str,
-    turn_id: str | None,
-    iteration: int | None,
-) -> None:
-    sink.on_reasoning_delta(
-        conversation_id, delta, turn_id=turn_id, iteration=iteration
-    )
-
-
-@dataclasses.dataclass(frozen=True)
-class _StreamEndArgs:
-    conversation_id: str
-    finished: bool
-    error: str | None
-    turn_id: str | None
-    iteration: int | None
-
-
-def _dispatch_stream_end(
-    sink: TurnHookSink,
-    event: _StreamEndArgs,
-) -> None:
-    sink.on_stream_end(
-        event.conversation_id,
-        finished=event.finished,
-        error=event.error,
-        turn_id=event.turn_id,
-        iteration=event.iteration,
-    )
-
-
-def _dispatch_api_request_error(
-    sink: TurnHookSink,
-    conversation_id: str,
-    failure: chat_domain.TurnFailure,
-) -> None:
-    sink.on_api_request_error(conversation_id, failure)
-
-
-def _dispatch_api_request_succeeded(
-    sink: TurnHookSink,
-    conversation_id: str,
-    turn_id: str | None,
-    api_call_count: int | None,
-) -> None:
-    sink.on_api_request_succeeded(
-        conversation_id,
-        turn_id=turn_id,
-        api_call_count=api_call_count,
-    )
-
-
-def _dispatch_interim_message(
-    sink: TurnHookSink,
-    conversation_id: str,
-    text: str,
-    turn_id: str | None,
-) -> None:
-    sink.on_interim_message(conversation_id, text, turn_id=turn_id)
-
-
-def _dispatch_tool_start(
-    sink: TurnHookSink,
-    conversation_id: str,
-    tool_start: activity.ToolStartInput,
-) -> None:
-    sink.on_tool_start(conversation_id, tool_start)
-
-
-def _dispatch_tool_finish(
-    sink: TurnHookSink,
-    conversation_id: str,
-    tool_finish: activity.ToolFinishInput,
-) -> None:
-    sink.on_tool_finish(conversation_id, tool_finish)

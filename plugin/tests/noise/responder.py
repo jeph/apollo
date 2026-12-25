@@ -18,7 +18,6 @@ def _handshake(psk: bytes) -> domain.NoiseSession | None:
     _send(public_key=key_pair.public_key.hex())
     cipher = noiseprotocol_adapter.NoiseProtocolCipherFactory().create(
         domain.NoiseHandshakeConfig(
-            role=domain.NoiseRole.RESPONDER,
             psk=psk,
             local_static_private_key=key_pair.private_key,
         ),

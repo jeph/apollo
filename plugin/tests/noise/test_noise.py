@@ -6,7 +6,9 @@ import json
 import pathlib
 import zlib
 
+import noise.connection
 import pytest
+from tests.noise import initiator as noise_initiator
 
 from apollo_plugin.credentials import crypto_adapter
 from apollo_plugin.noise import (
@@ -55,21 +57,13 @@ def make_completed_sessions(
     factory = noiseprotocol_adapter.NoiseProtocolCipherFactory()
 
     initiator = domain.NoiseSession(
-        factory.create(
-            domain.NoiseHandshakeConfig(
-                role=domain.NoiseRole.INITIATOR,
-                psk=psk,
-                remote_static_public_key=keypair.public_key,
-            )
-        ),
+        noise_initiator.cipher(psk, keypair.public_key),
         framing_config,
     )
     responder = domain.NoiseSession(
         factory.create(
             domain.NoiseHandshakeConfig(
-                role=domain.NoiseRole.RESPONDER,
-                psk=psk,
-                local_static_private_key=keypair.private_key,
+                psk=psk, local_static_private_key=keypair.private_key
             )
         ),
         framing_config,
@@ -87,30 +81,29 @@ class TestCacophonyVector:
         self,
     ) -> None:
         vector = json.loads(VECTOR_PATH.read_text(encoding="utf-8"))
-        factory = noiseprotocol_adapter.NoiseProtocolCipherFactory()
 
         with pytest.warns(UserWarning, match="ephemeral keypairs is already set"):
-            initiator = factory.create(
-                domain.NoiseHandshakeConfig(
-                    role=domain.NoiseRole.INITIATOR,
-                    psk=bytes.fromhex(vector["init_psks"][0]),
-                    remote_static_public_key=bytes.fromhex(
-                        vector["init_remote_static"]
-                    ),
-                    prologue=bytes.fromhex(vector["init_prologue"]),
-                    ephemeral_private_key=bytes.fromhex(vector["init_ephemeral"]),
-                )
+            initiator = noise_initiator.cipher(
+                bytes.fromhex(vector["init_psks"][0]),
+                bytes.fromhex(vector["init_remote_static"]),
+                prologue=bytes.fromhex(vector["init_prologue"]),
+                ephemeral_private_key=bytes.fromhex(vector["init_ephemeral"]),
             )
+        connection = noise.connection.NoiseConnection.from_name(
+            domain.NOISE_PROTOCOL_NAME.encode("ascii")
+        )
+        connection.set_as_responder()
+        connection.set_keypair_from_private_bytes(
+            noise.connection.Keypair.STATIC, bytes.fromhex(vector["resp_static"])
+        )
+        connection.set_keypair_from_private_bytes(
+            noise.connection.Keypair.EPHEMERAL, bytes.fromhex(vector["resp_ephemeral"])
+        )
+        connection.set_psks(psk=bytes.fromhex(vector["resp_psks"][0]))
+        connection.set_prologue(bytes.fromhex(vector["resp_prologue"]))
         with pytest.warns(UserWarning, match="ephemeral keypairs is already set"):
-            responder = factory.create(
-                domain.NoiseHandshakeConfig(
-                    role=domain.NoiseRole.RESPONDER,
-                    psk=bytes.fromhex(vector["resp_psks"][0]),
-                    local_static_private_key=bytes.fromhex(vector["resp_static"]),
-                    prologue=bytes.fromhex(vector["resp_prologue"]),
-                    ephemeral_private_key=bytes.fromhex(vector["resp_ephemeral"]),
-                )
-            )
+            connection.start_handshake()
+        responder = noiseprotocol_adapter.NoiseProtocolCipherState(connection)
 
         messages = vector["messages"]
 
@@ -147,18 +140,10 @@ class TestNoiseRefusals:
     def test_should_refuse_handshake_with_wrong_psk(self) -> None:
         keypair = crypto_adapter.X25519KeyPairGenerator().generate()
         factory = noiseprotocol_adapter.NoiseProtocolCipherFactory()
-        initiator = factory.create(
-            domain.NoiseHandshakeConfig(
-                role=domain.NoiseRole.INITIATOR,
-                psk=bytes([0x11] * 32),
-                remote_static_public_key=keypair.public_key,
-            )
-        )
+        initiator = noise_initiator.cipher(bytes([0x11] * 32), keypair.public_key)
         responder = factory.create(
             domain.NoiseHandshakeConfig(
-                role=domain.NoiseRole.RESPONDER,
-                psk=bytes([0x22] * 32),
-                local_static_private_key=keypair.private_key,
+                psk=bytes([0x22] * 32), local_static_private_key=keypair.private_key
             )
         )
 
@@ -174,18 +159,10 @@ class TestNoiseRefusals:
         psk = bytes([0x33] * 32)
         factory = noiseprotocol_adapter.NoiseProtocolCipherFactory()
 
-        initiator = factory.create(
-            domain.NoiseHandshakeConfig(
-                role=domain.NoiseRole.INITIATOR,
-                psk=psk,
-                remote_static_public_key=wrong_keypair.public_key,
-            )
-        )
+        initiator = noise_initiator.cipher(psk, wrong_keypair.public_key)
         responder = factory.create(
             domain.NoiseHandshakeConfig(
-                role=domain.NoiseRole.RESPONDER,
-                psk=psk,
-                local_static_private_key=real_keypair.private_key,
+                psk=psk, local_static_private_key=real_keypair.private_key
             )
         )
 
@@ -199,20 +176,12 @@ class TestNoiseRefusals:
         psk = bytes([0x44] * 32)
         factory = noiseprotocol_adapter.NoiseProtocolCipherFactory()
 
-        initiator = factory.create(
-            domain.NoiseHandshakeConfig(
-                role=domain.NoiseRole.INITIATOR,
-                psk=psk,
-                remote_static_public_key=keypair.public_key,
-                prologue=b"prologue-a",
-            )
+        initiator = noise_initiator.cipher(
+            psk, keypair.public_key, prologue=b"prologue-a"
         )
         responder = factory.create(
             domain.NoiseHandshakeConfig(
-                role=domain.NoiseRole.RESPONDER,
-                psk=psk,
-                local_static_private_key=keypair.private_key,
-                prologue=b"prologue-b",
+                psk=psk, local_static_private_key=keypair.private_key
             )
         )
 
@@ -246,9 +215,7 @@ class TestNoiseRefusals:
         session = domain.NoiseSession(
             factory.create(
                 domain.NoiseHandshakeConfig(
-                    role=domain.NoiseRole.RESPONDER,
-                    psk=bytes([0x55] * 32),
-                    local_static_private_key=keypair.private_key,
+                    psk=bytes([0x55] * 32), local_static_private_key=keypair.private_key
                 )
             )
         )
@@ -320,7 +287,7 @@ class TestFramingAndChunking:
         config = domain.FramingConfig(max_chunk_payload_bytes=16, max_message_bytes=32)
 
         with pytest.raises(domain.MessageTooLargeError):
-            domain.encode_chunks(b"x" * 33, config)
+            domain.encode_message(b"x" * 33, config)
 
         reassembler = domain.FrameReassembler(config)
         assert reassembler.feed(bytes([domain.FRAME_FLAG_MORE]) + b"a" * 16) is None
@@ -470,18 +437,10 @@ async def _open_encrypted_channel_pair(
     factory = noiseprotocol_adapter.NoiseProtocolCipherFactory()
     init_transport, resp_transport = make_channel_pair()
 
-    init_cipher = factory.create(
-        domain.NoiseHandshakeConfig(
-            role=domain.NoiseRole.INITIATOR,
-            psk=psk,
-            remote_static_public_key=keypair.public_key,
-        )
-    )
+    init_cipher = noise_initiator.cipher(psk, keypair.public_key)
     resp_cipher = factory.create(
         domain.NoiseHandshakeConfig(
-            role=domain.NoiseRole.RESPONDER,
-            psk=psk,
-            local_static_private_key=keypair.private_key,
+            psk=psk, local_static_private_key=keypair.private_key
         )
     )
 
@@ -493,7 +452,7 @@ async def _open_encrypted_channel_pair(
         return channel
 
     (init_ch, init_rx_hs), resp_ch = await asyncio.gather(
-        domain.perform_initiator_handshake(
+        noise_initiator.handshake(
             init_transport,
             init_cipher,
             initial_payload=initial_payload,

@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 import jsonrpcclient
 from tests.chat import messages, stubs
+from tests.noise import initiator
 from tests.prompts import stubs as prompt_stubs
 
 from apollo_plugin.chat import (
@@ -421,18 +422,12 @@ class _Harness:
         session = self.session_handler.admit(signal)
         assert session is not None
         server_task = asyncio.create_task(session(server_wire))
-        cipher = noiseprotocol_adapter.NoiseProtocolCipherFactory().create(
-            noise_domain.NoiseHandshakeConfig(
-                role=noise_domain.NoiseRole.INITIATOR,
-                psk=psk,
-                remote_static_public_key=self.server_public_key,
-            ),
-        )
+        cipher = initiator.cipher(psk, self.server_public_key)
         hello = jsonrpcclient.request_json(
             rpc_domain.METHOD_HELLO,
             params={"protocol_version": rpc_domain.PROTOCOL_VERSION},
         )
-        client_channel, reply = await noise_domain.perform_initiator_handshake(
+        client_channel, reply = await initiator.handshake(
             client_wire, cipher, initial_payload=hello.encode()
         )
         assert "result" in json.loads(reply)

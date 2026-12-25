@@ -34,7 +34,7 @@ def format_status_text(report: status_domain.ApolloStatusReport) -> str:
 
 def format_status_json(report: status_domain.ApolloStatusReport) -> str:
     payload: dict[str, Any] = {
-        "configured": report.configured,
+        "configured": report.relay_url is not None,
         "relay_url": report.relay_url,
         "mailbox_id": report.mailbox_id,
         "public_key_fingerprint": report.public_key_fingerprint,

@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 import jsonrpcclient
 import pytest
 from tests.chat import stubs
+from tests.noise import initiator
 
 from apollo_plugin.chat import (
     activity,
@@ -509,14 +510,8 @@ async def _connect_client(
     )
     assert session is not None
     server_task = asyncio.create_task(session(resp_transport))
-    cipher = noiseprotocol_adapter.NoiseProtocolCipherFactory().create(
-        noise_domain.NoiseHandshakeConfig(
-            role=noise_domain.NoiseRole.INITIATOR,
-            psk=psk,
-            remote_static_public_key=harness.keypair.public_key,
-        ),
-    )
-    client_channel, _ = await noise_domain.perform_initiator_handshake(
+    cipher = initiator.cipher(psk, harness.keypair.public_key)
+    client_channel, _ = await initiator.handshake(
         init_transport, cipher, initial_payload=handshake_message
     )
     return client_channel, server_task
@@ -924,13 +919,7 @@ class TestSyncAlongWithTheHandshake:
         async def scenario() -> None:
             harness = _build_rpc_harness(tmp_path)
             harness.inbox.deliver(title=None, content="Private")
-            cipher = noiseprotocol_adapter.NoiseProtocolCipherFactory().create(
-                noise_domain.NoiseHandshakeConfig(
-                    role=noise_domain.NoiseRole.INITIATOR,
-                    psk=_PHONE_A_PSK,
-                    remote_static_public_key=harness.keypair.public_key,
-                ),
-            )
+            cipher = initiator.cipher(_PHONE_A_PSK, harness.keypair.public_key)
             first_message = cipher.write_handshake_message(
                 message_codec.encode(
                     jsonrpcclient.request(
@@ -1596,21 +1585,13 @@ class TestChatRpcOverNoise:
             session = harness.handler.admit(signal)
             assert session is not None
             task = asyncio.create_task(session(plugin))
-            cipher = noiseprotocol_adapter.NoiseProtocolCipherFactory().create(
-                noise_domain.NoiseHandshakeConfig(
-                    role=noise_domain.NoiseRole.INITIATOR,
-                    psk=_PHONE_A_PSK,
-                    remote_static_public_key=harness.keypair.public_key,
-                )
-            )
+            cipher = initiator.cipher(_PHONE_A_PSK, harness.keypair.public_key)
             try:
                 async with asyncio.timeout(2):
                     await plugin.receiving.wait()
                     _device_store(tmp_path).revoke_device("phone-a")
                     with pytest.raises(noise_domain.NoiseHandshakeFailedError):
-                        await noise_domain.perform_initiator_handshake(
-                            phone, cipher, initial_payload=_HELLO
-                        )
+                        await initiator.handshake(phone, cipher, initial_payload=_HELLO)
             finally:
                 await phone.close()
                 await _close_sessions(harness, [(None, task)])

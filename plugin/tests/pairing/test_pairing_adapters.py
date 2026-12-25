@@ -29,7 +29,6 @@ UTC = dt.UTC
 class _StubStatusReporter:
     def collect_status(self) -> status_domain.ApolloStatusReport:
         return status_domain.ApolloStatusReport(
-            configured=True,
             relay_url="wss://relay.example.com",
             mailbox_id="mb-1",
             public_key_fingerprint="0123456789abcdef",

@@ -899,12 +899,12 @@ class ChatService:
             self._cancel_flush_timer(turn)
             if not turn.flush_in_progress:
                 self._flush_scheduler.schedule_soon(
-                    lambda: self._drain_pending_deltas(conversation_id, turn),
+                    lambda: self._drain_pending_deltas(turn),
                 )
             return
 
         if turn.flush_timer is None and not turn.flush_in_progress:
-            self._arm_flush_timer(conversation_id, turn)
+            self._arm_flush_timer(turn)
 
     def on_reasoning_delta(
         self,
@@ -942,7 +942,7 @@ class ChatService:
             return
 
         self._close_reasoning(turn)
-        self._discard_stream_buffer_for_interim(conversation_id, turn)
+        self._discard_stream_buffer_for_interim(turn)
         step_id = _next_turn_step_id(turn, prefix="thought")
         step = activity.ActivityStep(
             step_id=step_id,
@@ -950,7 +950,7 @@ class ChatService:
             status=activity.StepStatus.COMPLETED,
             text=activity.truncate_utf8_text(text.strip()),
         )
-        self._record_and_enqueue_step(conversation_id, turn, step)
+        self._record_and_enqueue_step(turn, step)
 
     def on_tool_start(
         self,
@@ -965,7 +965,7 @@ class ChatService:
             return
 
         self._close_reasoning(turn)
-        self._discard_stream_buffer_for_interim(conversation_id, turn)
+        self._discard_stream_buffer_for_interim(turn)
         step_id = _resolve_tool_start_step_id(
             turn,
             tool_name=tool_start.tool_name,
@@ -975,19 +975,14 @@ class ChatService:
         if existing is not None and existing.status is not activity.StepStatus.RUNNING:
             return
 
-        arguments = (
-            activity.truncate_utf8_text(tool_start.arguments)
-            if tool_start.arguments is not None
-            else None
-        )
         step = activity.ActivityStep(
             step_id=step_id,
             kind=activity.StepKind.TOOL,
             status=activity.StepStatus.RUNNING,
             tool_name=tool_start.tool_name,
-            arguments=arguments,
+            arguments=tool_start.arguments,
         )
-        self._record_and_enqueue_step(conversation_id, turn, step)
+        self._record_and_enqueue_step(turn, step)
 
     def on_tool_finish(
         self,
@@ -1002,7 +997,7 @@ class ChatService:
             return
 
         step = _build_finished_tool_step(turn, tool_finish)
-        self._record_and_enqueue_step(conversation_id, turn, step)
+        self._record_and_enqueue_step(turn, step)
 
     def on_stream_end(
         self,
@@ -1239,32 +1234,21 @@ class ChatService:
         # reply, so a short draft stays hidden until it outgrows such a line.
         return turn.draft_chars <= self._delta_batch_config.reply_hold_chars
 
-    def _has_drainable_deltas(
-        self,
-        conversation_id: str,
-        turn: _ActiveTurnState,
-    ) -> bool:
+    def _has_drainable_deltas(self, turn: _ActiveTurnState) -> bool:
         return (
-            self._active_turns.get(conversation_id) is turn
+            self._active_turns.get(turn.conversation_id) is turn
             and not turn.stream_sealed
             and not self._is_holding_draft(turn)
             and bool(turn.pending_chunks)
         )
 
-    async def _drain_pending_deltas(
-        self,
-        conversation_id: str,
-        turn: _ActiveTurnState,
-    ) -> None:
-        if (
-            self._active_turns.get(conversation_id) is not turn
-            or turn.flush_in_progress
-        ):
+    async def _drain_pending_deltas(self, turn: _ActiveTurnState) -> None:
+        if turn.flush_in_progress:
             return
         turn.flush_timer = None
         turn.flush_in_progress = True
         try:
-            while self._has_drainable_deltas(conversation_id, turn):
+            while self._has_drainable_deltas(turn):
                 if turn.pending_step_events or turn.step_drain.locked():
                     await self._drain_pending_step_events(turn)
                     continue
@@ -1279,29 +1263,26 @@ class ChatService:
                 turn.last_flush_at = self._clock()
                 await self._event_publisher.publish_delta(
                     DeltaEvent(
-                        conversation_id=conversation_id,
+                        conversation_id=turn.conversation_id,
                         delta=batch,
                         reset=reset,
                     ),
                 )
-                if not self._has_drainable_deltas(conversation_id, turn):
+                if not self._has_drainable_deltas(turn):
                     return
                 if turn.pending_bytes < self._delta_batch_config.max_bytes:
-                    self._arm_flush_timer(conversation_id, turn)
+                    self._arm_flush_timer(turn)
                     return
         finally:
             turn.flush_in_progress = False
 
     def _record_and_enqueue_step(
-        self,
-        conversation_id: str,
-        turn: _ActiveTurnState,
-        step: activity.ActivityStep,
+        self, turn: _ActiveTurnState, step: activity.ActivityStep
     ) -> None:
         _record_turn_step(turn, step)
         self._enqueue_step_stream_item(
             turn,
-            activity.StepEvent(conversation_id=conversation_id, step=step),
+            activity.StepEvent(conversation_id=turn.conversation_id, step=step),
         )
 
     def _reasoning_for_iteration(
@@ -1355,9 +1336,7 @@ class ChatService:
         text = activity.truncate_utf8_text(combined)
         reasoning.truncated = text != combined
         if existing is None or not text.startswith(previous):
-            self._record_and_enqueue_step(
-                turn.conversation_id, turn, _reasoning_step(reasoning, text)
-            )
+            self._record_and_enqueue_step(turn, _reasoning_step(reasoning, text))
             return
         step = dataclasses.replace(existing, text=text)
         _record_turn_step(turn, step)
@@ -1380,9 +1359,7 @@ class ChatService:
         if existing is None or existing.status is activity.StepStatus.COMPLETED:
             return
         self._record_and_enqueue_step(
-            turn.conversation_id,
-            turn,
-            _reasoning_step(reasoning, existing.text or ""),
+            turn, _reasoning_step(reasoning, existing.text or "")
         )
 
     def _enqueue_step_stream_item(
@@ -1415,15 +1392,11 @@ class ChatService:
                     turn.published_steps[item.step.step_id] = item.step
                     await self._event_publisher.publish_step(item)
 
-    def _arm_flush_timer(
-        self,
-        conversation_id: str,
-        turn: _ActiveTurnState,
-    ) -> None:
+    def _arm_flush_timer(self, turn: _ActiveTurnState) -> None:
         delay = self._flush_delay(turn.last_flush_at if turn.emitted_chunks else None)
         turn.flush_timer = self._flush_scheduler.schedule_later(
             delay.total_seconds(),
-            lambda: self._drain_pending_deltas(conversation_id, turn),
+            lambda: self._drain_pending_deltas(turn),
         )
 
     def _flush_delay(self, last_flush_at: dt.datetime | None) -> dt.timedelta:
@@ -1455,11 +1428,7 @@ class ChatService:
             turn.emitted_chunks.clear()
             turn.reset_next_delta = True
 
-    def _discard_stream_buffer_for_interim(
-        self,
-        conversation_id: str,
-        turn: _ActiveTurnState,
-    ) -> None:
+    def _discard_stream_buffer_for_interim(self, turn: _ActiveTurnState) -> None:
         self._clear_pending_draft(turn)
         if not turn.emitted_chunks and not turn.reset_next_delta:
             return
@@ -1468,7 +1437,7 @@ class ChatService:
         self._enqueue_step_stream_item(
             turn,
             DeltaEvent(
-                conversation_id=conversation_id,
+                conversation_id=turn.conversation_id,
                 delta="",
                 reset=True,
             ),
@@ -1604,23 +1573,10 @@ def _build_finished_tool_step(
         tool_name=tool_finish.tool_name,
         tool_call_id=tool_finish.tool_call_id,
     )
-    arguments = (
-        activity.truncate_utf8_text(tool_finish.arguments)
-        if tool_finish.arguments is not None
-        else None
-    )
-    result = (
-        activity.truncate_utf8_text(tool_finish.result)
-        if tool_finish.result is not None
-        else None
-    )
     status = (
         activity.StepStatus.FAILED
         if tool_finish.failed
         else activity.StepStatus.COMPLETED
-    )
-    error = (
-        normalize_turn_error_message(tool_finish.error) if tool_finish.failed else None
     )
     return activity.ActivityStep(
         step_id=step_id,
@@ -1628,9 +1584,9 @@ def _build_finished_tool_step(
         status=status,
         duration_ms=tool_finish.duration_ms,
         tool_name=tool_finish.tool_name,
-        arguments=arguments,
-        result=result,
-        error=error,
+        arguments=tool_finish.arguments,
+        result=tool_finish.result,
+        error=normalize_turn_error_message(tool_finish.error),
     )
 
 

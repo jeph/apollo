@@ -45,7 +45,6 @@ class TestStatusDomain:
         )
 
         expected = status_domain.ApolloStatusReport(
-            configured=False,
             relay_url=None,
             mailbox_id=None,
             public_key_fingerprint=None,
@@ -93,7 +92,6 @@ class TestStatusDomain:
         )
 
         assert report == status_domain.ApolloStatusReport(
-            configured=True,
             relay_url="wss://relay.example.com",
             mailbox_id=keypair.mailbox_id,
             public_key_fingerprint=keypair.fingerprint,
@@ -112,7 +110,6 @@ class TestStatusCli:
     ) -> None:
         connected_at = dt.datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
         report = status_domain.ApolloStatusReport(
-            configured=True,
             relay_url="ws://relay:8080",
             mailbox_id="mb-cli-test",
             public_key_fingerprint="0123456789abcdef",

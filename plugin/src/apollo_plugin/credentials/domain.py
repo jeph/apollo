@@ -50,13 +50,11 @@ def require_key_length(field: KeyField, value: bytes) -> None:
 
 
 def derive_mailbox_id(public_key: bytes) -> str:
-    require_key_length(KeyField.PUBLIC_KEY, public_key)
     digest = hashlib.sha256(MAILBOX_ID_DOMAIN_SEPARATOR + public_key).digest()
     return base64url.encode_nopad(digest)
 
 
 def public_key_fingerprint(public_key: bytes) -> str:
-    require_key_length(KeyField.PUBLIC_KEY, public_key)
     return hashlib.sha256(public_key).hexdigest()[:FINGERPRINT_HEX_LENGTH]
 
 

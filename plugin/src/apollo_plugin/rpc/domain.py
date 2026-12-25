@@ -3,7 +3,7 @@ from __future__ import annotations
 import dataclasses
 import enum
 import unicodedata
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Protocol, TypeVar
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -14,6 +14,8 @@ if TYPE_CHECKING:
     from apollo_plugin.live import domain as live_domain
     from apollo_plugin.phone import domain as phone_domain
     from apollo_plugin.screen import domain as screen_domain
+
+_HandlerT = TypeVar("_HandlerT")
 
 PROTOCOL_VERSION = 1
 MAX_DEVICE_NAME_LENGTH = 128
@@ -874,26 +876,7 @@ class CoreRpcService:
         *,
         handlers: RpcHandlers | None = None,
     ) -> None:
-        resolved = handlers if handlers is not None else RpcHandlers()
-        self._pair_handler = resolved.pair_handler
-        self._push_handler = resolved.push_handler
-        self._send_handler = resolved.send_handler
-        self._get_attachment_handler = resolved.get_attachment_handler
-        self._stop_handler = resolved.stop_handler
-        self._cancel_queued_handler = resolved.cancel_queued_handler
-        self._add_spoken_lines_handler = resolved.add_spoken_lines_handler
-        self._sync_handler = resolved.sync_handler
-        self._read_inbox_handler = resolved.read_inbox_handler
-        self._read_conversation_handler = resolved.read_conversation_handler
-        self._rename_handler = resolved.rename_handler
-        self._delete_handler = resolved.delete_handler
-        self._history_handler = resolved.history_handler
-        self._search_handler = resolved.search_handler
-        self._respond_handler = resolved.respond_handler
-        self._commands_handler = resolved.commands_handler
-        self._share_screen_handler = resolved.share_screen_handler
-        self._report_phone_action_handler = resolved.report_phone_action_handler
-        self._live_handler = resolved.live_handler
+        self._handlers = handlers if handlers is not None else RpcHandlers()
 
     def handle_hello(self, request: HelloRequest) -> HelloResponse:
         if request.protocol_version != PROTOCOL_VERSION:
@@ -902,150 +885,117 @@ class CoreRpcService:
 
     async def handle_pair(self, request: PairRequest) -> PairResponse:
         device_name = _normalize_device_name(request.device_name)
-        if self._pair_handler is None:
+        pair_handler = self._handlers.pair_handler
+        if pair_handler is None:
             raise PairingUnavailableError
-        return await self._pair_handler.handle_pair(
+        return await pair_handler.handle_pair(
             PairRequest(device_name=device_name),
         )
 
-    def _require_push_handler(self) -> PushHandler:
-        if self._push_handler is None:
-            raise UnauthorizedError
-        return self._push_handler
-
     async def handle_begin_push(self, request: BeginPushRequest) -> BeginPushResponse:
-        return await self._require_push_handler().handle_begin_push(request)
+        return await _paired(self._handlers.push_handler).handle_begin_push(request)
 
     async def handle_confirm_push(
         self, request: ConfirmPushRequest
     ) -> ConfirmPushResponse:
-        return await self._require_push_handler().handle_confirm_push(request)
+        return await _paired(self._handlers.push_handler).handle_confirm_push(request)
 
     async def handle_clear_push(self, request: ClearPushRequest) -> ClearPushResponse:
-        return await self._require_push_handler().handle_clear_push(request)
+        return await _paired(self._handlers.push_handler).handle_clear_push(request)
 
     async def handle_ack(self, request: AckRequest) -> AckResponse:
-        return await self._require_push_handler().handle_ack(request)
+        return await _paired(self._handlers.push_handler).handle_ack(request)
 
     def require_send_handler(self) -> SendHandler:
-        if self._send_handler is None:
-            raise UnauthorizedError
-        return self._send_handler
+        return _paired(self._handlers.send_handler)
 
     async def handle_get_attachment(
         self, request: GetAttachmentRequest
     ) -> GetAttachmentResponse:
-        if self._get_attachment_handler is None:
-            raise UnauthorizedError
-        return await self._get_attachment_handler.handle_get_attachment(request)
+        handler = _paired(self._handlers.get_attachment_handler)
+        return await handler.handle_get_attachment(request)
 
     async def handle_cancel_queued(
         self, request: CancelQueuedRequest
     ) -> CancelQueuedResponse:
-        if self._cancel_queued_handler is None:
-            raise UnauthorizedError
-        return await self._cancel_queued_handler.handle_cancel_queued(request)
+        handler = _paired(self._handlers.cancel_queued_handler)
+        return await handler.handle_cancel_queued(request)
 
     async def handle_add_spoken_lines(
         self, request: AddSpokenLinesRequest
     ) -> AddSpokenLinesResponse:
-        if self._add_spoken_lines_handler is None:
-            raise UnauthorizedError
-        return await self._add_spoken_lines_handler.handle_add_spoken_lines(request)
+        handler = _paired(self._handlers.add_spoken_lines_handler)
+        return await handler.handle_add_spoken_lines(request)
 
     async def handle_stop(self, request: StopRequest) -> StopResponse:
-        if self._stop_handler is None:
-            raise UnauthorizedError
-        return await self._stop_handler.handle_stop(request)
+        return await _paired(self._handlers.stop_handler).handle_stop(request)
 
     async def handle_sync(self, request: SyncRequest) -> SyncResponse:
-        if self._sync_handler is None:
-            raise UnauthorizedError
-        return await self._sync_handler.handle_sync(request)
+        return await _paired(self._handlers.sync_handler).handle_sync(request)
 
     async def handle_read_inbox(self, request: ReadInboxRequest) -> ReadInboxResponse:
-        if self._read_inbox_handler is None:
-            raise UnauthorizedError
-        return await self._read_inbox_handler.handle_read_inbox(request)
+        handler = _paired(self._handlers.read_inbox_handler)
+        return await handler.handle_read_inbox(request)
 
     async def handle_read_conversation(
         self, request: ReadConversationRequest
     ) -> ReadConversationResponse:
-        if self._read_conversation_handler is None:
-            raise UnauthorizedError
-        return await self._read_conversation_handler.handle_read_conversation(request)
+        handler = _paired(self._handlers.read_conversation_handler)
+        return await handler.handle_read_conversation(request)
 
     async def handle_rename(self, request: RenameRequest) -> RenameResponse:
-        if self._rename_handler is None:
-            raise UnauthorizedError
-        return await self._rename_handler.handle_rename(request)
+        return await _paired(self._handlers.rename_handler).handle_rename(request)
 
     async def handle_delete(self, request: DeleteRequest) -> DeleteResponse:
-        if self._delete_handler is None:
-            raise UnauthorizedError
-        return await self._delete_handler.handle_delete(request)
+        return await _paired(self._handlers.delete_handler).handle_delete(request)
 
     async def handle_history(self, request: HistoryRequest) -> HistoryResponse:
-        if self._history_handler is None:
-            raise UnauthorizedError
-        return await self._history_handler.handle_history(request)
+        return await _paired(self._handlers.history_handler).handle_history(request)
 
     async def handle_search(self, request: SearchRequest) -> SearchResponse:
-        if self._search_handler is None:
-            raise UnauthorizedError
-        return await self._search_handler.handle_search(request)
+        return await _paired(self._handlers.search_handler).handle_search(request)
 
     async def handle_respond(self, request: RespondRequest) -> RespondResponse:
-        if self._respond_handler is None:
-            raise UnauthorizedError
-        return await self._respond_handler.handle_respond(request)
+        return await _paired(self._handlers.respond_handler).handle_respond(request)
 
     async def handle_commands(self, request: CommandsRequest) -> CommandsResponse:
-        if self._commands_handler is None:
-            raise UnauthorizedError
-        return await self._commands_handler.handle_commands(request)
+        return await _paired(self._handlers.commands_handler).handle_commands(request)
 
     async def handle_share_screen(
         self, session: EventSender, request: ShareScreenRequest
     ) -> ShareScreenResponse:
-        if self._share_screen_handler is None:
-            raise UnauthorizedError
-        return await self._share_screen_handler.handle_share_screen(session, request)
+        handler = _paired(self._handlers.share_screen_handler)
+        return await handler.handle_share_screen(session, request)
 
     async def handle_report_phone_action(
         self, session: EventSender, request: ReportPhoneActionRequest
     ) -> ReportPhoneActionResponse:
-        if self._report_phone_action_handler is None:
-            raise UnauthorizedError
-        return await self._report_phone_action_handler.handle_report_phone_action(
-            session, request
-        )
+        handler = _paired(self._handlers.report_phone_action_handler)
+        return await handler.handle_report_phone_action(session, request)
 
     async def handle_start_live(self, request: StartLiveRequest) -> StartLiveResponse:
-        if self._live_handler is None:
-            raise UnauthorizedError
-        return await self._live_handler.handle_start_live(request)
+        return await _paired(self._handlers.live_handler).handle_start_live(request)
 
     async def handle_look_at_screen(
         self, request: LookAtScreenRequest
     ) -> LookAtScreenResponse:
-        if self._live_handler is None:
-            raise UnauthorizedError
-        return await self._live_handler.handle_look_at_screen(request)
+        return await _paired(self._handlers.live_handler).handle_look_at_screen(request)
 
     async def handle_live_status(
         self, request: LiveStatusRequest
     ) -> LiveStatusResponse:
-        if self._live_handler is None:
-            raise UnauthorizedError
-        return await self._live_handler.handle_live_status(request)
+        return await _paired(self._handlers.live_handler).handle_live_status(request)
 
     async def handle_check_telling(
         self, request: CheckTellingRequest
     ) -> CheckTellingResponse:
-        if self._live_handler is None:
-            raise UnauthorizedError
-        return await self._live_handler.handle_check_telling(request)
+        return await _paired(self._handlers.live_handler).handle_check_telling(request)
+
+
+def _paired(handler: _HandlerT | None) -> _HandlerT:
+    if handler is None:
+        raise UnauthorizedError
+    return handler
 
 
 def _normalize_device_name(raw_name: str) -> str:

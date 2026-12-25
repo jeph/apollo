@@ -241,20 +241,10 @@ def _bind_async_method(
 def build_rpc_methods(
     service: rpc_domain.CoreRpcService,
     uploads: upload_buffer.UploadSession | None,
-    *,
-    on_hello: Callable[[wire_models.HelloParams], None] | None = None,
 ) -> dict[str, JsonRpcMethod]:
-    async def _hello(params: wire_models.HelloParams) -> wire_models.HelloResult:
-        response = service.handle_hello(wire_models.hello_params_to_domain(params))
-        if on_hello is not None:
-            on_hello(params)
-        return wire_models.hello_result_from_domain(response)
-
     def _require_uploads() -> upload_buffer.UploadSession:
-        service.require_send_handler()
         if uploads is None:
-            message = "Uploads need a paired device"
-            raise rpc_domain.UnauthorizedError(message)
+            raise rpc_domain.UnauthorizedError
         return uploads
 
     async def _upload_offset(
@@ -291,7 +281,6 @@ def build_rpc_methods(
 
     return dict(
         (
-            _make_typed_method(contract.HELLO, _hello),
             _bind_async_method(
                 contract.PAIR,
                 wire_models.pair_params_to_domain,
@@ -445,11 +434,9 @@ class JsonRpcNoiseSession:
         self._channel = channel
         self._service = service
         self._event_observer = event_observer
-        self._methods = build_rpc_methods(
-            service,
-            uploads,
-            on_hello=self._on_hello if event_observer is not None else None,
-        )
+        self._methods = build_rpc_methods(service, uploads)
+        name, handler = _make_typed_method(contract.HELLO, self._hello)
+        self._methods[name] = handler
         name, handler = _make_typed_method(contract.SHARE_SCREEN, self._share_screen)
         self._methods[name] = handler
         name, handler = _make_typed_method(
@@ -460,25 +447,28 @@ class JsonRpcNoiseSession:
         self._event_lock = asyncio.Lock()
         self._deferred: dict[asyncio.Task[None], str] = {}
         self._pending_registration = False
-        self._registered = False
+        self._registered_observer: rpc_domain.SessionEventObserver | None = None
         self._sync_from: wire_models.SyncPositionWire | None = None
         if event_observer is not None:
             name, handler = _make_typed_method(contract.VISIBILITY, self._visibility)
             self._methods[name] = handler
 
-    def _on_hello(self, params: wire_models.HelloParams) -> None:
-        if self._registered:
-            return
-        self._pending_registration = True
-        self._sync_from = params.sync_from
+    async def _hello(self, params: wire_models.HelloParams) -> wire_models.HelloResult:
+        response = self._service.handle_hello(
+            wire_models.hello_params_to_domain(params)
+        )
+        if self._registered_observer is None:
+            self._pending_registration = True
+            self._sync_from = params.sync_from
+        return wire_models.hello_result_from_domain(response)
 
     async def _visibility(
         self, params: wire_models.VisibilityParams
     ) -> wire_models.VisibilityResult:
-        if not self._registered or self._event_observer is None:
+        if self._registered_observer is None:
             message = "Session is not registered"
             raise rpc_domain.UnauthorizedError(message)
-        await self._event_observer.set_visibility(self, params.to_domain())
+        await self._registered_observer.set_visibility(self, params.to_domain())
         return wire_models.VisibilityResult()
 
     async def _share_screen(
@@ -550,7 +540,7 @@ class JsonRpcNoiseSession:
 
     async def _register(self, observer: rpc_domain.SessionEventObserver) -> None:
         self._pending_registration = False
-        self._registered = True
+        self._registered_observer = observer
         await observer.register(self)
         if self._sync_from is None:
             return
@@ -581,8 +571,7 @@ class JsonRpcNoiseSession:
         finally:
             for task in self._deferred:
                 task.cancel()
-            if self._deferred:
-                await asyncio.gather(*self._deferred, return_exceptions=True)
+            await asyncio.gather(*self._deferred, return_exceptions=True)
 
     async def _serve_requests(self) -> None:
         while True:

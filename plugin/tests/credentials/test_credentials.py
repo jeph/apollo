@@ -74,10 +74,6 @@ class TestMailboxIdDerivation:
         assert first != different
         assert URL_SAFE_IDENTIFIER_RE.match(first) is not None
 
-    def test_should_reject_invalid_public_key_length(self) -> None:
-        with pytest.raises(domain.InvalidKeyLengthError):
-            domain.derive_mailbox_id(b"too-short")
-
 
 class TestX25519KeyPairGenerator:
     def test_should_generate_valid_unique_x25519_keypairs(self) -> None:

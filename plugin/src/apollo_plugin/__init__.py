@@ -352,7 +352,6 @@ def _build_platform_runtime(
                 sender=sender,
             )
             handlers = rpc_domain.RpcHandlers(
-                pair_handler=context.pair_handler,
                 send_handler=chat_handler,
                 get_attachment_handler=chat_handler,
                 stop_handler=chat_handler,

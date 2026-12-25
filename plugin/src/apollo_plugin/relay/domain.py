@@ -244,7 +244,6 @@ class RelayClient:
         )
 
     def start(self) -> None:
-        self._connected_event.clear()
         self._control_task = asyncio.create_task(
             self._control_loop(),
             name="apollo-relay-control",
@@ -282,8 +281,6 @@ class RelayClient:
             return push_domain.Delivery.FAILED
 
     async def stop(self) -> None:
-        self._connected_event.clear()
-        self._active_control = None
         tasks = list(self._session_tasks.values())
         if self._control_task is not None:
             tasks.append(self._control_task)
@@ -292,20 +289,13 @@ class RelayClient:
         await asyncio.gather(*tasks, return_exceptions=True)
         self._control_task = None
         self._session_tasks.clear()
-        self._active_sessions.clear()
 
         self._connected_at = None
         self._publish_state(ConnectionState.DISCONNECTED, last_error=None)
 
     async def _control_loop(self) -> None:
+        self._publish_state(ConnectionState.CONNECTING, last_error=None)
         while True:
-            next_state = (
-                ConnectionState.RECONNECTING
-                if self._reconnect_attempts > 0
-                else ConnectionState.CONNECTING
-            )
-            self._publish_state(next_state, last_error=self._last_error)
-
             error_message = await self._run_single_control_connection()
             self._connected_at = None
             self._reconnect_attempts += 1

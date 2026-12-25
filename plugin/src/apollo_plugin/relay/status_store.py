@@ -50,8 +50,6 @@ class FileStatusStore:
         )
 
     def read_status(self) -> tuple[domain.RelayStatusSnapshot | None, bool]:
-        if not self._path.exists():
-            return None, False
         try:
             raw_payload = json.loads(self._path.read_text(encoding="utf-8"))
             snapshot = _decode_snapshot(raw_payload)

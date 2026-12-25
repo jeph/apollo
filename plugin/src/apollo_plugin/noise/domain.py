@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import dataclasses
-import enum
 import zlib
 from typing import TYPE_CHECKING, NoReturn, Protocol
 
@@ -54,26 +53,10 @@ class TruncatedMessageError(NoiseSessionError):
     pass
 
 
-class NoiseRole(enum.StrEnum):
-    INITIATOR = "initiator"
-    RESPONDER = "responder"
-
-
 @dataclasses.dataclass(frozen=True)
 class FramingConfig:
     max_chunk_payload_bytes: int = MAX_CHUNK_PAYLOAD_BYTES
     max_message_bytes: int = DEFAULT_MAX_MESSAGE_BYTES
-
-    def __post_init__(self) -> None:
-        if not 1 <= self.max_chunk_payload_bytes <= MAX_CHUNK_PAYLOAD_BYTES:
-            msg = (
-                "max_chunk_payload_bytes must be between 1 and "
-                f"{MAX_CHUNK_PAYLOAD_BYTES}, got {self.max_chunk_payload_bytes}"
-            )
-            raise ValueError(msg)
-        if self.max_message_bytes < self.max_chunk_payload_bytes:
-            msg = "max_message_bytes must be >= max_chunk_payload_bytes"
-            raise ValueError(msg)
 
 
 DEFAULT_FRAMING_CONFIG = FramingConfig()
@@ -81,51 +64,18 @@ DEFAULT_FRAMING_CONFIG = FramingConfig()
 
 @dataclasses.dataclass(frozen=True)
 class NoiseHandshakeConfig:
-    role: NoiseRole
     psk: bytes
-    local_static_private_key: bytes | None = None
-    remote_static_public_key: bytes | None = None
-    prologue: bytes = APOLLO_NOISE_PROLOGUE
-    ephemeral_private_key: bytes | None = None
+    local_static_private_key: bytes
 
     def __post_init__(self) -> None:
         credentials_domain.require_key_length(
             credentials_domain.KeyField.DEVICE_PSK,
             self.psk,
         )
-        if self.ephemeral_private_key is not None:
-            credentials_domain.require_key_length(
-                credentials_domain.KeyField.PRIVATE_KEY,
-                self.ephemeral_private_key,
-            )
-        if self.role == NoiseRole.INITIATOR:
-            self._validate_initiator_keys()
-        else:
-            self._validate_responder_keys()
-
-    def _validate_initiator_keys(self) -> None:
-        if self.remote_static_public_key is None:
-            msg = "initiator requires remote_static_public_key for NKpsk0"
-            raise ValueError(msg)
-        credentials_domain.require_key_length(
-            credentials_domain.KeyField.PUBLIC_KEY,
-            self.remote_static_public_key,
-        )
-        if self.local_static_private_key is not None:
-            msg = "initiator must not set local_static_private_key for NKpsk0"
-            raise ValueError(msg)
-
-    def _validate_responder_keys(self) -> None:
-        if self.local_static_private_key is None:
-            msg = "responder requires local_static_private_key for NKpsk0"
-            raise ValueError(msg)
         credentials_domain.require_key_length(
             credentials_domain.KeyField.PRIVATE_KEY,
             self.local_static_private_key,
         )
-        if self.remote_static_public_key is not None:
-            msg = "responder must not set remote_static_public_key for NKpsk0"
-            raise ValueError(msg)
 
 
 def compress(message: bytes) -> bytes:
@@ -154,7 +104,11 @@ def encode_message(
     config: FramingConfig = DEFAULT_FRAMING_CONFIG,
 ) -> list[bytes]:
     if len(payload) > config.max_message_bytes:
-        return encode_chunks(payload, config)
+        msg = (
+            f"message size {len(payload)} exceeds maximum "
+            f"{config.max_message_bytes} bytes"
+        )
+        raise MessageTooLargeError(msg)
     compressed = compress(payload)
     if len(compressed) >= len(payload):
         return encode_chunks(payload, config)
@@ -167,13 +121,6 @@ def encode_chunks(
     *,
     final_flag: int = FRAME_FLAG_FINAL,
 ) -> list[bytes]:
-    if len(payload) > config.max_message_bytes:
-        msg = (
-            f"message size {len(payload)} exceeds maximum "
-            f"{config.max_message_bytes} bytes"
-        )
-        raise MessageTooLargeError(msg)
-
     if not payload:
         return [bytes([final_flag])]
 
@@ -285,7 +232,6 @@ class NoiseSession:
         return self._reassembler.has_pending
 
     def handshake_hash(self) -> bytes:
-        self._require_handshake_finished()
         return self._cipher.handshake_hash()
 
     def write_handshake_message(self, payload: bytes) -> bytes:
@@ -295,19 +241,12 @@ class NoiseSession:
         return self._cipher.read_handshake_message(message)
 
     def encrypt_message(self, payload: bytes) -> list[bytes]:
-        self._require_handshake_finished()
         chunks = encode_message(payload, self._framing_config)
         return [self._cipher.encrypt(chunk) for chunk in chunks]
 
     def decrypt_frame(self, ciphertext: bytes) -> bytes | None:
-        self._require_handshake_finished()
         plaintext = self._cipher.decrypt(ciphertext)
         return self._reassembler.feed(plaintext)
-
-    def _require_handshake_finished(self) -> None:
-        if not self._cipher.handshake_finished:
-            msg = "Noise handshake is not finished"
-            raise NoiseStateError(msg)
 
 
 class NoiseEncryptedChannel:
@@ -369,23 +308,3 @@ async def perform_responder_handshake(
     return NoiseEncryptedChannel(
         transport, session, handshake_message=handshake_message
     )
-
-
-async def perform_initiator_handshake(
-    transport: relay_domain.DataChannel,
-    cipher: NoiseCipherState,
-    *,
-    framing_config: FramingConfig = DEFAULT_FRAMING_CONFIG,
-    initial_payload: bytes,
-) -> tuple[NoiseEncryptedChannel, bytes]:
-    session = NoiseSession(cipher, framing_config)
-    first_message = session.write_handshake_message(initial_payload)
-    await transport.send_bytes(first_message)
-
-    reply_message = await transport.recv_bytes()
-    if reply_message is None:
-        msg = "peer closed before completing Noise handshake"
-        raise NoiseHandshakeFailedError(msg)
-
-    received_payload = session.read_handshake_message(reply_message)
-    return NoiseEncryptedChannel(transport, session), received_payload

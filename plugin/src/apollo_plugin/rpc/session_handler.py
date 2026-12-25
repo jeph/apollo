@@ -149,7 +149,6 @@ class NoiseRpcSessionHandler:
         bundle = self.secrets_provider.ensure_bundle()
         cipher = self.cipher_factory.create(
             noise_domain.NoiseHandshakeConfig(
-                role=noise_domain.NoiseRole.RESPONDER,
                 psk=psk,
                 local_static_private_key=bundle.keypair.private_key,
             ),

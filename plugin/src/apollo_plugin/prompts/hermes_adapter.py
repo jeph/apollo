@@ -264,8 +264,6 @@ class HermesPromptBridge:
 
     def is_usage_limit_offer_title(self, raw_title: str) -> bool:
         title, _ = prompts_domain.split_choice_picker_title(raw_title)
-        if not title:
-            return False
         offer_title = self._translate(_I18N_KEY_USAGE_LIMIT_TITLE)
         return title.casefold() == offer_title.casefold()
 

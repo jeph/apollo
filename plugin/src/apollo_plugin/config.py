@@ -6,6 +6,7 @@ import urllib.parse
 from typing import TYPE_CHECKING
 
 from apollo_plugin.relay import domain as relay_domain
+from apollo_plugin.shared import text
 
 if TYPE_CHECKING:
     import pathlib
@@ -25,13 +26,6 @@ PAIRING_CHALLENGE_FILENAME = "pairing_challenge.json"
 DATABASE_FILENAME = "apollo.db"
 
 
-def non_blank(raw: str | None) -> str | None:
-    if raw is None:
-        return None
-    trimmed = raw.strip()
-    return trimmed or None
-
-
 class LiveConfigError(ValueError):
     pass
 
@@ -43,7 +37,7 @@ class LiveDevAddress:
 
 
 def _live_dev_address(env: Mapping[str, str]) -> LiveDevAddress | None:
-    url = non_blank(env.get(APOLLO_LIVE_DEV_URL_ENV))
+    url = text.normalize_optional_text(env.get(APOLLO_LIVE_DEV_URL_ENV))
     if url is None:
         return None
     message = f"{APOLLO_LIVE_DEV_URL_ENV} must look like http://host:port"
@@ -99,7 +93,7 @@ class PluginRuntimeConfig:
         return self.relay_config if override is None else self._parse_relay(override)
 
     def _parse_relay(self, raw_url: str | None) -> relay_domain.RelayConfig | None:
-        url = non_blank(raw_url)
+        url = text.normalize_optional_text(raw_url)
         if url is None:
             return None
         try:
@@ -144,7 +138,7 @@ def resolve_runtime_config(
         raw_relay_url=env.get(APOLLO_RELAY_URL_ENV),
         allow_insecure_ws=env.get(APOLLO_ALLOW_INSECURE_WS_ENV) == "1",
         limits=_relay_limits(env),
-        relay_password=non_blank(env.get(APOLLO_RELAY_ACCESS_ENV)),
+        relay_password=text.normalize_optional_text(env.get(APOLLO_RELAY_ACCESS_ENV)),
         live_dev_address=_live_dev_address(env),
     )
 

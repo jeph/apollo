@@ -9,28 +9,8 @@ from apollo_plugin.noise import domain
 _HANDSHAKE_ERRORS = (
     cryptography.exceptions.InvalidTag,
     noise.exceptions.NoiseHandshakeError,
-    noise.exceptions.NoiseInvalidMessage,
-    noise.exceptions.NoiseValueError,
-    noise.exceptions.NoiseValidationError,
-    noise.exceptions.NoisePSKError,
-    ValueError,
-)
-_ENCRYPT_ERRORS = (
-    noise.exceptions.NoiseHandshakeError,
-    noise.exceptions.NoiseInvalidMessage,
-    noise.exceptions.NoiseMaxNonceError,
     noise.exceptions.NoiseValueError,
     ValueError,
-)
-_DECRYPT_AUTH_ERRORS = (
-    cryptography.exceptions.InvalidTag,
-    noise.exceptions.NoiseInvalidMessage,
-    noise.exceptions.NoiseValueError,
-    ValueError,
-)
-_DECRYPT_STATE_ERRORS = (
-    noise.exceptions.NoiseHandshakeError,
-    noise.exceptions.NoiseMaxNonceError,
 )
 
 
@@ -78,7 +58,7 @@ class NoiseProtocolCipherState:
             raise domain.MessageTooLargeError(msg)
         try:
             return bytes(self._connection.encrypt(plaintext))
-        except _ENCRYPT_ERRORS as exc:
+        except noise.exceptions.NoiseMaxNonceError as exc:
             raise domain.NoiseStateError(str(exc)) from exc
 
     def decrypt(self, ciphertext: bytes) -> bytes:
@@ -91,9 +71,9 @@ class NoiseProtocolCipherState:
             raise domain.NoiseAuthenticationError(msg)
         try:
             return bytes(self._connection.decrypt(ciphertext))
-        except _DECRYPT_AUTH_ERRORS as exc:
+        except noise.exceptions.NoiseInvalidMessage as exc:
             raise domain.NoiseAuthenticationError(str(exc)) from exc
-        except _DECRYPT_STATE_ERRORS as exc:
+        except noise.exceptions.NoiseMaxNonceError as exc:
             raise domain.NoiseStateError(str(exc)) from exc
 
     def handshake_hash(self) -> bytes:
@@ -111,44 +91,17 @@ class NoiseProtocolCipherState:
             raise domain.NoiseStateError(msg)
 
 
-def _configure_role(
-    connection: noise.connection.NoiseConnection,
-    config: domain.NoiseHandshakeConfig,
-) -> None:
-    if config.role == domain.NoiseRole.INITIATOR:
-        connection.set_as_initiator()
-        if config.remote_static_public_key is None:
-            msg = "initiator requires remote_static_public_key"
-            raise domain.NoiseHandshakeFailedError(msg)
-        connection.set_keypair_from_public_bytes(
-            noise.connection.Keypair.REMOTE_STATIC,
-            config.remote_static_public_key,
-        )
-        return
-
-    connection.set_as_responder()
-    if config.local_static_private_key is None:
-        msg = "responder requires local_static_private_key"
-        raise domain.NoiseHandshakeFailedError(msg)
-    connection.set_keypair_from_private_bytes(
-        noise.connection.Keypair.STATIC,
-        config.local_static_private_key,
-    )
-
-
 class NoiseProtocolCipherFactory:
     def create(self, config: domain.NoiseHandshakeConfig) -> NoiseProtocolCipherState:
         connection = noise.connection.NoiseConnection.from_name(
             domain.NOISE_PROTOCOL_NAME.encode("ascii")
         )
-        _configure_role(connection, config)
-        if config.ephemeral_private_key is not None:
-            connection.set_keypair_from_private_bytes(
-                noise.connection.Keypair.EPHEMERAL,
-                config.ephemeral_private_key,
-            )
+        connection.set_as_responder()
+        connection.set_keypair_from_private_bytes(
+            noise.connection.Keypair.STATIC,
+            config.local_static_private_key,
+        )
         connection.set_psks(psk=config.psk)
-        if config.prologue:
-            connection.set_prologue(config.prologue)
+        connection.set_prologue(domain.APOLLO_NOISE_PROLOGUE)
         connection.start_handshake()
         return NoiseProtocolCipherState(connection)

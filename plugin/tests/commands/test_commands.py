@@ -131,8 +131,7 @@ class TestHermesCommandRegistryAdapter:
                 is_gateway_available=_is_available,
                 resolve_config_gates=lambda: {"gated"},
                 iter_plugin_command_entries=lambda: [
-                    (" apollo ", " Manage Apollo mobile bridge ", " [pair|status] "),
-                    ("", "ignored", ""),
+                    ("apollo", " Manage Apollo mobile bridge ", " [pair|status] "),
                     ("blank-description", "   ", ""),
                 ],
             ),

@@ -18,13 +18,11 @@ def write_text_atomic(
     path: pathlib.Path,
     content: str,
     *,
-    dir_mode: int | None = None,
-    file_mode: int | None = None,
-    fsync_file: bool = False,
+    private: bool = False,
 ) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    if dir_mode is not None:
-        path.parent.chmod(dir_mode)
+    if private:
+        path.parent.chmod(PRIVATE_DIR_MODE)
 
     temp_fd, temp_name = tempfile.mkstemp(
         prefix=f".{path.name}.",
@@ -33,16 +31,14 @@ def write_text_atomic(
     )
     temp_path = path.parent / temp_name
     try:
-        if file_mode is not None:
-            os.fchmod(temp_fd, file_mode)
+        if private:
+            os.fchmod(temp_fd, PRIVATE_FILE_MODE)
         with os.fdopen(temp_fd, "w", encoding="utf-8") as handle:
             handle.write(content)
             handle.flush()
-            if fsync_file:
+            if private:
                 os.fsync(handle.fileno())
         temp_path.replace(path)
-        if file_mode is not None:
-            path.chmod(file_mode)
     except BaseException:
         if temp_path.exists():
             temp_path.unlink()
@@ -50,21 +46,12 @@ def write_text_atomic(
 
 
 @contextlib.contextmanager
-def file_lock(
-    lock_path: pathlib.Path,
-    *,
-    dir_mode: int = PRIVATE_DIR_MODE,
-    file_mode: int = PRIVATE_FILE_MODE,
-) -> Generator[None]:
+def file_lock(lock_path: pathlib.Path) -> Generator[None]:
     lock_path.parent.mkdir(parents=True, exist_ok=True)
-    lock_path.parent.chmod(dir_mode)
-    fd = os.open(
-        lock_path,
-        os.O_CREAT | os.O_RDWR,
-        file_mode,
-    )
+    lock_path.parent.chmod(PRIVATE_DIR_MODE)
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, PRIVATE_FILE_MODE)
     try:
-        os.fchmod(fd, file_mode)
+        os.fchmod(fd, PRIVATE_FILE_MODE)
         fcntl.flock(fd, fcntl.LOCK_EX)
         try:
             yield

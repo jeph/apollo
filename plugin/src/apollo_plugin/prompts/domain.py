@@ -1257,17 +1257,13 @@ def _resolve_question_answer(
         msg = "provide exactly one of skip, choice, choices, or text"
         raise InvalidPromptParamsError(msg)
 
-    if request.skip:
-        return _QuestionResolution(skipped=True)
     if request.choice is not None:
         return _resolve_single_choice(question, request.choice)
     if request.choices is not None:
         return _resolve_multi_choices(question, request.choices)
     if request.text is not None:
         return _resolve_free_text(question, request.text)
-
-    msg = "provide exactly one of skip, choice, choices, or text"
-    raise InvalidPromptParamsError(msg)
+    return _QuestionResolution(skipped=True)
 
 
 def _resolve_single_choice(
@@ -1291,7 +1287,7 @@ def _resolve_multi_choices(
     question: QuestionPrompt,
     raw_choices: Sequence[str],
 ) -> _QuestionResolution:
-    if not question.choices or not question.multi_select:
+    if not question.multi_select:
         msg = "choices list is only valid for multi-select questions"
         raise InvalidPromptParamsError(msg)
     if not raw_choices:
@@ -1338,12 +1334,9 @@ def _match_offered_choice(
     raw_choice: str,
     offered: Sequence[PromptChoice],
 ) -> str | None:
-    stripped = raw_choice.strip()
-    if not stripped:
-        return None
     matched = _match_exact_or_casefold(
         offered,
-        stripped,
+        raw_choice.strip(),
         key=lambda option: option.label,
     )
     return matched.label if matched is not None else None
@@ -1564,13 +1557,9 @@ def _resolve_choice_picker_selection(
         msg = "choice picker prompts require choice or cancel"
         raise InvalidPromptParamsError(msg)
 
-    stripped = request.choice.strip()
-    if not stripped:
-        msg = "choice must not be empty"
-        raise InvalidPromptParamsError(msg)
     matched = _match_exact_or_casefold(
         picker.choices,
-        stripped,
+        request.choice.strip(),
         key=lambda option: option.value,
     )
     if matched is None:

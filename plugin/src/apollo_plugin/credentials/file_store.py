@@ -14,8 +14,6 @@ if TYPE_CHECKING:
     import pathlib
 
 SECRETS_SCHEMA_VERSION = 1
-DIR_MODE = atomic_file.PRIVATE_DIR_MODE
-FILE_MODE = atomic_file.PRIVATE_FILE_MODE
 
 
 def _revision(info: os.stat_result) -> tuple[int, ...]:
@@ -58,13 +56,7 @@ class FileSecretsRepository:
 
     def save(self, bundle: domain.SecretsBundle) -> None:
         encoded = json.dumps(self._encode_bundle(bundle), indent=2, sort_keys=True)
-        atomic_file.write_text_atomic(
-            self._path,
-            encoded + "\n",
-            dir_mode=DIR_MODE,
-            file_mode=FILE_MODE,
-            fsync_file=True,
-        )
+        atomic_file.write_text_atomic(self._path, encoded + "\n", private=True)
 
     def _encode_bundle(self, bundle: domain.SecretsBundle) -> dict[str, Any]:
         return {

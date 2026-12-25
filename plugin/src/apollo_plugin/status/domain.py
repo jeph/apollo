@@ -14,7 +14,6 @@ if TYPE_CHECKING:
 
 @dataclasses.dataclass(frozen=True)
 class ApolloStatusReport:
-    configured: bool
     relay_url: str | None
     mailbox_id: str | None
     public_key_fingerprint: str | None
@@ -72,7 +71,6 @@ def build_status_report(
 
     if relay_snapshot is None:
         return ApolloStatusReport(
-            configured=relay_url is not None,
             relay_url=relay_url,
             mailbox_id=mailbox_id,
             public_key_fingerprint=fingerprint,
@@ -87,7 +85,6 @@ def build_status_report(
     if mailbox_id is None:
         mailbox_id = relay_snapshot.mailbox_id
     return ApolloStatusReport(
-        configured=True,
         relay_url=relay_url,
         mailbox_id=mailbox_id,
         public_key_fingerprint=fingerprint,

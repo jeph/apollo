@@ -176,17 +176,14 @@ class PushService:
         advanced = through_id > progress.through_id
         if advanced:
             progress.through_id = through_id
-            if progress.individual_ids:
-                progress.individual_ids = frozenset(
-                    item for item in progress.individual_ids if item > through_id
-                )
-        if individual_ids:
-            progress.individual_ids = progress.individual_ids.union(individual_ids)
+            progress.individual_ids = frozenset(
+                item for item in progress.individual_ids if item > through_id
+            )
+        progress.individual_ids = progress.individual_ids.union(individual_ids)
         for event_id, alert in tuple(self._alerts.items()):
             notice = alert.notice
             if (
                 notice.conversation_id == conversation_id
-                and notice.kind in (domain.Kind.REPLY, domain.Kind.INBOX)
                 and notice.message_id is not None
                 and progress.covers(notice.message_id)
             ):
@@ -281,10 +278,7 @@ class PushService:
             del self._alerts[alert.event_id]
         notice = alert.notice
         waiting = alert.waiting
-        if (
-            notice.kind in (domain.Kind.REPLY, domain.Kind.INBOX)
-            and notice.message_id is not None
-        ):
+        if notice.message_id is not None:
             progress = self._reads[notice.conversation_id]
             async with progress.lock:
                 if not progress.covers(notice.message_id):

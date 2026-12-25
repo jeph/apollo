@@ -43,10 +43,8 @@ class ChatRpcAdapter:
             raise rpc_domain.NotFoundError(str(exc)) from exc
         except inbox_domain.ReplyConflictError as exc:
             raise rpc_domain.ConflictError(str(exc)) from exc
-        except chat_domain.InvalidChatParamsError as exc:
-            raise rpc_domain.InvalidParamsError(exc.details) from exc
-        except chat_domain.GatewayUnavailableError as exc:
-            raise rpc_domain.GatewayUnavailableError(exc.details) from exc
+        except chat_domain.ChatError as exc:
+            raise _rpc_error(exc) from exc
 
         return rpc_domain.SendResponse(
             deduplicated=result.deduplicated,
@@ -62,8 +60,8 @@ class ChatRpcAdapter:
             chunk = await self._chat_service.download_attachment(
                 request.id, request.offset
             )
-        except chat_domain.GatewayUnavailableError as exc:
-            raise rpc_domain.GatewayUnavailableError(exc.details) from exc
+        except chat_domain.ChatError as exc:
+            raise _rpc_error(exc) from exc
         if chunk is None:
             msg = "attachment not found"
             raise rpc_domain.NotFoundError(msg)
@@ -78,10 +76,8 @@ class ChatRpcAdapter:
             cancelled = await self._chat_service.cancel_queued(
                 request.conversation_id, request.client_message_id, sender=self._sender
             )
-        except chat_domain.InvalidChatParamsError as exc:
-            raise rpc_domain.InvalidParamsError(exc.details) from exc
-        except chat_domain.GatewayUnavailableError as exc:
-            raise rpc_domain.GatewayUnavailableError(exc.details) from exc
+        except chat_domain.ChatError as exc:
+            raise _rpc_error(exc) from exc
         return rpc_domain.CancelQueuedResponse(cancelled)
 
     async def handle_add_spoken_lines(
@@ -91,10 +87,8 @@ class ChatRpcAdapter:
             await self._chat_service.add_spoken_lines(
                 request.conversation_id, request.lines
             )
-        except chat_domain.InvalidChatParamsError as exc:
-            raise rpc_domain.InvalidParamsError(exc.details) from exc
-        except chat_domain.GatewayUnavailableError as exc:
-            raise rpc_domain.GatewayUnavailableError(exc.details) from exc
+        except chat_domain.ChatError as exc:
+            raise _rpc_error(exc) from exc
         return rpc_domain.AddSpokenLinesResponse()
 
     async def handle_stop(
@@ -106,10 +100,8 @@ class ChatRpcAdapter:
                 chat_domain.StopTurnRequest(conversation_id=request.conversation_id),
                 sender=self._sender,
             )
-        except chat_domain.InvalidChatParamsError as exc:
-            raise rpc_domain.InvalidParamsError(exc.details) from exc
-        except chat_domain.GatewayUnavailableError as exc:
-            raise rpc_domain.GatewayUnavailableError(exc.details) from exc
+        except chat_domain.ChatError as exc:
+            raise _rpc_error(exc) from exc
 
         return rpc_domain.StopResponse(stopped=result.stopped)
 
@@ -131,12 +123,8 @@ class ConversationRpcAdapter:
             await self._conversation_service.read_conversation(
                 request.conversation_id, request.through_id
             )
-        except chat_domain.InvalidChatParamsError as exc:
-            raise rpc_domain.InvalidParamsError(exc.details) from exc
-        except conversations.ConversationNotFoundError as exc:
-            raise rpc_domain.NotFoundError(exc.details) from exc
-        except chat_domain.GatewayUnavailableError as exc:
-            raise rpc_domain.GatewayUnavailableError(exc.details) from exc
+        except chat_domain.ChatError as exc:
+            raise _rpc_error(exc) from exc
         return rpc_domain.ReadConversationResponse()
 
     async def handle_rename(
@@ -150,14 +138,8 @@ class ConversationRpcAdapter:
                     title=request.title,
                 ),
             )
-        except chat_domain.InvalidChatParamsError as exc:
-            raise rpc_domain.InvalidParamsError(exc.details) from exc
-        except conversations.ConversationNotFoundError as exc:
-            raise rpc_domain.NotFoundError(exc.details) from exc
-        except conversations.ConversationConflictError as exc:
-            raise rpc_domain.ConflictError(exc.details) from exc
-        except chat_domain.GatewayUnavailableError as exc:
-            raise rpc_domain.GatewayUnavailableError(exc.details) from exc
+        except chat_domain.ChatError as exc:
+            raise _rpc_error(exc) from exc
 
         return rpc_domain.RenameResponse(title=result.title)
 
@@ -171,12 +153,8 @@ class ConversationRpcAdapter:
                     conversation_id=request.conversation_id,
                 ),
             )
-        except chat_domain.InvalidChatParamsError as exc:
-            raise rpc_domain.InvalidParamsError(exc.details) from exc
-        except conversations.ConversationConflictError as exc:
-            raise rpc_domain.ConflictError(exc.details) from exc
-        except chat_domain.GatewayUnavailableError as exc:
-            raise rpc_domain.GatewayUnavailableError(exc.details) from exc
+        except chat_domain.ChatError as exc:
+            raise _rpc_error(exc) from exc
 
         if deleted:
             await self._inbox.unlink_conversation(request.conversation_id)
@@ -205,12 +183,8 @@ class HistoryRpcAdapter:
                     fingerprint=request.fingerprint,
                 ),
             )
-        except chat_domain.InvalidChatParamsError as exc:
-            raise rpc_domain.InvalidParamsError(exc.details) from exc
-        except conversations.ConversationNotFoundError as exc:
-            raise rpc_domain.NotFoundError(exc.details) from exc
-        except chat_domain.GatewayUnavailableError as exc:
-            raise rpc_domain.GatewayUnavailableError(exc.details) from exc
+        except chat_domain.ChatError as exc:
+            raise _rpc_error(exc) from exc
 
         response = _history_response(page)
         while not wire_models.fits_page(
@@ -241,9 +215,21 @@ class SearchRpcAdapter:
             page = await self._search_service.search(
                 request.query, before_id=request.before_id
             )
-        except chat_domain.GatewayUnavailableError as exc:
-            raise rpc_domain.GatewayUnavailableError(exc.details) from exc
+        except chat_domain.ChatError as exc:
+            raise _rpc_error(exc) from exc
         return rpc_domain.SearchResponse(page.matches, has_more=page.has_more)
+
+
+def _rpc_error(error: chat_domain.ChatError) -> rpc_domain.RpcDomainError:
+    match error:
+        case chat_domain.InvalidChatParamsError():
+            return rpc_domain.InvalidParamsError(error.details)
+        case conversations.ConversationNotFoundError():
+            return rpc_domain.NotFoundError(error.details)
+        case conversations.ConversationConflictError():
+            return rpc_domain.ConflictError(error.details)
+        case _:
+            return rpc_domain.GatewayUnavailableError(error.details)
 
 
 def _history_response(page: history.HistoryPage) -> rpc_domain.HistoryResponse:

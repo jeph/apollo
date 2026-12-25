@@ -167,23 +167,18 @@ class HermesPlatformSymbols:
 
 
 class LateBoundTurnDispatcher:
-    def __init__(self) -> None:
-        self._target: _ApolloAdapterMixin | None = None
+    _target: _ApolloAdapterMixin
 
     def bind(self, target: _ApolloAdapterMixin) -> None:
         self._target = target
 
     def running_agent(self, session_key: str) -> object | None:
-        if self._target is None:
-            return None
         return hermes_busy.agent_for_stream(self._target, session_key)
 
     async def dispatch_message(
         self,
         message: chat_domain.InboundChatMessage,
     ) -> chat_domain.PendingKind | None:
-        if self._target is None:
-            raise chat_domain.GatewayUnavailableError
         return await self._target.dispatch_message(message)
 
     async def cancel_queued(
@@ -193,8 +188,6 @@ class LateBoundTurnDispatcher:
         *,
         sender: chat_domain.AuthenticatedSender,
     ) -> bool:
-        if self._target is None:
-            raise chat_domain.GatewayUnavailableError
         return await self._target.cancel_queued(
             conversation_id, client_message_id, sender=sender
         )
@@ -205,13 +198,9 @@ class LateBoundTurnDispatcher:
         *,
         sender: chat_domain.AuthenticatedSender,
     ) -> bool:
-        if self._target is None:
-            raise chat_domain.GatewayUnavailableError
         return await self._target.stop_conversation(conversation_id, sender=sender)
 
     def remove_session_routes(self, session_ids: Sequence[str]) -> None:
-        if self._target is None:
-            return
         self._target.remove_session_routes(session_ids)
 
 

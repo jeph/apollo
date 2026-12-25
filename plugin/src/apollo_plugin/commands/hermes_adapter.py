@@ -45,14 +45,13 @@ class HermesCommandRegistryAdapter:
         for cmd in symbols.command_registry:
             if not symbols.is_gateway_available(cmd, config_overrides):
                 continue
-            name = cmd.name.strip()
             description = cmd.describe().strip()
-            if not name or not description:
+            if not description:
                 continue
             args_hint = cmd.args_hint.strip() or None
             commands.append(
                 commands_domain.SlashCommand(
-                    name=name,
+                    name=cmd.name,
                     description=description,
                     aliases=cmd.aliases,
                     args_hint=args_hint,
@@ -65,13 +64,12 @@ class HermesCommandRegistryAdapter:
             plugin_desc,
             plugin_args,
         ) in symbols.iter_plugin_command_entries():
-            cleaned_name = plugin_name.strip()
             cleaned_desc = plugin_desc.strip()
-            if not cleaned_name or not cleaned_desc:
+            if not cleaned_desc:
                 continue
             commands.append(
                 commands_domain.SlashCommand(
-                    name=cleaned_name,
+                    name=plugin_name,
                     description=cleaned_desc,
                     args_hint=plugin_args.strip() or None,
                 ),

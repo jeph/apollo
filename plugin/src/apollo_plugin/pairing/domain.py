@@ -32,7 +32,6 @@ _PARAM_PUBLIC_KEY = "pk"
 _PARAM_PSK = "psk"
 _PARAM_CHALLENGE = "challenge"
 _PARAM_RELAY_ACCESS = "relay_password"
-_MAX_DEVICE_ID_ATTEMPTS = 4
 
 
 class PairingError(Exception):
@@ -251,12 +250,17 @@ class PairingService:
         preview_key = self._random_bytes.token_bytes(
             credentials_domain.KEY_BYTE_LENGTH,
         )
-        device = self._persist_new_device(
+        device = credentials_domain.PairedDevice(
+            device_id=base64url.encode_nopad(
+                self._random_bytes.token_bytes(DEVICE_ID_BYTE_LENGTH),
+            ),
             name=request.device_name,
-            device_secret=device_secret,
+            shared_secret=device_secret,
             preview_key=preview_key,
             paired_at=now,
+            last_seen_at=now,
         )
+        self._secrets_service.add_device(device)
         return rpc_domain.PairResponse(
             device_id=device.device_id,
             device_secret=base64url.encode_padded(device_secret),
@@ -268,9 +272,6 @@ class PairingService:
 
     def revoke_device(self, selector: str) -> credentials_domain.PairedDevice:
         normalized = selector.strip()
-        if not normalized:
-            raise DeviceNotFoundError(selector)
-
         devices = self._secrets_service.list_devices()
         matched = _match_device(devices, normalized)
         if matched is None:
@@ -278,34 +279,6 @@ class PairingService:
 
         self._secrets_service.revoke_device(matched.device_id)
         return matched
-
-    def _persist_new_device(
-        self,
-        *,
-        name: str,
-        device_secret: bytes,
-        preview_key: bytes,
-        paired_at: dt.datetime,
-    ) -> credentials_domain.PairedDevice:
-        for _ in range(_MAX_DEVICE_ID_ATTEMPTS):
-            device_id = base64url.encode_nopad(
-                self._random_bytes.token_bytes(DEVICE_ID_BYTE_LENGTH),
-            )
-            device = credentials_domain.PairedDevice(
-                device_id=device_id,
-                name=name,
-                shared_secret=device_secret,
-                preview_key=preview_key,
-                paired_at=paired_at,
-                last_seen_at=paired_at,
-            )
-            try:
-                self._secrets_service.add_device(device)
-            except credentials_domain.DuplicateDeviceError:
-                continue
-            return device
-        msg = "failed to allocate a unique device_id"
-        raise PairingError(msg)
 
 
 def _unique_match(

@@ -28,13 +28,7 @@ class FilePairingTokenStore:
     def save(self, token: domain.PairingToken) -> None:
         encoded = json.dumps(_encode_token(token), indent=2, sort_keys=True)
         with atomic_file.file_lock(self._lock_path):
-            atomic_file.write_text_atomic(
-                self._path,
-                encoded + "\n",
-                dir_mode=atomic_file.PRIVATE_DIR_MODE,
-                file_mode=atomic_file.PRIVATE_FILE_MODE,
-                fsync_file=True,
-            )
+            atomic_file.write_text_atomic(self._path, encoded + "\n", private=True)
 
     def load(self) -> domain.PairingToken | None:
         if not self._path.exists():
@@ -47,8 +41,6 @@ class FilePairingTokenStore:
         challenge_id: str,
         now: dt.datetime,
     ) -> domain.PairingToken | None:
-        if not self._path.exists():
-            return None
         with atomic_file.file_lock(self._lock_path):
             token = self._read_unlocked()
             if token is None:
@@ -93,13 +85,12 @@ def _decode_token(payload: object) -> domain.PairingToken:
 
     challenge_id = _require_str(payload, "challenge_id")
     raw_secret = _require_str(payload, "pairing_secret")
-    expires_at = _require_timestamp(payload, "expires_at")
+    expires_at = _require_str(payload, "expires_at")
     try:
-        pairing_secret = base64url.decode(raw_secret)
         return domain.PairingToken(
             challenge_id=challenge_id,
-            pairing_secret=pairing_secret,
-            expires_at=expires_at,
+            pairing_secret=base64url.decode(raw_secret),
+            expires_at=dt.datetime.fromisoformat(expires_at),
         )
     except ValueError as exc:
         msg = f"invalid pairing token fields: {exc}"
@@ -112,16 +103,3 @@ def _require_str(payload: dict[str, Any], key: str) -> str:
         msg = f"pairing token field '{key}' must be a string"
         raise domain.PairingTokenStoreError(msg)
     return value
-
-
-def _require_timestamp(payload: dict[str, Any], key: str) -> dt.datetime:
-    raw = _require_str(payload, key)
-    try:
-        parsed = dt.datetime.fromisoformat(raw)
-    except ValueError as exc:
-        msg = f"pairing token field '{key}' is not a valid ISO timestamp: {exc}"
-        raise domain.PairingTokenStoreError(msg) from exc
-    if parsed.tzinfo is None:
-        msg = f"pairing token field '{key}' must be timezone-aware"
-        raise domain.PairingTokenStoreError(msg)
-    return parsed

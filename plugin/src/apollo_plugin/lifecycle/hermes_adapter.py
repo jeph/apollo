@@ -37,18 +37,6 @@ HOOK_POST_API_REQUEST = "post_api_request"
 HOOK_ON_INTERIM_MESSAGE = "on_interim_message"
 HOOK_ON_TOOL_START = "on_tool_start"
 HOOK_POST_TOOL_CALL = "post_tool_call"
-_REQUIRED_DEPENDENCIES: tuple[tuple[str, str], ...] = (
-    ("cryptography", "cryptography"),
-    ("emoji", "emoji"),
-    ("jsonrpcclient", "jsonrpcclient"),
-    ("jsonrpcserver", "jsonrpcserver"),
-    ("noise.connection", "noiseprotocol"),
-    ("packaging", "packaging"),
-    ("pydantic", "pydantic"),
-    ("qrcode", "qrcode"),
-    ("sqlalchemy", "sqlalchemy"),
-    ("websockets", "websockets"),
-)
 
 
 class HermesPluginContext(Protocol):
@@ -124,20 +112,6 @@ def default_plugin_data_dir() -> pathlib.Path:
         return plugin_config.plugin_data_dir_under(default_hermes_home())
 
 
-def check_platform_dependencies() -> bool:
-    try:
-        for module_name, _ in _REQUIRED_DEPENDENCIES:
-            importlib.import_module(module_name)
-    except ImportError:
-        return False
-    return True
-
-
-def _platform_install_hint() -> str:
-    package_names = ", ".join(package for _, package in _REQUIRED_DEPENDENCIES)
-    return f"Install apollo-plugin dependencies ({package_names})"
-
-
 def register_hermes_surfaces(
     ctx: HermesPluginContext,
     surfaces: HermesSurfaces,
@@ -165,11 +139,15 @@ def register_hermes_surfaces(
                 surfaces.platform_runtime_factory,
             )
         ),
-        check_fn=check_platform_dependencies,
+        check_fn=lambda: True,
         validate_config=_validate_config,
         is_connected=_validate_config,
         required_env=[plugin_config.APOLLO_RELAY_URL_ENV],
-        install_hint=_platform_install_hint(),
+        install_hint=(
+            "Install apollo-plugin dependencies (cryptography, emoji, jsonrpcclient, "
+            "jsonrpcserver, noiseprotocol, packaging, pydantic, qrcode, sqlalchemy, "
+            "websockets)"
+        ),
         env_enablement_fn=_env_enablement,
         cron_deliver_env_var="APOLLO_HOME_CHANNEL",
         standalone_sender_fn=surfaces.standalone_sender,
