@@ -21,6 +21,9 @@ open class ApolloApplication : Application() {
     internal var detachChat: (() -> Unit)? = null
     internal var bubbleWindow: BubbleWindow? = null
     internal var frameworkHandlesBack = false
+
+    /** Android ends any other capture of the screen for it. */
+    internal var isTakingScreenshot = false
     internal val attachments by lazy { AttachmentHost(this, Executors.newSingleThreadExecutor()) }
     internal val shares by lazy { ShareHost(this, Executors.newSingleThreadExecutor()) }
     internal val assistant by lazy { AssistantHost(this) }

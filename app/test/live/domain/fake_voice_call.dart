@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/live/domain/screen_report.dart';
 import 'package:apollo/live/domain/telling.dart';
 import 'package:apollo/live/domain/voice_call.dart';
 import 'package:apollo/live/domain/voice_event.dart';
@@ -18,6 +19,7 @@ final class FakeVoiceCall implements VoiceCall {
   final List<Telling> tellings = [];
   final List<Telling> notedRests = [];
   final List<String> notes = [];
+  final List<ScreenReport> screenReports = [];
   Future<void> Function() freeMicrophone = () async {};
 
   bool get isListenedTo => _events.hasListener;
@@ -56,6 +58,10 @@ final class FakeVoiceCall implements VoiceCall {
 
   @override
   Future<void> note(String text) async => notes.add(text);
+
+  @override
+  Future<void> noteScreen(ScreenReport report) async =>
+      screenReports.add(report);
 
   @override
   Future<void> hangUp() {

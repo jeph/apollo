@@ -17,6 +17,9 @@ internal class ScreenChanges {
             changedAt + ScreenRules.PICTURE_AFTER_MS
         )
 
+    /** False while Android's question can still be on its way off the screen. */
+    val hasComeToRest get() = pictured != null
+
     /** When to look again if no new frame comes, or null if nothing can come of it. */
     fun nextLook(now: Long): Long? = when {
         isPictureDue -> pictureAt

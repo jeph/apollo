@@ -83,6 +83,13 @@ final class LiveCall {
     return _microphoneFreed;
   }
 
+  /// For a request that the app makes for the user, until [requestFinished].
+  void requestStarted(String id) {
+    final current = _state;
+    if (current is! LiveOngoing || !_open.add(id)) return;
+    _become(current.copyWith(openRequests: _open.length));
+  }
+
   void requestFinished(String id) {
     final current = _state;
     if (current is! LiveOngoing || !_open.remove(id)) return;
@@ -98,6 +105,9 @@ final class LiveCall {
     if (current is! LiveOngoing) return;
     _become(current.copyWith(isResultNext: isNext));
   }
+
+  /// The user does something in the call without talking.
+  void noteActivity() => _restartQuietTimer();
 
   void _onEvent(VoiceEvent event) {
     final current = _state;

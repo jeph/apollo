@@ -70,6 +70,7 @@ class ScreenshotService : Service() {
 
         internal fun start(grant: Intent, bounds: Rect, result: (ByteArray?) -> Unit) {
             complete = result
+            (application as ApolloApplication).isTakingScreenshot = true
             try {
                 enterForeground()
                 val manager = requireNotNull(getSystemService(MediaProjectionManager::class.java))
@@ -149,6 +150,7 @@ class ScreenshotService : Service() {
 
         internal fun stop() {
             complete = null
+            (application as ApolloApplication).isTakingScreenshot = false
             reader?.close()
             reader = null
             releaseProjection()

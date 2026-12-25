@@ -1,5 +1,7 @@
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/live/domain/news.dart';
+import 'package:apollo/live/domain/quick_look.dart';
+import 'package:apollo/live/domain/spoken_signal.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 import 'package:apollo/phone_control/domain/phone_bridge.dart';
 import 'package:meta/meta.dart';
@@ -14,6 +16,13 @@ typedef LiveApproval = ({
   String? error,
 });
 
+/// Tries to answer from the shared screen, before Hermes is asked.
+/// `needsScreen` is whether the voice has asked the user to show it for that.
+typedef LookFirst = Future<LookAnswer> Function(
+  String question, {
+  required bool needsScreen,
+});
+
 /// Takes what the user asks for in one call into the chat, and brings back what
 /// Hermes does there.
 abstract interface class LiveChat {
@@ -24,12 +33,18 @@ abstract interface class LiveChat {
   Stream<LiveChatEvent> get events;
 
   /// Takes everything the call reports, in order. Hermes needs what was said
-  /// before a request to understand it, and stops everything when the voice
-  /// answers the user with exactly "Hermes, stop."
+  /// before a request to understand it. When the voice answers the user with
+  /// exactly the phrase of a [SpokenSignal], that is for the app: the chat
+  /// stops Hermes, or emits [ScreenNeeded] or [ScreenLeft].
   ///
   /// [isTellingNews] is whether the voice is telling news right now. It no
-  /// longer is once the user cut it off.
-  void hear(VoiceEvent event, {required bool isTellingNews});
+  /// longer is once the user cut it off. [screen] is null while the user
+  /// neither shares the screen nor is asked to.
+  void hear(
+    VoiceEvent event, {
+    required bool isTellingNews,
+    required ScreenInCall? screen,
+  });
 
   /// For every [RequestHandedOver], right after it went to [hear].
   ///
@@ -41,14 +56,15 @@ abstract interface class LiveChat {
   /// use the phone while [PhoneTaskChanged] says so.
   ///
   /// Waits for the voice's next words, for up to 1.5 seconds or until it has
-  /// finished saying "Hermes, stop." Then returns the ID of the message in the
-  /// chat, or null when it wasn't sent as one: the user wanted Hermes to stop,
-  /// or answered a question from it.
+  /// finished a [SpokenSignal]. What isn't an answer to a question from Hermes
+  /// goes to [lookFirst]. Then returns the ID of the message in the chat, or
+  /// null when Hermes doesn't get one.
   Future<String?> handOver({
     required String requestId,
     required String text,
     required bool canShowScreen,
     required bool canControlPhone,
+    required LookFirst lookFirst,
   });
 
   /// Does nothing when that approval no longer waits.
@@ -151,6 +167,30 @@ final class ApprovalChanged extends LiveChatEvent {
 
 /// The user said that Hermes should stop, which it may take a while to do.
 final class StopAsked extends LiveChatEvent {
+  const new();
+}
+
+/// The voice has asked the user to show the screen.
+final class ScreenNeeded extends LiveChatEvent {
+  const new(this.question);
+
+  /// Has to go to [LiveChat.handOver]. Null when the voice hands it over by
+  /// itself or has done so before.
+  final String? question;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ScreenNeeded && question == other.question;
+
+  @override
+  int get hashCode => question.hashCode;
+
+  @override
+  String toString() => 'ScreenNeeded($question)';
+}
+
+/// The user said that they no longer want to share the screen.
+final class ScreenLeft extends LiveChatEvent {
   const new();
 }
 

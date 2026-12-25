@@ -37,6 +37,12 @@ final class CallTranscript {
   bool get hasNewUserWords =>
       _turns.any((turn) => turn.isUser && _hasWords(turn.rest));
 
+  /// Null when they belong to an earlier request.
+  String? get lastUserWords => _turns
+      .where((turn) => turn.isUser && _hasWords(turn.rest))
+      .lastOrNull
+      ?.rest;
+
   /// [text] is everything said in that turn so far.
   void add({
     required String turnId,

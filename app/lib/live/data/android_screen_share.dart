@@ -62,12 +62,8 @@ final class AndroidScreenShare implements ScreenShare {
       case 'seen':
         if (_look(call.arguments) case final look?) _shared?.add(look);
       case 'ended':
-        final isLocked = call.arguments == 'locked';
-        _finish(
-          ScreenShareEnded(
-            isLocked ? ScreenShareEnding.locked : ScreenShareEnding.stopped,
-          ),
-        );
+        final ending = ScreenShareEnding.values.asNameMap()[call.arguments];
+        _finish(ScreenShareEnded(ending ?? ScreenShareEnding.stopped));
     }
   }
 

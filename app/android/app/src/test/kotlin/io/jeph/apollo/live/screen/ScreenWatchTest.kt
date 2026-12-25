@@ -106,10 +106,27 @@ class ScreenWatchTest {
     fun shouldAnswerALookAtOnceWhileTheScreenMoves() {
         val looks = mutableListOf<ScreenLook?>()
         show(article)
-        clock.run(until = 50)
+        clock.run(until = 1_000)
+        show(next)
+        clock.run(until = 1_050)
 
         watch.look(looks::add)
-        clock.run(until = 50)
+        clock.run(until = 1_050)
+
+        assertEquals(listOf(BLOCKED), looks)
+    }
+
+    @Test
+    fun shouldHoldBackTheFirstLookUntilAndroidsQuestionIsGone() {
+        val looks = mutableListOf<ScreenLook?>()
+        show(article)
+        watch.look(looks::add)
+        clock.run(until = 200)
+        show(next)
+        clock.run(until = 500)
+        assertEquals(emptyList<Any>(), looks)
+
+        clock.run(until = 700)
 
         assertEquals(listOf(BLOCKED), looks)
     }
@@ -122,7 +139,7 @@ class ScreenWatchTest {
         assertEquals(emptyList<Any>(), looks)
 
         view.screen = article
-        clock.run(until = 600)
+        clock.run(until = 1_100)
 
         assertEquals(listOf(BLOCKED), looks)
     }
@@ -164,12 +181,13 @@ class ScreenWatchTest {
         val looks = mutableListOf<ScreenLook?>()
         view.isSlow = true
         view.look = ScreenLook.Picture(byteArrayOf(1))
-        view.screen = article
+        show(article)
+        clock.run(until = 1_000)
         watch.look(looks::add)
-        clock.run(until = 0)
+        clock.run(until = 1_000)
 
         watch.close()
-        view.unfinished.single()()
+        view.unfinished.last()()
 
         assertEquals(listOf<ScreenLook?>(null), looks)
     }

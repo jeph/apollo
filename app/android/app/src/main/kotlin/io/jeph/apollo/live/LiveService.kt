@@ -1,7 +1,6 @@
 package io.jeph.apollo.live
 
 import android.Manifest
-import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -10,8 +9,7 @@ import android.content.pm.ServiceInfo
 import android.os.IBinder
 import io.jeph.apollo.overlay.ApolloApplication
 
-private const val NOTIFICATION_ID = 0x4C495645
-private const val HANG_UP = "io.jeph.apollo.live.HANG_UP"
+internal const val HANG_UP = "io.jeph.apollo.live.HANG_UP"
 
 class LiveService : Service() {
     private val microphone get() = (application as ApolloApplication).live.microphone
@@ -34,25 +32,8 @@ class LiveService : Service() {
     }
 
     private fun enterForeground(): Refusal? {
-        val hangUp = PendingIntent.getService(
-            this,
-            0,
-            Intent(this, LiveService::class.java).setAction(HANG_UP),
-            PendingIntent.FLAG_IMMUTABLE
-        )
-        val notification = liveNotification()
-            .setContentTitle("Live is on")
-            .setContentText("Apollo can hear you while you use other apps.")
-            .addAction(0, "Hang up", hangUp)
-            .build()
-        val isStarted = startsInForeground {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-            )
-        }
-        return if (isStarted) null else Refusal.BACKGROUND
+        val hasEntered = entersForeground(ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        return if (hasEntered) null else Refusal.BACKGROUND
     }
 }
 

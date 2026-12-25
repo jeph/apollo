@@ -74,6 +74,11 @@ final class ForHermes extends LookAnswer {
   int get hashCode => problem.hashCode;
 }
 
+/// The user didn't want to show the screen, so Hermes isn't asked either.
+final class NotShown extends LookAnswer {
+  const new();
+}
+
 /// Turns pictures of the shared screen into notes and answers for the voice.
 final class QuickLook {
   new(this._reader, {this._patience = lookPatience});

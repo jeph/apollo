@@ -20,7 +20,11 @@ import io.jeph.apollo.overlay.overlayContext
 private const val TAG = "ProjectedScreen"
 
 /** Captures the screen or the one app the user chose. Main thread only. */
-internal class ProjectedScreen(app: Context, private val own: OwnWindows) : ScreenCapture<Intent> {
+internal class ProjectedScreen(
+    app: Context,
+    private val own: OwnWindows,
+    private val isTakingScreenshot: () -> Boolean
+) : ScreenCapture<Intent> {
     private val context by lazy { app.overlayContext() }
     private var projected: Projected? = null
 
@@ -30,7 +34,7 @@ internal class ProjectedScreen(app: Context, private val own: OwnWindows) : Scre
         try {
             val projection = projections.getMediaProjection(Activity.RESULT_OK, grant)
             if (projection != null) {
-                projected = Projected(context, projection, own, onEvent)
+                projected = Projected(context, projection, own, isTakingScreenshot, onEvent)
                 projected?.start()
                 return true
             }
@@ -57,6 +61,7 @@ private class Projected(
     private val context: Context,
     private val projection: MediaProjection,
     own: OwnWindows,
+    private val isTakingScreenshot: () -> Boolean,
     private val onEvent: (ScreenEvent) -> Unit
 ) : MediaProjection.Callback() {
     private val main = Handler(Looper.getMainLooper())
@@ -105,7 +110,11 @@ private class Projected(
         watch.setHidden(!isVisible)
 
     override fun onStop() {
-        val end = if (keyguard.isKeyguardLocked) ScreenEnd.LOCKED else ScreenEnd.STOPPED
+        val end = when {
+            keyguard.isKeyguardLocked -> ScreenEnd.LOCKED
+            isTakingScreenshot() -> ScreenEnd.SCREENSHOT
+            else -> ScreenEnd.STOPPED
+        }
         onEvent(ScreenEvent.Ended(end))
     }
 

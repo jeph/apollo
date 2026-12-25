@@ -5,30 +5,16 @@ import 'package:apollo/live/domain/quick_look.dart';
 import 'package:apollo/live/domain/screen_reader.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-final class _FakeScreenReader implements ScreenReader {
-  final notes = <int, Completer<String?>>{};
-  final questions = <(String, int)>[];
-  Future<String?> Function() reply = () async => null;
-
-  @override
-  Future<String?> describe(Uint8List jpeg) =>
-      (notes[jpeg.single] = Completer()).future;
-
-  @override
-  Future<String?> answer(String question, Uint8List jpeg) {
-    questions.add((question, jpeg.single));
-    return reply();
-  }
-}
+import 'fake_screen_reader.dart';
 
 Uint8List _picture(int number) => Uint8List.fromList([number]);
 
 void main() {
-  late _FakeScreenReader reader;
+  late FakeScreenReader reader;
   late QuickLook look;
 
   setUp(() {
-    reader = _FakeScreenReader();
+    reader = FakeScreenReader();
     look = QuickLook(reader);
   });
 

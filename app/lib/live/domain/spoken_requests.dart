@@ -1,15 +1,22 @@
 import 'dart:async';
 
 import 'package:apollo/live/domain/call_transcript.dart';
-import 'package:apollo/live/domain/stop_phrase.dart';
+import 'package:apollo/live/domain/spoken_signal.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 
 /// The voice starts to answer within a second of handing something over.
 const _answerDelay = Duration(milliseconds: 1500);
 
+typedef TakenRequest = ({
+  SpokenRequest request,
+
+  /// The voice has asked the user to show the screen for it.
+  bool needsScreen,
+});
+
 typedef _HeldRequest = ({
   SpokenRequest request,
-  Completer<SpokenRequest?> decision,
+  Completer<TakenRequest?> decision,
   Timer giveUp,
 
   /// The turn the voice was in or had last. What follows in it is no answer.
@@ -17,29 +24,47 @@ typedef _HeldRequest = ({
 });
 
 /// Turns hand-offs into requests for Hermes. Only the voice's next words show
-/// whether the user wanted Hermes to stop instead.
+/// whether they were for the app instead.
 final class SpokenRequests {
-  new({required this._startTimer, required this._onStop});
+  new({
+    required this._startTimer,
+    required this._onStop,
+    required this._onScreenNeeded,
+    required this._onScreenLeft,
+  });
 
   final Timer Function(Duration, void Function()) _startTimer;
 
   /// Gets what was handed over, unless the voice stopped without that.
   final void Function(String? words) _onStop;
 
+  /// Gets the user's question for [take], unless the voice hands it over by
+  /// itself or has done so before.
+  final void Function(String? question) _onScreenNeeded;
+  final void Function() _onScreenLeft;
+
   final _transcript = CallTranscript();
   String? _voiceTurnId;
-  bool _mayBecomeStop = false;
-  bool _hasStopped = false;
+  bool _mayBecomeSignal = false;
+
+  /// The app has done what the user said last, whatever is handed over for it.
+  bool _isSettled = false;
+  bool _needsScreen = false;
   _HeldRequest? _held;
 
   /// [isTellingNews] is whether the voice is telling something from Hermes,
-  /// which could contain the phrase.
-  void hear(VoiceEvent event, {required bool isTellingNews}) {
+  /// which could contain a signal. [screen] is null while the user neither
+  /// shares the screen nor is asked to.
+  void hear(
+    VoiceEvent event, {
+    required bool isTellingNews,
+    required ScreenInCall? screen,
+  }) {
     switch (event) {
       case UserSaid(:final turnId, :final text):
         _transcript.add(turnId: turnId, text: text, isUser: true);
       case VoiceSaid():
-        _onVoiceSaid(event, isTellingNews: isTellingNews);
+        _onVoiceSaid(event, isTellingNews ? const [] : possibleSignals(screen));
       case CallEnded():
         release();
       case _:
@@ -49,17 +74,22 @@ final class SpokenRequests {
 
   void onQuestion() => _transcript.onQuestion();
 
-  /// Null when it was for Hermes to stop.
-  Future<SpokenRequest?> take(String handedOver) {
+  /// Null when it was for the app.
+  Future<TakenRequest?> take(String handedOver) {
     release();
-    if (_hasStopped && !_transcript.hasNewUserWords) return Future.value();
-    _hasStopped = false;
-    final decision = Completer<SpokenRequest?>();
+    if (_isSettled && !_transcript.hasNewUserWords) return Future.value();
+    _isSettled = _needsScreen;
+    final request = _transcript.take(handedOver);
+    if (_needsScreen) {
+      _needsScreen = false;
+      return Future.syncValue((request: request, needsScreen: true));
+    }
+    final decision = Completer<TakenRequest?>();
     _held = (
-      request: _transcript.take(handedOver),
+      request: request,
       decision: decision,
       giveUp: _startTimer(_answerDelay, () {
-        if (!_mayBecomeStop) release();
+        if (!_mayBecomeSignal) release();
       }),
       voiceTurnId: _voiceTurnId,
     );
@@ -67,36 +97,57 @@ final class SpokenRequests {
   }
 
   /// Waits no longer for what the voice says.
-  void release() => _decide((held) => held.request);
+  void release() =>
+      _decide((held) => (request: held.request, needsScreen: false));
 
-  void _onVoiceSaid(VoiceSaid said, {required bool isTellingNews}) {
+  void _onVoiceSaid(VoiceSaid said, Iterable<SpokenSignal> possible) {
     if (said.turnId != _voiceTurnId) {
       _voiceTurnId = said.turnId;
-      _mayBecomeStop = _transcript.isUserLast;
+      _mayBecomeSignal = _transcript.isUserLast;
     }
     _transcript.add(turnId: said.turnId, text: said.text, isUser: false);
-    if (isTellingNews || !mayBecomeStopPhrase(said.text)) {
-      _mayBecomeStop = false;
-    }
+    if (!possible.mayBecomeSignal(said.text)) _mayBecomeSignal = false;
     if (said.turn != VoiceTurn.ongoing) {
-      final isStop =
-          _mayBecomeStop &&
-          said.turn == VoiceTurn.finished &&
-          isStopPhrase(said.text);
-      _mayBecomeStop = false;
-      if (isStop) _stop();
+      final signal = _mayBecomeSignal && said.turn == VoiceTurn.finished
+          ? possible.signalIn(said.text)
+          : null;
+      _mayBecomeSignal = false;
+      if (signal != null) _follow(signal);
     }
-    if (!_mayBecomeStop && _held?.voiceTurnId != said.turnId) release();
+    if (!_mayBecomeSignal && _held?.voiceTurnId != said.turnId) release();
   }
 
-  void _stop() {
-    _hasStopped = true;
+  void _follow(SpokenSignal signal) {
+    switch (signal) {
+      case SpokenSignal.stopHermes:
+        _onStop(_held?.request.text);
+        _settle();
+      case SpokenSignal.seeScreen:
+        _showScreen();
+      case SpokenSignal.leaveScreen:
+        _onScreenLeft();
+        _settle();
+    }
+  }
+
+  void _settle() {
+    _isSettled = true;
     _transcript.drop();
-    _onStop(_held?.request.text);
     _decide((_) => null);
   }
 
-  void _decide(SpokenRequest? Function(_HeldRequest held) decide) {
+  void _showScreen() {
+    if (_held != null) {
+      _isSettled = true;
+      _decide((held) => (request: held.request, needsScreen: true));
+      return;
+    }
+    final question = _transcript.lastUserWords;
+    _needsScreen = question != null;
+    _onScreenNeeded(question);
+  }
+
+  void _decide(TakenRequest? Function(_HeldRequest held) decide) {
     final held = _held;
     if (held == null) return;
     _held = null;

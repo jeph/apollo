@@ -1,4 +1,5 @@
 import 'package:apollo/live/domain/call_end.dart';
+import 'package:apollo/live/domain/screen_report.dart';
 import 'package:apollo/live/domain/telling.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 
@@ -26,6 +27,9 @@ abstract interface class VoiceCall {
 
   /// Lets the voice know without telling the user.
   Future<void> note(String text);
+
+  /// Lets the voice know about the user's screen without telling the user.
+  Future<void> noteScreen(ScreenReport report);
 
   /// Also stops a call that is still starting, and follows [CallEnded]. The
   /// microphone is free when this completes.

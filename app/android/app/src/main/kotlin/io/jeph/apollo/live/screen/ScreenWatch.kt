@@ -86,8 +86,11 @@ internal class ScreenWatch(
         if (sample == null) {
             return wakeBy(now + ScreenRules.LOOK_EVERY_MS)
         }
-        answer { onLook -> view.picture { look -> onLook(look.takeUnless { isClosed }) } }
-        when (changes.look(sample, now)) {
+        val finding = changes.look(sample, now)
+        if (changes.hasComeToRest) {
+            answer { onLook -> view.picture { look -> onLook(look.takeUnless { isClosed }) } }
+        }
+        when (finding) {
             ScreenFinding.CHANGED -> {
                 pictureDue = null
                 emit(ScreenEvent.Changed)

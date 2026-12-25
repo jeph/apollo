@@ -1,6 +1,7 @@
 import 'package:apollo/live/data/chat_gpt_commands.dart';
 import 'package:apollo/live/data/chat_gpt_wording.dart';
 import 'package:apollo/live/data/sentences.dart';
+import 'package:apollo/live/domain/screen_report.dart';
 import 'package:apollo/live/domain/telling.dart';
 
 typedef _SentText = ({int bytes, void Function() sendShorter});
@@ -13,6 +14,7 @@ final class VoiceTexts {
   final void Function(String message) _send;
   final _unconfirmed = <_SentText>[];
   final _textsWithManyTokens = <String>{};
+  int _screenReports = 0;
 
   void tell(Telling telling) => _give(
     textToTell(telling, maxBytes: _maxBytesFor(telling)),
@@ -34,6 +36,25 @@ final class VoiceTexts {
 
   void note(String text) =>
       _giveQuietly(text, lead: noteLead, maxBytes: usualTextBytes);
+
+  void noteScreen(ScreenReport report) {
+    final number = ++_screenReports;
+    _give(
+      textOnScreen(report),
+      channel: VoiceTextChannel.commentary,
+      sendShorter: () {
+        if (number != _screenReports || report is! ScreenDescribed) return;
+        final [first, ...rest] = splitBetweenSentences(
+          report.text,
+          maxBytes: safeTextBytes - bytesOf(screenLead),
+        );
+        noteScreen(ScreenDescribed(first));
+        for (final part in rest) {
+          _giveQuietly(part, lead: restOfScreenLead, maxBytes: safeTextBytes);
+        }
+      },
+    );
+  }
 
   void onAccepted() {
     if (_unconfirmed.isNotEmpty) _unconfirmed.removeAt(0);

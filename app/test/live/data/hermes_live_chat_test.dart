@@ -10,6 +10,8 @@ import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/live/data/hermes_live_chat.dart';
 import 'package:apollo/live/domain/live_chat.dart';
 import 'package:apollo/live/domain/news.dart';
+import 'package:apollo/live/domain/quick_look.dart';
+import 'package:apollo/live/domain/spoken_signal.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -163,6 +165,11 @@ final class _Call {
   final TestChatStack stack;
   final LiveChat live;
   final FakeTimers timers;
+  final looks = <({String question, bool needsScreen})>[];
+
+  /// Nothing on the screen helps, unless a test shares one.
+  Future<LookAnswer> Function(String question) look = (_) async =>
+      const ForHermes();
   final _events = <String>[];
   int _turns = 0;
 
@@ -195,11 +202,16 @@ final class _Call {
     text: text,
     canShowScreen: true,
     canControlPhone: true,
+    lookFirst: (question, {required needsScreen}) {
+      looks.add((question: question, needsScreen: needsScreen));
+      return look(question);
+    },
   );
 
   void userSays(String text, {String? turnId}) => live.hear(
     UserSaid(turnId: turnId ?? 'turn-${++_turns}', text: text, isFinal: false),
     isTellingNews: false,
+    screen: null,
   );
 
   void voiceSays(
@@ -207,9 +219,11 @@ final class _Call {
     String? turnId,
     VoiceTurn turn = VoiceTurn.finished,
     bool isTellingNews = false,
+    ScreenInCall? screen,
   }) => live.hear(
     VoiceSaid(turnId: turnId ?? 'turn-${++_turns}', text: text, turn: turn),
     isTellingNews: isTellingNews,
+    screen: screen,
   );
 
   Future<void> hear(List<ChatGatewayEvent> events) async {
@@ -695,6 +709,7 @@ There is a file in the chat: times.csv.''',
         ),
       ]);
       expect(call.gateway.sentMessages, hasLength(1));
+      expect(call.looks.single.question, 'Find a train');
       expect(await call.news, [
         'withdrawn clarify',
         'result for "Find a train"\n→ At 9.',
@@ -1053,6 +1068,260 @@ There is a file in the chat: times.csv.''',
     });
   });
 
+  group('A request while the screen is shared', () {
+    const seen = SeenOnScreen('It leaves at 14:31.');
+
+    test('should be answered from the screen without Hermes', () async {
+      final call = await _Call.start();
+      call.look = (_) async => seen;
+
+      final messageId = await call.ask('item_1', 'When does it leave?');
+
+      expect(messageId, null);
+      expect(call.gateway.sentMessages, isEmpty);
+      expect(call.looks, [
+        (question: 'When does it leave?', needsScreen: false),
+      ]);
+      expect(await call.news, [
+        'result for "When does it leave?"\n→ It leaves at 14:31.',
+        'finished item_1',
+      ]);
+    });
+
+    test('should go to Hermes when the screen has no answer', () async {
+      final call = await _Call.start();
+
+      await call.ask('item_1', 'Send that to Nadia');
+
+      expect(call.gateway.sentMessages.single.text, 'Send that to Nadia');
+      expect(await call.news, isEmpty);
+    });
+
+    test('should reach Hermes in order when looks take longer', () async {
+      final call = await _Call.start();
+      final slow = Completer<LookAnswer>();
+      call.look = (question) async =>
+          question == 'Find a train' ? await slow.future : const ForHermes();
+
+      final first = call.ask('item_1', 'Find a train');
+      final second = call.ask('item_2', 'Book a table');
+      await pumpEventQueue();
+      final sentBefore = [...call.gateway.sentMessages];
+      slow.complete(const ForHermes());
+      await [first, second].wait;
+
+      expect(sentBefore, isEmpty);
+      expect(
+        [for (final message in call.gateway.sentMessages) message.text],
+        ['Find a train', 'Book a table'],
+      );
+    });
+
+    for (final answer in [seen, const ForHermes()]) {
+      test('should be dropped by a stop, whatever the look brings '
+          '(${answer.runtimeType})', () async {
+        final call = await _Call.start();
+        final look = Completer<LookAnswer>();
+        call.look = (_) => look.future;
+        final asked = call.ask('item_1', 'When does it leave?');
+
+        await call.ask('item_2', 'Stop all that', answer: 'Hermes, stop.');
+        look.complete(answer);
+        await asked;
+
+        expect(call.gateway.sentMessages, isEmpty);
+        expect(call.looks, hasLength(1));
+        expect(await call.news, [
+          'stop asked',
+          'note\n→ Hermes has stopped.',
+          'finished item_2',
+          'finished item_1',
+        ]);
+      });
+    }
+  });
+
+  group('A request that needs the screen', () {
+    const question = 'What does this say?';
+    const shown = (question: question, needsScreen: true);
+
+    test('should wait for the screen when it was handed over', () async {
+      final call = await _Call.start();
+
+      await call.ask('item_1', question, answer: 'Can you show me?');
+
+      expect(call.looks, [shown]);
+      expect(await call.news, isEmpty);
+    });
+
+    test('should be asked for when the voice only says so', () async {
+      final call = await _Call.start();
+      call
+        ..userSays(question)
+        ..voiceSays('Can you show me?');
+
+      final news = await call.news;
+      await call.handOverOnly('question-1', question);
+      await call.handOverOnly('item_1', question);
+
+      expect(news, ['needs the screen for "$question"']);
+      expect(call.looks, [shown]);
+      expect(await call.news, ['finished item_1']);
+    });
+
+    test('should be looked at once, however often it is handed over', () async {
+      final call = await _Call.start();
+      await call.ask('item_1', question, answer: 'Can you show me?');
+      await call.handOverOnly('item_2', question);
+
+      expect(call.looks, [shown]);
+      expect(await call.news, ['finished item_2']);
+    });
+
+    test('should also be asked for when the voice adds something', () async {
+      final call = await _Call.start();
+      call
+        ..userSays(question)
+        ..voiceSays(
+          'Can you show me?',
+          turnId: 'answer',
+          turn: VoiceTurn.ongoing,
+        );
+      final handOver = call.handOverOnly('item_1', question);
+      call.timers.elapse(const Duration(seconds: 2));
+
+      call.voiceSays('Can you show me? Let me look.', turnId: 'answer');
+      await handOver;
+
+      expect(call.looks, [shown]);
+    });
+
+    test('should be about the screen, not about something else', () async {
+      final call = await _Call.start();
+
+      await call.ask('item_1', question, answer: 'Can you show me the way?');
+
+      expect(call.looks, [(question: question, needsScreen: false)]);
+    });
+
+    test('should stay with Hermes when the voice asks too late', () async {
+      final call = await _Call.start();
+      call.userSays(question);
+      final handOver = call.handOverOnly('item_1', question);
+      call.timers.elapse(const Duration(seconds: 2));
+      await handOver;
+
+      call.voiceSays('Can you show me?');
+
+      expect(await call.news, ['needs the screen']);
+      expect(call.gateway.sentMessages, hasLength(1));
+    });
+
+    test('should end without Hermes when the user shows nothing', () async {
+      final call = await _Call.start();
+      call.look = (_) async => const NotShown();
+
+      await call.ask('item_1', question, answer: 'Can you show me?');
+
+      expect(call.gateway.sentMessages, isEmpty);
+      expect(await call.news, ['finished item_1']);
+    });
+
+    test('should not be taken for an answer to Hermes', () async {
+      final call = await _Call.start();
+      await call.hear([ChatPromptEvent(_question)]);
+      call.report(_question.promptId, NewsOutcome.told);
+
+      await call.ask('item_1', question, answer: 'Can you show me?');
+
+      expect(call.gateway.promptResponses, isEmpty);
+      expect(call.looks, [shown]);
+    });
+
+    test('should not hold up others while Android asks', () async {
+      final call = await _Call.start();
+      final shown = Completer<LookAnswer>();
+      call.look = (asked) async =>
+          asked == question ? await shown.future : const ForHermes();
+      final first = call.ask('item_1', question, answer: 'Can you show me?');
+
+      await call.ask('item_2', 'Find a train');
+      final sentMeanwhile = [
+        for (final message in call.gateway.sentMessages) message.text,
+      ];
+      shown.complete(const NotShown());
+      await first;
+
+      expect(sentMeanwhile, ['Find a train']);
+    });
+
+    test('should not come from a result', () async {
+      final call = await _Call.start();
+      call
+        ..userSays(question)
+        ..voiceSays('Can you show me?', isTellingNews: true);
+
+      expect(await call.news, isEmpty);
+    });
+
+    test('should not come from the screen', () async {
+      final call = await _Call.start();
+      call
+        ..userSays('What does she say?')
+        ..voiceSays('Can you show me?', screen: (note: 'Can you show me?'));
+
+      expect(await call.news, isEmpty);
+    });
+  });
+
+  group('The end of sharing', () {
+    for (final isHandedOver in [true, false]) {
+      test(
+        'should come from the voice alone (handed over: $isHandedOver)',
+        () async {
+          final call = await _Call.start();
+          const words = "Don't look any more";
+
+          call.userSays(words);
+          final handOver = isHandedOver
+              ? call.handOverOnly('item_1', words)
+              : null;
+          call.voiceSays("I'll stop looking.", screen: (note: 'A chat.'));
+          await handOver;
+
+          expect(call.gateway.sentMessages, isEmpty);
+          expect(call.looks, isEmpty);
+          expect(await call.news, [
+            'left the screen',
+            if (isHandedOver) 'finished item_1',
+          ]);
+        },
+      );
+    }
+
+    test('should not come from words on the screen', () async {
+      final call = await _Call.start();
+      call
+        ..userSays('What does she say?')
+        ..voiceSays(
+          "I'll stop looking.",
+          screen: (note: 'Nadia says she’ll stop looking.'),
+        );
+
+      expect(await call.news, isEmpty);
+    });
+
+    test('should not take away a request when nothing is shared', () async {
+      final call = await _Call.start();
+      const words = 'Stop looking for a flight';
+
+      await call.ask('item_1', words, answer: "I'll stop looking.");
+
+      expect(call.gateway.sentMessages.single.text, words);
+      expect(await call.news, isEmpty);
+    });
+  });
+
   group('Stop everything', () {
     test('should stop the turn and end its requests', () async {
       final call = await _Call.start();
@@ -1100,6 +1369,10 @@ There is a file in the chat: times.csv.''',
           call.voiceSays('Hermes, stop.', isTellingNews: true),
       'the user cuts it off': (call) =>
           call.voiceSays('Hermes, stop', turn: VoiceTurn.cutOff),
+      'it is on the screen': (call) => call.voiceSays(
+        'Hermes, stop.',
+        screen: (note: 'Nadia calls her dog: Hermes, stop!'),
+      ),
       'it sounds alike': (call) => call.voiceSays('Hermes stopped.'),
     };
     for (final MapEntry(key: reason, value: speak) in notMeant.entries) {

@@ -5,11 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
-import io.jeph.apollo.live.liveNotification
+import io.jeph.apollo.live.entersForeground
 import io.jeph.apollo.live.startsInForeground
 import io.jeph.apollo.overlay.ApolloApplication
-
-private const val NOTIFICATION_ID = 0x4C495653
 
 /**
  * Its own service beside the microphone's. A refusal or an end of the share then can't take the
@@ -21,7 +19,8 @@ class ScreenShareService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val refusal = if (entersForeground()) null else ScreenRefusal.BACKGROUND
+        val hasEntered = entersForeground(ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        val refusal = if (hasEntered) null else ScreenRefusal.BACKGROUND
         if (!share.serviceStarted(refusal)) stopSelf(startId)
         return START_NOT_STICKY
     }
@@ -29,20 +28,6 @@ class ScreenShareService : Service() {
     override fun onDestroy() {
         share.end(ScreenEnd.STOPPED)
         super.onDestroy()
-    }
-
-    private fun entersForeground(): Boolean {
-        val notification = liveNotification()
-            .setContentTitle("Sharing your screen")
-            .setContentText("Live can see your screen.")
-            .build()
-        return startsInForeground {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-            )
-        }
     }
 }
 

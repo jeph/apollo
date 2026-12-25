@@ -22,7 +22,7 @@ internal class LiveHost(app: ApolloApplication) {
     val screenShare: ScreenShare<Intent> = ScreenShare(
         consent,
         ForegroundSharing(app),
-        ProjectedScreen(app, FloatingApollo(app)),
+        ProjectedScreen(app, FloatingApollo(app)) { app.isTakingScreenshot },
         screenChannel::send
     )
 

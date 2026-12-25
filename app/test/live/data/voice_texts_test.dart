@@ -1,7 +1,10 @@
 import 'dart:convert';
 
+import 'package:apollo/live/data/chat_gpt_wording.dart';
 import 'package:apollo/live/data/voice_texts.dart';
 import 'package:apollo/live/domain/news.dart';
+import 'package:apollo/live/domain/screen_report.dart';
+import 'package:apollo/live/domain/screen_share.dart';
 import 'package:apollo/live/domain/telling.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -49,6 +52,22 @@ void main() {
       final (:channel, :text) = sent.single;
       expect(channel, 'commentary');
       expect(text, endsWith('Checking restaurants.'));
+    });
+
+    test('should pass on every screen quietly in one text', () {
+      final reports = [
+        const ScreenShared(),
+        const ScreenNotShared(),
+        const ScreenMovedOn(),
+        ScreenDescribed('ä' * 450),
+        for (final obstacle in ScreenObstacle.values)
+          ScreenOutOfSight(obstacle),
+        const ScreenNoLongerShared(),
+      ]..forEach(texts.noteScreen);
+
+      expect(sent, hasLength(reports.length));
+      expect({for (final message in sent) message.channel}, {'commentary'});
+      expect(sent.map(bytesOf), everyElement(lessThanOrEqualTo(1000)));
     });
 
     test('should give nothing when there is nothing to know', () {
@@ -103,6 +122,30 @@ void main() {
       final parts = sent.skip(1).toList();
       expect(parts, hasLength(greaterThan(1)));
       expect(parts.map(bytesOf), everyElement(lessThanOrEqualTo(500)));
+    });
+
+    test('should be split when it is about the screen', () {
+      texts
+        ..noteScreen(ScreenDescribed(numbers.substring(0, 900)))
+        ..onTooManyTokens();
+
+      final [_, first, ...rest] = sent;
+      expect(first.text, startsWith(screenLead));
+      expect(rest, isNotEmpty);
+      expect(
+        rest.map((message) => message.text),
+        everyElement(startsWith(restOfScreenLead)),
+      );
+      expect(sent.skip(1).map(bytesOf), everyElement(lessThanOrEqualTo(500)));
+    });
+
+    test('should be left out when the screen has changed since', () {
+      texts
+        ..noteScreen(ScreenDescribed(numbers.substring(0, 900)))
+        ..noteScreen(const ScreenMovedOn())
+        ..onTooManyTokens();
+
+      expect(sent, hasLength(2));
     });
 
     test('should be found among others that are waiting', () {

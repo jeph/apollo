@@ -5,12 +5,15 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
+import 'package:apollo/live/domain/call_transcript.dart';
 import 'package:apollo/live/domain/chat_follower.dart';
 import 'package:apollo/live/domain/live_chat.dart';
 import 'package:apollo/live/domain/news.dart';
 import 'package:apollo/live/domain/progress_notes.dart';
+import 'package:apollo/live/domain/quick_look.dart';
 import 'package:apollo/live/domain/spoken_question.dart';
 import 'package:apollo/live/domain/spoken_requests.dart';
+import 'package:apollo/live/domain/spoken_signal.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 import 'package:apollo/phone_control/domain/phone_bridge.dart';
 
@@ -37,6 +40,8 @@ final class HermesLiveChat implements LiveChat {
     _spoken = SpokenRequests(
       startTimer: _startTimer,
       onStop: (words) => _stopping = _stop(words),
+      onScreenNeeded: (question) => _emit(ScreenNeeded(question)),
+      onScreenLeft: () => _emit(const ScreenLeft()),
     );
     _progress = ProgressNotes(
       startTimer: _startTimer,
@@ -107,6 +112,10 @@ final class HermesLiveChat implements LiveChat {
   Future<void>? _stopping;
   int _stops = 0;
 
+  /// Requests reach Hermes in the order they were made, also when looking at
+  /// the screen takes longer for the first.
+  Future<void> _earlierRequest = Future.value();
+
   String? _outageId;
   int _outages = 0;
 
@@ -123,8 +132,11 @@ final class HermesLiveChat implements LiveChat {
       _service.activeTurnConversations.contains(conversationId);
 
   @override
-  void hear(VoiceEvent event, {required bool isTellingNews}) =>
-      _spoken.hear(event, isTellingNews: isTellingNews);
+  void hear(
+    VoiceEvent event, {
+    required bool isTellingNews,
+    required ScreenInCall? screen,
+  }) => _spoken.hear(event, isTellingNews: isTellingNews, screen: screen);
 
   @override
   Future<String?> handOver({
@@ -132,6 +144,7 @@ final class HermesLiveChat implements LiveChat {
     required String text,
     required bool canShowScreen,
     required bool canControlPhone,
+    required LookFirst lookFirst,
   }) async {
     if (!_handedOver.add(requestId)) return null;
     final handOver = _handOver(
@@ -139,6 +152,7 @@ final class HermesLiveChat implements LiveChat {
       text,
       canShowScreen: canShowScreen,
       canControlPhone: canControlPhone,
+      lookFirst: lookFirst,
     );
     _handOvers.add(handOver);
     try {
@@ -153,14 +167,52 @@ final class HermesLiveChat implements LiveChat {
     String handedOver, {
     required bool canShowScreen,
     required bool canControlPhone,
+    required LookFirst lookFirst,
   }) async {
-    final request = await _spoken.take(handedOver);
-    if (request == null) {
+    final stopsBefore = _stops;
+    final taken = await _spoken.take(handedOver);
+    if (taken == null) {
       await _stopping;
       _emit(RequestFinished(requestId));
       return null;
     }
-    if (await _answerQuestion(requestId, request.sinceQuestion)) return null;
+    final (:request, :needsScreen) = taken;
+    if (!needsScreen &&
+        await _answerQuestion(requestId, request.sinceQuestion)) {
+      return null;
+    }
+    final earlier = _earlierRequest;
+    final done = Completer<void>();
+    // Android's question can stay open for long, so nothing waits for that.
+    if (!needsScreen) _earlierRequest = done.future;
+    try {
+      final answer = await lookFirst(request.text, needsScreen: needsScreen);
+      if (answer is ForHermes) await earlier;
+      final isStopped = _stops > stopsBefore;
+      if (answer is ForHermes && !isStopped) {
+        return await _send(
+          requestId,
+          request,
+          canShowScreen: canShowScreen,
+          canControlPhone: canControlPhone,
+        );
+      }
+      if (answer is SeenOnScreen && !isStopped) {
+        _emit(NewsArrived(_newsFromScreen(requestId, request.text, answer)));
+      }
+      _emit(RequestFinished(requestId));
+      return null;
+    } finally {
+      done.complete();
+    }
+  }
+
+  Future<String> _send(
+    String requestId,
+    SpokenRequest request, {
+    required bool canShowScreen,
+    required bool canControlPhone,
+  }) async {
     final message = await _service.enqueueMessage(
       conversationId: conversationId,
       rawText: request.text,
@@ -175,6 +227,14 @@ final class HermesLiveChat implements LiveChat {
     unawaited(_service.flushOutbox(userInitiated: true));
     return messageId;
   }
+
+  News _newsFromScreen(String requestId, String request, SeenOnScreen seen) =>
+      News(
+        id: 'screen-$requestId',
+        kind: NewsKind.result,
+        text: seen.text,
+        request: request,
+      );
 
   /// Only once the voice has asked it. Before that, the user can't have meant
   /// the question.
@@ -204,6 +264,7 @@ final class HermesLiveChat implements LiveChat {
   }
 
   Future<void> _stop(String? words) async {
+    _stops++;
     _emit(const StopAsked());
     _follower.askToStop();
     _showPhoneTask();
@@ -250,7 +311,7 @@ final class HermesLiveChat implements LiveChat {
     _emit(
       NewsArrived(
         News(
-          id: 'stop-${++_stops}',
+          id: 'stop-$_stops',
           kind: NewsKind.failure,
           text: "Hermes can't be reached, so what it is doing goes on.",
           request: words,

@@ -2,7 +2,7 @@ package io.jeph.apollo.live.screen
 
 internal enum class ScreenRefusal { DECLINED, BACKGROUND, UNAVAILABLE }
 
-internal enum class ScreenEnd { STOPPED, LOCKED }
+internal enum class ScreenEnd { STOPPED, LOCKED, SCREENSHOT }
 
 /** Why there is no picture although the screen is shared. */
 internal enum class ScreenObstacle { BLOCKED, HIDDEN }

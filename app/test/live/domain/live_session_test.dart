@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/live/domain/call_end.dart';
@@ -7,12 +8,18 @@ import 'package:apollo/live/domain/live_microphone.dart';
 import 'package:apollo/live/domain/live_session.dart';
 import 'package:apollo/live/domain/live_state.dart';
 import 'package:apollo/live/domain/news.dart';
+import 'package:apollo/live/domain/quick_look.dart';
+import 'package:apollo/live/domain/screen_report.dart';
+import 'package:apollo/live/domain/screen_share.dart';
+import 'package:apollo/live/domain/screen_sharing.dart';
 import 'package:apollo/live/domain/telling.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fake_live_chat.dart';
 import 'fake_live_microphone.dart';
+import 'fake_screen_reader.dart';
+import 'fake_screen_share.dart';
 import 'fake_telling_judge.dart';
 import 'fake_timers.dart';
 import 'fake_voice_call.dart';
@@ -30,6 +37,8 @@ void main() {
   late FakeLiveChat chat;
   late FakeVoiceCall voice;
   late FakeTimers timers;
+  late FakeScreenShare screen;
+  late FakeScreenReader reader;
   late LiveSession session;
   late List<String> sent;
   late int stops;
@@ -40,6 +49,8 @@ void main() {
     chat = FakeLiveChat();
     voice = FakeVoiceCall();
     timers = FakeTimers();
+    screen = FakeScreenShare();
+    reader = FakeScreenReader();
     sent = [];
     stops = 0;
     end = null;
@@ -47,13 +58,14 @@ void main() {
       microphone: microphone,
       chat: chat,
       voice: voice,
-      quietTime: null,
+      quietTime: const Duration(minutes: 2),
       judge: FakeTellingJudge(),
       phoneAccess: () => (canShowScreen: true, canControlPhone: false),
       startTimer: timers.start,
       onChanged: () {},
       onRequestSent: sent.add,
       onStopAsked: () => stops++,
+      screen: (share: screen, reader: reader),
     );
   });
 
@@ -182,9 +194,9 @@ void main() {
       await hear(told);
 
       expect(chat.heard, const [
-        (event: CallReady(), isTellingNews: false),
-        (event: said, isTellingNews: false),
-        (event: told, isTellingNews: true),
+        (event: CallReady(), isTellingNews: false, screen: null),
+        (event: said, isTellingNews: false, screen: null),
+        (event: told, isTellingNews: true, screen: null),
       ]);
     });
 
@@ -299,6 +311,197 @@ void main() {
       await pumpEventQueue();
 
       expect(end, const HungUp());
+    });
+  });
+
+  group('Sharing the screen', () {
+    Future<void> share() async {
+      session.shareScreen();
+      screen.emit(const ScreenShareStarted());
+      await pumpEventQueue();
+    }
+
+    test('should start and stop in the middle of a call', () async {
+      await talk();
+
+      await share();
+      final shared = session.sharing;
+      session.stopSharingScreen();
+
+      expect(shared, const Sharing());
+      expect((session.sharing, screen.isShared), (const NotSharing(), false));
+      expect(voice.screenReports, const [
+        ScreenShared(),
+        ScreenNoLongerShared(),
+      ]);
+    });
+
+    test('should reach the voice as soon as it can listen', () async {
+      await run();
+      await share();
+      final early = [...voice.screenReports];
+
+      await hear(const CallReady());
+
+      expect(early, isEmpty);
+      expect(voice.screenReports, const [ScreenShared()]);
+    });
+
+    test('should end when the call ends', () async {
+      await talk();
+      await share();
+
+      await hangUp();
+      session.shareScreen();
+
+      expect((screen.isShared, screen.asks), (false, 1));
+      expect(session.sharing, const NotSharing());
+    });
+
+    test('should go on while muted', () async {
+      await talk();
+      await share();
+
+      session.toggleMute();
+      await pumpEventQueue();
+
+      expect((voice.isMuted, session.sharing), (true, const Sharing()));
+    });
+
+    test('should stay on the line while the screen changes', () async {
+      await talk();
+      await share();
+      timers.elapse(const Duration(seconds: 90));
+      screen.emit(const ScreenChanged());
+      await pumpEventQueue();
+
+      timers.elapse(const Duration(seconds: 90));
+      await pumpEventQueue();
+
+      expect(end, isNull);
+    });
+
+    test('should hang up when nobody talks and nothing changes', () async {
+      await talk();
+      await share();
+
+      timers.elapse(const Duration(minutes: 2));
+      await pumpEventQueue();
+
+      expect(end, const WentQuiet());
+    });
+
+    test('should end when the voice says so', () async {
+      await talk();
+      await share();
+
+      await hermes(const [ScreenLeft()]);
+
+      expect(session.sharing, const NotSharing());
+    });
+
+    test('should answer what is handed over', () async {
+      await talk();
+      await share();
+      screen.onLook = () async => ScreenPicture(Uint8List(1));
+      reader.reply = () async => 'It is a menu.';
+
+      await hear(_table);
+      final answer = await chat.lookFirst(_table.text, needsScreen: false);
+
+      expect(answer, const SeenOnScreen('It is a menu.'));
+    });
+
+    test('should start for a question the voice needs it for', () async {
+      await talk();
+
+      await hermes(const [ScreenNeeded('What is this?')]);
+
+      expect(session.sharing, const NotSharing());
+      expect(chat.handedOver.single.text, 'What is this?');
+      unawaited(chat.lookFirst('What is this?', needsScreen: true));
+      expect(session.sharing, const AskingToShare());
+    });
+
+    test('should circle the bubble until that question is settled', () async {
+      await talk();
+      await hermes(const [ScreenNeeded('What is this?')]);
+      final before = session.state.bubble;
+
+      await hermes(const [RequestFinished('question-1')]);
+
+      expect(before, (look: LiveLook.listening, isHermesWorking: true));
+      expect(session.state.bubble, (
+        look: LiveLook.listening,
+        isHermesWorking: false,
+      ));
+    });
+
+    test('should not leave the user without an answer after a no', () async {
+      await talk();
+      await hermes(const [ScreenNeeded('What is this?')]);
+      final answer = chat.lookFirst('What is this?', needsScreen: true);
+
+      screen.emit(const ScreenShareRefused(ScreenShareRefusal.declined));
+      final outcome = await answer;
+      timers.elapse(const Duration(seconds: 5));
+      await pumpEventQueue();
+
+      expect(outcome, const NotShown());
+      expect(voice.tellings.single.request, 'What is this?');
+    });
+
+    test('should let the chat know what the voice knows of it', () async {
+      reader.reply = () async => 'At 14:31.';
+      await talk();
+      await share();
+      screen.emit(ScreenPicture(Uint8List.fromList([1])));
+      await pumpEventQueue();
+      reader.notes[1]!.complete('A timetable.');
+      await pumpEventQueue();
+
+      await hear(const VoiceStoppedSpeaking());
+
+      expect(chat.heard.last.screen, (note: 'A timetable.'));
+    });
+
+    test('should rest during a phone call', () async {
+      await talk();
+      await share();
+      await android(const LiveMicrophoneInterrupted(LiveInterruption.brief));
+      screen.emit(ScreenPicture(Uint8List.fromList([1])));
+      await pumpEventQueue();
+      final looksMeanwhile = [...reader.notes.keys];
+
+      await android(const LiveMicrophoneResumed());
+
+      expect(looksMeanwhile, isEmpty);
+      expect(reader.notes.keys, [1]);
+    });
+
+    test('should start for a question that is already with Hermes', () async {
+      await talk();
+
+      await hermes(const [ScreenNeeded(null)]);
+
+      expect(session.sharing, const AskingToShare());
+      expect(chat.handedOver, isEmpty);
+    });
+
+    test('should have the voice say why it cannot go on', () async {
+      await talk();
+      session.shareScreen();
+
+      screen.emit(const ScreenShareRefused(ScreenShareRefusal.unavailable));
+      await pumpEventQueue();
+      timers.elapse(const Duration(seconds: 5));
+      await pumpEventQueue();
+
+      expect(
+        session.sharing,
+        const NotSharing(problem: SharingProblem.unavailable),
+      );
+      expect(voice.tellings.single.kind, NewsKind.failure);
     });
   });
 

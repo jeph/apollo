@@ -10,8 +10,9 @@ enum ScreenShareRefusal {
 }
 
 /// Android doesn't tell whether the user stopped it or closed the one shared
-/// app. Both are [stopped].
-enum ScreenShareEnding { stopped, locked }
+/// app. Both are [stopped]. A [screenshot] for the chat takes the screen away
+/// from the call.
+enum ScreenShareEnding { stopped, locked, screenshot }
 
 /// Why there is nothing to see although the screen is shared: the app on it
 /// doesn't let itself be captured, or the one shared app isn't in front.

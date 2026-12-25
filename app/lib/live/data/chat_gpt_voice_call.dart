@@ -7,6 +7,7 @@ import 'package:apollo/live/data/level_meter.dart';
 import 'package:apollo/live/data/voice_line.dart';
 import 'package:apollo/live/data/voice_texts.dart';
 import 'package:apollo/live/domain/call_end.dart';
+import 'package:apollo/live/domain/screen_report.dart';
 import 'package:apollo/live/domain/telling.dart';
 import 'package:apollo/live/domain/voice_call.dart';
 import 'package:apollo/live/domain/voice_event.dart';
@@ -99,6 +100,11 @@ final class ChatGptVoiceCall implements VoiceCall {
   @override
   Future<void> note(String text) async {
     if (_canTalk) _texts.note(text);
+  }
+
+  @override
+  Future<void> noteScreen(ScreenReport report) async {
+    if (_canTalk) _texts.noteScreen(report);
   }
 
   @override
