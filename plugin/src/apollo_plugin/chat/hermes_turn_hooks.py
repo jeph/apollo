@@ -194,15 +194,17 @@ class HermesTurnHookBridge:
         iteration = _extract_positive_int(payload.get("iteration"))
         finished = payload.get("finished") is True
         error = _extract_non_empty_str(payload.get("error"))
-        self._dispatch(
-            lambda sink: sink.on_stream_end(
+
+        def end_stream(sink: TurnHookSink) -> None:
+            sink.on_stream_end(
                 conversation_id,
                 finished=finished,
                 error=error,
                 turn_id=turn_id,
                 iteration=iteration,
             )
-        )
+
+        self._dispatch(end_stream)
 
     def handle_api_request_error(
         self, *, error: Mapping[str, str], **payload: object
