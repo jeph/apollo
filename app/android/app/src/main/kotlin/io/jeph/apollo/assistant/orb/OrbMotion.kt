@@ -73,7 +73,7 @@ internal class OrbMotion(random: Random = Random.Default) {
     private val roll get() = if (rolling) 1f else 0f
     private val lively
         get() = droplet.moving || fidgets.moving || pace - roll > STILL_PACE ||
-            maxOf(abs(sway), abs(liquid.tall)) > STILL_SHAPE
+            abs(sway) > STILL_SWAY
 
     /** Frames per second, or null once the bubble stands still. */
     val frameRate: Int?
@@ -92,11 +92,8 @@ internal class OrbMotion(random: Random = Random.Default) {
         val moodEase = easing(MOOD_RATE, seconds)
         blend(moodEase, easing(VOICE_RATE, seconds))
         droplet.advance(seconds, moodEase)
-        // The sheet, which moves the bubble itself, also frames it too tightly for a stretch.
-        val stretches = spot != null
-        if (rolling && settled) fidgets.advance(seconds, stretches) else fidgets.stop()
+        if (rolling && settled) fidgets.advance(seconds) else fidgets.stop()
         rest(moodEase)
-        liquid.tall += (fidgets.tall - liquid.tall) * easing(SHAPE_RATE, seconds)
         time = (time + pace * seconds) % LOOP
         flow = (flow + drift * pace * seconds) % LOOP
         swirl = (swirl + spin * pace * seconds) % TURN
@@ -146,13 +143,12 @@ private const val LIQUID_FRAME_RATE = 60
 private const val ROLL_FRAME_RATE = 20
 private const val MOOD_RATE = 7f
 private const val VOICE_RATE = 12f
-private const val SHAPE_RATE = 20f
 private const val QUIET = 0.35f
 private const val SETTLE_MS = 4_000L
 private const val SLOWDOWN_MS = 1_000f
 private const val STIR_SURGE = 1.8f
 private const val STILL_PACE = 0.03f
-private const val STILL_SHAPE = 0.004f
+private const val STILL_SWAY = 0.004f
 private const val TURN = 2 * PI.toFloat()
 
 // The shader multiplies time and flow by tenths only, so all its waves meet again here.

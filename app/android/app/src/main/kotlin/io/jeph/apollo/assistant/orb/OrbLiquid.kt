@@ -11,9 +11,6 @@ internal class OrbLiquid {
     private val lag = Wobble(LAG_STIFFNESS, LAG_FRICTION)
     private var last: OrbPlace? = null
 
-    /** Stretches the body upwards without a pull, or to its sides when negative. */
-    var tall = 0f
-
     /** How far the body trails behind, with y pointing up. */
     val lagX get() = lag.x
     val lagY get() = lag.y
@@ -25,13 +22,12 @@ internal class OrbLiquid {
     /** Undoes the stretch, as the symmetric matrix xx, xy, yy. */
     val unstretch: FloatArray
         get() {
-            val wide = stretch.x - tall
-            val amount = hypot(wide, stretch.y)
+            val amount = hypot(stretch.x, stretch.y)
             val scale = if (amount == 0f) 1f else sinh(amount) / amount
             return floatArrayOf(
-                cosh(amount) - scale * wide,
+                cosh(amount) - scale * stretch.x,
                 -scale * stretch.y,
-                cosh(amount) + scale * wide
+                cosh(amount) + scale * stretch.x
             )
         }
 
@@ -53,7 +49,6 @@ internal class OrbLiquid {
     fun stop() {
         stretch.stop()
         lag.stop()
-        tall = 0f
         last = null
     }
 

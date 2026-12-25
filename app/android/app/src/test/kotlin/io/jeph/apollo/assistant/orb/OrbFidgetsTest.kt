@@ -1,6 +1,5 @@
 package io.jeph.apollo.assistant.orb
 
-import kotlin.math.abs
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,25 +12,14 @@ class OrbFidgetsTest {
     private val fidgets = OrbFidgets(Random(7))
 
     @Test
-    fun shouldMakeEveryMoveButNeverTheSameTwiceInARow() {
-        val peaks = List(60) {
+    fun shouldSometimesSloshBothWaysAndSometimesSwirlOneWay() {
+        val sloshes = List(60) {
             waitForMove()
-            finishMove().maxOf { it.surge }
+            val sways = finishMove().map { it.sway }
+            sways.min() < -0.1f && sways.max() > 0.1f
         }
 
-        assertEquals(3, peaks.map { it.toInt() }.toSet().size)
-        assertTrue(peaks.zipWithNext { a, b -> abs(a - b) }.min() > 0.5f)
-    }
-
-    @Test
-    fun shouldTakeTurnsBetweenTheOtherMovesWhereItCannotStretch() {
-        val moves = List(20) {
-            waitForMove(stretches = false)
-            finishMove()
-        }
-
-        assertEquals(0f, moves.flatten().maxOf { abs(it.tall) }, 0f)
-        assertTrue(moves.all { move -> move.maxOf { abs(it.sway) } > 0.3f })
+        assertEquals(setOf(true, false), sloshes.toSet())
     }
 
     @Test
@@ -50,7 +38,6 @@ class OrbFidgetsTest {
 
             for (shape in listOf(shapes.first(), shapes.last())) {
                 assertEquals(0f, shape.sway, 0.02f)
-                assertEquals(0f, shape.tall, 0.02f)
                 assertEquals(0f, shape.surge, 0.02f)
             }
         }
@@ -59,7 +46,7 @@ class OrbFidgetsTest {
     @Test
     fun shouldPauseAgainAfterItIsStoppedInTheMiddleOfAMove() {
         waitForMove()
-        repeat(20) { fidgets.advance(STEP, stretches = true) }
+        repeat(20) { fidgets.advance(STEP) }
 
         fidgets.stop()
 
@@ -68,10 +55,10 @@ class OrbFidgetsTest {
         assertTrue(waitForMove() >= 5f)
     }
 
-    private fun waitForMove(stretches: Boolean = true): Float {
+    private fun waitForMove(): Float {
         var steps = 0
         while (!fidgets.moving) {
-            fidgets.advance(STEP, stretches)
+            fidgets.advance(STEP)
             steps++
         }
         return steps * STEP
@@ -79,10 +66,10 @@ class OrbFidgetsTest {
 
     private fun finishMove() = buildList {
         while (fidgets.moving) {
-            add(Shape(fidgets.sway, fidgets.tall, fidgets.surge))
-            fidgets.advance(STEP, stretches = true)
+            add(Shape(fidgets.sway, fidgets.surge))
+            fidgets.advance(STEP)
         }
     }
 
-    private data class Shape(val sway: Float, val tall: Float, val surge: Float)
+    private data class Shape(val sway: Float, val surge: Float)
 }

@@ -10,8 +10,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private val DOCKED = OrbPlace(1_000f, 1_600f, 170f)
-
 class OrbMotionTest {
     private val clocks = mutableMapOf<OrbMotion, Long>()
 
@@ -202,28 +200,13 @@ class OrbMotionTest {
     fun shouldNeverJumpWhileItMovesForever() {
         val motion = OrbMotion(Random(7))
         motion.rolling = true
-        val shapes = List(30_000) {
-            motion.run(20, spot = DOCKED)
-            motion.sway to motion.liquid.tall
+        val sways = List(30_000) {
+            motion.run(20)
+            motion.sway
         }
 
-        assertTrue(shapes.maxOf { abs(it.first) } > 0.5f)
-        assertTrue(shapes.maxOf { it.second } > 0.1f)
-        assertTrue(shapes.zipWithNext { a, b -> abs(b.first - a.first) }.max() < 0.08f)
-        assertTrue(shapes.zipWithNext { a, b -> abs(b.second - a.second) }.max() < 0.02f)
-    }
-
-    @Test
-    fun shouldNotStretchInsideTheSheet() {
-        val motion = OrbMotion(Random(7))
-        motion.rolling = true
-
-        val tallest = (0 until 30_000).maxOf {
-            motion.run(20, spot = null)
-            motion.liquid.tall
-        }
-
-        assertEquals(0f, tallest, 0f)
+        assertTrue(sways.maxOf(::abs) > 0.5f)
+        assertTrue(sways.zipWithNext { a, b -> abs(b - a) }.max() < 0.08f)
     }
 
     @Test
@@ -233,8 +216,8 @@ class OrbMotionTest {
         motion.mood = OrbMood.WORKING
 
         val widest = (0 until 3_000).maxOf {
-            motion.run(20, spot = DOCKED)
-            maxOf(abs(motion.sway), abs(motion.liquid.tall))
+            motion.run(20)
+            abs(motion.sway)
         }
 
         assertEquals(0f, widest, 0f)
@@ -398,11 +381,11 @@ class OrbMotionTest {
         jumpToMood()
     }
 
-    private fun OrbMotion.run(durationMs: Long, frameMs: Long = 20, spot: OrbPlace? = null) {
+    private fun OrbMotion.run(durationMs: Long, frameMs: Long = 20) {
         repeat((durationMs / frameMs).toInt()) {
             val now = clocks.getOrDefault(this, 0L) + frameMs
             clocks[this] = now
-            advance(now, spot)
+            advance(now)
         }
     }
 }

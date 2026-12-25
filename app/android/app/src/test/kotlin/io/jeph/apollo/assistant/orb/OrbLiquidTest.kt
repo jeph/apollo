@@ -22,16 +22,6 @@ class OrbLiquidTest {
     }
 
     @Test
-    fun shouldReachUpAndKeepItsAreaWithoutBeingDragged() {
-        liquid.tall = 0.14f
-
-        val (xx, xy, yy) = liquid.unstretch
-        assertEquals(1.15f, 1 / yy, 0.01f)
-        assertEquals(1f, xx * yy - xy * xy, 0.001f)
-        assertTrue(liquid.still)
-    }
-
-    @Test
     fun shouldTrailBehindTheFinger() {
         liquid.drag(stepX = 0f, stepY = 30f)
 
