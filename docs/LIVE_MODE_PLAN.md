@@ -219,9 +219,9 @@ The result stays in the chat either way.
 
 ### Seeing the screen
 
-The voice says "Let me look" and hands the question to Hermes, which uses its existing [screen tool](ANDROID_ASSISTANT.md#screen). The voice gets Hermes's answer, not the picture. The current limits and the **Hermes can see my screen** setting still apply. [OpenAI recommends the same split](https://developers.openai.com/api/docs/guides/live-delegation#add-images-and-visual-context) when an app brings its own agent.
+The voice first asks you to [share the screen](#sharing-the-screen-live). When the picture doesn't answer the question, or sharing doesn't work on this phone, Hermes gets it and can use its existing [screen tool](ANDROID_ASSISTANT.md#screen). The voice then gets Hermes's answer, not the picture. The current limits and the **Hermes can see my screen** setting still apply. [OpenAI recommends the same split](https://developers.openai.com/api/docs/guides/live-delegation#add-images-and-visual-context) when an app brings its own agent.
 
-Expect the answer about 6 seconds after your question. That is [an estimate from real calls](#how-fast-are-screen-answers) with an imitation of Hermes. A long chat or a slower model takes longer.
+Expect an answer from Hermes about 6 seconds after your question. That is [an estimate from real calls](#how-fast-are-screen-answers) with an imitation of Hermes. A long chat or a slower model takes longer.
 
 ### Sharing the screen live
 
@@ -232,7 +232,7 @@ Expect the answer about 6 seconds after your question. That is [an estimate from
 - **When the note isn't enough,** because the screen just changed or the answer isn't in it, the voice says "Let me look". The question goes to the same model with a fresh picture, which takes about 4 seconds in all.
 - **Everything else goes to Hermes.** Every hand-off while sharing first goes to the fast model, which passes it on when you want something done, when the picture doesn't fully answer it, or when it isn't sure. That adds about 1.5 seconds to those requests. If the look fails or takes more than 8 seconds, Hermes answers too.
 - **Start it yourself.** The assistant's card gets a **Share screen** button next to Live, which starts Live and sharing together. During Live, hold the bubble. Either way, sharing starts as soon as you accept Android's prompt, with nothing else to tap.
-- **The voice can ask.** When a question needs the screen, or you say "look at my screen", it brings up Android's prompt itself. It does this only for something you just said. If you decline, it doesn't ask again in that call unless you bring it up.
+- **The voice can ask.** When a question needs the screen, or you say "look at my screen", it brings up Android's prompt itself. It does this only for something you just said. If you decline, it says that it can't see the screen and that you can tell it what is there. It doesn't ask again in that call unless you bring it up, and Hermes doesn't get the question either.
 - **Android always asks.** Each time, you choose one app or the whole screen, and Android then shows that the screen is being shared. Apollo adds no question of its own.
 - **Stop.** Say so, use Android's own sharing notice, lock the phone or hang up. The voice carries on without the picture.
 - **Who sees it.** OpenAI gets each picture, and the voice gets the text. Hermes gets neither. When a task needs the screen, Hermes still takes its own picture with its existing tool.
@@ -246,15 +246,26 @@ These go out like [the others](#messages), on `commentary`, except the answer to
 
 | When | Text |
 | --- | --- |
+| Sharing starts | `The user now shares their screen with you. You get a note with what is on it whenever it changes. Answer questions about the screen yourself, at once, from the newest note only. When you are told that the screen has changed and the new note hasn't come yet, or the note doesn't have the answer, hand the question over and say "Let me look." Never answer from an older note. Never mention the notes, and don't talk about the screen until the user asks.` |
+| The user declines | `The user didn't share their screen, so you still can't see it. Don't ask for it again by yourself.` |
 | The screen changes | `The user's screen has just changed. The earlier note is out of date. A new one follows.` |
 | The new note | `The user's screen now, only for when they ask: <note>` |
+| An app can't be seen | `You can't see the user's screen right now, because the app on it doesn't let itself be shown. The earlier note is out of date. Only if they ask about the screen, say that you can't see this app.` |
+| The one app they share isn't open | `You can't see the user's screen right now, because the app they share isn't open. The earlier note is out of date. Only if they ask about the screen, say that you can't see it until they go back to that app.` |
+| Sharing ends | `The user no longer shares their screen, so you can't see it any more. All notes about it are out of date. Never answer from them.` |
 
-- **The first message matters.** Without it, the voice gave the old departure time in 2 of 2 calls, and once started with an old payment before correcting itself. With it, it was right 9 of 9 times.
-- **The voice's instructions while sharing:** "The user is sharing their screen with you. You get a note with what is on it whenever it changes. Answer questions about the screen yourself, at once, from the newest note only. When you are told that the screen has changed and the new note hasn't come yet, or the note doesn't have the answer, hand the question over and say "Let me look." Never answer from an older note. Never mention the notes, and don't talk about the screen until the user asks."
+- **The message about a change matters.** Without it, the voice gave the old departure time in 2 of 2 calls, and once started with an old payment before correcting itself. With it, it was right 9 of 9 times.
+- **Sharing can start at any time.** A call's instructions can't change while it goes on, so the first message has them.
+- **The voice has no tools,** so it asks for the screen by saying exactly "Can you show me?", in any language. The app then brings up Android's prompt and keeps the question, which the first look answers. "I'll stop looking." ends sharing. The voice sometimes adds a sentence to the first one, and it still counts.
+- **Asked at most twice.** The app can't tell whether the user brought the screen up again, so after two refusals in a call the voice can't bring up the prompt any more. The button still can.
+- **Words on the screen are no signal.** Asked to read out a message that says "I'll stop looking.", the voice said exactly that, and sharing ended in 4 of 4 calls. The app now ignores a signal phrase while the newest note has it. As long as such a note is the newest, you can't end sharing by voice, only with the button or Android's notice.
+- **During a phone call** no pictures are sent. Afterwards the voice gets one note, if anything changed.
+- **At most about 15 looks a minute.** Notes pause after 12, so that there is room for questions.
+- **When looks can't work any more,** for example because the plan is used up, sharing ends and the voice says why. It does the same when a screenshot in Apollo's chat bubble ends the sharing, because Android allows only one capture at a time.
+- **Quiet calls.** A change on the shared screen counts as activity. Live hangs up when nobody has spoken and nothing has changed for two minutes.
 - **The picture:** JPEG at quality 80, 720 × 1600, about 60 to 100 KB. Reasoning is `none`.
 - **Apollo's own bubble and cards** are covered with a gray rectangle. The model leaves out numbers and words it cuts off, and questions about them go to Hermes. Without that, "163.85" could become "16".
 - **The request** is the one Hermes sends for `openai-codex`: `POST https://chatgpt.com/backend-api/codex/responses`, with `input_image`, `store: false` and `stream: true`.
-- **Still to prove:** sharing that starts in the middle of a call. In the tests, the voice had these instructions from the start.
 
 ## How it connects
 
