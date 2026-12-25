@@ -74,7 +74,7 @@ Apollo needs Android 14 or later. Download `apollo-v<version>.apk` from the [lat
 
 When a daily check finds a new version, Apollo shows a one-time message in the app, even if Android notifications are off. Tap **View** to see the release notes. Purple dots on **Settings** and **Updates** stay visible while an update is available.
 
-To check for updates in Apollo, open **Settings → Updates → Check now**. You can check manually once a minute. The button shows how long to wait before checking again.
+To check for updates in Apollo, open **Settings → Updates → Check now**. You can check manually once a minute. The button shows how long to wait before checking again. If Apollo says that it's too old for your Hermes, **Check again** looks for an update too.
 
 ### iPhone
 

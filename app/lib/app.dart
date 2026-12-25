@@ -63,6 +63,7 @@ class ApolloApp extends StatefulWidget {
 class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
   bool _askingPermission = false;
   bool _viewingUpdates = false;
+  bool _hasOutdatedPages = false;
   Future<List<void>>? _replacement;
   bool _erasing = false;
   PushService? _push;
@@ -202,6 +203,12 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
     _askingPermission = false;
     _push?.detach();
     if (state is PairingRevoked) unawaited(_forgetPush(state.gateway));
+    _closePages();
+  }
+
+  void _closePages() {
+    _hasOutdatedPages = _viewingUpdates;
+    if (_viewingUpdates) return;
     _navigatorKey.currentState?.popUntil((route) => route.isFirst);
   }
 
@@ -327,6 +334,7 @@ class _ApolloAppState extends State<ApolloApp> with WidgetsBindingObserver {
       await openUpdates(navigator);
     } finally {
       _viewingUpdates = false;
+      if (_hasOutdatedPages) _closePages();
     }
   }
 

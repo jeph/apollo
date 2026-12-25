@@ -1,6 +1,8 @@
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/pairing/presentation/pairing_widgets.dart';
+import 'package:apollo/updates/domain/update_platform.dart';
+import 'package:apollo/updates/presentation/update_scope.dart';
 import 'package:apollo/updates/presentation/update_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -127,6 +129,9 @@ class ProtocolVersionMismatchScreen extends StatelessWidget {
     final subtitle = mismatch.pluginIsNewer
         ? 'Your Hermes speaks a newer version than this app understands.'
         : 'This app speaks a newer version than your Hermes plugin supports.';
+    final updates = mismatch.pluginIsNewer
+        ? UpdateScope.maybeOf(context)
+        : null;
 
     return Scaffold(
       body: SafeArea(
@@ -160,7 +165,13 @@ class ProtocolVersionMismatchScreen extends StatelessWidget {
               ),
               const UpdatesEntry(),
               const SizedBox(height: 14),
-              ApolloButton(label: 'Check again', onPressed: onRetry),
+              ApolloButton(
+                label: 'Check again',
+                onPressed: () {
+                  updates?.run(UpdateAction.check);
+                  onRetry();
+                },
+              ),
               if (onBack != null) ...[
                 const SizedBox(height: 6),
                 ApolloButton(

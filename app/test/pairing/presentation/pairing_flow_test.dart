@@ -774,6 +774,125 @@ void main() {
       expect(connector.verifications, 0);
     });
 
+    group('with app updates', () {
+      const channel = MethodChannel('apollo/updates');
+      late Map<String, Object?> status;
+      late List<String> actions;
+
+      setUp(() {
+        final binding = TestWidgetsFlutterBinding.ensureInitialized()
+          ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        actions = [];
+        status = {
+          'installed': '1.0.0',
+          'checks': true,
+          'downloads': false,
+          'allowed': false,
+          'phase': 'idle',
+          'checked': 1797105600000,
+        };
+        binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+          call,
+        ) async {
+          if (call.method == 'status') return {...status};
+          actions.add(call.method);
+          if (call.method == 'check') status['version'] = '2.0.0';
+          return null;
+        });
+        addTearDown(
+          () => binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            channel,
+            null,
+          ),
+        );
+      });
+
+      void refuseVersion(int pluginVersion) =>
+          chatStack.gatewayClient.connectError = ChatVersionMismatchException(
+            'unsupported',
+            mismatch: ProtocolMismatch(
+              appProtocolVersion: apolloProtocolVersion,
+              pluginMinProtocolVersion: pluginVersion,
+              pluginMaxProtocolVersion: pluginVersion,
+            ),
+          );
+
+      Future<PairingController> openApp(WidgetTester tester) async {
+        final controller = PairingController(
+          service: buildTestPairingService(),
+          initialState: PairingReady(buildTestPairedGateway()),
+        );
+        await tester.pumpWidget(
+          _buildApp(
+            pairingController: controller,
+            chatStack: chatStack,
+            updates: const NativeUpdates(channel),
+          ),
+        );
+        await settleLiveStreams(tester);
+        return controller;
+      }
+
+      testWidgets('should also look for a new Apollo when checking again '
+          'while Hermes is too new', (tester) async {
+        refuseVersion(apolloProtocolVersion + 1);
+        await openApp(tester);
+        expect(find.text('Up to date'), findsOneWidget);
+
+        final retry = find.text('Check again');
+        await tester.ensureVisible(retry);
+        await tester.tap(retry);
+        await settleLiveStreams(tester);
+
+        expect(find.text('Update Apollo to keep talking'), findsOneWidget);
+        expect(find.text('Update available'), findsOneWidget);
+        expect(chatStack.gatewayClient.connectedTargets, hasLength(2));
+      });
+
+      testWidgets('should only try Hermes when checking again while Hermes '
+          'is too old', (tester) async {
+        refuseVersion(apolloProtocolVersion - 1);
+        await openApp(tester);
+        expect(find.text('Update your Hermes plugin'), findsOneWidget);
+
+        final retry = find.text('Check again');
+        await tester.ensureVisible(retry);
+        await tester.tap(retry);
+        await settleLiveStreams(tester);
+
+        expect(actions, isEmpty);
+        expect(chatStack.gatewayClient.connectedTargets, hasLength(2));
+      });
+
+      testWidgets('should keep Updates open when Hermes turns out to be too '
+          'new and leave the old settings behind', (tester) async {
+        final controller = await openApp(tester);
+        await tester.tap(find.byTooltip('Settings'));
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(find.text('Updates'), 200);
+        await tester.tap(find.text('Updates'));
+        await tester.pumpAndSettle();
+
+        controller.markVersionMismatch(
+          deviceId: buildTestPairedGateway().deviceId,
+          mismatch: const ProtocolMismatch(
+            appProtocolVersion: apolloProtocolVersion,
+            pluginMinProtocolVersion: apolloProtocolVersion + 1,
+            pluginMaxProtocolVersion: apolloProtocolVersion + 1,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Check now'));
+        await tester.pumpAndSettle();
+        expect(find.text('Apollo 2.0.0'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pumpAndSettle();
+        expect(find.text('Update Apollo to keep talking'), findsOneWidget);
+        expect(find.byTooltip('Back'), findsNothing);
+      });
+    });
+
     test('should ignore a version mismatch from an earlier pairing', () {
       final controller =
           PairingController(
