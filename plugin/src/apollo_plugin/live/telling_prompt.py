@@ -42,6 +42,8 @@ completes counts.
 everything the user must decide or do is a fact. A fact is not told if its value is \
 absent, vague ("around eight" for 8:15), wrong, or broken off before its value \
 ("about a six").
+- How many things there are is told once each of them is told: "three trains" is not \
+missing after the first, the second and the third.
 - What the user says never counts as told. Only what their request already settles, \
 such as the day or the number of people, may be missing. Small talk, a promise to go \
 on, or repeating only a name tells nothing new.
