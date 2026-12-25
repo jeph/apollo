@@ -636,6 +636,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - [x] **T14 Bubble looks.** Circling droplet, droplet falling in and muted. Size and shape stay the same.
 - [x] **T15 Bubble touch.** Bottom corner, tap to mute, tap twice for the chat, X to hang up and TalkBack actions.
 - [x] **T16 Approvals.** The question and its buttons on the inner side of the bubble.
+- [ ] **T40 No double tap.** Tapping the bubble twice no longer hangs up and opens the chat. Two quick taps mute and unmute, and dropping the bubble on the X is the only touch that hangs up. TalkBack's **Open chat** and the one on the approval card send the same `doubleTap` event today and have to keep working, so the event gets a name of its own instead of going away. Dropping the bubble on the X also ends Hermes's access to the phone, which the double tap didn't. Decide whether that stays. Updates the tests, the assistant guide, the README and [Touch](#touch).
 
 **Screen sharing** ([still pictures](#sharing-the-screen-live))
 
@@ -692,3 +693,4 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - **2026-12-24.** Jeph dropped the test on his phone. The plugin's own sign-in, which T25 would have checked first, moves to T21 and the emulator.
 - **2026-12-25.** T21 passed: about 340 real calls, one of 20 minutes. Its last bugs were about sharing the screen: answered questions sent to Hermes again, long tables cut without saying so, and Android's moving home screen. A rule in the app that dropped repeated questions was left out, because it could swallow a question the user still waits for.
 - **2026-12-25.** The plugin's own sign-in was tested with a made-up login and a stand-in for ChatGPT. Its requests are the same as the bridge's, which OpenAI accepted. Signing in a test Hermes with the same account is not an option, because OpenAI may then revoke the first login.
+- **2026-12-25.** T40 added. Jeph doesn't like the double tap. It waits until the new [ways to start Live](mockups/live-entry.html) are decided.
