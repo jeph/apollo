@@ -25,7 +25,8 @@ internal class BubbleSide(
             SideContent.BUTTONS -> {
                 val choices = listOfNotNull(
                     live.muteButton(context),
-                    look.sharing?.button(context)
+                    look.sharing?.button(context),
+                    hangUpButton(context)
                 )
                 buttons.show(choices, leavesByItself = false, dark, spot)
             }

@@ -54,6 +54,10 @@ internal fun AssistantBubble.opensToType(resume: Boolean, startsOver: Boolean) =
     (startsOver || showedNewChat) &&
         if (resume) look?.live == null && chat == null else !opensInLive
 
+internal fun AssistantBubble.openSheet() {
+    service?.showSession(bundleOf(RESUME to true), 0)
+}
+
 internal class AssistantBubble(
     private val app: ApolloApplication,
     private val onGesture: (BubbleGesture) -> Unit,
@@ -67,7 +71,7 @@ internal class AssistantBubble(
         app.getSharedPreferences(BubbleMemory.FILE, Context.MODE_PRIVATE)
     private var memory = BubbleMemory(preferences.all)
     private var view: DockedBubble? = null
-    private val side by lazy { BubbleSide(context, onApproval, onGesture, ::showSide) }
+    private val side by lazy { BubbleSide(context, onApproval, ::act, ::showSide) }
     private val badge by lazy { SharingBadge(context.resources) }
     private val livePlaces = PreferencesLivePlaceStore(app)
     private var livePlace: LivePlace? = null
@@ -105,9 +109,17 @@ internal class AssistantBubble(
     var dismissed
         get() = memory.dismissed
         set(value) {
-            if (memory.dismissed != value) {
-                preferences.edit { putBoolean(BubbleMemory.DISMISSED, value) }
+            if (memory.dismissed == value) return
+            preferences.edit {
+                putBoolean(BubbleMemory.DISMISSED, value)
+                if (value) remove(BubbleMemory.OUTLIVES_CALL)
             }
+        }
+    var outlivesCall
+        get() = memory.outlivesCall
+        set(value) {
+            if (memory.outlivesCall == value) return
+            preferences.edit { putBoolean(BubbleMemory.OUTLIVES_CALL, value) }
         }
     val opensInLive get() = memory.opensInLive
     val showedNewChat get() = memory.showedNewChat
@@ -230,7 +242,13 @@ internal class AssistantBubble(
 
             override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
                 super.onInitializeAccessibilityNodeInfo(info)
-                look?.live?.let { info.nameLiveActions(it.muteButton(context), sharingButton) }
+                look?.live?.let {
+                    info.nameLiveActions(
+                        it.muteButton(context),
+                        sharingButton,
+                        hangUpButton(context)
+                    )
+                }
             }
 
             override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
@@ -238,12 +256,13 @@ internal class AssistantBubble(
                     R.id.toggle_mute -> BubbleGesture.TOGGLE_MUTE
                     R.id.open_live_chat -> BubbleGesture.OPEN_CHAT
                     R.id.toggle_sharing -> sharingButton?.gesture
+                    R.id.hang_up -> BubbleGesture.HANG_UP
                     else -> null
                 }
                 if (gesture == null || look?.live == null) {
                     return super.performAccessibilityAction(action, arguments)
                 }
-                onGesture(gesture)
+                act(gesture)
                 return true
             }
 
@@ -266,8 +285,14 @@ internal class AssistantBubble(
         }
     }
 
-    fun openSheet() {
-        service?.showSession(bundleOf(RESUME to true), 0)
+    private fun act(gesture: BubbleGesture) {
+        if (gesture == BubbleGesture.HANG_UP) {
+            // The bubble would otherwise jump to where it was before the call.
+            livePlace?.let { ownPlace.moveTo(it.rightEdge, it.verticalPosition) }
+            dismissed = false
+            outlivesCall = true
+        }
+        onGesture(gesture)
     }
 
     /** What the X does. */

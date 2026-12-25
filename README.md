@@ -154,7 +154,7 @@ Hold the power button, or swipe up from a bottom corner, and ask Apollo. If the 
 **Live** is a real-time conversation. Tap **Live** at the top of the sheet. The sheet closes and only Apollo's bubble stays, so you can go on using your phone.
 
 - An OpenAI voice answers small talk itself and passes everything else to your Hermes. When Hermes finishes, the voice tells you by itself. You can keep talking meanwhile.
-- Tap the bubble to mute or to share your screen and ask about it. Drag it onto the X to hang up. Approvals appear beside it and need a tap.
+- Tap the bubble to mute, to share your screen and ask about it, or to hang up. Drag it onto the X to hang up and remove it. Approvals appear beside it and need a tap.
 - While you share your screen, OpenAI gets a picture whenever the screen changes.
 - Your voice goes from the phone straight to OpenAI and counts toward your ChatGPT plan. The guide explains [the cost](docs/ANDROID_ASSISTANT.md#what-it-costs), [what goes where](docs/ANDROID_ASSISTANT.md#privacy) and [what to do when something doesn't work](docs/ANDROID_ASSISTANT.md#when-something-doesnt-work).
 

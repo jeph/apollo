@@ -123,6 +123,17 @@ class BubbleMemoryTest {
     }
 
     @Test
+    fun shouldStayAfterHangingUpBesideItUntilRemoved() {
+        val hungUp = mapOf("outlivesCall" to true, "paired" to true)
+
+        assertEquals(
+            listOf(true, false, false),
+            listOf(hungUp, hungUp + ("dismissed" to true), hungUp - "paired")
+                .map { BubbleMemory(it).stays }
+        )
+    }
+
+    @Test
     fun shouldStayOnlyWhenWantedPairedAndNotRemoved() {
         val wanted = mapOf("always" to true, "paired" to true)
 

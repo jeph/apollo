@@ -9,6 +9,7 @@
     <string name="live_unmute">Unmute</string>
     <string name="live_share_screen">Share screen</string>
     <string name="live_stop_sharing">Stop sharing</string>
+    <string name="live_hang_up">Hang up</string>
     <style name="LiveApprovalChoice" parent="android:Widget.Material.Button">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">wrap_content</item>

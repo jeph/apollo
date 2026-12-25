@@ -970,6 +970,33 @@ void main() {
     });
   });
 
+  group('Hanging up beside the bubble', () {
+    test('should end the call but let Hermes finish with the phone', () async {
+      await talk();
+      final chat = await askForTable();
+
+      await android(const BubbleTouched(BubbleGesture.hangUp));
+
+      expect(bubble(), isNull);
+      expect((assistant.isLive, microphone.isHeld), (false, false));
+      expect(platform.sheetOpenings, 0);
+      expect(assistant.screenConversationId, chat);
+      expect(stack.gatewayClient.stopRequests, isEmpty);
+    });
+
+    test('should end a call that is still starting', () async {
+      await tapLive();
+      await android(const AssistantClosed());
+      final wasStarting = assistant.isLiveStarting;
+
+      await android(const BubbleTouched(BubbleGesture.hangUp));
+
+      expect(wasStarting, isTrue);
+      expect(bubble(), isNull);
+      expect((assistant.isLive, microphone.isHeld), (false, false));
+    });
+  });
+
   group('Dropping the bubble on the X', () {
     const drop = BubbleTouched(BubbleGesture.drop);
 

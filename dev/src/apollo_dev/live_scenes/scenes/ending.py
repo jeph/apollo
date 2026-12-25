@@ -1,12 +1,7 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 from apollo_dev.device import domain as device_domain
-from apollo_dev.live_scenes import app_preferences, domain, lines
-
-if TYPE_CHECKING:
-    from apollo_dev.live_scenes import stage
+from apollo_dev.live_scenes import app_preferences, domain, lines, stage
 
 _QUIET_SECONDS = 210
 _STOPPED_WORK_SECONDS = 40
@@ -95,6 +90,17 @@ def _to_the_x(play: stage.Stage) -> None:
     play.drag_bubble_to_the_x()
     _see_it_over(play)
     play.shoot("over")
+
+
+def _with_the_button(play: stage.Stage) -> None:
+    play.start_live()
+    during = play.see(stage.BUBBLE).center
+    play.tap_beside_bubble("Hang up")
+    _see_it_over(play)
+    play.shoot("over")
+    play.touch(during)
+    play.see("Talk live")
+    play.shoot("card")
 
 
 def _in_the_notice(play: stage.Stage) -> None:
@@ -295,6 +301,14 @@ CHAPTER = domain.Chapter(
             "hang-up-x",
             ("Dragging the bubble to the X ends the call and frees the microphone",),
             _to_the_x,
+        ),
+        domain.Scene(
+            "hang-up-button",
+            (
+                "Hang up beside the bubble ends the call and frees the microphone",
+                "The bubble stays in its place, and a tap opens the card",
+            ),
+            _with_the_button,
         ),
         domain.Scene(
             "hang-up-notice",

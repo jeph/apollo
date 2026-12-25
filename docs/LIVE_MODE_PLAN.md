@@ -59,7 +59,7 @@ The circling droplet shows together with listening, talking and muted. While a c
 
 - **Position.** Live starts in the bottom corner, on the side without the chat bubbles. Drag the bubble anywhere. It settles at the nearest edge, as today, and Live starts there next time.
 - **Drag onto the X** hangs up at once and takes the phone from Hermes for what was said in the call. In other chats, Hermes finishes what was typed.
-- **Tap** unfolds two round buttons out of the bubble, side by side and with icons only: the microphone, closest to the bubble, and the screen. Each is filled while you're muted or sharing. Tapping the bubble again or anywhere else folds them back.
+- **Tap** unfolds three round buttons out of the bubble, side by side and with icons only: the microphone, closest to the bubble, the screen, and a red phone that hangs up but leaves the bubble. The first two are filled while you're muted or sharing. Tapping the bubble again or anywhere else folds them back.
 - **Talk** to interrupt.
 - **Approvals need a tap.** A misheard "yes" is too risky. The question and two buttons appear on the inner side of the bubble. Nothing else appears by itself, except for a few seconds when sharing fails.
 - TalkBack needs named actions for mute, sharing, open chat and hang up.
@@ -705,3 +705,4 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - **2026-12-25.** Jeph missed what the voice said when he read a chat after a call. Of three [mock-ups](mockups/live-chat.html), he chose the one that shows the call [as it was said](#what-the-chat-shows-of-a-call). Calls without a request to Hermes still leave no chat.
 - **2026-12-25.** T40 added. Jeph doesn't like the double tap. It waits until the new [ways to start Live](mockups/live-entry.html) are decided.
 - **2026-12-25.** Jeph chose D of those, with the button at the top of the card. Sharing and muting moved into buttons that a tap on the bubble unfolds. Dropping the bubble used to take the phone from Hermes in every chat. Now typed requests finish.
+- **2026-12-25.** Jeph asked for a button that ends the call and leaves the bubble on the screen. Until then only the X hung up at the bubble, which also removes it.

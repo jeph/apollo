@@ -1,6 +1,7 @@
 package io.jeph.apollo.assistant
 
 import android.content.Context
+import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
 import io.jeph.apollo.R
 import io.jeph.apollo.assistant.orb.BubbleLook
@@ -11,6 +12,7 @@ internal data class SideButton(
     val label: String,
     @param:DrawableRes val icon: Int,
     val gesture: BubbleGesture?,
+    @param:ColorRes val tint: Int = R.color.live_icon,
     val isOn: Boolean = false,
     val showsLabel: Boolean = false
 )
@@ -43,6 +45,13 @@ internal fun SharingLook.button(context: Context) = when (state) {
         isOn = true
     )
 }
+
+internal fun hangUpButton(context: Context) = SideButton(
+    context.getString(R.string.live_hang_up),
+    R.drawable.ic_hang_up,
+    BubbleGesture.HANG_UP,
+    tint = R.color.assistant_alert
+)
 
 internal fun SharingProblem.button() = SideButton(
     text,

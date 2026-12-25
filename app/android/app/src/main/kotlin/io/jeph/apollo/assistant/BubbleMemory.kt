@@ -21,7 +21,12 @@ internal class BubbleMemory(stored: Map<String, *>) {
 
     /** Since it was dropped on the X or Apollo was opened, until the assistant opens again. */
     val dismissed = stored[DISMISSED] == true
-    val stays = stored["always"] == true && stored["paired"] == true && !dismissed
+
+    /** Since Hang up beside the bubble ended a call, until the power button opens the sheet. */
+    val outlivesCall = stored[OUTLIVES_CALL] == true
+    val stays = (stored["always"] == true || outlivesCall) &&
+        stored["paired"] == true &&
+        !dismissed
 
     /** The power button starts a Live call with a new chat, which then needs no keyboard. */
     val opensInLive = stored["apollo.live.opens_in_live"] == true
@@ -51,6 +56,7 @@ internal class BubbleMemory(stored: Map<String, *>) {
     companion object {
         const val FILE = "apollo.assistant"
         const val DISMISSED = "dismissed"
+        const val OUTLIVES_CALL = "outlivesCall"
         const val SEAT_FROM_RIGHT = "seatFromRight"
     }
 }

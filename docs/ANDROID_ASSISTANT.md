@@ -43,10 +43,10 @@ In Live you talk with an OpenAI voice in real time. It handles small talk itself
 
 | Touch | What it does |
 | --- | --- |
-| Tap | Brings up two buttons beside it. The microphone mutes you and the screen shares it. A filled button is on, and another tap turns it off. Tap the bubble again or anywhere else to put them away |
-| Drag | Moves it. Dropped on the X, it hangs up |
+| Tap | Brings up three buttons beside it. The microphone mutes you, the screen shares it and the red phone hangs up. A filled button is on, and another tap turns it off. Tap the bubble again or anywhere else to put them away |
+| Drag | Moves it. Dropped on the X, it hangs up and the bubble goes away |
 
-Results are still told while you're muted. With TalkBack, the bubble has these buttons and **Open chat** as actions with a name, and **Hang up** ends the call.
+Results are still told while you're muted. With TalkBack, the bubble has these buttons and **Open chat** as actions with a name. **Hang up and remove bubble** does what the X does.
 
 Swiping Apollo out of the recent apps doesn't end the call. The bubble stays until you hang up. Afterwards the assistant's own bubble can still be there until you next open the assistant and close it without asking anything. It looks much the same, but nothing is listening.
 
@@ -75,7 +75,7 @@ When Hermes needs your approval, a card with the exact command and its buttons a
 
 ### Share your screen
 
-![A tap on the bubble brings up buttons for the microphone and the screen, which is filled while shared](mockups/renders/assistant-live-share.png)
+![A tap on the bubble brings up buttons for the microphone, the screen, which is filled while shared, and hanging up](mockups/renders/assistant-live-share.png)
 
 Without sharing, the voice can't see anything. With it, you can ask about what's in front of you and get an answer within a few seconds.
 
@@ -100,7 +100,9 @@ If [phone control](#phone-control) is on, Hermes can use other apps during a cal
 
 ### Hang up
 
-- Drag the bubble onto the X, hold the power button, or tap **Hang up** in the notification "Live is on", which also shows on the lock screen.
+- **To keep the bubble**, tap it and then the red phone. It stays where it is, and a tap opens the assistant. If you do this over Apollo itself, the bubble is back once you leave Apollo.
+- **To remove the bubble too**, drag it onto the X. The power button brings it back.
+- You can also hold the power button, or tap **Hang up** in the notification "Live is on", which also shows on the lock screen.
 - Locking the phone doesn't end a call. The voice still listens and tells you results.
 - **Hang up when it's quiet** in **Settings → Assistant → Live** ends a call after two minutes in which nobody talks, also while you're muted. Hermes working, a waiting result, a phone call and a pause for other sound don't count as quiet. While you share the screen, a change on it counts as activity, but a playing video doesn't. It's on at first.
 

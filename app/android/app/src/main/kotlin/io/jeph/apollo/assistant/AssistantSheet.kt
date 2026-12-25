@@ -74,6 +74,7 @@ internal class AssistantSheet(
 
     private fun appear(resume: Boolean, startsOver: Boolean) {
         landing = false
+        if (!resume) assistant.bubble.outlivesCall = false
         val waiting = orb.place ?: assistant.bubble.place
         val rest = assistant.bubble.sheetSeat
         // Starting Flutter blocks the main thread, so the bubble sets off first.

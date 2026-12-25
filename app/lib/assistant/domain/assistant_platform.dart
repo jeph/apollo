@@ -98,6 +98,9 @@ enum BubbleGesture {
   /// Chosen in the approval beside the bubble, or with TalkBack.
   openChat,
 
+  /// Chosen beside the bubble, which stays after the call.
+  hangUp,
+
   /// Dropped on the X, at the edge of the screen or in the sheet. The bubble is
   /// already gone. Render a look without a call once the microphone is free,
   /// which then leads to [AssistantDismissed].

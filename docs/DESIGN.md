@@ -767,7 +767,7 @@ flowchart LR
 - Text on the screen can be written to give an assistant orders. The model lists such text first and the plugin removes it from the notes. That lowers the risk but doesn't remove it.
 - This is separate from `look_at_screen`, where Hermes gets the picture.
 
-**Looks.** Text has a card and Live has only the bubble, so that the app underneath stays usable. The bubble shows who is talking and whether Hermes works. Buttons appear only for an approval and when the user taps the bubble, for the microphone and sharing the screen. The call needs a foreground service with a notification, which is also the way to hang up where Android hides the bubble.
+**Looks.** Text has a card and Live has only the bubble, so that the app underneath stays usable. The bubble shows who is talking and whether Hermes works. Buttons appear only for an approval and when the user taps the bubble, for the microphone, sharing the screen and hanging up. That button leaves the bubble on the screen, and the X removes it. The call needs a foreground service with a notification, which is also the way to hang up where Android hides the bubble.
 
 **What is stored where.**
 

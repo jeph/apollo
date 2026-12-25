@@ -147,7 +147,7 @@ internal class SideButtons(
         (inflate(R.layout.live_icon_button, panel, false) as ImageButton).apply {
             contentDescription = button.label
             setImageResource(button.icon)
-            imageTintList = context.getColorStateList(R.color.live_icon)
+            imageTintList = context.getColorStateList(button.tint)
             isActivated = button.isOn
         }
 

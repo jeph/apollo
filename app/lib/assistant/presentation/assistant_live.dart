@@ -327,7 +327,7 @@ final class AssistantLive extends ChangeNotifier {
         if (!_isOn) return;
         _openSheet();
         hangUp();
-      case BubbleTouched(gesture: BubbleGesture.drop):
+      case BubbleTouched(gesture: BubbleGesture.hangUp || BubbleGesture.drop):
         hangUp();
       case BubbleTouched(gesture: BubbleGesture.shareScreen):
         _session?.shareScreen();
