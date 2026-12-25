@@ -16,6 +16,9 @@ internal data class ListedWindow(
     val kind: WindowKind
 )
 
+internal val List<ListedWindow>.keyboard
+    get() = find { it.kind == WindowKind.KEYBOARD && !it.bounds.isEmpty }
+
 internal class Screen(
     val packageName: String?,
     val description: ScreenDescription,
@@ -25,8 +28,7 @@ internal class Screen(
     /** The window in use. */
     val front: ListedWindow? get() = windows.firstOrNull { it.kind.isOperable }
 
-    val keyboard: ListedWindow?
-        get() = windows.find { it.kind == WindowKind.KEYBOARD && !it.bounds.isEmpty }
+    val keyboard get() = windows.keyboard
 
     fun packageAt(x: Int, y: Int): String? =
         elementAt(x, y)?.element?.packageName ?: windowAt(x, y)?.packageName

@@ -15,8 +15,6 @@ import android.widget.LinearLayout
 import androidx.core.view.ViewCompat
 import io.jeph.apollo.R
 import io.jeph.apollo.agent.agentName
-import io.jeph.apollo.overlay.OVERLAY_TYPE
-import io.jeph.apollo.overlay.fitSafeArea
 import io.jeph.apollo.overlay.floatingWindow
 import io.jeph.apollo.overlay.useAppFont
 import kotlin.math.roundToInt
@@ -56,7 +54,7 @@ internal class SideButtons(
             return true
         }
     }.apply { addView(panel) }
-    private val params = floatingWindow(OVERLAY_TYPE).apply {
+    private val params = floatingWindow().apply {
         flags = flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
     }
     private val windowName
@@ -108,7 +106,6 @@ internal class SideButtons(
         params.height = frame.measuredHeight
         params.x = room.left(spot.onRight, params.width)
         params.y = room.top(bubble - params.height / 2, params.height)
-        params.fitSafeArea()
         panel.pivotX = if (spot.onRight) params.width.toFloat() else 0f
         panel.pivotY = (bubble - params.y).toFloat()
     }

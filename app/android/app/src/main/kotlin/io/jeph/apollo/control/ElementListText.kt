@@ -19,7 +19,7 @@ internal fun renderElements(
     nameOf: (packageName: String) -> String
 ): RenderedElements {
     val lines = buildList {
-        if (capture.isKeyboardOpen) add(Line(KEYBOARD_OPEN))
+        if (windows.keyboard != null) add(Line(KEYBOARD_OPEN))
         addWindows(windows.filter { it.elements.isNotEmpty() }, nameOf)
         if (windows.all { it.elements.isEmpty() }) add(Line(EMPTY_SCREEN))
     }

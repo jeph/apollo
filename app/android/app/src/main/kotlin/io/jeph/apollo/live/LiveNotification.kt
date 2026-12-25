@@ -14,7 +14,7 @@ import io.jeph.apollo.MainActivity
 import io.jeph.apollo.R
 import io.jeph.apollo.agent.agentName
 
-private const val TAG = "LiveService"
+private const val TAG = "ForegroundService"
 private const val CHANNEL_ID = "apollo_live"
 private const val NOTIFICATION_ID = 0x4C495645
 
@@ -61,9 +61,9 @@ internal inline fun startsInForeground(start: () -> Unit): Boolean = try {
     start()
     true
 } catch (error: ForegroundServiceStartNotAllowedException) {
-    Log.w(TAG, "Android refused to start Live from the background", error)
+    Log.w(TAG, "Android refused to start a foreground service from the background", error)
     false
 } catch (error: SecurityException) {
-    Log.w(TAG, "Android refused a Live service in the background", error)
+    Log.w(TAG, "Android refused a foreground service in the background", error)
     false
 }

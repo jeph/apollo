@@ -12,7 +12,6 @@ import io.flutter.embedding.android.FlutterEngineProvider
 import io.flutter.embedding.android.FlutterFragment
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.systemchannels.PlatformChannel
-import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.platform.PlatformPlugin
 import io.jeph.apollo.assistant.AssistantPrompts
 import io.jeph.apollo.assistant.appLeft
@@ -66,7 +65,6 @@ class MainActivity :
     FlutterEngineConfigurator {
     private val app get() = application as ApolloApplication
     private val assistantPrompts = AssistantPrompts(this)
-    private var attachments: MethodChannel? = null
     private var overlay: OverlayHost? = null
     private var updates: UpdateHost? = null
     private var pendingIntent: Intent? = null
@@ -82,7 +80,6 @@ class MainActivity :
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         app.detachChat = { fragment?.detachFromFlutterEngine() }
         val messenger = flutterEngine.dartExecutor.binaryMessenger
-        attachments = app.attachments.attach(messenger)
         app.assistant.prompts = assistantPrompts
         updates = (app as? UpdateHost.Factory)?.attachUpdates(this, messenger)
         overlay = OverlayHost(this, app.overlayPreferences, messenger)
@@ -90,8 +87,6 @@ class MainActivity :
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         app.detachChat = null
-        attachments?.setMethodCallHandler(null)
-        attachments = null
         app.assistant.prompts = null
         assistantPrompts.cancel()
         overlay?.dispose()

@@ -5,12 +5,10 @@ internal enum class Refusal { PERMISSION, CALL, UNAVAILABLE }
 /** A brief interruption ends by itself. After a lasting one, audio has to be asked for again. */
 internal enum class Interruption { BRIEF, LASTING }
 
-internal sealed interface LiveMicrophoneEvent {
-    data object Interrupted : LiveMicrophoneEvent
-
-    data object Resumed : LiveMicrophoneEvent
-
-    data object HungUp : LiveMicrophoneEvent
+internal enum class LiveMicrophoneEvent(val wireName: String) {
+    INTERRUPTED("interrupted"),
+    RESUMED("resumed"),
+    HUNG_UP("hungUp")
 }
 
 internal interface MicrophoneService {
@@ -65,7 +63,7 @@ internal class LiveMicrophone(
     fun hangUp() {
         if (!held) return
         stop()
-        emit(LiveMicrophoneEvent.HungUp)
+        emit(LiveMicrophoneEvent.HUNG_UP)
     }
 
     fun resume() {
@@ -76,6 +74,6 @@ internal class LiveMicrophone(
     private fun onInterruption(current: Interruption?) {
         if (!held || interruption == current) return
         interruption = current
-        emit(if (current == null) LiveMicrophoneEvent.Resumed else LiveMicrophoneEvent.Interrupted)
+        emit(if (current == null) LiveMicrophoneEvent.RESUMED else LiveMicrophoneEvent.INTERRUPTED)
     }
 }

@@ -110,15 +110,13 @@ internal data class ScreenWindow(
 internal data class ScreenCapture(
     val display: ScreenArea,
     val windows: List<ScreenWindow>,
-    val isKeyboardOpen: Boolean = false,
     val isComplete: Boolean = true
 ) {
     /** Without the assistant's sheet and its keyboard, which no picture shows and which close. */
     fun underSheet() = copy(
         windows = windows.filterNot {
             it.kind == WindowKind.APOLLO || it.kind == WindowKind.KEYBOARD
-        },
-        isKeyboardOpen = false
+        }
     )
 }
 

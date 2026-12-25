@@ -24,93 +24,53 @@ internal open class DockPlace(rightEdge: Boolean, verticalPosition: Float) {
     }
 }
 
-internal class CollapsedBubble : DockedBubble {
-    private val preferences: OverlayPreferences?
-
-    constructor(context: Context) : super(context) {
-        preferences = null
-    }
-
-    constructor(
-        context: Context,
-        type: Int,
-        preferences: OverlayPreferences,
-        dismiss: () -> Unit
-    ) : super(context) {
-        this.preferences = preferences
-        dock = BubbleDock(type, preferences::dock, dismissAll = true, dismiss)
-    }
-
-    override fun show() {
-        val preferences = checkNotNull(preferences)
-        val unread = preferences.count
-        val selected = preferences.front
-        val front = if (selected.id != null && preferences.pendingReply(selected.id)) {
-            selected.copy(status = BubbleStatus.UNREAD)
-        } else {
-            selected
-        }
-        contentDescription = buildString {
-            append("Open ${front.name(context)}")
-            if (front.status == BubbleStatus.WORKING) append(", working")
-            if (unread > 0) append(", $unread unread")
-        }
-        if (busy) return
-        faces(front, preferences.dark, unread, trailFollowers(front, preferences.threads))
-        super.show()
-        preferences.onBubbleChanged?.invoke()
-    }
-}
-
 internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
-    protected var dock: BubbleDock? = null
-    protected val busy get() = checkNotNull(dock).busy
-    val center get() = checkNotNull(dock).center
+    protected lateinit var dock: BubbleDock
+    protected val busy get() = dock.busy
+    val center get() = dock.center
 
     protected open val ignoresTouch get() = false
     protected open val hangsUp get() = false
-    val dragged get() = checkNotNull(dock).dragging
+    val dragged get() = dock.dragging
 
     /** The bubble was docked, or the user started to drag it. */
     protected open fun onPlaced() = Unit
 
     /** Where the bubble is on the screen right now, also while it is dragged. */
-    protected val spot get() = checkNotNull(dock).spot
+    protected val spot get() = dock.spot
 
-    open fun show() = checkNotNull(dock).attach()
+    open fun show() = dock.attach()
 
-    fun hide() = checkNotNull(dock).hide()
+    fun hide() = dock.hide()
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        dock?.reposition()
+        dock.reposition()
     }
 
     override fun getAccessibilityClassName(): CharSequence = Button::class.java.name
 
     override fun performClick(): Boolean {
-        dock?.captureAnchor()
+        dock.captureAnchor()
         return super.performClick()
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        val activeDock = dock ?: return super.onTouchEvent(event)
         if (ignoresTouch) event.action = MotionEvent.ACTION_CANCEL
-        return if (activeDock.detectTap(event)) onTap(event) else true
+        return if (dock.detectTap(event)) onTap(event) else true
     }
 
     /** A tap that ended with [release]. */
     protected open fun onTap(release: MotionEvent) = super.performClick()
 
     protected inner class BubbleDock(
-        type: Int,
         private val home: () -> DockPlace,
         private val dismissAll: Boolean,
         private val dismiss: () -> Unit,
         private val avoided: () -> DockPlace? = { null }
     ) {
         private val windows = requireNotNull(context.getSystemService(WindowManager::class.java))
-        private val window = floatingWindow(type)
+        private val window = floatingWindow()
         private val slop = ViewConfiguration.get(context).scaledTouchSlop
         private var screen = Rect()
         private val screenWidth get() = screen.width()
@@ -177,7 +137,6 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
         fun reposition() {
             stopTracking()
             screen = windows.safeArea()
-            window.fitSafeArea()
             window.width = (BUBBLE_DIAMETER * density).roundToInt()
             window.height = (inset * 2).roundToInt()
             window.x = if (rightEdge) screenWidth - window.width else 0

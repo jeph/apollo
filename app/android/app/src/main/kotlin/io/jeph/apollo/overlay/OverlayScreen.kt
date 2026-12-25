@@ -16,16 +16,13 @@ internal const val OVERLAY_TYPE = LayoutParams.TYPE_APPLICATION_OVERLAY
 internal val SAFE_AREA get() = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
 
 /** A window of its own size over other apps, placed inside the safe area. */
-internal fun floatingWindow(type: Int) = LayoutParams(
-    type,
+internal fun floatingWindow() = LayoutParams(
+    OVERLAY_TYPE,
     LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_HARDWARE_ACCELERATED,
     PixelFormat.TRANSLUCENT
 ).apply {
     gravity = Gravity.getAbsoluteGravity(Gravity.TOP or Gravity.START, View.LAYOUT_DIRECTION_LTR)
     setCanPlayMoveAnimation(false)
-}
-
-internal fun LayoutParams.fitSafeArea() {
     setFitInsetsTypes(SAFE_AREA)
     setFitInsetsIgnoringVisibility(true)
 }

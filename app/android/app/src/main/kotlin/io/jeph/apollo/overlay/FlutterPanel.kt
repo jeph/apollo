@@ -48,7 +48,6 @@ internal class FlutterPanel(
     private val clipboard by lazy {
         requireNotNull(context.getSystemService(ClipboardManager::class.java))
     }
-    private val attachments = app.attachments.attach(engine.dartExecutor.binaryMessenger)
 
     init {
         surface.isScrollContainer = true
@@ -79,7 +78,6 @@ internal class FlutterPanel(
     }
 
     fun dispose() {
-        attachments.setMethodCallHandler(null)
         engine.platformChannel.channel.setMethodCallHandler(null)
     }
 

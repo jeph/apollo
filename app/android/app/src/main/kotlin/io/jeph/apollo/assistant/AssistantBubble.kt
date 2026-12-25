@@ -22,7 +22,6 @@ import io.jeph.apollo.overlay.ApolloApplication
 import io.jeph.apollo.overlay.BUBBLE_DIAMETER
 import io.jeph.apollo.overlay.DockPlace
 import io.jeph.apollo.overlay.DockedBubble
-import io.jeph.apollo.overlay.OVERLAY_TYPE
 import io.jeph.apollo.overlay.afterFrame
 import io.jeph.apollo.overlay.overlayContext
 import io.jeph.apollo.overlay.safeArea
@@ -218,7 +217,7 @@ internal class AssistantBubble(
             }
 
             init {
-                dock = BubbleDock(OVERLAY_TYPE, ::home, dismissAll = false, ::remove, ::chats)
+                dock = BubbleDock(::home, dismissAll = false, ::remove, ::chats)
                 drawLeader = draw@{ canvas ->
                     if (app.assistant.sheet?.landing == true) return@draw
                     val scale = 1 / density

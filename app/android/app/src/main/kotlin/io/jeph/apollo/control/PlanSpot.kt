@@ -5,11 +5,8 @@ internal class PlanSpot(private val apps: PhoneApps, private val action: PhoneAc
     private val screen = now.screen
 
     /** A touch is judged by what is under the finger, whichever element it was meant for. */
-    fun doing(deed: Deed, element: ListedElement?): Plan = when {
-        deed is Deed.Touch -> at(deed.from, deed)
-        element == null -> inFront(deed)
-        else -> on(element, deed)
-    }
+    fun doing(deed: Deed, element: ListedElement?): Plan =
+        if (deed is Deed.Touch) at(deed.from, deed) else on(requireNotNull(element), deed)
 
     fun on(element: ListedElement, deed: Deed): Plan {
         val window = screen.windowOf(element)

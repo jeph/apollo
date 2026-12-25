@@ -1,7 +1,6 @@
 package io.jeph.apollo.overlay
 
 import android.app.AppOpsManager
-import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -20,6 +19,7 @@ import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import io.jeph.apollo.MainActivity
 import io.jeph.apollo.R
+import io.jeph.apollo.live.startsInForeground
 
 class BubbleService : Service() {
     private val app get() = application as ApolloApplication
@@ -34,7 +34,7 @@ class BubbleService : Service() {
             }
         }
     }
-    private var bubble: CollapsedBubble? = null
+    private var bubble: DockedBubble? = null
     private var foreground = false
 
     override fun onCreate() {
@@ -58,7 +58,7 @@ class BubbleService : Service() {
         return START_STICKY
     }
 
-    private fun refreshBubble(): CollapsedBubble? {
+    private fun refreshBubble(): DockedBubble? {
         preferences.collapsedBubble = null
         val covered = preferences.activityVisible || app.assistant.sheet?.visible == true
         if (covered || !preferences.enabled) {
@@ -82,16 +82,38 @@ class BubbleService : Service() {
         }
     }
 
-    private fun createBubble(): CollapsedBubble {
+    private fun createBubble(): DockedBubble {
         val context = overlayContext()
-        return CollapsedBubble(context, OVERLAY_TYPE, preferences) { stopSelf() }.apply {
-            setOnClickListener { expand(context, OVERLAY_TYPE) }
+        return object : DockedBubble(context) {
+            init {
+                dock = BubbleDock(preferences::dock, dismissAll = true, ::stopSelf)
+                setOnClickListener { expand(context) }
+            }
+
+            override fun show() {
+                val unread = preferences.count
+                val selected = preferences.front
+                val front = if (selected.id != null && preferences.pendingReply(selected.id)) {
+                    selected.copy(status = BubbleStatus.UNREAD)
+                } else {
+                    selected
+                }
+                contentDescription = buildString {
+                    append("Open ${front.name(context)}")
+                    if (front.status == BubbleStatus.WORKING) append(", working")
+                    if (unread > 0) append(", $unread unread")
+                }
+                if (busy) return
+                faces(front, preferences.dark, unread, trailFollowers(front, preferences.threads))
+                super.show()
+                preferences.onBubbleChanged?.invoke()
+            }
         }
     }
 
-    private fun expand(context: Context, type: Int) {
+    private fun expand(context: Context) {
         if (preferences.activityVisible || !Settings.canDrawOverlays(context)) return
-        val panel = app.bubbleWindow ?: BubbleWindow(app, context, type).also {
+        val panel = app.bubbleWindow ?: BubbleWindow(app, context).also {
             app.bubbleWindow = it
         }
         panel.show()
@@ -112,7 +134,7 @@ class BubbleService : Service() {
     private fun enterForeground(): Boolean {
         if (foreground) return true
         val notification = notification()
-        foreground = tryForegroundStart {
+        foreground = startsInForeground {
             startForeground(
                 NOTIFICATION_ID,
                 notification,
@@ -148,27 +170,12 @@ class BubbleService : Service() {
         private const val NOTIFICATION_ID = 0x41504F4C
 
         fun start(context: Context) {
-            val preferences = (context.applicationContext as ApolloApplication).overlayPreferences
-            if (!preferences.enabled || !Settings.canDrawOverlays(context)) {
-                stop(context)
-                return
-            }
             val intent = Intent(context, BubbleService::class.java)
-            tryForegroundStart { context.startForegroundService(intent) }
+            startsInForeground { context.startForegroundService(intent) }
         }
 
         fun stop(context: Context) {
             context.stopService(Intent(context, BubbleService::class.java))
-        }
-
-        private inline fun tryForegroundStart(start: () -> Unit): Boolean {
-            try {
-                start()
-                return true
-            } catch (error: ForegroundServiceStartNotAllowedException) {
-                Log.w(TAG, "Android restricted the background start of bubbles", error)
-                return false
-            }
         }
     }
 }

@@ -9,10 +9,8 @@ import android.view.Display
 import io.jeph.apollo.assistant.AssistantSheet
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val ATTEMPTS = 3
@@ -50,12 +48,9 @@ internal class ServiceShots(
 
     private val shots = SpacedShots(scope, SystemClock::uptimeMillis, ::take)
 
-    suspend fun ofScreen(since: Long): Shot<Bitmap> = of(Target.Screen, since)
+    suspend fun ofScreen(since: Long): Shot<Bitmap> = shots.of(Target.Screen, since)
 
-    suspend fun ofWindow(id: Int, since: Long): Shot<Bitmap> = of(Target.Window(id), since)
-
-    private suspend fun of(target: Target, since: Long): Shot<Bitmap> =
-        withContext(Dispatchers.Main.immediate) { shots.of(target, since) }
+    suspend fun ofWindow(id: Int, since: Long): Shot<Bitmap> = shots.of(Target.Window(id), since)
 
     private suspend fun take(target: Target): Shot<Bitmap> = when (target) {
         Target.Screen -> withoutSheet { shoot(target) }

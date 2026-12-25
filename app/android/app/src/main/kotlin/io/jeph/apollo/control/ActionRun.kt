@@ -114,9 +114,7 @@ internal class ActionRun(
             do {
                 tools.activity.settle(Pace.APP_START)
                 val screen = look().screen
-                val isUp = screen.packageName == deed.app?.app?.packageName ||
-                    screen.packageName != before.packageName
-            } while (!isUp || screen.listed.isEmpty())
+            } while (!deed.isUp(before, screen) || screen.listed.isEmpty())
         }
     }
 
@@ -135,7 +133,6 @@ internal class ActionRun(
 
     private fun Plan.failure(before: Sight, after: Sight): String? {
         val area = scrolled?.element?.area ?: before.display
-        val stayed = after.screen.packageName == before.screen.packageName
         return when {
             action is PhoneAction.Scroll ->
                 AT_THE_END.takeIf {
@@ -143,10 +140,7 @@ internal class ActionRun(
                         after.screen.standsStillSince(before.screen, area)
                 }
 
-            deed is Deed.Launch ->
-                NOT_OPENED.takeIf {
-                    stayed && after.screen.packageName != deed.app?.app?.packageName
-                }
+            deed is Deed.Launch -> NOT_OPENED.takeIf { !deed.isUp(before.screen, after.screen) }
 
             else -> null
         }
@@ -161,3 +155,6 @@ internal class ActionRun(
     private suspend fun refused(error: PhoneError, detail: String?, sight: Sight?) =
         PhoneOutcome.Refused(error, detail, sight?.let { tools.seen.share(it) })
 }
+
+private fun Deed.Launch.isUp(before: Screen, now: Screen) =
+    now.packageName == app?.app?.packageName || now.packageName != before.packageName

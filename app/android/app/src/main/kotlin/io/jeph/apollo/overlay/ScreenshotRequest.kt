@@ -27,7 +27,6 @@ internal class ScreenshotRequest(private val activity: FragmentActivity) {
     private var consent: Intent? = null
     private var connection: CaptureConnection? = null
     private var asking = false
-    val pending get() = response != null
 
     private val permission = activity.registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -44,7 +43,7 @@ internal class ScreenshotRequest(private val activity: FragmentActivity) {
     }
 
     fun request(reply: MethodChannel.Result) {
-        if (pending || !activity.hasWindowFocus()) {
+        if (!activity.hasWindowFocus()) {
             reply.success(null)
             return
         }
@@ -55,11 +54,8 @@ internal class ScreenshotRequest(private val activity: FragmentActivity) {
         armTimeout()
         activity.window.decorView.afterFrame {
             if (response !== reply) return@afterFrame
-            val manager = activity.getSystemService(MediaProjectionManager::class.java)
-            if (manager == null) {
-                finish(failed = true)
-                return@afterFrame
-            }
+            val manager =
+                requireNotNull(activity.getSystemService(MediaProjectionManager::class.java))
             val config = MediaProjectionConfig.createConfigForDefaultDisplay()
             val intent = manager.createScreenCaptureIntent(config)
             asking = true

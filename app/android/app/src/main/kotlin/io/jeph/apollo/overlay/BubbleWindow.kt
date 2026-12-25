@@ -19,14 +19,10 @@ import androidx.core.content.ContextCompat
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
-internal class BubbleWindow(
-    private val app: ApolloApplication,
-    private val context: Context,
-    type: Int
-) {
+internal class BubbleWindow(private val app: ApolloApplication, private val context: Context) {
     private val windows = requireNotNull(context.getSystemService(WindowManager::class.java))
     private val params = WindowParams(
-        type,
+        OVERLAY_TYPE,
         WindowParams.FLAG_HARDWARE_ACCELERATED or WindowParams.FLAG_LAYOUT_IN_SCREEN,
         PixelFormat.TRANSLUCENT
     ).apply {

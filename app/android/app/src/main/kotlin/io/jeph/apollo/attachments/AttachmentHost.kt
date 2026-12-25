@@ -11,9 +11,8 @@ import java.io.IOException
 import java.util.concurrent.Executor
 
 internal class AttachmentHost(private val context: Context, private val worker: Executor) {
-    fun attach(messenger: BinaryMessenger): MethodChannel {
-        val channel = MethodChannel(messenger, "apollo/attachments")
-        channel.setMethodCallHandler { call, reply ->
+    fun attach(messenger: BinaryMessenger) {
+        MethodChannel(messenger, "apollo/attachments").setMethodCallHandler { call, reply ->
             val directory = when (call.method) {
                 "pdfPage" -> return@setMethodCallHandler worker.execute {
                     renderPdfPage(call, reply)
@@ -27,7 +26,6 @@ internal class AttachmentHost(private val context: Context, private val worker: 
             }
             save(call, directory, reply)
         }
-        return channel
     }
 
     private fun save(call: MethodCall, directory: String, reply: MethodChannel.Result) {

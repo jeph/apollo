@@ -65,12 +65,7 @@ internal class LiveHost(app: ApolloApplication) {
     }
 
     private fun send(event: LiveMicrophoneEvent) {
-        val channel = channel ?: return
-        when (event) {
-            LiveMicrophoneEvent.Interrupted -> channel.invokeMethod("interrupted", null)
-            LiveMicrophoneEvent.Resumed -> channel.invokeMethod("resumed", null)
-            LiveMicrophoneEvent.HungUp -> channel.invokeMethod("hungUp", null)
-        }
+        channel?.invokeMethod(event.wireName, null)
     }
 }
 

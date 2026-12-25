@@ -45,6 +45,7 @@ open class ApolloApplication : Application() {
         chatEngine = it
         // LiveService owns the audio mode, focus and output. WebRTC would fight it.
         AudioSwitchManager.setAudioSessionManagementEnabled(false)
+        attachments.attach(it.dartExecutor.binaryMessenger)
         shares.attach(it.dartExecutor.binaryMessenger)
         assistant.attach(it.dartExecutor.binaryMessenger)
         control.attach(it.dartExecutor.binaryMessenger)
@@ -177,9 +178,9 @@ class OverlayPreferences(context: Context) : SharedPreferences.OnSharedPreferenc
     var expanded = false
     var activityVisible = false
         private set
-    internal var refreshBubble: (() -> CollapsedBubble?)? = null
+    internal var refreshBubble: (() -> DockedBubble?)? = null
     internal var onBubbleChanged: (() -> Unit)? = null
-    internal var collapsedBubble: CollapsedBubble? = null
+    internal var collapsedBubble: DockedBubble? = null
     internal val dock = DockPlace(rightEdge = true, verticalPosition = 0.47f)
     internal var threads = emptyList<BubbleFace>()
     internal var front = BubbleFace.LAUNCHER
@@ -188,7 +189,7 @@ class OverlayPreferences(context: Context) : SharedPreferences.OnSharedPreferenc
     internal var scrim = 0
     var onDisabled: (() -> Unit)? = null
 
-    internal fun updateActivityVisibility(visible: Boolean): CollapsedBubble? {
+    internal fun updateActivityVisibility(visible: Boolean): DockedBubble? {
         if (activityVisible == visible) return null
         activityVisible = visible
         return refreshBubble?.invoke().also { onBubbleChanged?.invoke() }

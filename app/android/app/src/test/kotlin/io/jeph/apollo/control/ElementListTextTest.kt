@@ -7,6 +7,15 @@ import org.junit.Test
 class ElementListTextTest {
     @Test
     fun shouldDescribeAMailInbox() {
+        val keyboard = ScreenWindow(
+            null,
+            ScreenArea(0, 1600, 1080, 2400),
+            layer = 2,
+            root = null,
+            kind = WindowKind.KEYBOARD
+        )
+        val capture = ScreenCapture(phone, listOf(keyboard, window(mailInbox())))
+
         assertEquals(
             """
             The keyboard is open.
@@ -19,7 +28,7 @@ class ElementListTextTest {
               [7] item "Your bank, Invoice 42 is due, Yesterday" selected
             [8] button "Compose"
             """.trimIndent(),
-            newLister().list(screenOf(mailInbox()).copy(isKeyboardOpen = true)).description.elements
+            newLister().list(capture).description.elements
         )
     }
 

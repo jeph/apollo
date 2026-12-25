@@ -6,16 +6,13 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
 
 internal class KeyboardHost(private val context: Context) : EventChannel.StreamHandler {
-    private var channel: EventChannel? = null
     private var events: EventChannel.EventSink? = null
 
     fun attach(messenger: BinaryMessenger) {
-        channel = EventChannel(messenger, "apollo/keyboard").also { it.setStreamHandler(this) }
+        EventChannel(messenger, "apollo/keyboard").setStreamHandler(this)
     }
 
     fun detach() {
-        channel?.setStreamHandler(null)
-        channel = null
         events = null
     }
 

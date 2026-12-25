@@ -34,15 +34,14 @@ internal fun captureScreen(
         .filter { it.isReadable() }
         .sortedByDescending { it.importance() }
         .mapNotNull { window -> walk.readWindow(window, ownPackages) }
-    val isKeyboardOpen = read.any { it.kind == WindowKind.KEYBOARD && !it.bounds.isEmpty }
-    val capture = ScreenCapture(display, read, isKeyboardOpen, walk.isComplete)
+    val capture = ScreenCapture(display, read, walk.isComplete)
     return if (isUnderSheet) capture.underSheet() else capture
 }
 
+// Apollo's own overlay moves away from wherever Apollo touches the screen.
 private fun AccessibilityWindowInfo.isReadable(): Boolean = when (type) {
     AccessibilityWindowInfo.TYPE_APPLICATION,
     AccessibilityWindowInfo.TYPE_INPUT_METHOD,
-    AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY,
     AccessibilityWindowInfo.TYPE_SYSTEM
     -> true
 
@@ -79,9 +78,6 @@ private class NodeWalk(
         val root = if (hasBudget()) window.getRoot(PREFETCHING) else null
         val packageName = root?.packageName?.toString()
         return when {
-            // Apollo's own overlay moves away from wherever Apollo touches the screen.
-            window.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY -> null
-
             packageName in ownPackages ->
                 ScreenWindow(packageName, area, window.layer, root = null, WindowKind.APOLLO)
 

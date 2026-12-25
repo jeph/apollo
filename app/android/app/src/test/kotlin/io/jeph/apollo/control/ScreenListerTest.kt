@@ -407,7 +407,13 @@ class ScreenListerTest {
         assertEquals("io.jeph.apollo", screen.packageAt(1000, 1650))
         assertEquals(WindowKind.APP, screen.windowKindAt(500, 500))
         assertEquals("com.mail", screen.packageName)
-        assertEquals("[1] button \"Delete\"", screen.description.elements)
+        assertEquals(
+            """
+            The keyboard is open.
+            [1] button "Delete"
+            """.trimIndent(),
+            screen.description.elements
+        )
     }
 
     @Test
