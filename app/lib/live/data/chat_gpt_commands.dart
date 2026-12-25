@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:apollo/live/data/chat_gpt_wording.dart';
-import 'package:apollo/live/data/sentences.dart';
+import 'package:apollo/live/domain/sentences.dart';
 import 'package:apollo/live/domain/telling.dart';
 
 /// OpenAI drops a text with more than 500 tokens. Normal text in any language

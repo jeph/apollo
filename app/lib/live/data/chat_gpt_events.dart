@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:apollo/config/domain/app_logger.dart';
-import 'package:apollo/live/data/sentences.dart';
 import 'package:apollo/live/domain/call_end.dart';
+import 'package:apollo/live/domain/sentences.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 
 const liveLogTag = 'live';

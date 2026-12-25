@@ -191,7 +191,7 @@ final class HermesLiveChat implements LiveChat {
     // Android's question can stay open for long, so nothing waits for that.
     if (!needsScreen) _earlierRequest = done.future;
     try {
-      final answer = await lookFirst(request.text, needsScreen: needsScreen);
+      final answer = await lookFirst(request.latest, needsScreen: needsScreen);
       if (answer is ForHermes) await earlier;
       final isStopped = _stops > stopsBefore;
       if (answer is ForHermes && !isStopped) {
@@ -203,7 +203,7 @@ final class HermesLiveChat implements LiveChat {
         );
       }
       if (answer is SeenOnScreen && !isStopped) {
-        _emit(NewsArrived(_newsFromScreen(requestId, request.text, answer)));
+        _emit(NewsArrived(_newsFromScreen(requestId, request.latest, answer)));
       }
       _emit(RequestFinished(requestId));
       return null;

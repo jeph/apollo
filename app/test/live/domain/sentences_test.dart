@@ -1,4 +1,4 @@
-import 'package:apollo/live/data/sentences.dart';
+import 'package:apollo/live/domain/sentences.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 List<String> _split(String text) => splitBetweenSentences(text, maxBytes: 500);

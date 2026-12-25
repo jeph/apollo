@@ -1,7 +1,7 @@
 import 'package:apollo/live/data/chat_gpt_commands.dart';
 import 'package:apollo/live/data/chat_gpt_wording.dart';
-import 'package:apollo/live/data/sentences.dart';
 import 'package:apollo/live/domain/screen_report.dart';
+import 'package:apollo/live/domain/sentences.dart';
 import 'package:apollo/live/domain/telling.dart';
 
 typedef _SentText = ({int bytes, void Function() sendShorter});

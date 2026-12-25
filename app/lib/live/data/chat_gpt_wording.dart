@@ -1,7 +1,7 @@
-import 'package:apollo/live/data/sentences.dart';
 import 'package:apollo/live/domain/news.dart';
 import 'package:apollo/live/domain/screen_report.dart';
 import 'package:apollo/live/domain/screen_share.dart';
+import 'package:apollo/live/domain/sentences.dart';
 import 'package:apollo/live/domain/telling.dart';
 
 const _maxRequestBytes = 120;

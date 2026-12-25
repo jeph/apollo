@@ -1,5 +1,6 @@
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/live/domain/plain_words.dart';
+import 'package:apollo/live/domain/sentences.dart';
 
 const _maxTextLength = 1000;
 
@@ -13,16 +14,20 @@ final _blanks = RegExp(r'[\s\p{Cc}]+', unicode: true);
 final _cutOff = RegExp(r'^(?:\S{0,40} |[\uDC00-\uDFFF])');
 final _endsInWord = RegExp(r'[\p{L}\p{M}\p{N}]$', unicode: true);
 
-/// A whole sentence and no question, so not one that was cut off either.
-final _statement = RegExp(
-  r"""^[^?？؟]*[.!。！][\p{Pe}\p{Pf}\p{Pi}"']*$""",
+final _questionMark = RegExp('[?？؟]');
+final _endsInQuestion = RegExp(
+  r'''[?？؟][\p{Pe}\p{Pf}"']*\s*$''',
   unicode: true,
 );
 
 /// What the user wants from Hermes, in everything they said since they last
-/// wanted something or the voice answered them itself.
+/// wanted something or the voice answered a question itself.
 typedef SpokenRequest = ({
   String text,
+
+  /// The end of it that the voice hasn't responded to. An earlier question
+  /// would keep the screen from being the whole answer.
+  String latest,
 
   /// The conversation that led to it. Empty when the voice said nothing in it.
   List<SpokenTurn> context,
@@ -79,13 +84,15 @@ final class CallTranscript {
       }
       said.add((index: index, text: _onOneLine(handedOver)));
     }
-    final answered = _lastAnswerBefore(said.last.index);
+    String join(int start) => _newest([
+      for (final turn in said)
+        if (turn.index >= start) turn.text,
+    ]).reduce((before, next) => '${_asSentence(before)} $next');
+    final end = said.last.index;
     final request = (
-      text: _newest([
-        for (final turn in said)
-          if (turn.index > answered) turn.text,
-      ]).reduce((before, next) => '${_asSentence(before)} $next'),
-      context: _contextBefore(said.last.index),
+      text: join(_startAfterResponse(end, onlyToQuestions: true)),
+      latest: join(_startAfterResponse(end, onlyToQuestions: false)),
+      context: _contextBefore(end),
       sinceQuestion: [
         for (final turn in said)
           if (turn.index >= _questionStart) turn.text,
@@ -106,11 +113,27 @@ final class CallTranscript {
     }
   }
 
-  /// A question from the voice is about the request, so that is no answer.
-  int _lastAnswerBefore(int end) => _turns.lastIndexWhere(
-    (turn) => !turn.isUser && _statement.hasMatch(turn.rest),
-    end - 1,
-  );
+  /// The transcript often lacks a question mark, and the voice may still wait
+  /// for the rest after a statement. Neither a question from the voice nor
+  /// words it could not finish settle anything.
+  int _startAfterResponse(int end, {required bool onlyToQuestions}) {
+    var start = end;
+    while (start > 0) {
+      final lastUser = _turns.lastIndexWhere((turn) => turn.isUser, start - 1);
+      final response = _wordsIn(lastUser + 1, start);
+      final isDone =
+          endsWithSentence(response) && !response.contains(_questionMark);
+      final answers =
+          !onlyToQuestions ||
+          lastUser >= 0 && _endsInQuestion.hasMatch(_turns[lastUser].rest);
+      if (isDone && answers) return start;
+      start = lastUser;
+    }
+    return 0;
+  }
+
+  String _wordsIn(int start, int end) =>
+      _turns.sublist(start, end).map((turn) => turn.rest).join(' ').trim();
 
   List<SpokenTurn> _contextBefore(int end) {
     final before = [

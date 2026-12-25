@@ -984,7 +984,7 @@ There is a file in the chat: times.csv.''',
       test('should not ask Hermes again after "$answer"', () async {
         final call = await _Call.start();
         call
-          ..userSays('What is the capital of Portugal')
+          ..userSays('What is the capital of Portugal?')
           ..voiceSays(answer);
 
         await call.ask('item_1', 'Find a train there');
@@ -992,13 +992,14 @@ There is a file in the chat: times.csv.''',
         final sent = call.gateway.sentMessages.single;
         expect(sent.text, 'Find a train there');
         expect(sent.callContext, [
-          (isUser: true, text: 'What is the capital of Portugal'),
+          (isUser: true, text: 'What is the capital of Portugal?'),
           (isUser: false, text: answer),
         ]);
       });
     }
 
     const unanswered = {
+      'waits': 'Okay.',
       'asks back': 'Sure. To Porto?',
       'asks back in Chinese': '好的。去波尔图吗？',
       'is cut off': 'Sure, to Por—',
@@ -1018,6 +1019,24 @@ There is a file in the chat: times.csv.''',
         );
       });
     }
+
+    test(
+      'should stay one request when a result follows the question',
+      () async {
+        final call = await _Call.start();
+        call
+          ..userSays("Can you text Ana that I'm late?")
+          ..voiceSays('To Ana Silva, shall I?')
+          ..voiceSays('Your train leaves at 9.', isTellingNews: true);
+
+        await call.ask('item_1', 'Yes.');
+
+        expect(
+          call.gateway.sentMessages.single.text,
+          "Can you text Ana that I'm late? Yes.",
+        );
+      },
+    );
 
     const lineBreaks = ['\n', '\r\n', '\v', '\u0085', '\u2028', '\u2029'];
     for (final lineBreak in lineBreaks) {
@@ -1164,7 +1183,7 @@ There is a file in the chat: times.csv.''',
       final call = await _Call.start();
       call
         ..look = ((_) async => seen)
-        ..userSays('When does the first one leave?')
+        ..userSays('When does the first one leave')
         ..voiceSays('At 14:02.');
 
       await call.ask('item_1', 'And this one?');
