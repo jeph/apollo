@@ -2076,8 +2076,8 @@ void main() {
     );
 
     testWidgets(
-      'should rename a conversation via long-press action sheet and show '
-      'validation and server conflict errors inline',
+      'should rename the only picked conversation and show validation and '
+      'server conflict errors inline',
       (tester) async {
         stack.gatewayClient.syncedConversations = [
           ChatConversationSummary(
@@ -2103,10 +2103,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Rename'), findsOneWidget);
-        expect(find.text('Delete'), findsOneWidget);
-
-        await tester.tap(find.text('Rename'));
+        await tester.tap(find.byTooltip('Rename'));
         await tester.pumpAndSettle();
 
         expect(find.text('Rename conversation'), findsOneWidget);
@@ -2138,6 +2135,7 @@ void main() {
         await settleLiveStreams(tester);
 
         expect(find.byType(AlertDialog), findsNothing);
+        expect(find.byTooltip('Clear selection'), findsNothing);
         expect(find.text('Lisbon Spring 🇵🇹'), findsOneWidget);
         expect(find.text('🚋'), findsNothing);
         expect(
@@ -2153,8 +2151,8 @@ void main() {
     );
 
     testWidgets(
-      'should delete a conversation after confirmation, surface conflict '
-      'errors, and clear active conversation if currently open',
+      'should delete the open conversation after confirmation, retrying when '
+      'Hermes refuses',
       (tester) async {
         stack.gatewayClient.syncedConversations = [
           ChatConversationSummary(
@@ -2191,13 +2189,12 @@ void main() {
               'cannot delete a conversation while Hermes is responding',
             );
         await tester.tap(find.text('Delete').last);
-        await tester.pumpAndSettle();
-        expect(
-          find.text('cannot delete a conversation while Hermes is responding'),
-          findsOneWidget,
-        );
+        await settleLiveStreams(tester);
+        expect(find.text('Not deleted'), findsOneWidget);
 
         stack.gatewayClient.deleteError = null;
+        await tester.tap(find.text('Try again'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Delete').last);
         await settleLiveStreams(tester);
 

@@ -37,6 +37,16 @@ These also work on phones and tablets with a keyboard attached. The iPhone and i
 | Esc | Esc | Clear the search, then return to the chat |
 | Return | Enter | Send the message |
 | ⇧Return | Shift+Enter | Start a new line |
+| ⌘-click | Ctrl+click | Select a conversation in the list, or stop selecting it |
+| ⇧-click | Shift+click | Select every conversation up to this one |
+
+You can also select a conversation by right-clicking it, or by pointing at it and clicking the circle. These keys work while conversations are selected and you aren't typing:
+
+| Mac, iPhone and iPad | Windows and Android | Action |
+| --- | --- | --- |
+| ⌘A | Ctrl+A | Select all conversations in the list |
+| ⌫ or ⌦ | Backspace or Delete | Delete the selected conversations |
+| Esc | Esc | Clear the selection |
 
 Click the menu button at the top left of the chat to open Conversations. In wide windows, click the split rectangle beside Apollo to collapse the sidebar. Messages and the composer stay centred in the remaining space. In windows narrower than 800 logical pixels, the list slides over the chat. Click the circular X to close it.
 

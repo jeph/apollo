@@ -640,6 +640,15 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 - The setting is Auto, Light or Dark. Auto follows the system appearance and is the default.
 - The conversation list has no large "New conversation" button. A small button at the top starts one; on wide screens the chat's own button does.
 
+### Selecting conversations
+
+- Hold a conversation to select it, then tap others to add or remove them. With a mouse, click the circle that appears on hover, right-click, or click with ⌘, Ctrl or Shift. See the [keyboard shortcuts](DESKTOP.md#keyboard-shortcuts).
+- The circle beside Today, Yesterday or Earlier selects that whole group. In search results, it selects the group's matches.
+- A bar shows what is selected and deletes it after a confirmation. With one conversation selected, it can also rename it. The bar floats at the bottom of the list on a phone and replaces the footer in the sidebar.
+- The selection stays when a foldable is folded or unfolded. Back clears it before leaving the list.
+- Hermes refuses to delete a conversation it is working on. Selecting a group skips those, and the confirmation names any that will stay.
+- The app deletes one conversation at a time. Any that fail stay selected to try again. Deleting needs a connection to Hermes.
+
 ### Inbox
 
 - The Inbox is the list of everything Hermes sent without being asked: scheduled jobs, reminders, and messages sent with `hermes send`. Hermes's Desktop and Web apps use the same name.

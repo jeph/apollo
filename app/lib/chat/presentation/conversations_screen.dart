@@ -21,6 +21,9 @@ import 'package:apollo/chat/presentation/chat_visibility.dart';
 import 'package:apollo/chat/presentation/conversation_avatar.dart';
 import 'package:apollo/chat/presentation/conversation_preview.dart';
 import 'package:apollo/chat/presentation/conversation_search_results.dart';
+import 'package:apollo/chat/presentation/conversation_selection.dart';
+import 'package:apollo/chat/presentation/conversation_selection_bar.dart';
+import 'package:apollo/chat/presentation/delete_conversations_dialog.dart';
 import 'package:apollo/chat/presentation/message_search_controller.dart';
 import 'package:apollo/chat/presentation/search_result_text.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
@@ -31,14 +34,6 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-
-typedef RenameConversationCallback = Future<String?> Function(
-  String conversationId,
-  String rawTitle,
-);
-typedef DeleteConversationCallback = Future<String?> Function(
-  String conversationId,
-);
 
 typedef SelectConversationCallback = void Function(
   String conversationId, {
@@ -55,6 +50,7 @@ class ConversationsScreen extends StatefulWidget {
     this.onOpenSettings,
     this.onOpenInbox,
     this.searchFocus,
+    this.selection,
     this.surface = ChatSurface.app,
     this.onCloseMenu,
     this.layout = ConversationListLayout.page,
@@ -66,6 +62,9 @@ class ConversationsScreen extends StatefulWidget {
   final SelectConversationCallback onSelectConversation;
   final VoidCallback? onOpenInbox;
   final FocusNode? searchFocus;
+
+  /// Outlives this list when it moves between the sidebar and its own page.
+  final ConversationSelection? selection;
   final VoidCallback? onCloseMenu;
   final ConversationListLayout layout;
   bool get sidebar =>
@@ -83,6 +82,9 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   final TextEditingController _searchController = TextEditingController();
   final GlobalKey<State<StatefulWidget>> _controlsKey = GlobalKey();
   final ScrollController _ownScroll = ScrollController();
+  final FocusNode _listFocus = FocusNode(skipTraversal: true);
+  late final ConversationSelection _selection =
+      widget.selection ?? ConversationSelection();
   String _searchQuery = '';
   late final MessageSearchController _messageSearch;
   late bool _isConnected;
@@ -98,7 +100,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     );
     _isConnected = widget.chatController.connectionSnapshot.isConnected;
     widget.chatController.conversationListChanges.addListener(
-      _handleConnectionChanged,
+      _handleListChanged,
     );
   }
 
@@ -107,10 +109,10 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.chatController == widget.chatController) return;
     oldWidget.chatController.conversationListChanges.removeListener(
-      _handleConnectionChanged,
+      _handleListChanged,
     );
     widget.chatController.conversationListChanges.addListener(
-      _handleConnectionChanged,
+      _handleListChanged,
     );
     _handleConnectionChanged();
   }
@@ -118,9 +120,11 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   @override
   void dispose() {
     widget.chatController.conversationListChanges.removeListener(
-      _handleConnectionChanged,
+      _handleListChanged,
     );
+    if (widget.selection == null) _selection.dispose();
     _messageSearch.dispose();
+    _listFocus.dispose();
     _ownScroll.dispose();
     _searchController
       ..removeListener(_handleSearchChanged)
@@ -141,6 +145,16 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         ? PrimaryScrollController.maybeOf(context)
         : _ownScroll;
     if (scroll != null && scroll.hasClients) scroll.jumpTo(0);
+  }
+
+  void _handleListChanged() {
+    if (_selection.isActive) {
+      _selection.retain({
+        for (final conversation in widget.chatController.conversations)
+          conversation.id,
+      });
+    }
+    _handleConnectionChanged();
   }
 
   void _handleConnectionChanged() {
@@ -175,32 +189,145 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       );
   }
 
-  Future<void> _openConversationActions(Conversation conversation) async {
-    final action = await showModalBottomSheet<_ConversationAction>(
-      context: context,
-      backgroundColor: context.apolloColors.bg,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(ApolloRadii.dialog),
-        ),
-      ),
-      builder: (sheetContext) => _ConversationActionSheet(
-        title: resolveConversationDisplayTitle(conversation),
-      ),
-    );
-    if (!mounted || action == null) {
-      return;
-    }
-    switch (action) {
-      case _ConversationAction.rename:
-        await _openRenameDialog(conversation);
-      case _ConversationAction.delete:
-        await _openDeleteDialog(conversation);
+  bool _isWorking(Conversation conversation) =>
+      widget.chatController.isConversationWorking(conversation.id);
+
+  List<Conversation> get _picked => [
+    for (final conversation in widget.chatController.conversations)
+      if (_selection.contains(conversation.id)) conversation,
+  ];
+
+  List<Conversation> get _listed => [
+    for (final entry in _listEntries(
+      conversations: widget.chatController.conversations,
+      now: widget.chatController.now(),
+    ))
+      if (entry is _ConversationTileEntry) entry.conversation,
+  ];
+
+  void _changeSelection(VoidCallback change) {
+    change();
+    if (_selection.isActive) {
+      if (!_listFocus.hasFocus) _listFocus.requestFocus();
+    } else if (isDesktop && _listFocus.hasFocus) {
+      _listFocus.unfocus(
+        disposition: UnfocusDisposition.previouslyFocusedChild,
+      );
     }
   }
 
-  Future<void> _openRenameDialog(Conversation conversation) async {
-    await showDialog<void>(
+  void _handleRowTap(Conversation conversation, MessageMatch? match) {
+    final keyboard = HardwareKeyboard.instance;
+    final picks =
+        _selection.isActive ||
+        keyboard.isShiftPressed ||
+        (usesCommandKey ? keyboard.isMetaPressed : keyboard.isControlPressed);
+    if (picks) return _pick(conversation);
+    widget.onSelectConversation(conversation.id, messageId: match?.messageId);
+  }
+
+  void _pick(Conversation conversation) => _changeSelection(() {
+    if (!HardwareKeyboard.instance.isShiftPressed) {
+      return _selection.toggle(conversation.id);
+    }
+    _selection.extendTo(
+      conversation.id,
+      visible: [for (final listed in _listed) listed.id],
+      from: widget.sidebar ? widget.chatController.activeConversationId : null,
+    );
+  });
+
+  /// Hermes can't delete a chat it is working on, so picking many skips those.
+  Set<String> _pickable(List<Conversation> conversations) {
+    final idle = {
+      for (final conversation in conversations)
+        if (!_isWorking(conversation)) conversation.id,
+    };
+    if (idle.isNotEmpty) return idle;
+    return {for (final conversation in conversations) conversation.id};
+  }
+
+  SelectionMarkState _markFor(List<Conversation> conversations) {
+    if (_pickable(conversations).every(_selection.contains)) {
+      return SelectionMarkState.all;
+    }
+    return conversations.any((each) => _selection.contains(each.id))
+        ? SelectionMarkState.some
+        : SelectionMarkState.none;
+  }
+
+  void _toggleSection(List<Conversation> conversations) => _changeSelection(
+    () => _selection.setAll(
+      _pickable(conversations),
+      picked: _markFor(conversations) != SelectionMarkState.all,
+    ),
+  );
+
+  KeyEventResult _handleSelectionKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent || !_selection.isActive) {
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      _changeSelection(_selection.clear);
+      return KeyEventResult.handled;
+    }
+    final focused = FocusManager.instance.primaryFocus?.context;
+    if (focused?.findAncestorStateOfType<EditableTextState>() != null) {
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.delete ||
+        event.logicalKey == LogicalKeyboardKey.backspace) {
+      unawaited(_deletePicked());
+      return KeyEventResult.handled;
+    }
+    if (appShortcut(LogicalKeyboardKey.keyA)
+        .accepts(event, HardwareKeyboard.instance)) {
+      _changeSelection(
+        () => _selection.setAll(_pickable(_listed), picked: true),
+      );
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  Future<void> _deletePicked() async {
+    final picked = _picked;
+    final deleting = picked.where((each) => !_isWorking(each)).toList();
+    if (deleting.isEmpty ||
+        !_isConnected ||
+        _selection.deletion == ConversationDeletion.running) {
+      return;
+    }
+    // Folding can replace this list before the answer or the last deletion.
+    final selection = _selection;
+    final chatController = widget.chatController;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => DeleteConversationsDialog(
+        deleting: deleting.map(resolveConversationDisplayTitle).toList(),
+        keeping: picked
+            .where((each) => !deleting.contains(each))
+            .map(resolveConversationDisplayTitle)
+            .toList(),
+      ),
+    );
+    if (!(confirmed ?? false)) return;
+    final ids = {for (final conversation in deleting) conversation.id};
+    selection.startDeletion(ids);
+    final failed = await chatController.deleteConversations(ids);
+    void finish() => selection.finishDeletion(ids, failed: failed);
+    mounted ? _changeSelection(finish) : finish();
+  }
+
+  Future<void> _renamePicked() async {
+    final conversation = _picked.singleOrNull;
+    if (conversation == null) return;
+    final renamed = await _openRenameDialog(conversation);
+    if (renamed && mounted) _changeSelection(_selection.clear);
+  }
+
+  Future<bool> _openRenameDialog(Conversation conversation) async {
+    final renamed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => _RenameConversationDialog(
         initialTitle: conversation.title?.trim() ?? '',
@@ -210,17 +337,16 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         ),
       ),
     );
+    return renamed ?? false;
   }
 
-  Future<void> _openDeleteDialog(Conversation conversation) async {
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => _DeleteConversationDialog(
-        conversationTitle: resolveConversationDisplayTitle(conversation),
-        onConfirm: () =>
-            widget.chatController.deleteConversation(conversation.id),
-      ),
+  void _deleteOnly(Conversation conversation) {
+    _changeSelection(
+      () => _selection
+        ..clear()
+        ..add(conversation.id),
     );
+    unawaited(_deletePicked());
   }
 
   List<_ConversationListEntry> _listEntries({
@@ -265,7 +391,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     MessageMatch? Function(Conversation)? matchIn,
   ]) sync* {
     if (conversations.isEmpty) return;
-    yield _SectionHeaderEntry(label);
+    yield _SectionHeaderEntry(label, conversations);
     for (final conversation in conversations) {
       yield _ConversationTileEntry(
         conversation,
@@ -299,6 +425,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       listenable: Listenable.merge([
         widget.chatController.conversationListChanges,
         _messageSearch,
+        _selection,
       ]),
       builder: (context) {
         final allConversations = widget.chatController.conversations;
@@ -308,7 +435,17 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
           items: _listEntries(conversations: allConversations, now: now),
           now: now,
         );
-        return _buildLayout(_buildControls(), content);
+        return PopScope(
+          canPop: !_selection.isActive,
+          onPopInvokedWithResult: (popped, _) {
+            if (!popped) _changeSelection(_selection.clear);
+          },
+          child: Focus(
+            focusNode: _listFocus,
+            onKeyEvent: _handleSelectionKey,
+            child: _buildLayout(_buildControls(), content),
+          ),
+        );
       },
     );
     if (widget.card) return list;
@@ -329,7 +466,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       final open? => _InboxTile(
         cards: widget.chatController.inboxCards,
         selected: widget.sidebar ? widget.chatController.showingInbox : null,
-        onTap: open,
+        onTap: _selection.isActive ? null : open,
       ),
       null => null,
     };
@@ -362,10 +499,12 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     final colors = context.apolloColors;
     // Search results come and go, so a card keeps its height meanwhile.
     final fitsContent = widget.card && _searchQuery.isEmpty;
+    final bar = _selection.isActive ? _buildSelectionBar() : null;
+    final barMargin = MediaQuery.paddingOf(context).bottom + 8;
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxHeight < 360;
-        return Column(
+        final list = Column(
           mainAxisSize: fitsContent ? MainAxisSize.min : MainAxisSize.max,
           children: [
             if (!compact) controls,
@@ -388,17 +527,114 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 ),
               ),
             ),
-            if (widget.onOpenSettings case final open? when widget.sidebar)
-              SafeArea(
-                top: false,
-                child: _SidebarFooter(
-                  connection: widget.chatController.connectionSnapshot.state,
-                  onOpenSettings: open,
-                ),
-              ),
+            if (widget.sidebar)
+              SafeArea(top: false, child: _animateBar(bar ?? _buildFooter()))
+            else if (bar != null)
+              SizedBox(height: barMargin + ConversationSelectionBar.height),
+          ],
+        );
+        if (widget.sidebar) return list;
+        return Stack(
+          fit: StackFit.passthrough,
+          children: [
+            list,
+            Positioned(
+              left: 8,
+              right: 8,
+              bottom: barMargin,
+              child: _animateBar(bar),
+            ),
           ],
         );
       },
+    );
+  }
+
+  Widget? _buildFooter() {
+    final openSettings = widget.onOpenSettings;
+    if (openSettings == null) return null;
+    return _SidebarFooter(
+      connection: widget.chatController.connectionSnapshot.state,
+      onOpenSettings: openSettings,
+    );
+  }
+
+  Widget _animateBar(Widget? bar) => AnimatedSwitcher(
+    duration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 180),
+    switchInCurve: Curves.easeOutCubic,
+    switchOutCurve: Curves.easeInCubic,
+    transitionBuilder: (child, animation) => FadeTransition(
+      opacity: animation,
+      child: SlideTransition(
+        position: animation.drive(
+          Tween(begin: const Offset(0, 0.4), end: Offset.zero),
+        ),
+        child: child,
+      ),
+    ),
+    child: bar ?? const SizedBox.shrink(),
+  );
+
+  Widget _buildSelectionBar() {
+    final picked = _picked;
+    final single = picked.singleOrNull;
+    final deletion = _selection.deletion;
+    final isDeleting = deletion == ConversationDeletion.running;
+    final canDelete = _isConnected && !isDeleting && !picked.every(_isWorking);
+    final SelectionNote? note;
+    if (isDeleting) {
+      note = (text: 'Deleting…', isError: false);
+    } else if (!_isConnected) {
+      note = (text: 'Hermes is offline', isError: false);
+    } else if (deletion == ConversationDeletion.failed) {
+      note = (text: 'Not deleted', isError: true);
+    } else if (!canDelete) {
+      note = (text: 'Hermes is working', isError: false);
+    } else {
+      note = null;
+    }
+    final bar = ConversationSelectionBar(
+      title: single == null
+          ? '${picked.length} selected'
+          : resolveConversationDisplayTitle(single),
+      note: note,
+      deleteLabel: deletion == ConversationDeletion.failed
+          ? 'Try again'
+          : 'Delete',
+      compact: widget.sidebar,
+      onClear: () => _changeSelection(_selection.clear),
+      onRename: single == null || isDeleting
+          ? null
+          : () => unawaited(_renamePicked()),
+      onDelete: canDelete ? () => unawaited(_deletePicked()) : null,
+    );
+    if (!widget.sidebar) return bar;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      child: bar,
+    );
+  }
+
+  Widget _buildSectionHeader(_SectionHeaderEntry section) {
+    final colors = context.apolloColors;
+    final style = ApolloTypography.sectionLabel(colors);
+    return _SectionHeader(
+      label: section.label,
+      style: isDesktop
+          ? style.copyWith(fontSize: 12, color: colors.ink2)
+          : style,
+      padding: isDesktop
+          ? const EdgeInsets.fromLTRB(16, 13, 16, 5)
+          : EdgeInsets.fromLTRB(
+              widget.card ? 8 : 12,
+              widget.card ? 11 : 21,
+              widget.card ? 8 : 12,
+              5,
+            ),
+      mark: _selection.isActive ? _markFor(section.conversations) : null,
+      onToggle: () => _toggleSection(section.conversations),
     );
   }
 
@@ -432,49 +668,32 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       );
     }
 
-    final colors = context.apolloColors;
     final sidebar = widget.sidebar;
-    final inset = isDesktop
-        ? 12.0
-        : sidebar
+    final inset = sidebar && !isDesktop
         ? 10.0
         : widget.card
         ? 8.0
-        : 24.0;
+        : 12.0;
+    final selecting = _selection.isActive;
     final activeId = widget.chatController.activeConversationId;
     return SliverPadding(
       padding: EdgeInsets.fromLTRB(
         inset,
         0,
         inset,
-        MediaQuery.paddingOf(context).bottom + 20,
+        selecting ? 12 : MediaQuery.paddingOf(context).bottom + 20,
       ),
       sliver: SliverList.builder(
         itemCount: items.length,
         itemBuilder: (context, index) => switch (items[index]) {
-          _SectionHeaderEntry(:final label) => Padding(
-            padding: isDesktop
-                ? const EdgeInsets.fromLTRB(16, 14, 0, 6)
-                : EdgeInsets.fromLTRB(
-                    sidebar
-                        ? 12
-                        : widget.card
-                        ? 8
-                        : 0,
-                    widget.card ? 12 : 22,
-                    0,
-                    6,
-                  ),
-            child: Text(
-              label,
-              style: isDesktop
-                  ? ApolloTypography.sectionLabel(colors)
-                        .copyWith(fontSize: 12, color: colors.ink2)
-                  : ApolloTypography.sectionLabel(colors),
-            ),
-          ),
+          final _SectionHeaderEntry section => _buildSectionHeader(section),
           _PartialSearchEntry(:final isOffline) => Padding(
-            padding: EdgeInsets.only(top: isDesktop ? 14 : 16),
+            padding: EdgeInsets.fromLTRB(
+              sidebar || widget.card ? 0 : 12,
+              isDesktop ? 14 : 16,
+              sidebar || widget.card ? 0 : 12,
+              0,
+            ),
             child: _PartialSearchNotice(isOffline: isOffline),
           ),
           _MoreResultsEntry(:final shown) => _MoreResultsLoader(
@@ -499,6 +718,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
               match: match,
               now: now,
               selected: sidebar ? activeId == conversation.id : null,
+              isPicked: selecting ? _selection.contains(conversation.id) : null,
               isUnread: widget.chatController.isConversationUnread(
                 conversation.id,
               ),
@@ -514,14 +734,12 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
               liveActivitySteps: widget.chatController.liveActivityStepsFor(
                 conversation.id,
               ),
-              onTap: () => widget.onSelectConversation(
-                conversation.id,
-                messageId: match?.messageId,
-              ),
-              onOpenActions: () =>
-                  unawaited(_openConversationActions(conversation)),
+              onTap: () => _handleRowTap(conversation, match),
+              onTogglePicked: () => _pick(conversation),
+              onPick: () =>
+                  _changeSelection(() => _selection.add(conversation.id)),
               onRename: () => unawaited(_openRenameDialog(conversation)),
-              onDelete: () => unawaited(_openDeleteDialog(conversation)),
+              onDelete: () => _deleteOnly(conversation),
             ),
         },
       ),
@@ -534,9 +752,10 @@ sealed class _ConversationListEntry {
 }
 
 final class _SectionHeaderEntry extends _ConversationListEntry {
-  const new(this.label);
+  const new(this.label, this.conversations);
 
   final String label;
+  final List<Conversation> conversations;
 }
 
 final class _ConversationTileEntry extends _ConversationListEntry {
@@ -563,7 +782,50 @@ final class _RetryMoreEntry extends _ConversationListEntry {
   const new();
 }
 
-enum _ConversationAction { rename, delete }
+class _SectionHeader extends StatelessWidget {
+  const new({
+    required this.label,
+    required this.style,
+    required this.padding,
+    required this.mark,
+    required this.onToggle,
+  });
+
+  final String label;
+  final TextStyle style;
+  final EdgeInsets padding;
+
+  /// Null while nothing is picked.
+  final SelectionMarkState? mark;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final mark = this.mark;
+    final row = Padding(
+      padding: padding,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: SelectionMark.size),
+        child: Row(
+          children: [
+            Expanded(child: Text(label, style: style)),
+            if (mark != null) SelectionMark(state: mark),
+          ],
+        ),
+      ),
+    );
+    if (mark == null) return row;
+    return Semantics(
+      container: true,
+      label: 'Select all, $label',
+      checked: mark == SelectionMarkState.all,
+      mixed: mark == SelectionMarkState.some,
+      onTap: onToggle,
+      excludeSemantics: true,
+      child: ApolloInkWell(onTap: onToggle, child: row),
+    );
+  }
+}
 
 class _ConversationsHeader extends StatelessWidget {
   const new({
@@ -901,10 +1163,15 @@ class _InboxTile extends StatelessWidget {
 
   final List<InboxCard> cards;
   final bool? selected;
-  final VoidCallback onTap;
+
+  /// Null while conversations are picked.
+  final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      Opacity(opacity: onTap == null ? 0.4 : 1, child: _buildTile(context));
+
+  Widget _buildTile(BuildContext context) {
     final colors = context.apolloColors;
     final latest = cards.lastOrNull;
     final unread = cards.where((card) => !card.isRead).length;
@@ -922,6 +1189,7 @@ class _InboxTile extends StatelessWidget {
         borderRadius: radius,
         child: Semantics(
           button: true,
+          enabled: onTap != null,
           selected: selected,
           child: ApolloInkWell(
             key: const ValueKey<String>('inbox-row'),
@@ -988,7 +1256,7 @@ class _InboxTile extends StatelessWidget {
   }
 }
 
-class _ConversationListTile extends StatelessWidget {
+class _ConversationListTile extends StatefulWidget {
   const new({
     required this.visibility,
     required this.surface,
@@ -996,11 +1264,13 @@ class _ConversationListTile extends StatelessWidget {
     required this.conversation,
     required this.now,
     required this.selected,
+    required this.isPicked,
     required this.isWorking,
     required this.isUnread,
     required this.waitingPrompt,
     required this.onTap,
-    required this.onOpenActions,
+    required this.onTogglePicked,
+    required this.onPick,
     required this.onRename,
     required this.onDelete,
     this.streamingText,
@@ -1017,19 +1287,55 @@ class _ConversationListTile extends StatelessWidget {
   final bool showAvatar;
   final Conversation conversation;
   final DateTime now;
+
+  /// Whether this is the open chat, or null in a list that shows no open chat.
   final bool? selected;
+
+  /// Null while nothing in the list is picked.
+  final bool? isPicked;
   final bool isWorking;
   final bool isUnread;
   final ChatActivePrompt? waitingPrompt;
   final ValueListenable<String>? streamingText;
   final ValueListenable<List<ActivityStep>>? liveActivitySteps;
   final VoidCallback onTap;
-  final VoidCallback onOpenActions;
+  final VoidCallback onTogglePicked;
+  final VoidCallback onPick;
   final VoidCallback onRename;
   final VoidCallback onDelete;
 
+  @override
+  State<_ConversationListTile> createState() => _ConversationListTileState();
+}
+
+class _ConversationListTileState extends State<_ConversationListTile> {
+  bool _isHovered = false;
+
+  void _pick() {
+    widget.onPick();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Scrollable.ensureVisible(
+        context,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 180),
+      );
+    });
+  }
+
   Widget? _buildPreview(ChatActivePrompt? prompt) {
-    if (match case final match?) return MessageMatchSnippet(match: match);
+    final _ConversationListTile(
+      :conversation,
+      :isUnread,
+      :isWorking,
+      :liveActivitySteps,
+      :match,
+      :streamingText,
+      :words,
+    ) = widget;
+    if (match != null) return MessageMatchSnippet(match: match);
     if (prompt != null) {
       return _ConversationPreviewLine(
         text: formatActivePromptLiveLabel(prompt),
@@ -1046,12 +1352,12 @@ class _ConversationListTile extends StatelessWidget {
         select: () => _workingPreview(steps.value),
         builder: (context) {
           final (:icon, :label) = _workingPreview(steps.value);
-          if (streamingText case final live?) {
+          if (streamingText != null) {
             return ViewportTickerMode(
               child: VisibleChatBuilder(
-                listenable: live,
+                listenable: streamingText,
                 builder: (context) => _ConversationPreviewLine(
-                  text: deriveMessagePreview(live.value),
+                  text: deriveMessagePreview(streamingText.value),
                   icon: icon,
                   isWorking: true,
                 ),
@@ -1075,9 +1381,7 @@ class _ConversationListTile extends StatelessWidget {
     if (title == null || title.isEmpty) {
       return null;
     }
-    if (words case final words?) {
-      return HighlightedPreview(text: preview, words: words);
-    }
+    if (words != null) return HighlightedPreview(text: preview, words: words);
     return _ConversationPreviewLine(text: preview, isUnread: isUnread);
   }
 
@@ -1095,68 +1399,92 @@ class _ConversationListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final prompt = waitingPrompt;
+    final conversation = widget.conversation;
+    final prompt = widget.waitingPrompt;
+    final isPicked = widget.isPicked;
     final timestamp = formatConversationListTimestamp(
-      match?.sentAt ?? conversation.updatedAt,
-      now: now,
+      widget.match?.sentAt ?? conversation.updatedAt,
+      now: widget.now,
     );
 
-    final radius = BorderRadius.circular(
-      isDesktop
-          ? 13
-          : selected == null
-          ? 14
-          : 18,
-    );
-    final showWorking = isWorking && prompt == null;
+    final radius = BorderRadius.circular(isDesktop ? 13 : 18);
+    final showWorking = widget.isWorking && prompt == null;
     final tile = Semantics(
       button: true,
-      selected: selected,
+      selected: widget.selected,
+      checked: isPicked,
+      onLongPressHint: 'Select',
       customSemanticsActions: <CustomSemanticsAction, VoidCallback>{
-        const CustomSemanticsAction(label: 'Rename conversation'): onRename,
-        const CustomSemanticsAction(label: 'Delete conversation'): onDelete,
+        const CustomSemanticsAction(label: 'Rename conversation'):
+            widget.onRename,
+        const CustomSemanticsAction(label: 'Delete conversation'):
+            widget.onDelete,
       },
       child: Material(
-        color: (selected ?? false)
-            ? isDesktop
-                  ? context.apolloColors.wash
-                  : context.apolloColors.sunk
-            : Colors.transparent,
+        color: _background(context.apolloColors),
         borderRadius: radius,
         child: ApolloInkWell(
-          onTap: onTap,
-          onLongPress: onOpenActions,
-          onSecondaryTap: onOpenActions,
+          onTap: widget.onTap,
+          onLongPress: _pick,
+          onSecondaryTap: _pick,
+          onHover: isDesktop
+              ? (hovered) => setState(() => _isHovered = hovered)
+              : null,
           borderRadius: radius,
           child: Padding(
             padding: EdgeInsets.symmetric(
               horizontal: isDesktop
                   ? 16
-                  : showAvatar
+                  : widget.showAvatar
                   ? 8
-                  : selected == null
-                  ? 0
                   : 12,
             ),
             child: _ConversationTileContent(
-              showAvatar: showAvatar,
+              showAvatar: widget.showAvatar,
               conversation: conversation,
-              words: words,
+              words: widget.words,
               preview: _buildPreview(prompt),
               timestamp: timestamp,
+              mark: _buildMark(),
               isWorking: showWorking,
-              isUnread: isUnread,
+              isUnread: widget.isUnread,
             ),
           ),
         ),
       ),
     );
-    if (!showWorking) return tile;
-    return PreviewVisibility(
-      visibility: visibility,
-      conversationId: conversation.id,
-      surface: surface,
+    final spaced = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1),
       child: tile,
+    );
+    if (!showWorking) return spaced;
+    return PreviewVisibility(
+      visibility: widget.visibility,
+      conversationId: conversation.id,
+      surface: widget.surface,
+      child: spaced,
+    );
+  }
+
+  Color _background(ApolloColors colors) {
+    final isPicked = widget.isPicked;
+    if (isPicked ?? false) return colors.wash;
+    if (!(widget.selected ?? false)) return Colors.transparent;
+    return isDesktop && isPicked == null ? colors.wash : colors.sunk;
+  }
+
+  Widget? _buildMark() {
+    if (widget.isPicked case final isPicked?) {
+      return SelectionMark(
+        state: isPicked ? SelectionMarkState.all : SelectionMarkState.none,
+      );
+    }
+    if (!_isHovered) return null;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onTap: widget.onTogglePicked,
+      child: const SelectionMark(state: SelectionMarkState.none),
     );
   }
 }
@@ -1167,6 +1495,7 @@ class _ConversationTileContent extends StatelessWidget {
     required this.conversation,
     required this.preview,
     required this.timestamp,
+    required this.mark,
     required this.isWorking,
     required this.isUnread,
     this.words,
@@ -1177,6 +1506,7 @@ class _ConversationTileContent extends StatelessWidget {
   final WordQuery? words;
   final Widget? preview;
   final String timestamp;
+  final Widget? mark;
   final bool isWorking;
   final bool isUnread;
 
@@ -1184,7 +1514,7 @@ class _ConversationTileContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final details = _details(context.apolloColors);
     return Padding(
-      padding: EdgeInsets.symmetric(vertical: isDesktop ? 9 : 11),
+      padding: EdgeInsets.symmetric(vertical: isDesktop ? 8 : 10),
       child: !showAvatar
           ? details
           : Row(
@@ -1227,31 +1557,44 @@ class _ConversationTileContent extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 12),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text(
-              timestamp,
-              style: ApolloTypography.caption(colors).copyWith(
-                fontWeight: FontWeight.w400,
-                fontSize: isDesktop ? 12 : null,
-                color: isDesktop ? colors.ink2 : null,
-              ),
-            ),
-            if (isWorking) ...[
-              const SizedBox(height: 7),
-              const _WorkingIndicator(),
-            ] else if (isUnread) ...[
-              const SizedBox(height: 9),
-              Icon(
-                Icons.circle,
-                size: 8,
-                color: colors.accent,
-                semanticLabel: 'Unread',
-              ),
-            ],
-          ],
+        ConstrainedBox(
+          constraints: BoxConstraints(minWidth: SelectionMark.size),
+          child: _trailing(colors),
         ),
+      ],
+    );
+  }
+
+  Widget _trailing(ApolloColors colors) {
+    final mark = this.mark;
+    // A row with only a title has no second line for the mark.
+    if (mark != null && preview == null) return mark;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text(
+          timestamp,
+          style: ApolloTypography.caption(colors).copyWith(
+            fontWeight: FontWeight.w400,
+            fontSize: isDesktop ? 12 : null,
+            color: isDesktop ? colors.ink2 : null,
+          ),
+        ),
+        if (mark != null) ...[
+          const SizedBox(height: 2),
+          mark,
+        ] else if (isWorking) ...[
+          const SizedBox(height: 7),
+          const _WorkingIndicator(),
+        ] else if (isUnread) ...[
+          const SizedBox(height: 9),
+          Icon(
+            Icons.circle,
+            size: 8,
+            color: colors.accent,
+            semanticLabel: 'Unread',
+          ),
+        ],
       ],
     );
   }
@@ -1532,98 +1875,6 @@ class _NoSearchMatchesView extends StatelessWidget {
   }
 }
 
-class _ConversationActionSheet extends StatelessWidget {
-  const new({required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.apolloColors;
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-              child: Text(
-                title,
-                style: ApolloTypography.barTitle(colors),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            ApolloGroupedCard(
-              rows: [
-                _ActionSheetRow(
-                  icon: Icons.drive_file_rename_outline_rounded,
-                  label: 'Rename',
-                  color: colors.ink,
-                  onTap: () =>
-                      Navigator.of(context).pop(_ConversationAction.rename),
-                ),
-                _ActionSheetRow(
-                  icon: Icons.delete_outline_rounded,
-                  label: 'Delete',
-                  color: colors.alert,
-                  onTap: () =>
-                      Navigator.of(context).pop(_ConversationAction.delete),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            ApolloButton(
-              label: 'Cancel',
-              variant: ApolloButtonVariant.quiet,
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ActionSheetRow extends StatelessWidget {
-  const new({
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color color;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.apolloColors;
-    return ApolloInkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-        child: Row(
-          children: [
-            Icon(icon, size: 20, color: color),
-            const SizedBox(width: 14),
-            Text(
-              label,
-              style: ApolloTypography.body(colors)
-                  .copyWith(color: color, fontWeight: FontWeight.w500),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _RenameConversationDialog extends StatefulWidget {
   const new({required this.initialTitle, required this.onSubmit});
 
@@ -1672,7 +1923,7 @@ class _RenameConversationDialogState extends State<_RenameConversationDialog> {
       return;
     }
     if (error == null) {
-      Navigator.of(context).pop();
+      Navigator.of(context).pop(true);
       return;
     }
     setState(() {
@@ -1748,95 +1999,6 @@ class _RenameConversationDialogState extends State<_RenameConversationDialog> {
           child: Text(
             _isSubmitting ? 'Saving...' : 'Save',
             style: ApolloTypography.quietButtonLabel(colors.accent)
-                .copyWith(fontWeight: FontWeight.w600),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _DeleteConversationDialog extends StatefulWidget {
-  const new({required this.conversationTitle, required this.onConfirm});
-
-  final String conversationTitle;
-  final Future<String?> Function() onConfirm;
-
-  @override
-  State<_DeleteConversationDialog> createState() =>
-      _DeleteConversationDialogState();
-}
-
-class _DeleteConversationDialogState extends State<_DeleteConversationDialog> {
-  String? _errorText;
-  bool _isDeleting = false;
-
-  Future<void> _confirm() async {
-    if (_isDeleting) {
-      return;
-    }
-    setState(() {
-      _isDeleting = true;
-      _errorText = null;
-    });
-    final error = await widget.onConfirm();
-    if (!mounted) {
-      return;
-    }
-    if (error == null) {
-      Navigator.of(context).pop();
-      return;
-    }
-    setState(() {
-      _isDeleting = false;
-      _errorText = error;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.apolloColors;
-    return AlertDialog(
-      backgroundColor: colors.raise,
-      shape: const RoundedRectangleBorder(
-        borderRadius: ApolloRadii.dialogBorder,
-      ),
-      title: Text(
-        'Delete conversation?',
-        style: ApolloTypography.title(colors),
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            '"${widget.conversationTitle}" will be deleted from Hermes '
-            'and this phone.',
-            style: ApolloTypography.rowValue(colors),
-          ),
-          if (_errorText != null) ...[
-            const SizedBox(height: 12),
-            Text(
-              _errorText!,
-              style: ApolloTypography.caption(colors)
-                  .copyWith(color: colors.alert),
-            ),
-          ],
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: _isDeleting ? null : () => Navigator.of(context).pop(),
-          child: Text(
-            'Cancel',
-            style: ApolloTypography.quietButtonLabel(colors.ink2),
-          ),
-        ),
-        TextButton(
-          onPressed: _isDeleting ? null : () => unawaited(_confirm()),
-          child: Text(
-            _isDeleting ? 'Deleting...' : 'Delete',
-            style: ApolloTypography.quietButtonLabel(colors.alert)
                 .copyWith(fontWeight: FontWeight.w600),
           ),
         ),

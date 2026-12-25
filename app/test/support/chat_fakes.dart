@@ -304,6 +304,8 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   FutureOr<MessageMatchPage> Function(String query, int? beforeId)? onSearch;
   final List<(String, int?)> searchQueries = [];
   ChatException? deleteError;
+  final refusedDeletions = <String>{};
+  Completer<void>? pendingDelete;
   ChatException? historyError;
   HistoryFetchHandler? onFetchHistory;
   SendMessageHandler? onSendMessage;
@@ -762,8 +764,12 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
     required String conversationId,
   }) async {
     deleteRequests.add(conversationId);
+    await pendingDelete?.future;
     if (deleteError != null) {
       throw deleteError!;
+    }
+    if (refusedDeletions.contains(conversationId)) {
+      throw const ChatConversationConflictException('Hermes is responding');
     }
     return ChatDeleteReceipt(
       conversationId: conversationId,

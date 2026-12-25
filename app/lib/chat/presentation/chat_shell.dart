@@ -14,6 +14,7 @@ import 'package:apollo/chat/presentation/chat_top_bar.dart';
 import 'package:apollo/chat/presentation/chat_visibility.dart';
 import 'package:apollo/chat/presentation/chat_workspace.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
+import 'package:apollo/chat/presentation/conversation_selection.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:apollo/chat/presentation/new_conversation_screen.dart';
 import 'package:apollo/inbox/presentation/inbox_screen.dart';
@@ -78,6 +79,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   ];
   late final ValueNotifier<_GatewaySnapshot> _gatewaySnapshot;
   final _searchFocus = FocusNode();
+  final _selection = ConversationSelection();
   final _composerFocus = <ChatPage, FocusNode>{};
   bool _phone = true;
   bool _sidebar = false;
@@ -116,9 +118,12 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     _phone = phone;
     _defaultSplit = split;
     final route = _listRoute;
-    _sidebar = split || (!phone && route != null);
+    final selecting = _selection.isActive;
+    _sidebar = split || (!phone && (route != null || selecting));
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _syncSidebarEntry(_sidebar && !_defaultSplit);
+      if (!mounted) return;
+      _syncSidebarEntry(_sidebar && !_defaultSplit);
+      if (_phone && selecting) _openConversations(context, animated: false);
     });
     if (!phone && route != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -233,6 +238,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     _destinationUpdate?.cancel();
     _removeBackEntries();
     _gatewaySnapshot.dispose();
+    _selection.dispose();
     _searchFocus.dispose();
     for (final focus in _composerFocus.values) {
       focus.dispose();
@@ -428,6 +434,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
       onRemove: () {
         if (!mounted || _sidebarEntry == null) return;
         _sidebarEntry = null;
+        _selection.clear();
         setState(() => _sidebar = false);
         _notifyBackAvailability();
       },
@@ -468,6 +475,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
 
   void _setSidebar({required bool open, bool focusSearch = true}) {
     if (!isUsingKeyboard) FocusManager.instance.primaryFocus?.unfocus();
+    if (!open) _selection.clear();
     setState(() => _sidebar = open);
     _syncSidebarEntry(open && (!isDesktop || !_defaultSplit));
     if (!isUsingKeyboard) return;
@@ -619,6 +627,8 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     unawaited(
       Navigator.of(context).push(route).whenComplete(() {
         if (_listRoute == route) _listRoute = null;
+        // Unfolding moves the list and what is picked to the sidebar.
+        if (mounted && _phone) _selection.clear();
       }),
     );
     if (!isUsingKeyboard) return;
@@ -639,6 +649,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     return ConversationsScreen(
       chatController: controller,
       searchFocus: _searchFocus,
+      selection: _selection,
       onOpenInbox: () => select(controller.openInbox),
       onSelectConversation: (id, {messageId}) =>
           select(() => controller.openConversation(id, messageId: messageId)),

@@ -409,7 +409,7 @@ void main() {
     });
 
     for (final (removal, remove) in [
-      ('its chat is deleted', () => chat.deleteConversation(_lease)),
+      ('its chat is deleted', () => chat.deleteConversations({_lease})),
       ('local data is cleared', () => chat.clearLocalData()),
     ]) {
       test('should close old messages when $removal', () async {

@@ -623,13 +623,24 @@ final class ChatController extends ChangeNotifier {
     }
   }
 
-  Future<String?> deleteConversation(String conversationId) async {
-    try {
-      await _service.deleteConversation(conversationId);
-      return null;
-    } on ChatException catch (error) {
-      return error.message;
+  /// Returns the conversations that couldn't be deleted.
+  Future<Set<String>> deleteConversations(Set<String> conversationIds) async {
+    // Deleting the open chat goes back to the previous one, so it comes last,
+    // when only chats that stay are left.
+    final active = _activeConversationId;
+    final ordered = [
+      ...conversationIds.where((id) => id != active),
+      if (conversationIds.contains(active)) active!,
+    ];
+    final failed = <String>{};
+    for (final id in ordered) {
+      try {
+        await _service.deleteConversation(id);
+      } on ChatException {
+        failed.add(id);
+      }
     }
+    return failed;
   }
 
   Future<void> markInboxRead(int throughId) =>
