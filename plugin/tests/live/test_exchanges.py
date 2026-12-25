@@ -151,13 +151,17 @@ class TestSignedInExchange:
 
         assert raised.value.resets_at_ms == _NOW_MS + 60_000
 
-    def test_should_refuse_a_used_up_plan_without_a_known_reset(self) -> None:
+    def test_should_not_call_the_plan_used_up_when_renewing_may_be_limited(
+        self,
+    ) -> None:
         hermes = _Hermes(_AuthError("codex_rate_limited"))
 
         with pytest.raises(domain.RefusedError) as raised:
             _signed_in(hermes).post(_ROUTE, _REQUEST)
 
-        assert "used up" in raised.value.message
+        assert raised.value.message == (
+            "ChatGPT is limiting calls right now. Try again later."
+        )
 
 
 class TestSignInCheck:

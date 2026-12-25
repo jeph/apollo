@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 USED_UP_MESSAGE = "The voice allowance of your ChatGPT plan is used up."
-_BUSY_MESSAGE = "ChatGPT is limiting calls right now. Try again later."
+BUSY_MESSAGE = "ChatGPT is limiting calls right now. Try again later."
 _MAX_REFUSAL_BYTES = 64 * 1024
 
 SUCCESS = range(200, 300)
@@ -63,7 +63,7 @@ def refusal(reply: Reply, now_ms: int, *, refused_message: str) -> domain.LiveEr
     if reply.status == _TOO_MANY_REQUESTS:
         notice = _notice(body)
         if code != _USAGE_LIMIT_REACHED:
-            return domain.RefusedError(notice or _BUSY_MESSAGE)
+            return domain.RefusedError(notice or BUSY_MESSAGE)
         return used_up(_resets_at_ms(error, now_ms), notice)
     if reply.status in _REFUSALS:
         return domain.RefusedError(refused_message)

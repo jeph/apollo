@@ -74,5 +74,6 @@ class SignedInExchange:
             return domain.UnavailableError()
         wait_seconds = getattr(error, "retry_after", None)
         if wait_seconds is None:
-            return chatgpt_exchange.used_up(None)
+            # Hermes gives the same code when only renewing the sign-in is limited.
+            return domain.RefusedError(chatgpt_exchange.BUSY_MESSAGE)
         return chatgpt_exchange.used_up(self._now_ms() + int(wait_seconds * 1000))
