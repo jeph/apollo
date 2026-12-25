@@ -24,9 +24,7 @@ internal class BubbleMemory(stored: Map<String, *>) {
 
     /** Since Hang up beside the bubble ended a call, until the power button opens the sheet. */
     val outlivesCall = stored[OUTLIVES_CALL] == true
-    val stays = (stored["always"] == true || outlivesCall) &&
-        stored["paired"] == true &&
-        !dismissed
+    val stays = outlivesCall && stored["paired"] == true && !dismissed
 
     /** The power button starts a Live call with a new chat, which then needs no keyboard. */
     val opensInLive = stored["apollo.live.opens_in_live"] == true

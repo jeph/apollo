@@ -157,7 +157,7 @@ abstract interface class AssistantPlatform {
 
   /// The bubble's cards follow [appearance] while the sheet is closed.
   ///
-  /// Unless there is a [live] look or the user wants to keep it, the bubble
+  /// Unless there is a [live] look or the user hung up beside it, the bubble
   /// only stays after the sheet with a [title] and [keepsBubble]. Hermes can
   /// finish its work in that chat without the bubble. Without a [live] look, it
   /// also leaves once Apollo is opened, until the sheet opens again.
