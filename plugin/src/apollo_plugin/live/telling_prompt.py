@@ -52,7 +52,9 @@ that the user can work out, such as "on foot" after "about six minutes". If the 
 result is only a word such as "Done.", it is missing until the assistant says it.
 
 Write in "{HEARD}", in one short English sentence, everything the user now knows \
-from the assistant's lines, all lines together. Then write in "{MISSING}" the facts \
+from the assistant's lines, all lines together. Never complete a broken-off line from \
+the result: "about six" tells only a number, not that it is minutes or on foot. Then \
+write in "{MISSING}" the facts \
 of the result that are neither in "{HEARD}" nor in those lines, each in a few \
 English words, or an empty list if there are none. What the result itself doesn't \
 say is never missing. Then "{TOLD}": true only if "{MISSING}" is empty.\
