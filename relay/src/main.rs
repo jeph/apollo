@@ -10,9 +10,8 @@ use tracing_subscriber::EnvFilter;
 use apollo_relay::admission::{Limits, RelayPassword};
 use apollo_relay::config;
 use apollo_relay::config::BuildProfile;
-use apollo_relay::config::LogFormat;
-use apollo_relay::config::ServerConfig;
 use apollo_relay::health::domain::StaticHealthReporter;
+use apollo_relay::mailbox::domain::MailboxConfig;
 use apollo_relay::mailbox::domain::MailboxRegistry;
 use apollo_relay::mailbox::random_id::RandomSessionIdGenerator;
 use apollo_relay::push;
@@ -21,7 +20,6 @@ use apollo_relay::server;
 const BIND_ADDR_ENV: &str = "RELAY_BIND_ADDR";
 const CREDENTIALS_ENV: &str = "GOOGLE_APPLICATION_CREDENTIALS";
 const LOG_FILTER_ENV: &str = "RUST_LOG";
-const CONNECT_TIMEOUT_MS_ENV: &str = "RELAY_CONNECT_TIMEOUT_MS";
 const PASSWORD_ENV: &str = "RELAY_PASSWORD";
 const SERVICE_NAME: &str = env!("CARGO_PKG_NAME");
 
@@ -30,25 +28,19 @@ async fn main() -> ExitCode {
     let profile = BuildProfile::current();
     let raw_bind_addr = env::var(BIND_ADDR_ENV).ok();
     let raw_log_filter = env::var(LOG_FILTER_ENV).ok();
-    let raw_connect_timeout_ms = env::var(CONNECT_TIMEOUT_MS_ENV).ok();
 
     let resolved_log_filter = config::resolve_log_filter(raw_log_filter.as_deref(), profile);
     init_tracing(profile, &resolved_log_filter);
 
-    let server_config = match ServerConfig::from_env_values(
-        raw_bind_addr.as_deref(),
-        raw_log_filter.as_deref(),
-        raw_connect_timeout_ms.as_deref(),
-        profile,
-    ) {
-        Ok(server_config) => server_config,
+    let bind_addr = match config::bind_address(raw_bind_addr.as_deref()) {
+        Ok(bind_addr) => bind_addr,
         Err(error) => {
             tracing::error!(%error, "failed to load server configuration");
             return ExitCode::FAILURE;
         }
     };
 
-    let mailbox = match server_config.mailbox.with_limits(|key| env::var(key).ok()) {
+    let mailbox = match MailboxConfig::default().with_limits(|key| env::var(key).ok()) {
         Ok(mailbox) => mailbox,
         Err(error) => {
             tracing::error!(%error, "failed to configure mailbox limits");
@@ -89,11 +81,11 @@ async fn main() -> ExitCode {
         }
     };
 
-    let listener = match TcpListener::bind(server_config.bind_addr).await {
+    let listener = match TcpListener::bind(bind_addr).await {
         Ok(listener) => listener,
         Err(error) => {
             tracing::error!(
-                bind_addr = %server_config.bind_addr,
+                %bind_addr,
                 %error,
                 "failed to bind TCP listener"
             );
@@ -102,18 +94,15 @@ async fn main() -> ExitCode {
     };
 
     tracing::info!(
-        bind_addr = %server_config.bind_addr,
+        %bind_addr,
         service = SERVICE_NAME,
-        profile = server_config.profile.as_str(),
-        log_filter = %server_config.log_filter,
+        profile = profile.as_str(),
+        log_filter = %resolved_log_filter,
         connect_timeout_ms = mailbox.connect_timeout.as_millis(),
         password_required = password.is_some(),
         "server listening"
     );
-    tracing::debug!(
-        bind_addr = %server_config.bind_addr,
-        "debug diagnostics enabled"
-    );
+    tracing::debug!(%bind_addr, "debug diagnostics enabled");
 
     let reporter = Arc::new(StaticHealthReporter::new(SERVICE_NAME));
     let id_generator = Arc::new(RandomSessionIdGenerator);
@@ -129,8 +118,8 @@ fn init_tracing(profile: BuildProfile, filter_directives: &str) {
     let filter = EnvFilter::try_new(filter_directives)
         .unwrap_or_else(|_| EnvFilter::new(profile.default_log_filter()));
 
-    match profile.log_format() {
-        LogFormat::Pretty => {
+    match profile {
+        BuildProfile::Dev => {
             tracing_subscriber::fmt()
                 .with_env_filter(filter)
                 .with_target(true)
@@ -138,7 +127,7 @@ fn init_tracing(profile: BuildProfile, filter_directives: &str) {
                 .with_line_number(true)
                 .init();
         }
-        LogFormat::Json => {
+        BuildProfile::Prod => {
             tracing_subscriber::fmt()
                 .json()
                 .with_env_filter(filter)

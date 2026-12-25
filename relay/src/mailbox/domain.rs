@@ -17,7 +17,6 @@ pub const MAX_APP_HANDSHAKE_BYTES: usize = 1024;
 pub const DEFAULT_MAX_CONTROL_MESSAGE_BYTES: usize = 64 * 1024;
 pub const DEFAULT_MAX_DATA_MESSAGE_BYTES: usize = 65_535;
 
-const MAX_SESSION_ID_GENERATION_ATTEMPTS: usize = 4;
 pub(super) const MAX_PUSHES_PER_MAILBOX: usize = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -485,9 +484,7 @@ impl<P> MailboxRegistry<P> {
             return Err(AppSessionError::TooManyPendingSessions);
         }
 
-        let Some(session_id) = self.allocate_unique_session_id(&state) else {
-            return Err(AppSessionError::TooManyPendingSessions);
-        };
+        let session_id = self.id_generator.generate();
 
         let registration_id = plugin.registration_id;
         let command = PluginControlCommand::AppConnect {
@@ -555,16 +552,6 @@ impl<P> MailboxRegistry<P> {
             return Err((SessionAttachError::SessionNotFound, returned_peer));
         }
         Ok(())
-    }
-
-    fn allocate_unique_session_id(&self, state: &RegistryState<P>) -> Option<SessionId> {
-        for _ in 0..MAX_SESSION_ID_GENERATION_ATTEMPTS {
-            let candidate = self.id_generator.generate();
-            if !state.pending.contains_key(&candidate) {
-                return Some(candidate);
-            }
-        }
-        None
     }
 }
 
