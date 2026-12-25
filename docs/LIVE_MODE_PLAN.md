@@ -32,7 +32,7 @@ Left out for now:
 
 ![Tap Live, the card closes, then just talk](mockups/renders/live-start.png)
 
-- The empty text field has one button, Live. Tapping it closes the card, and the bubble moves to the bottom corner. Once you type, the button becomes the send arrow.
+- The Live button is at the top of the card, in new and open chats alike. Tapping it closes the card, and the bubble moves to the bottom corner.
 - **Open in Live** in settings makes the power button start Live right away. It is off at first.
 - The first time, a card explains where your voice and screen pictures go.
 
@@ -58,12 +58,11 @@ The circling droplet shows together with listening, talking and muted. While a c
 ![Drag it anywhere, drag it onto the X to hang up, approve with a tap](mockups/renders/live-touch.png)
 
 - **Position.** Live starts in the bottom corner, on the side without the chat bubbles. Drag the bubble anywhere. It settles at the nearest edge, as today, and Live starts there next time.
-- **Drag onto the X** hangs up. This is how the bubble is dismissed today.
-- **Tap** mutes and unmutes.
-- **Tap twice** ends Live and opens the chat, to read or type. The first tap mutes at once, so a single tap needs no delay.
+- **Drag onto the X** hangs up at once and takes the phone from Hermes for what was said in the call. In other chats, Hermes finishes what was typed.
+- **Tap** unfolds two round buttons out of the bubble, side by side and with icons only: the microphone, closest to the bubble, and the screen. Each is filled while you're muted or sharing. Tapping the bubble again or anywhere else folds them back.
 - **Talk** to interrupt.
-- **Approvals need a tap.** A misheard "yes" is too risky. The question and two buttons appear on the inner side of the bubble. This is the only time Live shows anything else.
-- TalkBack needs named actions for mute, open chat and hang up.
+- **Approvals need a tap.** A misheard "yes" is too risky. The question and two buttons appear on the inner side of the bubble. Nothing else appears by itself, except for a few seconds when sharing fails.
+- TalkBack needs named actions for mute, sharing, open chat and hang up.
 
 ### Settings and running out
 
@@ -234,7 +233,7 @@ Expect an answer from Hermes about 6 seconds after your question. That is [an es
 - **What only moves is no change.** That covers a video, a spinner, a blinking cursor, and anything that moves and then looks as before. On a new phone, for example, the launcher hops the dock every two seconds after you arrive at Home. After the first hop, the app waits until the dock rests, but at most 1.2 seconds, and then compares. Something new in that place is reported that much later the first time. The same goes for a list that sprang back at its end.
 - **When the note isn't enough,** because the screen just changed or the answer isn't in it, the voice says "Let me look". The question goes to the same model with a fresh picture, which takes about 4 seconds in all.
 - **Everything else goes to Hermes.** Every hand-off while sharing first goes to the fast model, which passes it on when you want something done, when the picture doesn't fully answer it, or when it isn't sure. That adds about 1.5 seconds to those requests. If the look fails or takes more than 8 seconds, Hermes answers too.
-- **Start it yourself.** The assistant's card gets a **Share screen** button next to Live, which starts Live and sharing together. During Live, hold the bubble. Either way, sharing starts as soon as you accept Android's prompt, with nothing else to tap.
+- **Start it yourself.** During Live, tap the bubble and then the screen button. Sharing starts as soon as you accept Android's prompt, with nothing else to tap.
 - **The voice can ask.** When a question needs the screen, or you say "look at my screen", it brings up Android's prompt itself. It does this only for something you just said. If you decline, it says that it can't see the screen and that you can tell it what is there. It doesn't ask again in that call unless you bring it up, and Hermes doesn't get the question either.
 - **Android always asks.** Each time, you choose one app or the whole screen, and Android then shows that the screen is being shared. Apollo adds no question of its own.
 - **Stop.** Say so, use Android's own sharing notice, lock the phone or hang up. The voice carries on without the picture.
@@ -636,7 +635,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - [x] **T14 Bubble looks.** Circling droplet, droplet falling in and muted. Size and shape stay the same.
 - [x] **T15 Bubble touch.** Bottom corner, tap to mute, tap twice for the chat, X to hang up and TalkBack actions.
 - [x] **T16 Approvals.** The question and its buttons on the inner side of the bubble.
-- [ ] **T40 No double tap.** Tapping the bubble twice no longer hangs up and opens the chat. Two quick taps mute and unmute, and dropping the bubble on the X is the only touch that hangs up. TalkBack's **Open chat** and the one on the approval card send the same `doubleTap` event today and have to keep working, so the event gets a name of its own instead of going away. Dropping the bubble on the X also ends Hermes's access to the phone, which the double tap didn't. Decide whether that stays. Updates the tests, the assistant guide, the README and [Touch](#touch).
+- [x] **T40 One Live button, and buttons in the bubble.** Live moves from the text field to the top of the card, as in D of the [mockups](mockups/live-entry.html), and the card's Share screen button goes. Tapping the bubble unfolds Mute and Share screen. The double tap and holding the bubble no longer do anything of their own, and TalkBack and the approval card keep **Open chat**. Dropping the bubble on the X takes the phone from Hermes only for what was said in the call.
 
 **Screen sharing** ([still pictures](#sharing-the-screen-live))
 
@@ -695,3 +694,4 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - **2026-12-25.** On Jeph's phone, one "Cool" reached Hermes five times: with the screen changing, the voice kept handing over the same words while he was silent. In 12 real calls like that, 10 repeats reached Hermes. The app now drops words that were already handed over, until the user speaks again. Unlike the rule that was left out, this never touches a question that hasn't been handed over yet.
 - **2026-12-25.** The plugin's own sign-in was tested with a made-up login and a stand-in for ChatGPT. Its requests are the same as the bridge's, which OpenAI accepted. Signing in a test Hermes with the same account is not an option, because OpenAI may then revoke the first login.
 - **2026-12-25.** T40 added. Jeph doesn't like the double tap. It waits until the new [ways to start Live](mockups/live-entry.html) are decided.
+- **2026-12-25.** Jeph chose D of those, with the button at the top of the card. Sharing and muting moved into buttons that a tap on the bubble unfolds. Dropping the bubble used to take the phone from Hermes in every chat. Now typed requests finish.

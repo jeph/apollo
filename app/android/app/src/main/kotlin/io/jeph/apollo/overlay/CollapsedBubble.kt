@@ -69,15 +69,10 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
 
     protected open val ignoresTouch get() = false
     protected open val hangsUp get() = false
-
-    /** Holding it still calls [onHeld] instead of starting a drag. */
-    protected open val dragsOnlyWhenMoved get() = false
     val dragged get() = checkNotNull(dock).dragging
 
     /** The bubble was docked, or the user started to drag it. */
     protected open fun onPlaced() = Unit
-
-    protected open fun onHeld() = Unit
 
     /** Where the bubble is on the screen right now, also while it is dragged. */
     protected val spot get() = checkNotNull(dock).spot
@@ -211,11 +206,7 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
                     tracking = true
                     moved = false
                     captureAnchor()
-                    if (dragsOnlyWhenMoved) {
-                        touch.awaitStill(event, ::onHeld)
-                    } else {
-                        touch.awaitHold(event) { if (!dragging) startDrag() }
-                    }
+                    touch.awaitHold(event) { if (!dragging) startDrag() }
                 }
 
                 MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {

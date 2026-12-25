@@ -361,7 +361,7 @@ void main() {
 
     test('should not be one that was dismissed', () async {
       await ask('Which stop?');
-      await open();
+      await finishTurn('Portas do Sol');
       await close();
       await android(const AssistantDismissed());
 
@@ -1061,12 +1061,14 @@ void main() {
       expect(assistant.needsConnection, isFalse);
     });
 
-    test('should forget the chat once dismissed', () async {
+    test('should go on without the bubble until the reply lands', () async {
       await ask('Which stop?');
       await close();
       await android(const AssistantDismissed());
-      expect(platform.renders.last.title, isNull);
+      expect(platform.renders.last.mood, AssistantMood.working);
+      expect(assistant.needsConnection, isTrue);
       await finishTurn('Portas do Sol');
+      expect(platform.renders.last.title, isNull);
       expect(platform.renders.last.mood, AssistantMood.resting);
       expect(assistant.needsConnection, isFalse);
     });
@@ -1422,16 +1424,16 @@ void main() {
       expect(assistant.screenConversationId, 'conv-1');
     });
 
-    test('should end in every chat once the bubble is dismissed', () async {
+    test('should go on in every chat without the bubble', () async {
       await ask('What is this?');
       await ask('And this?');
+      final second = assistant.chat.activeConversationId;
       await close();
       await android(const AssistantDismissed());
-      expect(assistant.screenConversationId, isNull);
+      expect(assistant.screenConversationId, second);
 
-      await open(resume: true, chat: 'conv-1');
-      expect(assistant.mood, AssistantMood.working);
-      expect(assistant.screenConversationId, isNull);
+      await finishTurn('A tram');
+      expect(assistant.screenConversationId, 'conv-1');
     });
 
     test('should not come back for a question that was stopped', () async {
@@ -1639,7 +1641,7 @@ void main() {
       expect(platform.captures, 0);
     });
 
-    test('should drop a picture when the bubble is dismissed '
+    test('should deliver a picture although the bubble is dismissed '
         'meanwhile', () async {
       await ask('What is this?');
       await close();
@@ -1648,9 +1650,8 @@ void main() {
       await android(const AssistantDismissed());
       picture.complete(platform.screen);
       await pumpEventQueue();
-      expect(stack.gatewayClient.sharedScreens, isEmpty);
-      expect(stack.gatewayClient.refusedScreens, [
-        (requestId: 'look-1', reason: ScreenCaptureFailure.closed),
+      expect(stack.gatewayClient.sharedScreens, [
+        (requestId: 'look-1', screen: seen()),
       ]);
     });
 

@@ -33,7 +33,6 @@ _KEY_HOME = 3
 _KEY_ANSWER = 5
 _KEY_ENTER = 66
 _CHAT_TITLE = "Fake LLM reply"
-_SHARING_BUTTON = "Apollo Live screen sharing"
 _LEFT_BUTTON = 1
 _NO_BUTTON = 0
 _DRAG_STEPS = 12
@@ -153,7 +152,7 @@ class Stage:
 
     def open_newest_chat(self) -> None:
         self.open_apollo()
-        self._touch(min(self._see_all(_CHAT_TITLE), key=_height).center)
+        self._tap_newest_chat()
 
     def kill_apollo(self) -> None:
         self.shell(f"am force-stop {APP}")
@@ -215,6 +214,11 @@ class Stage:
         self.hold_power()
         self.see("Talk live")
 
+    def open_newest_chat_in_card(self) -> None:
+        self.open_card()
+        self.tap("All chats")
+        self._tap_newest_chat()
+
     def tap_beside(self, landmark: str, label: str) -> None:
         """Tap the button with this label that is level with another text."""
         level = self.see(landmark).center.y
@@ -232,10 +236,10 @@ class Stage:
     def tap_bubble(self) -> None:
         self._touch(self.see(BUBBLE).center)
 
-    def tap_bubble_twice(self) -> None:
-        center = self.see(BUBBLE).center
-        self._touch(center)
-        self._touch(center)
+    def tap_beside_bubble(self, label: str) -> None:
+        """Tap a button that a tap on the bubble brings up."""
+        self.tap_bubble()
+        self.tap(label)
 
     def drag_bubble_to_the_x(self) -> None:
         start = self.see(BUBBLE).center
@@ -251,15 +255,6 @@ class Stage:
 
     def touch(self, point: device_domain.Point) -> None:
         self._touch(point)
-
-    def tap_sharing_button(self) -> None:
-        """Hold the bubble and tap the button that appears beside it."""
-        self._hold(self.see(BUBBLE).center)
-        self.wait_until(
-            "the sharing button", lambda: bool(self.windows_called(_SHARING_BUTTON))
-        )
-        left, top, right, bottom = self.windows_called(_SHARING_BUTTON)[0]
-        self._touch(device_domain.Point((left + right) // 2, (top + bottom) // 2))
 
     def accept_sharing(self) -> None:
         self.tap("Share one app")
@@ -435,6 +430,9 @@ class Stage:
         )
         self.go_home()
 
+    def _tap_newest_chat(self) -> None:
+        self._touch(min(self._see_all(_CHAT_TITLE), key=_height).center)
+
     def _wait_for_unlocked(self) -> None:
         self.wait_until(
             "that the phone is unlocked",
@@ -498,11 +496,6 @@ class Stage:
         self._mouse(point, _LEFT_BUTTON)
         self._mouse(point, _NO_BUTTON)
 
-    def _hold(self, point: device_domain.Point) -> None:
-        self._mouse(point, _LEFT_BUTTON)
-        self._clock.sleep(BRIEF_SECONDS)
-        self._mouse(point, _NO_BUTTON)
-
     def _drag(self, start: device_domain.Point, end: device_domain.Point) -> None:
         self._mouse(start, _LEFT_BUTTON)
         for step in range(1, _DRAG_STEPS + 1):
@@ -518,7 +511,7 @@ class Stage:
         self._mouse(end, _NO_BUTTON)
 
     def _mouse(self, point: device_domain.Point, buttons: int) -> None:
-        # adb's own taps start a process on the phone, too slow for a double tap.
+        # adb's own taps start a process on the phone, too slow for a drag.
         self._phone.console(
             self._serial, f"event mouse {point.x} {point.y} 0 {buttons}"
         )

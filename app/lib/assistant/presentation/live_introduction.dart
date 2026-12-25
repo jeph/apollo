@@ -8,16 +8,12 @@ import 'package:material_ui/material_ui.dart';
 class LiveIntroduction extends StatelessWidget {
   const new({
     required this.offersSharing,
-    required this.startsSharing,
     required this.onStart,
     required this.onDecline,
     super.key,
   });
 
   final bool offersSharing;
-
-  /// The user tapped on sharing the screen, so that comes first.
-  final bool startsSharing;
   final VoidCallback onStart;
   final VoidCallback onDecline;
 
@@ -60,9 +56,8 @@ class LiveIntroduction extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  if (startsSharing) screen,
                   voice,
-                  if (offersSharing && !startsSharing) screen,
+                  if (offersSharing) screen,
                   const _Point(
                     icon: Icons.check_circle_outline_rounded,
                     text: 'Real work still goes to your own Hermes.',
@@ -78,10 +73,7 @@ class LiveIntroduction extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          ApolloButton(
-            label: startsSharing ? 'Share screen' : 'Start Live',
-            onPressed: onStart,
-          ),
+          ApolloButton(label: 'Start Live', onPressed: onStart),
           const SizedBox(height: 10),
           ApolloButton(
             label: 'Not now',

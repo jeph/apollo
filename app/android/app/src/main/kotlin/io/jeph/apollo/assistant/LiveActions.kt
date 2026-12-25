@@ -20,12 +20,12 @@ internal fun liveDescription(agentName: String, live: BubbleLook, sharing: Shari
         if (sharing?.state == SharingState.ON) append(", sees your screen")
     }
 
-internal fun AccessibilityNodeInfo.nameLiveActions(live: BubbleLook, sharing: String?) {
-    val mute = if (live.look == LiveLook.MUTED) "Unmute" else "Mute"
-    replaceAction(AccessibilityNodeInfo.ACTION_CLICK, mute)
+internal fun AccessibilityNodeInfo.nameLiveActions(mute: SideButton, sharing: SideButton?) {
+    replaceAction(AccessibilityNodeInfo.ACTION_CLICK, "Show or hide buttons")
     replaceAction(AccessibilityNodeInfo.ACTION_DISMISS, "Hang up")
+    addAction(AccessibilityAction(R.id.toggle_mute, mute.label))
     addAction(AccessibilityAction(R.id.open_live_chat, "Open chat"))
-    sharing?.let { addAction(AccessibilityAction(R.id.toggle_sharing, it)) }
+    sharing?.let { addAction(AccessibilityAction(R.id.toggle_sharing, it.label)) }
 }
 
 private fun AccessibilityNodeInfo.replaceAction(id: Int, label: String) {

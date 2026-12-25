@@ -219,7 +219,7 @@ CHAPTER = domain.Chapter(
         domain.Scene(
             "start-button",
             (
-                "The empty text field has the Live button, and a tap closes the card",
+                "The top of the card has the Live button, and a tap closes the card",
                 "The bubble listens in the bottom corner, and nothing else is shown",
                 "Android's notice says that Live is on",
             ),

@@ -21,8 +21,8 @@ _ENDED = "The user no longer shares their screen"
 def _with_the_button(play: stage.Stage) -> None:
     play.script_voice(*lines.asks(_QUESTION, "Let me look."))
     play.show_note(_NOTE)
-    play.open_card()
-    play.tap("Share screen")
+    play.start_live()
+    play.tap_beside_bubble("Share screen")
     play.see("Share one app")
     play.shoot("prompt")
     play.accept_sharing()
@@ -46,7 +46,7 @@ def _with_the_button(play: stage.Stage) -> None:
 def _start_sharing(play: stage.Stage) -> None:
     play.show_note(_NOTE)
     play.start_live()
-    play.tap_sharing_button()
+    play.tap_beside_bubble("Share screen")
     play.accept_sharing()
     play.see_bubble(_SEES)
     play.wait_for_note(_NOTE)
@@ -71,7 +71,7 @@ def _asked_by_the_voice(play: stage.Stage) -> None:
 
 def _declined(play: stage.Stage) -> None:
     play.start_live()
-    play.tap_sharing_button()
+    play.tap_beside_bubble("Share screen")
     play.tap("Cancel")
     play.wait_for_note(_DECLINED)
     play.see_bubble("listening")
@@ -91,7 +91,7 @@ def _see_it_ended(play: stage.Stage) -> None:
 
 def _stopped_by_button(play: stage.Stage) -> None:
     _start_sharing(play)
-    play.tap_sharing_button()
+    play.tap_beside_bubble("Stop sharing")
     _see_it_ended(play)
     play.see_bubble("listening")
     play.must_not_see(_SEES)
@@ -167,10 +167,7 @@ CHAPTER = domain.Chapter(
         domain.Scene(
             "share-by-button",
             (
-                (
-                    "Share screen on the card brings up Android's question, and then "
-                    "Live and sharing start together"
-                ),
+                "Share screen beside the bubble brings up Android's question",
                 "The bubble shows that the voice sees the screen",
                 "The voice gets a note of the screen, and another when it changes",
                 "A question about the screen is answered without Hermes",

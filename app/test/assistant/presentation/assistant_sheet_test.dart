@@ -440,13 +440,11 @@ void main() {
   group('The conversation', () {
     testWidgets('should show the question and the reply', (tester) async {
       await open(tester);
-      expect(find.byTooltip('Open in Apollo'), findsNothing);
       await ask(tester, 'Which stop has the river view?');
       expect(
         inThread(find.text('Which stop has the river view?')),
         findsOneWidget,
       );
-      expect(find.byTooltip('Open in Apollo'), findsOneWidget);
       await answer(tester, 'Get off at **Portas do Sol**.');
       expect(inThread(find.textContaining('Portas do Sol')), findsOneWidget);
     });
@@ -543,12 +541,11 @@ void main() {
   });
 
   group('Typing', () {
-    testWidgets('should line up the text with the buttons beside it', (
+    testWidgets('should line up the text with the button beside it', (
       tester,
     ) async {
       await open(tester);
       double middle(Finder finder) => tester.getCenter(finder).dy;
-      expect(middle(composer), middle(find.byTooltip('Talk live')));
 
       await tester.enterText(composer, 'Which stop?');
       await settle(tester);
@@ -715,10 +712,10 @@ void main() {
       await tester.tap(find.bySemanticsLabel('All chats').first);
       expect(platform.closes, 1);
 
-      await tester.tap(find.bySemanticsLabel('New chat'));
+      await tester.tap(find.bySemanticsLabel('New chat').first);
       await settle(tester);
       expect(platform.closes, 1);
-      await tester.tap(find.bySemanticsLabel('New chat'));
+      await tester.tap(find.bySemanticsLabel('New chat').first);
       expect(platform.closes, 2);
     });
 

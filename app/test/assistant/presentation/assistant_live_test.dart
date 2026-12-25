@@ -222,64 +222,6 @@ void main() {
   group('Sharing the screen', () {
     ScreenSharing? sharing() => platform.renders.last.sharing;
 
-    Future<void> tapShare() async {
-      await open();
-      unawaited(assistant.startLive(sharesScreen: true));
-      await pumpEventQueue();
-    }
-
-    test('should wait until the card is gone', () async {
-      await tapShare();
-      await hear(const CallReady());
-      final underCard = screen.asks;
-      await android(const AssistantClosed());
-
-      expect((underCard, screen.asks), (0, 1));
-      expect(sharing(), const AskingToShare());
-    });
-
-    test('should wait for the call when the card closes first', () async {
-      await tapShare();
-      await android(const AssistantClosed());
-      final beforeReady = (screen.asks, sharing());
-      await hear(const CallReady());
-
-      expect(beforeReady, (0, null));
-      expect(screen.asks, 1);
-    });
-
-    test('should still follow once the microphone is allowed', () async {
-      microphoneIs(allowed: false);
-      await tapShare();
-      microphoneIs(allowed: true);
-      await assistant.retryLive();
-      await hear(const CallReady());
-      await android(const AssistantClosed());
-
-      expect(screen.asks, 1);
-    });
-
-    test('should still follow once Live was explained', () async {
-      introduction.isAccepted = false;
-      await tapShare();
-      await assistant.acceptLiveIntroduction();
-      await hear(const CallReady());
-      await android(const AssistantClosed());
-
-      expect(screen.asks, 1);
-    });
-
-    test('should not follow a tap on Live after giving up on it', () async {
-      await tapShare();
-      assistant.hangUpLive();
-      await pumpEventQueue();
-      voice = FakeVoiceCall();
-      await talk();
-
-      expect(assistant.isLive, isTrue);
-      expect(screen.asks, 0);
-    });
-
     test('should start and stop from the bubble', () async {
       await talk();
       final before = sharing();
@@ -798,34 +740,37 @@ void main() {
   });
 
   group('During a call', () {
-    test('should mute with a tap on the bubble', () async {
+    test('should mute from the bubble', () async {
       await talk();
 
-      await android(const BubbleTouched(BubbleGesture.tap));
+      await android(const BubbleTouched(BubbleGesture.toggleMute));
 
       expect(voice.isMuted, isTrue);
       expect(bubble()?.look, LiveLook.muted);
     });
 
-    test('should start muted when tapped while the chat opens', () async {
-      final openChatAsUsual = openChat;
-      final opening = Completer<void>();
-      openChat = (conversationId) async {
-        await opening.future;
-        return await openChatAsUsual(conversationId);
-      };
-      await tapLive();
-      await android(const BubbleTouched(BubbleGesture.tap));
-      final whileOpening = bubble()?.look;
+    test(
+      'should start muted when that is chosen while the chat opens',
+      () async {
+        final openChatAsUsual = openChat;
+        final opening = Completer<void>();
+        openChat = (conversationId) async {
+          await opening.future;
+          return await openChatAsUsual(conversationId);
+        };
+        await tapLive();
+        await android(const BubbleTouched(BubbleGesture.toggleMute));
+        final whileOpening = bubble()?.look;
 
-      opening.complete();
-      await pumpEventQueue();
-      await hear(const CallReady());
+        opening.complete();
+        await pumpEventQueue();
+        await hear(const CallReady());
 
-      expect(whileOpening, LiveLook.muted);
-      expect(bubble()?.look, LiveLook.muted);
-      expect(voice.isMuted, isTrue);
-    });
+        expect(whileOpening, LiveLook.muted);
+        expect(bubble()?.look, LiveLook.muted);
+        expect(voice.isMuted, isTrue);
+      },
+    );
 
     test('should move the bubble with the loudness of speech', () async {
       await talk();
@@ -1066,16 +1011,34 @@ void main() {
       expect(assistant.screenConversationId, isNull);
       expect(stack.gatewayClient.stopRequests, isEmpty);
     });
+
+    test('should leave the phone to Hermes for a typed question', () async {
+      await open();
+      await assistant.submit('What is on my screen?');
+      await pumpEventQueue();
+      final chat = await startTurn();
+      unawaited(assistant.startLive());
+      await pumpEventQueue();
+      await hear(const CallReady());
+      await android(const AssistantClosed());
+
+      await android(drop);
+      await android(const AssistantDismissed());
+
+      expect(assistant.isLive, isFalse);
+      expect(assistant.screenConversationId, chat);
+      expect(platform.renders.last.mood, AssistantMood.working);
+    });
   });
 
-  group('Tapping the bubble twice', () {
-    const doubleTap = BubbleTouched(BubbleGesture.doubleTap);
+  group('Opening the chat from the bubble', () {
+    const openChat = BubbleTouched(BubbleGesture.openChat);
 
     test('should show the chat of the call and end it', () async {
       await talk();
       final chat = await askForTable();
 
-      await android(doubleTap);
+      await android(openChat);
       final whileOpening = bubble();
       await open(resume: true, chat: 'other-chat-with-news');
 
@@ -1091,7 +1054,7 @@ void main() {
     test('should end the call even if Android shows no card', () async {
       await talk();
 
-      await android(doubleTap);
+      await android(openChat);
       timers.elapse(longestSheetOpening);
       await pumpEventQueue();
 
@@ -1105,7 +1068,7 @@ void main() {
       await talk();
       final chat = await askForTable();
 
-      await android(doubleTap);
+      await android(openChat);
       await android(const AssistantRequestedInApp());
 
       expect(requests, [(conversationId: chat, notice: null)]);

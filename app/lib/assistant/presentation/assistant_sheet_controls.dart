@@ -6,7 +6,6 @@ import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
-import 'package:apollo/assistant/presentation/live_button.dart';
 import 'package:apollo/assistant/presentation/live_introduction.dart';
 import 'package:apollo/assistant/presentation/live_notice.dart';
 import 'package:apollo/assistant/presentation/live_notice_line.dart';
@@ -100,7 +99,6 @@ class _AssistantSheetControlsState extends State<AssistantSheetControls> {
                 if (introducing)
                   LiveIntroduction(
                     offersSharing: _controller.offersScreenSharing,
-                    startsSharing: _controller.wantsLiveScreen,
                     onStart: () =>
                         unawaited(_controller.acceptLiveIntroduction()),
                     onDecline: _controller.declineLiveIntroduction,
@@ -124,9 +122,7 @@ class _AssistantSheetControlsState extends State<AssistantSheetControls> {
       allowScreenshot: true,
       child: ChatComposer(
         padding: const EdgeInsets.all(8),
-        placeholder: _controller.isLiveStarting
-            ? 'Starting Live'
-            : _controller.isNewChat
+        placeholder: _controller.isNewChat
             ? 'Ask ${context.agentName}'
             : 'Ask a follow-up',
         connectionSnapshot: chat.connectionSnapshot,
@@ -137,19 +133,7 @@ class _AssistantSheetControlsState extends State<AssistantSheetControls> {
         isWorking: chat.isActiveConversationWorking,
         isStopping: chat.isActiveConversationStopping,
         onStop: _controller.stopWork,
-        live: LiveButton(
-          isStarting: _controller.isLiveStarting,
-          isBlocked: _controller.isLiveBlocked,
-          onStart: () => unawaited(_controller.startLive()),
-          onCancel: _controller.hangUpLive,
-        ),
-        share: _controller.offersScreenSharing && !_controller.isLiveStarting
-            ? ShareScreenButton(
-                isBlocked: _controller.isLiveBlocked,
-                onPressed: () =>
-                    unawaited(_controller.startLive(sharesScreen: true)),
-              )
-            : null,
+        offersVoiceMessages: false,
         onSubmit: _controller.submit,
       ),
     );

@@ -2,9 +2,9 @@
 
 The [README](../README.md#use-apollo-as-the-android-assistant) explains how to set it up.
 
-Hold the power button over any app. A small Apollo sheet opens in a new chat with the keyboard up. Type and read the answer in place, or tap **Talk live** and talk. Live needs no sheet: the app underneath stays in view, and Apollo's bubble floats over it.
+Hold the power button over any app. A small Apollo sheet opens in a new chat with the keyboard up. Type and read the answer in place, or tap **Live** and talk. Live needs no sheet: the app underneath stays in view, and Apollo's bubble floats over it.
 
-![The sheet with its Share screen and Talk live buttons, the bubble in a Live call, and an approval beside it](mockups/renders/assistant-live.png)
+![The sheet with its Live button at the top, the bubble in a Live call, and an approval beside it](mockups/renders/assistant-live.png)
 
 ## Live
 
@@ -20,7 +20,7 @@ In Live you talk with an OpenAI voice in real time. It handles small talk itself
 
 ### Start talking
 
-- **Talk live** is beside the empty text field. In a new chat, the call gets a chat of its own. In an open chat, it goes on there.
+- **Live** is at the top of the sheet. In a new chat, the call gets a chat of its own. In an open chat, it goes on there.
 - **Open in Live** in **Settings → Assistant → Live** starts a call as soon as you hold the power button, also while you're in Apollo itself. It's off at first.
 - The first time, Apollo explains where your voice goes and asks for your OK.
 - The sheet closes once the voice listens. Opening it again ends the call.
@@ -43,12 +43,10 @@ In Live you talk with an OpenAI voice in real time. It handles small talk itself
 
 | Touch | What it does |
 | --- | --- |
-| Tap | Mutes you, or listens again. Results are still told while you're muted |
-| Double tap | Hangs up and opens the call's chat |
-| Hold | Offers **Share screen** or **Stop sharing** |
+| Tap | Brings up two buttons beside it. The microphone mutes you and the screen shares it. A filled button is on, and another tap turns it off. Tap the bubble again or anywhere else to put them away |
 | Drag | Moves it. Dropped on the X, it hangs up |
 
-With TalkBack, these are actions of the bubble. **Dismiss** hangs up.
+Results are still told while you're muted. With TalkBack, the bubble has these buttons and **Open chat** as actions with a name, and **Hang up** ends the call.
 
 Swiping Apollo out of the recent apps doesn't end the call. The bubble stays until you hang up. Afterwards the assistant's own bubble can still be there until you next open the assistant and close it without asking anything. It looks much the same, but nothing is listening.
 
@@ -76,14 +74,14 @@ When Hermes needs your approval, a card with the exact command and its buttons a
 
 ### Share your screen
 
-![Holding the bubble offers Share screen, and Stop sharing while the screen is shared](mockups/renders/assistant-live-share.png)
+![A tap on the bubble brings up buttons for the microphone and the screen, which is filled while shared](mockups/renders/assistant-live-share.png)
 
 Without sharing, the voice can't see anything. With it, you can ask about what's in front of you and get an answer within a few seconds.
 
-- **Start** with **Share screen** beside **Talk live**, or hold the bubble during a call. You can also ask the voice to look at your screen. Android then asks each time whether to share one app or the whole screen.
+- **To start**, tap the bubble during a call and then the screen. You can also ask the voice to look at your screen. Android then asks each time whether to share one app or the whole screen.
 - **What is sent.** Whenever the screen changes and is still again, Apollo sends one picture, at most 720 by 1600 pixels. It goes through the relay, encrypted, to your Hermes computer and from there to a fast OpenAI model. The voice only gets that model's description. Neither the phone nor your Hermes computer keeps the picture.
 - **Everything you stop on is sent**, including messages and bank pages. To limit that, share just one app.
-- **To stop**, hold the bubble and tap **Stop sharing**, tell the voice, or use Android's own sharing notice. Locking the phone and hanging up end it too. So does a screenshot from Apollo's chat bubble, because Android allows only one capture at a time.
+- **To stop**, tap the bubble and then the filled screen button, tell the voice, or use Android's own sharing notice. Locking the phone and hanging up end it too. So does a screenshot from Apollo's chat bubble, because Android allows only one capture at a time.
 - **What the voice can't see.** It gets still pictures, so it can't follow a video or a game, and it doesn't speak up about something it sees. It sees nothing of apps that block screenshots. If you share one app, it sees nothing while another is in front.
 - If the picture doesn't answer your question, Hermes gets it and can take [its own look](#screen).
 - If you decline Android's question twice in a call, the voice can't bring it up again. The button still can.
@@ -91,17 +89,17 @@ Without sharing, the voice can't see anything. With it, you can ask about what's
 
 ### Control the phone during a call
 
-If [phone control](#phone-control) is on, Hermes can use other apps during a call, with the same bar and the same rules. Touching the screen pauses it, and **Stop** ends it while the call goes on. Dropping the bubble on the X hangs up and also ends Hermes's access to the phone. After hanging up any other way, Hermes finishes what it's doing.
+If [phone control](#phone-control) is on, Hermes can use other apps during a call, with the same bar and the same rules. Touching the screen pauses it, and **Stop** ends it while the call goes on. Dropping the bubble on the X hangs up and also ends Hermes's access to the phone for what you said in the call. What you typed in a chat goes on. After hanging up any other way, Hermes finishes what it's doing.
 
 ### Phone calls, other sound and headphones
 
 - **During a phone call**, Live neither hears nor speaks, and no pictures are sent. It goes on by itself afterwards. You can't start Live during a phone call.
-- **When another app plays sound**, such as a video, Live pauses and the bubble turns gray. Tap it to go on. In Chrome, the other sound then paused.
+- **When another app plays sound**, such as a video, Live pauses and the bubble turns gray. Tap it and then the filled microphone to go on. In Chrome, the other sound then paused.
 - **Headphones** are used before the speaker: first Bluetooth, then hearing aids, USB and wired ones. You can connect or remove them during a call.
 
 ### Hang up
 
-- Drag the bubble onto the X, double-tap it, hold the power button, or tap **Hang up** in the notification "Live is on", which also shows on the lock screen.
+- Drag the bubble onto the X, hold the power button, or tap **Hang up** in the notification "Live is on", which also shows on the lock screen.
 - Locking the phone doesn't end a call. The voice still listens and tells you results.
 - **Hang up when it's quiet** in **Settings → Assistant → Live** ends a call after two minutes in which nobody talks, also while you're muted. Hermes working, a waiting result, a phone call and a pause for other sound don't count as quiet. While you share the screen, a change on it counts as activity, but a playing video doesn't. It's on at first.
 
@@ -162,10 +160,10 @@ If the call ended while Hermes was working, its result is still in the chat.
 
 The plugin gives Hermes a tool for looking at the screen. Hermes uses it when a question needs it, without asking. Asking from the assistant, typed or in Live, is the consent. This is separate from [sharing the screen in Live](#share-your-screen), where OpenAI gets the pictures and Hermes doesn't. The chat's activity lists each look, such as **Looked at Chrome**. Tap the activity line to see it, then the look to open the picture.
 
-- Hermes can look only while it works on something you asked in the assistant on this phone, with the sheet open or its bubble floating. So you can ask, open another app and let it look at that.
+- Hermes can look only while it works on something you asked in the assistant on this phone, with the sheet open or closed. So you can ask, open another app and let it look at that.
 - Apollo tells Hermes when you start asking from the assistant, and again when you go on in the same chat from Apollo itself or another device. It adds nothing to the messages in between or to other chats. If Hermes tries to look anyway, it is told to carry on without the picture or ask you for a screenshot.
 - You can switch chats meanwhile. If Hermes works on several of your questions, it can look for the latest.
-- Access ends when Hermes finishes, you stop it, you dismiss the bubble or you open Apollo. After opening Apollo, Hermes can look again if you use the assistant while it still works. A question sent from another device gives none, also when that chat is open in the sheet. Neither does a message Hermes sends on its own.
+- Access ends when Hermes finishes or you stop it. For what you said in a Live call, dropping the bubble on the X ends it too. A question sent from another device gives none, also when that chat is open in the sheet. Neither does a message Hermes sends on its own.
 - Hermes can't look at a locked phone, with the screen off, or while Apollo itself is in front.
 - When Hermes looks from the bubble, nothing opens. The bubble isn't in the picture and the keyboard stays open. With phone control turned on, the bubble stays on screen. Otherwise it disappears for a moment.
 - **Hermes can see my screen** in Settings turns the tool off.
@@ -194,7 +192,8 @@ It needs **Hermes can see my screen**. If you turn that off later, Hermes can't 
 - The phone is busy meanwhile. Hermes uses the same screen as you, not a copy in the background.
 - **Touching the screen** pauses Hermes. Tap **Resume** or **Stop** in the bar. Moving Apollo's bubble doesn't pause it.
 - **Stop** ends control until you ask something new. Hermes can still look at the screen and finish its answer.
-- **Dragging the bubble onto the X** ends control and looking. So does opening Apollo, locking the phone or turning the screen off. Hermes can look again once you unlock the phone or, if you opened Apollo, once you use the assistant again. It can't control anything until you ask something new. If Hermes had neither looked nor done anything for your question yet, it can still start then.
+- **Dragging the bubble onto the X** hides it, and Hermes finishes what you typed, also on the phone. Only what you said in a Live call ends there.
+- **Opening Apollo**, locking the phone or turning the screen off ends control and looking. Hermes can look again once you are back in another app, but it can't control anything until you ask something new. If Hermes had neither looked nor done anything for your question yet, it can still start afterwards.
 - What was already done stays done. If something is cut short, Hermes is told that it may or may not have happened and to look before it tries again.
 - As with [looking](#screen), a question sent from another device gives Hermes no control.
 
@@ -246,7 +245,7 @@ Apollo refuses these. Hermes has to leave them to you.
 - Between them are the chats you started or opened in the assistant, like chat bubbles. The row lines up at the right, and another chat goes right before the last button. Once it doesn't fit, drag it sideways to reach either end. The bubble and the last button scroll along, and one comes back into sight when you open its place. If an unread chat would be out of sight, the row starts at the newest one.
 - A turning ring means Hermes is working in that chat, a dot means there is a new reply, and an outline marks the open chat.
 - Text and attachments you haven't sent wait in their own chat, also in a new one, until Apollo restarts. The power button opens a new chat with whatever is waiting there.
-- If the connection takes longer than a second, the sheet says "Connecting…" in place of the chat's title, or above the row in a new chat. It tells you at once when Hermes or the relay can't be reached.
+- If the connection takes longer than a second, the sheet says "Connecting…" in place of the chat's title. It tells you at once when Hermes or the relay can't be reached.
 - To take a chat out of the row, drag it down onto the X. It stays in All chats and comes back when you open it there, or when it has something new and you tap the bubble. News in a chat outside the row shows as a dot on the last button.
 - To close the sheet without leaving the bubble on the screen, drag Apollo's bubble or the last button onto the X. That does the same as [dropping the bubble](#bubble) there while the sheet is closed. With TalkBack, use the action **Dismiss the assistant** of either one.
 - To add a picture of the app below, tap **+** and choose **Screenshot**. Apollo isn't in the picture. This also works with **Hermes can see my screen** turned off.
@@ -276,7 +275,7 @@ When you close the assistant after asking something, in a new chat or an earlier
 - Tap it to open the newest of those chats or the Inbox, or your last chat in the row when there is nothing new. If you took every chat out of the row, it opens a new one. Before your first chat in the assistant, it opens the newest of all your chats.
 - **Keep the bubble** in **Settings → Assistant** also keeps it there when you close the assistant without asking anything, with or without chat bubbles. On its own, that gives Hermes no access to the screen.
 - Opening Apollo puts it away, and it doesn't come back when you leave. Only a Live call keeps its bubble, also over Apollo.
-- Drag it onto the X to hide it. Either way, it returns once you use the assistant again.
+- Drag it onto the X to hide it. Either way, Hermes finishes what you asked in the assistant, and the bubble returns once you use the assistant again.
 - It moves like a drop of liquid: it stretches while you drag it or while it flies into the sheet and back, and wobbles when it stops. It keeps its area, so it never grows.
 
 - A resting bubble never stands still. Its colours roll and its outline shifts slowly, and every 5 to 12 seconds it sloshes or swirls.
@@ -292,12 +291,12 @@ Run on 2026-12-23 and 2026-12-24 on Android 17 emulators, with a real Hermes and
 | --- | --- |
 | Setup | Choosing Apollo and screen access worked from Settings |
 | Live, talking | Calls started with the button, with the power button and in Apollo. Results, two in a row and one after a minute of silence were each told once. A spoken answer reached Hermes. A spoken yes approved nothing, and a tap did |
-| Live, sharing | Sharing worked from the sheet, from the bubble and when the voice asked. The badge and Android's own notice showed it. Questions were answered from the picture |
+| Live, sharing | Sharing worked from the bubble and when the voice asked. The badge and Android's own notice showed it. Questions were answered from the picture |
 | Live, interruptions | A phone call and another app's sound paused the call. It went on by itself after the phone call and with a tap after the sound. After a few seconds offline, the same call went on |
-| Live, ending | The X, a double tap, the power button and the notification ended calls. A quiet call ended after two minutes, but not while Hermes worked or other sound played |
+| Live, ending | The X, the power button and the notification ended calls. A quiet call ended after two minutes, but not while Hermes worked or other sound played |
 | Live, OpenAI's voice | Real calls ran from scripts and with the whole app. The voice told results by itself, and Apollo noticed when it hadn't |
 | Screen | Hermes looked at Chrome in 0.2 seconds. Apollo was not in the picture. An app that blocks screenshots was reported as blocked |
-| Screen, from the bubble | On Android 16 and 17, Hermes looked at the home screen and at Chrome with its keyboard open in about 0.1 seconds. No Apollo bubble was in the picture and typing went on. Nothing was shared with the phone locked, the screen off, the bubble dismissed or Apollo in front |
+| Screen, from the bubble | On Android 16 and 17, Hermes looked at the home screen and at Chrome with its keyboard open in about 0.1 seconds. No Apollo bubble was in the picture and typing went on. Nothing was shared with the phone locked, the screen off or Apollo in front |
 | Locked phone | No chat, Live call or screen capture could start before unlocking. A call that was already going on told its result while the phone was locked |
 | Chats | Switching between chats, All chats and the Inbox, and removing the open chat, all worked over other apps with no chats, one and 50, also at the size of an unfolded phone, with large text and with animations off |
 | Row of chats | With eight chats, the row scrolled sideways. Dragging a chat onto the X took it out, also the open one. The card did not move by a pixel while switching between long chats |

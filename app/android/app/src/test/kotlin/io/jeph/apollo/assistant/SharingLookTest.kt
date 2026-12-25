@@ -10,10 +10,10 @@ class SharingLookTest {
         val lost = sharing(problem = "Couldn’t share. Try again", canRetry = true)
         val old = sharing(problem = "Sharing needs a newer Hermes", canRetry = false)
 
-        assertEquals("Couldn’t share. Try again", lost.problem?.offer()?.label)
-        assertEquals(BubbleGesture.SHARE_SCREEN, lost.problem?.offer()?.gesture)
-        assertEquals("Sharing needs a newer Hermes", old.problem?.offer()?.label)
-        assertNull(old.problem?.offer()?.gesture)
+        assertEquals("Couldn’t share. Try again", lost.problem?.button()?.label)
+        assertEquals(BubbleGesture.SHARE_SCREEN, lost.problem?.button()?.gesture)
+        assertEquals("Sharing needs a newer Hermes", old.problem?.button()?.label)
+        assertNull(old.problem?.button()?.gesture)
     }
 
     private fun sharing(problem: String, canRetry: Boolean) =

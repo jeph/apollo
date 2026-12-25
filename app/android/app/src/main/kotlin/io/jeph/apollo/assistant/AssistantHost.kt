@@ -53,8 +53,6 @@ internal class AssistantHost(private val app: ApolloApplication) {
         onGesture = { send("gesture", it.wireName) },
         onApproval = { id, choice -> send("approval", mapOf("id" to id, "choice" to choice)) }
     ) {
-        captures.close()
-        app.control.end()
         send("dismissed", null)
         app.releaseEngine()
     }
@@ -66,6 +64,7 @@ internal class AssistantHost(private val app: ApolloApplication) {
     }
 
     fun detach() {
+        captures.close()
         channel?.setMethodCallHandler(null)
         channel = null
         openings = AssistantOpenings(::send, ::chat)
@@ -82,10 +81,10 @@ internal class AssistantHost(private val app: ApolloApplication) {
         orb.mood = if (openSheet == null) bubble.mood else look.mood
         if (openSheet != null) bubble.dismissed = false
         // Posted, because Dart still waits for the answer to this look.
-        if (callEnded) main.post(::afterCall)
+        if (callEnded || bubble.putAway) main.post(::afterWork)
     }
 
-    private fun afterCall() {
+    private fun afterWork() {
         bubble.callEnded()
         app.releaseEngine()
     }

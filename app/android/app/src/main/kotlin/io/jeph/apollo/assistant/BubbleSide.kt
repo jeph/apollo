@@ -4,40 +4,62 @@ import android.content.Context
 import android.content.res.Configuration
 import android.view.ContextThemeWrapper
 import io.jeph.apollo.R
+import io.jeph.apollo.assistant.orb.BubbleLook
 
-/** What is beside the bubble in a Live call: a question of Hermes, or the button for sharing. */
+/** What is beside the bubble in a Live call: a question of Hermes, or buttons. */
 internal class BubbleSide(
     private val context: Context,
     onApproval: (approval: String, choice: String) -> Unit,
-    onGesture: (BubbleGesture) -> Unit
+    onGesture: (BubbleGesture) -> Unit,
+    private val onChanged: () -> Unit
 ) {
-    private val card = ApprovalCard(context, onApproval) { onGesture(BubbleGesture.DOUBLE_TAP) }
-    private val button = SharingButton(context, onGesture, ::closeOffer)
-    private val offer = OpenOffer()
-    val windows get() = listOfNotNull(card.window, button.window)
+    private val card = ApprovalCard(context, onApproval) { onGesture(BubbleGesture.OPEN_CHAT) }
+    private val buttons = SideButtons(context, onGesture, ::close)
+    private val open = OpenSide()
+    val windows get() = listOfNotNull(card.window, buttons.window)
 
-    fun show(look: AssistantLook, spot: CardSpot) {
-        val open = offer.follow(look.sharing, isHermesAsking = look.approval != null)
+    fun show(look: AssistantLook, live: BubbleLook, spot: CardSpot) {
         val dark = look.appearance.isDark(context.resources.configuration)
-        if (open == null) button.hide() else button.show(open, dark, spot)
-        if (look.approval == null) card.hide() else card.show(look.approval, dark, spot)
+        val content = open.follow(look.sharing, look.approval?.id)
+        when (content) {
+            SideContent.BUTTONS -> {
+                val choices = listOfNotNull(
+                    live.muteButton(context),
+                    look.sharing?.button(context)
+                )
+                buttons.show(choices, leavesByItself = false, dark, spot)
+            }
+
+            SideContent.PROBLEM -> {
+                val problem = listOfNotNull(look.sharing?.problem?.button())
+                buttons.show(problem, leavesByItself = true, dark, spot)
+            }
+
+            SideContent.QUESTION -> buttons.hide()
+
+            null -> buttons.fold()
+        }
+        val question = look.approval?.takeIf { content == SideContent.QUESTION }
+        if (question == null) card.hide() else card.show(question, dark, spot)
     }
 
-    /** Whether there is something to offer. A question of Hermes comes first. */
-    fun offerSharing(look: AssistantLook): Boolean {
-        val next = look.sharing?.takeIf { look.approval == null }?.offer(context) ?: return false
-        offer.open(next)
-        return true
+    fun toggleButtons() {
+        open.toggleButtons()
+        onChanged()
     }
 
-    private fun closeOffer() {
-        offer.close()
-        button.hide()
+    /** Whether the touch that began at [downTime] has already closed the buttons. */
+    fun wasClosedBy(downTime: Long) = buttons.closedBy == downTime
+
+    private fun close() {
+        open.close()
+        onChanged()
     }
 
     fun hide() {
+        open.close()
         card.hide()
-        closeOffer()
+        buttons.hide()
     }
 }
 

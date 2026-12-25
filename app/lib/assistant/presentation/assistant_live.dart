@@ -86,7 +86,6 @@ final class AssistantLive extends ChangeNotifier {
   LiveNotice? _notice;
   bool _isPreparing = false;
   bool _isIntroducing = false;
-  bool _wantsScreen = false;
 
   /// Ends the wait for the connection.
   Completer<void>? _connecting;
@@ -121,10 +120,6 @@ final class AssistantLive extends ChangeNotifier {
   LiveApproval? get approval => _session?.approval;
 
   bool get canShareScreen => _screen != null;
-
-  /// Whether the last tap was on sharing the screen, which then follows as soon
-  /// as the call is ready and the card is gone.
-  bool get wantsScreen => _wantsScreen;
 
   /// Null while there is no call yet that could share the screen.
   ScreenSharing? get sharing =>
@@ -171,8 +166,6 @@ final class AssistantLive extends ChangeNotifier {
   /// Without either nothing happens. [allowsBubble] first leads to Android's
   /// setting for it.
   ///
-  /// With [sharesScreen], Android asks for the screen once the card is gone.
-  ///
   /// [onRequestSent] gets the IDs of the chat and of the message in it, and
   /// [onStopAsked] those of everything that was sent in the call.
   Future<bool> start({
@@ -183,11 +176,9 @@ final class AssistantLive extends ChangeNotifier {
     required void Function(String conversationId, Set<String> messageIds)
     onStopAsked,
     bool allowsBubble = false,
-    bool sharesScreen = false,
   }) async {
     if (_isOn || _isPreparing || _isIntroducing) return false;
     _isPreparing = true;
-    _wantsScreen = sharesScreen && canShareScreen;
     _isHungUp = false;
     _notice = null;
     try {
@@ -325,15 +316,14 @@ final class AssistantLive extends ChangeNotifier {
         _isSheetOpen = false;
         _isIntroducing = false;
         _notice = null;
-        _shareWantedScreen();
       case AssistantRequestedInApp():
         _isInApp = true;
         _sheetArrived();
       case AssistantDismissed():
         hangUp();
-      case BubbleTouched(gesture: BubbleGesture.tap):
+      case BubbleTouched(gesture: BubbleGesture.toggleMute):
         _toggleMute();
-      case BubbleTouched(gesture: BubbleGesture.doubleTap):
+      case BubbleTouched(gesture: BubbleGesture.openChat):
         if (!_isOn) return;
         _openSheet();
         hangUp();
@@ -446,18 +436,10 @@ final class AssistantLive extends ChangeNotifier {
       _hasClosedSheet = true;
       unawaited(_request(_platform.close));
     }
-    _shareWantedScreen();
     _changed();
   }
 
   bool get isReady => _session?.state is LiveOngoing && !isStarting;
-
-  /// The card would cover Android's question.
-  void _shareWantedScreen() {
-    if (!_wantsScreen || !isReady || _isSheetOpen) return;
-    _wantsScreen = false;
-    _session?.shareScreen();
-  }
 
   void _openSheet() {
     if (_isSheetOpen || _openingSheet != null) return;

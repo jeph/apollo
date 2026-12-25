@@ -1,6 +1,8 @@
 package io.jeph.apollo.assistant
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BubbleMemoryTest {
@@ -63,18 +65,26 @@ class BubbleMemoryTest {
         assertEquals(
             listOf(true, false, true),
             listOf(
-                shown.holdsChat("Lunch", isLive = false),
-                shown.holdsChat(null, isLive = false),
-                shown.holdsChat(null, isLive = true)
+                shown.holdsChat("Lunch", isLive = false, isWorking = false),
+                shown.holdsChat(null, isLive = false, isWorking = false),
+                shown.holdsChat(null, isLive = true, isWorking = false)
             )
         )
         assertEquals(
             listOf(false, true),
             listOf(
-                dismissed.holdsChat("Lunch", isLive = false),
-                dismissed.holdsChat("Lunch", isLive = true)
+                dismissed.holdsChat("Lunch", isLive = false, isWorking = false),
+                dismissed.holdsChat("Lunch", isLive = true, isWorking = false)
             )
         )
+    }
+
+    @Test
+    fun shouldHoldADismissedChatWhileHermesWorks() {
+        val dismissed = BubbleMemory(mapOf("dismissed" to true))
+
+        assertTrue(dismissed.holdsChat("Lunch", isLive = false, isWorking = true))
+        assertFalse(dismissed.holdsChat(null, isLive = false, isWorking = true))
     }
 
     @Test

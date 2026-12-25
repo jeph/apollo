@@ -13,6 +13,7 @@ import 'package:apollo/assistant/presentation/assistant_connection_notice.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_row_circle.dart';
 import 'package:apollo/assistant/presentation/assistant_sheet_controls.dart';
+import 'package:apollo/assistant/presentation/live_button.dart';
 import 'package:apollo/assistant/presentation/living_bubble.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
@@ -52,7 +53,6 @@ class _AssistantSheetState extends State<AssistantSheet>
   final GlobalKey _moving = GlobalKey();
   final GlobalKey _seat = GlobalKey();
   final GlobalKey _bubble = GlobalKey();
-  final LayerLink _top = LayerLink();
   FocusNode _focus = FocusNode();
   late final _position = AnimationController(vsync: this);
   late final _flight = AnimationController(vsync: this, duration: _flightTime)
@@ -317,40 +317,10 @@ class _AssistantSheetState extends State<AssistantSheet>
                   ),
                   child: ListenableBuilder(
                     listenable: _controller,
-                    builder: (_, _) => CompositedTransformTarget(
-                      link: _top,
-                      child: _buildSheet(
-                        size,
-                        behindNavigationBar: behindNavigationBar,
-                        keyboardOpen: keyboard > 0,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Align(
-              alignment: Alignment.topLeft,
-              child: CompositedTransformFollower(
-                link: _top,
-                showWhenUnlinked: false,
-                targetAnchor: Alignment.topCenter,
-                followerAnchor: Alignment.bottomCenter,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: size.width),
-                  child: FadeTransition(
-                    // The sheet starts below the screen, but its top doesn't.
-                    opacity: _position.drive(
-                      CurveTween(curve: const Interval(0.7, 1)),
-                    ),
-                    child: ListenableBuilder(
-                      listenable: _controller,
-                      builder: (_, _) => _isNewChat
-                          ? AssistantConnectionNotice(
-                              snapshot: _controller.chat.connectionSnapshot,
-                              onRetry: _reconnect,
-                            )
-                          : const SizedBox.shrink(),
+                    builder: (_, _) => _buildSheet(
+                      size,
+                      behindNavigationBar: behindNavigationBar,
+                      keyboardOpen: keyboard > 0,
                     ),
                   ),
                 ),
@@ -483,18 +453,25 @@ class _AssistantSheetState extends State<AssistantSheet>
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (!_isNewChat)
-                      _Header(
-                        title: switch (place) {
-                          AssistantPlace.chat => null,
-                          AssistantPlace.allChats => 'All chats',
-                          AssistantPlace.inbox => 'Inbox',
-                        },
-                        conversation: chat.activeConversation,
-                        connection: chat.connectionSnapshot,
-                        onReconnect: _reconnect,
-                        onOpenApp: widget.onOpenApp,
-                      ),
+                    _Header(
+                      title: switch (place) {
+                        AssistantPlace.chat => null,
+                        AssistantPlace.allChats => 'All chats',
+                        AssistantPlace.inbox => 'Inbox',
+                      },
+                      conversation: chat.activeConversation,
+                      connection: chat.connectionSnapshot,
+                      live: place == AssistantPlace.chat && !_introducing
+                          ? LiveButton(
+                              isStarting: _controller.isLiveStarting,
+                              isBlocked: _controller.isLiveBlocked,
+                              onStart: () => unawaited(_controller.startLive()),
+                              onCancel: _controller.hangUpLive,
+                            )
+                          : null,
+                      onReconnect: _reconnect,
+                      onOpenApp: widget.onOpenApp,
+                    ),
                     Flexible(
                       child: place == AssistantPlace.chat
                           ? ConversationScreen.fromController(
@@ -551,6 +528,7 @@ class _Header extends StatelessWidget {
     required this.title,
     required this.conversation,
     required this.connection,
+    required this.live,
     required this.onReconnect,
     required this.onOpenApp,
   });
@@ -559,6 +537,9 @@ class _Header extends StatelessWidget {
   final String? title;
   final Conversation? conversation;
   final ChatConnectionSnapshot connection;
+
+  /// Null where no call can start.
+  final Widget? live;
   final VoidCallback onReconnect;
   final VoidCallback onOpenApp;
 
@@ -590,6 +571,7 @@ class _Header extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
+          ?live,
           ApolloRoundIconButton(
             tooltip: 'Open in Apollo',
             transparent: true,

@@ -4,7 +4,9 @@
     <string name="live_approval_too_long">Not everything fits here. Open the chat to read all of it and answer.</string>
     <string name="live_approval_covered">Another app is showing something on top of this. Open the chat to answer.</string>
     <string name="live_approval_open">Open chat</string>
-    <string name="live_sharing_window">%1$s Live screen sharing</string>
+    <string name="live_buttons_window">%1$s Live buttons</string>
+    <string name="live_mute">Mute</string>
+    <string name="live_unmute">Unmute</string>
     <string name="live_share_screen">Share screen</string>
     <string name="live_stop_sharing">Stop sharing</string>
     <style name="LiveApprovalChoice" parent="android:Widget.Material.Button">

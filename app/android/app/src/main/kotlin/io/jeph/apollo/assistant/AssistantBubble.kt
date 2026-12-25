@@ -6,9 +6,7 @@ import android.content.SharedPreferences
 import android.graphics.Rect
 import android.os.Bundle
 import android.provider.Settings
-import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
-import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.content.edit
@@ -64,7 +62,7 @@ internal class AssistantBubble(
         app.getSharedPreferences(BubbleMemory.FILE, Context.MODE_PRIVATE)
     private var memory = BubbleMemory(preferences.all)
     private var view: DockedBubble? = null
-    private val side by lazy { BubbleSide(context, onApproval, onGesture) }
+    private val side by lazy { BubbleSide(context, onApproval, onGesture, ::showSide) }
     private val badge by lazy { SharingBadge(context.resources) }
     private val livePlaces = PreferencesLivePlaceStore(app)
     private var livePlace: LivePlace? = null
@@ -81,8 +79,8 @@ internal class AssistantBubble(
     var look: AssistantLook? = null
         set(value) {
             if (field?.live != value?.live) app.assistant.orb.live = value?.live
-            livePlace = value?.live?.let { livePlace ?: LivePlace.next(livePlaces, chats) }
             if (value == null) hangingUp = false
+            livePlace = value?.live?.let { livePlace ?: LivePlace.next(livePlaces, chats) }
             field = value
             refresh()
         }
@@ -90,10 +88,18 @@ internal class AssistantBubble(
 
     /**
      * Something was asked in the assistant or a Live call is on. Only that keeps Flutter and screen
-     * looks going.
+     * looks going, and without the bubble until Hermes is done.
      */
-    val holdsChat get() = allowed && memory.holdsChat(look?.title, isLive = look?.live != null)
-    val kept get() = holdsChat || (allowed && memory.stays)
+    val holdsChat
+        get() = allowed && memory.holdsChat(
+            look?.title,
+            isLive = look?.live != null,
+            isWorking = working
+        )
+
+    /** Dropped on the X, or Apollo was opened. A call never goes without its bubble. */
+    val putAway get() = memory.dismissed && look?.live == null
+    val kept get() = !putAway && (holdsChat || (allowed && memory.stays))
     var dismissed
         get() = memory.dismissed
         set(value) {
@@ -102,7 +108,7 @@ internal class AssistantBubble(
             }
         }
     val opensInLive get() = memory.opensInLive
-    private val sharingOffer get() = look?.sharing?.offer(context)
+    private val sharingButton get() = look?.sharing?.button(context)
     private val working get() = look?.mood == OrbMood.WORKING
     val mood
         get() = look?.live?.look?.mood ?: when {
@@ -170,9 +176,10 @@ internal class AssistantBubble(
     }
 
     private fun showSide() {
-        val look = look?.takeIf { it.live != null }
-        if (look == null || view().dragged) return side.hide()
-        side.show(look, CardSpot(dock, home.rightEdge, screen, view().alpha))
+        val look = look
+        val live = look?.live
+        if (live == null || view().dragged) return side.hide()
+        side.show(look, live, CardSpot(dock, home.rightEdge, screen, view().alpha))
     }
 
     fun afterFrame(action: () -> Unit) {
@@ -185,24 +192,13 @@ internal class AssistantBubble(
         val orb = app.assistant.orb
         val keyguard = requireNotNull(app.getSystemService(KeyguardManager::class.java))
         ownPlace = DockPlace(rightEdge = chats?.rightEdge != true, START_POSITION)
-        val taps = LiveTaps(
-            ViewConfiguration.getDoubleTapTimeout(),
-            ViewConfiguration::getLongPressTimeout
-        )
         return object : DockedBubble(context) {
             // The bubble is only transparent while Android takes a picture of the screen.
             override val ignoresTouch get() = look?.live != null && alpha == 0f
             override val hangsUp get() = look?.live != null
-            override val dragsOnlyWhenMoved get() = look?.live != null
 
             override fun onPlaced() {
                 if (isAttachedToWindow) showSide()
-            }
-
-            override fun onHeld() {
-                if (look?.let(side::offerSharing) != true) return
-                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                showSide()
             }
 
             init {
@@ -221,34 +217,23 @@ internal class AssistantBubble(
                     }
                 }
                 setOnClickListener {
-                    if (look?.live == null) openSheet() else onGesture(BubbleGesture.TAP)
+                    if (look?.live == null) openSheet() else side.toggleButtons()
                 }
             }
 
             override fun onTap(release: MotionEvent) =
-                if (look?.live == null) super.onTap(release) else onLiveTap(release)
-
-            private fun onLiveTap(release: MotionEvent) =
-                when (val gesture = taps.gesture(release.downTime, release.eventTime)) {
-                    null -> true
-
-                    BubbleGesture.TAP -> super.onTap(release)
-
-                    else -> {
-                        onGesture(gesture)
-                        true
-                    }
-                }
+                (look?.live != null && side.wasClosedBy(release.downTime)) || super.onTap(release)
 
             override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
                 super.onInitializeAccessibilityNodeInfo(info)
-                look?.live?.let { info.nameLiveActions(it, sharingOffer?.label) }
+                look?.live?.let { info.nameLiveActions(it.muteButton(context), sharingButton) }
             }
 
             override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
                 val gesture = when (action) {
-                    R.id.open_live_chat -> BubbleGesture.DOUBLE_TAP
-                    R.id.toggle_sharing -> sharingOffer?.gesture
+                    R.id.toggle_mute -> BubbleGesture.TOGGLE_MUTE
+                    R.id.open_live_chat -> BubbleGesture.OPEN_CHAT
+                    R.id.toggle_sharing -> sharingButton?.gesture
                     else -> null
                 }
                 if (gesture == null || look?.live == null) {
@@ -296,7 +281,7 @@ internal class AssistantBubble(
 
     private fun dismiss() {
         dismissed = true
-        look = null
+        hangingUp = false
         view = null
         onDismiss()
     }

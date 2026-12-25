@@ -718,7 +718,7 @@ A proposal in mockup sheet 11. None of it has been built or tried.
 ### Assistant
 
 - Apollo can be the default assistant. It opens in a small sheet over any app, with the text field ready, its open chats in a row above it and a floating bubble of its own. Its voice is [Live](#live).
-- Hermes can look at the screen with the `look_at_screen` tool only while it works on a question asked in the assistant on that phone, with the sheet open or its bubble floating.
+- Hermes can look at the screen with the `look_at_screen` tool only while it works on a question asked in the assistant on that phone, with the sheet open or closed. Dropping the bubble on the X only hides it, but it ends what was said in a Live call.
 - See [Apollo as the Android assistant](ANDROID_ASSISTANT.md) for the behaviour, limits and test results.
 
 ### Live
@@ -765,7 +765,7 @@ flowchart LR
 - Text on the screen can be written to give an assistant orders. The model lists such text first and the plugin removes it from the notes. That lowers the risk but doesn't remove it.
 - This is separate from `look_at_screen`, where Hermes gets the picture.
 
-**Looks.** Text has a card and Live has only the bubble, so that the app underneath stays usable. The bubble shows who is talking and whether Hermes works. Buttons appear only for an approval and for sharing the screen. The call needs a foreground service with a notification, which is also the way to hang up where Android hides the bubble.
+**Looks.** Text has a card and Live has only the bubble, so that the app underneath stays usable. The bubble shows who is talking and whether Hermes works. Buttons appear only for an approval and when the user taps the bubble, for the microphone and sharing the screen. The call needs a foreground service with a notification, which is also the way to hang up where Android hides the bubble.
 
 **What is stored where.**
 

@@ -10,15 +10,15 @@ class AssistantConnectionNotice extends StatefulWidget {
   const new({
     required this.snapshot,
     required this.onRetry,
-    this.title,
+    required this.title,
     super.key,
   });
 
   final ChatConnectionSnapshot snapshot;
   final VoidCallback onRetry;
 
-  /// What the notice takes the place of. Without this it floats.
-  final Widget? title;
+  /// What the notice takes the place of.
+  final Widget title;
 
   @override
   State<AssistantConnectionNotice> createState() =>
@@ -74,7 +74,6 @@ class _AssistantConnectionNoticeState extends State<AssistantConnectionNotice> {
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 180);
-    final title = widget.title;
     final snapshot = widget.snapshot;
     final failed = snapshot.hasFailed || _waitsTooLong;
     final shown = failed || _waitsLong;
@@ -85,12 +84,11 @@ class _AssistantConnectionNoticeState extends State<AssistantConnectionNotice> {
               key: ValueKey(failed),
               snapshot: snapshot,
               connecting: !failed,
-              floating: title == null,
+              floating: false,
               onRetry: widget.onRetry,
             )
           : const SizedBox.shrink(),
     );
-    if (title == null) return notice;
     return Stack(
       fit: StackFit.passthrough,
       children: [
@@ -103,7 +101,7 @@ class _AssistantConnectionNoticeState extends State<AssistantConnectionNotice> {
             child: Align(
               alignment: AlignmentDirectional.centerStart,
               heightFactor: 1,
-              child: title,
+              child: widget.title,
             ),
           ),
         ),

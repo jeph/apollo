@@ -63,8 +63,7 @@ class ChatComposer extends StatefulWidget {
     this.onTakeQueuedMessage,
     this.errorText,
     this.padding = const EdgeInsets.fromLTRB(14, 10, 14, 14),
-    this.live,
-    this.share,
+    this.offersVoiceMessages = true,
     super.key,
   });
 
@@ -81,19 +80,13 @@ class ChatComposer extends StatefulWidget {
 
   final EdgeInsets padding;
 
-  /// Takes the place of voice messages, until there is something to send.
-  final Widget? live;
-
-  /// Beside [live] while there is nothing to send or to stop.
-  final Widget? share;
+  final bool offersVoiceMessages;
 
   @override
   State<ChatComposer> createState() => _ChatComposerState();
 }
 
 class _ChatComposerState extends State<ChatComposer> {
-  /// Keeps the text field, and with it the keyboard, when it changes places.
-  final GlobalKey _fieldKey = GlobalKey();
   late final ChatPage _page;
   ShareDraft? _share;
   late final TextEditingController _textController;
@@ -523,11 +516,7 @@ class _ChatComposerState extends State<ChatComposer> {
                     ),
                   ),
                 RepaintBoundary(
-                  child: _buildInput(
-                    context,
-                    maxWidth: constraints.maxWidth,
-                    maxHeight: inputHeight,
-                  ),
+                  child: _buildInput(context, maxHeight: inputHeight),
                 ),
               ],
             );
@@ -568,30 +557,7 @@ class _ChatComposerState extends State<ChatComposer> {
     );
   }
 
-  /// At a large font, words that no longer fit beside the buttons get a line of
-  /// their own. What is typed doesn't matter, or the field would jump.
-  bool _needsOwnLine(BuildContext context, double maxWidth) {
-    if (widget.live == null) return false;
-    final words = TextPainter(
-      text: TextSpan(
-        text: widget.placeholder,
-        style: ApolloTypography.message(context.apolloColors),
-      ),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-    )..layout();
-    final width = words.width;
-    words.dispose();
-    final hasTwoButtons = widget.share != null || widget.isWorking;
-    final buttons = 40 + (hasTwoButtons ? _ActionSlotState._width : 0);
-    return width > maxWidth - 2 * 6 - 40 - 6 - 10 - buttons;
-  }
-
-  Widget _buildInput(
-    BuildContext context, {
-    required double maxWidth,
-    required double maxHeight,
-  }) {
+  Widget _buildInput(BuildContext context, {required double maxHeight}) {
     final colors = context.apolloColors;
     final canStop =
         !_busy &&
@@ -604,7 +570,6 @@ class _ChatComposerState extends State<ChatComposer> {
         : ApolloTypography.message(colors);
 
     final field = ConstrainedBox(
-      key: _fieldKey,
       constraints: const BoxConstraints(minHeight: 40),
       child: Center(
         heightFactor: 1,
@@ -654,22 +619,16 @@ class _ChatComposerState extends State<ChatComposer> {
         ),
       ),
     );
-    final hasOwnLine = _needsOwnLine(context, maxWidth);
-    final buttons = Row(
+    final input = Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         _attachmentControl(context),
         const SizedBox(width: 6),
-        if (hasOwnLine) const Spacer() else Expanded(child: field),
+        Expanded(child: field),
         const SizedBox(width: 10),
-        if (widget.live case final live?) ...[
-          _ActionSlot(
-            child: _send == null ? _stop(canStop) ?? widget.share : null,
-          ),
-          _send ?? live,
-        ] else if (_send ?? _stop(canStop) case final action?)
+        if (_send ?? _stop(canStop) case final action?)
           action
-        else
+        else if (widget.offersVoiceMessages)
           VoiceButton(
             enabled: !_busy && !widget.connectionSnapshot.isRelayUnreachable,
             recorder: () => AttachmentScope.of(context).recorder,
@@ -678,21 +637,6 @@ class _ChatComposerState extends State<ChatComposer> {
           ),
       ],
     );
-    final input = hasOwnLine
-        ? Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Flexible(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: field,
-                ),
-              ),
-              buttons,
-            ],
-          )
-        : buttons;
 
     Widget box(Widget child, {bool focused = false}) => Container(
       constraints: BoxConstraints(maxHeight: maxHeight),
@@ -720,52 +664,6 @@ class _ChatComposerState extends State<ChatComposer> {
                 child: input,
               ),
             ),
-    );
-  }
-}
-
-/// Makes room for a button softly, so that its neighbour glides aside.
-class _ActionSlot extends StatefulWidget {
-  const new({required this.child});
-
-  final Widget? child;
-
-  @override
-  State<_ActionSlot> createState() => _ActionSlotState();
-}
-
-class _ActionSlotState extends State<_ActionSlot> {
-  static const _width = 46.0;
-  static const _buttonWidth = 40.0;
-
-  Widget? _last;
-
-  @override
-  Widget build(BuildContext context) {
-    final child = _last = widget.child ?? _last;
-    final shown = widget.child != null;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(end: shown ? 1 : 0),
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 200),
-      curve: Curves.easeOutCubic,
-      builder: (_, size, child) => SizedBox(
-        width: _width * size,
-        height: _buttonWidth,
-        child: size == 0
-            ? null
-            : OverflowBox(
-                alignment: AlignmentDirectional.centerStart,
-                minWidth: _buttonWidth,
-                maxWidth: _buttonWidth,
-                child: Transform.scale(scale: size, child: child),
-              ),
-      ),
-      child: IgnorePointer(
-        ignoring: !shown,
-        child: ExcludeSemantics(excluding: !shown, child: child),
-      ),
     );
   }
 }

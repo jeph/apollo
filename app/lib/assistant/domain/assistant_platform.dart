@@ -75,26 +75,25 @@ final class AssistantClosed extends AssistantEvent {
   const new();
 }
 
+/// The user removed the bubble. What was typed goes on without it, so render
+/// a look without a title only once that is done.
 final class AssistantDismissed extends AssistantEvent {
   const new();
 }
 
-/// What the user did with the bubble during a Live call, by touch or with
+/// What the user chose at the bubble during a Live call, by touch or with
 /// TalkBack.
 enum BubbleGesture {
-  /// Comes at once, also when a [doubleTap] follows.
-  tap,
+  toggleMute,
 
-  /// The second of two quick taps. Its first one was already a [tap].
-  /// TalkBack and the approval beside the bubble report it without one.
-  doubleTap,
+  /// Chosen in the approval beside the bubble, or with TalkBack.
+  openChat,
 
   /// Dropped on the X, at the edge of the screen or in the sheet. The bubble is
   /// already gone. Render a look without a call once the microphone is free,
   /// which then leads to [AssistantDismissed].
   drop,
 
-  /// Chosen after holding the bubble, or with TalkBack.
   shareScreen,
   stopSharing,
 }
@@ -158,10 +157,10 @@ abstract interface class AssistantPlatform {
   /// [live] is null outside a Live call. During one, the bubble at the edge of
   /// the screen shows it instead of [mood] and news, and [approval] beside it.
   /// An approval that can't be shown whole or safely can only be denied there.
-  /// A tap on its "Open chat" is a [BubbleGesture.doubleTap].
+  /// A tap on its "Open chat" is a [BubbleGesture.openChat].
   ///
-  /// [sharing] is null while the call can't share the screen. Otherwise holding
-  /// the bubble offers to start or stop it.
+  /// [sharing] is null while the call can't share the screen. Otherwise a tap
+  /// on the bubble offers to start or stop it.
   Future<void> render({
     required AssistantMood mood,
     required AppearanceMode appearance,

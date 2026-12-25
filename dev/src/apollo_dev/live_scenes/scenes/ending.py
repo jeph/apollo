@@ -61,11 +61,16 @@ def _stopping_work(play: stage.Stage) -> None:
 def _muting(play: stage.Stage) -> None:
     _start_work(play, 30)
     play.tap_bubble()
+    play.see("Mute")
+    play.shoot("buttons")
+    play.tap_bubble()
+    play.must_not_see("Mute")
+    play.tap_beside_bubble("Mute")
     play.see_bubble("muted")
     play.shoot("muted")
     play.hear(lines.PARCEL_ANSWER)
     play.see_bubble("muted")
-    play.tap_bubble()
+    play.tap_beside_bubble("Unmute")
     play.see_bubble("listening")
     play.shoot("listening")
 
@@ -100,16 +105,6 @@ def _in_the_notice(play: stage.Stage) -> None:
     play.shoot("notice")
     play.tap("Hang up")
     play.shell("cmd statusbar collapse")
-    _see_it_over(play)
-
-
-def _into_the_chat(play: stage.Stage) -> None:
-    _start_work(play, 5)
-    play.hear(lines.PARCEL_ANSWER)
-    play.tap_bubble_twice()
-    play.see(lines.PARCEL_ANSWER)
-    play.see(lines.PARCEL_REQUEST)
-    play.shoot("chat")
     _see_it_over(play)
 
 
@@ -269,7 +264,8 @@ CHAPTER = domain.Chapter(
         domain.Scene(
             "mute",
             (
-                "A tap on the bubble mutes, and another one listens again",
+                "A tap on the bubble brings up its buttons, and another folds them",
+                "Mute mutes, and Unmute listens again",
                 "A result is still told while muted",
             ),
             _muting,
@@ -304,11 +300,6 @@ CHAPTER = domain.Chapter(
             "hang-up-notice",
             ("Hang up in Android's notice ends the call",),
             _in_the_notice,
-        ),
-        domain.Scene(
-            "hang-up-double-tap",
-            ("A double tap ends the call and opens its chat with what was said",),
-            _into_the_chat,
         ),
         domain.Scene(
             "hang-up-power-button",
@@ -353,7 +344,7 @@ CHAPTER = domain.Chapter(
         ),
         domain.OpenScene(
             "hang-up-talkback",
-            ("The bubble's TalkBack actions mute, open the chat and hang up",),
+            ("The bubble's TalkBack actions mute, share, open the chat and hang up",),
             "By hand: TalkBack's menu needs its own gestures",
         ),
         domain.Scene(

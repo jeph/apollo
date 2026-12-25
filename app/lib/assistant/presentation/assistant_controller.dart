@@ -200,9 +200,6 @@ final class AssistantController extends ChangeNotifier {
   /// Whether a Live call can share the screen.
   bool get offersScreenSharing => _live.isSupported && _live.canShareScreen;
 
-  /// The Live call that is about to start is for sharing the screen.
-  bool get wantsLiveScreen => _live.wantsScreen;
-
   bool get isLive => _live.isOn;
 
   /// The card was opened to talk rather than to type.
@@ -390,16 +387,10 @@ final class AssistantController extends ChangeNotifier {
   /// Starts a Live call in the open chat, or in a new one. False when none
   /// starts: the open card then says why, or first explains Live and asks for
   /// the microphone. After [AssistantRequestedInApp], Apollo does so.
-  Future<bool> startLive({
-    bool allowsBubble = false,
-    bool sharesScreen = false,
-  }) async {
+  Future<bool> startLive({bool allowsBubble = false}) async {
     _isOpeningLive = true;
     try {
-      final starts = await _startLive(
-        allowsBubble: allowsBubble,
-        sharesScreen: sharesScreen,
-      );
+      final starts = await _startLive(allowsBubble: allowsBubble);
       if (starts) _asksInApp = false;
       return starts;
     } finally {
@@ -408,10 +399,7 @@ final class AssistantController extends ChangeNotifier {
     }
   }
 
-  Future<bool> _startLive({
-    required bool allowsBubble,
-    required bool sharesScreen,
-  }) async {
+  Future<bool> _startLive({required bool allowsBubble}) async {
     if (isLive || !_isPaired()) return false;
     _offersScreenAccess = false;
     return await _live.start(
@@ -424,17 +412,13 @@ final class AssistantController extends ChangeNotifier {
       onRequestSent: _followLiveRequest,
       onStopAsked: _followLiveStop,
       allowsBubble: allowsBubble,
-      sharesScreen: sharesScreen,
     );
   }
 
   Future<void> acceptLiveIntroduction() async {
     await _live.acceptIntroduction();
-    await retryLive();
+    await startLive();
   }
-
-  /// Starts what the last tap was about.
-  Future<bool> retryLive() => startLive(sharesScreen: wantsLiveScreen);
 
   void declineLiveIntroduction() => _live.declineIntroduction();
 
@@ -449,9 +433,9 @@ final class AssistantController extends ChangeNotifier {
   Future<void> remedyLive(LiveRemedy remedy) async {
     switch (remedy) {
       case LiveRemedy.retry || LiveRemedy.allowMicrophone:
-        await retryLive();
+        await startLive();
       case LiveRemedy.allowBubble:
-        await startLive(allowsBubble: true, sharesScreen: wantsLiveScreen);
+        await startLive(allowsBubble: true);
       case LiveRemedy.openSettings:
         await _request(_platform.openAppSettings);
     }
@@ -633,7 +617,7 @@ final class AssistantController extends ChangeNotifier {
         _offersScreenAccess = false;
         _changed();
       case AssistantDismissed():
-        _forgetChat();
+        _putChatAway();
       case AssistantRequestedInApp() when opensLiveChat:
         _appRequests.add((
           conversationId: _chat.activeConversationId,
@@ -661,6 +645,26 @@ final class AssistantController extends ChangeNotifier {
   }
 
   bool get _startsWithGesture => _live.startsWithGesture;
+
+  /// Takes the phone back from what was said in a call. Hermes may finish what
+  /// was typed, with the phone if it needs that.
+  void _putChatAway() {
+    _askedMessageIds.removeAll(_spokenMessageIds);
+    _spokenMessageIds.clear();
+    _showChat(_createChat());
+    _errands.removeWhere((errand) {
+      if (_isPending(errand)) return false;
+      _dropErrand(errand);
+      return true;
+    });
+    _lastId = null;
+    _changed();
+  }
+
+  void _dropErrand(_Errand errand) {
+    errand.chat.removeListener(_scheduleUpdate);
+    errand.dispose();
+  }
 
   void _forgetChat() {
     _showChat(_createChat());
@@ -1020,8 +1024,7 @@ final class AssistantController extends ChangeNotifier {
     _errands.removeWhere((errand) {
       errand.follow();
       if (_isPending(errand) || !_isOver(errand)) return false;
-      errand.chat.removeListener(_scheduleUpdate);
-      errand.dispose();
+      _dropErrand(errand);
       return true;
     });
   }

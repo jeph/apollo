@@ -466,13 +466,13 @@ void main() {
     });
 
     test('should deliver what the user did with the bubble', () async {
-      await send('gesture', 'tap');
-      await send('gesture', 'doubleTap');
+      await send('gesture', 'toggleMute');
+      await send('gesture', 'openChat');
       await send('gesture', 'drop');
 
       expect(events, const [
-        BubbleTouched(BubbleGesture.tap),
-        BubbleTouched(BubbleGesture.doubleTap),
+        BubbleTouched(BubbleGesture.toggleMute),
+        BubbleTouched(BubbleGesture.openChat),
         BubbleTouched(BubbleGesture.drop),
       ]);
     });
