@@ -509,7 +509,7 @@ flowchart LR
   T18 --> T20[T20 Emulator, fake voice]
   T19 --> T20
   T20 --> T21[T21 Emulator, real voice]
-  T8 --> T21
+  T8 --> T36[T36 Language and names] --> T21
   T21 --> T22[T22 Remove speech, Dart] --> T23[T23 Remove speech, Android] --> T24[T24 Guides]
   T21 --> T25[T25 Real phone]
 ```
@@ -561,6 +561,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - [x] **T6 Start a call.** The plugin adds the ChatGPT sign-in and returns the answer. Default model, override and a development address for the fake or the bridge. A slow start must not hold up the phone's other requests.
 - [x] **T7 Always steer.** Requests from Live steer whatever the `/busy` mode is. "Stop" ends the work.
 - [ ] **T8 Voice prompt.** What the voice answers itself, what it hands over, and enough context to hear names right. It repeats the details and waits for a yes before it hands over anything that sends, buys or deletes. Tuned with real calls.
+- [ ] **T36 Language and names.** The phone sends its language and time zone with the call, so that the voice starts in the right language and hears local names better. Hermes learns that names were heard, not typed, and may be misspelled.
 
 **App** (Dart)
 
@@ -609,6 +610,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - **2026-12-24.** Real calls no longer need rationing, so T1 covers many more edge cases.
 - **2026-12-24.** T12 starts before T1 is finished. T1 has a method that worked 18 times out of 18, and the open details are easy to change.
 - **2026-12-24.** T30 was too big. Its buttons and badge are now T35.
+- **2026-12-24.** T36 added. T8 found that the voice starts in English even if your phone speaks German, and that it mishears foreign names.
 - **2026-12-24.** T34 added. A fast model judges far better than word counts whether an interrupted result was told, above all outside English.
 - **2026-12-24.** T31 ran the app's own delivery code in real calls for the first time and found results counted as told too early. T33 fixes that.
 - **2026-12-24.** T17 decided what the plan left open: a call goes on while the phone is locked or rotated and while Apollo is open. Opening the card ends it. During a phone call, Live neither hears nor speaks.
