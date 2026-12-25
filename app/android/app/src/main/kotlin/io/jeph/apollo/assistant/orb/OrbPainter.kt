@@ -5,12 +5,18 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RuntimeShader
 import io.jeph.apollo.R
+import io.jeph.apollo.overlay.BUBBLE_RADIUS
+import io.jeph.apollo.overlay.DOCK_REACH
+
+/** Any further out, the window of a docked bubble would cut the glow off in a straight line. */
+private const val GLOW_REACH = ORB_BODY_RATIO * DOCK_REACH / BUBBLE_RADIUS
 
 internal class OrbPainter(resources: Resources) {
     private val shader = RuntimeShader(
         resources.openRawResource(R.raw.assistant_orb).bufferedReader().use { it.readText() }
     ).apply {
         setFloatUniform("bodyRatio", ORB_BODY_RATIO)
+        setFloatUniform("glowReach", GLOW_REACH)
     }
     private val paint = Paint().also { it.shader = shader }
 

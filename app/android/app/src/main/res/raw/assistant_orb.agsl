@@ -1,5 +1,6 @@
 uniform float side;
 uniform float bodyRatio;
+uniform float glowReach;
 uniform float time;
 uniform float flow;
 uniform float swirl;
@@ -76,7 +77,8 @@ half4 main(float2 position) {
 
     float pixel = 2.4 / side;
     float body = fall(-pixel, pixel, d);
-    float halo = 0.42 * (heard + said) * exp(-max(d, 0.0) * 13.0) * fall(0.8, 1.0, length(seen));
+    float room = max(glowReach - length(seen) + d, 0.001);
+    float halo = 0.65 * (heard + said) * pow(1.0 - clamp(d / room, 0.0, 1.0), 2.0);
     float alpha = max(body, halo);
     if (alpha <= 0.0) {
         return droplet.z > 0.0 ? withDroplet(half4(0.0), seen, gap, pixel) : half4(0.0);

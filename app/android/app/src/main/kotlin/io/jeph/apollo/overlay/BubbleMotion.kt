@@ -7,6 +7,9 @@ internal const val BUBBLE_DIAMETER = 64
 internal const val BUBBLE_RADIUS = BUBBLE_DIAMETER / 2
 internal const val DOCK_INSET = BUBBLE_RADIUS + 10
 private const val EDGE_OVERHANG = 5
+
+/** From the centre of a docked bubble to the side of its window that faces the screen. */
+internal const val DOCK_REACH = BUBBLE_RADIUS + EDGE_OVERHANG
 private const val STACK_STEP = 5f
 private const val MAX_STACK_STEPS = 2
 private const val FLICK_HORIZONTAL_RATIO = 0.8f
