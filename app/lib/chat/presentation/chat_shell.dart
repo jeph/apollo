@@ -160,37 +160,6 @@ class _ChatShellState() extends State<ChatShell> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(covariant ChatShell oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.sharedContentReceiver != widget.sharedContentReceiver) {
-      unawaited(_sharedContentSub?.cancel());
-      _listenForSharedContent();
-    }
-    if (oldWidget.bubbles != widget.bubbles) {
-      oldWidget.bubbles?.removeListener(_syncBubbleNavigation);
-      widget.bubbles?.addListener(_syncBubbleNavigation);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _syncBubbleNavigation();
-      });
-    }
-    if (oldWidget.assistantController != widget.assistantController) {
-      oldWidget.assistantController
-        ?..removeListener(_updateForeground)
-        ..removeListener(_askAboutLive);
-      unawaited(_assistantRequests?.cancel());
-      _listenToAssistant();
-    }
-    if (oldWidget.chatController != widget.chatController) {
-      oldWidget.chatController.removeListener(_onChatChanged);
-      oldWidget.chatController.visibility.primary(null, foreground: false);
-      widget.chatController.addListener(_onChatChanged);
-      _syncVisibility();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _syncHistory();
-      });
-    }
-    if (oldWidget.bubbles != widget.bubbles ||
-        oldWidget.chatController != widget.chatController) {
-      _updateForeground();
-    }
     final next = _currentSnapshot();
     if (next != _gatewaySnapshot.value) {
       scheduleMicrotask(() {

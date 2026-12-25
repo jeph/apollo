@@ -53,6 +53,17 @@ class Entry:
     last_active: float | None = None
 
 
+@dataclasses.dataclass(frozen=True)
+class DeleteOutcome:
+    removed_ids: tuple[str, ...]
+    skipped_guarded: tuple[str, ...]
+
+
+@dataclasses.dataclass(frozen=True)
+class Admission:
+    status: str
+
+
 class Sessions:
     def __init__(
         self, entries: Sequence[Entry], *, related: Sequence[Session] = ()
@@ -62,7 +73,9 @@ class Sessions:
         self._records.update((row.session_id, row) for row in related)
         self.rename_error: Exception | None = None
         self.delete_error: Exception | None = None
-        self.delete_calls: list[tuple[str, bool, bool, str]] = []
+        self.guarded: set[str] = set()
+        self.admissions: dict[str, tuple[Admission, ...]] = {}
+        self.delete_calls: list[tuple[tuple[str, ...], bool, bool, str]] = []
 
     def list_gateway_sessions(
         self, *, platform: str, active_only: bool
@@ -99,21 +112,36 @@ class Sessions:
         session.title = title
         session.title_source = TitleSource.USER
 
-    def delete(
+    def delete_many(
         self,
-        session_id: str,
+        session_ids: Sequence[str],
         *,
-        refuse_guarded: bool,
+        skip_guarded: bool,
         include_compression_chain: bool,
         media_root: str,
-    ) -> tuple[str, ...]:
+    ) -> DeleteOutcome:
         if self.delete_error is not None:
             raise self.delete_error
         self.delete_calls.append(
-            (session_id, refuse_guarded, include_compression_chain, media_root)
+            (tuple(session_ids), skip_guarded, include_compression_chain, media_root)
         )
-        del self._records[session_id]
-        return (session_id,)
+        existing = [each for each in session_ids if each in self._records]
+        skipped = self.guarded.union(self.admissions).intersection(existing)
+        removed = tuple(each for each in existing if each not in skipped)
+        for session_id in removed:
+            del self._records[session_id]
+        return DeleteOutcome(
+            removed_ids=removed,
+            skipped_guarded=tuple(sorted(skipped)),
+        )
+
+
+@dataclasses.dataclass(frozen=True)
+class _Admissions:
+    sessions: Sessions
+
+    def list(self, *, session_id: str) -> tuple[Admission, ...]:
+        return self.sessions.admissions.get(session_id, ())
 
 
 @dataclasses.dataclass(frozen=True)
@@ -125,6 +153,7 @@ class _Scope:
 class _Handle:
     sessions: Sessions
     scope: _Scope
+    admissions: _Admissions
 
 
 def persistence(
@@ -133,7 +162,9 @@ def persistence(
     def open_store(
         path: pathlib.Path,
     ) -> contextlib.AbstractContextManager[hermes_persistence.PersistenceHandle]:
-        return contextlib.nullcontext(_Handle(sessions, _Scope(path)))
+        return contextlib.nullcontext(
+            _Handle(sessions, _Scope(path), _Admissions(sessions))
+        )
 
     return hermes_persistence.Persistence(
         reader=open_store,

@@ -24,13 +24,13 @@ abstract interface class ApolloRpcClient() {
     String? tellingConversationId,
   });
 
-  Future<bool> shareScreen(String requestId, SharedScreen screen);
+  Future<void> shareScreen(String requestId, SharedScreen screen);
 
-  Future<bool> refuseScreen(String requestId, ScreenCaptureFailure reason);
+  Future<void> refuseScreen(String requestId, ScreenCaptureFailure reason);
 
-  Future<bool> reportPhoneAction(String requestId, PhoneActionResult result);
+  Future<void> reportPhoneAction(String requestId, PhoneActionResult result);
 
-  Future<bool> reportPhoneFailure(
+  Future<void> reportPhoneFailure(
     String requestId,
     PhoneControlFailure failure,
   );

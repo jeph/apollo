@@ -73,7 +73,7 @@ abstract interface class OutboxRepository() {
   /// Fails a message that isn't on its way yet. Returns false for any other.
   Future<bool> cancelPending(String clientMessageId);
 
-  Future<int> resetInFlightToPending();
+  Future<void> resetInFlightToPending();
 
   Future<void> remove(String clientMessageId);
 }

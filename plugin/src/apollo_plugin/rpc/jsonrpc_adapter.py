@@ -50,16 +50,13 @@ _ResultT = TypeVar("_ResultT", bound=wire_models.ApolloWireModel)
 _DomainReqT = TypeVar("_DomainReqT")
 _DomainRespT = TypeVar("_DomainRespT")
 
-# Indirect through Any so ty avoids oslash.Either recursion in jsonrpcserver 5.2.
-_RPC_SERVER_MODULE: Any = jsonrpcserver
-
 
 def _success_result(result: object) -> object:
-    return _RPC_SERVER_MODULE.Success(result)
+    return jsonrpcserver.Success(result)
 
 
 def _error_result(code: int, message: str, *, data: object) -> object:
-    return _RPC_SERVER_MODULE.Error(code, message, data=data)
+    return jsonrpcserver.Error(code, message, data=data)
 
 
 def _parse_error_payload(details: str) -> bytes:
@@ -459,18 +456,18 @@ class JsonRpcNoiseSession:
     async def _share_screen(
         self, params: wire_models.ShareScreenParams
     ) -> wire_models.ShareScreenResult:
-        response = await self._service.handle_share_screen(
+        await self._service.handle_share_screen(
             self, wire_models.share_screen_params_to_domain(params)
         )
-        return wire_models.ShareScreenResult(accepted=response.accepted)
+        return wire_models.ShareScreenResult()
 
     async def _report_phone_action(
         self, params: wire_models.ReportPhoneActionParams
     ) -> wire_models.ReportPhoneActionResult:
-        response = await self._service.handle_report_phone_action(
+        await self._service.handle_report_phone_action(
             self, wire_models.report_phone_action_params_to_domain(params)
         )
-        return wire_models.ReportPhoneActionResult(accepted=response.accepted)
+        return wire_models.ReportPhoneActionResult()
 
     async def handle_raw_message(
         self, raw_message: bytes, *, can_defer: bool = False

@@ -280,12 +280,12 @@ void main() {
       },
     );
 
-    test('should ignore an attempt finishing after disposal', () async {
+    test('should ignore an attempt finishing after detach', () async {
       client.connectError = _unavailable;
       await stack.service.connect(testGatewayTarget());
       final pending = client.pendingConnect = Completer<void>();
       scheduler.fireNext();
-      await stack.service.dispose();
+      await stack.service.disconnect();
       pending.complete();
       await _settle();
       expect(network.events.hasListener, isFalse);
@@ -319,10 +319,7 @@ void main() {
 
     test('should name the versions of an incompatible Hermes until the next '
         'attachment', () async {
-      const mismatch = ProtocolMismatch(
-        appProtocolVersion: 5,
-        pluginProtocolVersion: 7,
-      );
+      const mismatch = ProtocolMismatch(pluginProtocolVersion: 7);
       client.connectError = const ChatVersionMismatchException(
         'too old',
         mismatch: mismatch,
@@ -347,10 +344,7 @@ void main() {
           'a later disconnect', () async {
         client.connectError = const ChatVersionMismatchException(
           'too old',
-          mismatch: ProtocolMismatch(
-            appProtocolVersion: 5,
-            pluginProtocolVersion: 7,
-          ),
+          mismatch: ProtocolMismatch(pluginProtocolVersion: 7),
         );
         await stack.service.connect(testGatewayTarget());
         expect(stack.service.versionMismatch, isNotNull);

@@ -28,7 +28,7 @@ const maxPhoneReadTime = Duration(seconds: 5);
 
 const maxPhoneReplyTime = Duration(seconds: 30);
 
-typedef _Reply = Future<bool> Function();
+typedef _Reply = Future<void> Function();
 
 final class _Request(final ChatPhoneRequestEvent event, final PhoneTask? task) {
   this {

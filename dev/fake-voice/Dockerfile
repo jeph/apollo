@@ -20,7 +20,6 @@ ENV PATH="/app/.venv/bin:$PATH"
 ENV FAKE_VOICE_HOST=0.0.0.0
 ENV FAKE_VOICE_PORT=8000
 ENV FAKE_VOICE_ADVERTISED_ADDRESSES=127.0.0.1,10.0.2.2
-ENV FAKE_VOICE_MEDIA_PORTS=40000-40019
 
 WORKDIR /app
 COPY LICENSE ./
@@ -30,7 +29,6 @@ COPY src ./src
 RUN useradd --no-create-home --uid 10001 fakevoice
 
 EXPOSE 8000
-EXPOSE 40000-40019/udp
 USER fakevoice
 
 HEALTHCHECK --interval=2s --timeout=2s --start-period=2s --retries=15 \

@@ -550,7 +550,7 @@ class const _ModelOptionRow({
           color: colors.ink,
         ),
       ),
-      detail: metaText == null || metaText!.isEmpty
+      detail: metaText == null
           ? null
           : Text(
               metaText!,

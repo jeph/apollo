@@ -314,10 +314,9 @@ void main() {
         expect(find.text('Ask a follow-up'), findsOneWidget);
 
         stack.gatewayClient.emitEvent(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'conv-1',
             status: ChatTurnStatus.started,
-            timestamp: stack.clock.now(),
             clientMessageId: 'msg-1',
           ),
         );
@@ -351,10 +350,9 @@ void main() {
             ),
           )
           ..emitEvent(
-            ChatTurnEvent(
+            const ChatTurnEvent(
               conversationId: 'conv-1',
               status: ChatTurnStatus.finished,
-              timestamp: stack.clock.now().add(const Duration(seconds: 3)),
               clientMessageId: 'msg-1',
             ),
           );
@@ -552,10 +550,9 @@ void main() {
         stack.controller.openConversation('travel');
         stack.gatewayClient
           ..emitEvent(
-            ChatTurnEvent(
+            const ChatTurnEvent(
               conversationId: 'travel',
               status: ChatTurnStatus.started,
-              timestamp: stack.clock.now(),
             ),
           )
           ..emitEvent(
@@ -648,10 +645,9 @@ void main() {
       message('Find flights', id: 'original', serverId: 1);
       stack.gatewayClient
         ..emitEvent(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'travel',
             status: ChatTurnStatus.started,
-            timestamp: now,
           ),
         )
         ..emitEvent(
@@ -679,10 +675,9 @@ void main() {
 
       message('Booked', serverId: 3, steps: [calendar]);
       stack.gatewayClient.emitEvent(
-        ChatTurnEvent(
+        const ChatTurnEvent(
           conversationId: 'travel',
           status: ChatTurnStatus.finished,
-          timestamp: now,
         ),
       );
       await settleLiveStreams(tester);
@@ -745,10 +740,9 @@ void main() {
           ),
         )
         ..emitEvent(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'travel',
             status: ChatTurnStatus.started,
-            timestamp: now,
           ),
         )
         ..emitEvent(
@@ -786,10 +780,9 @@ void main() {
       final now = stack.clock.now();
       stack.gatewayClient
         ..emitEvent(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'travel',
             status: ChatTurnStatus.started,
-            timestamp: now,
           ),
         )
         ..emitEvent(
@@ -1024,10 +1017,9 @@ void main() {
 
         final t0 = stack.clock.now();
         stack.gatewayClient.emitEvent(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'conv-1',
             status: ChatTurnStatus.started,
-            timestamp: t0,
             clientMessageId: 'msg-1',
           ),
         );
@@ -1075,10 +1067,9 @@ void main() {
             ),
           )
           ..emitEvent(
-            ChatTurnEvent(
+            const ChatTurnEvent(
               conversationId: 'conv-1',
               status: ChatTurnStatus.finished,
-              timestamp: t0.add(const Duration(milliseconds: 260)),
               clientMessageId: 'msg-1',
             ),
           );
@@ -1115,7 +1106,6 @@ void main() {
       await tester.pump();
       await tester.tap(find.byTooltip('Send message'));
       await settleLiveStreams(tester);
-      final now = stack.clock.now();
       void send(String text, {bool reset = false}) {
         stack.gatewayClient.emitEvent(
           ChatDeltaEvent(conversationId: 'conv-1', delta: text, reset: reset),
@@ -1123,10 +1113,9 @@ void main() {
       }
 
       stack.gatewayClient.emitEvent(
-        ChatTurnEvent(
+        const ChatTurnEvent(
           conversationId: 'conv-1',
           status: ChatTurnStatus.started,
-          timestamp: now,
         ),
       );
       send('First attempt\n\nPartial reply');
@@ -1160,13 +1149,11 @@ void main() {
         await tester.tap(find.byTooltip('Send message'));
         await settleLiveStreams(tester);
 
-        final t0 = stack.clock.now();
         stack.gatewayClient
           ..emitEvent(
-            ChatTurnEvent(
+            const ChatTurnEvent(
               conversationId: 'conv-1',
               status: ChatTurnStatus.started,
-              timestamp: t0,
               clientMessageId: 'msg-1',
             ),
           )
@@ -1192,10 +1179,9 @@ void main() {
 
         stopCompleter.complete(true);
         stack.gatewayClient.emitEvent(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'conv-1',
             status: ChatTurnStatus.stopped,
-            timestamp: t0.add(const Duration(milliseconds: 200)),
             clientMessageId: 'msg-1',
           ),
         );
@@ -1238,13 +1224,11 @@ void main() {
       await tester.pumpWidget(buildChatShell(stack));
       await settleLiveStreams(tester);
 
-      final t0 = stack.clock.now();
       stack.gatewayClient
         ..emitEvent(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'conv-a',
             status: ChatTurnStatus.started,
-            timestamp: t0,
           ),
         )
         ..emitEvent(
@@ -1285,10 +1269,9 @@ void main() {
 
         stack.gatewayClient
           ..emitEvent(
-            ChatTurnEvent(
+            const ChatTurnEvent(
               conversationId: 'conv-1',
               status: ChatTurnStatus.started,
-              timestamp: stack.clock.now(),
             ),
           )
           ..stopError = const ChatGatewayUnavailableException(
@@ -1353,10 +1336,9 @@ void main() {
 
           stack.gatewayClient
             ..emitEvent(
-              ChatTurnEvent(
+              const ChatTurnEvent(
                 conversationId: 'conv-scale',
                 status: ChatTurnStatus.started,
-                timestamp: stack.clock.now(),
               ),
             )
             ..emitEvent(
@@ -1370,10 +1352,9 @@ void main() {
           expect(tester.takeException(), isNull);
 
           stack.gatewayClient.emitEvent(
-            ChatTurnEvent(
+            const ChatTurnEvent(
               conversationId: 'conv-scale',
               status: ChatTurnStatus.finished,
-              timestamp: stack.clock.now(),
             ),
           );
           await settleLiveStreams(tester);
@@ -2060,10 +2041,9 @@ void main() {
         );
         stack.gatewayClient
           ..emitEvent(
-            ChatTurnEvent(
+            const ChatTurnEvent(
               conversationId: 'conv-1',
               status: ChatTurnStatus.started,
-              timestamp: stack.clock.now(),
               clientMessageId: 'msg-1',
             ),
           )
@@ -2091,10 +2071,9 @@ void main() {
             ),
           )
           ..emitEvent(
-            ChatTurnEvent(
+            const ChatTurnEvent(
               conversationId: 'conv-1',
               status: ChatTurnStatus.failed,
-              timestamp: stack.clock.now().add(const Duration(seconds: 3)),
               clientMessageId: 'msg-1',
               error: 'HTTP 500: upstream rejected',
             ),
@@ -2207,10 +2186,9 @@ void main() {
         });
 
         scaledStack.gatewayClient.emitEvent(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'conv-scale',
             status: ChatTurnStatus.failed,
-            timestamp: offlineTime.add(const Duration(minutes: 3)),
             error: 'The AI model service rejected the request.',
           ),
         );

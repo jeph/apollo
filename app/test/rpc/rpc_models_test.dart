@@ -42,27 +42,6 @@ void main() {
     });
   });
 
-  group('MessageServerEvent', () {
-    test('should distinguish omitted steps from clearing activity', () {
-      const omitted = MessageServerEvent(
-        conversationId: 'conv-1',
-        role: RpcMessageRole.assistant,
-        content: 'Done',
-        timestampMs: 42,
-      );
-      const cleared = MessageServerEvent(
-        conversationId: 'conv-1',
-        role: RpcMessageRole.assistant,
-        content: 'Done',
-        timestampMs: 42,
-        steps: [],
-      );
-
-      expect(omitted, isNot(equals(cleared)));
-      expect(cleared, isNot(equals(omitted)));
-    });
-  });
-
   group('Wire mappers', () {
     test('should map PairResult wire DTO to PairCredentials domain model', () {
       final wire = PairResult(
@@ -158,7 +137,6 @@ void main() {
         rawParams: {
           'conversation_id': 'conv-1',
           'status': 'started',
-          'timestamp_ms': 1700000000000,
           'client_message_id': 'msg-1',
           'error': null,
         },
@@ -169,7 +147,6 @@ void main() {
           const TurnServerEvent(
             conversationId: 'conv-1',
             status: RpcTurnStatus.started,
-            timestampMs: 1700000000000,
             clientMessageId: 'msg-1',
           ),
         ),
@@ -219,6 +196,30 @@ void main() {
       );
     });
 
+    test('should keep empty activity apart from omitted activity', () {
+      List<RpcActivityStep>? steps(Map<String, Object?> activity) {
+        final events = parseServerEvents(
+          method: 'message',
+          rawParams: {
+            'conversation_id': 'conv-1',
+            'role': 'assistant',
+            'content': 'Done',
+            'timestamp_ms': 42,
+            ...activity,
+          },
+        );
+        return (events.single as MessageServerEvent).steps;
+      }
+
+      expect(steps({}), isNull);
+      expect(
+        steps({
+          'activity': {'steps': <Object?>[]},
+        }),
+        isEmpty,
+      );
+    });
+
     test('should drop turn, message, or delta events with unknown enum values '
         'or malformed payloads instead of throwing', () {
       expect(
@@ -227,7 +228,6 @@ void main() {
           rawParams: {
             'conversation_id': 'conv-1',
             'status': 'future_unknown_status',
-            'timestamp_ms': 1700000000000,
             'client_message_id': null,
             'error': null,
           },

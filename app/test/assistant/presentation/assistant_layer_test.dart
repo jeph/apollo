@@ -176,7 +176,6 @@ void main() {
           conversationId: 'trip',
           status: ChatTurnStatus.started,
           clientMessageId: sent.clientMessageId,
-          timestamp: stack.clock.now(),
         ),
       );
     await settle(tester);
@@ -345,10 +344,9 @@ void main() {
       );
 
       stack.gatewayClient.emitEvent(
-        ChatTurnEvent(
+        const ChatTurnEvent(
           conversationId: 'trip',
           status: ChatTurnStatus.finished,
-          timestamp: stack.clock.now(),
         ),
       );
       await settle(tester);
@@ -605,10 +603,9 @@ void main() {
       await launch(tester);
       await openTrip(tester);
       stack.gatewayClient.emitEvent(
-        ChatTurnEvent(
+        const ChatTurnEvent(
           conversationId: 'trip',
           status: ChatTurnStatus.started,
-          timestamp: stack.clock.now(),
         ),
       );
       await settle(tester);
@@ -619,10 +616,9 @@ void main() {
 
       await reply(tester, answered);
       stack.gatewayClient.emitEvent(
-        ChatTurnEvent(
+        const ChatTurnEvent(
           conversationId: 'trip',
           status: ChatTurnStatus.finished,
-          timestamp: stack.clock.now(),
         ),
       );
       await settle(tester);

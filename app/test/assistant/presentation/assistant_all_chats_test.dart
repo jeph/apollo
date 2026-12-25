@@ -144,10 +144,9 @@ void main() {
       await show(tester);
 
       stack.gatewayClient.emitEvent(
-        ChatTurnEvent(
+        const ChatTurnEvent(
           conversationId: '1',
           status: ChatTurnStatus.started,
-          timestamp: stack.clock.now(),
         ),
       );
       await settleLiveStreams(tester, settleAnimations: false);

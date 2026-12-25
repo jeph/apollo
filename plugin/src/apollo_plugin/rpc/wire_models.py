@@ -569,7 +569,7 @@ class ShareScreenParams(ApolloWireModel):
 
 
 class ShareScreenResult(ApolloWireModel):
-    accepted: bool
+    pass
 
 
 class PhoneActionWire(ApolloWireModel):
@@ -609,7 +609,7 @@ class ReportPhoneActionParams(ApolloWireModel):
 
 
 class ReportPhoneActionResult(ApolloWireModel):
-    accepted: bool
+    pass
 
 
 _AgentName: TypeAlias = Annotated[
@@ -822,7 +822,6 @@ class SearchResult(ApolloWireModel):
 class TurnEventParams(_AcknowledgableEvent):
     conversation_id: str
     status: WireTurnStatus
-    timestamp_ms: int
     client_message_id: str | None = None
     error: str | None = None
 

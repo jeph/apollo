@@ -6,43 +6,14 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   group('AppEnvironment', () {
     test('should parse explicit dev and prod flavor names', () {
-      expect(
-        AppEnvironment.fromFlavor('dev', isReleaseMode: true),
-        AppEnvironment.dev,
-      );
-      expect(
-        AppEnvironment.fromFlavor('prod', isReleaseMode: false),
-        AppEnvironment.prod,
-      );
-    });
-
-    test('should default to dev when flavor is absent in non-release mode', () {
-      expect(
-        AppEnvironment.fromFlavor(null, isReleaseMode: false),
-        AppEnvironment.dev,
-      );
-    });
-
-    test('should default to prod when flavor is absent in release mode', () {
-      expect(
-        AppEnvironment.fromFlavor(null, isReleaseMode: true),
-        AppEnvironment.prod,
-      );
+      expect(AppEnvironment.fromFlavor('dev'), AppEnvironment.dev);
+      expect(AppEnvironment.fromFlavor('prod'), AppEnvironment.prod);
     });
 
     test('should reject unknown or improperly cased flavor names', () {
-      expect(
-        () => AppEnvironment.fromFlavor('staging', isReleaseMode: false),
-        throwsFormatException,
-      );
-      expect(
-        () => AppEnvironment.fromFlavor('DEV', isReleaseMode: false),
-        throwsFormatException,
-      );
-      expect(
-        () => AppEnvironment.fromFlavor(' dev ', isReleaseMode: false),
-        throwsFormatException,
-      );
+      expect(() => AppEnvironment.fromFlavor('staging'), throwsFormatException);
+      expect(() => AppEnvironment.fromFlavor('DEV'), throwsFormatException);
+      expect(() => AppEnvironment.fromFlavor(' dev '), throwsFormatException);
     });
   });
 

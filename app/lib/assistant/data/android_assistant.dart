@@ -15,12 +15,8 @@ final class AndroidAssistant(final MethodChannel _channel)
   late final _events = StreamController<AssistantEvent>.broadcast(
     sync: true,
     onListen: () => _channel.setMethodCallHandler(_receive),
-    onCancel: () {
-      _channel.setMethodCallHandler(null);
-      _openingReported = false;
-    },
+    onCancel: () => _channel.setMethodCallHandler(null),
   );
-  var _openingReported = false;
 
   @override
   Stream<AssistantEvent> get events => _events.stream;
@@ -177,8 +173,6 @@ final class AndroidAssistant(final MethodChannel _channel)
         return (image: image, app: app);
       }
       throw ScreenCaptureFailure.failed;
-    } on MissingPluginException {
-      throw ScreenCaptureFailure.failed;
     } on PlatformException catch (error) {
       throw ScreenCaptureFailure.values.asNameMap()[error.code] ??
           ScreenCaptureFailure.failed;
@@ -200,7 +194,6 @@ final class AndroidAssistant(final MethodChannel _channel)
       case ('opened', {'open': false}):
         _events.add(const AssistantRequestedInApp());
       case ('closed', null):
-        _openingReported = false;
         _events.add(const AssistantClosed());
       case ('dismissed', null):
         _events.add(const AssistantDismissed());
@@ -213,7 +206,6 @@ final class AndroidAssistant(final MethodChannel _channel)
   }
 
   void _reportOpening(bool resume, bool startsOver, String? chat) {
-    _openingReported = true;
     _events.add(
       AssistantOpened(
         resume: resume,
@@ -234,13 +226,11 @@ final class AndroidAssistant(final MethodChannel _channel)
       'screenAccess': final String screenAccess && ('granted' || 'needed'),
       'microphone': final String microphone && ('granted' || 'needed'),
     }) {
-      if (result
-          case {
-            'resume': final bool resume,
-            'startsOver': final bool startsOver,
-            'chat': final String? chat,
-          }
-          when !_openingReported) {
+      if (result case {
+        'resume': final bool resume,
+        'startsOver': final bool startsOver,
+        'chat': final String? chat,
+      }) {
         _reportOpening(resume, startsOver, chat);
       }
       return (
@@ -261,8 +251,6 @@ final class AndroidAssistant(final MethodChannel _channel)
   Future<Object?> _invoke(String method, [Object? args]) async {
     try {
       return await _channel.invokeMethod<Object?>(method, args);
-    } on MissingPluginException {
-      throw AssistantFailure.failed;
     } on PlatformException {
       throw AssistantFailure.failed;
     }

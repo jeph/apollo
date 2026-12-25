@@ -417,13 +417,9 @@ impl<P> MailboxRegistry<P> {
         })
     }
 
-    pub async fn cancel_pending_session(
-        &self,
-        mailbox_id: &MailboxId,
-        session_id: &SessionId,
-    ) -> bool {
+    pub async fn cancel_pending_session(&self, mailbox_id: &MailboxId, session_id: &SessionId) {
         let mut state = self.state.lock().await;
-        state.take_pending(mailbox_id, session_id).is_some()
+        state.take_pending(mailbox_id, session_id);
     }
 
     pub async fn reject_pending_session(
@@ -769,16 +765,9 @@ mod mailbox_registry {
         let third = registry.request_app_session(&mailbox, phone()?).await;
         assert_eq!(third.err(), Some(AppSessionError::TooManyPendingSessions));
 
-        assert!(
-            registry
-                .cancel_pending_session(&mailbox, &first.session_id)
-                .await
-        );
-        assert!(
-            !registry
-                .cancel_pending_session(&mailbox, &first.session_id)
-                .await
-        );
+        registry
+            .cancel_pending_session(&mailbox, &first.session_id)
+            .await;
 
         let retry = registry.request_app_session(&mailbox, phone()?).await;
         assert!(retry.is_ok(), "expected slot to open after cancellation");

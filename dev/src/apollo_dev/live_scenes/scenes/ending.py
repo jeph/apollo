@@ -294,7 +294,7 @@ def _moving_the_bubble(play: stage.Stage) -> None:
     width, height = play.screen_size()
     play.drag_bubble(device_domain.Point(width // 5, height // 3))
     play.pause(2)
-    center = play.see("Apollo Live").center
+    center = play.see(stage.BUBBLE).center
     play.check(
         f"the bubble at the left edge, not at {center}", passed=center.x < width * 0.15
     )

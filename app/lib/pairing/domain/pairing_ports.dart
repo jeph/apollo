@@ -1,14 +1,12 @@
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/domain/pairing_code.dart';
+import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 import 'package:meta/meta.dart';
 
 @immutable
-final class const ProtocolMismatch({
-  required final int appProtocolVersion,
-  required final int pluginProtocolVersion,
-}) {
-  bool get pluginIsNewer => pluginProtocolVersion > appProtocolVersion;
+final class const ProtocolMismatch({required final int pluginProtocolVersion}) {
+  bool get pluginIsNewer => pluginProtocolVersion > apolloProtocolVersion;
 }
 
 sealed class const GatewaySessionCheck();

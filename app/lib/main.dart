@@ -226,10 +226,7 @@ Future<void> main() async {
     LicenseRegistry.addLicense(_androidLicenses);
   }
 
-  final environment = AppEnvironment.fromFlavor(
-    appFlavor,
-    isReleaseMode: kReleaseMode,
-  );
+  final environment = AppEnvironment.fromFlavor(appFlavor);
   final config = AppConfig.forEnvironment(
     environment,
     isReleaseMode: kReleaseMode,

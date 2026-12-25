@@ -652,7 +652,6 @@ class PromptService:
         )
         current_provider_name = _resolve_current_provider_name(
             spec.current_provider_name,
-            current_provider=current_provider,
             providers=providers,
         )
         await self._close_menu_prompts_for_conversation(conversation_id)
@@ -800,30 +799,19 @@ class PromptService:
         kind: PromptKind,
         hermes_id: str,
         reason: PromptCloseReason,
-    ) -> bool:
+    ) -> None:
         entry = self._pop_entry(_build_prompt_id(kind, hermes_id))
-        if entry is None:
-            return False
-        await self._publish_closed(entry.prompt, reason=reason)
-        return True
+        if entry is not None:
+            await self._publish_closed(entry.prompt, reason=reason)
 
-    async def on_conversation_turn_started(self, conversation_id: str) -> int:
-        return await self._close_matching_prompts(
-            conversation_id,
-            reason=PromptCloseReason.CANCELLED,
-            predicate=_is_cancelled_on_new_turn,
-        )
+    async def on_conversation_turn_started(self, conversation_id: str) -> None:
+        await self._cancel_matching_prompts(conversation_id, _is_cancelled_on_new_turn)
 
-    async def on_conversation_turn_completed(self, conversation_id: str) -> int:
-        closed = await self._close_matching_prompts(
+    async def on_conversation_turn_completed(self, conversation_id: str) -> None:
+        await self._cancel_matching_prompts(conversation_id, self._ended_with_turn)
+        await self._cancel_matching_prompts(
             conversation_id,
-            reason=PromptCloseReason.CANCELLED,
-            predicate=self._ended_with_turn,
-        )
-        closed += await self._close_matching_prompts(
-            conversation_id,
-            reason=PromptCloseReason.CANCELLED,
-            predicate=lambda entry: (
+            lambda entry: (
                 entry.prompt.kind is PromptKind.SLASH_CONFIRM
                 and entry.hermes_id is not None
                 and not self._slash_confirm_resolver.is_slash_confirm_pending(
@@ -832,7 +820,6 @@ class PromptService:
                 )
             ),
         )
-        return closed
 
     def _ended_with_turn(self, entry: _PendingPromptEntry) -> bool:
         if entry.prompt.kind is PromptKind.QUESTION:
@@ -846,13 +833,11 @@ class PromptService:
             )
         )
 
-    async def _close_matching_prompts(
+    async def _cancel_matching_prompts(
         self,
         conversation_id: str,
-        *,
-        reason: PromptCloseReason,
         predicate: Callable[[_PendingPromptEntry], bool],
-    ) -> int:
+    ) -> None:
         matching_ids = [
             prompt_id
             for prompt_id, entry in self._active_prompts.items()
@@ -864,8 +849,7 @@ class PromptService:
             if (entry := self._pop_entry(prompt_id)) is not None
         ]
         for entry in entries:
-            await self._publish_closed(entry.prompt, reason=reason)
-        return len(entries)
+            await self._publish_closed(entry.prompt, reason=PromptCloseReason.CANCELLED)
 
     def clear_conversation_prompts(self, conversation_id: str) -> None:
         matching_ids = [
@@ -1147,10 +1131,9 @@ class PromptService:
         await self._reply_publisher.publish_reply(conversation_id, reply_text)
 
     async def _close_menu_prompts_for_conversation(self, conversation_id: str) -> None:
-        await self._close_matching_prompts(
+        await self._cancel_matching_prompts(
             conversation_id,
-            reason=PromptCloseReason.CANCELLED,
-            predicate=lambda entry: entry.prompt.kind in _MENU_PROMPT_KINDS,
+            lambda entry: entry.prompt.kind in _MENU_PROMPT_KINDS,
         )
 
     def _store_with_timeout(
@@ -1420,7 +1403,6 @@ def _build_model_picker_models(
 def _resolve_current_provider_name(
     raw_name: str | None,
     *,
-    current_provider: str | None,
     providers: Sequence[ModelPickerProvider],
 ) -> str | None:
     if raw_name is not None:
@@ -1428,7 +1410,7 @@ def _resolve_current_provider_name(
     for provider in providers:
         if provider.is_current:
             return provider.name
-    return current_provider
+    return None
 
 
 def _build_choice_picker_options(

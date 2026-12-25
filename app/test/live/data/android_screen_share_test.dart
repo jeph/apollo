@@ -78,14 +78,6 @@ void main() {
       });
     }
 
-    test('should refuse on phones that have no Live', () async {
-      messenger.setMockMethodCallHandler(channel, null);
-
-      expect(await screen.share().toList(), const [
-        ScreenShareRefused(ScreenShareRefusal.unavailable),
-      ]);
-    });
-
     test('should stop when cancelled while Android still asks', () async {
       final asking = Completer<String?>();
       answer((method) => method == 'start' ? asking.future : null);

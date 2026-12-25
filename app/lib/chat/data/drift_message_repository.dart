@@ -34,7 +34,6 @@ final class DriftMessageRepository(
     required int limit,
     ChatMessage? reachingBackTo,
   }) {
-    final validatedId = validateConversationId(conversationId);
     final reached = _floorAt(reachingBackTo);
     final messages = _db.messagesTable;
     final steps = _db.activityStepsTable;
@@ -51,7 +50,7 @@ final class DriftMessageRepository(
                 ) &&
                 batch.every((update) => update.kind == UpdateKind.insert);
             snapshot = await _readTimeline(
-              validatedId,
+              conversationId,
               append ? snapshot : snapshot.unread(),
             );
             return snapshot.window;
@@ -92,10 +91,9 @@ final class DriftMessageRepository(
     int? afterServerMessageId,
     int limit = defaultMessagePageSize,
   }) async {
-    final validatedId = validateConversationId(conversationId);
     return await _db.transaction(() async {
       final rows = await _pageRows(
-        validatedId,
+        conversationId,
         beforeServerMessageId: beforeServerMessageId,
         afterServerMessageId: afterServerMessageId,
         limit: limit,
@@ -147,7 +145,7 @@ final class DriftMessageRepository(
   }) => _runInBackground(
     _db,
     _description(
-      validateConversationId(conversationId),
+      conversationId,
       beforeServerMessageId: beforeServerMessageId,
       limit: limit,
       sha256: _sha256,

@@ -178,7 +178,6 @@ class _MarkdownTableState() extends State<_MarkdownTable> {
   @override
   Widget build(BuildContext context) => Scrollbar(
     controller: _controller,
-    thumbVisibility: widget.styleSheet.tableScrollbarThumbVisibility,
     child: SingleChildScrollView(
       controller: _controller,
       scrollDirection: Axis.horizontal,

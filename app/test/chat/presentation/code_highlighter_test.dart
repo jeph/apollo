@@ -10,6 +10,8 @@ const _plain = Color(0xFFCDD6F4);
 const _red = Color(0xFFF38BA8);
 const _peach = Color(0xFFFAB387);
 const _green = Color(0xFFA6E3A1);
+const _yellow = Color(0xFFF9E2AF);
+const _blue = Color(0xFF89B4FA);
 const _latteMauve = Color(0xFF8839EF);
 const _latteGreen = Color(0xFF40A02B);
 
@@ -127,6 +129,20 @@ void main() {
           (';', _plain),
         ],
       );
+    });
+
+    test('should color the names of Python classes and functions', () {
+      const code = 'class Greeter:\n    def greet(self): pass';
+      final span = (ApolloCodeHighlighter().highlight(
+        code,
+        'python',
+      ) as HighlightedCode).span(_theme());
+
+      final colors = {
+        for (final child in span.children!.cast<TextSpan>())
+          child.text: child.style?.color,
+      };
+      expect((colors['Greeter'], colors['greet']), (_yellow, _blue));
     });
 
     test('should color long code in the background and know it from then '

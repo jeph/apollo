@@ -20,8 +20,6 @@ services:
     build:
       context: ./fake-llm
       dockerfile: Dockerfile
-    environment:
-      FAKE_LLM_MODEL: "${APOLLO_FAKE_LLM_MODEL:-fake-gpt}"
     ports:
       - "127.0.0.1:${APOLLO_FAKE_LLM_PORT:-0}:8000"
 
@@ -48,7 +46,6 @@ services:
         condition: service_healthy
     environment:
       HERMES_DISABLE_LAZY_INSTALLS: "1"
-      HERMES_GATEWAY_NO_SUPERVISE: "1"
       OPENAI_API_KEY: "fake-local-key"
       APOLLO_RELAY_URL: "ws://relay:8080"
       APOLLO_RELAY_PASSWORD: "${RELAY_PASSWORD:-}"

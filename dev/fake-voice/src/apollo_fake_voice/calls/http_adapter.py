@@ -109,7 +109,10 @@ class _Handlers:
     async def set_usage(self, request: web.Request) -> web.Response:
         payload = json_fields.parse_object(await request.read())
         self._desk.set_allowance(control_messages.parse_allowance(payload))
-        return web.json_response(_usage_body(self._desk.usage()))
+        usage = self._desk.usage()
+        return web.json_response(
+            {"used_percent": usage.used_percent, "resets_at": usage.resets_at}
+        )
 
     async def reset(self, _request: web.Request) -> web.Response:
         self._look_desk.reset()
@@ -151,30 +154,3 @@ def _duration(usage: desk.Usage) -> str:
         if count:
             return f"{count} {unit}{'' if count == 1 else 's'}"
     return "less than a minute"
-
-
-def _usage_body(usage: desk.Usage) -> dict[str, object]:
-    is_used_up = usage.used_percent >= desk.USED_UP_PERCENT
-    return {
-        "plan_type": chatgpt_errors.PLAN,
-        "rate_limit": {
-            "allowed": not is_used_up,
-            "limit_reached": is_used_up,
-            "primary_window": {
-                "used_percent": usage.used_percent,
-                "limit_window_seconds": desk.USAGE_WINDOW_SECONDS,
-                "reset_after_seconds": usage.resets_in_seconds,
-                "reset_at": usage.resets_at,
-            },
-            "secondary_window": None,
-        },
-        "code_review_rate_limit": None,
-        "additional_rate_limits": None,
-        "model_usage": {},
-        "credits": {
-            "has_credits": False,
-            "unlimited": False,
-            "overage_limit_reached": False,
-            "balance": "0",
-        },
-    }

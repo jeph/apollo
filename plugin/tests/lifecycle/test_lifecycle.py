@@ -162,11 +162,16 @@ def hermes_modules(
             get=unexpected,
             set_title=unexpected,
             delete=unexpected,
+            delete_many=unexpected,
         ),
         SessionQuery=hermes_store.Query,
         SessionWindow=hermes_store.Window,
         SessionListEntry=hermes_store.Entry,
         SessionRecencyEntry=hermes_store.Entry,
+    )
+    install(
+        "persistence.authority.admissions",
+        AdmissionRepository=types.SimpleNamespace(list=unexpected),
     )
     install("gateway.session_ingress_media", native_inputs_root=unexpected)
     install("hermes_constants", get_hermes_home=lambda: tmp_path)

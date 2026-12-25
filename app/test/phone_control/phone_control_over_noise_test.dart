@@ -76,11 +76,11 @@ void main() {
         })
         ..registerMethod('report_phone_action', (json_rpc_2.Parameters params) {
           answer(reports, params);
-          return {'accepted': true};
+          return const <String, Object>{};
         })
         ..registerMethod('share_screen', (json_rpc_2.Parameters params) {
           answer(screens, params);
-          return {'accepted': true};
+          return const <String, Object>{};
         });
     }
 

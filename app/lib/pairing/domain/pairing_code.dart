@@ -35,15 +35,8 @@ Future<String> deriveGatewayFingerprint({
       .toUpperCase();
 }
 
-String formatGatewayFingerprint(String hex) {
-  final cleaned = hex.replaceAll(' ', '').toUpperCase();
-  final groups = <String>[];
-  for (var i = 0; i < cleaned.length; i += 4) {
-    final end = (i + 4).clamp(0, cleaned.length);
-    groups.add(cleaned.substring(i, end));
-  }
-  return groups.join(' ');
-}
+String formatGatewayFingerprint(String hex) =>
+    [for (var i = 0; i < hex.length; i += 4) hex.substring(i, i + 4)].join(' ');
 
 @immutable
 final class const PairingCode({

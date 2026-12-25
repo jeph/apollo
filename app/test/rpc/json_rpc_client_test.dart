@@ -281,7 +281,7 @@ void main() {
 
     test('should be more patient after a network change during a file '
         'transfer', () async {
-      final replies = <Completer<Map<String, Object?>>>[];
+      final replies = <Completer<Object?>>[];
       for (final method in ['share_screen', 'get_attachment']) {
         hermes.registerMethod(method, (json_rpc_2.Parameters _) {
           replies.add(Completer());
@@ -294,7 +294,7 @@ void main() {
         final started = replies.length + 1;
         await _until(() => replies.length == started);
         client.checkConnection();
-        replies.last.complete({});
+        replies.last.complete(null);
         await expectLater(transfer, throwsA(isA<RpcTransportException>()));
       }
 
@@ -643,37 +643,29 @@ void main() {
       );
     });
 
-    test('should send pictures and report if Hermes accepted them', () async {
+    test('should send pictures with or without the name of the app', () async {
       final answers = <Object?>[];
       final gateway = await connectChat((peer) {
         peer.registerMethod('share_screen', (json_rpc_2.Parameters params) {
           answers.add(params.value);
-          return {
-            'accepted': params['request_id'].asString == 'look-1',
-            'future_field': 'ignored',
-          };
+          return {'future_field': 'ignored'};
         });
       });
 
-      expect(
-        await gateway.client.shareScreen('look-1', (
-          image: jpeg,
-          app: 'Café 🚀',
-          elements: null,
-        )),
-        isTrue,
-      );
-      expect(
-        await gateway.client.shareScreen('expired', (
-          image: jpeg,
-          app: null,
-          elements: null,
-        )),
-        isFalse,
-      );
+      await gateway.client.shareScreen('named', (
+        image: jpeg,
+        app: 'Café 🚀',
+        elements: null,
+      ));
+      await gateway.client.shareScreen('unnamed', (
+        image: jpeg,
+        app: null,
+        elements: null,
+      ));
+
       expect(answers, [
-        {'request_id': 'look-1', 'app': 'Café 🚀', 'data': jpeg},
-        {'request_id': 'expired', 'data': jpeg},
+        {'request_id': 'named', 'app': 'Café 🚀', 'data': jpeg},
+        {'request_id': 'unnamed', 'data': jpeg},
       ]);
     });
 
@@ -682,7 +674,7 @@ void main() {
       final gateway = await connectChat((peer) {
         peer.registerMethod('share_screen', (json_rpc_2.Parameters params) {
           answers.add(params.value);
-          return {'accepted': true};
+          return const <String, Object>{};
         });
       });
 
@@ -719,11 +711,12 @@ void main() {
         final gateway = await connectChat((peer) {
           peer.registerMethod('share_screen', (json_rpc_2.Parameters params) {
             answer = params.value;
-            return {'accepted': true};
+            return const <String, Object>{};
           });
         });
 
-        expect(await gateway.client.refuseScreen('look-1', reason), isTrue);
+        await gateway.client.refuseScreen('look-1', reason);
+
         expect(answer, {'request_id': 'look-1', 'error': error});
       });
     }
@@ -733,7 +726,7 @@ void main() {
       final gateway = await connectChat((peer) {
         peer.registerMethod('share_screen', (json_rpc_2.Parameters params) {
           sizes.add((params['data'].value as Uint8List).length);
-          return {'accepted': true};
+          return const <String, Object>{};
         });
       });
 
@@ -745,14 +738,11 @@ void main() {
         )),
         throwsA(isA<ChatSendRejectedException>()),
       );
-      expect(
-        await gateway.client.shareScreen('look-1', (
-          image: Uint8List(1024 * 1024),
-          app: null,
-          elements: null,
-        )),
-        isTrue,
-      );
+      await gateway.client.shareScreen('look-1', (
+        image: Uint8List(1024 * 1024),
+        app: null,
+        elements: null,
+      ));
       expect(sizes, [1024 * 1024]);
     });
 
@@ -762,7 +752,7 @@ void main() {
         connections++;
         peer.registerMethod('share_screen', (json_rpc_2.Parameters _) async {
           await peer.close();
-          return {'accepted': true};
+          return const <String, Object>{};
         });
       });
 
@@ -2478,14 +2468,12 @@ void main() {
         ..sendNotification(rpcEventTurn, {
           'conversation_id': 'conv-alpha',
           'status': 'started',
-          'timestamp_ms': 1700000000000,
           'client_message_id': 'msg-1',
           'error': null,
         })
         ..sendNotification(rpcEventTurn, {
           'conversation_id': 'conv-alpha',
           'status': 'future_unrecognized_status',
-          'timestamp_ms': 1700000000500,
           'client_message_id': 'msg-1',
           'error': null,
         })
@@ -2530,7 +2518,6 @@ void main() {
           TurnServerEvent(
             conversationId: 'conv-alpha',
             status: RpcTurnStatus.started,
-            timestampMs: 1700000000000,
             clientMessageId: 'msg-1',
           ),
           DeltaServerEvent(conversationId: 'conv-alpha', delta: 'Reply '),
@@ -2575,7 +2562,6 @@ void main() {
                 ..sendNotification(rpcEventTurn, {
                   'conversation_id': 'conv-catchup',
                   'status': 'started',
-                  'timestamp_ms': 1700000000000,
                   'client_message_id': 'msg-1',
                   'error': null,
                 })
@@ -2618,7 +2604,6 @@ void main() {
           TurnServerEvent(
             conversationId: 'conv-catchup',
             status: RpcTurnStatus.started,
-            timestampMs: 1700000000000,
             clientMessageId: 'msg-1',
           ),
           DeltaServerEvent(

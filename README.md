@@ -708,7 +708,7 @@ bash dev/test-apple.sh
 (cd app && flutter build macos --release --flavor prod)
 ```
 
-The release workflow runs these checks on pushes to `main`. SwiftLint and Xcode’s `swift-format` run in strict mode. Apollo’s Swift targets use Swift 6 with complete concurrency checking and treat warnings as errors. The native tests use a temporary iPhone simulator and the local Mac. The iOS release build runs without signing and produces no published iOS artifact.
+The release workflow runs these checks on pushes to `main`, except the Python checks in `dev/`, `dev/fake-llm/` and `dev/fake-voice/`. SwiftLint and Xcode’s `swift-format` run in strict mode. Apollo’s Swift targets use Swift 6 with complete concurrency checking and treat warnings as errors. The native tests use a temporary iPhone simulator and the local Mac. The iOS release build runs without signing and produces no published iOS artifact.
 
 ### Dependency updates
 

@@ -22,7 +22,6 @@ PIN = "1234"
 WAIT_SECONDS = 60.0
 BRIEF_SECONDS = 1.0
 
-_ACTIVITY = f"{APP}/io.jeph.apollo.MainActivity"
 _ACCESSIBILITY = f"{APP}/io.jeph.apollo.control.ApolloAccessibilityService"
 _ASSISTANT_ROLE = "android.app.role.ASSISTANT"
 _KEY_ASSISTANT = 219
@@ -134,7 +133,7 @@ class Stage:
         self.shell("settings put secure accessibility_enabled 1")
 
     def open_apollo(self) -> None:
-        self.shell(f"am start -W -n {_ACTIVITY}")
+        self.shell(f"am start -W -n {adb_adapter.APP_ACTIVITY}")
 
     def name_agent(self, name: str) -> None:
         self.open_apollo()

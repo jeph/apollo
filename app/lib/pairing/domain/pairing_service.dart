@@ -3,7 +3,6 @@ import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/domain/pairing_code.dart';
 import 'package:apollo/pairing/domain/pairing_constants.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
-import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 import 'package:apollo/shared/base64url.dart';
@@ -57,10 +56,7 @@ final class const PairingService({
       );
     } on UnsupportedProtocolVersionException catch (error) {
       return PairingVersionMismatch(
-        ProtocolMismatch(
-          appProtocolVersion: apolloProtocolVersion,
-          pluginProtocolVersion: error.protocolVersion,
-        ),
+        ProtocolMismatch(pluginProtocolVersion: error.protocolVersion),
       );
     } on PairingUnavailableException {
       return const PairingCodeExpired();

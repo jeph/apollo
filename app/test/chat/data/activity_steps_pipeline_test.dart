@@ -379,15 +379,13 @@ void main() {
         'unknown steps', () async {
       final stack = await TestChatStack.open();
       addTearDown(stack.dispose);
-      final t0 = stack.clock.now();
       await stack.service.connect(testGatewayTarget());
 
       stack.gatewayClient
         ..emitEvent(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'conv-1',
             status: ChatTurnStatus.started,
-            timestamp: t0,
           ),
         )
         ..emitEvent(
@@ -450,10 +448,9 @@ void main() {
       await stack.service.connect(testGatewayTarget());
       stack.gatewayClient
         ..emitEvent(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'conv-1',
             status: ChatTurnStatus.started,
-            timestamp: t0,
           ),
         )
         ..emitEvent(const ChatStepEvent(conversationId: 'conv-1', step: search))
@@ -532,10 +529,9 @@ void main() {
 
       stack.gatewayClient
         ..emitEvent(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'conv-1',
             status: ChatTurnStatus.started,
-            timestamp: t0,
           ),
         )
         ..emitEvent(
@@ -587,10 +583,9 @@ void main() {
           ),
         )
         ..emitEvent(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'conv-1',
             status: ChatTurnStatus.finished,
-            timestamp: t0.add(const Duration(seconds: 4)),
           ),
         );
       await Future<void>.delayed(const Duration(milliseconds: 30));
@@ -603,10 +598,9 @@ void main() {
 
       stack.gatewayClient
         ..emitEvent(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'conv-1',
             status: ChatTurnStatus.started,
-            timestamp: t0.add(const Duration(seconds: 10)),
           ),
         )
         ..emitEvent(

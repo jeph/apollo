@@ -109,6 +109,14 @@ class SessionEntry(Protocol):
     def session(self) -> SessionRecord: ...
 
 
+class DeleteOutcome(Protocol):
+    @property
+    def removed_ids(self) -> tuple[str, ...]: ...
+
+    @property
+    def skipped_guarded(self) -> tuple[str, ...]: ...
+
+
 class SessionStoreHandle(Protocol):
     def list_gateway_sessions(
         self, *, platform: str, active_only: bool
@@ -122,14 +130,23 @@ class SessionStoreHandle(Protocol):
 
     def set_title(self, session_id: str, title: str) -> object: ...
 
-    def delete(
+    def delete_many(
         self,
-        session_id: str,
+        session_ids: Sequence[str],
         *,
-        refuse_guarded: bool,
+        skip_guarded: bool,
         include_compression_chain: bool,
         media_root: str,
-    ) -> tuple[str, ...]: ...
+    ) -> DeleteOutcome: ...
+
+
+class AdmissionRecord(Protocol):
+    @property
+    def status(self) -> str: ...
+
+
+class AdmissionStoreHandle(Protocol):
+    def list(self, *, session_id: str) -> Sequence[AdmissionRecord]: ...
 
 
 class ProfileScope(Protocol):
@@ -143,6 +160,9 @@ class PersistenceHandle(Protocol):
 
     @property
     def sessions(self) -> SessionStoreHandle: ...
+
+    @property
+    def admissions(self) -> AdmissionStoreHandle: ...
 
 
 if TYPE_CHECKING:

@@ -615,21 +615,18 @@ class TestPromptServiceApprovals:
             ),
         )
 
-        closed_first = await service.close_prompt_by_hermes_id(
+        await service.close_prompt_by_hermes_id(
             kind=prompts_domain.PromptKind.APPROVAL,
             hermes_id="req-1",
             reason=prompts_domain.PromptCloseReason.TIMED_OUT,
         )
-        closed_second = await service.close_prompt_by_hermes_id(
+        await service.close_prompt_by_hermes_id(
             kind=prompts_domain.PromptKind.APPROVAL,
             hermes_id="req-1",
             reason=prompts_domain.PromptCloseReason.TIMED_OUT,
         )
-        closed_remaining = await service.on_conversation_turn_completed("conv-1")
+        await service.on_conversation_turn_completed("conv-1")
 
-        assert closed_first is True
-        assert closed_second is False
-        assert closed_remaining == 1
         assert [event.prompt_id for event in publisher.closed] == [
             "approval:req-1",
             "clarify:c-1",

@@ -405,11 +405,7 @@ void main() {
 
     void startTurn(String id) {
       stack.gatewayClient.emitEvent(
-        ChatTurnEvent(
-          conversationId: id,
-          status: ChatTurnStatus.started,
-          timestamp: stack.clock.now(),
-        ),
+        ChatTurnEvent(conversationId: id, status: ChatTurnStatus.started),
       );
     }
 
@@ -755,11 +751,7 @@ void main() {
       await tap(tester, find.byKey(const ValueKey('conversation-row-row-0')));
       for (final id in ['row-0', 'row-1', 'row-24']) {
         client.emitEvent(
-          ChatTurnEvent(
-            conversationId: id,
-            status: ChatTurnStatus.started,
-            timestamp: stack.clock.now(),
-          ),
+          ChatTurnEvent(conversationId: id, status: ChatTurnStatus.started),
         );
       }
       await settleLiveStreams(tester, settleAnimations: false);
@@ -973,10 +965,9 @@ void main() {
       expect(await countFrames(tester, second), closeTo(12, 1));
 
       stack.gatewayClient.emitEvent(
-        ChatTurnEvent(
+        const ChatTurnEvent(
           conversationId: 'Dinner',
           status: ChatTurnStatus.finished,
-          timestamp: stack.clock.now(),
         ),
       );
       await settleLiveStreams(tester);
@@ -1046,10 +1037,9 @@ void main() {
       ];
       await launch(tester, const Size(1000, 600));
       stack.gatewayClient.emitEvent(
-        ChatTurnEvent(
+        const ChatTurnEvent(
           conversationId: 'thread-23',
           status: ChatTurnStatus.started,
-          timestamp: now,
         ),
       );
       await settleLiveStreams(tester, settleAnimations: false);
@@ -1085,10 +1075,9 @@ void main() {
       );
       expect(unread, findsOneWidget);
       stack.gatewayClient.emitEvent(
-        ChatTurnEvent(
+        const ChatTurnEvent(
           conversationId: 'Lease',
           status: ChatTurnStatus.started,
-          timestamp: stack.clock.now(),
         ),
       );
       await settleLiveStreams(tester, settleAnimations: false);
@@ -1104,10 +1093,9 @@ void main() {
       );
 
       stack.gatewayClient.emitEvent(
-        ChatTurnEvent(
+        const ChatTurnEvent(
           conversationId: 'Lease',
           status: ChatTurnStatus.finished,
-          timestamp: stack.clock.now(),
         ),
       );
       await settleLiveStreams(tester);
@@ -1870,10 +1858,9 @@ void main() {
 
         stack.gatewayClient
           ..emitEvent(
-            ChatTurnEvent(
+            const ChatTurnEvent(
               conversationId: 'dinner',
               status: ChatTurnStatus.started,
-              timestamp: now,
             ),
           )
           ..emitEvent(
@@ -1920,7 +1907,6 @@ void main() {
       'should group conversations by Today, Yesterday, and Earlier, show '
       'working state, filter by search, and open a selected thread',
       (tester) async {
-        final now = DateTime(2026, 12, 10, 19, 26);
         stack.gatewayClient.syncedConversations = [
           Conversation(
             id: 'conv-today',
@@ -1958,10 +1944,9 @@ void main() {
             ),
           )
           ..emitEvent(
-            ChatTurnEvent(
+            const ChatTurnEvent(
               conversationId: 'conv-today',
               status: ChatTurnStatus.started,
-              timestamp: now,
             ),
           )
           ..emitEvent(

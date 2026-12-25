@@ -726,7 +726,6 @@ void main() {
       chatStack.gatewayClient.connectError = const ChatVersionMismatchException(
         'upgrade required',
         mismatch: ProtocolMismatch(
-          appProtocolVersion: apolloProtocolVersion,
           pluginProtocolVersion: apolloProtocolVersion + 1,
         ),
       );
@@ -777,7 +776,6 @@ void main() {
       chatStack.gatewayClient.connectError = const ChatVersionMismatchException(
         'upgrade required',
         mismatch: ProtocolMismatch(
-          appProtocolVersion: apolloProtocolVersion,
           pluginProtocolVersion: apolloProtocolVersion + 1,
         ),
       );
@@ -845,10 +843,7 @@ void main() {
       void refuseVersion(int pluginVersion) =>
           chatStack.gatewayClient.connectError = ChatVersionMismatchException(
             'unsupported',
-            mismatch: ProtocolMismatch(
-              appProtocolVersion: apolloProtocolVersion,
-              pluginProtocolVersion: pluginVersion,
-            ),
+            mismatch: ProtocolMismatch(pluginProtocolVersion: pluginVersion),
           );
 
       Future<PairingController> openApp(WidgetTester tester) async {
@@ -910,7 +905,6 @@ void main() {
         controller.markVersionMismatch(
           deviceId: buildTestPairedGateway().deviceId,
           mismatch: const ProtocolMismatch(
-            appProtocolVersion: apolloProtocolVersion,
             pluginProtocolVersion: apolloProtocolVersion + 1,
           ),
         );
@@ -933,10 +927,7 @@ void main() {
             service: buildTestPairingService(),
           )..markVersionMismatch(
             deviceId: 'old',
-            mismatch: const ProtocolMismatch(
-              appProtocolVersion: 5,
-              pluginProtocolVersion: 7,
-            ),
+            mismatch: const ProtocolMismatch(pluginProtocolVersion: 7),
           );
       addTearDown(controller.dispose);
 
@@ -987,10 +978,7 @@ void main() {
           PairingSuccess(gateway),
           PairingRevoked(gateway),
           const PairingVersionMismatchState(
-            mismatch: ProtocolMismatch(
-              appProtocolVersion: 1,
-              pluginProtocolVersion: 2,
-            ),
+            mismatch: ProtocolMismatch(pluginProtocolVersion: 2),
           ),
         ];
 

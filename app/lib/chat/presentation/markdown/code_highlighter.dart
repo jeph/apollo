@@ -23,7 +23,6 @@ import 'package:re_highlight/languages/kotlin.dart';
 import 'package:re_highlight/languages/markdown.dart';
 import 'package:re_highlight/languages/objectivec.dart';
 import 'package:re_highlight/languages/php.dart';
-import 'package:re_highlight/languages/plaintext.dart';
 import 'package:re_highlight/languages/powershell.dart';
 import 'package:re_highlight/languages/python.dart';
 import 'package:re_highlight/languages/ruby.dart';
@@ -250,7 +249,6 @@ final _commonLanguages = <String, (Mode Function(), List<String>)>{
   'markdown': (() => langMarkdown, const ['xml']),
   'objectivec': (() => langObjectivec, const []),
   'php': (() => langPhp, const []),
-  'plaintext': (() => langPlaintext, const []),
   'powershell': (() => langPowershell, const []),
   'python': (() => langPython, const []),
   'ruby': (() => langRuby, const []),

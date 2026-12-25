@@ -39,6 +39,5 @@ class PhoneRpcAdapter:
         self,
         session: rpc_domain.EventSender,
         request: rpc_domain.ReportPhoneActionRequest,
-    ) -> rpc_domain.ReportPhoneActionResponse:
-        accepted = self._phone.report(session, request.request_id, request.report)
-        return rpc_domain.ReportPhoneActionResponse(accepted)
+    ) -> None:
+        self._phone.report(session, request.request_id, request.report)

@@ -69,16 +69,6 @@ class Appended:
 
 
 @dataclasses.dataclass(frozen=True)
-class InputPaused:
-    pass
-
-
-@dataclasses.dataclass(frozen=True)
-class InputResumed:
-    pass
-
-
-@dataclasses.dataclass(frozen=True)
 class CommandRejected:
     event_id: str
     message: str
@@ -97,9 +87,7 @@ class SessionClosed:
     audio_duration_ms: int
 
 
-type SessionNews = (
-    SessionStarted | InputPaused | InputResumed | UsageUpdated | SessionClosed
-)
+type SessionNews = SessionStarted | UsageUpdated | SessionClosed
 
 type Event = (
     TranscriptAdded
@@ -122,16 +110,6 @@ class Append:
 
 
 @dataclasses.dataclass(frozen=True)
-class PauseInput:
-    pass
-
-
-@dataclasses.dataclass(frozen=True)
-class ResumeInput:
-    pass
-
-
-@dataclasses.dataclass(frozen=True)
 class Close:
     pass
 
@@ -143,4 +121,4 @@ class Invalid:
     client_event_id: str | None = None
 
 
-type Command = Append | PauseInput | ResumeInput | Close | Invalid
+type Command = Append | Close | Invalid

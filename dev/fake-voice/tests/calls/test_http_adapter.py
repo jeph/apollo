@@ -122,10 +122,7 @@ class TestUsage:
                 usage = await response.json()
             statuses = [(await start(phone))[0] for _ in range(2)]
 
-        assert phones.field(usage, "rate_limit", "limit_reached") is True
-        assert phones.field(usage, "rate_limit", "primary_window", "reset_at") == (
-            RESETS_AT
-        )
+        assert usage == spent
         assert statuses == [429, 429]
 
 

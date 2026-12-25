@@ -90,17 +90,13 @@ def truncate_utf8_text(
     return f"{prefix}{TRUNCATION_SUFFIX}"
 
 
-def serialize_tool_payload(
-    raw: object,
-    *,
-    max_bytes: int = MAX_STEP_TEXT_BYTES,
-) -> str | None:
+def serialize_tool_payload(raw: object) -> str | None:
     if raw is None:
         return None
     if isinstance(raw, str):
-        return truncate_utf8_text(raw, max_bytes=max_bytes)
+        return truncate_utf8_text(raw)
     try:
         rendered = json.dumps(raw, ensure_ascii=False, sort_keys=True)
     except (TypeError, ValueError):
         rendered = str(raw)
-    return truncate_utf8_text(rendered, max_bytes=max_bytes)
+    return truncate_utf8_text(rendered)

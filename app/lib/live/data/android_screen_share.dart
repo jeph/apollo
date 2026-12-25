@@ -48,8 +48,6 @@ final class AndroidScreenShare(final MethodChannel _channel)
       if (reason == null) return null;
       return ScreenShareRefusal.values.asNameMap()[reason] ??
           ScreenShareRefusal.unavailable;
-    } on MissingPluginException {
-      return ScreenShareRefusal.unavailable;
     } on PlatformException {
       return ScreenShareRefusal.unavailable;
     }

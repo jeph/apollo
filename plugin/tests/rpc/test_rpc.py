@@ -87,9 +87,8 @@ class _ReportPhoneActionHandler:
         self,
         session: rpc_domain.EventSender,
         request: rpc_domain.ReportPhoneActionRequest,
-    ) -> rpc_domain.ReportPhoneActionResponse:
+    ) -> None:
         self.reports.append((session, request))
-        return rpc_domain.ReportPhoneActionResponse(accepted=True)
 
 
 class _CatchUp:
@@ -269,10 +268,11 @@ class TestCoreRpcService:
     def test_should_reject_older_and_newer_protocols(self, version: int) -> None:
         service = rpc_domain.CoreRpcService()
 
-        with pytest.raises(rpc_domain.UnsupportedProtocolVersionError) as exc_info:
+        with pytest.raises(
+            rpc_domain.UnsupportedProtocolVersionError,
+            match=f"Requested protocol version {version}",
+        ):
             service.handle_hello(rpc_domain.HelloRequest(protocol_version=version))
-
-        assert exc_info.value.requested_version == version
 
     async def test_should_reject_pair_when_no_pair_handler_is_configured(self) -> None:
         service = rpc_domain.CoreRpcService()
@@ -1406,7 +1406,7 @@ class TestJsonRpcNoiseSession:
             {"request_id": "action-1", "error": "stopped"},
         )
 
-        assert reply == {"jsonrpc": "2.0", "id": 1, "result": {"accepted": True}}
+        assert reply == {"jsonrpc": "2.0", "id": 1, "result": {}}
         assert handler.reports == [
             (
                 server,

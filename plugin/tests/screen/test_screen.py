@@ -23,6 +23,7 @@ _TRIP_REQUEST = {
     "method": "screen_request",
     "params": {"request_id": "look-1", "conversation_id": "trip"},
 }
+_ACKNOWLEDGED = {"jsonrpc": "2.0", "result": {}, "id": 1}
 
 
 class _PhoneChannel:
@@ -82,10 +83,6 @@ class _Gateway:
         await self.hub.register(session)
         await self.hub.set_visibility(session, visibility)
         return _Phone(channel, session)
-
-
-def _accepted(*, value: bool) -> dict[str, object]:
-    return {"jsonrpc": "2.0", "result": {"accepted": value}, "id": 1}
 
 
 class TestScreenRequestRouting:
@@ -238,7 +235,7 @@ class TestScreenAnswers:
 
         reply = await phone.share(request_id="look-1", error=reason)
 
-        assert reply == _accepted(value=True)
+        assert reply == _ACKNOWLEDGED
         assert await look == domain.Failure(domain.FailureReason(reason))
 
     async def test_should_ignore_an_answer_from_a_session_that_was_not_asked(
@@ -250,13 +247,13 @@ class TestScreenAnswers:
         look = asyncio.create_task(gateway.screens.look("trip"))
         await asked.channel.received.get()
 
-        wrong = await other.share(request_id="look-1", error="closed")
-        right = await asked.share(request_id="look-1", data=_JPEG)
+        ignored = await other.share(request_id="look-1", error="closed")
+        await asked.share(request_id="look-1", data=_JPEG)
 
-        assert (wrong, right) == (_accepted(value=False), _accepted(value=True))
+        assert ignored == _ACKNOWLEDGED
         assert await look == domain.Picture(None, "picture", _JPEG)
 
-    async def test_should_not_accept_an_unknown_or_already_answered_request(
+    async def test_should_ignore_an_answer_to_an_unknown_or_already_answered_request(
         self, engine: sqlalchemy.Engine
     ) -> None:
         gateway = _Gateway(engine)
@@ -270,12 +267,7 @@ class TestScreenAnswers:
         await look
         finished = await phone.share(request_id="look-1", error="failed")
 
-        assert [unknown, first, repeated, finished] == [
-            _accepted(value=False),
-            _accepted(value=True),
-            _accepted(value=False),
-            _accepted(value=False),
-        ]
+        assert [unknown, first, repeated, finished] == [_ACKNOWLEDGED] * 4
         assert look.result() == domain.Failure(domain.FailureReason.BLOCKED)
 
     @pytest.mark.parametrize(
@@ -312,7 +304,7 @@ class TestScreenAnswers:
             _invalid("Invalid request parameters"),
             _invalid("Request failed"),
         )
-        assert accepted == _accepted(value=True)
+        assert accepted == _ACKNOWLEDGED
         assert await look == domain.Failure(domain.FailureReason.FAILED)
 
 
@@ -337,7 +329,7 @@ class TestEndedLooks:
         await gateway.hub.set_visibility(phone.session, visibility)
         late = await phone.share(request_id="look-1", data=_JPEG)
 
-        assert late == _accepted(value=False)
+        assert late == _ACKNOWLEDGED
         assert await look == domain.Failure(domain.FailureReason.CLOSED)
 
     @pytest.mark.parametrize(
@@ -378,7 +370,7 @@ class TestEndedLooks:
 
         assert await look == domain.Failure(domain.FailureReason.UNAVAILABLE)
 
-    async def test_should_time_out_and_refuse_a_late_picture(
+    async def test_should_time_out_and_ignore_a_late_picture(
         self, engine: sqlalchemy.Engine
     ) -> None:
         gateway = _Gateway(engine, timeout_seconds=0.01)
@@ -388,9 +380,9 @@ class TestEndedLooks:
         late = await phone.share(request_id="look-1", data=_JPEG)
 
         assert look == domain.Failure(domain.FailureReason.TIMED_OUT)
-        assert late == _accepted(value=False)
+        assert late == _ACKNOWLEDGED
 
-    async def test_should_refuse_a_picture_after_the_look_is_cancelled(
+    async def test_should_ignore_a_picture_after_the_look_is_cancelled(
         self, engine: sqlalchemy.Engine
     ) -> None:
         gateway = _Gateway(engine)
@@ -403,7 +395,7 @@ class TestEndedLooks:
             await look
 
         late = await phone.share(request_id="look-1", data=_JPEG)
-        assert late == _accepted(value=False)
+        assert late == _ACKNOWLEDGED
 
     async def test_should_fail_when_the_picture_cannot_be_stored(
         self, engine: sqlalchemy.Engine

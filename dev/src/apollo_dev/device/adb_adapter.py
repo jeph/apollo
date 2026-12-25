@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     import subprocess
 
 APP_PACKAGE = "io.jeph.apollo.dev"
-_APP_ACTIVITY = f"{APP_PACKAGE}/io.jeph.apollo.MainActivity"
+APP_ACTIVITY = f"{APP_PACKAGE}/io.jeph.apollo.MainActivity"
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _QUICK_SECONDS = 60.0
 _INSTALL_SECONDS = 600.0
@@ -50,7 +50,7 @@ class AdbPhone:
 
     def relaunch_app(self, serial: str) -> None:
         completed = self._run(
-            serial, "shell", "am", "start", "-S", "-W", "-n", _APP_ACTIVITY
+            serial, "shell", "am", "start", "-S", "-W", "-n", APP_ACTIVITY
         )
         if completed.returncode != 0:
             msg = (

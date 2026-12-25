@@ -199,7 +199,7 @@ void main() {
         ChatDeltaEvent(conversationId: 'lease', delta: delta),
       );
       void turn(ChatTurnStatus status) => stack.gatewayClient.emitEvent(
-        ChatTurnEvent(conversationId: 'lease', status: status, timestamp: now),
+        ChatTurnEvent(conversationId: 'lease', status: status),
       );
       turn(ChatTurnStatus.started);
       stream('Your lease');

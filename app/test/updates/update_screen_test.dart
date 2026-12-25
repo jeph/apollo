@@ -312,10 +312,7 @@ void main() {
       await tester.pumpWidget(
         withUpdates(
           ProtocolVersionMismatchScreen(
-            mismatch: const ProtocolMismatch(
-              appProtocolVersion: 1,
-              pluginProtocolVersion: 2,
-            ),
+            mismatch: const ProtocolMismatch(pluginProtocolVersion: 2),
             onRetry: () => fail('Unexpected gateway check'),
             onBack: () => fail('Unexpected back'),
           ),

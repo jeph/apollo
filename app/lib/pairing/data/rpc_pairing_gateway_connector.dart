@@ -3,7 +3,6 @@ import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/domain/pairing_code.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
-import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 
@@ -45,10 +44,7 @@ final class const RpcPairingGatewayConnector({
       return const GatewayConnected();
     } on UnsupportedProtocolVersionException catch (error) {
       return GatewayVersionMismatch(
-        ProtocolMismatch(
-          appProtocolVersion: apolloProtocolVersion,
-          pluginProtocolVersion: error.protocolVersion,
-        ),
+        ProtocolMismatch(pluginProtocolVersion: error.protocolVersion),
       );
     } on UnauthorizedRpcException {
       return const GatewayRevoked();

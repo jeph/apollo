@@ -303,9 +303,8 @@ class TestDeviceRevocation:
         )
         service, _, _, _ = _make_pairing_service(existing_bundle=bundle)
 
-        with pytest.raises(pairing_domain.AmbiguousDeviceError) as exc_info:
+        with pytest.raises(pairing_domain.AmbiguousDeviceError, match="dev-1, dev-2"):
             service.revoke_device("iPhone")
-        assert [d.device_id for d in exc_info.value.matches] == ["dev-1", "dev-2"]
 
         revoked = service.revoke_device("dev-2")
         assert revoked.device_id == "dev-2"

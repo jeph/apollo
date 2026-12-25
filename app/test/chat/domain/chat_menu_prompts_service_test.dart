@@ -85,18 +85,16 @@ void main() {
 
       stack.gatewayClient
         ..emitEvent(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'conv-1',
             status: ChatTurnStatus.started,
-            timestamp: now,
           ),
         )
         ..emitEvent(ChatPromptEvent(modelPrompt))
         ..emitEvent(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'conv-1',
             status: ChatTurnStatus.finished,
-            timestamp: now.add(const Duration(seconds: 1)),
           ),
         );
       await Future<void>.delayed(Duration.zero);
@@ -222,10 +220,9 @@ void main() {
         );
         stack.gatewayClient
           ..emitEvent(
-            ChatTurnEvent(
+            const ChatTurnEvent(
               conversationId: 'conv-1',
               status: ChatTurnStatus.failed,
-              timestamp: DateTime.utc(2026, 12, 12, 12),
               error: 'Usage limit reached',
             ),
           )

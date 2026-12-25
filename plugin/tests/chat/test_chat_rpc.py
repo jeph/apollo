@@ -829,7 +829,7 @@ class TestScreenOverNoise:
                         "data": jpeg,
                     },
                 )
-                assert reply["result"] == {"accepted": True}
+                assert reply["result"] == {}
                 assert await look == screen_domain.Picture("Café 🚆", "1" * 32, jpeg)
 
                 saved = await _request(phone[0], "get_attachment", download)
@@ -1975,7 +1975,6 @@ class TestChatRpcOverNoise:
                 "params": {
                     "conversation_id": "conv-fail",
                     "status": "failed",
-                    "timestamp_ms": chat_domain.datetime_to_epoch_ms(_FIXED_TIME),
                     "client_message_id": "msg-fail",
                     "error": "HTTP 500: upstream model failure",
                 },

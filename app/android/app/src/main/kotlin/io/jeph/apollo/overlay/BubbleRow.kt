@@ -119,8 +119,6 @@ internal class BubbleRow(context: Context) : LinearLayout(context) {
         val bubble = BubbleButton(context).apply {
             tag = id
             configure(dark, this@BubbleRow.rightEdge)
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 0)
             bind(model)
             background = bubbleBackground(model)
         }
@@ -176,7 +174,6 @@ private class BubbleButton(context: Context) : Button(context, null, 0) {
     fun bind(face: BubbleFace) {
         glyph = face.glyph
         ink = face.ink(dark)
-        text = null
         status = face.status
         if (status != BubbleStatus.WORKING) spinner.stop()
         val name = face.name(context)

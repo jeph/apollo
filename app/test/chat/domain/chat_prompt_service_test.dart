@@ -112,10 +112,9 @@ void main() {
         await stack.service.connect(testGatewayTarget());
 
         stack.gatewayClient.emitEvent(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'conv-1',
             status: ChatTurnStatus.started,
-            timestamp: DateTime.utc(2026, 12, 12, 18),
           ),
         );
         stack.gatewayClient.emitEvent(
@@ -346,10 +345,9 @@ void main() {
         await stack.service.connect(testGatewayTarget());
 
         stack.gatewayClient.emitEvent(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'conv-1',
             status: ChatTurnStatus.started,
-            timestamp: DateTime.utc(2026, 12, 12, 18, 0, 4),
           ),
         );
         stack.gatewayClient.emitEvent(
@@ -427,21 +425,18 @@ void main() {
           awaiting.add(stack.gatewayClient.awaitingReply);
         }
 
-        final now = stack.clock.now();
         await after(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'conv-1',
             status: ChatTurnStatus.started,
-            timestamp: now,
           ),
         );
         await after(ChatPromptEvent(_approvalPrompt()));
         await after(const ChatPromptClosedEvent('approval:req-1'));
         await after(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'conv-1',
             status: ChatTurnStatus.finished,
-            timestamp: now,
           ),
         );
 
@@ -509,11 +504,8 @@ void main() {
     ChatPromptClosedEvent closed(ChatActivePrompt prompt) =>
         ChatPromptClosedEvent(prompt.promptId);
 
-    ChatTurnEvent turn(ChatTurnStatus status) => ChatTurnEvent(
-      conversationId: 'conv-1',
-      status: status,
-      timestamp: DateTime.utc(2026, 12, 12, 18, 1),
-    );
+    ChatTurnEvent turn(ChatTurnStatus status) =>
+        ChatTurnEvent(conversationId: 'conv-1', status: status);
 
     Future<TestChatStack> open(List<ChatGatewayEvent> events) async {
       final stack = await TestChatStack.open();

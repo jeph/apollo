@@ -371,7 +371,7 @@ ActivityStepInputSection? extractStepInputSection(ActivityStep step) {
     },
     _ToolCategory.approval => _section(
       'Command',
-      _firstNonEmptyString(parsedMap, const [stepFieldCommand, 'cmd']),
+      _firstNonEmptyString(parsedMap, const [stepFieldCommand]),
     ),
     _ => null,
   };
@@ -784,10 +784,10 @@ String? _extractClarifySummaryDetail(ActivityStep step) {
 }
 
 String? _extractApprovalSummaryDetail(ActivityStep step) {
-  final parsedArgs = _tryDecodeJsonMap(step.arguments);
-  final command = parsedArgs == null
-      ? _collapseWhitespace(step.arguments)
-      : _firstNonEmptyString(parsedArgs, const [stepFieldCommand, 'cmd']);
+  final command = _firstNonEmptyString(
+    _tryDecodeJsonMap(step.arguments) ?? const {},
+    const [stepFieldCommand],
+  );
   final decision = _extractApprovalDecisionLabel(step.result);
   if (decision != null && command != null) {
     return '$decision · $command';
@@ -831,17 +831,10 @@ String _formatClarifyResponse(Object? response) =>
     } ??
     unansweredPromptLabel;
 
-String? _extractApprovalDecisionLabel(String? rawResult) {
-  final parsed = _tryDecodeJsonMap(rawResult);
-  if (parsed == null) {
-    return _collapseWhitespace(rawResult);
-  }
-  return _firstNonEmptyString(parsed, const [
-    stepFieldDecision,
-    'label',
-    stepFieldChoice,
-  ]);
-}
+String? _extractApprovalDecisionLabel(String? rawResult) =>
+    _firstNonEmptyString(_tryDecodeJsonMap(rawResult) ?? const {}, const [
+      stepFieldDecision,
+    ]);
 
 String? _extractHost(String candidate) {
   final uri = Uri.tryParse(candidate);

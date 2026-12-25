@@ -819,22 +819,15 @@ void main() {
       expect(late, [second]);
     });
 
-    test('should report whether Hermes accepted the answer', () async {
+    test('should pass on shared and refused screens', () async {
       final screen = (
         image: Uint8List.fromList([1, 2]),
         app: 'Chrome',
         elements: null,
       );
 
-      expect(await stack.service.shareScreen('look-1', screen), isTrue);
-      stack.gatewayClient.screenAccepted = false;
-      expect(
-        await stack.service.refuseScreen(
-          'look-2',
-          ScreenCaptureFailure.blocked,
-        ),
-        isFalse,
-      );
+      await stack.service.shareScreen('look-1', screen);
+      await stack.service.refuseScreen('look-2', ScreenCaptureFailure.blocked);
 
       expect(stack.gatewayClient.sharedScreens, [
         (requestId: 'look-1', screen: screen),
@@ -1118,10 +1111,9 @@ void main() {
         final assistantTime = userTime.add(const Duration(seconds: 1));
         stack.gatewayClient
           ..emitEvent(
-            ChatTurnEvent(
+            const ChatTurnEvent(
               conversationId: 'conv-1',
               status: ChatTurnStatus.started,
-              timestamp: userTime,
               clientMessageId: 'msg-1',
             ),
           )
@@ -1149,10 +1141,9 @@ void main() {
             ),
           )
           ..emitEvent(
-            ChatTurnEvent(
+            const ChatTurnEvent(
               conversationId: 'conv-1',
               status: ChatTurnStatus.finished,
-              timestamp: userTime.add(const Duration(seconds: 2)),
               clientMessageId: 'msg-1',
             ),
           );
@@ -1265,10 +1256,9 @@ void main() {
 
       stack.gatewayClient
         ..emitEvent(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'conv-1',
             status: ChatTurnStatus.started,
-            timestamp: t0,
             clientMessageId: 'msg-1',
           ),
         )
@@ -1297,10 +1287,9 @@ void main() {
           ),
         )
         ..emitEvent(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'conv-1',
             status: ChatTurnStatus.finished,
-            timestamp: t1,
             clientMessageId: 'msg-1',
           ),
         )
@@ -1336,13 +1325,11 @@ void main() {
         final stack = TestChatStack.create();
         addTearDown(stack.dispose);
         await stack.service.connect(testGatewayTarget());
-        final now = stack.clock.now();
         stack.gatewayClient
           ..emitEvent(
-            ChatTurnEvent(
+            const ChatTurnEvent(
               conversationId: 'conv-1',
               status: ChatTurnStatus.started,
-              timestamp: now,
             ),
           )
           ..emitEvent(
@@ -1410,13 +1397,11 @@ void main() {
       addTearDown(stack.dispose);
 
       await stack.service.connect(testGatewayTarget());
-      final t0 = stack.clock.now();
       stack.gatewayClient
         ..emitEvent(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'conv-1',
             status: ChatTurnStatus.started,
-            timestamp: t0,
           ),
         )
         ..emitEvent(
@@ -1436,10 +1421,9 @@ void main() {
       stack.gatewayClient
         ..emitConnectionState(ChatGatewayConnectionState.connected)
         ..emitEvent(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'conv-1',
             status: ChatTurnStatus.started,
-            timestamp: t0.add(const Duration(seconds: 1)),
           ),
         )
         ..emitEvent(
@@ -1463,13 +1447,11 @@ void main() {
       addTearDown(stack.dispose);
 
       await stack.service.connect(testGatewayTarget());
-      final t0 = stack.clock.now();
       stack.gatewayClient
         ..emitEvent(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'conv-1',
             status: ChatTurnStatus.started,
-            timestamp: t0,
           ),
         )
         ..emitEvent(
@@ -2534,18 +2516,16 @@ void main() {
       await stack.service.connect(testGatewayTarget());
       stack.gatewayClient
         ..emitEvent(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'conv-fail',
             status: ChatTurnStatus.started,
-            timestamp: stack.clock.now(),
             clientMessageId: 'msg-1',
           ),
         )
         ..emitEvent(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'conv-fail',
             status: ChatTurnStatus.failed,
-            timestamp: stack.clock.now().add(const Duration(seconds: 3)),
             clientMessageId: 'msg-1',
             error: 'HTTP 500: upstream failure',
           ),
@@ -2681,10 +2661,9 @@ void main() {
 
         stack.gatewayClient
           ..emitEvent(
-            ChatTurnEvent(
+            const ChatTurnEvent(
               conversationId: 'conv-other',
               status: ChatTurnStatus.started,
-              timestamp: stack.clock.now(),
             ),
           )
           ..emitEvent(

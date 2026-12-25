@@ -149,7 +149,6 @@ void main() {
           conversationId: sent.conversationId,
           status: ChatTurnStatus.started,
           clientMessageId: sent.clientMessageId,
-          timestamp: stack.clock.now(),
         ),
       );
       await settle(tester);

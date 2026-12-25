@@ -2031,15 +2031,7 @@
       "type": "object"
     },
     "ReportPhoneActionResult": {
-      "properties": {
-        "accepted": {
-          "title": "Accepted",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "accepted"
-      ],
+      "properties": {},
       "title": "ReportPhoneActionResult",
       "type": "object"
     },
@@ -2469,15 +2461,7 @@
       "type": "object"
     },
     "ShareScreenResult": {
-      "properties": {
-        "accepted": {
-          "title": "Accepted",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "accepted"
-      ],
+      "properties": {},
       "title": "ShareScreenResult",
       "type": "object"
     },
@@ -3112,16 +3096,11 @@
         },
         "status": {
           "$ref": "#/$defs/WireTurnStatus"
-        },
-        "timestamp_ms": {
-          "title": "Timestamp Ms",
-          "type": "integer"
         }
       },
       "required": [
         "conversation_id",
         "status",
-        "timestamp_ms",
         "client_message_id",
         "error"
       ],

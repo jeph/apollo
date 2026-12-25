@@ -114,7 +114,6 @@ void main() {
       conversationId: stack.gatewayClient.sentMessages.last.conversationId,
       status: status,
       clientMessageId: question,
-      timestamp: stack.clock.now(),
     ),
   );
 
@@ -1675,7 +1674,6 @@ void main() {
             conversationId: sent.conversationId,
             status: ChatTurnStatus.started,
             clientMessageId: sent.clientMessageId,
-            timestamp: stack.clock.now(),
           ),
         )
         ..emitEvent(

@@ -43,7 +43,6 @@ ChatGatewayEvent _turn(ChatTurnStatus status, String? messageId) =>
     ChatTurnEvent(
       conversationId: _chat,
       status: status,
-      timestamp: _now,
       clientMessageId: messageId,
     );
 
@@ -863,7 +862,6 @@ There is a file in the chat: times.csv.''',
     ChatGatewayEvent failed(String messageId) => ChatTurnEvent(
       conversationId: _chat,
       status: ChatTurnStatus.failed,
-      timestamp: _now,
       clientMessageId: messageId,
       eventId: 'failure',
     );

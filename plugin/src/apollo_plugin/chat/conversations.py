@@ -275,9 +275,9 @@ class ConversationService:
                 msg = "cannot delete a conversation while Hermes is responding"
                 raise ConversationConflictError(msg)
 
-            self._cancel_poller(conversation_id)
             if not await self._store.delete_conversation(conversation_id):
                 return False
+            self._cancel_poller(conversation_id)
             self._reads.delete(conversation_id)
             if job := self._emoji_jobs.pop(conversation_id, None):
                 job.cancel()
@@ -386,22 +386,24 @@ class ConversationService:
         summary: ConversationSummary,
     ) -> None:
         conversation_id = summary.conversation_id
-        previous = self._known_titles.get(conversation_id)
-        self._record_known_summary(summary)
+        async with self._mutation_lock(conversation_id):
+            if conversation_id not in self._pollers:
+                return
+            previous = self._known_titles.get(conversation_id)
+            self._record_known_summary(summary)
+            if previous == summary.title:
+                return
 
-        if previous == summary.title:
-            return
-
-        await self._event_publisher.publish_conversation(
-            ConversationEvent(
-                conversation_id=conversation_id,
-                action=ConversationEventAction.UPDATED,
-                title=summary.title,
-                latest_message_id=summary.latest_message_id,
-                updated_at_ms=summary.updated_at_ms,
-                timestamp_ms=self._now_ms(),
-            ),
-        )
+            await self._event_publisher.publish_conversation(
+                ConversationEvent(
+                    conversation_id=conversation_id,
+                    action=ConversationEventAction.UPDATED,
+                    title=summary.title,
+                    latest_message_id=summary.latest_message_id,
+                    updated_at_ms=summary.updated_at_ms,
+                    timestamp_ms=self._now_ms(),
+                ),
+            )
 
     def _schedule_next_poll_or_stop(
         self,

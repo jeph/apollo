@@ -157,7 +157,6 @@ void main() {
         conversationId: sent.conversationId,
         status: ChatTurnStatus.started,
         clientMessageId: sent.clientMessageId,
-        timestamp: stack.clock.now(),
       ),
     );
     return sent.conversationId;
@@ -559,11 +558,7 @@ void main() {
       await pumpEventQueue();
       final id = await startTurn();
       await hermes(
-        ChatTurnEvent(
-          conversationId: id,
-          status: ChatTurnStatus.finished,
-          timestamp: stack.clock.now(),
-        ),
+        ChatTurnEvent(conversationId: id, status: ChatTurnStatus.finished),
       );
       await android(const AssistantClosed());
       assistant.layout(coversNavigationBar: true, seat: null);
@@ -834,11 +829,7 @@ void main() {
         ),
       );
       await hermes(
-        ChatTurnEvent(
-          conversationId: chat,
-          status: ChatTurnStatus.finished,
-          timestamp: stack.clock.now(),
-        ),
+        ChatTurnEvent(conversationId: chat, status: ChatTurnStatus.finished),
       );
       final beforeReady = voice.tellings.length;
       await hear(const CallReady());
@@ -943,11 +934,7 @@ void main() {
       final chat = await askForTable();
       await sayStop();
       await hermes(
-        ChatTurnEvent(
-          conversationId: chat,
-          status: ChatTurnStatus.stopped,
-          timestamp: stack.clock.now(),
-        ),
+        ChatTurnEvent(conversationId: chat, status: ChatTurnStatus.stopped),
       );
 
       const words = 'Find a train.';

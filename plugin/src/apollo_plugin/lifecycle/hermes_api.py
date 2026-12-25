@@ -79,9 +79,10 @@ def _load_persistence() -> hermes_persistence.Persistence:
         "list_gateway_sessions",
         "get",
         "set_title",
-        "delete",
+        "delete_many",
     ):
         _method(sessions, f"SessionRepository.{method}")
+    _method(_module("persistence.authority.admissions"), "AdmissionRepository.list")
     for record in (sessions.SessionRecencyEntry, sessions.SessionListEntry):
         if not any(item.name == "session" for item in dataclasses.fields(record)):
             reason = f"Missing {record.__name__}.session"

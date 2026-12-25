@@ -2,6 +2,7 @@ import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
+import 'package:apollo/chat/presentation/markdown/markdown_blocks.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 
@@ -107,10 +108,7 @@ TextSpan _parsePreview(String text, Color accent, {required bool streaming}) {
   final marker = _blockMarker.firstMatch(text);
   var body = marker == null ? text : text.substring(marker.end);
   if (streaming || body.endsWith('…')) body = _completeTail(body);
-  final nodes = md.Document(
-    extensionSet: md.ExtensionSet.gitHubFlavored,
-    encodeHtml: false,
-  ).parseInline(body);
+  final nodes = newMarkdownDocument().parseInline(body);
   return TextSpan(
     text: switch (marker?[1]) {
       '-' || '+' || '*' => '• ',

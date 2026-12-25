@@ -1,6 +1,7 @@
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/pairing/presentation/pairing_widgets.dart';
+import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/updates/domain/update_platform.dart';
 import 'package:apollo/updates/presentation/update_scope.dart';
 import 'package:apollo/updates/presentation/update_screen.dart';
@@ -136,9 +137,9 @@ class const ProtocolVersionMismatchScreen({
             children: [
               ApolloGroupedCard(
                 rows: [
-                  ApolloInfoRow(
+                  const ApolloInfoRow(
                     label: 'This app',
-                    value: 'protocol ${mismatch.appProtocolVersion}',
+                    value: 'protocol $apolloProtocolVersion',
                     isMono: true,
                   ),
                   ApolloInfoRow(

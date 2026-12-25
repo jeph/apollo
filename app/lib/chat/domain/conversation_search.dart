@@ -8,8 +8,6 @@ final class ConversationSearch(String query) {
       .toList();
   late final bool _canMatchTypos = _terms.any((term) => term.edits > 0);
 
-  bool get isEmpty => _query.isEmpty;
-
   ConversationMatch match(String text) {
     final candidate = text.toLowerCase();
     if (candidate.contains(_query)) return ConversationMatch.exact;

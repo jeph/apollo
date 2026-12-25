@@ -1,6 +1,5 @@
 import 'package:markdown/markdown.dart' as md;
 
-final _bareUrl = RegExp(r'^(https?://|www\.)', caseSensitive: false);
 final _address = RegExp(
   r'''\b(?:https?://|www\.)[^\s<>]*[^\s<>.,;:!?)\]'"`]''',
   caseSensitive: false,
@@ -9,10 +8,10 @@ final _htmlTag = RegExp('</?[a-zA-Z][^>]*>');
 final _lineEnd = RegExp(r'[\s,]*\n\s*');
 final _spaces = RegExp('[ \t]+');
 
-/// Leaves out what can't be read aloud. With [mentionsHidden] it says instead
-/// that there is something to see in the chat.
-String spokenText(String markdown, {bool mentionsHidden = false}) {
-  final speech = _SpokenText(mentionsHidden: mentionsHidden);
+/// Leaves out what can't be read aloud and says instead that there is something
+/// to see in the chat.
+String spokenText(String markdown) {
+  final speech = _SpokenText();
   final nodes = md.Document(
     extensionSet: md.ExtensionSet.gitHubFlavored,
     encodeHtml: false,
@@ -27,9 +26,8 @@ String spokenText(String markdown, {bool mentionsHidden = false}) {
 String withoutAddresses(String text) =>
     text.replaceAll(_address, '(link in the chat)');
 
-final class _SpokenText({required final bool _mentionsHidden})
-    implements md.NodeVisitor {
-  static const _silent = {'pre', 'img', 'sup', 'section'};
+final class _SpokenText() implements md.NodeVisitor {
+  static const _silent = {'sup', 'section'};
   static const _mentions = {
     'pre': 'There is code in the chat.',
     'table': 'There is a table in the chat.',
@@ -49,7 +47,6 @@ final class _SpokenText({required final bool _mentionsHidden})
     'pre',
     'blockquote',
     'table',
-    'tr',
     'br',
   };
 
@@ -65,15 +62,13 @@ final class _SpokenText({required final bool _mentionsHidden})
   @override
   void visitText(md.Text text) {
     final words = text.text.replaceAll(_htmlTag, ' ');
-    _buffer.write(_mentionsHidden ? withoutAddresses(words) : words);
+    _buffer.write(withoutAddresses(words));
   }
 
   @override
   bool visitElementBefore(md.Element element) {
     _breakLineAround(element);
-    if (_mentionsHidden) return !_mention(element);
-    return !_silent.contains(element.tag) &&
-        !(element.tag == 'a' && _bareUrl.hasMatch(element.textContent));
+    return !_mention(element);
   }
 
   bool _mention(md.Element element) {
@@ -84,10 +79,7 @@ final class _SpokenText({required final bool _mentionsHidden})
   }
 
   @override
-  void visitElementAfter(md.Element element) {
-    if (element.tag == 'th' || element.tag == 'td') _buffer.write(', ');
-    _breakLineAround(element);
-  }
+  void visitElementAfter(md.Element element) => _breakLineAround(element);
 
   void _breakLineAround(md.Element element) {
     if (_blocks.contains(element.tag)) _buffer.writeln();

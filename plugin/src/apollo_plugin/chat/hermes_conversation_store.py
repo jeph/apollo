@@ -18,15 +18,7 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 _FINAL_TITLE_SOURCES = frozenset({"llm", "user"})
-_CONFLICT_ERROR_NAMES = frozenset(
-    {
-        "TitleConflict",
-        "CanonicalTitleLocked",
-        "SessionWriteGuarded",
-        "CompressionInProgress",
-        "CompressionBusy",
-    },
-)
+_CONFLICT_ERROR_NAMES = frozenset({"TitleConflict", "CanonicalTitleLocked"})
 
 
 class HermesConversationStore:
@@ -120,60 +112,70 @@ class HermesConversationStore:
         if not self._messages.latest(conversation_id):
             return False
         try:
-            removed_ids = self._delete_sessions(conversation_id)
+            removed_ids, busy_ids = self._delete_sessions(conversation_id)
         except OSError as exc:
             msg = f"failed to delete conversation {conversation_id!r}: {exc}"
             raise chat_domain.GatewayUnavailableError(msg) from exc
 
         if removed_ids:
             self._route_cleaner(removed_ids)
+        if busy_ids:
+            msg = "cannot delete a conversation while Hermes is working on it"
+            raise conversations.ConversationConflictError(msg)
         self._messages.delete(conversation_id)
         return True
 
-    def _delete_sessions(self, conversation_id: str) -> tuple[str, ...]:
+    def _delete_sessions(
+        self, conversation_id: str
+    ) -> tuple[tuple[str, ...], tuple[str, ...]]:
         with contextlib.ExitStack() as stack:
             try:
                 store = stack.enter_context(
                     self._persistence.open_writer(self._hermes_home)
                 )
             except FileNotFoundError:
-                return ()
+                return (), ()
             sessions = hermes_persistence.collect_conversation_sessions(
                 store, conversation_id
             )
             if not sessions:
-                return ()
-            removed_ids = _delete_in_store(
-                store, sessions, media_root=str(self._persistence.media_root())
+                return (), ()
+            outcome = store.sessions.delete_many(
+                [session.session_id for session in sessions],
+                skip_guarded=True,
+                include_compression_chain=True,
+                media_root=str(self._persistence.media_root()),
             )
-            if removed_ids:
+            if outcome.removed_ids:
                 importlib.import_module("session_retention").after_sessions_removed(
                     store.handle,
                     store.handle.scope.profile_dir,
-                    removed_ids,
+                    outcome.removed_ids,
                     reason="delete",
                     primary=sessions[-1].session_id,
                     sessions_dir=self._hermes_home / "sessions",
                 )
-            return removed_ids
+            if _only_lost_turns(store, outcome.skipped_guarded):
+                _LOGGER.warning(
+                    "Hermes kept sessions %s of a deleted chat because a turn was lost",
+                    outcome.skipped_guarded,
+                )
+                return outcome.removed_ids, ()
+            return outcome.removed_ids, outcome.skipped_guarded
 
 
-def _delete_in_store(
-    store: hermes_persistence.Store,
-    sessions: Sequence[hermes_persistence.SessionRecord],
-    *,
-    media_root: str,
-) -> tuple[str, ...]:
-    removed_ordered: dict[str, None] = {}
-    for session in sessions:
-        if session.session_id in removed_ordered:
-            continue
-        removed = _delete_single_session(
-            store, session.session_id, media_root=media_root
-        )
-        for session_id in removed:
-            removed_ordered[session_id] = None
-    return tuple(removed_ordered)
+def _only_lost_turns(
+    store: hermes_persistence.Store, session_ids: Sequence[str]
+) -> bool:
+    """Hermes runs nothing in a session until its lost turn is resolved."""
+    unfinished = [
+        turns
+        for session_id in session_ids
+        if (turns := store.handle.admissions.list(session_id=session_id))
+    ]
+    return bool(unfinished) and all(
+        any(turn.status == "unknown" for turn in turns) for turns in unfinished
+    )
 
 
 def _matching_sessions(
@@ -239,23 +241,4 @@ def _set_session_title(
             raise conversations.ConversationConflictError(str(exc)) from exc
         if isinstance(exc, ValueError):
             raise chat_domain.InvalidChatParamsError(str(exc)) from exc
-        raise
-
-
-def _delete_single_session(
-    store: hermes_persistence.Store,
-    session_id: str,
-    *,
-    media_root: str,
-) -> tuple[str, ...]:
-    try:
-        return store.sessions.delete(
-            session_id,
-            refuse_guarded=True,
-            include_compression_chain=True,
-            media_root=media_root,
-        )
-    except Exception as exc:
-        if type(exc).__name__ in _CONFLICT_ERROR_NAMES:
-            raise conversations.ConversationConflictError(str(exc)) from exc
         raise

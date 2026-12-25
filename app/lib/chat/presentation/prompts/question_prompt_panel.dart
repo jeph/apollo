@@ -40,16 +40,6 @@ class _QuestionPromptPanelState() extends State<QuestionPromptPanel> {
   }
 
   @override
-  void didUpdateWidget(covariant QuestionPromptPanel oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.question != oldWidget.question) {
-      _selectedIndices.clear();
-      _textController.clear();
-      _hasNonBlankText = false;
-    }
-  }
-
-  @override
   void dispose() {
     _textController
       ..removeListener(_handleTextChanged)

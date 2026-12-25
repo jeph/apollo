@@ -364,7 +364,7 @@ String? _wordsOf(List<_Request> requests) {
 String _spoken(IncomingChatMessage message) {
   final names = [for (final file in message.attachments) file.name];
   final text = [
-    spokenText(message.content, mentionsHidden: true),
+    spokenText(message.content),
     if (names.length == 1) 'There is a file in the chat: ${names.single}.',
     if (names.length > 1) 'There are files in the chat: ${names.join(', ')}.',
   ].where((part) => part.isNotEmpty).join('\n');

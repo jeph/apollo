@@ -2,7 +2,6 @@ import 'package:apollo/chat/data/drift_chat_mappers.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_repositories.dart';
-import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/drift.dart';
@@ -11,9 +10,8 @@ final class const DriftOutboxRepository(final ApolloDatabase _db)
     implements OutboxRepository {
   @override
   Stream<List<OutboxMessage>> watchByConversation(String conversationId) {
-    final validatedId = validateConversationId(conversationId);
     final query = _selectOrderedOutbox()
-      ..where((table) => table.conversationId.equals(validatedId));
+      ..where((table) => table.conversationId.equals(conversationId));
     return _watch(query);
   }
 
@@ -170,8 +168,8 @@ final class const DriftOutboxRepository(final ApolloDatabase _db)
       OutboxMessagesTableCompanion(status: Value(status.name));
 
   @override
-  Future<int> resetInFlightToPending() {
-    return (_db.update(_db.outboxMessagesTable)..where(
+  Future<void> resetInFlightToPending() async {
+    await (_db.update(_db.outboxMessagesTable)..where(
           (table) => table.status.equals(OutboxMessageStatus.sending.name),
         ))
         .write(_withStatus(OutboxMessageStatus.pending));

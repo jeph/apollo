@@ -53,10 +53,9 @@ void main() {
       await settleLiveStreams(tester);
 
       stack.gatewayClient.emitEvent(
-        ChatTurnEvent(
+        const ChatTurnEvent(
           conversationId: 'trip',
           status: ChatTurnStatus.started,
-          timestamp: now,
         ),
       );
       await settleLiveStreams(tester, settleAnimations: false);

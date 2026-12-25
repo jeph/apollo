@@ -562,7 +562,6 @@ final class const InboxServerEvent({
 final class const TurnServerEvent({
   required final String conversationId,
   required final RpcTurnStatus status,
-  required final int timestampMs,
   final String? clientMessageId,
   final String? error,
   super.eventId,
@@ -574,20 +573,13 @@ final class const TurnServerEvent({
             other.eventId == eventId &&
             other.conversationId == conversationId &&
             other.status == status &&
-            other.timestampMs == timestampMs &&
             other.clientMessageId == clientMessageId &&
             other.error == error);
   }
 
   @override
-  int get hashCode => Object.hash(
-    conversationId,
-    status,
-    timestampMs,
-    clientMessageId,
-    error,
-    eventId,
-  );
+  int get hashCode =>
+      Object.hash(conversationId, status, clientMessageId, error, eventId);
 }
 
 @immutable

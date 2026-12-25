@@ -1,12 +1,8 @@
 from __future__ import annotations
 
 import time
-from typing import TYPE_CHECKING
 
-from apollo_dev.live_scenes import app_preferences, domain, lines
-
-if TYPE_CHECKING:
-    from apollo_dev.live_scenes import stage
+from apollo_dev.live_scenes import app_preferences, domain, lines, stage
 
 _SLOW_ANSWER_SECONDS = 20
 _TWO_HOURS = 2 * 60 * 60
@@ -29,7 +25,7 @@ def _with_the_button(play: stage.Stage) -> None:
     notice = play.shell("dumpsys notification --noredact")
     play.check("Android's notice that Live is on", passed="Live is on" in notice)
     width, height = play.screen_size()
-    center = play.see("Apollo Live").center
+    center = play.see(stage.BUBBLE).center
     play.check(
         f"the bubble in a bottom corner, not at {center}",
         passed=center.y > height * 0.85
@@ -126,7 +122,7 @@ def _inside_apollo(play: stage.Stage) -> None:
     play.hold_power()
     play.see_bubble("listening")
     play.shoot("listening")
-    bubble, field = play.see("Apollo Live").center, play.see("Ask anything").center
+    bubble, field = play.see(stage.BUBBLE).center, play.see("Ask anything").center
     play.check(
         f"the bubble at {bubble} above the text field at {field}",
         passed=bubble.y < field.y - 100,
@@ -145,7 +141,7 @@ def _on_a_locked_phone(play: stage.Stage) -> None:
     play.pause(8)
     play.shoot("locked")
     play.check("no call on a locked phone", passed=play.calls() == 0)
-    play.must_not_see("Apollo Live")
+    play.must_not_see(stage.BUBBLE)
 
 
 @domain.scene(

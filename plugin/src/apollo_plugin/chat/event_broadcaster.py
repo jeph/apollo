@@ -455,7 +455,6 @@ class RpcChatEventPublisher:
             event_id=event_id,
             conversation_id=event.conversation_id,
             status=wire_models.WireTurnStatus(event.status.value),
-            timestamp_ms=event.timestamp_ms,
             client_message_id=event.client_message_id,
             error=event.error,
         )
@@ -588,7 +587,6 @@ class RpcChatEventPublisher:
             turn_payload = wire_models.TurnEventParams(
                 conversation_id=snapshot.conversation_id,
                 status=wire_models.WireTurnStatus.STARTED,
-                timestamp_ms=snapshot.started_timestamp_ms,
                 client_message_id=snapshot.client_message_id,
             )
             events.append(

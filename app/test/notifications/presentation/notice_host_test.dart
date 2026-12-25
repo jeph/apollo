@@ -202,10 +202,9 @@ void main() {
         stack.gatewayClient
           ..emitEvent(reply(7))
           ..emitEvent(
-            ChatTurnEvent(
+            const ChatTurnEvent(
               conversationId: 'trip',
               status: ChatTurnStatus.failed,
-              timestamp: now,
               eventId: 'failure',
             ),
           )
@@ -307,10 +306,9 @@ void main() {
     ) async {
       await launch(tester);
       stack.gatewayClient.emitEvent(
-        ChatTurnEvent(
+        const ChatTurnEvent(
           conversationId: 'trip',
           status: ChatTurnStatus.failed,
-          timestamp: now,
           eventId: 'failure',
         ),
       );

@@ -57,8 +57,6 @@ final class AndroidLiveMicrophone(
       if (reason == null) return null;
       return LiveMicrophoneRefusal.values.asNameMap()[reason] ??
           LiveMicrophoneRefusal.unavailable;
-    } on MissingPluginException {
-      return LiveMicrophoneRefusal.unavailable;
     } on PlatformException {
       return LiveMicrophoneRefusal.unavailable;
     }

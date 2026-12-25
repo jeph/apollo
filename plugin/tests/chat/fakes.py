@@ -134,6 +134,7 @@ class MemoryConversationStore:
         self.get_calls: list[str] = []
         self.rename_error: Exception | None = None
         self.delete_error: Exception | None = None
+        self.delete_gate: asyncio.Event | None = None
         self.get_gate: asyncio.Event | None = None
         self.get_started: asyncio.Event | None = None
 
@@ -187,4 +188,7 @@ class MemoryConversationStore:
     async def delete_conversation(self, conversation_id: str) -> bool:
         if self.delete_error is not None:
             raise self.delete_error
-        return self.items.pop(conversation_id, None) is not None
+        deleted = self.items.pop(conversation_id, None) is not None
+        if self.delete_gate is not None:
+            await self.delete_gate.wait()
+        return deleted

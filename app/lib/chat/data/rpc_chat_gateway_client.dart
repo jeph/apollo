@@ -69,33 +69,33 @@ final class RpcChatGatewayClient({
   );
 
   @override
-  Future<bool> shareScreen(String requestId, SharedScreen screen) =>
+  Future<void> shareScreen(String requestId, SharedScreen screen) =>
       _answerRequest((client) => client.shareScreen(requestId, screen));
 
   @override
-  Future<bool> refuseScreen(String requestId, ScreenCaptureFailure reason) =>
+  Future<void> refuseScreen(String requestId, ScreenCaptureFailure reason) =>
       _answerRequest((client) => client.refuseScreen(requestId, reason));
 
   @override
-  Future<bool> reportPhoneAction(String requestId, PhoneActionResult result) =>
+  Future<void> reportPhoneAction(String requestId, PhoneActionResult result) =>
       _answerRequest((client) => client.reportPhoneAction(requestId, result));
 
   @override
-  Future<bool> reportPhoneFailure(
+  Future<void> reportPhoneFailure(
     String requestId,
     PhoneControlFailure failure,
   ) =>
       _answerRequest((client) => client.reportPhoneFailure(requestId, failure));
 
-  Future<bool> _answerRequest(
-    Future<bool> Function(ApolloRpcClient client) answer,
+  Future<void> _answerRequest(
+    Future<void> Function(ApolloRpcClient client) answer,
   ) async {
     if (_session == null) {
       throw const ChatGatewayUnavailableException('Not connected to Hermes');
     }
-    return await _runSessionCall((session) async {
+    await _runSessionCall((session) async {
       try {
-        return await answer(session);
+        await answer(session);
       } on RpcTransportException catch (error) {
         if (error.errorCode == null) rethrow;
         throw ChatGatewayUnavailableException(error.message);
@@ -189,7 +189,6 @@ final class RpcChatGatewayClient({
     ),
   );
 
-  @override
   Future<String> downloadAttachment(
     ChatAttachment attachment, {
     required int offset,
@@ -541,7 +540,6 @@ final class RpcChatGatewayClient({
       throw ChatVersionMismatchException(
         error.message,
         mismatch: ProtocolMismatch(
-          appProtocolVersion: apolloProtocolVersion,
           pluginProtocolVersion: error.protocolVersion,
         ),
       );
@@ -859,7 +857,6 @@ final class RpcChatGatewayClient({
         RpcTurnStatus.stopped => ChatTurnStatus.stopped,
         RpcTurnStatus.failed => ChatTurnStatus.failed,
       },
-      timestamp: fromUtcEpochMs(event.timestampMs),
       clientMessageId: clientMessageId,
       error: event.error,
     );

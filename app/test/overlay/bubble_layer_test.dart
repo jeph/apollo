@@ -272,10 +272,9 @@ void main() {
       stack.controller.openConversation('trip');
       await settleLiveStreams(tester);
       stack.gatewayClient.emitEvent(
-        ChatTurnEvent(
+        const ChatTurnEvent(
           conversationId: 'trip',
           status: ChatTurnStatus.started,
-          timestamp: stack.clock.now(),
         ),
       );
       await settleLiveStreams(tester, settleAnimations: false);
@@ -301,7 +300,6 @@ void main() {
         await launch(tester);
         stack.controller.openConversation('trip');
         await settleLiveStreams(tester);
-        final now = stack.clock.now();
         void append(String delta) {
           stack.gatewayClient.emitEvent(
             ChatDeltaEvent(conversationId: 'trip', delta: delta),
@@ -309,10 +307,9 @@ void main() {
         }
 
         stack.gatewayClient.emitEvent(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'trip',
             status: ChatTurnStatus.started,
-            timestamp: now,
           ),
         );
         append('Tokyo');
@@ -358,13 +355,11 @@ void main() {
       await launch(tester);
       await event(tester, 'visibility', true);
       await event(tester, 'select', 'trip');
-      final now = stack.clock.now();
       stack.gatewayClient
         ..emitEvent(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'trip',
             status: ChatTurnStatus.started,
-            timestamp: now,
           ),
         )
         ..emitEvent(

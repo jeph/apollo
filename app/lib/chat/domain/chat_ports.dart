@@ -92,14 +92,13 @@ final class ChatConnectionSnapshot {
 
 @immutable
 final class const ChatReconnectPolicy({
-  final Duration initialDelay = defaultInitialReconnectDelay,
   final Duration maxDelay = defaultMaxReconnectDelay,
 }) {
   Duration delayForAttempt(int attempt, {required bool foreground}) {
     if (attempt <= 1) {
-      return initialDelay;
+      return defaultInitialReconnectDelay;
     }
-    var delayMs = initialDelay.inMilliseconds;
+    var delayMs = defaultInitialReconnectDelay.inMilliseconds;
     final maxMs =
         (foreground ? maxDelay : backgroundMaxReconnectDelay).inMilliseconds;
     for (var i = 1; i < attempt && delayMs < maxMs; i++) {
@@ -226,22 +225,13 @@ final class const ChatInboxEvent({required final InboxCard card, super.eventId})
 }
 
 @immutable
-final class ChatTurnEvent extends ChatGatewayEvent {
-  new({
-    required this.conversationId,
-    required this.status,
-    required DateTime timestamp,
-    this.clientMessageId,
-    this.error,
-    super.eventId,
-  }) : timestamp = timestamp.toUtc();
-
-  final String conversationId;
-  final ChatTurnStatus status;
-  final DateTime timestamp;
-  final String? clientMessageId;
-  final String? error;
-
+final class const ChatTurnEvent({
+  required final String conversationId,
+  required final ChatTurnStatus status,
+  final String? clientMessageId,
+  final String? error,
+  super.eventId,
+}) extends ChatGatewayEvent {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -249,20 +239,13 @@ final class ChatTurnEvent extends ChatGatewayEvent {
             other.eventId == eventId &&
             other.conversationId == conversationId &&
             other.status == status &&
-            other.timestamp == timestamp &&
             other.clientMessageId == clientMessageId &&
             other.error == error);
   }
 
   @override
-  int get hashCode => Object.hash(
-    conversationId,
-    status,
-    timestamp,
-    clientMessageId,
-    error,
-    eventId,
-  );
+  int get hashCode =>
+      Object.hash(conversationId, status, clientMessageId, error, eventId);
 }
 
 @immutable
@@ -477,13 +460,13 @@ final class const ChatPhoneActionEvent({
 }) extends ChatPhoneRequestEvent;
 
 abstract interface class PhoneAnswers() {
-  Future<bool> shareScreen(String requestId, SharedScreen screen);
+  Future<void> shareScreen(String requestId, SharedScreen screen);
 
-  Future<bool> refuseScreen(String requestId, ScreenCaptureFailure reason);
+  Future<void> refuseScreen(String requestId, ScreenCaptureFailure reason);
 
-  Future<bool> reportPhoneAction(String requestId, PhoneActionResult result);
+  Future<void> reportPhoneAction(String requestId, PhoneActionResult result);
 
-  Future<bool> reportPhoneFailure(
+  Future<void> reportPhoneFailure(
     String requestId,
     PhoneControlFailure failure,
   );
@@ -547,12 +530,6 @@ abstract interface class ChatGatewayClient() implements PhoneAnswers {
   Future<void> addSpokenLines({
     required String conversationId,
     required List<SpokenLine> lines,
-  });
-
-  Future<String> downloadAttachment(
-    ChatAttachment attachment, {
-    required int offset,
-    required Future<void> Function(Uint8List) write,
   });
 
   Future<void> readInbox({required int throughId});

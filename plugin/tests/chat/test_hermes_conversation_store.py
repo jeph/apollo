@@ -3,7 +3,7 @@ from __future__ import annotations
 import dataclasses
 import sys
 import types
-from typing import TYPE_CHECKING, Never
+from typing import TYPE_CHECKING, Never, TypeAlias
 
 import pytest
 from tests.chat import hermes_store, stubs
@@ -21,9 +21,28 @@ if TYPE_CHECKING:
 
     import sqlalchemy
 
+    _Cleanup: TypeAlias = tuple[pathlib.Path, tuple[str, ...], dict[str, object]]
+
 
 _FAKE_TITLE_CONFLICT_CLS = type("TitleConflict", (Exception,), {})
-_FAKE_SESSION_WRITE_GUARDED_CLS = type("SessionWriteGuarded", (Exception,), {})
+
+
+@pytest.fixture
+def cleanups(monkeypatch: pytest.MonkeyPatch) -> list[_Cleanup]:
+    calls: list[_Cleanup] = []
+
+    def after_sessions_removed(
+        _store: object,
+        home: pathlib.Path,
+        removed_ids: tuple[str, ...],
+        **details: object,
+    ) -> None:
+        calls.append((home, removed_ids, details))
+
+    retention = types.ModuleType("session_retention")
+    vars(retention).update(after_sessions_removed=after_sessions_removed)
+    monkeypatch.setitem(sys.modules, retention.__name__, retention)
+    return calls
 
 
 @pytest.fixture
@@ -271,25 +290,92 @@ class TestHermesConversationStore:
         with pytest.raises(chat_domain.InvalidChatParamsError):
             await adapter.rename_conversation("conv-1", "Too Long")
 
-    async def test_should_preserve_messages_on_conflict_then_delete_sessions_and_routes(
+    async def test_should_keep_the_chat_until_hermes_lets_go_of_its_session(
         self,
         tmp_path: pathlib.Path,
         messages: message_store.SqlAlchemyMessageStore,
-        monkeypatch: pytest.MonkeyPatch,
+        cleanups: list[_Cleanup],
     ) -> None:
-        cleanups: list[tuple[pathlib.Path, tuple[str, ...], dict[str, object]]] = []
+        tip = hermes_store.Session("tip", chat_id="conv-busy", session_key="key")
+        older = hermes_store.Session("older", session_key="key", started_at=1)
+        sessions = hermes_store.Sessions([hermes_store.Entry(tip)], related=[older])
+        sessions.guarded = {"tip"}
+        cleaned_routes: list[tuple[str, ...]] = []
+        adapter = hermes_conversation_store.HermesConversationStore(
+            tmp_path,
+            persistence=hermes_store.persistence(sessions),
+            messages=messages,
+            route_cleaner=lambda ids: cleaned_routes.append(tuple(ids)),
+        )
+        messages.save(_reply("conv-busy", "Keep"))
+        original = messages.latest()
 
-        def after_sessions_removed(
-            _store: object,
-            home: pathlib.Path,
-            removed_ids: tuple[str, ...],
-            **details: object,
-        ) -> None:
-            cleanups.append((home, removed_ids, details))
+        with pytest.raises(conversations.ConversationConflictError):
+            await adapter.delete_conversation("conv-busy")
+        assert messages.latest() == original
+        assert sessions.get("tip") == tip
+        assert cleaned_routes == [("older",)]
 
-        retention = types.ModuleType("session_retention")
-        vars(retention).update(after_sessions_removed=after_sessions_removed)
-        monkeypatch.setitem(sys.modules, retention.__name__, retention)
+        sessions.guarded = set()
+        assert await adapter.delete_conversation("conv-busy")
+        assert messages.latest() == {}
+        assert sessions.get("tip") is None
+        assert cleaned_routes == [("older",), ("tip",)]
+        assert [removed for _, removed, _ in cleanups] == cleaned_routes
+
+    async def test_should_delete_a_chat_whose_only_unfinished_turn_was_lost(
+        self, tmp_path: pathlib.Path, messages: message_store.SqlAlchemyMessageStore
+    ) -> None:
+        session = hermes_store.Session("lost", chat_id="conv-lost")
+        sessions = hermes_store.Sessions([hermes_store.Entry(session)])
+        sessions.admissions["lost"] = (
+            hermes_store.Admission("unknown"),
+            hermes_store.Admission("queued"),
+        )
+        adapter = hermes_conversation_store.HermesConversationStore(
+            tmp_path,
+            persistence=hermes_store.persistence(sessions),
+            messages=messages,
+            route_cleaner=stubs.UNUSED,
+        )
+        messages.save(_reply("conv-lost", "Latest"))
+
+        assert await adapter.delete_conversation("conv-lost")
+        assert messages.latest() == {}
+
+    @pytest.mark.parametrize("status", ["queued", "started"])
+    async def test_should_keep_a_chat_with_live_work_beside_a_lost_turn(
+        self,
+        tmp_path: pathlib.Path,
+        messages: message_store.SqlAlchemyMessageStore,
+        status: str,
+    ) -> None:
+        tip = hermes_store.Session("tip", chat_id="conv-live", session_key="key")
+        lost = hermes_store.Session("lost", session_key="key", started_at=1)
+        sessions = hermes_store.Sessions([hermes_store.Entry(tip)], related=[lost])
+        sessions.admissions = {
+            "lost": (hermes_store.Admission("unknown"),),
+            "tip": (hermes_store.Admission(status),),
+        }
+        adapter = hermes_conversation_store.HermesConversationStore(
+            tmp_path,
+            persistence=hermes_store.persistence(sessions),
+            messages=messages,
+            route_cleaner=stubs.UNUSED,
+        )
+        messages.save(_reply("conv-live", "Latest"))
+        original = messages.latest()
+
+        with pytest.raises(conversations.ConversationConflictError):
+            await adapter.delete_conversation("conv-live")
+        assert messages.latest() == original
+
+    async def test_should_preserve_messages_on_failure_then_delete_sessions_and_routes(
+        self,
+        tmp_path: pathlib.Path,
+        messages: message_store.SqlAlchemyMessageStore,
+        cleanups: list[_Cleanup],
+    ) -> None:
         tip = hermes_store.Session("tip", chat_id="conv-del", session_key="key")
         parent = hermes_store.Session("parent", session_key="key", started_at=1)
         older = hermes_store.Session("older", session_key="key", started_at=2)
@@ -308,12 +394,6 @@ class TestHermesConversationStore:
         messages.save(_reply("other", "Keep"))
         original = messages.latest()
 
-        sessions.delete_error = _FAKE_SESSION_WRITE_GUARDED_CLS("active turn")
-        with pytest.raises(conversations.ConversationConflictError):
-            await adapter.delete_conversation("conv-del")
-        assert messages.latest() == original
-        assert cleaned_routes == []
-
         sessions.delete_error = FileNotFoundError("missing session resource")
         with pytest.raises(chat_domain.GatewayUnavailableError):
             await adapter.delete_conversation("conv-del")
@@ -323,9 +403,7 @@ class TestHermesConversationStore:
         sessions.delete_error = None
         assert await adapter.delete_conversation("conv-del")
         assert sessions.delete_calls == [
-            ("parent", True, True, str(tmp_path / "media")),
-            ("older", True, True, str(tmp_path / "media")),
-            ("tip", True, True, str(tmp_path / "media")),
+            (("parent", "older", "tip"), True, True, str(tmp_path / "media")),
         ]
         assert cleanups == [
             (

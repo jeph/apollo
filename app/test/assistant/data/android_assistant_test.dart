@@ -405,10 +405,6 @@ void main() {
       await expectLater(assistant.close(), throwsA(AssistantFailure.failed));
     });
 
-    test('should fail when Android has no assistant host', () async {
-      await expectLater(assistant.state(), throwsA(AssistantFailure.failed));
-    });
-
     for (final app in ['Chrome', null]) {
       test('should return a picture of the app named $app', () async {
         answer(
@@ -457,13 +453,6 @@ void main() {
         );
       });
     }
-
-    test('should fail a capture when Android has no assistant host', () async {
-      await expectLater(
-        assistant.capture(),
-        throwsA(ScreenCaptureFailure.failed),
-      );
-    });
 
     test('should deliver sheet events in order', () async {
       await send('opened', opening(resume: true, chat: 'trip'));
@@ -549,37 +538,13 @@ void main() {
       expect(events, isEmpty);
     });
 
-    test('should report an opening from before Dart started once', () async {
+    test('should report an opening from before Dart started', () async {
       answer(() => {...closedState, ...opening(resume: true, chat: 'trip')});
 
-      await assistant.state();
       await assistant.state();
 
       expect(events, const [
         AssistantOpened(resume: true, conversationId: 'trip'),
-      ]);
-    });
-
-    test('should not repeat an opening that Android already sent', () async {
-      answer(() => {...closedState, ...opening(resume: false)});
-
-      await send('opened', opening(resume: false));
-      await assistant.state();
-
-      expect(events, const [AssistantOpened(resume: false)]);
-    });
-
-    test('should report the next opening after the sheet closes', () async {
-      answer(() => {...closedState, ...opening(resume: false)});
-      await assistant.state();
-
-      await send('closed');
-      await assistant.state();
-
-      expect(events, const [
-        AssistantOpened(resume: false),
-        AssistantClosed(),
-        AssistantOpened(resume: false),
       ]);
     });
 

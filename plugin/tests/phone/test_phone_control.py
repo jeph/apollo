@@ -41,25 +41,24 @@ class _Phone:
     channel: _PhoneChannel
     session: jsonrpc_adapter.JsonRpcNoiseSession
 
-    async def report(self, **params: object) -> bool:
-        return await self._answer("report_phone_action", params)
+    async def report(self, **params: object) -> None:
+        await self._answer("report_phone_action", params)
 
-    async def share(self, **params: object) -> bool:
-        return await self._answer("share_screen", params)
+    async def share(self, **params: object) -> None:
+        await self._answer("share_screen", params)
 
     async def next_request(self) -> str:
         async with asyncio.timeout(5):
             event: dict[str, Any] = await self.channel.received.get()
         return str(event["params"]["request_id"])
 
-    async def _answer(self, method: str, params: dict[str, object]) -> bool:
+    async def _answer(self, method: str, params: dict[str, object]) -> None:
         call = {"jsonrpc": "2.0", "id": 1, "method": method}
         reply = await self.session.handle_raw_message(
             json.dumps({**call, "params": params}).encode()
         )
         assert reply is not None
-        parsed: dict[str, Any] = json.loads(reply)
-        return bool(parsed["result"]["accepted"])
+        assert json.loads(reply) == {"jsonrpc": "2.0", "id": 1, "result": {}}
 
 
 class _Gateway:
@@ -132,7 +131,7 @@ class TestActionRouting:
                 "action": {"kind": "open_app", "app": "Karten 🗺"},
             },
         }
-        assert await phone.report(
+        await phone.report(
             request_id="action-1",
             app="Karten 🗺",
             target="Suche 重庆",
@@ -195,12 +194,9 @@ class TestActionReports:
         action = asyncio.create_task(gateway.act(_GO_BACK))
         await asked.channel.received.get()
 
-        accepted = [
-            await other.report(request_id="action-1", app="Other"),
-            await asked.report(request_id="action-1", app="Asked"),
-        ]
+        await other.report(request_id="action-1", app="Other")
+        await asked.report(request_id="action-1", app="Asked")
 
-        assert accepted == [False, True]
         assert await action == domain.Report(app="Asked")
 
     async def test_should_accept_one_answer_per_action(self) -> None:
@@ -209,23 +205,22 @@ class TestActionReports:
         action = asyncio.create_task(gateway.act(_GO_BACK))
         await phone.channel.received.get()
 
-        unknown = await phone.report(request_id="action-9")
-        first = await phone.report(request_id="action-1", error="forbidden")
-        repeated = await phone.report(request_id="action-1")
+        await phone.report(request_id="action-9")
+        await phone.report(request_id="action-1", error="forbidden")
+        await phone.report(request_id="action-1")
         report = await action
-        finished = await phone.report(request_id="action-1")
+        await phone.report(request_id="action-1")
 
-        assert [unknown, first, repeated, finished] == [False, True, False, False]
         assert report == _failed(domain.PhoneError.FORBIDDEN)
 
-    async def test_should_time_out_and_refuse_a_late_answer(self) -> None:
+    async def test_should_time_out_and_ignore_a_late_answer(self) -> None:
         gateway = _Gateway(timeout_seconds=0.01)
         phone = await gateway.connect(_CONTROLLING_TRIP)
 
         report = await gateway.act(_GO_BACK)
+        await phone.report(request_id="action-1")
 
         assert report == _failed(domain.PhoneError.TIMED_OUT)
-        assert not await phone.report(request_id="action-1")
 
 
 class TestWaitingTurns:
@@ -344,8 +339,8 @@ class TestEndedControl:
         await phone.channel.received.get()
 
         await gateway.hub.set_visibility(phone.session, visibility)
+        await phone.report(request_id="action-1")
 
-        assert not await phone.report(request_id="action-1")
         assert await action == _failed(domain.PhoneError.INTERRUPTED)
 
     async def test_should_keep_an_answer_sent_just_before_control_is_withdrawn(
@@ -374,8 +369,8 @@ class TestEndedControl:
             phone.session,
             dataclasses.replace(_CONTROLLING_TRIP, previews=frozenset({"work"})),
         )
+        await phone.report(request_id="action-1", app="Maps")
 
-        assert await phone.report(request_id="action-1", app="Maps")
         assert await action == domain.Report(app="Maps")
 
     async def test_should_end_as_disconnected_only_when_the_asked_phone_disconnects(

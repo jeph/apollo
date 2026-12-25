@@ -76,7 +76,6 @@ void main() {
         conversationId: sent.conversationId,
         status: status,
         clientMessageId: sent.clientMessageId,
-        timestamp: stack.clock.now(),
       ),
     );
   }
@@ -952,7 +951,7 @@ void main() {
       final phone = startBridge();
       addTearDown(phone.dispose);
       requests
-        ..arrival = (() => Completer<bool>().future)
+        ..arrival = (() => Completer<void>().future)
         ..act('a', _back);
       await tester.pump();
       requests
@@ -1051,7 +1050,7 @@ final class _FakePhoneRequests implements PhoneRequests {
   final List<(String, ScreenCaptureFailure)> refusals = [];
 
   /// Completes when a reply reaches Hermes, or null for at once.
-  Future<bool> Function()? arrival;
+  Future<void> Function()? arrival;
 
   void loseConnection() => _losses.add(null);
 
@@ -1070,25 +1069,25 @@ final class _FakePhoneRequests implements PhoneRequests {
   Stream<void> get connectionLosses => _losses.stream;
 
   @override
-  Future<bool> shareScreen(String requestId, SharedScreen screen) {
+  Future<void> shareScreen(String requestId, SharedScreen screen) {
     screens.add((requestId, screen));
     return _arrive();
   }
 
   @override
-  Future<bool> refuseScreen(String requestId, ScreenCaptureFailure reason) {
+  Future<void> refuseScreen(String requestId, ScreenCaptureFailure reason) {
     refusals.add((requestId, reason));
     return _arrive();
   }
 
   @override
-  Future<bool> reportPhoneAction(String requestId, PhoneActionResult result) {
+  Future<void> reportPhoneAction(String requestId, PhoneActionResult result) {
     answers.add((requestId, null));
     return _arrive();
   }
 
   @override
-  Future<bool> reportPhoneFailure(
+  Future<void> reportPhoneFailure(
     String requestId,
     PhoneControlFailure failure,
   ) {
@@ -1096,5 +1095,5 @@ final class _FakePhoneRequests implements PhoneRequests {
     return _arrive();
   }
 
-  Future<bool> _arrive() async => await arrival?.call() ?? true;
+  Future<void> _arrive() async => await arrival?.call();
 }

@@ -210,10 +210,9 @@ void main() {
       files.documents.add(skill);
       await pick(tester, 'Files');
       stack.gatewayClient.emitEvent(
-        ChatTurnEvent(
+        const ChatTurnEvent(
           conversationId: 'calendar',
           status: ChatTurnStatus.started,
-          timestamp: stack.clock.now(),
         ),
       );
       await settleLiveStreams(tester, settleAnimations: false);
@@ -1057,10 +1056,9 @@ void main() {
         stack.controller.openConversation('calendar');
         stack.gatewayClient
           ..emitEvent(
-            ChatTurnEvent(
+            const ChatTurnEvent(
               conversationId: 'calendar',
               status: ChatTurnStatus.started,
-              timestamp: stack.clock.now(),
             ),
           )
           ..emitEvent(ChatStepEvent(conversationId: 'calendar', step: look()));

@@ -19,7 +19,6 @@ _LOGGER = logging.getLogger(__name__)
 class ServerConfig:
     host: str
     port: int
-    model_id: str
 
 
 class SystemClock:
@@ -41,8 +40,7 @@ class SequentialIdGenerator:
 def load_config() -> ServerConfig:
     host = os.environ.get("FAKE_LLM_HOST", DEFAULT_HOST)
     port = int(os.environ.get("FAKE_LLM_PORT", str(DEFAULT_PORT)))
-    model_id = os.environ.get("FAKE_LLM_MODEL", DEFAULT_MODEL)
-    return ServerConfig(host=host, port=port, model_id=model_id)
+    return ServerConfig(host=host, port=port)
 
 
 def main() -> None:
@@ -52,13 +50,13 @@ def main() -> None:
         clock=SystemClock(),
         id_generator=SequentialIdGenerator(),
     )
-    app = http_adapter.FakeLlmApplication(engine=engine, model_id=config.model_id)
+    app = http_adapter.FakeLlmApplication(engine=engine, model_id=DEFAULT_MODEL)
     server = http_adapter.create_server(config.host, config.port, app)
     _LOGGER.info(
         "Fake LLM listening on %s:%s (model=%s)",
         config.host,
         config.port,
-        config.model_id,
+        DEFAULT_MODEL,
     )
     try:
         server.serve_forever()

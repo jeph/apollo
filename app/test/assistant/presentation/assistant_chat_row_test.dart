@@ -383,10 +383,9 @@ void main() {
       ]);
       await show(tester);
       stack.gatewayClient.emitEvent(
-        ChatTurnEvent(
+        const ChatTurnEvent(
           conversationId: '0',
           status: ChatTurnStatus.started,
-          timestamp: stack.clock.now(),
         ),
       );
       stack.gatewayClient.emitEvent(
@@ -411,11 +410,7 @@ void main() {
     });
 
     void startTurn(String id) => stack.gatewayClient.emitEvent(
-      ChatTurnEvent(
-        conversationId: id,
-        status: ChatTurnStatus.started,
-        timestamp: stack.clock.now(),
-      ),
+      ChatTurnEvent(conversationId: id, status: ChatTurnStatus.started),
     );
 
     testWidgets('should turn the rings of working chats together', (

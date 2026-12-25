@@ -182,14 +182,13 @@ class SecretsService:
                 return bundle, index
         return None
 
-    def add_device(self, device: PairedDevice) -> SecretsBundle:
+    def add_device(self, device: PairedDevice) -> None:
         with self._lock():
             bundle = self._ensure_bundle_unlocked()
             if any(paired.device_id == device.device_id for paired in bundle.devices):
                 raise DuplicateDeviceError(device.device_id)
             updated = dataclasses.replace(bundle, devices=(*bundle.devices, device))
             self._repository.save(updated)
-            return updated
 
     def revoke_device(self, device_id: str) -> bool:
         with self._lock():

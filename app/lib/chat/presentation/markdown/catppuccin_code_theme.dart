@@ -63,13 +63,8 @@ Map<String, TextStyle> buildCatppuccinCodeTheme({
 
   final plain = baseStyle.copyWith(color: palette.text);
 
-  TextStyle tone(Color color, {FontStyle? fontStyle, FontWeight? fontWeight}) {
-    return baseStyle.copyWith(
-      color: color,
-      fontStyle: fontStyle,
-      fontWeight: fontWeight,
-    );
-  }
+  TextStyle tone(Color color, {FontStyle? fontStyle}) =>
+      baseStyle.copyWith(color: color, fontStyle: fontStyle);
 
   final commentStyle = tone(palette.comment, fontStyle: FontStyle.italic);
   final keywordStyle = tone(palette.mauve);
@@ -88,26 +83,22 @@ Map<String, TextStyle> buildCatppuccinCodeTheme({
     'quote': commentStyle,
     'doctag': metaStyle,
     'keyword': keywordStyle,
-    'formula': keywordStyle,
     'selector-tag': keywordStyle,
     'template-tag': keywordStyle,
     'string': stringStyle,
     'addition': stringStyle,
-    'meta-string': stringStyle,
-    'meta string': stringStyle,
-    'char.escape_': metaStyle,
+    'char.escape': metaStyle,
     'regexp': tone(palette.pink),
     'number': numberStyle,
     'literal': numberStyle,
-    'variable.constant_': numberStyle,
+    'variable.constant': numberStyle,
     'type': typeStyle,
     'built_in': typeStyle,
-    'title.class_': typeStyle,
-    'title.class_.inherited__': typeStyle,
-    'class-title': typeStyle,
+    'title.class': typeStyle,
+    'title.class.inherited': typeStyle,
     'title': functionStyle,
-    'title.function_': functionStyle,
-    'title.function_.invoke__': functionStyle,
+    'title.function': functionStyle,
+    'title.function.invoke': functionStyle,
     'section': functionStyle,
     'link': functionStyle,
     'attr': attributeStyle,
@@ -120,7 +111,7 @@ Map<String, TextStyle> buildCatppuccinCodeTheme({
     'selector-pseudo': attributeStyle,
     'selector-id': functionStyle,
     'variable': variableStyle,
-    'variable.language_': variableStyle,
+    'variable.language': variableStyle,
     'template-variable': variableStyle,
     'subst': variableStyle,
     'deletion': variableStyle,
@@ -130,7 +121,7 @@ Map<String, TextStyle> buildCatppuccinCodeTheme({
     'operator': operatorStyle,
     'punctuation': tone(palette.punctuation),
     'meta': metaStyle,
-    'meta.prompt_': tone(palette.peach),
+    'meta.prompt': tone(palette.peach),
     'emphasis': plain.copyWith(fontStyle: FontStyle.italic),
     'strong': plain.copyWith(fontWeight: FontWeight.w700),
   };

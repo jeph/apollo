@@ -161,12 +161,9 @@ void main() {
         client.connect(target),
         throwsA(
           isA<ChatVersionMismatchException>().having(
-            (error) => (
-              error.mismatch.appProtocolVersion,
-              error.mismatch.pluginProtocolVersion,
-            ),
-            'versions',
-            (apolloProtocolVersion, 77),
+            (error) => error.mismatch.pluginProtocolVersion,
+            'plugin version',
+            77,
           ),
         ),
       );
@@ -224,13 +221,11 @@ void main() {
           'conversation_id': 'trip',
           'client_message_id': 'msg-1',
           'status': 'started',
-          'timestamp_ms': 1000,
         },
-        ChatTurnEvent(
+        const ChatTurnEvent(
           conversationId: 'trip',
           clientMessageId: 'msg-1',
           status: ChatTurnStatus.started,
-          timestamp: timestamp,
         ),
       ),
       (

@@ -3,7 +3,7 @@ import 'package:apollo/live/domain/plain_words.dart';
 import 'package:apollo/live/domain/spoken_text.dart';
 
 String spokenQuestion(ChatQuestionPrompt prompt) {
-  final question = spokenText(prompt.question, mentionsHidden: true);
+  final question = spokenText(prompt.question);
   if (prompt.choices.isEmpty) return question;
   final choices = prompt.choices.map((choice) => choice.label).join('; ');
   final amount = prompt.isMultipleChoice

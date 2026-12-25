@@ -35,17 +35,9 @@ class _CueDto(_StrictDto):
     call_id: pydantic.StrictStr
 
 
-class _UsageWindowDto(pydantic.BaseModel):
+class _UsageDto(_StrictDto):
     used_percent: pydantic.StrictInt
-    reset_at: pydantic.StrictInt
-
-
-class _RateLimitDto(pydantic.BaseModel):
-    primary_window: _UsageWindowDto
-
-
-class _UsageDto(pydantic.BaseModel):
-    rate_limit: _RateLimitDto
+    resets_at: pydantic.StrictInt
 
 
 class _LookDto(_StrictDto):
@@ -106,8 +98,7 @@ def parse_queue_response(raw_json: str) -> domain.QueueResult:
 def parse_usage_response(raw_json: str) -> domain.Allowance:
     context = "Invalid fake-voice /_control/usage response"
     dto = fakes_schemas.parse_json(_UsageDto, raw_json, context)
-    window = dto.rate_limit.primary_window
-    return domain.Allowance(window.used_percent, window.reset_at)
+    return domain.Allowance(dto.used_percent, dto.resets_at)
 
 
 def parse_reset_response(raw_json: str) -> domain.ResetResult:

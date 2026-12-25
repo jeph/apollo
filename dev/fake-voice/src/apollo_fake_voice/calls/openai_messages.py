@@ -14,8 +14,6 @@ MAX_APPEND_TOKENS = 500
 _TOKEN = re.compile(r"[A-Za-z]{1,8}|[0-9]{1,3}|[^\sA-Za-z0-9]")
 _CHANNELS = {"speakable", "commentary"}
 _SUPPORTED = (
-    "input_audio.pause",
-    "input_audio.resume",
     "session.context.append",
     "delegation.context.append",
     "session.close",
@@ -65,10 +63,6 @@ def _encode_session_news(event: events.SessionNews) -> dict[str, object]:
                     "expires_at": event.expires_at,
                 },
             }
-        case events.InputPaused():
-            return {"type": "input_audio.paused"}
-        case events.InputResumed():
-            return {"type": "input_audio.resumed"}
         case events.UsageUpdated():
             return {
                 "type": "session.usage.updated",
@@ -167,10 +161,6 @@ def _decode(
     match message.get("type"):
         case "session.close":
             return events.Close()
-        case "input_audio.pause":
-            return events.PauseInput()
-        case "input_audio.resume":
-            return events.ResumeInput()
         case "session.context.append":
             delegation_id = None
         case "delegation.context.append":

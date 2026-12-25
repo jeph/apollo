@@ -530,8 +530,7 @@ void main() {
       expect(failedSecond!.status, equals(OutboxMessageStatus.failed));
       expect(failedSecond.attemptCount, equals(1));
 
-      final resetCount = await outbox.resetInFlightToPending();
-      expect(resetCount, equals(1));
+      await outbox.resetInFlightToPending();
       expect(
         (await outbox.findByClientMessageId('out-1'))!.status,
         equals(OutboxMessageStatus.pending),

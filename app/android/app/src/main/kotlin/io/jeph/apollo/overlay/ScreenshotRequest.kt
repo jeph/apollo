@@ -43,10 +43,6 @@ internal class ScreenshotRequest(private val activity: FragmentActivity) {
     }
 
     fun request(reply: MethodChannel.Result) {
-        if (!activity.hasWindowFocus()) {
-            reply.success(null)
-            return
-        }
         response = reply
         WindowCompat.getInsetsController(activity.window, content)
             .hide(WindowInsetsCompat.Type.ime())

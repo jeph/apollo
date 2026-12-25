@@ -121,7 +121,6 @@ class InboundChatMessage:
 class TurnEvent:
     conversation_id: str
     status: TurnStatus
-    timestamp_ms: int
     client_message_id: str | None = None
     error: str | None = None
 
@@ -154,7 +153,6 @@ class DeltaEvent:
 @dataclasses.dataclass(frozen=True)
 class ActiveTurnSnapshot:
     conversation_id: str
-    started_timestamp_ms: int
     client_message_id: str | None
     accumulated_text: str
     steps: tuple[activity.ActivityStep, ...] = ()
@@ -306,7 +304,6 @@ class _ActiveTurnState:
     flush_timer: TimerHandle | None = None
     flush_in_progress: bool = False
     stream_sealed: bool = False
-    reply_published: bool = False
     stop_requested: bool = False
     reset_next_delta: bool = False
     last_succeeded_api_call: int = 0
@@ -748,14 +745,13 @@ class ChatService:
         return tuple(
             ActiveTurnSnapshot(
                 conversation_id=turn.conversation_id,
-                started_timestamp_ms=turn.started_timestamp_ms,
                 client_message_id=turn.client_message_id,
                 accumulated_text="".join(turn.emitted_chunks),
                 steps=tuple(turn.published_steps.values()),
                 guidance=tuple(turn.published_guidance),
             )
             for turn in self._active_turns.values()
-            if not turn.reply_published and not turn.stop_requested
+            if turn.reply is None and not turn.stop_requested
         )
 
     def clear_conversation_state(self, conversation_id: str) -> None:
@@ -818,7 +814,6 @@ class ChatService:
             TurnEvent(
                 conversation_id=turn.conversation_id,
                 status=TurnStatus.STARTED,
-                timestamp_ms=turn.started_timestamp_ms,
                 client_message_id=turn.client_message_id,
             ),
         )
@@ -1082,7 +1077,7 @@ class ChatService:
     async def _finish_activity(
         self, turn: _ActiveTurnState | None
     ) -> tuple[activity.ActivityStep, ...]:
-        if turn is None or turn.reply_published:
+        if turn is None or turn.reply is not None:
             return ()
         self._seal_turn_stream(turn)
         await self._drain_pending_step_events(turn)
@@ -1093,7 +1088,6 @@ class ChatService:
     ) -> str:
         if turn is not None:
             turn.reply = reply
-            turn.reply_published = True
         await self._event_publisher.publish_message(reply)
         return str(reply.message_id)
 
@@ -1158,7 +1152,6 @@ class ChatService:
             TurnEvent(
                 conversation_id=conversation_id,
                 status=effective_status,
-                timestamp_ms=self._now_ms(),
                 client_message_id=client_message_id,
                 error=effective_error,
             ),

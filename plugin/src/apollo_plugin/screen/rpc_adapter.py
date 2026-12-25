@@ -39,6 +39,5 @@ class ScreenRpcAdapter:
 
     async def handle_share_screen(
         self, session: rpc_domain.EventSender, request: rpc_domain.ShareScreenRequest
-    ) -> rpc_domain.ShareScreenResponse:
-        accepted = self._screens.share(session, request.request_id, request.answer)
-        return rpc_domain.ShareScreenResponse(accepted)
+    ) -> None:
+        self._screens.share(session, request.request_id, request.answer)

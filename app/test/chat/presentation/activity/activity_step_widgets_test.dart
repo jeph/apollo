@@ -788,10 +788,9 @@ void main() {
         );
         stack.gatewayClient
           ..emitEvent(
-            ChatTurnEvent(
+            const ChatTurnEvent(
               conversationId: 'conv-1',
               status: ChatTurnStatus.started,
-              timestamp: t0,
             ),
           )
           ..emitEvent(

@@ -729,7 +729,7 @@ class TestNotifications:
         )
         await app.publisher.publish_turn(
             chat.TurnEvent(
-                "thread", chat.TurnStatus.FAILED, 100, error="Invalid configuration"
+                "thread", chat.TurnStatus.FAILED, error="Invalid configuration"
             )
         )
         app.devices.devices = (_device("rotated", 3), _device("tablet", 2))
@@ -749,7 +749,7 @@ class TestNotifications:
         )
         await app.publisher.publish_delta(chat.DeltaEvent("thread", "hello"))
         await app.publisher.publish_turn(
-            chat.TurnEvent("thread", chat.TurnStatus.FINISHED, 103)
+            chat.TurnEvent("thread", chat.TurnStatus.FINISHED)
         )
         await app.scheduler.advance(0)
         assert app.sent == []
@@ -906,7 +906,7 @@ class TestLiveCalls:
         await app.reply(2)
         await app.question()
         await app.publisher.publish_turn(
-            chat.TurnEvent("thread", chat.TurnStatus.FAILED, 102)
+            chat.TurnEvent("thread", chat.TurnStatus.FAILED)
         )
         await app.scheduler.advance(60)
         await app.read(1)

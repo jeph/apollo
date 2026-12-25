@@ -1,9 +1,8 @@
 from __future__ import annotations
 
 import dataclasses
-import json
 import os
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Literal
 
 import pydantic
 
@@ -14,13 +13,11 @@ if TYPE_CHECKING:
     import pathlib
     from collections.abc import Callable
 
-STATUS_SCHEMA_VERSION = 1
-
 
 class _StatusFile(pydantic.BaseModel):
     model_config = pydantic.ConfigDict(strict=True)
 
-    version: Literal[1]
+    version: Literal[1] = 1
     state: domain.ConnectionState
     relay_url: str
     mailbox_id: str
@@ -64,10 +61,9 @@ class FileStatusStore:
         self._is_pid_alive = is_pid_alive
 
     def write_status(self, snapshot: domain.RelayStatusSnapshot) -> None:
-        encoded = json.dumps(_encode_snapshot(snapshot), indent=2, sort_keys=True)
+        status = _StatusFile.model_validate(snapshot, from_attributes=True)
         atomic_file.write_text_atomic(
-            self._path,
-            encoded + "\n",
+            self._path, status.model_dump_json(indent=2) + "\n"
         )
 
     def read_status(self) -> tuple[domain.RelayStatusSnapshot | None, bool]:
@@ -88,20 +84,3 @@ class FileStatusStore:
             )
             return stale, False
         return snapshot, alive
-
-
-def _encode_snapshot(snapshot: domain.RelayStatusSnapshot) -> dict[str, Any]:
-    return {
-        "version": STATUS_SCHEMA_VERSION,
-        "state": snapshot.state.value,
-        "relay_url": snapshot.relay_url,
-        "mailbox_id": snapshot.mailbox_id,
-        "active_sessions": snapshot.active_sessions,
-        "pid": snapshot.pid,
-        "connected_at": (
-            snapshot.connected_at.isoformat()
-            if snapshot.connected_at is not None
-            else None
-        ),
-        "last_error": snapshot.last_error,
-    }

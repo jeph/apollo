@@ -109,7 +109,6 @@ class Conversation:
         self._user_is_speaking = False
         self._has_unanswered_speech = False
         self._has_heard_audio = False
-        self._input_is_paused = False
         self._user_cuts_in_at: int | None = None
         self._audio_lasts_until = 0
         self._ticks = 0
@@ -168,9 +167,8 @@ class Conversation:
 
     def _listen(self, hearing: Hearing) -> None:
         self._has_heard_audio = hearing.has_audio
-        is_speaking = hearing.is_speaking and not self._input_is_paused
-        starts_speaking = is_speaking and not self._user_is_speaking
-        self._user_is_speaking = is_speaking
+        starts_speaking = hearing.is_speaking and not self._user_is_speaking
+        self._user_is_speaking = hearing.is_speaking
         if not starts_speaking:
             return
         self._has_unanswered_speech = True
@@ -198,12 +196,6 @@ class Conversation:
             case events.Close():
                 self._close(CLIENT_REQUEST)
                 return []
-            case events.PauseInput():
-                self._input_is_paused = True
-                return [events.InputPaused()]
-            case events.ResumeInput():
-                self._input_is_paused = False
-                return [events.InputResumed()]
             case events.Invalid() as invalid:
                 return [self._reject(invalid)]
             case events.Append() as append:

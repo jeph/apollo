@@ -478,13 +478,11 @@ void main() {
           'reply', (tester) async {
         chat.openConversation(_lease, messageId: 2940);
         await show(tester);
-        final now = stack.clock.now();
         stack.gatewayClient
           ..emitEvent(
-            ChatTurnEvent(
+            const ChatTurnEvent(
               conversationId: _lease,
               status: ChatTurnStatus.started,
-              timestamp: now,
             ),
           )
           ..emitEvent(

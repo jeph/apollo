@@ -332,7 +332,6 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   bool canControlPhone = false;
   final sharedScreens = <({String requestId, SharedScreen screen})>[];
   final refusedScreens = <({String requestId, ScreenCaptureFailure reason})>[];
-  bool screenAccepted = true;
   ChatException? screenError;
   final phoneReports = <PhoneReport>[];
   ChatException? reportError;
@@ -354,24 +353,22 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   }
 
   @override
-  Future<bool> shareScreen(String requestId, SharedScreen screen) async {
+  Future<void> shareScreen(String requestId, SharedScreen screen) async {
     sharedScreens.add((requestId: requestId, screen: screen));
     if (screenError case final error?) throw error;
-    return screenAccepted;
   }
 
   @override
-  Future<bool> refuseScreen(
+  Future<void> refuseScreen(
     String requestId,
     ScreenCaptureFailure reason,
   ) async {
     refusedScreens.add((requestId: requestId, reason: reason));
     if (screenError case final error?) throw error;
-    return screenAccepted;
   }
 
   @override
-  Future<bool> reportPhoneAction(String requestId, PhoneActionResult result) =>
+  Future<void> reportPhoneAction(String requestId, PhoneActionResult result) =>
       _report((
         requestId: requestId,
         error: null,
@@ -382,7 +379,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
       ));
 
   @override
-  Future<bool> reportPhoneFailure(
+  Future<void> reportPhoneFailure(
     String requestId,
     PhoneControlFailure failure,
   ) => _report((
@@ -394,10 +391,9 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
     detail: failure.detail,
   ));
 
-  Future<bool> _report(PhoneReport report) async {
+  Future<void> _report(PhoneReport report) async {
     if (reportError case final error?) throw error;
     phoneReports.add(report);
-    return true;
   }
 
   void emitEvent(ChatGatewayEvent event) {
@@ -494,7 +490,6 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
     return pendingCancellation?.future ?? Future.syncValue(cancelQueuedResult);
   }
 
-  @override
   Future<String> downloadAttachment(
     ChatAttachment attachment, {
     required int offset,
@@ -921,7 +916,7 @@ final class TestChatStack {
 
   Future<void> dispose() async {
     controller.dispose();
-    await service.dispose();
+    await service.disconnect();
     await gatewayClient.dispose();
     await db.close();
   }

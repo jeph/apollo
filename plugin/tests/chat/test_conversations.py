@@ -695,3 +695,62 @@ class TestTitlePollingLifecycle:
         assert len(publisher.events) == 1
         assert publisher.events[0].title == "User Wins"
         assert scheduler.pending_timer_count() == 0
+
+    async def test_should_publish_the_title_after_hermes_refused_a_delete(self) -> None:
+        clock = _FakeClock(dt.datetime(2026, 12, 12, 10, 0, tzinfo=dt.UTC))
+        scheduler = _FakeScheduler()
+        publisher = _RecordingEventPublisher()
+        store = fakes.MemoryConversationStore()
+        store.delete_error = conversations.ConversationConflictError("busy")
+        service = conversations.ConversationService(
+            stubs.conversation_dependencies(
+                store=store,
+                event_publisher=publisher,
+                clock=clock,
+                scheduler=scheduler,
+            ),
+        )
+        service.on_turn_started("trip")
+
+        with pytest.raises(conversations.ConversationConflictError):
+            await service.delete_conversation("trip")
+        store.items["trip"] = _summary("trip", title="Trip", is_title_final=True)
+        await scheduler.fire_next_timer(clock)
+
+        assert [event.title for event in publisher.events] == ["Trip"]
+
+    async def test_should_not_publish_a_title_polled_while_the_chat_is_deleted(
+        self,
+    ) -> None:
+        clock = _FakeClock(dt.datetime(2026, 12, 12, 10, 0, tzinfo=dt.UTC))
+        scheduler = _FakeScheduler()
+        publisher = _RecordingEventPublisher()
+        store = fakes.MemoryConversationStore(
+            {"trip": _summary("trip", title="Trip", is_title_final=True)}
+        )
+        store.get_started = asyncio.Event()
+        store.get_gate = asyncio.Event()
+        store.delete_gate = asyncio.Event()
+        service = conversations.ConversationService(
+            stubs.conversation_dependencies(
+                store=store,
+                event_publisher=publisher,
+                clock=clock,
+                scheduler=scheduler,
+            ),
+        )
+        service.on_turn_started("trip")
+        polling = asyncio.create_task(scheduler.fire_next_timer(clock))
+        await store.get_started.wait()
+
+        deleting = asyncio.create_task(service.delete_conversation("trip"))
+        await asyncio.sleep(0)
+        store.get_gate.set()
+        await asyncio.sleep(0)
+        store.delete_gate.set()
+        await asyncio.gather(polling, deleting)
+
+        assert [event.action for event in publisher.events] == [
+            conversations.ConversationEventAction.DELETED
+        ]
+        assert scheduler.pending_timer_count() == 0

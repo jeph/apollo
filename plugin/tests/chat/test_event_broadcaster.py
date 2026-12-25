@@ -311,7 +311,7 @@ class TestSessionEventHubAndPublisher:
             preview, rpc_domain.SessionVisibility(previews=frozenset({"trip"}))
         )
         await publisher.publish_turn(
-            chat_domain.TurnEvent("trip", chat_domain.TurnStatus.STARTED, 1)
+            chat_domain.TurnEvent("trip", chat_domain.TurnStatus.STARTED)
         )
         for _ in range(100):
             await publisher.publish_delta(chat_domain.DeltaEvent("trip", "é"))
@@ -323,7 +323,7 @@ class TestSessionEventHubAndPublisher:
             )
         )
         await publisher.publish_turn(
-            chat_domain.TurnEvent("trip", chat_domain.TurnStatus.FINISHED, 102)
+            chat_domain.TurnEvent("trip", chat_domain.TurnStatus.FINISHED)
         )
         assert [name for name, _ in background.events] == [
             "turn",
@@ -366,7 +366,6 @@ class TestSessionEventHubAndPublisher:
             chat_domain.TurnEvent(
                 conversation_id="conv-1",
                 status=chat_domain.TurnStatus.STARTED,
-                timestamp_ms=1_700_000_000_000,
                 client_message_id="msg-1",
             ),
         )
@@ -384,7 +383,6 @@ class TestSessionEventHubAndPublisher:
             chat_domain.TurnEvent(
                 conversation_id="conv-1",
                 status=chat_domain.TurnStatus.FINISHED,
-                timestamp_ms=1_700_000_002_000,
                 client_message_id="msg-1",
             ),
         )
@@ -395,7 +393,6 @@ class TestSessionEventHubAndPublisher:
                 {
                     "conversation_id": "conv-1",
                     "status": "started",
-                    "timestamp_ms": 1_700_000_000_000,
                     "client_message_id": "msg-1",
                     "error": None,
                 },
@@ -420,7 +417,6 @@ class TestSessionEventHubAndPublisher:
                 {
                     "conversation_id": "conv-1",
                     "status": "finished",
-                    "timestamp_ms": 1_700_000_002_000,
                     "client_message_id": "msg-1",
                     "error": None,
                 },
@@ -489,7 +485,6 @@ class TestSessionEventHubAndPublisher:
         snapshots = [
             chat_domain.ActiveTurnSnapshot(
                 conversation_id="conv-stream",
-                started_timestamp_ms=1_700_000_000_000,
                 client_message_id="msg-1",
                 accumulated_text="Partial answer ",
             ),
@@ -532,7 +527,6 @@ class TestSessionEventHubAndPublisher:
                 {
                     "conversation_id": "conv-stream",
                     "status": "started",
-                    "timestamp_ms": 1_700_000_000_000,
                     "client_message_id": "msg-1",
                     "error": None,
                 },

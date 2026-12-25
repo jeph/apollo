@@ -52,7 +52,6 @@ class PairingTokenStoreError(ValueError):
 
 class DeviceNotFoundError(PairingError):
     def __init__(self, selector: str) -> None:
-        self.selector = selector
         super().__init__(f"no paired device matching {selector!r}")
 
 
@@ -62,8 +61,6 @@ class AmbiguousDeviceError(PairingError):
         selector: str,
         matches: tuple[credentials_domain.PairedDevice, ...],
     ) -> None:
-        self.selector = selector
-        self.matches = matches
         ids = ", ".join(device.device_id for device in matches)
         super().__init__(
             f"multiple paired devices match {selector!r}; "

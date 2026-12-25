@@ -364,19 +364,9 @@ class ShareScreenRequest:
 
 
 @dataclasses.dataclass(frozen=True)
-class ShareScreenResponse:
-    accepted: bool
-
-
-@dataclasses.dataclass(frozen=True)
 class ReportPhoneActionRequest:
     request_id: str
     report: phone_domain.Report
-
-
-@dataclasses.dataclass(frozen=True)
-class ReportPhoneActionResponse:
-    accepted: bool
 
 
 @dataclasses.dataclass(frozen=True)
@@ -523,7 +513,6 @@ class UnsupportedProtocolVersionError(RpcDomainError):
             f"Requested protocol version {requested_version}. "
             f"This plugin supports version {PROTOCOL_VERSION}."
         )
-        self.requested_version = requested_version
 
 
 class PairingUnavailableError(RpcDomainError):
@@ -706,13 +695,13 @@ class EventSender(Protocol):
 class ShareScreenHandler(Protocol):
     async def handle_share_screen(
         self, session: EventSender, request: ShareScreenRequest
-    ) -> ShareScreenResponse: ...
+    ) -> None: ...
 
 
 class ReportPhoneActionHandler(Protocol):
     async def handle_report_phone_action(
         self, session: EventSender, request: ReportPhoneActionRequest
-    ) -> ReportPhoneActionResponse: ...
+    ) -> None: ...
 
 
 class LiveHandler(Protocol):
@@ -875,15 +864,15 @@ class CoreRpcService:
 
     async def handle_share_screen(
         self, session: EventSender, request: ShareScreenRequest
-    ) -> ShareScreenResponse:
+    ) -> None:
         handler = _paired(self._handlers.share_screen_handler)
-        return await handler.handle_share_screen(session, request)
+        await handler.handle_share_screen(session, request)
 
     async def handle_report_phone_action(
         self, session: EventSender, request: ReportPhoneActionRequest
-    ) -> ReportPhoneActionResponse:
+    ) -> None:
         handler = _paired(self._handlers.report_phone_action_handler)
-        return await handler.handle_report_phone_action(session, request)
+        await handler.handle_report_phone_action(session, request)
 
     async def handle_start_live(self, request: StartLiveRequest) -> StartLiveResponse:
         return await _paired(self._handlers.live_handler).handle_start_live(request)

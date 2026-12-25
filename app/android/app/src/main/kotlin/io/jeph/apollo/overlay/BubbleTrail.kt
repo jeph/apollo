@@ -339,7 +339,6 @@ internal open class BubbleTrail(context: Context) : View(context) {
         private fun drawBadge(canvas: Canvas) {
             fill.color = badgeFill(dark)
             text.color = badgeInk(dark)
-            text.typeface = Typeface.DEFAULT_BOLD
             text.textSize = BADGE_TEXT_SIZE
             val width = maxOf(BADGE_HEIGHT.toFloat(), text.measureText(badge) + 2 * BADGE_PADDING)
             val top = -radius - BADGE_OVERHANG
@@ -374,7 +373,6 @@ internal open class BubbleTrail(context: Context) : View(context) {
         private fun drawHint(canvas: Canvas) {
             fill.color = HINT_COLOR
             text.color = Color.WHITE
-            text.typeface = Typeface.DEFAULT_BOLD
             text.textSize = HINT_TEXT_SIZE
             val label = if (hit) purpose.release else purpose.hint
             if (text.measureText(label) + HINT_WIDTH_ALLOWANCE > targetX * 2) {

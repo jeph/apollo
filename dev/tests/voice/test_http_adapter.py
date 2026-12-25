@@ -25,15 +25,14 @@ LOOK = {
     "picture_bytes": 120_000,
     "headers": {"authorization": True},
 }
-WINDOW = {"used_percent": 100, "reset_at": 4_000_000_000, "limit_window_seconds": 1}
 ANSWERS: dict[tuple[str, str], dict[str, object]] = {
     ("GET", "/health"): {"status": "ok"},
     ("POST", "/_control/queue"): {"queued": 2},
     ("POST", "/_control/looks"): {"queued": 1},
     ("GET", "/_control/looks"): {"looks": [{"for": "question", **LOOK}]},
     ("POST", "/_control/usage"): {
-        "plan_type": "pro",
-        "rate_limit": {"allowed": False, "primary_window": WINDOW},
+        "used_percent": 100,
+        "resets_at": 4_000_000_000,
     },
     ("POST", "/_control/reset"): {"status": "reset"},
     ("POST", "/_control/cue"): {"call_id": "rtc_1"},

@@ -384,7 +384,6 @@ class _MarkdownBlockState()
       h6Padding: EdgeInsets.zero,
       code: block(inlineCode),
       codeblockDecoration: const BoxDecoration(),
-      codeblockPadding: EdgeInsets.zero,
       checkbox: TextStyle(fontSize: 14, color: colors.accent),
       blockquote: block(body.copyWith(color: colors.ink2)),
       blockquotePadding: const EdgeInsets.fromLTRB(14, 8, 12, 8),

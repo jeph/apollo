@@ -10,8 +10,7 @@ struct PreviewDecoder {
   private static let maximumEnvelopeBytes = 2_250
 
   func decode(_ envelope: String, key: Data, conversationID: String, kind: String) -> Preview? {
-    guard key.count == 32,
-      let combined = decodeEnvelope(envelope),
+    guard let combined = decodeEnvelope(envelope),
       let box = try? ChaChaPoly.SealedBox(combined: combined)
     else {
       return nil

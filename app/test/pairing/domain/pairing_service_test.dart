@@ -1,6 +1,5 @@
 import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/pairing/domain/pairing_service.dart';
-import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -105,7 +104,6 @@ void main() {
 
         expect(result, isA<PairingVersionMismatch>());
         final mismatch = (result as PairingVersionMismatch).mismatch;
-        expect(mismatch.appProtocolVersion, apolloProtocolVersion);
         expect(mismatch.pluginProtocolVersion, equals(3));
         expect(repo.stored, isNull);
       },

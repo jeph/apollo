@@ -85,14 +85,6 @@ void main() {
       });
     }
 
-    test('should refuse on phones that have no Live', () async {
-      messenger.setMockMethodCallHandler(channel, null);
-
-      expect(await live.hold().toList(), const [
-        LiveMicrophoneRefused(LiveMicrophoneRefusal.unavailable),
-      ]);
-    });
-
     test('should refuse while a voice message is recording', () async {
       microphone.claim(MicrophoneUse.voiceMessage);
 

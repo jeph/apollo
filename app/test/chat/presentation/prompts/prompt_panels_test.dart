@@ -937,10 +937,9 @@ void main() {
         await tester.pump();
 
         stack.gatewayClient.emitEvent(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'conv-1',
             status: ChatTurnStatus.started,
-            timestamp: DateTime.utc(2026, 12, 12, 10),
           ),
         );
         stack.gatewayClient.emitEvent(
@@ -998,10 +997,9 @@ void main() {
           ),
         );
         stack.gatewayClient.emitEvent(
-          ChatTurnEvent(
+          const ChatTurnEvent(
             conversationId: 'conv-1',
             status: ChatTurnStatus.finished,
-            timestamp: DateTime.utc(2026, 12, 12, 10, 0, 5),
           ),
         );
         await tester.pumpAndSettle();

@@ -558,13 +558,11 @@ class TestChatService:
             chat_domain.TurnEvent(
                 conversation_id="conv-01",
                 status=chat_domain.TurnStatus.STARTED,
-                timestamp_ms=_FIXED_TIME_MS,
                 client_message_id="msg-1",
             ),
             chat_domain.TurnEvent(
                 conversation_id="conv-01",
                 status=chat_domain.TurnStatus.FINISHED,
-                timestamp_ms=_FIXED_TIME_MS,
                 client_message_id="msg-1",
             ),
         ]
@@ -650,9 +648,7 @@ class TestChatServiceStreamingAndStop:
         await scheduler.run_delayed()
         assert publisher.turns[-1].status is chat_domain.TurnStatus.STARTED
         assert service.snapshot_active_turns() == (
-            chat_domain.ActiveTurnSnapshot(
-                "chat", _FIXED_TIME_MS, "queued", "Second answer"
-            ),
+            chat_domain.ActiveTurnSnapshot("chat", "queued", "Second answer"),
         )
 
     async def test_should_deliver_multiple_files_on_the_same_persisted_assistant_reply(
@@ -788,7 +784,6 @@ class TestChatServiceStreamingAndStop:
         assert mid_snapshot == (
             chat_domain.ActiveTurnSnapshot(
                 conversation_id="conv-1",
-                started_timestamp_ms=_FIXED_TIME_MS,
                 client_message_id="msg-1",
                 accumulated_text="Hello ",
             ),
@@ -985,13 +980,11 @@ class TestChatServiceTurnFailure:
             chat_domain.TurnEvent(
                 conversation_id="conv-fail",
                 status=chat_domain.TurnStatus.STARTED,
-                timestamp_ms=_FIXED_TIME_MS,
                 client_message_id="msg-1",
             ),
             chat_domain.TurnEvent(
                 conversation_id="conv-fail",
                 status=chat_domain.TurnStatus.FAILED,
-                timestamp_ms=_FIXED_TIME_MS,
                 client_message_id="msg-1",
                 error="Error code: 500 - Internal Server Error",
             ),
@@ -1042,14 +1035,12 @@ class TestChatServiceTurnFailure:
         assert publisher.turns[1] == chat_domain.TurnEvent(
             conversation_id="conv-1",
             status=chat_domain.TurnStatus.FAILED,
-            timestamp_ms=_FIXED_TIME_MS,
             client_message_id="msg-1",
             error=chat_domain.DEFAULT_STREAM_ERROR_MESSAGE,
         )
         assert publisher.turns[3] == chat_domain.TurnEvent(
             conversation_id="conv-1",
             status=chat_domain.TurnStatus.FAILED,
-            timestamp_ms=_FIXED_TIME_MS,
             client_message_id="msg-2",
             error="HTTP 502: Bad Gateway",
         )
@@ -1106,7 +1097,6 @@ class TestChatServiceTurnFailure:
         assert mid_snapshot == (
             chat_domain.ActiveTurnSnapshot(
                 conversation_id="conv-retry",
-                started_timestamp_ms=_FIXED_TIME_MS,
                 client_message_id="msg-1",
                 accumulated_text="",
             ),
@@ -1127,13 +1117,11 @@ class TestChatServiceTurnFailure:
             chat_domain.TurnEvent(
                 conversation_id="conv-retry",
                 status=chat_domain.TurnStatus.STARTED,
-                timestamp_ms=_FIXED_TIME_MS,
                 client_message_id="msg-1",
             ),
             chat_domain.TurnEvent(
                 conversation_id="conv-retry",
                 status=chat_domain.TurnStatus.FINISHED,
-                timestamp_ms=_FIXED_TIME_MS,
                 client_message_id="msg-1",
                 error=None,
             ),
@@ -1175,7 +1163,6 @@ class TestChatServiceTurnFailure:
         assert publisher.turns[1] == chat_domain.TurnEvent(
             conversation_id="conv-multi",
             status=chat_domain.TurnStatus.FAILED,
-            timestamp_ms=_FIXED_TIME_MS,
             client_message_id="msg-1",
             error="model declined to respond (content_filter)",
         )
@@ -1216,13 +1203,11 @@ class TestChatServiceTurnFailure:
             chat_domain.TurnEvent(
                 conversation_id="conv-stop",
                 status=chat_domain.TurnStatus.STARTED,
-                timestamp_ms=_FIXED_TIME_MS,
                 client_message_id="msg-1",
             ),
             chat_domain.TurnEvent(
                 conversation_id="conv-stop",
                 status=chat_domain.TurnStatus.STOPPED,
-                timestamp_ms=_FIXED_TIME_MS,
                 client_message_id="msg-1",
                 error=None,
             ),
@@ -1274,7 +1259,6 @@ class TestChatServiceTurnFailure:
         assert publisher.turns[1] == chat_domain.TurnEvent(
             conversation_id="conv-edge",
             status=chat_domain.TurnStatus.FAILED,
-            timestamp_ms=_FIXED_TIME_MS,
             client_message_id="msg-1",
             error="错误 🚨 " + ("x" * (activity.MAX_ERROR_MESSAGE_LENGTH - 6)) + "…",
         )
@@ -1282,7 +1266,6 @@ class TestChatServiceTurnFailure:
         assert publisher.turns[3] == chat_domain.TurnEvent(
             conversation_id="conv-edge",
             status=chat_domain.TurnStatus.FINISHED,
-            timestamp_ms=_FIXED_TIME_MS,
             client_message_id="msg-2",
             error=None,
         )
@@ -1377,7 +1360,6 @@ class TestChatServiceTurnFailure:
         assert mid_turn_snapshot == [
             chat_domain.ActiveTurnSnapshot(
                 conversation_id="conv-steps",
-                started_timestamp_ms=_FIXED_TIME_MS,
                 client_message_id="msg-1",
                 accumulated_text="",
                 steps=(
@@ -1706,7 +1688,6 @@ class TestChatServiceReasoning:
         assert snapshots == [
             chat_domain.ActiveTurnSnapshot(
                 conversation_id="trip",
-                started_timestamp_ms=_FIXED_TIME_MS,
                 client_message_id="msg-1",
                 accumulated_text="",
                 steps=(streamed,),
@@ -1716,7 +1697,6 @@ class TestChatServiceReasoning:
             chat_domain.TurnEvent(
                 conversation_id="trip",
                 status=chat_domain.TurnStatus.STARTED,
-                timestamp_ms=_FIXED_TIME_MS,
                 client_message_id="msg-1",
             ),
             activity.StepEvent(

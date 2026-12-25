@@ -108,10 +108,10 @@ final class JsonRpcClientAdapter(
   }
 
   @override
-  Future<bool> shareScreen(String requestId, SharedScreen screen) async {
+  Future<void> shareScreen(String requestId, SharedScreen screen) async {
     final image = screen.image;
     if (image != null) _checkPictureSize(image);
-    return await _answerScreenRequest(
+    await _answerScreenRequest(
       ShareScreenParams(
         requestId: requestId,
         app: screen.app,
@@ -123,7 +123,7 @@ final class JsonRpcClientAdapter(
   }
 
   @override
-  Future<bool> refuseScreen(String requestId, ScreenCaptureFailure reason) =>
+  Future<void> refuseScreen(String requestId, ScreenCaptureFailure reason) =>
       _answerScreenRequest(
         ShareScreenParams(
           requestId: requestId,
@@ -131,27 +131,23 @@ final class JsonRpcClientAdapter(
         ),
       );
 
-  Future<bool> _answerScreenRequest(
+  Future<void> _answerScreenRequest(
     ShareScreenParams params, {
     bool isUpload = false,
-  }) => _callTyped(
-    WireRequest.shareScreen(params).map((result) => result.accepted),
-    isUpload: isUpload,
-  );
+  }) => _callTyped(WireRequest.shareScreen(params), isUpload: isUpload);
 
   @override
-  Future<bool> reportPhoneAction(String requestId, PhoneActionResult result) =>
+  Future<void> reportPhoneAction(String requestId, PhoneActionResult result) =>
       _reportPhone(phoneActionReportToWire(requestId, result));
 
   @override
-  Future<bool> reportPhoneFailure(
+  Future<void> reportPhoneFailure(
     String requestId,
     PhoneControlFailure failure,
   ) => _reportPhone(phoneFailureReportToWire(requestId, failure));
 
-  Future<bool> _reportPhone(ReportPhoneActionParams params) => _callTyped(
-    WireRequest.reportPhoneAction(params).map((result) => result.accepted),
-  );
+  Future<void> _reportPhone(ReportPhoneActionParams params) =>
+      _callTyped(WireRequest.reportPhoneAction(params));
 
   @override
   Future<PairCredentials> pair({required String deviceName}) {
@@ -187,7 +183,6 @@ final class JsonRpcClientAdapter(
   Future<void> _acknowledgePush(WireRequest<void> request) => _callTyped(
     request,
     failureMessage: 'Could not update push authorization',
-    invalidResponseMessage: 'Invalid push acknowledgement',
   );
 
   @override
@@ -656,7 +651,6 @@ final class JsonRpcClientAdapter(
   Future<T> _callTyped<T>(
     WireRequest<T> request, {
     String? failureMessage,
-    String? invalidResponseMessage,
     bool isUpload = false,
   }) async {
     final method = request.method;
@@ -685,7 +679,7 @@ final class JsonRpcClientAdapter(
     return await _decodeResult(
       request,
       rawResult,
-      invalidMessage: invalidResponseMessage ?? failureMessage,
+      invalidMessage: failureMessage,
     );
   }
 

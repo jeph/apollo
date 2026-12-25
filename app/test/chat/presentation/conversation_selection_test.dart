@@ -115,11 +115,7 @@ void main() {
 
   Future<void> startTurn(WidgetTester tester, String id) async {
     stack.gatewayClient.emitEvent(
-      ChatTurnEvent(
-        conversationId: id,
-        status: ChatTurnStatus.started,
-        timestamp: stack.clock.now(),
-      ),
+      ChatTurnEvent(conversationId: id, status: ChatTurnStatus.started),
     );
     await settleLiveStreams(tester, settleAnimations: false);
   }

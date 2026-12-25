@@ -80,12 +80,7 @@ void main() {
       String? error,
     }) => hermes(
       tester,
-      ChatTurnEvent(
-        conversationId: chat,
-        status: status,
-        error: error,
-        timestamp: stack.clock.now(),
-      ),
+      ChatTurnEvent(conversationId: chat, status: status, error: error),
     );
 
     Future<void> thought(

@@ -30,10 +30,10 @@ final class CodeBlockElementBuilder({
     TextStyle? preferredStyle,
     TextStyle? parentStyle,
   ) {
-    final extracted = _extractCodeBlock(element);
+    final code = element.children!.single as md.Element;
     return _CodeBlockCard(
-      code: extracted.code,
-      language: extracted.language,
+      code: _trimSingleTrailingNewline(code.textContent),
+      language: code.attributes['class']?.substring('language-'.length),
       colors: colors,
       brightness: brightness,
       highlighter: highlighter ?? ApolloCodeHighlighter.shared,
@@ -41,32 +41,6 @@ final class CodeBlockElementBuilder({
       selectable: selectable,
       progressive: progressive,
     );
-  }
-
-  ({String code, String? language}) _extractCodeBlock(md.Element preElement) {
-    if (preElement.children case [final md.Element code]
-        when code.tag == 'code') {
-      return (
-        code: _trimSingleTrailingNewline(code.textContent),
-        language: _parseLanguageFromClass(code.attributes['class']),
-      );
-    }
-    return (
-      code: _trimSingleTrailingNewline(preElement.textContent),
-      language: null,
-    );
-  }
-
-  static String? _parseLanguageFromClass(String? rawClass) {
-    if (rawClass == null) {
-      return null;
-    }
-    for (final token in rawClass.split(' ')) {
-      if (token.startsWith('language-') && token.length > 'language-'.length) {
-        return token.substring('language-'.length).trim();
-      }
-    }
-    return null;
   }
 
   static String _trimSingleTrailingNewline(String text) {

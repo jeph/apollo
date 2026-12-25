@@ -201,7 +201,7 @@ void main() {
 
     test('should format 16-character gateway fingerprint in 4-char groups', () {
       expect(
-        formatGatewayFingerprint('3f9ac21b77e04d18'),
+        formatGatewayFingerprint('3F9AC21B77E04D18'),
         equals('3F9A C21B 77E0 4D18'),
       );
     });

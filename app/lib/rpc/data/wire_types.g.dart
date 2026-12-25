@@ -1711,15 +1711,13 @@ final class ReportPhoneActionParams {
 }
 
 final class ReportPhoneActionResult {
-  ReportPhoneActionResult({required this.accepted});
-
-  final bool accepted;
+  ReportPhoneActionResult();
 
   factory ReportPhoneActionResult.fromJson(Map<String, dynamic> json) {
-    return ReportPhoneActionResult(accepted: json['accepted'] as bool);
+    return ReportPhoneActionResult();
   }
 
-  Map<String, dynamic> toJson() => {'accepted': accepted};
+  Map<String, dynamic> toJson() => {};
 }
 
 final class RespondParams {
@@ -2074,15 +2072,13 @@ final class ShareScreenParams {
 }
 
 final class ShareScreenResult {
-  ShareScreenResult({required this.accepted});
-
-  final bool accepted;
+  ShareScreenResult();
 
   factory ShareScreenResult.fromJson(Map<String, dynamic> json) {
-    return ShareScreenResult(accepted: json['accepted'] as bool);
+    return ShareScreenResult();
   }
 
-  Map<String, dynamic> toJson() => {'accepted': accepted};
+  Map<String, dynamic> toJson() => {};
 }
 
 final class SlashCommandWire {
@@ -2579,7 +2575,6 @@ final class TurnEventParams {
     required this.error,
     this.eventId,
     required this.status,
-    required this.timestampMs,
   });
 
   final String? clientMessageId;
@@ -2587,7 +2582,6 @@ final class TurnEventParams {
   final String? error;
   final String? eventId;
   final WireTurnStatus status;
-  final int timestampMs;
 
   factory TurnEventParams.fromJson(Map<String, dynamic> json) {
     return TurnEventParams(
@@ -2598,7 +2592,6 @@ final class TurnEventParams {
       error: json['error'] == null ? null : json['error'] as String,
       eventId: json['event_id'] == null ? null : json['event_id'] as String,
       status: WireTurnStatus.fromJson(json['status']),
-      timestampMs: json['timestamp_ms'] as int,
     );
   }
 
@@ -2608,7 +2601,6 @@ final class TurnEventParams {
     'error': error,
     if (eventId != null) 'event_id': eventId,
     'status': status.toJson(),
-    'timestamp_ms': timestampMs,
   };
 }
 

@@ -1,7 +1,6 @@
 import 'package:apollo/chat/data/drift_chat_mappers.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_repositories.dart';
-import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/drift.dart';
@@ -18,9 +17,8 @@ final class const DriftConversationRepository(final ApolloDatabase _db)
 
   @override
   Stream<Conversation?> watchById(String conversationId) {
-    final validatedId = validateConversationId(conversationId);
     final query = _db.select(_db.conversationsTable)
-      ..where((table) => table.id.equals(validatedId));
+      ..where((table) => table.id.equals(conversationId));
     return query
         .watchSingleOrNull()
         .map((row) => row == null ? null : conversationFromRow(row))
@@ -29,9 +27,8 @@ final class const DriftConversationRepository(final ApolloDatabase _db)
 
   @override
   Future<Conversation?> findById(String conversationId) async {
-    final validatedId = validateConversationId(conversationId);
     final query = _db.select(_db.conversationsTable)
-      ..where((table) => table.id.equals(validatedId));
+      ..where((table) => table.id.equals(conversationId));
     final row = await query.getSingleOrNull();
     return row == null ? null : conversationFromRow(row);
   }
@@ -51,10 +48,9 @@ final class const DriftConversationRepository(final ApolloDatabase _db)
     String conversationId, {
     required int lastReadMessageId,
   }) async {
-    final validatedId = validateConversationId(conversationId);
     await (_db.update(_db.conversationsTable)..where(
           (row) =>
-              row.id.equals(validatedId) &
+              row.id.equals(conversationId) &
               (row.lastReadMessageId.isNull() |
                   row.lastReadMessageId.isSmallerThanValue(lastReadMessageId)),
         ))

@@ -371,7 +371,6 @@ TurnServerEvent turnServerEventFromWire(TurnEventParams wire) {
       WireTurnStatus.STOPPED => RpcTurnStatus.stopped,
       WireTurnStatus.FAILED => RpcTurnStatus.failed,
     },
-    timestampMs: wire.timestampMs,
     clientMessageId: wire.clientMessageId,
     error: wire.error,
   );

@@ -264,19 +264,6 @@ class TestMissingAudio:
         assert emitted[-1] == events.SessionClosed("expired", 0)
         assert talking.ending == conversation.Ending("closed", "expired")
 
-    def test_should_stay_deaf_while_the_input_is_paused(self) -> None:
-        talking = talk(scripts.WaitForSpeech(), scripts.Say("I heard you."))
-        talking.receive(events.PauseInput())
-        paused = run(talking, ticks=1) + run(talking, ticks=20, hearing=SPEECH)
-        talking.receive(events.ResumeInput())
-
-        resumed = run(talking, ticks=2, hearing=SPEECH)
-        after = run(talking, ticks=20)
-
-        assert paused == [STARTED, events.InputPaused()]
-        assert resumed == [events.InputResumed()]
-        assert said(after) == " I heard you."
-
 
 class TestClosing:
     def test_should_stop_talking_at_once_and_then_close(self) -> None:

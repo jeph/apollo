@@ -710,20 +710,16 @@ class TestMenuLifecycleAndTimeouts:
             ),
         )
 
-        closed_count = await service.on_conversation_turn_completed("conv-1")
+        await service.on_conversation_turn_completed("conv-1")
 
-        assert closed_count == 1
         assert [p.prompt_id for p in service.list_active_prompts()] == [
             slash_prompt.prompt_id,
         ]
         assert [e.prompt_id for e in events.closed] == ["clarify:q-1"]
 
         resolver.pending = False
-        closed_after_text_approve = await service.on_conversation_turn_completed(
-            "conv-1",
-        )
+        await service.on_conversation_turn_completed("conv-1")
 
-        assert closed_after_text_approve == 1
         assert service.list_active_prompts() == ()
 
     async def test_should_expire_menu_prompts_and_clear_hermes_slash_confirm(
