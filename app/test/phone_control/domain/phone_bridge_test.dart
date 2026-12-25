@@ -434,12 +434,12 @@ void main() {
       ]);
     });
 
-    test('should share nothing once the bubble is dismissed', () async {
+    test('should share nothing once the question is stopped', () async {
       await ask('What is this?');
       final elements = control.pendingDescription = Completer();
       look('look-1', elements: true);
       await pumpEventQueue();
-      await dismiss();
+      await pressStop();
       elements.complete(control.description);
       await pumpEventQueue();
 
@@ -585,11 +585,6 @@ void main() {
       ),
       (name: 'Hermes finishes', end: finish, reason: PhoneControlError.closed),
       (
-        name: 'the bubble is dismissed',
-        end: dismiss,
-        reason: PhoneControlError.closed,
-      ),
-      (
         name: 'the connection is lost',
         end: goOffline,
         reason: PhoneControlError.closed,
@@ -644,7 +639,6 @@ void main() {
     for (final (:name, :end) in [
       (name: 'the question is stopped', end: pressStop),
       (name: 'Hermes finishes', end: finish),
-      (name: 'the bubble is dismissed', end: dismiss),
       (name: 'the connection is lost', end: goOffline),
       (name: 'the setting is turned off', end: switchOff),
       (name: 'the service is turned off', end: loseService),
@@ -660,6 +654,21 @@ void main() {
         expect(control.ends, 1);
       });
     }
+
+    test('should go on without the bubble until Hermes finishes', () async {
+      await ask('Set an alarm');
+      act('a', _back);
+      await pumpEventQueue();
+      await dismiss();
+      act('b', _home);
+      await pumpEventQueue();
+      final endsBeforeFinish = control.ends;
+      await finish();
+
+      expect(performed(), [_back, _home]);
+      expect(stack.gatewayClient.phoneReports, [done('a'), done('b')]);
+      expect((endsBeforeFinish, control.ends), (0, 1));
+    });
 
     test('should be shared by looks and actions for a question', () async {
       await ask('Set an alarm');
@@ -693,7 +702,7 @@ void main() {
         ..endedWith = PhoneControlError.interrupted;
       act('a', _back);
       await pumpEventQueue();
-      await dismiss();
+      await pressStop();
 
       expect(stack.gatewayClient.phoneReports, [
         refused('a', PhoneControlError.interrupted),
@@ -708,7 +717,7 @@ void main() {
       act('a', _back);
       await pumpEventQueue();
       control.pendingAction = null;
-      await dismiss();
+      await pressStop();
       action.complete(control.result);
       await pumpEventQueue();
 
