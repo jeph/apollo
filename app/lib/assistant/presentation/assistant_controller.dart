@@ -1446,6 +1446,10 @@ final class AssistantController extends ChangeNotifier {
   }
 
   void _render() {
+    final live = _live?.look;
+    // A call can start before the card was ever open, and never goes without
+    // its bubble.
+    if (live != null) _look ??= (coversNavigationBar: false, seat: null);
     final look = _look;
     if (look == null) return;
     final frame = (
@@ -1453,7 +1457,7 @@ final class AssistantController extends ChangeNotifier {
       title: _title,
       appearance: _appearance.mode,
       look: look,
-      live: _live?.look,
+      live: live,
       approval: _live?.approval,
       sharing: _live?.sharing,
     );

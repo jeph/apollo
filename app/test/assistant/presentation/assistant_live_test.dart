@@ -109,7 +109,7 @@ void main() {
         startTimer: timers.start,
         now: () => now,
       ),
-    )..layout(coversNavigationBar: true, seat: null);
+    );
     await assistant.initialize();
     stack.gatewayClient.canStartLive = true;
     await stack.service.connect(
@@ -733,6 +733,17 @@ void main() {
 
       expect(microphone.holds, 1);
       expect(requests, isEmpty);
+    });
+
+    test('should show its bubble although the card was never open', () async {
+      expect(platform.renders, isEmpty);
+
+      await android(const AssistantRequestedInApp());
+      await hear(const CallReady());
+
+      expect(bubble()?.look, LiveLook.listening);
+      await android(const BubbleTouched(BubbleGesture.drop));
+      expect(bubble(), isNull);
     });
 
     test('should let Hermes see the screen in a call from Apollo', () async {
