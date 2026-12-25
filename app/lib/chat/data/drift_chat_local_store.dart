@@ -14,13 +14,10 @@ import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/drift.dart';
 
 final class DriftChatLocalStore implements ChatLocalStore {
-  new(
-    this._db, {
-    DriftMessageRepository? messages,
-    DriftOutboxRepository? outbox,
-  }) : _inbox = DriftInboxStore(_db),
-       _messages = messages ?? DriftMessageRepository(_db),
-       _outbox = outbox ?? DriftOutboxRepository(_db);
+  new(this._db)
+    : _inbox = DriftInboxStore(_db),
+      _messages = DriftMessageRepository(_db),
+      _outbox = DriftOutboxRepository(_db);
 
   final ApolloDatabase _db;
   final DriftInboxStore _inbox;

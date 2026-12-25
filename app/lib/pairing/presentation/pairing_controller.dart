@@ -107,10 +107,7 @@ final class PairingController extends ChangeNotifier {
     _setState(returnState ?? const PairingWelcome());
   }
 
-  Future<PairedGateway?> submitPairingCode(
-    String rawCode, {
-    String? customDeviceName,
-  }) async {
+  Future<PairedGateway?> submitPairingCode(String rawCode) async {
     if (_isSubmitting) {
       return null;
     }
@@ -120,10 +117,7 @@ final class PairingController extends ChangeNotifier {
     _isSubmitting = true;
     _setState(PairingEntry(isPairing: true, returnState: previousState));
     try {
-      final result = await _service.pairWithCode(
-        rawCode,
-        customDeviceName: customDeviceName,
-      );
+      final result = await _service.pairWithCode(rawCode);
       switch (result) {
         case PairingSucceeded(:final gateway):
           _setState(PairingSuccess(gateway));

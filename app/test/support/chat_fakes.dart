@@ -13,6 +13,7 @@ import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
+import 'package:apollo/chat/domain/chat_repositories.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
@@ -24,6 +25,11 @@ import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:meta/meta.dart';
+
+extension StoredMessages on MessageRepository {
+  Future<List<ChatMessage>> listByConversation(String id) async =>
+      (await watchByConversation(id, limit: 10000).first).messages;
+}
 
 typedef PhoneReport = ({
   String requestId,
@@ -879,11 +885,7 @@ final class TestChatStack {
       runInBackground: runInBackground,
     );
     final outbox = DriftOutboxRepository(db);
-    final localStore = DriftChatLocalStore(
-      db,
-      messages: messages,
-      outbox: outbox,
-    );
+    final localStore = DriftChatLocalStore(db);
     final gatewayClient = FakeChatGatewayClient(
       sendError: sendError,
       connectError: connectError,

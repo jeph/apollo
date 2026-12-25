@@ -14,6 +14,8 @@ import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/chat_fakes.dart';
+
 final class _Reads extends QueryInterceptor {
   int queries = 0;
   int rows = 0;
@@ -92,6 +94,14 @@ void main() {
         ),
     ],
   );
+
+  Future<void> rewind(String thread, {required int lastId}) =>
+      store.reconcileHistoryPage(
+        conversationId: thread,
+        beforeServerMessageId: null,
+        messages: [for (var i = 1; i <= lastId; i++) message(thread, i)],
+        hasMore: false,
+      );
 
   group('Conversation sync', () {
     test('should retry a delta without loading unrelated summaries or '
@@ -250,7 +260,7 @@ void main() {
       expect(await snapshots.moveNext(), isTrue);
       expect(snapshots.current.messages[2].steps, isEmpty);
       expect(snapshots.current.messages[2].content, 'edited');
-      await messages.deleteAfterServerMessageId('thread', serverMessageId: 1);
+      await rewind('thread', lastId: 1);
       expect(await snapshots.moveNext(), isTrue);
       expect(snapshots.current.messages.map((m) => m.content), [
         'Reply 1',
@@ -481,10 +491,10 @@ void main() {
         addTearDown(snapshots.cancel);
         expect(await snapshots.moveNext(), isTrue);
 
-        await messages.deleteAfterServerMessageId('thread', serverMessageId: 4);
+        await rewind('thread', lastId: 4);
         expect(await snapshots.moveNext(), isTrue);
         final afterShortRewind = snapshots.current;
-        await messages.deleteAfterServerMessageId('thread', serverMessageId: 2);
+        await rewind('thread', lastId: 2);
         expect(await snapshots.moveNext(), isTrue);
 
         expect(afterShortRewind.messages.map((m) => m.serverMessageId), [

@@ -209,7 +209,7 @@ void main() {
           _card(5, conversationId: 'first'),
         ]);
         expect(await outbox.listPending(), [first]);
-        final threads = await DriftConversationRepository(db).listAll();
+        final threads = await DriftConversationRepository(db).watchAll().first;
         expect(threads.map((thread) => thread.id), ['first']);
       },
     );
@@ -221,7 +221,7 @@ void main() {
       );
 
       expect(await outbox.listPending(), isEmpty);
-      expect(await DriftConversationRepository(db).listAll(), isEmpty);
+      expect(await DriftConversationRepository(db).watchAll().first, isEmpty);
     });
 
     test('should prefer a server link to a pending offline reply', () async {

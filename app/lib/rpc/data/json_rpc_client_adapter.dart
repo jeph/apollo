@@ -181,9 +181,6 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     List<SpokenTurn> callContext = const [],
     bool resumeUpload = false,
   }) async {
-    final error = outgoingAttachmentValidationError(attachments);
-    if (error != null) throw InvalidRpcParamsException(error);
-
     Future<SendReceipt> submit(List<UploadWire>? uploads) {
       final params = SendParams(
         attachments: uploads,
@@ -300,9 +297,6 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
     required int offset,
     required Future<void> Function(Uint8List) write,
   }) async {
-    if (!attachment.isValid) {
-      throw const InvalidRpcParamsException('Invalid attachment.');
-    }
     final inFlight = Queue<Future<_DownloadedChunk>>();
     String? sha256;
     Future<void> writeNext() async {
@@ -637,18 +631,9 @@ final class JsonRpcClientAdapter implements ApolloRpcClient {
 
   void _flushPendingEvents() {
     _hasHadListener = true;
-    if (_pendingEvents.isEmpty || _eventsController.isClosed) {
-      _pendingEvents.clear();
-      return;
-    }
-    final buffered = List<RpcServerEvent>.of(_pendingEvents);
-    _pendingEvents.clear();
-    for (final event in buffered) {
-      if (_eventsController.isClosed) {
-        return;
-      }
-      _eventsController.add(event);
-    }
+    _pendingEvents
+      ..forEach(_eventsController.add)
+      ..clear();
   }
 
   Future<void> _closeEvents() async {

@@ -59,7 +59,7 @@ final class NoiseStringStreamChannel extends StreamChannelMixin<String> {
         }
       }
     } on Object catch (error, stackTrace) {
-      if (!_closed && !_inboundController.isClosed) {
+      if (!_closed) {
         _inboundController.addError(error, stackTrace);
       }
     } finally {
@@ -90,8 +90,6 @@ final class NoiseStringStreamChannel extends StreamChannelMixin<String> {
       await _outboundController.close();
     }
     await _noiseChannel.close();
-    if (!_inboundController.isClosed) {
-      await _inboundController.close();
-    }
+    await _inboundController.close();
   }
 }

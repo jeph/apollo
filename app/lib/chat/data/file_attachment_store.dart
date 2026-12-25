@@ -71,7 +71,6 @@ final class FileAttachmentStore implements AttachmentStore {
     ChatAttachment file,
     AttachmentDownload download,
   ) async {
-    if (file.sizeBytes > _diskLimit) return null;
     try {
       final entry = await _fetch(file, file.id, download, (_) {});
       return await _serialized((_) => entry.readAsBytes());
@@ -107,7 +106,7 @@ final class FileAttachmentStore implements AttachmentStore {
     AttachmentDownload download,
     void Function(double) progress,
   ) {
-    if (!file.isValid || file.sizeBytes > _diskLimit) {
+    if (!file.isValid) {
       throw const ChatAttachmentUnavailableException('Invalid video.');
     }
     final extension =

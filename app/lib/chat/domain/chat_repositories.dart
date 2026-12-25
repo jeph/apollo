@@ -11,11 +11,7 @@ abstract interface class ConversationRepository {
 
   Future<Conversation?> findById(String conversationId);
 
-  Future<List<Conversation>> listAll();
-
   Future<void> upsert(Conversation conversation);
-
-  Future<void> upsertAll(List<Conversation> conversations);
 
   Future<void> updateTitle(
     String conversationId, {
@@ -27,8 +23,6 @@ abstract interface class ConversationRepository {
     String conversationId, {
     required int lastReadMessageId,
   });
-
-  Future<void> deleteById(String conversationId);
 }
 
 typedef SavedHistoryPage = ({int oldestServerMessageId, String fingerprint});
@@ -39,8 +33,6 @@ abstract interface class MessageRepository {
     required int limit,
     ChatMessage? reachingBackTo,
   });
-
-  Future<List<ChatMessage>> listByConversation(String conversationId);
 
   Future<List<ChatMessage>> listPage(
     String conversationId, {
@@ -65,18 +57,6 @@ abstract interface class MessageRepository {
   Future<ChatMessage> upsert(IncomingChatMessage message);
 
   Future<void> upsertAll(List<IncomingChatMessage> messages);
-
-  Future<void> replaceServerRange({
-    required String conversationId,
-    required int minServerMessageId,
-    required int maxServerMessageId,
-    required List<IncomingChatMessage> replacement,
-  });
-
-  Future<void> deleteAfterServerMessageId(
-    String conversationId, {
-    required int serverMessageId,
-  });
 }
 
 abstract interface class OutboxRepository {

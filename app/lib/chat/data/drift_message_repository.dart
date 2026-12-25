@@ -39,9 +39,6 @@ final class DriftMessageRepository implements MessageRepository {
     ChatMessage? reachingBackTo,
   }) {
     final validatedId = validateConversationId(conversationId);
-    if (limit <= 0) {
-      throw ArgumentError.value(limit, 'limit', 'must be positive');
-    }
     final reached = _floorAt(reachingBackTo);
     final messages = _db.messagesTable;
     final steps = _db.activityStepsTable;
@@ -101,15 +98,6 @@ final class DriftMessageRepository implements MessageRepository {
   }
 
   @override
-  Future<List<ChatMessage>> listByConversation(String conversationId) async {
-    final snapshot = await _readTimeline(
-      validateConversationId(conversationId),
-      const _Timeline(),
-    );
-    return snapshot.messages;
-  }
-
-  @override
   Future<List<ChatMessage>> listPage(
     String conversationId, {
     int? beforeServerMessageId,
@@ -117,15 +105,6 @@ final class DriftMessageRepository implements MessageRepository {
     int limit = defaultMessagePageSize,
   }) async {
     final validatedId = validateConversationId(conversationId);
-    if (limit <= 0) {
-      throw ArgumentError.value(limit, 'limit', 'must be positive');
-    }
-    if (beforeServerMessageId != null && afterServerMessageId != null) {
-      throw ArgumentError(
-        'beforeServerMessageId and afterServerMessageId '
-        'cannot be used together',
-      );
-    }
     return await _db.transaction(() async {
       final rows = await _pageRows(
         validatedId,
@@ -284,57 +263,10 @@ final class DriftMessageRepository implements MessageRepository {
     if (messages.isEmpty) {
       return;
     }
-    await _db.transaction(() => _upsertBatch(messages));
-  }
-
-  Future<void> _upsertBatch(List<IncomingChatMessage> messages) async {
-    for (final message in messages) {
-      await _upsertSingle(message);
-    }
-  }
-
-  @override
-  Future<void> replaceServerRange({
-    required String conversationId,
-    required int minServerMessageId,
-    required int maxServerMessageId,
-    required List<IncomingChatMessage> replacement,
-  }) async {
-    final validatedId = validateConversationId(conversationId);
-    _validateRangeReplacement(
-      conversationId: validatedId,
-      minServerMessageId: minServerMessageId,
-      maxServerMessageId: maxServerMessageId,
-      replacement: replacement,
-    );
-
     await _db.transaction(() async {
-      await (_db.delete(_db.messagesTable)..where(
-            (table) =>
-                table.conversationId.equals(validatedId) &
-                table.serverMessageId.isBiggerOrEqualValue(minServerMessageId) &
-                table.serverMessageId.isSmallerOrEqualValue(maxServerMessageId),
-          ))
-          .go();
-      await _upsertBatch(replacement);
-      await recalculateConversationSummary(validatedId);
-    });
-  }
-
-  @override
-  Future<void> deleteAfterServerMessageId(
-    String conversationId, {
-    required int serverMessageId,
-  }) async {
-    final validatedId = validateConversationId(conversationId);
-    await _db.transaction(() async {
-      await (_db.delete(_db.messagesTable)..where(
-            (table) =>
-                table.conversationId.equals(validatedId) &
-                table.serverMessageId.isBiggerThanValue(serverMessageId),
-          ))
-          .go();
-      await recalculateConversationSummary(validatedId);
+      for (final message in messages) {
+        await _upsertSingle(message);
+      }
     });
   }
 
@@ -792,38 +724,5 @@ final class _Timeline {
   static int _byTime(ChatMessage a, ChatMessage b) {
     final order = a.createdAt.compareTo(b.createdAt);
     return order == 0 ? a.localId!.compareTo(b.localId!) : order;
-  }
-}
-
-void _validateRangeReplacement({
-  required String conversationId,
-  required int minServerMessageId,
-  required int maxServerMessageId,
-  required List<IncomingChatMessage> replacement,
-}) {
-  if (minServerMessageId > maxServerMessageId) {
-    throw ArgumentError(
-      'minServerMessageId ($minServerMessageId) must not exceed '
-      'maxServerMessageId ($maxServerMessageId)',
-    );
-  }
-  for (final message in replacement) {
-    if (message.conversationId != conversationId) {
-      throw ArgumentError.value(
-        message.conversationId,
-        'replacement',
-        'must match conversationId $conversationId',
-      );
-    }
-    final serverId = message.serverMessageId;
-    if (serverId == null ||
-        serverId < minServerMessageId ||
-        serverId > maxServerMessageId) {
-      throw ArgumentError.value(
-        serverId,
-        'replacement.serverMessageId',
-        'must fall within [$minServerMessageId, $maxServerMessageId]',
-      );
-    }
   }
 }

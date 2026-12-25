@@ -1045,7 +1045,7 @@ void main() {
         isFalse,
       );
       expect(stack.controller.composerError, isNotNull);
-      expect(await stack.conversations.listAll(), isEmpty);
+      expect(await stack.conversations.watchAll().first, isEmpty);
       files[0] = OutgoingAttachment(
         name: 'b',
         mimeType: 'application/octet-stream',

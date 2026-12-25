@@ -18,9 +18,6 @@ final class PairedGateway {
     required this.deviceName,
     this.relayPassword,
   }) {
-    if (mailboxId.trim().isEmpty) {
-      throw ArgumentError.value(mailboxId, 'mailboxId', 'must not be empty');
-    }
     if (deviceId.trim().isEmpty) {
       throw ArgumentError.value(deviceId, 'deviceId', 'must not be empty');
     }

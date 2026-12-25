@@ -41,39 +41,6 @@ void main() {
       );
     });
 
-    test('should reject blank mailboxId', () {
-      expect(
-        () => RelayConnectionTarget.device(
-          relayUri: Uri.parse('ws://127.0.0.1:8080'),
-          mailboxId: '   ',
-          deviceId: 'dev-1',
-        ),
-        throwsArgumentError,
-      );
-    });
-
-    test('should reject blank deviceId', () {
-      expect(
-        () => RelayConnectionTarget.device(
-          relayUri: Uri.parse('ws://127.0.0.1:8080'),
-          mailboxId: 'mbx-1',
-          deviceId: '  ',
-        ),
-        throwsArgumentError,
-      );
-    });
-
-    test('should reject blank challengeId', () {
-      expect(
-        () => RelayConnectionTarget.pairing(
-          relayUri: Uri.parse('ws://127.0.0.1:8080'),
-          mailboxId: 'mbx-1',
-          challengeId: '',
-        ),
-        throwsArgumentError,
-      );
-    });
-
     test('should reject unsupported relay URI scheme', () {
       final target = RelayConnectionTarget.device(
         relayUri: Uri.parse('ftp://relay.example.com'),

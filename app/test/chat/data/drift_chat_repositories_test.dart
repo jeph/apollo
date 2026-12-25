@@ -14,6 +14,8 @@ import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/chat_fakes.dart';
+
 DateTime _utc(int seconds) => DateTime.fromMillisecondsSinceEpoch(
   1700000000000 + seconds * 1000,
   isUtc: true,
@@ -31,7 +33,7 @@ void main() {
     conversations = DriftConversationRepository(db);
     messages = DriftMessageRepository(db);
     outbox = DriftOutboxRepository(db);
-    localStore = DriftChatLocalStore(db, messages: messages, outbox: outbox);
+    localStore = DriftChatLocalStore(db);
   });
 
   tearDown(() async {
@@ -41,7 +43,7 @@ void main() {
   group('DriftConversationRepository', () {
     test('should upsert, order by updatedAt descending, update title, and '
         'track monotonic read watermarks', () async {
-      await conversations.upsertAll([
+      await conversations.upsert(
         Conversation(
           id: 'conv-older',
           title: 'Older thread',
@@ -51,6 +53,8 @@ void main() {
           createdAt: _utc(10),
           updatedAt: _utc(20),
         ),
+      );
+      await conversations.upsert(
         Conversation(
           id: 'conv-newer',
           title: 'Newer thread',
@@ -59,9 +63,9 @@ void main() {
           createdAt: _utc(15),
           updatedAt: _utc(30),
         ),
-      ]);
+      );
 
-      final listed = await conversations.listAll();
+      final listed = await conversations.watchAll().first;
       expect(listed.map((c) => c.id), equals(['conv-newer', 'conv-older']));
       expect(listed.first.hasUnread, isTrue);
 
@@ -91,37 +95,8 @@ void main() {
       );
       expect(updated!.hasUnread, isFalse);
 
-      final reordered = await conversations.listAll();
+      final reordered = await conversations.watchAll().first;
       expect(reordered.map((c) => c.id), equals(['conv-older', 'conv-newer']));
-    });
-
-    test('should cascade delete cached messages when deleting a conversation '
-        'while preserving outbox rows', () async {
-      await messages.upsert(
-        IncomingChatMessage(
-          conversationId: 'conv-1',
-          serverMessageId: 1,
-          clientMessageId: 'msg-1',
-          role: ChatMessageRole.user,
-          content: 'Hello',
-          createdAt: _utc(10),
-        ),
-      );
-      await outbox.enqueue(
-        OutboxMessage(
-          clientMessageId: 'msg-outbox-1',
-          conversationId: 'conv-1',
-          text: 'Queued offline',
-          createdAt: _utc(11),
-          updatedAt: _utc(11),
-        ),
-      );
-
-      await conversations.deleteById('conv-1');
-
-      expect(await conversations.findById('conv-1'), isNull);
-      expect(await messages.listByConversation('conv-1'), isEmpty);
-      expect(await outbox.findByClientMessageId('msg-outbox-1'), isNotNull);
     });
   });
 
@@ -423,63 +398,6 @@ void main() {
 
         expect(page.map((message) => message.serverMessageId), [20]);
       });
-
-      test('should reject a cursor in both directions', () async {
-        await expectLater(
-          messages.listPage(
-            'trip',
-            beforeServerMessageId: 30,
-            afterServerMessageId: 10,
-          ),
-          throwsArgumentError,
-        );
-      });
-    });
-
-    test('should replace a server ID range and truncate after undo while '
-        'preserving the shared read position', () async {
-      await messages.upsertAll([
-        for (var id = 1; id <= 4; id++)
-          IncomingChatMessage(
-            conversationId: 'conv-edit',
-            serverMessageId: id,
-            role: id.isOdd ? ChatMessageRole.user : ChatMessageRole.assistant,
-            content: 'Original #$id',
-            createdAt: _utc(id * 10),
-          ),
-      ]);
-      await conversations.markRead('conv-edit', lastReadMessageId: 4);
-
-      await messages.replaceServerRange(
-        conversationId: 'conv-edit',
-        minServerMessageId: 2,
-        maxServerMessageId: 3,
-        replacement: [
-          IncomingChatMessage(
-            conversationId: 'conv-edit',
-            serverMessageId: 2,
-            role: ChatMessageRole.assistant,
-            content: 'Compacted summary',
-            createdAt: _utc(25),
-          ),
-        ],
-      );
-
-      final afterReplace = await messages.listByConversation('conv-edit');
-      expect(afterReplace.map((m) => m.serverMessageId), equals([1, 2, 4]));
-      expect(afterReplace[1].content, equals('Compacted summary'));
-
-      await messages.deleteAfterServerMessageId(
-        'conv-edit',
-        serverMessageId: 2,
-      );
-
-      final afterUndo = await messages.listByConversation('conv-edit');
-      expect(afterUndo.map((m) => m.serverMessageId), equals([1, 2]));
-      final conv = await conversations.findById('conv-edit');
-      expect(conv!.latestMessageId, equals(2));
-      expect(conv.lastReadMessageId, equals(4));
-      expect(conv.latestMessagePreview, equals('Compacted summary'));
     });
   });
 
@@ -746,7 +664,7 @@ void main() {
 
         await localStore.clearCache();
 
-        expect(await conversations.listAll(), isEmpty);
+        expect(await conversations.watchAll().first, isEmpty);
         expect(await messages.listByConversation('conv-offline'), isEmpty);
         expect(
           (await outbox.listPending()).map((m) => m.clientMessageId),
@@ -1267,7 +1185,7 @@ void main() {
         );
 
         expect(result.deletedIds, {'deleted'});
-        expect((await conversations.listAll()).map((c) => c.id), [
+        expect((await conversations.watchAll().first).map((c) => c.id), [
           'offline',
           'active',
           'emoji',

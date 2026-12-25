@@ -237,9 +237,6 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     if (_connectionState == ChatGatewayConnectionState.connected) return;
     await connectionStates.firstWhere(
       (state) => state == ChatGatewayConnectionState.connected,
-      orElse: () => throw const ChatGatewayUnavailableException(
-        'Not connected to Hermes',
-      ),
     );
   }
 
@@ -551,9 +548,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
     try {
       await connectFuture;
     } finally {
-      if (identical(_pendingConnect, connectFuture)) {
-        _pendingConnect = null;
-      }
+      _pendingConnect = null;
     }
   }
 
@@ -627,9 +622,6 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
   }
 
   void _forwardServerEvent(RpcServerEvent event) {
-    if (_eventsController.isClosed) {
-      return;
-    }
     final domainEvent = _mapServerEvent(event);
     if (domainEvent != null) {
       _eventsController.add(domainEvent);
@@ -1151,9 +1143,7 @@ final class RpcChatGatewayClient implements ChatGatewayClient {
       return;
     }
     _connectionState = next;
-    if (!_connectionController.isClosed) {
-      _connectionController.add(next);
-    }
+    _connectionController.add(next);
   }
 }
 

@@ -717,9 +717,11 @@ void main() {
         ),
       );
       await settleLiveStreams(tester);
-      final rows = await stack.messages.listByConversation('travel');
+      final rows = await tester.runAsync(
+        () => stack.messages.listByConversation('travel'),
+      );
       expect(
-        [for (final row in rows) await stack.messages.listSteps(row.localId!)],
+        [for (final row in rows!) await stack.messages.listSteps(row.localId!)],
         [
           <ActivityStep>[],
           [search],

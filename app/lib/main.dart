@@ -243,8 +243,6 @@ Future<void> main() async {
   final database = ApolloDatabase.open(
     databaseDirectory: isDesktop ? getApplicationSupportDirectory : null,
   );
-  final messageRepository = DriftMessageRepository(database, sha256: sha256);
-  final outboxRepository = DriftOutboxRepository(database);
   final gatewayClient = RpcChatGatewayClient(
     connectionService: gatewayConnectionService,
   );
@@ -256,13 +254,9 @@ Future<void> main() async {
   final idGenerator = RandomChatIdGenerator();
   final chatService = ChatService(
     conversations: DriftConversationRepository(database),
-    messages: messageRepository,
-    outbox: outboxRepository,
-    localStore: DriftChatLocalStore(
-      database,
-      messages: messageRepository,
-      outbox: outboxRepository,
-    ),
+    messages: DriftMessageRepository(database, sha256: sha256),
+    outbox: DriftOutboxRepository(database),
+    localStore: DriftChatLocalStore(database),
     gatewayClient: gatewayClient,
     attachments: AttachmentCache(
       download: gatewayClient.downloadAttachment,

@@ -170,7 +170,7 @@ void main() {
         expect(find.text('Pair this computer'), findsOneWidget);
         expect(credentials.stored, same(gateway));
         final conversations = await tester.runAsync(
-          chatStack.conversations.listAll,
+          () => chatStack.conversations.watchAll().first,
         );
         expect(conversations?.single.id, 'old');
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -489,7 +489,7 @@ void main() {
         );
         await settleLiveStreams(tester);
         expect(
-          await tester.runAsync(() => chatStack.conversations.listAll()),
+          await tester.runAsync(() => chatStack.conversations.watchAll().first),
           hasLength(1),
         );
 
@@ -506,7 +506,7 @@ void main() {
 
         expect(find.text('Ask anything'), findsOneWidget);
         expect(
-          await tester.runAsync(() => chatStack.conversations.listAll()),
+          await tester.runAsync(() => chatStack.conversations.watchAll().first),
           hasLength(1),
         );
 
@@ -529,7 +529,7 @@ void main() {
 
         expect(find.text('Paired with Hermes'), findsOneWidget);
         expect(
-          await tester.runAsync(() => chatStack.conversations.listAll()),
+          await tester.runAsync(() => chatStack.conversations.watchAll().first),
           isEmpty,
         );
       },
@@ -589,7 +589,7 @@ void main() {
         expect(find.text('Pair with Hermes'), findsOneWidget);
         expect(credentials.stored, isNull);
         expect(
-          await tester.runAsync(() => chatStack.conversations.listAll()),
+          await tester.runAsync(() => chatStack.conversations.watchAll().first),
           isEmpty,
         );
       },

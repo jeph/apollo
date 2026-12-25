@@ -61,10 +61,7 @@ final class PairingService {
     return _credentialRepository.load();
   }
 
-  Future<PairingAttemptResult> pairWithCode(
-    String rawCode, {
-    String? customDeviceName,
-  }) async {
+  Future<PairingAttemptResult> pairWithCode(String rawCode) async {
     final PairingCode code;
     try {
       code = await PairingCode.parse(
@@ -76,7 +73,7 @@ final class PairingService {
       return PairingCodeInvalid(error.message);
     }
 
-    final deviceName = _resolveDeviceName(customDeviceName);
+    final deviceName = _deviceNameProvider.resolveDeviceName();
     final PairHandshakeResult handshakeResult;
     try {
       handshakeResult = await _gatewayConnector.pair(
@@ -139,14 +136,5 @@ final class PairingService {
 
   Future<void> unpair() {
     return _credentialRepository.clear();
-  }
-
-  String _resolveDeviceName(String? customDeviceName) {
-    final trimmed = customDeviceName?.trim();
-    if (trimmed != null && trimmed.isNotEmpty) {
-      return trimmed;
-    }
-    final resolved = _deviceNameProvider.resolveDeviceName().trim();
-    return resolved.isEmpty ? defaultDeviceName : resolved;
   }
 }

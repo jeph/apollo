@@ -75,7 +75,7 @@ void main() {
         };
         await stack.service.syncConversations();
         expect(await stack.service.watchInbox().first, [card(1), card(2)]);
-        expect((await stack.conversations.listAll()).single.id, 'keep');
+        expect((await stack.conversations.watchAll().first).single.id, 'keep');
       },
     );
     test('should preserve a newer thread link received during sync', () async {
@@ -193,7 +193,7 @@ void main() {
         expect(await stack.controller.submitMessage('Hello'), isFalse);
         expect(stack.controller.composerError, contains('Inbox'));
         expect(await stack.outbox.listPending(), isEmpty);
-        expect(await stack.conversations.listAll(), isEmpty);
+        expect(await stack.conversations.watchAll().first, isEmpty);
       },
     );
   });

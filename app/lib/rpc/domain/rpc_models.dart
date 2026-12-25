@@ -1541,14 +1541,7 @@ final class RelayConnectionTarget {
     String identity,
     this.relayPassword,
   ) : mailboxId = mailboxId.trim(),
-      _identity = identity.trim() {
-    if (this.mailboxId.isEmpty) {
-      throw ArgumentError.value(mailboxId, 'mailboxId', 'must not be empty');
-    }
-    if (_identity.isEmpty) {
-      throw ArgumentError.value(identity, _identityParam, 'must not be empty');
-    }
-  }
+      _identity = identity.trim();
 
   final Uri relayUri;
   final String mailboxId;

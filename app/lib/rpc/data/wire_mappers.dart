@@ -10,21 +10,8 @@ import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 
-Map<String, dynamic>? tryAsStringKeyedMap(Object? value) {
-  if (value is Map<String, dynamic>) return value;
-  if (value is! Map) {
-    return null;
-  }
-  final normalized = <String, dynamic>{};
-  for (final entry in value.entries) {
-    final key = entry.key;
-    if (key is! String) {
-      return null;
-    }
-    normalized[key] = entry.value;
-  }
-  return normalized;
-}
+Map<String, dynamic>? tryAsStringKeyedMap(Object? value) =>
+    value is Map<String, dynamic> ? value : null;
 
 HelloInfo helloInfoFromWire(HelloResult wire) {
   return HelloInfo(

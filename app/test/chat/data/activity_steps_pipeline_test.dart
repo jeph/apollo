@@ -1,7 +1,6 @@
 import 'package:apollo/chat/data/drift_chat_local_store.dart';
 import 'package:apollo/chat/data/drift_conversation_repository.dart';
 import 'package:apollo/chat/data/drift_message_repository.dart';
-import 'package:apollo/chat/data/drift_outbox_repository.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/rpc/data/wire_mappers.dart';
@@ -218,12 +217,7 @@ void main() {
         addTearDown(db.close);
         final conversations = DriftConversationRepository(db);
         final messages = DriftMessageRepository(db);
-        final outbox = DriftOutboxRepository(db);
-        final localStore = DriftChatLocalStore(
-          db,
-          messages: messages,
-          outbox: outbox,
-        );
+        final localStore = DriftChatLocalStore(db);
 
         final t0 = DateTime.utc(2026, 12, 10, 19, 26);
         await conversations.upsert(

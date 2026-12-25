@@ -40,29 +40,10 @@ final class DriftConversationRepository implements ConversationRepository {
   }
 
   @override
-  Future<List<Conversation>> listAll() async {
-    final rows = await _selectOrderedConversations().get();
-    return rows.map(conversationFromRow).toList(growable: false);
-  }
-
-  @override
   Future<void> upsert(Conversation conversation) async {
     await _db
         .into(_db.conversationsTable)
         .insertOnConflictUpdate(conversationToCompanion(conversation));
-  }
-
-  @override
-  Future<void> upsertAll(List<Conversation> conversations) async {
-    if (conversations.isEmpty) {
-      return;
-    }
-    await _db.batch((batch) {
-      batch.insertAllOnConflictUpdate(
-        _db.conversationsTable,
-        conversations.map(conversationToCompanion),
-      );
-    });
   }
 
   @override
@@ -99,14 +80,6 @@ final class DriftConversationRepository implements ConversationRepository {
             lastReadMessageId: Value(lastReadMessageId),
           ),
         );
-  }
-
-  @override
-  Future<void> deleteById(String conversationId) async {
-    final validatedId = validateConversationId(conversationId);
-    await (_db.delete(
-      _db.conversationsTable,
-    )..where((table) => table.id.equals(validatedId))).go();
   }
 
   SimpleSelectStatement<$ConversationsTableTable, ConversationRow>
