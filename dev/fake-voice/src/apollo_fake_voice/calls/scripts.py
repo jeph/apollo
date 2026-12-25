@@ -128,13 +128,5 @@ class Script:
     interruptible: bool = True
     repeat: bool = False
 
-    def __post_init__(self) -> None:
-        heard_user = False
-        for step in self.steps:
-            heard_user = heard_user or isinstance(step, Transcribe)
-            if isinstance(step, HandOver) and not heard_user:
-                msg = "A 'hand_over' step needs an earlier 'transcribe' step."
-                raise ValueError(msg)
-
 
 DEFAULT_SCRIPT = Script(steps=conversation_about(DEFAULT_HEARD), repeat=True)

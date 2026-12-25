@@ -36,7 +36,6 @@ _LEFT_BUTTON = 1
 _NO_BUTTON = 0
 _DRAG_STEPS = 12
 _X_HEIGHT = 0.907
-_STEADY_READS = 2
 
 
 @dataclasses.dataclass(frozen=True)
@@ -439,12 +438,11 @@ class Stage:
         self, label: str, seconds: float = WAIT_SECONDS
     ) -> tuple[device_domain.Element, ...]:
         """Wait until a label stands still, because cards slide in."""
-        reads: list[tuple[device_domain.Element, ...]] = []
+        reads: list[tuple[device_domain.Element, ...]] = [()]
 
         def is_steady() -> bool:
             reads.append(self._read(label))
-            last = reads[-_STEADY_READS:]
-            return bool(last[-1]) and len(last) == _STEADY_READS and last[0] == last[1]
+            return bool(reads[-1]) and reads[-1] == reads[-2]
 
         self.wait_until(f"{label!r} on the screen", is_steady, seconds)
         return reads[-1]

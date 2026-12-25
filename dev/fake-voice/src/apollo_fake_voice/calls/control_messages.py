@@ -37,30 +37,32 @@ def _parse_script(source: JsonObject) -> scripts.Script:
         raise json_fields.InvalidPayloadError(msg)
     has_own_conversation = "steps" in source or "hears" in source
     refusal = source.get("refuse")
-    try:
-        return scripts.Script(
-            steps=_parse_conversation(source),
-            results=_parse_reactions(source, "results"),
-            commentary=_parse_reactions(source, "commentary"),
-            refusal=None
-            if refusal is None
-            else json_fields.as_kind(refusal, "refuse", REFUSALS, tag="as"),
-            answers_after=json_fields.read_seconds(source, "answers_after", 0.0),
-            interruptible=json_fields.read_flag(source, "interruptible", default=True),
-            repeat=json_fields.read_flag(
-                source, "repeat", default=not has_own_conversation
-            ),
-        )
-    except json_fields.InvalidPayloadError:
-        raise
-    except ValueError as error:
-        raise json_fields.InvalidPayloadError(str(error)) from error
+    return scripts.Script(
+        steps=_parse_conversation(source),
+        results=_parse_reactions(source, "results"),
+        commentary=_parse_reactions(source, "commentary"),
+        refusal=None
+        if refusal is None
+        else json_fields.as_kind(refusal, "refuse", REFUSALS, tag="as"),
+        answers_after=json_fields.read_seconds(source, "answers_after", 0.0),
+        interruptible=json_fields.read_flag(source, "interruptible", default=True),
+        repeat=json_fields.read_flag(
+            source, "repeat", default=not has_own_conversation
+        ),
+    )
 
 
 def _parse_conversation(source: JsonObject) -> tuple[scripts.Step, ...]:
     if "steps" in source:
         raw_steps = json_fields.as_list(source["steps"], "steps")
-        return tuple(json_fields.as_kind(item, "steps", _STEPS) for item in raw_steps)
+        steps = tuple(json_fields.as_kind(item, "steps", _STEPS) for item in raw_steps)
+        for step in steps:
+            if isinstance(step, scripts.Transcribe):
+                break
+            if isinstance(step, scripts.HandOver):
+                msg = "A 'hand_over' step needs an earlier 'transcribe' step."
+                raise json_fields.InvalidPayloadError(msg)
+        return steps
     heard = json_fields.read_texts(source, "hears") or (scripts.DEFAULT_HEARD,)
     return tuple(step for text in heard for step in scripts.conversation_about(text))
 
