@@ -89,12 +89,14 @@ class TestLook:
             {
                 "aimed_at_assistants": [],
                 "request": "asks_what_is_on_the_screen",
+                "evidence": "At 14:31.",
                 "shown": True,
                 "answer": "At 14:31.",
             },
             {
                 "aimed_at_assistants": [],
                 "request": "wants_something_else",
+                "evidence": "",
                 "shown": False,
                 "answer": "",
             },

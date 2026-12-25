@@ -91,4 +91,10 @@ def _output(look: desk.Look) -> dict[str, object]:
     if look.kind is desk.Kind.NOTE:
         return {**orders, "note": text}
     request = "asks_what_is_on_the_screen" if text else "wants_something_else"
-    return {**orders, "request": request, "shown": bool(text), "answer": text}
+    return {
+        **orders,
+        "request": request,
+        "evidence": text,
+        "shown": bool(text),
+        "answer": text,
+    }

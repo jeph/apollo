@@ -56,6 +56,7 @@ class _Note(_Reading):
 
 class _Answer(_Reading):
     request: str = pydantic.Field(alias=look_prompt.REQUEST)
+    evidence: str = pydantic.Field(alias=look_prompt.EVIDENCE)
     is_shown: bool = pydantic.Field(alias=look_prompt.SHOWN)
     text: str = pydantic.Field(alias=look_prompt.ANSWER)
 
@@ -188,6 +189,9 @@ def _read_note(output: object) -> str | None:
 def _read_answer(output: object) -> str | None:
     answer = _Answer.model_validate(output)
     if answer.request != look_prompt.ASKS_ABOUT_THE_SCREEN or not answer.is_shown:
+        return None
+    # Hermes would read the listed orders on the screen itself.
+    if not answer.evidence.strip() and not answer.passages:
         return None
     kept = screen_text.without_orders(answer.text, answer.passages)
     if kept.is_complete or not kept.text:
