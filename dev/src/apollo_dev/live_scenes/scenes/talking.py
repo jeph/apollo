@@ -14,6 +14,8 @@ _STEERING = "Make that a parcel from Lisbon."
 _NEWS = "The backup of your photos has finished without any errors."
 _ANYTHING_TOLD_AGAIN = 12
 _TRIES = 2
+_REPEATS = 4
+_UNSCRIPTED_ANSWER = "Fake LLM reply"
 
 
 def _small_talk(play: stage.Stage) -> None:
@@ -88,6 +90,29 @@ def _result_in_the_open_chat(play: stage.Stage) -> None:
         "each result once",
         passed=play.heard(lines.PARCEL_ANSWER) == play.heard(_MUSEUM_ANSWER) == 1,
     )
+
+
+def _repeated_request(play: stage.Stage) -> None:
+    play.script_voice(
+        *lines.asks(lines.PARCEL_REQUEST),
+        lines.CUE,
+        *[lines.hands_over("Let me look.")] * _REPEATS,
+    )
+    play.script_hermes(lines.answers(lines.PARCEL_ANSWER))
+    play.start_live()
+    play.cue()
+    play.hear(lines.PARCEL_ANSWER)
+    play.cue()
+    play.wait_until(
+        "that the voice has handed it over again and again",
+        lambda: play.heard("Let me look.") == _REPEATS,
+    )
+    play.pause(_ANYTHING_TOLD_AGAIN)
+    play.check("no second answer", passed=not play.given(_UNSCRIPTED_ANSWER))
+    play.see_bubble("listening")
+    play.open_newest_chat()
+    play.see(lines.PARCEL_ANSWER)
+    play.shoot("asked-once")
 
 
 def _steering(play: stage.Stage) -> None:
@@ -258,6 +283,14 @@ CHAPTER = domain.Chapter(
                 "The voice still tells it, once",
             ),
             _result_in_the_open_chat,
+        ),
+        domain.Scene(
+            "talk-repeated-request",
+            (
+                "The voice hands the same words over again while the user is silent",
+                "The chat shows the request once, with one answer",
+            ),
+            _repeated_request,
         ),
         domain.Scene(
             "talk-steering",

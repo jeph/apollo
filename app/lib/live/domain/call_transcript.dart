@@ -41,12 +41,18 @@ typedef SpokenRequest = ({
 final class CallTranscript {
   final _turns = <_Turn>[];
   int _questionStart = 0;
+  String _takenWords = '';
 
   bool get isUserLast =>
       _turns.where((turn) => _hasWords(turn.text)).lastOrNull?.isUser ?? false;
 
   bool get hasNewUserWords =>
       _turns.any((turn) => turn.isUser && _hasWords(turn.rest));
+
+  /// The voice sometimes hands the same words over again by itself, for example
+  /// when the screen changes while the user is silent.
+  bool wasTaken(String handedOver) =>
+      !hasNewUserWords && containsWords(_takenWords, handedOver);
 
   /// Null when they belong to an earlier request.
   String? get lastUserWords => _turns
@@ -98,6 +104,7 @@ final class CallTranscript {
           if (turn.index >= _questionStart) turn.text,
       ],
     );
+    _takenWords = '${request.text} $handedOver';
     drop();
     return request;
   }

@@ -1220,6 +1220,73 @@ There is a file in the chat: times.csv.''',
       );
     });
 
+    test('should be sent once while the user is silent', () async {
+      final call = await _Call.start();
+      call
+        ..userSays('Can you see it now')
+        ..voiceSays('Yes, I can see your home screen now.');
+      await call.ask('item_1', 'Cool');
+
+      await call.handOverOnly('item_2', 'Cool');
+      call.voiceSays('Let me look.');
+      await call.handOverOnly('item_3', 'Cool');
+
+      expect(
+        [for (final sent in call.gateway.sentMessages) sent.text],
+        ['Can you see it now. Cool'],
+      );
+      expect(await call.news, ['finished item_2', 'finished item_3']);
+    });
+
+    test('should be sent when the voice only answered it before', () async {
+      final call = await _Call.start();
+      call
+        ..userSays('What is the capital of Portugal?')
+        ..voiceSays('Lisbon.');
+      await call.ask('item_1', 'Find a train');
+
+      final handOver = call.handOverOnly(
+        'item_2',
+        'What is the capital of Portugal?',
+      );
+      call.voiceSays('On it.');
+      await handOver;
+      await pumpEventQueue();
+
+      expect(
+        [for (final sent in call.gateway.sentMessages) sent.text],
+        ['Find a train', 'What is the capital of Portugal?'],
+      );
+    });
+
+    test('should be sent again when the user says it again', () async {
+      final call = await _Call.start();
+      await call.ask('item_1', 'Yes');
+      call.voiceSays('And the old report, too?');
+
+      await call.ask('item_2', 'Yes');
+
+      expect(
+        [for (final sent in call.gateway.sentMessages) sent.text],
+        ['Yes', 'Yes'],
+      );
+    });
+
+    test('should be sent when its words have yet to be heard', () async {
+      final call = await _Call.start();
+      await call.ask('item_1', 'Find a train');
+
+      final handOver = call.handOverOnly('item_2', 'Book a table');
+      call.voiceSays('On it.');
+      await handOver;
+      await pumpEventQueue();
+
+      expect(
+        [for (final sent in call.gateway.sentMessages) sent.text],
+        ['Find a train', 'Book a table'],
+      );
+    });
+
     test('should have the handed over words when others are missing', () async {
       final call = await _Call.start();
       call.userSays('Book it for');

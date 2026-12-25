@@ -74,8 +74,9 @@ final class SpokenRequests {
 
   void onQuestion() => _transcript.onQuestion();
 
-  /// Null when it was for the app.
+  /// Null when it was for the app, or when it was taken before.
   Future<TakenRequest?> take(String handedOver) {
+    if (_transcript.wasTaken(handedOver)) return Future.value();
     release();
     if (_isSettled && !_transcript.hasNewUserWords) return Future.value();
     _isSettled = _needsScreen;
