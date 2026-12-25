@@ -372,12 +372,7 @@ class _AssistantSheetState extends State<AssistantSheet>
         children: [
           if (showsRow)
             Padding(
-              padding: EdgeInsets.fromLTRB(
-                _floats ? 0 : _margin,
-                0,
-                _floats ? 0 : _margin,
-                _rowGap,
-              ),
+              padding: const EdgeInsets.only(bottom: _rowGap),
               child: AssistantChatRow(
                 chat: _controller.chat,
                 openIds: _controller.shelf.ids,
@@ -395,6 +390,7 @@ class _AssistantSheetState extends State<AssistantSheet>
                 ),
                 bubbleLanded: _bubbleLanded,
                 place: _controller.place,
+                margin: _floats ? 0 : _margin,
                 onNewChat: _controller.startNewChat,
                 onOpenChat: _controller.openConversation,
                 onCloseChat: _controller.closeChat,

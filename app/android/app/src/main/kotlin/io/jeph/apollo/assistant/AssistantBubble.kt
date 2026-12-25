@@ -102,6 +102,7 @@ internal class AssistantBubble(
     val screen
         get() = requireNotNull(context.getSystemService(WindowManager::class.java))
             .safeArea()
+    val sheetSeat get() = restingSeat(screen, density, memory.seatFromRight)
     val place get() = window?.let { dock }
     val window get() = view?.takeIf { it.isAttachedToWindow }
     val windows get() = listOfNotNull(window) + side.windows
@@ -119,6 +120,12 @@ internal class AssistantBubble(
     override fun onSharedPreferenceChanged(stored: SharedPreferences, key: String?) {
         memory = BubbleMemory(stored.all)
         refresh()
+    }
+
+    fun rememberSeat(seat: OrbPlace) {
+        val fromRight = (screen.right - seat.centerX) / density
+        if (memory.seatFromRight == fromRight) return
+        preferences.edit { putFloat(BubbleMemory.SEAT_FROM_RIGHT, fromRight) }
     }
 
     fun refresh() {

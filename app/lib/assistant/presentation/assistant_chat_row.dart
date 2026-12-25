@@ -16,17 +16,7 @@ const double _edge = 4;
 const double _gap = 9;
 const double _pitch = AssistantRowCircle.size + _gap;
 
-/// Where the chats start and end, just beside the two buttons.
-const double _chatsInset = _edge + AssistantRowCircle.size + 2;
-const double _lead = _gap - 2;
-const double _fadeWidth = 14;
-
-/// Keeps the edge of the fade's mask off the chats. Between two pixels it hides
-/// only a part of what is there, which would show as a thin line.
-const double _maskMargin = 1;
-const double _shadow = 12;
-
-/// How much of the next chat is in sight beside the open one.
+/// How much of the next circle is in sight beside the selected one.
 const double _peek = 20;
 const double _targetSize = 72;
 const double _targetMargin = 18;
@@ -62,8 +52,9 @@ final class _Drag {
   bool removed = false;
 }
 
-/// Fills the width it is given and is [height] tall. The X for removing chats
-/// draws itself over the whole screen while a chat is dragged.
+/// Fills the width it is given and is [height] tall. Its circles line up at the
+/// right, and scroll once they don't fit. The X for removing chats draws itself
+/// over the whole screen while a chat is dragged.
 class AssistantChatRow extends StatefulWidget {
   const new({
     required this.chat,
@@ -71,6 +62,7 @@ class AssistantChatRow extends StatefulWidget {
     required this.bubble,
     required this.bubbleLanded,
     required this.place,
+    required this.margin,
     required this.onNewChat,
     required this.onOpenChat,
     required this.onCloseChat,
@@ -90,6 +82,9 @@ class AssistantChatRow extends StatefulWidget {
   /// Whether [bubble] is in its place, and not still on its way there.
   final bool bubbleLanded;
   final AssistantPlace place;
+
+  /// The space before the first and after the last circle, which scrolls too.
+  final double margin;
   final VoidCallback onNewChat;
   final ValueChanged<String> onOpenChat;
   final ValueChanged<String> onCloseChat;
@@ -123,12 +118,17 @@ class _AssistantChatRowState extends State<AssistantChatRow>
       if (status.isCompleted) _finishDrag();
     });
   _Drag? _drag;
-  bool _hadChats = false;
   bool _wereChatsShown = false;
-  double _chatsWidth = 0;
-  ({int index, double width})? _revealed;
+  int _count = 0;
+  double _viewport = 0;
+  ({AssistantPlace place, String? openId, double width})? _revealed;
 
   bool get _still => MediaQuery.disableAnimationsOf(context);
+
+  bool get _isNewChat =>
+      widget.place == AssistantPlace.chat &&
+      widget.chat.activeConversationId == null &&
+      widget.chat.activeInboxCard == null;
 
   String? get _openId => widget.place == AssistantPlace.chat
       ? widget.chat.activeConversationId
@@ -152,14 +152,25 @@ class _AssistantChatRowState extends State<AssistantChatRow>
     }
   }
 
-  Offset _slotCenter(int index) {
+  double _widthOf(int count) =>
+      2 * (widget.margin + _edge) +
+      _pitch * (count + 1) +
+      AssistantRowCircle.size;
+
+  /// Where a circle is in a row of [count] chats. The bubble has the first
+  /// slot, then come the chats and All chats.
+  double _slotLeft(int slot, int count) =>
+      math.max(0, _viewport - _widthOf(count)) +
+      widget.margin +
+      _edge +
+      _pitch * slot;
+
+  Offset _chatCenter(int index, int count) {
     final row = context.findRenderObject()! as RenderBox;
     return _inOverlay(
       row.localToGlobal(
         Offset(
-          _chatsInset +
-              _lead +
-              _pitch * index +
+          _slotLeft(index + 1, count) +
               AssistantRowCircle.size / 2 -
               _scroll.offset,
           AssistantChatRow.height / 2,
@@ -181,10 +192,10 @@ class _AssistantChatRowState extends State<AssistantChatRow>
     );
   }
 
-  void _lift(Conversation chat, int index, Offset finger) {
+  void _lift(Conversation chat, List<Conversation> shown, Offset finger) {
     if (_drag != null) return;
     final view = View.of(context);
-    final center = _slotCenter(index);
+    final center = _chatCenter(shown.indexOf(chat), shown.length);
     _center.value = center;
     _pull.value = 0;
     _settle.value = 0;
@@ -229,7 +240,7 @@ class _AssistantChatRowState extends State<AssistantChatRow>
       if (drag.onTarget || index < 0) {
         drag.removed = true;
       } else {
-        drag.home = _slotCenter(index);
+        drag.home = _chatCenter(index, shown.length);
       }
     });
     if (drag.onTarget) widget.onCloseChat(chat.id);
@@ -276,50 +287,35 @@ class _AssistantChatRowState extends State<AssistantChatRow>
         if (ids.contains(other.id)) other.id: other,
     };
     final shown = [for (final id in ids) ?byId[id]];
-    final revealedId = _openId ?? _idAtStart(shown);
-    _reveal(shown.indexWhere((chat) => chat.id == revealedId), width);
+    _reveal(shown, width);
     _wereChatsShown |= shown.isNotEmpty;
-    const top = (AssistantChatRow.height - AssistantRowCircle.size) / 2;
 
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Positioned(
-          left: _chatsInset - _maskMargin,
-          right: _chatsInset - _maskMargin,
-          top: 0,
-          bottom: -_shadow,
-          // Scrolling needs the whole width, but a tap between or beside the
-          // chats is one outside the assistant.
-          child: GestureDetector(
-            excludeFromSemantics: true,
-            onTap: widget.onClose,
-            child: _buildChats(shown),
-          ),
+    // Scrolling needs the whole width, but a tap between or beside the circles
+    // is one outside the assistant.
+    return GestureDetector(
+      excludeFromSemantics: true,
+      onTap: widget.onClose,
+      child: _buildCircles(
+        shown,
+        width,
+        allChats: _buildAllChats(
+          colors,
+          hasNews:
+              chat.inboxCards.any((card) => !card.isRead) ||
+              chat.conversations.any(
+                (other) =>
+                    !byId.containsKey(other.id) &&
+                    chat.isConversationUnread(other.id),
+              ),
         ),
-        Positioned(
-          right: _edge,
-          top: top,
-          child: _buildAllChats(
-            colors,
-            hasNews:
-                chat.inboxCards.any((card) => !card.isRead) ||
-                chat.conversations.any(
-                  (other) =>
-                      !byId.containsKey(other.id) &&
-                      chat.isConversationUnread(other.id),
-                ),
-          ),
-        ),
-        Positioned(left: _edge, top: top, child: _buildNewChat()),
-      ],
+      ),
     );
   }
 
   /// Chats keep their places, so one with news can be out of sight. The row
   /// only starts there and doesn't move under the user's finger later.
   String? _idAtStart(List<Conversation> shown) {
-    if (_wereChatsShown) return null;
+    if (_wereChatsShown || _openId != null) return null;
     final ids = {for (final chat in shown) chat.id};
     return widget.chat.conversations
         .where((chat) => ids.contains(chat.id))
@@ -328,25 +324,40 @@ class _AssistantChatRowState extends State<AssistantChatRow>
         ?.id;
   }
 
-  /// Scrolls to a chat, and a bit further to show that there are more.
-  void _reveal(int index, double width) {
-    final target = index < 0 ? null : (index: index, width: width);
-    if (target == _revealed) return;
-    final wasHidden = _revealed == null;
+  int? _selectedSlot(List<Conversation> shown) {
+    if (widget.place != AssistantPlace.chat) return shown.length + 1;
+    if (_isNewChat) return 0;
+    final index = shown.indexWhere((chat) => chat.id == _openId);
+    return index < 0 ? null : index + 1;
+  }
+
+  /// Scrolls to the selected circle, and a bit further to show that there are
+  /// more.
+  void _reveal(List<Conversation> shown, double width) {
+    final startId = _idAtStart(shown);
+    final selected = _selectedSlot(shown);
+    final target = selected == null
+        ? null
+        : (place: widget.place, openId: _openId, width: width);
+    if (startId == null && target == _revealed) return;
+    final jumps = startId != null || _revealed == null;
     _revealed = target;
-    if (target == null) return;
+    final slot = startId == null
+        ? selected
+        : shown.indexWhere((chat) => chat.id == startId) + 1;
+    if (slot == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final position = _scroll.position;
-      final start = _pitch * index - _peek;
-      final end =
-          _lead + _pitch * (index + 1) + _peek - position.viewportDimension;
+      final left = _slotLeft(slot, shown.length);
+      final start = left - _gap - _peek;
+      final end = left + _pitch + _peek - position.viewportDimension;
       final offset = position.pixels
           .clamp(math.min(start, end), math.max(start, end))
           .clamp(0.0, position.maxScrollExtent)
           .toDouble();
       if (offset == position.pixels) return;
-      if (_still || wasHidden) {
+      if (_still || jumps) {
         position.jumpTo(offset);
       } else {
         position
@@ -356,7 +367,11 @@ class _AssistantChatRowState extends State<AssistantChatRow>
     });
   }
 
-  Widget _buildChats(List<Conversation> shown) {
+  Widget _buildCircles(
+    List<Conversation> shown,
+    double viewport, {
+    required Widget allChats,
+  }) {
     final dragged = _drag;
     final heldId = dragged != null && !dragged.removed ? dragged.chat.id : null;
     final lifted = dragged != null && dragged.away && dragged.home == null
@@ -368,71 +383,67 @@ class _AssistantChatRowState extends State<AssistantChatRow>
       if (heldId != null && shown.every((chat) => chat.id != heldId))
         dragged!.chat,
     ];
-    final appear = _hadChats;
-    _hadChats |= shown.isNotEmpty;
-    final width = _lead + _pitch * shown.length;
-    final shrinks = width < _chatsWidth;
-    _chatsWidth = width;
+    final count = shown.length;
+    final shrinks = count < _count;
+    _count = count;
+    final glides = widget.bubbleLanded && !_still && viewport == _viewport;
+    _viewport = viewport;
+    final duration = glides ? _duration : Duration.zero;
+    final width = math.max(viewport, _widthOf(count));
+    // The others close the gap as they will once the lifted chat is gone.
+    final settled = lifted < 0 ? count : count - 1;
+    const top = (AssistantChatRow.height - AssistantRowCircle.size) / 2;
 
-    return ListenableBuilder(
-      listenable: _scroll,
-      builder: (context, child) => ShaderMask(
-        blendMode: BlendMode.dstIn,
-        shaderCallback: _fade,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: _maskMargin),
-          child: child,
-        ),
-      ),
-      child: ScrollConfiguration(
-        behavior: ScrollConfiguration.of(context)
-            .copyWith(overscroll: false, scrollbars: false),
-        child: SingleChildScrollView(
-          controller: _scroll,
-          scrollDirection: Axis.horizontal,
-          child: AnimatedContainer(
-            duration: shrinks && !_still ? _duration : Duration.zero,
-            curve: Curves.easeOutCubic,
-            width: width,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                for (final (index, conversation) in placed.indexed)
-                  _buildChat(
-                    conversation,
-                    lifted >= 0 && lifted < index ? index - 1 : index,
-                    shown: shown,
-                    appear: appear,
+    return ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context)
+          .copyWith(overscroll: false, scrollbars: false),
+      child: SingleChildScrollView(
+        controller: _scroll,
+        scrollDirection: Axis.horizontal,
+        // The bubble flies in from outside the row.
+        clipBehavior: Clip.none,
+        child: AnimatedContainer(
+          duration: shrinks ? duration : Duration.zero,
+          curve: Curves.easeOutCubic,
+          width: width,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              for (final (index, conversation) in placed.indexed)
+                _buildChat(
+                  conversation,
+                  left: _slotLeft(
+                    lifted >= 0 && lifted < index ? index : index + 1,
+                    settled,
                   ),
-              ],
-            ),
+                  shown: shown,
+                  duration: duration,
+                ),
+              AnimatedPositioned(
+                key: const ValueKey('assistant-row-all'),
+                duration: duration,
+                curve: Curves.easeOutCubic,
+                left: width - widget.margin - _edge - AssistantRowCircle.size,
+                top: top,
+                child: allChats,
+              ),
+              AnimatedPositioned(
+                key: const ValueKey('assistant-row-new'),
+                duration: duration,
+                curve: Curves.easeOutCubic,
+                left: _slotLeft(0, settled),
+                top: top,
+                child: _buildNewChat(),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  /// Lets the circles fade where more of them are out of sight.
-  Shader _fade(Rect bounds) {
-    final position = _scroll.position;
-    final before = position.pixels;
-    final after = position.maxScrollExtent - before;
-    Color edge(double hidden) => Colors.white.withValues(
-      alpha: 1 - (hidden / _fadeWidth).clamp(0, 1).toDouble(),
-    );
-    final start = _maskMargin / bounds.width;
-    final end = (_maskMargin + _fadeWidth) / bounds.width;
-    return LinearGradient(
-      colors: [edge(before), Colors.white, Colors.white, edge(after)],
-      stops: [start, end, 1 - end, 1 - start],
-    ).createShader(bounds);
-  }
-
   Widget _buildNewChat() {
-    final isOpen =
-        widget.place == AssistantPlace.chat &&
-        widget.chat.activeConversationId == null &&
-        widget.chat.activeInboxCard == null;
+    final isOpen = _isNewChat;
     return AssistantRowCircle(
       label: 'New chat',
       tapHint: isOpen ? 'close the assistant' : null,
@@ -459,25 +470,24 @@ class _AssistantChatRowState extends State<AssistantChatRow>
   }
 
   Widget _buildChat(
-    Conversation conversation,
-    int index, {
+    Conversation conversation, {
+    required double left,
     required List<Conversation> shown,
-    required bool appear,
+    required Duration duration,
   }) {
     final id = conversation.id;
     final selected = id == _openId;
     final working = _isWorking(id);
     final hasNews = !selected && widget.chat.isConversationUnread(id);
     final held = _drag?.chat.id == id;
-    final duration = _still ? Duration.zero : _duration;
     return AnimatedPositioned(
       key: ValueKey('assistant-row-$id'),
       duration: duration,
       curve: Curves.easeOutCubic,
-      left: _lead + _pitch * index,
+      left: left,
       top: (AssistantChatRow.height - AssistantRowCircle.size) / 2,
       child: TweenAnimationBuilder(
-        tween: Tween<double>(begin: appear ? 0 : null, end: 1),
+        tween: Tween<double>(begin: widget.bubbleLanded ? 0 : null, end: 1),
         duration: duration,
         curve: Curves.easeOutCubic,
         builder: (context, shownness, child) => Opacity(
@@ -493,12 +503,12 @@ class _AssistantChatRowState extends State<AssistantChatRow>
             excludeFromSemantics: true,
             dragStartBehavior: DragStartBehavior.down,
             onVerticalDragStart: (details) =>
-                _lift(conversation, index, details.globalPosition),
+                _lift(conversation, shown, details.globalPosition),
             onVerticalDragUpdate: (details) =>
                 _move(conversation, details.globalPosition),
             onVerticalDragEnd: (_) => _drop(conversation, shown),
             onLongPressStart: (details) =>
-                _lift(conversation, index, details.globalPosition),
+                _lift(conversation, shown, details.globalPosition),
             onLongPressMoveUpdate: (details) =>
                 _move(conversation, details.globalPosition),
             onLongPressEnd: (_) => _drop(conversation, shown),

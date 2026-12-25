@@ -242,7 +242,7 @@ Apollo refuses these. Hermes has to leave them to you.
 
 - On a phone, the card reaches the sides and the bottom of the screen. On a wide screen, such as an unfolded foldable or a tablet, it floats with a small gap around it.
 - Above the card is a row. Apollo's bubble starts a new chat, and the last button opens all chats and the Inbox. Tap either again to close the sheet. A tap outside it, also on an empty spot of the row, does the same.
-- Between them are the chats you started or opened in the assistant, like chat bubbles. Each keeps its place. Drag the row sideways to see more of them. If an unread chat would be out of sight, the row starts at the newest one.
+- Between them are the chats you started or opened in the assistant, like chat bubbles. The row lines up at the right, and another chat goes right before the last button. Once it doesn't fit, drag it sideways to reach either end. The bubble and the last button scroll along, and one comes back into sight when you open its place. If an unread chat would be out of sight, the row starts at the newest one.
 - A turning ring means Hermes is working in that chat, a dot means there is a new reply, and an outline marks the open chat.
 - Text and attachments you haven't sent wait in their own chat, also in a new one, until Apollo restarts. The power button opens a new chat with whatever is waiting there.
 - If the connection takes longer than a second, the sheet says "Connecting…" in place of the chat's title, or above the row in a new chat. It tells you at once when Hermes or the relay can't be reached.

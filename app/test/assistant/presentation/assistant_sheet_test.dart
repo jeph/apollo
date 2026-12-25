@@ -598,9 +598,8 @@ void main() {
       ) async {
         await openChats(tester, 2);
         final first = tester.getCenter(circle('chat-0'));
-        final last = tester.getCenter(circle('chat-1'));
 
-        await tester.tapAt(last + const Offset(80, 0));
+        await tester.tapAt(tester.getCenter(bubble) - const Offset(80, 0));
         expect(platform.closes, 1);
 
         await tester.tapAt(first + between);

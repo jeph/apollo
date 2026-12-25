@@ -22,7 +22,6 @@ internal class AssistantSheet(
 ) {
     private val assistant = app.assistant
     private val context = session.context
-    private val density = context.resources.displayMetrics.density
     val orb = SheetOrb(context, assistant.orb)
     val prompts = SheetPrompts(session) { assistant.openings.open }
     val picker = SheetPicker(session) { assistant.openings.open }
@@ -74,7 +73,7 @@ internal class AssistantSheet(
     private fun appear(resume: Boolean) {
         landing = false
         val waiting = orb.place ?: assistant.bubble.place
-        val rest = restingSeat(assistant.bubble.screen, density)
+        val rest = assistant.bubble.sheetSeat
         // Starting Flutter blocks the main thread, so the bubble sets off first.
         val cold = app.chatEngine == null
         window.setTouchable(true)
@@ -119,6 +118,7 @@ internal class AssistantSheet(
         val card = card
         val dock = if (assistant.bubble.kept) assistant.bubble.dock else null
         val from = handover.seat ?: orb.place
+        handover.seat?.let(assistant.bubble::rememberSeat)
         assistant.captures.leaveStage()
         window.setTouchable(false, focusable = true)
         // The sheet would jump in front of the keyboard if the window lost its focus now.

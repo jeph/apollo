@@ -19,13 +19,18 @@ private const val SHOW_MS = 120L
 private const val AWAY_DROP = 58f
 private const val AWAY_SCALE = 0.4f
 
-// The bubble's slot in Dart's AssistantSheet while it only holds the text field.
-private const val SEAT_FROM_LEFT = 38f
+// The bubble's slot in Dart's AssistantSheet while it only holds the text field. It is this far from
+// the left in a full row, and from the right in one without chats.
+private const val FULL_ROW_SEAT = 38f
+private const val EMPTY_ROW_SEAT = 99f
 private const val SEAT_ABOVE_BOTTOM = 112f
 private const val SEAT_DIAMETER = 52f
 
-internal fun restingSeat(screen: Rect, density: Float) = OrbPlace(
-    screen.left + SEAT_FROM_LEFT * density,
+internal fun restingSeat(screen: Rect, density: Float, fromRight: Float?) = OrbPlace(
+    maxOf(
+        screen.left + FULL_ROW_SEAT * density,
+        screen.right - (fromRight ?: EMPTY_ROW_SEAT) * density
+    ),
     screen.bottom - SEAT_ABOVE_BOTTOM * density,
     SEAT_DIAMETER * density
 )

@@ -21,6 +21,8 @@ void main() {
   late AssistantPlace place;
 
   final remove = find.byKey(const ValueKey('assistant-row-remove'));
+  Finder newChat() => find.bySemanticsLabel('New chat');
+  Finder allChats() => find.bySemanticsLabel(RegExp('^All chats'));
   Finder circle(String id) => find.byKey(ValueKey('assistant-row-$id'));
 
   setUp(usePhoneSize);
@@ -103,6 +105,7 @@ void main() {
                 bubble: const ColoredBox(color: Colors.purple),
                 bubbleLanded: true,
                 place: place,
+                margin: 8,
                 onNewChat: () {
                   opened.add('new');
                   stack.controller.startNewConversation();
@@ -151,22 +154,126 @@ void main() {
 
   group('AssistantChatRow', () {
     for (final width in [320.0, 390.0, 840.0]) {
-      for (final count in [0, 1, 50]) {
-        testWidgets('should have $count open chats between its buttons at '
-            '$width dp', (tester) async {
+      for (final count in [0, 1]) {
+        testWidgets('should line up $count open chats and its buttons at the '
+            'right at $width dp', (tester) async {
           tester.view.physicalSize = Size(width, 844);
           await connectMany(tester, count);
           await show(tester);
 
           expect(visible(tester), openIds);
-          expect(tester.getTopLeft(find.bySemanticsLabel('New chat')).dx, 4);
+          expect(tester.getTopRight(allChats()).dx, width - 12);
           expect(
-            tester.getTopRight(find.bySemanticsLabel(RegExp('^All chats'))).dx,
-            width - 4,
+            tester.getTopLeft(newChat()).dx,
+            width - 12 - 52 - (count + 1) * 61,
           );
         });
       }
+
+      testWidgets('should scroll its buttons along with 50 open chats at '
+          '$width dp', (tester) async {
+        tester.view.physicalSize = Size(width, 844);
+        await connectMany(tester, 50);
+        await show(tester);
+        expect(visible(tester), openIds);
+        expect(tester.getTopLeft(newChat()).dx, 12);
+        expect(tester.getTopLeft(allChats()).dx, greaterThan(width));
+
+        await tester.drag(circle('1'), const Offset(-9000, 0));
+        await tester.pumpAndSettle();
+
+        expect(tester.getTopRight(newChat()).dx, lessThan(0));
+        expect(tester.getTopRight(allChats()).dx, width - 12);
+        expect(
+          tester.getTopLeft(allChats()).dx -
+              tester.getTopRight(circle('49')).dx,
+          tester.getTopLeft(circle('49')).dx -
+              tester.getTopRight(circle('48')).dx,
+        );
+      });
     }
+
+    testWidgets('should put another chat before All chats and move the rest '
+        'to the left', (tester) async {
+      await connectMany(tester, 2);
+      await show(tester);
+      final list = tester.getCenter(allChats());
+      final first = tester.getCenter(circle('0'));
+      final bubble = tester.getCenter(newChat());
+
+      openIds.add('2');
+      await show(tester);
+      await tester.pumpAndSettle();
+
+      expect(visible(tester), ['0', '1', '2']);
+      const step = Offset(61, 0);
+      expect(tester.getCenter(allChats()), list);
+      expect(tester.getCenter(circle('2')), list - step);
+      expect(tester.getCenter(circle('0')), first - step);
+      expect(tester.getCenter(newChat()), bubble - step);
+    });
+
+    testWidgets('should close the gap of a dragged chat from the left and '
+        'keep it closed', (tester) async {
+      await connectMany(tester, 3);
+      await show(tester);
+      List<double> places() => [
+        tester.getCenter(newChat()).dx,
+        tester.getCenter(circle('0')).dx,
+        tester.getCenter(circle('2')).dx,
+        tester.getCenter(allChats()).dx,
+      ];
+      final [bubble, first, last, list] = places();
+      final closed = [bubble + 61, first + 61, last, list];
+
+      final gesture = await hold(tester, '1');
+      await gesture.moveTo(tester.getCenter(remove));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(places(), closed);
+
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(places(), closed);
+    });
+
+    testWidgets('should bring the button of a new chat or of all chats into '
+        'sight when it opens', (tester) async {
+      await connectMany(tester, 12);
+      stack.controller.openConversation('6');
+      await show(tester);
+      expect(newChat().hitTestable(), findsNothing);
+      expect(allChats().hitTestable(), findsNothing);
+
+      place = AssistantPlace.allChats;
+      await show(tester);
+      await tester.pumpAndSettle();
+      expect(tester.getTopRight(allChats()).dx, 390 - 12);
+
+      stack.controller.startNewConversation();
+      place = AssistantPlace.chat;
+      await show(tester);
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(newChat()).dx, 12);
+    });
+
+    testWidgets('should stay where the user scrolled while all chats are '
+        'open', (tester) async {
+      await connectMany(tester, 12);
+      place = AssistantPlace.allChats;
+      await show(tester);
+      await tester.drag(circle('10'), const Offset(2000, 0));
+      await tester.pumpAndSettle();
+
+      final gesture = await hold(tester, '1');
+      await gesture.moveTo(tester.getCenter(remove));
+      await tester.pump(const Duration(milliseconds: 200));
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(closed, ['1']);
+      expect(tester.getTopLeft(newChat()).dx, 12);
+    });
 
     testWidgets('should bring more chats into sight when dragged sideways', (
       tester,
