@@ -612,7 +612,7 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - **2026-12-24.** Real calls no longer need rationing, so T1 covers many more edge cases.
 - **2026-12-24.** T12 starts before T1 is finished. T1 has a method that worked 18 times out of 18, and the open details are easy to change.
 - **2026-12-24.** T30 was too big. Its buttons and badge are now T35.
-- **2026-12-24.** The first run of the whole app with the real voice passed all everyday scenes. It found that interrupted results often stay unread although they were told (T34), and small things (T37). The voice no longer asks for a yes before Hermes asks for a tap.
+- **2026-12-24.** The first run of the whole app with the real voice passed all everyday scenes. It found that interrupted results often stay unread although they were told (T34), and small things (T37). The voice still checks before anything is deleted, although Hermes may ask for a tap too: Hermes doesn't ask for every deletion.
 - **2026-12-24.** T36 added. T8 found that the voice starts in English even if your phone speaks German, and that it mishears foreign names.
 - **2026-12-24.** T34 added. A fast model judges far better than word counts whether an interrupted result was told, above all outside English.
 - **2026-12-24.** T31 ran the app's own delivery code in real calls for the first time and found results counted as told too early. T33 fixes that.
