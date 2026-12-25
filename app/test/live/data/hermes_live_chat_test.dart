@@ -1103,6 +1103,19 @@ There is a file in the chat: times.csv.''',
       ]);
     });
 
+    test('should take only the first tap while it is on its way', () async {
+      final call = await askApproval();
+      final answered = Completer<void>();
+      call.gateway.onRespondToPrompt = (_) => answered.future;
+
+      final first = call.live.answerApproval(_approval.promptId, 'once');
+      await call.live.answerApproval(_approval.promptId, 'deny');
+      answered.complete();
+      await first;
+
+      expect(call.gateway.promptResponses.single.choice, 'once');
+    });
+
     test('should be told again when an answer did not get through', () async {
       final call = await askApproval();
       call.gateway.respondError = _unavailable;
