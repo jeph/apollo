@@ -3,7 +3,6 @@ package io.jeph.apollo.assistant.orb
 import io.jeph.apollo.overlay.FRAME_RATE
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.exp
 import kotlin.random.Random
 
 internal enum class OrbMood(val drift: Float, val spin: Float, val calm: Boolean = false) {
@@ -107,8 +106,8 @@ internal class OrbMotion(random: Random = Random.Default) {
         this.now = now
         val moodEase = easing(MOOD_RATE, seconds)
         blend(moodEase)
-        user = follow(user, userLevel, seconds)
-        voice = follow(voice, voiceLevel, seconds)
+        user = followVoice(user, userLevel, seconds)
+        voice = followVoice(voice, voiceLevel, seconds)
         if (sounding) calmSince = null
         if (mood.calm && calmSince == null) calmSince = now
         droplet.advance(seconds, moodEase)
@@ -150,12 +149,6 @@ internal class OrbMotion(random: Random = Random.Default) {
     private fun saysWords(now: Long) =
         mood == OrbMood.SPEAKING && lastWord?.let { now - it < WORD_GAP_MS } == true
 
-    private fun follow(shown: Float, level: Float, seconds: Float) =
-        shown + (level - shown) * easing(
-            if (level > shown) VOICE_RISE_RATE else VOICE_FALL_RATE,
-            seconds
-        )
-
     private fun blend(moodEase: Float) {
         working += (weight(OrbMood.WORKING) - working) * moodEase
         speaking += (weight(OrbMood.SPEAKING) - speaking) * moodEase
@@ -168,19 +161,13 @@ internal class OrbMotion(random: Random = Random.Default) {
     }
 
     private fun weight(target: OrbMood) = if (mood == target) 1f else 0f
-
-    private fun easing(rate: Float, seconds: Float) = 1f - exp(-rate * seconds)
 }
 
 internal const val MILLIS_PER_SECOND = 1_000f
-private const val MAX_STEP_MS = 100L
-private const val LIQUID_FRAME_RATE = 60
-private const val ROLL_FRAME_RATE = 20
-private const val MOOD_RATE = 7f
-private const val VOICE_RISE_RATE = 24f
-private const val VOICE_FALL_RATE = 14f
+internal const val MAX_STEP_MS = 100L
+internal const val LIQUID_FRAME_RATE = 60
+internal const val ROLL_FRAME_RATE = 20
 private const val VOICE_SURGE = 2.5f
-private const val SILENT = 0.02f
 private const val WORD_GAP_MS = 200L
 
 // As the logarithm of how much taller the bubble is, which is wide and flat between the words.

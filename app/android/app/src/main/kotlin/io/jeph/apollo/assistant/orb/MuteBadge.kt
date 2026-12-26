@@ -10,7 +10,7 @@ import io.jeph.apollo.R
 
 private const val DISC_COLOR = 0xff1e1e2e.toInt()
 private const val DISC_ALPHA = 0.8f
-private const val DISC_SHARE = 0.5f
+internal const val MUTE_DISC_SHARE = 0.5f
 private const val ICON_SHARE = 0.28f
 
 internal class MuteBadge(resources: Resources) {
@@ -27,7 +27,7 @@ internal class MuteBadge(resources: Resources) {
         icon.alpha = alpha
         icon.setBounds(-half, -half, half, half)
         canvas.withTranslation(place.centerX, place.centerY) {
-            drawCircle(0f, 0f, place.diameter * DISC_SHARE / 2, disc)
+            drawCircle(0f, 0f, place.diameter * MUTE_DISC_SHARE / 2, disc)
             icon.draw(this)
         }
     }

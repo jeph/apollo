@@ -122,6 +122,7 @@ internal class AssistantBubble(
             preferences.edit { putBoolean(BubbleMemory.OUTLIVES_CALL, value) }
         }
     val opensInLive get() = memory.opensInLive
+    val style get() = memory.style
     val showedNewChat get() = memory.showedNewChat
     private val sharingButton get() = look?.sharing?.button(context)
     private val working get() = look?.mood == OrbMood.WORKING
@@ -152,6 +153,7 @@ internal class AssistantBubble(
 
     override fun onSharedPreferenceChanged(stored: SharedPreferences, key: String?) {
         memory = BubbleMemory(stored.all)
+        app.assistant.orb.style = memory.style
         refresh()
     }
 
@@ -229,7 +231,9 @@ internal class AssistantBubble(
                     canvas.withScale(scale, scale) {
                         orb.draw(this, ball, drawingTime, frames, still, spot)
                         if (look?.sharing?.state == SharingState.ON) {
-                            withScale(size, size) { badge.draw(this, home.rightEdge) }
+                            withScale(size, size) {
+                                badge.draw(this, orb.sharingBadge, home.rightEdge)
+                            }
                         }
                     }
                 }

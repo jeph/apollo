@@ -1,0 +1,42 @@
+package io.jeph.apollo.assistant.orb
+
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
+
+/** The share of the way to go in this time, the same in total at any frame rate. */
+internal fun easing(rate: Float, seconds: Float) = 1f - exp(-rate * seconds)
+
+/** Starts and ends softly on the way from 0 to 1. */
+internal fun smooth(x: Float) = (1f - cos(x.coerceIn(0f, 1f) * PI.toFloat())) / 2
+
+/** Follows how loud somebody is, quicker up than down. */
+internal fun followVoice(shown: Float, level: Float, seconds: Float) =
+    shown + (level - shown) * easing(
+        if (level > shown) VOICE_RISE_RATE else VOICE_FALL_RATE,
+        seconds
+    )
+
+/** How much of something is shown, on its way to all or nothing of it. */
+internal class Fade(private val isOn: () -> Boolean) {
+    private val target get() = if (isOn()) 1f else 0f
+    var shown = 0f
+        private set
+    val moving get() = shown != target
+
+    fun advance(ease: Float) {
+        shown += (target - shown) * ease
+        if (abs(target - shown) < NEAR) jump()
+    }
+
+    fun jump() {
+        shown = target
+    }
+}
+
+internal const val MOOD_RATE = 7f
+internal const val SILENT = 0.02f
+private const val VOICE_RISE_RATE = 24f
+private const val VOICE_FALL_RATE = 14f
+private const val NEAR = 0.004f

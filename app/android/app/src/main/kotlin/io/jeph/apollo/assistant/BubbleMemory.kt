@@ -1,5 +1,7 @@
 package io.jeph.apollo.assistant
 
+import io.jeph.apollo.assistant.orb.BubbleStyle
+
 private const val NEWS_PREFIX = "news."
 private const val CHAT_PREFIX = "chat:"
 
@@ -30,6 +32,8 @@ internal class BubbleMemory(stored: Map<String, *>) {
 
     /** The power button starts a Live call with a new chat, which then needs no keyboard. */
     val opensInLive = stored["apollo.live.opens_in_live"] == true
+
+    val style = BubbleStyle.of(stored["style"] as String?)
 
     /** The bubble's distance from the right of the screen when the sheet last closed, in dp. */
     val seatFromRight = stored[SEAT_FROM_RIGHT] as Float?

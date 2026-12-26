@@ -23,7 +23,7 @@ internal class AssistantSession(context: Context, private val app: ApolloApplica
     private val captures = host.captures
     private val panel get() = requireNotNull(window.window)
     private var target = GestureTarget.SHEET
-    private val lock = SessionLock(this)
+    private val lock = SessionLock(this) { app.assistant.bubble.style }
     private val look = SessionLook(this, host, lock)
 
     // The constructor's context is the service, and Android drops its receivers before onDestroy.

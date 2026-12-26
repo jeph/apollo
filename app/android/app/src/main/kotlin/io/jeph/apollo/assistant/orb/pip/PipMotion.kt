@@ -1,0 +1,323 @@
+package io.jeph.apollo.assistant.orb.pip
+
+import io.jeph.apollo.assistant.orb.BubbleLook
+import io.jeph.apollo.assistant.orb.Fade
+import io.jeph.apollo.assistant.orb.LIQUID_FRAME_RATE
+import io.jeph.apollo.assistant.orb.LiveLook
+import io.jeph.apollo.assistant.orb.MAX_STEP_MS
+import io.jeph.apollo.assistant.orb.MILLIS_PER_SECOND
+import io.jeph.apollo.assistant.orb.MOOD_RATE
+import io.jeph.apollo.assistant.orb.OrbLiquid
+import io.jeph.apollo.assistant.orb.OrbMood
+import io.jeph.apollo.assistant.orb.OrbPlace
+import io.jeph.apollo.assistant.orb.ROLL_FRAME_RATE
+import io.jeph.apollo.assistant.orb.SILENT
+import io.jeph.apollo.assistant.orb.easing
+import io.jeph.apollo.assistant.orb.followVoice
+import io.jeph.apollo.assistant.orb.smooth
+import io.jeph.apollo.overlay.FRAME_RATE
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.floor
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.random.Random
+
+/**
+ * What Pip does. The glow says that a call hears the user, and the hands say what is going on.
+ * Everything is as at the right edge of the screen, and the painter mirrors it for the left one.
+ */
+internal class PipMotion(random: Random = Random.Default) {
+    var mood = OrbMood.RESTING
+    var mirrored = false
+    var live: BubbleLook? = null
+    var userLevel = 0f
+        set(value) {
+            field = value.coerceIn(0f, 1f)
+        }
+    var voiceLevel = 0f
+        set(value) {
+            field = value.coerceIn(0f, 1f)
+        }
+
+    private var lastHeard: Long? = null
+    private var lastSaid: Long? = null
+    private val isTalking
+        get() = live?.look == LiveLook.TALKING && lastSaid.isWithin(TALKING_MS)
+    private val isListening
+        get() = isLit && !isTalking && lastHeard.isWithin(LISTENING_MS)
+    private val isLit get() = live?.look?.lit == true
+    private val workFade = Fade { live?.isHermesWorking ?: (mood == OrbMood.WORKING) }
+    private val newsFade = Fade { live == null && mood == OrbMood.UNREAD }
+    private val lightFade = Fade { isLit }
+    private val muteFade = Fade { live?.look == LiveLook.MUTED }
+    private val listenFade = Fade { isListening }
+    private val talkFade = Fade { isTalking }
+    private val rightFade = Fade { mirrored }
+    private val liveFades = listOf(lightFade, muteFade, listenFade, talkFade)
+    private val fades = liveFades + listOf(workFade, newsFade, rightFade)
+
+    val work get() = workFade.shown
+    val news get() = newsFade.shown
+    val light get() = lightFade.shown
+    val mute get() = muteFade.shown
+    val listening get() = listenFade.shown
+    val talking get() = talkFade.shown
+
+    /** From -1 at the left edge of the screen to 1 at the right one. */
+    val facing get() = 2 * rightFade.shown - 1
+    var heard = 0f
+        private set
+    var said = 0f
+        private set
+    val breath get() = (1 + sin(breathing * BREATHS).toFloat()) / 2
+
+    private var isDoubleBlink = false
+    private val blinks = Habit(
+        length = {
+            isDoubleBlink = random.nextFloat() < DOUBLE_BLINKS
+            if (isDoubleBlink) SECOND_BLINK + BLINK else BLINK
+        },
+        pause = { MIN_BLINK_PAUSE + (MAX_BLINK_PAUSE - MIN_BLINK_PAUSE) * random.nextFloat() }
+    )
+    private val waves = Habit(length = { WAVE }, pause = { WAVE_PAUSE })
+
+    /** How far the eyes are shut. */
+    val blink
+        get() = blinks.elapsed?.let {
+            if (isDoubleBlink) maxOf(lid(it), lid(it - SECOND_BLINK)) else lid(it)
+        } ?: 0f
+    private val wave
+        get() = waves.elapsed?.let {
+            sin(it * WAVE_SPEED) * smooth(it / WAVE_FADE) *
+                smooth((WAVE - it) / WAVE_FADE)
+        } ?: 0f
+
+    /** It looks away only to think, and less so while somebody talks. */
+    private val thinking get() = work * (1 - maxOf(listening, talking))
+
+    /** Which side it looks to while it thinks, from -1 to 1. */
+    var aside = 0f
+        private set
+    val gazeX get() = GAZE * thinking * aside
+    val gazeY get() = GAZE * thinking
+    val rise get() = HOP * said - SEAT
+
+    /** How far the head leans to the left, in radians. */
+    var lean = 0f
+        private set
+    val inner = PipHand(PipPose.REST.inner)
+    val outer = PipHand(PipPose.REST.outer)
+
+    /** How far the inner hand is turned to the left, in radians. */
+    val turn get() = -news * (WAVE_TILT + WAVE_TURN * wave)
+
+    private val liquid = OrbLiquid()
+    private var now = 0L
+    private var time = 0.0
+    private var breathing = 0.0
+    private var worked = 0.0
+    private var rolling = false
+
+    private val lively
+        get() = fades.any { it.moving } ||
+            maxOf(work, listening, talking) > 0f ||
+            maxOf(abs(heard - userShown), abs(said - voiceLevel * talking)) > SILENT ||
+            blinks.elapsed != null ||
+            waves.elapsed != null
+    private val userShown get() = if (isLit) userLevel else 0f
+
+    /** Frames per second, or null once it stands still. */
+    val frameRate: Int?
+        get() = when {
+            !liquid.still -> LIQUID_FRAME_RATE
+            lively -> FRAME_RATE
+            !rolling -> null
+            light > 0f -> ROLL_FRAME_RATE
+            else -> REST_FRAME_RATE
+        }
+    val settled get() = liquid.still && !lively
+    private var wasSettled = true
+
+    fun advance(now: Long, spot: OrbPlace?, rolling: Boolean) {
+        val elapsed = now - this.now
+        this.now = now
+        this.rolling = rolling
+        // Nothing was drawn meanwhile, so whatever starts now starts from here.
+        val step = if (wasSettled) MILLIS_PER_SECOND / FRAME_RATE else elapsed.toFloat()
+        val seconds = step.coerceAtMost(MAX_STEP_MS.toFloat()) / MILLIS_PER_SECOND
+        if (isLit && userLevel > SPEECH) lastHeard = now
+        if (voiceLevel > SILENT) lastSaid = now
+        val hadNews = newsFade.shown > 0f
+        val ease = easing(MOOD_RATE, seconds)
+        fades.forEach { it.advance(ease) }
+        heard = followVoice(heard, userShown, seconds)
+        said = followVoice(said, voiceLevel * talking, seconds)
+        liquid.advance(spot, elapsed)
+        time += seconds
+        worked = if (work > 0f) worked + seconds else 0.0
+        if (rolling) {
+            breathing += elapsed.coerceAtMost(MAX_STEP_MS) / MILLIS_PER_SECOND
+            fidget(elapsed / MILLIS_PER_SECOND, hasNewNews = !hadNews && news > 0f)
+        } else {
+            blinks.stop()
+            waves.stop()
+        }
+        pose()
+        wasSettled = settled
+    }
+
+    fun jumpToMood() {
+        lastHeard = null
+        lastSaid = null
+        heard = 0f
+        said = 0f
+        worked = 0.0
+        fades.forEach(Fade::jump)
+        blinks.stop()
+        waves.stop()
+        liquid.stop()
+        pose()
+    }
+
+    /** Leaves nothing of a Live look behind for when the bubble is next drawn. */
+    fun settleLive() {
+        lastHeard = null
+        lastSaid = null
+        liveFades.forEach(Fade::jump)
+    }
+
+    private fun fidget(seconds: Float, hasNewNews: Boolean) {
+        blinks.advance(seconds)
+        when {
+            news == 0f -> waves.stop()
+            hasNewNews -> waves.start()
+            else -> waves.advance(seconds)
+        }
+    }
+
+    private fun pose() {
+        val glance = worked * GLANCES
+        val side = if (floor(glance) % 2 == 0.0) -1f else 1f
+        aside = side * (2 * smooth((glance - floor(glance)).toFloat() / GLANCE_SHARE) - 1)
+        lean = LEAN * (work * aside + thinking * facing + listening * swing(NOD)) +
+            TALKING_LEAN * talking * swing(SWAY) -
+            DRAGGED_LEAN * liquid.lagX
+        poseHands()
+    }
+
+    private fun poseHands() {
+        val gesture = GESTURE * said
+        val covering = mute * (1 - work)
+        inner.apply {
+            rest()
+            reach(PipPose.THINK.inner, work)
+            reach(PipPose.WAVE.inner, news, WAVE_WIDTH * wave, -WAVE_DIP * abs(wave))
+            reach(PipPose.LISTEN.inner, listening, -NUDGE * heard, NUDGE * heard)
+            reach(
+                PipPose.TALK.inner,
+                talking,
+                -SPREAD * said,
+                gesture * (1 + swing(GESTURES))
+            )
+            reach(PipPose.COVER_EARS.inner, covering)
+            trail()
+        }
+        outer.apply {
+            rest()
+            // Below the mouth, which opens while it talks.
+            reach(
+                PipPose.THINK.outer,
+                work,
+                ASIDE_WIDTH * aside * thinking + 2 * SPREAD * talking,
+                tap() - TAP * talking
+            )
+            reach(
+                PipPose.TALK.outer,
+                talking * (1 - work),
+                SPREAD * said,
+                gesture * (1 + swing(GESTURES, ahead = PI / 2))
+            )
+            reach(PipPose.COVER_EARS.outer, covering)
+            trail()
+        }
+    }
+
+    /** Two taps on the chin and a pause. */
+    private fun tap(): Float {
+        val beat = (worked * TAP_ROUNDS % 1 * BEATS).toFloat()
+        return TAP * (bump(beat - 1) + bump(beat - 2))
+    }
+
+    private fun PipHand.trail() = shift(TRAIL * liquid.lagX * facing, TRAIL * liquid.lagY)
+
+    private fun swing(speed: Double, ahead: Double = 0.0) = sin(time * speed + ahead).toFloat()
+
+    private fun Long?.isWithin(gap: Long) = this != null && now - this < gap
+}
+
+private fun bump(x: Float) = exp(-x * x / TAP_WIDTH)
+
+private fun lid(elapsed: Float) = if (elapsed in 0f..BLINK) {
+    (1 - cos(2 * PI.toFloat() * elapsed / BLINK)).div(2).pow(LID_EASE)
+} else {
+    0f
+}
+
+private const val REST_FRAME_RATE = 4
+
+/** Quieter sounds are more often the room than the user. */
+private const val SPEECH = 0.25f
+
+// Long enough for the hands to stay where they are between two words.
+private const val LISTENING_MS = 900L
+private const val TALKING_MS = 500L
+
+// Speeds are in radians per second, and distances in radii of the bubble.
+private const val BREATHS = 1.8
+private const val HOP = 0.05f
+
+/** It sits a little low, which leaves room for a raised hand. */
+private const val SEAT = 0.06f
+
+private const val GAZE = 0.15f
+private const val GLANCES = 0.62
+private const val GLANCE_SHARE = 0.13f
+private const val ASIDE_WIDTH = 0.06f
+
+private const val TAP_ROUNDS = 0.42
+private const val BEATS = 6
+private const val TAP = 0.05f
+private const val TAP_WIDTH = 0.08f
+
+private const val LEAN = 0.1f
+private const val TALKING_LEAN = 0.05f
+private const val NOD = 1.2
+private const val SWAY = 2.3
+
+private const val NUDGE = 0.04f
+private const val SPREAD = 0.08f
+private const val GESTURE = 0.225f
+private const val GESTURES = 3.0
+
+private const val BLINK = 0.17f
+private const val LID_EASE = 0.3f
+private const val SECOND_BLINK = 0.3f
+private const val DOUBLE_BLINKS = 0.3f
+private const val MIN_BLINK_PAUSE = 2f
+private const val MAX_BLINK_PAUSE = 5f
+
+private const val WAVE = 1.35f
+private const val WAVE_PAUSE = 2.65f
+private const val WAVE_SPEED = 9.4f
+private const val WAVE_FADE = 0.18f
+private const val WAVE_WIDTH = 0.06f
+private const val WAVE_DIP = 0.02f
+private const val WAVE_TILT = 0.12f
+private const val WAVE_TURN = 0.38f
+
+// How far it leans back and its hands trail behind when it is moved.
+private const val DRAGGED_LEAN = 1.2f
+private const val TRAIL = 1.6f

@@ -1,0 +1,269 @@
+package io.jeph.apollo.assistant.orb.pip
+
+import io.jeph.apollo.assistant.orb.BubbleLook
+import io.jeph.apollo.assistant.orb.LiveLook
+import io.jeph.apollo.assistant.orb.OrbMood
+import io.jeph.apollo.assistant.orb.OrbPlace
+import io.jeph.apollo.overlay.FRAME_RATE
+import kotlin.math.abs
+import kotlin.random.Random
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PipMotionTest {
+    private val clocks = mutableMapOf<PipMotion, Long>()
+
+    @Test
+    fun shouldRaiseAHandForNews() {
+        val pip = pip().apply { mood = OrbMood.UNREAD }
+
+        pip.run(2_000)
+
+        assertTrue("hand at ${pip.inner.y}", pip.inner.y > 0.5f)
+    }
+
+    @Test
+    fun shouldWaveBrieflyAndThenHoldTheHandStill() {
+        val pip = pip().apply { mood = OrbMood.UNREAD }
+        pip.run(1_000)
+
+        val waving = pip.handTravel(300)
+        pip.run(500)
+        val holding = pip.handTravel(1_000)
+
+        assertTrue("moved by $waving", waving > 0.03f)
+        assertEquals(0f, holding, 0.005f)
+    }
+
+    @Test
+    fun shouldPutAHandOnItsChinWheneverHermesWorks() {
+        val inText = pip().apply { mood = OrbMood.WORKING }
+        val inACall = pip().apply { live = BubbleLook(LiveLook.LISTENING, isHermesWorking = true) }
+
+        inText.run(3_000)
+        inACall.run(3_000)
+
+        assertTrue("hand at ${inText.outer.x}", abs(inText.outer.x) < 0.1f)
+        assertEquals(inText.outer.x to inText.outer.y, inACall.outer.x to inACall.outer.y)
+    }
+
+    @Test
+    fun shouldGlowOnlyWhileTheCallHearsTheUser() {
+        val glow = LiveLook.entries.associateWith { look ->
+            pip().apply { live = BubbleLook(look, isHermesWorking = false) }
+                .apply { run(2_000) }.light
+        }
+
+        assertEquals(
+            mapOf(
+                LiveLook.RESTING to 0f,
+                LiveLook.LISTENING to 1f,
+                LiveLook.TALKING to 1f,
+                LiveLook.RESULT_NEXT to 1f,
+                LiveLook.MUTED to 0f
+            ),
+            glow
+        )
+    }
+
+    @Test
+    fun shouldListenWhileTheUserTalksAndShortlyAfter() {
+        val pip = inCall(LiveLook.LISTENING)
+        pip.userLevel = 0.6f
+        pip.run(1_000)
+        val during = pip.listening
+        pip.userLevel = 0f
+        pip.run(500)
+        val betweenWords = pip.listening
+        pip.run(2_000)
+
+        assertEquals(
+            listOf(1f, 1f, 0f),
+            listOf(during, betweenWords, pip.listening)
+        )
+    }
+
+    @Test
+    fun shouldNotTakeAQuietRoomForTheUser() {
+        val pip = inCall(LiveLook.LISTENING)
+        pip.userLevel = 0.15f
+
+        pip.run(1_000)
+
+        assertEquals(0f, pip.listening, 0f)
+    }
+
+    @Test
+    fun shouldListenWithOneHandAndThinkWithTheOther() {
+        val pip = inCall(LiveLook.LISTENING, isHermesWorking = true)
+        pip.userLevel = 0.6f
+
+        pip.run(2_000)
+
+        assertTrue("ear hand at ${pip.inner.y}", pip.inner.y > 0f)
+        assertTrue("chin hand at ${pip.outer.y}", pip.outer.y < -0.4f)
+        assertEquals("looks at the user", 0f, pip.gazeY, 0f)
+    }
+
+    @Test
+    fun shouldTalkOnlyWhileTheVoiceIsHeardAlthoughItsTurnGoesOn() {
+        val pip = inCall(LiveLook.TALKING)
+        pip.voiceLevel = 0.8f
+        pip.run(1_000)
+        val during = pip.talking
+        pip.voiceLevel = 0f
+        pip.run(2_000)
+
+        assertEquals(1f to 0f, during to pip.talking)
+    }
+
+    @Test
+    fun shouldNotListenToTheEchoOfTheVoice() {
+        val pip = inCall(LiveLook.TALKING)
+        pip.voiceLevel = 0.8f
+        pip.userLevel = 0.6f
+
+        pip.run(1_000)
+
+        assertEquals(0f, pip.listening, 0f)
+    }
+
+    @Test
+    fun shouldCoverBothEarsWhenMutedUnlessHermesWorks() {
+        val idle = inCall(LiveLook.MUTED)
+        val working = inCall(LiveLook.MUTED, isHermesWorking = true)
+
+        idle.run(2_000)
+        working.run(2_000)
+
+        assertTrue(minOf(idle.inner.y, idle.outer.y) > 0f)
+        assertTrue(maxOf(working.inner.y, working.outer.y) < -0.4f)
+    }
+
+    @Test
+    fun shouldBlinkNowAndThenAndNeverKeepItsEyesShut() {
+        val pip = pip()
+        val frames = pip.record(60_000) { it.blink }
+
+        val blinks = frames.zipWithNext().count { (before, after) -> before == 0f && after > 0f }
+
+        assertTrue("$blinks blinks a minute", blinks in 10..30)
+        val shut = frames.runningFold(0) { run, lid -> if (lid > 0f) run + 1 else 0 }.max() * 20
+        assertTrue("shut for $shut ms", shut < 200)
+    }
+
+    @Test
+    fun shouldDrawFewFramesAtRestAndNoneWithoutIdleMotion() {
+        val resting = pip()
+        val still = pip()
+        resting.run(100)
+
+        val rates = resting.record(20_000) { it.frameRate }
+        still.run(2_000, rolling = false)
+
+        assertEquals(setOf(4, FRAME_RATE), rates.toSet())
+        assertTrue(rates.count { it == 4 } > rates.size * 9 / 10)
+        assertNull(still.frameRate)
+    }
+
+    @Test
+    fun shouldHoldTheHandUpWithoutWavingWhenIdleMotionIsOff() {
+        val pip = pip().apply { mood = OrbMood.UNREAD }
+        pip.run(1_500, rolling = false)
+        val before = pip.inner.x
+        pip.run(5_000, rolling = false)
+
+        assertEquals(before, pip.inner.x, 0f)
+        assertNull(pip.frameRate)
+    }
+
+    @Test
+    fun shouldStartSmoothlyAfterARareFrame() {
+        val pip = pip()
+        pip.run(3_000, frameMs = 250)
+        pip.mood = OrbMood.UNREAD
+
+        pip.run(250, frameMs = 250)
+
+        assertTrue("raised by ${pip.news}", pip.news < 0.3f)
+    }
+
+    @Test
+    fun shouldLeanBackAndTrailItsHandsWhileItIsDragged() {
+        val pip = pip().apply { mirrored = true }
+        pip.run(2_000)
+        val (hand, lean) = pip.outer.x to pip.lean
+        repeat(10) { pip.step(20, OrbPlace(100f + 40 * it, 0f, 100f)) }
+
+        assertTrue("hand moved by ${pip.outer.x - hand}", pip.outer.x < hand - 0.05f)
+        assertTrue("leans by ${pip.lean - lean}", pip.lean > lean + 0.05f)
+    }
+
+    @Test
+    fun shouldTurnToTheMiddleOfTheScreenAtBothEdges() {
+        val pip = pip()
+        pip.run(2_000)
+        val atLeft = pip.facing
+        pip.mirrored = true
+        pip.run(2_000)
+
+        assertEquals(-1f to 1f, atLeft to pip.facing)
+    }
+
+    @Test
+    fun shouldShowTheWholeMoodAtOnceWithoutAnimation() {
+        val pip = pip().apply { mood = OrbMood.UNREAD }
+
+        pip.jumpToMood()
+
+        assertEquals(0.56f, pip.inner.y, 0.001f)
+    }
+
+    @Test
+    fun shouldLeaveNothingOfACallBehindWhenTheBubbleGoesAway() {
+        val pip = inCall(LiveLook.LISTENING)
+        pip.userLevel = 0.6f
+        pip.run(1_000)
+        pip.live = null
+
+        pip.settleLive()
+
+        assertEquals(listOf(0f, 0f), listOf(pip.light, pip.listening))
+    }
+
+    @Test
+    fun shouldStayPreciseAfterDaysOfWorking() {
+        val pip = pip().apply { mood = OrbMood.WORKING }
+        repeat(3_000_000) { pip.step(100) }
+
+        val steps = pip.record(5_000) { it.outer.y }.zipWithNext { a, b -> abs(a - b) }
+
+        assertTrue("jumped by ${steps.max()}", steps.max() < 0.02f)
+        assertTrue("moved by ${steps.sum()}", steps.sum() > 0.1f)
+    }
+
+    private fun pip() = PipMotion(Random(7))
+
+    private fun inCall(look: LiveLook, isHermesWorking: Boolean = false) =
+        pip().apply { live = BubbleLook(look, isHermesWorking) }
+
+    private fun PipMotion.handTravel(durationMs: Long) =
+        record(durationMs) { it.inner.x }.let { it.max() - it.min() }
+
+    private fun <T> PipMotion.record(durationMs: Long, value: (PipMotion) -> T) =
+        List((durationMs / 20).toInt()) {
+            step(20)
+            value(this)
+        }
+
+    private fun PipMotion.run(durationMs: Long, frameMs: Long = 20, rolling: Boolean = true) =
+        repeat((durationMs / frameMs).toInt()) { step(frameMs, rolling = rolling) }
+
+    private fun PipMotion.step(frameMs: Long, spot: OrbPlace? = null, rolling: Boolean = true) {
+        val now = (clocks[this] ?: 1_000L) + frameMs
+        clocks[this] = now
+        advance(now, spot, rolling)
+    }
+}

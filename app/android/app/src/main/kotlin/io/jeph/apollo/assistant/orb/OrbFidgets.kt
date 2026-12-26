@@ -1,7 +1,6 @@
 package io.jeph.apollo.assistant.orb
 
 import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -59,8 +58,6 @@ private enum class Fidget(val seconds: Float, val surge: Float) {
 
 private fun swell(progress: Float) =
     smooth(progress / SWELL) * smooth((1f - progress) / (1f - SWELL))
-
-private fun smooth(x: Float) = (1f - cos(x.coerceIn(0f, 1f) * TURN / 2)) / 2
 
 private const val MIN_PAUSE = 5f
 private const val MAX_PAUSE = 12f

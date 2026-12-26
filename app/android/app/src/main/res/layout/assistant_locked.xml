@@ -26,6 +26,7 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
             <io.jeph.apollo.assistant.orb.RestingOrbView
+                android:id="@+id/assistant_locked_bubble"
                 android:layout_width="64dp"
                 android:layout_height="64dp"
                 android:importantForAccessibility="no" />

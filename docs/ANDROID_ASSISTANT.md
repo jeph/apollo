@@ -31,6 +31,8 @@ In Live you talk with an OpenAI voice in real time. It handles small talk itself
 
 ### The bubble
 
+This is the classic style. [Pip](#pip) shows the same with a face and two hands.
+
 ![The bubble listening, talking, with Hermes working, muted and with a shared screen](mockups/renders/assistant-live-bubble.gif)
 
 | Look | Meaning |
@@ -49,7 +51,7 @@ In Live you talk with an OpenAI voice in real time. It handles small talk itself
 
 Results are still told while you're muted. With TalkBack, the bubble has these buttons and **Open chat** as actions with a name. **Hang up and remove bubble** does what the X does.
 
-Swiping Apollo out of the recent apps doesn't end the call. The bubble stays until you hang up. Afterwards the assistant's own bubble can still be there until you next open the assistant and close it without asking anything. Without the light inside, nothing is listening.
+Swiping Apollo out of the recent apps doesn't end the call. The bubble stays until you hang up. Afterwards the assistant's own bubble can still be there until you next open the assistant and close it without asking anything. Without the light, nothing is listening.
 
 ### While Hermes works
 
@@ -265,7 +267,7 @@ Apollo refuses these. Hermes has to leave them to you.
 
 ## Bubble
 
-The assistant has one animated bubble in the logo's colours. Chat bubbles keep their logo or emoji. In the sheet it is the first button of the row. A [Live call](#the-bubble) has looks and touches of its own.
+The assistant has one animated bubble. **Bubble style** in **Settings → Assistant** switches between the classic one in the logo's colours, described here, and [Pip](#pip). Chat bubbles keep their logo or emoji. In the sheet it is the first button of the row. A [Live call](#the-bubble) has looks and touches of its own.
 
 ![The assistant bubble resting, working and with a new reply](mockups/renders/assistant-bubble.gif)
 
@@ -289,9 +291,37 @@ When you close the assistant after asking something, in a new chat or an earlier
 - On Android 15 and later, the bubble on the edge of the screen tells Android how few frames it needs, so a screen that can refresh more slowly may do so.
 - The assistant role brings "Display over other apps" for Apollo, which the bubble needs. It needs no notification.
 
+### Pip
+
+Pip is a little character with a face and two hands. It is turned to the middle of the screen and looks at you. It only looks away while it thinks.
+
+![Pip in every state, in a chat and in a Live call](mockups/renders/assistant-pip.gif)
+
+| Look | Meaning |
+| --- | --- |
+| Rests and blinks now and then | Nothing is going on |
+| Taps its chin and looks up | Hermes works, in a chat or in a Live call |
+| Raises a hand and gives a small wave every few seconds | Something is new, or Hermes waits for your answer |
+| Glows | A Live call is on and Apollo listens. The glow is blue while you talk and pink while the voice does |
+| Holds a hand to its ear | You talk |
+| Moves its mouth and hands | The voice talks |
+| Gray, covers its ears | You're muted, or something else has the sound. While Hermes works, its hands are back at its chin |
+| A small badge at its hand | You're muted, or you share your screen |
+
+- One hand stays at its chin when somebody talks while Hermes works.
+- A result that waits until you pause has no look of its own.
+- When you drag it, it leans back and its hands trail behind.
+- At rest, it only moves to blink and wave, so it draws about a quarter as many frames as the classic bubble. The rules for Battery Saver, a locked phone and turned-off animations are the same.
+
+### Add a style
+
+1. Implement `BubbleFigure` in `app/android/app/src/main/kotlin/io/jeph/apollo/assistant/orb/` and add it to `BubbleStyle` there. It gets what the bubble has to show and draws it.
+2. Add the same name to `BubbleStyle` in `app/lib/assistant/domain/assistant_bubble.dart`. The analyzer then asks for its name and description in the settings.
+3. Add its picture as `app/assets/bubbles/<name>.png`.
+
 ## Tested
 
-Run on 2026-12-23 and 2026-12-24 on Android 17 emulators, with a real Hermes and scripted model replies. Screen capture also ran on Android 16. Live ran on Android 16, with a scripted voice in place of OpenAI's unless noted. Earlier builds of the assistant without Live also ran on a physical phone.
+Run from 2026-12-23 to 2026-12-26 on Android 17 emulators, with a real Hermes and scripted model replies. Screen capture also ran on Android 16. Live ran on Android 16, with a scripted voice in place of OpenAI's unless noted. Earlier builds of the assistant without Live also ran on a physical phone.
 
 | Area | Result |
 | --- | --- |
@@ -310,6 +340,7 @@ Run on 2026-12-23 and 2026-12-24 on Android 17 emulators, with a real Hermes and
 | Unsent messages | Text and a photo from the photo picker stayed in their chat after switching away and back, and after closing the sheet |
 | Both bubbles | The chat bubble and the assistant's bubble stayed on opposite edges. A reply that arrived with the sheet closed showed on both, and a tap opened that chat |
 | Bubble in a release build | On Android 17 with shrunk code, a reply still showed the droplet after Android had restarted Apollo and freed its memory. While dragged, the bubble's area stayed within 0.3% |
+| Pip | On Android 16, a question in the sheet, dragging, both edges, the lock screen, a restart and switching styles worked. In Live calls, talking, a result, muting, moving, sharing and hanging up did. At rest it drew about 300 frames a minute, and none in Battery Saver or with animations off |
 | Phone control, a whole task | On Android 17, Hermes looked, opened apps, tapped by number and by place, typed emoji, Chinese and German, sent a form, scrolled, went back and answered. The sheet closed at the first step, and neither the bubble nor the bar was in Hermes's pictures. Looking, tapping, typing, pausing and stopping also ran on Android 16 |
 | Ending phone control | Stop, the bubble on the X, a locked phone, opening Apollo, stopping the answer, a lost connection and turning the service off each removed the bar. Nothing was done afterwards, and what Hermes was told was true |
 | Pausing phone control | A touch paused it, also before the first step, and Resume went on. Touching the bar, the bubble or the sheet didn't pause it |

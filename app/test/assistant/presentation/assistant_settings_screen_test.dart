@@ -1,6 +1,7 @@
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
 import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
@@ -283,6 +284,45 @@ void main() {
       });
     }
 
+    testWidgets(
+      'should save the chosen style of the bubble and show its name',
+      (tester) async {
+        await pump(tester);
+        expect(find.text('Classic'), findsOneWidget);
+
+        await tester.tap(find.text('Bubble style'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Pip'));
+        await tester.pump();
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pumpAndSettle();
+
+        expect(bubble.chosenStyle, BubbleStyle.pip);
+        expect(find.text('Pip'), findsOneWidget);
+        expect(find.text('Classic'), findsNothing);
+      },
+    );
+
+    testWidgets('should keep the old style when the new one is not saved', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      bubble.savesStyle = false;
+      await pump(tester);
+
+      await tester.tap(find.text('Bubble style'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pip'));
+      await tester.pump();
+
+      expect(find.text('Couldn’t save this style. Try again.'), findsOneWidget);
+      expect(
+        tester.getSemantics(find.text('Classic')),
+        isSemantics(isChecked: true, isInMutuallyExclusiveGroup: true),
+      );
+      semantics.dispose();
+    });
+
     testWidgets('should put a switch back when saving fails', (tester) async {
       await pump(tester, repository: _BrokenPreferences());
 
@@ -302,7 +342,7 @@ void main() {
       final repository = _BrokenPreferences()..loads = false;
       platform.failure = AssistantFailure.failed;
       await pump(tester, repository: repository);
-      expect(find.text('Try again'), findsNWidgets(3));
+      expect(find.text('Try again'), findsNWidgets(4));
 
       platform.failure = null;
       repository.loads = true;

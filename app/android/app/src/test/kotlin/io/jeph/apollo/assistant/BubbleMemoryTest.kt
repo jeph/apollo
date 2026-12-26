@@ -1,5 +1,6 @@
 package io.jeph.apollo.assistant
 
+import io.jeph.apollo.assistant.orb.BubbleStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -48,6 +49,15 @@ class BubbleMemoryTest {
             listOf(null, "new", "chat:new", "chats", "inbox")
                 .map { BubbleMemory(mapOf("view" to it)) }
                 .map { it.showedNewChat to it.showedChat }
+        )
+    }
+
+    @Test
+    fun shouldShowTheChosenStyleOrTheClassicOne() {
+        assertEquals(
+            listOf(BubbleStyle.CLASSIC, BubbleStyle.PIP, BubbleStyle.CLASSIC),
+            listOf(null, "pip", "from a later version")
+                .map { BubbleMemory(mapOf("style" to it)).style }
         )
     }
 

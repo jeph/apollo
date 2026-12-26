@@ -8,6 +8,7 @@ import 'package:apollo/appearance/presentation/apollo_settings_page.dart';
 import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
+import 'package:apollo/assistant/presentation/bubble_style_page.dart';
 import 'package:apollo/assistant/presentation/live_settings_screen.dart';
 import 'package:apollo/phone_control/presentation/phone_control_section.dart';
 import 'package:apollo/phone_control/presentation/phone_control_settings_controller.dart';
@@ -50,6 +51,7 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
   AssistantState? _state;
   bool? _maySeeScreen;
   bool? _bubbleStays;
+  BubbleStyle? _bubbleStyle;
 
   @override
   void initState() {
@@ -89,6 +91,7 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
     unawaited(
       _run(_Request.loadPreferences, () async {
         _bubbleStays = await widget.ports.bubble.isAlwaysShown();
+        _bubbleStyle = await widget.ports.bubble.style();
         _maySeeScreen = await widget.ports.preferences.maySeeScreen();
       }, failure: 'Couldn’t load this setting. Try again.'),
     );
@@ -137,6 +140,11 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
     }
   }, failure: 'Couldn’t save this setting. Try again.');
 
+  Future<void> _saveStyle(BubbleStyle style) async {
+    await widget.ports.bubble.setStyle(style);
+    if (mounted) setState(() => _bubbleStyle = style);
+  }
+
   bool get _screenNeedsAccess =>
       (_maySeeScreen ?? false) && !(_state?.screenAccess ?? true);
 
@@ -145,7 +153,13 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
     title: 'Assistant',
     children: [
       ApolloGroupedCard(
-        rows: [_assistantRow(), _liveRow(), _bubbleRow(), _screenRow()],
+        rows: [
+          _assistantRow(),
+          _liveRow(),
+          _bubbleRow(),
+          _styleRow(),
+          _screenRow(),
+        ],
       ),
       const ApolloSettingsNote(
         'Android doesn’t let apps ask for this role. Apollo opens the '
@@ -181,19 +195,21 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
     icon: Icons.graphic_eq_rounded,
     title: 'Live',
     description: 'Talk with ${context.agentName} in real time',
-    onTap: () => Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => LiveSettingsScreen(
-          ports: widget.ports.live,
-          isDefaultAssistant: _state?.selected ?? false,
-        ),
+    onTap: () => _open(
+      LiveSettingsScreen(
+        ports: widget.ports.live,
+        isDefaultAssistant: _state?.selected ?? false,
       ),
     ),
-    trailing: Icon(
-      Icons.chevron_right_rounded,
-      color: context.apolloColors.ink2,
-    ),
+    trailing: _chevron,
   );
+
+  Widget get _chevron =>
+      Icon(Icons.chevron_right_rounded, color: context.apolloColors.ink2);
+
+  Future<void> _open(Widget page) =>
+      Navigator.of(context)
+          .push<void>(MaterialPageRoute<void>(builder: (_) => page));
 
   Widget _bubbleRow() {
     final needsRole = (_bubbleStays ?? false) && !(_state?.selected ?? true);
@@ -206,6 +222,25 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
       error: _errors[_Request.saveBubble],
       value: _bubbleStays,
       onToggle: _toggleBubble,
+    );
+  }
+
+  Widget _styleRow() {
+    final style = _bubbleStyle;
+    final loadError = _errors[_Request.loadPreferences];
+    return ApolloSettingRow(
+      icon: Icons.auto_awesome_outlined,
+      title: 'Bubble style',
+      description: style == null ? null : bubbleStyleName(style),
+      error: loadError,
+      onTap: style == null
+          ? null
+          : () =>
+                _open(BubbleStylePage(selected: style, onSelected: _saveStyle)),
+      trailing: style == null ? null : _chevron,
+      action: loadError == null
+          ? null
+          : (label: 'Try again', onPressed: _refresh),
     );
   }
 

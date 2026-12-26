@@ -1,5 +1,7 @@
 package io.jeph.apollo.assistant.orb
 
+import io.jeph.apollo.overlay.DOCK_REACH
+
 /** How far a Live bubble's stretch and glow reach from its centre, in dp. */
 internal const val LIVE_REACH = 50
 
@@ -14,3 +16,6 @@ internal enum class LiveLook(val mood: OrbMood, val lit: Boolean = true) {
 
 /** What the bubble shows during a Live call. A droplet circles it while Hermes is working. */
 internal data class BubbleLook(val look: LiveLook, val isHermesWorking: Boolean)
+
+/** Beyond this many dp the window of a docked bubble would cut the drawing off. */
+internal val BubbleLook?.reach get() = if (this == null) DOCK_REACH else LIVE_REACH

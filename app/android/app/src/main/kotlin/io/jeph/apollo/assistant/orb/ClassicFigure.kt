@@ -1,0 +1,48 @@
+package io.jeph.apollo.assistant.orb
+
+import android.content.res.Resources
+import android.graphics.Canvas
+import androidx.core.graphics.withTranslation
+
+/** A drop of liquid colour. */
+internal class ClassicFigure(resources: Resources) : BubbleFigure {
+    private val motion = OrbMotion()
+    private val muteBadge = MuteBadge(resources)
+    private val painter = OrbPainter(resources)
+
+    override var mood by motion::mood
+    override var mirrored by motion::mirrored
+    override var live: BubbleLook? = null
+        set(value) {
+            field = value
+            motion.droplet.working = value?.isHermesWorking == true
+            motion.muted = value?.look == LiveLook.MUTED
+            motion.lit = value?.look?.lit == true
+            if (value?.look == LiveLook.RESULT_NEXT) motion.droplet.land()
+        }
+    override val settled by motion::settled
+    override val frameRate by motion::frameRate
+    override val sharingBadge = BadgePlace(x = -22f, y = 22f, radius = 14f)
+
+    override fun hear(user: Float, voice: Float) {
+        motion.userLevel = user
+        motion.voiceLevel = voice
+    }
+
+    override fun settleLive() = motion.settleLive()
+
+    override fun advance(now: Long, spot: OrbPlace?, rolling: Boolean) {
+        motion.rolling = rolling
+        motion.advance(now, spot)
+    }
+
+    override fun jumpToMood() = motion.jumpToMood()
+
+    override fun draw(canvas: Canvas, place: OrbPlace) {
+        val side = place.diameter / ORB_BODY_RATIO
+        canvas.withTranslation(place.centerX - side / 2, place.centerY - side / 2) {
+            painter.draw(this, side, motion, live.reach)
+        }
+        if (motion.grey > 0f) muteBadge.draw(canvas, place, motion.grey)
+    }
+}

@@ -220,6 +220,8 @@ final class MemoryAssistantViewRepository implements AssistantViewRepository {
 final class MemoryAssistantBubbleRepository
     implements AssistantBubbleRepository {
   bool alwaysShown = false;
+  BubbleStyle chosenStyle = BubbleStyle.classic;
+  bool savesStyle = true;
   final List<AssistantBubbleReport> reports = [];
   bool hasChats = false;
 
@@ -229,6 +231,13 @@ final class MemoryAssistantBubbleRepository
   @override
   Future<void> setAlwaysShown({required bool shown}) async =>
       alwaysShown = shown;
+
+  @override
+  Future<BubbleStyle> style() async => chosenStyle;
+
+  @override
+  Future<void> setStyle(BubbleStyle style) async =>
+      savesStyle ? chosenStyle = style : throw const FormatException();
 
   @override
   Future<void> report(AssistantBubbleReport report) async {

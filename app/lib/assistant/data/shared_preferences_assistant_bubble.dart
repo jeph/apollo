@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_android/shared_preferences_android.dart';
 
 const _alwaysKey = 'always';
+const _styleKey = 'style';
 const _pairedKey = 'paired';
 const _lastKey = 'last';
 const _questionKey = 'question';
@@ -35,6 +36,15 @@ final class SharedPreferencesAssistantBubble()
   @override
   Future<void> setAlwaysShown({required bool shown}) =>
       _preferences.setBool(_alwaysKey, shown);
+
+  @override
+  Future<BubbleStyle> style() async =>
+      BubbleStyle.values.asNameMap()[await _preferences.getString(_styleKey)] ??
+      BubbleStyle.classic;
+
+  @override
+  Future<void> setStyle(BubbleStyle style) =>
+      _preferences.setString(_styleKey, style.name);
 
   @override
   Future<void> report(AssistantBubbleReport report) =>

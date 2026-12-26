@@ -40,6 +40,21 @@ void main() {
       expect(await bubble.isAlwaysShown(), isTrue);
     });
 
+    test(
+      'should keep the chosen style and start with the classic one',
+      () async {
+        expect(await bubble.style(), BubbleStyle.classic);
+        await bubble.setStyle(BubbleStyle.pip);
+        expect(await bubble.style(), BubbleStyle.pip);
+      },
+    );
+
+    test('should show the classic style in place of an unknown one', () async {
+      await SharedPreferencesAsync().setString('style', 'from a later version');
+
+      expect(await bubble.style(), BubbleStyle.classic);
+    });
+
     test('should leave Android the news and the last chat', () async {
       await report({'lunch': _news(1000, 7), 'travel': _news(2000)});
 
@@ -123,12 +138,16 @@ void main() {
       });
     }
 
-    test('should forget the chats of a gateway, but not the setting', () async {
-      await bubble.setAlwaysShown(shown: true);
-      await report({'lunch': _news(1000, 7)}, needsAnswer: true);
-      await bubble.forgetChats();
+    test(
+      'should forget the chats of a gateway, but not the settings',
+      () async {
+        await bubble.setAlwaysShown(shown: true);
+        await bubble.setStyle(BubbleStyle.pip);
+        await report({'lunch': _news(1000, 7)}, needsAnswer: true);
+        await bubble.forgetChats();
 
-      expect(await stored(), {'always': true});
-    });
+        expect(await stored(), {'always': true, 'style': 'pip'});
+      },
+    );
   });
 }

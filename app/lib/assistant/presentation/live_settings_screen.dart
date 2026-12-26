@@ -1,11 +1,11 @@
 import 'dart:async';
 
+import 'package:apollo/appearance/presentation/apollo_choice_page.dart';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_setting_row.dart';
 import 'package:apollo/appearance/presentation/apollo_settings_page.dart';
 import 'package:apollo/assistant/presentation/live_notice.dart';
-import 'package:apollo/assistant/presentation/live_voice_screen.dart';
 import 'package:apollo/live/domain/live_settings.dart';
 import 'package:apollo/live/domain/live_setup.dart';
 import 'package:material_ui/material_ui.dart';
@@ -96,10 +96,21 @@ class _LiveSettingsScreenState() extends State<LiveSettingsScreen> {
   Future<void> _chooseVoice(LiveSetup setup) =>
       Navigator.of(context).push<void>(
         MaterialPageRoute<void>(
-          builder: (_) => LiveVoiceScreen(
-            voices: setup.voices,
+          builder: (_) => ApolloChoicePage(
+            title: 'Voice',
+            choices: [
+              for (final voice in setup.voices)
+                (
+                  value: voice,
+                  title: _voiceName(voice),
+                  description: null,
+                  picture: null,
+                ),
+            ],
             selected: _voiceOf(setup),
             onSelected: _saveVoice,
+            failure: 'Couldn’t save this voice. Try again.',
+            note: 'You hear it from your next Live call.',
           ),
         ),
       );
@@ -163,7 +174,7 @@ class _LiveSettingsScreenState() extends State<LiveSettingsScreen> {
       title: 'Voice',
       description: voice == null
           ? 'You can choose once Live is ready'
-          : liveVoiceName(voice),
+          : _voiceName(voice),
       action: setup == null
           ? null
           : (label: 'Choose', onPressed: () => unawaited(_chooseVoice(setup))),
@@ -209,6 +220,10 @@ class _LiveSettingsScreenState() extends State<LiveSettingsScreen> {
     );
   }
 }
+
+/// OpenAI's voices are named by a single lowercase word.
+String _voiceName(String voice) =>
+    '${voice[0].toUpperCase()}${voice.substring(1)}';
 
 String _describe(LiveSetupFailure failure) => switch (failure) {
   LiveSetupFailure.offline => 'Apollo isn’t connected to Hermes',
