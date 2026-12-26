@@ -1,5 +1,8 @@
 package io.jeph.apollo.assistant.orb.pip
 
+import kotlin.math.cos
+import kotlin.math.sin
+
 /** In radii of the bubble from its centre, with y pointing up. */
 internal data class Spot(val x: Float, val y: Float)
 
@@ -61,6 +64,23 @@ internal enum class PipPose(val inner: HandPlace, val outer: HandPlace) {
             turned = Spot(x = 0.66f, y = 0.08f),
             ahead = Spot(x = 0.76f, y = 0.09f)
         )
+    ),
+    STRETCH(
+        inner = HandPlace(
+            turned = Spot(x = -0.82f, y = 0.74f),
+            ahead = Spot(x = -0.82f, y = 0.74f)
+        ),
+        outer = HandPlace(
+            turned = Spot(x = 0.64f, y = 0.76f),
+            ahead = Spot(x = 0.82f, y = 0.74f)
+        )
+    ),
+    RUB_EYE(
+        inner = HandPlace(
+            turned = Spot(x = -0.5f, y = 0.02f),
+            ahead = Spot(x = -0.27f, y = 0.02f)
+        ),
+        outer = REST.outer
     )
 }
 
@@ -88,4 +108,18 @@ internal class PipHand(private val rest: HandPlace) {
         x += byX
         y += byY
     }
+
+    /** Stays at a body that leans to the left and is squashed towards its lowest point. */
+    fun follow(lean: Float, squash: Float) {
+        val leftward = x * cos(lean) - y * sin(lean)
+        val upward = x * sin(lean) + y * cos(lean)
+        x = leftward * (1 + PIP_WIDENING * squash)
+        y = (upward + PIP_SIZE) * (1 - squash) - PIP_SIZE
+    }
 }
+
+/** The radius of the body. */
+internal const val PIP_SIZE = 0.82f
+
+/** How much wider the body gets for how much lower it gets. */
+internal const val PIP_WIDENING = 0.6f

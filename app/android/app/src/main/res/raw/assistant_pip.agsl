@@ -20,8 +20,18 @@ uniform float lean;
 uniform float2 inner;
 uniform float2 outer;
 uniform float innerTurn;
+uniform float bodySize;
+uniform float widening;
+uniform float squash;
+// The inner side comes first.
+uniform float2 joy;
+uniform float2 doze;
+uniform float2 dreams;
+uniform float rest;
+uniform float drowsy;
+uniform float yawn;
+uniform float snore;
 
-const float SIZE = 0.82;
 // How far the head is turned to the middle of the screen.
 const float TURNED = 0.34;
 const float3 BLUE = float3(0.27, 0.45, 1.0);
@@ -31,6 +41,7 @@ const float3 ROSE = float3(1.0, 0.3, 0.58);
 const float3 CYAN = float3(0.36, 0.88, 1.0);
 const float3 MILK = float3(1.0, 0.95, 0.99);
 const float3 NIGHT = float3(0.08, 0.05, 0.2);
+const float3 DREAM = float3(0.66, 0.5, 1.0);
 
 float2x2 turn(float a) {
     return float2x2(cos(a), -sin(a), sin(a), cos(a));
@@ -78,16 +89,30 @@ float4 eyes(float2 f) {
     float2 e = f - 0.75 * gaze - float2(0.0, 0.1);
     float2 at = float2(e.x - sign(e.x) * 0.29, e.y);
     float grow = 1.0 + 0.1 * listening + 0.16 * heard + 0.12 * news - 0.05 * mute;
-    float2 size = float2(0.125, 0.204) * grow * float2(1.0 + 0.12 * blink, 1.0 - 0.9 * blink);
+    float2 wide = float2(0.125, 0.204) * grow * float2(1.0 + 0.12 * blink, 1.0 - 0.9 * blink);
     // The head points away, so the pupils look back at the user.
     float2 pupil = at - float2(0.03 * facing, 0.0) - gaze * float2(0.24, 0.32);
     float3 iris = mix(float3(0.42, 0.28, 0.86), float3(0.6, 0.42, 1.0), fall(-0.2, 0.05, at.y));
-    float3 color = mix(iris, float3(0.055, 0.035, 0.15), cover(pill(pupil, size * float2(0.72, 0.8))));
+    float3 color = mix(iris, float3(0.055, 0.035, 0.15), cover(pill(pupil, wide * float2(0.72, 0.8))));
     float big = cover(length(pupil - float2(-0.026, 0.085)) - 0.038 * (1.0 + 0.35 * news));
     float small = cover(length(pupil - float2(0.03, -0.075)) - 0.02 * (1.0 + news));
     float open = 1.0 - step(0.3, blink);
     color = mix(color, float3(1.0), max(big, small * max(light, news)) * open * (1.0 - 0.5 * mute));
-    return paint(color, cover(pill(at, size)));
+    bool isInner = (e.x < 0.0) == (handed > 0.5);
+    float glad = isInner ? joy.x : joy.y;
+    float tired = isInner ? doze.x : doze.y;
+    float happy = smoothstep(0.35, 0.65, glad);
+    float smile = max(abs(length((at - float2(0.0, -0.1)) * float2(1.0, 0.9)) - 0.13) - 0.03, -0.08 - at.y);
+    // The lid comes down flat, lower on the outside, and ends as a soft curve.
+    float bend = at.x / 0.125;
+    float lidded = smoothstep(0.1, 0.4, tired) * (1.0 - smoothstep(0.6, 1.0, tired));
+    float edge = at.y - mix(0.23, -0.1, tired) - 0.055 * smoothstep(0.5, 1.0, tired) * bend * bend;
+    edge += 0.03 * bend * sign(e.x) * lidded;
+    float lash = cover(max(abs(edge) - 0.02, abs(at.x) - 0.135)) * smoothstep(0.08, 0.2, tired);
+    float ball = cover(pill(at, wide * float2(1.0, 1.0 - 0.9 * glad)));
+    ball *= mix(1.0, cover(edge), step(0.001, tired)) * (1.0 - smoothstep(0.85, 1.0, tired));
+    float4 awake = over(paint(NIGHT, lash), paint(color, ball));
+    return over(paint(NIGHT, cover(smile) * happy), awake * (1.0 - happy));
 }
 
 float4 mouth(float2 m) {
@@ -99,7 +124,12 @@ float4 mouth(float2 m) {
     float grin = max(length((m - float2(0.0, 0.07)) * float2(0.92, 1.0)) - 0.2, m.y - 0.06);
     float tongue = length((m - float2(0.0, -0.13 - 0.05 * said)) * float2(0.8, 1.0)) - 0.07;
     float3 inside = mix(NIGHT, ROSE, fall(0.0, 0.05, tongue));
-    float4 c = paint(NIGHT, cover(smile) * quiet * (1.0 - news) * (1.0 - work));
+    float gape = smoothstep(0.0, 0.12, yawn);
+    float wide = 0.1 * (length(m / float2(0.05 + 0.07 * yawn, 0.02 + 0.13 * yawn)) - 1.0);
+    float tip = length((m - float2(0.0, -0.13)) * float2(0.8, 1.0)) - 0.07;
+    float4 c = paint(NIGHT, cover(smile) * quiet * (1.0 - news) * (1.0 - work) * (1.0 - gape) * (1.0 - drowsy));
+    c = over(paint(NIGHT, cover(pill(m, float2(0.062, 0.022))) * drowsy * (1.0 - gape)), c);
+    c = over(paint(mix(NIGHT, ROSE, fall(0.0, 0.05, tip)), cover(wide) * gape), c);
     c = over(paint(NIGHT, cover(hum) * quiet * work), c);
     c = over(paint(NIGHT, cover(oh) * listening), c);
     c = over(paint(inside, cover(open) * talking), c);
@@ -120,7 +150,7 @@ float4 withGlow(float4 c, float r) {
     float3 tint = mix(mix(VIOLET, PINK, 0.22) + 0.12, CYAN, 0.85 * listening);
     tint = min(mix(tint, PINK, 0.85 * talking), 1.0);
     float halo = (0.62 + 0.13 * breath + 0.4 * loud) * exp(-max(0.0, r - 1.0) * (4.4 - 1.8 * loud));
-    float edge = reach / SIZE;
+    float edge = reach / bodySize;
     halo = min(light * halo, 0.95) * fall(edge - 0.45, edge, r);
     c = over(c, paint(tint, halo));
     return over(paint(mix(tint, MILK, 0.55), light * 0.75 * bump(r - 0.985, 0.045) * step(r, 1.0)), c);
@@ -139,12 +169,39 @@ float4 withHands(float4 c, float2 p) {
     return over(mitt(turn(innerTurn * (handed - 1.0)) * (p - right), rightSize), c);
 }
 
+float4 bubble(float2 p, float inward) {
+    float2 q = (p - float2(-0.3 * facing - 0.9 * snore * inward, -0.17 - 0.7 * snore)) / snore;
+    float r = length(q);
+    float shine = bump(length(q - float2(-0.35, 0.4)), 0.25);
+    float there = cover((r - 1.0) * snore);
+    float solid = clamp(0.38 + 0.5 * smoothstep(0.7, 1.0, r) + shine, 0.0, 1.0);
+    return paint(mix(float3(0.72, 0.9, 1.0), float3(1.0), shine), there * solid);
+}
+
+float stroke(float2 p, float2 from, float2 to) {
+    float2 way = to - from;
+    return length(p - from - way * clamp(dot(p - from, way) / dot(way, way), 0.0, 1.0));
+}
+
+// A z that rises from the head and fades. In the open assistant it starts outside the ring.
+float4 dream(float2 p, float inward, float way) {
+    float2 at = mix(float2(-0.78, 1.08), float2(-0.62, 0.72), abs(facing));
+    at += float2(-0.27 * way + 0.05 * sin(way * 7.0), 0.4 * way);
+    float tall = 0.07 + 0.045 * way;
+    float2 q = (p - at * float2(inward, 1.0)) / tall;
+    float d = min(stroke(q, float2(-0.7, 0.8), float2(0.7, 0.8)), stroke(q, float2(-0.7, -0.8), float2(0.7, -0.8)));
+    d = min(d, stroke(q, float2(0.7, 0.8), float2(-0.7, -0.8)));
+    return paint(DREAM, cover((d - 0.27) * tall) * rest * smoothstep(0.0, 0.2, way) * fall(0.65, 1.0, way));
+}
+
 half4 main(float2 position) {
     float2 p = (float2(position.x, side - position.y) / side * 2.0 - 1.0) / bodyRatio;
     p.y -= rise;
-    float2 q = turn(lean) * p / SIZE;
+    // It stays on its lowest point while it gets flatter or taller.
+    float2 body = float2(p.x / (1.0 + widening * squash), (p.y + bodySize) / (1.0 - squash) - bodySize);
+    float2 q = turn(lean) * body / bodySize;
     float r = length(q);
-    float4 c = paint(skin(q), cover((r - 1.0) * SIZE));
+    float4 c = paint(skin(q), cover((r - 1.0) * bodySize));
 
     float yaw = TURNED * facing;
     float2 f = float2(q.x * cos(yaw) + sqrt(max(0.0, 1.0 - dot(q, q))) * sin(yaw), q.y);
@@ -152,7 +209,10 @@ half4 main(float2 position) {
     c = over(mouth(f - 0.6 * gaze - float2(0.0, -0.29)) * front, c);
     c = over(eyes(f) * front, c);
     c = withGlow(c, r);
+    float inward = 2.0 * handed - 1.0;
+    if (snore > 0.0) c = over(bubble(p, inward), c);
     c = withHands(c, p);
+    if (dreams.x > 0.0) c = over(dream(p, inward, dreams.x), over(dream(p, inward, dreams.y), c));
 
     float grey = 0.72 * dot(c.rgb, float3(0.25, 0.65, 0.1)) + 0.1 * c.a;
     c.rgb = mix(c.rgb, float3(grey), mute);

@@ -293,7 +293,7 @@ When you close the assistant after asking something, in a new chat or an earlier
 
 ### Pip
 
-Pip is a little character with a face and two hands. At the edge of the screen it is turned to the middle and looks at you. In the open assistant it faces you. It only looks away while it thinks.
+Pip is a little character with a face and two hands. At the edge of the screen it is turned to the middle and looks at you. In the open assistant it faces you.
 
 ![Pip in every state at the edge of the screen, in a chat and in a Live call](mockups/renders/assistant-pip.gif)
 
@@ -301,7 +301,7 @@ Pip is a little character with a face and two hands. At the edge of the screen i
 
 | Look | Meaning |
 | --- | --- |
-| Rests and blinks now and then | Nothing is going on |
+| Breathes, blinks and makes a small move now and then | Nothing is going on |
 | Taps its chin and looks up | Hermes works, in a chat or in a Live call |
 | Raises a hand and gives a small wave every few seconds | Something is new, or Hermes waits for your answer |
 | Glows | A Live call is on and Apollo listens. The glow is blue while you talk and pink while the voice does |
@@ -315,7 +315,16 @@ Pip is a little character with a face and two hands. At the edge of the screen i
 - One hand stays at its chin when somebody talks while Hermes works.
 - A result that waits until you pause has no look of its own.
 - When you drag it, it leans back and its hands trail behind.
-- At rest, it only moves to blink and wave, so it draws about a quarter as many frames as the classic bubble. The rules for Battery Saver, a locked phone and turned-off animations are the same.
+- Every 8 to 20 seconds at rest it makes one of ten calm moves, such as a wink, a tilt of its head or a look around. A big stretch comes half as often as the others.
+- After three quiet minutes it gets sleepy. Every other move is then one of ten sleepy ones, such as a yawn or a short nap.
+- It is wide awake again as soon as you touch it, a reply arrives or Hermes works. It makes none of these moves during a Live call.
+- It draws fewer frames at rest than the classic bubble. The rules for Battery Saver, a locked phone and turned-off animations are the same.
+
+![Pip's calm and sleepy moves at the edge of the screen](mockups/renders/assistant-pip-idle.gif)
+
+![The same moves in the open assistant](mockups/renders/assistant-pip-idle-open.gif)
+
+To add a move, add an entry to `IdleMove` in `app/android/app/src/main/kotlin/io/jeph/apollo/assistant/orb/pip/`. A raised hand, a hand at the chin or the ear and covered ears already mean something, so no move may look like them.
 
 ### Add a style
 
@@ -344,7 +353,7 @@ Run from 2026-12-23 to 2026-12-26 on Android 17 emulators, with a real Hermes an
 | Unsent messages | Text and a photo from the photo picker stayed in their chat after switching away and back, and after closing the sheet |
 | Both bubbles | The chat bubble and the assistant's bubble stayed on opposite edges. A reply that arrived with the sheet closed showed on both, and a tap opened that chat |
 | Bubble in a release build | On Android 17 with shrunk code, a reply still showed the droplet after Android had restarted Apollo and freed its memory. While dragged, the bubble's area stayed within 0.3% |
-| Pip | On Android 16, a question in the sheet, dragging, both edges, the lock screen, a restart and switching styles worked. In Live calls, talking, a result, muting, moving, sharing and hanging up did. At rest it drew about 300 frames a minute, and none in Battery Saver, with animations off or while muted and silent. In a silent call it drew 20 a second. It turned smoothly between the edge and the open assistant |
+| Pip | On Android 16, a question in the sheet, dragging, both edges, the lock screen, a restart and switching styles worked. In Live calls, talking, a result, muting, moving, sharing and hanging up did. All 20 moves at rest played at the edge and in the open assistant, and gave way to a drag, an answer and a new reply. At rest it drew about 700 frames a minute at the edge, and the classic bubble about 1,360. It drew none in Battery Saver, with animations off or while muted and silent. In a silent call it drew 20 a second. It turned smoothly between the edge and the open assistant |
 | Phone control, a whole task | On Android 17, Hermes looked, opened apps, tapped by number and by place, typed emoji, Chinese and German, sent a form, scrolled, went back and answered. The sheet closed at the first step, and neither the bubble nor the bar was in Hermes's pictures. Looking, tapping, typing, pausing and stopping also ran on Android 16 |
 | Ending phone control | Stop, the bubble on the X, a locked phone, opening Apollo, stopping the answer, a lost connection and turning the service off each removed the bar. Nothing was done afterwards, and what Hermes was told was true |
 | Pausing phone control | A touch paused it, also before the first step, and Resume went on. Touching the bar, the bubble or the sheet didn't pause it |

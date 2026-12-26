@@ -1,6 +1,7 @@
 package io.jeph.apollo.assistant.orb.pip
 
 import io.jeph.apollo.assistant.orb.BubbleLook
+import io.jeph.apollo.assistant.orb.LIQUID_FRAME_RATE
 import io.jeph.apollo.assistant.orb.LiveLook
 import io.jeph.apollo.assistant.orb.OrbEdge
 import io.jeph.apollo.assistant.orb.OrbMood
@@ -185,7 +186,7 @@ class PipMotionTest {
         val pip = pip()
         while (pip.blink < 0.5f) pip.step(20)
 
-        val lids = pip.record(400, rolling = false) { it.blink }
+        val lids = pip.record(1_000, rolling = false) { it.blink }
 
         assertTrue("eyes snapped open to ${lids.first()}", lids.first() > 0.2f)
         assertEquals(0f, lids.last(), 0f)
@@ -213,8 +214,8 @@ class PipMotionTest {
         val rates = resting.record(20_000) { it.frameRate }
         still.run(2_000, rolling = false)
 
-        assertEquals(setOf(4, FRAME_RATE), rates.toSet())
-        assertTrue(rates.count { it == 4 } > rates.size * 9 / 10)
+        assertEquals(setOf(8, FRAME_RATE), rates.dropWhile { it == LIQUID_FRAME_RATE }.toSet())
+        assertTrue(rates.count { it == 8 } > rates.size * 2 / 3)
         assertNull(still.frameRate)
     }
 

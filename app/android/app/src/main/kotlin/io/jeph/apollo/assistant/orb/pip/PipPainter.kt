@@ -13,6 +13,8 @@ internal class PipPainter(resources: Resources) {
         resources.openRawResource(R.raw.assistant_pip).bufferedReader().use { it.readText() }
     ).apply {
         setFloatUniform("bodyRatio", ORB_BODY_RATIO)
+        setFloatUniform("bodySize", PIP_SIZE)
+        setFloatUniform("widening", PIP_WIDENING)
     }
     private val paint = Paint().also { it.shader = shader }
 
@@ -39,6 +41,22 @@ internal class PipPainter(resources: Resources) {
         shader.setFloatUniform("inner", motion.inner.x, motion.inner.y)
         shader.setFloatUniform("outer", motion.outer.x, motion.outer.y)
         shader.setFloatUniform("innerTurn", motion.turn)
+        shader.setFloatUniform("squash", motion.squash)
+        setIdle(motion.idle)
         canvas.drawRect(0f, 0f, side, side, paint)
+    }
+
+    private fun setIdle(idle: PipIdle) {
+        shader.setFloatUniform("joy", idle[IdlePart.JOY_INNER], idle[IdlePart.JOY_OUTER])
+        shader.setFloatUniform("doze", idle[IdlePart.DOZE_INNER], idle[IdlePart.DOZE_OUTER])
+        shader.setFloatUniform(
+            "dreams",
+            idle.whole(IdlePart.DREAM_ONE),
+            idle.whole(IdlePart.DREAM_TWO)
+        )
+        shader.setFloatUniform("rest", idle.rest)
+        shader.setFloatUniform("drowsy", idle.drowsy)
+        shader.setFloatUniform("yawn", idle[IdlePart.YAWN])
+        shader.setFloatUniform("snore", idle[IdlePart.SNORE])
     }
 }

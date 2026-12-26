@@ -18,10 +18,8 @@ import io.jeph.apollo.assistant.orb.smooth
 import io.jeph.apollo.overlay.FRAME_RATE
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
-import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -94,9 +92,11 @@ internal class PipMotion(random: Random = Random.Default) {
         pause = { MIN_BLINK_PAUSE + (MAX_BLINK_PAUSE - MIN_BLINK_PAUSE) * random.nextFloat() }
     )
     private val waves = Habit(length = { WAVE }, pause = { WAVE_PAUSE })
+    val idle = PipIdle(random)
 
     /** How far the eyes are shut. */
-    val blink
+    val blink get() = maxOf(idle[IdlePart.BLINK], habitualBlink)
+    private val habitualBlink
         get() = blinks.elapsed?.let {
             if (isDoubleBlink) maxOf(lid(it), lid(it - SECOND_BLINK)) else lid(it)
         } ?: 0f
@@ -112,9 +112,15 @@ internal class PipMotion(random: Random = Random.Default) {
     /** Which side it looks to while it thinks, from -1 to 1. */
     var aside = 0f
         private set
-    val gazeX get() = GAZE * thinking * aside
-    val gazeY get() = GAZE * thinking
-    val rise get() = HOP * said - SEAT
+    val gazeX get() = GAZE * thinking * aside + inward * idle[IdlePart.GAZE_X]
+    val gazeY get() = GAZE * thinking + idle[IdlePart.GAZE_Y]
+    val rise get() = HOP * said - SEAT + idle[IdlePart.RISE]
+
+    /** 1 with the inner hand on the left and -1 with it on the right. */
+    private val inward get() = 2 * handed - 1
+
+    /** How much lower the body is than when it is round. It breathes at rest. */
+    val squash get() = idle[IdlePart.SQUASH] - idle.breath()
 
     /** How far the head leans to the left, in radians. */
     var lean = 0f
@@ -137,7 +143,8 @@ internal class PipMotion(random: Random = Random.Default) {
             maxOf(work, listening, talking) > 0f ||
             maxOf(abs(heard - userShown), abs(said - voiceLevel * talking)) > SILENT ||
             blinks.elapsed != null ||
-            waves.elapsed != null
+            waves.elapsed != null ||
+            idle.moving
     private val userShown get() = if (isLit) userLevel else 0f
 
     /** Frames per second, or null once it stands still. */
@@ -147,6 +154,7 @@ internal class PipMotion(random: Random = Random.Default) {
             lively -> FRAME_RATE
             !rolling -> null
             light > 0f -> ROLL_FRAME_RATE
+            idle.rest > 0f -> BREATH_FRAME_RATE
             else -> REST_FRAME_RATE
         }
     val settled get() = liquid.still && !lively
@@ -167,6 +175,8 @@ internal class PipMotion(random: Random = Random.Default) {
         heard = followVoice(heard, userShown, seconds)
         said = followVoice(said, voiceLevel * talking, seconds)
         liquid.advance(spot, elapsed)
+        val isAtRest = live == null && mood == OrbMood.RESTING && rolling && liquid.still
+        idle.advance(elapsed / MILLIS_PER_SECOND, ease, isAtRest)
         time += seconds
         worked = if (work > 0f) worked + seconds else 0.0
         if (rolling) {
@@ -189,6 +199,7 @@ internal class PipMotion(random: Random = Random.Default) {
         fades.forEach(Fade::jump)
         blinks.stop()
         waves.stop()
+        idle.jump()
         liquid.stop()
         pose()
     }
@@ -201,7 +212,7 @@ internal class PipMotion(random: Random = Random.Default) {
     }
 
     private fun fidget(seconds: Float, hasNewNews: Boolean) {
-        blinks.advance(seconds)
+        if (idle.isPlaying) blinks.finish(seconds) else blinks.advance(seconds)
         when {
             news == 0f -> waves.stop()
             hasNewNews -> waves.start()
@@ -215,7 +226,8 @@ internal class PipMotion(random: Random = Random.Default) {
         aside = side * (2 * smooth((glance - floor(glance)).toFloat() / GLANCE_SHARE) - 1)
         lean = LEAN * (work * aside + thinking * facing + listening * swing(NOD)) +
             TALKING_LEAN * talking * swing(SWAY) -
-            DRAGGED_LEAN * liquid.lagX
+            DRAGGED_LEAN * liquid.lagX +
+            inward * idle[IdlePart.LEAN]
         poseHands()
     }
 
@@ -235,6 +247,10 @@ internal class PipMotion(random: Random = Random.Default) {
                 gesture * (1 + swing(GESTURES))
             )
             reach(PipPose.COVER_EARS.inner, covering)
+            reach(PipPose.STRETCH.inner, idle[IdlePart.HANDS_RAISED])
+            reach(PipPose.RUB_EYE.inner, idle[IdlePart.RUB])
+            shift(idle[IdlePart.INNER_X], idle[IdlePart.INNER_Y])
+            idle(outward = -1f)
             trail()
         }
         outer.apply {
@@ -253,6 +269,8 @@ internal class PipMotion(random: Random = Random.Default) {
                 gesture * (1 + swing(GESTURES, ahead = PI / 2))
             )
             reach(PipPose.COVER_EARS.outer, covering)
+            reach(PipPose.STRETCH.outer, idle[IdlePart.HANDS_RAISED])
+            idle(outward = 1f)
             trail()
         }
     }
@@ -263,7 +281,17 @@ internal class PipMotion(random: Random = Random.Default) {
         return TAP * (bump(beat - 1) + bump(beat - 2))
     }
 
-    private fun PipHand.trail() = shift(TRAIL * liquid.lagX * (2 * handed - 1), TRAIL * liquid.lagY)
+    private fun PipHand.idle(outward: Float) {
+        val breath = idle.breath(ago = HAND_DELAY)
+        shift(
+            outward * (idle[IdlePart.HANDS_APART] + HANDS_SPREAD * breath) +
+                idle[IdlePart.HANDS_ASIDE],
+            idle[IdlePart.HANDS_UP] + breath
+        )
+        follow(HANDS_LEAN * idle[IdlePart.LEAN], squash)
+    }
+
+    private fun PipHand.trail() = shift(TRAIL * liquid.lagX * inward, TRAIL * liquid.lagY)
 
     private fun swing(speed: Double, ahead: Double = 0.0) = sin(time * speed + ahead).toFloat()
 
@@ -272,13 +300,10 @@ internal class PipMotion(random: Random = Random.Default) {
 
 private fun bump(x: Float) = exp(-x * x / TAP_WIDTH)
 
-private fun lid(elapsed: Float) = if (elapsed in 0f..BLINK) {
-    (1 - cos(2 * PI.toFloat() * elapsed / BLINK)).div(2).pow(LID_EASE)
-} else {
-    0f
-}
-
 private const val REST_FRAME_RATE = 4
+
+/** It breathes so slowly that a frame moves it by less than a pixel. */
+private const val BREATH_FRAME_RATE = 8
 
 /** Per second. A change of look takes a bit more than half a second. */
 private const val FADE_RATE = 10f
@@ -291,7 +316,9 @@ private const val LISTENING_MS = 900L
 private const val TALKING_MS = 800L
 
 // Speeds are in radians per second, and distances in radii of the bubble.
-private const val BREATHS = 1.8
+private const val HAND_DELAY = 0.5f
+private const val HANDS_SPREAD = 0.3f
+private const val HANDS_LEAN = 0.55f
 private const val HOP = 0.05f
 
 /** It sits a little low, which leaves room for a raised hand. */
@@ -317,8 +344,6 @@ private const val SPREAD = 0.08f
 private const val GESTURE = 0.225f
 private const val GESTURES = 3.0
 
-private const val BLINK = 0.17f
-private const val LID_EASE = 0.3f
 private const val SECOND_BLINK = 0.3f
 private const val DOUBLE_BLINKS = 0.3f
 private const val MIN_BLINK_PAUSE = 2f
