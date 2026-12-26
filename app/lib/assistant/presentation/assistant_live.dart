@@ -339,7 +339,6 @@ final class AssistantLive({
     _changed();
     if (_startsMuted) session.toggleMute();
     if (_isHungUp) session.hangUp();
-    _microphoneLevel = _voiceLevel = 0;
     _loudestVoice = _faintVoice;
     final microphoneLevels = session.microphoneLevel.listen((level) {
       _microphoneLevel = level;
@@ -357,14 +356,15 @@ final class AssistantLive({
       _changed();
       unawaited(microphoneLevels.cancel());
       unawaited(voiceLevels.cancel());
+      _microphoneLevel = _voiceLevel = 0;
+      _showLoudness();
     }
   }
 
   void _showLoudness() {
-    final isTalking = look?.look == LiveLook.talking;
     final loudness = (
       user: _loudness(_microphoneLevel),
-      voice: isTalking ? _voiceLevel / _loudestVoice : 0.0,
+      voice: _voiceLevel / _loudestVoice,
     );
     if (loudness == _shownLoudness) return;
     _shownLoudness = loudness;
@@ -403,7 +403,6 @@ final class AssistantLive({
       _hasClosedSheet = true;
       unawaited(_request(_platform.close));
     }
-    _showLoudness();
     _changed();
   }
 

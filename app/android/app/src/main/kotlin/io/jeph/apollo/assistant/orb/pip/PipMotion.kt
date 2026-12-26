@@ -3,7 +3,6 @@ package io.jeph.apollo.assistant.orb.pip
 import io.jeph.apollo.assistant.orb.BubbleLook
 import io.jeph.apollo.assistant.orb.Fade
 import io.jeph.apollo.assistant.orb.LIQUID_FRAME_RATE
-import io.jeph.apollo.assistant.orb.LiveLook
 import io.jeph.apollo.assistant.orb.MAX_STEP_MS
 import io.jeph.apollo.assistant.orb.MILLIS_PER_SECOND
 import io.jeph.apollo.assistant.orb.OrbEdge
@@ -48,8 +47,9 @@ internal class PipMotion(random: Random = Random.Default) {
 
     private var lastHeard: Long? = null
     private var lastSaid: Long? = null
-    private val isTalking
-        get() = live?.look == LiveLook.TALKING && lastSaid.isWithin(TALKING_MS)
+
+    /** The call can report the end of a turn before its last word is heard. */
+    private val isTalking get() = live != null && lastSaid.isWithin(TALKING_MS)
     private val isListening
         get() = isLit && !isTalking && lastHeard.isWithin(LISTENING_MS)
     private val isLit get() = live?.lit == true
@@ -141,11 +141,12 @@ internal class PipMotion(random: Random = Random.Default) {
     private val lively
         get() = fades.any { it.moving } ||
             maxOf(work, listening, talking) > 0f ||
-            maxOf(abs(heard - userShown), abs(said - voiceLevel * talking)) > SILENT ||
+            maxOf(abs(heard - userShown), abs(said - voiceShown)) > SILENT ||
             blinks.elapsed != null ||
             waves.elapsed != null ||
             idle.moving
     private val userShown get() = if (isLit) userLevel else 0f
+    private val voiceShown get() = if (isTalking) voiceLevel else 0f
 
     /** Frames per second, or null once it stands still. */
     val frameRate: Int?
@@ -173,7 +174,7 @@ internal class PipMotion(random: Random = Random.Default) {
         val ease = easing(FADE_RATE, seconds)
         fades.forEach { it.advance(ease) }
         heard = followVoice(heard, userShown, seconds)
-        said = followVoice(said, voiceLevel * talking, seconds)
+        said = followVoice(said, voiceShown, seconds)
         liquid.advance(spot, elapsed)
         val isAtRest = live == null && mood == OrbMood.RESTING && rolling && liquid.still
         idle.advance(elapsed / MILLIS_PER_SECOND, ease, isAtRest)

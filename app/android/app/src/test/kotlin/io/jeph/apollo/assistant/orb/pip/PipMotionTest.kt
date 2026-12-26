@@ -122,6 +122,51 @@ class PipMotionTest {
     }
 
     @Test
+    fun shouldTalkUntilTheLastWordIsHeardAlthoughItsTurnIsOver() {
+        val afterTurns = listOf(
+            BubbleLook(LiveLook.LISTENING, isHermesWorking = false),
+            BubbleLook(LiveLook.RESULT_NEXT, isHermesWorking = false),
+            BubbleLook(LiveLook.RESTING, isHermesWorking = false, isMuted = true)
+        )
+
+        val lastWords = afterTurns.map { afterTurn ->
+            val pip = inCall(LiveLook.TALKING)
+            pip.voiceLevel = 0.8f
+            pip.userLevel = 0.6f
+            pip.run(1_000)
+            pip.live = afterTurn
+            pip.run(1_000)
+            Triple(pip.talking, pip.listening, pip.said > 0.79f)
+        }
+
+        assertEquals(List(3) { Triple(1f, 0f, true) }, lastWords)
+    }
+
+    @Test
+    fun shouldOpenItsMouthWithTheFirstWord() {
+        val pip = inCall(LiveLook.TALKING)
+        pip.run(2_000)
+        pip.voiceLevel = 0.8f
+
+        pip.run(100)
+
+        assertTrue("open by ${pip.said}", pip.said > 0.6f)
+    }
+
+    @Test
+    fun shouldStopTalkingWhenTheCallEnds() {
+        val pip = inCall(LiveLook.TALKING)
+        pip.voiceLevel = 0.8f
+        pip.run(1_000)
+        pip.live = null
+
+        pip.run(1_000)
+
+        assertEquals(0f, pip.talking, 0f)
+        assertEquals(0f, pip.said, 0.01f)
+    }
+
+    @Test
     fun shouldNotListenToTheEchoOfTheVoice() {
         val pip = inCall(LiveLook.TALKING)
         pip.voiceLevel = 0.8f

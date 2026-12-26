@@ -769,15 +769,39 @@ void main() {
       expect(platform.loudness, [(user: 0, voice: 1), (user: 0, voice: 0.25)]);
     });
 
-    test('should not take the last word of the voice for the user', () async {
+    test('should move with the voice until its last word is heard', () async {
       await talk();
       await hear(const VoiceStartedSpeaking());
       voice.hearVoice(0.8);
-
       await hear(const VoiceStoppedSpeaking());
 
-      expect(platform.loudness, [(user: 0, voice: 1), (user: 0, voice: 0)]);
+      voice
+        ..hearVoice(0.4)
+        ..hearVoice(0);
+      await pumpEventQueue();
+
+      expect(platform.loudness, [
+        (user: 0, voice: 1),
+        (user: 0, voice: 0.5),
+        (user: 0, voice: 0),
+      ]);
     });
+
+    test(
+      'should be silent once the call ends in the middle of a word',
+      () async {
+        await talk();
+        await hear(const VoiceStartedSpeaking());
+        voice
+          ..hearMicrophone(0.8)
+          ..hearVoice(0.8);
+
+        assistant.hangUpLive();
+        await pumpEventQueue();
+
+        expect(platform.loudness.last, (user: 0, voice: 0));
+      },
+    );
 
     test('should tell the news of its chat from the start until the end, but '
         'not on hold', () async {
