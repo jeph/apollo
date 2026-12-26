@@ -536,6 +536,7 @@ final class DriftMessageRepository(
     final steps = _db.activityStepsTable;
     final stepCount = steps.localId.count();
     final revision = steps.localId.max();
+    final firstStepId = steps.stepId.max(filter: steps.stepOrder.equals(0));
     final activity = <int, StoredActivity>{};
     for (
       var offset = 0;
@@ -545,12 +546,18 @@ final class DriftMessageRepository(
       final ids = localIds.skip(offset).take(maxMessagePageSize);
       final rows =
           await (_db.selectOnly(steps)
-                ..addColumns([steps.messageLocalId, stepCount, revision])
+                ..addColumns([
+                  steps.messageLocalId,
+                  firstStepId,
+                  stepCount,
+                  revision,
+                ])
                 ..where(steps.messageLocalId.isIn(ids))
                 ..groupBy([steps.messageLocalId]))
               .get();
       for (final row in rows) {
         activity[row.read(steps.messageLocalId)!] = (
+          firstStepId: row.read(firstStepId)!,
           stepCount: row.read(stepCount)!,
           revision: row.read(revision)!,
         );

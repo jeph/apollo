@@ -97,7 +97,7 @@ final class Conversation with ValueEquality {
 }
 
 /// Steps left in storage. Rewriting them changes the revision.
-typedef StoredActivity = ({int stepCount, int revision});
+typedef StoredActivity = ({String firstStepId, int stepCount, int revision});
 
 @immutable
 final class ChatMessage with ValueEquality {
@@ -150,6 +150,10 @@ final class ChatMessage with ValueEquality {
   final List<ActivityStep>? steps;
 
   int get stepCount => storedActivity?.stepCount ?? steps!.length;
+
+  /// Also the first live step while Hermes was working on this message.
+  String? get firstStepId =>
+      storedActivity?.firstStepId ?? steps?.firstOrNull?.stepId;
 
   String get identity =>
       serverMessageId == null ? 'local:$localId' : 'server:$serverMessageId';

@@ -30,7 +30,11 @@ ChatMessage _answer(int id, {int steps = 0, int revision = 1}) => ChatMessage(
   role: ChatMessageRole.assistant,
   content: 'Answer $id',
   createdAt: _time.add(Duration(minutes: id)),
-  storedActivity: (stepCount: steps, revision: revision),
+  storedActivity: (
+    firstStepId: 'first-of-$id',
+    stepCount: steps,
+    revision: revision,
+  ),
 );
 
 void main() {
@@ -39,8 +43,10 @@ void main() {
   group('Activity of a saved answer', () {
     late Map<int, Completer<List<ActivityStep>>> storage;
     late List<int> loads;
+    late PageStorageBucket bucket;
 
     setUp(() {
+      bucket = PageStorageBucket();
       storage = {};
       loads = [];
     });
@@ -54,13 +60,12 @@ void main() {
       WidgetTester tester,
       List<ChatMessage> messages, {
       Key? key,
-      PageStorageBucket? storage,
     }) => tester.pumpWidget(
       MaterialApp(
         theme: ApolloTheme.dark(),
         builder: withDraftScope,
         home: PageStorage(
-          bucket: storage ?? PageStorageBucket(),
+          bucket: bucket,
           child: ConversationScreen(
             key: key,
             conversation: null,
@@ -119,6 +124,47 @@ void main() {
 
       expect(find.text('Searched the web'), findsOneWidget);
       expect(loads, [1]);
+    });
+
+    testWidgets('should keep showing the live steps until the saved ones have '
+        'loaded', (tester) async {
+      Future<void> showTurn({
+        required List<ActivityStep>? live,
+        required List<ChatMessage> messages,
+      }) => tester.pumpWidget(
+        MaterialApp(
+          theme: ApolloTheme.dark(),
+          builder: withDraftScope,
+          home: ConversationScreen(
+            conversation: Conversation(id: 'dinner', updatedAt: _time),
+            timeline: [
+              for (final message in messages) PersistedMessageEntry(message),
+            ],
+            isWorking: live != null,
+            liveActivitySteps: live == null
+                ? null
+                : AlwaysStoppedAnimation(live),
+            now: _time,
+            onOpenMenu: () {},
+            onStartNewConversation: () {},
+            onSubmitMessage: (_, {required attachments}) async => true,
+            loadActivitySteps: load,
+          ),
+        ),
+      );
+      final search = _search('first-of-2');
+      await showTurn(live: [search], messages: [_answer(1)]);
+      await tester.tap(find.byIcon(Icons.keyboard_arrow_down_rounded));
+      await tester.pump();
+
+      await showTurn(live: null, messages: [_answer(1), _answer(2, steps: 1)]);
+      expect(find.text('Done · 1 step'), findsOneWidget);
+      expect(find.text('Searched the web'), findsOneWidget);
+
+      storage[2]!.complete([search]);
+      await tester.pumpAndSettle();
+      expect(find.text('Searched the web'), findsOneWidget);
+      expect(loads, [2]);
     });
 
     testWidgets('should finish loading while new messages arrive', (
@@ -190,23 +236,16 @@ void main() {
 
     testWidgets('should load again when reopening a chat left '
         'expanded', (tester) async {
-      final bucket = PageStorageBucket();
       storage[1] = Completer()..complete([_search('a')]);
-      await show(
-        tester,
-        [_answer(1, steps: 1)],
-        key: const ValueKey('first visit'),
-        storage: bucket,
-      );
+      await show(tester, [
+        _answer(1, steps: 1),
+      ], key: const ValueKey('first visit'));
       await tester.tap(find.text('Done · 1 step'));
       await tester.pumpAndSettle();
 
-      await show(
-        tester,
-        [_answer(1, steps: 1)],
-        key: const ValueKey('second visit'),
-        storage: bucket,
-      );
+      await show(tester, [
+        _answer(1, steps: 1),
+      ], key: const ValueKey('second visit'));
       await tester.pumpAndSettle();
 
       expect(find.text('Searched the web'), findsOneWidget);

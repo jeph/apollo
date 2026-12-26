@@ -401,6 +401,213 @@ void main() {
       expect(inList('Thinking'), findsOneWidget);
     });
 
+    Future<void> reply(
+      WidgetTester tester,
+      String chat,
+      List<ActivityStep> steps, {
+      int id = 2,
+      String content = 'Take the train.',
+    }) async {
+      await hermes(
+        tester,
+        ChatIncomingMessageEvent(
+          IncomingChatMessage(
+            conversationId: chat,
+            serverMessageId: id,
+            role: ChatMessageRole.assistant,
+            content: content,
+            createdAt: stack.clock.now(),
+            steps: steps,
+          ),
+        ),
+      );
+      await turn(tester, chat, ChatTurnStatus.finished);
+    }
+
+    const finishedThought = ActivityStep(
+      stepId: 'trip-thought',
+      kind: ActivityStepKind.thought,
+      status: ActivityStepStatus.completed,
+      text: 'Compare the routes.',
+    );
+    const finishedSearch = ActivityStep(
+      stepId: 'tool',
+      kind: ActivityStepKind.tool,
+      status: ActivityStepStatus.completed,
+      toolName: 'web_search',
+      arguments: '{"query":"kyoto"}',
+    );
+
+    for (final (layout, size, platform) in const [
+      ('on a phone', _phone, TargetPlatform.android),
+      ('beside the list on a desktop', _wide, TargetPlatform.macOS),
+    ]) {
+      testWidgets('should stay expanded when the reply arrives $layout', (
+        tester,
+      ) async {
+        await launch(tester, size);
+        await openChat(tester, 'trip');
+        await startThinking(tester, 'trip');
+        await tester.tap(inChat('Thinking'));
+        await tester.pumpAndSettle();
+        await search(tester, 'trip', 'tool', 'kyoto');
+
+        await reply(tester, 'trip', const [finishedThought, finishedSearch]);
+
+        expect(inChat('Take the train.'), findsOneWidget);
+        expect(inChat('Done · 2 steps'), findsOneWidget);
+        expect(stepRow('trip-thought'), findsOneWidget);
+        expect(stepRow('tool'), findsOneWidget);
+      }, variant: TargetPlatformVariant.only(platform));
+
+      testWidgets('should stay folded when the reply arrives $layout', (
+        tester,
+      ) async {
+        await launch(tester, size);
+        await openChat(tester, 'trip');
+        await startThinking(tester, 'trip');
+        await tester.tap(inChat('Thinking'));
+        await tester.pumpAndSettle();
+        await tester.tap(inChat('Thinking').first);
+        await tester.pumpAndSettle();
+
+        await reply(tester, 'trip', const [finishedThought]);
+
+        expect(inChat('Done · 1 step'), findsOneWidget);
+        expect(stepRow('trip-thought'), findsNothing);
+      }, variant: TargetPlatformVariant.only(platform));
+    }
+
+    testWidgets('should stay expanded when the reply arrives while another '
+        'chat is open', (tester) async {
+      await launch(tester, _wide);
+      await openChat(tester, 'trip');
+      await startThinking(tester, 'trip');
+      await tester.tap(inChat('Thinking'));
+      await tester.pumpAndSettle();
+      await openChat(tester, 'dinner');
+
+      await reply(tester, 'trip', const [finishedThought]);
+      await openChat(tester, 'trip');
+
+      expect(inChat('Done · 1 step'), findsOneWidget);
+      expect(stepRow('trip-thought'), findsOneWidget);
+    });
+
+    testWidgets('should stay in place when a long reply arrives below an '
+        'expanded activity', (tester) async {
+      stack.gatewayClient.onFetchHistory = (request) async => ChatHistoryPage(
+        unchanged: false,
+        messages: [
+          for (var id = 1; id <= 30; id++)
+            IncomingChatMessage(
+              conversationId: 'trip',
+              serverMessageId: id,
+              role: ChatMessageRole.user,
+              content: 'Question $id',
+              createdAt: stack.clock.now(),
+            ),
+        ],
+        hasMore: false,
+      );
+      await launch(tester, _phone);
+      await openChat(tester, 'trip');
+      await startThinking(tester, 'trip');
+      await search(tester, 'trip', 'tool', 'kyoto');
+      await tester.tap(inChat('Searching the web for kyoto'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Jump to bottom'), findsOneWidget);
+      final question = tester.getTopLeft(find.text('Question 30'));
+      final firstStep = tester.getTopLeft(stepRow('trip-thought'));
+
+      await reply(
+        tester,
+        'trip',
+        const [finishedThought, finishedSearch],
+        id: 31,
+        content: List.filled(40, 'Take the train.').join('\n\n'),
+      );
+
+      expect(tester.getTopLeft(find.text('Question 30')), question);
+      expect(
+        tester.getTopLeft(stepRow('trip-thought')).dy,
+        moreOrLessEquals(firstStep.dy, epsilon: 4),
+      );
+    });
+
+    testWidgets('should start the next turn folded and leave the last one '
+        'expanded', (tester) async {
+      await launch(tester, _wide);
+      await openChat(tester, 'trip');
+      await startThinking(tester, 'trip');
+      await tester.tap(inChat('Thinking'));
+      await tester.pumpAndSettle();
+      await reply(tester, 'trip', const [finishedThought]);
+
+      await turn(tester, 'trip', ChatTurnStatus.started);
+      await thought(tester, 'trip', 'second-thought', 'Check the fares.');
+
+      expect(stepRow('trip-thought'), findsOneWidget);
+      expect(stepRow('second-thought'), findsNothing);
+    });
+
+    testWidgets('should stay expanded after answering a question that came '
+        'before any other step', (tester) async {
+      const asking = ActivityStep(
+        stepId: 'call-clarify',
+        kind: ActivityStepKind.tool,
+        status: ActivityStepStatus.running,
+        toolName: 'clarify',
+        arguments: '{"question":"Which day?"}',
+      );
+      await launch(tester, _wide);
+      await openChat(tester, 'trip');
+      await turn(tester, 'trip', ChatTurnStatus.started);
+      await hermes(
+        tester,
+        const ChatStepEvent(conversationId: 'trip', step: asking),
+      );
+      await hermes(
+        tester,
+        ChatPromptEvent(
+          ChatActivePrompt(
+            promptId: 'clarify:1',
+            conversationId: 'trip',
+            timestamp: stack.clock.now(),
+            content: ChatQuestionPrompt(
+              question: 'Which day?',
+              choices: const [ChatPromptChoice(label: 'Friday')],
+            ),
+          ),
+        ),
+      );
+      await tester.tap(inChat(ChatPromptKind.question.waitingLabel));
+      await tester.pumpAndSettle();
+
+      await tester.runAsync(
+        () => stack.service.respondToPrompt(
+          promptId: 'clarify:1',
+          response: const ChatSingleChoiceResponse('Friday'),
+        ),
+      );
+      await settleLiveStreams(tester);
+      expect(stepRow('call-clarify'), findsOneWidget);
+
+      await reply(tester, 'trip', const [
+        ActivityStep(
+          stepId: 'call-clarify',
+          kind: ActivityStepKind.tool,
+          status: ActivityStepStatus.completed,
+          toolName: 'clarify',
+          arguments: '{"question":"Which day?"}',
+          result: '{"answer":"Friday"}',
+        ),
+      ]);
+
+      expect(inChat('Done · 1 step'), findsOneWidget);
+      expect(stepRow('call-clarify'), findsOneWidget);
+    });
+
     for (final (outcome, status) in const [
       ('finishes', ChatTurnStatus.finished),
       ('fails', ChatTurnStatus.failed),

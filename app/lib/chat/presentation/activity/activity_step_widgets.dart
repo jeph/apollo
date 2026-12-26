@@ -16,9 +16,34 @@ import 'package:material_ui/material_ui.dart';
 const ValueListenable<List<ActivityStep>> noLiveActivitySteps =
     AlwaysStoppedAnimation([]);
 
+/// The live steps that were on screen last. The finished message shows them
+/// until its own have loaded.
+final class LatestLiveActivity() {
+  List<ActivityStep> _steps = const [];
+
+  List<ActivityStep>? _stepsOf(ChatMessage message) =>
+      _steps.isNotEmpty && _steps.first.stepId == message.firstStepId
+      ? _steps
+      : null;
+}
+
+class const ActivityHandoverScope({
+  required final LatestLiveActivity latest,
+  required super.child,
+  super.key,
+}) extends InheritedWidget {
+  static LatestLiveActivity? _maybeOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<ActivityHandoverScope>()?.latest;
+
+  @override
+  bool updateShouldNotify(ActivityHandoverScope oldWidget) =>
+      latest != oldWidget.latest;
+}
+
 typedef _LiveHeadline = ({Key key, IconData icon, String label, bool failed});
 
 class const LiveActivityLine({
+  required final String? conversationId,
   required final ValueListenable<List<ActivityStep>> steps,
   final ChatActivePrompt? activePrompt,
   super.key,
@@ -56,7 +81,10 @@ class const LiveActivityLine({
   Widget build(BuildContext context) {
     return _ExpandableActivitySection(
       key: const ValueKey<String>('live-activity-line'),
+      conversationId: conversationId,
       steps: steps,
+      onShowSteps: (steps) =>
+          ActivityHandoverScope._maybeOf(context)?._steps = steps,
       expandHeader: true,
       header: VisibleChatBuilder(
         listenable: steps,
@@ -161,7 +189,9 @@ class const CompletedActivityFold({
 }
 
 class _CompletedActivityFoldState() extends State<CompletedActivityFold> {
-  late List<ActivityStep>? _steps = widget.message.steps;
+  late List<ActivityStep>? _steps =
+      widget.message.steps ??
+      ActivityHandoverScope._maybeOf(context)?._stepsOf(widget.message);
   StoredActivity? _requested;
 
   @override
@@ -196,9 +226,10 @@ class _CompletedActivityFoldState() extends State<CompletedActivityFold> {
 
     return _ExpandableActivitySection(
       key: const ValueKey<String>('completed-activity-fold'),
+      conversationId: widget.message.conversationId,
       steps: AlwaysStoppedAnimation(_steps ?? const []),
       stepCount: stepCount,
-      expansionId: widget.message.identity,
+      firstStepId: widget.message.firstStepId,
       loadSteps: _loadSteps,
       expandHeader: false,
       header: Row(
@@ -228,7 +259,10 @@ class _CompletedActivityFoldState() extends State<CompletedActivityFold> {
 final class const ActivityResizeNotification(final double heightChange)
     extends Notification;
 
+typedef _ExpansionId = ({String? conversationId, String firstStepId});
+
 class const _ExpandableActivitySection({
+  required final String? conversationId,
   required final ValueListenable<List<ActivityStep>> steps,
   required final Widget header,
   required final bool expandHeader,
@@ -236,13 +270,14 @@ class const _ExpandableActivitySection({
   /// The number of steps in storage, set for steps that load on demand.
   final int? stepCount,
 
-  /// The section folds again when this changes. Defaults to the first step's
-  /// ID.
-  final String? expansionId,
+  /// Set for steps that load on demand. Live and saved activity with the same
+  /// first step stay expanded or folded together.
+  final String? firstStepId,
 
   /// Called when a press on the header may expand the section, so the steps
   /// are there by the time it does.
   final VoidCallback? loadSteps,
+  final ValueChanged<List<ActivityStep>>? onShowSteps,
   super.key,
 }) extends StatefulWidget {
   @override
@@ -252,8 +287,6 @@ class const _ExpandableActivitySection({
 
 class _ExpandableActivitySectionState()
     extends State<_ExpandableActivitySection> {
-  late String? _expandedId =
-      PageStorage.maybeOf(context)?.readState(context) as String?;
   ValueNotifier<ActivityStep>? _selectedStep;
 
   @override
@@ -291,20 +324,32 @@ class _ExpandableActivitySectionState()
     if (step != null) selected.value = step;
   }
 
-  String? get _expansionId =>
-      widget.expansionId ?? widget.steps.value.firstOrNull?.stepId;
+  _ExpansionId? get _expansionId {
+    final firstStepId =
+        widget.firstStepId ?? widget.steps.value.firstOrNull?.stepId;
+    if (firstStepId == null) return null;
+    return (conversationId: widget.conversationId, firstStepId: firstStepId);
+  }
 
-  bool get _expanded => _expansionId != null && _expansionId == _expandedId;
+  bool get _expanded {
+    final id = _expansionId;
+    return id != null &&
+        PageStorage.of(context).readState(context, identifier: id) != null;
+  }
 
   double get _stepsHeight =>
       _ActivityStepRow.height * (widget.stepCount ?? widget.steps.value.length);
 
   void _toggleExpanded() {
-    setState(() => _expandedId = _expanded ? null : _expansionId);
-    if (_expanded) widget.loadSteps?.call();
-    PageStorage.maybeOf(context)?.writeState(context, _expandedId);
+    final expanded = !_expanded;
+    setState(
+      () => PageStorage.of(
+        context,
+      ).writeState(context, expanded ? true : null, identifier: _expansionId),
+    );
+    if (expanded) widget.loadSteps?.call();
     final height = _stepsHeight;
-    ActivityResizeNotification(_expanded ? height : -height).dispatch(context);
+    ActivityResizeNotification(expanded ? height : -height).dispatch(context);
   }
 
   void _openStep(ActivityStep step) {
@@ -350,6 +395,17 @@ class _ExpandableActivitySectionState()
     ),
   );
 
+  Widget _buildSteps(BuildContext context) {
+    final steps = widget.steps.value;
+    if (steps.isEmpty) return SizedBox(height: _stepsHeight);
+    widget.onShowSteps?.call(steps);
+    return ActivityStepList(
+      steps: steps,
+      selectedStepId: _selectedStep?.value.stepId,
+      onSelectStep: _openStep,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return VisibleChatBuilder(
@@ -363,16 +419,7 @@ class _ExpandableActivitySectionState()
             child: _buildHeader(context.apolloColors),
           ),
           if (_expanded)
-            VisibleChatBuilder(
-              listenable: widget.steps,
-              builder: (context) => widget.steps.value.isEmpty
-                  ? SizedBox(height: _stepsHeight)
-                  : ActivityStepList(
-                      steps: widget.steps.value,
-                      selectedStepId: _selectedStep?.value.stepId,
-                      onSelectStep: _openStep,
-                    ),
-            ),
+            VisibleChatBuilder(listenable: widget.steps, builder: _buildSteps),
         ],
       ),
     );

@@ -2265,14 +2265,14 @@ final class ChatService({
     }
     final conversationId = prompt.conversationId;
     if (!_activeTurnConversations.contains(conversationId)) return;
-    final baseSteps = prompt.kind == ChatPromptKind.question
+    final clarify = prompt.kind == ChatPromptKind.question
         ? _suppressRunningClarifySteps(conversationId)
         : null;
     final elapsedMs = answeredAt.difference(prompt.timestamp).inMilliseconds;
     _upsertLiveStep(
       conversationId,
       ActivityStep(
-        stepId: prompt.promptId,
+        stepId: clarify?.replacedStepId ?? prompt.promptId,
         kind: ActivityStepKind.tool,
         status: ActivityStepStatus.completed,
         durationMs: elapsedMs < 0 ? 0 : elapsedMs,
@@ -2280,24 +2280,27 @@ final class ChatService({
         arguments: jsonEncode(answer.arguments),
         result: jsonEncode(answer.result),
       ),
-      baseSteps: baseSteps,
+      baseSteps: clarify?.retained,
     );
   }
 
-  List<ActivityStep> _suppressRunningClarifySteps(String conversationId) {
+  ({List<ActivityStep> retained, String? replacedStepId})
+  _suppressRunningClarifySteps(String conversationId) {
     final existing =
         _liveActivitySteps[conversationId] ?? const <ActivityStep>[];
     final retained = <ActivityStep>[];
+    String? replacedStepId;
     for (final candidate in existing) {
       if (_isRunningRawClarifyStep(candidate)) {
         _suppressedClarifyStepIds
             .putIfAbsent(conversationId, () => <String>{})
             .add(candidate.stepId);
+        replacedStepId ??= candidate.stepId;
         continue;
       }
       retained.add(candidate);
     }
-    return retained;
+    return (retained: retained, replacedStepId: replacedStepId);
   }
 
   _AnsweredPrompt? _describeAnswer(

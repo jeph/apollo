@@ -161,6 +161,7 @@ class _ConversationScreenState()
   final RetainedMarkdown? _retainedReplies = isDesktop
       ? null
       : RetainedMarkdown();
+  final _latestLiveActivity = LatestLiveActivity();
   bool _savedWhileFilling = false;
   double? _loadingOffset;
   ChatActivePrompt? _interruptedPrompt;
@@ -507,7 +508,8 @@ class _ConversationScreenState()
         padding: EdgeInsets.only(top: isFirst ? 0 : 12),
         child: SelectionContainer.disabled(
           child: LiveActivityLine(
-            key: PageStorageKey(widget.conversation?.id),
+            key: ValueKey(widget.conversation?.id),
+            conversationId: widget.conversation?.id,
             steps: steps ?? noLiveActivitySteps,
             activePrompt: activePrompt,
           ),
@@ -764,9 +766,12 @@ class _ConversationScreenState()
       child: NotificationListener<ScrollNotification>(
         onNotification: (event) => _handleScrollNotification(event, rows, key),
         child: ScrollNotificationObserver(
-          child: MarkdownHistoryScope(
-            retained: _retainedReplies,
-            child: isDesktop ? SelectionArea(child: history) : history,
+          child: ActivityHandoverScope(
+            latest: _latestLiveActivity,
+            child: MarkdownHistoryScope(
+              retained: _retainedReplies,
+              child: isDesktop ? SelectionArea(child: history) : history,
+            ),
           ),
         ),
       ),
@@ -1115,6 +1120,7 @@ class const _HistoryList({
   RenderSliverList createRenderObject(BuildContext context) {
     final list = _HistorySliver(
       childManager: context as SliverMultiBoxAdaptorElement,
+      rows: rows,
       isStreaming: isStreaming,
     )..windowEnd = _windowEnd;
     if (reveal != null) return list..reveal = reveal;
@@ -1148,12 +1154,14 @@ class const _HistoryList({
     }
     renderObject
       ..windowEnd = _windowEnd
+      ..rows = rows
       ..isStreaming = isStreaming;
   }
 }
 
 class _HistorySliver({
   required super.childManager,
+  required var _ConversationRows rows,
   required var bool isStreaming,
 }) extends RenderSliverList implements ProgressiveViewport {
   static const _revealMargin = 24.0;
@@ -1290,8 +1298,18 @@ class _HistorySliver({
     return (message: null, offset: pixels, fromStart: false, inReply: false);
   }
 
+  /// The finished message replaces the live activity, so the row above it keeps
+  /// both in place.
+  RenderBox? get _readingRow {
+    final visible = _firstVisible;
+    if (visible == null) return null;
+    final row = rows[rows.length - 1 - indexOf(visible)];
+    if (row is! _LiveActivityTailRow) return visible;
+    return childAfter(visible) ?? visible;
+  }
+
   void keepReadingPosition() {
-    final message = _firstVisible;
+    final message = _readingRow;
     if (message == null) {
       _reading = null;
       return;
@@ -1808,7 +1826,7 @@ class const _PersistedMessageBlock({
         ? null
         : SelectionContainer.disabled(
             child: CompletedActivityFold(
-              key: PageStorageKey((message.conversationId, message.identity)),
+              key: ValueKey((message.conversationId, message.identity)),
               message: message,
               loadSteps: loadActivitySteps,
             ),

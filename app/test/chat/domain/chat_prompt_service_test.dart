@@ -190,7 +190,7 @@ void main() {
           stack.service.liveActivitySteps['conv-1'],
           equals([
             const ActivityStep(
-              stepId: 'clarify:q1',
+              stepId: 'call_clarify_1',
               kind: ActivityStepKind.tool,
               status: ActivityStepStatus.completed,
               durationMs: 6000,
