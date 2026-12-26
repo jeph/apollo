@@ -39,6 +39,17 @@ notarize() {
   xcrun stapler staple "$2"
   xcrun stapler validate "$2"
 }
+create_disk_image() {
+  local log="$work/hdiutil.log" attempt
+  for attempt in {1..5}; do
+    hdiutil create -ov -volname Apollo -srcfolder "$work/disk" -fs APFS -format ULMO Apollo.dmg > "$log" 2>&1 && return
+    cat "$log" >&2
+    grep -q 'Resource busy' "$log" || return 1
+    echo "::warning::macOS was still scanning the new disk image on attempt $attempt of 5"
+    sleep 10
+  done
+  return 1
+}
 
 app="$RUNNER_TEMP/unpacked/Apollo.app"
 entitlements=unsigned/app/Release.entitlements
@@ -62,7 +73,7 @@ spctl --assess --type execute --verbose=2 "$app"
 mkdir "$work/disk"
 ditto "$app" "$work/disk/Apollo.app"
 ln -s /Applications "$work/disk/Applications"
-hdiutil create -quiet -volname Apollo -srcfolder "$work/disk" -fs APFS -format ULMO Apollo.dmg
+create_disk_image
 sign Apollo.dmg
 notarize Apollo.dmg Apollo.dmg
 spctl --assess --type open --context context:primary-signature --verbose=2 Apollo.dmg

@@ -278,9 +278,10 @@ jobs:
   sign-macos:
     name: Sign and notarize Apollo and its disk image
     needs: [version, macos]
-    runs-on: macos-26
+    # GitHub is short of arm64 Macs, and signing a universal app works the same on Intel.
+    runs-on: macos-26-intel
     environment: release
-    timeout-minutes: 75
+    timeout-minutes: 30
     permissions:
       contents: read
     outputs:
