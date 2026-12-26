@@ -26,8 +26,13 @@ internal class LiveHost(app: ApolloApplication) {
     )
     private val loudnessChannels = listOf(
         // Without the echo of the voice.
-        LoudnessChannel("apollo/live-microphone-loudness") { it.capturePostProcessing },
-        LoudnessChannel("apollo/live-voice-loudness") { it.renderPreProcessing }
+        LoudnessChannel("apollo/live-microphone-loudness", chunksPerLevel = 5) {
+            it.capturePostProcessing
+        },
+        // As often as the bubble is drawn, for a mouth that moves with the syllables.
+        LoudnessChannel("apollo/live-voice-loudness", chunksPerLevel = 3) {
+            it.renderPreProcessing
+        }
     )
     private val screenChannel = ScreenShareChannel { screenShare }
     val screenShare: ScreenShare<Intent> = ScreenShare(

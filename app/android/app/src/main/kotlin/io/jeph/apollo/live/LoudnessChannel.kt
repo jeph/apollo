@@ -13,6 +13,7 @@ import java.nio.ByteOrder
 /** Tells Dart how loud one side of a call is. */
 internal class LoudnessChannel(
     private val name: String,
+    private val chunksPerLevel: Int,
     private val sound: (AudioProcessingController) -> AudioProcessingAdapter
 ) : EventChannel.StreamHandler {
     private val main = Handler(Looper.getMainLooper())
@@ -38,7 +39,7 @@ internal class LoudnessChannel(
         stop()
         val adapter = sound(requireNotNull(webRtc).audioProcessingController)
         val listener = SoundListener(
-            LoudnessMeter { level -> main.post { events.success(level) } }
+            LoudnessMeter(chunksPerLevel) { level -> main.post { events.success(level) } }
         )
         adapter.addProcessor(listener)
         stopListening = { adapter.removeProcessor(listener) }

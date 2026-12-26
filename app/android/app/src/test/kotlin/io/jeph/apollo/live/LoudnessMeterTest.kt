@@ -6,14 +6,14 @@ import org.junit.Test
 
 class LoudnessMeterTest {
     private val levels = mutableListOf<Float>()
-    private val meter = LoudnessMeter(levels::add)
+    private val meter = LoudnessMeter(chunksPerLevel = 5, levels::add)
 
     private fun hear(vararg samples: Float) = meter.hear(FloatBuffer.wrap(samples))
 
     private fun hearSilence(chunks: Int) = repeat(chunks) { hear(0f, 0f) }
 
     @Test
-    fun shouldReportTheLoudestSampleOfEvery50Milliseconds() {
+    fun shouldReportTheLoudestSampleOfEvery5Chunks() {
         hearSilence(2)
         hear(100f, 16_383.5f, -200f)
         hearSilence(2)
@@ -22,7 +22,7 @@ class LoudnessMeterTest {
     }
 
     @Test
-    fun shouldWaitUntil50MillisecondsAreOver() {
+    fun shouldWaitForAll5Chunks() {
         hear(16_383.5f)
         hearSilence(3)
 
@@ -52,6 +52,15 @@ class LoudnessMeterTest {
         hearSilence(4)
 
         assertEquals(listOf(0f, 0.5f), levels)
+    }
+
+    @Test
+    fun shouldTakeNoiseThatNobodyHearsForSilence() {
+        repeat(20) { hear(30f, -30f) }
+        hear(16_383.5f)
+        repeat(9) { hear(30f, -30f) }
+
+        assertEquals(listOf(0f, 0.5f, 0f), levels)
     }
 
     @Test

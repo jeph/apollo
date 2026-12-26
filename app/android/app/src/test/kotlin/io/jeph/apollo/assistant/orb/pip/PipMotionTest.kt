@@ -150,7 +150,43 @@ class PipMotionTest {
 
         pip.run(100)
 
-        assertTrue("open by ${pip.said}", pip.said > 0.6f)
+        assertTrue("open by ${pip.opening}", pip.opening > 0.8f)
+    }
+
+    @Test
+    fun shouldNearlyShutItsMouthBetweenSyllables() {
+        val pip = inCall(LiveLook.TALKING)
+        pip.speakSyllables(count = 4, loud = 0.8f, quiet = 0.3f)
+
+        val openings = pip.speakSyllables(count = 4, loud = 0.8f, quiet = 0.3f)
+
+        assertEquals(
+            List(4) { true to true },
+            openings.map { (loud, quiet) ->
+                (loud > 0.8f) to (quiet < 0.35f)
+            }
+        )
+    }
+
+    @Test
+    fun shouldOpenItsMouthAsFarForQuietWordsAfterLoudOnes() {
+        val pip = inCall(LiveLook.TALKING)
+        pip.speakSyllables(count = 4, loud = 1f, quiet = 0.4f)
+        pip.speakSyllables(count = 5, loud = 0.3f, quiet = 0.1f)
+
+        val openings = pip.speakSyllables(count = 4, loud = 0.3f, quiet = 0.1f)
+
+        assertTrue("open by $openings", openings.all { (loud, _) -> loud > 0.8f })
+    }
+
+    @Test
+    fun shouldHardlyOpenItsMouthForFaintNoise() {
+        val pip = inCall(LiveLook.TALKING)
+        pip.voiceLevel = 0.03f
+
+        pip.run(3_000)
+
+        assertEquals(0f, pip.opening, 0.05f)
     }
 
     @Test
@@ -164,6 +200,7 @@ class PipMotionTest {
 
         assertEquals(0f, pip.talking, 0f)
         assertEquals(0f, pip.said, 0.01f)
+        assertEquals(0f, pip.opening, 0.01f)
     }
 
     @Test
@@ -352,6 +389,16 @@ class PipMotionTest {
 
     private fun inCall(look: LiveLook, isHermesWorking: Boolean = false) =
         pip().apply { live = BubbleLook(look, isHermesWorking) }
+
+    /** Returns how far the mouth is open at the end of every loud and quiet part. */
+    private fun PipMotion.speakSyllables(count: Int, loud: Float, quiet: Float) = List(count) {
+        voiceLevel = loud
+        run(120)
+        val open = opening
+        voiceLevel = quiet
+        run(120)
+        open to opening
+    }
 
     private fun PipMotion.handTravel(durationMs: Long) =
         record(durationMs) { it.inner.x }.let { it.max() - it.min() }

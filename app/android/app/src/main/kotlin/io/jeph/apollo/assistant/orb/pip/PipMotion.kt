@@ -81,6 +81,8 @@ internal class PipMotion(random: Random = Random.Default) {
         private set
     var said = 0f
         private set
+    private val mouth = PipMouth()
+    val opening by mouth::opening
     val breath get() = (1 + sin(breathing * BREATHS).toFloat()) / 2
 
     private var isDoubleBlink = false
@@ -175,6 +177,7 @@ internal class PipMotion(random: Random = Random.Default) {
         fades.forEach { it.advance(ease) }
         heard = followVoice(heard, userShown, seconds)
         said = followVoice(said, voiceShown, seconds)
+        mouth.follow(voiceShown, seconds)
         liquid.advance(spot, elapsed)
         val isAtRest = live == null && mood == OrbMood.RESTING && rolling && liquid.still
         idle.advance(elapsed / MILLIS_PER_SECOND, ease, isAtRest)
@@ -196,6 +199,7 @@ internal class PipMotion(random: Random = Random.Default) {
         lastSaid = null
         heard = 0f
         said = 0f
+        mouth.shut()
         worked = 0.0
         fades.forEach(Fade::jump)
         blinks.stop()

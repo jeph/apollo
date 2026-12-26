@@ -306,7 +306,7 @@ Pip is a little character with a face and two hands. At the edge of the screen i
 | Raises a hand and gives a small wave every few seconds | Something is new, or Hermes waits for your answer |
 | Glows | A Live call is on and Apollo listens. The glow is blue while you talk and pink while the voice does |
 | Holds a hand to its ear | You talk |
-| Moves its mouth and hands | The voice talks |
+| Moves its hands, and its mouth with the syllables | The voice talks |
 | Gray, covers its ears | You're muted, or something else has the sound |
 | Gray, moves its mouth and hands | You're muted and the voice talks |
 | Gray, taps its chin | You're muted and Hermes works |

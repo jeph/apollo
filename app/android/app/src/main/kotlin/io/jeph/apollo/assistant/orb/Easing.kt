@@ -12,11 +12,13 @@ internal fun easing(rate: Float, seconds: Float) = 1f - exp(-rate * seconds)
 internal fun smooth(x: Float) = (1f - cos(x.coerceIn(0f, 1f) * PI.toFloat())) / 2
 
 /** Follows how loud somebody is, quicker up than down. */
-internal fun followVoice(shown: Float, level: Float, seconds: Float) =
-    shown + (level - shown) * easing(
-        if (level > shown) VOICE_RISE_RATE else VOICE_FALL_RATE,
-        seconds
-    )
+internal fun followVoice(
+    shown: Float,
+    level: Float,
+    seconds: Float,
+    riseRate: Float = VOICE_RISE_RATE,
+    fallRate: Float = VOICE_FALL_RATE
+) = shown + (level - shown) * easing(if (level > shown) riseRate else fallRate, seconds)
 
 /** How much of something is shown, on its way to all or nothing of it. */
 internal class Fade(private val isOn: () -> Boolean) {
