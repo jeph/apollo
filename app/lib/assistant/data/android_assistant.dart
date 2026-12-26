@@ -111,8 +111,8 @@ final class AndroidAssistant(final MethodChannel _channel)
   }
 
   @override
-  Future<void> showLoudness(double loudness) =>
-      _invoke('showLoudness', loudness);
+  Future<void> showLoudness(CallLoudness loudness) =>
+      _invoke('showLoudness', {'user': loudness.user, 'voice': loudness.voice});
 
   @override
   Future<AssistantEntrance> enter() async {

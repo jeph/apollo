@@ -11,7 +11,7 @@ import 'package:apollo/assistant/domain/live_introduction.dart';
 final class FakeAssistantPlatform implements AssistantPlatform {
   final _events = StreamController<AssistantEvent>.broadcast(sync: true);
   final List<AssistantFrame> renders = [];
-  final List<double> loudness = [];
+  final List<CallLoudness> loudness = [];
   AssistantState currentState = (
     selected: true,
     screenAccess: true,
@@ -101,7 +101,7 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   }
 
   @override
-  Future<void> showLoudness(double loudness) async {
+  Future<void> showLoudness(CallLoudness loudness) async {
     _throwFailure();
     this.loudness.add(loudness);
   }

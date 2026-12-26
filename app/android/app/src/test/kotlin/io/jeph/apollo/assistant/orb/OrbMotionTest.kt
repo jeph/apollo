@@ -2,7 +2,6 @@ package io.jeph.apollo.assistant.orb
 
 import io.jeph.apollo.overlay.FRAME_RATE
 import kotlin.math.abs
-import kotlin.math.round
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -76,7 +75,7 @@ class OrbMotionTest {
     @Test
     fun shouldEaseTowardALouderVoice() {
         val motion = listening()
-        motion.level = 1f
+        motion.userLevel = 1f
 
         motion.run(40)
 
@@ -86,7 +85,7 @@ class OrbMotionTest {
     @Test
     fun shouldReachTheVoiceLevelShortlyAfterItChanges() {
         val motion = listening()
-        motion.level = 1f
+        motion.userLevel = 1f
 
         motion.run(500)
 
@@ -96,7 +95,7 @@ class OrbMotionTest {
     @Test
     fun shouldTreatLevelsAboveTheRangeAsTheLoudestVoice() {
         val motion = listening()
-        motion.level = 3f
+        motion.userLevel = 3f
 
         motion.run(1_000)
 
@@ -104,27 +103,45 @@ class OrbMotionTest {
     }
 
     @Test
-    fun shouldShowWhoIsTalking() {
-        val user = listening()
-        val apollo = OrbMotion()
-        apollo.mood = OrbMood.SPEAKING
-        user.level = 1f
-        apollo.level = 1f
+    fun shouldShowTheUserInEveryLookOfACallThatHearsThem() {
+        val heard = LiveLook.entries.associateWith { look ->
+            val motion = OrbMotion()
+            motion.mood = look.mood
+            motion.lit = look.lit
+            motion.userLevel = 1f
+            motion.run(2_000)
+            motion.heard
+        }
 
-        user.run(1_000)
-        apollo.run(1_000)
+        val expected = mapOf(
+            LiveLook.RESTING to 0f,
+            LiveLook.LISTENING to 1f,
+            LiveLook.TALKING to 1f,
+            LiveLook.RESULT_NEXT to 1f,
+            LiveLook.MUTED to 0f
+        )
+        heard.forEach { (look, level) -> assertEquals(expected.getValue(look), level, 0.001f) }
+    }
 
-        assertEquals(1f to 0f, user.shownVoices())
-        assertEquals(0f to 1f, apollo.shownVoices())
+    @Test
+    fun shouldTellTheVoiceFromTheUserWhenBothTalk() {
+        val motion = talking()
+        motion.voiceLevel = 0.5f
+        motion.userLevel = 0.2f
+
+        motion.run(1_000)
+
+        assertEquals(0.5f, motion.said, 0.01f)
+        assertEquals(0.2f, motion.heard, 0.01f)
     }
 
     @Test
     fun shouldLookTheSameInASilentCallAsInACallThatNeverHeardAnything() {
         val motion = listening()
-        motion.level = 1f
+        motion.userLevel = 1f
         motion.run(1_000)
 
-        motion.level = 0f
+        motion.userLevel = 0f
         motion.run(2_000)
 
         assertEquals(0f, motion.heard, 0.001f)
@@ -133,10 +150,10 @@ class OrbMotionTest {
     @Test
     fun shouldIgnoreALevelLeftOverFromACall() {
         val motion = listening()
-        motion.level = 1f
+        motion.userLevel = 1f
         motion.run(1_000)
 
-        motion.mood = OrbMood.RESTING
+        motion.lit = false
         motion.run(10_000)
 
         assertNull(motion.frameRate)
@@ -148,10 +165,10 @@ class OrbMotionTest {
         motion.rolling = true
         motion.run(6_000)
         val silent = motion.frameRate
-        motion.level = 0.5f
+        motion.userLevel = 0.5f
         motion.run(200)
         val talking = motion.frameRate
-        motion.level = 0f
+        motion.userLevel = 0f
         motion.run(7_000)
 
         assertEquals(listOf(20, 30, 20), listOf(silent, talking, motion.frameRate))
@@ -161,7 +178,7 @@ class OrbMotionTest {
     fun shouldNotDrawMoreFramesForTheVoiceThanForTheUser() {
         val motion = OrbMotion()
         motion.mood = OrbMood.SPEAKING
-        motion.level = 1f
+        motion.voiceLevel = 1f
 
         motion.run(200)
 
@@ -175,7 +192,7 @@ class OrbMotionTest {
         assertNull(motion.frameRate)
         assertTrue(motion.settled)
 
-        motion.level = 1f
+        motion.userLevel = 1f
         motion.run(20)
 
         assertEquals(30, motion.frameRate)
@@ -183,16 +200,43 @@ class OrbMotionTest {
 
     @Test
     fun shouldGrowTallWithTheVoiceAndFlatBetweenItsWords() {
-        val motion = OrbMotion()
-        motion.mood = OrbMood.SPEAKING
-        motion.level = 1f
-        motion.run(1_000)
+        val motion = talking()
         val loud = motion.height
-        motion.level = 0f
-        motion.run(1_000)
+        motion.voiceLevel = 0f
+        motion.run(180)
 
         assertTrue(loud > 1.3f)
-        assertTrue(motion.height in 0.8f..0.9f)
+        assertTrue(motion.height in 0.8f..0.95f)
+    }
+
+    @Test
+    fun shouldBounceBackIntoShapeWhenTheVoiceFallsSilentAlthoughItsTurnGoesOn() {
+        val motion = talking()
+
+        motion.voiceLevel = 0f
+        val heights = List(75) {
+            motion.run(20)
+            motion.height
+        }
+
+        val flattest = heights.indexOf(heights.min())
+        assertTrue(flattest * 20 < 300)
+        assertTrue(heights.drop(flattest).max() > 1.04f)
+        assertTrue(heights.drop(50).all { abs(it - 1f) < 0.03f })
+    }
+
+    @Test
+    fun shouldBounceBackIntoShapeWhenTheVoiceIsCutOffInTheMiddleOfAWord() {
+        val motion = talking()
+
+        motion.mood = OrbMood.RESTING
+        val heights = List(75) {
+            motion.run(20)
+            motion.height
+        }
+
+        assertTrue(heights.min() < 0.95f)
+        assertEquals(1f, heights.last(), 0.03f)
     }
 
     @Test
@@ -474,8 +518,6 @@ class OrbMotionTest {
         assertTrue(motion.working < 0.6f)
     }
 
-    private fun OrbMotion.shownVoices() = round(heard * 100) / 100 to round(said * 100) / 100
-
     /** Compared with the resting bubble. */
     private val OrbMotion.height get() = 1 / liquid.unstretch[2]
 
@@ -486,8 +528,15 @@ class OrbMotionTest {
     }
 
     private fun listening() = OrbMotion().apply {
-        mood = OrbMood.LISTENING
+        lit = true
         jumpToMood()
+    }
+
+    private fun talking() = OrbMotion().apply {
+        lit = true
+        mood = OrbMood.SPEAKING
+        voiceLevel = 1f
+        run(1_000)
     }
 
     private fun OrbMotion.run(durationMs: Long, frameMs: Long = 20) {

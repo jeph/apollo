@@ -35,8 +35,8 @@ In Live you talk with an OpenAI voice in real time. It handles small talk itself
 
 | Look | Meaning |
 | --- | --- |
-| A light glows inside it. It flashes while you talk, brighter the louder you are | Apollo listens |
-| Stretches tall with every word | The voice is talking |
+| A light glows inside it. It flashes while you talk, brighter the louder you are | Apollo listens, also while the voice talks or a result waits |
+| Stretches tall with every word, then bounces back into shape | The voice is talking |
 | A droplet circles it | Hermes is working. You can keep talking |
 | The droplet falls into it | A result is about to be told |
 | Gray with a crossed-out microphone | You're muted, or something else has the sound |

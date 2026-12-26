@@ -4,7 +4,7 @@ import kotlin.math.ceil
 import kotlin.math.hypot
 
 /** Springs toward a target and overshoots it. */
-internal class Wobble(private val stiffness: Float, private val friction: Float) {
+internal class Wobble(private val stiffness: Float, var friction: Float) {
     var x = 0f
         private set
     var y = 0f

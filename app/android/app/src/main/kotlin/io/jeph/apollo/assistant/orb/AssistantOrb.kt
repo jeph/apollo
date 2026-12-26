@@ -34,9 +34,10 @@ internal class AssistantOrb(resources: Resources) {
     fun settleLive() = motion.settleLive()
 
     /** A silent bubble hardly moves, or not at all, so a sound has to [wake] it. */
-    fun hear(level: Float, wake: () -> Unit) {
-        motion.level = level
-        if (level > 0f && motion.settled) wake()
+    fun hear(user: Float, voice: Float, wake: () -> Unit) {
+        motion.userLevel = user
+        motion.voiceLevel = voice
+        if (maxOf(user, voice) > 0f && motion.settled) wake()
     }
 
     /** [spot] is where the bubble is on the screen, or null while something else moves it. */

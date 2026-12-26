@@ -130,6 +130,9 @@ final class const ApprovalAnswered({
   List<Object?> get fields => [promptId, choice];
 }
 
+/// How loud both sides of a Live call are, from 0 to 1.
+typedef CallLoudness = ({double user, double voice});
+
 abstract interface class AssistantPlatform() {
   /// Listen before calling [state], which can report an earlier opening here.
   Stream<AssistantEvent> get events;
@@ -151,9 +154,8 @@ abstract interface class AssistantPlatform() {
 
   Future<void> render(AssistantFrame frame);
 
-  /// How loud whoever talks in a Live call is, from 0 to 1. The bubble moves
-  /// with it.
-  Future<void> showLoudness(double loudness);
+  /// The bubble's light follows the user and its shape follows the voice.
+  Future<void> showLoudness(CallLoudness loudness);
 
   /// Starts the opening of the sheet.
   Future<AssistantEntrance> enter();

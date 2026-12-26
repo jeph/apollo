@@ -69,7 +69,7 @@ final class AssistantLive({
   double _microphoneLevel = 0;
   double _voiceLevel = 0;
   double _loudestVoice = _faintVoice;
-  double _shownLoudness = 0;
+  CallLoudness _shownLoudness = (user: 0, voice: 0);
   bool _isOn = false;
   bool _isHungUp = false;
 
@@ -362,9 +362,10 @@ final class AssistantLive({
 
   void _showLoudness() {
     final isTalking = look?.look == LiveLook.talking;
-    final loudness = isTalking
-        ? _voiceLevel / _loudestVoice
-        : _loudness(_microphoneLevel);
+    final loudness = (
+      user: _loudness(_microphoneLevel),
+      voice: isTalking ? _voiceLevel / _loudestVoice : 0.0,
+    );
     if (loudness == _shownLoudness) return;
     _shownLoudness = loudness;
     unawaited(_request(() => _platform.showLoudness(loudness)));

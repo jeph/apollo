@@ -36,9 +36,9 @@ internal class OrbLiquid {
 
     /**
      * [spot] is where the bubble is on the screen, or null while something else moves it. Speaking
-     * pulls it [taller], or flatter below 0.
+     * pulls it [taller], or flatter below 0. In silence, which is null, it bounces back into shape.
      */
-    fun advance(spot: OrbPlace?, elapsedMs: Long, taller: Float = 0f) {
+    fun advance(spot: OrbPlace?, elapsedMs: Long, taller: Float? = null) {
         if (elapsedMs <= 0) return
         val seconds = elapsedMs / MILLIS_PER_SECOND
         val to = spot ?: ELSEWHERE
@@ -50,7 +50,8 @@ internal class OrbLiquid {
         val pull = distance / (distance + HALF_PULL_SPEED * seconds)
         val scale = if (distance == 0f) 0f else 1 / distance
         settle(dx * scale, dy * scale, pull, seconds)
-        speech.advance(taller, 0f, seconds)
+        speech.friction = if (taller == null) SILENCE_FRICTION else SPEECH_FRICTION
+        speech.advance(taller ?: 0f, 0f, seconds)
     }
 
     fun stop() {
@@ -73,6 +74,7 @@ private const val LAG_STIFFNESS = 190f
 private const val LAG_FRICTION = 5f
 private const val SPEECH_STIFFNESS = 380f
 private const val SPEECH_FRICTION = 17f
+private const val SILENCE_FRICTION = 7f
 
 // In bubble diameters per second: the speed that pulls half as hard as a fling.
 private const val HALF_PULL_SPEED = 9f

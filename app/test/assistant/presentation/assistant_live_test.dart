@@ -733,10 +733,10 @@ void main() {
         ..hearMicrophone(0);
       await pumpEventQueue();
 
-      expect(platform.loudness, [1, 0]);
+      expect(platform.loudness, [(user: 1, voice: 0), (user: 0, voice: 0)]);
     });
 
-    test('should move the bubble with the voice while it talks', () async {
+    test('should show the user also while the voice talks', () async {
       await talk();
       await hear(const VoiceStartedSpeaking());
 
@@ -746,7 +746,11 @@ void main() {
         ..hearVoice(0);
       await pumpEventQueue();
 
-      expect(platform.loudness, [1, 0]);
+      expect(platform.loudness, [
+        (user: 1, voice: 0),
+        (user: 1, voice: 1),
+        (user: 1, voice: 0),
+      ]);
     });
 
     test('should move less for the softer words of the voice', () async {
@@ -758,7 +762,7 @@ void main() {
         ..hearVoice(0.1);
       await pumpEventQueue();
 
-      expect(platform.loudness, [1, 0.25]);
+      expect(platform.loudness, [(user: 0, voice: 1), (user: 0, voice: 0.25)]);
     });
 
     test('should not take the last word of the voice for the user', () async {
@@ -768,7 +772,7 @@ void main() {
 
       await hear(const VoiceStoppedSpeaking());
 
-      expect(platform.loudness, [1, 0]);
+      expect(platform.loudness, [(user: 0, voice: 1), (user: 0, voice: 0)]);
     });
 
     test('should tell the news of its chat from the start until the end, but '

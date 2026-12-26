@@ -116,7 +116,9 @@ internal class AssistantHost(private val app: ApolloApplication) {
             }
 
             "showLoudness" -> {
-                orb.hear((call.arguments as Number).toFloat()) { bubble.window?.invalidate() }
+                val user = requireNotNull(call.argument<Double>("user")).toFloat()
+                val voice = requireNotNull(call.argument<Double>("voice")).toFloat()
+                orb.hear(user, voice) { bubble.window?.invalidate() }
                 reply.success(null)
             }
 

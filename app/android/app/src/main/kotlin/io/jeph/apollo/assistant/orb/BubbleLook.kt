@@ -6,7 +6,7 @@ internal const val LIVE_REACH = 50
 /** The light inside the bubble is [lit] while the call hears the user. */
 internal enum class LiveLook(val mood: OrbMood, val lit: Boolean = true) {
     RESTING(OrbMood.RESTING, lit = false),
-    LISTENING(OrbMood.LISTENING),
+    LISTENING(OrbMood.RESTING),
     TALKING(OrbMood.SPEAKING),
     RESULT_NEXT(OrbMood.RESTING),
     MUTED(OrbMood.RESTING, lit = false)
