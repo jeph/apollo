@@ -83,11 +83,7 @@ _completeHandshakeWithPeer(
   final session = NoiseSession(
     compressor: rpcMessageCompressor(),
     cipher: await factory.create(
-      NoiseHandshakeConfig(
-        role: NoiseRole.initiator,
-        psk: psk,
-        remoteStaticPublicKey: peer.publicKey,
-      ),
+      NoiseInitiatorConfig(psk: psk, remoteStaticPublicKey: peer.publicKey),
     ),
   );
   final hs1 = await session.writeHandshakeMessage(
@@ -279,8 +275,7 @@ void main() {
           final session = NoiseSession(
             compressor: rpcMessageCompressor(),
             cipher: await factory.create(
-              NoiseHandshakeConfig(
-                role: NoiseRole.initiator,
+              NoiseInitiatorConfig(
                 psk: wrongClientPsk,
                 remoteStaticPublicKey: peer.publicKey,
               ),

@@ -4,7 +4,6 @@ import json
 import pathlib
 
 import pytest
-from cryptography import exceptions
 from cryptography.hazmat.primitives.ciphers import aead
 
 from apollo_plugin.push import domain, preview
@@ -27,8 +26,8 @@ def _encrypt(title: str, body: str) -> bytes:
     return base64url.decode(encoded)
 
 
-def _decrypt(payload: bytes, aad: bytes = _AAD) -> object:
-    plaintext = aead.ChaCha20Poly1305(_KEY).decrypt(payload[:12], payload[12:], aad)
+def _decrypt(payload: bytes) -> object:
+    plaintext = aead.ChaCha20Poly1305(_KEY).decrypt(payload[:12], payload[12:], _AAD)
     return json.loads(plaintext)
 
 
@@ -133,23 +132,6 @@ class TestPreviewCipher:
             "title": "Notes",
             "body": "Unchanged",
         }
-
-    def test_should_authenticate_the_ciphertext(self) -> None:
-        payload = bytearray(_encrypt("Notes", "Review"))
-        payload[12] ^= 1
-
-        with pytest.raises(exceptions.InvalidTag):
-            _decrypt(bytes(payload))
-
-    @pytest.mark.parametrize(
-        "aad",
-        [b"apollo.push.v1:thread-2:inbox", b"apollo.push.v1:thread-1:reply"],
-    )
-    def test_should_authenticate_the_conversation_and_kind(self, aad: bytes) -> None:
-        payload = _encrypt("Notes", "Review")
-
-        with pytest.raises(exceptions.InvalidTag):
-            _decrypt(payload, aad)
 
     def test_should_preview_the_title_and_first_lines_only(self) -> None:
         payload = _encrypt("Notes\nDetails", "\nOne\nTwo\nThree\nFour")

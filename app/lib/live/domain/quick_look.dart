@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:apollo/live/domain/screen_reader.dart';
+import 'package:apollo/shared/value_equality.dart';
 import 'package:meta/meta.dart';
 
 /// Longer than the plugin gives the model, so that its own answer comes first.
@@ -12,47 +13,29 @@ const _longestNote = Duration(seconds: 17);
 /// the newest of the others is read.
 const _maxNotesAtOnce = 2;
 
-@immutable
-sealed class const ScreenNote();
+/// `text` is null when there is nothing to tell, or when the picture went out
+/// of date meanwhile. `problem` says why the look failed.
+typedef ScreenNote = ({String? text, LookProblem? problem});
 
-final class const NoteTaken(final String text) extends ScreenNote {
-  @override
-  bool operator ==(Object other) => other is NoteTaken && text == other.text;
-
-  @override
-  int get hashCode => text.hashCode;
-}
-
-/// `problem` says why the look failed. It is null when there is nothing to
-/// tell, or when the picture went out of date meanwhile.
-final class const NoNote({final LookProblem? problem}) extends ScreenNote {
-  @override
-  bool operator ==(Object other) => other is NoNote && problem == other.problem;
-
-  @override
-  int get hashCode => problem.hashCode;
-}
+const ScreenNote _noNote = (text: null, problem: null);
 
 @immutable
 sealed class const LookAnswer();
 
-final class const SeenOnScreen(final String text) extends LookAnswer {
+final class const SeenOnScreen(final String text)
+    extends LookAnswer
+    with ValueEquality {
   @override
-  bool operator ==(Object other) => other is SeenOnScreen && text == other.text;
-
-  @override
-  int get hashCode => text.hashCode;
+  List<Object?> get fields => [text];
 }
 
 /// Hermes has to answer. `problem` says why the look failed, and is null when
 /// it worked.
-final class const ForHermes({final LookProblem? problem}) extends LookAnswer {
+final class const ForHermes({final LookProblem? problem})
+    extends LookAnswer
+    with ValueEquality {
   @override
-  bool operator ==(Object other) =>
-      other is ForHermes && problem == other.problem;
-
-  @override
-  int get hashCode => problem.hashCode;
+  List<Object?> get fields => [problem];
 }
 
 /// The user didn't want to show the screen, so Hermes isn't asked either.
@@ -72,17 +55,15 @@ final class QuickLook(
     final number = ++_newest;
     while (_running.length >= _maxNotesAtOnce) {
       await Future.any(_running);
-      if (number != _newest) return const NoNote();
+      if (number != _newest) return _noNote;
     }
     final ended = Completer<void>();
     _running.add(ended.future);
     try {
       final text = await _inTime(_reader.describe(jpeg), _notePatience);
-      return text == null || number != _newest
-          ? const NoNote()
-          : NoteTaken(text);
+      return number == _newest ? (text: text, problem: null) : _noNote;
     } on LookFailure catch (failure) {
-      return NoNote(problem: failure.problem);
+      return (text: null, problem: failure.problem);
     } finally {
       _running.remove(ended.future);
       ended.complete();
@@ -96,7 +77,8 @@ final class QuickLook(
   Future<LookAnswer> answer(String question, Uint8List jpeg) async {
     try {
       final text = await _inTime(_reader.answer(question, jpeg), _patience);
-      return text == null ? const ForHermes() : SeenOnScreen(text);
+      if (text == null) return const ForHermes();
+      return SeenOnScreen(text);
     } on LookFailure catch (failure) {
       return ForHermes(problem: failure.problem);
     }

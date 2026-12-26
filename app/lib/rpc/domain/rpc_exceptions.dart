@@ -1,27 +1,7 @@
 import 'package:apollo/config/domain/app_logger.dart';
+import 'package:apollo/shared/named_exception.dart';
 
-sealed class const ApolloRpcException(final String message)
-    implements Exception {
-  String get errorType => switch (this) {
-    UnsupportedProtocolVersionException() =>
-      'UnsupportedProtocolVersionException',
-    PairingUnavailableException() => 'PairingUnavailableException',
-    UnauthorizedRpcException() => 'UnauthorizedRpcException',
-    GatewayUnavailableRpcException() => 'GatewayUnavailableRpcException',
-    NotFoundRpcException() => 'NotFoundRpcException',
-    ConflictRpcException() => 'ConflictRpcException',
-    InvalidRpcParamsException() => 'InvalidRpcParamsException',
-    LiveNotSignedInRpcException() => 'LiveNotSignedInRpcException',
-    LiveUsedUpRpcException() => 'LiveUsedUpRpcException',
-    LiveRefusedRpcException() => 'LiveRefusedRpcException',
-    LiveUnavailableRpcException() => 'LiveUnavailableRpcException',
-    LiveTooSlowRpcException() => 'LiveTooSlowRpcException',
-    RpcTransportException() => 'RpcTransportException',
-  };
-
-  @override
-  String toString() => '$errorType: $message';
-}
+sealed class const ApolloRpcException(super.message) extends NamedException;
 
 final class const UnsupportedProtocolVersionException(
   super.message, {

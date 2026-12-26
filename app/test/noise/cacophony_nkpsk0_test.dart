@@ -39,8 +39,7 @@ void main() {
       );
 
       final initiator = await initiatorFactory.create(
-        NoiseHandshakeConfig(
-          role: NoiseRole.initiator,
+        NoiseInitiatorConfig(
           psk: hexToBytes(initPsks.first),
           remoteStaticPublicKey: hexToBytes(
             rawJson['init_remote_static']! as String,
@@ -49,8 +48,7 @@ void main() {
         ),
       );
       final responder = await responderFactory.create(
-        NoiseHandshakeConfig(
-          role: NoiseRole.responder,
+        NoiseResponderConfig(
           psk: hexToBytes(respPsks.first),
           localStaticPrivateKey: hexToBytes(rawJson['resp_static']! as String),
           prologue: hexToBytes(rawJson['resp_prologue']! as String),

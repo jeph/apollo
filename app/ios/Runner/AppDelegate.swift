@@ -46,11 +46,10 @@ import firebase_messaging
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     AttachmentChannel.register(with: engineBridge.pluginRegistry)
-    VoiceWaveform.register(with: engineBridge.applicationRegistrar.messenger())
+    let messenger = engineBridge.applicationRegistrar.messenger()
+    VoiceWaveform.register(with: messenger)
     let notifications = FlutterMethodChannel(
-      name: "apollo/notifications",
-      binaryMessenger: engineBridge.applicationRegistrar.messenger()
-    )
+      name: "apollo/notifications", binaryMessenger: messenger)
     notifications.setMethodCallHandler { [readNotifications] call, result in
       switch call.method {
       case "clear":
@@ -67,9 +66,7 @@ import firebase_messaging
       }
     }
     let channel = FlutterMethodChannel(
-      name: "apollo/preview-keychain",
-      binaryMessenger: engineBridge.applicationRegistrar.messenger()
-    )
+      name: "apollo/preview-keychain", binaryMessenger: messenger)
     channel.setMethodCallHandler { call, result in
       guard call.method == "accessGroup" else {
         ApolloMethodNotImplemented(result)
@@ -77,8 +74,7 @@ import firebase_messaging
       }
       result(Bundle.main.object(forInfoDictionaryKey: "ApolloPreviewGroup"))
     }
-    sharePayloadBridge = SharePayloadBridge(
-      store: .appGroup, messenger: engineBridge.applicationRegistrar.messenger())
+    sharePayloadBridge = SharePayloadBridge(store: .appGroup, messenger: messenger)
   }
 
   func drainPendingShares() {

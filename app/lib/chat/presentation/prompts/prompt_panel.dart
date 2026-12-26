@@ -117,11 +117,13 @@ Widget? promptErrorText(BuildContext context, String? message) {
 }
 
 class const PromptOptionRow({
+  required final String label,
   required final bool selected,
   required final bool enabled,
   required final VoidCallback onTap,
-  required final Widget label,
-  final Widget? detail,
+  final TextStyle? labelStyle,
+  final String? subtitle,
+  final String? detail,
   final Widget? leading,
   final Widget? trailing,
   super.key,
@@ -130,14 +132,43 @@ class const PromptOptionRow({
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
     final radius = BorderRadius.circular(20);
+    final title = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 2,
+      children: [
+        Text(
+          label,
+          style:
+              labelStyle ??
+              ApolloTypography.body(colors)
+                  .copyWith(height: 22 / 16, fontWeight: FontWeight.w500),
+        ),
+        if (subtitle case final subtitle?)
+          Text(
+            subtitle,
+            style: ApolloTypography.caption(colors)
+                .copyWith(color: colors.ink2),
+          ),
+      ],
+    );
     final content = switch (detail) {
-      null => label,
+      null => title,
       final detail => Wrap(
         alignment: WrapAlignment.spaceBetween,
         crossAxisAlignment: WrapCrossAlignment.center,
         spacing: 10,
         runSpacing: 2,
-        children: [label, detail],
+        children: [
+          title,
+          Text(
+            detail,
+            style: ApolloTypography.sectionLabel(colors).copyWith(
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+              color: selected ? colors.accent : colors.ink2,
+            ),
+          ),
+        ],
       ),
     };
     return Semantics(

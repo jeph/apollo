@@ -1,12 +1,10 @@
 import 'dart:async';
 
-import 'package:apollo/appearance/domain/appearance_mode.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/approval_wording.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/live/domain/live_chat.dart';
-import 'package:apollo/live/domain/live_state.dart';
 import 'package:apollo/live/domain/screen_sharing.dart';
 import 'package:flutter/services.dart';
 
@@ -45,29 +43,22 @@ final class AndroidAssistant(final MethodChannel _channel)
   Future<void> openAppSettings() => _invoke('openAppSettings');
 
   @override
-  Future<void> render({
-    required AssistantMood mood,
-    required AppearanceMode appearance,
-    required bool coversNavigationBar,
-    required String? title,
-    required bool keepsBubble,
-    required OrbPlace? seat,
-    required BubbleLook? live,
-    required LiveApproval? approval,
-    required ScreenSharing? sharing,
-  }) => _invoke('render', {
-    'mood': mood.name,
-    'appearance': appearance.name,
-    'coversNavigationBar': coversNavigationBar,
-    'title': title,
-    'keepsBubble': keepsBubble,
-    'seat': seat == null ? null : _placeMap(seat),
-    'live': live == null
-        ? null
-        : {'look': live.look.name, 'isHermesWorking': live.isHermesWorking},
-    'approval': approval == null ? null : _approval(approval),
-    'sharing': sharing == null ? null : _sharing(sharing),
-  });
+  Future<void> render(AssistantFrame frame) {
+    final AssistantFrame(:seat, :live, :approval, :sharing) = frame;
+    return _invoke('render', {
+      'mood': frame.mood.name,
+      'appearance': frame.appearance.name,
+      'coversNavigationBar': frame.coversNavigationBar,
+      'title': frame.title,
+      'keepsBubble': frame.keepsBubble,
+      'seat': seat == null ? null : _placeMap(seat),
+      'live': live == null
+          ? null
+          : {'look': live.look.name, 'isHermesWorking': live.isHermesWorking},
+      'approval': approval == null ? null : _approval(approval),
+      'sharing': sharing == null ? null : _sharing(sharing),
+    });
+  }
 
   Map<String, double> _placeMap(OrbPlace place) => {
     'centerX': place.centerX,

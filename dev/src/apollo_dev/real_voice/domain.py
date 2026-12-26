@@ -93,7 +93,7 @@ class Timer(Protocol):
 
 
 class Clock(Protocol):
-    def monotonic_seconds(self) -> float: ...
+    def now(self) -> float: ...
 
     def sleep(self, seconds: float) -> None: ...
 
@@ -149,7 +149,7 @@ class RealCalls:
 
     def look(self, request: PluginRequest) -> Reply | UsedShare:
         check = self._last_check
-        if check is None or self._clock.monotonic_seconds() >= check.valid_until:
+        if check is None or self._clock.now() >= check.valid_until:
             used = self._check_allowance(request)
         else:
             used = check.used
@@ -177,7 +177,7 @@ class RealCalls:
     def _check_allowance(self, request: PluginRequest) -> UsedShare:
         used = self._read_used_share(self._chatgpt.allowance(request.headers))
         self._last_check = _AllowanceCheck(
-            used, self._clock.monotonic_seconds() + _LOOKS_CHECK_ALLOWANCE_EVERY_SECONDS
+            used, self._clock.now() + _LOOKS_CHECK_ALLOWANCE_EVERY_SECONDS
         )
         return used
 

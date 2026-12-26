@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:apollo/agent/presentation/agent_name_entry.dart';
 import 'package:apollo/agent/presentation/agent_name_scope.dart';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
+import 'package:apollo/appearance/presentation/apollo_confirm_dialog.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
+import 'package:apollo/appearance/presentation/apollo_settings_page.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/appearance/presentation/appearance_mode_selector.dart';
@@ -67,34 +69,16 @@ class const SettingsScreen({
     final colors = context.apolloColors;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (_) => ApolloConfirmDialog(
         scrollable: isDesktop,
-        title: Text(
-          'Unpair this $device?',
-          style: ApolloTypography.title(colors),
-        ),
+        title: 'Unpair this $device?',
         content: Text(
           'Local conversation history and gateway credentials will be erased '
           'from this $device.',
           style: ApolloTypography.rowValue(colors),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(
-              'Cancel',
-              style: ApolloTypography.quietButtonLabel(colors.ink2),
-            ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(
-              'Unpair',
-              style: ApolloTypography.quietButtonLabel(colors.alert)
-                  .copyWith(fontWeight: FontWeight.w600),
-            ),
-          ),
-        ],
+        confirmLabel: 'Unpair',
+        confirmColor: colors.alert,
       ),
     );
     return confirmed ?? false;
@@ -222,26 +206,17 @@ class const _AssistantEntry({required final AssistantSettingsPorts ports})
     extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final colors = context.apolloColors;
-    return Padding(
-      padding: const EdgeInsets.only(top: 22),
-      child: ApolloGroupedCard(
-        rows: [
-          ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-            title: Text('Assistant', style: ApolloTypography.body(colors)),
-            subtitle: Text(
-              'Ask ${context.agentName} from any app',
-              style: ApolloTypography.caption(colors),
-            ),
-            trailing: Icon(Icons.chevron_right_rounded, color: colors.ink2),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute<void>(
-                builder: (_) => AssistantSettingsScreen(ports: ports),
-              ),
-            ),
-          ),
-        ],
+    return ApolloSettingsEntry(
+      title: 'Assistant',
+      subtitle: 'Ask ${context.agentName} from any app',
+      trailing: Icon(
+        Icons.chevron_right_rounded,
+        color: context.apolloColors.ink2,
+      ),
+      onTap: () => Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => AssistantSettingsScreen(ports: ports),
+        ),
       ),
     );
   }
@@ -270,19 +245,10 @@ class const _BubbleSection({required final BubbleController controller})
             const SizedBox(height: 22),
             ApolloGroupedCard(
               rows: [
-                MergeSemantics(
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-                    title: Text(
-                      'Chat bubbles',
-                      style: ApolloTypography.body(colors),
-                    ),
-                    onTap: _toggle,
-                    trailing: ApolloSwitch(
-                      value: controller.enabled,
-                      onChanged: (_) => _toggle(),
-                    ),
-                  ),
+                ApolloSwitchTile(
+                  title: 'Chat bubbles',
+                  value: controller.enabled,
+                  onToggle: _toggle,
                 ),
               ],
             ),

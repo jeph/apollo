@@ -23,7 +23,7 @@ void main() {
       final note = look.describe(_picture(1));
       reader.notes[1]!.complete('A chat with Nadia.');
 
-      expect(await note, const NoteTaken('A chat with Nadia.'));
+      expect(await note, (text: 'A chat with Nadia.', problem: null));
     });
 
     test('should drop the note on a picture that was replaced', () async {
@@ -33,8 +33,8 @@ void main() {
       reader.notes[1]!.complete('A chat with Nadia.');
 
       expect(await Future.wait([older, newer]), [
-        const NoNote(),
-        const NoteTaken('Settings.'),
+        (text: null, problem: null),
+        (text: 'Settings.', problem: null),
       ]);
     });
 
@@ -43,7 +43,7 @@ void main() {
       look.forgetPictures();
       reader.notes[1]!.complete('A chat with Nadia.');
 
-      expect(await note, const NoNote());
+      expect(await note, (text: null, problem: null));
     });
 
     test('should only read the newest picture while others are read', () async {
@@ -58,10 +58,10 @@ void main() {
       reader.notes[2]!.complete('Two.');
 
       expect(await Future.wait(notes), [
-        const NoNote(),
-        const NoNote(),
-        const NoNote(),
-        const NoteTaken('Four.'),
+        (text: null, problem: null),
+        (text: null, problem: null),
+        (text: null, problem: null),
+        (text: 'Four.', problem: null),
       ]);
       expect(reader.notes.keys, [1, 2, 4]);
     });
@@ -70,7 +70,7 @@ void main() {
       final note = look.describe(_picture(1));
       reader.notes[1]!.complete(null);
 
-      expect(await note, const NoNote());
+      expect(await note, (text: null, problem: null));
     });
 
     for (final problem in LookProblem.values) {
@@ -79,21 +79,21 @@ void main() {
         look.forgetPictures();
         reader.notes[1]!.completeError(LookFailure(problem));
 
-        expect(await note, NoNote(problem: problem));
+        expect(await note, (text: null, problem: problem));
       });
     }
 
     test('should go on after a slow look', () async {
       look = QuickLook(reader, notePatience: const Duration(milliseconds: 200));
-      expect(
-        await look.describe(_picture(1)),
-        const NoNote(problem: LookProblem.unavailable),
-      );
+      expect(await look.describe(_picture(1)), (
+        text: null,
+        problem: LookProblem.unavailable,
+      ));
 
       final next = look.describe(_picture(2));
       reader.notes[2]!.complete('Settings.');
 
-      expect(await next, const NoteTaken('Settings.'));
+      expect(await next, (text: 'Settings.', problem: null));
     });
   });
 

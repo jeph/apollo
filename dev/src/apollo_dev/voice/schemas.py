@@ -11,36 +11,32 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 
-class _StrictDto(pydantic.BaseModel):
-    model_config = pydantic.ConfigDict(extra="forbid")
-
-
-class _ScriptBatchDto(_StrictDto):
+class _ScriptBatchDto(fakes_schemas.StrictDto):
     scripts: tuple[dict[str, Any], ...] = pydantic.Field(min_length=1)
 
 
-class _HealthDto(_StrictDto):
+class _HealthDto(fakes_schemas.StrictDto):
     status: Literal["ok"]
 
 
-class _QueueDto(_StrictDto):
+class _QueueDto(fakes_schemas.StrictDto):
     queued: pydantic.StrictInt = pydantic.Field(ge=1)
 
 
-class _ResetDto(_StrictDto):
+class _ResetDto(fakes_schemas.StrictDto):
     status: Literal["reset"]
 
 
-class _CueDto(_StrictDto):
+class _CueDto(fakes_schemas.StrictDto):
     call_id: pydantic.StrictStr
 
 
-class _UsageDto(_StrictDto):
+class _UsageDto(fakes_schemas.StrictDto):
     used_percent: pydantic.StrictInt
     resets_at: pydantic.StrictInt
 
 
-class _LookDto(_StrictDto):
+class _LookDto(fakes_schemas.StrictDto):
     kind: domain.LookKind = pydantic.Field(alias="for")
     model: pydantic.StrictStr
     asked: pydantic.StrictStr
@@ -48,22 +44,22 @@ class _LookDto(_StrictDto):
     headers: dict[str, Any]
 
 
-class _LooksDto(_StrictDto):
+class _LooksDto(fakes_schemas.StrictDto):
     looks: tuple[_LookDto, ...]
 
 
-class _AudioDto(_StrictDto):
+class _AudioDto(fakes_schemas.StrictDto):
     seconds: float
     speech_seconds: float
     loudest_level: float
 
 
-class _LoggedMessageDto(_StrictDto):
+class _LoggedMessageDto(fakes_schemas.StrictDto):
     at: float
     message: dict[str, Any]
 
 
-class _CallDto(_StrictDto):
+class _CallDto(fakes_schemas.StrictDto):
     id: pydantic.StrictStr
     state: pydantic.StrictStr
     ended_by: pydantic.StrictStr | None
@@ -74,7 +70,7 @@ class _CallDto(_StrictDto):
     sent: tuple[_LoggedMessageDto, ...]
 
 
-class _CallsDto(_StrictDto):
+class _CallsDto(fakes_schemas.StrictDto):
     calls: tuple[_CallDto, ...]
 
 

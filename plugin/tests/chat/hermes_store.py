@@ -169,6 +169,7 @@ def persistence(
     return hermes_persistence.Persistence(
         reader=open_store,
         writer=open_store,
-        queries=hermes_persistence.Queries(session_query=Query, session_window=Window),
+        session_query=Query,
+        session_window=Window,
         media_root=lambda: media if media is not None else pathlib.Path("media"),
     )

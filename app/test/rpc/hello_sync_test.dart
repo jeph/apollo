@@ -256,7 +256,6 @@ void main() {
           }),
       );
       final stack = await TestChatStack.open(gateway: gateway.client);
-      addTearDown(stack.dispose);
 
       await stack.service.connect(gateway.target);
       await pumpEventQueue();

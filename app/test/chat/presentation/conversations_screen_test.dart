@@ -125,7 +125,6 @@ void main() {
           ],
         );
     });
-    tearDown(() => stack.dispose());
 
     Future<void> openList(WidgetTester tester) async {
       await tester.pumpWidget(_buildShell(stack: stack));
@@ -364,7 +363,6 @@ void main() {
     setUp(() async {
       stack = await TestChatStack.open();
     });
-    tearDown(() => stack.dispose());
 
     const second = Duration(seconds: 1);
 
@@ -373,10 +371,7 @@ void main() {
       Size size, {
       ThemeData? theme,
     }) async {
-      tester.view
-        ..devicePixelRatio = 1
-        ..physicalSize = size;
-      addTearDown(tester.view.reset);
+      useWindowSize(size);
       await tester.pumpWidget(_buildShell(stack: stack, theme: theme));
       await settleLiveStreams(tester);
     }
@@ -507,10 +502,7 @@ void main() {
               updatedAt: now,
             ),
           ];
-          tester.view
-            ..devicePixelRatio = 1
-            ..physicalSize = Size(width, 844);
-          addTearDown(tester.view.reset);
+          useWindowSize(Size(width, 844));
           await tester.pumpWidget(
             ExternalLinks(
               launch: (uri) async {
@@ -1833,10 +1825,6 @@ void main() {
       stack = await TestChatStack.open(
         initialTime: DateTime(2026, 12, 10, 19, 26),
       );
-    });
-
-    tearDown(() async {
-      await stack.dispose();
     });
 
     testWidgets(

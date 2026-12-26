@@ -1,8 +1,8 @@
-import 'package:apollo/shared/collections/list_equality.dart';
+import 'package:apollo/shared/value_equality.dart';
 import 'package:meta/meta.dart';
 
 @immutable
-final class SlashCommand {
+final class SlashCommand with ValueEquality {
   new({
     required this.name,
     required this.description,
@@ -23,24 +23,13 @@ final class SlashCommand {
       subcommands.isNotEmpty;
 
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is SlashCommand &&
-            other.name == name &&
-            other.description == description &&
-            other.argsHint == argsHint &&
-            listsEqual(other.aliases, aliases) &&
-            listsEqual(other.subcommands, subcommands));
-  }
-
-  @override
-  int get hashCode => Object.hash(
+  List<Object?> get fields => [
     name,
     description,
-    Object.hashAll(aliases),
     argsHint,
-    Object.hashAll(subcommands),
-  );
+    aliases,
+    subcommands,
+  ];
 
   @override
   String toString() =>
@@ -84,42 +73,24 @@ List<SlashCommandSuggestion> filterSlashCommandSuggestions(
   }
 
   final query = body.toLowerCase();
-  if (query.isEmpty) {
-    return commands.map(_suggestionForCommand).toList(growable: false);
-  }
-
   final namePrefixMatches = <SlashCommandSuggestion>[];
   final aliasPrefixMatches = <SlashCommandSuggestion>[];
   final substringMatches = <SlashCommandSuggestion>[];
 
   for (final command in commands) {
-    final lowerName = command.name.toLowerCase();
-    if (lowerName.startsWith(query)) {
-      namePrefixMatches.add(_suggestionForCommand(command));
-      continue;
-    }
-    var aliasPrefix = false;
-    var substring = lowerName.contains(query);
-    for (final alias in command.aliases) {
-      final lowerAlias = alias.toLowerCase();
-      if (lowerAlias.startsWith(query)) {
-        aliasPrefix = true;
-        break;
-      }
-      substring = substring || lowerAlias.contains(query);
-    }
-    if (aliasPrefix) {
-      aliasPrefixMatches.add(_suggestionForCommand(command));
-    } else if (substring) {
-      substringMatches.add(_suggestionForCommand(command));
+    final name = command.name.toLowerCase();
+    final aliases = [for (final alias in command.aliases) alias.toLowerCase()];
+    final suggestion = _suggestionForCommand(command);
+    if (name.startsWith(query)) {
+      namePrefixMatches.add(suggestion);
+    } else if (aliases.any((alias) => alias.startsWith(query))) {
+      aliasPrefixMatches.add(suggestion);
+    } else if ([name, ...aliases].any((text) => text.contains(query))) {
+      substringMatches.add(suggestion);
     }
   }
 
-  return <SlashCommandSuggestion>[
-    ...namePrefixMatches,
-    ...aliasPrefixMatches,
-    ...substringMatches,
-  ];
+  return [...namePrefixMatches, ...aliasPrefixMatches, ...substringMatches];
 }
 
 List<SlashCommandSuggestion> _filterSubcommandSuggestions(

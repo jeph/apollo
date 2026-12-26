@@ -16,12 +16,8 @@ import 'support/pairing_fakes.dart';
 void main() {
   group('ApolloApp', () {
     testWidgets('should show a working chat as moving', (tester) async {
-      tester.view
-        ..devicePixelRatio = 1
-        ..physicalSize = const Size(1200, 800);
-      addTearDown(tester.view.reset);
+      useWindowSize(const Size(1200, 800));
       final stack = await TestChatStack.open();
-      addTearDown(stack.dispose);
       final now = stack.clock.now();
       stack.gatewayClient.syncedConversations = [
         Conversation(

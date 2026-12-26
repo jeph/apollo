@@ -41,20 +41,8 @@ void main() {
 
     void serve(json_rpc_2.Peer peer) {
       hermes = peer;
+      serveEmptySync(peer);
       peer
-        ..registerMethod(
-          'sync',
-          (json_rpc_2.Parameters _) => {
-            'conversations': <Object>[],
-            'prompts': <Object>[],
-            ...emptySyncMetadata,
-            'inbox': <Object>[],
-          },
-        )
-        ..registerMethod(
-          'commands',
-          (json_rpc_2.Parameters _) => {'commands': <Object>[]},
-        )
         ..registerMethod('visibility', (json_rpc_2.Parameters _) {})
         ..registerMethod('send', (json_rpc_2.Parameters params) {
           scheduleMicrotask(() {
@@ -113,7 +101,6 @@ void main() {
       addTearDown(() async {
         assistant.dispose();
         await pumpEventQueue();
-        await stack.dispose();
       });
       await assistant.initialize();
       await stack.service.connect(connection.target);

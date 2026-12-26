@@ -78,7 +78,3 @@ class ScenePhone(Protocol):
 
 class Hermes(Protocol):
     def finish_work(self) -> None: ...
-
-
-class Machine(Protocol):
-    def load(self) -> float: ...

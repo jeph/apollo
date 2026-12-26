@@ -35,6 +35,8 @@ final class PairedGateway({
     return RelayConnectionTarget.device(
       relayUri: relayUri,
       mailboxId: mailboxId,
+      psk: deviceSecret,
+      pluginPublicKey: pluginPublicKey,
       deviceId: deviceId,
       relayPassword: relayPassword,
     );

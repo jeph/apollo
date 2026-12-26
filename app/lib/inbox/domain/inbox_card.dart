@@ -1,9 +1,10 @@
+import 'package:apollo/shared/value_equality.dart';
 import 'package:meta/meta.dart';
 
 final class const InboxReplyUnavailableException() implements Exception;
 
 @immutable
-final class InboxCard {
+final class InboxCard with ValueEquality {
   new({
     required this.cardId,
     required this.title,
@@ -23,17 +24,12 @@ final class InboxCard {
   String get displayTitle => title ?? 'Hermes';
 
   @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is InboxCard &&
-          other.cardId == cardId &&
-          other.title == title &&
-          other.content == content &&
-          other.createdAt == createdAt &&
-          other.isRead == isRead &&
-          other.conversationId == conversationId;
-
-  @override
-  int get hashCode =>
-      Object.hash(cardId, title, content, createdAt, isRead, conversationId);
+  List<Object?> get fields => [
+    cardId,
+    title,
+    content,
+    createdAt,
+    isRead,
+    conversationId,
+  ];
 }

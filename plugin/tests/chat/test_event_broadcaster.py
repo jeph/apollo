@@ -382,8 +382,9 @@ class TestSessionEventHubAndPublisher:
         await publisher.publish_turn(
             chat_domain.TurnEvent(
                 conversation_id="conv-1",
-                status=chat_domain.TurnStatus.FINISHED,
+                status=chat_domain.TurnStatus.FAILED,
                 client_message_id="msg-1",
+                error="HTTP 500: upstream model failure",
             ),
         )
 
@@ -416,9 +417,9 @@ class TestSessionEventHubAndPublisher:
                 rpc_domain.EVENT_TURN,
                 {
                     "conversation_id": "conv-1",
-                    "status": "finished",
+                    "status": "failed",
                     "client_message_id": "msg-1",
-                    "error": None,
+                    "error": "HTTP 500: upstream model failure",
                 },
             ),
         ]

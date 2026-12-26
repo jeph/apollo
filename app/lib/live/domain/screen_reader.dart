@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:apollo/shared/value_equality.dart';
 import 'package:meta/meta.dart';
 
 /// A fast model that reads pictures of the shared screen. Throws a
@@ -16,13 +17,11 @@ abstract interface class ScreenReader() {
 enum LookProblem { notSignedIn, usedUp, unavailable }
 
 @immutable
-final class const LookFailure(final LookProblem problem) implements Exception {
+final class const LookFailure(final LookProblem problem)
+    with ValueEquality
+    implements Exception {
   @override
-  bool operator ==(Object other) =>
-      other is LookFailure && problem == other.problem;
-
-  @override
-  int get hashCode => problem.hashCode;
+  List<Object?> get fields => [problem];
 
   @override
   String toString() => 'LookFailure(${problem.name})';

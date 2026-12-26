@@ -5,100 +5,56 @@ const apolloSansFontFamily = 'Plus Jakarta Sans';
 const apolloMonoFontFamily = 'Geist Mono';
 
 abstract final class ApolloTypography() {
-  static TextStyle wordmark(ApolloColors colors) => TextStyle(
+  static TextStyle _sans(
+    double size,
+    double lineHeight,
+    FontWeight weight,
+    Color color, {
+    double? letterSpacingEm,
+  }) => TextStyle(
     fontFamily: apolloSansFontFamily,
-    fontSize: 86,
-    height: 88 / 86,
-    fontWeight: FontWeight.w700,
-    letterSpacing: -0.055 * 86,
-    color: colors.ink,
+    fontSize: size,
+    height: lineHeight / size,
+    fontWeight: weight,
+    letterSpacing: letterSpacingEm == null ? null : letterSpacingEm * size,
+    color: color,
   );
 
-  static TextStyle greeting(ApolloColors colors) => TextStyle(
-    fontFamily: apolloSansFontFamily,
-    fontSize: 46,
-    height: 50 / 46,
-    fontWeight: FontWeight.w700,
-    letterSpacing: -0.045 * 46,
-    color: colors.ink,
-  );
+  static TextStyle wordmark(ApolloColors colors) =>
+      _sans(86, 88, FontWeight.w700, colors.ink, letterSpacingEm: -0.055);
 
-  static TextStyle heading(ApolloColors colors) => TextStyle(
-    fontFamily: apolloSansFontFamily,
-    fontSize: 32,
-    height: 38 / 32,
-    fontWeight: FontWeight.w700,
-    letterSpacing: -0.04 * 32,
-    color: colors.ink,
-  );
+  static TextStyle greeting(ApolloColors colors) =>
+      _sans(46, 50, FontWeight.w700, colors.ink, letterSpacingEm: -0.045);
 
-  static TextStyle title(ApolloColors colors) => TextStyle(
-    fontFamily: apolloSansFontFamily,
-    fontSize: 20,
-    height: 28 / 20,
-    fontWeight: FontWeight.w600,
-    letterSpacing: -0.02 * 20,
-    color: colors.ink,
-  );
+  static TextStyle heading(ApolloColors colors) =>
+      _sans(32, 38, FontWeight.w700, colors.ink, letterSpacingEm: -0.04);
 
-  static TextStyle barTitle(ApolloColors colors) => TextStyle(
-    fontFamily: apolloSansFontFamily,
-    fontSize: 16,
-    height: 20 / 16,
-    fontWeight: FontWeight.w600,
-    color: colors.ink,
-  );
+  static TextStyle title(ApolloColors colors) =>
+      _sans(20, 28, FontWeight.w600, colors.ink, letterSpacingEm: -0.02);
 
-  static TextStyle barSubtitle(ApolloColors colors) => TextStyle(
-    fontFamily: apolloSansFontFamily,
-    fontSize: 12,
-    height: 15 / 12,
-    fontWeight: FontWeight.w400,
-    color: colors.ink3,
-  );
+  static TextStyle barTitle(ApolloColors colors) =>
+      _sans(16, 20, FontWeight.w600, colors.ink);
 
-  static TextStyle body(ApolloColors colors) => TextStyle(
-    fontFamily: apolloSansFontFamily,
-    fontSize: 16,
-    height: 24 / 16,
-    fontWeight: FontWeight.w400,
-    color: colors.ink,
-  );
+  static TextStyle barSubtitle(ApolloColors colors) =>
+      _sans(12, 15, FontWeight.w400, colors.ink3);
+
+  static TextStyle body(ApolloColors colors) =>
+      _sans(16, 24, FontWeight.w400, colors.ink);
 
   static TextStyle message(ApolloColors colors) =>
       body(colors).copyWith(fontSize: 14, height: 21 / 14);
 
-  static TextStyle lede(ApolloColors colors) => TextStyle(
-    fontFamily: apolloSansFontFamily,
-    fontSize: 20,
-    height: 28 / 20,
-    fontWeight: FontWeight.w400,
-    color: colors.ink2,
-  );
+  static TextStyle lede(ApolloColors colors) =>
+      _sans(20, 28, FontWeight.w400, colors.ink2);
 
-  static TextStyle subtitle(ApolloColors colors) => TextStyle(
-    fontFamily: apolloSansFontFamily,
-    fontSize: 17,
-    height: 25 / 17,
-    fontWeight: FontWeight.w400,
-    color: colors.ink2,
-  );
+  static TextStyle subtitle(ApolloColors colors) =>
+      _sans(17, 25, FontWeight.w400, colors.ink2);
 
-  static TextStyle sectionLabel(ApolloColors colors) => TextStyle(
-    fontFamily: apolloSansFontFamily,
-    fontSize: 13.5,
-    height: 18 / 13.5,
-    fontWeight: FontWeight.w600,
-    color: colors.ink3,
-  );
+  static TextStyle sectionLabel(ApolloColors colors) =>
+      _sans(13.5, 18, FontWeight.w600, colors.ink3);
 
-  static TextStyle caption(ApolloColors colors) => TextStyle(
-    fontFamily: apolloSansFontFamily,
-    fontSize: 12.5,
-    height: 16 / 12.5,
-    fontWeight: FontWeight.w500,
-    color: colors.ink3,
-  );
+  static TextStyle caption(ApolloColors colors) =>
+      _sans(12.5, 16, FontWeight.w500, colors.ink3);
 
   static TextStyle mono(ApolloColors colors) => TextStyle(
     fontFamily: apolloMonoFontFamily,
@@ -116,13 +72,8 @@ abstract final class ApolloTypography() {
     color: colors.ink,
   );
 
-  static TextStyle rowValue(ApolloColors colors) => TextStyle(
-    fontFamily: apolloSansFontFamily,
-    fontSize: 15,
-    height: 22 / 15,
-    fontWeight: FontWeight.w400,
-    color: colors.ink2,
-  );
+  static TextStyle rowValue(ApolloColors colors) =>
+      _sans(15, 22, FontWeight.w400, colors.ink2);
 
   static TextStyle buttonLabel(Color color) => TextStyle(
     fontFamily: apolloSansFontFamily,

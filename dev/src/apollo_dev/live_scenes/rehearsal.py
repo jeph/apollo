@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 _FAILURES = (
     domain.SceneFailedError,
     device_domain.DeviceError,
+    fakes_domain.SchemaError,
     fakes_domain.TransportError,
     stack_domain.CommandFailedError,
     voice_domain.UnknownCallError,
@@ -28,7 +29,7 @@ class Rehearsal:
 
     serial: str
     ports: stage.Ports
-    machine: domain.Machine
+    read_load: Callable[[], float]
     folder: pathlib.Path
     on_result: Callable[[domain.Result], None]
 
@@ -60,7 +61,7 @@ class Rehearsal:
             outcome,
             reason,
             round(self.ports.clock.now() - started, 1),
-            round(self.machine.load(), 1),
+            round(self.read_load(), 1),
             tuple(played.pictures),
         )
 

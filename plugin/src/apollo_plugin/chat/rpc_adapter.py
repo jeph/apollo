@@ -1,12 +1,37 @@
 from __future__ import annotations
 
+import contextlib
 import dataclasses
+from typing import TYPE_CHECKING
 
 from apollo_plugin.chat import conversations, history, search
 from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.inbox import domain as inbox_domain
 from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.rpc import wire_models
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
+
+
+@contextlib.contextmanager
+def _rpc_errors() -> Generator[None, None, None]:
+    try:
+        yield
+    except chat_domain.InvalidChatParamsError as exc:
+        raise rpc_domain.InvalidParamsError(exc.details) from exc
+    except (
+        conversations.ConversationNotFoundError,
+        inbox_domain.CardNotFoundError,
+    ) as exc:
+        raise rpc_domain.NotFoundError(str(exc)) from exc
+    except (
+        conversations.ConversationConflictError,
+        inbox_domain.ReplyConflictError,
+    ) as exc:
+        raise rpc_domain.ConflictError(str(exc)) from exc
+    except chat_domain.ChatError as exc:
+        raise rpc_domain.GatewayUnavailableError(exc.details) from exc
 
 
 class ChatRpcAdapter:
@@ -23,7 +48,7 @@ class ChatRpcAdapter:
         self,
         request: rpc_domain.SendRequest,
     ) -> rpc_domain.SendResponse:
-        try:
+        with _rpc_errors():
             result = await self._chat_service.send_message(
                 chat_domain.InboundChatMessage(
                     conversation_id=request.conversation_id,
@@ -39,12 +64,6 @@ class ChatRpcAdapter:
                 ),
                 inbox_card_id=request.inbox_card_id,
             )
-        except inbox_domain.CardNotFoundError as exc:
-            raise rpc_domain.NotFoundError(str(exc)) from exc
-        except inbox_domain.ReplyConflictError as exc:
-            raise rpc_domain.ConflictError(str(exc)) from exc
-        except chat_domain.ChatError as exc:
-            raise _rpc_error(exc) from exc
 
         return rpc_domain.SendResponse(
             deduplicated=result.deduplicated,
@@ -56,12 +75,10 @@ class ChatRpcAdapter:
         self,
         request: rpc_domain.GetAttachmentRequest,
     ) -> rpc_domain.GetAttachmentResponse:
-        try:
+        with _rpc_errors():
             chunk = await self._chat_service.download_attachment(
                 request.id, request.offset
             )
-        except chat_domain.ChatError as exc:
-            raise _rpc_error(exc) from exc
         if chunk is None:
             msg = "attachment not found"
             raise rpc_domain.NotFoundError(msg)
@@ -72,34 +89,28 @@ class ChatRpcAdapter:
     async def handle_cancel_queued(
         self, request: rpc_domain.CancelQueuedRequest
     ) -> rpc_domain.CancelQueuedResponse:
-        try:
+        with _rpc_errors():
             cancelled = await self._chat_service.cancel_queued(
                 request.conversation_id, request.client_message_id, sender=self._sender
             )
-        except chat_domain.ChatError as exc:
-            raise _rpc_error(exc) from exc
         return rpc_domain.CancelQueuedResponse(cancelled)
 
     async def handle_add_spoken_lines(
         self, request: rpc_domain.AddSpokenLinesRequest
     ) -> None:
-        try:
+        with _rpc_errors():
             await self._chat_service.add_spoken_lines(
                 request.conversation_id, request.lines
             )
-        except chat_domain.ChatError as exc:
-            raise _rpc_error(exc) from exc
 
     async def handle_stop(
         self,
         request: rpc_domain.StopRequest,
     ) -> rpc_domain.StopResponse:
-        try:
+        with _rpc_errors():
             stopped = await self._chat_service.stop_turn(
                 request.conversation_id, sender=self._sender
             )
-        except chat_domain.ChatError as exc:
-            raise _rpc_error(exc) from exc
 
         return rpc_domain.StopResponse(stopped=stopped)
 
@@ -117,23 +128,19 @@ class ConversationRpcAdapter:
     async def handle_read_conversation(
         self, request: rpc_domain.ReadConversationRequest
     ) -> None:
-        try:
+        with _rpc_errors():
             await self._conversation_service.read_conversation(
                 request.conversation_id, request.through_id
             )
-        except chat_domain.ChatError as exc:
-            raise _rpc_error(exc) from exc
 
     async def handle_rename(
         self,
         request: rpc_domain.RenameRequest,
     ) -> rpc_domain.RenameResponse:
-        try:
+        with _rpc_errors():
             title = await self._conversation_service.rename_conversation(
                 request.conversation_id, request.title
             )
-        except chat_domain.ChatError as exc:
-            raise _rpc_error(exc) from exc
 
         return rpc_domain.RenameResponse(title=title)
 
@@ -141,12 +148,10 @@ class ConversationRpcAdapter:
         self,
         request: rpc_domain.DeleteRequest,
     ) -> None:
-        try:
+        with _rpc_errors():
             deleted = await self._conversation_service.delete_conversation(
                 request.conversation_id
             )
-        except chat_domain.ChatError as exc:
-            raise _rpc_error(exc) from exc
 
         if deleted:
             await self._inbox.unlink_conversation(request.conversation_id)
@@ -164,22 +169,14 @@ class HistoryRpcAdapter:
         self,
         request: rpc_domain.HistoryRequest,
     ) -> rpc_domain.HistoryResponse:
-        try:
+        with _rpc_errors():
             page = await self._history_service.get_history(
-                history.HistoryRequest(
-                    conversation_id=request.conversation_id,
-                    after_id=request.after_id,
-                    before_id=request.before_id,
-                    limit=request.limit,
-                    fingerprint=request.fingerprint,
-                ),
+                history.HistoryRequest(**vars(request))
             )
-        except chat_domain.ChatError as exc:
-            raise _rpc_error(exc) from exc
 
         response = _history_response(page)
         while not wire_models.fits_page(
-            wire_models.history_result_from_domain(response)
+            wire_models.from_domain(wire_models.HistoryResult, response)
         ):
             count = len(page.messages) // 2
             if count == 0:
@@ -202,25 +199,11 @@ class SearchRpcAdapter:
     async def handle_search(
         self, request: rpc_domain.SearchRequest
     ) -> rpc_domain.SearchResponse:
-        try:
+        with _rpc_errors():
             page = await self._search_service.search(
                 request.query, before_id=request.before_id
             )
-        except chat_domain.ChatError as exc:
-            raise _rpc_error(exc) from exc
         return rpc_domain.SearchResponse(page.matches, has_more=page.has_more)
-
-
-def _rpc_error(error: chat_domain.ChatError) -> rpc_domain.RpcDomainError:
-    match error:
-        case chat_domain.InvalidChatParamsError():
-            return rpc_domain.InvalidParamsError(error.details)
-        case conversations.ConversationNotFoundError():
-            return rpc_domain.NotFoundError(error.details)
-        case conversations.ConversationConflictError():
-            return rpc_domain.ConflictError(error.details)
-        case _:
-            return rpc_domain.GatewayUnavailableError(error.details)
 
 
 def _history_response(page: history.HistoryPage) -> rpc_domain.HistoryResponse:

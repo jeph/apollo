@@ -6,26 +6,14 @@ import UIKit
 @testable import Runner
 
 struct RunnerTests {
-  @Test("should exclude the database and preferences directories from backups on launch")
-  func excludePersistentData() throws {
-    let files = FileManager.default
-    let documents = try files.url(
-      for: .documentDirectory,
-      in: .userDomainMask,
-      appropriateFor: nil,
-      create: false
-    )
-    let library = try files.url(
-      for: .libraryDirectory,
-      in: .userDomainMask,
-      appropriateFor: nil,
-      create: false
-    )
+  @Test(
+    "should exclude the database and preferences directories from backups on launch",
+    arguments: [URL.documentsDirectory, .libraryDirectory]
+  )
+  func excludePersistentData(directory: URL) throws {
+    let values = try directory.resourceValues(forKeys: [.isExcludedFromBackupKey])
 
-    let documentValues = try documents.resourceValues(forKeys: [.isExcludedFromBackupKey])
-    let libraryValues = try library.resourceValues(forKeys: [.isExcludedFromBackupKey])
-    #expect(documentValues.isExcludedFromBackup == true)
-    #expect(libraryValues.isExcludedFromBackup == true)
+    #expect(values.isExcludedFromBackup == true)
   }
 }
 

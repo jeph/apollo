@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:apollo/shared/value_equality.dart';
 import 'package:meta/meta.dart';
 
 enum ScreenShareRefusal {
@@ -23,13 +24,10 @@ sealed class const ScreenShareEvent();
 final class const ScreenShareStarted() extends ScreenShareEvent;
 
 final class const ScreenShareRefused(final ScreenShareRefusal reason)
-    extends ScreenShareEvent {
+    extends ScreenShareEvent
+    with ValueEquality {
   @override
-  bool operator ==(Object other) =>
-      other is ScreenShareRefused && reason == other.reason;
-
-  @override
-  int get hashCode => reason.hashCode;
+  List<Object?> get fields => [reason];
 }
 
 /// The last [ScreenLook] is out of date. The next one follows once the screen
@@ -37,13 +35,10 @@ final class const ScreenShareRefused(final ScreenShareRefusal reason)
 final class const ScreenChanged() extends ScreenShareEvent;
 
 final class const ScreenShareEnded(final ScreenShareEnding ending)
-    extends ScreenShareEvent {
+    extends ScreenShareEvent
+    with ValueEquality {
   @override
-  bool operator ==(Object other) =>
-      other is ScreenShareEnded && ending == other.ending;
-
-  @override
-  int get hashCode => ending.hashCode;
+  List<Object?> get fields => [ending];
 }
 
 /// What the screen shows, without Apollo's own bubble and cards.
@@ -53,13 +48,10 @@ sealed class const ScreenLook() extends ScreenShareEvent;
 final class const ScreenPicture(final Uint8List jpeg) extends ScreenLook;
 
 final class const ScreenUnseen(final ScreenObstacle obstacle)
-    extends ScreenLook {
+    extends ScreenLook
+    with ValueEquality {
   @override
-  bool operator ==(Object other) =>
-      other is ScreenUnseen && obstacle == other.obstacle;
-
-  @override
-  int get hashCode => obstacle.hashCode;
+  List<Object?> get fields => [obstacle];
 }
 
 abstract interface class ScreenShare() {

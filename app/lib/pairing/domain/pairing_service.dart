@@ -1,4 +1,3 @@
-import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/domain/pairing_code.dart';
 import 'package:apollo/pairing/domain/pairing_constants.dart';
@@ -62,8 +61,6 @@ final class const PairingService({
       return const PairingCodeExpired();
     } on UnauthorizedRpcException {
       return const PairingCodeExpired();
-    } on NoiseSessionException catch (error) {
-      return PairingConnectionFailed(error.message);
     } on ApolloRpcException catch (error) {
       return PairingConnectionFailed(error.message);
     }

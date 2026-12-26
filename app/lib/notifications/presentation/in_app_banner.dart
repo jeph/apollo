@@ -1,7 +1,7 @@
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
-import 'package:apollo/chat/presentation/activity/activity_step_detail_sheet.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
 import 'package:apollo/notifications/domain/notice.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,12 +15,8 @@ final class const InAppBanner({
 }) extends StatelessWidget {
   IconData get _icon => switch (kind) {
     NoticeKind.reply => Icons.check_circle_outline_rounded,
-    NoticeKind.question => activityStepIconDataForKind(
-      ActivityStepIconKind.question,
-    ),
-    NoticeKind.approval => activityStepIconDataForKind(
-      ActivityStepIconKind.terminal,
-    ),
+    NoticeKind.question => activePromptIcon(ChatPromptKind.question),
+    NoticeKind.approval => activePromptIcon(ChatPromptKind.approval),
     NoticeKind.inbox => Icons.inbox_outlined,
     NoticeKind.failure => Icons.error_outline_rounded,
   };

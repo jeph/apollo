@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import datetime as dt
+import functools
 import os
 import secrets
 import uuid
@@ -15,6 +16,7 @@ from apollo_plugin.chat import (
     attachment_store,
     conversations,
     event_broadcaster,
+    hermes_busy,
     hermes_conversation_store,
     hermes_emoji,
     hermes_media,
@@ -69,7 +71,7 @@ from apollo_plugin.storage import sqlalchemy_db
 
 if TYPE_CHECKING:
     import pathlib
-    from collections.abc import Callable, Mapping
+    from collections.abc import Awaitable, Callable, Mapping
 
     from apollo_plugin.chat import attachments as media
 
@@ -114,14 +116,6 @@ def _save_standalone(db_path: pathlib.Path, content: str) -> inbox_domain.InboxC
         engine.dispose()
 
 
-class _ChatPromptReplyPublisher:
-    def __init__(self, chat_service_ref: list[chat_domain.ChatService]) -> None:
-        self._chat_service_ref = chat_service_ref
-
-    async def publish_reply(self, conversation_id: str, content: str) -> None:
-        await self._chat_service_ref[0].on_assistant_reply(conversation_id, content)
-
-
 def _build_inbox(
     store: inbox_domain.InboxStore,
     event_hub: event_broadcaster.SessionEventHub,
@@ -151,20 +145,20 @@ def _build_screen_access(
         attachments=attachments,
         next_id=lambda: uuid.uuid4().hex,
     )
-    event_hub.set_screen_observer(screens)
+    event_hub.add_observer(screens, lambda shown: shown.screen_conversation_id)
     phone = phone_service.PhoneControlService(
         sender=phone_rpc.HubActionSender(event_hub),
         queue=queue,
         next_id=lambda: uuid.uuid4().hex,
     )
-    event_hub.set_control_observer(phone)
+    event_hub.add_observer(phone, lambda shown: shown.controlled_conversation_id)
     return attachments, screens, phone
 
 
 def _build_prompts(
     event_publisher: event_broadcaster.RpcChatEventPublisher,
     scheduler: event_broadcaster.AsyncioDeltaFlushScheduler,
-    reply_publisher: _ChatPromptReplyPublisher,
+    publish_reply: Callable[[str, str], Awaitable[object]],
 ) -> tuple[prompts_hermes.HermesPromptBridge, prompts_domain.PromptService]:
     bridge = prompts_hermes.HermesPromptBridge()
     service = prompts_domain.PromptService(
@@ -173,7 +167,7 @@ def _build_prompts(
             approval_resolver=bridge,
             slash_confirm_resolver=bridge,
             model_selection_guard=bridge,
-            reply_publisher=reply_publisher,
+            publish_reply=publish_reply,
             timer_scheduler=scheduler,
             event_publisher=event_publisher,
             clock=_utc_now,
@@ -245,7 +239,7 @@ def _build_session(
 
 def _build_platform_runtime(
     ctx: _CompositionContext,
-    dispatcher: hermes_platform_adapter.LateBoundTurnDispatcher,
+    adapter: hermes_platform_adapter.ApolloAdapterMixin,
 ) -> hermes_platform_adapter.PlatformAdapterRuntime:
     flush_scheduler = event_broadcaster.AsyncioDeltaFlushScheduler()
     engine = _open_database(ctx.runtime_config.database_path)
@@ -256,7 +250,7 @@ def _build_platform_runtime(
         ctx.hermes_home,
         persistence=ctx.api.persistence,
         messages=history_store,
-        route_cleaner=dispatcher.remove_session_routes,
+        route_cleaner=adapter.remove_session_routes,
     )
 
     pushes, registrations = _build_pushes(
@@ -270,9 +264,12 @@ def _build_platform_runtime(
     event_publisher = event_broadcaster.RpcChatEventPublisher(
         event_hub, invalidate=index.invalidate
     )
-    chat_service_ref: list[chat_domain.ChatService] = []
+
+    async def _publish_reply(conversation_id: str, content: str) -> None:
+        await chat_service.on_assistant_reply(conversation_id, content)
+
     prompt_bridge, prompt_service = _build_prompts(
-        event_publisher, flush_scheduler, _ChatPromptReplyPublisher(chat_service_ref)
+        event_publisher, flush_scheduler, _publish_reply
     )
     commands_rpc = commands_rpc_adapter.CommandsRpcAdapter(
         command_service=commands_domain.CommandRegistryService(
@@ -287,10 +284,10 @@ def _build_platform_runtime(
     bridge = inbox_bridge.InboxBridge(inbox)
 
     def _is_turn_active(conv_id: str) -> bool:
-        return chat_service_ref[0].has_active_turn(conv_id)
+        return chat_service.has_active_turn(conv_id)
 
     def _on_conversation_deleted(conv_id: str) -> None:
-        chat_service_ref[0].clear_conversation_state(conv_id)
+        chat_service.clear_conversation_state(conv_id)
         prompt_service.clear_conversation_prompts(conv_id)
         pushes.forget(conv_id)
 
@@ -314,7 +311,7 @@ def _build_platform_runtime(
     chat_service = chat_domain.ChatService(
         chat_domain.ChatDependencies(
             dedup_store=dedup_store,
-            dispatcher=dispatcher,
+            dispatcher=adapter,
             event_publisher=event_publisher,
             messages=history_store,
             attachment_store=attachments,
@@ -326,11 +323,16 @@ def _build_platform_runtime(
             inbox=inbox,
         ),
     )
-    chat_service_ref.append(chat_service)
     conversation_rpc_adapter = rpc_adapter.ConversationRpcAdapter(
         conversation_service=conversation_service,
         inbox=inbox,
     )
+    history_rpc = rpc_adapter.HistoryRpcAdapter(
+        history_service=history.HistoryService(store=history_store)
+    )
+    search_rpc = rpc_adapter.SearchRpcAdapter(search_service=search_service)
+    prompts_rpc = prompts_rpc_adapter.PromptRpcAdapter(prompt_service=prompt_service)
+    live = live_rpc.LiveRpcAdapter(ctx.live)
     event_hub.set_catchup_events_factory(
         stream_snapshot=chat_service.stream_snapshot,
         factory=lambda: event_publisher.build_catchup_events(
@@ -343,65 +345,62 @@ def _build_platform_runtime(
         context: rpc_domain.RpcSessionContext,
         channel: rpc_domain.EncryptedMessageChannel,
     ) -> rpc_domain.RpcSessionServer:
-        if context.authenticated_device is None:
-            handlers = rpc_domain.RpcHandlers(pair_handler=context.pair_handler)
-            observer: rpc_domain.SessionEventObserver | None = None
-        else:
-            sender = chat_domain.AuthenticatedSender(
-                device_id=context.authenticated_device.device_id,
-                device_name=context.authenticated_device.device_name,
+        device = context.authenticated_device
+        if device is None:
+            return jsonrpc_adapter.JsonRpcNoiseSession(
+                channel,
+                rpc_domain.RpcHandlers(pair=context.pair),
+                max_pending_pushes=ctx.runtime_config.limits.max_pending_pushes,
             )
-            chat_handler = rpc_adapter.ChatRpcAdapter(
-                chat_service=chat_service,
-                sender=sender,
-            )
-            handlers = rpc_domain.RpcHandlers(
-                send_handler=chat_handler,
-                get_attachment_handler=chat_handler,
-                stop_handler=chat_handler,
-                cancel_queued_handler=chat_handler,
-                add_spoken_lines_handler=chat_handler,
-                sync_handler=sync_adapter.SyncSession(
-                    index=index,
-                    service=conversation_service,
-                    inbox=inbox,
-                    prompts=prompt_service.list_active_prompts,
-                ),
-                read_conversation_handler=conversation_rpc_adapter,
-                rename_handler=conversation_rpc_adapter,
-                delete_handler=conversation_rpc_adapter,
-                history_handler=rpc_adapter.HistoryRpcAdapter(
-                    history_service=history.HistoryService(store=history_store)
-                ),
-                search_handler=rpc_adapter.SearchRpcAdapter(
-                    search_service=search_service
-                ),
-                respond_handler=prompts_rpc_adapter.PromptRpcAdapter(
-                    prompt_service=prompt_service
-                ),
-                commands_handler=commands_rpc,
-                read_inbox_handler=inbox_rpc.InboxRpcAdapter(inbox),
-                push_handler=push_rpc.PushRpcAdapter(
-                    context.authenticated_device,
-                    registrations,
-                    pushes.acknowledge,
-                    pushes.leave_unread,
-                ),
-                share_screen_handler=screen_rpc.ScreenRpcAdapter(screens),
-                report_phone_action_handler=phone_rpc.PhoneRpcAdapter(phone),
-                live_handler=live_rpc.LiveRpcAdapter(ctx.live),
-            )
-            observer = push_rpc.TellingObserver(
-                event_hub, pushes, context.authenticated_device.device_id
-            )
-        rpc_service = rpc_domain.CoreRpcService(handlers=handlers)
+        chat = rpc_adapter.ChatRpcAdapter(
+            chat_service=chat_service,
+            sender=chat_domain.AuthenticatedSender(
+                device_id=device.device_id, device_name=device.device_name
+            ),
+        )
+        sync = sync_adapter.SyncSession(
+            index=index,
+            service=conversation_service,
+            inbox=inbox,
+            prompts=prompt_service.list_active_prompts,
+        )
+        push = push_rpc.PushRpcAdapter(
+            device, registrations, pushes.acknowledge, pushes.leave_unread
+        )
         return jsonrpc_adapter.JsonRpcNoiseSession(
             channel,
-            rpc_service,
-            event_observer=observer,
-            uploads=upload_store.connect(context.authenticated_device.device_id)
-            if context.authenticated_device
-            else None,
+            rpc_domain.RpcHandlers(
+                send=chat.handle_send,
+                get_attachment=chat.handle_get_attachment,
+                stop=chat.handle_stop,
+                cancel_queued=chat.handle_cancel_queued,
+                add_spoken_lines=chat.handle_add_spoken_lines,
+                sync=sync.handle_sync,
+                read_conversation=conversation_rpc_adapter.handle_read_conversation,
+                rename=conversation_rpc_adapter.handle_rename,
+                delete=conversation_rpc_adapter.handle_delete,
+                history=history_rpc.handle_history,
+                search=search_rpc.handle_search,
+                respond=prompts_rpc.handle_respond,
+                commands=commands_rpc.handle_commands,
+                read_inbox=inbox_rpc.InboxRpcAdapter(inbox).handle_read_inbox,
+                begin_push=push.handle_begin_push,
+                confirm_push=push.handle_confirm_push,
+                clear_push=push.handle_clear_push,
+                ack=push.handle_ack,
+                share_screen=screen_rpc.ScreenRpcAdapter(screens).handle_share_screen,
+                report_phone_action=phone_rpc.PhoneRpcAdapter(
+                    phone
+                ).handle_report_phone_action,
+                start_live=live.handle_start_live,
+                look_at_screen=live.handle_look_at_screen,
+                live_status=live.handle_live_status,
+                check_telling=live.handle_check_telling,
+            ),
+            event_observer=push_rpc.TellingObserver(
+                event_hub, pushes, device.device_id
+            ),
+            uploads=upload_store.connect(device.device_id),
             max_pending_pushes=ctx.runtime_config.limits.max_pending_pushes,
         )
 
@@ -409,7 +408,7 @@ def _build_platform_runtime(
         ctx.turn_hook_bridge.bind(
             loop,
             chat_service,
-            running_agent=dispatcher.running_agent,
+            running_agent=functools.partial(hermes_busy.agent_for_stream, adapter),
         )
         bridge.start(loop)
 
@@ -439,6 +438,7 @@ def _build_platform_runtime(
         on_connected=_connected,
         on_disconnected=_disconnected,
         close_resources=_close_resources,
+        scheduler=flush_scheduler,
         suggest_emoji=conversation_service.suggest_emoji,
         screens=screens,
         phone=phone,
@@ -470,8 +470,6 @@ def _compose_surfaces(
     pairing_token_store = pairing_file_store.FilePairingTokenStore(
         runtime_config.pairing_challenge_path,
     )
-    random_bytes = pairing_file_store.SecretsRandomBytesGenerator()
-    qr_renderer = qr_adapter.QrcodeTerminalRenderer()
     has_relay_setting = plugin_config.APOLLO_RELAY_URL_ENV in env
 
     def _resolve_relay() -> relay_domain.RelayConfig | None:
@@ -486,7 +484,7 @@ def _compose_surfaces(
         secrets_service=secrets_service,
         token_store=pairing_token_store,
         clock=_utc_now,
-        random_bytes=random_bytes,
+        random_bytes=secrets.token_bytes,
         relay_resolver=_resolve_relay,
     )
     turn_hook_bridge = hermes_turn_hooks.HermesTurnHookBridge()
@@ -509,9 +507,8 @@ def _compose_surfaces(
     )
     return hermes_adapter.HermesSurfaces(
         runtime_config=runtime_config,
-        platform_runtime_factory=lambda dispatcher: _build_platform_runtime(
-            composition_ctx,
-            dispatcher,
+        platform_runtime_factory=functools.partial(
+            _build_platform_runtime, composition_ctx
         ),
         status_reporter_factory=lambda: status_domain.StatusService(
             runtime_config=runtime_config,
@@ -519,7 +516,7 @@ def _compose_surfaces(
             status_reader=file_status,
         ),
         pairing_controller_factory=lambda: pairing_service,
-        qr_renderer=qr_renderer,
+        render_qr=qr_adapter.render_terminal,
         standalone_sender=inbox_hermes.StandaloneInboxSender(
             lambda text: _save_standalone(runtime_config.database_path, text),
         ),

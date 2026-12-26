@@ -7,9 +7,9 @@ from typing import TYPE_CHECKING, Annotated, TypeAlias, TypeVar
 
 import pydantic
 
-from apollo_plugin.chat import activity, talk
 from apollo_plugin.chat import attachments as media
 from apollo_plugin.chat import domain as chat_domain
+from apollo_plugin.chat import talk
 from apollo_plugin.live import call_context as live_context
 from apollo_plugin.live import domain as live_domain
 from apollo_plugin.noise import domain as noise_domain
@@ -17,25 +17,12 @@ from apollo_plugin.phone import domain as phone_domain
 from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.screen import domain as screen_domain
 from apollo_plugin.screen import jpeg as screen_jpeg
-from apollo_plugin.shared import schema
+from apollo_plugin.shared import schema, validation
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
 PAGE_BUDGET = noise_domain.DEFAULT_MAX_MESSAGE_BYTES - 1024
-
-REASON_UNSUPPORTED_PROTOCOL_VERSION = "unsupported_protocol_version"
-REASON_PAIRING_UNAVAILABLE = "pairing_unavailable"
-REASON_UNAUTHORIZED = "unauthorized"
-REASON_GATEWAY_UNAVAILABLE = "gateway_unavailable"
-REASON_INVALID_PARAMS = "invalid_params"
-REASON_NOT_FOUND = "not_found"
-REASON_CONFLICT = "conflict"
-REASON_LIVE_NOT_SIGNED_IN = "live_not_signed_in"
-REASON_LIVE_USED_UP = "live_used_up"
-REASON_LIVE_REFUSED = "live_refused"
-REASON_LIVE_UNAVAILABLE = "live_unavailable"
-REASON_LIVE_TOO_SLOW = "live_too_slow"
 
 _InboxCardId: TypeAlias = Annotated[int, schema.POSITIVE_ROW_ID]
 _MessageId: TypeAlias = Annotated[int, schema.POSITIVE_ROW_ID]
@@ -67,6 +54,14 @@ class ApolloWireModel(pydantic.BaseModel):
         strict=True,
         json_schema_serialization_defaults_required=True,
     )
+
+
+_WireT = TypeVar("_WireT", bound=ApolloWireModel)
+
+
+def from_domain(model: type[_WireT], value: object) -> _WireT:
+    with validation.hidden_input():
+        return model.model_validate(value, strict=False, from_attributes=True)
 
 
 def fits_page(result: ApolloWireModel) -> bool:
@@ -899,81 +894,6 @@ class RpcErrorData(ApolloWireModel):
     )
 
 
-def hello_params_to_domain(params: HelloParams) -> rpc_domain.HelloRequest:
-    return rpc_domain.HelloRequest(protocol_version=params.protocol_version)
-
-
-def sync_position_to_domain(position: SyncPositionWire) -> rpc_domain.SyncRequest:
-    return rpc_domain.SyncRequest(
-        inbox_revision=position.inbox_revision,
-        conversation_cursor=position.conversation_cursor,
-    )
-
-
-def pair_params_to_domain(params: PairParams) -> rpc_domain.PairRequest:
-    return rpc_domain.PairRequest(device_name=params.device_name)
-
-
-def pair_result_from_domain(response: rpc_domain.PairResponse) -> PairResult:
-    return PairResult(
-        device_id=response.device_id,
-        device_secret=response.device_secret,
-        preview_key=response.preview_key,
-    )
-
-
-def begin_push_params_to_domain(params: BeginPushParams) -> rpc_domain.BeginPushRequest:
-    return rpc_domain.BeginPushRequest(fid=params.fid, request_id=params.request_id)
-
-
-def begin_push_result_from_domain(
-    response: rpc_domain.BeginPushResponse,
-) -> BeginPushResult:
-    return BeginPushResult(authorized=response.authorized)
-
-
-def confirm_push_params_to_domain(
-    params: ConfirmPushParams,
-) -> rpc_domain.ConfirmPushRequest:
-    return rpc_domain.ConfirmPushRequest(
-        fid=params.fid, request_id=params.request_id, challenge=params.challenge
-    )
-
-
-def clear_push_params_to_domain(params: ClearPushParams) -> rpc_domain.ClearPushRequest:
-    del params
-    return rpc_domain.ClearPushRequest()
-
-
-def ack_params_to_domain(params: AckParams) -> rpc_domain.AckRequest:
-    return rpc_domain.AckRequest(event_id=params.event_id, is_seen=params.is_seen)
-
-
-def attachment_from_domain(attachment: media.Attachment) -> AttachmentWire:
-    return AttachmentWire(
-        id=attachment.id,
-        name=attachment.name,
-        mime_type=attachment.mime_type,
-        size_bytes=attachment.size_bytes,
-        inline_image=attachment.inline_image,
-    )
-
-
-def get_attachment_params_to_domain(
-    params: GetAttachmentParams,
-) -> rpc_domain.GetAttachmentRequest:
-    return rpc_domain.GetAttachmentRequest(id=params.id, offset=params.offset)
-
-
-def get_attachment_result_from_domain(
-    response: rpc_domain.GetAttachmentResponse,
-) -> GetAttachmentResult:
-    return GetAttachmentResult(
-        data=response.data,
-        file_sha256=response.file_sha256,
-    )
-
-
 def staged_files(items: list[UploadWire]) -> list[rpc_domain.StagedFile]:
     files: list[rpc_domain.StagedFile] = []
     for item in items:
@@ -1017,14 +937,6 @@ def send_params_to_domain(
     )
 
 
-def send_result_from_domain(response: rpc_domain.SendResponse) -> SendResult:
-    return SendResult(
-        deduplicated=response.deduplicated,
-        pending=response.pending,
-        attachments=[attachment_from_domain(item) for item in response.attachments],
-    )
-
-
 def _spoken_lines_to_domain(
     lines: Iterable[SpokenLineWire],
 ) -> tuple[talk.SpokenLine, ...]:
@@ -1036,45 +948,12 @@ def _spoken_lines_to_domain(
     )
 
 
-def spoken_lines_from_domain(lines: Iterable[talk.SpokenLine]) -> list[SpokenLineWire]:
-    return [
-        SpokenLineWire(
-            speaker=WireSpeaker(line.speaker.value),
-            text=line.text,
-            is_request=line.is_request,
-        )
-        for line in lines
-    ]
-
-
 def add_spoken_lines_params_to_domain(
     params: AddSpokenLinesParams,
 ) -> rpc_domain.AddSpokenLinesRequest:
     return rpc_domain.AddSpokenLinesRequest(
         params.conversation_id, _spoken_lines_to_domain(params.lines)
     )
-
-
-def cancel_queued_params_to_domain(
-    params: CancelQueuedParams,
-) -> rpc_domain.CancelQueuedRequest:
-    return rpc_domain.CancelQueuedRequest(
-        params.conversation_id, params.client_message_id
-    )
-
-
-def cancel_queued_result_from_domain(
-    response: rpc_domain.CancelQueuedResponse,
-) -> CancelQueuedResult:
-    return CancelQueuedResult(cancelled=response.cancelled)
-
-
-def stop_params_to_domain(params: StopParams) -> rpc_domain.StopRequest:
-    return rpc_domain.StopRequest(conversation_id=params.conversation_id)
-
-
-def stop_result_from_domain(response: rpc_domain.StopResponse) -> StopResult:
-    return StopResult(stopped=response.stopped)
 
 
 def sync_params_to_domain(params: SyncParams) -> rpc_domain.SyncRequest:
@@ -1084,174 +963,6 @@ def sync_params_to_domain(params: SyncParams) -> rpc_domain.SyncRequest:
         known_prompt_ids=tuple(params.known_prompt_ids),
         continuation=params.continuation,
     )
-
-
-def _conversation_summary_from_domain(
-    summary: rpc_domain.ConversationSummary,
-) -> ConversationSummaryWire:
-    return ConversationSummaryWire(
-        conversation_id=summary.conversation_id,
-        title=summary.title,
-        emoji=summary.emoji,
-        latest_message_id=summary.latest_message_id,
-        latest_message_preview=summary.latest_message_preview,
-        last_read_message_id=summary.last_read_message_id,
-        updated_at_ms=summary.updated_at_ms,
-    )
-
-
-def pending_prompt_from_domain(
-    prompt: rpc_domain.PendingPrompt,
-) -> PromptEventParams:
-    question = (
-        QuestionPromptWire(
-            question=prompt.question.question,
-            choices=[
-                PromptChoiceWire(
-                    label=choice.label,
-                    recommended=choice.recommended,
-                )
-                for choice in prompt.question.choices
-            ],
-            multi_select=prompt.question.multi_select,
-        )
-        if prompt.question is not None
-        else None
-    )
-    approval = (
-        ApprovalPromptWire(
-            command=prompt.approval.command,
-            reason=prompt.approval.reason,
-            actions=[
-                ApprovalActionWire(
-                    label=action.label,
-                    choice=action.choice,
-                    style=WirePromptActionStyle(action.style.value),
-                )
-                for action in prompt.approval.actions
-            ],
-            timeout_seconds=prompt.approval.timeout_seconds,
-        )
-        if prompt.approval is not None
-        else None
-    )
-    return PromptEventParams(
-        prompt_id=prompt.prompt_id,
-        conversation_id=prompt.conversation_id,
-        kind=WirePromptKind(prompt.kind.value),
-        timestamp_ms=prompt.timestamp_ms,
-        question=question,
-        approval=approval,
-        model_picker=_model_picker_from_domain(prompt.model_picker),
-        choice_picker=_choice_picker_from_domain(prompt.choice_picker),
-        slash_confirm=_slash_confirm_from_domain(prompt.slash_confirm),
-    )
-
-
-def _model_picker_from_domain(
-    picker: rpc_domain.ModelPickerPrompt | None,
-) -> ModelPickerPromptWire | None:
-    if picker is None:
-        return None
-    return ModelPickerPromptWire(
-        current_model=picker.current_model,
-        current_provider_name=picker.current_provider_name,
-        providers=[
-            ModelPickerProviderWire(
-                slug=provider.slug,
-                name=provider.name,
-                is_current=provider.is_current,
-                total_models=provider.total_models,
-                plan_line=provider.plan_line,
-                models=[
-                    ModelPickerModelWire(
-                        model_id=model.model_id,
-                        is_current=model.is_current,
-                        usage_badge=model.usage_badge,
-                    )
-                    for model in provider.models
-                ],
-            )
-            for provider in picker.providers
-        ],
-    )
-
-
-def _choice_picker_from_domain(
-    picker: rpc_domain.ChoicePickerPrompt | None,
-) -> ChoicePickerPromptWire | None:
-    if picker is None:
-        return None
-    return ChoicePickerPromptWire(
-        title=picker.title,
-        subtitle=picker.subtitle,
-        choices=[
-            ChoicePickerOptionWire(
-                value=option.value,
-                label=option.label,
-                is_current=option.is_current,
-            )
-            for option in picker.choices
-        ],
-        is_offer=picker.is_offer,
-    )
-
-
-def _slash_confirm_from_domain(
-    confirm: rpc_domain.SlashConfirmPrompt | None,
-) -> SlashConfirmPromptWire | None:
-    if confirm is None:
-        return None
-    return SlashConfirmPromptWire(
-        title=confirm.title,
-        message=confirm.message,
-        actions=[
-            SlashConfirmActionWire(
-                label=action.label,
-                choice=action.choice,
-                style=WirePromptActionStyle(action.style.value),
-            )
-            for action in confirm.actions
-        ],
-    )
-
-
-def inbox_card_from_domain(card: rpc_domain.InboxCard) -> InboxCardWire:
-    return InboxCardWire(
-        card_id=card.card_id,
-        title=card.title,
-        content=card.content,
-        created_at_ms=card.created_at_ms,
-        is_read=card.is_read,
-        conversation_id=card.conversation_id,
-    )
-
-
-def sync_result_from_domain(response: rpc_domain.SyncResponse) -> SyncResult:
-    return SyncResult(
-        conversation_cursor=response.conversation_cursor,
-        inbox_revision=response.inbox_revision,
-        reset_conversations=response.reset_conversations,
-        continuation=response.continuation,
-        deleted_conversation_ids=list(response.deleted_conversation_ids),
-        closed_prompt_ids=list(response.closed_prompt_ids),
-        inbox_prefix=response.inbox_prefix,
-        conversations=[
-            _conversation_summary_from_domain(item) for item in response.conversations
-        ],
-        prompts=[pending_prompt_from_domain(item) for item in response.prompts],
-        inbox=[inbox_card_from_domain(card) for card in response.inbox],
-    )
-
-
-def read_inbox_params_to_domain(params: ReadInboxParams) -> rpc_domain.ReadInboxRequest:
-    return rpc_domain.ReadInboxRequest(through_id=params.through_id)
-
-
-def read_conversation_params_to_domain(
-    params: ReadConversationParams,
-) -> rpc_domain.ReadConversationRequest:
-    return rpc_domain.ReadConversationRequest(params.conversation_id, params.through_id)
 
 
 def respond_params_to_domain(params: RespondParams) -> rpc_domain.RespondRequest:
@@ -1264,28 +975,6 @@ def respond_params_to_domain(params: RespondParams) -> rpc_domain.RespondRequest
         text=params.text,
         skip=params.skip,
         cancel=params.cancel,
-    )
-
-
-def commands_params_to_domain(params: CommandsParams) -> rpc_domain.CommandsRequest:
-    del params
-    return rpc_domain.CommandsRequest()
-
-
-def commands_result_from_domain(
-    response: rpc_domain.CommandsResponse,
-) -> CommandsResult:
-    return CommandsResult(
-        commands=[
-            SlashCommandWire(
-                name=command.name,
-                description=command.description,
-                aliases=list(command.aliases),
-                args_hint=command.args_hint,
-                subcommands=list(command.subcommands),
-            )
-            for command in response.commands
-        ],
     )
 
 
@@ -1387,143 +1076,6 @@ def report_phone_action_params_to_domain(
     )
 
 
-def start_live_params_to_domain(
-    params: StartLiveParams,
-) -> rpc_domain.StartLiveRequest:
-    return rpc_domain.StartLiveRequest(
-        offer_sdp=params.offer_sdp,
-        voice=params.voice,
-        language=params.language,
-        time_zone=params.time_zone,
-        agent_name=params.agent_name,
-    )
-
-
-def start_live_result_from_domain(
-    response: rpc_domain.StartLiveResponse,
-) -> StartLiveResult:
-    return StartLiveResult(answer_sdp=response.answer_sdp)
-
-
-def live_status_params_to_domain(
-    params: LiveStatusParams,
-) -> rpc_domain.LiveStatusRequest:
-    del params
-    return rpc_domain.LiveStatusRequest()
-
-
-def live_status_result_from_domain(
-    response: rpc_domain.LiveStatusResponse,
-) -> LiveStatusResult:
-    return LiveStatusResult(
-        is_signed_in=response.is_signed_in,
-        voices=list(response.voices),
-        default_voice=response.default_voice,
-    )
-
-
-def rename_params_to_domain(params: RenameParams) -> rpc_domain.RenameRequest:
-    return rpc_domain.RenameRequest(
-        conversation_id=params.conversation_id,
-        title=params.title,
-    )
-
-
-def rename_result_from_domain(response: rpc_domain.RenameResponse) -> RenameResult:
-    return RenameResult(title=response.title)
-
-
-def delete_params_to_domain(params: DeleteParams) -> rpc_domain.DeleteRequest:
-    return rpc_domain.DeleteRequest(conversation_id=params.conversation_id)
-
-
-def history_params_to_domain(params: HistoryParams) -> rpc_domain.HistoryRequest:
-    return rpc_domain.HistoryRequest(
-        conversation_id=params.conversation_id,
-        after_id=params.after_id,
-        before_id=params.before_id,
-        limit=params.limit,
-        fingerprint=params.fingerprint,
-    )
-
-
-def search_params_to_domain(params: SearchParams) -> rpc_domain.SearchRequest:
-    return rpc_domain.SearchRequest(query=params.query, before_id=params.before_id)
-
-
-def search_result_from_domain(response: rpc_domain.SearchResponse) -> SearchResult:
-    return SearchResult(
-        matches=[
-            ConversationMatchWire(
-                conversation_id=match.conversation_id,
-                message_id=match.message_id,
-                role=WireMessageRole(match.role.value),
-                timestamp_ms=match.timestamp_ms,
-                match_count=match.match_count,
-                snippet=[
-                    SnippetPartWire(text=part.text, matched=part.matched)
-                    for part in match.snippet
-                ],
-            )
-            for match in response.matches
-        ],
-        has_more=response.has_more,
-    )
-
-
-def completed_activity(
-    steps: tuple[activity.ActivityStep, ...] | None,
-) -> CompletedActivityWire | None:
-    if steps is None:
-        return None
-    return CompletedActivityWire(
-        steps=[_activity_step_from_domain(step) for step in steps]
-    )
-
-
-def _activity_step_from_domain(
-    step: rpc_domain.ActivityStep | activity.ActivityStep,
-) -> ActivityStepWire:
-    return ActivityStepWire(
-        step_id=step.step_id,
-        kind=WireStepKind(step.kind.value),
-        status=WireStepStatus(step.status.value),
-        duration_ms=step.duration_ms,
-        text=step.text,
-        tool_name=step.tool_name,
-        arguments=step.arguments,
-        result=step.result,
-        error=step.error,
-    )
-
-
-def _history_message_from_domain(
-    message: rpc_domain.HistoryMessage,
-) -> HistoryMessageWire:
-    return HistoryMessageWire(
-        message_id=message.message_id,
-        role=WireMessageRole(message.role.value),
-        content=message.content,
-        timestamp_ms=message.timestamp_ms,
-        client_message_id=message.client_message_id,
-        merged_client_message_ids=list(message.merged_client_message_ids),
-        steering_lines=list(message.steering_lines),
-        spoken_lines=spoken_lines_from_domain(message.spoken_lines),
-        steps=[_activity_step_from_domain(step) for step in message.steps],
-        attachments=[attachment_from_domain(item) for item in message.attachments],
-    )
-
-
-def history_result_from_domain(response: rpc_domain.HistoryResponse) -> HistoryResult:
-    return HistoryResult(
-        messages=[
-            _history_message_from_domain(message) for message in response.messages
-        ],
-        has_more=response.has_more,
-        unchanged=response.unchanged,
-    )
-
-
 def look_at_screen_params_to_domain(
     params: LookAtScreenParams,
 ) -> rpc_domain.LookAtScreenRequest:
@@ -1532,12 +1084,6 @@ def look_at_screen_params_to_domain(
         question=params.question,
         agent_name=params.agent_name,
     )
-
-
-def look_at_screen_result_from_domain(
-    response: rpc_domain.LookAtScreenResponse,
-) -> LookAtScreenResult:
-    return LookAtScreenResult(text=response.text)
 
 
 def check_telling_params_to_domain(
@@ -1552,9 +1098,3 @@ def check_telling_params_to_domain(
     return rpc_domain.CheckTellingRequest(
         live_domain.Telling(params.text, said, is_summary=params.is_summary)
     )
-
-
-def check_telling_result_from_domain(
-    response: rpc_domain.CheckTellingResponse,
-) -> CheckTellingResult:
-    return CheckTellingResult(is_told=response.is_told)

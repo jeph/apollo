@@ -141,7 +141,6 @@ void main() {
       stack = await TestChatStack.open();
       files = _Files();
     });
-    tearDown(() => stack.dispose());
 
     Future<void> launch(WidgetTester tester, {OpenPdf? openPdf}) async {
       await tester.pumpWidget(

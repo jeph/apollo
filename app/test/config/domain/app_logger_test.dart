@@ -5,13 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../support/recording_log_sink.dart';
 
 void main() {
-  group('FilteringAppLogger', () {
+  group('AppLogger', () {
     test('should emit all log levels when minimum level is debug', () {
       final sink = RecordingLogSink();
-      final logger = FilteringAppLogger(
-        minimumLevel: LogLevel.debug,
-        sink: sink,
-      );
+      final logger = AppLogger(minimumLevel: LogLevel.debug, sink: sink);
       const failure = FormatException('bad payload');
 
       logger
@@ -40,7 +37,7 @@ void main() {
 
     test('should suppress debug and info entries when minimum is warning', () {
       final sink = RecordingLogSink();
-      FilteringAppLogger(minimumLevel: LogLevel.warning, sink: sink)
+      AppLogger(minimumLevel: LogLevel.warning, sink: sink)
         ..debug('debug msg', tag: 'net')
         ..info('info msg', tag: 'app')
         ..warning('warn msg', tag: 'sync')

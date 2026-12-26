@@ -38,24 +38,13 @@ Future<void> syncConversationActivity(
       : currentLatestId == null || serverMessageId >= currentLatestId;
   if (!updatesLatest) return;
 
-  final advancesServerId =
-      serverMessageId != null && serverMessageId != currentLatestId;
-
-  if (!advancesServerId &&
-      existing.latestMessagePreview == preview &&
-      existing.updatedAtMs >= activityMs) {
-    return;
-  }
-
+  final change = ConversationsTableCompanion(
+    latestMessageId: Value.absentIfNull(serverMessageId),
+    latestMessagePreview: Value(preview),
+    updatedAtMs: Value(math.max(existing.updatedAtMs, activityMs)),
+  );
+  if (existing.copyWithCompanion(change) == existing) return;
   await (db.update(
     db.conversationsTable,
-  )..where((table) => table.id.equals(existing.id))).write(
-    ConversationsTableCompanion(
-      latestMessageId: advancesServerId
-          ? Value(serverMessageId)
-          : const Value.absent(),
-      latestMessagePreview: Value(preview),
-      updatedAtMs: Value(math.max(existing.updatedAtMs, activityMs)),
-    ),
-  );
+  )..where((table) => table.id.equals(existing.id))).write(change);
 }

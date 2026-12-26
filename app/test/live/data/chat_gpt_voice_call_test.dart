@@ -121,6 +121,16 @@ void main() {
       expect(events, const [CallEnded(CallUnavailable())]);
     });
 
+    test('should keep a line that opened in time', () async {
+      await startAndGetReady();
+
+      timers.elapse(const Duration(seconds: 5));
+      await pumpEventQueue();
+
+      expect(events, const [CallReady()]);
+      expect(line.isClosed, isFalse);
+    });
+
     for (final step in const ['offer', 'accept']) {
       test('should free the microphone when "$step" fails', () async {
         line.brokenStep = step;

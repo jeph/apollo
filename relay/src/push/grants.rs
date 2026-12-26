@@ -60,22 +60,16 @@ impl GrantKeys {
     ) -> Option<String> {
         let mut nonce = [0; NONCE_BYTES];
         fill(&mut nonce).ok()?;
-        let mut bytes = Vec::with_capacity(NONCE_BYTES + FID_BYTES + TAG_BYTES);
-        bytes.extend_from_slice(&nonce);
-        bytes.extend_from_slice(fid.as_bytes());
-        let tag = self
-            .active
-            .seal_in_place_separate_tag(
+        let mut sealed = fid.as_bytes().to_vec();
+        self.active
+            .seal_in_place_append_tag(
                 Nonce::assume_unique_for_key(nonce),
                 self.context(mailbox, device),
-                bytes.get_mut(NONCE_BYTES..)?,
+                &mut sealed,
             )
             .ok()?;
-        bytes.extend_from_slice(tag.as_ref());
-        let mut grant = String::with_capacity(72);
-        grant.push_str(VERSION);
-        URL_SAFE_NO_PAD.encode_string(bytes, &mut grant);
-        Some(grant)
+        let bytes = [nonce.as_slice(), &sealed].concat();
+        Some(format!("{VERSION}{}", URL_SAFE_NO_PAD.encode(bytes)))
     }
 
     pub(super) fn destination(&self, mailbox: &str, device: &str, grant: &str) -> Option<String> {

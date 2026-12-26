@@ -1,51 +1,28 @@
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
-import 'package:meta/meta.dart';
+import 'package:apollo/shared/wording.dart';
 
 typedef ModelPickerSearchMatch = ({
   ChatModelPickerProvider provider,
   ChatModelPickerModel model,
 });
 
-@immutable
-final class ModelPickerCrossProviderSearchResult {
-  new({
-    required List<ModelPickerSearchMatch> matches,
-    required this.matchedProviderCount,
-  }) : matches = List<ModelPickerSearchMatch>.unmodifiable(matches);
-
-  final List<ModelPickerSearchMatch> matches;
-  final int matchedProviderCount;
-
-  bool get isEmpty => matches.isEmpty;
-}
-
-ModelPickerCrossProviderSearchResult searchModelPickerAcrossProviders(
+List<ModelPickerSearchMatch> searchModelPickerAcrossProviders(
   ChatModelPickerPrompt picker,
   String rawQuery,
 ) {
   final query = rawQuery.trim().toLowerCase();
   final matches = <ModelPickerSearchMatch>[];
-  var matchedProviders = 0;
-
   for (final provider in picker.providers) {
-    final providerMatches =
+    final isProviderMatch =
         provider.name.toLowerCase().contains(query) ||
         provider.slug.toLowerCase().contains(query);
-    final previousCount = matches.length;
     for (final model in provider.models) {
-      if (providerMatches || _modelMatchesQuery(model, query)) {
+      if (isProviderMatch || _modelMatchesQuery(model, query)) {
         matches.add((provider: provider, model: model));
       }
     }
-    if (matches.length > previousCount) {
-      matchedProviders += 1;
-    }
   }
-
-  return ModelPickerCrossProviderSearchResult(
-    matches: matches,
-    matchedProviderCount: matchedProviders,
-  );
+  return matches;
 }
 
 List<ChatModelPickerModel> filterProviderModels(
@@ -61,14 +38,12 @@ List<ChatModelPickerModel> filterProviderModels(
       .toList(growable: false);
 }
 
-String formatProviderModelCount(int count) {
-  return count == 1 ? '1 model' : '$count models';
-}
+String formatProviderModelCount(int count) => counted(count, 'model');
 
-String formatCrossProviderSearchSummary(int modelCount, int providerCount) {
-  final modelWord = modelCount == 1 ? 'model' : 'models';
-  final providerWord = providerCount == 1 ? 'provider' : 'providers';
-  return '$modelCount $modelWord in $providerCount $providerWord';
+String formatCrossProviderSearchSummary(List<ModelPickerSearchMatch> matches) {
+  final providers = {for (final match in matches) match.provider.slug};
+  return '${counted(matches.length, 'model')} in '
+      '${counted(providers.length, 'provider')}';
 }
 
 bool _modelMatchesQuery(ChatModelPickerModel model, String query) {

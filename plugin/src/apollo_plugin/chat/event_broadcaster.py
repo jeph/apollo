@@ -20,6 +20,8 @@ from apollo_plugin.rpc import wire_models
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine, Sequence
 
+    import pydantic
+
     from apollo_plugin.chat import activity, talk
 
 _LOGGER = logging.getLogger(__name__)
@@ -32,6 +34,7 @@ _BROADCAST_DELIVERY_ERRORS = (
 
 
 _Event: TypeAlias = tuple[str, Mapping[str, object]]
+_ShownConversation: TypeAlias = "Callable[[rpc_domain.SessionVisibility], str | None]"
 _PREVIEW_INTERVAL = 0.5
 _ACTIVITY_BATCH_SIZE = 16
 _LAG_THRESHOLD_SECONDS = 0.25
@@ -102,6 +105,10 @@ class _SessionSlot:
         ]
 
 
+def _event(method: str, payload: pydantic.BaseModel) -> _Event:
+    return method, payload.model_dump(mode="json")
+
+
 class SessionEventHub:
     def __init__(
         self,
@@ -112,19 +119,19 @@ class SessionEventHub:
         self._pushes = pushes
         self._lag_threshold_seconds = lag_threshold_seconds
         self._slots: list[_SessionSlot] = []
-        self._catchup_events_factory: Callable[[], Sequence[_Event]] | None = None
-        self._stream_snapshot: Callable[[str], chat_domain.DeltaEvent | None] | None = (
-            None
+        self._catchup_events_factory: Callable[[], Sequence[_Event]] = tuple
+        self._stream_snapshot: Callable[[str], chat_domain.DeltaEvent | None] = (
+            lambda _conversation_id: None
         )
-        self._screen_observer: rpc_domain.RequestObserver | None = None
-        self._control_observer: rpc_domain.RequestObserver | None = None
+        self._observers: list[
+            tuple[_ShownConversation, rpc_domain.RequestObserver]
+        ] = []
         self._screen_requests: set[asyncio.Task[None]] = set()
 
-    def set_screen_observer(self, observer: rpc_domain.RequestObserver) -> None:
-        self._screen_observer = observer
-
-    def set_control_observer(self, observer: rpc_domain.RequestObserver) -> None:
-        self._control_observer = observer
+    def add_observer(
+        self, observer: rpc_domain.RequestObserver, shown: _ShownConversation
+    ) -> None:
+        self._observers.append((shown, observer))
 
     def set_catchup_events_factory(
         self,
@@ -138,8 +145,6 @@ class SessionEventHub:
     async def register(self, sender: rpc_domain.EventSender) -> None:
         slot = _SessionSlot(sender)
         self._slots.append(slot)
-        if self._catchup_events_factory is None:
-            return
         events: list[_Event] = []
         for method, params in self._catchup_events_factory():
             events.extend(self._route(slot, method, params))
@@ -155,9 +160,8 @@ class SessionEventHub:
         self._slots.remove(slot)
         for preview in slot.previews.values():
             preview.cancel()
-        for observer in (self._screen_observer, self._control_observer):
-            if observer is not None:
-                observer.disconnect(sender)
+        for _, observer in self._observers:
+            observer.disconnect(sender)
 
     async def set_visibility(
         self, sender: rpc_domain.EventSender, visibility: rpc_domain.SessionVisibility
@@ -167,39 +171,23 @@ class SessionEventHub:
             return
         previous = slot.visibility
         slot.visibility = visibility
-        _withdraw(
-            self._screen_observer,
-            sender,
-            previous.screen_conversation_id,
-            visibility.screen_conversation_id,
-        )
-        _withdraw(
-            self._control_observer,
-            sender,
-            previous.controlled_conversation_id,
-            visibility.controlled_conversation_id,
-        )
-        for key in slot.previews.keys() - visibility.previews:
-            slot.previews.pop(key).cancel()
+        for shown, observer in self._observers:
+            if shown(previous) not in (None, shown(visibility)):
+                observer.withdraw(sender)
         selected = visibility.conversation_id
-        if selected is not None and selected in slot.previews:
-            slot.previews.pop(selected).cancel()
+        previews = visibility.previews - {selected}
+        for key in slot.previews.keys() - previews:
+            slot.previews.pop(key).cancel()
         events: list[_Event] = []
         if selected is not None and selected != previous.conversation_id:
             events.extend(slot.activity(selected))
-            if (
-                self._stream_snapshot is not None
-                and (delta := self._stream_snapshot(selected)) is not None
-            ):
-                events.append((rpc_domain.EVENT_DELTA, _delta_payload(delta)))
-        for key in visibility.previews - slot.previews.keys():
-            if key == selected or self._stream_snapshot is None:
-                continue
+            delta = self._stream_snapshot(selected)
+            if delta is not None:
+                events.append(_delta_event(delta))
+        for key in previews - slot.previews.keys():
             delta = self._stream_snapshot(key)
             if delta is not None:
-                events.extend(
-                    self._route(slot, rpc_domain.EVENT_DELTA, _delta_payload(delta))
-                )
+                events.extend(self._route(slot, *_delta_event(delta)))
         if events:
             await asyncio.create_task(self._deliver(slot, events))
 
@@ -373,23 +361,13 @@ class SessionEventHub:
                 return
 
 
-def _withdraw(
-    observer: rpc_domain.RequestObserver | None,
-    sender: rpc_domain.EventSender,
-    previous: str | None,
-    current: str | None,
-) -> None:
-    if observer is None or previous is None or previous == current:
-        return
-    observer.withdraw(sender)
-
-
-def _delta_payload(event: chat_domain.DeltaEvent) -> Mapping[str, object]:
-    return wire_models.DeltaEventParams(
+def _delta_event(event: chat_domain.DeltaEvent) -> _Event:
+    payload = wire_models.DeltaEventParams(
         conversation_id=event.conversation_id,
         delta=event.delta,
         reset=event.reset,
-    ).model_dump(mode="json")
+    )
+    return _event(rpc_domain.EVENT_DELTA, payload)
 
 
 class AsyncioDeltaFlushScheduler:
@@ -441,6 +419,9 @@ class RpcChatEventPublisher:
         self._hub = hub
         self._invalidate = invalidate
 
+    async def _broadcast(self, method: str, payload: pydantic.BaseModel) -> None:
+        await self._hub.broadcast(*_event(method, payload))
+
     async def publish_turn(self, event: chat_domain.TurnEvent) -> None:
         event_id = None
         if event.status == chat_domain.TurnStatus.FAILED:
@@ -451,23 +432,14 @@ class RpcChatEventPublisher:
                     event.error or "Something went wrong",
                 )
             )
-        wire_payload = wire_models.TurnEventParams(
-            event_id=event_id,
-            conversation_id=event.conversation_id,
-            status=wire_models.WireTurnStatus(event.status.value),
-            client_message_id=event.client_message_id,
-            error=event.error,
-        )
-        await self._hub.broadcast(
-            rpc_domain.EVENT_TURN,
-            wire_payload.model_dump(mode="json"),
-        )
+        wire_payload = wire_models.from_domain(wire_models.TurnEventParams, event)
+        wire_payload.event_id = event_id
+        await self._broadcast(rpc_domain.EVENT_TURN, wire_payload)
 
     async def publish_message(self, event: chat_domain.ChatMessageEvent) -> None:
         if event.pending_kind is not None:
-            await self._hub.broadcast(
-                rpc_domain.EVENT_PENDING_MESSAGE,
-                _pending_payload(event).model_dump(mode="json"),
+            await self._broadcast(
+                rpc_domain.EVENT_PENDING_MESSAGE, _pending_payload(event)
             )
             return
         self._invalidate(event.conversation_id)
@@ -486,30 +458,20 @@ class RpcChatEventPublisher:
                     message_id=event.message_id,
                 )
             )
-        await self._hub.broadcast(
-            rpc_domain.EVENT_MESSAGE,
-            _message_payload(event, event_id).model_dump(mode="json"),
+        await self._broadcast(
+            rpc_domain.EVENT_MESSAGE, _message_payload(event, event_id)
         )
 
     async def publish_spoken_lines(self, event: talk.SpokenLinesEvent) -> None:
-        payload = wire_models.SpokenLinesEventParams(
-            conversation_id=event.conversation_id,
-            message_id=event.message_id,
-            lines=wire_models.spoken_lines_from_domain(event.lines),
-        )
-        await self._hub.broadcast(
-            rpc_domain.EVENT_SPOKEN_LINES, payload.model_dump(mode="json")
-        )
+        payload = wire_models.from_domain(wire_models.SpokenLinesEventParams, event)
+        await self._broadcast(rpc_domain.EVENT_SPOKEN_LINES, payload)
 
     async def publish_delta(self, event: chat_domain.DeltaEvent) -> None:
-        await self._hub.broadcast(rpc_domain.EVENT_DELTA, _delta_payload(event))
+        await self._hub.broadcast(*_delta_event(event))
 
     async def publish_step(self, event: activity.StepEvent) -> None:
         wire_payload = _step_event_wire_payload(event.conversation_id, event.step)
-        await self._hub.broadcast(
-            rpc_domain.EVENT_STEP,
-            wire_payload.model_dump(mode="json"),
-        )
+        await self._broadcast(rpc_domain.EVENT_STEP, wire_payload)
 
     async def publish_step_delta(self, event: activity.StepDeltaEvent) -> None:
         wire_payload = wire_models.StepDeltaEventParams(
@@ -528,19 +490,10 @@ class RpcChatEventPublisher:
         event: conversations.ConversationEvent,
     ) -> None:
         self._invalidate(event.conversation_id)
-        wire_payload = wire_models.ConversationEventParams(
-            conversation_id=event.conversation_id,
-            action=wire_models.WireConversationAction(event.action.value),
-            timestamp_ms=event.timestamp_ms,
-            title=event.title,
-            emoji=event.emoji,
-            latest_message_id=event.latest_message_id,
-            updated_at_ms=event.updated_at_ms,
+        wire_payload = wire_models.from_domain(
+            wire_models.ConversationEventParams, event
         )
-        await self._hub.broadcast(
-            rpc_domain.EVENT_CONVERSATION,
-            wire_payload.model_dump(mode="json"),
-        )
+        await self._broadcast(rpc_domain.EVENT_CONVERSATION, wire_payload)
 
     async def publish_conversation_read(
         self, event: conversations.ConversationRead
@@ -551,19 +504,17 @@ class RpcChatEventPublisher:
         wire_payload = wire_models.ConversationReadEventParams(
             conversation_id=event.conversation_id, through_id=event.through_id
         )
-        await self._hub.broadcast(
-            rpc_domain.EVENT_CONVERSATION_READ, wire_payload.model_dump(mode="json")
-        )
+        await self._broadcast(rpc_domain.EVENT_CONVERSATION_READ, wire_payload)
 
     async def publish_prompt(self, prompt: prompts_domain.ActivePrompt) -> None:
-        wire_payload = _prompt_event_wire_payload(prompt)
+        wire_payload = wire_models.from_domain(
+            wire_models.PromptEventParams,
+            prompt_rpc_adapter.active_prompt_to_rpc(prompt),
+        )
         notice = _prompt_notice(prompt)
         if notice is not None:
             wire_payload.event_id = self._hub.notify(notice)
-        await self._hub.broadcast(
-            rpc_domain.EVENT_PROMPT,
-            wire_payload.model_dump(mode="json"),
-        )
+        await self._broadcast(rpc_domain.EVENT_PROMPT, wire_payload)
 
     async def publish_prompt_closed(
         self,
@@ -571,10 +522,7 @@ class RpcChatEventPublisher:
     ) -> None:
         self._hub.close_prompt(event)
         wire_payload = wire_models.PromptClosedEventParams(prompt_id=event.prompt_id)
-        await self._hub.broadcast(
-            rpc_domain.EVENT_PROMPT_CLOSED,
-            wire_payload.model_dump(mode="json"),
-        )
+        await self._broadcast(rpc_domain.EVENT_PROMPT_CLOSED, wire_payload)
 
     def build_catchup_events(
         self,
@@ -589,33 +537,23 @@ class RpcChatEventPublisher:
                 status=wire_models.WireTurnStatus.STARTED,
                 client_message_id=snapshot.client_message_id,
             )
-            events.append(
-                (rpc_domain.EVENT_TURN, turn_payload.model_dump(mode="json")),
-            )
+            events.append(_event(rpc_domain.EVENT_TURN, turn_payload))
             events.extend(
-                (
-                    rpc_domain.EVENT_MESSAGE,
-                    _message_payload(message).model_dump(mode="json"),
-                )
+                _event(rpc_domain.EVENT_MESSAGE, _message_payload(message))
                 for message in snapshot.guidance
             )
             for step in snapshot.steps:
                 step_payload = _step_event_wire_payload(snapshot.conversation_id, step)
-                events.append(
-                    (rpc_domain.EVENT_STEP, step_payload.model_dump(mode="json")),
-                )
+                events.append(_event(rpc_domain.EVENT_STEP, step_payload))
             if snapshot.accumulated_text:
                 catchup = chat_domain.DeltaEvent(
                     conversation_id=snapshot.conversation_id,
                     delta=snapshot.accumulated_text,
                     reset=True,
                 )
-                events.append((rpc_domain.EVENT_DELTA, _delta_payload(catchup)))
+                events.append(_delta_event(catchup))
         events.extend(
-            (
-                rpc_domain.EVENT_PENDING_MESSAGE,
-                _pending_payload(item).model_dump(mode="json"),
-            )
+            _event(rpc_domain.EVENT_PENDING_MESSAGE, _pending_payload(item))
             for item in pending_messages
         )
         return tuple(events)
@@ -624,22 +562,13 @@ class RpcChatEventPublisher:
 def _message_payload(
     event: chat_domain.ChatMessageEvent, event_id: str | None = None
 ) -> wire_models.MessageEventParams:
-    return wire_models.MessageEventParams(
-        activity=wire_models.completed_activity(event.steps),
-        event_id=event_id,
-        conversation_id=event.conversation_id,
-        role=wire_models.WireMessageRole(event.role.value),
-        content=event.content,
-        timestamp_ms=event.timestamp_ms,
-        message_id=event.message_id,
-        merged_client_message_ids=list(event.merged_client_message_ids),
-        steering_lines=list(event.steering_lines),
-        spoken_lines=wire_models.spoken_lines_from_domain(event.spoken_lines),
-        attachments=[
-            wire_models.attachment_from_domain(item) for item in event.attachments
-        ],
-        client_message_id=event.client_message_id,
-    )
+    payload = wire_models.from_domain(wire_models.MessageEventParams, event)
+    payload.event_id = event_id
+    if event.steps is not None:
+        payload.activity = wire_models.from_domain(
+            wire_models.CompletedActivityWire, event
+        )
+    return payload
 
 
 def _pending_payload(
@@ -655,7 +584,8 @@ def _pending_payload(
         is_queued=event.pending_kind is chat_domain.PendingKind.QUEUED,
         removed=event.pending_kind is chat_domain.PendingKind.REMOVED,
         attachments=[
-            wire_models.attachment_from_domain(item) for item in event.attachments
+            wire_models.from_domain(wire_models.AttachmentWire, item)
+            for item in event.attachments
         ],
     )
 
@@ -697,27 +627,11 @@ def _push_approval(
     return push_domain.Approval(prompt_id, approve, deny)
 
 
-def _prompt_event_wire_payload(
-    prompt: prompts_domain.ActivePrompt,
-) -> wire_models.PromptEventParams:
-    return wire_models.pending_prompt_from_domain(
-        prompt_rpc_adapter.active_prompt_to_rpc(prompt),
-    )
-
-
 def _step_event_wire_payload(
     conversation_id: str,
     step: activity.ActivityStep,
 ) -> wire_models.StepEventParams:
-    return wire_models.StepEventParams(
-        conversation_id=conversation_id,
-        step_id=step.step_id,
-        kind=wire_models.WireStepKind(step.kind.value),
-        status=wire_models.WireStepStatus(step.status.value),
-        duration_ms=step.duration_ms,
-        text=step.text,
-        tool_name=step.tool_name,
-        arguments=step.arguments,
-        result=step.result,
-        error=step.error,
+    return wire_models.from_domain(
+        wire_models.StepEventParams,
+        {"conversation_id": conversation_id, **vars(step)},
     )

@@ -17,7 +17,6 @@ void main() {
     setUp(() async {
       stack = await TestChatStack.open();
     });
-    tearDown(() => stack.dispose());
     Future<void> launch(WidgetTester tester) async {
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         channel,

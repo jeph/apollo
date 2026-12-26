@@ -3,64 +3,47 @@ import 'dart:typed_data';
 import 'package:apollo/noise/domain/noise_constants.dart';
 import 'package:meta/meta.dart';
 
-enum NoiseRole { initiator, responder }
-
 @immutable
-final class NoiseHandshakeConfig({
-  required final NoiseRole role,
+sealed class NoiseHandshakeConfig({
   required Uint8List psk,
-  Uint8List? localStaticPrivateKey,
-  Uint8List? remoteStaticPublicKey,
   Uint8List? prologue,
 }) {
   this {
     _requireKeyLength(this.psk, 'psk');
-    switch (role) {
-      case NoiseRole.initiator:
-        _validateInitiatorKeys();
-      case NoiseRole.responder:
-        _validateResponderKeys();
-    }
   }
 
   final Uint8List psk = Uint8List.fromList(psk);
-  final Uint8List? localStaticPrivateKey = localStaticPrivateKey == null
-      ? null
-      : Uint8List.fromList(localStaticPrivateKey);
-  final Uint8List? remoteStaticPublicKey = remoteStaticPublicKey == null
-      ? null
-      : Uint8List.fromList(remoteStaticPublicKey);
   final Uint8List prologue = Uint8List.fromList(
     prologue ?? apolloNoisePrologue,
   );
+}
 
-  void _validateInitiatorKeys() {
-    if (remoteStaticPublicKey == null) {
-      throw ArgumentError(
-        'initiator requires remoteStaticPublicKey for NKpsk0',
-      );
-    }
-    _requireKeyLength(remoteStaticPublicKey!, 'remoteStaticPublicKey');
-    if (localStaticPrivateKey != null) {
-      throw ArgumentError(
-        'initiator must not set localStaticPrivateKey for NKpsk0',
-      );
-    }
+final class NoiseInitiatorConfig({
+  required super.psk,
+  required Uint8List remoteStaticPublicKey,
+  super.prologue,
+}) extends NoiseHandshakeConfig {
+  this {
+    _requireKeyLength(this.remoteStaticPublicKey, 'remoteStaticPublicKey');
   }
 
-  void _validateResponderKeys() {
-    if (localStaticPrivateKey == null) {
-      throw ArgumentError(
-        'responder requires localStaticPrivateKey for NKpsk0',
-      );
-    }
-    _requireKeyLength(localStaticPrivateKey!, 'localStaticPrivateKey');
-    if (remoteStaticPublicKey != null) {
-      throw ArgumentError(
-        'responder must not set remoteStaticPublicKey for NKpsk0',
-      );
-    }
+  final Uint8List remoteStaticPublicKey = Uint8List.fromList(
+    remoteStaticPublicKey,
+  );
+}
+
+final class NoiseResponderConfig({
+  required super.psk,
+  required Uint8List localStaticPrivateKey,
+  super.prologue,
+}) extends NoiseHandshakeConfig {
+  this {
+    _requireKeyLength(this.localStaticPrivateKey, 'localStaticPrivateKey');
   }
+
+  final Uint8List localStaticPrivateKey = Uint8List.fromList(
+    localStaticPrivateKey,
+  );
 }
 
 void _requireKeyLength(Uint8List bytes, String fieldName) {

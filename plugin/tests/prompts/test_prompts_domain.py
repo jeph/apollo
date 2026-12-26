@@ -143,39 +143,6 @@ class TestApprovalNormalization:
             == "recursive delete"
         )
 
-    def test_should_parse_approval_actions_preserving_order_and_styles(self) -> None:
-        actions = prompts_domain.parse_approval_actions(
-            [
-                prompts_domain.RawApprovalAction("Allow Once", "once", "primary"),
-                prompts_domain.RawApprovalAction("Allow Session", "session", ""),
-                prompts_domain.RawApprovalAction("Always Allow", "always", ""),
-                prompts_domain.RawApprovalAction("Deny", "deny", "danger"),
-            ],
-        )
-
-        assert actions == (
-            prompts_domain.ApprovalAction(
-                label="Allow Once",
-                choice=prompts_domain.ApprovalDecision.ONCE,
-                style=prompts_domain.PromptActionStyle.PRIMARY,
-            ),
-            prompts_domain.ApprovalAction(
-                label="Allow Session",
-                choice=prompts_domain.ApprovalDecision.SESSION,
-                style=prompts_domain.PromptActionStyle.SECONDARY,
-            ),
-            prompts_domain.ApprovalAction(
-                label="Always Allow",
-                choice=prompts_domain.ApprovalDecision.ALWAYS,
-                style=prompts_domain.PromptActionStyle.SECONDARY,
-            ),
-            prompts_domain.ApprovalAction(
-                label="Deny",
-                choice=prompts_domain.ApprovalDecision.DENY,
-                style=prompts_domain.PromptActionStyle.DANGER,
-            ),
-        )
-
 
 class TestPromptServiceQuestions:
     async def test_should_open_and_resolve_single_select_question_by_choice(

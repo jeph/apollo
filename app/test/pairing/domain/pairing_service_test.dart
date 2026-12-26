@@ -1,4 +1,3 @@
-import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/pairing/domain/pairing_service.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
@@ -42,15 +41,19 @@ void main() {
       expect(repo.stored, equals(gateway));
     });
 
-    test(
-      'should return PairingCodeExpired when Hermes refuses the code',
-      () async {
+    for (final (reason, refusal) in const [
+      ('Hermes refuses the code', UnauthorizedRpcException('refused')),
+      (
+        'plugin says pairing unavailable',
+        PairingUnavailableException('already burned'),
+      ),
+    ]) {
+      test('should return PairingCodeExpired when $reason', () async {
         final repo = MemoryGatewayCredentialRepository();
         final service = buildTestPairingService(
           repository: repo,
           connector: StubPairingGatewayConnector(
-            onPair: (_, _) =>
-                Future.error(const UnauthorizedRpcException('refused')),
+            onPair: (_, _) => Future.error(refusal),
           ),
         );
         final rawCode = await buildValidPairingCodeUri();
@@ -59,29 +62,8 @@ void main() {
 
         expect(result, isA<PairingCodeExpired>());
         expect(repo.stored, isNull);
-      },
-    );
-
-    test(
-      'should return PairingCodeExpired when plugin says pairing unavailable',
-      () async {
-        final repo = MemoryGatewayCredentialRepository();
-        final service = buildTestPairingService(
-          repository: repo,
-          connector: StubPairingGatewayConnector(
-            onPair: (_, _) => Future.error(
-              const PairingUnavailableException('already burned'),
-            ),
-          ),
-        );
-        final rawCode = await buildValidPairingCodeUri();
-
-        final result = await service.pairWithCode(rawCode);
-
-        expect(result, isA<PairingCodeExpired>());
-        expect(repo.stored, isNull);
-      },
-    );
+      });
+    }
 
     test(
       'should return PairingVersionMismatch when hello rejects version',
@@ -109,32 +91,17 @@ void main() {
       },
     );
 
-    test(
-      'should not blame the code when the handshake is interrupted',
-      () async {
+    for (final (problem, failure) in const [
+      (
+        'the handshake is interrupted',
+        GatewayUnavailableRpcException('connection dropped'),
+      ),
+      ('relay transport fails', RpcTransportException('connection refused')),
+    ]) {
+      test('should not blame the code when $problem', () async {
         final service = buildTestPairingService(
           connector: StubPairingGatewayConnector(
-            onPair: (_, _) => Future.error(
-              const NoiseHandshakeFailedException('connection dropped'),
-            ),
-          ),
-        );
-
-        final result = await service.pairWithCode(
-          await buildValidPairingCodeUri(),
-        );
-
-        expect(result, isA<PairingConnectionFailed>());
-      },
-    );
-
-    test(
-      'should return PairingConnectionFailed when relay transport fails',
-      () async {
-        final service = buildTestPairingService(
-          connector: StubPairingGatewayConnector(
-            onPair: (_, _) =>
-                Future.error(const RpcTransportException('connection refused')),
+            onPair: (_, _) => Future.error(failure),
           ),
         );
         final rawCode = await buildValidPairingCodeUri();
@@ -142,8 +109,8 @@ void main() {
         final result = await service.pairWithCode(rawCode);
 
         expect(result, isA<PairingConnectionFailed>());
-      },
-    );
+      });
+    }
 
     test(
       'should reject malformed credential key lengths without saving',

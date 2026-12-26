@@ -78,11 +78,7 @@ Future<({json_rpc_2.Peer peer, Future<void> done})> startFakeNoiseRpcServer({
 }) async {
   final factory = CryptographyNoiseCipherFactory();
   final responderCipher = await factory.create(
-    NoiseHandshakeConfig(
-      role: NoiseRole.responder,
-      psk: psk,
-      localStaticPrivateKey: responderPrivateKey,
-    ),
+    NoiseResponderConfig(psk: psk, localStaticPrivateKey: responderPrivateKey),
   );
   final channel = await performResponderHandshake(
     transport: transport,
@@ -94,6 +90,21 @@ Future<({json_rpc_2.Peer peer, Future<void> done})> startFakeNoiseRpcServer({
   final done = peer.listen();
   return (peer: peer, done: done);
 }
+
+void serveEmptySync(json_rpc_2.Peer peer) => peer
+  ..registerMethod(
+    'sync',
+    (json_rpc_2.Parameters _) => {
+      'conversations': <Object>[],
+      'prompts': <Object>[],
+      ...emptySyncMetadata,
+      'inbox': <Object>[],
+    },
+  )
+  ..registerMethod(
+    'commands',
+    (json_rpc_2.Parameters _) => {'commands': <Object>[]},
+  );
 
 Map<String, Object> helloReply(json_rpc_2.Parameters _) => const {};
 

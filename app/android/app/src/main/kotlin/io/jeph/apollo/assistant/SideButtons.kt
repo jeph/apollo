@@ -1,7 +1,6 @@
 package io.jeph.apollo.assistant
 
 import android.content.Context
-import android.util.Log
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -16,6 +15,7 @@ import androidx.core.view.ViewCompat
 import io.jeph.apollo.R
 import io.jeph.apollo.agent.agentName
 import io.jeph.apollo.overlay.floatingWindow
+import io.jeph.apollo.overlay.tryToAdd
 import io.jeph.apollo.overlay.useAppFont
 import kotlin.math.roundToInt
 
@@ -79,12 +79,7 @@ internal class SideButtons(
         }
         frame.alpha = spot.alpha
         params.title = windowName
-        try {
-            windows.addView(frame, params)
-        } catch (error: WindowManager.BadTokenException) {
-            Log.w("SideButtons", "Android rejected the window", error)
-            return
-        }
+        if (!windows.tryToAdd(frame, params)) return
         panel.scaleX = FOLDED_SCALE
         panel.scaleY = FOLDED_SCALE
         panel.alpha = 0f

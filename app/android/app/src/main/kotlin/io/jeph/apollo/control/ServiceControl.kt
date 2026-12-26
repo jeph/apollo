@@ -38,7 +38,7 @@ internal fun ApolloAccessibilityService.control(
             windows,
             ScreenLister(packageManager::labelOf),
             reading,
-            ScreenSecrecy(this, shots, reading),
+            shots,
             gaps
         ),
         hands = ServiceHands(this, overlay.ownGesture, reading),

@@ -212,9 +212,8 @@ async def _build_menu_harness() -> tuple[
         counter += 1
         return f"m-{counter}"
 
-    class _DeferredReplyPublisher:
-        async def publish_reply(self, conversation_id: str, content: str) -> None:
-            await chat_service_box[0].on_assistant_reply(conversation_id, content)
+    async def _publish_reply(conversation_id: str, content: str) -> None:
+        await chat_service_box[0].on_assistant_reply(conversation_id, content)
 
     prompt_service = prompts_domain.PromptService(
         prompts_domain.PromptDependencies(
@@ -222,7 +221,7 @@ async def _build_menu_harness() -> tuple[
             approval_resolver=prompt_bridge,
             slash_confirm_resolver=prompt_bridge,
             model_selection_guard=prompt_bridge,
-            reply_publisher=_DeferredReplyPublisher(),
+            publish_reply=_publish_reply,
             timer_scheduler=scheduler,
             event_publisher=publisher,
             clock=lambda: dt.datetime(2026, 12, 12, 12, 0, tzinfo=dt.UTC),

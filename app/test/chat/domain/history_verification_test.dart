@@ -155,7 +155,6 @@ void main() {
     }
 
     setUp(start);
-    tearDown(() => stack.dispose());
 
     test('should ask Hermes once per chat when going back and forth', () async {
       await open('dinner');

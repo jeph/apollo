@@ -60,7 +60,6 @@ void main() {
         ),
     ];
   });
-  tearDown(() => stack.dispose());
 
   Set<String> picked() => {
     for (final id in ['dinner', 'lisbon', 'sprinkler', 'lease', 'router'])
@@ -83,11 +82,8 @@ void main() {
     Size size, {
     double textScale = 1,
   }) async {
-    tester.view
-      ..devicePixelRatio = 1
-      ..physicalSize = size;
+    useWindowSize(size);
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
-    addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpWidget(buildChatShell(stack));
     await settleLiveStreams(tester);

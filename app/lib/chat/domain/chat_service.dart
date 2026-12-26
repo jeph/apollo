@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/approval_wording.dart';
 import 'package:apollo/chat/domain/attachment_cache.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
@@ -19,7 +18,6 @@ import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/notifications/domain/held_notices.dart';
 import 'package:apollo/notifications/domain/notice.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
-import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 
 typedef ChatVersionMismatch = ({String deviceId, ProtocolMismatch mismatch});
@@ -36,6 +34,14 @@ final class _HistoryQueue() {
   final liveIds = <int>{};
   bool missedChange = false;
   bool deleted = false;
+}
+
+final class _ChangesDuringSync() {
+  final cardIds = <int>{};
+  final promptIds = <String>{};
+  final conversationIds = <String>{};
+  final emojiConversationIds = <String>{};
+  final reads = <String, int>{};
 }
 
 typedef _OutboxSend = ({Future<void> done, bool isUpload});
@@ -58,27 +64,33 @@ typedef _AnsweredPrompt = ({
   Map<String, Object?> result,
 });
 
-final class _StreamingDraftBuffer({
-  required String initialText,
-  required final int generation,
-}) {
-  this {
-    _buffer.write(initialText);
+typedef _StreamingDraft = ({String text, int generation});
+
+final class _PerChat<T extends Object>() {
+  final _values = <String, T>{};
+  final _changes = StreamController<Map<String, T>>.broadcast();
+
+  Stream<Map<String, T>> get changes => _changes.stream;
+
+  Map<String, T> get all => Map.unmodifiable(_values);
+
+  T? operator [](String conversationId) => _values[conversationId];
+
+  void operator []=(String conversationId, T value) {
+    if (_values[conversationId] == value) return;
+    _values[conversationId] = value;
+    _changes.add(all);
   }
 
-  final StringBuffer _buffer = StringBuffer();
-  bool hasNonWhitespace = initialText.trimLeft().isNotEmpty;
-  String? _cached;
-
-  void append(String delta) {
-    _buffer.write(delta);
-    if (!hasNonWhitespace && delta.trimLeft().isNotEmpty) {
-      hasNonWhitespace = true;
-    }
-    _cached = null;
+  void remove(String conversationId) {
+    if (_values.remove(conversationId) != null) _changes.add(all);
   }
 
-  String get text => _cached ??= _buffer.toString();
+  void clear() {
+    if (_values.isEmpty) return;
+    _values.clear();
+    _changes.add(all);
+  }
 }
 
 final class ChatService({
@@ -95,12 +107,8 @@ final class ChatService({
   final ChatReconnectPolicy _reconnectPolicy = const ChatReconnectPolicy(),
   final int _historyPageSize = defaultMessagePageSize,
 }) implements PhoneRequests {
-  Set<int>? _inboxUpdatesDuringSync;
-  Set<String>? _promptUpdatesDuringSync;
+  _ChangesDuringSync? _duringSync;
   final _suspendedPrompts = <String, ChatActivePrompt>{};
-  Set<String>? _conversationUpdatesDuringSync;
-  Set<String>? _emojiUpdatesDuringSync;
-  Map<String, int>? _readsDuringSync;
   final _pendingHistorySync = <String>{};
   final _conversationSyncChanges = StreamController<void>.broadcast();
   final _readPositions = StreamController<Map<String, int>>.broadcast();
@@ -116,11 +124,9 @@ final class ChatService({
   final Set<String> _activeTurnConversations = <String>{};
   final _turnMessageIds = <String, String?>{};
   final Set<String> _stoppingConversations = <String>{};
-  final Map<String, _StreamingDraftBuffer> _streamingDrafts =
-      <String, _StreamingDraftBuffer>{};
+  final _streamingDrafts = _PerChat<_StreamingDraft>();
   int _nextDraftGeneration = 1;
-  final Map<String, List<ActivityStep>> _liveActivitySteps =
-      <String, List<ActivityStep>>{};
+  final _liveActivitySteps = _PerChat<List<ActivityStep>>();
 
   /// By ID, oldest first. Several can wait in one chat, because background
   /// subagents ask for approvals next to each other and to the chat itself.
@@ -129,30 +135,19 @@ final class ChatService({
   List<SlashCommand> _commands = const [];
   final Map<String, Set<String>> _suppressedClarifyStepIds =
       <String, Set<String>>{};
-  final Map<String, FailedTurnState> _failedTurns = <String, FailedTurnState>{};
-  final Map<String, ConversationHistoryState> _historyStates =
-      <String, ConversationHistoryState>{};
+  final _failedTurns = _PerChat<FailedTurnState>();
+  final _historyStates = _PerChat<ConversationHistoryState>();
   final _inFlightHistoryOps = <String, _HistoryQueue>{};
   final StreamController<Set<String>> _activeTurnsController =
       StreamController<Set<String>>.broadcast();
   final StreamController<Set<String>> _stoppingTurnsController =
       StreamController<Set<String>>.broadcast();
-  final StreamController<Map<String, String>> _streamingDraftsController =
-      StreamController<Map<String, String>>.broadcast();
-  final StreamController<Map<String, List<ActivityStep>>>
-  _liveActivityStepsController =
-      StreamController<Map<String, List<ActivityStep>>>.broadcast();
   final _openPromptsController =
       StreamController<Map<String, List<ChatActivePrompt>>>.broadcast();
   final StreamController<Set<String>> _respondingPromptIdsController =
       StreamController<Set<String>>.broadcast();
   final StreamController<List<SlashCommand>> _commandsController =
       StreamController<List<SlashCommand>>.broadcast();
-  final StreamController<Map<String, FailedTurnState>> _failedTurnsController =
-      StreamController<Map<String, FailedTurnState>>.broadcast();
-  final StreamController<Map<String, ConversationHistoryState>>
-  _historyStatesController =
-      StreamController<Map<String, ConversationHistoryState>>.broadcast();
   final _notices = StreamController<Notice>.broadcast(sync: true);
   final _heldNotices = HeldNotices();
   final StreamController<ChatMessage> _recordedMessagesController =
@@ -212,22 +207,7 @@ final class ChatService({
   );
 
   @override
-  Future<void> shareScreen(String requestId, SharedScreen screen) =>
-      _gatewayClient.shareScreen(requestId, screen);
-
-  @override
-  Future<void> refuseScreen(String requestId, ScreenCaptureFailure reason) =>
-      _gatewayClient.refuseScreen(requestId, reason);
-
-  @override
-  Future<void> reportPhoneAction(String requestId, PhoneActionResult result) =>
-      _gatewayClient.reportPhoneAction(requestId, result);
-
-  @override
-  Future<void> reportPhoneFailure(
-    String requestId,
-    PhoneControlFailure failure,
-  ) => _gatewayClient.reportPhoneFailure(requestId, failure);
+  PhoneAnswers get phoneAnswers => _gatewayClient;
 
   Stream<List<InboxCard>> watchInbox() => _localStore.watchInbox();
 
@@ -358,23 +338,21 @@ final class ChatService({
 
   /// The reply so far in each chat that Hermes is writing in.
   Stream<Map<String, String>> watchStreamingDrafts() =>
-      _streamingDraftsController.stream;
+      _streamingDrafts.changes.map(_draftTexts);
 
-  Map<String, String> get streamingDrafts => Map<String, String>.unmodifiable({
-    for (final entry in _streamingDrafts.entries) entry.key: entry.value.text,
-  });
+  Map<String, String> get streamingDrafts => _draftTexts(_streamingDrafts.all);
 
   bool hasVisibleStreamingDraft(String conversationId) =>
-      _streamingDrafts[conversationId]?.hasNonWhitespace ?? false;
+      _streamingDrafts[conversationId]?.text.trimLeft().isNotEmpty ?? false;
 
   int streamingDraftGeneration(String conversationId) =>
       _streamingDrafts[conversationId]?.generation ?? 0;
 
   Stream<Map<String, List<ActivityStep>>> watchLiveActivitySteps() =>
-      _liveActivityStepsController.stream;
+      _liveActivitySteps.changes;
 
   Map<String, List<ActivityStep>> get liveActivitySteps =>
-      Map<String, List<ActivityStep>>.unmodifiable(_liveActivitySteps);
+      _liveActivitySteps.all;
 
   Stream<Map<String, List<ChatActivePrompt>>> watchOpenPrompts() =>
       _openPromptsController.stream;
@@ -404,16 +382,14 @@ final class ChatService({
   List<SlashCommand> get commands => _commands;
 
   Stream<Map<String, FailedTurnState>> watchFailedTurns() =>
-      _failedTurnsController.stream;
+      _failedTurns.changes;
 
-  Map<String, FailedTurnState> get failedTurns =>
-      Map<String, FailedTurnState>.unmodifiable(_failedTurns);
+  Map<String, FailedTurnState> get failedTurns => _failedTurns.all;
 
   Stream<Map<String, ConversationHistoryState>> watchHistoryStates() =>
-      _historyStatesController.stream;
+      _historyStates.changes;
 
-  Map<String, ConversationHistoryState> get historyStates =>
-      Map<String, ConversationHistoryState>.unmodifiable(_historyStates);
+  Map<String, ConversationHistoryState> get historyStates => _historyStates.all;
 
   Stream<Notice> watchNotices() => _notices.stream;
 
@@ -606,7 +582,7 @@ final class ChatService({
     _cancelOutboxRetry();
     _invalidateHistoryOperations();
     _clearAllLiveState(suspendPrompts: true);
-    _clearAllHistoryStates();
+    _historyStates.clear();
     if (!_isGatewayConnected && _connectTask == null) {
       return;
     }
@@ -693,31 +669,26 @@ final class ChatService({
 
   Future<void> syncConversations() async {
     final generation = _connectionGeneration;
-    final updates = _inboxUpdatesDuringSync = <int>{};
-    final promptUpdates = _promptUpdatesDuringSync = <String>{};
-    final changed = _conversationUpdatesDuringSync = <String>{};
-    final emojiUpdates = _emojiUpdatesDuringSync = <String>{};
-    final reads = _readsDuringSync = <String, int>{};
+    final live = _duringSync = _ChangesDuringSync();
     bool isCurrent() =>
-        generation == _connectionGeneration &&
-        identical(_inboxUpdatesDuringSync, updates);
+        generation == _connectionGeneration && identical(_duringSync, live);
     try {
       final prompts = {..._suspendedPrompts, ..._openPrompts};
-      final changes = await _syncPages(isCurrent, updates, prompts);
+      final changes = await _syncPages(isCurrent, live.cardIds, prompts);
       if (changes == null || !isCurrent()) return;
       final result = await _localStore.reconcileSyncedConversations(
         changes.summaries,
         nextCursor: changes.cursor,
         deletedConversationIds: changes.deleted,
-        updatedDuringSync: changed,
-        emojiUpdatesDuringSync: emojiUpdates,
-        readsDuringSync: reads,
+        updatedDuringSync: live.conversationIds,
+        emojiUpdatesDuringSync: live.emojiConversationIds,
+        readsDuringSync: live.reads,
       );
       if (!isCurrent()) return;
       result.deletedIds.forEach(_emitDeletedConversation);
-      for (final id in promptUpdates) {
+      for (final id in live.promptIds) {
         prompts.remove(id);
-        if (_openPrompts[id] case final live?) prompts[id] = live;
+        if (_openPrompts[id] case final prompt?) prompts[id] = prompt;
       }
       _suspendedPrompts.clear();
       _reconcileSyncedPrompts(prompts.values, deletedIds: result.deletedIds);
@@ -743,13 +714,7 @@ final class ChatService({
       unawaited(_flushReads(result.pendingReads, generation));
       await _flushInboxRead();
     } finally {
-      if (identical(_inboxUpdatesDuringSync, updates)) {
-        _inboxUpdatesDuringSync = null;
-        _promptUpdatesDuringSync = null;
-        _conversationUpdatesDuringSync = null;
-        _emojiUpdatesDuringSync = null;
-        _readsDuringSync = null;
-      }
+      if (identical(_duringSync, live)) _duringSync = null;
     }
   }
 
@@ -841,30 +806,20 @@ final class ChatService({
     final messages = <IncomingChatMessage>[];
     int? cursor = messageId;
     while (cursor != null) {
-      final page = await _fetchPageAfter(conversationId, cursor);
-      messages.addAll(page.messages);
-      cursor = page.next;
+      try {
+        final page = await _gatewayClient.fetchHistory(
+          conversationId: conversationId,
+          afterId: cursor,
+          limit: _historyPageSize,
+        );
+        messages.addAll(page.messages);
+        cursor = _cursorAfter(page, cursor);
+      } on ChatConversationNotFoundException {
+        cursor = null;
+      }
     }
     await _pendingEventQueue;
     return messages;
-  }
-
-  Future<({List<IncomingChatMessage> messages, int? next})> _fetchPageAfter(
-    String conversationId,
-    int messageId,
-  ) async {
-    try {
-      final page = await _gatewayClient.fetchHistory(
-        conversationId: conversationId,
-        afterId: messageId,
-        limit: _historyPageSize,
-      );
-      final last = page.messages.lastOrNull?.serverMessageId;
-      final hasMore = page.hasMore && last != null && last > messageId;
-      return (messages: page.messages, next: hasMore ? last : null);
-    } on ChatConversationNotFoundException {
-      return (messages: const <IncomingChatMessage>[], next: null);
-    }
   }
 
   Future<MessageWindow?> openWindowAround(
@@ -1010,12 +965,9 @@ final class ChatService({
     _ensureHistoryLoadCurrent(conversationId, generation);
     _requireHistoryCheck(conversationId);
     if (window.fetched.length == window.messages.length) {
-      _setConversationHistoryState(
-        conversationId,
-        ConversationHistoryState(
-          oldestVerifiedServerMessageId: window.messages.first.serverMessageId,
-          hasMoreOlder: window.hasOlder,
-        ),
+      _historyStates[conversationId] = ConversationHistoryState(
+        oldestVerifiedServerMessageId: window.messages.first.serverMessageId,
+        hasMoreOlder: window.hasOlder,
       );
     }
     return MessageWindow(messages: window.messages, hasOlder: window.hasOlder);
@@ -1078,7 +1030,7 @@ final class ChatService({
       conversationId: conversationId,
       title: normalizedTitle,
     );
-    _conversationUpdatesDuringSync?.add(conversationId);
+    _duringSync?.conversationIds.add(conversationId);
     await _conversations.updateTitle(conversationId, title: title);
   }
 
@@ -1107,8 +1059,8 @@ final class ChatService({
     _connectionSubscription = null;
     await _pendingEventQueue;
     _clearAllLiveState();
-    _clearAllFailedTurns();
-    _clearAllHistoryStates();
+    _failedTurns.clear();
+    _historyStates.clear();
     _setConnectionSnapshot(const ChatConnectionSnapshot.initial());
     await _gatewayClient.disconnect();
   }
@@ -1123,9 +1075,9 @@ final class ChatService({
     bool canShowScreen = false,
     bool canControlPhone = false,
   }) {
-    return _enqueueMessage(
+    return enqueueMessage(
       conversationId: _idGenerator.nextConversationId(),
-      text: text,
+      rawText: text,
       inboxCardId: inboxCardId,
       attachments: attachments,
       canShowScreen: canShowScreen,
@@ -1136,23 +1088,40 @@ final class ChatService({
   Future<OutboxMessage> enqueueMessage({
     required String conversationId,
     required String rawText,
+    int? inboxCardId,
     List<OutgoingAttachment> attachments = const [],
     bool canShowScreen = false,
     bool canControlPhone = false,
     bool fromLive = false,
     List<SpokenTurn> callContext = const [],
     List<SpokenLine> spokenLines = const [],
-  }) {
-    return _enqueueMessage(
+  }) async {
+    final outboxMessage = OutboxMessage(
+      inboxCardId: inboxCardId,
+      clientMessageId: _idGenerator.nextClientMessageId(),
       conversationId: conversationId,
-      text: rawText,
       attachments: attachments,
       canShowScreen: canShowScreen,
       canControlPhone: canControlPhone,
       fromLive: fromLive,
       callContext: callContext,
       spokenLines: spokenLines,
+      text: rawText,
+      createdAt: _now(),
     );
+    _failedTurns.remove(conversationId);
+    if (inboxCardId == null &&
+        _activeTurnConversations.contains(conversationId)) {
+      await _outbox.enqueue(outboxMessage);
+      return outboxMessage;
+    }
+    await _localStore.enqueueLocalMessage(outboxMessage);
+    if (inboxCardId != null) {
+      _historyStates[conversationId] = const ConversationHistoryState(
+        hasMoreOlder: false,
+      );
+    }
+    return outboxMessage;
   }
 
   /// Keeps what was said in a Live call after its last request. Without a
@@ -1203,9 +1172,9 @@ final class ChatService({
       _outbox.cancelPending(clientMessageId);
 
   Future<OutboxMessage> retryFailedTurn(String conversationId) async {
-    final queued = await _enqueueMessage(
+    final queued = await enqueueMessage(
       conversationId: conversationId,
-      text: retryTurnCommandText,
+      rawText: retryTurnCommandText,
     );
     unawaited(flushOutbox(userInitiated: true));
     return queued;
@@ -1240,7 +1209,11 @@ final class ChatService({
     }
     _emitRespondingPromptIds();
     try {
-      await _dispatchPromptResponse(prompt, response);
+      await _gatewayClient.respondToPrompt(
+        promptId: promptId,
+        conversationId: prompt.conversationId,
+        response: response,
+      );
       _recordAnsweredPromptStep(
         prompt: prompt,
         response: response,
@@ -1273,8 +1246,8 @@ final class ChatService({
     _cancelOutboxRetry();
     _invalidateHistoryOperations();
     _clearAllLiveState();
-    _clearAllFailedTurns();
-    _clearAllHistoryStates();
+    _failedTurns.clear();
+    _historyStates.clear();
     _setCommands(const []);
     await Future.wait([_attachments.clear(), _localStore.clearAll()]);
   }
@@ -1487,48 +1460,34 @@ final class ChatService({
   }
 
   void _scheduleBackgroundDeltaSync(List<HistorySync> summaries) {
-    final backgroundGeneration = ++_backgroundSyncGeneration;
+    final generation = ++_backgroundSyncGeneration;
     _pendingHistorySync
       ..clear()
       ..addAll(summaries.map((item) => item.conversationId));
     if (summaries.isEmpty) return;
-    final connectionGeneration = _connectionGeneration;
     late final Future<void> runFuture;
-    runFuture =
-        _runBackgroundDeltaSync(
-          summaries,
-          connectionGeneration: connectionGeneration,
-          backgroundGeneration: backgroundGeneration,
-        ).whenComplete(() {
-          if (identical(_backgroundSyncFuture, runFuture)) {
-            _pendingHistorySync.clear();
-            _backgroundSyncFuture = null;
-          }
-        });
+    runFuture = _runBackgroundDeltaSync(summaries, generation).whenComplete(() {
+      if (identical(_backgroundSyncFuture, runFuture)) {
+        _pendingHistorySync.clear();
+        _backgroundSyncFuture = null;
+      }
+    });
     _backgroundSyncFuture = runFuture;
     unawaited(runFuture);
   }
 
   Future<void> _runBackgroundDeltaSync(
-    List<HistorySync> summaries, {
-    required int connectionGeneration,
-    required int backgroundGeneration,
-  }) async {
+    List<HistorySync> summaries,
+    int generation,
+  ) async {
     final remaining = summaries.iterator;
     var stopped = false;
     Future<void> syncRemaining() async {
       while (!stopped &&
-          _isBackgroundSyncCurrent(
-            connectionGeneration,
-            backgroundGeneration,
-          ) &&
+          _isBackgroundSyncCurrent(generation) &&
           remaining.moveNext()) {
         try {
-          await _syncSingleSummaryInBackground(
-            remaining.current,
-            connectionGeneration: connectionGeneration,
-            backgroundGeneration: backgroundGeneration,
-          );
+          await _syncSingleSummaryInBackground(remaining.current, generation);
         } on ChatGatewayUnavailableException {
           stopped = true;
         } on ChatUnauthorizedException {
@@ -1545,14 +1504,13 @@ final class ChatService({
   }
 
   Future<void> _syncSingleSummaryInBackground(
-    HistorySync summary, {
-    required int connectionGeneration,
-    required int backgroundGeneration,
-  }) async {
+    HistorySync summary,
+    int generation,
+  ) async {
     final conversationId = summary.conversationId;
     final serverLatestId = summary.serverId;
     bool isCurrent() =>
-        _isBackgroundSyncCurrent(connectionGeneration, backgroundGeneration) &&
+        _isBackgroundSyncCurrent(generation) &&
         _pendingHistorySync.contains(conversationId);
 
     if (serverLatestId == null || serverLatestId <= summary.cachedId) {
@@ -1560,8 +1518,8 @@ final class ChatService({
         if (!isCurrent() || _hasVerifiedNewestPage(conversationId)) return;
         await _reconcileHistoryPage(
           conversationId,
-          generation: connectionGeneration,
-          backgroundGeneration: backgroundGeneration,
+          generation: _connectionGeneration,
+          backgroundGeneration: generation,
         );
       });
       return;
@@ -1589,10 +1547,7 @@ final class ChatService({
     );
     if (!isCurrent() || page.messages.isEmpty) return null;
     await _recordHistoryExceptLive(conversationId, page.messages);
-    final nextCursor = page.messages.last.serverMessageId;
-    return page.hasMore && nextCursor != null && nextCursor > afterId
-        ? nextCursor
-        : null;
+    return _cursorAfter(page, afterId);
   }
 
   Future<void> _recordHistoryExceptLive(
@@ -1632,20 +1587,16 @@ final class ChatService({
     if (beforeId != null) {
       final current = _historyStateOf(conversationId);
       if (!current.hasMoreOlder && saved == null) return;
-      _setConversationHistoryState(
-        conversationId,
-        current.copyWith(isLoadingOlder: true),
-      );
+      _historyStates[conversationId] = current.copyWith(isLoadingOlder: true);
     }
     try {
-      final page = await _fetchHistoryPageOrNull(
+      final page = await _gatewayClient.fetchHistory(
         conversationId: conversationId,
         beforeId: beforeId,
         limit: _historyPageSize,
         fingerprint: saved?.fingerprint,
       );
-      if (page == null ||
-          !_isSyncGenerationCurrent(generation) ||
+      if (!_isSyncGenerationCurrent(generation) ||
           queue.deleted ||
           (backgroundGeneration != null &&
               backgroundGeneration != _backgroundSyncGeneration)) {
@@ -1673,42 +1624,23 @@ final class ChatService({
           !loadOlder &&
           current.oldestVerifiedServerMessageId != null &&
           verifiedId == savedId;
-      _setConversationHistoryState(
-        conversationId,
-        keepsOlderPages
-            ? current.copyWith(hasVerifiedNewestPage: hasVerifiedNewestPage)
-            : ConversationHistoryState(
-                oldestVerifiedServerMessageId: verifiedId ?? beforeId,
-                hasMoreOlder: page.hasMore,
-                hasVerifiedNewestPage: hasVerifiedNewestPage,
-              ),
-      );
+      _historyStates[conversationId] = keepsOlderPages
+          ? current.copyWith(hasVerifiedNewestPage: hasVerifiedNewestPage)
+          : ConversationHistoryState(
+              oldestVerifiedServerMessageId: verifiedId ?? beforeId,
+              hasMoreOlder: page.hasMore,
+              hasVerifiedNewestPage: hasVerifiedNewestPage,
+            );
+    } on ChatConversationNotFoundException {
+      return;
+    } on ChatGatewayUnavailableException {
+      return;
+    } on ChatUnauthorizedException {
+      return;
     } finally {
       if (beforeId != null) {
         _clearLoadingOlderFlag(conversationId, generation: generation);
       }
-    }
-  }
-
-  Future<ChatHistoryPage?> _fetchHistoryPageOrNull({
-    required String conversationId,
-    required String? fingerprint,
-    required int limit,
-    int? beforeId,
-  }) async {
-    try {
-      return await _gatewayClient.fetchHistory(
-        conversationId: conversationId,
-        beforeId: beforeId,
-        limit: limit,
-        fingerprint: fingerprint,
-      );
-    } on ChatConversationNotFoundException {
-      return null;
-    } on ChatGatewayUnavailableException {
-      return null;
-    } on ChatUnauthorizedException {
-      return null;
     }
   }
 
@@ -1732,10 +1664,7 @@ final class ChatService({
     }
     final existing = _historyStates[conversationId];
     if (existing == null) return;
-    _setConversationHistoryState(
-      conversationId,
-      existing.copyWith(isLoadingOlder: false),
-    );
+    _historyStates[conversationId] = existing.copyWith(isLoadingOlder: false);
   }
 
   Future<T?> _runSerializedHistoryOp<T>(
@@ -1762,7 +1691,7 @@ final class ChatService({
   }
 
   void _invalidateConversationHistory(String id) {
-    _conversationUpdatesDuringSync?.add(id);
+    _duringSync?.conversationIds.add(id);
     _pendingHistorySync.remove(id);
     _inFlightHistoryOps[id]?.deleted = true;
   }
@@ -1781,53 +1710,8 @@ final class ChatService({
     return _connectionGeneration == generation && _isGatewayConnected;
   }
 
-  bool _isBackgroundSyncCurrent(
-    int connectionGeneration,
-    int backgroundGeneration,
-  ) {
-    return _isSyncGenerationCurrent(connectionGeneration) &&
-        _backgroundSyncGeneration == backgroundGeneration;
-  }
-
-  Future<OutboxMessage> _enqueueMessage({
-    required String conversationId,
-    required String text,
-    int? inboxCardId,
-    List<OutgoingAttachment> attachments = const [],
-    bool canShowScreen = false,
-    bool canControlPhone = false,
-    bool fromLive = false,
-    List<SpokenTurn> callContext = const [],
-    List<SpokenLine> spokenLines = const [],
-  }) async {
-    final outboxMessage = OutboxMessage(
-      inboxCardId: inboxCardId,
-      clientMessageId: _idGenerator.nextClientMessageId(),
-      conversationId: conversationId,
-      attachments: attachments,
-      canShowScreen: canShowScreen,
-      canControlPhone: canControlPhone,
-      fromLive: fromLive,
-      callContext: callContext,
-      spokenLines: spokenLines,
-      text: text,
-      createdAt: _now(),
-    );
-    _clearFailedTurn(conversationId);
-    if (inboxCardId == null &&
-        _activeTurnConversations.contains(conversationId)) {
-      await _outbox.enqueue(outboxMessage);
-      return outboxMessage;
-    }
-    await _localStore.enqueueLocalMessage(outboxMessage);
-    if (inboxCardId != null) {
-      _setConversationHistoryState(
-        conversationId,
-        const ConversationHistoryState(hasMoreOlder: false),
-      );
-    }
-    return outboxMessage;
-  }
+  bool _isBackgroundSyncCurrent(int generation) =>
+      _backgroundSyncGeneration == generation && _isGatewayConnected;
 
   void _ensureEventsSubscribed() {
     _eventsSubscription ??= _gatewayClient.events.listen(_enqueueEvent);
@@ -1854,7 +1738,7 @@ final class ChatService({
     final wasConnected = _connectionSnapshot.isConnected;
     _invalidateHistoryOperations();
     _clearAllLiveState(suspendPrompts: _activeTarget != null);
-    _clearAllHistoryStates();
+    _historyStates.clear();
     final target = _activeTarget;
     if (target == null ||
         !wasConnected ||
@@ -1959,7 +1843,7 @@ final class ChatService({
   void _enqueueEvent(ChatGatewayEvent event) {
     final previous = _pendingEventQueue ?? Future<void>.value();
     late final Future<void> current;
-    current = previous.then((_) => _applyEvent(event)).whenComplete(() {
+    current = previous.whenComplete(() => _applyEvent(event)).whenComplete(() {
       if (identical(_pendingEventQueue, current)) {
         _pendingEventQueue = null;
       }
@@ -1973,7 +1857,7 @@ final class ChatService({
     } on Object {
       [
         ..._inFlightHistoryOps.keys,
-        ..._historyStates.keys,
+        ..._historyStates.all.keys,
       ].forEach(_requireHistoryCheck);
       rethrow;
     }
@@ -2006,7 +1890,7 @@ final class ChatService({
         if (delivery != null && delivery.throughId <= throughId) {
           _readDeliveries.remove(conversationId)?.retry?.cancel();
         }
-        final reads = _readsDuringSync;
+        final reads = _duringSync?.reads;
         if (reads != null && throughId > (reads[conversationId] ?? 0)) {
           reads[conversationId] = throughId;
         }
@@ -2016,7 +1900,7 @@ final class ChatService({
         );
         _showRead({conversationId: throughId});
       case ChatInboxEvent(:final card):
-        _inboxUpdatesDuringSync?.add(card.cardId);
+        _duringSync?.cardIds.add(card.cardId);
         await _localStore.upsertInboxCards([card]);
         if (card.isRead && _readPositions.hasListener) {
           final through = await inboxReadThrough();
@@ -2025,7 +1909,7 @@ final class ChatService({
           }
         }
       case ChatIncomingMessageEvent(:final message):
-        _conversationUpdatesDuringSync?.add(message.conversationId);
+        _duringSync?.conversationIds.add(message.conversationId);
         if (message.serverMessageId case final id?) {
           _inFlightHistoryOps[message.conversationId]?.liveIds.add(id);
           _liveArrivals[(message.conversationId, id)] = ++_liveMessageCount;
@@ -2039,8 +1923,8 @@ final class ChatService({
           _removePending(message.conversationId, id);
         }
         if (message.steps != null) {
-          _clearStreamingDraft(message.conversationId);
-          _clearLiveActivitySteps(message.conversationId);
+          _streamingDrafts.remove(message.conversationId);
+          _liveActivitySteps.remove(message.conversationId);
         }
       case ChatSpokenLinesEvent():
         await _localStore.applySpokenLines(event);
@@ -2064,9 +1948,9 @@ final class ChatService({
         if (event.action == ChatConversationAction.deleted) {
           _invalidateConversationHistory(event.conversationId);
         } else if (event.isEmojiOnly) {
-          _emojiUpdatesDuringSync?.add(event.conversationId);
+          _duringSync?.emojiConversationIds.add(event.conversationId);
         } else {
-          _conversationUpdatesDuringSync?.add(event.conversationId);
+          _duringSync?.conversationIds.add(event.conversationId);
         }
         await _localStore.applyConversationEvent(event);
         if (event.action == ChatConversationAction.deleted) {
@@ -2089,9 +1973,9 @@ final class ChatService({
       final isOther = _turnMessageIds[conversationId] != event.clientMessageId;
       _turnMessageIds[conversationId] = event.clientMessageId;
       final added = _activeTurnConversations.add(conversationId);
-      _clearStreamingDraft(conversationId);
-      _clearLiveActivitySteps(conversationId);
-      _clearFailedTurn(conversationId);
+      _streamingDrafts.remove(conversationId);
+      _liveActivitySteps.remove(conversationId);
+      _failedTurns.remove(conversationId);
       if (added || isOther) {
         _emitActiveTurns();
       }
@@ -2099,10 +1983,10 @@ final class ChatService({
     }
     _clearConversationLiveState(conversationId);
     if (event.status == ChatTurnStatus.failed) {
-      _setFailedTurn(conversationId, (error: event.error));
+      _failedTurns[conversationId] = (error: event.error);
       return;
     }
-    _clearFailedTurn(conversationId);
+    _failedTurns.remove(conversationId);
   }
 
   void _applyDelta({
@@ -2115,7 +1999,7 @@ final class ChatService({
     }
     if (delta.isEmpty) {
       if (reset) {
-        _clearStreamingDraft(conversationId);
+        _streamingDrafts.remove(conversationId);
       }
       return;
     }
@@ -2127,26 +2011,9 @@ final class ChatService({
         isPreviewOf(delta, existing.text)) {
       return;
     }
-    if (existing != null && !reset) {
-      existing.append(delta);
-    } else {
-      _streamingDrafts[conversationId] = _StreamingDraftBuffer(
-        initialText: delta,
-        generation: _nextDraftGeneration++,
-      );
-    }
-    _emitStreamingDrafts();
-  }
-
-  void _setConversationHistoryState(
-    String conversationId,
-    ConversationHistoryState next,
-  ) {
-    if (_historyStates[conversationId] == next) {
-      return;
-    }
-    _historyStates[conversationId] = next;
-    _emitHistoryStates();
+    _streamingDrafts[conversationId] = existing != null && !reset
+        ? (text: existing.text + delta, generation: existing.generation)
+        : (text: delta, generation: _nextDraftGeneration++);
   }
 
   ConversationHistoryState _historyStateOf(String conversationId) =>
@@ -2159,23 +2026,9 @@ final class ChatService({
     _inFlightHistoryOps[conversationId]?.missedChange = true;
     final state = _historyStates[conversationId];
     if (state == null) return;
-    _setConversationHistoryState(
-      conversationId,
-      state.copyWith(hasVerifiedNewestPage: false),
+    _historyStates[conversationId] = state.copyWith(
+      hasVerifiedNewestPage: false,
     );
-  }
-
-  void _clearConversationHistoryState(String conversationId) {
-    if (_historyStates.remove(conversationId) != null) {
-      _emitHistoryStates();
-    }
-  }
-
-  void _clearAllHistoryStates() {
-    if (_historyStates.isNotEmpty) {
-      _historyStates.clear();
-      _emitHistoryStates();
-    }
   }
 
   void _applyActivityStep({
@@ -2189,7 +2042,7 @@ final class ChatService({
         false) {
       return;
     }
-    _upsertLiveStep(conversationId, step, mergeExisting: true);
+    _upsertLiveStep(conversationId, step);
   }
 
   void _appendActivityStepText({
@@ -2197,30 +2050,24 @@ final class ChatService({
     required String stepId,
     required String delta,
   }) {
-    final steps = _liveActivitySteps[conversationId];
-    final index =
-        steps?.indexWhere((candidate) => candidate.stepId == stepId) ?? -1;
-    if (steps == null || index < 0) {
-      return;
-    }
-    final previous = steps[index];
+    final previous = _liveActivitySteps[conversationId]
+        ?.where((candidate) => candidate.stepId == stepId)
+        .firstOrNull;
+    if (previous == null) return;
     _upsertLiveStep(
       conversationId,
       ActivityStep(
-        stepId: previous.stepId,
+        stepId: stepId,
         kind: previous.kind,
         status: previous.status,
         text: '${previous.text ?? ''}$delta',
       ),
-      mergeExisting: true,
-      baseSteps: steps,
     );
   }
 
   void _upsertLiveStep(
     String conversationId,
     ActivityStep step, {
-    required bool mergeExisting,
     List<ActivityStep>? baseSteps,
   }) {
     final nextSteps = List<ActivityStep>.of(
@@ -2231,26 +2078,23 @@ final class ChatService({
     );
     if (existingIndex >= 0) {
       final previous = nextSteps[existingIndex];
-      nextSteps[existingIndex] = mergeExisting
-          ? ActivityStep(
-              stepId: step.stepId,
-              kind: step.kind,
-              status: step.status,
-              durationMs: step.durationMs ?? previous.durationMs,
-              text: step.text ?? previous.text,
-              toolName: step.toolName ?? previous.toolName,
-              arguments: step.arguments ?? previous.arguments,
-              result: step.result ?? previous.result,
-              error: step.error ?? previous.error,
-            )
-          : step;
+      nextSteps[existingIndex] = ActivityStep(
+        stepId: step.stepId,
+        kind: step.kind,
+        status: step.status,
+        durationMs: step.durationMs ?? previous.durationMs,
+        text: step.text ?? previous.text,
+        toolName: step.toolName ?? previous.toolName,
+        arguments: step.arguments ?? previous.arguments,
+        result: step.result ?? previous.result,
+        error: step.error ?? previous.error,
+      );
     } else {
       nextSteps.add(step);
     }
     _liveActivitySteps[conversationId] = List<ActivityStep>.unmodifiable(
       nextSteps,
     );
-    _emitLiveActivitySteps();
   }
 
   void _clearConversationLiveState(
@@ -2261,47 +2105,14 @@ final class ChatService({
     if (_activeTurnConversations.remove(conversationId)) {
       _emitActiveTurns();
     }
-    _clearStreamingDraft(conversationId);
-    _clearLiveActivitySteps(conversationId);
+    _streamingDrafts.remove(conversationId);
+    _liveActivitySteps.remove(conversationId);
     _suppressedClarifyStepIds.remove(conversationId);
     for (final prompt in {..._suspendedPrompts, ..._openPrompts}.values) {
       if (prompt.conversationId == conversationId &&
           (clearPrompts || prompt.kind == ChatPromptKind.question)) {
         _closePrompt(prompt.promptId);
       }
-    }
-  }
-
-  void _setFailedTurn(String conversationId, FailedTurnState next) {
-    if (_failedTurns[conversationId] == next) {
-      return;
-    }
-    _failedTurns[conversationId] = next;
-    _emitFailedTurns();
-  }
-
-  void _clearFailedTurn(String conversationId) {
-    if (_failedTurns.remove(conversationId) != null) {
-      _emitFailedTurns();
-    }
-  }
-
-  void _clearAllFailedTurns() {
-    if (_failedTurns.isNotEmpty) {
-      _failedTurns.clear();
-      _emitFailedTurns();
-    }
-  }
-
-  void _clearStreamingDraft(String conversationId) {
-    if (_streamingDrafts.remove(conversationId) != null) {
-      _emitStreamingDrafts();
-    }
-  }
-
-  void _clearLiveActivitySteps(String conversationId) {
-    if (_liveActivitySteps.remove(conversationId) != null) {
-      _emitLiveActivitySteps();
     }
   }
 
@@ -2318,14 +2129,8 @@ final class ChatService({
       _activeTurnConversations.clear();
       _emitActiveTurns();
     }
-    if (_streamingDrafts.isNotEmpty) {
-      _streamingDrafts.clear();
-      _emitStreamingDrafts();
-    }
-    if (_liveActivitySteps.isNotEmpty) {
-      _liveActivitySteps.clear();
-      _emitLiveActivitySteps();
-    }
+    _streamingDrafts.clear();
+    _liveActivitySteps.clear();
     _suppressedClarifyStepIds.clear();
     if (_openPrompts.isNotEmpty) {
       _openPrompts.clear();
@@ -2335,49 +2140,6 @@ final class ChatService({
       _respondingPromptIds.clear();
       _emitRespondingPromptIds();
     }
-  }
-
-  Future<void> _dispatchPromptResponse(
-    ChatActivePrompt prompt,
-    ChatPromptResponse response,
-  ) {
-    return switch (response) {
-      ChatSingleChoiceResponse(:final choice) ||
-      ChatApprovalDecisionResponse(
-        :final choice,
-      ) => _gatewayClient.respondToPrompt(
-        promptId: prompt.promptId,
-        conversationId: prompt.conversationId,
-        choice: choice,
-      ),
-      ChatMultiChoiceResponse(:final choices) => _gatewayClient.respondToPrompt(
-        promptId: prompt.promptId,
-        conversationId: prompt.conversationId,
-        choices: choices,
-      ),
-      ChatFreeTextResponse(:final text) => _gatewayClient.respondToPrompt(
-        promptId: prompt.promptId,
-        conversationId: prompt.conversationId,
-        text: text.trim(),
-      ),
-      ChatSkipQuestionResponse() => _gatewayClient.respondToPrompt(
-        promptId: prompt.promptId,
-        conversationId: prompt.conversationId,
-        skip: true,
-      ),
-      ChatModelSelectionResponse(:final provider, :final modelId) =>
-        _gatewayClient.respondToPrompt(
-          promptId: prompt.promptId,
-          conversationId: prompt.conversationId,
-          provider: provider,
-          choice: modelId,
-        ),
-      ChatCancelPromptResponse() => _gatewayClient.respondToPrompt(
-        promptId: prompt.promptId,
-        conversationId: prompt.conversationId,
-        cancel: true,
-      ),
-    };
   }
 
   void _reconcileSyncedPrompts(
@@ -2410,12 +2172,12 @@ final class ChatService({
     if (prompt.kind != ChatPromptKind.question) {
       return false;
     }
-    _clearFailedTurn(prompt.conversationId);
+    _failedTurns.remove(prompt.conversationId);
     return _activeTurnConversations.add(prompt.conversationId);
   }
 
   void _openPrompt(ChatActivePrompt prompt) {
-    _promptUpdatesDuringSync?.add(prompt.promptId);
+    _duringSync?.promptIds.add(prompt.promptId);
     if (_bindPromptToTurn(prompt)) {
       _emitActiveTurns();
     }
@@ -2427,7 +2189,7 @@ final class ChatService({
   }
 
   void _closePrompt(String promptId) {
-    _promptUpdatesDuringSync?.add(promptId);
+    _duringSync?.promptIds.add(promptId);
     _suspendedPrompts.remove(promptId);
     _heldNotices.onPromptClosed(promptId);
     if (_openPrompts.remove(promptId) != null) _emitOpenPrompts();
@@ -2468,7 +2230,6 @@ final class ChatService({
         arguments: jsonEncode(answer.arguments),
         result: jsonEncode(answer.result),
       ),
-      mergeExisting: false,
       baseSteps: baseSteps,
     );
   }
@@ -2545,12 +2306,6 @@ final class ChatService({
   void _emitStoppingConversations() =>
       _stoppingTurnsController.add(stoppingConversations);
 
-  void _emitStreamingDrafts() =>
-      _streamingDraftsController.add(streamingDrafts);
-
-  void _emitLiveActivitySteps() =>
-      _liveActivityStepsController.add(liveActivitySteps);
-
   void _emitOpenPrompts() {
     _updateAwaitingReply();
     _openPromptsController.add(openPrompts);
@@ -2568,14 +2323,10 @@ final class ChatService({
     _commandsController.add(_commands);
   }
 
-  void _emitFailedTurns() => _failedTurnsController.add(failedTurns);
-
-  void _emitHistoryStates() => _historyStatesController.add(historyStates);
-
   void _emitDeletedConversation(String conversationId) {
     _clearConversationLiveState(conversationId, clearPrompts: true);
-    _clearFailedTurn(conversationId);
-    _clearConversationHistoryState(conversationId);
+    _failedTurns.remove(conversationId);
+    _historyStates.remove(conversationId);
     _heldNotices.onDeleted(conversationId);
     _readDeliveries.remove(conversationId)?.retry?.cancel();
     _invalidateConversationHistory(conversationId);
@@ -2584,6 +2335,14 @@ final class ChatService({
     }
     _deletedConversationsController.add(conversationId);
   }
+}
+
+Map<String, String> _draftTexts(Map<String, _StreamingDraft> drafts) =>
+    drafts.map((id, draft) => MapEntry(id, draft.text));
+
+int? _cursorAfter(ChatHistoryPage page, int afterId) {
+  final last = page.messages.lastOrNull?.serverMessageId;
+  return page.hasMore && last != null && last > afterId ? last : null;
 }
 
 MessageWindow _attachPage(

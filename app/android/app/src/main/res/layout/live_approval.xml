@@ -18,16 +18,12 @@
             android:orientation="vertical">
             <TextView
                 android:id="@+id/live_approval_question"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                style="@style/LiveApprovalText"
                 android:textColor="@color/assistant_ink"
                 android:textSize="16sp" />
             <TextView
                 android:id="@+id/live_approval_command"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                style="@style/LiveApprovalText"
                 android:background="@drawable/live_approval_command"
                 android:ellipsize="end"
                 android:paddingLeft="12dp"
@@ -35,29 +31,17 @@
                 android:paddingRight="12dp"
                 android:paddingBottom="10dp"
                 android:textDirection="ltr"
-                android:textColor="@color/assistant_ink"
-                android:textSize="13sp" />
+                android:textColor="@color/assistant_ink" />
             <TextView
                 android:id="@+id/live_approval_details"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:textColor="@color/assistant_ink_soft"
-                android:textSize="13sp" />
+                style="@style/LiveApprovalText" />
             <TextView
                 android:id="@+id/live_approval_deadline"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:textColor="@color/assistant_ink_soft"
-                android:textSize="13sp" />
+                style="@style/LiveApprovalText" />
             <TextView
                 android:id="@+id/live_approval_error"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:textColor="@color/assistant_alert"
-                android:textSize="13sp" />
+                style="@style/LiveApprovalText"
+                android:textColor="@color/assistant_alert" />
         </LinearLayout>
     </ScrollView>
     <LinearLayout

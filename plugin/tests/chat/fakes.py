@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 from typing import TYPE_CHECKING
 
 from apollo_plugin.chat import conversations
@@ -8,16 +9,48 @@ from apollo_plugin.chat import domain as chat_domain
 if TYPE_CHECKING:
     import asyncio
     import datetime as dt
+    from collections.abc import Callable, Coroutine
 
     from apollo_plugin.chat import activity
 
 
-class ManualTimerHandle:
-    def __init__(self) -> None:
-        self.cancelled = False
+@dataclasses.dataclass
+class ManualTimer:
+    delay: float
+    callback: Callable[[], Coroutine[object, object, None]]
+    cancelled: bool = False
 
     def cancel(self) -> None:
         self.cancelled = True
+
+
+class ManualScheduler:
+    def __init__(self) -> None:
+        self.delayed: list[ManualTimer] = []
+        self.immediate: list[Callable[[], Coroutine[object, object, None]]] = []
+
+    def schedule_later(
+        self,
+        delay_seconds: float,
+        callback: Callable[[], Coroutine[object, object, None]],
+    ) -> ManualTimer:
+        timer = ManualTimer(delay_seconds, callback)
+        self.delayed.append(timer)
+        return timer
+
+    def schedule_soon(
+        self,
+        callback: Callable[[], Coroutine[object, object, None]],
+    ) -> None:
+        self.immediate.append(callback)
+
+    async def run_immediate(self) -> int:
+        ran = 0
+        while self.immediate:
+            callback = self.immediate.pop(0)
+            await callback()
+            ran += 1
+        return ran
 
 
 class MemoryDedupStore:

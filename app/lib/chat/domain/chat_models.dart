@@ -1,6 +1,6 @@
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
-import 'package:apollo/shared/collections/list_equality.dart';
+import 'package:apollo/shared/value_equality.dart';
 import 'package:meta/meta.dart';
 
 enum ChatMessageRole { user, assistant }
@@ -33,24 +33,9 @@ final class const ActivityStep({
   final String? arguments,
   final String? result,
   final String? error,
-}) {
+}) with ValueEquality {
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ActivityStep &&
-            other.stepId == stepId &&
-            other.kind == kind &&
-            other.status == status &&
-            other.durationMs == durationMs &&
-            other.text == text &&
-            other.toolName == toolName &&
-            other.arguments == arguments &&
-            other.result == result &&
-            other.error == error);
-  }
-
-  @override
-  int get hashCode => Object.hash(
+  List<Object?> get fields => [
     stepId,
     kind,
     status,
@@ -60,7 +45,7 @@ final class const ActivityStep({
     arguments,
     result,
     error,
-  );
+  ];
 
   @override
   String toString() =>
@@ -69,7 +54,7 @@ final class const ActivityStep({
 }
 
 @immutable
-final class Conversation {
+final class Conversation with ValueEquality {
   new({
     required String id,
     required DateTime updatedAt,
@@ -94,20 +79,7 @@ final class Conversation {
       (lastReadMessageId == null || latestMessageId! > lastReadMessageId!);
 
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is Conversation &&
-            other.id == id &&
-            other.title == title &&
-            other.emoji == emoji &&
-            other.latestMessageId == latestMessageId &&
-            other.lastReadMessageId == lastReadMessageId &&
-            other.latestMessagePreview == latestMessagePreview &&
-            other.updatedAt == updatedAt);
-  }
-
-  @override
-  int get hashCode => Object.hash(
+  List<Object?> get fields => [
     id,
     title,
     emoji,
@@ -115,7 +87,7 @@ final class Conversation {
     lastReadMessageId,
     latestMessagePreview,
     updatedAt,
-  );
+  ];
 
   @override
   String toString() =>
@@ -128,7 +100,7 @@ final class Conversation {
 typedef StoredActivity = ({int stepCount, int revision});
 
 @immutable
-final class ChatMessage {
+final class ChatMessage with ValueEquality {
   new({
     required String conversationId,
     required this.role,
@@ -187,40 +159,20 @@ final class ChatMessage {
       (localId != null && localId == other.localId);
 
   @override
-  bool operator ==(Object other) {
-    if (identical(this, other)) {
-      return true;
-    }
-    return other is ChatMessage &&
-        other.localId == localId &&
-        other.conversationId == conversationId &&
-        other.serverMessageId == serverMessageId &&
-        other.clientMessageId == clientMessageId &&
-        other.role == role &&
-        other.content == content &&
-        listsEqual(steeringParts, other.steeringParts) &&
-        listsEqual(spokenLines, other.spokenLines) &&
-        listsEqual(attachments, other.attachments) &&
-        other.createdAt == createdAt &&
-        other.storedActivity == storedActivity &&
-        listsEqual(other.steps, steps);
-  }
-
-  @override
-  int get hashCode => Object.hash(
+  List<Object?> get fields => [
     localId,
     conversationId,
     serverMessageId,
     clientMessageId,
     role,
     content,
-    Object.hashAll(steeringParts),
-    Object.hashAll(spokenLines),
+    steeringParts,
+    spokenLines,
+    attachments,
     createdAt,
-    Object.hashAll(attachments),
     storedActivity,
-    steps == null ? null : Object.hashAll(steps!),
-  );
+    steps,
+  ];
 
   @override
   String toString() =>
@@ -235,24 +187,9 @@ final class const MessageWindow({
   final List<IncomingChatMessage> fetched = const [],
   final bool hasOlder = false,
   final bool hasNewer = false,
-}) {
+}) with ValueEquality {
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is MessageWindow &&
-            other.hasOlder == hasOlder &&
-            other.hasNewer == hasNewer &&
-            listsEqual(other.messages, messages) &&
-            listsEqual(other.fetched, fetched));
-  }
-
-  @override
-  int get hashCode => Object.hash(
-    hasOlder,
-    hasNewer,
-    Object.hashAll(messages),
-    Object.hashAll(fetched),
-  );
+  List<Object?> get fields => [hasOlder, hasNewer, messages, fetched];
 
   @override
   String toString() =>
@@ -261,7 +198,7 @@ final class const MessageWindow({
 }
 
 @immutable
-final class IncomingChatMessage {
+final class IncomingChatMessage with ValueEquality {
   new({
     required String conversationId,
     required this.role,
@@ -314,38 +251,19 @@ final class IncomingChatMessage {
   }
 
   @override
-  bool operator ==(Object other) {
-    if (identical(this, other)) {
-      return true;
-    }
-    return other is IncomingChatMessage &&
-        listsEqual(mergedClientMessageIds, other.mergedClientMessageIds) &&
-        other.conversationId == conversationId &&
-        other.serverMessageId == serverMessageId &&
-        other.clientMessageId == clientMessageId &&
-        other.role == role &&
-        other.content == content &&
-        listsEqual(steeringParts, other.steeringParts) &&
-        listsEqual(spokenLines, other.spokenLines) &&
-        listsEqual(attachments, other.attachments) &&
-        other.createdAt == createdAt &&
-        listsEqual(other.steps, steps);
-  }
-
-  @override
-  int get hashCode => Object.hash(
+  List<Object?> get fields => [
+    mergedClientMessageIds,
     conversationId,
     serverMessageId,
     clientMessageId,
     role,
     content,
-    Object.hashAll(steeringParts),
-    Object.hashAll(spokenLines),
+    steeringParts,
+    spokenLines,
+    attachments,
     createdAt,
-    Object.hashAll(attachments),
-    steps == null ? null : Object.hashAll(steps!),
-    Object.hashAll(mergedClientMessageIds),
-  );
+    steps,
+  ];
 }
 
 @immutable
@@ -387,7 +305,7 @@ final class OutboxMessage({
   List<SpokenLine> spokenLines = const [],
   final OutboxMessageStatus status = OutboxMessageStatus.pending,
   final int attemptCount = 0,
-}) {
+}) with ValueEquality {
   this {
     if (inboxCardId case final id? when id <= 0) {
       throw ArgumentError.value(id, 'inboxCardId', 'must be positive');
@@ -417,40 +335,21 @@ final class OutboxMessage({
   final DateTime createdAt = createdAt.toUtc();
 
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is OutboxMessage &&
-            other.clientMessageId == clientMessageId &&
-            other.conversationId == conversationId &&
-            other.text == text &&
-            listsEqual(attachments, other.attachments) &&
-            other.inboxCardId == inboxCardId &&
-            other.canShowScreen == canShowScreen &&
-            other.canControlPhone == canControlPhone &&
-            other.fromLive == fromLive &&
-            listsEqual(callContext, other.callContext) &&
-            listsEqual(spokenLines, other.spokenLines) &&
-            other.status == status &&
-            other.attemptCount == attemptCount &&
-            other.createdAt == createdAt);
-  }
-
-  @override
-  int get hashCode => Object.hash(
+  List<Object?> get fields => [
     clientMessageId,
     conversationId,
     text,
-    Object.hashAll(attachments),
+    attachments,
     inboxCardId,
     canShowScreen,
     canControlPhone,
     fromLive,
-    Object.hashAll(callContext),
-    Object.hashAll(spokenLines),
+    callContext,
+    spokenLines,
     status,
     attemptCount,
     createdAt,
-  );
+  ];
 
   @override
   String toString() =>
@@ -464,7 +363,7 @@ final class OutboxMessage({
 typedef FailedTurnState = ({String? error});
 
 @immutable
-sealed class const ChatTimelineEntry() {
+sealed class const ChatTimelineEntry() with ValueEquality {
   DateTime get createdAt;
 
   String get stableKey;
@@ -483,13 +382,7 @@ final class const PersistedMessageEntry(final ChatMessage message)
   };
 
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is PersistedMessageEntry && other.message == message);
-  }
-
-  @override
-  int get hashCode => message.hashCode;
+  List<Object?> get fields => [message];
 }
 
 @immutable
@@ -502,13 +395,7 @@ final class const OutboxMessageEntry(final OutboxMessage outboxMessage)
   String get stableKey => 'outbox:${outboxMessage.clientMessageId}';
 
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is OutboxMessageEntry && other.outboxMessage == outboxMessage);
-  }
-
-  @override
-  int get hashCode => outboxMessage.hashCode;
+  List<Object?> get fields => [outboxMessage];
 }
 
 List<ChatTimelineEntry> mergeConversationTimeline({

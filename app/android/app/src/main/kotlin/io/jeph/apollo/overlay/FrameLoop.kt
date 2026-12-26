@@ -1,16 +1,12 @@
 package io.jeph.apollo.overlay
 
 import android.animation.ValueAnimator
-import android.content.BroadcastReceiver
-import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
 import android.view.View
 import android.view.animation.AnimationUtils
-import androidx.core.content.ContextCompat
 
 internal const val FRAME_RATE = 30
 private const val MILLIS_PER_SECOND = 1_000L
@@ -27,11 +23,15 @@ internal class FrameLoop(private val view: View, private val draw: () -> Unit = 
     val saving get() = power.isPowerSaveMode
 
     // A dimmed always-on display still counts as on for View.onScreenStateChanged.
-    private val onPhoneChange = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            if (power.isInteractive) draw() else stop()
-        }
-    }
+    private val phoneChanges = ActionReceiver(
+        view.context,
+        Intent.ACTION_SCREEN_ON,
+        Intent.ACTION_SCREEN_OFF,
+        Intent.ACTION_USER_PRESENT,
+        PowerManager.ACTION_POWER_SAVE_MODE_CHANGED,
+        // SystemUI sends ACTION_USER_PRESENT, so it only reaches an exported receiver.
+        exported = true
+    ) { if (power.isInteractive) draw() else stop() }
 
     // Android keeps only a weak reference and calls this from a binder thread.
     private val onScaleChange = ValueAnimator.DurationScaleChangeListener { view.post(draw) }
@@ -41,24 +41,13 @@ internal class FrameLoop(private val view: View, private val draw: () -> Unit = 
     }
 
     override fun onViewAttachedToWindow(view: View) {
-        // SystemUI sends ACTION_USER_PRESENT, so it only reaches an exported receiver.
-        val changes = IntentFilter(Intent.ACTION_SCREEN_ON).apply {
-            addAction(Intent.ACTION_SCREEN_OFF)
-            addAction(Intent.ACTION_USER_PRESENT)
-            addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
-        }
-        ContextCompat.registerReceiver(
-            view.context,
-            onPhoneChange,
-            changes,
-            ContextCompat.RECEIVER_EXPORTED
-        )
+        phoneChanges.register()
         ValueAnimator.registerDurationScaleChangeListener(onScaleChange)
     }
 
     override fun onViewDetachedFromWindow(view: View) {
         stop()
-        view.context.unregisterReceiver(onPhoneChange)
+        phoneChanges.unregister()
         ValueAnimator.unregisterDurationScaleChangeListener(onScaleChange)
     }
 

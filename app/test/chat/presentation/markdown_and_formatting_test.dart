@@ -2,9 +2,10 @@ import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../../support/chat_widget_helpers.dart';
 
 void main() {
   group('Chat formatting helpers', () {
@@ -137,30 +138,10 @@ void main() {
   });
 
   group('ApolloMarkdownBody', () {
-    void captureClipboard(WidgetTester tester, ValueChanged<String> onCopy) {
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        (call) async {
-          if (call.method == 'Clipboard.setData') {
-            final args = call.arguments as Map<Object?, Object?>;
-            onCopy(args['text']! as String);
-          }
-          return null;
-        },
-      );
-      addTearDown(() {
-        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          SystemChannels.platform,
-          null,
-        );
-      });
-    }
-
     testWidgets('should copy a long-pressed word from a formatted list', (
       tester,
     ) async {
-      String? copied;
-      captureClipboard(tester, (text) => copied = text);
+      final copied = recordClipboard(tester);
       await tester.pumpWidget(
         MaterialApp(
           theme: ApolloTheme.dark(),
@@ -176,7 +157,7 @@ void main() {
       await tester.tap(find.text('Copy'));
       await tester.pumpAndSettle();
 
-      expect(copied, 'Spend');
+      expect(copied(), 'Spend');
       expect(find.text('Copy'), findsNothing);
     });
 
@@ -184,8 +165,7 @@ void main() {
       'should render rich Markdown, syntax-highlighted code blocks with copy, '
       'and wide tables without overflow on a narrow phone',
       (tester) async {
-        String? copiedClipboardText;
-        captureClipboard(tester, (text) => copiedClipboardText = text);
+        final copied = recordClipboard(tester);
 
         const markdown = '''
 # Heading One
@@ -208,9 +188,7 @@ def greet(name: str) -> str:
 | Via Tessa | Old Town | 7:30 PM | 8 min walk | Quiet back room table |
 ''';
 
-        tester.view.physicalSize = const Size(390, 844);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
+        usePhoneSize();
 
         await tester.pumpWidget(
           MaterialApp(
@@ -235,7 +213,7 @@ def greet(name: str) -> str:
         await tester.pump();
 
         expect(find.text('Copied'), findsOneWidget);
-        expect(copiedClipboardText, contains('def greet(name: str) -> str:'));
+        expect(copied(), contains('def greet(name: str) -> str:'));
 
         await tester.pump(const Duration(seconds: 3));
         expect(find.text('Copy'), findsOneWidget);

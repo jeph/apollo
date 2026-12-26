@@ -49,81 +49,38 @@ final class const FanOutLogSink(final List<LogSink> _sinks) implements LogSink {
   }
 }
 
-abstract interface class AppLogger() {
-  void debug(String message, {required String tag});
-
-  void info(String message, {required String tag});
-
-  void warning(
-    String message, {
-    required String tag,
-    Object? error,
-    StackTrace? stackTrace,
-  });
-
-  void error(
-    String message, {
-    required String tag,
-    Object? error,
-    StackTrace? stackTrace,
-  });
-}
-
-final class const FilteringAppLogger({
+final class const AppLogger({
   required final LogLevel minimumLevel,
   required final LogSink sink,
-}) implements AppLogger {
-  @override
-  void debug(String message, {required String tag}) {
-    _emit(LogLevel.debug, message, tag: tag);
-  }
+}) {
+  void debug(String message, {required String tag}) =>
+      _emit(LogLevel.debug, message, tag);
 
-  @override
-  void info(String message, {required String tag}) {
-    _emit(LogLevel.info, message, tag: tag);
-  }
+  void info(String message, {required String tag}) =>
+      _emit(LogLevel.info, message, tag);
 
-  @override
   void warning(
     String message, {
     required String tag,
     Object? error,
     StackTrace? stackTrace,
-  }) {
-    _emit(
-      LogLevel.warning,
-      message,
-      tag: tag,
-      error: error,
-      stackTrace: stackTrace,
-    );
-  }
+  }) => _emit(LogLevel.warning, message, tag, error, stackTrace);
 
-  @override
   void error(
     String message, {
     required String tag,
     Object? error,
     StackTrace? stackTrace,
-  }) {
-    _emit(
-      LogLevel.error,
-      message,
-      tag: tag,
-      error: error,
-      stackTrace: stackTrace,
-    );
-  }
+  }) => _emit(LogLevel.error, message, tag, error, stackTrace);
 
   void _emit(
     LogLevel level,
-    String message, {
-    required String tag,
+    String message,
+    String tag, [
     Object? error,
     StackTrace? stackTrace,
-  }) {
+  ]) {
     if (!minimumLevel.allows(level)) return;
-
     sink.write(
       LogEntry(
         level: level,

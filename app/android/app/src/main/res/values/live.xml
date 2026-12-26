@@ -10,6 +10,13 @@
     <string name="live_share_screen">Share screen</string>
     <string name="live_stop_sharing">Stop sharing</string>
     <string name="live_hang_up">Hang up</string>
+    <style name="LiveApprovalText">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:textColor">@color/assistant_ink_soft</item>
+        <item name="android:textSize">13sp</item>
+    </style>
     <style name="LiveApprovalChoice" parent="android:Widget.Material.Button">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">wrap_content</item>

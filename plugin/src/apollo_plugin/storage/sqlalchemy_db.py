@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Annotated, TypeAlias
 
 import sqlalchemy
 from sqlalchemy import event as sa_event
@@ -12,6 +12,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 SCHEMA_VERSION = 1
+
+RowId: TypeAlias = Annotated[int, sa_orm.mapped_column(primary_key=True)]
 
 
 class ApolloSqlBase(sa_orm.DeclarativeBase):

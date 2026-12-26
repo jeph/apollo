@@ -2,8 +2,12 @@ from __future__ import annotations
 
 import collections
 import dataclasses
+import itertools
 import threading
-from typing import Protocol
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 @dataclasses.dataclass(frozen=True)
@@ -46,14 +50,6 @@ class CompletionResult:
     reply: ScriptedReply
 
 
-class Clock(Protocol):
-    def now_unix_seconds(self) -> int: ...
-
-
-class IdGenerator(Protocol):
-    def next_completion_id(self) -> str: ...
-
-
 DEFAULT_REPLY = ScriptedReply(content="Fake LLM reply.")
 
 
@@ -63,9 +59,9 @@ def split_chunks(text: str, chunk_size: int) -> tuple[str, ...]:
 
 
 class CompletionEngine:
-    def __init__(self, clock: Clock, id_generator: IdGenerator) -> None:
-        self._clock = clock
-        self._id_generator = id_generator
+    def __init__(self, now_unix_seconds: Callable[[], int]) -> None:
+        self._now_unix_seconds = now_unix_seconds
+        self._completion_numbers = itertools.count(1)
         self._queue: collections.deque[ScriptedReply] = collections.deque()
         self._requests: list[CompletionRequest] = []
         self._lock = threading.Lock()
@@ -88,8 +84,8 @@ class CompletionEngine:
         with self._lock:
             self._requests.append(request)
             reply = self._queue.popleft() if self._queue else DEFAULT_REPLY
-            completion_id = self._id_generator.next_completion_id()
-            created = self._clock.now_unix_seconds()
+            completion_id = f"chatcmpl-fake-{next(self._completion_numbers)}"
+            created = self._now_unix_seconds()
         return CompletionResult(
             completion_id=completion_id,
             created=created,

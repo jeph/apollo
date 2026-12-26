@@ -72,15 +72,7 @@ where
                 Ok(HttpOutcome::Timeout) => http_timeouts += 1,
                 Ok(HttpOutcome::Failed) | Err(_) => http_errors += 1,
             },
-            incoming = accept(&listener) => {
-                let (stream, address) = match incoming {
-                    Ok(incoming) => incoming,
-                    Err(error) => {
-                        tracing::warn!(%error, "TCP accept failed");
-                        time::sleep(Duration::from_secs(1)).await;
-                        continue;
-                    }
-                };
+            (stream, address) = accept(&listener) => {
                 if let Some(lease) = admission.accept(address.ip()) {
                     tasks.spawn(serve_http(stream, lease, router.clone(), Instant::now() + timeout));
                 }
@@ -92,12 +84,21 @@ where
     admission.report(http_timeouts, http_errors);
 }
 
-async fn accept(listener: &TcpListener) -> io::Result<(TcpStream, SocketAddr)> {
-    let (stream, address) = listener.accept().await?;
-    if let Err(error) = stream.set_nodelay(true) {
-        tracing::debug!(%error, "failed to disable packet coalescing");
+async fn accept(listener: &TcpListener) -> (TcpStream, SocketAddr) {
+    loop {
+        match listener.accept().await {
+            Ok((stream, address)) => {
+                if let Err(error) = stream.set_nodelay(true) {
+                    tracing::debug!(%error, "failed to disable packet coalescing");
+                }
+                return (stream, address);
+            }
+            Err(error) => {
+                tracing::warn!(%error, "TCP accept failed");
+                time::sleep(Duration::from_secs(1)).await;
+            }
+        }
     }
-    Ok((stream, address))
 }
 
 enum HttpOutcome {
@@ -171,14 +172,17 @@ impl AsyncWrite for LeasedStream {
 #[cfg(test)]
 mod server_lifecycle {
     use std::error::Error;
+    use std::io;
+    use std::os::fd::OwnedFd;
     use std::sync::Arc;
     use std::time::Duration;
 
+    use axum::Router;
     use axum::extract::ws::WebSocket;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::{TcpListener, TcpStream};
     use tokio::sync::oneshot;
-    use tokio::time;
+    use tokio::time::{self, Instant};
     use tokio_tungstenite::connect_async;
     use tokio_tungstenite::tungstenite::Error as WsError;
     use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -314,9 +318,35 @@ mod server_lifecycle {
         let listener = TcpListener::bind("127.0.0.1:0").await?;
         let _client = TcpStream::connect(listener.local_addr()?).await?;
 
-        let (accepted, _) = accept(&listener).await?;
+        let (accepted, _) = accept(&listener).await;
 
         assert!(accepted.nodelay()?);
         Ok(())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn should_shut_down_without_waiting_to_retry_a_failed_accept()
+    -> Result<(), Box<dyn Error>> {
+        let listener = failing_listener().await?;
+        assert!(listener.accept().await.is_err());
+        let started = Instant::now();
+
+        serve(
+            listener,
+            Router::new(),
+            time::sleep(Duration::from_millis(100)),
+            Limits::default(),
+        )
+        .await;
+
+        assert!(started.elapsed() < Duration::from_secs(1));
+        Ok(())
+    }
+
+    async fn failing_listener() -> io::Result<TcpListener> {
+        let server = TcpListener::bind("127.0.0.1:0").await?;
+        let client = TcpStream::connect(server.local_addr()?).await?;
+        drop(server.accept().await?);
+        TcpListener::from_std(OwnedFd::from(client.into_std()?).into())
     }
 }

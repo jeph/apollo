@@ -5,6 +5,7 @@ import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -42,14 +43,16 @@ Widget buildChatShell(
   );
 }
 
-void usePhoneSize() {
+void usePhoneSize() => useWindowSize(const Size(390, 844));
+
+void useWindowSize(Size size) {
   final view =
       TestWidgetsFlutterBinding.ensureInitialized()
           .platformDispatcher
           .views
           .single
         ..devicePixelRatio = 1
-        ..physicalSize = const Size(390, 844);
+        ..physicalSize = size;
   addTearDown(view.reset);
 }
 
@@ -79,4 +82,18 @@ Future<void> settleLiveStreams(
   } else {
     await tester.pump(const Duration(milliseconds: 300));
   }
+}
+
+ValueGetter<String?> recordClipboard(WidgetTester tester) {
+  String? copied;
+  final messenger = tester.binding.defaultBinaryMessenger
+    ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method != 'Clipboard.setData') return null;
+      copied = (call.arguments as Map<Object?, Object?>)['text'] as String?;
+      return null;
+    });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  );
+  return () => copied;
 }

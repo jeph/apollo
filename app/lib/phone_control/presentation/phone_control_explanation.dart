@@ -1,4 +1,5 @@
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
+import 'package:apollo/appearance/presentation/apollo_confirm_dialog.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -26,12 +27,8 @@ Future<bool> confirmPhoneControl(
   final colors = context.apolloColors;
   final accepted = await showDialog<bool>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
-      scrollable: true,
-      title: Text(
-        'Let Hermes control your phone?',
-        style: ApolloTypography.title(colors),
-      ),
+    builder: (_) => ApolloConfirmDialog(
+      title: 'Let Hermes control your phone?',
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 12,
@@ -48,23 +45,8 @@ Future<bool> confirmPhoneControl(
             Text(paragraph, style: ApolloTypography.rowValue(colors)),
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: Text(
-            'Cancel',
-            style: ApolloTypography.quietButtonLabel(colors.ink2),
-          ),
-        ),
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: Text(
-            turnsOnScreen ? 'Turn on both' : 'Turn on',
-            style: ApolloTypography.quietButtonLabel(colors.accent)
-                .copyWith(fontWeight: FontWeight.w600),
-          ),
-        ),
-      ],
+      confirmLabel: turnsOnScreen ? 'Turn on both' : 'Turn on',
+      confirmColor: colors.accent,
     ),
   );
   return accepted ?? false;

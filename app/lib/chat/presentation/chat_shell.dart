@@ -10,6 +10,7 @@ import 'package:apollo/chat/domain/shared_content.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
+import 'package:apollo/chat/presentation/chat_page_content.dart';
 import 'package:apollo/chat/presentation/chat_top_bar.dart';
 import 'package:apollo/chat/presentation/chat_visibility.dart';
 import 'package:apollo/chat/presentation/chat_workspace.dart';
@@ -17,7 +18,6 @@ import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/conversation_selection.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:apollo/chat/presentation/new_conversation_screen.dart';
-import 'package:apollo/inbox/presentation/inbox_screen.dart';
 import 'package:apollo/notifications/presentation/notice_host.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
 import 'package:apollo/overlay/presentation/bubble_layer.dart';
@@ -29,11 +29,6 @@ import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageTransition;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-
-typedef _GatewaySnapshot = ({
-  PairedGateway gateway,
-  ChatConnectionSnapshot connection,
-});
 
 class const ChatShell({
   required final AppearanceController appearanceController,
@@ -64,7 +59,6 @@ class _ChatShellState() extends State<ChatShell> with WidgetsBindingObserver {
     LogicalKeyboardKey.digit8,
     LogicalKeyboardKey.digit9,
   ];
-  late final ValueNotifier<_GatewaySnapshot> _gatewaySnapshot;
   final _searchFocus = FocusNode();
   final _selection = ConversationSelection();
   final _composerFocus = <ChatPage, FocusNode>{};
@@ -121,7 +115,6 @@ class _ChatShellState() extends State<ChatShell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _gatewaySnapshot = ValueNotifier<_GatewaySnapshot>(_currentSnapshot());
     widget.bubbles?.addListener(_syncBubbleNavigation);
     widget.chatController.addListener(_onChatChanged);
     _listenForSharedContent();
@@ -130,7 +123,7 @@ class _ChatShellState() extends State<ChatShell> with WidgetsBindingObserver {
       if (mounted) _syncHistory();
     });
     _updateForeground();
-    unawaited(_attachGateway(widget.gateway));
+    unawaited(_attachGateway());
   }
 
   @override
@@ -158,24 +151,6 @@ class _ChatShellState() extends State<ChatShell> with WidgetsBindingObserver {
   }
 
   @override
-  void didUpdateWidget(covariant ChatShell oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final next = _currentSnapshot();
-    if (next != _gatewaySnapshot.value) {
-      scheduleMicrotask(() {
-        if (mounted) {
-          _gatewaySnapshot.value = _currentSnapshot();
-        }
-      });
-    }
-    if (oldWidget.gateway.deviceId != widget.gateway.deviceId ||
-        oldWidget.gateway.mailboxId != widget.gateway.mailboxId ||
-        oldWidget.gateway.relayUri != widget.gateway.relayUri) {
-      unawaited(_attachGateway(widget.gateway));
-    }
-  }
-
-  @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.chatController.removeListener(_onChatChanged);
@@ -189,7 +164,6 @@ class _ChatShellState() extends State<ChatShell> with WidgetsBindingObserver {
     unawaited(_bubbleShares.close());
     _destinationUpdate?.cancel();
     _removeBackEntries();
-    _gatewaySnapshot.dispose();
     _selection.dispose();
     _searchFocus.dispose();
     for (final focus in _composerFocus.values) {
@@ -274,11 +248,6 @@ class _ChatShellState() extends State<ChatShell> with WidgetsBindingObserver {
     );
   }
 
-  _GatewaySnapshot _currentSnapshot() => (
-    gateway: widget.gateway,
-    connection: widget.chatController.connectionSnapshot,
-  );
-
   void _onChatChanged() {
     if (defaultTargetPlatform == TargetPlatform.iOS &&
         widget.sharedContentReceiver != null &&
@@ -289,14 +258,11 @@ class _ChatShellState() extends State<ChatShell> with WidgetsBindingObserver {
       );
     }
     _syncVisibility();
-    if (_gatewaySnapshot.value.connection !=
-        widget.chatController.connectionSnapshot) {
-      _gatewaySnapshot.value = _currentSnapshot();
-    }
     _syncHistory();
   }
 
-  Future<void> _attachGateway(PairedGateway gateway) {
+  Future<void> _attachGateway() {
+    final gateway = widget.gateway;
     return widget.chatController.attachGateway(
       ChatGatewayTarget(
         relayUri: gateway.relayUri,
@@ -624,24 +590,24 @@ class _ChatShellState() extends State<ChatShell> with WidgetsBindingObserver {
   }
 
   void _openSettings(BuildContext context) {
-    Widget settings(BuildContext routeContext) =>
-        ValueListenableBuilder<_GatewaySnapshot>(
-          valueListenable: _gatewaySnapshot,
-          builder: (context, snapshot, _) => SettingsScreen(
-            bubbles: widget.bubbles,
-            assistant: widget.assistant,
-            appearanceController: widget.appearanceController,
-            gateway: snapshot.gateway,
-            connection: snapshot.connection,
-            onCheckConnection: () {
-              widget.onCheckConnection();
-              unawaited(widget.chatController.reconnectNow());
-            },
-            onPairDifferentGateway: () =>
-                _popToRootThen(routeContext, widget.onPairDifferentGateway),
-            onUnpair: () => _popToRootThen(routeContext, widget.onUnpair),
-          ),
-        );
+    Widget settings(BuildContext routeContext) => VisibleChatBuilder(
+      listenable: widget.chatController,
+      select: () => widget.chatController.connectionSnapshot,
+      builder: (context) => SettingsScreen(
+        bubbles: widget.bubbles,
+        assistant: widget.assistant,
+        appearanceController: widget.appearanceController,
+        gateway: widget.gateway,
+        connection: widget.chatController.connectionSnapshot,
+        onCheckConnection: () {
+          widget.onCheckConnection();
+          unawaited(widget.chatController.reconnectNow());
+        },
+        onPairDifferentGateway: () =>
+            _popToRootThen(routeContext, widget.onPairDifferentGateway),
+        onUnpair: () => _popToRootThen(routeContext, widget.onUnpair),
+      ),
+    );
     Widget page(BuildContext routeContext) {
       void close() => Navigator.of(routeContext).pop();
       return KeyboardShortcuts(
@@ -677,7 +643,12 @@ class _ChatShellState() extends State<ChatShell> with WidgetsBindingObserver {
               controller.page,
               FocusNode.new,
             ),
-            child: _buildPane(context),
+            child: chatPageContent(
+              controller,
+              onOpenMenu: () => _openConversations(context),
+              onStartNewConversation: controller.startNewConversation,
+              onOpenConversation: controller.openConversation,
+            ),
           );
           if (isDesktop) return pane;
           return FloatingChatControls(
@@ -729,39 +700,6 @@ class _ChatShellState() extends State<ChatShell> with WidgetsBindingObserver {
         controller: widget.chatController,
         child: workspace,
       ),
-    );
-  }
-
-  Widget _buildPane(BuildContext context) {
-    final controller = widget.chatController;
-    if (controller.showingInbox) {
-      return InboxScreen(
-        cards: controller.inboxCards,
-        now: controller.now(),
-        onOpenMenu: () => _openConversations(context),
-        onStartNewConversation: controller.startNewConversation,
-        onOpenCard: controller.openInboxCard,
-        onRead: (throughId) => unawaited(controller.markInboxRead(throughId)),
-      );
-    }
-    final activeId = controller.activeConversationId;
-    final card = controller.activeInboxCard;
-    if (activeId == null && card == null) {
-      return NewConversationScreen(
-        now: widget.chatController.now(),
-        recentConversations: widget.chatController.conversations,
-        slashCommands: widget.chatController.slashCommands,
-        connectionSnapshot: widget.chatController.connectionSnapshot,
-        onOpenMenu: () => _openConversations(context),
-        onOpenConversation: widget.chatController.openConversation,
-        onSubmitMessage: widget.chatController.submitMessage,
-        composerError: widget.chatController.composerError,
-      );
-    }
-
-    return ConversationScreen.fromController(
-      controller: controller,
-      onOpenMenu: () => _openConversations(context),
     );
   }
 }

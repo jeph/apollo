@@ -1,14 +1,11 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
+import 'package:apollo/chat/presentation/chat_page_content.dart';
 import 'package:apollo/chat/presentation/chat_visibility.dart';
-import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
-import 'package:apollo/chat/presentation/new_conversation_screen.dart';
-import 'package:apollo/inbox/presentation/inbox_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 class const BubblePanel({
@@ -111,32 +108,12 @@ class const BubblePanel({
         onStartNewConversation: () => onSelect(null),
       );
     }
-    if (controller.showingInbox) {
-      return InboxScreen(
-        cards: controller.inboxCards,
-        now: controller.now(),
-        onOpenMenu: () => onSelect(''),
-        onStartNewConversation: () => onSelect(null),
-        onOpenCard: controller.openInboxCard,
-        onRead: (id) => unawaited(controller.markInboxRead(id)),
-      );
-    }
-    if (controller.activeConversationId == null &&
-        controller.activeInboxCard == null) {
-      return NewConversationScreen(
-        now: controller.now(),
-        recentConversations: controller.conversations,
-        onOpenMenu: () => onSelect(''),
-        onOpenConversation: onSelect,
-        connectionSnapshot: controller.connectionSnapshot,
-        onSubmitMessage: controller.submitMessage,
-        slashCommands: controller.slashCommands,
-        composerError: controller.composerError,
-      );
-    }
-    return ConversationScreen.fromController(
-      controller: controller,
-      onOpenMenu: null,
+    return chatPageContent(
+      controller,
+      onOpenMenu: () => onSelect(''),
+      onStartNewConversation: () => onSelect(null),
+      onOpenConversation: onSelect,
+      showsChatHeader: false,
     );
   }
 }

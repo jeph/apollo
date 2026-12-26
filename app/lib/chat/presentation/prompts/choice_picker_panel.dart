@@ -7,37 +7,14 @@ import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
 import 'package:apollo/chat/presentation/prompts/prompt_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
-@immutable
-final class const ChoicePickerFact({
-  required final String label,
-  required final String value,
-}) {
-  @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChoicePickerFact &&
-            other.label == label &&
-            other.value == value);
-  }
+typedef ChoicePickerFact = ({String label, String value});
 
-  @override
-  int get hashCode => Object.hash(label, value);
-}
-
-@immutable
-final class ParsedChoicePickerHeader {
-  new({
-    required this.headerLabel,
-    required this.title,
-    required List<ChoicePickerFact> facts,
-    required this.fallbackSubtitle,
-  }) : facts = List<ChoicePickerFact>.unmodifiable(facts);
-
-  final String headerLabel;
-  final String title;
-  final List<ChoicePickerFact> facts;
-  final String? fallbackSubtitle;
-}
+typedef ParsedChoicePickerHeader = ({
+  String headerLabel,
+  String title,
+  List<ChoicePickerFact> facts,
+  String? fallbackSubtitle,
+});
 
 final RegExp _markdownBoldPattern = RegExp(r'\*\*([^*]+)\*\*');
 final RegExp _leadingSymbolPrefixPattern = RegExp(
@@ -72,7 +49,7 @@ ParsedChoicePickerHeader parseChoicePickerHeader(
       final label = match.group(1)!.trim();
       final value = match.group(2)!.trim();
       if (label.isNotEmpty && value.isNotEmpty) {
-        facts.add(ChoicePickerFact(label: label, value: value));
+        facts.add((label: label, value: value));
         continue;
       }
     }
@@ -82,7 +59,7 @@ ParsedChoicePickerHeader parseChoicePickerHeader(
     remainingLines.add(line);
   }
 
-  return ParsedChoicePickerHeader(
+  return (
     headerLabel: headerLabel,
     title: cleanedTitle,
     facts: facts,
@@ -170,9 +147,11 @@ class const ChoicePickerPanel({
         ?promptErrorText(context, errorText),
         for (final option in picker.choices) ...[
           const SizedBox(height: 8),
-          _ChoiceOptionRow(
+          PromptOptionRow(
             key: ValueKey<String>('choice-option-${option.value}'),
-            option: option,
+            label: option.label,
+            detail: option.isCurrent ? 'Current' : null,
+            selected: option.isCurrent,
             enabled: !isSubmitting,
             onTap: () =>
                 unawaited(onRespond(ChatSingleChoiceResponse(option.value))),
@@ -215,36 +194,6 @@ class const _ChoicePickerFactsRow({required final List<ChoicePickerFact> facts})
             ),
         ],
       ),
-    );
-  }
-}
-
-class const _ChoiceOptionRow({
-  required final ChatChoicePickerOption option,
-  required final bool enabled,
-  required final VoidCallback onTap,
-  super.key,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.apolloColors;
-
-    return PromptOptionRow(
-      selected: option.isCurrent,
-      enabled: enabled,
-      onTap: onTap,
-      label: Text(
-        option.label,
-        style: ApolloTypography.body(colors)
-            .copyWith(height: 22 / 16, fontWeight: FontWeight.w500),
-      ),
-      detail: option.isCurrent
-          ? Text(
-              'Current',
-              style: ApolloTypography.sectionLabel(colors)
-                  .copyWith(color: colors.accent),
-            )
-          : null,
     );
   }
 }

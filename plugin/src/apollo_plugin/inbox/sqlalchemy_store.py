@@ -24,10 +24,7 @@ class InboxCardRow(sqlalchemy_db.ApolloSqlBase):
         {"sqlite_autoincrement": True},
     )
 
-    card_id: sa_orm.Mapped[int] = cast(
-        "sa_orm.Mapped[int]",
-        sa_orm.mapped_column(sqlalchemy.Integer, primary_key=True),
-    )
+    card_id: sa_orm.Mapped[sqlalchemy_db.RowId]
     title: sa_orm.Mapped[str | None]
     content: sa_orm.Mapped[str]
     raw_content: sa_orm.Mapped[str | None]
@@ -49,9 +46,7 @@ class _InboxCardRevision(sqlalchemy_db.ApolloSqlBase):
     __tablename__ = "inbox_card_revisions"
     __table_args__ = ({"sqlite_autoincrement": True},)
 
-    revision: sa_orm.Mapped[int] = cast(
-        "sa_orm.Mapped[int]", sa_orm.mapped_column(primary_key=True)
-    )
+    revision: sa_orm.Mapped[sqlalchemy_db.RowId]
     card_id: sa_orm.Mapped[int] = cast(
         "sa_orm.Mapped[int]",
         sa_orm.mapped_column(sqlalchemy.ForeignKey(InboxCardRow.card_id), unique=True),

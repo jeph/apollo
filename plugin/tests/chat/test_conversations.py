@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import datetime as dt
-from typing import TYPE_CHECKING
 
 import pytest
 from tests.chat import fakes, read_store, stubs
@@ -11,53 +10,17 @@ from tests.chat import fakes, read_store, stubs
 from apollo_plugin.chat import conversations
 from apollo_plugin.chat import domain as chat_domain
 
-if TYPE_CHECKING:
-    from collections.abc import Callable, Coroutine
 
-
-class _FakeScheduler:
-    def __init__(self) -> None:
-        self.later_entries: list[
-            tuple[
-                float,
-                Callable[[], Coroutine[object, object, None]],
-                fakes.ManualTimerHandle,
-            ]
-        ] = []
-        self.soon_callbacks: list[Callable[[], Coroutine[object, object, None]]] = []
-
-    def schedule_later(
-        self,
-        delay_seconds: float,
-        callback: Callable[[], Coroutine[object, object, None]],
-    ) -> fakes.ManualTimerHandle:
-        handle = fakes.ManualTimerHandle()
-        self.later_entries.append((delay_seconds, callback, handle))
-        return handle
-
-    def schedule_soon(
-        self,
-        callback: Callable[[], Coroutine[object, object, None]],
-    ) -> None:
-        self.soon_callbacks.append(callback)
-
-    async def flush_soon(self) -> int:
-        ran = 0
-        while self.soon_callbacks:
-            callback = self.soon_callbacks.pop(0)
-            await callback()
-            ran += 1
-        return ran
-
+class _FakeScheduler(fakes.ManualScheduler):
     async def fire_next_timer(self, clock: _FakeClock | None = None) -> float | None:
-        while self.later_entries:
-            delay, callback, handle = self.later_entries.pop(0)
-            if handle.cancelled:
+        while self.delayed:
+            timer = self.delayed.pop(0)
+            if timer.cancelled:
                 continue
             if clock is not None:
-                clock.advance(dt.timedelta(seconds=delay))
-            await callback()
-            return delay
+                clock.advance(dt.timedelta(seconds=timer.delay))
+            await timer.callback()
+            return timer.delay
         return None
 
     async def fire_until(self, clock: _FakeClock, target: dt.datetime) -> None:
@@ -67,7 +30,7 @@ class _FakeScheduler:
             assert delay > 0
 
     def pending_timer_count(self) -> int:
-        return sum(1 for _, _, handle in self.later_entries if not handle.cancelled)
+        return sum(1 for timer in self.delayed if not timer.cancelled)
 
 
 class _FakeClock:
@@ -309,7 +272,7 @@ class TestConversationSyncRenameDelete:
 
         service.on_turn_completed("conv-del")
         deleted = await service.delete_conversation("conv-del")
-        await scheduler.flush_soon()
+        await scheduler.run_immediate()
         assert store.get_calls == []
         assert scheduler.pending_timer_count() == 0
         missing = await service.delete_conversation("conv-del")
@@ -421,7 +384,7 @@ class TestTitlePollingLifecycle:
         service.on_turn_completed("conv-new")
         service.on_turn_started("conv-new")
         assert scheduler.pending_timer_count() == 0
-        assert not scheduler.soon_callbacks
+        assert not scheduler.immediate
 
     async def test_should_catch_deferred_llm_title_and_stop_when_window_expires(
         self,
@@ -460,7 +423,7 @@ class TestTitlePollingLifecycle:
 
         service.on_turn_started("conv-fast")
         service.on_turn_completed("conv-fast")
-        assert await scheduler.flush_soon() == 1
+        assert await scheduler.run_immediate() == 1
         assert publisher.events[-1].action is (
             conversations.ConversationEventAction.UPDATED
         )
@@ -480,7 +443,7 @@ class TestTitlePollingLifecycle:
         service.on_turn_started("conv-stuck")
         service.on_turn_completed("conv-stuck")
         deadline = clock.now + dt.timedelta(seconds=5)
-        await scheduler.flush_soon()
+        await scheduler.run_immediate()
         await scheduler.fire_until(clock, deadline)
         assert clock.now == deadline
         assert scheduler.pending_timer_count() == 0
@@ -507,7 +470,7 @@ class TestTitlePollingLifecycle:
         )
         await service.sync_conversations()
         service.on_turn_completed("conv-late")
-        await scheduler.flush_soon()
+        await scheduler.run_immediate()
         late = clock.now + dt.timedelta(seconds=15)
         assert await scheduler.fire_next_timer(clock) == 1
         await scheduler.fire_until(clock, late)
@@ -549,7 +512,7 @@ class TestTitlePollingLifecycle:
             )
         )
         service.on_turn_completed("conv-next")
-        await scheduler.flush_soon()
+        await scheduler.run_immediate()
         await scheduler.fire_until(clock, clock.now + dt.timedelta(seconds=7))
 
         service.on_turn_started("conv-next")
@@ -557,7 +520,7 @@ class TestTitlePollingLifecycle:
         assert scheduler.pending_timer_count() == 1
         service.on_turn_completed("conv-next")
         service.on_turn_started("conv-next")
-        await scheduler.flush_soon()
+        await scheduler.run_immediate()
         assert scheduler.pending_timer_count() == 1
         assert await scheduler.fire_next_timer(clock) == 1
         service.close()
@@ -613,7 +576,7 @@ class TestTitlePollingLifecycle:
                 timestamp_ms=chat_domain.datetime_to_epoch_ms(clock.now),
             )
         ]
-        assert not scheduler.soon_callbacks
+        assert not scheduler.immediate
         assert scheduler.pending_timer_count() == 0
 
     async def test_should_recheck_immediately_when_a_turn_ends_during_a_poll(
@@ -646,7 +609,7 @@ class TestTitlePollingLifecycle:
         service.on_turn_completed("conv-finishing")
         store.get_gate.set()
         await poll
-        await scheduler.flush_soon()
+        await scheduler.run_immediate()
 
         assert publisher.events == [
             conversations.ConversationEvent(

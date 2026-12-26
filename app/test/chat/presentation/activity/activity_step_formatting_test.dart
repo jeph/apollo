@@ -5,6 +5,7 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 ActivityStep _step({
   String stepId = 'step-1',
@@ -40,10 +41,7 @@ void main() {
           status: ActivityStepStatus.running,
           arguments: '{"query":"pasta near home"}',
         );
-        expect(
-          resolveActivityStepIconKind(search),
-          equals(ActivityStepIconKind.search),
-        );
+        expect(activityStepIcon(search), equals(Icons.search_rounded));
         expect(
           formatLiveActivityLabel(search),
           equals('Searching the web for pasta near home'),
@@ -57,10 +55,7 @@ void main() {
               '{"urls":["https://www.viatessa.example/menu",'
               '"https://osterialume.example","https://pastafiore.example"]}',
         );
-        expect(
-          resolveActivityStepIconKind(multiRead),
-          equals(ActivityStepIconKind.web),
-        );
+        expect(activityStepIcon(multiRead), equals(Icons.language_rounded));
         expect(
           formatLiveActivityLabel(multiRead),
           equals('Reading viatessa.example and 2 more'),
@@ -76,8 +71,8 @@ void main() {
           arguments: '{"date":"Sat 12 Dec"}',
         );
         expect(
-          resolveActivityStepIconKind(calendar),
-          equals(ActivityStepIconKind.calendar),
+          activityStepIcon(calendar),
+          equals(Icons.calendar_today_rounded),
         );
         expect(
           formatLiveActivityLabel(calendar),
@@ -93,10 +88,7 @@ void main() {
           toolName: 'terminal',
           arguments: '{"command":"pytest -q"}',
         );
-        expect(
-          resolveActivityStepIconKind(terminal),
-          equals(ActivityStepIconKind.terminal),
-        );
+        expect(activityStepIcon(terminal), equals(Icons.terminal_rounded));
         expect(formatLiveActivityLabel(terminal), equals('Running pytest -q'));
         expect(formatCompletedStepTitle(terminal), equals('Ran command'));
 
@@ -104,10 +96,7 @@ void main() {
           toolName: 'mcp__home__toggle_lamp',
           arguments: '{"name":"Desk lamp 💡"}',
         );
-        expect(
-          resolveActivityStepIconKind(custom),
-          equals(ActivityStepIconKind.tool),
-        );
+        expect(activityStepIcon(custom), equals(Icons.build_outlined));
         expect(
           formatLiveActivityLabel(custom),
           equals('Running toggle lamp · Desk lamp 💡'),
@@ -125,8 +114,8 @@ void main() {
           text: 'Checking options\n\nSecond paragraph',
         );
         expect(
-          resolveActivityStepIconKind(runningThought),
-          equals(ActivityStepIconKind.thought),
+          activityStepIcon(runningThought),
+          equals(Icons.auto_awesome_rounded),
         );
         expect(formatLiveActivityLabel(runningThought), equals('Thinking'));
         expect(formatCompletedStepTitle(runningThought), equals('Thinking'));
@@ -291,8 +280,8 @@ void main() {
         content: ChatQuestionPrompt(question: 'Which time should I book?'),
       );
       expect(
-        resolveActivePromptIconKind(questionPrompt),
-        equals(ActivityStepIconKind.question),
+        activePromptIcon(questionPrompt.kind),
+        equals(Icons.help_outline_rounded),
       );
       expect(
         questionPrompt.kind.waitingLabel,
@@ -309,8 +298,8 @@ void main() {
         ),
       );
       expect(
-        resolveActivePromptIconKind(approvalPrompt),
-        equals(ActivityStepIconKind.terminal),
+        activePromptIcon(approvalPrompt.kind),
+        equals(Icons.terminal_rounded),
       );
       expect(approvalPrompt.kind.waitingLabel, equals('Waiting for your OK'));
 
@@ -321,10 +310,7 @@ void main() {
         arguments: jsonEncode({'question': 'Which time?'}),
         result: jsonEncode({'answer': '7:30 PM'}),
       );
-      expect(
-        resolveActivityStepIconKind(clarifyStep),
-        equals(ActivityStepIconKind.question),
-      );
+      expect(activityStepIcon(clarifyStep), equals(Icons.help_outline_rounded));
       expect(formatCompletedStepTitle(clarifyStep), equals('Asked you'));
       expect(
         extractStepSummaryDetail(clarifyStep),
@@ -349,10 +335,7 @@ void main() {
         }),
         result: jsonEncode({'decision': 'Allow Once', 'choice': 'once'}),
       );
-      expect(
-        resolveActivityStepIconKind(approvedStep),
-        equals(ActivityStepIconKind.terminal),
-      );
+      expect(activityStepIcon(approvedStep), equals(Icons.terminal_rounded));
       expect(
         formatCompletedStepTitle(approvedStep),
         equals('Approved command'),
@@ -497,7 +480,7 @@ void main() {
     void expectTitle(ActivityStep step, String title) {
       expect(formatCompletedStepTitle(step), title);
       expect(formatLiveActivityLabel(step), title);
-      expect(resolveActivityStepIconKind(step), ActivityStepIconKind.screen);
+      expect(activityStepIcon(step), Icons.center_focus_weak_rounded);
       expect(extractStepSummaryDetail(step), isNull);
       expect(extractStepInputSection(step), isNull);
     }
@@ -636,7 +619,7 @@ void main() {
       ]) {
         final step = look(result: result);
         expect(formatCompletedStepTitle(step), 'Look at screen');
-        expect(resolveActivityStepIconKind(step), ActivityStepIconKind.tool);
+        expect(activityStepIcon(step), Icons.build_outlined);
         expect(buildStepCopyPayload(step), 'Look at screen\nlook_at_screen');
       }
     });

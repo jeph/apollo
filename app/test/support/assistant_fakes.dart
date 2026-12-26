@@ -1,32 +1,16 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:apollo/appearance/domain/appearance_mode.dart';
 import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/domain/last_assistant_view.dart';
 import 'package:apollo/assistant/domain/live_introduction.dart';
-import 'package:apollo/live/domain/live_chat.dart';
-import 'package:apollo/live/domain/live_state.dart';
-import 'package:apollo/live/domain/screen_sharing.dart';
-
-typedef AssistantRender = ({
-  AssistantMood mood,
-  AppearanceMode appearance,
-  bool coversNavigationBar,
-  String? title,
-  bool keepsBubble,
-  OrbPlace? seat,
-  BubbleLook? live,
-  LiveApproval? approval,
-  ScreenSharing? sharing,
-});
 
 final class FakeAssistantPlatform implements AssistantPlatform {
   final _events = StreamController<AssistantEvent>.broadcast(sync: true);
-  final List<AssistantRender> renders = [];
+  final List<AssistantFrame> renders = [];
   final List<double> loudness = [];
   AssistantState currentState = (
     selected: true,
@@ -111,29 +95,9 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   }
 
   @override
-  Future<void> render({
-    required AssistantMood mood,
-    required AppearanceMode appearance,
-    required bool coversNavigationBar,
-    required String? title,
-    required bool keepsBubble,
-    required OrbPlace? seat,
-    required BubbleLook? live,
-    required LiveApproval? approval,
-    required ScreenSharing? sharing,
-  }) async {
+  Future<void> render(AssistantFrame frame) async {
     _throwFailure();
-    renders.add((
-      mood: mood,
-      appearance: appearance,
-      coversNavigationBar: coversNavigationBar,
-      title: title,
-      keepsBubble: keepsBubble,
-      seat: seat,
-      live: live,
-      approval: approval,
-      sharing: sharing,
-    ));
+    renders.add(frame);
   }
 
   @override

@@ -13,11 +13,11 @@ from typing import TextIO
 
 import httpx
 
+from apollo_dev import clock_adapter
 from apollo_dev.cli import parser
 from apollo_dev.device import (
     adb_adapter,
     android_sdk,
-    clock_adapter,
     emulator_adapter,
     hermes_pairing_adapter,
 )
@@ -25,11 +25,10 @@ from apollo_dev.device import domain as device_domain
 from apollo_dev.fakes import domain as fakes_domain
 from apollo_dev.live_scenes import command as live_scenes
 from apollo_dev.live_scenes import domain as live_scenes_domain
-from apollo_dev.live_scenes import hermes_adapter, machine_adapter, stage
+from apollo_dev.live_scenes import hermes_adapter, stage
 from apollo_dev.llm import domain as llm_domain
 from apollo_dev.llm import http_adapter as llm_http_adapter
 from apollo_dev.llm import schemas as llm_schemas
-from apollo_dev.real_voice import clock_adapter as real_voice_clock_adapter
 from apollo_dev.real_voice import domain as real_voice_domain
 from apollo_dev.real_voice import http_adapter as real_voice_http_adapter
 from apollo_dev.real_voice import schemas as real_voice_schemas
@@ -50,7 +49,7 @@ _EXIT_RUNTIME_ERROR = 1
 _EXIT_VALIDATION_ERROR = 2
 
 LlmClientFactory = Callable[[str], llm_domain.FakeLlmClient]
-VoiceControllerFactory = Callable[[str], voice_domain.VoiceController]
+VoiceClientFactory = Callable[[str], voice_domain.FakeVoiceClient]
 DeviceControllerFactory = Callable[[], device_domain.DeviceController]
 RealVoiceServer = Callable[[parser.VoiceRealCommand, Callable[[int], None]], None]
 VoiceCasesRunner = Callable[
@@ -164,9 +163,9 @@ def resolve_voice_scripts(
     return (script,)
 
 
-def _save_recording(recording: voice_domain.Recording, output: pathlib.Path) -> None:
+def _save_recording(wav: bytes, output: pathlib.Path) -> None:
     try:
-        output.write_bytes(recording.wav)
+        output.write_bytes(wav)
     except OSError as error:
         msg = f"Failed to write {str(output)!r}: {error}"
         raise parser.UsageError(msg) from error
@@ -184,7 +183,7 @@ class Controllers:
     stack: stack_domain.StackController
     create_device: DeviceControllerFactory
     create_llm: LlmClientFactory
-    create_voice: VoiceControllerFactory
+    create_voice: VoiceClientFactory
 
 
 class CliApp:
@@ -234,24 +233,25 @@ class CliApp:
         return live_scenes.play_scenes(
             self._create_device().find(task_id).serial,
             ports,
-            machine_adapter.LocalMachine(),
+            lambda: os.getloadavg()[0],
             command.options,
             self._streams.stdout,
         )
 
     def _execute_stack(self, command: parser.StackCommand) -> int:
         if isinstance(command, parser.StackUpCommand):
-            return self._handle_stack_up(command)
+            endpoints = self._stack.up(command.task_id)
+            return self._write_stack(command.output_format, endpoints, endpoints)
         if isinstance(command, parser.StackInfoCommand):
-            return self._handle_stack_info(command)
+            info = self._stack.info(command.task_id)
+            return self._write_stack(command.output_format, info.endpoints, info)
         if isinstance(command, parser.StackHealthCommand):
-            return self._handle_stack_health(command)
+            return self._write_json(self._stack.health(command.task_id))
         if isinstance(command, parser.StackLogsCommand):
             return self._stack.logs(command.task_id, command.service, command.tail)
         if isinstance(command, parser.StackExecHermesCommand):
             return self._stack.exec_hermes(command.task_id, command.command)
-        result = self._stack.down(command.task_id)
-        return self._write_json(dataclasses.asdict(result))
+        return self._write_json(self._stack.down(command.task_id))
 
     def _execute_device(self, command: parser.DeviceCommand) -> int:
         devices = self._create_device()
@@ -275,74 +275,60 @@ class CliApp:
                 result = devices.record(task_id, output, seconds)
             case parser.DeviceDownCommand():
                 result = devices.down(task_id)
-        return self._write_json(dataclasses.asdict(result))
+        return self._write_json(result)
 
     def _execute_llm(self, command: parser.LlmCommand) -> int:
         if isinstance(command, parser.LlmQueueCommand):
             replies = resolve_queue_replies(command.options, self._streams.stdin)
             client = self._resolve_llm_client(command.target)
-            result = client.queue_replies(replies)
-            return self._write_json(dataclasses.asdict(result))
+            return self._write_json(client.queue_replies(replies))
 
         client = self._resolve_llm_client(command.target)
         if isinstance(command, parser.LlmHealthCommand):
-            return self._write_json(dataclasses.asdict(client.health()))
+            return self._write_json(client.health())
         if isinstance(command, parser.LlmModelsCommand):
-            models = [dataclasses.asdict(item) for item in client.models()]
-            return self._write_json({"models": models})
+            return self._write_json({"models": client.models()})
         if isinstance(command, parser.LlmRequestsCommand):
-            requests = [dataclasses.asdict(item) for item in client.recorded_requests()]
-            return self._write_json({"requests": requests})
-        return self._write_json(dataclasses.asdict(client.reset()))
+            return self._write_json({"requests": client.recorded_requests()})
+        return self._write_json(client.reset())
 
     def _queue_voice(
         self, command: parser.VoiceQueueCommand | parser.VoiceLookCommand
     ) -> int:
         if isinstance(command, parser.VoiceLookCommand):
-            result = self._resolve_voice_controller(command.target).queue_look(
-                command.look
-            )
-        else:
-            scripts = resolve_voice_scripts(command.options, self._streams.stdin)
-            result = self._resolve_voice_controller(command.target).queue_scripts(
-                scripts
-            )
-        return self._write_json(dataclasses.asdict(result))
+            client = self._resolve_voice_client(command.target)
+            return self._write_json(client.queue_look(command.look))
+        scripts = resolve_voice_scripts(command.options, self._streams.stdin)
+        client = self._resolve_voice_client(command.target)
+        return self._write_json(client.queue_scripts(scripts))
 
     def _execute_voice(self, command: parser.VoiceCommand) -> int:
         if isinstance(command, parser.VoiceQueueCommand | parser.VoiceLookCommand):
             return self._queue_voice(command)
-        controller = self._resolve_voice_controller(command.target)
+        client = self._resolve_voice_client(command.target)
         payload: object
         match command:
             case parser.VoiceHealthCommand():
-                payload = dataclasses.asdict(controller.health())
+                payload = client.health()
             case parser.VoiceAllowanceCommand():
                 allowance = voice_domain.Allowance(
                     command.used_percent, command.resets_at
                 )
-                payload = dataclasses.asdict(controller.set_allowance(allowance))
+                payload = client.set_allowance(allowance)
             case parser.VoiceResetCommand():
-                payload = dataclasses.asdict(controller.reset())
+                payload = client.reset()
             case parser.VoiceCueCommand():
-                payload = dataclasses.asdict(controller.cue())
+                payload = client.cue()
             case parser.VoiceLooksCommand():
-                payload = {
-                    "looks": [dataclasses.asdict(look) for look in controller.looks()]
-                }
+                payload = {"looks": client.looks()}
             case parser.VoiceCallsCommand():
-                payload = {
-                    "calls": [dataclasses.asdict(call) for call in controller.calls()]
-                }
+                payload = {"calls": [call.summarize() for call in client.calls()]}
             case parser.VoiceInspectCommand():
-                payload = dataclasses.asdict(controller.call(command.call_id))
+                payload = voice_domain.choose_call(client.calls(), command.call_id)
             case parser.VoiceAudioCommand():
-                recording = controller.recording(command.call_id)
-                _save_recording(recording, command.output)
-                payload = {
-                    "call_id": recording.call_id,
-                    "output": str(command.output),
-                }
+                call = voice_domain.choose_call(client.calls(), command.call_id)
+                _save_recording(client.audio(call.id), command.output)
+                payload = {"call_id": call.id, "output": str(command.output)}
         return self._write_json(payload)
 
     def _handle_voice_real(self, command: parser.VoiceRealCommand) -> int:
@@ -363,23 +349,16 @@ class CliApp:
             command, lambda target: self._resolve_url(target, "fake-voice")
         )
 
-    def _handle_stack_up(self, command: parser.StackUpCommand) -> int:
-        endpoints = self._stack.up(command.task_id)
-        if command.output_format == "env":
+    def _write_stack(
+        self,
+        output_format: parser.OutputFormat,
+        endpoints: stack_domain.StackEndpoints,
+        payload: object,
+    ) -> int:
+        if output_format == "env":
             self._streams.stdout.write(format_env_endpoints(endpoints) + "\n")
             return _EXIT_OK
-        return self._write_json(dataclasses.asdict(endpoints))
-
-    def _handle_stack_info(self, command: parser.StackInfoCommand) -> int:
-        info = self._stack.info(command.task_id)
-        if command.output_format == "env":
-            self._streams.stdout.write(format_env_endpoints(info.endpoints) + "\n")
-            return _EXIT_OK
-        return self._write_json(dataclasses.asdict(info))
-
-    def _handle_stack_health(self, command: parser.StackHealthCommand) -> int:
-        health = self._stack.health(command.task_id)
-        return self._write_json(dataclasses.asdict(health))
+        return self._write_json(payload)
 
     def _resolve_llm_client(
         self,
@@ -387,10 +366,10 @@ class CliApp:
     ) -> llm_domain.FakeLlmClient:
         return self._llm_factory(self._resolve_url(target, "fake-llm"))
 
-    def _resolve_voice_controller(
+    def _resolve_voice_client(
         self,
         target: parser.ServiceTarget,
-    ) -> voice_domain.VoiceController:
+    ) -> voice_domain.FakeVoiceClient:
         return self._voice_factory(self._resolve_url(target, "fake-voice"))
 
     def _resolve_url(
@@ -406,7 +385,8 @@ class CliApp:
         return self._stack.resolve_url(target.task_id, service)
 
     def _write_json(self, payload: object) -> int:
-        self._streams.stdout.write(json.dumps(payload, indent=2) + "\n")
+        text = json.dumps(payload, indent=2, default=dataclasses.asdict)
+        self._streams.stdout.write(text + "\n")
         return _EXIT_OK
 
 
@@ -435,7 +415,7 @@ def _voice_runners(out: TextIO, err: TextIO) -> VoiceRunners:
             real_voice_ssh_adapter.SshChatGpt(login_host),
             limits,
             read_used_share=real_voice_schemas.read_used_share,
-            clock=real_voice_clock_adapter.SystemClock(),
+            clock=clock_adapter.SystemClock(),
             report=lambda line: print(
                 time.strftime("%H:%M:%S"), line, file=err, flush=True
             ),
@@ -503,16 +483,15 @@ def run_cli(
         def create_llm_client(base_url: str) -> llm_domain.FakeLlmClient:
             return llm_http_adapter.HttpFakeLlmClient(base_url, http_client)
 
-        def create_voice_controller(base_url: str) -> voice_domain.VoiceController:
-            client = voice_http_adapter.HttpFakeVoiceClient(base_url, http_client)
-            return voice_domain.VoiceController(client)
+        def create_voice_client(base_url: str) -> voice_domain.FakeVoiceClient:
+            return voice_http_adapter.HttpFakeVoiceClient(base_url, http_client)
 
         app = CliApp(
             controllers=Controllers(
                 stack=stack_controller,
                 create_device=lambda: _device_controller(stack_controller),
                 create_llm=create_llm_client,
-                create_voice=create_voice_controller,
+                create_voice=create_voice_client,
             ),
             voice_runners=_voice_runners(out_stream, err_stream),
             streams=Streams(stdin=in_stream, stdout=out_stream, stderr=err_stream),

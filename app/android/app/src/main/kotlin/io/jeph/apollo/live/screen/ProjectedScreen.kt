@@ -2,10 +2,8 @@ package io.jeph.apollo.live.screen
 
 import android.app.Activity
 import android.app.KeyguardManager
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.projection.MediaProjection
@@ -15,7 +13,7 @@ import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
-import androidx.core.content.ContextCompat
+import io.jeph.apollo.overlay.ActionReceiver
 import io.jeph.apollo.overlay.overlayContext
 
 private const val TAG = "ProjectedScreen"
@@ -80,19 +78,13 @@ private class Projected(
     }
     private var display: VirtualDisplay? = null
     private val density get() = context.resources.configuration.densityDpi
-    private val onScreenOff = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) =
-            findings.tell(ScreenEvent.Ended(ScreenEnd.LOCKED))
+    private val screenOff = ActionReceiver(context, Intent.ACTION_SCREEN_OFF) {
+        findings.tell(ScreenEvent.Ended(ScreenEnd.LOCKED))
     }
 
     fun start() {
         projection.registerCallback(this, main)
-        ContextCompat.registerReceiver(
-            context,
-            onScreenOff,
-            IntentFilter(Intent.ACTION_SCREEN_OFF),
-            ContextCompat.RECEIVER_NOT_EXPORTED
-        )
+        screenOff.register()
         val surface = frames.open(frames.content.width(), frames.content.height())
         display = projection.createVirtualDisplay(
             "Apollo Live",
@@ -143,7 +135,7 @@ private class Projected(
     fun close() {
         findings.close()
         projection.unregisterCallback(this)
-        context.unregisterReceiver(onScreenOff)
+        screenOff.unregister()
         display?.release()
         display = null
         projection.stop()

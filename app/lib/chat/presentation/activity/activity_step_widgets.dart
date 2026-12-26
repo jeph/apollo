@@ -29,7 +29,7 @@ class const LiveActivityLine({
         key: ValueKey<String>(
           'live-prompt:${prompt.promptId}:${prompt.kind.name}',
         ),
-        icon: activityStepIconDataForKind(resolveActivePromptIconKind(prompt)),
+        icon: activePromptIcon(prompt.kind),
         label: prompt.kind.waitingLabel,
         failed: false,
       );
@@ -38,7 +38,7 @@ class const LiveActivityLine({
     if (step == null) {
       return (
         key: const ValueKey<String>('live-thinking'),
-        icon: defaultActivityStepIcon,
+        icon: thinkingIcon,
         label: defaultLiveActivityLabel,
         failed: false,
       );
@@ -46,7 +46,7 @@ class const LiveActivityLine({
     final label = formatLiveActivityLabel(step);
     return (
       key: ValueKey<String>('${step.stepId}:${step.status.name}:$label'),
-      icon: activityStepIconData(step),
+      icon: activityStepIcon(step),
       label: label,
       failed: resolveActivityStepStatus(step) == ActivityStepStatus.failed,
     );
@@ -511,11 +511,7 @@ class const _ActivityStepRow({
             color: rowBackground,
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Icon(
-                activityStepIconData(step),
-                size: 16,
-                color: iconColor,
-              ),
+              child: Icon(activityStepIcon(step), size: 16, color: iconColor),
             ),
           ),
           const SizedBox(width: 10),

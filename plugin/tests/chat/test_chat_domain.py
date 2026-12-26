@@ -15,7 +15,6 @@ from apollo_plugin.storage import sqlalchemy_db
 
 if TYPE_CHECKING:
     import pathlib
-    from collections.abc import Callable, Coroutine
 
 _FIXED_TIME = dt.datetime(2026, 12, 11, 15, 30, 0, tzinfo=dt.UTC)
 _FIXED_TIME_MS = round(_FIXED_TIME.timestamp() * 1000)
@@ -25,44 +24,15 @@ _DEFAULT_SENDER = chat_domain.AuthenticatedSender(
 )
 
 
-class _ManualFlushScheduler:
-    def __init__(self) -> None:
-        self.now = _FIXED_TIME
-        self.delayed: list[
-            tuple[
-                float,
-                Callable[[], Coroutine[object, object, None]],
-                fakes.ManualTimerHandle,
-            ]
-        ] = []
-        self.immediate: list[Callable[[], Coroutine[object, object, None]]] = []
-
-    def schedule_later(
-        self,
-        delay_seconds: float,
-        callback: Callable[[], Coroutine[object, object, None]],
-    ) -> chat_domain.TimerHandle:
-        handle = fakes.ManualTimerHandle()
-        self.delayed.append((delay_seconds, callback, handle))
-        return handle
-
-    def schedule_soon(
-        self,
-        callback: Callable[[], Coroutine[object, object, None]],
-    ) -> None:
-        self.immediate.append(callback)
-
-    async def run_immediate(self) -> None:
-        while self.immediate:
-            callback = self.immediate.pop(0)
-            await callback()
+class _ManualFlushScheduler(fakes.ManualScheduler):
+    now = _FIXED_TIME
 
     async def run_delayed(self) -> None:
         pending = list(self.delayed)
         self.delayed.clear()
-        for _, callback, handle in pending:
-            if not handle.cancelled:
-                await callback()
+        for timer in pending:
+            if not timer.cancelled:
+                await timer.callback()
 
 
 def _build_service(
@@ -734,19 +704,19 @@ class TestChatServiceStreamingAndStop:
         )
         await service.on_turn_started("chat")
         service.on_stream_delta("chat", "First")
-        assert scheduler.delayed[0][0] == 0
+        assert scheduler.delayed[0].delay == 0
         await scheduler.run_delayed()
 
         scheduler.now += dt.timedelta(milliseconds=25)
         service.on_stream_delta("chat", " sec")
         service.on_stream_delta("chat", "ond")
-        assert scheduler.delayed[0][0] == 0.015
+        assert scheduler.delayed[0].delay == 0.015
         scheduler.now += dt.timedelta(milliseconds=15)
         await scheduler.run_delayed()
 
         scheduler.now += dt.timedelta(seconds=1)
         service.on_stream_delta("chat", " third")
-        assert scheduler.delayed[0][0] == 0
+        assert scheduler.delayed[0].delay == 0
         await scheduler.run_delayed()
         assert [item.delta for item in publisher.deltas] == [
             "First",
@@ -848,7 +818,7 @@ class TestChatServiceStreamingAndStop:
             reply_to_client_message_id="msg-1",
             is_interim=False,
         )
-        assert scheduler.delayed[0][2].cancelled is True
+        assert scheduler.delayed[0].cancelled is True
         assert service.snapshot_active_turns() == ()
 
         service.on_stream_delta("conv-1", "late after final", turn_id="turn-1")
@@ -1663,7 +1633,7 @@ class TestChatServiceReasoning:
         scheduler.now += dt.timedelta(milliseconds=30)
         service.on_reasoning_delta("trip", "both routes", turn_id="t-1", iteration=1)
         service.on_reasoning_delta("trip", " 🚆", turn_id="t-1", iteration=1)
-        assert scheduler.delayed[0][0] == 0.02
+        assert scheduler.delayed[0].delay == 0.02
         scheduler.now += dt.timedelta(milliseconds=20)
         await scheduler.run_delayed()
         await scheduler.run_immediate()

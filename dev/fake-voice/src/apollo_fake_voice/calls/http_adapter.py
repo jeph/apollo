@@ -6,7 +6,13 @@ from typing import TYPE_CHECKING
 from aiohttp import web
 
 from apollo_fake_voice import json_fields
-from apollo_fake_voice.calls import chatgpt_errors, control_messages, desk, sound
+from apollo_fake_voice.calls import (
+    chatgpt_errors,
+    control_messages,
+    desk,
+    scripts,
+    sound,
+)
 from apollo_fake_voice.looks import http_adapter as looks_http_adapter
 
 if TYPE_CHECKING:
@@ -94,11 +100,12 @@ class _Handlers:
                     content_type="application/sdp",
                     headers={"Location": f"/v1/live/{call_id}"},
                 )
-            case desk.RefusedAsUsedUp() as refused:
+            case scripts.UsedUp() as used_up:
                 return web.json_response(
-                    _used_up_body(refused), status=http.HTTPStatus.TOO_MANY_REQUESTS
+                    _used_up_body(self._desk.usage_of(used_up)),
+                    status=http.HTTPStatus.TOO_MANY_REQUESTS,
                 )
-            case desk.RefusedAsNotSignedIn():
+            case scripts.NotSignedIn():
                 return chatgpt_errors.not_signed_in()
 
     async def queue(self, request: web.Request) -> web.Response:
@@ -131,8 +138,7 @@ class _Handlers:
         return web.Response(body=wav, content_type="audio/wav")
 
 
-def _used_up_body(refused: desk.RefusedAsUsedUp) -> dict[str, object]:
-    usage = refused.usage
+def _used_up_body(usage: desk.Usage) -> dict[str, object]:
     description = f"Voice is unavailable until usage resets in {_duration(usage)}."
     return {
         **chatgpt_errors.used_up_body(usage),

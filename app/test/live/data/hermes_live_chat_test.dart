@@ -130,7 +130,6 @@ final class _Call {
     void Function(FakeChatGatewayClient gateway)? prepare,
   }) async {
     final stack = await TestChatStack.open(connectError: connectError);
-    addTearDown(stack.dispose);
     prepare?.call(stack.gatewayClient);
     await stack.service.connect(testGatewayTarget());
     await pumpEventQueue();
@@ -1004,10 +1003,10 @@ There is a file in the chat: times.csv.''',
 
       expect(messageId, null);
       expect(call.gateway.promptResponses, [
-        RecordedPromptResponse(
+        (
           promptId: 'clarify:1',
           conversationId: _chat,
-          text: 'Oriente',
+          response: const ChatFreeTextResponse('Oriente'),
         ),
       ]);
       expect(call.gateway.sentMessages, hasLength(1));
@@ -1051,7 +1050,10 @@ There is a file in the chat: times.csv.''',
       await call.ask('item_2', 'Oriente');
 
       expect(afterReconnect, ['phone off limits', 'phone for msg-1']);
-      expect(call.gateway.promptResponses.single.text, 'Oriente');
+      expect(
+        call.gateway.promptResponses.single.response,
+        const ChatFreeTextResponse('Oriente'),
+      );
     });
   });
 
@@ -1074,10 +1076,13 @@ There is a file in the chat: times.csv.''',
       await call.live.answerApproval(_approval.promptId, 'once');
 
       expect(call.gateway.promptResponses, [
-        RecordedPromptResponse(
+        (
           promptId: 'approval:1',
           conversationId: _chat,
-          choice: 'once',
+          response: const ChatApprovalDecisionResponse(
+            choice: 'once',
+            label: 'Allow Once',
+          ),
         ),
       ]);
       expect(await call.news, [
@@ -1098,7 +1103,10 @@ There is a file in the chat: times.csv.''',
       answered.complete();
       await first;
 
-      expect(call.gateway.promptResponses.single.choice, 'once');
+      expect(
+        call.gateway.promptResponses.single.response,
+        const ChatApprovalDecisionResponse(choice: 'once', label: 'Allow Once'),
+      );
     });
 
     test('should be told again when an answer did not get through', () async {
@@ -1595,7 +1603,7 @@ There is a file in the chat: times.csv.''',
       );
     });
 
-    for (final answer in [seen, const ForHermes()]) {
+    for (final answer in <LookAnswer>[seen, const ForHermes()]) {
       test('should be dropped by a stop, whatever the look brings '
           '(${answer.runtimeType})', () async {
         final call = await _Call.start();

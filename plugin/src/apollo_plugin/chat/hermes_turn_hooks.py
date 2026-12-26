@@ -24,73 +24,6 @@ _DIRECT_TURN = contextvars.ContextVar[str | None]("apollo_direct_turn", default=
 _TURN_CALLBACK = "_stream_callback"
 
 
-class TurnHookSink(Protocol):
-    def on_guidance_injected(
-        self, conversation_id: str, client_ids: tuple[str, ...], *, turn_id: str | None
-    ) -> None: ...
-
-    def on_stream_delta(
-        self,
-        conversation_id: str,
-        delta: str,
-        *,
-        turn_id: str | None = None,
-    ) -> None: ...
-
-    def on_reasoning_delta(
-        self,
-        conversation_id: str,
-        delta: str,
-        *,
-        turn_id: str | None = None,
-        iteration: int | None = None,
-    ) -> None: ...
-
-    def on_stream_end(
-        self,
-        conversation_id: str,
-        *,
-        finished: bool,
-        error: str | None = None,
-        turn_id: str | None = None,
-        iteration: int | None = None,
-    ) -> None: ...
-
-    def on_api_request_error(
-        self,
-        conversation_id: str,
-        failure: chat_domain.TurnFailure,
-    ) -> None: ...
-
-    def on_api_request_succeeded(
-        self,
-        conversation_id: str,
-        *,
-        turn_id: str | None = None,
-        api_call_count: int | None = None,
-    ) -> None: ...
-
-    def on_interim_message(
-        self,
-        conversation_id: str,
-        text: str,
-        *,
-        turn_id: str | None = None,
-    ) -> None: ...
-
-    def on_tool_start(
-        self,
-        conversation_id: str,
-        tool_start: activity.ToolStartInput,
-    ) -> None: ...
-
-    def on_tool_finish(
-        self,
-        conversation_id: str,
-        tool_finish: activity.ToolFinishInput,
-    ) -> None: ...
-
-
 def read_hermes_session_env(name: str) -> str | None:
     context = importlib.import_module("gateway.session_context")
     return str(context.get_session_env(name, "")) or None
@@ -124,12 +57,14 @@ class HermesTurnHookBridge:
         self._session_env_reader = session_env_reader
         self._lock = threading.Lock()
         self._running_agent: Callable[[str], object | None] | None = None
-        self._binding: tuple[asyncio.AbstractEventLoop, TurnHookSink] | None = None
+        self._binding: (
+            tuple[asyncio.AbstractEventLoop, chat_domain.ChatService] | None
+        ) = None
 
     def bind(
         self,
         loop: asyncio.AbstractEventLoop,
-        sink: TurnHookSink,
+        sink: chat_domain.ChatService,
         *,
         running_agent: Callable[[str], object | None] | None = None,
     ) -> None:
@@ -137,7 +72,7 @@ class HermesTurnHookBridge:
             self._binding = (loop, sink)
             self._running_agent = running_agent
 
-    def unbind(self, sink: TurnHookSink) -> None:
+    def unbind(self, sink: chat_domain.ChatService) -> None:
         with self._lock:
             if self._binding is not None and self._binding[1] is sink:
                 self._binding = None
@@ -146,42 +81,30 @@ class HermesTurnHookBridge:
     def handle_stream_delta(self, **payload: object) -> None:
         if not _is_apollo_surface(payload.get("surface")):
             return
+        turn_id = _extract_non_empty_str(payload.get("turn_id"))
         kind = payload.get("kind")
-        if kind == _REASONING_DELTA_KIND:
-            self._handle_reasoning_delta(payload)
-        elif kind == _TEXT_DELTA_KIND:
-            self._handle_text_delta(payload)
-
-    def _handle_reasoning_delta(self, payload: Mapping[str, object]) -> None:
+        is_delivered = turn_id is not None and _DIRECT_TURN.get() == turn_id
+        if kind == _TEXT_DELTA_KIND and is_delivered:
+            return
         delta = payload.get("delta")
         if not isinstance(delta, str) or not delta:
             return
         conversation_id = self._conversation_id()
         if conversation_id is None:
             return
-        turn_id = _extract_non_empty_str(payload.get("turn_id"))
-        iteration = _extract_positive_int(payload.get("iteration"))
-        self._dispatch(
-            lambda sink: sink.on_reasoning_delta(
-                conversation_id, delta, turn_id=turn_id, iteration=iteration
+        if kind == _TEXT_DELTA_KIND:
+            self._dispatch(
+                lambda sink: sink.on_stream_delta(
+                    conversation_id, delta, turn_id=turn_id
+                )
             )
-        )
-
-    def _handle_text_delta(self, payload: Mapping[str, object]) -> None:
-        turn_id = _extract_non_empty_str(payload.get("turn_id"))
-        if turn_id is not None and _DIRECT_TURN.get() == turn_id:
-            return
-        delta = payload.get("delta")
-        if not isinstance(delta, str) or not delta:
-            return
-
-        conversation_id = self._conversation_id()
-        if conversation_id is None:
-            return
-
-        self._dispatch(
-            lambda sink: sink.on_stream_delta(conversation_id, delta, turn_id=turn_id)
-        )
+        elif kind == _REASONING_DELTA_KIND:
+            iteration = _extract_positive_int(payload.get("iteration"))
+            self._dispatch(
+                lambda sink: sink.on_reasoning_delta(
+                    conversation_id, delta, turn_id=turn_id, iteration=iteration
+                )
+            )
 
     def handle_stream_end(self, **payload: object) -> None:
         if not _is_apollo_surface(payload.get("surface")):
@@ -195,7 +118,7 @@ class HermesTurnHookBridge:
         finished = payload.get("finished") is True
         error = _extract_non_empty_str(payload.get("error"))
 
-        def end_stream(sink: TurnHookSink) -> None:
+        def end_stream(sink: chat_domain.ChatService) -> None:
             sink.on_stream_end(
                 conversation_id,
                 finished=finished,
@@ -349,7 +272,7 @@ class HermesTurnHookBridge:
         )
         self._dispatch(lambda sink: sink.on_tool_finish(conversation_id, tool_finish))
 
-    def _dispatch(self, call: Callable[[TurnHookSink], None]) -> None:
+    def _dispatch(self, call: Callable[[chat_domain.ChatService], None]) -> None:
         with self._lock:
             binding = self._binding
         if binding is None:

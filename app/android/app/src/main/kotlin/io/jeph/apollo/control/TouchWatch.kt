@@ -2,13 +2,13 @@ package io.jeph.apollo.control
 
 import android.content.Context
 import android.graphics.PixelFormat
-import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import io.jeph.apollo.R
+import io.jeph.apollo.overlay.tryToAdd
 
 /** Notices every touch of the screen without taking any. One clear pixel, so no picture has it. */
 internal class TouchWatch(
@@ -41,15 +41,7 @@ internal class TouchWatch(
 
     fun watch(on: Boolean) {
         if (isWatching == on) return
-        isWatching = if (on) add() else remove()
-    }
-
-    private fun add(): Boolean = try {
-        windows.addView(view, params)
-        true
-    } catch (error: WindowManager.BadTokenException) {
-        Log.w("TouchWatch", "Android rejected the window that notices touches", error)
-        false
+        isWatching = if (on) windows.tryToAdd(view, params) else remove()
     }
 
     private fun remove(): Boolean {

@@ -18,12 +18,11 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
-import io.flutter.plugin.common.MethodChannel
 
 internal class ScreenshotRequest(private val activity: FragmentActivity) {
     private val content get() = activity.findViewById<View>(android.R.id.content)
     private val handler = Handler(Looper.getMainLooper())
-    private var response: MethodChannel.Result? = null
+    private var response: ((bytes: ByteArray?, failed: Boolean) -> Unit)? = null
     private var consent: Intent? = null
     private var connection: CaptureConnection? = null
     private var asking = false
@@ -42,7 +41,7 @@ internal class ScreenshotRequest(private val activity: FragmentActivity) {
         if (activity.hasWindowFocus()) onFocus()
     }
 
-    fun request(reply: MethodChannel.Result) {
+    fun request(reply: (bytes: ByteArray?, failed: Boolean) -> Unit) {
         response = reply
         WindowCompat.getInsetsController(activity.window, content)
             .hide(WindowInsetsCompat.Type.ime())
@@ -105,11 +104,7 @@ internal class ScreenshotRequest(private val activity: FragmentActivity) {
         connection?.close()
         connection = null
         content.alpha = 1f
-        if (failed) {
-            reply.error("capture_failed", "Screenshot unavailable", null)
-        } else {
-            reply.success(bytes)
-        }
+        reply(bytes, failed)
     }
 
     private inner class CaptureConnection(private val grant: Intent) : ServiceConnection {

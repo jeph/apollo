@@ -141,11 +141,10 @@ void main() {
     test(
       'should search matching models across all providers case-insensitively',
       () {
-        final result = searchModelPickerAcrossProviders(picker, 'OPUS');
+        final matches = searchModelPickerAcrossProviders(picker, 'OPUS');
 
-        expect(result.matchedProviderCount, 2);
         expect(
-          result.matches
+          matches
               .map((match) => '${match.provider.slug}:${match.model.modelId}')
               .toList(),
           [
@@ -156,10 +155,7 @@ void main() {
           ],
         );
         expect(
-          formatCrossProviderSearchSummary(
-            result.matches.length,
-            result.matchedProviderCount,
-          ),
+          formatCrossProviderSearchSummary(matches),
           '4 models in 2 providers',
         );
       },
@@ -167,10 +163,12 @@ void main() {
 
     test('should match all models under a provider when query matches '
         'provider name', () {
-      final result = searchModelPickerAcrossProviders(picker, 'openrouter');
+      final matches = searchModelPickerAcrossProviders(picker, 'openrouter');
 
-      expect(result.matchedProviderCount, 1);
-      expect(result.matches.length, 3);
+      expect(
+        formatCrossProviderSearchSummary(matches),
+        '3 models in 1 provider',
+      );
     });
 
     test('should filter models within a single provider', () {

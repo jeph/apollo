@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
+import android.util.Log
 import android.view.Display
 import android.view.Gravity
 import android.view.View
@@ -31,6 +32,21 @@ internal fun Context.overlayContext(): Context {
     val displays = requireNotNull(getSystemService(DisplayManager::class.java))
     val display = requireNotNull(displays.getDisplay(Display.DEFAULT_DISPLAY))
     return createDisplayContext(display).createWindowContext(OVERLAY_TYPE, null)
+}
+
+/** Returns false if Android doesn't let Apollo show the window now. */
+internal fun WindowManager.tryToAdd(view: View, params: LayoutParams): Boolean = try {
+    addView(view, params)
+    true
+} catch (error: WindowManager.BadTokenException) {
+    Log.w("OverlayScreen", "Android rejected the window", error)
+    false
+} catch (error: WindowManager.InvalidDisplayException) {
+    Log.w("OverlayScreen", "Android removed the display", error)
+    false
+} catch (error: SecurityException) {
+    Log.w("OverlayScreen", "Android denied overlay access", error)
+    false
 }
 
 internal fun WindowManager.safeArea(): Rect {

@@ -122,9 +122,9 @@ def _run_voice(
     client = FakeVoiceClient()
     urls: list[str] = []
 
-    def voice_factory(base_url: str) -> voice_domain.VoiceController:
+    def voice_factory(base_url: str) -> voice_domain.FakeVoiceClient:
         urls.append(base_url)
-        return voice_domain.VoiceController(client)
+        return client
 
     stdout = io.StringIO()
     cli_app = app.CliApp(
@@ -194,7 +194,7 @@ def _build_harness(
             stack=_stack_controller(compose),
             create_device=_no_device,
             create_llm=llm_factory,
-            create_voice=lambda _: voice_domain.VoiceController(FakeVoiceClient()),
+            create_voice=lambda _: FakeVoiceClient(),
         ),
         voice_runners=app.VoiceRunners(_serve_no_calls, lambda _, __: 0),
         streams=app.Streams(io.StringIO(stdin_text), stdout, stderr),

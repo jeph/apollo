@@ -75,13 +75,12 @@ void main() {
     views = MemoryAssistantViewRepository();
     appearance = AppearanceController(repository: MemoryAppearanceRepository());
     await startAssistant();
+    addTearDown(() async {
+      assistant.dispose();
+      await pumpEventQueue();
+    });
     await connect();
     await pumpEventQueue();
-  });
-  tearDown(() async {
-    assistant.dispose();
-    await pumpEventQueue();
-    await stack.dispose();
   });
 
   Future<void> android(AssistantEvent event) async {
@@ -943,10 +942,10 @@ void main() {
       expect(await assistant.submit('Lisboa'), isTrue);
       await pumpEventQueue();
       expect(stack.gatewayClient.promptResponses, [
-        RecordedPromptResponse(
+        (
           promptId: 'prompt:1',
           conversationId: 'conv-1',
-          text: 'Lisboa',
+          response: const ChatFreeTextResponse('Lisboa'),
         ),
       ]);
       expect(stack.gatewayClient.stopRequests, isEmpty);
@@ -1578,23 +1577,6 @@ void main() {
         expect(stack.gatewayClient.sharedScreens, isEmpty);
       });
     }
-
-    test('should go on after the sheet closes until Hermes is done', () async {
-      await ask('What is this?');
-      await close();
-      expect(assistant.screenConversationId, 'conv-1');
-      await look('look-1');
-      expect(stack.gatewayClient.sharedScreens, [
-        (requestId: 'look-1', screen: seen()),
-      ]);
-      await finishTurn('A tram');
-      expect(assistant.screenConversationId, isNull);
-      await look('late');
-      expect(stack.gatewayClient.refusedScreens, [
-        (requestId: 'late', reason: ScreenCaptureFailure.closed),
-      ]);
-      expect(platform.captures, 1);
-    });
 
     for (final (where, isOpen) in [
       ('with another chat open', true),

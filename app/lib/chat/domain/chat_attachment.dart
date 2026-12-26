@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:apollo/shared/collections/list_equality.dart';
+import 'package:apollo/shared/value_equality.dart';
 import 'package:meta/meta.dart';
 
 const maxAttachmentCount = 25;
@@ -56,7 +57,7 @@ final class const ChatAttachment({
   @override required final String mimeType,
   required final int sizeBytes,
   final bool inlineImage = false,
-}) implements AttachmentMetadata {
+}) with ValueEquality implements AttachmentMetadata {
   bool get isValid =>
       _attachmentId.hasMatch(id) &&
       isSafeAttachmentName(name) &&
@@ -65,17 +66,7 @@ final class const ChatAttachment({
       sizeBytes <= maxAttachmentBytes;
 
   @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is ChatAttachment &&
-          id == other.id &&
-          name == other.name &&
-          mimeType == other.mimeType &&
-          sizeBytes == other.sizeBytes &&
-          inlineImage == other.inlineImage;
-
-  @override
-  int get hashCode => Object.hash(id, name, mimeType, sizeBytes, inlineImage);
+  List<Object?> get fields => [id, name, mimeType, sizeBytes, inlineImage];
 }
 
 @immutable

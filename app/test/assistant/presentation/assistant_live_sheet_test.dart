@@ -71,14 +71,13 @@ void main() {
         agentName: () => 'Apollo',
       ),
     );
+    addTearDown(() async {
+      assistant.dispose();
+      await pumpEventQueue();
+    });
     await assistant.initialize();
     await stack.service.connect(testGatewayTarget());
     await pumpEventQueue();
-  });
-  tearDown(() async {
-    assistant.dispose();
-    await pumpEventQueue();
-    await stack.dispose();
   });
 
   Future<void> settle(WidgetTester tester) async {

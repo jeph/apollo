@@ -47,7 +47,7 @@ class _DeterministicRandomBytes:
     def __init__(self, chunks: list[bytes]) -> None:
         self._chunks = list(chunks)
 
-    def token_bytes(self, nbytes: int) -> bytes:
+    def __call__(self, nbytes: int) -> bytes:
         chunk = self._chunks.pop(0)
         assert len(chunk) == nbytes
         return chunk

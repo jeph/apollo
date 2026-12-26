@@ -188,7 +188,7 @@ class _Clock:
         self.waiting: list[tuple[float, Callable[[], None]]] = []
         self.seconds = 1000.0
 
-    def monotonic_seconds(self) -> float:
+    def now(self) -> float:
         return self.seconds
 
     def sleep(self, seconds: float) -> None:

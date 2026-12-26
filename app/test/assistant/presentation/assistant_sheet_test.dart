@@ -48,14 +48,13 @@ void main() {
     appOpenings = 0;
     lastMessageId = 0;
     assistant = await buildTestAssistant(stack, platform);
+    addTearDown(() async {
+      assistant.dispose();
+      await pumpEventQueue();
+    });
     await assistant.initialize();
     await stack.service.connect(testGatewayTarget());
     await pumpEventQueue();
-  });
-  tearDown(() async {
-    assistant.dispose();
-    await pumpEventQueue();
-    await stack.dispose();
   });
 
   Future<void> settle(WidgetTester tester) async {
@@ -481,7 +480,10 @@ void main() {
       );
       await tester.tap(find.text('Run once'));
       await settle(tester);
-      expect(stack.gatewayClient.promptResponses.single.choice, 'once');
+      expect(
+        stack.gatewayClient.promptResponses.single.response,
+        const ChatApprovalDecisionResponse(choice: 'once', label: 'Run once'),
+      );
     });
 
     testWidgets('should answer a question typed in the sheet', (tester) async {
@@ -499,7 +501,10 @@ void main() {
       expect(tester.getRect(sheet).bottom, 844 - 336);
       await tester.tap(find.byTooltip('Send answer'));
       await settle(tester);
-      expect(stack.gatewayClient.promptResponses.single.text, 'Lisboa');
+      expect(
+        stack.gatewayClient.promptResponses.single.response,
+        const ChatFreeTextResponse('Lisboa'),
+      );
     });
 
     testWidgets('should open in the app', (tester) async {

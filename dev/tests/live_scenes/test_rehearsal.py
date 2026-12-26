@@ -9,7 +9,6 @@ import httpx
 from apollo_dev.device import domain as device_domain
 from apollo_dev.live_scenes import domain, rehearsal, stage
 from apollo_dev.llm import http_adapter as llm_http_adapter
-from apollo_dev.voice import domain as voice_domain
 from apollo_dev.voice import http_adapter as voice_http_adapter
 
 if TYPE_CHECKING:
@@ -74,30 +73,24 @@ class FakeHermes:
         pass
 
 
-class FakeMachine:
-    def load(self) -> float:
-        return 4.0
-
-
 @dataclasses.dataclass
 class Theatre:
     folder: pathlib.Path
     phone: FakePhone
+    answer: Callable[[httpx.Request], httpx.Response] = _answer
     results: list[domain.Result] = dataclasses.field(default_factory=list)
 
     def play(self, *scenes: domain.Scene | domain.OpenScene) -> None:
-        http = httpx.Client(transport=httpx.MockTransport(_answer))
+        http = httpx.Client(transport=httpx.MockTransport(self.answer))
         ports = stage.Ports(
             phone=self.phone,
-            voice=voice_domain.VoiceController(
-                voice_http_adapter.HttpFakeVoiceClient("http://voice", http)
-            ),
+            voice=voice_http_adapter.HttpFakeVoiceClient("http://voice", http),
             llm=llm_http_adapter.HttpFakeLlmClient("http://llm", http),
             hermes=FakeHermes(),
             clock=FakeClock(),
         )
         rehearsal.Rehearsal(
-            _SERIAL, ports, FakeMachine(), self.folder, self.results.append
+            _SERIAL, ports, lambda: 4.0, self.folder, self.results.append
         ).play(scenes)
 
 
@@ -135,6 +128,34 @@ def test_should_go_on_after_a_failed_scene_and_keep_what_it_showed(
     assert (
         tmp_path / "breaks.txt"
     ).read_text() == "'Try again'\nThe fake voice has no calls yet.\n"
+
+
+def test_should_go_on_after_a_scene_whose_script_the_fake_voice_rejects(
+    tmp_path: pathlib.Path,
+) -> None:
+    def reject_scripts(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/_control/queue":
+            return httpx.Response(400, json={"error": {"message": "Unknown 'stepz'."}})
+        return _answer(request)
+
+    theatre = Theatre(tmp_path, FakePhone(), reject_scripts)
+
+    theatre.play(
+        _scene("breaks", lambda play: play.script_voice(stepz=[])),
+        _scene("works", lambda play: play.shoot("done")),
+    )
+
+    assert theatre.results == [
+        domain.Result(
+            "breaks",
+            "failed",
+            "fake-voice POST /_control/queue returned HTTP 400: Unknown 'stepz'.",
+            2.0,
+            4.0,
+            ("breaks-1-failed.png",),
+        ),
+        domain.Result("works", "passed", "", 2.0, 4.0, ("works-1-done.png",)),
+    ]
 
 
 def test_should_not_take_an_unreadable_screen_for_an_empty_one(

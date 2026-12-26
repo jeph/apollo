@@ -13,7 +13,6 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/chat/domain/message_search.dart';
-import 'package:apollo/chat/presentation/activity/activity_step_detail_sheet.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_widgets.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
@@ -33,7 +32,6 @@ import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/shared/keyboard.dart';
 import 'package:apollo/updates/presentation/update_screen.dart';
-import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -152,10 +150,6 @@ class _ConversationsScreenState() extends State<ConversationsScreen> {
     if (isConnected == _isConnected) return;
     _isConnected = isConnected;
     _messageSearch.refresh();
-  }
-
-  void _clearSearch() {
-    _searchController.clear();
   }
 
   Future<void> _handleRefresh() async {
@@ -471,7 +465,7 @@ class _ConversationsScreenState() extends State<ConversationsScreen> {
       controller: _searchController,
       focusNode: widget.searchFocus,
       hasQuery: _searchQuery.isNotEmpty,
-      onClear: _clearSearch,
+      onClear: _searchController.clear,
     );
     final inbox = _InboxTile(
       cards: widget.chatController.inboxCards,
@@ -718,7 +712,7 @@ class _ConversationsScreenState() extends State<ConversationsScreen> {
           ) =>
             _ConversationListTile(
               key: ValueKey<String>('conversation-row-${conversation.id}'),
-              visibility: widget.chatController.visibility,
+              chat: widget.chatController,
               surface: widget.surface,
               showAvatar: widget.card,
               conversation: conversation,
@@ -727,21 +721,6 @@ class _ConversationsScreenState() extends State<ConversationsScreen> {
               now: now,
               selected: sidebar ? activeId == conversation.id : null,
               isPicked: selecting ? _selection.contains(conversation.id) : null,
-              isUnread: widget.chatController.isConversationUnread(
-                conversation.id,
-              ),
-              waitingPrompt: widget.chatController.waitingPromptFor(
-                conversation.id,
-              ),
-              isWorking: widget.chatController.isConversationWorking(
-                conversation.id,
-              ),
-              streamingText: widget.chatController.streamingTextFor(
-                conversation.id,
-              ),
-              liveActivitySteps: widget.chatController.liveActivityStepsFor(
-                conversation.id,
-              ),
               onTap: () => _handleRowTap(conversation, match),
               onPick: () =>
                   _changeSelection(() => _selection.add(conversation.id)),
@@ -1191,7 +1170,7 @@ class const _InboxTile({
 }
 
 class const _ConversationListTile({
-  required final ChatVisibility visibility,
+  required final ChatController chat,
   required final ChatSurface surface,
   required final bool showAvatar,
   required final Conversation conversation,
@@ -1202,15 +1181,10 @@ class const _ConversationListTile({
 
   /// Null while nothing in the list is picked.
   required final bool? isPicked,
-  required final bool isWorking,
-  required final bool isUnread,
-  required final ChatActivePrompt? waitingPrompt,
   required final VoidCallback onTap,
   required final VoidCallback onPick,
   required final VoidCallback onRename,
   required final VoidCallback onDelete,
-  final ValueListenable<String>? streamingText,
-  final ValueListenable<List<ActivityStep>>? liveActivitySteps,
   final WordQuery? words,
   final MessageMatch? match,
   super.key,
@@ -1229,8 +1203,12 @@ class const _ConversationListTile({
     });
   }
 
-  Widget? _buildPreview(ChatActivePrompt? prompt) {
-    final _ConversationListTile(:match, :streamingText, :words) = this;
+  Widget? _buildPreview(
+    ChatActivePrompt? prompt, {
+    required bool isWorking,
+    required bool isUnread,
+  }) {
+    final _ConversationListTile(:match, :words) = this;
     if (match != null) return MessageMatchSnippet(match: match);
     if (prompt != null) {
       return _ConversationPreviewLine(
@@ -1238,11 +1216,13 @@ class const _ConversationListTile({
         plain: true,
         isWorking: isDesktop,
         isUnread: isUnread,
-        icon: activityStepIconDataForKind(resolveActivePromptIconKind(prompt)),
+        icon: activePromptIcon(prompt.kind),
       );
     }
     if (isWorking) {
-      final steps = liveActivitySteps ?? noLiveActivitySteps;
+      final streamingText = chat.streamingTextFor(conversation.id);
+      final steps =
+          chat.liveActivityStepsFor(conversation.id) ?? noLiveActivitySteps;
       return VisibleChatBuilder(
         listenable: steps,
         select: () => _workingPreview(steps.value),
@@ -1286,7 +1266,7 @@ class const _ConversationListTile({
   ) {
     final step = resolveCurrentLiveActivityStep(steps);
     return (
-      icon: activityStepIconDataFor(step),
+      icon: step == null ? thinkingIcon : activityStepIcon(step),
       label: step == null
           ? 'Hermes is working...'
           : formatLiveActivityLabel(step),
@@ -1295,14 +1275,17 @@ class const _ConversationListTile({
 
   @override
   Widget build(BuildContext context) {
-    final prompt = waitingPrompt;
-    final timestamp = formatConversationListTimestamp(
-      match?.sentAt ?? conversation.updatedAt,
-      now: now,
+    final prompt = chat.waitingPromptFor(conversation.id);
+    final isWorking =
+        prompt == null && chat.isConversationWorking(conversation.id);
+    final isUnread = chat.isConversationUnread(conversation.id);
+    final details = _buildDetails(
+      context.apolloColors,
+      preview: _buildPreview(prompt, isWorking: isWorking, isUnread: isUnread),
+      isWorking: isWorking,
+      isUnread: isUnread,
     );
-
     final radius = BorderRadius.circular(isDesktop ? 13 : 18);
-    final showWorking = isWorking && prompt == null;
     final tile = Semantics(
       button: true,
       selected: selected,
@@ -1327,17 +1310,20 @@ class const _ConversationListTile({
                   : showAvatar
                   ? 8
                   : 12,
+              vertical: isDesktop ? 8 : 10,
             ),
-            child: _ConversationTileContent(
-              showAvatar: showAvatar,
-              conversation: conversation,
-              words: words,
-              preview: _buildPreview(prompt),
-              timestamp: timestamp,
-              mark: _buildMark(),
-              isWorking: showWorking,
-              isUnread: isUnread,
-            ),
+            child: !showAvatar
+                ? details
+                : Row(
+                    children: [
+                      ConversationAvatar(
+                        conversation: conversation,
+                        diameter: 42,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(child: details),
+                    ],
+                  ),
           ),
         ),
       ),
@@ -1346,9 +1332,9 @@ class const _ConversationListTile({
       padding: const EdgeInsets.symmetric(vertical: 1),
       child: tile,
     );
-    if (!showWorking) return spaced;
+    if (!isWorking) return spaced;
     return PreviewVisibility(
-      visibility: visibility,
+      visibility: chat.visibility,
       conversationId: conversation.id,
       surface: surface,
       child: spaced,
@@ -1366,36 +1352,13 @@ class const _ConversationListTile({
     true => const SelectionMark(state: SelectionMarkState.all),
     false => const SelectionMark(state: SelectionMarkState.none),
   };
-}
 
-class const _ConversationTileContent({
-  required final bool showAvatar,
-  required final Conversation conversation,
-  required final Widget? preview,
-  required final String timestamp,
-  required final Widget? mark,
-  required final bool isWorking,
-  required final bool isUnread,
-  final WordQuery? words,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final details = _details(context.apolloColors);
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: isDesktop ? 8 : 10),
-      child: !showAvatar
-          ? details
-          : Row(
-              children: [
-                ConversationAvatar(conversation: conversation, diameter: 42),
-                const SizedBox(width: 12),
-                Expanded(child: details),
-              ],
-            ),
-    );
-  }
-
-  Widget _details(ApolloColors colors) {
+  Widget _buildDetails(
+    ApolloColors colors, {
+    required Widget? preview,
+    required bool isWorking,
+    required bool isUnread,
+  }) {
     final style = ApolloTypography.body(colors).copyWith(
       fontSize: isDesktop ? 14 : null,
       fontWeight: isUnread ? FontWeight.w600 : FontWeight.w500,
@@ -1427,21 +1390,34 @@ class const _ConversationTileContent({
         const SizedBox(width: 12),
         ConstrainedBox(
           constraints: BoxConstraints(minWidth: SelectionMark.size),
-          child: _trailing(colors),
+          child: _buildTrailing(
+            colors,
+            hasPreview: preview != null,
+            isWorking: isWorking,
+            isUnread: isUnread,
+          ),
         ),
       ],
     );
   }
 
-  Widget _trailing(ApolloColors colors) {
-    final mark = this.mark;
+  Widget _buildTrailing(
+    ApolloColors colors, {
+    required bool hasPreview,
+    required bool isWorking,
+    required bool isUnread,
+  }) {
+    final mark = _buildMark();
     // A row with only a title has no second line for the mark.
-    if (mark != null && preview == null) return mark;
+    if (mark != null && !hasPreview) return mark;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         Text(
-          timestamp,
+          formatConversationListTimestamp(
+            match?.sentAt ?? conversation.updatedAt,
+            now: now,
+          ),
           style: ApolloTypography.caption(colors).copyWith(
             fontWeight: FontWeight.w400,
             fontSize: isDesktop ? 12 : null,
@@ -1682,15 +1658,9 @@ class const _RenameConversationDialog({
 
 class _RenameConversationDialogState()
     extends State<_RenameConversationDialog> {
-  late final TextEditingController _controller;
+  late final _controller = TextEditingController(text: widget.initialTitle);
   String? _errorText;
   bool _isSubmitting = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(text: widget.initialTitle);
-  }
 
   @override
   void dispose() {

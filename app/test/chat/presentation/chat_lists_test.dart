@@ -11,8 +11,7 @@ void main() {
   group('Loading the chat lists', () {
     late TestChatStack stack;
 
-    setUp(() => stack = TestChatStack.create());
-    tearDown(() => stack.dispose());
+    setUp(() async => stack = await TestChatStack.open());
 
     test(
       'should have the stored chats and cards once they are loaded',
@@ -52,8 +51,10 @@ void main() {
       final failures = <Object>[];
 
       await runZonedGuarded(() async {
-        final damaged = TestChatStack.create();
-        await damaged.db.customStatement('DROP TABLE conversations');
+        final damaged = await TestChatStack.open(
+          prepareDatabase: (db) =>
+              db.customStatement('DROP TABLE conversations'),
+        );
         await damaged.controller.loadLists();
         await damaged.dispose();
       }, (error, _) => failures.add(error));

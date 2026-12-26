@@ -79,10 +79,6 @@ void main() {
       chatStack = await TestChatStack.open();
     });
 
-    tearDown(() async {
-      await chatStack.dispose();
-    });
-
     testWidgets('should announce a background update on resume and keep the '
         'Settings reminder after viewing it', (tester) async {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -251,10 +247,7 @@ void main() {
         'should keep one masked code focused across the split and pair '
         'on Enter without opening the camera',
         (tester) async {
-          tester.view
-            ..devicePixelRatio = 1
-            ..physicalSize = const Size(1240, 790);
-          addTearDown(tester.view.reset);
+          useWindowSize(const Size(1240, 790));
           final repo = MemoryGatewayCredentialRepository();
           final controller = PairingController(
             service: buildTestPairingService(repository: repo),
@@ -299,10 +292,7 @@ void main() {
       testWidgets(
         'should replace an invalid code inline in a short window at 2× scale',
         (tester) async {
-          tester.view
-            ..devicePixelRatio = 1
-            ..physicalSize = const Size(480, 360);
-          addTearDown(tester.view.reset);
+          useWindowSize(const Size(480, 360));
           tester.platformDispatcher.textScaleFactorTestValue = 2;
           addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
           final controller = PairingController(

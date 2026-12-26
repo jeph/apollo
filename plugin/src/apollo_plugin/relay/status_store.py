@@ -27,15 +27,7 @@ class _StatusFile(pydantic.BaseModel):
     last_error: str | None = None
 
     def to_domain(self) -> domain.RelayStatusSnapshot:
-        return domain.RelayStatusSnapshot(
-            state=self.state,
-            relay_url=self.relay_url,
-            mailbox_id=self.mailbox_id,
-            active_sessions=self.active_sessions,
-            pid=self.pid,
-            connected_at=self.connected_at,
-            last_error=self.last_error,
-        )
+        return domain.RelayStatusSnapshot(**self.model_dump(exclude={"version"}))
 
 
 def is_process_alive(pid: int) -> bool:

@@ -188,12 +188,10 @@ class TestCommandsRpcAdapter:
                 ],
             ),
         )
-        rpc_service = rpc_domain.CoreRpcService(
-            handlers=rpc_domain.RpcHandlers(
-                commands_handler=commands_rpc.CommandsRpcAdapter(
-                    command_service=command_service,
-                ),
-            ),
+        rpc_service = rpc_domain.RpcHandlers(
+            commands=commands_rpc.CommandsRpcAdapter(
+                command_service=command_service,
+            ).handle_commands,
         )
         methods = jsonrpc_adapter.build_rpc_methods(rpc_service, None)
         raw_reply = await jsonrpcserver.async_dispatch(

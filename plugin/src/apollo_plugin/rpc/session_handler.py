@@ -189,7 +189,5 @@ class NoiseRpcSessionHandler:
             return None
         return _ResolvedSessionAuth(
             psk=challenge.psk,
-            context=rpc_domain.RpcSessionContext(
-                pair_handler=challenge.pair_handler,
-            ),
+            context=rpc_domain.RpcSessionContext(pair=challenge.pair),
         )

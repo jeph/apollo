@@ -25,18 +25,9 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from apollo_plugin.pairing import cli_adapter as pairing_cli
-    from apollo_plugin.pairing import domain as pairing_domain
     from apollo_plugin.status import cli_adapter as status_cli
 
-HOOK_ON_STREAM_DELTA = "on_stream_delta"
-HOOK_ON_STREAM_END = "on_stream_end"
-HOOK_API_REQUEST_ERROR = "api_request_error"
 HOOK_PRE_LLM_CALL = "pre_llm_call"
-HOOK_PRE_API_REQUEST = "pre_api_request"
-HOOK_POST_API_REQUEST = "post_api_request"
-HOOK_ON_INTERIM_MESSAGE = "on_interim_message"
-HOOK_ON_TOOL_START = "on_tool_start"
-HOOK_POST_TOOL_CALL = "post_tool_call"
 
 
 class HermesPluginContext(Protocol):
@@ -89,12 +80,12 @@ class HermesPluginContext(Protocol):
 class HermesSurfaces:
     runtime_config: plugin_config.PluginRuntimeConfig
     platform_runtime_factory: Callable[
-        [hermes_platform_adapter.LateBoundTurnDispatcher],
+        [hermes_platform_adapter.ApolloAdapterMixin],
         hermes_platform_adapter.PlatformAdapterRuntime,
     ]
     status_reporter_factory: Callable[[], status_cli.StatusReporter]
     pairing_controller_factory: Callable[[], pairing_cli.PairingCliController]
-    qr_renderer: pairing_domain.QrCodeRenderer
+    render_qr: Callable[[str], str]
     turn_hook_bridge: hermes_turn_hooks.HermesTurnHookBridge
     standalone_sender: Callable[..., Awaitable[dict[str, object]]]
 
@@ -162,7 +153,7 @@ def register_hermes_surfaces(
             parser,
             status_reporter_factory=surfaces.status_reporter_factory,
             pairing_controller_factory=surfaces.pairing_controller_factory,
-            qr_renderer=surfaces.qr_renderer,
+            render_qr=surfaces.render_qr,
         ),
     )
 
@@ -181,22 +172,17 @@ def _register_turn_hooks(
     live = hermes_turn_hooks.LiveTurnHooks(bridge)
     ctx.register_platform_handler(plugin_config.PLUGIN_NAME, live.attach)
     handlers = hermes_turn_hooks.HermesTurnHookBridge
-    ctx.register_hook(HOOK_ON_STREAM_DELTA, live.forward(handlers.handle_stream_delta))
-    ctx.register_hook(HOOK_ON_STREAM_END, live.forward(handlers.handle_stream_end))
-    ctx.register_hook(
-        HOOK_API_REQUEST_ERROR, live.forward(handlers.handle_api_request_error)
-    )
-    ctx.register_hook(
-        HOOK_PRE_API_REQUEST, live.forward(handlers.handle_pre_api_request)
-    )
-    ctx.register_hook(
-        HOOK_POST_API_REQUEST, live.forward(handlers.handle_post_api_request)
-    )
-    ctx.register_hook(
-        HOOK_ON_INTERIM_MESSAGE, live.forward(handlers.handle_interim_message)
-    )
-    ctx.register_hook(HOOK_ON_TOOL_START, live.forward(handlers.handle_tool_start))
-    ctx.register_hook(HOOK_POST_TOOL_CALL, live.forward(handlers.handle_post_tool_call))
+    for name, handler in (
+        ("on_stream_delta", handlers.handle_stream_delta),
+        ("on_stream_end", handlers.handle_stream_end),
+        ("api_request_error", handlers.handle_api_request_error),
+        ("pre_api_request", handlers.handle_pre_api_request),
+        ("post_api_request", handlers.handle_post_api_request),
+        ("on_interim_message", handlers.handle_interim_message),
+        ("on_tool_start", handlers.handle_tool_start),
+        ("post_tool_call", handlers.handle_post_tool_call),
+    ):
+        ctx.register_hook(name, live.forward(handler))
 
 
 def _register_screen_tool(ctx: HermesPluginContext) -> None:

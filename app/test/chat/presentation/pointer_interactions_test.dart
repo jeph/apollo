@@ -62,10 +62,7 @@ void main() {
     testWidgets(
       'should scroll from the window edge while keeping the reply centered',
       (tester) async {
-        tester.view
-          ..devicePixelRatio = 1
-          ..physicalSize = const Size(1200, 640);
-        addTearDown(tester.view.reset);
+        useWindowSize(const Size(1200, 640));
         await _showReply(
           tester,
           'Long reply\n\n' * 50,

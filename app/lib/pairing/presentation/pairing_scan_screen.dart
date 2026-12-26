@@ -339,9 +339,7 @@ class _PastePairingCodeSheetState() extends State<_PastePairingCodeSheet> {
       child: Container(
         decoration: BoxDecoration(
           color: colors.raise,
-          borderRadius: const BorderRadius.vertical(
-            top: Radius.circular(ApolloRadii.dialog),
-          ),
+          borderRadius: const BorderRadius.vertical(top: ApolloRadii.dialog),
         ),
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
         child: SafeArea(

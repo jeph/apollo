@@ -66,29 +66,23 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
 
   Future<void> _run(
     _Request request,
-    Future<String?> Function() action, {
+    Future<void> Function() action, {
     required String failure,
   }) async {
     if (!_running.add(request)) return;
     setState(() => _errors.remove(request));
-    String? error;
     try {
-      error = await action();
+      await action();
     } on Exception {
-      error = failure;
+      _errors[request] = failure;
     }
-    if (!mounted) return;
-    setState(() {
-      _running.remove(request);
-      if (error case final error?) _errors[request] = error;
-    });
+    if (mounted) setState(() => _running.remove(request));
   }
 
   void _refresh() {
     unawaited(
       _run(_Request.loadState, () async {
         _state = await widget.ports.platform.state();
-        return null;
       }, failure: 'Couldn’t check Android’s settings. Try again.'),
     );
     if (_maySeeScreen != null) return;
@@ -96,7 +90,6 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
       _run(_Request.loadPreferences, () async {
         _bubbleStays = await widget.ports.bubble.isAlwaysShown();
         _maySeeScreen = await widget.ports.preferences.maySeeScreen();
-        return null;
       }, failure: 'Couldn’t load this setting. Try again.'),
     );
   }
@@ -108,10 +101,7 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
 
   Future<void> _openSettings() => _run(
     _Request.openSettings,
-    () async {
-      _state = await widget.ports.platform.openAssistantSettings();
-      return null;
-    },
+    () async => _state = await widget.ports.platform.openAssistantSettings(),
     failure:
         'Couldn’t open Android’s settings. Open them yourself and look for '
         'the default assistant app.',
@@ -119,9 +109,9 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
 
   Future<void> _allowScreen() => _run(_Request.allowScreen, () async {
     final state = _state = await widget.ports.platform.requestScreenAccess();
-    return state.screenAccess
-        ? null
-        : 'Android didn’t allow this, so Hermes can’t see your screen.';
+    if (state.screenAccess) return;
+    _errors[_Request.allowScreen] =
+        'Android didn’t allow this, so Hermes can’t see your screen.';
   }, failure: 'Couldn’t ask Android for screen access. Try again.');
 
   Future<void> _toggleScreen() async {
@@ -133,7 +123,6 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
         _maySeeScreen = !allowed;
         rethrow;
       }
-      return null;
     }, failure: 'Couldn’t save this setting. Try again.');
     if (mounted && _screenNeedsAccess && _state!.selected) await _allowScreen();
   }
@@ -146,7 +135,6 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
       _bubbleStays = !stays;
       rethrow;
     }
-    return null;
   }, failure: 'Couldn’t save this setting. Try again.');
 
   bool get _screenNeedsAccess =>

@@ -156,29 +156,18 @@ final class ChatGptVoiceCall({
     }
   }
 
-  Future<VoiceLine> _openInTime() {
-    final opened = Completer<VoiceLine>();
-    final timer = _startTimer(
-      _longestOpening,
-      () => opened.completeError(const VoiceLineException('open in time')),
-    );
-    Future<void> open() async {
-      try {
-        final line = await _openLine();
-        if (opened.isCompleted) {
-          await line.close();
-          return;
-        }
-        opened.complete(line);
-      } on Exception catch (error, stackTrace) {
-        if (!opened.isCompleted) opened.completeError(error, stackTrace);
-      } finally {
-        timer.cancel();
-      }
+  Future<VoiceLine> _openInTime() async {
+    final opening = _openLine();
+    final tooLate = Completer<VoiceLine>();
+    final timer = _startTimer(_longestOpening, () {
+      tooLate.completeError(const VoiceLineException('open in time'));
+      opening.then((line) => line.close()).ignore();
+    });
+    try {
+      return await Future.any([opening, tooLate.future]);
+    } finally {
+      timer.cancel();
     }
-
-    unawaited(open());
-    return opened.future;
   }
 
   void _onLineEvent(LineEvent event) {

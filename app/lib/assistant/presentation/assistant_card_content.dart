@@ -1,7 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:apollo/chat/presentation/smooth_height.dart';
-import 'package:flutter/rendering.dart';
+import 'package:apollo/chat/presentation/snapshot_boundary.dart';
 import 'package:flutter/widgets.dart';
 
 /// Follows the height of its child softly, and fades from one child to the next
@@ -41,9 +41,9 @@ class _AssistantCardContentState()
   }
 
   void _keepPicture() {
-    final shown = _shown.currentContext?.findRenderObject() as _RenderPictured?;
+    final shown = _shown.currentContext?.findRenderObject() as RenderSnapshot?;
     _picture?.dispose();
-    _picture = shown?.takePicture(MediaQuery.devicePixelRatioOf(context));
+    _picture = shown?.capture(MediaQuery.devicePixelRatioOf(context));
   }
 
   void _dropPicture(AnimationStatus status) {
@@ -64,7 +64,7 @@ class _AssistantCardContentState()
   @override
   Widget build(BuildContext context) => Stack(
     children: [
-      _Pictured(
+      SnapshotBoundary(
         key: _shown,
         child: SmoothHeight(
           alignment: Alignment.topCenter,
@@ -92,23 +92,4 @@ class _AssistantCardContentState()
         ),
     ],
   );
-}
-
-class const _Pictured({required super.child, super.key})
-    extends SingleChildRenderObjectWidget {
-  @override
-  RenderObject createRenderObject(BuildContext context) => _RenderPictured();
-}
-
-class _RenderPictured() extends RenderProxyBox {
-  @override
-  bool get isRepaintBoundary => true;
-
-  /// Null when there is nothing to see.
-  ui.Image? takePicture(double pixelRatio) => size.isEmpty
-      ? null
-      : (layer as OffsetLayer?)?.toImageSync(
-          Offset.zero & size,
-          pixelRatio: pixelRatio,
-        );
 }

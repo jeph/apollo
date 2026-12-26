@@ -123,11 +123,11 @@ def format_revoke_json(device: credentials_domain.PairedDevice) -> str:
 def register_pairing_subcommands(
     subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
     controller_factory: Callable[[], PairingCliController],
-    qr_renderer: pairing_domain.QrCodeRenderer,
+    render_qr: Callable[[str], str],
     *,
     streams: CliStreams = DEFAULT_CLI_STREAMS,
 ) -> None:
-    _register_pair_subcommand(subparsers, controller_factory, qr_renderer, streams)
+    _register_pair_subcommand(subparsers, controller_factory, render_qr, streams)
     _register_devices_subcommand(subparsers, controller_factory, streams)
     _register_revoke_subcommand(subparsers, controller_factory, streams)
 
@@ -135,7 +135,7 @@ def register_pairing_subcommands(
 def _register_pair_subcommand(
     subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
     controller_factory: Callable[[], PairingCliController],
-    qr_renderer: pairing_domain.QrCodeRenderer,
+    render_qr: Callable[[str], str],
     streams: CliStreams,
 ) -> None:
     pair_parser = subparsers.add_parser(
@@ -162,7 +162,7 @@ def _register_pair_subcommand(
     pair_parser.set_defaults(
         func=lambda args: run_pair_command(
             controller_factory(),
-            qr_renderer,
+            render_qr,
             ttl_seconds=int(args.ttl),
             as_json=bool(args.as_json),
             streams=streams,
@@ -225,7 +225,7 @@ def _register_revoke_subcommand(
 
 def run_pair_command(
     controller: PairingCliController,
-    qr_renderer: pairing_domain.QrCodeRenderer,
+    render_qr: Callable[[str], str],
     *,
     ttl_seconds: int = pairing_domain.DEFAULT_PAIRING_TTL_SECONDS,
     as_json: bool = False,
@@ -241,7 +241,7 @@ def run_pair_command(
         streams.write_stdout(format_pair_json(session))
         return 0
 
-    qr_art = qr_renderer.render_terminal(session.pairing_code)
+    qr_art = render_qr(session.pairing_code)
     streams.write_stdout(format_pair_text(session, qr_art))
     return 0
 

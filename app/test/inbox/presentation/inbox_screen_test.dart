@@ -294,7 +294,6 @@ void main() {
         ],
       );
     });
-    tearDown(() => stack.dispose());
     testWidgets('should show the latest preview and only count unread cards', (
       tester,
     ) async {

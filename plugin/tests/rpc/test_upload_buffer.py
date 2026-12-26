@@ -4,15 +4,12 @@ import asyncio
 import hashlib
 import io
 import threading
-from typing import TYPE_CHECKING
 
 import pytest
+from tests.chat import fakes
 
 from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.rpc import upload_buffer
-
-if TYPE_CHECKING:
-    from collections.abc import Callable, Coroutine
 
 
 def _files(*contents: bytes) -> list[rpc_domain.StagedFile]:
@@ -20,34 +17,6 @@ def _files(*contents: bytes) -> list[rpc_domain.StagedFile]:
         rpc_domain.StagedFile(len(data), hashlib.sha256(data).hexdigest())
         for data in contents
     ]
-
-
-class _Timer:
-    def __init__(self, callback: Callable[[], Coroutine[object, object, None]]) -> None:
-        self.callback = callback
-        self.cancelled = False
-
-    def cancel(self) -> None:
-        self.cancelled = True
-
-
-class _ManualScheduler:
-    def __init__(self) -> None:
-        self.timers: list[tuple[float, _Timer]] = []
-
-    def schedule_later(
-        self,
-        delay_seconds: float,
-        callback: Callable[[], Coroutine[object, object, None]],
-    ) -> _Timer:
-        timer = _Timer(callback)
-        self.timers.append((delay_seconds, timer))
-        return timer
-
-    def schedule_soon(
-        self, callback: Callable[[], Coroutine[object, object, None]]
-    ) -> None:
-        raise NotImplementedError
 
 
 class _SlowFile(io.BytesIO):
@@ -67,7 +36,7 @@ class TestUploadStore:
     async def test_should_refuse_the_old_connection_after_a_newer_one_takes_over(
         self,
     ) -> None:
-        store = upload_buffer.UploadStore(_ManualScheduler(), io.BytesIO)
+        store = upload_buffer.UploadStore(fakes.ManualScheduler(), io.BytesIO)
         old = store.connect("phone")
         new = store.connect("phone")
         await old.append("message", 0, b"abc")
@@ -82,7 +51,7 @@ class TestUploadStore:
 
     async def test_should_count_a_write_that_outlives_its_connection(self) -> None:
         file = _SlowFile()
-        store = upload_buffer.UploadStore(_ManualScheduler(), lambda: file)
+        store = upload_buffer.UploadStore(fakes.ManualScheduler(), lambda: file)
         old = store.connect("phone")
         write = asyncio.create_task(old.append("message", 0, b"abc"))
         await asyncio.to_thread(file.writing.wait)
@@ -98,7 +67,7 @@ class TestUploadStore:
         assert await new.read("message", _files(b"abcd")) == (b"abcd",)
 
     async def test_should_drop_an_upload_a_day_after_its_last_chunk(self) -> None:
-        scheduler = _ManualScheduler()
+        scheduler = fakes.ManualScheduler()
         files: list[io.BytesIO] = []
 
         def _open() -> io.BytesIO:
@@ -109,10 +78,10 @@ class TestUploadStore:
         phone = store.connect("phone")
         await phone.append("message", 0, b"abc")
         await phone.append("message", 3, b"d")
-        (_, first), (delay, last) = scheduler.timers
+        first, last = scheduler.delayed
 
         assert first.cancelled
-        assert (delay, last.cancelled) == (24 * 60 * 60, False)
+        assert (last.delay, last.cancelled) == (24 * 60 * 60, False)
         await last.callback()
 
         assert files[0].closed

@@ -4,6 +4,7 @@ import 'package:apollo/appearance/domain/appearance_mode.dart';
 import 'package:apollo/live/domain/live_chat.dart';
 import 'package:apollo/live/domain/live_state.dart';
 import 'package:apollo/live/domain/screen_sharing.dart';
+import 'package:apollo/shared/value_equality.dart';
 import 'package:meta/meta.dart';
 
 enum AssistantMood { resting, working }
@@ -20,6 +21,34 @@ typedef OrbPlace = ({double centerX, double centerY, double diameter});
 /// The texture Android draws the living bubble into, and where the bubble is
 /// waiting to fly in from, if it is on the screen.
 typedef AssistantEntrance = ({int bubble, OrbPlace? from});
+
+/// What Android shows of the assistant.
+///
+/// The bubble's cards follow `appearance` while the sheet is closed.
+///
+/// Unless there is a `live` look or the user wants to keep it, the bubble only
+/// stays after the sheet with a `title` and `keepsBubble`. Hermes can finish
+/// its work in that chat without the bubble. Without a `live` look, it also
+/// leaves once Apollo is opened, until the sheet opens again.
+///
+/// `live` is null outside a Live call. During one, the bubble at the edge of
+/// the screen shows it instead of `mood` and news, and `approval` beside it. An
+/// approval that can't be shown whole or safely can only be denied there. A tap
+/// on its "Open chat" is a [BubbleGesture.openChat].
+///
+/// `sharing` is null while the call can't share the screen. Otherwise a tap on
+/// the bubble offers to start or stop it.
+typedef AssistantFrame = ({
+  AssistantMood mood,
+  AppearanceMode appearance,
+  bool coversNavigationBar,
+  String? title,
+  bool keepsBubble,
+  OrbPlace? seat,
+  BubbleLook? live,
+  LiveApproval? approval,
+  ScreenSharing? sharing,
+});
 
 const int maxScreenCaptureBytes = 1024 * 1024;
 
@@ -50,16 +79,9 @@ final class const AssistantOpened({
   /// The chat to open, `inboxConversationId` for the Inbox, or null for what
   /// the sheet showed last.
   final String? conversationId,
-}) extends AssistantEvent {
+}) extends AssistantEvent with ValueEquality {
   @override
-  bool operator ==(Object other) =>
-      other is AssistantOpened &&
-      resume == other.resume &&
-      startsOver == other.startsOver &&
-      conversationId == other.conversationId;
-
-  @override
-  int get hashCode => Object.hash(resume, startsOver, conversationId);
+  List<Object?> get fields => [resume, startsOver, conversationId];
 }
 
 /// The assistant gesture was used while Apollo itself was in front.
@@ -92,13 +114,10 @@ enum BubbleGesture {
 }
 
 final class const BubbleTouched(final BubbleGesture gesture)
-    extends AssistantEvent {
+    extends AssistantEvent
+    with ValueEquality {
   @override
-  bool operator ==(Object other) =>
-      other is BubbleTouched && gesture == other.gesture;
-
-  @override
-  int get hashCode => gesture.hashCode;
+  List<Object?> get fields => [gesture];
 }
 
 /// The user tapped a choice of the approval beside the bubble. It may no longer
@@ -106,15 +125,9 @@ final class const BubbleTouched(final BubbleGesture gesture)
 final class const ApprovalAnswered({
   required final String promptId,
   required final String choice,
-}) extends AssistantEvent {
+}) extends AssistantEvent with ValueEquality {
   @override
-  bool operator ==(Object other) =>
-      other is ApprovalAnswered &&
-      promptId == other.promptId &&
-      choice == other.choice;
-
-  @override
-  int get hashCode => Object.hash(promptId, choice);
+  List<Object?> get fields => [promptId, choice];
 }
 
 abstract interface class AssistantPlatform() {
@@ -136,31 +149,7 @@ abstract interface class AssistantPlatform() {
   /// Shows what Android allows Apollo, which closes the sheet.
   Future<void> openAppSettings();
 
-  /// The bubble's cards follow [appearance] while the sheet is closed.
-  ///
-  /// Unless there is a [live] look or the user wants to keep it, the bubble
-  /// only stays after the sheet with a [title] and [keepsBubble]. Hermes can
-  /// finish its work in that chat without the bubble. Without a [live] look, it
-  /// also leaves once Apollo is opened, until the sheet opens again.
-  ///
-  /// [live] is null outside a Live call. During one, the bubble at the edge of
-  /// the screen shows it instead of [mood] and news, and [approval] beside it.
-  /// An approval that can't be shown whole or safely can only be denied there.
-  /// A tap on its "Open chat" is a [BubbleGesture.openChat].
-  ///
-  /// [sharing] is null while the call can't share the screen. Otherwise a tap
-  /// on the bubble offers to start or stop it.
-  Future<void> render({
-    required AssistantMood mood,
-    required AppearanceMode appearance,
-    required bool coversNavigationBar,
-    required String? title,
-    required bool keepsBubble,
-    required OrbPlace? seat,
-    required BubbleLook? live,
-    required LiveApproval? approval,
-    required ScreenSharing? sharing,
-  });
+  Future<void> render(AssistantFrame frame);
 
   /// How loud whoever talks in a Live call is, from 0 to 1. The bubble moves
   /// with it.

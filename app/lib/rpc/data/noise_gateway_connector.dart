@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/noise/data/cryptography_noise_cipher.dart';
@@ -37,16 +36,13 @@ final class const NoiseGatewayConnector({
   @override
   Future<GatewayChannel> connect({
     required RelayConnectionTarget target,
-    required Uint8List psk,
-    required Uint8List remoteStaticPublicKey,
     SyncPosition? syncFrom,
   }) async {
     final handshake = await InitiatorHandshake.start(
       cipher: await _cipherFactory.create(
-        NoiseHandshakeConfig(
-          role: NoiseRole.initiator,
-          psk: psk,
-          remoteStaticPublicKey: remoteStaticPublicKey,
+        NoiseInitiatorConfig(
+          psk: target.psk,
+          remoteStaticPublicKey: target.pluginPublicKey,
         ),
       ),
       compressor: _compressor,

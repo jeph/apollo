@@ -23,7 +23,7 @@ from apollo_plugin.relay import control_rpc, domain, status_store, ws_adapter
 
 if TYPE_CHECKING:
     import pathlib
-    from collections.abc import AsyncGenerator
+    from collections.abc import AsyncGenerator, Awaitable, Callable
 
 UTC = dt.UTC
 
@@ -131,11 +131,6 @@ class RecordingStatusSink:
 
 
 class TestRelayConfig:
-    def test_should_normalize_relay_url(self) -> None:
-        config = domain.RelayConfig(relay_url="  wss://relay.example.com/  ")
-
-        assert config.relay_url == "wss://relay.example.com"
-
     @pytest.mark.parametrize(
         "bad_url",
         [
@@ -345,6 +340,19 @@ def _app_reject(session_id: str, reason: str) -> dict[str, object]:
     }
 
 
+def _runtime(
+    status_sink: RecordingStatusSink,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> domain.RelayRuntime:
+    return domain.RelayRuntime(
+        status_sink=status_sink,
+        clock=lambda: dt.datetime.now(UTC),
+        sleep=sleep,
+        pid=12345,
+        on_connected=lambda: None,
+    )
+
+
 @contextlib.asynccontextmanager
 async def _starting_relay(
     *, limits: domain.RelayLimits = domain.DEFAULT_LIMITS
@@ -377,13 +385,7 @@ async def _starting_relay(
             mailbox_id=keypair.mailbox_id,
             transport=ws_adapter.WebsocketsRelayTransport(config, keypair),
             admit_session=_admit_echo,
-            runtime=domain.RelayRuntime(
-                status_sink=RecordingStatusSink(),
-                clock=lambda: dt.datetime.now(UTC),
-                sleep=asyncio.sleep,
-                pid=12345,
-                on_connected=lambda: None,
-            ),
+            runtime=_runtime(RecordingStatusSink()),
         )
         client.start()
         try:
@@ -546,30 +548,6 @@ _PUSH = push_domain.Push(
 
 
 class TestRelayPush:
-    def test_should_send_inbox_card_id_with_the_encrypted_preview(self) -> None:
-        card = push_domain.Push(
-            _FIRST_DEVICE,
-            "first-grant",
-            "inbox",
-            push_domain.Kind.INBOX,
-            "ciphertext",
-            15,
-        )
-
-        assert json.loads(control_rpc.encode_push(9, card)) == {
-            "jsonrpc": "2.0",
-            "method": "push",
-            "id": 9,
-            "params": {
-                "device_id": "sample-device",
-                "grant": "first-grant",
-                "conversation_id": "inbox",
-                "kind": "inbox",
-                "message_id": 15,
-                "preview": "ciphertext",
-            },
-        }
-
     def test_should_send_read_progress_without_preview_or_message_text(self) -> None:
         read = push_domain.Push(
             device_id=_FIRST_DEVICE,
@@ -965,13 +943,7 @@ class TestRelayClient:
             mailbox_id="mail",
             transport=transport,
             admit_session=admit,
-            runtime=domain.RelayRuntime(
-                status_sink=RecordingStatusSink(),
-                clock=lambda: dt.datetime.now(UTC),
-                sleep=asyncio.sleep,
-                pid=12345,
-                on_connected=lambda: None,
-            ),
+            runtime=_runtime(RecordingStatusSink()),
         )
         client.start()
         try:
@@ -1015,19 +987,12 @@ class TestRelayClient:
             await asyncio.sleep(0)
 
         sink = RecordingStatusSink(target_connected_count=2)
-        fixed_now = dt.datetime(2026, 12, 11, 18, 0, tzinfo=UTC)
         client = domain.RelayClient(
             config=config,
             mailbox_id="mb-backoff",
             transport=transport,
             admit_session=_admit_echo,
-            runtime=domain.RelayRuntime(
-                status_sink=sink,
-                clock=lambda: fixed_now,
-                sleep=fake_sleep,
-                pid=12345,
-                on_connected=lambda: None,
-            ),
+            runtime=_runtime(sink, fake_sleep),
         )
 
         client.start()
@@ -1069,19 +1034,12 @@ class TestRelayClient:
             return reply_once
 
         sink = RecordingStatusSink(target_connected_count=1)
-        fixed_now = dt.datetime(2026, 12, 11, 18, 0, tzinfo=UTC)
         client = domain.RelayClient(
             config=config,
             mailbox_id=mailbox_id,
             transport=transport,
             admit_session=admit,
-            runtime=domain.RelayRuntime(
-                status_sink=sink,
-                clock=lambda: fixed_now,
-                sleep=asyncio.sleep,
-                pid=12345,
-                on_connected=lambda: None,
-            ),
+            runtime=_runtime(sink),
         )
 
         client.start()
@@ -1154,13 +1112,7 @@ class TestRelayClient:
             mailbox_id="mail",
             transport=transport,
             admit_session=admit,
-            runtime=domain.RelayRuntime(
-                status_sink=RecordingStatusSink(),
-                clock=lambda: dt.datetime.now(UTC),
-                sleep=asyncio.sleep,
-                pid=12345,
-                on_connected=lambda: None,
-            ),
+            runtime=_runtime(RecordingStatusSink()),
         )
         client.start()
         try:

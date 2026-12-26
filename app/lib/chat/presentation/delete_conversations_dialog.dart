@@ -1,4 +1,5 @@
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
+import 'package:apollo/appearance/presentation/apollo_confirm_dialog.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:material_ui/material_ui.dart';
@@ -30,14 +31,11 @@ class const DeleteConversationsDialog({
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
     final device = isDesktop ? 'this computer' : 'this phone';
-    return AlertDialog(
+    return ApolloConfirmDialog(
       constraints: _width,
-      title: Text(
-        deleting.length == 1
-            ? 'Delete conversation?'
-            : 'Delete ${deleting.length} conversations?',
-        style: ApolloTypography.title(colors),
-      ),
+      title: deleting.length == 1
+          ? 'Delete conversation?'
+          : 'Delete ${deleting.length} conversations?',
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -56,24 +54,8 @@ class const DeleteConversationsDialog({
           ],
         ],
       ),
-      scrollable: true,
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: Text(
-            'Cancel',
-            style: ApolloTypography.quietButtonLabel(colors.ink2),
-          ),
-        ),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(true),
-          child: Text(
-            'Delete',
-            style: ApolloTypography.quietButtonLabel(colors.alert)
-                .copyWith(fontWeight: FontWeight.w600),
-          ),
-        ),
-      ],
+      confirmLabel: 'Delete',
+      confirmColor: colors.alert,
     );
   }
 }

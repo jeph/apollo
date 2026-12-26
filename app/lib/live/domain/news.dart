@@ -1,10 +1,11 @@
+import 'package:apollo/shared/value_equality.dart';
 import 'package:meta/meta.dart';
 
 enum NewsKind { result, failure, question, approval, unrequested }
 
 /// Something from Hermes that the user should hear.
 @immutable
-final class News {
+final class News with ValueEquality {
   const new({
     required this.id,
     required this.kind,
@@ -27,15 +28,7 @@ final class News {
   final String? request;
 
   @override
-  bool operator ==(Object other) =>
-      other is News &&
-      id == other.id &&
-      kind == other.kind &&
-      text == other.text &&
-      request == other.request;
-
-  @override
-  int get hashCode => Object.hash(id, kind, text, request);
+  List<Object?> get fields => [id, kind, text, request];
 }
 
 enum NewsOutcome { told, leftUnread }

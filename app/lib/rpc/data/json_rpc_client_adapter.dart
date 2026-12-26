@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/config/domain/app_logger.dart';
 import 'package:apollo/live/domain/telling_judge.dart';
@@ -87,21 +89,15 @@ final class JsonRpcClientAdapter(
   }
 
   @override
-  void setVisibility({
-    required String? conversationId,
-    required Set<String> previews,
-    String? screenConversationId,
-    bool canControlPhone = false,
-    String? tellingConversationId,
-  }) {
+  void setVisibility(VisibleChats visible) {
     if (_peer.isClosed) return;
     final notification = WireNotification.visibility(
       VisibilityParams(
-        conversationId: conversationId,
-        previews: previews.toList(growable: false),
-        screenConversationId: screenConversationId,
-        canControlPhone: canControlPhone ? true : null,
-        tellingConversationId: tellingConversationId,
+        conversationId: visible.conversationId,
+        previews: visible.previews.toList(growable: false),
+        screenConversationId: visible.screenConversationId,
+        canControlPhone: visible.canControlPhone ? true : null,
+        tellingConversationId: visible.tellingConversationId,
       ),
     );
     _peer.sendNotification(notification.method, notification.params);
@@ -186,32 +182,25 @@ final class JsonRpcClientAdapter(
   );
 
   @override
-  Future<SendReceipt> send({
-    required String conversationId,
-    required String clientMessageId,
-    required String text,
-    int? inboxCardId,
-    List<OutgoingAttachment> attachments = const [],
-    bool canShowScreen = false,
-    bool canControlPhone = false,
-    bool fromLive = false,
-    List<SpokenTurn> callContext = const [],
-    List<SpokenLine> spokenLines = const [],
-    bool resumeUpload = false,
-  }) async {
+  Future<SendReceipt> send(OutboxMessage message) async {
+    final OutboxMessage(:clientMessageId, :attachments) = message;
     Future<SendReceipt> submit(List<UploadWire>? uploads, {Uint8List? data}) {
       final params = SendParams(
         attachments: uploads,
         data: data,
-        conversationId: conversationId,
+        conversationId: message.conversationId,
         clientMessageId: clientMessageId,
-        text: text,
-        inboxCardId: inboxCardId,
-        canShowScreen: canShowScreen ? true : null,
-        canControlPhone: canControlPhone ? true : null,
-        fromLive: fromLive ? true : null,
-        callContext: [for (final turn in callContext) spokenTurnToWire(turn)],
-        spokenLines: [for (final line in spokenLines) spokenLineToWire(line)],
+        text: message.text,
+        inboxCardId: message.inboxCardId,
+        canShowScreen: message.canShowScreen ? true : null,
+        canControlPhone: message.canControlPhone ? true : null,
+        fromLive: message.fromLive ? true : null,
+        callContext: [
+          for (final turn in message.callContext) spokenTurnToWire(turn),
+        ],
+        spokenLines: [
+          for (final line in message.spokenLines) spokenLineToWire(line),
+        ],
       );
       return _callTyped(
         WireRequest.send(params).map(sendReceiptFromWire),
@@ -235,14 +224,19 @@ final class JsonRpcClientAdapter(
       ], data: data.takeBytes());
     }
 
-    final files = attachments.toList(growable: false);
     return await _stagedSends.withResource(() async {
-      final checksums = _checksums(files)..ignore();
-      final uploaded = resumeUpload ? await _uploadOffset(clientMessageId) : 0;
-      final chunks = await _uploadChunks(clientMessageId, files, uploaded);
+      final checksums = _checksums(attachments)..ignore();
+      final uploaded = message.attemptCount > 0
+          ? await _uploadOffset(clientMessageId)
+          : 0;
+      final chunks = await _uploadChunks(
+        clientMessageId,
+        attachments,
+        uploaded,
+      );
       final sha256 = await checksums;
       final receipt = submit([
-        for (final (index, file) in files.indexed)
+        for (final (index, file) in attachments.indexed)
           _uploadToWire(file, sha256: sha256[index]),
       ])..ignore();
       await Future.wait(chunks);
@@ -426,24 +420,14 @@ final class JsonRpcClientAdapter(
   Future<void> respond({
     required String promptId,
     required String conversationId,
-    String? choice,
-    List<String>? choices,
-    String? provider,
-    String? text,
-    bool skip = false,
-    bool cancel = false,
+    required ChatPromptResponse response,
   }) {
     return _callTyped(
       WireRequest.respond(
-        RespondParams(
+        promptResponseToWire(
+          response,
           promptId: promptId,
           conversationId: conversationId,
-          choice: choice,
-          choices: choices,
-          provider: provider,
-          text: text,
-          skip: skip,
-          cancel: cancel,
         ),
       ),
     );

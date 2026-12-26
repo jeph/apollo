@@ -2,12 +2,12 @@ package io.jeph.apollo.assistant
 
 import android.content.Context
 import android.graphics.Rect
-import android.util.Log
 import android.view.WindowManager
 import io.jeph.apollo.R
 import io.jeph.apollo.agent.agentName
 import io.jeph.apollo.assistant.orb.OrbPlace
 import io.jeph.apollo.overlay.floatingWindow
+import io.jeph.apollo.overlay.tryToAdd
 import kotlin.math.roundToInt
 
 /** Where the [bubble] is on the screen, and the [area] of the screen that may be used. */
@@ -101,11 +101,7 @@ internal class ApprovalCard(
         if (frame.parent != null) return windows.updateViewLayout(frame, params)
         frame.rest()
         params.title = context.getString(R.string.live_approval_window, context.agentName)
-        try {
-            windows.addView(frame, params)
-        } catch (error: WindowManager.BadTokenException) {
-            Log.w("ApprovalCard", "Android rejected the window", error)
-        }
+        val _ = windows.tryToAdd(frame, params)
     }
 
     fun hide() {

@@ -74,33 +74,19 @@ class const UpdatesEntry({super.key}) extends StatelessWidget {
     final view = UpdateScope.maybeOf(context);
     if (view == null) return const SizedBox.shrink();
     final colors = context.apolloColors;
-    return Padding(
-      padding: const EdgeInsets.only(top: 22),
-      child: ApolloGroupedCard(
-        rows: [
-          ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-            title: Text('Updates', style: ApolloTypography.body(colors)),
-            subtitle: Text(
-              _summary(view),
-              style: ApolloTypography.caption(colors),
-            ),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 8,
-              children: [
-                if (view.status?.version != null)
-                  Badge(
-                    backgroundColor: colors.accent,
-                    smallSize: _updateDotSize,
-                  ),
-                Icon(Icons.chevron_right_rounded, color: colors.ink2),
-              ],
-            ),
-            onTap: view.open,
-          ),
+    return ApolloSettingsEntry(
+      title: 'Updates',
+      subtitle: _summary(view),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 8,
+        children: [
+          if (view.status?.version != null)
+            Badge(backgroundColor: colors.accent, smallSize: _updateDotSize),
+          Icon(Icons.chevron_right_rounded, color: colors.ink2),
         ],
       ),
+      onTap: view.open,
     );
   }
 }
@@ -368,43 +354,28 @@ class const _Preferences({
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
     final mac = defaultTargetPlatform == TargetPlatform.macOS;
-    Widget toggle(
-      String label, {
-      required bool value,
-      required VoidCallback onTap,
-    }) => MergeSemantics(
-      child: Material(
-        type: MaterialType.transparency,
-        child: ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-          title: Text(label, style: ApolloTypography.body(colors)),
-          onTap: onTap,
-          trailing: ApolloSwitch(value: value, onChanged: (_) => onTap()),
-        ),
-      ),
-    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         ApolloGroupedCard(
           rows: [
-            toggle(
-              'Check daily',
+            ApolloSwitchTile(
+              title: 'Check daily',
               value: status.checks,
-              onTap: () => view.preferences(
+              onToggle: () => view.preferences(
                 checks: !status.checks,
                 downloads: status.downloads,
               ),
             ),
             if (status.checks)
-              toggle(
-                switch (defaultTargetPlatform) {
+              ApolloSwitchTile(
+                title: switch (defaultTargetPlatform) {
                   TargetPlatform.macOS => 'Install automatically',
                   TargetPlatform.windows => 'Download automatically',
                   _ => 'Auto-download on Wi-Fi',
                 },
                 value: status.downloads,
-                onTap: () => view.preferences(
+                onToggle: () => view.preferences(
                   checks: status.checks,
                   downloads: !status.downloads,
                 ),

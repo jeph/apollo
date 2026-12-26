@@ -6,6 +6,8 @@ import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/chat_widget_helpers.dart';
+
 final class _MemoryAgentNameRepository implements AgentNameRepository {
   new(this.stored);
 
@@ -81,10 +83,7 @@ void main() {
     testWidgets('should keep the field above a keyboard in landscape', (
       tester,
     ) async {
-      tester.view
-        ..physicalSize = const Size(914, 411)
-        ..devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      useWindowSize(const Size(914, 411));
       await pump(tester);
       await tester.tap(find.text('Agent name'));
       await tester.pumpAndSettle();

@@ -199,7 +199,7 @@ def _fit(
         inbox=tuple(inbox_rpc.to_rpc(card) for _, card in cards),
         inbox_revision=cards[-1][0] if cards else page.inbox_revision,
     )
-    if wire_models.fits_page(wire_models.sync_result_from_domain(result)):
+    if wire_models.fits_page(wire_models.from_domain(wire_models.SyncResult, result)):
         yield result
         return
     empty = rpc.SyncResponse(

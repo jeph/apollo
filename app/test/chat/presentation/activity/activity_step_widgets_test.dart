@@ -8,7 +8,6 @@ import 'package:apollo/chat/presentation/activity/activity_step_detail_sheet.dar
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:apollo/chat/presentation/external_links.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -122,25 +121,6 @@ List<ActivityStep> _sampleDinnerSteps() {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-
-  String? lastClipboardText;
-
-  setUp(() {
-    lastClipboardText = null;
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
-          if (call.method == 'Clipboard.setData') {
-            final args = call.arguments as Map<Object?, Object?>?;
-            lastClipboardText = args?['text'] as String?;
-          }
-          return null;
-        });
-  });
-
-  tearDown(() {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(SystemChannels.platform, null);
-  });
 
   group('ConversationScreen activity steps UI', () {
     testWidgets(
@@ -548,6 +528,7 @@ void main() {
       'should collapse persisted steps to Done summary, expand timeline, and '
       'copy formatted tool and thought details',
       (tester) async {
+        final copied = recordClipboard(tester);
         final t0 = DateTime.utc(2026, 12, 10, 19, 26);
         final opened = <Uri>[];
         final steps = _sampleDinnerSteps();
@@ -648,10 +629,7 @@ void main() {
         await tester.tap(find.text('Copy'));
         await tester.pump();
         expect(find.text('Copied'), findsOneWidget);
-        expect(
-          lastClipboardText,
-          contains('Osteria Lume (osterialume.example)'),
-        );
+        expect(copied(), contains('Osteria Lume (osterialume.example)'));
 
         await tester.tap(find.byTooltip('Close'));
         await tester.pumpAndSettle();
@@ -678,7 +656,7 @@ void main() {
 
         await tester.tap(find.text('Copy'));
         await tester.pump();
-        expect(lastClipboardText, contains('They want a table for four'));
+        expect(copied(), contains('They want a table for four'));
 
         await tester.tap(find.byTooltip('Close'));
         await tester.pumpAndSettle();
@@ -774,7 +752,6 @@ void main() {
       'should show active step label in ConversationsScreen while working',
       (tester) async {
         final stack = await TestChatStack.open();
-        addTearDown(stack.dispose);
         final t0 = stack.clock.now();
         await stack.controller.attachGateway(testGatewayTarget());
         await stack.service.waitForBackgroundSync();

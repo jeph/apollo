@@ -73,7 +73,6 @@ void main() {
     setUp(() async {
       stack = await TestChatStack.open();
     });
-    tearDown(() => stack.dispose());
 
     test('should search all of history while Hermes is connected', () async {
       await stack.messages.upsert(message(9));
@@ -235,7 +234,6 @@ void main() {
       await stack.service.connect(testGatewayTarget());
       stack.gatewayClient.onFetchHistory = serve;
     });
-    tearDown(() => stack.dispose());
 
     test('should open 2,000 messages back with two small requests', () async {
       await stack.messages.upsertAll(range(990, 1010));
@@ -594,7 +592,6 @@ void main() {
     late TestChatStack stack;
     setUp(() async {
       stack = await TestChatStack.open();
-      addTearDown(stack.dispose);
     });
 
     Conversation summary(int? read) => Conversation(
@@ -763,7 +760,6 @@ void main() {
       'should catch up on remote reads after an external reconnect',
       () async {
         final stack = await TestChatStack.open();
-        addTearDown(stack.dispose);
         Conversation summary(int? read) => Conversation(
           id: 'train',
           latestMessageId: 45,
@@ -789,7 +785,6 @@ void main() {
     late TestChatStack stack;
     setUp(() async {
       stack = await TestChatStack.open();
-      addTearDown(stack.dispose);
       await stack.service.connect(testGatewayTarget());
     });
 
@@ -826,8 +821,11 @@ void main() {
         elements: null,
       );
 
-      await stack.service.shareScreen('look-1', screen);
-      await stack.service.refuseScreen('look-2', ScreenCaptureFailure.blocked);
+      await stack.service.phoneAnswers.shareScreen('look-1', screen);
+      await stack.service.phoneAnswers.refuseScreen(
+        'look-2',
+        ScreenCaptureFailure.blocked,
+      );
 
       expect(stack.gatewayClient.sharedScreens, [
         (requestId: 'look-1', screen: screen),
@@ -843,7 +841,7 @@ void main() {
       );
 
       await expectLater(
-        stack.service.shareScreen('look-1', (
+        stack.service.phoneAnswers.shareScreen('look-1', (
           image: Uint8List.fromList([1, 2]),
           app: null,
           elements: null,
@@ -869,7 +867,6 @@ void main() {
       'should keep a retried steer out of history until Hermes injects it',
       () async {
         final stack = await TestChatStack.open();
-        addTearDown(stack.dispose);
         await stack.service.connect(testGatewayTarget());
         final item = await stack.service.enqueueMessage(
           conversationId: 'trip',
@@ -912,7 +909,6 @@ void main() {
     test('should keep files available to retry when a duplicate receipt '
         'omits their metadata', () async {
       final stack = await TestChatStack.open();
-      addTearDown(stack.dispose);
       await stack.service.connect(testGatewayTarget());
       stack.gatewayClient.onSendMessage = (request) async =>
           ChatSendReceipt(deduplicated: true);
@@ -951,7 +947,6 @@ void main() {
       final stack = await TestChatStack.open(
         sendError: const ChatSendRejectedException('refused'),
       );
-      addTearDown(stack.dispose);
       await stack.service.connect(testGatewayTarget());
       final upload = OutgoingAttachment(
         name: photo.name,
@@ -997,7 +992,6 @@ void main() {
     test('should accept the maximum file count at the byte limit and '
         'reject one extra byte before creating a thread', () async {
       final stack = await TestChatStack.open();
-      addTearDown(stack.dispose);
       final small = OutgoingAttachment(
         name: 'a',
         mimeType: 'text/plain',
@@ -1031,7 +1025,6 @@ void main() {
     test('should reject empty files, invalid paths, MIME and excessive counts '
         'before they reach the outbox', () async {
       final stack = await TestChatStack.open();
-      addTearDown(stack.dispose);
       final upload = OutgoingAttachment(
         name: photo.name,
         mimeType: photo.mimeType,
@@ -1079,8 +1072,7 @@ void main() {
       'should enqueue with client-generated IDs, dispatch over gateway, track '
       'turn activity, and reconcile incoming messages',
       () async {
-        final stack = TestChatStack.create();
-        addTearDown(stack.dispose);
+        final stack = await TestChatStack.open();
 
         await stack.service.connect(testGatewayTarget());
         final turnSequence = expectLater(
@@ -1182,10 +1174,9 @@ void main() {
     test(
       'should return outbox message to pending when gateway is unavailable',
       () async {
-        final stack = TestChatStack.create(
+        final stack = await TestChatStack.open(
           sendError: const ChatGatewayUnavailableException('relay down'),
         );
-        addTearDown(stack.dispose);
 
         final queued = await stack.service.enqueueNewConversation(
           'Offline prompt',
@@ -1211,10 +1202,9 @@ void main() {
     );
 
     test('should mark outbox message failed when send is rejected', () async {
-      final stack = TestChatStack.create(
+      final stack = await TestChatStack.open(
         sendError: const ChatSendRejectedException('message rejected'),
       );
-      addTearDown(stack.dispose);
 
       final queued = await stack.service.enqueueNewConversation(
         'Rejected prompt',
@@ -1239,10 +1229,49 @@ void main() {
       );
     });
 
+    test('should still end a turn when its reply could not be saved', () async {
+      final stack = await TestChatStack.open();
+      await stack.db.customStatement(
+        'CREATE TRIGGER full BEFORE INSERT ON messages '
+        "BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+      );
+      final errors = <Object>[];
+      await runZonedGuarded(() async {
+        await stack.service.connect(testGatewayTarget());
+        stack.gatewayClient
+          ..emitEvent(
+            const ChatTurnEvent(
+              conversationId: 'dinner',
+              status: ChatTurnStatus.started,
+            ),
+          )
+          ..emitEvent(
+            ChatIncomingMessageEvent(
+              IncomingChatMessage(
+                conversationId: 'dinner',
+                serverMessageId: 4,
+                role: ChatMessageRole.assistant,
+                content: 'Booked',
+                createdAt: DateTime.utc(2026),
+              ),
+            ),
+          )
+          ..emitEvent(
+            const ChatTurnEvent(
+              conversationId: 'dinner',
+              status: ChatTurnStatus.finished,
+            ),
+          );
+        await pumpEventQueue();
+      }, (error, _) => errors.add(error));
+
+      expect(stack.service.activeTurnConversations, isEmpty);
+      expect(errors.single.toString(), contains('disk full'));
+    });
+
     test('should accumulate deltas, replace on reset catch-up, reconcile on '
         'final assistant message, and ignore late deltas', () async {
-      final stack = TestChatStack.create();
-      addTearDown(stack.dispose);
+      final stack = await TestChatStack.open();
 
       await stack.service.connect(testGatewayTarget());
       final t0 = stack.clock.now();
@@ -1322,8 +1351,7 @@ void main() {
         String replacement, {
         required String? openConversationId,
       }) async {
-        final stack = TestChatStack.create();
-        addTearDown(stack.dispose);
+        final stack = await TestChatStack.open();
         await stack.service.connect(testGatewayTarget());
         stack.gatewayClient
           ..emitEvent(
@@ -1393,8 +1421,7 @@ void main() {
 
     test('should clear active turns and streaming drafts when gateway drops '
         'mid-turn and restore cleanly on reconnect catch-up', () async {
-      final stack = TestChatStack.create();
-      addTearDown(stack.dispose);
+      final stack = await TestChatStack.open();
 
       await stack.service.connect(testGatewayTarget());
       stack.gatewayClient
@@ -1443,8 +1470,7 @@ void main() {
 
     test('should send stopTurn, clear stale state when server reports '
         'stopped false, and reset stopping flag on error', () async {
-      final stack = TestChatStack.create();
-      addTearDown(stack.dispose);
+      final stack = await TestChatStack.open();
 
       await stack.service.connect(testGatewayTarget());
       stack.gatewayClient
@@ -1481,8 +1507,7 @@ void main() {
 
     test('should sync conversations on connect, apply live conversation '
         'events, and support rename and delete RPCs', () async {
-      final stack = TestChatStack.create();
-      addTearDown(stack.dispose);
+      final stack = await TestChatStack.open();
 
       final t0 = stack.clock.now();
 
@@ -1553,8 +1578,7 @@ void main() {
       'should background delta-sync cached conversations behind server, '
       'skip uncached and up-to-date ones, and reconcile rewound tails',
       () async {
-        final stack = TestChatStack.create(historyPageSize: 2);
-        addTearDown(stack.dispose);
+        final stack = await TestChatStack.open(historyPageSize: 2);
 
         final t0 = stack.clock.now();
         await stack.localStore.recordHistoryBatch([
@@ -1718,8 +1742,7 @@ void main() {
       'should verify newest page on open via fingerprint, paginate older '
       'pages, reconcile cached older edits, and reset state on disconnect',
       () async {
-        final stack = TestChatStack.create(historyPageSize: 2);
-        addTearDown(stack.dispose);
+        final stack = await TestChatStack.open(historyPageSize: 2);
 
         final sha256 = CryptographySha256Digest();
         final t0 = stack.clock.now();
@@ -1861,7 +1884,6 @@ void main() {
       'should merge a live emoji with the first conversation summary',
       () async {
         final stack = await TestChatStack.open();
-        addTearDown(stack.dispose);
         await stack.service.connect(testGatewayTarget());
         final time = stack.clock.now();
         final earlier = time.subtract(const Duration(hours: 1));
@@ -1914,7 +1936,6 @@ void main() {
       'should take a synced emoji without undoing a concurrent rename',
       () async {
         final stack = await TestChatStack.open();
-        addTearDown(stack.dispose);
         final time = stack.clock.now();
         stack.gatewayClient.syncedConversations = [
           Conversation(id: 'trip', title: 'Vacation', updatedAt: time),
@@ -1958,7 +1979,6 @@ void main() {
       'should retain live updates and deletions across a stale sync snapshot',
       () async {
         final stack = await TestChatStack.open();
-        addTearDown(stack.dispose);
         final time = stack.clock.now();
         final removed = Conversation(id: 'removed', updatedAt: time);
         stack.gatewayClient.syncedConversations = [
@@ -2018,7 +2038,6 @@ void main() {
       'should fill history gaps without overwriting concurrent live entries',
       () async {
         final stack = await TestChatStack.open();
-        addTearDown(stack.dispose);
         final time = stack.clock.now();
         IncomingChatMessage reply(int id, String text) => IncomingChatMessage(
           conversationId: 'thread',
@@ -2064,7 +2083,6 @@ void main() {
       'should discard a pending delta when the next sync deletes its thread',
       () async {
         final stack = await TestChatStack.open();
-        addTearDown(stack.dispose);
         final time = stack.clock.now();
         IncomingChatMessage reply(int id) => IncomingChatMessage(
           conversationId: 'thread',
@@ -2106,7 +2124,7 @@ void main() {
       late Map<String, Completer<ChatHistoryPage>> fetches;
 
       setUp(() async {
-        stack = TestChatStack.create();
+        stack = await TestChatStack.open();
         fetches = {};
         final now = stack.clock.now();
         final ids = [for (var i = 0; i < 6; i++) 'chat-$i'];
@@ -2135,8 +2153,6 @@ void main() {
         await stack.service.connect(testGatewayTarget());
         await pumpEventQueue();
       });
-
-      tearDown(() => stack.dispose());
 
       ChatHistoryPage reply(String id) => ChatHistoryPage(
         unchanged: false,
@@ -2200,8 +2216,7 @@ void main() {
 
     test('should cancel in-flight background delta sync on disconnect without '
         'writing stale pages', () async {
-      final stack = TestChatStack.create(historyPageSize: 2);
-      addTearDown(stack.dispose);
+      final stack = await TestChatStack.open(historyPageSize: 2);
 
       final t0 = stack.clock.now();
       await stack.localStore.recordHistoryBatch([
@@ -2261,7 +2276,7 @@ void main() {
       'should distinguish relay vs Hermes unreachability, back off reconnects '
       'exponentially, and preserve disconnectedSince across retries',
       () async {
-        final stack = TestChatStack.create(
+        final stack = await TestChatStack.open(
           initialTime: DateTime.utc(2026, 12, 10, 19, 21),
           connectError: const ChatGatewayUnavailableException(
             'TCP connection refused',
@@ -2271,7 +2286,6 @@ void main() {
             maxDelay: Duration(seconds: 4),
           ),
         );
-        addTearDown(stack.dispose);
 
         await stack.service.connect(testGatewayTarget());
 
@@ -2345,11 +2359,10 @@ void main() {
       'deduplicated receipts, and stop immediately if connection drops '
       'mid-flush',
       () async {
-        final stack = TestChatStack.create(
+        final stack = await TestChatStack.open(
           initialTime: DateTime.utc(2026, 12, 10, 19, 21),
           connectError: const ChatGatewayUnavailableException('plugin offline'),
         );
-        addTearDown(stack.dispose);
 
         await stack.service.connect(testGatewayTarget());
 
@@ -2456,8 +2469,7 @@ void main() {
 
     test('should not auto-flush rejected outbox messages on reconnect until '
         'explicitly retried with retryOutboxMessage', () async {
-      final stack = TestChatStack.create();
-      addTearDown(stack.dispose);
+      final stack = await TestChatStack.open();
 
       await stack.service.connect(testGatewayTarget());
       stack.gatewayClient.sendError = const ChatSendRejectedException(
@@ -2510,8 +2522,7 @@ void main() {
 
     test('should track failed turn state across transient disconnects and send '
         '/retry when retryFailedTurn is called', () async {
-      final stack = TestChatStack.create();
-      addTearDown(stack.dispose);
+      final stack = await TestChatStack.open();
 
       await stack.service.connect(testGatewayTarget());
       stack.gatewayClient
@@ -2565,7 +2576,6 @@ void main() {
     test('should suspend the connection after the background grace period and '
         'reconnect on foreground resume', () async {
       final stack = await TestChatStack.open();
-      addTearDown(stack.dispose);
 
       await stack.service.connect(testGatewayTarget());
       expect(stack.gatewayClient.connectedTargets, hasLength(1));
@@ -2594,7 +2604,6 @@ void main() {
       'should cancel pending background suspension when resumed early',
       () async {
         final stack = await TestChatStack.open();
-        addTearDown(stack.dispose);
 
         await stack.service.connect(testGatewayTarget());
         stack.service.setForeground(active: false, suspendConnection: true);
@@ -2612,7 +2621,6 @@ void main() {
       'should wait for an in-flight background disconnect before reconnecting',
       () async {
         final stack = await TestChatStack.open();
-        addTearDown(stack.dispose);
 
         await stack.service.connect(testGatewayTarget());
         final disconnectGate = Completer<void>();
@@ -2642,7 +2650,6 @@ void main() {
       'should scope pane and list notifications to affected conversations',
       () async {
         final stack = await TestChatStack.open();
-        addTearDown(stack.dispose);
 
         await stack.service.connect(testGatewayTarget());
         stack.controller.openConversation('conv-active');
@@ -2692,7 +2699,6 @@ void main() {
     test('should show a loaded conversation with its saved and queued messages '
         'at once', () async {
       final stack = await TestChatStack.open();
-      addTearDown(stack.dispose);
       final saved = await stack.messages.upsert(
         IncomingChatMessage(
           conversationId: 'trip',
@@ -2722,7 +2728,6 @@ void main() {
     test('should show the newest page of a long loaded conversation at once '
         'and offer its older messages', () async {
       final stack = await TestChatStack.open(historyPageSize: 2);
-      addTearDown(stack.dispose);
       final saved = [
         for (var id = 1; id <= 5; id++)
           await stack.messages.upsert(

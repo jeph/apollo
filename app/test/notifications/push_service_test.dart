@@ -188,19 +188,15 @@ void main() {
     String? revoked;
 
     setUp(() async {
-      stack = await TestChatStack.open();
-      client = stack.gatewayClient;
       messaging = _Messaging();
+      addTearDown(messaging.dispose);
+      stack = await TestChatStack.open();
+      addTearDown(() => push.dispose());
+      client = stack.gatewayClient;
       SharedPreferencesAsyncPlatform.instance =
           InMemorySharedPreferencesAsync.empty();
       consent = PushConsent(SharedPreferencesAsync());
       revoked = null;
-    });
-
-    tearDown(() async {
-      push.dispose();
-      await stack.dispose();
-      await messaging.dispose();
     });
 
     Future<PushService> createService(WidgetTester tester) async {

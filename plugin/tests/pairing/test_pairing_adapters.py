@@ -4,6 +4,7 @@ import argparse
 import datetime as dt
 import io
 import json
+import secrets
 import stat
 from typing import TYPE_CHECKING
 from urllib import parse as urllib_parse
@@ -65,12 +66,31 @@ def _make_file_backed_pairing_service(
         secrets_service=secrets_service,
         token_store=token_store,
         clock=lambda: now,
-        random_bytes=pairing_file_store.SecretsRandomBytesGenerator(),
+        random_bytes=secrets.token_bytes,
         relay_resolver=lambda: (
             None if relay_url is None else relay_domain.RelayConfig(relay_url)
         ),
     )
     return service, secrets_service, token_path
+
+
+def _run_cli(
+    service: pairing_domain.PairingService, *command: str
+) -> tuple[int, str, str]:
+    stdout = io.StringIO()
+    stderr = io.StringIO()
+    parser = argparse.ArgumentParser(prog="hermes apollo")
+    apollo_cli.configure_apollo_parser(
+        parser,
+        status_reporter_factory=_StubStatusReporter,
+        pairing_controller_factory=lambda: service,
+        render_qr=qr_adapter.render_terminal,
+        streams=pairing_cli.CliStreams(stdout=stdout, stderr=stderr),
+    )
+    args = parser.parse_args(command)
+    exit_code = args.func(args)
+    assert isinstance(exit_code, int)
+    return exit_code, stdout.getvalue(), stderr.getvalue()
 
 
 class TestFilePairingTokenStore:
@@ -159,7 +179,7 @@ class TestQrcodeTerminalRenderer:
             challenge_id="AAECAwQFBgcICQoLDA0ODw",
         ).encode_code()
 
-        rendered = qr_adapter.QrcodeTerminalRenderer().render_terminal(code)
+        rendered = qr_adapter.render_terminal(code)
         lines = rendered.splitlines()
 
         assert len(lines) >= 20
@@ -173,24 +193,12 @@ class TestPairingCli:
     ) -> None:
         now = dt.datetime(2026, 12, 11, 16, 0, tzinfo=UTC)
         service, _, token_path = _make_file_backed_pairing_service(tmp_path, now=now)
-        stdout = io.StringIO()
-        stderr = io.StringIO()
-        parser = argparse.ArgumentParser(prog="hermes apollo")
-        apollo_cli.configure_apollo_parser(
-            parser,
-            status_reporter_factory=_StubStatusReporter,
-            pairing_controller_factory=lambda: service,
-            qr_renderer=qr_adapter.QrcodeTerminalRenderer(),
-            streams=pairing_cli.CliStreams(stdout=stdout, stderr=stderr),
-        )
 
-        args = parser.parse_args(["pair", "--ttl", "120"])
-        exit_code = args.func(args)
+        exit_code, rendered, errors = _run_cli(service, "pair", "--ttl", "120")
 
         assert exit_code == 0
-        assert stderr.getvalue() == ""
+        assert errors == ""
         assert token_path.exists()
-        rendered = stdout.getvalue()
         assert "apollo://pair?" in rendered
         assert "Expires in 2 minutes" in rendered
         code_line = next(
@@ -205,19 +213,11 @@ class TestPairingCli:
     ) -> None:
         now = dt.datetime(2026, 12, 11, 16, 0, tzinfo=UTC)
         service, _, _ = _make_file_backed_pairing_service(tmp_path, now=now)
-        stdout = io.StringIO()
-        parser = argparse.ArgumentParser(prog="hermes apollo")
-        apollo_cli.configure_apollo_parser(
-            parser,
-            status_reporter_factory=_StubStatusReporter,
-            pairing_controller_factory=lambda: service,
-            qr_renderer=qr_adapter.QrcodeTerminalRenderer(),
-            streams=pairing_cli.CliStreams(stdout=stdout),
-        )
 
-        args = parser.parse_args(["pair", "--json"])
-        assert args.func(args) == 0
-        payload = json.loads(stdout.getvalue())
+        exit_code, output, _ = _run_cli(service, "pair", "--json")
+
+        assert exit_code == 0
+        payload = json.loads(output)
         assert payload["relay_url"] == "wss://relay.example.com"
         assert payload["ttl_seconds"] == pairing_domain.DEFAULT_PAIRING_TTL_SECONDS
         assert payload["pairing_code"].startswith("apollo://pair?v=1&")
@@ -232,21 +232,12 @@ class TestPairingCli:
             now=now,
             relay_url=None,
         )
-        stdout = io.StringIO()
-        stderr = io.StringIO()
-        parser = argparse.ArgumentParser(prog="hermes apollo")
-        apollo_cli.configure_apollo_parser(
-            parser,
-            status_reporter_factory=_StubStatusReporter,
-            pairing_controller_factory=lambda: service,
-            qr_renderer=qr_adapter.QrcodeTerminalRenderer(),
-            streams=pairing_cli.CliStreams(stdout=stdout, stderr=stderr),
-        )
 
-        args = parser.parse_args(["pair"])
-        assert args.func(args) == 1
-        assert stdout.getvalue() == ""
-        assert "not configured" in stderr.getvalue()
+        exit_code, output, errors = _run_cli(service, "pair")
+
+        assert exit_code == 1
+        assert output == ""
+        assert "not configured" in errors
 
     def test_should_list_and_revoke_devices_via_cli_subcommands(
         self,
@@ -258,18 +249,9 @@ class TestPairingCli:
             now=now,
         )
 
-        empty_out = io.StringIO()
-        parser = argparse.ArgumentParser(prog="hermes apollo")
-        apollo_cli.configure_apollo_parser(
-            parser,
-            status_reporter_factory=_StubStatusReporter,
-            pairing_controller_factory=lambda: service,
-            qr_renderer=qr_adapter.QrcodeTerminalRenderer(),
-            streams=pairing_cli.CliStreams(stdout=empty_out),
-        )
-        empty_args = parser.parse_args(["devices"])
-        assert empty_args.func(empty_args) == 0
-        assert "No paired devices" in empty_out.getvalue()
+        exit_code, output, _ = _run_cli(service, "devices")
+        assert exit_code == 0
+        assert "No paired devices" in output
 
         secrets_service.add_device(
             credentials_domain.PairedDevice(
@@ -282,18 +264,9 @@ class TestPairingCli:
             ),
         )
 
-        list_out = io.StringIO()
-        list_parser = argparse.ArgumentParser(prog="hermes apollo")
-        apollo_cli.configure_apollo_parser(
-            list_parser,
-            status_reporter_factory=_StubStatusReporter,
-            pairing_controller_factory=lambda: service,
-            qr_renderer=qr_adapter.QrcodeTerminalRenderer(),
-            streams=pairing_cli.CliStreams(stdout=list_out),
-        )
-        list_args = list_parser.parse_args(["devices", "--json"])
-        assert list_args.func(list_args) == 0
-        assert json.loads(list_out.getvalue()) == {
+        exit_code, output, _ = _run_cli(service, "devices", "--json")
+        assert exit_code == 0
+        assert json.loads(output) == {
             "devices": [
                 {
                     "device_id": "dev-iphone",
@@ -304,21 +277,11 @@ class TestPairingCli:
             ]
         }
 
-        revoke_out = io.StringIO()
-        revoke_err = io.StringIO()
-        revoke_parser = argparse.ArgumentParser(prog="hermes apollo")
-        apollo_cli.configure_apollo_parser(
-            revoke_parser,
-            status_reporter_factory=_StubStatusReporter,
-            pairing_controller_factory=lambda: service,
-            qr_renderer=qr_adapter.QrcodeTerminalRenderer(),
-            streams=pairing_cli.CliStreams(stdout=revoke_out, stderr=revoke_err),
-        )
-        revoke_args = revoke_parser.parse_args(["revoke", "Jeph's iPhone 📱"])
-        assert revoke_args.func(revoke_args) == 0
-        assert "Revoked" in revoke_out.getvalue()
+        exit_code, output, _ = _run_cli(service, "revoke", "Jeph's iPhone 📱")
+        assert exit_code == 0
+        assert "Revoked" in output
         assert service.list_devices() == ()
 
-        missing_args = revoke_parser.parse_args(["revoke", "Jeph's iPhone 📱"])
-        assert missing_args.func(missing_args) == 1
-        assert "no paired device matching" in revoke_err.getvalue()
+        exit_code, _, errors = _run_cli(service, "revoke", "Jeph's iPhone 📱")
+        assert exit_code == 1
+        assert "no paired device matching" in errors

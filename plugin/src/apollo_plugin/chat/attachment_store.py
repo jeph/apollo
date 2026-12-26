@@ -23,9 +23,7 @@ class AttachmentRow(sqlalchemy_db.ApolloSqlBase):
         sqlalchemy.Index("attachment_message", "conversation_id", "message_key"),
     )
 
-    row_id: sa_orm.Mapped[int] = cast(
-        "sa_orm.Mapped[int]", sa_orm.mapped_column(primary_key=True)
-    )
+    row_id: sa_orm.Mapped[sqlalchemy_db.RowId]
     attachment_id: sa_orm.Mapped[str] = cast(
         "sa_orm.Mapped[str]", sa_orm.mapped_column(unique=True)
     )

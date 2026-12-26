@@ -32,7 +32,6 @@ void main() {
     closed = [];
     place = AssistantPlace.chat;
   });
-  tearDown(() => stack.dispose());
 
   Conversation summary(
     String id, {

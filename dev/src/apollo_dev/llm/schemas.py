@@ -12,9 +12,7 @@ from apollo_dev.llm import domain
 _HTTP_OK = 200
 
 
-class ToolCallInputDto(pydantic.BaseModel):
-    model_config = pydantic.ConfigDict(extra="forbid")
-
+class ToolCallInputDto(fakes_schemas.StrictDto):
     id: pydantic.StrictStr = pydantic.Field(min_length=1)
     name: pydantic.StrictStr = pydantic.Field(min_length=1)
     arguments: pydantic.StrictStr | dict[str, Any] = pydantic.Field(
@@ -48,9 +46,7 @@ class ToolCallInputDto(pydantic.BaseModel):
         )
 
 
-class ScriptedReplyInputDto(pydantic.BaseModel):
-    model_config = pydantic.ConfigDict(extra="forbid")
-
+class ScriptedReplyInputDto(fakes_schemas.StrictDto):
     content: pydantic.StrictStr = ""
     reasoning_content: pydantic.StrictStr = ""
     tool_calls: tuple[ToolCallInputDto, ...] = ()
@@ -101,64 +97,46 @@ class ScriptedReplyInputDto(pydantic.BaseModel):
         )
 
 
-class QueueRepliesRequestDto(pydantic.BaseModel):
-    model_config = pydantic.ConfigDict(extra="forbid")
-
+class QueueRepliesRequestDto(fakes_schemas.StrictDto):
     replies: tuple[ScriptedReplyInputDto, ...] = pydantic.Field(min_length=1)
 
 
-class LlmHealthResponseDto(pydantic.BaseModel):
-    model_config = pydantic.ConfigDict(extra="forbid")
-
+class LlmHealthResponseDto(fakes_schemas.StrictDto):
     status: Literal["ok"]
     model: pydantic.StrictStr = pydantic.Field(min_length=1)
 
 
-class ModelEntryDto(pydantic.BaseModel):
-    model_config = pydantic.ConfigDict(extra="forbid")
-
+class ModelEntryDto(fakes_schemas.StrictDto):
     id: pydantic.StrictStr = pydantic.Field(min_length=1)
     object: Literal["model"]
     owned_by: pydantic.StrictStr
 
 
-class ModelsResponseDto(pydantic.BaseModel):
-    model_config = pydantic.ConfigDict(extra="forbid")
-
+class ModelsResponseDto(fakes_schemas.StrictDto):
     object: Literal["list"]
     data: tuple[ModelEntryDto, ...]
 
 
-class QueueResponseDto(pydantic.BaseModel):
-    model_config = pydantic.ConfigDict(extra="forbid")
-
+class QueueResponseDto(fakes_schemas.StrictDto):
     queued: pydantic.StrictInt = pydantic.Field(ge=1)
 
 
-class ResetResponseDto(pydantic.BaseModel):
-    model_config = pydantic.ConfigDict(extra="forbid")
-
+class ResetResponseDto(fakes_schemas.StrictDto):
     status: Literal["reset"]
 
 
-class RecordedMessageDto(pydantic.BaseModel):
-    model_config = pydantic.ConfigDict(extra="forbid")
-
+class RecordedMessageDto(fakes_schemas.StrictDto):
     role: pydantic.StrictStr
     content: pydantic.StrictStr
 
 
-class RecordedRequestDto(pydantic.BaseModel):
-    model_config = pydantic.ConfigDict(extra="forbid")
-
+class RecordedRequestDto(fakes_schemas.StrictDto):
     model: pydantic.StrictStr
     stream: pydantic.StrictBool
     messages: tuple[RecordedMessageDto, ...]
 
 
-class RecordedRequestsResponseDto(pydantic.BaseModel):
-    model_config = pydantic.ConfigDict(extra="forbid")
-
+class RecordedRequestsResponseDto(fakes_schemas.StrictDto):
     requests: tuple[RecordedRequestDto, ...]
 
 

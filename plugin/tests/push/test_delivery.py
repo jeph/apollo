@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from cryptography.hazmat.primitives.ciphers import aead
-from tests.chat import hermes_store, stubs
+from tests.chat import fakes, hermes_store, stubs
 
 from apollo_plugin.chat import (
     conversations,
@@ -36,39 +36,17 @@ if TYPE_CHECKING:
     import sqlalchemy
 
 
-@dataclasses.dataclass
-class _Timer:
-    delay: float
-    callback: Callable[[], Coroutine[object, object, None]]
-    cancelled: bool = False
-
-    def cancel(self) -> None:
-        self.cancelled = True
-
-
-class _Scheduler:
-    def __init__(self) -> None:
-        self.timers: list[_Timer] = []
-
-    def schedule_later(
-        self,
-        delay_seconds: float,
-        callback: Callable[[], Coroutine[object, object, None]],
-    ) -> _Timer:
-        timer = _Timer(delay_seconds, callback)
-        self.timers.append(timer)
-        return timer
-
+class _Scheduler(fakes.ManualScheduler):
     def schedule_soon(
         self, callback: Callable[[], Coroutine[object, object, None]]
     ) -> None:
         self.schedule_later(0, callback)
 
     async def advance(self, seconds: float = service.ACK_SECONDS) -> None:
-        for timer in self.timers.copy():
+        for timer in self.delayed.copy():
             timer.delay -= seconds
             if timer.delay <= 0:
-                self.timers.remove(timer)
+                self.delayed.remove(timer)
                 if not timer.cancelled:
                     await timer.callback()
 

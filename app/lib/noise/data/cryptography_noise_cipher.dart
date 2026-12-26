@@ -13,82 +13,57 @@ typedef EphemeralKeyPairGenerator = Future<SimpleKeyPair> Function();
 final class CryptographyNoiseCipherFactory({
   final EphemeralKeyPairGenerator? _generateEphemeralKeyPair,
 }) implements NoiseCipherFactory {
-  final _keyExchange = X25519();
-  final _aeadCipher = Chacha20.poly1305Aead();
-  final _hashAlgorithm = Sha256();
-  final _macAlgorithm = Hmac.sha256();
+  final _primitives = _CryptoPrimitives();
+
   @override
   Future<NoiseCipherState> create(NoiseHandshakeConfig config) async {
-    final primitives = _CryptoPrimitives(
-      keyExchange: _keyExchange,
-      aeadCipher: _aeadCipher,
-      hashAlgorithm: _hashAlgorithm,
-      macAlgorithm: _macAlgorithm,
-    );
-    final symmetric = await _SymmetricState.initialize(primitives);
+    final symmetric = await _SymmetricState.initialize(_primitives);
     await symmetric.mixHash(config.prologue);
 
-    final keys = await _resolveStaticKeys(config, _keyExchange);
-    await symmetric.mixHash(keys.preMessagePublicKeyBytes);
+    final SimpleKeyPair? localStaticKeyPair;
+    final SimplePublicKey responderPublicKey;
+    switch (config) {
+      case NoiseInitiatorConfig(:final remoteStaticPublicKey):
+        localStaticKeyPair = null;
+        responderPublicKey = SimplePublicKey(
+          remoteStaticPublicKey,
+          type: KeyPairType.x25519,
+        );
+      case NoiseResponderConfig(:final localStaticPrivateKey):
+        localStaticKeyPair = await _primitives.keyExchange.newKeyPairFromSeed(
+          localStaticPrivateKey,
+        );
+        responderPublicKey = await localStaticKeyPair.extractPublicKey();
+    }
+    await symmetric.mixHash(Uint8List.fromList(responderPublicKey.bytes));
 
     return CryptographyNoiseCipherState._(
-      role: config.role,
-      psk: Uint8List.fromList(config.psk),
+      isInitiator: config is NoiseInitiatorConfig,
+      psk: config.psk,
       symmetric: symmetric,
-      primitives: primitives,
-      localStaticKeyPair: keys.localStaticKeyPair,
-      remoteStaticPublicKey: keys.remoteStaticPublicKey,
+      primitives: _primitives,
+      localStaticKeyPair: localStaticKeyPair,
+      responderPublicKey: responderPublicKey,
       generateEphemeralKeyPair:
-          _generateEphemeralKeyPair ?? _keyExchange.newKeyPair,
+          _generateEphemeralKeyPair ?? _primitives.keyExchange.newKeyPair,
     );
   }
 }
 
-Future<
-  ({
-    SimpleKeyPair? localStaticKeyPair,
-    SimplePublicKey? remoteStaticPublicKey,
-    Uint8List preMessagePublicKeyBytes,
-  })
->
-_resolveStaticKeys(NoiseHandshakeConfig config, X25519 keyExchange) async {
-  if (config.role == NoiseRole.initiator) {
-    final remoteBytes = Uint8List.fromList(config.remoteStaticPublicKey!);
-    return (
-      localStaticKeyPair: null,
-      remoteStaticPublicKey: SimplePublicKey(
-        remoteBytes,
-        type: KeyPairType.x25519,
-      ),
-      preMessagePublicKeyBytes: remoteBytes,
-    );
-  }
-
-  final localKeyPair = await keyExchange.newKeyPairFromSeed(
-    config.localStaticPrivateKey!,
-  );
-  final localPublic = await localKeyPair.extractPublicKey();
-  return (
-    localStaticKeyPair: localKeyPair,
-    remoteStaticPublicKey: null,
-    preMessagePublicKeyBytes: Uint8List.fromList(localPublic.bytes),
-  );
+final class _CryptoPrimitives() {
+  final keyExchange = X25519();
+  final aeadCipher = Chacha20.poly1305Aead();
+  final hashAlgorithm = Sha256();
+  final macAlgorithm = Hmac.sha256();
 }
-
-final class const _CryptoPrimitives({
-  required final X25519 keyExchange,
-  required final Chacha20 aeadCipher,
-  required final Sha256 hashAlgorithm,
-  required final Hmac macAlgorithm,
-});
 
 final class CryptographyNoiseCipherState._({
-  required final NoiseRole _role,
+  required final bool _isInitiator,
   required final Uint8List _psk,
   required final _SymmetricState _symmetric,
   required final _CryptoPrimitives _primitives,
   required final SimpleKeyPair? _localStaticKeyPair,
-  required final SimplePublicKey? _remoteStaticPublicKey,
+  required final SimplePublicKey _responderPublicKey,
   required final EphemeralKeyPairGenerator _generateEphemeralKeyPair,
 }) implements NoiseCipherState {
   SimpleKeyPair? _localEphemeralKeyPair;
@@ -117,7 +92,7 @@ final class CryptographyNoiseCipherState._({
       );
     }
 
-    if (_role == NoiseRole.initiator) {
+    if (_isInitiator) {
       return await _writeInitiatorMessage1(payload);
     }
     return await _writeResponderMessage2(payload);
@@ -133,10 +108,10 @@ final class CryptographyNoiseCipherState._({
       );
     }
 
-    if (_role == NoiseRole.responder) {
-      return await _readResponderMessage1(message);
+    if (_isInitiator) {
+      return await _readInitiatorMessage2(message);
     }
-    return await _readInitiatorMessage2(message);
+    return await _readResponderMessage1(message);
   }
 
   @override
@@ -173,7 +148,7 @@ final class CryptographyNoiseCipherState._({
     await _symmetric.mixKeyAndHash(_psk);
     final ephemeral = await _generateAndMixLocalEphemeral();
 
-    final sharedEs = await _dh(ephemeral.keyPair, _remoteStaticPublicKey!);
+    final sharedEs = await _dh(ephemeral.keyPair, _responderPublicKey);
     await _symmetric.mixKey(sharedEs);
 
     final encryptedPayload = await _symmetric.encryptAndHash(payload);
@@ -284,7 +259,7 @@ final class CryptographyNoiseCipherState._({
 
   Future<void> _finalizeHandshake() async {
     final (c1, c2) = await _symmetric.split();
-    if (_role == NoiseRole.initiator) {
+    if (_isInitiator) {
       _sendCipher = c1;
       _receiveCipher = c2;
     } else {

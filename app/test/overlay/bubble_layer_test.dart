@@ -62,11 +62,8 @@ void main() {
             return {'enabled': true, 'expanded': expanded};
           });
       bubbles = BubbleController(const AndroidBubbles(channel));
+      addTearDown(bubbles.dispose);
       await bubbles.initialize();
-    });
-    tearDown(() async {
-      bubbles.dispose();
-      await stack.dispose();
     });
     Future<void> event(
       WidgetTester tester,

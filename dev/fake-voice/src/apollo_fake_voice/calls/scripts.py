@@ -63,18 +63,8 @@ class Drop:
     pass
 
 
-type Step = (
-    WaitForSpeech
-    | WaitForSilence
-    | WaitForResult
-    | WaitForCue
-    | Wait
-    | Transcribe
-    | HandOver
-    | Say
-    | End
-    | Drop
-)
+type Pause = WaitForSpeech | WaitForSilence | WaitForResult | WaitForCue | Wait
+type Step = Pause | Transcribe | HandOver | Say | End | Drop
 
 
 @dataclasses.dataclass(frozen=True)

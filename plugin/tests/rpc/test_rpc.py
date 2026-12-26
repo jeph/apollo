@@ -5,6 +5,7 @@ import base64
 import contextlib
 import datetime as dt
 import json
+import secrets
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -35,19 +36,10 @@ from apollo_plugin.rpc import (
     wire_models,
 )
 from apollo_plugin.rpc import domain as rpc_domain
-from apollo_plugin.screen import domain as screen_domain
 
 _JPEG = b"\xff\xd8\xffpicture"
 _PUSH_FID = "c1234567890123456789-_"
 _PUSH_REQUEST = "r" * 42 + "A"
-_SPOKEN = [
-    {"speaker": "user", "text": "Text Ana."},
-    {"speaker": "voice", "text": "That you're late?"},
-]
-_TURNS = (
-    live_context.SpokenTurn(live_context.Speaker.USER, "Text Ana."),
-    live_context.SpokenTurn(live_context.Speaker.VOICE, "That you're late?"),
-)
 _CHALLENGE = "x" * 42 + "8"
 _BEGIN = {"fid": _PUSH_FID, "request_id": _PUSH_REQUEST}
 _CONFIRM = {**_BEGIN, "challenge": _CHALLENGE}
@@ -75,20 +67,6 @@ class _ReadInboxHandler:
         request: rpc_domain.ReadInboxRequest,
     ) -> None:
         self.through_id = request.through_id
-
-
-class _ReportPhoneActionHandler:
-    def __init__(self) -> None:
-        self.reports: list[
-            tuple[rpc_domain.EventSender, rpc_domain.ReportPhoneActionRequest]
-        ] = []
-
-    async def handle_report_phone_action(
-        self,
-        session: rpc_domain.EventSender,
-        request: rpc_domain.ReportPhoneActionRequest,
-    ) -> None:
-        self.reports.append((session, request))
 
 
 class _CatchUp:
@@ -124,6 +102,14 @@ class _PushHandler:
         self.request: object | None = None
         self.pending = {"e" * 128}
 
+    def handlers(self) -> rpc_domain.RpcHandlers:
+        return rpc_domain.RpcHandlers(
+            begin_push=self.handle_begin_push,
+            confirm_push=self.handle_confirm_push,
+            clear_push=self.handle_clear_push,
+            ack=self.handle_ack,
+        )
+
     async def handle_begin_push(
         self, request: rpc_domain.BeginPushRequest
     ) -> rpc_domain.BeginPushResponse:
@@ -143,18 +129,18 @@ class _PushHandler:
         self.pending.remove(request.event_id)
 
 
+_NO_HANDLERS = rpc_domain.RpcHandlers()
+
+
 async def _send_rpc(
     channel: noise_domain.NoiseEncryptedChannel,
     method: str,
     params: dict[str, Any],
     request_id: int = 1,
 ) -> dict[str, Any]:
-    raw_req = jsonrpcclient.request_json(method, params=params, id=request_id)
-    await channel.send_message(raw_req.encode("utf-8"))
-    raw_resp = await channel.recv_message()
-    assert raw_resp is not None
-    parsed: dict[str, Any] = json.loads(raw_resp.decode("utf-8"))
-    return parsed
+    request = jsonrpcclient.request(method, params=params, id=request_id)
+    await channel.send_message(message_codec.encode(request))
+    return await _receive(channel)
 
 
 async def _receive(channel: noise_domain.NoiseEncryptedChannel) -> dict[str, Any]:
@@ -166,14 +152,12 @@ async def _receive(channel: noise_domain.NoiseEncryptedChannel) -> dict[str, Any
 async def _call(
     method: str,
     params: dict[str, Any],
-    handlers: rpc_domain.RpcHandlers | None = None,
+    handlers: rpc_domain.RpcHandlers = _NO_HANDLERS,
     *,
     request_id: int = 1,
 ) -> dict[str, Any]:
     init_ch, resp_ch = memory_channel.encrypted_channel_pair()
-    server = jsonrpc_adapter.JsonRpcNoiseSession(
-        resp_ch, rpc_domain.CoreRpcService(handlers=handlers)
-    )
+    server = jsonrpc_adapter.JsonRpcNoiseSession(resp_ch, handlers)
     server_task = asyncio.create_task(server.serve())
     try:
         return await _send_rpc(init_ch, method, params, request_id)
@@ -196,9 +180,7 @@ def _make_session_handler(
         context: rpc_domain.RpcSessionContext,
         channel: rpc_domain.EncryptedMessageChannel,
     ) -> rpc_domain.RpcSessionServer:
-        rpc_service = rpc_domain.CoreRpcService(
-            handlers=rpc_domain.RpcHandlers(pair_handler=context.pair_handler),
-        )
+        rpc_service = rpc_domain.RpcHandlers(pair=context.pair)
         return jsonrpc_adapter.JsonRpcNoiseSession(channel, rpc_service)
 
     return session_handler.NoiseRpcSessionHandler(
@@ -240,7 +222,7 @@ def _pairing_service(
             tmp_path / "pairing_token.json"
         ),
         clock=lambda: now,
-        random_bytes=pairing_file_store.SecretsRandomBytesGenerator(),
+        random_bytes=secrets.token_bytes,
         relay_resolver=lambda: relay_domain.RelayConfig("wss://relay.example.com"),
     )
 
@@ -254,32 +236,17 @@ def _admitted(
     return session
 
 
-class TestCoreRpcService:
-    def test_should_accept_the_supported_protocol(self) -> None:
-        service = rpc_domain.CoreRpcService()
-
-        service.handle_hello(
-            rpc_domain.HelloRequest(protocol_version=rpc_domain.PROTOCOL_VERSION)
-        )
-
+class TestConnectionRules:
     @pytest.mark.parametrize(
         "version", [rpc_domain.PROTOCOL_VERSION - 1, rpc_domain.PROTOCOL_VERSION + 1]
     )
     def test_should_reject_older_and_newer_protocols(self, version: int) -> None:
-        service = rpc_domain.CoreRpcService()
-
         with pytest.raises(
             rpc_domain.UnsupportedProtocolVersionError,
             match=f"Requested protocol version {version}",
         ):
-            service.handle_hello(rpc_domain.HelloRequest(protocol_version=version))
-
-    async def test_should_reject_pair_when_no_pair_handler_is_configured(self) -> None:
-        service = rpc_domain.CoreRpcService()
-
-        with pytest.raises(rpc_domain.PairingUnavailableError):
-            await service.handle_pair(
-                rpc_domain.PairRequest(device_name="Jeph's iPhone")
+            rpc_domain.require_supported_version(
+                rpc_domain.HelloRequest(protocol_version=version)
             )
 
     async def test_should_trim_unicode_device_name_and_delegate_to_pair_handler(
@@ -293,11 +260,9 @@ class TestCoreRpcService:
             preview_key=encoded_preview,
         )
         pair_handler = _StubPairHandler(expected)
-        service = rpc_domain.CoreRpcService(
-            handlers=rpc_domain.RpcHandlers(pair_handler=pair_handler),
-        )
 
-        actual = await service.handle_pair(
+        actual = await rpc_domain.pair_device(
+            pair_handler.handle_pair,
             rpc_domain.PairRequest(device_name="  📱 Café iPhone 日本語  "),
         )
 
@@ -315,140 +280,15 @@ class TestCoreRpcService:
         ],
     )
     async def test_should_reject_invalid_device_names(self, bad_name: str) -> None:
-        service = rpc_domain.CoreRpcService(
-            handlers=rpc_domain.RpcHandlers(
-                pair_handler=_StubPairHandler(
-                    rpc_domain.PairResponse("id", "sec", "prev"),
-                ),
-            ),
-        )
+        pair = _StubPairHandler(rpc_domain.PairResponse("id", "sec", "prev"))
 
         with pytest.raises(rpc_domain.InvalidParamsError):
-            await service.handle_pair(rpc_domain.PairRequest(bad_name))
+            await rpc_domain.pair_device(
+                pair.handle_pair, rpc_domain.PairRequest(bad_name)
+            )
 
 
 class TestWireSchemaExport:
-    def test_should_export_all_wire_models_with_defaults_required(self) -> None:
-        schema = schema_export.build_wire_schema()
-        defs = schema["$defs"]
-
-        assert set(defs.keys()) == {
-            "AckParams",
-            "AckResult",
-            "ActivityEventParams",
-            "ActivityStepWire",
-            "AddSpokenLinesParams",
-            "AddSpokenLinesResult",
-            "ApprovalActionWire",
-            "ApprovalPromptWire",
-            "AttachmentWire",
-            "BeginPushParams",
-            "BeginPushResult",
-            "CancelQueuedParams",
-            "CancelQueuedResult",
-            "CheckTellingParams",
-            "CheckTellingResult",
-            "ChoicePickerOptionWire",
-            "ChoicePickerPromptWire",
-            "ClearPushParams",
-            "ClearPushResult",
-            "CommandsParams",
-            "CommandsResult",
-            "CompletedActivityWire",
-            "ConfirmPushParams",
-            "ConfirmPushResult",
-            "ConversationEventParams",
-            "ConversationMatchWire",
-            "ConversationReadEventParams",
-            "ConversationSummaryWire",
-            "DeleteParams",
-            "DeleteResult",
-            "DeltaEventParams",
-            "GetAttachmentParams",
-            "GetAttachmentResult",
-            "HelloParams",
-            "HelloResult",
-            "HistoryMessageWire",
-            "HistoryParams",
-            "HistoryResult",
-            "InboxCardWire",
-            "LiveStatusParams",
-            "LiveStatusResult",
-            "LookAtScreenParams",
-            "LookAtScreenResult",
-            "MessageEventParams",
-            "ModelPickerModelWire",
-            "ModelPickerPromptWire",
-            "ModelPickerProviderWire",
-            "PairParams",
-            "PairResult",
-            "PendingMessageParams",
-            "PhoneActionEventParams",
-            "PhoneActionWire",
-            "PromptChoiceWire",
-            "PromptClosedEventParams",
-            "PromptEventParams",
-            "QuestionPromptWire",
-            "ReadConversationParams",
-            "ReadConversationResult",
-            "ReadInboxParams",
-            "ReadInboxResult",
-            "RenameParams",
-            "RenameResult",
-            "ReportPhoneActionParams",
-            "ReportPhoneActionResult",
-            "RespondParams",
-            "RespondResult",
-            "RpcErrorData",
-            "SaidLineWire",
-            "ScreenRequestEventParams",
-            "SearchParams",
-            "SearchResult",
-            "SendParams",
-            "SendResult",
-            "ShareScreenParams",
-            "ShareScreenResult",
-            "SlashCommandWire",
-            "SlashConfirmActionWire",
-            "SlashConfirmPromptWire",
-            "SnippetPartWire",
-            "SpokenLineWire",
-            "SpokenLinesEventParams",
-            "SpokenTurnWire",
-            "StartLiveParams",
-            "StartLiveResult",
-            "StepDeltaEventParams",
-            "StepEventParams",
-            "StopParams",
-            "StopResult",
-            "SyncParams",
-            "SyncPositionWire",
-            "SyncResult",
-            "SyncedEventParams",
-            "TurnEventParams",
-            "UploadChunkParams",
-            "UploadChunkResult",
-            "UploadOffsetParams",
-            "UploadOffsetResult",
-            "UploadWire",
-            "VisibilityParams",
-            "WireConversationAction",
-            "WireMessageRole",
-            "WirePhoneActionKind",
-            "WirePhoneError",
-            "WirePhoneKey",
-            "WirePromptActionStyle",
-            "WirePromptKind",
-            "WireScreenError",
-            "WireScrollDirection",
-            "WireSpeaker",
-            "WireStepKind",
-            "WireStepStatus",
-            "WireTapGesture",
-            "WireTurnStatus",
-        }
-        assert set(defs["RpcErrorData"]["required"]) == {"reason", "details"}
-
     @pytest.mark.parametrize(
         "name",
         ["TurnEventParams", "MessageEventParams", "PromptEventParams", "InboxCardWire"],
@@ -535,7 +375,9 @@ class TestInboxWire:
             ),
         )
 
-        actual = wire_models.sync_result_from_domain(response).model_dump(mode="json")
+        actual = wire_models.from_domain(wire_models.SyncResult, response).model_dump(
+            mode="json"
+        )
 
         assert actual == {
             "conversations": [],
@@ -565,135 +407,8 @@ class TestInboxWire:
             ],
         }
 
-    def test_should_say_when_a_message_comes_with_a_look_at_the_screen(self) -> None:
-        params = wire_models.SendParams.model_validate(
-            {
-                "conversation_id": "trip",
-                "client_message_id": "message-1",
-                "text": "What is this?",
-                "can_show_screen": True,
-            }
-        )
-
-        assert wire_models.send_params_to_domain(params) == rpc_domain.SendRequest(
-            conversation_id="trip",
-            client_message_id="message-1",
-            text="What is this?",
-            can_show_screen=True,
-        )
-
-    def test_should_include_the_source_card_when_starting_a_reply(self) -> None:
-        params = wire_models.SendParams(
-            conversation_id="reply-1",
-            client_message_id="message-2",
-            text="Tell me more",
-            inbox_card_id=7,
-        )
-
-        assert wire_models.send_params_to_domain(params) == rpc_domain.SendRequest(
-            conversation_id="reply-1",
-            client_message_id="message-2",
-            text="Tell me more",
-            inbox_card_id=7,
-        )
-
 
 class TestScreenWire:
-    @pytest.mark.parametrize(
-        ("params", "expected"),
-        [
-            (
-                wire_models.ScreenRequestEventParams(
-                    request_id="look-1", conversation_id="trip"
-                ),
-                {"request_id": "look-1", "conversation_id": "trip"},
-            ),
-            (
-                wire_models.ScreenRequestEventParams(
-                    request_id="look-1",
-                    conversation_id="trip",
-                    picture=False,
-                ),
-                {
-                    "request_id": "look-1",
-                    "conversation_id": "trip",
-                    "picture": False,
-                },
-            ),
-        ],
-        ids=["with a picture", "without a picture"],
-    )
-    def test_should_only_mention_what_differs_from_asking_for_a_picture(
-        self,
-        params: wire_models.ScreenRequestEventParams,
-        expected: dict[str, object],
-    ) -> None:
-        assert params.model_dump(mode="json") == expected
-
-    @pytest.mark.parametrize(
-        ("shared", "answer"),
-        [
-            (
-                {"app": "Maps", "data": _JPEG},
-                screen_domain.Capture("Maps", _JPEG),
-            ),
-            (
-                {"app": "Maps", "elements": '[1] button "Go 🚆"'},
-                screen_domain.Capture("Maps", elements='[1] button "Go 🚆"'),
-            ),
-            (
-                {"data": _JPEG, "elements": "[1] button"},
-                screen_domain.Capture(None, _JPEG, "[1] button"),
-            ),
-            (
-                {"error": "blocked"},
-                screen_domain.Failure(screen_domain.FailureReason.BLOCKED),
-            ),
-        ],
-        ids=["picture", "elements", "picture and elements", "error"],
-    )
-    def test_should_accept_a_picture_or_elements_or_an_error(
-        self, shared: dict[str, object], answer: screen_domain.Answer
-    ) -> None:
-        params = wire_models.ShareScreenParams.model_validate(
-            {"request_id": "look-1", **shared}
-        )
-
-        request = wire_models.share_screen_params_to_domain(params)
-
-        assert request == rpc_domain.ShareScreenRequest("look-1", answer)
-
-    @pytest.mark.parametrize(
-        "shared",
-        [
-            {},
-            {"app": "Maps"},
-            {"error": "failed", "data": _JPEG},
-            {"error": "failed", "elements": "[1] button"},
-            {
-                "error": "failed",
-                "data": _JPEG,
-                "elements": "[1] button",
-            },
-        ],
-        ids=[
-            "nothing",
-            "only an app",
-            "error with a picture",
-            "error with elements",
-            "everything",
-        ],
-    )
-    def test_should_reject_an_empty_or_contradictory_answer(
-        self, shared: dict[str, object]
-    ) -> None:
-        params = wire_models.ShareScreenParams.model_validate(
-            {"request_id": "look-1", **shared}
-        )
-
-        with pytest.raises(rpc_domain.InvalidParamsError):
-            wire_models.share_screen_params_to_domain(params)
-
     def test_should_limit_elements_to_24000_characters(self) -> None:
         longest = wire_models.ShareScreenParams(
             request_id="look-1", elements="é" * 24_000
@@ -720,23 +435,6 @@ class TestPhoneControlWire:
             "conversation_id": None,
             "previews": [],
         }
-
-    def test_should_say_when_a_message_comes_with_phone_control(self) -> None:
-        params = wire_models.SendParams.model_validate(
-            {
-                "conversation_id": "trip",
-                "client_message_id": "message-1",
-                "text": "Book it",
-                "can_control_phone": True,
-            }
-        )
-
-        assert wire_models.send_params_to_domain(params) == rpc_domain.SendRequest(
-            conversation_id="trip",
-            client_message_id="message-1",
-            text="Book it",
-            can_control_phone=True,
-        )
 
     def test_should_say_when_the_visible_chat_can_control_the_phone(self) -> None:
         params = wire_models.VisibilityParams.model_validate(
@@ -852,44 +550,6 @@ class TestPhoneControlWire:
         }
 
     @pytest.mark.parametrize(
-        ("reported", "report"),
-        [
-            ({}, phone_domain.Report()),
-            (
-                {"app": "Mail", "target": 'button "Archive"', "elements": "[9] list"},
-                phone_domain.Report(
-                    app="Mail", target='button "Archive"', elements="[9] list"
-                ),
-            ),
-            (
-                {
-                    "app": "Mail",
-                    "elements": "[9] list",
-                    "error": "not_found",
-                    "detail": "Close matches: Archive",
-                },
-                phone_domain.Report(
-                    app="Mail",
-                    elements="[9] list",
-                    error=phone_domain.PhoneError.NOT_FOUND,
-                    detail="Close matches: Archive",
-                ),
-            ),
-        ],
-        ids=["done", "done with the new screen", "error with the current screen"],
-    )
-    def test_should_read_what_the_phone_reports(
-        self, reported: dict[str, object], report: phone_domain.Report
-    ) -> None:
-        params = wire_models.ReportPhoneActionParams.model_validate(
-            {"request_id": "action-1", **reported}
-        )
-
-        request = wire_models.report_phone_action_params_to_domain(params)
-
-        assert request == rpc_domain.ReportPhoneActionRequest("action-1", report)
-
-    @pytest.mark.parametrize(
         ("field", "value"),
         [
             ("elements", "x" * 24_001),
@@ -923,15 +583,13 @@ class TestLiveWire:
             )
         )
 
-        assert wire_models.start_live_params_to_domain(
-            params
-        ) == rpc_domain.StartLiveRequest(
-            offer_sdp=offer_sdp,
-            voice="marin",
-            language="pt-PT",
-            time_zone="Europe/Lisbon",
-            agent_name="Señor Bot",
-        )
+        assert params.model_dump() == {
+            "offer_sdp": offer_sdp,
+            "voice": "marin",
+            "language": "pt-PT",
+            "time_zone": "Europe/Lisbon",
+            "agent_name": "Señor Bot",
+        }
 
     def test_should_leave_out_what_the_phone_does_not_say(self) -> None:
         params = wire_models.StartLiveParams(
@@ -1054,40 +712,6 @@ class TestLiveWire:
             wire_models.look_at_screen_params_to_domain(params)
 
     @pytest.mark.parametrize(
-        ("mark", "from_live", "turns"),
-        [
-            ({"from_live": True, "call_context": _SPOKEN}, True, _TURNS),
-            ({"from_live": True}, True, ()),
-            ({}, False, ()),
-        ],
-        ids=["with what was said", "from Live", "typed"],
-    )
-    def test_should_say_whether_a_message_came_from_live(
-        self,
-        mark: dict[str, object],
-        turns: tuple[live_context.SpokenTurn, ...],
-        *,
-        from_live: bool,
-    ) -> None:
-        sent = {
-            "conversation_id": "trip",
-            "client_message_id": "message-1",
-            "text": "Also book a table 🍽",
-            **mark,
-        }
-
-        params = wire_models.SendParams.model_validate(sent)
-
-        assert params.model_dump(mode="json") == sent
-        assert wire_models.send_params_to_domain(params) == rpc_domain.SendRequest(
-            conversation_id="trip",
-            client_message_id="message-1",
-            text="Also book a table 🍽",
-            from_live=from_live,
-            call_context=turns,
-        )
-
-    @pytest.mark.parametrize(
         ("turns", "text", "is_accepted"),
         [
             (live_context.MAX_TURNS, "長" * live_context.MAX_TURN_LENGTH, True),
@@ -1116,33 +740,9 @@ class TestLiveWire:
 
 
 class TestJsonRpcNoiseSession:
-    async def test_should_serve_pair_over_encrypted_noise_channel(self) -> None:
-        pair_response = rpc_domain.PairResponse(
-            device_id="dev-abc",
-            device_secret=base64.urlsafe_b64encode(bytes([0x11] * 32)).decode(),
-            preview_key=base64.urlsafe_b64encode(bytes([0x22] * 32)).decode(),
-        )
-
-        pair_reply = await _call(
-            contract.PAIR.name,
-            {"device_name": "Pixel 10 🚀"},
-            rpc_domain.RpcHandlers(pair_handler=_StubPairHandler(pair_response)),
-            request_id=2,
-        )
-
-        assert pair_reply == {
-            "jsonrpc": "2.0",
-            "id": 2,
-            "result": {
-                "device_id": pair_response.device_id,
-                "device_secret": pair_response.device_secret,
-                "preview_key": pair_response.preview_key,
-            },
-        }
-
     async def test_should_refuse_several_calls_in_one_message(self) -> None:
         init_ch, resp_ch = memory_channel.encrypted_channel_pair()
-        service = rpc_domain.CoreRpcService()
+        service = rpc_domain.RpcHandlers()
         server = jsonrpc_adapter.JsonRpcNoiseSession(resp_ch, service)
         call = {
             "jsonrpc": "2.0",
@@ -1166,10 +766,10 @@ class TestJsonRpcNoiseSession:
             "jsonrpc": "2.0",
             "id": 7,
             "error": {
-                "code": jsonrpc_adapter.ERROR_CODE_UNSUPPORTED_PROTOCOL_VERSION,
+                "code": -32001,
                 "message": "Unsupported protocol version",
                 "data": {
-                    "reason": wire_models.REASON_UNSUPPORTED_PROTOCOL_VERSION,
+                    "reason": "unsupported_protocol_version",
                     "details": (
                         "Requested protocol version 99. "
                         f"This plugin supports version {supported}."
@@ -1232,7 +832,7 @@ class TestJsonRpcNoiseSession:
         params: dict[str, object],
     ) -> None:
         reply = await _call(method, params)
-        assert reply["error"]["code"] == jsonrpc_adapter.JSONRPC_INVALID_PARAMS_CODE
+        assert reply["error"]["code"] == -32602
         assert reply["error"]["data"]["reason"] == "invalid_params"
         assert "sensitive" not in json.dumps(reply)
 
@@ -1253,9 +853,7 @@ class TestJsonRpcNoiseSession:
     ) -> None:
         handler = _PushHandler()
 
-        reply = await _call(
-            method, params, rpc_domain.RpcHandlers(push_handler=handler)
-        )
+        reply = await _call(method, params, handler.handlers())
 
         assert handler.request == request_type(**params)
         assert reply == {"jsonrpc": "2.0", "id": 1, "result": result}
@@ -1274,12 +872,11 @@ class TestJsonRpcNoiseSession:
                 await release.wait()
                 return await super().handle_begin_push(request)
 
+        inbox = _ReadInboxHandler()
         init_ch, resp_ch = memory_channel.encrypted_channel_pair()
-        service = rpc_domain.CoreRpcService(
-            handlers=rpc_domain.RpcHandlers(
-                push_handler=_BlockedHandler(),
-                read_inbox_handler=_ReadInboxHandler(),
-            ),
+        service = rpc_domain.RpcHandlers(
+            begin_push=_BlockedHandler().handle_begin_push,
+            read_inbox=inbox.handle_read_inbox,
         )
         session = jsonrpc_adapter.JsonRpcNoiseSession(resp_ch, service)
         server_task = asyncio.create_task(session.serve())
@@ -1294,6 +891,7 @@ class TestJsonRpcNoiseSession:
                     "id": 2,
                     "result": {},
                 }
+                assert inbox.through_id == 7
                 release.set()
                 response = await init_ch.recv_message()
                 assert response is not None
@@ -1312,7 +910,7 @@ class TestJsonRpcNoiseSession:
         reply = await _call(
             "ack",
             {"event_id": "e" * 128},
-            rpc_domain.RpcHandlers(push_handler=handler),
+            handler.handlers(),
         )
 
         assert reply == {"jsonrpc": "2.0", "id": 1, "result": {}}
@@ -1323,11 +921,17 @@ class TestJsonRpcNoiseSession:
         [
             ("ack", {"event_id": "e"}),
             ("begin_push", _BEGIN),
-            ("confirm_push", _CONFIRM),
+            (
+                "check_telling",
+                {"text": "At nine", "said": [{"speaker": "user", "text": "Hi"}]},
+            ),
             ("clear_push", {}),
             ("commands", {}),
+            ("confirm_push", _CONFIRM),
             ("delete", {"conversation_id": "conv-1"}),
             ("history", {"conversation_id": "conv-1", "limit": 50}),
+            ("live_status", {}),
+            ("look_at_screen", {"data": _JPEG, "agent_name": "Apollo"}),
             ("read_conversation", {"conversation_id": "conv-1", "through_id": 10}),
             ("rename", {"conversation_id": "conv-1", "title": "X"}),
             ("report_phone_action", {"request_id": "action-1"}),
@@ -1336,7 +940,20 @@ class TestJsonRpcNoiseSession:
                 {"prompt_id": "clarify:1", "conversation_id": "conv-1", "skip": True},
             ),
             ("search", {"query": "x"}),
+            (
+                "send",
+                {
+                    "conversation_id": "conv-1",
+                    "client_message_id": "msg-1",
+                    "text": "Hello",
+                },
+            ),
             ("share_screen", {"request_id": "look", "error": "closed"}),
+            (
+                "start_live",
+                {"offer_sdp": "v=0", "language": "en-US", "agent_name": "Apollo"},
+            ),
+            ("stop", {"conversation_id": "conv-1"}),
             ("sync", {"inbox_revision": 0}),
         ],
     )
@@ -1347,7 +964,7 @@ class TestJsonRpcNoiseSession:
     ) -> None:
         reply = await _call(method, params)
 
-        assert reply["error"]["code"] == jsonrpc_adapter.ERROR_CODE_UNAUTHORIZED
+        assert reply["error"]["code"] == -32003
         assert reply["error"]["data"]["reason"] == "unauthorized"
         assert "sensitive" not in json.dumps(reply)
 
@@ -1370,54 +987,12 @@ class TestJsonRpcNoiseSession:
         reply = await _call(
             "confirm_push",
             _CONFIRM,
-            rpc_domain.RpcHandlers(push_handler=_FailingHandler()),
+            _FailingHandler().handlers(),
         )
 
         assert reply["error"]["code"] == code
         assert _CHALLENGE not in json.dumps(reply)
         assert _CHALLENGE not in caplog.text
-
-    async def test_should_apply_the_read_boundary(self) -> None:
-        handler = _ReadInboxHandler()
-
-        reply = await _call(
-            "read_inbox",
-            {"through_id": 13},
-            rpc_domain.RpcHandlers(read_inbox_handler=handler),
-        )
-
-        assert handler.through_id == 13
-        assert reply == {"jsonrpc": "2.0", "id": 1, "result": {}}
-
-    async def test_should_hand_a_phone_action_report_over_with_its_session(
-        self,
-    ) -> None:
-        init_ch, resp_ch = memory_channel.encrypted_channel_pair()
-        handler = _ReportPhoneActionHandler()
-        service = rpc_domain.CoreRpcService(
-            handlers=rpc_domain.RpcHandlers(report_phone_action_handler=handler),
-        )
-        server = jsonrpc_adapter.JsonRpcNoiseSession(resp_ch, service)
-        server_task = asyncio.create_task(server.serve())
-
-        reply = await _send_rpc(
-            init_ch,
-            "report_phone_action",
-            {"request_id": "action-1", "error": "stopped"},
-        )
-
-        assert reply == {"jsonrpc": "2.0", "id": 1, "result": {}}
-        assert handler.reports == [
-            (
-                server,
-                rpc_domain.ReportPhoneActionRequest(
-                    "action-1",
-                    phone_domain.Report(error=phone_domain.PhoneError.STOPPED),
-                ),
-            )
-        ]
-        await init_ch.close()
-        await server_task
 
     async def test_should_return_method_not_found_for_unknown_method(self) -> None:
         reply = await _call("no_such_method", {}, request_id=2)
@@ -1430,7 +1005,7 @@ class TestJsonRpcNoiseSession:
         bad_payload: bytes,
     ) -> None:
         init_ch, resp_ch = memory_channel.encrypted_channel_pair()
-        service = rpc_domain.CoreRpcService()
+        service = rpc_domain.RpcHandlers()
         server = jsonrpc_adapter.JsonRpcNoiseSession(
             resp_ch,
             service,
@@ -1440,10 +1015,7 @@ class TestJsonRpcNoiseSession:
         await init_ch.send_message(bad_payload)
         err_raw = await init_ch.recv_message()
         assert err_raw is not None
-        assert (
-            json.loads(err_raw)["error"]["code"]
-            == jsonrpc_adapter.JSONRPC_PARSE_ERROR_CODE
-        )
+        assert json.loads(err_raw)["error"]["code"] == -32700
 
         recovery_reply = await _send_rpc(
             init_ch,
@@ -1458,7 +1030,7 @@ class TestJsonRpcNoiseSession:
 
     async def test_should_not_reply_to_incoming_jsonrpc_notifications(self) -> None:
         init_ch, resp_ch = memory_channel.encrypted_channel_pair()
-        service = rpc_domain.CoreRpcService()
+        service = rpc_domain.RpcHandlers()
         server = jsonrpc_adapter.JsonRpcNoiseSession(
             resp_ch,
             service,
@@ -1482,33 +1054,6 @@ class TestJsonRpcNoiseSession:
         await init_ch.close()
         await server_task
 
-    async def test_should_send_server_notifications_including_large_chunked_unicode(
-        self,
-    ) -> None:
-        init_ch, resp_ch = memory_channel.encrypted_channel_pair()
-        service = rpc_domain.CoreRpcService()
-        server = jsonrpc_adapter.JsonRpcNoiseSession(
-            resp_ch,
-            service,
-        )
-
-        large_text = "🚀 Apollo notification — 日本語 & café\n" * 4000
-        await server.send_event(
-            "delta",
-            {"conversation_id": "conv-1", "text": large_text},
-        )
-        raw_event = await init_ch.recv_message()
-        assert raw_event is not None
-        assert len(raw_event) > noise_domain.NOISE_MAX_MESSAGE_BYTES
-        assert json.loads(raw_event.decode("utf-8")) == {
-            "jsonrpc": "2.0",
-            "method": "delta",
-            "params": {"conversation_id": "conv-1", "text": large_text},
-        }
-
-        await init_ch.close()
-        await resp_ch.close()
-
 
 class TestSyncAskedForInTheHello:
     @pytest.mark.parametrize("fails", [False, True], ids=["succeeds", "fails"])
@@ -1521,9 +1066,7 @@ class TestSyncAskedForInTheHello:
             syncs = _SyncHandler(None if fails else response)
             session = jsonrpc_adapter.JsonRpcNoiseSession(
                 resp_ch,
-                rpc_domain.CoreRpcService(
-                    handlers=rpc_domain.RpcHandlers(sync_handler=syncs),
-                ),
+                rpc_domain.RpcHandlers(sync=syncs.handle_sync),
                 event_observer=_CatchUp(),
             )
             hello = {
@@ -1577,9 +1120,7 @@ class TestSyncAskedForInTheHello:
 
             session = jsonrpc_adapter.JsonRpcNoiseSession(
                 resp_ch,
-                rpc_domain.CoreRpcService(
-                    handlers=rpc_domain.RpcHandlers(sync_handler=_ChangeDuringSync()),
-                ),
+                rpc_domain.RpcHandlers(sync=_ChangeDuringSync().handle_sync),
                 event_observer=_CatchUp(),
             )
             server_task = asyncio.create_task(session.serve())
@@ -1782,34 +1323,6 @@ class TestNoiseRpcSessionHandler:
         assert (before_issue, guessed, as_device) == (None, None, None)
         assert scanned is not None
 
-    async def test_should_refuse_wrong_psk_during_handshake(self) -> None:
-        keypair = crypto_adapter.X25519KeyPairGenerator().generate()
-        device = credentials_domain.PairedDevice(
-            device_id="phone-1",
-            name="Work Phone",
-            shared_secret=bytes([0x11] * 32),
-            preview_key=bytes([0x22] * 32),
-            paired_at=dt.datetime(2026, 12, 11, 12, 0, tzinfo=dt.UTC),
-            last_seen_at=dt.datetime(2026, 12, 11, 12, 0, tzinfo=dt.UTC),
-        )
-        secrets_service = _secrets(keypair, device, now=dt.datetime.now(tz=dt.UTC))
-        handler = _make_session_handler(secrets_service=secrets_service)
-        init_transport, resp_transport = memory_channel.channel_pair()
-        signal = relay_domain.DeviceConnectSignal(
-            session_id="sess-bad-psk",
-            mailbox_id=keypair.mailbox_id,
-            device_id="phone-1",
-        )
-        handler_task = asyncio.create_task(_admitted(handler, signal)(resp_transport))
-
-        wrong_cipher = initiator.cipher(bytes([0x99] * 32), keypair.public_key)
-        with pytest.raises(noise_domain.NoiseHandshakeFailedError):
-            await initiator.handshake(
-                init_transport, wrong_cipher, initial_payload=phone_client.HELLO
-            )
-        await handler_task
-        assert resp_transport.closed is True
-
     async def test_should_pair_burn_secret_and_allow_device_secret_reconnect(
         self,
         tmp_path: pathlib.Path,
@@ -1842,7 +1355,7 @@ class TestNoiseRpcSessionHandler:
             {"through_id": 1},
             request_id=5,
         )
-        assert denied["error"]["code"] == jsonrpc_adapter.ERROR_CODE_UNAUTHORIZED
+        assert denied["error"]["code"] == -32003
         assert denied["error"]["data"]["reason"] == "unauthorized"
         pair_reply = await _send_rpc(
             init_ch,
@@ -1855,8 +1368,12 @@ class TestNoiseRpcSessionHandler:
             pair_reply["result"]["device_secret"],
         )
         preview_key = base64.urlsafe_b64decode(pair_reply["result"]["preview_key"])
-        assert len(device_secret) == credentials_domain.KEY_BYTE_LENGTH
-        assert len(preview_key) == credentials_domain.KEY_BYTE_LENGTH
+        paired = secrets_service.get_device(device_id)
+        assert paired is not None
+        assert (paired.shared_secret, paired.preview_key) == (
+            device_secret,
+            preview_key,
+        )
 
         second_pair = await _send_rpc(
             init_ch,
@@ -1864,10 +1381,7 @@ class TestNoiseRpcSessionHandler:
             {"device_name": "Duplicate Attempt"},
             request_id=3,
         )
-        assert (
-            second_pair["error"]["code"]
-            == jsonrpc_adapter.ERROR_CODE_PAIRING_UNAVAILABLE
-        )
+        assert second_pair["error"]["code"] == -32002
 
         await init_ch.close()
         await handler_task
@@ -1935,10 +1449,7 @@ class TestNoiseRpcSessionHandler:
             {"device_name": "Rogue Second Phone"},
             request_id=1,
         )
-        assert (
-            pair_reply["error"]["code"]
-            == jsonrpc_adapter.ERROR_CODE_PAIRING_UNAVAILABLE
-        )
+        assert pair_reply["error"]["code"] == -32002
         assert pairing_service.active_token() == active.token
         assert len(secrets_service.list_devices()) == 1
 

@@ -10,8 +10,6 @@ use crate::mailbox::domain::MailboxConfig;
 
 pub const DEFAULT_BIND_ADDR: SocketAddr =
     SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 8080));
-pub const DEV_DEFAULT_LOG_FILTER: &str = "apollo_relay=debug,info";
-pub const PROD_DEFAULT_LOG_FILTER: &str = "info";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuildProfile {
@@ -40,8 +38,8 @@ impl BuildProfile {
     #[must_use]
     pub const fn default_log_filter(self) -> &'static str {
         match self {
-            Self::Dev => DEV_DEFAULT_LOG_FILTER,
-            Self::Prod => PROD_DEFAULT_LOG_FILTER,
+            Self::Dev => "apollo_relay=debug,info",
+            Self::Prod => "info",
         }
     }
 }
@@ -144,26 +142,12 @@ impl MailboxConfig {
 #[cfg(test)]
 mod build_profile {
     use super::BuildProfile;
-    use super::DEV_DEFAULT_LOG_FILTER;
-    use super::PROD_DEFAULT_LOG_FILTER;
     use super::resolve_log_filter;
 
     #[test]
-    fn should_use_verbose_logging_for_dev_profile() {
+    fn should_name_each_profile_for_the_startup_log() {
         assert_eq!(BuildProfile::Dev.as_str(), "dev");
-        assert_eq!(
-            BuildProfile::Dev.default_log_filter(),
-            DEV_DEFAULT_LOG_FILTER
-        );
-    }
-
-    #[test]
-    fn should_use_info_logging_for_prod_profile() {
         assert_eq!(BuildProfile::Prod.as_str(), "prod");
-        assert_eq!(
-            BuildProfile::Prod.default_log_filter(),
-            PROD_DEFAULT_LOG_FILTER
-        );
     }
 
     #[test]

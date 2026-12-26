@@ -10,6 +10,9 @@ final RegExp _promptIdPattern = RegExp(
   '^[A-Za-z0-9][A-Za-z0-9._:-]{0,${maxChatIdentifierLength - 1}}\$',
 );
 final RegExp _whitespaceCollapsePattern = RegExp(r'\s+');
+final RegExp _disallowedControlCharsPattern = RegExp(
+  r'[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]',
+);
 final RegExp _invisibleTitleCharsPattern = RegExp(
   '[\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]',
 );
@@ -23,21 +26,14 @@ bool isValidClientMessageId(String raw) =>
 bool isValidPromptId(String raw) =>
     _validatePatternIdentifier(raw, _promptIdPattern) == null;
 
-String validateConversationId(String raw) {
-  final error = _conversationIdValidationError(raw);
-  if (error != null) {
-    throw ArgumentError.value(raw, 'conversationId', error);
-  }
-  return raw;
-}
+String validateConversationId(String raw) =>
+    _checked(raw, 'conversationId', _conversationIdValidationError(raw));
 
-String validateClientMessageId(String raw) {
-  final error = _identifierValidationError(raw);
-  if (error != null) {
-    throw ArgumentError.value(raw, 'clientMessageId', error);
-  }
-  return raw;
-}
+String validateClientMessageId(String raw) =>
+    _checked(raw, 'clientMessageId', _identifierValidationError(raw));
+
+String _checked(String raw, String name, String? error) =>
+    error == null ? raw : throw ArgumentError.value(raw, name, error);
 
 String? outgoingMessageValidationError(
   String raw, {
@@ -55,16 +51,14 @@ String? outgoingMessageValidationError(
 String validateOutgoingMessageText(
   String raw, {
   List<OutgoingAttachment> attachments = const [],
-}) {
-  final error = outgoingMessageValidationError(raw, attachments: attachments);
-  if (error != null) {
-    throw ArgumentError.value(raw, 'text', error);
-  }
-  return raw;
-}
+}) => _checked(
+  raw,
+  'text',
+  outgoingMessageValidationError(raw, attachments: attachments),
+);
 
 String? conversationTitleValidationError(String raw) {
-  if (_containsDisallowedControlChar(raw)) {
+  if (_disallowedControlCharsPattern.hasMatch(raw)) {
     return 'Title must not contain control characters';
   }
   final cleaned = _normalizeTitleText(raw);
@@ -77,31 +71,13 @@ String? conversationTitleValidationError(String raw) {
   return null;
 }
 
-String validateConversationTitle(String raw) {
-  final error = conversationTitleValidationError(raw);
-  if (error != null) {
-    throw ArgumentError.value(raw, 'title', error);
-  }
-  return _normalizeTitleText(raw);
-}
+String validateConversationTitle(String raw) => _normalizeTitleText(
+  _checked(raw, 'title', conversationTitleValidationError(raw)),
+);
 
 String _normalizeTitleText(String raw) {
   final stripped = raw.replaceAll(_invisibleTitleCharsPattern, '');
   return stripped.replaceAll(_whitespaceCollapsePattern, ' ').trim();
-}
-
-bool _containsDisallowedControlChar(String raw) {
-  for (final codePoint in raw.runes) {
-    final isAllowedWhitespace =
-        codePoint == 0x09 || codePoint == 0x0A || codePoint == 0x0D;
-    if (isAllowedWhitespace) {
-      continue;
-    }
-    if (codePoint < 0x20 || (codePoint >= 0x7F && codePoint <= 0x9F)) {
-      return true;
-    }
-  }
-  return false;
 }
 
 String messagePreviewSource(String content, List<AttachmentMetadata> files) {

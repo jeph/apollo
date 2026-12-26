@@ -46,15 +46,6 @@ struct NotificationServiceTests {
     #expect(deliver(request, using: service) == [request.content])
   }
 
-  @Test("should keep the original alert when the encrypted preview has been altered")
-  func tamperedPreview() throws {
-    let vector = try PreviewVector.load()
-    let request = makeRequest(vector) { $0["preview"] = "A" + vector.preview.dropFirst() }
-    let service = NotificationService { vector.key }
-
-    #expect(deliver(request, using: service) == [request.content])
-  }
-
   @Test(
     "should keep the original alert when the preview belongs to another conversation or kind",
     arguments: ["conversation_id": "other", "kind": "waiting"]

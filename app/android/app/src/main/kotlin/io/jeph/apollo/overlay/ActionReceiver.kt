@@ -6,10 +6,10 @@ import android.content.Intent
 import android.content.IntentFilter
 import androidx.core.content.ContextCompat
 
-/** Calls [onAction] for each broadcast of [action] while registered. */
+/** Calls [onAction] for each broadcast of one of the [actions] while registered. */
 internal class ActionReceiver(
     private val context: Context,
-    private val action: String,
+    private vararg val actions: String,
     private val exported: Boolean = false,
     private val onAction: () -> Unit
 ) : BroadcastReceiver() {
@@ -18,7 +18,8 @@ internal class ActionReceiver(
     fun register() {
         val flag =
             if (exported) ContextCompat.RECEIVER_EXPORTED else ContextCompat.RECEIVER_NOT_EXPORTED
-        ContextCompat.registerReceiver(context, this, IntentFilter(action), flag)
+        val filter = IntentFilter().apply { actions.forEach(::addAction) }
+        ContextCompat.registerReceiver(context, this, filter, flag)
     }
 
     fun unregister() = context.unregisterReceiver(this)

@@ -484,8 +484,7 @@ void main() {
     test('should erase both tiers without removing unrelated files', () async {
       final other = await File.fromUri(root.uri.resolve('other'))
           .writeAsBytes(audio);
-      final stack = TestChatStack.create(attachmentStore: store());
-      addTearDown(stack.dispose);
+      final stack = await TestChatStack.open(attachmentStore: store());
       stack.gatewayClient.downloads[_photo.id] = image;
       await stack.controller.downloadAttachment(_photo);
       stack.gatewayClient.downloads.clear();

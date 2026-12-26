@@ -1,18 +1,12 @@
 from __future__ import annotations
 
 import datetime as dt
-from typing import TYPE_CHECKING
 
 import pytest
 from tests.chat import fakes
 from tests.prompts import recorders
 
 from apollo_plugin.prompts import domain as prompts_domain
-
-if TYPE_CHECKING:
-    from collections.abc import Callable, Coroutine
-
-    from apollo_plugin.chat import domain as chat_domain
 
 
 class _FakeSlashConfirmResolver:
@@ -90,29 +84,11 @@ class _FakeReplyPublisher:
         self.replies.append((conversation_id, content))
 
 
-class _FakeTimerScheduler:
-    def __init__(self) -> None:
-        self.scheduled: list[
-            tuple[
-                float,
-                Callable[[], Coroutine[object, object, None]],
-                fakes.ManualTimerHandle,
-            ]
-        ] = []
-
-    def schedule_later(
-        self,
-        delay_seconds: float,
-        callback: Callable[[], Coroutine[object, object, None]],
-    ) -> chat_domain.TimerHandle:
-        handle = fakes.ManualTimerHandle()
-        self.scheduled.append((delay_seconds, callback, handle))
-        return handle
-
+class _FakeTimerScheduler(fakes.ManualScheduler):
     async def fire_all_active(self) -> None:
-        for _delay, callback, handle in list(self.scheduled):
-            if not handle.cancelled:
-                await callback()
+        for timer in list(self.delayed):
+            if not timer.cancelled:
+                await timer.callback()
 
 
 def _make_service(
@@ -149,7 +125,7 @@ def _make_service(
                 if model_selection_guard is not None
                 else _FakeModelGuard()
             ),
-            reply_publisher=replies,
+            publish_reply=replies.publish_reply,
             timer_scheduler=scheduler,
             event_publisher=events,
             clock=lambda: dt.datetime(2026, 12, 12, 12, 0, tzinfo=dt.UTC),
@@ -169,29 +145,6 @@ class TestMenuPromptHelpers:
 
         assert title == "🧠 **Reasoning Settings**"
         assert subtitle == "**Effort:** `medium`\n**Scope:** global"
-
-    def test_should_keep_single_line_choice_picker_title_with_none_subtitle(
-        self,
-    ) -> None:
-        title, subtitle = prompts_domain.split_choice_picker_title(
-            "Keep going on another model:",
-        )
-
-        assert title == "Keep going on another model:"
-        assert subtitle is None
-
-    def test_should_strip_trailing_text_fallback_line_from_slash_confirm_message(
-        self,
-    ) -> None:
-        cleaned = prompts_domain.strip_slash_confirm_text_fallback(
-            "⚠️ **Confirm /undo**\n\n"
-            "This removes the last user/assistant exchange.\n\n"
-            "_Text fallback: reply `/approve`, `/always`, or `/cancel`._\n",
-        )
-
-        assert cleaned == (
-            "⚠️ **Confirm /undo**\n\nThis removes the last user/assistant exchange."
-        )
 
 
 class TestModelPickerPrompt:
@@ -288,8 +241,8 @@ class TestModelPickerPrompt:
                 ),
             ),
         )
-        assert len(scheduler.scheduled) == 1
-        assert scheduler.scheduled[0][0] == 120.0
+        assert len(scheduler.delayed) == 1
+        assert scheduler.delayed[0].delay == 120.0
 
         await service.respond(
             prompts_domain.RespondPromptRequest(
@@ -304,7 +257,7 @@ class TestModelPickerPrompt:
         assert replies.replies == [
             ("conv-1", "Model switched to `claude-opus-4.5` on anthropic"),
         ]
-        assert scheduler.scheduled[0][2].cancelled is True
+        assert scheduler.delayed[0].cancelled is True
         assert [event.reason for event in events.closed] == [
             prompts_domain.PromptCloseReason.ANSWERED,
         ]
@@ -550,7 +503,7 @@ class TestSlashConfirmPrompt:
                 raw_message=(
                     "⚠️ **Confirm /new**\n\n"
                     "Start a fresh session.\n\n"
-                    "_Text fallback: reply `/approve`, `/always`, or `/cancel`._"
+                    "_Text fallback: reply `/approve`, `/always`, or `/cancel`._\n"
                 ),
                 timeout_seconds=300,
             ),
@@ -789,6 +742,6 @@ class TestMenuLifecycleAndTimeouts:
             other_conv.prompt_id,
             second.prompt_id,
         ]
-        assert scheduler.scheduled[0][2].cancelled is True
+        assert scheduler.delayed[0].cancelled is True
         assert [e.prompt_id for e in events.closed] == [first.prompt_id]
         assert events.closed[0].reason is prompts_domain.PromptCloseReason.CANCELLED

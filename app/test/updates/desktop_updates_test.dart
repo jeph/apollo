@@ -17,6 +17,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
+import '../support/chat_widget_helpers.dart';
+
 const _windows = 'apollo-v0.1.10-windows-x64.zip';
 const _digest =
     'sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
@@ -108,10 +110,7 @@ void main() {
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,
         );
-        tester.view
-          ..devicePixelRatio = 1
-          ..physicalSize = const Size(1180, 900);
-        addTearDown(tester.view.reset);
+        useWindowSize(const Size(1180, 900));
         final navigator = GlobalKey<NavigatorState>();
         final announcements = <String>[];
         var checks = 0;

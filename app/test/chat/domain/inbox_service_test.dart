@@ -25,7 +25,6 @@ void main() {
       'should resume after a broken page without losing unchanged chats',
       () async {
         final stack = await TestChatStack.open();
-        addTearDown(stack.dispose);
         final summary = Conversation(id: 'keep', updatedAt: stack.clock.now());
         stack.gatewayClient.onSync = (_, _, _, _) async =>
             syncSnapshot(conversations: [summary], conversationCursor: 'a:1');
@@ -66,7 +65,6 @@ void main() {
     );
     test('should preserve a newer thread link received during sync', () async {
       final stack = await TestChatStack.open();
-      addTearDown(stack.dispose);
       await stack.service.connect(target);
       final pending = stack.gatewayClient.pendingSync =
           Completer<ChatSyncSnapshot>();
@@ -87,7 +85,6 @@ void main() {
         final stack = await TestChatStack.open(
           sendError: const ChatSendRejectedException('Already linked'),
         );
-        addTearDown(stack.dispose);
         await stack.localStore.upsertInboxCards([card(5)]);
         final reply = await stack.service.enqueueNewConversation(
           'First reply',
@@ -112,7 +109,6 @@ void main() {
       'should flush offline reads and send the card ID only on the first reply',
       () async {
         final stack = await TestChatStack.open();
-        addTearDown(stack.dispose);
         final first = card(8);
         await stack.localStore.upsertInboxCards([first]);
         await stack.service.markInboxRead(8);
@@ -143,7 +139,6 @@ void main() {
       'should reconcile a live arrival and retry a failed read on sync',
       () async {
         final stack = await TestChatStack.open();
-        addTearDown(stack.dispose);
         await stack.service.connect(target);
         final arrival = stack.service.watchInbox().firstWhere(
           (cards) => cards.isNotEmpty,
@@ -171,7 +166,6 @@ void main() {
       'should preserve a draft if another device has already started a thread',
       () async {
         final stack = await TestChatStack.open();
-        addTearDown(stack.dispose);
         stack.controller.openInboxCard(card(2));
         await stack.localStore.upsertInboxCards([card(2, thread: 'remote')]);
         expect(await stack.controller.submitMessage('Hello'), isFalse);

@@ -1,21 +1,11 @@
 import 'package:apollo/config/domain/app_logger.dart';
+import 'package:apollo/shared/named_exception.dart';
 
-sealed class const NoiseSessionException(final String message)
-    implements Exception, LoggableError {
+sealed class const NoiseSessionException(super.message)
+    extends NamedException
+    implements LoggableError {
   @override
   String get logDetail => message;
-
-  String get errorType => switch (this) {
-    NoiseHandshakeFailedException() => 'NoiseHandshakeFailedException',
-    NoiseAuthenticationException() => 'NoiseAuthenticationException',
-    NoiseStateException() => 'NoiseStateException',
-    InvalidFrameException() => 'InvalidFrameException',
-    MessageTooLargeException() => 'MessageTooLargeException',
-    TruncatedMessageException() => 'TruncatedMessageException',
-  };
-
-  @override
-  String toString() => '$errorType: $message';
 }
 
 final class const NoiseHandshakeFailedException(super.message)

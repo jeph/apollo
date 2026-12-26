@@ -24,7 +24,6 @@ void main() {
     stack = await TestChatStack.open();
     opened = [];
   });
-  tearDown(() => stack.dispose());
 
   Future<void> connect(
     WidgetTester tester,

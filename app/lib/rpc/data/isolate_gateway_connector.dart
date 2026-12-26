@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:isolate';
-import 'dart:typed_data';
 
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
@@ -13,8 +12,6 @@ final class const IsolateGatewayConnector(
   @override
   Future<GatewayChannel> connect({
     required RelayConnectionTarget target,
-    required Uint8List psk,
-    required Uint8List remoteStaticPublicKey,
     SyncPosition? syncFrom,
   }) async {
     final channel = _IsolateGatewayChannel();
@@ -25,8 +22,6 @@ final class const IsolateGatewayConnector(
         events: channel.events,
         createConnector: _createConnector,
         target: target,
-        psk: psk,
-        remoteStaticPublicKey: remoteStaticPublicKey,
         syncFrom: syncFrom,
       ),
       onExit: channel.events,
@@ -42,8 +37,6 @@ typedef _ConnectionRequest = ({
   SendPort events,
   GatewayConnector Function() createConnector,
   RelayConnectionTarget target,
-  Uint8List psk,
-  Uint8List remoteStaticPublicKey,
   SyncPosition? syncFrom,
 });
 
@@ -180,8 +173,6 @@ Future<void> _relay(_ConnectionRequest request, ReceivePort commands) async {
   try {
     channel = await request.createConnector().connect(
       target: request.target,
-      psk: request.psk,
-      remoteStaticPublicKey: request.remoteStaticPublicKey,
       syncFrom: request.syncFrom,
     );
   } on Object catch (error, stackTrace) {

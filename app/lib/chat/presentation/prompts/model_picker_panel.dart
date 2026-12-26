@@ -140,9 +140,17 @@ class _ModelPickerPanelState() extends State<ModelPickerPanel> {
       ],
       for (final provider in widget.picker.providers) ...[
         const SizedBox(height: 8),
-        _ProviderOptionRow(
+        PromptOptionRow(
           key: ValueKey<String>('model-provider-${provider.slug}'),
-          provider: provider,
+          label: provider.name,
+          subtitle: provider.planLine,
+          detail: _formatProviderMeta(provider),
+          trailing: Icon(
+            Icons.chevron_right_rounded,
+            size: 18,
+            color: context.apolloColors.ink3,
+          ),
+          selected: provider.isCurrent,
           enabled: !widget.isSubmitting,
           onTap: () => _showProvider(provider),
         ),
@@ -152,12 +160,12 @@ class _ModelPickerPanelState() extends State<ModelPickerPanel> {
 
   List<Widget> _buildCrossProviderSearchBody(BuildContext context) {
     final colors = context.apolloColors;
-    final result = searchModelPickerAcrossProviders(
+    final matches = searchModelPickerAcrossProviders(
       widget.picker,
       _searchController.text,
     );
 
-    if (result.isEmpty) {
+    if (matches.isEmpty) {
       return _emptySearchResults(colors);
     }
 
@@ -166,16 +174,13 @@ class _ModelPickerPanelState() extends State<ModelPickerPanel> {
       Padding(
         padding: const EdgeInsets.fromLTRB(4, 0, 4, 2),
         child: Text(
-          formatCrossProviderSearchSummary(
-            result.matches.length,
-            result.matchedProviderCount,
-          ),
+          formatCrossProviderSearchSummary(matches),
           key: const ValueKey<String>('model-search-summary'),
           style: ApolloTypography.rowValue(colors)
               .copyWith(fontSize: 14, height: 20 / 14, color: colors.ink2),
         ),
       ),
-      for (final match in result.matches) ...[
+      for (final match in matches) ...[
         const SizedBox(height: 8),
         _ModelOptionRow(
           key: ValueKey<String>(
@@ -183,7 +188,7 @@ class _ModelPickerPanelState() extends State<ModelPickerPanel> {
           ),
           label: match.model.modelId,
           selected: match.provider.isCurrent && match.model.isCurrent,
-          metaText: _formatCrossProviderMeta(match),
+          detail: _formatCrossProviderMeta(match),
           enabled: !widget.isSubmitting,
           onTap: () => unawaited(
             _selectModel(
@@ -279,7 +284,7 @@ class _ModelPickerPanelState() extends State<ModelPickerPanel> {
           key: ValueKey<String>('model-option-${model.modelId}'),
           label: model.modelId,
           selected: model.isCurrent,
-          metaText: _formatModelMeta(model),
+          detail: _formatModelMeta(model),
           enabled: !widget.isSubmitting,
           onTap: () => unawaited(
             _selectModel(providerSlug: provider.slug, modelId: model.modelId),
@@ -294,6 +299,11 @@ String? _formatModelMeta(ChatModelPickerModel model) {
   final badge = model.usageBadge;
   if (!model.isCurrent) return badge;
   return badge == null ? 'Current' : 'Current · $badge';
+}
+
+String _formatProviderMeta(ChatModelPickerProvider provider) {
+  final count = formatProviderModelCount(provider.totalModels);
+  return provider.isCurrent ? 'Current · $count' : count;
 }
 
 String _formatCrossProviderMeta(ModelPickerSearchMatch match) {
@@ -478,87 +488,29 @@ class const _CurrentModelFactsLine({
   }
 }
 
-class const _ProviderOptionRow({
-  required final ChatModelPickerProvider provider,
-  required final bool enabled,
-  required final VoidCallback onTap,
-  super.key,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.apolloColors;
-    final countText = formatProviderModelCount(provider.totalModels);
-    final metaText = provider.isCurrent ? 'Current · $countText' : countText;
-
-    return PromptOptionRow(
-      selected: provider.isCurrent,
-      enabled: enabled,
-      onTap: onTap,
-      label: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            provider.name,
-            style: ApolloTypography.body(colors)
-                .copyWith(height: 22 / 16, fontWeight: FontWeight.w500),
-          ),
-          if (provider.planLine case final planLine?) ...[
-            const SizedBox(height: 2),
-            Text(
-              planLine,
-              style: ApolloTypography.caption(colors)
-                  .copyWith(color: colors.ink2),
-            ),
-          ],
-        ],
-      ),
-      detail: Text(
-        metaText,
-        style: ApolloTypography.sectionLabel(colors).copyWith(
-          fontWeight: provider.isCurrent ? FontWeight.w600 : FontWeight.w400,
-          color: provider.isCurrent ? colors.accent : colors.ink2,
-        ),
-      ),
-      trailing: Icon(Icons.chevron_right_rounded, size: 18, color: colors.ink3),
-    );
-  }
-}
-
 class const _ModelOptionRow({
   required final String label,
   required final bool selected,
   required final bool enabled,
   required final VoidCallback onTap,
-  final String? metaText,
+  final String? detail,
   super.key,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-
     return PromptOptionRow(
       selected: selected,
       enabled: enabled,
       onTap: onTap,
-      label: Text(
-        label,
-        style: ApolloTypography.mono(colors).copyWith(
-          fontSize: 13.5,
-          height: 20 / 13.5,
-          fontWeight: FontWeight.w500,
-          color: colors.ink,
-        ),
+      label: label,
+      labelStyle: ApolloTypography.mono(colors).copyWith(
+        fontSize: 13.5,
+        height: 20 / 13.5,
+        fontWeight: FontWeight.w500,
+        color: colors.ink,
       ),
-      detail: metaText == null
-          ? null
-          : Text(
-              metaText!,
-              style: ApolloTypography.sectionLabel(colors).copyWith(
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                color: selected ? colors.accent : colors.ink2,
-              ),
-            ),
+      detail: detail,
     );
   }
 }

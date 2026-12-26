@@ -11,32 +11,6 @@ import 'package:apollo/shared/clipboard_copy_feedback.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
-const IconData defaultActivityStepIcon = Icons.auto_awesome_rounded;
-
-IconData activityStepIconDataForKind(ActivityStepIconKind kind) {
-  return switch (kind) {
-    ActivityStepIconKind.thought => defaultActivityStepIcon,
-    ActivityStepIconKind.search => Icons.search_rounded,
-    ActivityStepIconKind.web => Icons.language_rounded,
-    ActivityStepIconKind.calendar => Icons.calendar_today_rounded,
-    ActivityStepIconKind.terminal => Icons.terminal_rounded,
-    ActivityStepIconKind.file => Icons.description_outlined,
-    ActivityStepIconKind.memory => Icons.psychology_alt_outlined,
-    ActivityStepIconKind.image => Icons.image_outlined,
-    ActivityStepIconKind.screen => Icons.center_focus_weak_rounded,
-    ActivityStepIconKind.question => Icons.help_outline_rounded,
-    ActivityStepIconKind.tool => Icons.build_outlined,
-  };
-}
-
-IconData activityStepIconData(ActivityStep step) {
-  return activityStepIconDataForKind(resolveActivityStepIconKind(step));
-}
-
-IconData activityStepIconDataFor(ActivityStep? step) {
-  return step == null ? defaultActivityStepIcon : activityStepIconData(step);
-}
-
 Future<void> showActivityStepDetailSheet(
   BuildContext context, {
   required ValueListenable<ActivityStep> step,
@@ -176,7 +150,7 @@ class const _DetailSheetHeader({
       children: [
         Expanded(
           child: IconHeader(
-            icon: activityStepIconData(step),
+            icon: activityStepIcon(step),
             iconColor: iconColor,
             title: formatCompletedStepTitle(step),
             subtitle: subtitle.isEmpty ? null : subtitle,

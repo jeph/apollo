@@ -1,5 +1,6 @@
 import 'package:apollo/live/domain/screen_reader.dart';
 import 'package:apollo/live/domain/screen_share.dart';
+import 'package:apollo/shared/value_equality.dart';
 import 'package:meta/meta.dart';
 
 /// What a call needs to share the screen.
@@ -22,13 +23,9 @@ sealed class const ScreenSharing();
 final class const NotSharing({
   /// Null when the user said no or ended it.
   final SharingProblem? problem,
-}) extends ScreenSharing {
+}) extends ScreenSharing with ValueEquality {
   @override
-  bool operator ==(Object other) =>
-      other is NotSharing && problem == other.problem;
-
-  @override
-  int get hashCode => problem.hashCode;
+  List<Object?> get fields => [problem];
 
   @override
   String toString() => 'NotSharing(${problem?.name})';
@@ -40,13 +37,9 @@ final class const AskingToShare() extends ScreenSharing;
 final class const Sharing({
   /// Why there is nothing to see at the moment.
   final ScreenObstacle? obstacle,
-}) extends ScreenSharing {
+}) extends ScreenSharing with ValueEquality {
   @override
-  bool operator ==(Object other) =>
-      other is Sharing && obstacle == other.obstacle;
-
-  @override
-  int get hashCode => obstacle.hashCode;
+  List<Object?> get fields => [obstacle];
 
   @override
   String toString() => 'Sharing(${obstacle?.name})';

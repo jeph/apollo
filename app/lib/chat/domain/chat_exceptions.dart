@@ -1,21 +1,8 @@
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
+import 'package:apollo/shared/named_exception.dart';
 
-sealed class const ChatException(final String message) implements Exception {
-  String get errorType => switch (this) {
-    ChatVersionMismatchException() => 'ChatVersionMismatchException',
-    ChatGatewayUnavailableException() => 'ChatGatewayUnavailableException',
-    ChatSendRejectedException() => 'ChatSendRejectedException',
-    ChatAttachmentUnavailableException() =>
-      'ChatAttachmentUnavailableException',
-    ChatConversationNotFoundException() => 'ChatConversationNotFoundException',
-    ChatConversationConflictException() => 'ChatConversationConflictException',
-    ChatUnauthorizedException() => 'ChatUnauthorizedException',
-  };
-
-  @override
-  String toString() => '$errorType: $message';
-}
+sealed class const ChatException(super.message) extends NamedException;
 
 final class const ChatGatewayUnavailableException(
   super.message, {

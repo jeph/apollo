@@ -21,36 +21,16 @@ class PushReply:
 
 
 def encode_push(request_id: int, push: push_domain.Request) -> str:
-    if isinstance(push, push_domain.Push):
-        return wire.Push(
-            id=request_id,
-            params=wire.PushParams(
-                device_id=push.device_id,
-                grant=push.grant,
-                conversation_id=push.conversation_id,
-                kind=push.kind,
-                message_id=push.message_id,
-                preview=push.preview,
-            ),
-        ).model_dump_json()
-    if isinstance(push, push_domain.BeginPush):
-        return wire.BeginPush(
-            id=request_id,
-            params=wire.BeginPushParams(
-                device_id=push.device_id,
-                fid=push.fid,
-                request_id=push.request_id,
-                grant=push.grant,
-            ),
-        ).model_dump_json()
-    return wire.ConfirmPush(
-        id=request_id,
-        params=wire.ConfirmPushParams(
-            device_id=push.device_id,
-            fid=push.fid,
-            request_id=push.request_id,
-            challenge=push.challenge,
-        ),
+    message: type[wire.Push | wire.BeginPush | wire.ConfirmPush]
+    match push:
+        case push_domain.Push():
+            message = wire.Push
+        case push_domain.BeginPush():
+            message = wire.BeginPush
+        case push_domain.ConfirmPush():
+            message = wire.ConfirmPush
+    return message.model_validate(
+        {"id": request_id, "params": push}, from_attributes=True
     ).model_dump_json()
 
 
@@ -114,13 +94,5 @@ def _parse_app_connect_params(raw_params: object) -> domain.AppConnectSignal:
         msg = "invalid app_connect params"
         raise ControlProtocolError(msg) from exc
     if isinstance(params, wire.DeviceConnect):
-        return domain.DeviceConnectSignal(
-            session_id=params.session_id,
-            mailbox_id=params.mailbox_id,
-            device_id=params.device_id,
-        )
-    return domain.ChallengeConnectSignal(
-        session_id=params.session_id,
-        mailbox_id=params.mailbox_id,
-        challenge_id=params.challenge_id,
-    )
+        return domain.DeviceConnectSignal(**dict(params))
+    return domain.ChallengeConnectSignal(**dict(params))

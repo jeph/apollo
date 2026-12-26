@@ -86,20 +86,8 @@ final class _Replay {
 
   void _serve(json_rpc_2.Peer peer) {
     _hermes = peer;
+    serveEmptySync(peer);
     peer
-      ..registerMethod(
-        'sync',
-        (json_rpc_2.Parameters _) => {
-          'conversations': <Object>[],
-          'prompts': <Object>[],
-          ...emptySyncMetadata,
-          'inbox': <Object>[],
-        },
-      )
-      ..registerMethod(
-        'commands',
-        (json_rpc_2.Parameters _) => {'commands': <Object>[]},
-      )
       ..registerMethod('history', (json_rpc_2.Parameters params) async {
         await _catchingUp?.future;
         final afterId = params['after_id'].asInt;

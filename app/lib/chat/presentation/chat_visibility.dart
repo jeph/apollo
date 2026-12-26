@@ -31,14 +31,12 @@ final class ChatVisibility(final void Function(VisibleChats) _send) {
   bool _scheduled = false;
 
   void primary(String? id, {required bool foreground}) {
-    if (_primary == id && _foreground == foreground) return;
     _primary = id;
     _foreground = foreground;
     _schedule();
   }
 
   void overlay(String? id, {required bool expanded}) {
-    if (_overlay == id && _expanded == expanded) return;
     _overlay = id;
     _expanded = expanded;
     _schedule();
@@ -58,15 +56,6 @@ final class ChatVisibility(final void Function(VisibleChats) _send) {
     String? live,
     String? telling,
   }) {
-    if (_assistant == id &&
-        _assistantOpen == open &&
-        _screen == screen &&
-        _canControlPhone == canControlPhone &&
-        _isScreenInUse == isScreenInUse &&
-        _live == live &&
-        _telling == telling) {
-      return;
-    }
     _assistant = id;
     _assistantOpen = open;
     _screen = screen;
@@ -79,11 +68,9 @@ final class ChatVisibility(final void Function(VisibleChats) _send) {
 
   void _row(Object owner, String? id, ChatSurface surface) {
     if (id == null) {
-      if (_rows.remove(owner) == null) return;
+      _rows.remove(owner);
     } else {
-      final row = (id: id, surface: surface);
-      if (_rows[owner] == row) return;
-      _rows[owner] = row;
+      _rows[owner] = (id: id, surface: surface);
     }
     _schedule();
   }

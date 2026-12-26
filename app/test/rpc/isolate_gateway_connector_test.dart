@@ -275,11 +275,7 @@ final class _Hermes {
     final channel = await performResponderHandshake(
       transport: transport,
       cipher: await CryptographyNoiseCipherFactory().create(
-        NoiseHandshakeConfig(
-          role: NoiseRole.responder,
-          psk: psk,
-          localStaticPrivateKey: _keys.privateKey,
-        ),
+        NoiseResponderConfig(psk: psk, localStaticPrivateKey: _keys.privateKey),
       ),
       compressor: rpcMessageCompressor(),
       framingConfig: framingConfig,
@@ -296,9 +292,9 @@ final class _Hermes {
       relayUri: relayUri,
       mailboxId: 'mbx',
       deviceId: 'dev',
+      psk: psk,
+      pluginPublicKey: _keys.publicKey,
     ),
-    psk: psk,
-    remoteStaticPublicKey: _keys.publicKey,
   );
 
   ChatGatewayTarget get chatTarget => ChatGatewayTarget(
@@ -368,11 +364,7 @@ Future<void> _connectAndExit((PairedGateway, SendPort) start) async {
     connector: IsolateGatewayConnector(webSocketGatewayConnector),
     rpcClientFactory: JsonRpcClientFactory(log: quietLogger),
     log: quietLogger,
-  ).connectAndNegotiate(
-    target: gateway.toConnectionTarget(),
-    psk: gateway.deviceSecret,
-    remoteStaticPublicKey: gateway.pluginPublicKey,
-  );
+  ).connectAndNegotiate(target: gateway.toConnectionTarget());
   Isolate.exit(connected);
 }
 
@@ -516,9 +508,9 @@ void main() {
             relayUri: Uri.parse('ws://127.0.0.1:$port'),
             mailboxId: 'mbx',
             deviceId: 'dev',
+            psk: Uint8List(32),
+            pluginPublicKey: (await generateX25519KeyPair()).publicKey,
           ),
-          psk: Uint8List(32),
-          remoteStaticPublicKey: (await generateX25519KeyPair()).publicKey,
         ),
         throwsA(isA<RpcTransportException>()),
       );
@@ -805,8 +797,6 @@ void main() {
       });
       final connected = await phone.service.connectAndNegotiate(
         target: hermes.pairing.toConnectionTarget(),
-        psk: hermes.pairing.deviceSecret,
-        remoteStaticPublicKey: hermes.pairing.pluginPublicKey,
       );
 
       await hermesSide.transport.close();
@@ -825,6 +815,28 @@ void main() {
       );
 
       expect(phone.log.entries.single.message, 'Could not connect to Hermes');
+    });
+
+    test('should blame Hermes when the handshake is interrupted', () async {
+      final hermes = await _Hermes.start(
+        (transport) => transport.socket.close(1001),
+      );
+
+      await expectLater(
+        client.connect(hermes.chatTarget),
+        throwsA(
+          isA<ChatGatewayUnavailableException>().having(
+            (error) => error.reason,
+            'reason',
+            ChatUnreachableReason.hermes,
+          ),
+        ),
+      );
+
+      expect(
+        phone.log.entries.single.error,
+        isA<NoiseHandshakeFailedException>(),
+      );
     });
 
     test('should log nothing when the app hangs up', () async {

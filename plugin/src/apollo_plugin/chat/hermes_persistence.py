@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import contextlib
 import dataclasses
 import json
 import re
@@ -12,9 +11,10 @@ from apollo_plugin.live import call_context
 from apollo_plugin.screen import notes as screen_notes
 
 if TYPE_CHECKING:
+    import contextlib
     import enum
     import pathlib
-    from collections.abc import Callable, Generator, Iterator, Sequence
+    from collections.abc import Callable, Iterator, Sequence
     from typing import TypeAlias
 
 STEER_DISPLAY_KIND = "steer"
@@ -173,37 +173,12 @@ if TYPE_CHECKING:
 
 
 @dataclasses.dataclass(frozen=True)
-class Queries:
-    session_query: Callable[..., object]
-    session_window: Callable[..., object]
-
-
-@dataclasses.dataclass(frozen=True)
 class Persistence:
     reader: PersistenceOpener
     writer: PersistenceOpener
-    queries: Queries
+    session_query: Callable[..., object]
+    session_window: Callable[..., object]
     media_root: Callable[[], pathlib.Path]
-
-    @contextlib.contextmanager
-    def open_reader(self, home: pathlib.Path) -> Generator[Store, None, None]:
-        with self.reader(home) as handle:
-            yield Store(handle, self.queries)
-
-    @contextlib.contextmanager
-    def open_writer(self, home: pathlib.Path) -> Generator[Store, None, None]:
-        with self.writer(home) as handle:
-            yield Store(handle, self.queries)
-
-
-@dataclasses.dataclass(frozen=True)
-class Store:
-    handle: PersistenceHandle
-    queries: Queries
-
-    @property
-    def sessions(self) -> SessionStoreHandle:
-        return self.handle.sessions
 
 
 def is_excluded_session(session: SessionRecord) -> bool:
@@ -225,7 +200,8 @@ def extract_text_content(raw_content: object) -> str:
 
 
 def collect_conversation_sessions(
-    store: Store,
+    persistence: Persistence,
+    store: PersistenceHandle,
     conversation_id: str,
 ) -> tuple[SessionRecord, ...]:
     entries = store.sessions.list_gateway_sessions(
@@ -244,7 +220,7 @@ def collect_conversation_sessions(
             session_keys.add(key)
 
     for session_key in session_keys:
-        for related in _sessions_for_key(store, session_key):
+        for related in _sessions_for_key(persistence, store, session_key):
             sessions_by_id.setdefault(related.session_id, related)
 
     ordered = sorted(
@@ -254,8 +230,10 @@ def collect_conversation_sessions(
     return tuple(ordered)
 
 
-def _sessions_for_key(store: Store, session_key: str) -> Iterator[SessionRecord]:
-    query = store.queries.session_query(
+def _sessions_for_key(
+    persistence: Persistence, store: PersistenceHandle, session_key: str
+) -> Iterator[SessionRecord]:
+    query = persistence.session_query(
         sources=(plugin_config.PLUGIN_NAME,),
         session_key=session_key,
         include_archived=True,
@@ -266,7 +244,7 @@ def _sessions_for_key(store: Store, session_key: str) -> Iterator[SessionRecord]
 
     offset = 0
     while True:
-        window = store.queries.session_window(
+        window = persistence.session_window(
             limit=SESSION_QUERY_PAGE_SIZE, offset=offset
         )
         batch = store.sessions.list_sessions(

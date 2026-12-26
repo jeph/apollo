@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 ActivityStep _step(
   String toolName, {
@@ -24,7 +25,7 @@ void _expectStep(ActivityStep step, String title, ActivityStepStatus status) {
   expect(formatLiveActivityLabel(step), title);
   expect(formatCompletedStepTitle(step), title);
   expect(resolveActivityStepStatus(step), status);
-  expect(resolveActivityStepIconKind(step), ActivityStepIconKind.screen);
+  expect(activityStepIcon(step), Icons.center_focus_weak_rounded);
   expect(extractStepSummaryDetail(step), isNull);
   expect(extractStepInputSection(step), isNull);
   expect(extractStepResult(step), isNull);

@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.PixelFormat
 import android.net.Uri
-import android.util.Log
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
@@ -76,7 +75,7 @@ internal class BubbleWindow(private val app: ApolloApplication, private val cont
     }
 
     fun show() {
-        if (container.parent != null || !windows.addPanel(container, params)) return
+        if (container.parent != null || !windows.tryToAdd(container, params)) return
         systemDialogs.register()
         flutter.attach()
         host.start()
@@ -142,17 +141,3 @@ internal class BubbleWindow(private val app: ApolloApplication, private val cont
 
 // Android restricts sending this broadcast. Overlays still receive it for Home and Recents.
 private const val SYSTEM_DIALOGS_CLOSED = "android.intent.action.CLOSE_SYSTEM_DIALOGS"
-
-private fun WindowManager.addPanel(panel: FrameLayout, params: WindowParams): Boolean = try {
-    addView(panel, params)
-    true
-} catch (error: WindowManager.BadTokenException) {
-    Log.w("BubbleWindow", "Android rejected the panel window", error)
-    false
-} catch (error: WindowManager.InvalidDisplayException) {
-    Log.w("BubbleWindow", "Android removed the overlay display", error)
-    false
-} catch (error: SecurityException) {
-    Log.w("BubbleWindow", "Android denied overlay access", error)
-    false
-}

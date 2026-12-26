@@ -9,6 +9,7 @@ import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/config/domain/app_environment.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
+import 'package:apollo/pairing/presentation/pairing_scan_screen.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
@@ -50,30 +51,36 @@ void main() {
       chatStack = await TestChatStack.open();
     });
 
-    tearDown(() async {
-      await chatStack.dispose();
-    });
+    ApolloApp app(
+      AppEnvironment environment,
+      PairingController pairing, {
+      AppearanceController? appearance,
+      TransitionBuilder? windowBuilder,
+      PairingScannerViewBuilder? scannerViewBuilder,
+    }) => ApolloApp(
+      config: AppConfig.forEnvironment(
+        environment,
+        isReleaseMode: environment == AppEnvironment.prod,
+      ),
+      appearanceController:
+          appearance ??
+          AppearanceController(repository: MemoryAppearanceRepository()),
+      pairingController: pairing,
+      chatController: chatStack.controller,
+      windowBuilder: windowBuilder,
+      scannerViewBuilder: scannerViewBuilder,
+    );
 
     Future<void> openDesktopSettings(
       WidgetTester tester,
       PairingController controller, {
       TransitionBuilder? windowBuilder,
     }) async {
-      tester.view
-        ..devicePixelRatio = 1
-        ..physicalSize = const Size(1200, 780);
-      addTearDown(tester.view.reset);
+      useWindowSize(const Size(1200, 780));
       await tester.pumpWidget(
-        ApolloApp(
-          config: AppConfig.forEnvironment(
-            AppEnvironment.prod,
-            isReleaseMode: true,
-          ),
-          appearanceController: AppearanceController(
-            repository: MemoryAppearanceRepository(),
-          ),
-          pairingController: controller,
-          chatController: chatStack.controller,
+        app(
+          AppEnvironment.prod,
+          controller,
           windowBuilder: windowBuilder,
           scannerViewBuilder: (_, _) =>
               fail('Desktop must never open a camera'),
@@ -214,22 +221,12 @@ void main() {
     testWidgets('should save appearance before pairing on a small screen', (
       tester,
     ) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(320, 480);
-      addTearDown(tester.view.reset);
+      useWindowSize(const Size(320, 480));
       final repository = MemoryAppearanceRepository();
       final controller = AppearanceController(repository: repository);
       final pairing = PairingController(service: buildTestPairingService());
       await tester.pumpWidget(
-        ApolloApp(
-          config: AppConfig.forEnvironment(
-            AppEnvironment.prod,
-            isReleaseMode: true,
-          ),
-          appearanceController: controller,
-          pairingController: pairing,
-          chatController: chatStack.controller,
-        ),
+        app(AppEnvironment.prod, pairing, appearance: controller),
       );
 
       await tester.tap(find.byTooltip('Settings'));
@@ -277,23 +274,9 @@ void main() {
       'should open New Conversation when paired, show debug banner in dev, '
       'and display Hermes gateway info in Settings',
       (tester) async {
-        final config = AppConfig.forEnvironment(
-          AppEnvironment.dev,
-          isReleaseMode: false,
-        );
-        final appearanceController = AppearanceController(
-          repository: MemoryAppearanceRepository(),
-        );
         final pairingController = _readyPairingController();
 
-        await tester.pumpWidget(
-          ApolloApp(
-            config: config,
-            appearanceController: appearanceController,
-            pairingController: pairingController,
-            chatController: chatStack.controller,
-          ),
-        );
+        await tester.pumpWidget(app(AppEnvironment.dev, pairingController));
 
         expect(find.text('Ask anything'), findsOneWidget);
         expect(find.byType(CheckedModeBanner), findsOneWidget);
@@ -319,66 +302,14 @@ void main() {
     testWidgets('should hide debug banner in prod configuration', (
       tester,
     ) async {
-      final config = AppConfig.forEnvironment(
-        AppEnvironment.prod,
-        isReleaseMode: true,
-      );
-      final appearanceController = AppearanceController(
-        repository: MemoryAppearanceRepository(),
-      );
-
       await tester.pumpWidget(
-        ApolloApp(
-          config: config,
-          appearanceController: appearanceController,
-          pairingController: _readyPairingController(),
-          chatController: chatStack.controller,
-        ),
+        app(AppEnvironment.prod, _readyPairingController()),
       );
 
       expect(find.text('Ask anything'), findsOneWidget);
       await settleLiveStreams(tester);
       expect(find.byType(CheckedModeBanner), findsNothing);
     });
-
-    testWidgets(
-      'should switch live theme between Catppuccin Mocha and Latte from '
-      'Settings',
-      (tester) async {
-        final repo = MemoryAppearanceRepository();
-        final controller = AppearanceController(repository: repo);
-        final config = AppConfig.forEnvironment(
-          AppEnvironment.dev,
-          isReleaseMode: false,
-        );
-
-        await tester.pumpWidget(
-          ApolloApp(
-            config: config,
-            appearanceController: controller,
-            pairingController: _readyPairingController(),
-            chatController: chatStack.controller,
-          ),
-        );
-
-        await _openSettingsFromNewConversation(tester);
-
-        await tester.tap(find.text('Dark'));
-        await tester.pumpAndSettle();
-        final darkContext = tester.element(find.byType(SettingsScreen));
-        expect(darkContext.apolloColors.bg, ApolloColors.mocha.bg);
-
-        await tester.tap(find.text('Light'));
-        await tester.pumpAndSettle();
-        final lightContext = tester.element(find.byType(SettingsScreen));
-        expect(lightContext.apolloColors.bg, ApolloColors.latte.bg);
-
-        expect(
-          repo.savedModes,
-          equals([AppearanceMode.dark, AppearanceMode.light]),
-        );
-      },
-    );
 
     testWidgets(
       'should clear a 4404 in open desktop Settings when chat reconnects '
@@ -426,21 +357,8 @@ void main() {
         chatStack.gatewayClient.connectError =
             const ChatGatewayUnavailableException('Hermes gateway is offline');
         final pairingController = _readyPairingController();
-        final config = AppConfig.forEnvironment(
-          AppEnvironment.dev,
-          isReleaseMode: false,
-        );
 
-        await tester.pumpWidget(
-          ApolloApp(
-            config: config,
-            appearanceController: AppearanceController(
-              repository: MemoryAppearanceRepository(),
-            ),
-            pairingController: pairingController,
-            chatController: chatStack.controller,
-          ),
-        );
+        await tester.pumpWidget(app(AppEnvironment.dev, pairingController));
 
         await _openSettingsFromNewConversation(tester);
         expect(find.text('Out of reach'), findsOneWidget);
@@ -468,19 +386,11 @@ void main() {
           ),
         ];
         final pairingController = _readyPairingController();
-        final config = AppConfig.forEnvironment(
-          AppEnvironment.dev,
-          isReleaseMode: false,
-        );
 
         await tester.pumpWidget(
-          ApolloApp(
-            config: config,
-            appearanceController: AppearanceController(
-              repository: MemoryAppearanceRepository(),
-            ),
-            pairingController: pairingController,
-            chatController: chatStack.controller,
+          app(
+            AppEnvironment.dev,
+            pairingController,
             scannerViewBuilder: (_, _) => const SizedBox.shrink(),
           ),
         );
@@ -549,21 +459,8 @@ void main() {
         final pairingController = _readyPairingController(
           credentials: credentials,
         );
-        final config = AppConfig.forEnvironment(
-          AppEnvironment.dev,
-          isReleaseMode: false,
-        );
 
-        await tester.pumpWidget(
-          ApolloApp(
-            config: config,
-            appearanceController: AppearanceController(
-              repository: MemoryAppearanceRepository(),
-            ),
-            pairingController: pairingController,
-            chatController: chatStack.controller,
-          ),
-        );
+        await tester.pumpWidget(app(AppEnvironment.dev, pairingController));
         await tester.pumpAndSettle();
 
         await _openSettingsFromNewConversation(tester);

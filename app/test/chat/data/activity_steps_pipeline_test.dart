@@ -152,7 +152,7 @@ void main() {
             unchanged: false,
             hasMore: false,
             messages: [
-              RpcHistoryMessage(
+              RpcMessage(
                 messageId: 7,
                 role: RpcMessageRole.assistant,
                 content: 'Done.',
@@ -309,7 +309,6 @@ void main() {
 
     test('should keep the server row when repairing an edited page', () async {
       final stack = await TestChatStack.open();
-      addTearDown(stack.dispose);
       final saved = await cacheReply(stack);
 
       await stack.localStore.reconcileHistoryPage(
@@ -345,7 +344,6 @@ void main() {
       'should keep cached activity when the history fingerprint matches',
       () async {
         final stack = await TestChatStack.open();
-        addTearDown(stack.dispose);
         final db = stack.db;
         final saved = await cacheReply(stack);
         final time = stack.clock.now();
@@ -378,7 +376,6 @@ void main() {
     test('should append streamed text to its live step and ignore text for '
         'unknown steps', () async {
       final stack = await TestChatStack.open();
-      addTearDown(stack.dispose);
       await stack.service.connect(testGatewayTarget());
 
       stack.gatewayClient
@@ -437,7 +434,6 @@ void main() {
     test('should keep live steps and the draft through a status notice and '
         'save the steps only with the reply', () async {
       final stack = await TestChatStack.open();
-      addTearDown(stack.dispose);
       final t0 = stack.clock.now();
       const search = ActivityStep(
         stepId: 'search',
@@ -509,7 +505,6 @@ void main() {
     test('should merge live step updates by stepId, save the steps of the '
         'reply, and clear live state on turn end or disconnect', () async {
       final stack = await TestChatStack.open();
-      addTearDown(stack.dispose);
       final t0 = stack.clock.now();
       await stack.service.connect(testGatewayTarget());
 

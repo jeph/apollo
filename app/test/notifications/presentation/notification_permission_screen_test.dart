@@ -5,6 +5,8 @@ import 'package:apollo/notifications/presentation/notification_permission_screen
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/chat_widget_helpers.dart';
+
 void main() {
   group('NotificationPermissionScreen', () {
     testWidgets('should block competing choices until permission resolves', (
@@ -48,11 +50,7 @@ void main() {
     testWidgets('should let users skip without a prompt at large text sizes', (
       tester,
     ) async {
-      tester.view
-        ..devicePixelRatio = 1
-        ..physicalSize = const Size(320, 480);
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+      useWindowSize(const Size(320, 480));
       final choices = <String>[];
       await tester.pumpWidget(
         MaterialApp(

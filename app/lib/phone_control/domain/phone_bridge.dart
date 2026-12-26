@@ -216,15 +216,15 @@ final class PhoneBridge({
       switch (request.event) {
         case final ChatScreenRequestEvent event:
           final screen = await _look(request, event);
-          return () => _requests.shareScreen(id, screen);
+          return () => _requests.phoneAnswers.shareScreen(id, screen);
         case ChatPhoneActionEvent(:final action):
           final result = await _perform(request, action);
-          return () => _requests.reportPhoneAction(id, result);
+          return () => _requests.phoneAnswers.reportPhoneAction(id, result);
       }
     } on ScreenCaptureFailure catch (reason) {
-      return () => _requests.refuseScreen(id, reason);
+      return () => _requests.phoneAnswers.refuseScreen(id, reason);
     } on PhoneControlFailure catch (failure) {
-      return () => _requests.reportPhoneFailure(id, failure);
+      return () => _requests.phoneAnswers.reportPhoneFailure(id, failure);
     } on Exception {
       return _failed(request, PhoneControlError.failed);
     }
@@ -238,11 +238,11 @@ final class PhoneBridge({
   _Reply _failed(_Request request, PhoneControlError whenNotDone) {
     final id = request.event.requestId;
     return switch (request.event) {
-      ChatScreenRequestEvent() => () => _requests.refuseScreen(
+      ChatScreenRequestEvent() => () => _requests.phoneAnswers.refuseScreen(
         id,
         ScreenCaptureFailure.failed,
       ),
-      ChatPhoneActionEvent() => () => _requests.reportPhoneFailure(
+      ChatPhoneActionEvent() => () => _requests.phoneAnswers.reportPhoneFailure(
         id,
         PhoneControlFailure(
           request.wasPassedOn ? PhoneControlError.interrupted : whenNotDone,

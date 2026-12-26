@@ -18,13 +18,9 @@ void main() {
     late TestChatStack stack;
 
     setUp(() async => stack = await TestChatStack.open());
-    tearDown(() => stack.dispose());
 
     Future<void> launch(WidgetTester tester, Size size) async {
-      tester.view
-        ..devicePixelRatio = 1
-        ..physicalSize = size;
-      addTearDown(tester.view.reset);
+      useWindowSize(size);
       tester.platformDispatcher.accessibilityFeaturesTestValue =
           const FakeAccessibilityFeatures(disableAnimations: true);
       addTearDown(

@@ -34,6 +34,6 @@ PROMPTS = domain.PromptDependencies(
     id_factory=UNUSED,
     slash_confirm_resolver=UNUSED,
     model_selection_guard=UNUSED,
-    reply_publisher=UNUSED,
+    publish_reply=UNUSED,
     timer_scheduler=UNUSED,
 )

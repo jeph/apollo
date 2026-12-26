@@ -45,3 +45,47 @@ class const ApolloSettingsNote(final String text, {super.key})
     );
   }
 }
+
+class const ApolloSettingsEntry({
+  required final String title,
+  required final String subtitle,
+  required final VoidCallback onTap,
+  required final Widget trailing,
+  super.key,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    return Padding(
+      padding: const EdgeInsets.only(top: 22),
+      child: ApolloGroupedCard(
+        rows: [
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+            title: Text(title, style: ApolloTypography.body(colors)),
+            subtitle: Text(subtitle, style: ApolloTypography.caption(colors)),
+            trailing: trailing,
+            onTap: onTap,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class const ApolloSwitchTile({
+  required final String title,
+  required final bool value,
+  required final VoidCallback onToggle,
+  super.key,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+      title: Text(title, style: ApolloTypography.body(context.apolloColors)),
+      onTap: onToggle,
+      trailing: ApolloSwitch(value: value, onChanged: (_) => onToggle()),
+    ),
+  );
+}

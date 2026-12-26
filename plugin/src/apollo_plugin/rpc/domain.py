@@ -3,7 +3,8 @@ from __future__ import annotations
 import dataclasses
 import enum
 import unicodedata
-from typing import TYPE_CHECKING, Protocol, TypeVar
+from collections.abc import Awaitable, Callable
+from typing import TYPE_CHECKING, Protocol, TypeAlias, TypeVar
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -16,6 +17,8 @@ if TYPE_CHECKING:
     from apollo_plugin.screen import domain as screen_domain
 
 _HandlerT = TypeVar("_HandlerT")
+_RequestT = TypeVar("_RequestT")
+_ResponseT = TypeVar("_ResponseT")
 
 PROTOCOL_VERSION = 1
 MAX_DEVICE_NAME_LENGTH = 128
@@ -498,7 +501,7 @@ class AuthenticatedDevice:
 @dataclasses.dataclass(frozen=True)
 class RpcSessionContext:
     authenticated_device: AuthenticatedDevice | None = None
-    pair_handler: PairHandler | None = None
+    pair: Handler[PairRequest, PairResponse] | None = None
 
 
 class RpcDomainError(Exception):
@@ -571,17 +574,11 @@ class LiveTooSlowError(RpcDomainError):
 
 
 class InvalidParamsError(RpcDomainError):
-    @classmethod
-    def empty_device_name(cls) -> InvalidParamsError:
-        return cls("device_name must not be empty")
+    pass
 
-    @classmethod
-    def device_name_too_long(cls, max_length: int) -> InvalidParamsError:
-        return cls(f"device_name must be at most {max_length} characters")
 
-    @classmethod
-    def device_name_control_chars(cls) -> InvalidParamsError:
-        return cls("device_name must not contain control characters")
+Handler: TypeAlias = Callable[[_RequestT], Awaitable[_ResponseT]]
+SessionHandler: TypeAlias = Callable[["EventSender", _RequestT], Awaitable[None]]
 
 
 class EncryptedMessageChannel(Protocol):
@@ -592,92 +589,11 @@ class EncryptedMessageChannel(Protocol):
     async def close(self) -> None: ...
 
 
-class PairHandler(Protocol):
-    async def handle_pair(self, request: PairRequest) -> PairResponse: ...
-
-
-class PushHandler(Protocol):
-    async def handle_begin_push(
-        self, request: BeginPushRequest
-    ) -> BeginPushResponse: ...
-
-    async def handle_confirm_push(self, request: ConfirmPushRequest) -> None: ...
-
-    async def handle_clear_push(self, request: ClearPushRequest) -> None: ...
-
-    async def handle_ack(self, request: AckRequest) -> None: ...
-
-
-class SendHandler(Protocol):
-    async def handle_send(self, request: SendRequest) -> SendResponse: ...
-
-
-class GetAttachmentHandler(Protocol):
-    async def handle_get_attachment(
-        self, request: GetAttachmentRequest
-    ) -> GetAttachmentResponse: ...
-
-
-class AddSpokenLinesHandler(Protocol):
-    async def handle_add_spoken_lines(self, request: AddSpokenLinesRequest) -> None: ...
-
-
-class CancelQueuedHandler(Protocol):
-    async def handle_cancel_queued(
-        self, request: CancelQueuedRequest
-    ) -> CancelQueuedResponse: ...
-
-
-class StopHandler(Protocol):
-    async def handle_stop(self, request: StopRequest) -> StopResponse: ...
-
-
-class SyncHandler(Protocol):
-    async def handle_sync(self, request: SyncRequest) -> SyncResponse: ...
-
-
-class ReadInboxHandler(Protocol):
-    async def handle_read_inbox(
-        self,
-        request: ReadInboxRequest,
-    ) -> None: ...
-
-
-class ReadConversationHandler(Protocol):
-    async def handle_read_conversation(
-        self, request: ReadConversationRequest
-    ) -> None: ...
-
-
-class RenameHandler(Protocol):
-    async def handle_rename(self, request: RenameRequest) -> RenameResponse: ...
-
-
-class DeleteHandler(Protocol):
-    async def handle_delete(self, request: DeleteRequest) -> None: ...
-
-
-class HistoryHandler(Protocol):
-    async def handle_history(self, request: HistoryRequest) -> HistoryResponse: ...
-
-
-class SearchHandler(Protocol):
-    async def handle_search(self, request: SearchRequest) -> SearchResponse: ...
-
-
-class RespondHandler(Protocol):
-    async def handle_respond(self, request: RespondRequest) -> None: ...
-
-
-class CommandsHandler(Protocol):
-    async def handle_commands(self, request: CommandsRequest) -> CommandsResponse: ...
-
-
 @dataclasses.dataclass(frozen=True)
 class ActivePairingChallenge:
     challenge_id: str
     psk: bytes
-    pair_handler: PairHandler
+    pair: Handler[PairRequest, PairResponse]
 
 
 class PairingChallengeProvider(Protocol):
@@ -690,36 +606,6 @@ class EventSender(Protocol):
         method: str,
         params: Mapping[str, object],
     ) -> None: ...
-
-
-class ShareScreenHandler(Protocol):
-    async def handle_share_screen(
-        self, session: EventSender, request: ShareScreenRequest
-    ) -> None: ...
-
-
-class ReportPhoneActionHandler(Protocol):
-    async def handle_report_phone_action(
-        self, session: EventSender, request: ReportPhoneActionRequest
-    ) -> None: ...
-
-
-class LiveHandler(Protocol):
-    async def handle_start_live(
-        self, request: StartLiveRequest
-    ) -> StartLiveResponse: ...
-
-    async def handle_look_at_screen(
-        self, request: LookAtScreenRequest
-    ) -> LookAtScreenResponse: ...
-
-    async def handle_live_status(
-        self, request: LiveStatusRequest
-    ) -> LiveStatusResponse: ...
-
-    async def handle_check_telling(
-        self, request: CheckTellingRequest
-    ) -> CheckTellingResponse: ...
 
 
 @dataclasses.dataclass(frozen=True)
@@ -757,143 +643,48 @@ class RpcSessionServer(Protocol):
 
 @dataclasses.dataclass(frozen=True)
 class RpcHandlers:
-    pair_handler: PairHandler | None = None
-    send_handler: SendHandler | None = None
-    get_attachment_handler: GetAttachmentHandler | None = None
-    stop_handler: StopHandler | None = None
-    cancel_queued_handler: CancelQueuedHandler | None = None
-    add_spoken_lines_handler: AddSpokenLinesHandler | None = None
-    sync_handler: SyncHandler | None = None
-    rename_handler: RenameHandler | None = None
-    delete_handler: DeleteHandler | None = None
-    history_handler: HistoryHandler | None = None
-    search_handler: SearchHandler | None = None
-    respond_handler: RespondHandler | None = None
-    commands_handler: CommandsHandler | None = None
-    read_inbox_handler: ReadInboxHandler | None = None
-    read_conversation_handler: ReadConversationHandler | None = None
-    push_handler: PushHandler | None = None
-    share_screen_handler: ShareScreenHandler | None = None
-    report_phone_action_handler: ReportPhoneActionHandler | None = None
-    live_handler: LiveHandler | None = None
+    pair: Handler[PairRequest, PairResponse] | None = None
+    send: Handler[SendRequest, SendResponse] | None = None
+    get_attachment: Handler[GetAttachmentRequest, GetAttachmentResponse] | None = None
+    stop: Handler[StopRequest, StopResponse] | None = None
+    cancel_queued: Handler[CancelQueuedRequest, CancelQueuedResponse] | None = None
+    add_spoken_lines: Handler[AddSpokenLinesRequest, None] | None = None
+    sync: Handler[SyncRequest, SyncResponse] | None = None
+    rename: Handler[RenameRequest, RenameResponse] | None = None
+    delete: Handler[DeleteRequest, None] | None = None
+    history: Handler[HistoryRequest, HistoryResponse] | None = None
+    search: Handler[SearchRequest, SearchResponse] | None = None
+    respond: Handler[RespondRequest, None] | None = None
+    commands: Handler[CommandsRequest, CommandsResponse] | None = None
+    read_inbox: Handler[ReadInboxRequest, None] | None = None
+    read_conversation: Handler[ReadConversationRequest, None] | None = None
+    begin_push: Handler[BeginPushRequest, BeginPushResponse] | None = None
+    confirm_push: Handler[ConfirmPushRequest, None] | None = None
+    clear_push: Handler[ClearPushRequest, None] | None = None
+    ack: Handler[AckRequest, None] | None = None
+    share_screen: SessionHandler[ShareScreenRequest] | None = None
+    report_phone_action: SessionHandler[ReportPhoneActionRequest] | None = None
+    start_live: Handler[StartLiveRequest, StartLiveResponse] | None = None
+    look_at_screen: Handler[LookAtScreenRequest, LookAtScreenResponse] | None = None
+    live_status: Handler[LiveStatusRequest, LiveStatusResponse] | None = None
+    check_telling: Handler[CheckTellingRequest, CheckTellingResponse] | None = None
 
 
-class CoreRpcService:
-    def __init__(
-        self,
-        *,
-        handlers: RpcHandlers | None = None,
-    ) -> None:
-        self._handlers = handlers if handlers is not None else RpcHandlers()
-
-    def handle_hello(self, request: HelloRequest) -> None:
-        if request.protocol_version != PROTOCOL_VERSION:
-            raise UnsupportedProtocolVersionError(request.protocol_version)
-
-    async def handle_pair(self, request: PairRequest) -> PairResponse:
-        device_name = _normalize_device_name(request.device_name)
-        pair_handler = self._handlers.pair_handler
-        if pair_handler is None:
-            raise PairingUnavailableError
-        return await pair_handler.handle_pair(
-            PairRequest(device_name=device_name),
-        )
-
-    async def handle_begin_push(self, request: BeginPushRequest) -> BeginPushResponse:
-        return await _paired(self._handlers.push_handler).handle_begin_push(request)
-
-    async def handle_confirm_push(self, request: ConfirmPushRequest) -> None:
-        await _paired(self._handlers.push_handler).handle_confirm_push(request)
-
-    async def handle_clear_push(self, request: ClearPushRequest) -> None:
-        await _paired(self._handlers.push_handler).handle_clear_push(request)
-
-    async def handle_ack(self, request: AckRequest) -> None:
-        await _paired(self._handlers.push_handler).handle_ack(request)
-
-    def require_send_handler(self) -> SendHandler:
-        return _paired(self._handlers.send_handler)
-
-    async def handle_get_attachment(
-        self, request: GetAttachmentRequest
-    ) -> GetAttachmentResponse:
-        handler = _paired(self._handlers.get_attachment_handler)
-        return await handler.handle_get_attachment(request)
-
-    async def handle_cancel_queued(
-        self, request: CancelQueuedRequest
-    ) -> CancelQueuedResponse:
-        handler = _paired(self._handlers.cancel_queued_handler)
-        return await handler.handle_cancel_queued(request)
-
-    async def handle_add_spoken_lines(self, request: AddSpokenLinesRequest) -> None:
-        handler = _paired(self._handlers.add_spoken_lines_handler)
-        await handler.handle_add_spoken_lines(request)
-
-    async def handle_stop(self, request: StopRequest) -> StopResponse:
-        return await _paired(self._handlers.stop_handler).handle_stop(request)
-
-    async def handle_sync(self, request: SyncRequest) -> SyncResponse:
-        return await _paired(self._handlers.sync_handler).handle_sync(request)
-
-    async def handle_read_inbox(self, request: ReadInboxRequest) -> None:
-        handler = _paired(self._handlers.read_inbox_handler)
-        await handler.handle_read_inbox(request)
-
-    async def handle_read_conversation(self, request: ReadConversationRequest) -> None:
-        handler = _paired(self._handlers.read_conversation_handler)
-        await handler.handle_read_conversation(request)
-
-    async def handle_rename(self, request: RenameRequest) -> RenameResponse:
-        return await _paired(self._handlers.rename_handler).handle_rename(request)
-
-    async def handle_delete(self, request: DeleteRequest) -> None:
-        await _paired(self._handlers.delete_handler).handle_delete(request)
-
-    async def handle_history(self, request: HistoryRequest) -> HistoryResponse:
-        return await _paired(self._handlers.history_handler).handle_history(request)
-
-    async def handle_search(self, request: SearchRequest) -> SearchResponse:
-        return await _paired(self._handlers.search_handler).handle_search(request)
-
-    async def handle_respond(self, request: RespondRequest) -> None:
-        await _paired(self._handlers.respond_handler).handle_respond(request)
-
-    async def handle_commands(self, request: CommandsRequest) -> CommandsResponse:
-        return await _paired(self._handlers.commands_handler).handle_commands(request)
-
-    async def handle_share_screen(
-        self, session: EventSender, request: ShareScreenRequest
-    ) -> None:
-        handler = _paired(self._handlers.share_screen_handler)
-        await handler.handle_share_screen(session, request)
-
-    async def handle_report_phone_action(
-        self, session: EventSender, request: ReportPhoneActionRequest
-    ) -> None:
-        handler = _paired(self._handlers.report_phone_action_handler)
-        await handler.handle_report_phone_action(session, request)
-
-    async def handle_start_live(self, request: StartLiveRequest) -> StartLiveResponse:
-        return await _paired(self._handlers.live_handler).handle_start_live(request)
-
-    async def handle_look_at_screen(
-        self, request: LookAtScreenRequest
-    ) -> LookAtScreenResponse:
-        return await _paired(self._handlers.live_handler).handle_look_at_screen(request)
-
-    async def handle_live_status(
-        self, request: LiveStatusRequest
-    ) -> LiveStatusResponse:
-        return await _paired(self._handlers.live_handler).handle_live_status(request)
-
-    async def handle_check_telling(
-        self, request: CheckTellingRequest
-    ) -> CheckTellingResponse:
-        return await _paired(self._handlers.live_handler).handle_check_telling(request)
+def require_supported_version(request: HelloRequest) -> None:
+    if request.protocol_version != PROTOCOL_VERSION:
+        raise UnsupportedProtocolVersionError(request.protocol_version)
 
 
-def _paired(handler: _HandlerT | None) -> _HandlerT:
+async def pair_device(
+    pair: Handler[PairRequest, PairResponse] | None, request: PairRequest
+) -> PairResponse:
+    device_name = _normalize_device_name(request.device_name)
+    if pair is None:
+        raise PairingUnavailableError
+    return await pair(PairRequest(device_name=device_name))
+
+
+def paired(handler: _HandlerT | None) -> _HandlerT:
     if handler is None:
         raise UnauthorizedError
     return handler
@@ -902,9 +693,12 @@ def _paired(handler: _HandlerT | None) -> _HandlerT:
 def _normalize_device_name(raw_name: str) -> str:
     trimmed = raw_name.strip()
     if not trimmed:
-        raise InvalidParamsError.empty_device_name()
+        msg = "device_name must not be empty"
+        raise InvalidParamsError(msg)
     if len(trimmed) > MAX_DEVICE_NAME_LENGTH:
-        raise InvalidParamsError.device_name_too_long(MAX_DEVICE_NAME_LENGTH)
+        msg = f"device_name must be at most {MAX_DEVICE_NAME_LENGTH} characters"
+        raise InvalidParamsError(msg)
     if any(unicodedata.category(ch) == "Cc" for ch in trimmed):
-        raise InvalidParamsError.device_name_control_chars()
+        msg = "device_name must not contain control characters"
+        raise InvalidParamsError(msg)
     return trimmed

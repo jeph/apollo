@@ -29,15 +29,7 @@ final class PushService({
   bool _disposed = false;
   PairedGateway? _approved;
   PairedGateway? _attached;
-  StreamSubscription<String>? _registered;
-  StreamSubscription<String>? _unregistered;
-  StreamSubscription<PushChallenge>? _challenges;
-  StreamSubscription<PushTap>? _opened;
-  StreamSubscription<PushRead>? _remoteReads;
-  StreamSubscription<Map<String, int>>? _reads;
-  StreamSubscription<void>? _prompts;
-  StreamSubscription<void>? _syncs;
-  StreamSubscription<ChatGatewayConnectionState>? _connections;
+  final _subscriptions = <StreamSubscription<void>>[];
   int _revision = 0;
   int _tap = 0;
   int _consentRevision = 0;
@@ -90,42 +82,44 @@ final class PushService({
     if (_attached != null) detach();
     if (_approved != gateway) return;
     _attached = gateway;
-    _reads = _chat.readPositions.listen((reads) {
-      unawaited(_dismissRead(gateway, reads));
-    });
-    _remoteReads = _messaging.reads.listen((read) {
-      if (read.pairing == _installation.enabledPairing) {
-        unawaited(_dismissRead(gateway, {read.conversationId: read.throughId}));
-      }
-    });
+    _subscriptions.addAll([
+      _chat.readPositions.listen((reads) {
+        unawaited(_dismissRead(gateway, reads));
+      }),
+      _messaging.reads.listen((read) {
+        if (read.pairing == _installation.enabledPairing) {
+          unawaited(
+            _dismissRead(gateway, {read.conversationId: read.throughId}),
+          );
+        }
+      }),
+      _chat.watchOpenPrompts().listen((_) => unawaited(_dismissAnswered())),
+      _chat.conversationSyncChanges.listen(
+        (_) => unawaited(_dismissAnswered()),
+      ),
+      _messaging.opened.listen((tap) {
+        if (tap.pairing == _installation.enabledPairing) {
+          unawaited(_open(gateway, tap, ++_tap, navigate));
+        }
+      }),
+      _messaging.challenges.listen(_challenge),
+      _messaging.registered.listen((fid) {
+        if (_fid != null && _fid != fid) unawaited(_rotated(fid));
+      }),
+      _messaging.unregistered.listen((fid) {
+        if (_fid == fid) unawaited(_lostRegistration(gateway, fid));
+      }),
+      _client.connectionStates.distinct().listen((state) {
+        if (state == ChatGatewayConnectionState.connected) {
+          unawaited(refresh());
+        } else {
+          _invalidate();
+        }
+      }),
+    ]);
     unawaited(_dismissCachedReads(gateway));
-    _prompts = _chat.watchOpenPrompts().listen(
-      (_) => unawaited(_dismissAnswered()),
-    );
-    _syncs = _chat.conversationSyncChanges.listen(
-      (_) => unawaited(_dismissAnswered()),
-    );
     unawaited(_dismissAnswered());
-    _opened = _messaging.opened.listen((tap) {
-      if (tap.pairing == _installation.enabledPairing) {
-        unawaited(_open(gateway, tap, ++_tap, navigate));
-      }
-    });
     unawaited(_openInitial(gateway, _tap, navigate));
-    _challenges = _messaging.challenges.listen(_challenge);
-    _registered = _messaging.registered.listen((fid) {
-      if (_fid != null && _fid != fid) unawaited(_rotated(fid));
-    });
-    _unregistered = _messaging.unregistered.listen((fid) {
-      if (_fid == fid) unawaited(_lostRegistration(gateway, fid));
-    });
-    _connections = _client.connectionStates.distinct().listen((state) {
-      if (state == ChatGatewayConnectionState.connected) {
-        unawaited(refresh());
-      } else {
-        _invalidate();
-      }
-    });
     unawaited(refresh());
   }
 
@@ -390,15 +384,10 @@ final class PushService({
     _requesting = null;
     _tap++;
     _attached = null;
-    unawaited(_opened?.cancel());
-    unawaited(_reads?.cancel());
-    unawaited(_prompts?.cancel());
-    unawaited(_syncs?.cancel());
-    unawaited(_remoteReads?.cancel());
-    unawaited(_registered?.cancel());
-    unawaited(_unregistered?.cancel());
-    unawaited(_challenges?.cancel());
-    unawaited(_connections?.cancel());
+    for (final subscription in _subscriptions) {
+      unawaited(subscription.cancel());
+    }
+    _subscriptions.clear();
   }
 
   void dispose() {

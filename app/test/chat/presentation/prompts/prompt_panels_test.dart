@@ -207,7 +207,6 @@ void main() {
       final stack = await TestChatStack.open(
         syncedPrompts: [_singleSelectPrompt()],
       );
-      addTearDown(stack.dispose);
       await stack.controller.attachGateway(testGatewayTarget());
       stack.controller.openConversation('conv-1');
       await tester.pumpWidget(
@@ -248,8 +247,8 @@ void main() {
       );
       await tester.pump();
       expect(
-        stack.gatewayClient.promptResponses.single.text,
-        '8:00 PM on the patio',
+        stack.gatewayClient.promptResponses.single.response,
+        const ChatFreeTextResponse('8:00 PM on the patio'),
       );
     });
     testWidgets('should submit tapped single choice immediately', (
@@ -803,7 +802,6 @@ void main() {
 
     Future<TestChatStack> openChat(WidgetTester tester) async {
       final stack = await TestChatStack.open();
-      addTearDown(stack.dispose);
       await stack.service.connect(testGatewayTarget());
       stack.controller.openConversation('conv-1');
       await tester.pumpWidget(
@@ -908,7 +906,6 @@ void main() {
         final stack = await TestChatStack.open(
           initialTime: DateTime.utc(2026, 12, 12, 10),
         );
-        addTearDown(stack.dispose);
         await stack.service.connect(testGatewayTarget());
         stack.controller.openConversation('conv-1');
 

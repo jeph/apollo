@@ -9,8 +9,10 @@ import 'package:apollo/settings/presentation/settings_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/apollo_switches.dart';
 import '../../support/appearance_fakes.dart';
 import '../../support/assistant_fakes.dart';
+import '../../support/chat_widget_helpers.dart';
 import '../../support/live_fakes.dart';
 import '../../support/pairing_fakes.dart';
 import '../../support/phone_control_fakes.dart';
@@ -73,18 +75,6 @@ void main() {
       await tester.pump();
     }
 
-    bool switchIn(WidgetTester tester, String title) => tester
-        .widget<ApolloSwitch>(
-          find.descendant(
-            of: find.ancestor(
-              of: find.text(title),
-              matching: find.byType(MergeSemantics),
-            ),
-            matching: find.byType(ApolloSwitch),
-          ),
-        )
-        .value;
-
     AssistantState needing({bool selected = true, bool screenAccess = true}) =>
         (selected: selected, screenAccess: screenAccess, microphone: true);
 
@@ -115,10 +105,7 @@ void main() {
         'should ${selected ? 'offer' : 'hide'} phone control when Apollo is '
         '${selected ? '' : 'not '}the default assistant',
         (tester) async {
-          tester.view
-            ..devicePixelRatio = 1
-            ..physicalSize = const Size(400, 2400);
-          addTearDown(tester.view.reset);
+          useWindowSize(const Size(400, 2400));
           platform.currentState = needing(selected: selected);
           phoneControl = FakePhoneControl();
           await pump(tester);
@@ -132,10 +119,7 @@ void main() {
     testWidgets('should turn on seeing the screen with phone control', (
       tester,
     ) async {
-      tester.view
-        ..devicePixelRatio = 1
-        ..physicalSize = const Size(400, 2400);
-      addTearDown(tester.view.reset);
+      useWindowSize(const Size(400, 2400));
       preferences.seesScreen = false;
       phoneControl = FakePhoneControl(enabled: true);
       await pump(tester);
@@ -147,13 +131,13 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(preferences.seesScreen, isTrue);
-      expect(switchIn(tester, 'Hermes can see my screen'), isTrue);
-      expect(switchIn(tester, 'Let Hermes control my phone'), isTrue);
+      expect(isSwitchOn(tester, 'Hermes can see my screen'), isTrue);
+      expect(isSwitchOn(tester, 'Let Hermes control my phone'), isTrue);
 
       await tester.tap(find.text('Hermes can see my screen'));
       await tester.pumpAndSettle();
 
-      expect(switchIn(tester, 'Let Hermes control my phone'), isTrue);
+      expect(isSwitchOn(tester, 'Let Hermes control my phone'), isTrue);
       expect(find.textContaining('Not working'), findsOneWidget);
     });
 
@@ -243,7 +227,7 @@ void main() {
       platform.currentState = needing(screenAccess: false);
       await pump(tester);
 
-      expect(switchIn(tester, 'Hermes can see my screen'), isTrue);
+      expect(isSwitchOn(tester, 'Hermes can see my screen'), isTrue);
       await tester.tap(find.text('Allow'));
       await tester.pump();
 
@@ -283,13 +267,13 @@ void main() {
           microphone: true,
         );
         await pump(tester);
-        expect(switchIn(tester, 'Keep the bubble'), isFalse);
+        expect(isSwitchOn(tester, 'Keep the bubble'), isFalse);
 
         await tester.tap(find.text('Keep the bubble'));
         await tester.pump();
 
         expect(bubble.alwaysShown, isTrue);
-        expect(switchIn(tester, 'Keep the bubble'), isTrue);
+        expect(isSwitchOn(tester, 'Keep the bubble'), isTrue);
         expect(
           find.text(
             'Even if you didn’t ask anything, until you open Apollo$hint',
@@ -305,7 +289,7 @@ void main() {
       await tester.tap(find.text('Hermes can see my screen'));
       await tester.pump();
 
-      expect(switchIn(tester, 'Hermes can see my screen'), isTrue);
+      expect(isSwitchOn(tester, 'Hermes can see my screen'), isTrue);
       expect(
         find.text('Couldn’t save this setting. Try again.'),
         findsOneWidget,
@@ -335,11 +319,8 @@ void main() {
       'screen with large text',
       (tester) async {
         final semantics = tester.ensureSemantics();
-        tester.view
-          ..devicePixelRatio = 1
-          ..physicalSize = const Size(320, 2400);
+        useWindowSize(const Size(320, 2400));
         tester.platformDispatcher.textScaleFactorTestValue = 2;
-        addTearDown(tester.view.reset);
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
         platform.currentState = needing(screenAccess: false);
         await pump(tester);

@@ -48,18 +48,14 @@ internal class BubbleAction(
             response.success(null)
             return
         }
-        val callback = object : MethodChannel.Result by response {
-            override fun success(result: Any?) {
-                close()
-                response.success(result)
-            }
-
-            override fun error(code: String, message: String?, details: Any?) {
-                close()
-                response.error(code, message, details)
+        host.screenshot.request { bytes, failed ->
+            close()
+            if (failed) {
+                response.error("capture_failed", "Screenshot unavailable", null)
+            } else {
+                response.success(bytes)
             }
         }
-        host.screenshot.request(callback)
     }
 
     fun close() {
@@ -89,6 +85,8 @@ class BubbleActionActivity :
     private var action: BubbleAction? = null
     private var attached = false
     private val recording get() = intent.getBooleanExtra("recording", false)
+    private val plugins
+        get() = action?.takeIf { it.usesFlutter }?.engine?.activityControlSurface
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -145,9 +143,7 @@ class BubbleActionActivity :
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        val request = action ?: return
-        if (!request.usesFlutter) return
-        request.engine.activityControlSurface.onActivityResult(requestCode, resultCode, data)
+        plugins?.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun onRequestPermissionsResult(
@@ -156,12 +152,6 @@ class BubbleActionActivity :
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        val request = action ?: return
-        if (!request.usesFlutter) return
-        request.engine.activityControlSurface.onRequestPermissionsResult(
-            requestCode,
-            permissions,
-            grantResults
-        )
+        plugins?.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 }

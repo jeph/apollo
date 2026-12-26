@@ -34,13 +34,6 @@ class OpenAiAddresses:
     running_calls: str = "https://api.openai.com/v1/live"
 
 
-@dataclasses.dataclass(frozen=True)
-class _Route:
-    do: Literal["request", "look"]
-    method: str
-    path: str
-
-
 class SshChatGpt:
     def __init__(
         self,
@@ -56,28 +49,15 @@ class SshChatGpt:
         self._program = remote.read_text("utf-8")
 
     def start(self, request: domain.PluginRequest) -> domain.Reply:
-        return self._request(
-            _Route("request", "POST", CALL_PATH),
-            headers=request.headers,
-            body=request.body.decode(),
-            keep=_ERROR_FIELDS,
-        )
+        return self._post("request", CALL_PATH, request)
 
     def look(self, request: domain.PluginRequest) -> domain.Reply:
-        return self._request(
-            _Route("look", "POST", LOOK_PATH),
-            headers=request.headers,
-            body=request.body.decode(),
-            keep=_ERROR_FIELDS,
-        )
+        return self._post("look", LOOK_PATH, request)
 
     def allowance(self, headers: Mapping[str, str]) -> domain.Reply:
-        return self._request(
-            _Route("request", "GET", ALLOWANCE_PATH),
-            headers=_pick(headers, _IDENTITY_HEADERS),
-            body="",
-            keep=("rate_limit",),
-        )
+        job = {"do": "request", "method": "GET", "body": "", "keep": ("rate_limit",)}
+        identity = _pick(headers, _IDENTITY_HEADERS)
+        return self._request(ALLOWANCE_PATH, identity, job)
 
     def hang_up(self, call: domain.StartedCall) -> domain.HangUp:
         answer = self._run(
@@ -91,25 +71,21 @@ class SshChatGpt:
         )
         return schemas.parse_hang_up(answer)
 
-    def _request(
-        self,
-        route: _Route,
-        *,
-        headers: Mapping[str, str],
-        body: str,
-        keep: tuple[str, ...],
+    def _post(
+        self, do: Literal["request", "look"], path: str, request: domain.PluginRequest
     ) -> domain.Reply:
-        answer = self._run(
-            {
-                "do": route.do,
-                "method": route.method,
-                "url": self._addresses.chatgpt + route.path,
-                "headers": {**_HTTPX_HEADERS, **headers},
-                "body": body,
-                "keep": keep,
-            }
+        body = request.body.decode()
+        job = {"do": do, "method": "POST", "body": body, "keep": _ERROR_FIELDS}
+        return self._request(path, request.headers, job)
+
+    def _request(
+        self, path: str, headers: Mapping[str, str], job: Mapping[str, object]
+    ) -> domain.Reply:
+        url = self._addresses.chatgpt + path
+        all_headers = {**_HTTPX_HEADERS, **headers}
+        return schemas.parse_reply(
+            self._run({**job, "url": url, "headers": all_headers})
         )
-        return schemas.parse_reply(answer)
 
     def _run(self, job: Mapping[str, object]) -> str:
         raw_job = json.dumps(

@@ -26,8 +26,7 @@ Future<TestChatStack> _openStack(
       connectError: connectError,
     ),
   );
-  addTearDown(stack!.dispose);
-  return stack;
+  return stack!;
 }
 
 Future<void> _cacheThread(
@@ -49,12 +48,6 @@ Future<void> _cacheThread(
         ),
     ]),
   );
-}
-
-void _useShortPhone(WidgetTester tester) {
-  tester.view.physicalSize = const Size(390, 500);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
 }
 
 ScrollPosition _historyPosition(WidgetTester tester) => tester
@@ -81,10 +74,6 @@ void main() {
       stack = await TestChatStack.open(
         initialTime: DateTime(2026, 12, 10, 19, 26),
       );
-    });
-
-    tearDown(() async {
-      await stack.dispose();
     });
 
     testWidgets('should never warn for a one-second disconnect', (
@@ -1315,10 +1304,6 @@ void main() {
           );
         });
 
-        tester.view.physicalSize = const Size(390, 844);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
-
         for (final theme in [ApolloTheme.dark(), ApolloTheme.light()]) {
           stack.controller.startNewConversation();
           await tester.pumpWidget(
@@ -1370,7 +1355,6 @@ void main() {
       if (paginatedStack == null) {
         fail('failed to open paginated test stack');
       }
-      addTearDown(paginatedStack.dispose);
 
       final baseTime = DateTime(2026, 12, 10, 18);
       await tester.runAsync(() async {
@@ -1419,9 +1403,7 @@ void main() {
         await paginatedStack.service.connect(testGatewayTarget());
       });
 
-      tester.view.physicalSize = const Size(390, 500);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      useWindowSize(const Size(390, 500));
 
       await tester.pumpWidget(buildChatShell(paginatedStack));
       await settleLiveStreams(tester);
@@ -1514,7 +1496,7 @@ void main() {
         connectError: _relayOffline,
       );
       await _cacheThread(tester, offline, 'conv-long', messageCount: 24);
-      _useShortPhone(tester);
+      useWindowSize(const Size(390, 500));
       await tester.pumpWidget(buildChatShell(offline));
       await settleLiveStreams(tester);
 
@@ -1547,7 +1529,7 @@ void main() {
           connectError: _relayOffline,
         );
         await _cacheThread(tester, offline, 'conv-long', messageCount: 24);
-        _useShortPhone(tester);
+        useWindowSize(const Size(390, 500));
         await tester.pumpWidget(buildChatShell(offline));
         await settleLiveStreams(tester);
         offline.controller.openConversation('conv-long');
@@ -1590,7 +1572,7 @@ void main() {
             messages: const [],
           );
         };
-      _useShortPhone(tester);
+      useWindowSize(const Size(390, 500));
       await tester.pumpWidget(buildChatShell(online));
       await settleLiveStreams(tester);
       online.controller.openConversation('conv-long');
@@ -1636,7 +1618,7 @@ void main() {
           ),
         ]),
       );
-      _useShortPhone(tester);
+      useWindowSize(const Size(390, 500));
       await tester.pumpWidget(buildChatShell(offline));
       await settleLiveStreams(tester);
       final seed = find.byKey(const ValueKey<String>('inbox-thread-seed'));
@@ -1664,7 +1646,7 @@ void main() {
       );
       await _cacheThread(tester, offline, 'conv-long', messageCount: 24);
       await _cacheThread(tester, offline, 'conv-other', messageCount: 2);
-      _useShortPhone(tester);
+      useWindowSize(const Size(390, 500));
       await tester.pumpWidget(buildChatShell(offline));
       await settleLiveStreams(tester);
       offline.controller.openConversation('conv-long');
@@ -1694,7 +1676,7 @@ void main() {
       );
       await _cacheThread(tester, offline, 'conv-long', messageCount: 24);
       await _cacheThread(tester, offline, 'conv-other', messageCount: 2);
-      _useShortPhone(tester);
+      useWindowSize(const Size(390, 500));
       await tester.pumpWidget(buildChatShell(offline));
       await settleLiveStreams(tester);
       offline.controller.openConversation('conv-long');
@@ -1735,7 +1717,7 @@ void main() {
         historyPageSize: 20,
         connectError: _relayOffline,
       );
-      _useShortPhone(tester);
+      useWindowSize(const Size(390, 500));
       await _cacheThread(tester, offline, 'conv-gain', messageCount: 8);
       final sentAt = DateTime(2026, 12, 10, 19);
       IncomingChatMessage question({int? serverMessageId}) =>
@@ -1794,7 +1776,7 @@ void main() {
       );
       await _cacheThread(tester, offline, 'conv-long', messageCount: 24);
       await _cacheThread(tester, offline, 'conv-other', messageCount: 2);
-      _useShortPhone(tester);
+      useWindowSize(const Size(390, 500));
       await tester.pumpWidget(buildChatShell(offline));
       await settleLiveStreams(tester);
       offline.controller.openConversation('conv-long');
@@ -1881,7 +1863,6 @@ void main() {
             'Hermes gateway is currently unavailable (close code 4404)',
           ),
         );
-        addTearDown(offlineStack.dispose);
 
         await offlineStack.db.saveConversation(
           Conversation(
@@ -2145,7 +2126,6 @@ void main() {
         if (scaledStack == null) {
           fail('failed to open scaled test stack');
         }
-        addTearDown(scaledStack.dispose);
 
         await tester.runAsync(() async {
           await scaledStack.db.saveConversation(

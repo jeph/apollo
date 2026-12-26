@@ -71,6 +71,7 @@ RUNTIME = hermes_platform_adapter.PlatformAdapterRuntime(
     on_connected=lambda _loop: None,
     on_disconnected=lambda: None,
     close_resources=lambda: None,
+    scheduler=UNUSED,
     suggest_emoji=lambda _id, _text: None,
     screens=UNUSED,
     phone=UNUSED,

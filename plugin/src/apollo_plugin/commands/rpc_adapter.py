@@ -24,13 +24,6 @@ class CommandsRpcAdapter:
         commands = self._command_service.list_commands()
         return rpc_domain.CommandsResponse(
             commands=tuple(
-                rpc_domain.SlashCommand(
-                    name=command.name,
-                    description=command.description,
-                    aliases=command.aliases,
-                    args_hint=command.args_hint,
-                    subcommands=command.subcommands,
-                )
-                for command in commands
+                rpc_domain.SlashCommand(**vars(command)) for command in commands
             ),
         )

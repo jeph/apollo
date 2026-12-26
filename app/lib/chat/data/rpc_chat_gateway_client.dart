@@ -11,7 +11,6 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/chat/domain/message_search.dart';
-import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
@@ -57,16 +56,8 @@ final class RpcChatGatewayClient({
   @override
   void setVisibility(VisibleChats visible) {
     _visible = visible;
-    if (_session case final session?) _sendVisibility(session);
+    _session?.setVisibility(visible);
   }
-
-  void _sendVisibility(ApolloRpcClient client) => client.setVisibility(
-    conversationId: _visible.conversationId,
-    previews: _visible.previews,
-    screenConversationId: _visible.screenConversationId,
-    canControlPhone: _visible.canControlPhone,
-    tellingConversationId: _visible.tellingConversationId,
-  );
 
   @override
   Future<void> shareScreen(String requestId, SharedScreen screen) =>
@@ -142,19 +133,7 @@ final class RpcChatGatewayClient({
     return _runSessionCall((session) async {
       final SendReceipt receipt;
       try {
-        receipt = await session.send(
-          conversationId: message.conversationId,
-          clientMessageId: message.clientMessageId,
-          text: message.text,
-          inboxCardId: message.inboxCardId,
-          attachments: message.attachments,
-          canShowScreen: message.canShowScreen,
-          canControlPhone: message.canControlPhone,
-          fromLive: message.fromLive,
-          callContext: message.callContext,
-          spokenLines: message.spokenLines,
-          resumeUpload: message.attemptCount > 0,
-        );
+        receipt = await session.send(message);
       } on NotFoundRpcException catch (error) {
         if (message.inboxCardId == null) rethrow;
         throw ChatSendRejectedException(error.message);
@@ -284,22 +263,12 @@ final class RpcChatGatewayClient({
   Future<void> respondToPrompt({
     required String promptId,
     required String conversationId,
-    String? choice,
-    List<String>? choices,
-    String? provider,
-    String? text,
-    bool skip = false,
-    bool cancel = false,
+    required ChatPromptResponse response,
   }) => _runSessionCall(
     (session) => session.respond(
       promptId: promptId,
       conversationId: conversationId,
-      choice: choice,
-      choices: choices,
-      provider: provider,
-      text: text,
-      skip: skip,
-      cancel: cancel,
+      response: response,
     ),
   );
 
@@ -317,26 +286,6 @@ final class RpcChatGatewayClient({
         knownPromptIds: knownPromptIds,
         continuation: continuation,
       );
-      final summaries = <Conversation>[];
-      for (final item in snapshot.conversations) {
-        if (!isValidConversationId(item.conversationId)) {
-          continue;
-        }
-        summaries.add(
-          Conversation(
-            id: item.conversationId,
-            title: item.title,
-            emoji: item.emoji,
-            latestMessageId: item.latestMessageId,
-            latestMessagePreview: item.latestMessagePreview,
-            lastReadMessageId: item.lastReadMessageId,
-            updatedAt: fromUtcEpochMs(item.updatedAtMs),
-          ),
-        );
-      }
-      final prompts = <ChatActivePrompt>[
-        for (final prompt in snapshot.prompts) ?_mapActivePrompt(prompt),
-      ];
       return ChatSyncSnapshot(
         conversationCursor: snapshot.conversationCursor,
         inboxRevision: snapshot.inboxRevision,
@@ -344,8 +293,22 @@ final class RpcChatGatewayClient({
         continuation: snapshot.continuation,
         deletedConversationIds: snapshot.deletedConversationIds,
         closedPromptIds: snapshot.closedPromptIds,
-        conversations: summaries,
-        prompts: prompts,
+        conversations: [
+          for (final item in snapshot.conversations)
+            if (isValidConversationId(item.conversationId))
+              Conversation(
+                id: item.conversationId,
+                title: item.title,
+                emoji: item.emoji,
+                latestMessageId: item.latestMessageId,
+                latestMessagePreview: item.latestMessagePreview,
+                lastReadMessageId: item.lastReadMessageId,
+                updatedAt: fromUtcEpochMs(item.updatedAtMs),
+              ),
+        ],
+        prompts: [
+          for (final prompt in snapshot.prompts) ?_mapActivePrompt(prompt),
+        ],
         inbox: snapshot.inbox,
       );
     });
@@ -399,27 +362,10 @@ final class RpcChatGatewayClient({
         limit: limit,
         fingerprint: fingerprint,
       );
-      final messages = <IncomingChatMessage>[];
-      for (final item in page.messages) {
-        final mapped = _buildIncomingMessage(
-          conversationId: conversationId,
-          serverMessageId: item.messageId,
-          clientMessageId: item.clientMessageId,
-          mergedClientMessageIds: item.mergedClientMessageIds,
-          steeringLines: item.steeringLines,
-          spokenLines: item.spokenLines,
-          role: item.role,
-          content: item.content,
-          timestampMs: item.timestampMs,
-          steps: item.steps,
-          attachments: item.attachments,
-        );
-        if (mapped != null) {
-          messages.add(mapped);
-        }
-      }
       return ChatHistoryPage(
-        messages: messages,
+        messages: [
+          for (final item in page.messages) ?_mapMessage(conversationId, item),
+        ],
         hasMore: page.hasMore,
         unchanged: page.unchanged,
       );
@@ -451,18 +397,9 @@ final class RpcChatGatewayClient({
       throw ChatUnauthorizedException(error.message);
     } on GatewayUnavailableRpcException catch (error) {
       throw ChatGatewayUnavailableException(error.message);
-    } on RpcTransportException catch (error) {
-      await _closeSession(session);
-      throw ChatGatewayUnavailableException(
-        error.message,
-        reason: _classifyTransportUnreachableReason(error),
-      );
     } on ApolloRpcException catch (error) {
       await _closeSession(session);
-      throw ChatGatewayUnavailableException(error.message);
-    } on NoiseSessionException catch (error) {
-      await _closeSession(session);
-      throw ChatGatewayUnavailableException(error.message);
+      throw _unavailable(error);
     }
   }
 
@@ -477,21 +414,14 @@ final class RpcChatGatewayClient({
         _connectionState == ChatGatewayConnectionState.connected) {
       return;
     }
-    final inFlight = _pendingConnect;
-    if (inFlight != null) {
-      await inFlight;
-      return;
-    }
-
+    if (_pendingConnect case final inFlight?) return await inFlight;
     final target = _target;
     if (target == null) {
       throw const ChatGatewayUnavailableException('No paired gateway attached');
     }
-
-    final connectFuture = _openSession(target, syncFrom);
-    _pendingConnect = connectFuture;
+    final connecting = _pendingConnect = _openSession(target, syncFrom);
     try {
-      await connectFuture;
+      await connecting;
     } finally {
       _pendingConnect = null;
     }
@@ -507,11 +437,11 @@ final class RpcChatGatewayClient({
         target: RelayConnectionTarget.device(
           relayUri: target.relayUri,
           mailboxId: target.mailboxId,
+          psk: target.deviceSecret,
+          pluginPublicKey: target.pluginPublicKey,
           deviceId: target.deviceId,
           relayPassword: target.relayPassword,
         ),
-        psk: target.deviceSecret,
-        remoteStaticPublicKey: target.pluginPublicKey,
         syncFrom: syncFrom,
       );
       if (_target != target) {
@@ -527,37 +457,23 @@ final class RpcChatGatewayClient({
         onDone: () => unawaited(_closeSession(session)),
         onError: (_) => unawaited(_closeSession(session)),
       );
-      session.setAwaitingReply(awaiting: _awaitingReply);
-      // Also when nothing is visible, because Hermes may still go by what the
-      // connection before this one said.
-      _sendVisibility(session);
+      session
+        ..setAwaitingReply(awaiting: _awaitingReply)
+        // Also when nothing is visible, because Hermes may still go by what the
+        // connection before this one said.
+        ..setVisibility(_visible);
       _setConnectionState(ChatGatewayConnectionState.connected);
-    } on UnauthorizedRpcException catch (error) {
-      _setConnectionState(ChatGatewayConnectionState.disconnected);
-      throw ChatUnauthorizedException(error.message);
-    } on UnsupportedProtocolVersionException catch (error) {
-      _setConnectionState(ChatGatewayConnectionState.disconnected);
-      throw ChatVersionMismatchException(
-        error.message,
-        mismatch: ProtocolMismatch(
-          pluginProtocolVersion: error.protocolVersion,
-        ),
-      );
-    } on GatewayUnavailableRpcException catch (error) {
-      _setConnectionState(ChatGatewayConnectionState.disconnected);
-      throw ChatGatewayUnavailableException(error.message);
-    } on RpcTransportException catch (error) {
-      _setConnectionState(ChatGatewayConnectionState.disconnected);
-      throw ChatGatewayUnavailableException(
-        error.message,
-        reason: _classifyTransportUnreachableReason(error),
-      );
-    } on NoiseSessionException catch (error) {
-      _setConnectionState(ChatGatewayConnectionState.disconnected);
-      throw ChatGatewayUnavailableException(error.message);
     } on ApolloRpcException catch (error) {
       _setConnectionState(ChatGatewayConnectionState.disconnected);
-      throw ChatGatewayUnavailableException(error.message);
+      throw switch (error) {
+        UnauthorizedRpcException() => ChatUnauthorizedException(error.message),
+        UnsupportedProtocolVersionException(:final protocolVersion) =>
+          ChatVersionMismatchException(
+            error.message,
+            mismatch: ProtocolMismatch(pluginProtocolVersion: protocolVersion),
+          ),
+        _ => _unavailable(error),
+      };
     }
   }
 
@@ -866,60 +782,32 @@ final class RpcChatGatewayClient({
     if (!isValidConversationId(event.conversationId)) {
       return null;
     }
-    final incoming = _buildIncomingMessage(
-      conversationId: event.conversationId,
-      serverMessageId: event.messageId,
-      steps: event.steps,
-      clientMessageId: event.clientMessageId,
-      mergedClientMessageIds: event.mergedClientMessageIds,
-      steeringLines: event.steeringLines,
-      spokenLines: event.spokenLines,
-      role: event.role,
-      content: event.content,
-      timestampMs: event.timestampMs,
-      attachments: event.attachments,
-    );
+    final incoming = _mapMessage(event.conversationId, event.message);
     return incoming == null
         ? null
         : ChatIncomingMessageEvent(incoming, eventId: event.eventId);
   }
 
-  IncomingChatMessage? _buildIncomingMessage({
-    required String conversationId,
-    required int? serverMessageId,
-    required String? clientMessageId,
-    required RpcMessageRole role,
-    required List<String> mergedClientMessageIds,
-    required List<int> steeringLines,
-    required List<SpokenLine> spokenLines,
-    required String content,
-    required int timestampMs,
-    required List<ChatAttachment> attachments,
-    List<RpcActivityStep>? steps,
-  }) {
+  IncomingChatMessage? _mapMessage(String conversationId, RpcMessage message) {
+    final clientMessageId = message.clientMessageId;
     if (clientMessageId != null && !isValidClientMessageId(clientMessageId)) {
       return null;
     }
-    List<ActivityStep>? mappedSteps;
-    if (steps != null) {
-      mappedSteps = <ActivityStep>[
-        for (final step in steps) ?_mapActivityStep(step),
-      ];
-    }
     return IncomingChatMessage(
       conversationId: conversationId,
-      serverMessageId: serverMessageId,
+      serverMessageId: message.messageId,
       clientMessageId: clientMessageId,
-      role: _mapMessageRole(role),
-      mergedClientMessageIds: mergedClientMessageIds,
-      steeringParts: role == RpcMessageRole.user && attachments.isEmpty
-          ? _splitSteers(content, steeringLines)
+      role: _mapMessageRole(message.role),
+      mergedClientMessageIds: message.mergedClientMessageIds,
+      steeringParts:
+          message.role == RpcMessageRole.user && message.attachments.isEmpty
+          ? _splitSteers(message.content, message.steeringLines)
           : const [],
-      spokenLines: spokenLines,
-      content: content,
-      createdAt: fromUtcEpochMs(timestampMs),
-      steps: mappedSteps,
-      attachments: attachments,
+      spokenLines: message.spokenLines,
+      content: message.content,
+      createdAt: fromUtcEpochMs(message.timestampMs),
+      steps: message.steps?.map(_mapActivityStep).nonNulls.toList(),
+      attachments: message.attachments,
     );
   }
 
@@ -1010,12 +898,16 @@ String? _nonBlank(String? text) {
   return trimmed == null || trimmed.isEmpty ? null : trimmed;
 }
 
-ChatUnreachableReason _classifyTransportUnreachableReason(
-  RpcTransportException error,
-) {
-  return isHermesUnavailableRelayCloseCode(error.errorCode)
-      ? ChatUnreachableReason.hermes
-      : ChatUnreachableReason.relay;
+ChatGatewayUnavailableException _unavailable(ApolloRpcException error) {
+  final isRelay =
+      error is RpcTransportException &&
+      !isHermesUnavailableRelayCloseCode(error.errorCode);
+  return ChatGatewayUnavailableException(
+    error.message,
+    reason: isRelay
+        ? ChatUnreachableReason.relay
+        : ChatUnreachableReason.hermes,
+  );
 }
 
 Future<void> _ignoreCloseErrors(Future<void> future) async {

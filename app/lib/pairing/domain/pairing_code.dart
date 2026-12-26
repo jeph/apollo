@@ -5,13 +5,11 @@ import 'package:apollo/pairing/domain/pairing_constants.dart';
 import 'package:apollo/shared/base64url.dart';
 import 'package:apollo/shared/crypto/sha256_digest.dart';
 import 'package:apollo/shared/hex.dart';
+import 'package:apollo/shared/named_exception.dart';
 import 'package:meta/meta.dart';
 
-final class const InvalidPairingCodeException(final String message)
-    implements Exception {
-  @override
-  String toString() => 'InvalidPairingCodeException: $message';
-}
+final class const InvalidPairingCodeException(super.message)
+    extends NamedException;
 
 Future<String> deriveMailboxId({
   required Uint8List publicKey,

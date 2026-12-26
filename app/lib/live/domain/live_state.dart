@@ -1,4 +1,5 @@
 import 'package:apollo/live/domain/call_end.dart';
+import 'package:apollo/shared/value_equality.dart';
 import 'package:meta/meta.dart';
 
 enum LiveLook { resting, listening, talking, resultNext, muted }
@@ -16,17 +17,13 @@ sealed class const LiveState() {
 final class const LiveIdle({
   /// Whether the call starts muted.
   final bool isMuted = false,
-}) extends LiveState {
+}) extends LiveState with ValueEquality {
   @override
   BubbleLook get bubble =>
       isMuted ? (look: LiveLook.muted, isHermesWorking: false) : super.bubble;
 
   @override
-  bool operator ==(Object other) =>
-      other is LiveIdle && isMuted == other.isMuted;
-
-  @override
-  int get hashCode => isMuted.hashCode;
+  List<Object?> get fields => [isMuted];
 }
 
 enum LivePhase { starting, listening, talking }
@@ -42,7 +39,7 @@ final class const LiveOngoing({
   final bool isOnHold = false,
   final int openRequests = 0,
   final bool isResultNext = false,
-}) extends LiveState {
+}) extends LiveState with ValueEquality {
   bool get hearsUser => !isMuted && !isOnHold;
 
   bool get isQuiet =>
@@ -87,31 +84,19 @@ final class const LiveOngoing({
   );
 
   @override
-  bool operator ==(Object other) =>
-      other is LiveOngoing &&
-      phase == other.phase &&
-      isUserSpeaking == other.isUserSpeaking &&
-      isMuted == other.isMuted &&
-      isOnHold == other.isOnHold &&
-      openRequests == other.openRequests &&
-      isResultNext == other.isResultNext;
-
-  @override
-  int get hashCode => Object.hash(
+  List<Object?> get fields => [
     phase,
     isUserSpeaking,
     isMuted,
     isOnHold,
     openRequests,
     isResultNext,
-  );
+  ];
 }
 
-final class const LiveEnded(final CallEnd reason) extends LiveState {
+final class const LiveEnded(final CallEnd reason)
+    extends LiveState
+    with ValueEquality {
   @override
-  bool operator ==(Object other) =>
-      other is LiveEnded && reason == other.reason;
-
-  @override
-  int get hashCode => reason.hashCode;
+  List<Object?> get fields => [reason];
 }

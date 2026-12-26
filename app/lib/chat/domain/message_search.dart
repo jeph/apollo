@@ -1,17 +1,14 @@
 import 'dart:math' as math;
 
 import 'package:apollo/chat/domain/chat_models.dart';
-import 'package:apollo/shared/collections/list_equality.dart';
+import 'package:apollo/shared/value_equality.dart';
 import 'package:meta/meta.dart';
 
 @immutable
-final class const SnippetPart(final String text, {final bool isMatch = false}) {
+final class const SnippetPart(final String text, {final bool isMatch = false})
+    with ValueEquality {
   @override
-  bool operator ==(Object other) =>
-      other is SnippetPart && other.text == text && other.isMatch == isMatch;
-
-  @override
-  int get hashCode => Object.hash(text, isMatch);
+  List<Object?> get fields => [text, isMatch];
 
   @override
   String toString() => isMatch ? '[$text]' : text;
@@ -25,26 +22,16 @@ final class const MessageMatch({
   required final DateTime sentAt,
   required final int matchCount,
   required final List<SnippetPart> snippet,
-}) {
+}) with ValueEquality {
   @override
-  bool operator ==(Object other) =>
-      other is MessageMatch &&
-      other.conversationId == conversationId &&
-      other.messageId == messageId &&
-      other.role == role &&
-      other.sentAt == sentAt &&
-      other.matchCount == matchCount &&
-      listsEqual(other.snippet, snippet);
-
-  @override
-  int get hashCode => Object.hash(
+  List<Object?> get fields => [
     conversationId,
     messageId,
     role,
     sentAt,
     matchCount,
-    Object.hashAll(snippet),
-  );
+    snippet,
+  ];
 
   @override
   String toString() =>

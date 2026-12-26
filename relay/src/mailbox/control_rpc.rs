@@ -1,9 +1,7 @@
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::mailbox::domain::{
-    AppIdentity, DeviceId, PluginControlCommand, SessionId, SessionRejection,
-};
+use crate::mailbox::domain::{AppConnect, AppIdentity, DeviceId, SessionId, SessionRejection};
 use crate::mailbox::wire;
 use crate::push::authorization::{Enrollment, PushError, Request, Response};
 use crate::push::domain::{self, Delivery, Kind};
@@ -20,15 +18,10 @@ pub(super) enum ControlAction {
     },
 }
 
-pub fn encode_control_command(command: &PluginControlCommand) -> Result<String, serde_json::Error> {
-    let PluginControlCommand::AppConnect {
-        session_id,
-        mailbox_id,
-        identity,
-    } = command;
-    let session_id = session_id.as_str();
-    let mailbox_id = mailbox_id.as_str();
-    let params = match identity {
+pub fn encode_control_command(command: &AppConnect) -> Result<String, serde_json::Error> {
+    let session_id = command.session_id.as_str();
+    let mailbox_id = command.mailbox_id.as_str();
+    let params = match &command.identity {
         AppIdentity::Device(device) => wire::AppConnectParams::DeviceConnect {
             session_id,
             mailbox_id,
@@ -238,20 +231,31 @@ mod control_rpc_codec {
     }
 
     #[test]
-    fn should_reply_method_not_found_for_unknown_request() -> Result<(), Box<dyn Error>> {
-        let raw = r#"{"jsonrpc":"2.0","id":"req-1","method":"unknown_rpc"}"#;
-        let expected = json!({
-            "jsonrpc": "2.0",
-            "id": "req-1",
-            "error": {
-                "code": ERROR_CODE_METHOD_NOT_FOUND,
-                "message": "method not found"
-            }
-        });
+    fn should_reply_method_not_found_for_unknown_requests_and_app_reject_sent_as_a_request()
+    -> Result<(), Box<dyn Error>> {
+        for (id, raw) in [
+            (
+                json!("req-1"),
+                r#"{"jsonrpc":"2.0","id":"req-1","method":"unknown_rpc"}"#,
+            ),
+            (
+                json!(7),
+                r#"{"jsonrpc":"2.0","id":7,"method":"app_reject","params":{"session_id":"sess-123","reason":"busy"}}"#,
+            ),
+        ] {
+            let expected = json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "error": {
+                    "code": ERROR_CODE_METHOD_NOT_FOUND,
+                    "message": "method not found"
+                }
+            });
 
-        let actual = read_reply(raw)?;
+            let actual = read_reply(raw)?;
 
-        assert_eq!(actual, expected);
+            assert_eq!(actual, expected, "{raw}");
+        }
         Ok(())
     }
 
@@ -321,31 +325,6 @@ mod control_rpc_codec {
                 })
             ));
         }
-    }
-
-    #[test]
-    fn should_reply_method_not_found_when_app_reject_is_sent_as_a_request()
-    -> Result<(), Box<dyn Error>> {
-        let raw = json!({
-            "jsonrpc": "2.0",
-            "id": 7,
-            "method": "app_reject",
-            "params": { "session_id": "sess-123", "reason": "busy" }
-        })
-        .to_string();
-        let expected = json!({
-            "jsonrpc": "2.0",
-            "id": 7,
-            "error": {
-                "code": ERROR_CODE_METHOD_NOT_FOUND,
-                "message": "method not found"
-            }
-        });
-
-        let actual = read_reply(&raw)?;
-
-        assert_eq!(actual, expected);
-        Ok(())
     }
 
     #[test]

@@ -114,10 +114,8 @@ def _load_persistence() -> hermes_persistence.Persistence:
     return hermes_persistence.Persistence(
         reader=reader,
         writer=writer,
-        queries=hermes_persistence.Queries(
-            session_query=_method(sessions, "SessionQuery"),
-            session_window=_method(sessions, "SessionWindow"),
-        ),
+        session_query=_method(sessions, "SessionQuery"),
+        session_window=_method(sessions, "SessionWindow"),
         media_root=_method(
             _module("gateway.session_ingress_media"), "native_inputs_root"
         ),

@@ -75,14 +75,16 @@ class _Gateway:
             next_id=lambda: f"look-{next(look_ids)}",
             timeout_seconds=timeout_seconds,
         )
-        self.hub.set_screen_observer(self.screens)
+        self.hub.add_observer(self.screens, lambda shown: shown.screen_conversation_id)
         self.phone = service.PhoneControlService(
             sender=rpc_adapter.HubActionSender(self.hub),
             queue=queue,
             next_id=lambda: f"action-{next(action_ids)}",
             timeout_seconds=timeout_seconds,
         )
-        self.hub.set_control_observer(self.phone)
+        self.hub.add_observer(
+            self.phone, lambda shown: shown.controlled_conversation_id
+        )
 
     async def act(self, action: domain.Action) -> domain.Report:
         return await self.phone.act("trip", action, session_requests.SendPermit())
@@ -91,11 +93,13 @@ class _Gateway:
         channel = _PhoneChannel()
         session = jsonrpc_adapter.JsonRpcNoiseSession(
             channel,
-            rpc_domain.CoreRpcService(
-                handlers=rpc_domain.RpcHandlers(
-                    report_phone_action_handler=rpc_adapter.PhoneRpcAdapter(self.phone),
-                    share_screen_handler=screen_rpc.ScreenRpcAdapter(self.screens),
-                ),
+            rpc_domain.RpcHandlers(
+                report_phone_action=rpc_adapter.PhoneRpcAdapter(
+                    self.phone
+                ).handle_report_phone_action,
+                share_screen=screen_rpc.ScreenRpcAdapter(
+                    self.screens
+                ).handle_share_screen,
             ),
         )
         await self.hub.register(session)
@@ -178,11 +182,15 @@ class TestActionReports:
         first_report = await first
         second = asyncio.create_task(gateway.act(_GO_BACK))
         await phone.channel.received.get()
-        await phone.report(request_id="action-2", app="Mail", error="stale")
+        await phone.report(
+            request_id="action-2", app="Mail", error="stale", detail="Now: Archive"
+        )
 
         assert [first_report, await second] == [
             domain.Report(app="Maps"),
-            domain.Report(app="Mail", error=domain.PhoneError.STALE),
+            domain.Report(
+                app="Mail", error=domain.PhoneError.STALE, detail="Now: Archive"
+            ),
         ]
 
     async def test_should_ignore_an_answer_from_a_phone_that_was_not_asked(

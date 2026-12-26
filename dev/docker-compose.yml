@@ -2,7 +2,6 @@ services:
   relay:
     build:
       context: ../relay
-      dockerfile: Dockerfile
       args:
         BUILD_PROFILE: "${APOLLO_RELAY_PROFILE:-dev}"
     environment:
@@ -17,16 +16,12 @@ services:
       - "127.0.0.1:${APOLLO_RELAY_PORT:-0}:8080"
 
   fake-llm:
-    build:
-      context: ./fake-llm
-      dockerfile: Dockerfile
+    build: ./fake-llm
     ports:
       - "127.0.0.1:${APOLLO_FAKE_LLM_PORT:-0}:8000"
 
   fake-voice:
-    build:
-      context: ./fake-voice
-      dockerfile: Dockerfile
+    build: ./fake-voice
     environment:
       FAKE_VOICE_MEDIA_PORTS: "${APOLLO_FAKE_VOICE_MEDIA_PORTS:-40000-40009}"
     ports:

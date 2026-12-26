@@ -68,16 +68,16 @@ class _Gateway:
             next_id=lambda: f"look-{next(look_ids)}",
             timeout_seconds=timeout_seconds,
         )
-        self.hub.set_screen_observer(self.screens)
+        self.hub.add_observer(self.screens, lambda shown: shown.screen_conversation_id)
 
     async def connect(self, visibility: rpc_domain.SessionVisibility) -> _Phone:
         channel = _PhoneChannel()
         session = jsonrpc_adapter.JsonRpcNoiseSession(
             channel,
-            rpc_domain.CoreRpcService(
-                handlers=rpc_domain.RpcHandlers(
-                    share_screen_handler=rpc_adapter.ScreenRpcAdapter(self.screens)
-                ),
+            rpc_domain.RpcHandlers(
+                share_screen=rpc_adapter.ScreenRpcAdapter(
+                    self.screens
+                ).handle_share_screen
             ),
         )
         await self.hub.register(session)
@@ -274,15 +274,21 @@ class TestScreenAnswers:
         "params",
         [
             {},
-            {"data": _JPEG, "error": "failed"},
+            {"app": "Maps"},
+            {"error": "failed", "data": _JPEG},
+            {"error": "failed", "elements": "[1] button"},
+            {"error": "failed", "data": _JPEG, "elements": "[1] button"},
             {"error": "timed_out"},
             {"data": "/9j/AAE="},
             {"data": b"\x89PNG\r\n\x1a\n"},
             {"data": _JPEG.ljust(domain.MAX_JPEG_BYTES + 1, b"x")},
         ],
         ids=[
-            "neither",
-            "both",
+            "nothing",
+            "only an app",
+            "error with a picture",
+            "error with elements",
+            "everything",
             "gateway-only reason",
             "picture as text",
             "png",
@@ -413,7 +419,7 @@ class TestEndedLooks:
 
 def _invalid(details: str) -> dict[str, object]:
     return {
-        "code": jsonrpc_adapter.JSONRPC_INVALID_PARAMS_CODE,
+        "code": -32602,
         "message": "Invalid params",
         "data": {
             "reason": "invalid_params",

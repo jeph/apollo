@@ -1,7 +1,7 @@
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
-import 'package:apollo/shared/collections/list_equality.dart';
+import 'package:apollo/shared/value_equality.dart';
 import 'package:meta/meta.dart';
 
 enum ChatPromptKind {
@@ -24,17 +24,9 @@ enum ChatPromptActionStyle { primary, secondary, danger }
 final class const ChatPromptChoice({
   required final String label,
   final bool recommended = false,
-}) {
+}) with ValueEquality {
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatPromptChoice &&
-            other.label == label &&
-            other.recommended == recommended);
-  }
-
-  @override
-  int get hashCode => Object.hash(label, recommended);
+  List<Object?> get fields => [label, recommended];
 
   @override
   String toString() =>
@@ -42,7 +34,7 @@ final class const ChatPromptChoice({
 }
 
 @immutable
-sealed class const ChatPromptContent();
+sealed class const ChatPromptContent() with ValueEquality;
 
 @immutable
 final class ChatQuestionPrompt extends ChatPromptContent {
@@ -61,17 +53,7 @@ final class ChatQuestionPrompt extends ChatPromptContent {
   bool get acceptsText => !isMultipleChoice;
 
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatQuestionPrompt &&
-            other.question == question &&
-            other.multiSelect == multiSelect &&
-            listsEqual(other.choices, choices));
-  }
-
-  @override
-  int get hashCode =>
-      Object.hash(question, Object.hashAll(choices), multiSelect);
+  List<Object?> get fields => [question, multiSelect, choices];
 
   @override
   String toString() =>
@@ -84,18 +66,9 @@ final class const ChatPromptAction({
   required final String label,
   required final String choice,
   required final ChatPromptActionStyle style,
-}) {
+}) with ValueEquality {
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatPromptAction &&
-            other.label == label &&
-            other.choice == choice &&
-            other.style == style);
-  }
-
-  @override
-  int get hashCode => Object.hash(label, choice, style);
+  List<Object?> get fields => [label, choice, style];
 
   @override
   String toString() =>
@@ -117,18 +90,7 @@ final class ChatApprovalPrompt extends ChatPromptContent {
   final int? timeoutSeconds;
 
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatApprovalPrompt &&
-            other.command == command &&
-            other.reason == reason &&
-            other.timeoutSeconds == timeoutSeconds &&
-            listsEqual(other.actions, actions));
-  }
-
-  @override
-  int get hashCode =>
-      Object.hash(command, reason, Object.hashAll(actions), timeoutSeconds);
+  List<Object?> get fields => [command, reason, timeoutSeconds, actions];
 
   @override
   String toString() =>
@@ -141,22 +103,13 @@ final class const ChatModelPickerModel({
   required final String modelId,
   final bool isCurrent = false,
   final String? usageBadge,
-}) {
+}) with ValueEquality {
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatModelPickerModel &&
-            other.modelId == modelId &&
-            other.isCurrent == isCurrent &&
-            other.usageBadge == usageBadge);
-  }
-
-  @override
-  int get hashCode => Object.hash(modelId, isCurrent, usageBadge);
+  List<Object?> get fields => [modelId, isCurrent, usageBadge];
 }
 
 @immutable
-final class ChatModelPickerProvider {
+final class ChatModelPickerProvider with ValueEquality {
   new({
     required this.slug,
     required this.name,
@@ -174,26 +127,14 @@ final class ChatModelPickerProvider {
   final List<ChatModelPickerModel> models;
 
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatModelPickerProvider &&
-            other.slug == slug &&
-            other.name == name &&
-            other.isCurrent == isCurrent &&
-            other.totalModels == totalModels &&
-            other.planLine == planLine &&
-            listsEqual(other.models, models));
-  }
-
-  @override
-  int get hashCode => Object.hash(
+  List<Object?> get fields => [
     slug,
     name,
     isCurrent,
     totalModels,
     planLine,
-    Object.hashAll(models),
-  );
+    models,
+  ];
 }
 
 @immutable
@@ -209,17 +150,7 @@ final class ChatModelPickerPrompt extends ChatPromptContent {
   final List<ChatModelPickerProvider> providers;
 
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatModelPickerPrompt &&
-            other.currentModel == currentModel &&
-            other.currentProviderName == currentProviderName &&
-            listsEqual(other.providers, providers));
-  }
-
-  @override
-  int get hashCode =>
-      Object.hash(currentModel, currentProviderName, Object.hashAll(providers));
+  List<Object?> get fields => [currentModel, currentProviderName, providers];
 }
 
 @immutable
@@ -227,18 +158,9 @@ final class const ChatChoicePickerOption({
   required final String value,
   required final String label,
   final bool isCurrent = false,
-}) {
+}) with ValueEquality {
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatChoicePickerOption &&
-            other.value == value &&
-            other.label == label &&
-            other.isCurrent == isCurrent);
-  }
-
-  @override
-  int get hashCode => Object.hash(value, label, isCurrent);
+  List<Object?> get fields => [value, label, isCurrent];
 }
 
 @immutable
@@ -256,18 +178,7 @@ final class ChatChoicePickerPrompt extends ChatPromptContent {
   final bool isOffer;
 
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatChoicePickerPrompt &&
-            other.title == title &&
-            other.subtitle == subtitle &&
-            other.isOffer == isOffer &&
-            listsEqual(other.choices, choices));
-  }
-
-  @override
-  int get hashCode =>
-      Object.hash(title, subtitle, Object.hashAll(choices), isOffer);
+  List<Object?> get fields => [title, subtitle, isOffer, choices];
 }
 
 @immutable
@@ -283,20 +194,11 @@ final class ChatSlashConfirmPrompt extends ChatPromptContent {
   final List<ChatPromptAction> actions;
 
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatSlashConfirmPrompt &&
-            other.title == title &&
-            other.message == message &&
-            listsEqual(other.actions, actions));
-  }
-
-  @override
-  int get hashCode => Object.hash(title, message, Object.hashAll(actions));
+  List<Object?> get fields => [title, message, actions];
 }
 
 @immutable
-final class ChatActivePrompt {
+final class ChatActivePrompt with ValueEquality {
   new({
     required this.promptId,
     required this.conversationId,
@@ -318,17 +220,7 @@ final class ChatActivePrompt {
   };
 
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatActivePrompt &&
-            other.promptId == promptId &&
-            other.conversationId == conversationId &&
-            other.timestamp == timestamp &&
-            other.content == content);
-  }
-
-  @override
-  int get hashCode => Object.hash(promptId, conversationId, timestamp, content);
+  List<Object?> get fields => [promptId, conversationId, timestamp, content];
 
   @override
   String toString() =>
@@ -337,19 +229,13 @@ final class ChatActivePrompt {
 }
 
 @immutable
-sealed class const ChatPromptResponse();
+sealed class const ChatPromptResponse() with ValueEquality;
 
 @immutable
 final class const ChatSingleChoiceResponse(final String choice)
     extends ChatPromptResponse {
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatSingleChoiceResponse && other.choice == choice);
-  }
-
-  @override
-  int get hashCode => choice.hashCode;
+  List<Object?> get fields => [choice];
 }
 
 @immutable
@@ -359,36 +245,20 @@ final class ChatMultiChoiceResponse extends ChatPromptResponse {
   final List<String> choices;
 
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatMultiChoiceResponse &&
-            listsEqual(other.choices, choices));
-  }
-
-  @override
-  int get hashCode => Object.hashAll(choices);
+  List<Object?> get fields => [choices];
 }
 
 @immutable
 final class const ChatFreeTextResponse(final String text)
     extends ChatPromptResponse {
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatFreeTextResponse && other.text == text);
-  }
-
-  @override
-  int get hashCode => text.hashCode;
+  List<Object?> get fields => [text];
 }
 
 @immutable
 final class const ChatSkipQuestionResponse() extends ChatPromptResponse {
   @override
-  bool operator ==(Object other) => other is ChatSkipQuestionResponse;
-
-  @override
-  int get hashCode => 0;
+  List<Object?> get fields => const [];
 }
 
 @immutable
@@ -397,15 +267,7 @@ final class const ChatApprovalDecisionResponse({
   required final String label,
 }) extends ChatPromptResponse {
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatApprovalDecisionResponse &&
-            other.choice == choice &&
-            other.label == label);
-  }
-
-  @override
-  int get hashCode => Object.hash(choice, label);
+  List<Object?> get fields => [choice, label];
 }
 
 @immutable
@@ -414,24 +276,13 @@ final class const ChatModelSelectionResponse({
   required final String modelId,
 }) extends ChatPromptResponse {
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatModelSelectionResponse &&
-            other.provider == provider &&
-            other.modelId == modelId);
-  }
-
-  @override
-  int get hashCode => Object.hash(provider, modelId);
+  List<Object?> get fields => [provider, modelId];
 }
 
 @immutable
 final class const ChatCancelPromptResponse() extends ChatPromptResponse {
   @override
-  bool operator ==(Object other) => other is ChatCancelPromptResponse;
-
-  @override
-  int get hashCode => 1;
+  List<Object?> get fields => const [];
 }
 
 @immutable

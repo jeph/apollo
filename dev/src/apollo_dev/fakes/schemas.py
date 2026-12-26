@@ -5,6 +5,10 @@ import pydantic
 from apollo_dev.fakes import domain
 
 
+class StrictDto(pydantic.BaseModel):
+    model_config = pydantic.ConfigDict(extra="forbid")
+
+
 def format_validation_error(context: str, error: pydantic.ValidationError) -> str:
     details: list[str] = []
     for item in error.errors(include_url=False):

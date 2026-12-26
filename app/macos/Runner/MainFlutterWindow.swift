@@ -24,18 +24,12 @@ class MainFlutterWindow: NSWindow {
     setFrameAutosaveName("Apollo")
 
     RegisterGeneratedPlugins(registry: flutterViewController)
-    VoiceWaveform.register(with: flutterViewController.engine.binaryMessenger)
-    updates = MacUpdates(
-      messenger: flutterViewController.engine.binaryMessenger,
-      defaults: .standard,
-      bundle: .main
-    )
+    let messenger = flutterViewController.engine.binaryMessenger
+    VoiceWaveform.register(with: messenger)
+    updates = MacUpdates(messenger: messenger, defaults: .standard, bundle: .main)
     titlebarAppearsTransparent = true
     titlebarSeparatorStyle = .none
-    let channel = FlutterMethodChannel(
-      name: "apollo/window",
-      binaryMessenger: flutterViewController.engine.binaryMessenger
-    )
+    let channel = FlutterMethodChannel(name: "apollo/window", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self] call, result in
       guard call.method == "setTitleBar" else {
         ApolloMethodNotImplemented(result)

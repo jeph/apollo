@@ -58,17 +58,14 @@ void main() {
     late FakeChatGatewayClient client;
     late ManualChatDelayScheduler scheduler;
 
-    setUp(() {
+    setUp(() async {
       network = _Connectivity();
-      stack = TestChatStack.create(connectivity: network);
+      stack = await TestChatStack.open(connectivity: network);
       client = stack.gatewayClient;
       scheduler = stack.delayScheduler;
     });
 
-    tearDown(() async {
-      await stack.dispose();
-      await network.events.close();
-    });
+    tearDown(() => network.events.close());
 
     test('should make no attempts in an hour without a network', () async {
       network.current = ChatNetwork.offline;

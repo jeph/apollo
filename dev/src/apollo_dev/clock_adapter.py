@@ -9,7 +9,7 @@ if TYPE_CHECKING:
 
 
 class SystemClock:
-    def monotonic_seconds(self) -> float:
+    def now(self) -> float:
         return time.monotonic()
 
     def sleep(self, seconds: float) -> None:

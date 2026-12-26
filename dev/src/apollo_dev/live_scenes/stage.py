@@ -40,7 +40,7 @@ _X_HEIGHT = 0.907
 @dataclasses.dataclass(frozen=True)
 class Ports:
     phone: domain.ScenePhone
-    voice: voice_domain.VoiceController
+    voice: voice_domain.FakeVoiceClient
     llm: llm_domain.FakeLlmClient
     hermes: domain.Hermes
     clock: device_domain.Clock
@@ -319,10 +319,10 @@ class Stage:
 
     def see_call(self, state: str) -> voice_domain.VoiceCall:
         self.wait_until(f"a call that is {state}", lambda: self._call_is(state))
-        return self._voice.call()
+        return self.call()
 
     def call(self) -> voice_domain.VoiceCall:
-        return self._voice.call()
+        return voice_domain.choose_call(self._voice.calls())
 
     def voice_instructions(self) -> str:
         return str(self.call().session.get("instructions"))
@@ -464,7 +464,7 @@ class Stage:
         return device_domain.find_by_label(self._windows(), label)
 
     def _call_is(self, state: str) -> bool:
-        return bool(self._voice.calls()) and self._voice.call().state == state
+        return bool(self._voice.calls()) and self.call().state == state
 
     def _news(self) -> frozenset[str]:
         stored = self._run_as_app(f"cat {app_preferences.ASSISTANT_FILE} || true")

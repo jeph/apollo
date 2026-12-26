@@ -13,29 +13,9 @@ if TYPE_CHECKING:
     from collections.abc import Generator
 
 
-class FixedClock:
-    def __init__(self, timestamp: int) -> None:
-        self._timestamp = timestamp
-
-    def now_unix_seconds(self) -> int:
-        return self._timestamp
-
-
-class FixedIdGenerator:
-    def __init__(self) -> None:
-        self._counter = 0
-
-    def next_completion_id(self) -> str:
-        self._counter += 1
-        return f"chatcmpl-test-{self._counter}"
-
-
 @contextlib.contextmanager
 def running_server(model_id: str = "fake-gpt") -> Generator[tuple[str, int]]:
-    engine = domain.CompletionEngine(
-        clock=FixedClock(1_700_000_100),
-        id_generator=FixedIdGenerator(),
-    )
+    engine = domain.CompletionEngine(now_unix_seconds=lambda: 1_700_000_100)
     app = http_adapter.FakeLlmApplication(engine=engine, model_id=model_id)
     server = http_adapter.create_server("127.0.0.1", 0, app)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -123,7 +103,7 @@ class TestFakeLlmHttpAdapter:
 
     def test_should_serve_scripted_completion_and_record_requests(self) -> None:
         expected_completion = {
-            "id": "chatcmpl-test-1",
+            "id": "chatcmpl-fake-1",
             "object": "chat.completion",
             "created": 1_700_000_100,
             "model": "fake-gpt",
@@ -189,7 +169,7 @@ class TestFakeLlmHttpAdapter:
     def test_should_stream_sse_chunks_with_reasoning_and_content(self) -> None:
         expected_events = [
             {
-                "id": "chatcmpl-test-1",
+                "id": "chatcmpl-fake-1",
                 "object": "chat.completion.chunk",
                 "created": 1_700_000_100,
                 "model": "fake-gpt",
@@ -198,7 +178,7 @@ class TestFakeLlmHttpAdapter:
                 ],
             },
             {
-                "id": "chatcmpl-test-1",
+                "id": "chatcmpl-fake-1",
                 "object": "chat.completion.chunk",
                 "created": 1_700_000_100,
                 "model": "fake-gpt",
@@ -211,7 +191,7 @@ class TestFakeLlmHttpAdapter:
                 ],
             },
             {
-                "id": "chatcmpl-test-1",
+                "id": "chatcmpl-fake-1",
                 "object": "chat.completion.chunk",
                 "created": 1_700_000_100,
                 "model": "fake-gpt",
@@ -224,7 +204,7 @@ class TestFakeLlmHttpAdapter:
                 ],
             },
             {
-                "id": "chatcmpl-test-1",
+                "id": "chatcmpl-fake-1",
                 "object": "chat.completion.chunk",
                 "created": 1_700_000_100,
                 "model": "fake-gpt",
@@ -233,7 +213,7 @@ class TestFakeLlmHttpAdapter:
                 ],
             },
             {
-                "id": "chatcmpl-test-1",
+                "id": "chatcmpl-fake-1",
                 "object": "chat.completion.chunk",
                 "created": 1_700_000_100,
                 "model": "fake-gpt",
@@ -242,7 +222,7 @@ class TestFakeLlmHttpAdapter:
                 ],
             },
             {
-                "id": "chatcmpl-test-1",
+                "id": "chatcmpl-fake-1",
                 "object": "chat.completion.chunk",
                 "created": 1_700_000_100,
                 "model": "fake-gpt",
@@ -311,10 +291,7 @@ class TestFakeLlmHttpAdapter:
 
     def test_should_sleep_between_sse_chunks_when_chunk_delay_ms_is_set(self) -> None:
         recorded_sleeps: list[float] = []
-        engine = domain.CompletionEngine(
-            clock=FixedClock(1_700_000_200),
-            id_generator=FixedIdGenerator(),
-        )
+        engine = domain.CompletionEngine(now_unix_seconds=lambda: 1_700_000_200)
         engine.enqueue(
             (domain.ScriptedReply(content="abcd", chunk_size=2, chunk_delay_ms=75),),
         )

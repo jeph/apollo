@@ -358,14 +358,6 @@ class Conversation:
 
     def _perform(self, step: scripts.Step) -> Iterator[None]:
         match step:
-            case (
-                scripts.WaitForSpeech()
-                | scripts.WaitForSilence()
-                | scripts.WaitForResult()
-                | scripts.WaitForCue()
-                | scripts.Wait()
-            ):
-                yield from self._wait_for(step)
             case scripts.Transcribe(text=text, wait=wait):
                 yield from self._transcribe(text, wait=wait)
             case scripts.HandOver():
@@ -376,15 +368,10 @@ class Conversation:
                 self._close(reason)
             case scripts.Drop():
                 self.ending = Ending("dropped", "dropped")
+            case _:
+                yield from self._wait_for(step)
 
-    def _wait_for(
-        self,
-        step: scripts.WaitForSpeech
-        | scripts.WaitForSilence
-        | scripts.WaitForResult
-        | scripts.WaitForCue
-        | scripts.Wait,
-    ) -> Iterator[None]:
+    def _wait_for(self, step: scripts.Pause) -> Iterator[None]:
         match step:
             case scripts.WaitForSpeech():
                 while not self._has_unanswered_speech:

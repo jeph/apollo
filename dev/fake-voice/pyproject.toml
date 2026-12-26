@@ -28,11 +28,8 @@ asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 
 [tool.ruff]
-extend = "../ruff-base.toml"
+extend = "../../ruff-base.toml"
 src = ["src", "tests"]
-
-[tool.ty.environment]
-python-version = "3.12"
 
 [tool.ty.terminal]
 error-on-warning = true

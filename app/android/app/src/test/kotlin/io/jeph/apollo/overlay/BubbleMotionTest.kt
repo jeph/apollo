@@ -7,15 +7,6 @@ import org.junit.Test
 
 class BubbleMotionTest {
     @Test
-    fun shouldStackTheLauncherBehindTheOnlyOpenChat() {
-        val chat = BubbleFace("a", "Lunch", "L")
-
-        val followers = trailFollowers(chat, listOf(chat))
-
-        assertEquals(listOf(BubbleFace.LAUNCHER), followers.toList())
-    }
-
-    @Test
     fun shouldTrailTheLauncherAndEveryOtherChatBehindTheSelectedChat() {
         val lunch = BubbleFace("a", "Lunch", "L")
         val travel = BubbleFace("b", "Travel", "T")

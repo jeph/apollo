@@ -6,7 +6,6 @@ import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.Region
-import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -21,6 +20,7 @@ import io.jeph.apollo.R
 import io.jeph.apollo.assistant.LATCHING_FRAMES
 import io.jeph.apollo.assistant.afterFrames
 import io.jeph.apollo.overlay.coverCutout
+import io.jeph.apollo.overlay.tryToAdd
 
 private const val SLIDE_IN_MS = 200L
 private const val SLIDE_OUT_MS = 150L
@@ -89,20 +89,12 @@ internal class OverlayWindow(
         params.width = place.width
         params.height = place.height + 2 * margin
         if (isNew) {
-            add()
+            if (!windows.tryToAdd(frame, params)) box = null
         } else {
             windows.updateViewLayout(frame, params)
-            awaitSettling()
         }
-        frame.limitTouchesTo(Rect(0, margin, place.width, margin + place.height))
-    }
-
-    private fun add() = try {
-        windows.addView(frame, params)
         awaitSettling()
-    } catch (error: WindowManager.BadTokenException) {
-        Log.w("OverlayWindow", "Android took the windows of phone control away", error)
-        box = null
+        frame.limitTouchesTo(Rect(0, margin, place.width, margin + place.height))
     }
 
     /** Calls [action] once the screen shows the window in its place, unless it is hidden first. */

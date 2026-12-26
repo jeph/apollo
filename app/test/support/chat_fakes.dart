@@ -24,6 +24,7 @@ import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:meta/meta.dart';
 
 extension StoredMessages on MessageRepository {
@@ -136,106 +137,49 @@ typedef SendMessageHandler = Future<ChatSendReceipt> Function(
   RecordedChatSend request,
 );
 
-final class ScheduledDelayEntry {
-  new({required this.delay, required this.callback});
-
-  final Duration delay;
-  final void Function() callback;
-  bool cancelled = false;
-  bool fired = false;
-}
-
-final class _ManualTimer implements Timer {
-  const new(this._entry);
-
-  final ScheduledDelayEntry _entry;
+final class ManualTimer(final Duration delay, final void Function() callback)
+    implements Timer {
+  @override
+  bool isActive = true;
 
   @override
-  bool get isActive => !_entry.cancelled && !_entry.fired;
+  int get tick => 0;
 
   @override
-  int get tick => _entry.fired ? 1 : 0;
-
-  @override
-  void cancel() {
-    _entry.cancelled = true;
-  }
+  void cancel() => isActive = false;
 }
 
 final class ManualChatDelayScheduler {
-  final List<ScheduledDelayEntry> entries = <ScheduledDelayEntry>[];
+  final _timers = <ManualTimer>[];
 
-  List<ScheduledDelayEntry> get pending => entries
-      .where((entry) => !entry.cancelled && !entry.fired)
-      .toList(growable: false);
+  List<ManualTimer> get pending => [
+    for (final timer in _timers)
+      if (timer.isActive) timer,
+  ];
 
   Timer startTimer(Duration delay, void Function() callback) {
-    final entry = ScheduledDelayEntry(delay: delay, callback: callback);
-    entries.add(entry);
-    return _ManualTimer(entry);
+    final timer = ManualTimer(delay, callback);
+    _timers.add(timer);
+    return timer;
   }
 
   bool fireNext() {
-    for (final entry in entries) {
-      if (!entry.cancelled && !entry.fired) {
-        entry.fired = true;
-        entry.callback();
-        return true;
-      }
-    }
-    return false;
+    final next = pending.firstOrNull;
+    if (next == null) return false;
+    next
+      ..isActive = false
+      ..callback();
+    return true;
   }
 }
 
 typedef RecordedChatRename = ({String conversationId, String title});
 
-@immutable
-final class RecordedPromptResponse {
-  new({
-    required this.promptId,
-    required this.conversationId,
-    this.choice,
-    List<String>? choices,
-    this.provider,
-    this.text,
-    this.skip = false,
-    this.cancel = false,
-  }) : choices = choices == null ? null : List<String>.unmodifiable(choices);
-
-  final String promptId;
-  final String conversationId;
-  final String? choice;
-  final List<String>? choices;
-  final String? provider;
-  final String? text;
-  final bool skip;
-  final bool cancel;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is RecordedPromptResponse &&
-          promptId == other.promptId &&
-          conversationId == other.conversationId &&
-          choice == other.choice &&
-          listsEqual(choices, other.choices) &&
-          provider == other.provider &&
-          text == other.text &&
-          skip == other.skip &&
-          cancel == other.cancel;
-
-  @override
-  int get hashCode => Object.hash(
-    promptId,
-    conversationId,
-    choice,
-    choices == null ? null : Object.hashAll(choices!),
-    provider,
-    text,
-    skip,
-    cancel,
-  );
-}
+typedef RecordedPromptResponse = ({
+  String promptId,
+  String conversationId,
+  ChatPromptResponse response,
+});
 
 typedef PromptRespondHandler = Future<void> Function(
   RecordedPromptResponse request,
@@ -547,22 +491,12 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   Future<void> respondToPrompt({
     required String promptId,
     required String conversationId,
-    String? choice,
-    List<String>? choices,
-    String? provider,
-    String? text,
-    bool skip = false,
-    bool cancel = false,
+    required ChatPromptResponse response,
   }) async {
-    final recorded = RecordedPromptResponse(
+    final recorded = (
       promptId: promptId,
       conversationId: conversationId,
-      choice: choice,
-      choices: choices,
-      provider: provider,
-      text: text,
-      skip: skip,
-      cancel: cancel,
+      response: response,
     );
     promptResponses.add(recorded);
     final handler = onRespondToPrompt;
@@ -788,22 +722,24 @@ final class _UnknownConnectivity implements ChatConnectivity {
   Future<ChatNetwork> check() => Future.syncValue(ChatNetwork.unknown);
 }
 
-final class TestChatStack {
-  new _({
-    required this.db,
-    required this.conversations,
-    required this.messages,
-    required this.outbox,
-    required this.localStore,
-    required this.gatewayClient,
-    required this.idGenerator,
-    required this.clock,
-    required this.delayScheduler,
-    required this.service,
-    required this.controller,
-  });
-
-  factory create({
+final class TestChatStack._({
+  required final ApolloDatabase db,
+  required final DriftConversationRepository conversations,
+  required final DriftMessageRepository messages,
+  required final DriftOutboxRepository outbox,
+  required final DriftChatLocalStore localStore,
+  required final FakeChatGatewayClient gatewayClient,
+  required final SequentialChatIdGenerator idGenerator,
+  required final FixedChatClock clock,
+  required final ManualChatDelayScheduler delayScheduler,
+  required final ChatService service,
+  required final ChatController controller,
+}) {
+  /// Opens a stack that disposes itself after the test.
+  ///
+  /// The [gateway] takes the place of the fake [gatewayClient]. The
+  /// [prepareDatabase] callback runs before anything reads the database.
+  static Future<TestChatStack> open({
     ChatGatewayClient? gateway,
     DateTime? initialTime,
     AttachmentStore? attachmentStore,
@@ -815,7 +751,8 @@ final class TestChatStack {
     ChatReconnectPolicy reconnectPolicy = const ChatReconnectPolicy(),
     int historyPageSize = defaultMessagePageSize,
     DatabaseTaskRunner runInBackground = _runInPlace,
-  }) {
+    Future<void> Function(ApolloDatabase db)? prepareDatabase,
+  }) async {
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
     final db = ApolloDatabase(
       DatabaseConnection(
@@ -823,6 +760,7 @@ final class TestChatStack {
         closeStreamsSynchronously: true,
       ),
     );
+    await prepareDatabase?.call(db);
     final conversations = DriftConversationRepository(db);
     final messages = DriftMessageRepository(
       db,
@@ -857,9 +795,7 @@ final class TestChatStack {
       reconnectPolicy: reconnectPolicy,
       historyPageSize: historyPageSize,
     );
-    final controller = ChatController(service: service);
-
-    return TestChatStack._(
+    final stack = TestChatStack._(
       db: db,
       conversations: conversations,
       messages: messages,
@@ -870,51 +806,19 @@ final class TestChatStack {
       clock: clock,
       delayScheduler: delayScheduler,
       service: service,
-      controller: controller,
+      controller: ChatController(service: service),
     );
-  }
+    addTearDown(stack.dispose);
 
-  /// The [gateway] takes the place of the fake [gatewayClient].
-  static Future<TestChatStack> open({
-    ChatGatewayClient? gateway,
-    DateTime? initialTime,
-    ChatException? sendError,
-    ChatException? connectError,
-    List<ChatActivePrompt>? syncedPrompts,
-    List<InboxCard> syncedInbox = const [],
-    ChatReconnectPolicy reconnectPolicy = const ChatReconnectPolicy(),
-    int historyPageSize = defaultMessagePageSize,
-    DatabaseTaskRunner runInBackground = _runInPlace,
-  }) async {
-    final stack = TestChatStack.create(
-      gateway: gateway,
-      initialTime: initialTime,
-      sendError: sendError,
-      connectError: connectError,
-      syncedPrompts: syncedPrompts,
-      syncedInbox: syncedInbox,
-      reconnectPolicy: reconnectPolicy,
-      historyPageSize: historyPageSize,
-      runInBackground: runInBackground,
-    );
-
-    await stack.db.customSelect('SELECT 1').get();
+    await db.customSelect('SELECT 1').get();
     return stack;
   }
 
-  final ApolloDatabase db;
-  final DriftConversationRepository conversations;
-  final DriftMessageRepository messages;
-  final DriftOutboxRepository outbox;
-  final DriftChatLocalStore localStore;
-  final FakeChatGatewayClient gatewayClient;
-  final SequentialChatIdGenerator idGenerator;
-  final FixedChatClock clock;
-  final ManualChatDelayScheduler delayScheduler;
-  final ChatService service;
-  final ChatController controller;
+  late final Future<void> _disposal = _dispose();
 
-  Future<void> dispose() async {
+  Future<void> dispose() => _disposal;
+
+  Future<void> _dispose() async {
     controller.dispose();
     await service.disconnect();
     await gatewayClient.dispose();

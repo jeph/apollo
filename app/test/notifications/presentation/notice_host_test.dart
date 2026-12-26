@@ -20,7 +20,6 @@ void main() {
     Future<void> launch(WidgetTester tester) async {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       stack = await TestChatStack.open();
-      addTearDown(stack.dispose);
       await tester.pumpWidget(buildChatShell(stack));
       await settleLiveStreams(tester);
     }

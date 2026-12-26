@@ -11,14 +11,12 @@ void main() {
   group('Shared content routing', () {
     test('should treat shared commands as ordinary text', () async {
       final stack = await TestChatStack.open();
-      addTearDown(stack.dispose);
       stack.controller.routeSharedContent(SharedContent(text: '/new'));
       expect(stack.controller.page.share?.message(''), 'Shared text\n/new');
     });
 
     test('should preserve a full draft when another file arrives', () async {
       final stack = await TestChatStack.open();
-      addTearDown(stack.dispose);
       final file = OutgoingAttachment(
         name: 'note.pdf',
         mimeType: 'application/pdf',
@@ -39,7 +37,6 @@ void main() {
 
     test('should open a new chat for text-only content', () async {
       final stack = await TestChatStack.open();
-      addTearDown(stack.dispose);
 
       stack.controller.routeSharedContent(SharedContent(text: 'hello'));
 
@@ -51,7 +48,6 @@ void main() {
 
     test('should keep file-only content in a new chat draft', () async {
       final stack = await TestChatStack.open();
-      addTearDown(stack.dispose);
       final file = OutgoingAttachment(
         name: 'note.txt',
         mimeType: 'text/plain',
@@ -66,7 +62,6 @@ void main() {
 
     test('should preserve both text and files from shared content', () async {
       final stack = await TestChatStack.open();
-      addTearDown(stack.dispose);
       final file = OutgoingAttachment(
         name: 'photo.png',
         mimeType: 'image/png',
@@ -86,7 +81,6 @@ void main() {
 
     test('should preserve very short and very long shared text', () async {
       final stack = await TestChatStack.open();
-      addTearDown(stack.dispose);
       final longText = List.filled(maxOutgoingMessageTextBytes, 'x').join();
 
       stack.controller.routeSharedContent(SharedContent(text: 'x'));
@@ -101,7 +95,6 @@ void main() {
       'should preserve a destination draft when adding shared content',
       () async {
         final stack = await TestChatStack.open();
-        addTearDown(stack.dispose);
         final existing = OutgoingAttachment(
           name: 'existing.txt',
           mimeType: 'text/plain',

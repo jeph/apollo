@@ -1,3 +1,4 @@
+import 'package:apollo/shared/value_equality.dart';
 import 'package:meta/meta.dart';
 
 enum LiveMicrophoneRefusal { permission, inUse, call, unavailable }
@@ -8,13 +9,10 @@ sealed class const LiveMicrophoneEvent();
 final class const LiveMicrophoneStarted() extends LiveMicrophoneEvent;
 
 final class const LiveMicrophoneRefused(final LiveMicrophoneRefusal reason)
-    extends LiveMicrophoneEvent {
+    extends LiveMicrophoneEvent
+    with ValueEquality {
   @override
-  bool operator ==(Object other) =>
-      other is LiveMicrophoneRefused && reason == other.reason;
-
-  @override
-  int get hashCode => reason.hashCode;
+  List<Object?> get fields => [reason];
 }
 
 /// A brief interruption, such as a phone call, ends by itself. After a lasting

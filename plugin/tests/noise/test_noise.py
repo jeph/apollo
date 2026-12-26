@@ -83,54 +83,25 @@ class TestCacophonyVector:
 
 
 class TestNoiseRefusals:
-    def test_should_refuse_handshake_with_wrong_psk(self) -> None:
+    @pytest.mark.parametrize(
+        "mismatch",
+        [
+            {"psk": bytes([0x22] * 32)},
+            {"remote_static_public_key": bytes([0x33] * 32)},
+            {"prologue": b"another prologue"},
+        ],
+        ids=["psk", "plugin key", "prologue"],
+    )
+    def test_should_refuse_a_handshake_when_the_two_sides_disagree(
+        self, mismatch: dict[str, bytes]
+    ) -> None:
         keypair = crypto_adapter.X25519KeyPairGenerator().generate()
-        factory = noiseprotocol_adapter.NoiseProtocolCipherFactory()
-        initiator = noise_initiator.cipher(bytes([0x11] * 32), keypair.public_key)
-        responder = factory.create(
+        psk = bytes([0x11] * 32)
+        matching = {"psk": psk, "remote_static_public_key": keypair.public_key}
+        initiator = noise_initiator.cipher(**{**matching, **mismatch})
+        responder = noiseprotocol_adapter.NoiseProtocolCipherFactory().create(
             domain.NoiseHandshakeConfig(
-                psk=bytes([0x22] * 32),
-                local_static_private_key=keypair.private_key,
-            )
-        )
-
-        msg1 = initiator.write_handshake_message(b"")
-
-        with pytest.raises(domain.NoiseHandshakeFailedError):
-            responder.read_handshake_message(msg1)
-
-    def test_should_refuse_handshake_with_wrong_responder_static_key(self) -> None:
-        generator = crypto_adapter.X25519KeyPairGenerator()
-        real_keypair = generator.generate()
-        wrong_keypair = generator.generate()
-        psk = bytes([0x33] * 32)
-        factory = noiseprotocol_adapter.NoiseProtocolCipherFactory()
-
-        initiator = noise_initiator.cipher(psk, wrong_keypair.public_key)
-        responder = factory.create(
-            domain.NoiseHandshakeConfig(
-                psk=psk,
-                local_static_private_key=real_keypair.private_key,
-            )
-        )
-
-        msg1 = initiator.write_handshake_message(b"")
-
-        with pytest.raises(domain.NoiseHandshakeFailedError):
-            responder.read_handshake_message(msg1)
-
-    def test_should_refuse_handshake_with_mismatched_prologue(self) -> None:
-        keypair = crypto_adapter.X25519KeyPairGenerator().generate()
-        psk = bytes([0x44] * 32)
-        factory = noiseprotocol_adapter.NoiseProtocolCipherFactory()
-
-        initiator = noise_initiator.cipher(
-            psk, keypair.public_key, prologue=b"prologue-a"
-        )
-        responder = factory.create(
-            domain.NoiseHandshakeConfig(
-                psk=psk,
-                local_static_private_key=keypair.private_key,
+                psk=psk, local_static_private_key=keypair.private_key
             )
         )
 
@@ -431,24 +402,19 @@ class TestNoiseEncryptedChannel:
             await init_ch.send_message(b"next")
             assert await resp_ch.recv_message() == b"next"
 
-    async def test_should_chunk_and_reassemble_large_unicode_payloads_over_channel(
+    async def test_should_split_a_large_message_into_frames_and_restore_it(
         self,
     ) -> None:
-        (
-            init_ch,
-            resp_ch,
-            init_transport,
-            _,
-        ) = await _open_encrypted_channel_pair()
-        large_unicode_payload = (
-            "🚀 Apollo history entry — 日本語 & café\n" * 5_000
-        ).encode()
-        assert len(large_unicode_payload) > domain.NOISE_MAX_MESSAGE_BYTES * 3
+        init_ch, resp_ch, init_transport, _ = await _open_encrypted_channel_pair()
+        incompressible = hashlib.shake_256(b"apollo").digest(200_000)
+        init_transport.sent_frames.clear()
 
-        await init_ch.send_message(large_unicode_payload)
-        received = await resp_ch.recv_message()
+        await init_ch.send_message(incompressible)
+        async with asyncio.timeout(5):
+            received = await resp_ch.recv_message()
 
-        assert received == large_unicode_payload
+        assert received == incompressible
+        assert len(init_transport.sent_frames) == 4
         assert all(
             len(frame) <= domain.NOISE_MAX_MESSAGE_BYTES
             for frame in init_transport.sent_frames

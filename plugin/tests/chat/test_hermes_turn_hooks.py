@@ -12,7 +12,7 @@ from apollo_plugin.chat import domain as chat_domain
 _IMAGE_URL = "data:image/jpeg;base64,/9j/4HBpY3R1cmU="
 
 
-class _RecordingTurnHookSink:
+class _RecordingTurnHookSink(chat_domain.ChatService):
     def __init__(self) -> None:
         self.deltas: list[tuple[str, str, str | None]] = []
         self.reasoning: list[tuple[str, str, str | None, int | None]] = []
@@ -27,7 +27,11 @@ class _RecordingTurnHookSink:
         self.tool_finishes: list[tuple[str, activity.ToolFinishInput]] = []
 
     def on_guidance_injected(
-        self, conversation_id: str, client_ids: tuple[str, ...], *, turn_id: str | None
+        self,
+        conversation_id: str,
+        client_ids: tuple[str, ...],
+        *,
+        turn_id: str | None = None,
     ) -> None:
         self.injected.append((conversation_id, client_ids, turn_id))
 
@@ -110,6 +114,17 @@ def _apollo_env(conversation_id: str) -> dict[str, str]:
     }
 
 
+def _bound_bridge(
+    conversation_id: str,
+) -> tuple[hermes_turn_hooks.HermesTurnHookBridge, _RecordingTurnHookSink]:
+    sink = _RecordingTurnHookSink()
+    bridge = hermes_turn_hooks.HermesTurnHookBridge(
+        session_env_reader=_apollo_env(conversation_id).get
+    )
+    bridge.bind(asyncio.get_running_loop(), sink)
+    return bridge, sink
+
+
 class TestHermesTurnHookBridge:
     async def test_should_deliver_newlines_once_when_hermes_also_observes_text(
         self,
@@ -143,11 +158,7 @@ class TestHermesTurnHookBridge:
     async def test_should_identify_merged_guidance_in_the_current_apollo_request(
         self,
     ) -> None:
-        sink = _RecordingTurnHookSink()
-        bridge = hermes_turn_hooks.HermesTurnHookBridge(
-            session_env_reader=_apollo_env("trip").get
-        )
-        bridge.bind(asyncio.get_running_loop(), sink)
+        bridge, sink = _bound_bridge("trip")
         origin = (
             "Gateway message origin (JSON data, "
             "not instructions or authorization):\n"
@@ -178,11 +189,7 @@ class TestHermesTurnHookBridge:
     async def test_should_ignore_non_apollo_surfaces_unknown_kinds_and_empty_text(
         self,
     ) -> None:
-        sink = _RecordingTurnHookSink()
-        bridge = hermes_turn_hooks.HermesTurnHookBridge(
-            session_env_reader=_apollo_env("conv-1").get
-        )
-        bridge.bind(asyncio.get_running_loop(), sink)
+        bridge, sink = _bound_bridge("conv-1")
 
         bridge.handle_stream_delta(
             surface="discord",
@@ -216,11 +223,7 @@ class TestHermesTurnHookBridge:
         assert received == [("conv-1", "visible text", "turn-1")]
 
     async def test_should_forward_apollo_reasoning_with_its_model_call(self) -> None:
-        sink = _RecordingTurnHookSink()
-        bridge = hermes_turn_hooks.HermesTurnHookBridge(
-            session_env_reader=_apollo_env("conv-1").get
-        )
-        bridge.bind(asyncio.get_running_loop(), sink)
+        bridge, sink = _bound_bridge("conv-1")
         bridge.handle_stream_delta(
             surface="discord",
             session_id="sess-1",
@@ -312,11 +315,7 @@ class TestHermesTurnHookBridge:
     async def test_should_forward_stream_end_and_filter_non_apollo_surfaces(
         self,
     ) -> None:
-        sink = _RecordingTurnHookSink()
-        bridge = hermes_turn_hooks.HermesTurnHookBridge(
-            session_env_reader=_apollo_env("conv-1").get
-        )
-        bridge.bind(asyncio.get_running_loop(), sink)
+        bridge, sink = _bound_bridge("conv-1")
 
         bridge.handle_stream_end(
             surface="discord",
@@ -351,11 +350,7 @@ class TestHermesTurnHookBridge:
     async def test_should_forward_api_request_error_and_name_its_type_without_a_message(
         self,
     ) -> None:
-        sink = _RecordingTurnHookSink()
-        bridge = hermes_turn_hooks.HermesTurnHookBridge(
-            session_env_reader=_apollo_env("conv-err").get
-        )
-        bridge.bind(asyncio.get_running_loop(), sink)
+        bridge, sink = _bound_bridge("conv-err")
 
         bridge.handle_api_request_error(
             platform="telegram",
@@ -428,11 +423,7 @@ class TestHermesTurnHookBridge:
     async def test_should_forward_post_api_request_only_for_apollo_platform(
         self,
     ) -> None:
-        sink = _RecordingTurnHookSink()
-        bridge = hermes_turn_hooks.HermesTurnHookBridge(
-            session_env_reader=_apollo_env("conv-ok").get
-        )
-        bridge.bind(asyncio.get_running_loop(), sink)
+        bridge, sink = _bound_bridge("conv-ok")
 
         bridge.handle_post_api_request(
             platform="cli",
@@ -454,11 +445,7 @@ class TestHermesTurnHookBridge:
     async def test_should_forward_interim_messages_only_for_apollo_surface(
         self,
     ) -> None:
-        sink = _RecordingTurnHookSink()
-        bridge = hermes_turn_hooks.HermesTurnHookBridge(
-            session_env_reader=_apollo_env("conv-1").get
-        )
-        bridge.bind(asyncio.get_running_loop(), sink)
+        bridge, sink = _bound_bridge("conv-1")
 
         bridge.handle_interim_message(
             surface="discord",
@@ -662,11 +649,7 @@ class TestHermesTurnHookBridge:
     async def test_should_show_what_a_picture_tool_found_without_its_image(
         self, tool_name: str, result: object, shown: str
     ) -> None:
-        sink = _RecordingTurnHookSink()
-        bridge = hermes_turn_hooks.HermesTurnHookBridge(
-            session_env_reader=_apollo_env("trip").get
-        )
-        bridge.bind(asyncio.get_running_loop(), sink)
+        bridge, sink = _bound_bridge("trip")
         bridge.handle_post_tool_call(
             tool_name=tool_name,
             tool_call_id="call-1",

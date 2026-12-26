@@ -351,6 +351,30 @@ void main() {
       });
     }
 
+    test('should pass on why a turn failed', () async {
+      final gateway = await connectChat((_) {});
+      final event = gateway.client.events.first;
+
+      gateway.peer.sendNotification('turn', {
+        'conversation_id': 'trip',
+        'status': 'failed',
+        'client_message_id': 'msg-1',
+        'error': 'Rate limit hit ⚠️',
+        'event_id': 'evt-1',
+      });
+
+      expect(
+        await event,
+        const ChatTurnEvent(
+          conversationId: 'trip',
+          status: ChatTurnStatus.failed,
+          clientMessageId: 'msg-1',
+          error: 'Rate limit hit ⚠️',
+          eventId: 'evt-1',
+        ),
+      );
+    });
+
     test('should leave out synced chats and prompts with an invalid '
         'id', () async {
       const chat = {

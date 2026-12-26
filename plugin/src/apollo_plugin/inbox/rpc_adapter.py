@@ -44,7 +44,9 @@ class InboxEventPublisher:
             )
         async with self._lock:
             for card in cards:
-                payload = wire_models.inbox_card_from_domain(to_rpc(card))
+                payload = wire_models.from_domain(
+                    wire_models.InboxCardWire, to_rpc(card)
+                )
                 payload.event_id = self._notify(card)
                 await self._hub.broadcast(
                     rpc_domain.EVENT_INBOX, payload.model_dump(mode="json")

@@ -172,13 +172,11 @@ final class SharedScreen({
     if (_recentLooks >= _maxLooksBeforeNote) return;
     _unread = null;
     _countLook();
-    switch (await _quickLook.describe(jpeg)) {
-      case NoteTaken(:final text):
-        _note = text;
-        _report(ScreenDescribed(text));
-      case NoNote(:final problem):
-        _endIfLasting(problem);
-    }
+    final (:text, :problem) = await _quickLook.describe(jpeg);
+    _endIfLasting(problem);
+    if (text == null) return;
+    _note = text;
+    _report(ScreenDescribed(text));
   }
 
   void _countLook() {

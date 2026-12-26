@@ -85,23 +85,13 @@ Future<void> _pumpComposer(
 
 void main() {
   group('Transcript selection', () {
-    String? copied;
+    late ValueGetter<String?> copied;
 
     Future<void> showTranscript(
       WidgetTester tester,
       List<String> replies,
     ) async {
-      copied = null;
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        (call) async {
-          if (call.method == 'Clipboard.setData') {
-            final args = call.arguments as Map<Object?, Object?>;
-            copied = args['text'] as String?;
-          }
-          return null;
-        },
-      );
+      copied = recordClipboard(tester);
       final time = DateTime(2026, 12, 12);
       await tester.pumpWidget(
         MaterialApp(
@@ -175,7 +165,7 @@ void main() {
         await tester.tap(find.text('Copy').last);
         await tester.pumpAndSettle();
 
-        expect(copied, 'First step\nCafé 日本語\nprint(42);\nDone');
+        expect(copied(), 'First step\nCafé 日本語\nprint(42);\nDone');
       },
     );
 
@@ -195,7 +185,7 @@ void main() {
       await tester.tap(find.text('Copy'));
       await tester.pumpAndSettle();
 
-      expect(copied, 'Ready');
+      expect(copied(), 'Ready');
     });
 
     testWidgets(
@@ -209,7 +199,7 @@ void main() {
 
         await dragAndCopy(tester, end);
 
-        expect(copied, 'Show me\nFirst step\nSecond step\nprint(42);\nDone');
+        expect(copied(), 'Show me\nFirst step\nSecond step\nprint(42);\nDone');
       },
       variant: _desktop,
     );
@@ -219,10 +209,7 @@ void main() {
         'should copy exactly the dragged lines $from to $to of a tall code '
         'block',
         (tester) async {
-          tester.view
-            ..devicePixelRatio = 1
-            ..physicalSize = const Size(1000, 1400);
-          addTearDown(tester.view.reset);
+          useWindowSize(const Size(1000, 1400));
           final lines = [
             for (var i = 1; i <= 45; i++)
               if (i == from || i == to)
@@ -250,7 +237,7 @@ void main() {
           await _chord(tester, _modifier, LogicalKeyboardKey.keyC);
 
           expect(
-            copied,
+            copied(),
             lines.sublist(math.min(from, to) - 1, last).join('\n'),
           );
         },
@@ -272,7 +259,7 @@ void main() {
           tester.getRect(history).bottomCenter + const Offset(0, 40),
         );
 
-        expect(copied?.trimRight(), ['Show me', ...replies].join('\n'));
+        expect(copied()?.trimRight(), ['Show me', ...replies].join('\n'));
       },
       variant: _desktop,
     );
@@ -587,13 +574,9 @@ void main() {
     setUp(() async {
       stack = await TestChatStack.open();
     });
-    tearDown(() => stack.dispose());
 
     Future<void> launch(WidgetTester tester, double width) async {
-      tester.view
-        ..devicePixelRatio = 1
-        ..physicalSize = Size(width, 700);
-      addTearDown(tester.view.reset);
+      useWindowSize(Size(width, 700));
       await tester.pumpWidget(buildChatShell(stack));
       await settleLiveStreams(tester);
     }

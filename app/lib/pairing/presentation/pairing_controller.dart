@@ -90,37 +90,25 @@ final class PairingController({
     _setState(PairingEntry(isPairing: true, returnState: previousState));
     try {
       final result = await _service.pairWithCode(rawCode);
-      switch (result) {
-        case PairingSucceeded(:final gateway):
-          _setState(PairingSuccess(gateway));
-          return gateway;
-        case PairingCodeInvalid(:final message):
-          _setState(
-            PairingEntry(inlineError: message, returnState: previousState),
-          );
-          return null;
-        case PairingCodeExpired():
-          _setState(PairingExpired(returnState: previousState));
-          return null;
-        case PairingVersionMismatch(:final mismatch):
-          _setState(
-            PairingVersionMismatchState(
-              mismatch: mismatch,
-              pairedGateway: previousGateway,
-              returnState: previousState,
-            ),
-          );
-          return null;
-        case PairingConnectionFailed(:final message):
-          _setState(
-            PairingEntry(
-              inlineError: message,
-              canRetry: true,
-              returnState: previousState,
-            ),
-          );
-          return null;
-      }
+      _setState(switch (result) {
+        PairingSucceeded(:final gateway) => PairingSuccess(gateway),
+        PairingCodeInvalid(:final message) => PairingEntry(
+          inlineError: message,
+          returnState: previousState,
+        ),
+        PairingCodeExpired() => PairingExpired(returnState: previousState),
+        PairingVersionMismatch(:final mismatch) => PairingVersionMismatchState(
+          mismatch: mismatch,
+          pairedGateway: previousGateway,
+          returnState: previousState,
+        ),
+        PairingConnectionFailed(:final message) => PairingEntry(
+          inlineError: message,
+          canRetry: true,
+          returnState: previousState,
+        ),
+      });
+      return result is PairingSucceeded ? result.gateway : null;
     } on CredentialStorageException {
       _setState(
         PairingEntry(

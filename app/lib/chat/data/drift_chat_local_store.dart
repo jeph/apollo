@@ -113,21 +113,27 @@ final class DriftChatLocalStore(final ApolloDatabase _db)
     required bool hasMore,
     Set<int> liveServerIds = const {},
   }) async {
-    final freshServerIds = <int>{
+    final freshServerIds = {
       for (final message in messages) message.serverMessageId!,
     };
-    final firstFreshServerId = freshServerIds.isEmpty
-        ? null
-        : freshServerIds.reduce(math.min);
+    final keptServerIds = freshServerIds.union(liveServerIds);
 
     await _db.transaction(() async {
-      await _deleteStaleMessagesInWindow(
-        conversationId: conversationId,
-        beforeServerMessageId: beforeServerMessageId,
-        firstFreshServerId: firstFreshServerId,
-        freshServerIds: freshServerIds..addAll(liveServerIds),
-        hasMore: hasMore,
-      );
+      await (_db.delete(_db.messagesTable)..where(
+            (table) => Expression.and([
+              table.conversationId.equals(conversationId),
+              table.serverMessageId.isNotNull(),
+              if (beforeServerMessageId != null)
+                table.serverMessageId.isSmallerThanValue(beforeServerMessageId),
+              if (hasMore && freshServerIds.isNotEmpty)
+                table.serverMessageId.isBiggerOrEqualValue(
+                  freshServerIds.reduce(math.min),
+                ),
+              if (keptServerIds.isNotEmpty)
+                table.serverMessageId.isNotIn(keptServerIds),
+            ]),
+          ))
+          .go();
       await _recordHistory(
         liveServerIds.isEmpty
             ? messages
@@ -160,36 +166,6 @@ final class DriftChatLocalStore(final ApolloDatabase _db)
     if (clientMessageId != null) {
       await _outbox.remove(clientMessageId);
     }
-  }
-
-  Future<void> _deleteStaleMessagesInWindow({
-    required String conversationId,
-    required int? beforeServerMessageId,
-    required int? firstFreshServerId,
-    required Set<int> freshServerIds,
-    required bool hasMore,
-  }) async {
-    await (_db.delete(_db.messagesTable)..where((table) {
-          var predicate =
-              table.conversationId.equals(conversationId) &
-              table.serverMessageId.isNotNull();
-          if (beforeServerMessageId != null) {
-            predicate =
-                predicate &
-                table.serverMessageId.isSmallerThanValue(beforeServerMessageId);
-          }
-          if (firstFreshServerId != null && hasMore) {
-            predicate =
-                predicate &
-                table.serverMessageId.isBiggerOrEqualValue(firstFreshServerId);
-          }
-          if (freshServerIds.isNotEmpty) {
-            predicate =
-                predicate & table.serverMessageId.isNotIn(freshServerIds);
-          }
-          return predicate;
-        }))
-        .go();
   }
 
   @override
@@ -281,32 +257,20 @@ final class DriftChatLocalStore(final ApolloDatabase _db)
         final emoji = updated || emojiUpdatesDuringSync.contains(id)
             ? previous?.emoji ?? summary?.emoji
             : summary?.emoji ?? previous?.emoji;
-        if (summary == null || updated) {
-          final current = previous!;
-          if (read == local &&
-              remote == current.remoteReadMessageId &&
-              emoji == current.emoji) {
-            return;
-          }
-          changes.add(
-            current
-                .copyWith(
-                  emoji: Value(emoji),
-                  lastReadMessageId: Value(read),
-                  remoteReadMessageId: Value(remote),
-                )
-                .toCompanion(false),
-          );
-          return;
-        }
-        final next = _syncedConversation(
-          summary: summary,
-          existing: previous,
-          emoji: emoji,
-          lastReadMessageId: read,
-          remoteReadMessageId: remote,
-          hasPendingOutbox: row?.read(pending) ?? false,
-        );
+        final next = summary == null || updated
+            ? previous!.copyWith(
+                emoji: Value(emoji),
+                lastReadMessageId: Value(read),
+                remoteReadMessageId: Value(remote),
+              )
+            : _syncedConversation(
+                summary: summary,
+                existing: previous,
+                emoji: emoji,
+                lastReadMessageId: read,
+                remoteReadMessageId: remote,
+                hasPendingOutbox: row?.read(pending) ?? false,
+              );
         if (next != previous) changes.add(next.toCompanion(false));
       }
 
@@ -408,30 +372,23 @@ final class DriftChatLocalStore(final ApolloDatabase _db)
         return;
       }
 
-      final eventUpdatedAt = event.updatedAt;
-      final nextUpdatedAtMs = eventUpdatedAt == null
-          ? null
-          : math.max(existing.updatedAtMs, toUtcEpochMs(eventUpdatedAt));
-      final latestMessageId = _furthest(
-        existing.latestMessageId,
-        event.latestMessageId,
-      );
-      if ((event.title ?? existing.title) == existing.title &&
-          (event.emoji ?? existing.emoji) == existing.emoji &&
-          latestMessageId == existing.latestMessageId &&
-          (nextUpdatedAtMs ?? existing.updatedAtMs) == existing.updatedAtMs) {
-        return;
-      }
-      await (_db.update(
-        _db.conversationsTable,
-      )..where((table) => table.id.equals(event.conversationId))).write(
-        ConversationsTableCompanion(
-          title: Value.absentIfNull(event.title),
-          emoji: Value.absentIfNull(event.emoji),
-          latestMessageId: Value(latestMessageId),
-          updatedAtMs: Value.absentIfNull(nextUpdatedAtMs),
+      final updatedAt = event.updatedAt;
+      final change = ConversationsTableCompanion(
+        title: Value.absentIfNull(event.title),
+        emoji: Value.absentIfNull(event.emoji),
+        latestMessageId: Value(
+          _furthest(existing.latestMessageId, event.latestMessageId),
+        ),
+        updatedAtMs: Value(
+          updatedAt == null
+              ? existing.updatedAtMs
+              : math.max(existing.updatedAtMs, toUtcEpochMs(updatedAt)),
         ),
       );
+      if (existing.copyWithCompanion(change) == existing) return;
+      await (_db.update(
+        _db.conversationsTable,
+      )..where((table) => table.id.equals(event.conversationId))).write(change);
     });
   }
 

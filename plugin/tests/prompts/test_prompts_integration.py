@@ -11,9 +11,8 @@ from typing import TYPE_CHECKING, Any
 import jsonrpcclient
 from tests.chat import fakes, messages, stubs
 from tests.chat import hermes_platform as hermes
-from tests.credentials import memory_secrets
+from tests.noise import memory_channel
 from tests.prompts import stubs as prompt_stubs
-from tests.rpc import phone_client
 
 from apollo_plugin.chat import (
     conversations,
@@ -23,25 +22,19 @@ from apollo_plugin.chat import (
     sync_adapter,
 )
 from apollo_plugin.chat import domain as chat_domain
-from apollo_plugin.credentials import crypto_adapter
-from apollo_plugin.credentials import domain as credentials_domain
-from apollo_plugin.noise import domain as noise_domain
-from apollo_plugin.noise import noiseprotocol_adapter
 from apollo_plugin.prompts import domain as prompts_domain
 from apollo_plugin.prompts import hermes_adapter as prompts_hermes
 from apollo_plugin.prompts import rpc_adapter as prompts_rpc_adapter
-from apollo_plugin.relay import domain as relay_domain
-from apollo_plugin.rpc import contract, jsonrpc_adapter, session_handler
+from apollo_plugin.rpc import contract, jsonrpc_adapter
 from apollo_plugin.rpc import domain as rpc_domain
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from apollo_plugin.noise import domain as noise_domain
+
 _FIXED_TIME = dt.datetime(2026, 12, 12, 6, 30, tzinfo=dt.UTC)
 _FIXED_TIME_MS = chat_domain.datetime_to_epoch_ms(_FIXED_TIME)
-_PHONE_A_PSK = bytes([0x31] * 32)
-_PHONE_B_PSK = bytes([0x42] * 32)
-_PHONE_C_PSK = bytes([0x53] * 32)
 
 
 @dataclasses.dataclass
@@ -88,10 +81,6 @@ def _fake_translate(key: str, **kwargs: object) -> str:
     }
     raw = table.get(key, key)
     return raw.format(**kwargs) if kwargs else raw
-
-
-class _NoPairing:
-    def active_challenge(self) -> None: ...
 
 
 class _Harness:
@@ -174,6 +163,7 @@ class _Harness:
                 turn_hook_bridge=hermes_turn_hooks.HermesTurnHookBridge(),
                 prompt_service=self.prompt_service,
                 prompt_bridge=self.bridge,
+                scheduler=self.flush_scheduler,
             )
 
         self.adapter: Any = hermes_platform_adapter.create_apollo_platform_adapter(
@@ -198,45 +188,7 @@ class _Harness:
             ),
         )
 
-        key_gen = crypto_adapter.X25519KeyPairGenerator()
-        keypair = key_gen.generate()
-        self.server_public_key = keypair.public_key
-        self.mailbox_id = keypair.mailbox_id
-        bundle = credentials_domain.SecretsBundle(
-            keypair=keypair,
-            devices=(
-                credentials_domain.PairedDevice(
-                    device_id="phone-a",
-                    name="Phone A",
-                    shared_secret=_PHONE_A_PSK,
-                    preview_key=b"\xaa" * 32,
-                    paired_at=_FIXED_TIME,
-                    last_seen_at=_FIXED_TIME,
-                ),
-                credentials_domain.PairedDevice(
-                    device_id="phone-b",
-                    name="Phone B",
-                    shared_secret=_PHONE_B_PSK,
-                    preview_key=b"\xbb" * 32,
-                    paired_at=_FIXED_TIME,
-                    last_seen_at=_FIXED_TIME,
-                ),
-                credentials_domain.PairedDevice(
-                    device_id="phone-c",
-                    name="Phone C",
-                    shared_secret=_PHONE_C_PSK,
-                    preview_key=b"\xcc" * 32,
-                    paired_at=_FIXED_TIME,
-                    last_seen_at=_FIXED_TIME,
-                ),
-            ),
-        )
-        secrets_svc = credentials_domain.SecretsService(
-            repository=memory_secrets.MemorySecretsRepository(bundle),
-            key_generator=key_gen,
-            clock=lambda: _FIXED_TIME,
-        )
-        conv_svc = conversations.ConversationService(
+        conversation_service = conversations.ConversationService(
             stubs.conversation_dependencies(
                 store=fakes.MemoryConversationStore(
                     {
@@ -257,59 +209,34 @@ class _Harness:
         )
         index = sync_adapter.ConversationIndex("test")
         inbox: Any = types.SimpleNamespace(changes=lambda **_query: ())
-        prompt_rpc = prompts_rpc_adapter.PromptRpcAdapter(
-            prompt_service=self.prompt_service,
-        )
-
-        def _build_rpc_server(
-            context: rpc_domain.RpcSessionContext,
-            channel: rpc_domain.EncryptedMessageChannel,
-        ) -> rpc_domain.RpcSessionServer:
-            is_authed = context.authenticated_device is not None
-            rpc_svc = rpc_domain.CoreRpcService(
-                handlers=rpc_domain.RpcHandlers(
-                    sync_handler=sync_adapter.SyncSession(
-                        index=index,
-                        service=conv_svc,
-                        inbox=inbox,
-                        prompts=self.prompt_service.list_active_prompts,
-                    )
-                    if is_authed
-                    else None,
-                    respond_handler=prompt_rpc if is_authed else None,
-                ),
-            )
-            return jsonrpc_adapter.JsonRpcNoiseSession(
-                channel,
-                rpc_svc,
-                event_observer=self.event_hub if is_authed else None,
-            )
-
-        self.session_handler = session_handler.NoiseRpcSessionHandler(
-            secrets_provider=secrets_svc,
-            cipher_factory=noiseprotocol_adapter.NoiseProtocolCipherFactory(),
-            rpc_server_factory=_build_rpc_server,
-            pairing_challenge_provider=_NoPairing(),
-            on_device_revoked=lambda _device_id: None,
+        self.rpc_handlers = rpc_domain.RpcHandlers(
+            sync=sync_adapter.SyncSession(
+                index=index,
+                service=conversation_service,
+                inbox=inbox,
+                prompts=self.prompt_service.list_active_prompts,
+            ).handle_sync,
+            respond=prompts_rpc_adapter.PromptRpcAdapter(
+                prompt_service=self.prompt_service
+            ).handle_respond,
         )
 
     async def connect_phone(
         self,
-        device_id: str,
-        psk: bytes,
     ) -> tuple[noise_domain.NoiseEncryptedChannel, asyncio.Task[None]]:
-        channel, reply, serving = await phone_client.connect(
-            self.session_handler,
-            relay_domain.DeviceConnectSignal(
-                session_id=f"sess-{device_id}",
-                mailbox_id=self.mailbox_id,
-                device_id=device_id,
-            ),
-            psk=psk,
-            public_key=self.server_public_key,
+        phone, plugin = memory_channel.encrypted_channel_pair()
+        session = jsonrpc_adapter.JsonRpcNoiseSession(
+            plugin, self.rpc_handlers, event_observer=self.event_hub
         )
-        assert "result" in json.loads(reply)
-        return channel, serving
+        serving = asyncio.create_task(session.serve())
+        hello = await _rpc_call(
+            phone,
+            contract.HELLO.name,
+            {"protocol_version": rpc_domain.PROTOCOL_VERSION},
+            request_id=1,
+        )
+        assert hello["result"] == {}
+        return phone, serving
 
 
 async def _rpc_call(
@@ -372,8 +299,8 @@ class TestPlatformPromptHooksAndRpc:
         self,
     ) -> None:
         harness = _Harness()
-        phone_a, task_a = await harness.connect_phone("phone-a", _PHONE_A_PSK)
-        phone_b, task_b = await harness.connect_phone("phone-b", _PHONE_B_PSK)
+        phone_a, task_a = await harness.connect_phone()
+        phone_b, task_b = await harness.connect_phone()
 
         harness.pending_clarifies["cl-1"] = types.SimpleNamespace(
             multi_select=False,
@@ -415,7 +342,7 @@ class TestPlatformPromptHooksAndRpc:
         assert event_a == expected_prompt_event
         assert event_b == expected_prompt_event
 
-        phone_c, task_c = await harness.connect_phone("phone-c", _PHONE_C_PSK)
+        phone_c, task_c = await harness.connect_phone()
 
         sync_reply = await _rpc_call(
             phone_c,
@@ -469,7 +396,7 @@ class TestPlatformPromptHooksAndRpc:
             },
             request_id=4,
         )
-        assert late_b["error"]["code"] == jsonrpc_adapter.ERROR_CODE_NOT_FOUND
+        assert late_b["error"]["code"] == -32005
 
         for ch in (phone_a, phone_b, phone_c):
             await ch.close()
@@ -480,7 +407,7 @@ class TestPlatformPromptHooksAndRpc:
         self,
     ) -> None:
         harness = _Harness()
-        phone_a, task_a = await harness.connect_phone("phone-a", _PHONE_A_PSK)
+        phone_a, task_a = await harness.connect_phone()
 
         prompt = _FakeExecApprovalPrompt(
             chat_id="conv-1",
@@ -531,7 +458,7 @@ class TestPlatformPromptHooksAndRpc:
     ) -> None:
         harness = _Harness()
         assert harness.chat_service is not None
-        phone_a, task_a = await harness.connect_phone("phone-a", _PHONE_A_PSK)
+        phone_a, task_a = await harness.connect_phone()
 
         await harness.chat_service.on_turn_started(
             "conv-1",

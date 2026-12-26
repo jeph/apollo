@@ -31,27 +31,17 @@ class const QuestionPromptPanel({
 class _QuestionPromptPanelState() extends State<QuestionPromptPanel> {
   final TextEditingController _textController = TextEditingController();
   final Set<int> _selectedIndices = <int>{};
-  bool _hasNonBlankText = false;
 
   @override
   void initState() {
     super.initState();
-    _textController.addListener(_handleTextChanged);
+    _textController.addListener(() => setState(() {}));
   }
 
   @override
   void dispose() {
-    _textController
-      ..removeListener(_handleTextChanged)
-      ..dispose();
+    _textController.dispose();
     super.dispose();
-  }
-
-  void _handleTextChanged() {
-    final nextHasText = _textController.text.trim().isNotEmpty;
-    if (nextHasText != _hasNonBlankText) {
-      setState(() => _hasNonBlankText = nextHasText);
-    }
   }
 
   void _toggleChoice(int index) {
@@ -132,11 +122,13 @@ class _QuestionPromptPanelState() extends State<QuestionPromptPanel> {
               ),
             ),
           ],
-          _QuestionChoiceRow(
+          PromptOptionRow(
             key: ValueKey<String>('question-choice-$i'),
             label: question.choices[i].label,
-            multiSelect: isMultiSelect,
-            selected: isMultiSelect && _selectedIndices.contains(i),
+            leading: isMultiSelect
+                ? _ChoiceCheckCircle(selected: _selectedIndices.contains(i))
+                : null,
+            selected: _selectedIndices.contains(i),
             enabled: !widget.isSubmitting,
             onTap: isMultiSelect
                 ? () => _toggleChoice(i)
@@ -165,38 +157,13 @@ class _QuestionPromptPanelState() extends State<QuestionPromptPanel> {
             placeholder: question.choices.isEmpty
                 ? 'Type your answer'
                 : 'Or type your own answer',
-            canSend: _hasNonBlankText && !widget.isSubmitting,
+            canSend:
+                _textController.text.trim().isNotEmpty && !widget.isSubmitting,
             enabled: !widget.isSubmitting,
             onSubmit: () => unawaited(_submitFreeText()),
           ),
         ],
       ],
-    );
-  }
-}
-
-class const _QuestionChoiceRow({
-  required final String label,
-  required final bool multiSelect,
-  required final bool selected,
-  required final bool enabled,
-  required final VoidCallback onTap,
-  super.key,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.apolloColors;
-
-    return PromptOptionRow(
-      selected: selected,
-      enabled: enabled,
-      onTap: onTap,
-      leading: multiSelect ? _ChoiceCheckCircle(selected: selected) : null,
-      label: Text(
-        label,
-        style: ApolloTypography.body(colors)
-            .copyWith(height: 22 / 16, fontWeight: FontWeight.w500),
-      ),
     );
   }
 }

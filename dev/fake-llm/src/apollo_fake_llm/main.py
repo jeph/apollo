@@ -3,7 +3,6 @@ from __future__ import annotations
 import dataclasses
 import logging
 import os
-import threading
 import time
 
 from apollo_fake_llm.completions import domain, http_adapter
@@ -21,22 +20,6 @@ class ServerConfig:
     port: int
 
 
-class SystemClock:
-    def now_unix_seconds(self) -> int:
-        return int(time.time())
-
-
-class SequentialIdGenerator:
-    def __init__(self) -> None:
-        self._counter = 0
-        self._lock = threading.Lock()
-
-    def next_completion_id(self) -> str:
-        with self._lock:
-            self._counter += 1
-            return f"chatcmpl-fake-{self._counter}"
-
-
 def load_config() -> ServerConfig:
     host = os.environ.get("FAKE_LLM_HOST", DEFAULT_HOST)
     port = int(os.environ.get("FAKE_LLM_PORT", str(DEFAULT_PORT)))
@@ -46,10 +29,7 @@ def load_config() -> ServerConfig:
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     config = load_config()
-    engine = domain.CompletionEngine(
-        clock=SystemClock(),
-        id_generator=SequentialIdGenerator(),
-    )
+    engine = domain.CompletionEngine(now_unix_seconds=lambda: int(time.time()))
     app = http_adapter.FakeLlmApplication(engine=engine, model_id=DEFAULT_MODEL)
     server = http_adapter.create_server(config.host, config.port, app)
     _LOGGER.info(

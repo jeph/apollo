@@ -73,18 +73,12 @@ String formatConversationListTimestamp(
 }) {
   final local = timestamp.toLocal();
   final localNow = now.toLocal();
-  if (isSameLocalDay(local, localNow)) {
-    return formatClockTime(local);
-  }
   final dayDifference = _localCalendarDayDifference(local, localNow);
   if (dayDifference >= 1 && dayDifference <= 6) {
     return _weekdayNames[local.weekday - 1].substring(0, 3);
   }
-  final month = _shortMonthNames[local.month - 1];
-  if (local.year != localNow.year) {
-    return '${local.day} $month ${local.year}';
-  }
-  return '${local.day} $month';
+  final date = formatConversationTimestamp(local, now: localNow);
+  return local.year == localNow.year ? date : '$date ${local.year}';
 }
 
 ConversationDateBucket classifyConversationDateBucket(

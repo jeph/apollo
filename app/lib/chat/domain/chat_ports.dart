@@ -9,7 +9,7 @@ import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
-import 'package:apollo/shared/collections/list_equality.dart';
+import 'package:apollo/shared/value_equality.dart';
 import 'package:meta/meta.dart';
 
 enum ChatTurnStatus { started, finished, stopped, failed }
@@ -29,7 +29,7 @@ abstract interface class ChatConnectivity() {
 enum ChatConversationAction { updated, deleted }
 
 @immutable
-final class ChatConnectionSnapshot {
+final class ChatConnectionSnapshot with ValueEquality {
   new({
     required this.state,
     this.unreachableReason,
@@ -70,18 +70,12 @@ final class ChatConnectionSnapshot {
       isUnreachable && unreachableReason == ChatUnreachableReason.relay;
 
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatConnectionSnapshot &&
-            other.state == state &&
-            other.unreachableReason == unreachableReason &&
-            other.disconnectedSince == disconnectedSince &&
-            other.detail == detail);
-  }
-
-  @override
-  int get hashCode =>
-      Object.hash(state, unreachableReason, disconnectedSince, detail);
+  List<Object?> get fields => [
+    state,
+    unreachableReason,
+    disconnectedSince,
+    detail,
+  ];
 
   @override
   String toString() =>
@@ -119,7 +113,7 @@ final class const ChatGatewayTarget({
 });
 
 @immutable
-final class ChatSendReceipt {
+final class ChatSendReceipt with ValueEquality {
   new({
     required this.deduplicated,
     this.pending = false,
@@ -131,17 +125,7 @@ final class ChatSendReceipt {
   final List<ChatAttachment> attachments;
 
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatSendReceipt &&
-            other.deduplicated == deduplicated &&
-            other.pending == pending &&
-            listsEqual(attachments, other.attachments));
-  }
-
-  @override
-  int get hashCode =>
-      Object.hash(deduplicated, pending, Object.hashAll(attachments));
+  List<Object?> get fields => [deduplicated, pending, attachments];
 }
 
 @immutable
@@ -163,7 +147,7 @@ final class const ConversationHistoryState({
   final bool hasMoreOlder = true,
   final bool isLoadingOlder = false,
   final bool hasVerifiedNewestPage = false,
-}) {
+}) with ValueEquality {
   ConversationHistoryState copyWith({
     bool? isLoadingOlder,
     bool? hasVerifiedNewestPage,
@@ -178,23 +162,12 @@ final class const ConversationHistoryState({
   }
 
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ConversationHistoryState &&
-            other.oldestVerifiedServerMessageId ==
-                oldestVerifiedServerMessageId &&
-            other.hasMoreOlder == hasMoreOlder &&
-            other.isLoadingOlder == isLoadingOlder &&
-            other.hasVerifiedNewestPage == hasVerifiedNewestPage);
-  }
-
-  @override
-  int get hashCode => Object.hash(
+  List<Object?> get fields => [
     oldestVerifiedServerMessageId,
     hasMoreOlder,
     isLoadingOlder,
     hasVerifiedNewestPage,
-  );
+  ];
 }
 
 @immutable
@@ -212,16 +185,10 @@ final class const ChatPendingMessageEvent(
 
 @immutable
 final class const ChatInboxEvent({required final InboxCard card, super.eventId})
-    extends ChatGatewayEvent {
+    extends ChatGatewayEvent
+    with ValueEquality {
   @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      (other is ChatInboxEvent &&
-          other.eventId == eventId &&
-          other.card == card);
-
-  @override
-  int get hashCode => Object.hash(card, eventId);
+  List<Object?> get fields => [eventId, card];
 }
 
 @immutable
@@ -231,38 +198,24 @@ final class const ChatTurnEvent({
   final String? clientMessageId,
   final String? error,
   super.eventId,
-}) extends ChatGatewayEvent {
+}) extends ChatGatewayEvent with ValueEquality {
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatTurnEvent &&
-            other.eventId == eventId &&
-            other.conversationId == conversationId &&
-            other.status == status &&
-            other.clientMessageId == clientMessageId &&
-            other.error == error);
-  }
-
-  @override
-  int get hashCode =>
-      Object.hash(conversationId, status, clientMessageId, error, eventId);
+  List<Object?> get fields => [
+    eventId,
+    conversationId,
+    status,
+    clientMessageId,
+    error,
+  ];
 }
 
 @immutable
 final class const ChatIncomingMessageEvent(
   final IncomingChatMessage message, {
   super.eventId,
-}) extends ChatGatewayEvent {
+}) extends ChatGatewayEvent with ValueEquality {
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatIncomingMessageEvent &&
-            other.eventId == eventId &&
-            other.message == message);
-  }
-
-  @override
-  int get hashCode => Object.hash(message, eventId);
+  List<Object?> get fields => [eventId, message];
 }
 
 /// Something was said in a Live call after the message, without a new one.
@@ -278,35 +231,18 @@ final class const ChatDeltaEvent({
   required final String conversationId,
   required final String delta,
   final bool reset = false,
-}) extends ChatGatewayEvent {
+}) extends ChatGatewayEvent with ValueEquality {
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatDeltaEvent &&
-            other.conversationId == conversationId &&
-            other.delta == delta &&
-            other.reset == reset);
-  }
-
-  @override
-  int get hashCode => Object.hash(conversationId, delta, reset);
+  List<Object?> get fields => [conversationId, delta, reset];
 }
 
 @immutable
 final class const ChatStepEvent({
   required final String conversationId,
   required final ActivityStep step,
-}) extends ChatGatewayEvent {
+}) extends ChatGatewayEvent with ValueEquality {
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatStepEvent &&
-            other.conversationId == conversationId &&
-            other.step == step);
-  }
-
-  @override
-  int get hashCode => Object.hash(conversationId, step);
+  List<Object?> get fields => [conversationId, step];
 }
 
 @immutable
@@ -314,38 +250,22 @@ final class const ChatStepDeltaEvent({
   required final String conversationId,
   required final String stepId,
   required final String delta,
-}) extends ChatGatewayEvent {
+}) extends ChatGatewayEvent with ValueEquality {
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatStepDeltaEvent &&
-            other.conversationId == conversationId &&
-            other.stepId == stepId &&
-            other.delta == delta);
-  }
-
-  @override
-  int get hashCode => Object.hash(conversationId, stepId, delta);
+  List<Object?> get fields => [conversationId, stepId, delta];
 }
 
 @immutable
 final class const ChatConversationReadEvent({
   required final String conversationId,
   required final int throughId,
-}) extends ChatGatewayEvent {
+}) extends ChatGatewayEvent with ValueEquality {
   @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      (other is ChatConversationReadEvent &&
-          other.conversationId == conversationId &&
-          other.throughId == throughId);
-
-  @override
-  int get hashCode => Object.hash(conversationId, throughId);
+  List<Object?> get fields => [conversationId, throughId];
 }
 
 @immutable
-final class ChatConversationEvent extends ChatGatewayEvent {
+final class ChatConversationEvent extends ChatGatewayEvent with ValueEquality {
   new({
     required this.conversationId,
     required this.action,
@@ -373,20 +293,7 @@ final class ChatConversationEvent extends ChatGatewayEvent {
       updatedAt == null;
 
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatConversationEvent &&
-            other.conversationId == conversationId &&
-            other.action == action &&
-            other.timestamp == timestamp &&
-            other.title == title &&
-            other.emoji == emoji &&
-            other.latestMessageId == latestMessageId &&
-            other.updatedAt == updatedAt);
-  }
-
-  @override
-  int get hashCode => Object.hash(
+  List<Object?> get fields => [
     conversationId,
     action,
     timestamp,
@@ -394,37 +301,24 @@ final class ChatConversationEvent extends ChatGatewayEvent {
     emoji,
     latestMessageId,
     updatedAt,
-  );
+  ];
 }
 
 @immutable
 final class const ChatPromptEvent(
   final ChatActivePrompt prompt, {
   super.eventId,
-}) extends ChatGatewayEvent {
+}) extends ChatGatewayEvent with ValueEquality {
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatPromptEvent &&
-            other.eventId == eventId &&
-            other.prompt == prompt);
-  }
-
-  @override
-  int get hashCode => Object.hash(prompt, eventId);
+  List<Object?> get fields => [eventId, prompt];
 }
 
 @immutable
 final class const ChatPromptClosedEvent(final String promptId)
-    extends ChatGatewayEvent {
+    extends ChatGatewayEvent
+    with ValueEquality {
   @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ChatPromptClosedEvent && other.promptId == promptId);
-  }
-
-  @override
-  int get hashCode => promptId.hashCode;
+  List<Object?> get fields => [promptId];
 }
 
 /// Something Hermes wants from the phone and waits for.
@@ -438,17 +332,9 @@ final class const ChatScreenRequestEvent({
   required super.requestId,
   required super.conversationId,
   final bool picture = true,
-}) extends ChatPhoneRequestEvent {
+}) extends ChatPhoneRequestEvent with ValueEquality {
   @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      (other is ChatScreenRequestEvent &&
-          other.requestId == requestId &&
-          other.conversationId == conversationId &&
-          other.picture == picture);
-
-  @override
-  int get hashCode => Object.hash(requestId, conversationId, picture);
+  List<Object?> get fields => [requestId, conversationId, picture];
 }
 
 final class const ChatPhoneActionEvent({
@@ -474,11 +360,13 @@ abstract interface class PhoneAnswers() {
 
 /// The requests come in after everything Hermes sent before them has had its
 /// effect on the chats.
-abstract interface class PhoneRequests() implements PhoneAnswers {
+abstract interface class PhoneRequests() {
   Stream<ChatPhoneRequestEvent> get phoneRequests;
 
   /// Fires when Hermes gave up on every request it made so far.
   Stream<void> get connectionLosses;
+
+  PhoneAnswers get phoneAnswers;
 }
 
 abstract interface class PushChannel() {
@@ -553,12 +441,7 @@ abstract interface class ChatGatewayClient() implements PhoneAnswers {
   Future<void> respondToPrompt({
     required String promptId,
     required String conversationId,
-    String? choice,
-    List<String>? choices,
-    String? provider,
-    String? text,
-    bool skip = false,
-    bool cancel = false,
+    required ChatPromptResponse response,
   });
 
   Future<ChatSyncSnapshot> sync({

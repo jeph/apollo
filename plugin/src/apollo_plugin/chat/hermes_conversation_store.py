@@ -70,7 +70,7 @@ class HermesConversationStore:
             return ()
         sessions: dict[str, hermes_persistence.SessionRecord] = {}
         try:
-            with self._persistence.open_reader(self._hermes_home) as store:
+            with self._persistence.reader(self._hermes_home) as store:
                 sessions = _matching_sessions(store, latest)
         except FileNotFoundError:
             pass
@@ -93,7 +93,7 @@ class HermesConversationStore:
         if not latest:
             raise conversations.ConversationNotFoundError(missing)
         try:
-            with self._persistence.open_writer(self._hermes_home) as store:
+            with self._persistence.writer(self._hermes_home) as store:
                 session = _matching_sessions(store, latest).get(conversation_id)
                 if session is None:
                     raise conversations.ConversationNotFoundError(missing)
@@ -130,13 +130,11 @@ class HermesConversationStore:
     ) -> tuple[tuple[str, ...], tuple[str, ...]]:
         with contextlib.ExitStack() as stack:
             try:
-                store = stack.enter_context(
-                    self._persistence.open_writer(self._hermes_home)
-                )
+                store = stack.enter_context(self._persistence.writer(self._hermes_home))
             except FileNotFoundError:
                 return (), ()
             sessions = hermes_persistence.collect_conversation_sessions(
-                store, conversation_id
+                self._persistence, store, conversation_id
             )
             if not sessions:
                 return (), ()
@@ -148,8 +146,8 @@ class HermesConversationStore:
             )
             if outcome.removed_ids:
                 importlib.import_module("session_retention").after_sessions_removed(
-                    store.handle,
-                    store.handle.scope.profile_dir,
+                    store,
+                    store.scope.profile_dir,
                     outcome.removed_ids,
                     reason="delete",
                     primary=sessions[-1].session_id,
@@ -165,13 +163,13 @@ class HermesConversationStore:
 
 
 def _only_lost_turns(
-    store: hermes_persistence.Store, session_ids: Sequence[str]
+    store: hermes_persistence.PersistenceHandle, session_ids: Sequence[str]
 ) -> bool:
     """Hermes runs nothing in a session until its lost turn is resolved."""
     unfinished = [
         turns
         for session_id in session_ids
-        if (turns := store.handle.admissions.list(session_id=session_id))
+        if (turns := store.admissions.list(session_id=session_id))
     ]
     return bool(unfinished) and all(
         any(turn.status == "unknown" for turn in turns) for turns in unfinished
@@ -179,7 +177,7 @@ def _only_lost_turns(
 
 
 def _matching_sessions(
-    store: hermes_persistence.Store,
+    store: hermes_persistence.PersistenceHandle,
     latest: Mapping[str, history.HistoryMessage],
 ) -> dict[str, hermes_persistence.SessionRecord]:
     entries = store.sessions.list_gateway_sessions(
@@ -230,7 +228,7 @@ def _preview(message: history.HistoryMessage) -> str:
 
 
 def _set_session_title(
-    store: hermes_persistence.Store,
+    store: hermes_persistence.PersistenceHandle,
     session_id: str,
     title: str,
 ) -> None:

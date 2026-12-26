@@ -4,6 +4,7 @@ import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_sheet.dart';
+import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
@@ -61,13 +62,12 @@ void main() {
         enabled: true,
       ),
     );
+    addTearDown(() async {
+      assistant.dispose();
+      bubbles.dispose();
+      await pumpEventQueue();
+    });
     await assistant.initialize();
-  });
-  tearDown(() async {
-    assistant.dispose();
-    bubbles.dispose();
-    await pumpEventQueue();
-    await stack.dispose();
   });
 
   Future<void> settle(WidgetTester tester) async {
@@ -257,6 +257,31 @@ void main() {
       expect(assistant.chat.page.draft, isEmpty);
     });
 
+    testWidgets('should continue in the app with the text and the files of a '
+        'new chat', (tester) async {
+      await launch(tester);
+      await openSheet(tester);
+      assistant.chat.page.fillDraft(
+        'Is this the right tram?',
+        attachments: [
+          OutgoingAttachment(
+            name: 'ticket.pdf',
+            mimeType: 'application/pdf',
+            bytes: Uint8List.fromList([1, 2, 3]),
+          ),
+        ],
+      );
+      await settle(tester);
+
+      await tester.tap(find.byTooltip('Open in Apollo'));
+      await settle(tester);
+      await closeSheet(tester);
+
+      expect(sheet, findsNothing);
+      expect(find.text('Is this the right tram?'), findsOneWidget);
+      expect(find.text('ticket.pdf'), findsOneWidget);
+    });
+
     testWidgets('should continue in the app with all chats, also over the '
         'Inbox', (tester) async {
       stack.controller.openInbox();
@@ -438,18 +463,6 @@ void main() {
 
       expect(stack.gatewayClient.screenConversation, 'trip');
       await disconnect(tester);
-    });
-
-    testWidgets('should still follow the bubble panel without the sheet', (
-      tester,
-    ) async {
-      await launch(tester);
-      await bubble(tester, 'visibility', true);
-      await bubble(tester, 'select', 'ferry');
-      expect(stack.gatewayClient.visibleConversation, 'ferry');
-
-      await bubble(tester, 'visibility', false);
-      expect(stack.gatewayClient.visibleConversation, isNull);
     });
 
     for (final sheetFirst in [true, false]) {

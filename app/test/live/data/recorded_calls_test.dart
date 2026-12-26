@@ -53,10 +53,7 @@ Future<_Replay> _replay(String recording) async {
     onTextAccepted: () {},
     onTooManyTokens: () {},
     startTimer: timers.start,
-    log: FilteringAppLogger(
-      minimumLevel: LogLevel.debug,
-      sink: _FailingLogSink(),
-    ),
+    log: AppLogger(minimumLevel: LogLevel.debug, sink: _FailingLogSink()),
   );
   final statesWhenAudible = <LiveState>[];
   var now = Duration.zero;

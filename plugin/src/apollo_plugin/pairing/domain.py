@@ -134,26 +134,6 @@ class PairingTokenStore(Protocol):
     def consume(self, challenge_id: str, now: dt.datetime) -> PairingToken | None: ...
 
 
-class RandomBytesGenerator(Protocol):
-    def token_bytes(self, nbytes: int) -> bytes: ...
-
-
-class QrCodeRenderer(Protocol):
-    def render_terminal(self, data: str) -> str: ...
-
-
-class _TokenBoundPairHandler:
-    def __init__(self, service: PairingService, challenge_id: str) -> None:
-        self._service = service
-        self._challenge_id = challenge_id
-
-    async def handle_pair(
-        self,
-        request: rpc_domain.PairRequest,
-    ) -> rpc_domain.PairResponse:
-        return self._service.complete_pairing(self._challenge_id, request)
-
-
 class PairingService:
     def __init__(
         self,
@@ -161,7 +141,7 @@ class PairingService:
         secrets_service: credentials_domain.SecretsService,
         token_store: PairingTokenStore,
         clock: Callable[[], dt.datetime],
-        random_bytes: RandomBytesGenerator,
+        random_bytes: Callable[[int], bytes],
         relay_resolver: Callable[[], relay_domain.RelayConfig | None],
     ) -> None:
         self._secrets_service = secrets_service
@@ -190,11 +170,9 @@ class PairingService:
         now = self._clock()
         token = PairingToken(
             challenge_id=base64url.encode_nopad(
-                self._random_bytes.token_bytes(CHALLENGE_ID_BYTE_LENGTH),
+                self._random_bytes(CHALLENGE_ID_BYTE_LENGTH)
             ),
-            pairing_secret=self._random_bytes.token_bytes(
-                credentials_domain.KEY_BYTE_LENGTH,
-            ),
+            pairing_secret=self._random_bytes(credentials_domain.KEY_BYTE_LENGTH),
             expires_at=now + dt.timedelta(seconds=ttl_seconds),
         )
         self._token_store.save(token)
@@ -224,10 +202,14 @@ class PairingService:
         token = self.active_token()
         if token is None:
             return None
+
+        async def _pair(request: rpc_domain.PairRequest) -> rpc_domain.PairResponse:
+            return self.complete_pairing(token.challenge_id, request)
+
         return rpc_domain.ActivePairingChallenge(
             challenge_id=token.challenge_id,
             psk=token.pairing_secret,
-            pair_handler=_TokenBoundPairHandler(self, token.challenge_id),
+            pair=_pair,
         )
 
     def complete_pairing(
@@ -241,16 +223,10 @@ class PairingService:
             msg = "pairing code is expired or already used"
             raise rpc_domain.PairingUnavailableError(msg)
 
-        device_secret = self._random_bytes.token_bytes(
-            credentials_domain.KEY_BYTE_LENGTH,
-        )
-        preview_key = self._random_bytes.token_bytes(
-            credentials_domain.KEY_BYTE_LENGTH,
-        )
+        device_secret = self._random_bytes(credentials_domain.KEY_BYTE_LENGTH)
+        preview_key = self._random_bytes(credentials_domain.KEY_BYTE_LENGTH)
         device = credentials_domain.PairedDevice(
-            device_id=base64url.encode_nopad(
-                self._random_bytes.token_bytes(DEVICE_ID_BYTE_LENGTH),
-            ),
+            device_id=base64url.encode_nopad(self._random_bytes(DEVICE_ID_BYTE_LENGTH)),
             name=request.device_name,
             shared_secret=device_secret,
             preview_key=preview_key,

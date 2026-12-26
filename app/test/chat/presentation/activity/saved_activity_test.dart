@@ -220,7 +220,6 @@ void main() {
         connectError: const ChatGatewayUnavailableException('offline'),
       ),
     ))!;
-    addTearDown(stack.dispose);
     await tester.runAsync(
       () => stack.messages.upsert(
         IncomingChatMessage(

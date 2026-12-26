@@ -52,29 +52,11 @@ mod health_http {
 
     use super::HealthResponseDto;
     use super::router;
-    use crate::health::domain::HealthReport;
-    use crate::health::domain::HealthReporter;
-    use crate::health::domain::ServiceState;
-
-    struct FakeHealthReporter {
-        report: HealthReport,
-    }
-
-    impl HealthReporter for FakeHealthReporter {
-        fn check_health(&self) -> HealthReport {
-            self.report.clone()
-        }
-    }
+    use crate::health::domain::StaticHealthReporter;
 
     #[tokio::test]
     async fn should_return_ok_json_health_response() -> Result<(), Box<dyn Error>> {
-        let reporter = Arc::new(FakeHealthReporter {
-            report: HealthReport {
-                status: ServiceState::Ok,
-                service: String::from("test-service"),
-            },
-        });
-        let app = router(reporter);
+        let app = router(Arc::new(StaticHealthReporter::new("test-service")));
         let request = Request::builder().uri("/health").body(Body::empty())?;
         let expected_body = HealthResponseDto {
             status: String::from("ok"),

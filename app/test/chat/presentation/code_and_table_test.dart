@@ -5,9 +5,10 @@ import 'package:apollo/chat/presentation/markdown/apollo_markdown_body.dart';
 import 'package:apollo/chat/presentation/markdown/code_highlighter.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../../support/chat_widget_helpers.dart';
 
 /// Colors code when the test says so, one result for each request.
 class _Tokenizer {
@@ -88,20 +89,6 @@ Set<Color?> _codeColors(WidgetTester tester, String pattern) {
     });
   }
   return colors;
-}
-
-ValueGetter<String?> _clipboard(WidgetTester tester) {
-  String? copied;
-  final messenger = tester.binding.defaultBinaryMessenger
-    ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method != 'Clipboard.setData') return null;
-      copied = (call.arguments as Map<Object?, Object?>)['text'] as String?;
-      return null;
-    });
-  addTearDown(
-    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-  );
-  return () => copied;
 }
 
 const _plain = Color(0xFFCDD6F4);
@@ -197,7 +184,7 @@ void main() {
       testWidgets('should keep code selected that was selected $moment its '
           'colors arrive', (tester) async {
         String? selected;
-        final copied = _clipboard(tester);
+        final copied = recordClipboard(tester);
         final tokenizer = _Tokenizer();
         await tester.pumpWidget(
           _page(
@@ -280,7 +267,7 @@ void main() {
     testWidgets('should copy the original code with its button', (
       tester,
     ) async {
-      final copied = _clipboard(tester);
+      final copied = recordClipboard(tester);
       final code = '\n${_dart(30)}\n\n\tend\n';
       await tester.pumpWidget(_page(_body(_fence(code))));
 

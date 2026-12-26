@@ -4,6 +4,7 @@ import 'package:apollo/live/domain/quick_look.dart';
 import 'package:apollo/live/domain/spoken_signal.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 import 'package:apollo/phone_control/domain/phone_bridge.dart';
+import 'package:apollo/shared/value_equality.dart';
 import 'package:meta/meta.dart';
 
 /// What the user allows Hermes on this phone at the moment.
@@ -82,38 +83,33 @@ abstract interface class LiveChat() {
 @immutable
 sealed class const LiveChatEvent();
 
-final class const NewsArrived(final News news) extends LiveChatEvent {
+final class const NewsArrived(final News news)
+    extends LiveChatEvent
+    with ValueEquality {
   @override
-  bool operator ==(Object other) => other is NewsArrived && news == other.news;
-
-  @override
-  int get hashCode => news.hashCode;
+  List<Object?> get fields => [news];
 
   @override
   String toString() => 'NewsArrived(${news.id}, ${news.kind})';
 }
 
 /// The user answered it in the chat, or it is no longer true.
-final class const NewsWithdrawn(final String newsId) extends LiveChatEvent {
+final class const NewsWithdrawn(final String newsId)
+    extends LiveChatEvent
+    with ValueEquality {
   @override
-  bool operator ==(Object other) =>
-      other is NewsWithdrawn && newsId == other.newsId;
-
-  @override
-  int get hashCode => newsId.hashCode;
+  List<Object?> get fields => [newsId];
 
   @override
   String toString() => 'NewsWithdrawn($newsId)';
 }
 
 /// For the voice to know, but not to bring up by itself.
-final class const ProgressNoted(final String text) extends LiveChatEvent {
+final class const ProgressNoted(final String text)
+    extends LiveChatEvent
+    with ValueEquality {
   @override
-  bool operator ==(Object other) =>
-      other is ProgressNoted && text == other.text;
-
-  @override
-  int get hashCode => text.hashCode;
+  List<Object?> get fields => [text];
 
   @override
   String toString() => 'ProgressNoted($text)';
@@ -121,13 +117,10 @@ final class const ProgressNoted(final String text) extends LiveChatEvent {
 
 /// Comes after the news about the request.
 final class const RequestFinished(final String requestId)
-    extends LiveChatEvent {
+    extends LiveChatEvent
+    with ValueEquality {
   @override
-  bool operator ==(Object other) =>
-      other is RequestFinished && requestId == other.requestId;
-
-  @override
-  int get hashCode => requestId.hashCode;
+  List<Object?> get fields => [requestId];
 
   @override
   String toString() => 'RequestFinished($requestId)';
@@ -135,13 +128,10 @@ final class const RequestFinished(final String requestId)
 
 /// Null also while there is no connection to answer it over.
 final class const ApprovalChanged(final LiveApproval? approval)
-    extends LiveChatEvent {
+    extends LiveChatEvent
+    with ValueEquality {
   @override
-  bool operator ==(Object other) =>
-      other is ApprovalChanged && approval == other.approval;
-
-  @override
-  int get hashCode => approval.hashCode;
+  List<Object?> get fields => [approval];
 
   @override
   String toString() => 'ApprovalChanged(${approval?.promptId})';
@@ -155,13 +145,9 @@ final class const ScreenNeeded(
   /// Has to go to [LiveChat.handOver]. Null when the voice hands it over by
   /// itself or has done so before.
   final String? question,
-) extends LiveChatEvent {
+) extends LiveChatEvent with ValueEquality {
   @override
-  bool operator ==(Object other) =>
-      other is ScreenNeeded && question == other.question;
-
-  @override
-  int get hashCode => question.hashCode;
+  List<Object?> get fields => [question];
 
   @override
   String toString() => 'ScreenNeeded($question)';
@@ -174,13 +160,10 @@ final class const ScreenLeft() extends LiveChatEvent;
 /// once Hermes is done, was asked to stop, or can't be reached, and while it
 /// works on something else.
 final class const PhoneTaskChanged(final PhoneTask? task)
-    extends LiveChatEvent {
+    extends LiveChatEvent
+    with ValueEquality {
   @override
-  bool operator ==(Object other) =>
-      other is PhoneTaskChanged && task == other.task;
-
-  @override
-  int get hashCode => task.hashCode;
+  List<Object?> get fields => [task];
 
   @override
   String toString() => 'PhoneTaskChanged(${task?.id})';

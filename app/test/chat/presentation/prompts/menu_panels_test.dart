@@ -19,6 +19,24 @@ Widget _wrapScreen(Widget child) {
   );
 }
 
+Widget _panel(
+  ChatActivePrompt prompt, {
+  required List<ChatPromptResponse> responses,
+  bool isSubmitting = false,
+}) => _wrapScreen(
+  Align(
+    alignment: Alignment.bottomCenter,
+    child: PromptPanel(
+      prompt: prompt,
+      isSubmitting: isSubmitting,
+      onRespond: (response) async {
+        responses.add(response);
+        return true;
+      },
+    ),
+  ),
+);
+
 void main() {
   group('SlashCommandAutocomplete and ChatComposer', () {
     final commands = <SlashCommand>[
@@ -183,39 +201,11 @@ void main() {
       ),
     );
 
-    Widget modelPanel(
-      ChatActivePrompt prompt, {
-      required bool isSubmitting,
-      required List<ChatPromptResponse> responses,
-    }) => _wrapScreen(
-      PromptPanel(
-        prompt: prompt,
-        isSubmitting: isSubmitting,
-        onRespond: (response) async {
-          responses.add(response);
-          return true;
-        },
-      ),
-    );
-
     testWidgets(
       'should navigate providers to models, filter, and submit chosen model',
       (tester) async {
         final responses = <ChatPromptResponse>[];
-        await tester.pumpWidget(
-          _wrapScreen(
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: PromptPanel(
-                prompt: modelPrompt,
-                onRespond: (response) async {
-                  responses.add(response);
-                  return true;
-                },
-              ),
-            ),
-          ),
-        );
+        await tester.pumpWidget(_panel(modelPrompt, responses: responses));
 
         expect(find.text('Model'), findsOneWidget);
         expect(find.text('Anthropic'), findsOneWidget);
@@ -251,20 +241,7 @@ void main() {
       'should search models across all providers from the provider step',
       (tester) async {
         final responses = <ChatPromptResponse>[];
-        await tester.pumpWidget(
-          _wrapScreen(
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: PromptPanel(
-                prompt: modelPrompt,
-                onRespond: (response) async {
-                  responses.add(response);
-                  return true;
-                },
-              ),
-            ),
-          ),
-        );
+        await tester.pumpWidget(_panel(modelPrompt, responses: responses));
 
         await tester.enterText(find.byType(TextField), 'opus');
         await tester.pump();
@@ -401,9 +378,7 @@ void main() {
             ],
           ),
         );
-        await tester.pumpWidget(
-          modelPanel(prompt, isSubmitting: false, responses: responses),
-        );
+        await tester.pumpWidget(_panel(prompt, responses: responses));
         await tester.tap(
           find.byKey(const ValueKey<String>('model-provider-local')),
         );
@@ -413,7 +388,7 @@ void main() {
           'qwen3-coder',
         );
         await tester.pumpWidget(
-          modelPanel(prompt, isSubmitting: true, responses: responses),
+          _panel(prompt, isSubmitting: true, responses: responses),
         );
 
         await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -439,7 +414,7 @@ void main() {
       tester,
     ) async {
       await tester.pumpWidget(
-        modelPanel(modelPrompt, isSubmitting: true, responses: []),
+        _panel(modelPrompt, isSubmitting: true, responses: []),
       );
 
       await tester.tap(
@@ -455,14 +430,12 @@ void main() {
       'should ignore taps on listed models while a model is being sent',
       (tester) async {
         final responses = <ChatPromptResponse>[];
-        await tester.pumpWidget(
-          modelPanel(modelPrompt, isSubmitting: false, responses: responses),
-        );
+        await tester.pumpWidget(_panel(modelPrompt, responses: responses));
         await tester.tap(
           find.byKey(const ValueKey<String>('model-provider-anthropic')),
         );
         await tester.pumpWidget(
-          modelPanel(modelPrompt, isSubmitting: true, responses: responses),
+          _panel(modelPrompt, isSubmitting: true, responses: responses),
         );
 
         await tester.tap(
@@ -478,12 +451,10 @@ void main() {
       'should ignore taps on found models while a model is being sent',
       (tester) async {
         final responses = <ChatPromptResponse>[];
-        await tester.pumpWidget(
-          modelPanel(modelPrompt, isSubmitting: false, responses: responses),
-        );
+        await tester.pumpWidget(_panel(modelPrompt, responses: responses));
         await tester.enterText(find.byType(TextField), 'opus');
         await tester.pumpWidget(
-          modelPanel(modelPrompt, isSubmitting: true, responses: responses),
+          _panel(modelPrompt, isSubmitting: true, responses: responses),
         );
 
         await tester.tap(
@@ -501,20 +472,7 @@ void main() {
 
     testWidgets('should submit cancel when Cancel is tapped', (tester) async {
       final responses = <ChatPromptResponse>[];
-      await tester.pumpWidget(
-        _wrapScreen(
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: PromptPanel(
-              prompt: modelPrompt,
-              onRespond: (response) async {
-                responses.add(response);
-                return true;
-              },
-            ),
-          ),
-        ),
-      );
+      await tester.pumpWidget(_panel(modelPrompt, responses: responses));
 
       await tester.tap(
         find.byKey(const ValueKey<String>('model-picker-cancel-button')),
@@ -553,9 +511,9 @@ void main() {
         expect(parsed.headerLabel, 'Reasoning');
         expect(parsed.title, 'Reasoning Settings');
         expect(parsed.facts, const [
-          ChoicePickerFact(label: 'Effort', value: 'medium (default)'),
-          ChoicePickerFact(label: 'Scope', value: 'global config'),
-          ChoicePickerFact(label: 'Display', value: 'off'),
+          (label: 'Effort', value: 'medium (default)'),
+          (label: 'Scope', value: 'global config'),
+          (label: 'Display', value: 'off'),
         ]);
         expect(parsed.fallbackSubtitle, isNull);
       },
@@ -585,20 +543,7 @@ void main() {
           ),
         );
 
-        await tester.pumpWidget(
-          _wrapScreen(
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: PromptPanel(
-                prompt: prompt,
-                onRespond: (response) async {
-                  responses.add(response);
-                  return true;
-                },
-              ),
-            ),
-          ),
-        );
+        await tester.pumpWidget(_panel(prompt, responses: responses));
 
         expect(find.text('Reasoning'), findsOneWidget);
         expect(find.text('Reasoning Settings'), findsOneWidget);
@@ -619,25 +564,20 @@ void main() {
     ) async {
       final responses = <ChatPromptResponse>[];
       await tester.pumpWidget(
-        _wrapScreen(
-          PromptPanel(
-            prompt: ChatActivePrompt(
-              promptId: 'choice_picker:cp-reasoning',
-              conversationId: 'conv-1',
-              timestamp: DateTime.utc(2026, 12, 12, 12),
-              content: ChatChoicePickerPrompt(
-                title: 'Reasoning Settings',
-                choices: const [
-                  ChatChoicePickerOption(value: 'high', label: 'high'),
-                ],
-              ),
+        _panel(
+          ChatActivePrompt(
+            promptId: 'choice_picker:cp-reasoning',
+            conversationId: 'conv-1',
+            timestamp: DateTime.utc(2026, 12, 12, 12),
+            content: ChatChoicePickerPrompt(
+              title: 'Reasoning Settings',
+              choices: const [
+                ChatChoicePickerOption(value: 'high', label: 'high'),
+              ],
             ),
-            isSubmitting: true,
-            onRespond: (response) async {
-              responses.add(response);
-              return true;
-            },
           ),
+          isSubmitting: true,
+          responses: responses,
         ),
       );
 
@@ -671,20 +611,7 @@ void main() {
         ),
       );
 
-      await tester.pumpWidget(
-        _wrapScreen(
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: PromptPanel(
-              prompt: offer,
-              onRespond: (response) async {
-                responses.add(response);
-                return true;
-              },
-            ),
-          ),
-        ),
-      );
+      await tester.pumpWidget(_panel(offer, responses: responses));
 
       expect(find.text('Hermes offers'), findsOneWidget);
       expect(find.text('Not now'), findsOneWidget);
@@ -705,35 +632,30 @@ void main() {
     ) async {
       final responses = <ChatPromptResponse>[];
       await tester.pumpWidget(
-        _wrapScreen(
-          PromptPanel(
-            prompt: ChatActivePrompt(
-              promptId: 'slash_confirm:sc-1',
-              conversationId: 'conv-1',
-              timestamp: DateTime.utc(2026, 12, 12, 12),
-              content: ChatSlashConfirmPrompt(
-                title: '/undo',
-                message: 'This removes the last exchange from history.',
-                actions: const [
-                  ChatPromptAction(
-                    label: 'Approve Once',
-                    choice: 'once',
-                    style: ChatPromptActionStyle.primary,
-                  ),
-                  ChatPromptAction(
-                    label: 'Cancel',
-                    choice: 'cancel',
-                    style: ChatPromptActionStyle.secondary,
-                  ),
-                ],
-              ),
+        _panel(
+          ChatActivePrompt(
+            promptId: 'slash_confirm:sc-1',
+            conversationId: 'conv-1',
+            timestamp: DateTime.utc(2026, 12, 12, 12),
+            content: ChatSlashConfirmPrompt(
+              title: '/undo',
+              message: 'This removes the last exchange from history.',
+              actions: const [
+                ChatPromptAction(
+                  label: 'Approve Once',
+                  choice: 'once',
+                  style: ChatPromptActionStyle.primary,
+                ),
+                ChatPromptAction(
+                  label: 'Cancel',
+                  choice: 'cancel',
+                  style: ChatPromptActionStyle.secondary,
+                ),
+              ],
             ),
-            isSubmitting: true,
-            onRespond: (response) async {
-              responses.add(response);
-              return true;
-            },
           ),
+          isSubmitting: true,
+          responses: responses,
         ),
       );
 
@@ -780,20 +702,7 @@ void main() {
         ),
       );
 
-      await tester.pumpWidget(
-        _wrapScreen(
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: PromptPanel(
-              prompt: prompt,
-              onRespond: (response) async {
-                responses.add(response);
-                return true;
-              },
-            ),
-          ),
-        ),
-      );
+      await tester.pumpWidget(_panel(prompt, responses: responses));
 
       expect(find.text('Confirm /undo'), findsOneWidget);
       expect(find.text('command'), findsOneWidget);

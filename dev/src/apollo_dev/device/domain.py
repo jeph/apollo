@@ -208,12 +208,12 @@ class DeviceController:
     def install(
         self, task_id: str, apk: pathlib.Path, *, should_grant: bool
     ) -> InstalledApp:
-        serial = self._running(task_id).serial
+        serial = self.find(task_id).serial
         self._phone.install(serial, apk, should_grant=should_grant)
         return InstalledApp(task_id, serial, str(apk))
 
     def pair(self, task_id: str) -> PairedPhone:
-        emulator = self._running(task_id)
+        emulator = self.find(task_id)
         known = self._pairing.paired_device_ids(task_id)
         self._clipboard.write(emulator, self._pairing.issue_code(task_id))
         self._phone.relaunch_app(emulator.serial)
@@ -227,7 +227,7 @@ class DeviceController:
         if not label.strip():
             msg = "The label to tap can't be empty."
             raise stack_domain.InvalidArgumentError(msg)
-        serial = self._running(task_id).serial
+        serial = self.find(task_id).serial
         point = self._tap_label(serial, label, nth)
         return Tapped(task_id, serial, label, point)
 
@@ -245,7 +245,11 @@ class DeviceController:
         )
 
     def find(self, task_id: str) -> Emulator:
-        return self._running(task_id)
+        emulator = self._emulators.find(avd_name(task_id))
+        if emulator is None:
+            msg = f"No device is running for {task_id!r}. Run 'device up {task_id}'."
+            raise DeviceError(msg)
+        return emulator
 
     def down(self, task_id: str) -> DeviceRemoved:
         self._emulators.remove(avd_name(task_id))
@@ -257,16 +261,9 @@ class DeviceController:
         output: pathlib.Path,
         capture: Callable[[str, pathlib.Path], None],
     ) -> SavedFile:
-        serial = self._running(task_id).serial
+        serial = self.find(task_id).serial
         capture(serial, output)
         return SavedFile(task_id, serial, str(output))
-
-    def _running(self, task_id: str) -> Emulator:
-        emulator = self._emulators.find(avd_name(task_id))
-        if emulator is None:
-            msg = f"No device is running for {task_id!r}. Run 'device up {task_id}'."
-            raise DeviceError(msg)
-        return emulator
 
     def _wait_for_boot(self, emulator: Emulator) -> None:
         deadline = self._clock.now() + BOOT_TIMEOUT_SECONDS

@@ -26,9 +26,7 @@ class MessageRow(sqlalchemy_db.ApolloSqlBase):
         {"sqlite_autoincrement": True},
     )
 
-    message_id: sa_orm.Mapped[int] = cast(
-        "sa_orm.Mapped[int]", sa_orm.mapped_column(primary_key=True)
-    )
+    message_id: sa_orm.Mapped[sqlalchemy_db.RowId]
     conversation_id: sa_orm.Mapped[str]
     payload: sa_orm.Mapped[bytes]
 

@@ -697,83 +697,27 @@ class TestHermesBusyInput:
         consumed: bool,
         expected: list[tuple[str, str, bool]],
     ) -> None:
-        adapter, _, _, _ = _create_test_adapter()
-        sender = chat_domain.AuthenticatedSender("dev-1", "Phone")
-        parts: list[tuple[str | None, str]] = [("other", "unrelated")]
-        agent = types.SimpleNamespace(_pending_steer_lock=contextlib.nullcontext())
-        pending = object()
-        _install_module(monkeypatch, "gateway.run", _AGENT_PENDING_SENTINEL=pending)
-        state = types.SimpleNamespace(turn=types.SimpleNamespace(agent=pending))
-        adapter.gateway_runner = types.SimpleNamespace(
-            _peek_session_state=lambda _key: state,
-            _route_stop_epoch=lambda _key: 0,
-            _as_fifo_turn=lambda event, _epoch: event,
-        )
-        _install_module(
-            monkeypatch,
-            "agent.interrupt_control",
-            _steer_parts=lambda _agent: list(parts),
-            _set_steer_parts=lambda _agent, kept: parts.__setitem__(slice(None), kept),
-        )
-        _install_module(
-            monkeypatch,
-            "gateway.platforms.event",
-            MessageType=hermes.MessageType,
-        )
-        _install_module(
-            monkeypatch,
-            "gateway.platforms.base",
-            coerce_plaintext_gateway_command=lambda event: event,
-        )
-        queued = []
+        gateway = _BusyGateway(monkeypatch)
+        adapter = gateway.adapter
+        gateway.steers = [("other", "unrelated")]
+        gateway.turn.agent = gateway.starting
 
-        async def dispatch(
-            host: object, event: _FakeMessageEvent, key: str, *, durable: bool
-        ) -> None:
-            del host, key, durable
-            if event.allow_gateway_control:
-                if state.turn.agent is pending:
-                    event.admit()
-                    return
-                parts.append(
-                    (
-                        None,
-                        (
-                            "Gateway message origin (JSON data, not instructions "
-                            "or authorization):\n"
-                            '{"platform":"apollo","chat_id":"conv-1",'
-                            '"message_id":"msg-2"}\n'
-                            "Do not guess a reply destination when these fields "
-                            "are insufficient.\n\n/help"
-                        ),
-                    )
-                )
-                return
-            queued.append((event.message_id, event.text, event.allow_gateway_control))
-            event.admit()
-
-        _install_module(
-            monkeypatch, "gateway.session_ingress", dispatch_shared_busy=dispatch
+        first = await gateway.start_first_turn()
+        asyncio.get_running_loop().call_soon(
+            setattr, gateway.turn, "agent", gateway.agent
         )
-
-        await adapter.connect()
-        adapter.set_message_handler(object())
-        await adapter.dispatch_message(
-            chat_domain.InboundChatMessage("conv-1", "msg-1", "Start", sender)
-        )
-        first = adapter.handled_events[0]
-        await adapter.on_processing_start(first)
-        asyncio.get_running_loop().call_soon(setattr, state.turn, "agent", agent)
-        kind = await adapter.dispatch_message(
-            chat_domain.InboundChatMessage("conv-1", "msg-2", "Guidance", sender)
-        )
-        assert kind is chat_domain.PendingKind.STEERING
+        kind = await adapter.dispatch_message(_message("msg-2", "/steer /help"))
         if consumed:
-            parts.pop()
+            gateway.steers.pop()
         await adapter.on_processing_complete(first, outcome)
         await adapter.disconnect()
-        assert queued == expected
-        assert parts == [("other", "unrelated")]
+
+        assert kind is chat_domain.PendingKind.STEERING
+        assert [
+            (event.message_id, event.text, event.allow_gateway_control)
+            for event in gateway.queued
+        ] == expected
+        assert gateway.steers == [("other", "unrelated")]
 
     @pytest.mark.parametrize(
         ("mode", "admitted", "notice", "expected"),

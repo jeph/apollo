@@ -1,4 +1,3 @@
-import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/domain/pairing_code.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
@@ -17,13 +16,13 @@ final class const RpcPairingGatewayConnector({
     final target = RelayConnectionTarget.pairing(
       relayUri: code.relayUri,
       mailboxId: code.mailboxId,
+      psk: code.pairingSecret,
+      pluginPublicKey: code.pluginPublicKey,
       challengeId: code.challengeId,
       relayPassword: code.relayPassword,
     );
     final connected = await _connectionService.connectAndNegotiate(
       target: target,
-      psk: code.pairingSecret,
-      remoteStaticPublicKey: code.pluginPublicKey,
     );
     try {
       return await connected.pair(deviceName: deviceName);
@@ -37,8 +36,6 @@ final class const RpcPairingGatewayConnector({
     try {
       final connected = await _connectionService.connectAndNegotiate(
         target: gateway.toConnectionTarget(),
-        psk: gateway.deviceSecret,
-        remoteStaticPublicKey: gateway.pluginPublicKey,
       );
       await connected.close();
       return const GatewayConnected();
@@ -48,8 +45,6 @@ final class const RpcPairingGatewayConnector({
       );
     } on UnauthorizedRpcException {
       return const GatewayRevoked();
-    } on NoiseSessionException {
-      return const GatewayUnreachable();
     } on ApolloRpcException {
       return const GatewayUnreachable();
     }

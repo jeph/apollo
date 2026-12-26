@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
@@ -6,38 +7,76 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/activity/phone_action_formatting.dart';
 import 'package:apollo/chat/presentation/external_links.dart';
+import 'package:material_ui/material_ui.dart';
 
 const defaultLiveActivityLabel = 'Thinking';
+const IconData thinkingIcon = Icons.auto_awesome_rounded;
 
-enum ActivityStepIconKind {
-  thought,
-  search,
-  web,
-  calendar,
-  terminal,
-  file,
-  memory,
-  image,
-  screen,
-  question,
-  tool,
-}
-
-enum _ToolCategory {
-  webSearch,
-  webRead,
-  calendar,
-  terminal,
-  readFile,
-  editFile,
-  searchFiles,
-  memory,
-  sendMessage,
-  schedule,
-  clarify,
-  approval,
-  image,
-  other,
+enum _ToolCategory(
+  final IconData icon, {
+  final String? liveLabel,
+  final String? liveDetailPrefix,
+  final String? completedTitle,
+}) {
+  webSearch(
+    Icons.search_rounded,
+    liveLabel: 'Searching the web',
+    liveDetailPrefix: 'Searching the web for',
+    completedTitle: 'Searched the web',
+  ),
+  webRead(Icons.language_rounded),
+  calendar(
+    Icons.calendar_today_rounded,
+    liveLabel: 'Checking your calendar',
+    completedTitle: 'Checked your calendar',
+  ),
+  terminal(
+    Icons.terminal_rounded,
+    liveLabel: 'Running command',
+    liveDetailPrefix: 'Running',
+    completedTitle: 'Ran command',
+  ),
+  readFile(
+    Icons.description_outlined,
+    liveLabel: 'Reading file',
+    liveDetailPrefix: 'Reading',
+    completedTitle: 'Read file',
+  ),
+  editFile(
+    Icons.description_outlined,
+    liveLabel: 'Editing file',
+    liveDetailPrefix: 'Editing',
+    completedTitle: 'Edited file',
+  ),
+  searchFiles(
+    Icons.search_rounded,
+    liveLabel: 'Searching files',
+    liveDetailPrefix: 'Searching files for',
+    completedTitle: 'Searched files',
+  ),
+  memory(
+    Icons.psychology_alt_outlined,
+    liveLabel: 'Checking memory',
+    completedTitle: 'Checked memory',
+  ),
+  sendMessage(
+    Icons.build_outlined,
+    liveLabel: 'Sending message',
+    completedTitle: 'Sent message',
+  ),
+  schedule(
+    Icons.calendar_today_rounded,
+    liveLabel: 'Updating schedule',
+    completedTitle: 'Updated schedule',
+  ),
+  clarify(
+    Icons.help_outline_rounded,
+    liveLabel: waitingForAnswerActivityLabel,
+    completedTitle: 'Asked you',
+  ),
+  approval(Icons.terminal_rounded, liveLabel: waitingForApprovalActivityLabel),
+  image(Icons.image_outlined),
+  other(Icons.build_outlined),
 }
 
 typedef ActivityStepInputSection = ({String label, String content});
@@ -125,40 +164,21 @@ ActivityStepStatus resolveActivityStepStatus(ActivityStep step) =>
     resolvePhoneStep(step)?.status ??
     step.status;
 
-ActivityStepIconKind resolveActivityStepIconKind(ActivityStep step) {
-  if (step.kind == ActivityStepKind.thought) {
-    return ActivityStepIconKind.thought;
-  }
+IconData activityStepIcon(ActivityStep step) {
+  if (step.kind == ActivityStepKind.thought) return thinkingIcon;
   if (resolveScreenLook(step) != null || isPhoneControlTool(step.toolName)) {
-    return ActivityStepIconKind.screen;
+    return Icons.center_focus_weak_rounded;
   }
-  return switch (_classifyTool(step.toolName)) {
-    _ToolCategory.webSearch ||
-    _ToolCategory.searchFiles => ActivityStepIconKind.search,
-    _ToolCategory.webRead => ActivityStepIconKind.web,
-    _ToolCategory.calendar ||
-    _ToolCategory.schedule => ActivityStepIconKind.calendar,
-    _ToolCategory.terminal ||
-    _ToolCategory.approval => ActivityStepIconKind.terminal,
-    _ToolCategory.readFile ||
-    _ToolCategory.editFile => ActivityStepIconKind.file,
-    _ToolCategory.memory => ActivityStepIconKind.memory,
-    _ToolCategory.image => ActivityStepIconKind.image,
-    _ToolCategory.clarify => ActivityStepIconKind.question,
-    _ToolCategory.sendMessage ||
-    _ToolCategory.other => ActivityStepIconKind.tool,
-  };
+  return _classifyTool(step.toolName).icon;
 }
 
-ActivityStepIconKind resolveActivePromptIconKind(ChatActivePrompt prompt) {
-  return switch (prompt.kind) {
-    ChatPromptKind.question => ActivityStepIconKind.question,
-    ChatPromptKind.approval => ActivityStepIconKind.terminal,
-    ChatPromptKind.modelPicker ||
-    ChatPromptKind.choicePicker ||
-    ChatPromptKind.slashConfirm => ActivityStepIconKind.tool,
-  };
-}
+IconData activePromptIcon(ChatPromptKind kind) => switch (kind) {
+  ChatPromptKind.question => _ToolCategory.clarify.icon,
+  ChatPromptKind.approval => _ToolCategory.approval.icon,
+  ChatPromptKind.modelPicker ||
+  ChatPromptKind.choicePicker ||
+  ChatPromptKind.slashConfirm => _ToolCategory.other.icon,
+};
 
 String formatCompletedActivitySummary(int count) {
   final unit = count == 1 ? 'step' : 'steps';
@@ -175,35 +195,21 @@ String formatLiveActivityLabel(ActivityStep step) {
   if (resolveScreenLook(step) case final look?) return _formatScreenLook(look);
   if (resolvePhoneStep(step) case final phone?) return phone.title;
 
-  final parsedArgs = _tryDecodeJsonMap(step.arguments);
+  final category = _classifyTool(step.toolName);
+  if (category == _ToolCategory.webRead) {
+    final pages = _extractUrlSummary(_tryDecodeJsonMap(step.arguments));
+    return pages == null ? 'Reading web page' : 'Reading $pages';
+  }
   final detail = extractStepSummaryDetail(step);
-
-  return switch (_classifyTool(step.toolName)) {
-    _ToolCategory.webSearch =>
-      detail == null ? 'Searching the web' : 'Searching the web for $detail',
-    _ToolCategory.webRead => switch (_extractUrlSummary(parsedArgs)) {
-      final hostLabel? => 'Reading $hostLabel',
-      null => 'Reading web page',
-    },
-    _ToolCategory.calendar => 'Checking your calendar',
-    _ToolCategory.terminal =>
-      detail == null ? 'Running command' : 'Running $detail',
-    _ToolCategory.readFile =>
-      detail == null ? 'Reading file' : 'Reading $detail',
-    _ToolCategory.editFile =>
-      detail == null ? 'Editing file' : 'Editing $detail',
-    _ToolCategory.searchFiles =>
-      detail == null ? 'Searching files' : 'Searching files for $detail',
-    _ToolCategory.memory => 'Checking memory',
-    _ToolCategory.sendMessage => 'Sending message',
-    _ToolCategory.schedule => 'Updating schedule',
-    _ToolCategory.clarify => waitingForAnswerActivityLabel,
-    _ToolCategory.approval => waitingForApprovalActivityLabel,
-    _ToolCategory.image || _ToolCategory.other => _formatFallbackLiveLabel(
-      toolName: step.toolName,
-      detail: detail,
-    ),
-  };
+  if (category.liveLabel case final liveLabel?) {
+    final liveDetailPrefix = category.liveDetailPrefix;
+    return detail == null || liveDetailPrefix == null
+        ? liveLabel
+        : '$liveDetailPrefix $detail';
+  }
+  final name = _humanizeToolName(step.toolName);
+  if (name == null) return 'Working';
+  return detail == null ? 'Running $name' : 'Running $name · $detail';
 }
 
 String formatCompletedStepTitle(ActivityStep step) {
@@ -214,27 +220,20 @@ String formatCompletedStepTitle(ActivityStep step) {
   }
   if (resolveScreenLook(step) case final look?) return _formatScreenLook(look);
   if (resolvePhoneStep(step) case final phone?) return phone.title;
-  final parsedArgs = _tryDecodeJsonMap(step.arguments);
 
-  return switch (_classifyTool(step.toolName)) {
-    _ToolCategory.webSearch => 'Searched the web',
-    _ToolCategory.webRead => switch (_argumentUrls(parsedArgs).length) {
-      final urlCount when urlCount > 1 => 'Read $urlCount pages',
-      _ => 'Read web page',
-    },
-    _ToolCategory.calendar => 'Checked your calendar',
-    _ToolCategory.terminal => 'Ran command',
-    _ToolCategory.readFile => 'Read file',
-    _ToolCategory.editFile => 'Edited file',
-    _ToolCategory.searchFiles => 'Searched files',
-    _ToolCategory.memory => 'Checked memory',
-    _ToolCategory.sendMessage => 'Sent message',
-    _ToolCategory.schedule => 'Updated schedule',
-    _ToolCategory.clarify => 'Asked you',
-    _ToolCategory.approval => _formatApprovalCompletedTitle(step),
-    _ToolCategory.image ||
-    _ToolCategory.other => _formatFallbackCompletedTitle(step.toolName),
-  };
+  final category = _classifyTool(step.toolName);
+  if (category.completedTitle case final title?) return title;
+  if (category == _ToolCategory.webRead) {
+    final pages = _argumentUrls(_tryDecodeJsonMap(step.arguments)).length;
+    return pages > 1 ? 'Read $pages pages' : 'Read web page';
+  }
+  if (category == _ToolCategory.approval) {
+    return _formatApprovalCompletedTitle(step);
+  }
+  final name = _humanizeToolName(step.toolName);
+  return name == null
+      ? 'Used tool'
+      : '${name[0].toUpperCase()}${name.substring(1)}';
 }
 
 String? extractStepSummaryDetail(ActivityStep step) {
@@ -264,7 +263,7 @@ String? extractStepSummaryDetail(ActivityStep step) {
   if (urlSummary != null) {
     return urlSummary;
   }
-  for (final key in const [
+  const preferred = [
     'query',
     'q',
     'command',
@@ -278,19 +277,11 @@ String? extractStepSummaryDetail(ActivityStep step) {
     'text',
     'name',
     'id',
-  ]) {
-    final value = _formatScalarValue(parsedMap[key]);
-    if (value != null) {
-      return value;
-    }
-  }
-  for (final entry in parsedMap.entries) {
-    final value = _formatScalarValue(entry.value);
-    if (value != null) {
-      return value;
-    }
-  }
-  return null;
+  ];
+  return [
+    for (final key in preferred) parsedMap[key],
+    ...parsedMap.values,
+  ].map(_formatScalarValue).nonNulls.firstOrNull;
 }
 
 String? formatStepDuration(int? durationMs) {
@@ -310,21 +301,14 @@ String? formatStepDuration(int? durationMs) {
 }
 
 String formatStepDetailSubtitle(ActivityStep step) {
-  final parts = <String>[];
-  if (step.kind == ActivityStepKind.tool && hasNonEmptyText(step.toolName)) {
-    parts.add(step.toolName!.trim());
-  }
   final status = resolveActivityStepStatus(step);
-  if (status == ActivityStepStatus.running) {
-    parts.add('running');
-  } else if (status == ActivityStepStatus.failed) {
-    parts.add('failed');
-  }
-  final duration = formatStepDuration(step.durationMs);
-  if (duration != null) {
-    parts.add(duration);
-  }
-  return parts.join(' · ');
+  return [
+    if (step.kind == ActivityStepKind.tool && hasNonEmptyText(step.toolName))
+      step.toolName!.trim(),
+    if (status == ActivityStepStatus.running) 'running',
+    if (status == ActivityStepStatus.failed) 'failed',
+    ?formatStepDuration(step.durationMs),
+  ].join(' · ');
 }
 
 String? extractStepError(ActivityStep step) {
@@ -400,11 +384,10 @@ String? extractStepApprovalReason(ActivityStep step) {
   if (_classifyTool(step.toolName) != _ToolCategory.approval) {
     return null;
   }
-  final parsedArgs = _tryDecodeJsonMap(step.arguments);
-  if (parsedArgs == null) {
-    return null;
-  }
-  return _firstNonEmptyString(parsedArgs, const [stepFieldReason]);
+  return _firstNonEmptyString(
+    _tryDecodeJsonMap(step.arguments) ?? const {},
+    const [stepFieldReason],
+  );
 }
 
 ActivityStepStructuredResults? extractStructuredResults(String rawResult) {
@@ -429,14 +412,9 @@ ActivityStepStructuredResults? extractStructuredResults(String rawResult) {
     items.add(parsed);
   }
 
-  final visibleItems = items.length > _maxDisplayedResultItems
-      ? items.sublist(0, _maxDisplayedResultItems)
-      : items;
-  final declaredTotal = _extractDeclaredTotal(decoded);
-  final total = declaredTotal ?? items.length;
   return (
-    items: visibleItems,
-    totalCount: total < items.length ? items.length : total,
+    items: items.take(_maxDisplayedResultItems).toList(),
+    totalCount: math.max(_extractDeclaredTotal(decoded) ?? 0, items.length),
   );
 }
 
@@ -463,82 +441,51 @@ String buildStepCopyPayload(ActivityStep step) {
     return step.text?.trim() ?? '';
   }
 
-  final lines = <String>[formatCompletedStepTitle(step)];
   final subtitle = formatStepDetailSubtitle(step);
-  if (subtitle.isNotEmpty) {
-    lines.add(subtitle);
-  }
-  final input = extractStepInputSection(step);
-  if (input != null) {
-    lines.add('\n${input.label}:\n${input.content}');
-  }
-  if (extractStepError(step) case final error?) {
-    lines.add('\nError:\n$error');
-  }
-  final reason = extractStepApprovalReason(step);
-  if (reason != null) {
-    lines.add('\nWhy it was flagged:\n$reason');
-  }
-  final outcome = extractStepPromptOutcomeSection(step);
-  if (outcome != null) {
-    lines.add('\n${outcome.label}:\n${outcome.content}');
-  } else if (extractStepResult(step) case final result?) {
-    lines.add(_formatResultForCopy(result));
-  }
-  return lines.join('\n');
+  return [
+    formatCompletedStepTitle(step),
+    if (subtitle.isNotEmpty) subtitle,
+    if (extractStepInputSection(step) case (:final label, :final content))
+      '\n$label:\n$content',
+    if (extractStepError(step) case final error?) '\nError:\n$error',
+    if (extractStepApprovalReason(step) case final reason?)
+      '\nWhy it was flagged:\n$reason',
+    if (extractStepPromptOutcomeSection(step) case (
+      :final label,
+      :final content,
+    ))
+      '\n$label:\n$content'
+    else if (extractStepResult(step) case final result?)
+      _formatResultForCopy(result),
+  ].join('\n');
 }
 
 _ToolCategory _classifyTool(String? toolName) {
-  final normalized = _normalizeToolName(toolName);
-  if (normalized == 'web_search' || normalized == 'search_web') {
-    return _ToolCategory.webSearch;
-  }
-  if (normalized == 'search_files') {
-    return _ToolCategory.searchFiles;
-  }
-  if (normalized == 'fetch_url' ||
-      normalized == 'read_url' ||
-      _matchesAny(normalized, const ['browse', 'http', 'web'])) {
-    return _ToolCategory.webRead;
-  }
-  if (normalized.contains('calendar') || normalized.contains('event')) {
-    return _ToolCategory.calendar;
-  }
-  if (normalized.contains('cron') || normalized.contains('schedule')) {
-    return _ToolCategory.schedule;
-  }
-  if (normalized == 'terminal' ||
-      normalized == 'bash' ||
-      normalized == 'shell' ||
-      _matchesAny(normalized, const ['exec', 'process', 'run_command'])) {
-    return _ToolCategory.terminal;
-  }
-  if (normalized == 'read_file') {
-    return _ToolCategory.readFile;
-  }
-  if (normalized == 'patch' ||
-      _matchesAny(normalized, const ['file', 'read_', 'write_', 'edit_'])) {
-    return _ToolCategory.editFile;
-  }
-  if (normalized == 'session_search' || normalized.contains('memory')) {
-    return _ToolCategory.memory;
-  }
-  if (normalized == 'send_message') {
-    return _ToolCategory.sendMessage;
-  }
-  if (normalized == clarifyToolName) {
-    return _ToolCategory.clarify;
-  }
-  if (normalized == approvalToolName) {
-    return _ToolCategory.approval;
-  }
-  if (_matchesAny(normalized, const ['image', 'vision', 'photo'])) {
-    return _ToolCategory.image;
-  }
-  if (normalized.contains('search')) {
-    return _ToolCategory.webSearch;
-  }
-  return _ToolCategory.other;
+  final name = _normalizeToolName(toolName);
+  bool has(List<String> parts) => parts.any(name.contains);
+  return switch (name) {
+    'web_search' || 'search_web' => _ToolCategory.webSearch,
+    'search_files' => _ToolCategory.searchFiles,
+    'fetch_url' || 'read_url' => _ToolCategory.webRead,
+    _ when has(const ['browse', 'http', 'web']) => _ToolCategory.webRead,
+    _ when has(const ['calendar', 'event']) => _ToolCategory.calendar,
+    _ when has(const ['cron', 'schedule']) => _ToolCategory.schedule,
+    'terminal' || 'bash' || 'shell' => _ToolCategory.terminal,
+    _ when has(const ['exec', 'process', 'run_command']) =>
+      _ToolCategory.terminal,
+    'read_file' => _ToolCategory.readFile,
+    'patch' => _ToolCategory.editFile,
+    _ when has(const ['file', 'read_', 'write_', 'edit_']) =>
+      _ToolCategory.editFile,
+    'session_search' => _ToolCategory.memory,
+    _ when has(const ['memory']) => _ToolCategory.memory,
+    'send_message' => _ToolCategory.sendMessage,
+    clarifyToolName => _ToolCategory.clarify,
+    approvalToolName => _ToolCategory.approval,
+    _ when has(const ['image', 'vision', 'photo']) => _ToolCategory.image,
+    _ when has(const ['search']) => _ToolCategory.webSearch,
+    _ => _ToolCategory.other,
+  };
 }
 
 String _formatScreenLook(ScreenLook look) => switch (look.status) {
@@ -561,25 +508,6 @@ String _describeLookFailure(Object? reason) => switch (reason) {
     'Your phone couldn’t take the picture. Ask Hermes to try again.',
   _ => 'Hermes didn’t get to see your screen.',
 };
-
-String _formatFallbackLiveLabel({
-  required String? toolName,
-  required String? detail,
-}) {
-  final humanized = _humanizeToolName(toolName);
-  if (humanized == null) {
-    return 'Working';
-  }
-  return detail == null ? 'Running $humanized' : 'Running $humanized · $detail';
-}
-
-String _formatFallbackCompletedTitle(String? toolName) {
-  final humanized = _humanizeToolName(toolName);
-  if (humanized == null) {
-    return 'Used tool';
-  }
-  return '${humanized[0].toUpperCase()}${humanized.substring(1)}';
-}
 
 ActivityStepInputSection? _singleArgumentInputSection(
   MapEntry<String, Object?> entry,
@@ -686,9 +614,6 @@ String _normalizeToolName(String? raw) {
   }
   return trimmed;
 }
-
-bool _matchesAny(String value, List<String> needles) =>
-    needles.any(value.contains);
 
 String? _humanizeToolName(String? raw) {
   final words = _normalizeToolName(raw)

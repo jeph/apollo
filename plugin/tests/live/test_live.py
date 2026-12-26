@@ -76,19 +76,24 @@ class _ClosedChannel:
         return None
 
 
+def _handlers(live: rpc_adapter.LiveRpcAdapter) -> rpc_domain.RpcHandlers:
+    return rpc_domain.RpcHandlers(
+        start_live=live.handle_start_live,
+        look_at_screen=live.handle_look_at_screen,
+        live_status=live.handle_live_status,
+        check_telling=live.handle_check_telling,
+    )
+
+
 def _call(
     service: domain.LiveService,
     method: str,
     params: dict[str, object],
-    *,
-    paired: bool = True,
 ) -> dict[str, Any]:
     live = rpc_adapter.LiveRpcAdapter(service)
     session = jsonrpc_adapter.JsonRpcNoiseSession(
         _ClosedChannel(),
-        rpc_domain.CoreRpcService(
-            handlers=rpc_domain.RpcHandlers(live_handler=live if paired else None),
-        ),
+        _handlers(live),
     )
     request = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
     reply = asyncio.run(session.handle_raw_message(message_codec.encode(request)))
@@ -96,11 +101,7 @@ def _call(
     return message_codec.decode(reply)
 
 
-def _start(
-    calls: domain.CallStarter | None,
-    *,
-    paired: bool = True,
-) -> dict[str, Any]:
+def _start(calls: domain.CallStarter | None) -> dict[str, Any]:
     return _call(
         domain.LiveService(calls),
         "start_live",
@@ -110,7 +111,6 @@ def _start(
             "language": "pt-PT",
             "agent_name": "Jarvis",
         },
-        paired=paired,
     )
 
 
@@ -209,11 +209,6 @@ class TestStartingACall:
 
         assert reply["error"]["data"]["provider_message"] == "é" * 300
 
-    def test_should_refuse_an_unpaired_phone(self) -> None:
-        reply = _start(None, paired=False)
-
-        assert reply["error"]["data"]["reason"] == "unauthorized"
-
 
 class TestLookingAtTheScreen:
     @pytest.mark.parametrize(
@@ -268,16 +263,6 @@ class TestLookingAtTheScreen:
 
         assert reply["error"]["data"]["reason"] == reason
 
-    def test_should_refuse_an_unpaired_phone(self) -> None:
-        reply = _call(
-            domain.LiveService(None),
-            "look_at_screen",
-            {"data": b"\xff\xd8\xff\x00\x01", "agent_name": "Apollo"},
-            paired=False,
-        )
-
-        assert reply["error"]["data"]["reason"] == "unauthorized"
-
 
 _CUT_OFF_TELLING: dict[str, object] = {
     "text": "The train leaves at 9:39 🚆",
@@ -288,9 +273,9 @@ _CUT_OFF_TELLING: dict[str, object] = {
 }
 
 
-def _check(judge: domain.TellingJudge | None, *, paired: bool = True) -> dict[str, Any]:
+def _check(judge: domain.TellingJudge | None) -> dict[str, Any]:
     service = domain.LiveService(None, judge=judge)
-    return _call(service, "check_telling", _CUT_OFF_TELLING, paired=paired)
+    return _call(service, "check_telling", _CUT_OFF_TELLING)
 
 
 class TestCheckingATelling:
@@ -329,11 +314,6 @@ class TestCheckingATelling:
         reply = _check(judge)
 
         assert reply["error"]["data"]["reason"] == reason
-
-    def test_should_refuse_an_unpaired_phone(self) -> None:
-        reply = _check(None, paired=False)
-
-        assert reply["error"]["data"]["reason"] == "unauthorized"
 
 
 class _PhoneChannel:
@@ -397,7 +377,7 @@ def _serve(channel: _PhoneChannel, service: domain.LiveService) -> asyncio.Task[
     live = rpc_adapter.LiveRpcAdapter(service)
     session = jsonrpc_adapter.JsonRpcNoiseSession(
         channel,
-        rpc_domain.CoreRpcService(handlers=rpc_domain.RpcHandlers(live_handler=live)),
+        _handlers(live),
     )
     return asyncio.create_task(session.serve())
 
@@ -455,17 +435,10 @@ class TestStatus:
             "default_voice": "juniper",
         }
 
-    @pytest.mark.parametrize(
-        ("paired", "reason"),
-        [(True, "live_unavailable"), (False, "unauthorized")],
-        ids=["not set up", "unpaired phone"],
-    )
-    def test_should_say_nothing_without_calls(
-        self, *, paired: bool, reason: str
-    ) -> None:
-        reply = _call(domain.LiveService(None), "live_status", {}, paired=paired)
+    def test_should_say_nothing_without_calls(self) -> None:
+        reply = _call(domain.LiveService(None), "live_status", {})
 
-        assert reply["error"]["data"]["reason"] == reason
+        assert reply["error"]["data"]["reason"] == "live_unavailable"
 
 
 class TestSlowLooks:

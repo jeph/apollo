@@ -1,4 +1,5 @@
 import 'package:apollo/live/domain/news.dart';
+import 'package:apollo/shared/value_equality.dart';
 import 'package:meta/meta.dart';
 
 enum TellingReason { isNew, wasSkipped, wasCutOff }
@@ -17,18 +18,9 @@ final class const Telling({
 
   /// Whether the voice sums up `text` instead of telling all of it.
   final bool isSummary = false,
-}) {
+}) with ValueEquality {
   @override
-  bool operator ==(Object other) =>
-      other is Telling &&
-      kind == other.kind &&
-      text == other.text &&
-      request == other.request &&
-      reason == other.reason &&
-      isSummary == other.isSummary;
-
-  @override
-  int get hashCode => Object.hash(kind, text, request, reason, isSummary);
+  List<Object?> get fields => [kind, text, request, reason, isSummary];
 
   @override
   String toString() =>

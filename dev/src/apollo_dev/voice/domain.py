@@ -96,12 +96,6 @@ class VoiceCall:
         return CallSummary(self.id, self.state, self.ended_by, self.audio)
 
 
-@dataclasses.dataclass(frozen=True)
-class Recording:
-    call_id: str
-    wav: bytes
-
-
 class FakeVoiceClient(Protocol):
     def health(self) -> VoiceHealth: ...
 
@@ -125,45 +119,13 @@ class FakeVoiceClient(Protocol):
     def audio(self, call_id: str) -> bytes: ...
 
 
-class VoiceController:
-    def __init__(self, client: FakeVoiceClient) -> None:
-        self._client = client
-
-    def health(self) -> VoiceHealth:
-        return self._client.health()
-
-    def queue_scripts(self, scripts: tuple[Mapping[str, object], ...]) -> QueueResult:
-        return self._client.queue_scripts(scripts)
-
-    def queue_look(self, look: Look) -> QueueResult:
-        return self._client.queue_look(look)
-
-    def looks(self) -> tuple[AskedLook, ...]:
-        return self._client.looks()
-
-    def set_allowance(self, allowance: Allowance) -> Allowance:
-        return self._client.set_allowance(allowance)
-
-    def reset(self) -> ResetResult:
-        return self._client.reset()
-
-    def cue(self) -> CueResult:
-        return self._client.cue()
-
-    def calls(self) -> tuple[CallSummary, ...]:
-        return tuple(call.summarize() for call in self._client.calls())
-
-    def call(self, call_id: str | None = None) -> VoiceCall:
-        for call in reversed(self._client.calls()):
-            if call_id is None or call.id == call_id:
-                return call
-        msg = (
-            "The fake voice has no calls yet."
-            if call_id is None
-            else f"The fake voice has no call {call_id!r}."
-        )
-        raise UnknownCallError(msg)
-
-    def recording(self, call_id: str | None = None) -> Recording:
-        call = self.call(call_id)
-        return Recording(call.id, self._client.audio(call.id))
+def choose_call(calls: tuple[VoiceCall, ...], call_id: str | None = None) -> VoiceCall:
+    for call in reversed(calls):
+        if call_id is None or call.id == call_id:
+            return call
+    msg = (
+        "The fake voice has no calls yet."
+        if call_id is None
+        else f"The fake voice has no call {call_id!r}."
+    )
+    raise UnknownCallError(msg)

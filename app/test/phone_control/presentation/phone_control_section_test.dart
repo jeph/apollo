@@ -8,6 +8,8 @@ import 'package:apollo/phone_control/presentation/phone_control_settings_control
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/apollo_switches.dart';
+import '../../support/chat_widget_helpers.dart';
 import '../../support/phone_control_fakes.dart';
 
 const _control = 'Let Hermes control my phone';
@@ -33,10 +35,7 @@ void main() {
       WidgetTester tester, {
       Size size = const Size(400, 1600),
     }) async {
-      tester.view
-        ..devicePixelRatio = 1
-        ..physicalSize = size;
-      addTearDown(tester.view.reset);
+      useWindowSize(size);
       await tester.pumpWidget(
         MaterialApp(
           theme: ApolloTheme.light(),
@@ -66,21 +65,10 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    Finder switchIn(String title) => find.descendant(
-      of: find.ancestor(
-        of: find.text(title),
-        matching: find.byType(MergeSemantics),
-      ),
-      matching: find.byType(ApolloSwitch),
-    );
-
-    bool isOn(WidgetTester tester, String title) =>
-        tester.widget<ApolloSwitch>(switchIn(title)).value;
-
     testWidgets('should start off', (tester) async {
       await pump(tester);
 
-      expect(isOn(tester, _control), isFalse);
+      expect(isSwitchOn(tester, _control), isFalse);
       expect(find.text(_serviceOff), findsNothing);
       expect(find.text(_restricted), findsNothing);
     });
@@ -216,7 +204,7 @@ void main() {
       await tap(tester, 'Turn on both');
 
       expect(seesScreen, isFalse);
-      expect(isOn(tester, _control), isFalse);
+      expect(isSwitchOn(tester, _control), isFalse);
       expect(
         find.text('Couldn’t save this setting. Try again.'),
         findsOneWidget,
@@ -231,7 +219,7 @@ void main() {
       await tap(tester, _control);
       await tap(tester, 'Cancel');
 
-      expect(isOn(tester, _control), isFalse);
+      expect(isSwitchOn(tester, _control), isFalse);
       expect(preferences.enabled, isFalse);
       expect(platform.accessibilityOpenings, 0);
     });
@@ -260,7 +248,7 @@ void main() {
 
         expect(preferences.enabled, isTrue);
         expect(platform.accessibilityOpenings, 1);
-        expect(isOn(tester, _control), isTrue);
+        expect(isSwitchOn(tester, _control), isTrue);
         expect(find.text(_serviceOff), findsOneWidget);
       },
     );
@@ -289,7 +277,7 @@ void main() {
       await tap(tester, _control);
 
       expect(find.byType(AlertDialog), findsNothing);
-      expect(isOn(tester, _control), isFalse);
+      expect(isSwitchOn(tester, _control), isFalse);
       expect(preferences.enabled, isFalse);
     });
 
@@ -354,7 +342,7 @@ void main() {
         await tap(tester, 'Turn on');
 
         expect(preferences.enabled, isTrue);
-        expect(isOn(tester, _control), isTrue);
+        expect(isSwitchOn(tester, _control), isTrue);
         expect(
           find.textContaining('Couldn’t open Android’s settings'),
           findsOneWidget,
@@ -383,7 +371,7 @@ void main() {
       await tap(tester, _control);
       await tap(tester, 'Turn on');
 
-      expect(isOn(tester, _control), isFalse);
+      expect(isSwitchOn(tester, _control), isFalse);
       expect(platform.accessibilityOpenings, 0);
       expect(
         find.text('Couldn’t save this setting. Try again.'),
@@ -401,7 +389,7 @@ void main() {
 
       await tap(tester, _control);
 
-      expect(isOn(tester, _control), isTrue);
+      expect(isSwitchOn(tester, _control), isTrue);
       expect(
         find.text('Couldn’t save this setting. Try again.'),
         findsOneWidget,
@@ -436,7 +424,7 @@ void main() {
       preferences.failure = null;
       await tap(tester, 'Try again');
 
-      expect(isOn(tester, _control), isTrue);
+      expect(isSwitchOn(tester, _control), isTrue);
       expect(find.text('Try again'), findsNothing);
     });
 

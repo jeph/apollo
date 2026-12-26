@@ -9,6 +9,7 @@ import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/config/domain/app_logger.dart';
 import 'package:apollo/config/domain/log_level.dart';
@@ -80,8 +81,9 @@ _connectRecordingVisibility() async {
 }
 
 Future<({ApolloRpcClient client, json_rpc_2.Peer peer})> _connect(
-  void Function(json_rpc_2.Peer peer) registerHandlers,
-) async {
+  void Function(json_rpc_2.Peer peer) registerHandlers, {
+  void Function(json_rpc_2.Peer peer)? afterHello,
+}) async {
   final keyPair = await generateX25519KeyPair();
   final (clientTransport, serverTransport) = makeChannelPair();
   final server = startFakeNoiseRpcServer(
@@ -89,7 +91,10 @@ Future<({ApolloRpcClient client, json_rpc_2.Peer peer})> _connect(
     responderPrivateKey: keyPair.privateKey,
     psk: Uint8List(32),
     registerHandlers: (peer) {
-      peer.registerMethod('hello', helloReply);
+      peer.registerMethod('hello', (json_rpc_2.Parameters params) {
+        if (afterHello != null) Timer.run(() => afterHello(peer));
+        return helloReply(params);
+      });
       registerHandlers(peer);
     },
   );
@@ -99,9 +104,9 @@ Future<({ApolloRpcClient client, json_rpc_2.Peer peer})> _connect(
           relayUri: Uri.parse('wss://relay.example.com'),
           mailboxId: 'mbx-live',
           deviceId: 'dev-1',
+          psk: Uint8List(32),
+          pluginPublicKey: keyPair.publicKey,
         ),
-        psk: Uint8List(32),
-        remoteStaticPublicKey: keyPair.publicKey,
       );
   addTearDown(() async {
     await client.close();
@@ -334,16 +339,19 @@ void main() {
       client.setAwaitingReply(awaiting: true);
 
       final sent = client.send(
-        conversationId: 'trip',
-        clientMessageId: 'photo',
-        text: '',
-        attachments: [
-          OutgoingAttachment(
-            name: 'a.png',
-            mimeType: 'image/png',
-            bytes: Uint8List(3),
-          ),
-        ],
+        OutboxMessage(
+          conversationId: 'trip',
+          clientMessageId: 'photo',
+          text: '',
+          attachments: [
+            OutgoingAttachment(
+              name: 'a.png',
+              mimeType: 'image/png',
+              bytes: Uint8List(3),
+            ),
+          ],
+          createdAt: DateTime.utc(2026),
+        ),
       );
       await _until(() => checks.length == 3);
       expect(checks, [quiet, waiting, quiet]);
@@ -2038,19 +2046,25 @@ void main() {
       });
 
       await client.send(
-        conversationId: 'trip',
-        clientMessageId: 'spoken',
-        text: 'Also book a table 🍽',
-        fromLive: true,
-        callContext: const [
-          (isUser: true, text: 'A table'),
-          (isUser: false, text: 'For how many?'),
-        ],
+        OutboxMessage(
+          conversationId: 'trip',
+          clientMessageId: 'spoken',
+          text: 'Also book a table 🍽',
+          fromLive: true,
+          callContext: const [
+            (isUser: true, text: 'A table'),
+            (isUser: false, text: 'For how many?'),
+          ],
+          createdAt: DateTime.utc(2026),
+        ),
       );
       await client.send(
-        conversationId: 'trip',
-        clientMessageId: 'typed',
-        text: 'Thanks',
+        OutboxMessage(
+          conversationId: 'trip',
+          clientMessageId: 'typed',
+          text: 'Thanks',
+          createdAt: DateTime.utc(2026),
+        ),
       );
 
       expect(sent, [
@@ -2357,49 +2371,17 @@ void main() {
     test(
       'should negotiate hello and exchange pair and server events over Noise',
       () async {
-        final keyPair = await generateX25519KeyPair();
-        final psk = Uint8List.fromList(List<int>.filled(32, 0x42));
-        final (clientTransport, serverTransport) = makeChannelPair();
-        final connector = _FakeConnector(clientTransport);
-
-        final serverFuture = startFakeNoiseRpcServer(
-          transport: serverTransport,
-          responderPrivateKey: keyPair.privateKey,
-          psk: psk,
-          registerHandlers: (peer) {
-            peer
-              ..registerMethod(rpcMethodHello, helloReply)
-              ..registerMethod(rpcMethodPair, (json_rpc_2.Parameters params) {
-                final name = params['device_name'].asString;
-                expect(name, equals('Jeph’s iPhone 🚀'));
-                return {
-                  'device_id': 'dev-999',
-                  'device_secret': 'sec-xyz',
-                  'preview_key': 'prev-xyz',
-                };
-              });
-          },
-        );
-
-        final service = connectionServiceOver(connector);
-
-        final connected = await service.connectAndNegotiate(
-          target: RelayConnectionTarget.device(
-            relayUri: Uri.parse('wss://relay.example.com'),
-            mailboxId: 'mbx-abc',
-            deviceId: 'dev-1',
-          ),
-          psk: psk,
-          remoteStaticPublicKey: keyPair.publicKey,
-        );
-        final server = await serverFuture;
-
-        expect(
-          connector.connectedUri,
-          equals(
-            Uri.parse('wss://relay.example.com/v1/app/mbx-abc?device_id=dev-1'),
-          ),
-        );
+        final (client: connected, :peer) = await _connect((peer) {
+          peer.registerMethod(rpcMethodPair, (json_rpc_2.Parameters params) {
+            final name = params['device_name'].asString;
+            expect(name, equals('Jeph’s iPhone 🚀'));
+            return {
+              'device_id': 'dev-999',
+              'device_secret': 'sec-xyz',
+              'preview_key': 'prev-xyz',
+            };
+          });
+        });
 
         final credentials = await connected.pair(
           deviceName: 'Jeph’s iPhone 🚀',
@@ -2421,7 +2403,7 @@ void main() {
           greaterThan(noiseMaxMessageBytes),
         );
         final eventFuture = connected.events.first;
-        server.peer.sendNotification(rpcEventDelta, {
+        peer.sendNotification(rpcEventDelta, {
           'conversation_id': 'conv-1',
           'delta': largeText,
           'reset': false,
@@ -2430,9 +2412,6 @@ void main() {
           await eventFuture,
           DeltaServerEvent(conversationId: 'conv-1', delta: largeText),
         );
-
-        await connected.close();
-        await server.done;
       },
     );
 
@@ -2455,9 +2434,12 @@ void main() {
       });
 
       final receipt = await connected.send(
-        conversationId: 'conv-alpha',
-        clientMessageId: 'msg-1',
-        text: 'Hello Hermes! 🚀',
+        OutboxMessage(
+          conversationId: 'conv-alpha',
+          clientMessageId: 'msg-1',
+          text: 'Hello Hermes! 🚀',
+          createdAt: DateTime.utc(2026),
+        ),
       );
       expect(receipt, equals(const SendReceipt(deduplicated: false)));
 
@@ -2514,32 +2496,34 @@ void main() {
       final events = await collectedEventsFuture;
       expect(
         events,
-        equals(const [
-          TurnServerEvent(
+        equals([
+          const TurnServerEvent(
             conversationId: 'conv-alpha',
             status: RpcTurnStatus.started,
             clientMessageId: 'msg-1',
           ),
-          DeltaServerEvent(conversationId: 'conv-alpha', delta: 'Reply '),
-          DeltaServerEvent(
+          const DeltaServerEvent(conversationId: 'conv-alpha', delta: 'Reply '),
+          const DeltaServerEvent(
             conversationId: 'conv-alpha',
             delta: 'Reply 日本語',
             reset: true,
           ),
           MessageServerEvent(
             conversationId: 'conv-alpha',
-            role: RpcMessageRole.assistant,
-            content: 'Reply 日本語',
-            timestampMs: 1700000001000,
-            steps: [
-              RpcActivityStep(
-                stepId: 'lookup',
-                kind: RpcStepKind.tool,
-                status: RpcStepStatus.completed,
-                toolName: 'search',
-              ),
-            ],
-            messageId: 2,
+            message: RpcMessage(
+              role: RpcMessageRole.assistant,
+              content: 'Reply 日本語',
+              timestampMs: 1700000001000,
+              steps: const [
+                RpcActivityStep(
+                  stepId: 'lookup',
+                  kind: RpcStepKind.tool,
+                  status: RpcStepStatus.completed,
+                  toolName: 'search',
+                ),
+              ],
+              messageId: 2,
+            ),
           ),
         ]),
       );
@@ -2547,51 +2531,25 @@ void main() {
 
     test('should buffer catch-up events sent immediately after hello until the '
         'first events listener attaches', () async {
-      final keyPair = await generateX25519KeyPair();
-      final psk = Uint8List.fromList(List<int>.filled(32, 0x44));
-      final (clientTransport, serverTransport) = makeChannelPair();
-
-      final serverFuture = startFakeNoiseRpcServer(
-        transport: serverTransport,
-        responderPrivateKey: keyPair.privateKey,
-        psk: psk,
-        registerHandlers: (peer) {
-          peer.registerMethod(rpcMethodHello, (json_rpc_2.Parameters params) {
-            Timer.run(() {
-              peer
-                ..sendNotification(rpcEventTurn, {
-                  'conversation_id': 'conv-catchup',
-                  'status': 'started',
-                  'client_message_id': 'msg-1',
-                  'error': null,
-                })
-                ..sendNotification(rpcEventDelta, {
-                  'conversation_id': 'conv-catchup',
-                  'delta': 'Buffered reply so far',
-                  'reset': true,
-                });
-            });
-            return helloReply(params);
-          });
-        },
+      final (client: connected, :peer) = await _connect(
+        (_) {},
+        afterHello: (peer) => peer
+          ..sendNotification(rpcEventTurn, {
+            'conversation_id': 'conv-catchup',
+            'status': 'started',
+            'client_message_id': 'msg-1',
+            'error': null,
+          })
+          ..sendNotification(rpcEventDelta, {
+            'conversation_id': 'conv-catchup',
+            'delta': 'Buffered reply so far',
+            'reset': true,
+          }),
       );
-
-      final service = connectionServiceOver(_FakeConnector(clientTransport));
-
-      final connected = await service.connectAndNegotiate(
-        target: RelayConnectionTarget.device(
-          relayUri: Uri.parse('ws://127.0.0.1:8080'),
-          mailboxId: 'mbx-abc',
-          deviceId: 'dev-1',
-        ),
-        psk: psk,
-        remoteStaticPublicKey: keyPair.publicKey,
-      );
-      final server = await serverFuture;
 
       await Future<void>.delayed(const Duration(milliseconds: 20));
       final eventsFuture = connected.events.take(3).toList();
-      server.peer.sendNotification(rpcEventDelta, {
+      peer.sendNotification(rpcEventDelta, {
         'conversation_id': 'conv-catchup',
         'delta': ' + live tail',
         'reset': false,
@@ -2617,9 +2575,6 @@ void main() {
           ),
         ]),
       );
-
-      await connected.close();
-      await server.done;
     });
 
     test('should throw UnsupportedProtocolVersionException and close transport '
@@ -2655,9 +2610,9 @@ void main() {
             relayUri: Uri.parse('ws://127.0.0.1:8080'),
             mailboxId: 'mbx-abc',
             deviceId: 'dev-1',
+            psk: psk,
+            pluginPublicKey: keyPair.publicKey,
           ),
-          psk: psk,
-          remoteStaticPublicKey: keyPair.publicKey,
         ),
         throwsA(
           isA<UnsupportedProtocolVersionException>().having(
@@ -2877,18 +2832,20 @@ void main() {
             unchanged: false,
             hasMore: true,
             messages: [
-              RpcHistoryMessage(
+              RpcMessage(
                 messageId: 11,
                 role: RpcMessageRole.user,
                 content: 'Delta hello 🇵🇹',
                 timestampMs: 1700000011000,
+                steps: const [],
                 clientMessageId: 'c-11',
               ),
-              RpcHistoryMessage(
+              RpcMessage(
                 messageId: 12,
                 role: RpcMessageRole.assistant,
                 content: 'Delta reply ✨',
                 timestampMs: 1700000012000,
+                steps: const [],
               ),
             ],
           ),
@@ -3003,17 +2960,27 @@ void main() {
       await connected.respond(
         promptId: 'clarify:q-sync',
         conversationId: 'conv-1',
-        choice: '7:30 PM',
+        response: const ChatSingleChoiceResponse('7:30 PM'),
       );
       await connected.respond(
         promptId: 'clarify:q-multi',
         conversationId: 'conv-1',
-        choices: const ['Calendar', 'Weather'],
+        response: ChatMultiChoiceResponse(const ['Calendar', 'Weather']),
       );
       await connected.respond(
         promptId: 'clarify:q-skip',
         conversationId: 'conv-1',
-        skip: true,
+        response: const ChatSkipQuestionResponse(),
+      );
+      await connected.respond(
+        promptId: 'clarify:q-text',
+        conversationId: 'conv-1',
+        response: const ChatFreeTextResponse(' 8 PM, outside '),
+      );
+      await connected.respond(
+        promptId: 'choice_picker:cp-1',
+        conversationId: 'conv-1',
+        response: const ChatCancelPromptResponse(),
       );
 
       expect(
@@ -3048,6 +3015,26 @@ void main() {
             'text': null,
             'skip': true,
             'cancel': false,
+          },
+          {
+            'prompt_id': 'clarify:q-text',
+            'conversation_id': 'conv-1',
+            'choice': null,
+            'choices': null,
+            'provider': null,
+            'text': '8 PM, outside',
+            'skip': false,
+            'cancel': false,
+          },
+          {
+            'prompt_id': 'choice_picker:cp-1',
+            'conversation_id': 'conv-1',
+            'choice': null,
+            'choices': null,
+            'provider': null,
+            'text': null,
+            'skip': false,
+            'cancel': true,
           },
         ]),
       );
@@ -3164,8 +3151,10 @@ void main() {
       await connected.respond(
         promptId: 'model_picker:mp-1',
         conversationId: 'conv-1',
-        provider: 'anthropic',
-        choice: 'claude-opus-4.5',
+        response: const ChatModelSelectionResponse(
+          provider: 'anthropic',
+          modelId: 'claude-opus-4.5',
+        ),
       );
       expect(
         receivedRespondParams.single,

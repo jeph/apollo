@@ -30,10 +30,7 @@ final class _BubbleLayerState()
     with WidgetsBindingObserver {
   final _threads = <String>{};
   final GlobalKey<State<StatefulWidget>> _panel = GlobalKey();
-  late final StreamSubscription<String?> _selections;
-  late final StreamSubscription<String> _closures;
-  late final StreamSubscription<String> _deletions;
-  late final StreamSubscription<void> _syncChanges;
+  late final List<StreamSubscription<void>> _subscriptions;
   ChatController? _overlay;
   String? _opening;
   bool _visible = false;
@@ -42,7 +39,6 @@ final class _BubbleLayerState()
   bool _scheduled = false;
   bool _covered = false;
   BubbleController get _host => widget.controller;
-  late final StreamSubscription<SharedContent> _shares;
   ChatController get _chat =>
       _visible ? _overlay ?? widget.primary : widget.primary;
   String? get _selected => switch (_overlay) {
@@ -60,16 +56,16 @@ final class _BubbleLayerState()
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _host.addListener(_visibilityChanged);
-    _selections = _host.selections.listen(_tapBubble);
-    _shares = widget.sharedContent.listen((content) {
-      _opening = null;
-      _openPanel().routeSharedContent(content);
-    });
-    _closures = _host.closures.listen(_close);
-    _deletions = widget.primary.deletedConversations.listen(_close);
-    _syncChanges = widget.primary.conversationSyncChanges.listen(
-      (_) => _scheduleRender(),
-    );
+    _subscriptions = [
+      _host.selections.listen(_tapBubble),
+      widget.sharedContent.listen((content) {
+        _opening = null;
+        _openPanel().routeSharedContent(content);
+      }),
+      _host.closures.listen(_close),
+      widget.primary.deletedConversations.listen(_close),
+      widget.primary.conversationSyncChanges.listen((_) => _scheduleRender()),
+    ];
     widget.primary.addListener(_scheduleRender);
     _syncVisibility();
   }
@@ -80,11 +76,9 @@ final class _BubbleLayerState()
     _host.removeListener(_visibilityChanged);
     widget.primary.visibility.overlay(null, expanded: false);
     widget.primary.removeListener(_scheduleRender);
-    unawaited(_selections.cancel());
-    unawaited(_shares.cancel());
-    unawaited(_closures.cancel());
-    unawaited(_deletions.cancel());
-    unawaited(_syncChanges.cancel());
+    for (final subscription in _subscriptions) {
+      unawaited(subscription.cancel());
+    }
     _overlay?.dispose();
     super.dispose();
   }

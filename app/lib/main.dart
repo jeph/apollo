@@ -232,7 +232,7 @@ Future<void> main() async {
     isReleaseMode: kReleaseMode,
   );
   final deviceLog = openDeviceLog();
-  final logger = FilteringAppLogger(
+  final logger = AppLogger(
     minimumLevel: config.minimumLogLevel,
     sink: FanOutLogSink([const DeveloperLogSink(), deviceLog]),
   );

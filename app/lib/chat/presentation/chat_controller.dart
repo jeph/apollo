@@ -1257,64 +1257,53 @@ final class ChatController._(
   }
 
   void _updateStreamingDrafts(Map<String, String> drafts) {
-    var listChanged = false;
-    var paneChanged = false;
-    final activeId = _activeConversationId;
+    final wasStreaming = activeStreamingText != null;
+    bool isShown(String id) =>
+        drafts.containsKey(id) && _service.hasVisibleStreamingDraft(id);
+    var changed = false;
     _streamingText.removeWhere((id, text) {
-      final draft = drafts[id];
-      if (draft != null && _service.hasVisibleStreamingDraft(id)) {
-        text.update(draft, generation: _service.streamingDraftGeneration(id));
-        return false;
-      }
+      if (isShown(id)) return false;
       text.dispose();
-      listChanged = true;
-      if (id == activeId) paneChanged = true;
+      changed = true;
       return true;
     });
     for (final MapEntry(key: id, value: draft) in drafts.entries) {
-      if (_streamingText.containsKey(id) ||
-          !_service.hasVisibleStreamingDraft(id)) {
-        continue;
+      if (!isShown(id)) continue;
+      final generation = _service.streamingDraftGeneration(id);
+      if (_streamingText[id] case final text?) {
+        text.update(draft, generation: generation);
+      } else {
+        _streamingText[id] = StreamingTextNotifier(
+          draft,
+          generation: generation,
+        );
+        changed = true;
       }
-      _streamingText[id] = StreamingTextNotifier(
-        draft,
-        generation: _service.streamingDraftGeneration(id),
-      );
-      listChanged = true;
-      if (id == activeId) paneChanged = true;
     }
-    if (listChanged) {
-      _notify(list: true, pane: paneChanged);
-    }
+    if (!changed) return;
+    _notify(list: true, pane: wasStreaming != (activeStreamingText != null));
   }
 
   void _updateLiveActivitySteps(Map<String, List<ActivityStep>> next) {
-    var listChanged = false;
-    var paneChanged = false;
-    final activeId = _activeConversationId;
+    final previousCount = activeLiveActivitySteps?.value.length;
+    var changed = false;
     _liveActivitySteps.removeWhere((id, live) {
-      final steps = next[id];
-      if (steps != null) {
-        // The pane holds the reading position when an open activity grows.
-        final resizes = steps.length != live.value.length;
-        if (id == activeId && resizes) paneChanged = true;
-        live.value = steps;
-        return false;
-      }
+      if (next.containsKey(id)) return false;
       live.dispose();
-      listChanged = true;
-      if (id == activeId) paneChanged = true;
+      changed = true;
       return true;
     });
     for (final MapEntry(key: id, value: steps) in next.entries) {
-      if (_liveActivitySteps.containsKey(id)) continue;
-      _liveActivitySteps[id] = ValueNotifier(steps);
-      listChanged = true;
-      if (id == activeId) paneChanged = true;
+      if (_liveActivitySteps[id] case final live?) {
+        live.value = steps;
+      } else {
+        _liveActivitySteps[id] = ValueNotifier(steps);
+        changed = true;
+      }
     }
-    if (listChanged || paneChanged) {
-      _notify(list: listChanged, pane: paneChanged);
-    }
+    // The pane holds the reading position when an open activity grows.
+    final resized = activeLiveActivitySteps?.value.length != previousCount;
+    if (changed || resized) _notify(list: changed, pane: resized);
   }
 
   void _clearActiveConversationState() {

@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:apollo/assistant/data/shared_preferences_assistant_bubble.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/config/data/developer_log_sink.dart';
 import 'package:apollo/config/data/file_log.dart';
 import 'package:apollo/config/domain/app_logger.dart';
 import 'package:apollo/config/domain/log_level.dart';
-import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/notifications/data/android_device_lock.dart';
 import 'package:apollo/notifications/data/android_notifications.dart';
 import 'package:apollo/notifications/data/push_consent.dart';
@@ -38,7 +38,7 @@ Future<void> receiveApprovalAction(NotificationResponse response) async {
     preferences,
     onAction: receiveApprovalAction,
   );
-  final log = FilteringAppLogger(
+  final log = AppLogger(
     minimumLevel: LogLevel.warning,
     sink: FanOutLogSink([const DeveloperLogSink(), openDeviceLog()]),
   );
@@ -87,8 +87,6 @@ final class const RpcApprovalResponse({
       return ApprovalOutcome.closed;
     } on ApolloRpcException {
       return ApprovalOutcome.unconfirmed;
-    } on NoiseSessionException {
-      return ApprovalOutcome.unconfirmed;
     } on TimeoutException {
       return ApprovalOutcome.unconfirmed;
     }
@@ -97,14 +95,12 @@ final class const RpcApprovalResponse({
   Future<void> _send(PairedGateway gateway, ApprovalAction action) async {
     final connected = await _connectionService.connectAndNegotiate(
       target: gateway.toConnectionTarget(),
-      psk: gateway.deviceSecret,
-      remoteStaticPublicKey: gateway.pluginPublicKey,
     );
     try {
       await connected.respond(
         promptId: action.promptId,
         conversationId: action.conversationId,
-        choice: action.decision.name,
+        response: ChatSingleChoiceResponse(action.decision.name),
       );
     } finally {
       await connected.close();

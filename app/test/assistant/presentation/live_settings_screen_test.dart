@@ -1,4 +1,3 @@
-import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/assistant/presentation/live_settings_screen.dart';
 import 'package:apollo/live/domain/live_settings.dart';
@@ -6,6 +5,8 @@ import 'package:apollo/live/domain/live_setup.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/apollo_switches.dart';
+import '../../support/chat_widget_helpers.dart';
 import '../../support/live_fakes.dart';
 
 void main() {
@@ -42,18 +43,6 @@ void main() {
       );
       await tester.pumpAndSettle();
     }
-
-    bool switchIn(WidgetTester tester, String title) => tester
-        .widget<ApolloSwitch>(
-          find.descendant(
-            of: find.ancestor(
-              of: find.text(title),
-              matching: find.byType(MergeSemantics),
-            ),
-            matching: find.byType(ApolloSwitch),
-          ),
-        )
-        .value;
 
     testWidgets('should show that Hermes is signed in to ChatGPT', (
       tester,
@@ -181,8 +170,8 @@ void main() {
       await tester.tap(find.text('Hang up when it’s quiet'));
       await tester.pumpAndSettle();
 
-      expect(switchIn(tester, 'Hang up when it’s quiet'), isFalse);
-      expect(switchIn(tester, 'Open in Live'), isFalse);
+      expect(isSwitchOn(tester, 'Hang up when it’s quiet'), isFalse);
+      expect(isSwitchOn(tester, 'Open in Live'), isFalse);
       expect(preferences.stored, (
         opensInLive: false,
         voice: null,
@@ -199,7 +188,7 @@ void main() {
       await tester.tap(find.text('Open in Live'));
       await tester.pumpAndSettle();
 
-      expect(switchIn(tester, 'Open in Live'), isFalse);
+      expect(isSwitchOn(tester, 'Open in Live'), isFalse);
       expect(find.text('Couldn’t save this setting. Try again.'), findsOne);
     });
 
@@ -215,10 +204,7 @@ void main() {
     testWidgets('should fit a small screen with the largest font', (
       tester,
     ) async {
-      tester.view
-        ..devicePixelRatio = 1
-        ..physicalSize = const Size(320, 640);
-      addTearDown(tester.view.reset);
+      useWindowSize(const Size(320, 640));
       setup.setup = (
         isSignedIn: false,
         voices: ['juniper'],

@@ -23,25 +23,8 @@ DEFAULT_TITLE_POST_TURN_WINDOW = dt.timedelta(minutes=1)
 MAX_TITLE_POST_TURN_INTERVAL = dt.timedelta(seconds=8)
 
 _WHITESPACE_RUN_PATTERN = re.compile(r"\s+")
-_INVISIBLE_TITLE_CHARS = frozenset(
-    {
-        "\u200b",
-        "\u200c",
-        "\u200d",
-        "\u200e",
-        "\u200f",
-        "\u202a",
-        "\u202b",
-        "\u202c",
-        "\u202d",
-        "\u202e",
-        "\u2060",
-        "\u2066",
-        "\u2067",
-        "\u2068",
-        "\u2069",
-        "\ufeff",
-    },
+_INVISIBLE_TITLE_CHARS = re.compile(
+    "[\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]"
 )
 
 
@@ -174,8 +157,8 @@ def validate_conversation_title(raw: str) -> str:
     if any(unicodedata.category(ch) == "Cc" and ch not in "\t\r\n" for ch in raw):
         msg = "title must not contain control characters"
         raise chat_domain.InvalidChatParamsError(msg)
-    stripped = "".join(ch for ch in raw if ch not in _INVISIBLE_TITLE_CHARS)
-    cleaned = _WHITESPACE_RUN_PATTERN.sub(" ", stripped).strip()
+    visible = _INVISIBLE_TITLE_CHARS.sub("", raw)
+    cleaned = _WHITESPACE_RUN_PATTERN.sub(" ", visible).strip()
     if not cleaned:
         msg = "title must not be empty"
         raise chat_domain.InvalidChatParamsError(msg)

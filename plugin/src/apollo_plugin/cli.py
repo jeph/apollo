@@ -9,15 +9,13 @@ if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable
 
-    from apollo_plugin.pairing import domain as pairing_domain
-
 
 def configure_apollo_parser(
     parser: argparse.ArgumentParser,
     *,
     status_reporter_factory: Callable[[], status_cli.StatusReporter],
     pairing_controller_factory: Callable[[], pairing_cli.PairingCliController],
-    qr_renderer: pairing_domain.QrCodeRenderer,
+    render_qr: Callable[[str], str],
     streams: pairing_cli.CliStreams = pairing_cli.DEFAULT_CLI_STREAMS,
 ) -> None:
     subparsers = parser.add_subparsers(dest="apollo_command")
@@ -29,7 +27,7 @@ def configure_apollo_parser(
     pairing_cli.register_pairing_subcommands(
         subparsers,
         pairing_controller_factory,
-        qr_renderer,
+        render_qr,
         streams=streams,
     )
     parser.set_defaults(func=lambda _args: _print_help(parser))

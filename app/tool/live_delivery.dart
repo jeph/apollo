@@ -38,10 +38,7 @@ Future<void> main() async {
       openLine: () async => line,
       starter: const _StartedElsewhere(),
       startTimer: Timer.new,
-      log: const FilteringAppLogger(
-        minimumLevel: LogLevel.info,
-        sink: _RemoteLog(),
-      ),
+      log: const AppLogger(minimumLevel: LogLevel.info, sink: _RemoteLog()),
     ),
     phoneAccess: () => (canShowScreen: false, canControlPhone: false),
     judge: judge,

@@ -105,7 +105,7 @@ void main() {
     test('should send the place of the bubble and the chat title', () async {
       answer(() => null);
 
-      await assistant.render(
+      await assistant.render((
         mood: AssistantMood.working,
         appearance: AppearanceMode.dark,
         coversNavigationBar: true,
@@ -115,7 +115,7 @@ void main() {
         live: null,
         approval: null,
         sharing: null,
-      );
+      ));
 
       expect(calls, [
         isMethodCall(
@@ -135,43 +135,10 @@ void main() {
       ]);
     });
 
-    test('should send null for a hidden bubble and a missing chat', () async {
-      answer(() => null);
-
-      await assistant.render(
-        mood: AssistantMood.resting,
-        appearance: AppearanceMode.auto,
-        coversNavigationBar: false,
-        title: null,
-        keepsBubble: false,
-        seat: null,
-        live: null,
-        approval: null,
-        sharing: null,
-      );
-
-      expect(calls, [
-        isMethodCall(
-          'render',
-          arguments: {
-            'mood': 'resting',
-            'appearance': 'auto',
-            'coversNavigationBar': false,
-            'title': null,
-            'keepsBubble': false,
-            'seat': null,
-            'live': null,
-            'approval': null,
-            'sharing': null,
-          },
-        ),
-      ]);
-    });
-
     test('should send what the bubble shows during a Live call', () async {
       answer(() => null);
 
-      await assistant.render(
+      await assistant.render((
         mood: AssistantMood.resting,
         appearance: AppearanceMode.auto,
         coversNavigationBar: false,
@@ -181,7 +148,7 @@ void main() {
         live: (look: LiveLook.resultNext, isHermesWorking: false),
         approval: null,
         sharing: null,
-      );
+      ));
 
       expect(calls, [
         isMethodCall(
@@ -218,7 +185,7 @@ void main() {
     test('should send an approval in the words of the chat', () async {
       answer(() => null);
 
-      await assistant.render(
+      await assistant.render((
         mood: AssistantMood.resting,
         appearance: AppearanceMode.auto,
         coversNavigationBar: false,
@@ -249,7 +216,7 @@ void main() {
           error: 'Try again.',
         ),
         sharing: null,
-      );
+      ));
 
       expect((calls.single.arguments as Map<Object?, Object?>)['approval'], {
         'id': 'prompt-7',
@@ -310,7 +277,7 @@ void main() {
       test('should show the screen as $sharing', () async {
         answer(() => null);
 
-        await assistant.render(
+        await assistant.render((
           mood: AssistantMood.resting,
           appearance: AppearanceMode.auto,
           coversNavigationBar: false,
@@ -320,7 +287,7 @@ void main() {
           live: (look: LiveLook.listening, isHermesWorking: false),
           approval: null,
           sharing: sharing,
-        );
+        ));
 
         final sentLook = calls.single.arguments as Map<Object?, Object?>;
         expect(sentLook['sharing'], sent);

@@ -310,6 +310,11 @@ class RespondPromptRequest:
     skip: bool = False
     cancel: bool = False
 
+    @property
+    def given_fields(self) -> set[str]:
+        given = {name for name, item in vars(self).items() if item not in (None, False)}
+        return given - {"prompt_id", "conversation_id"}
+
 
 class ClarifyResolver(Protocol):
     def resolve_clarify(self, clarify_id: str, response: str) -> bool: ...
@@ -360,14 +365,6 @@ class ModelSelectionGuard(Protocol):
     ) -> ModelSelectionWarning | None: ...
 
 
-class PromptReplyPublisher(Protocol):
-    async def publish_reply(
-        self,
-        conversation_id: str,
-        content: str,
-    ) -> None: ...
-
-
 class PromptTimerScheduler(Protocol):
     def schedule_later(
         self,
@@ -391,7 +388,7 @@ class PromptDependencies:
     id_factory: Callable[[], str]
     slash_confirm_resolver: SlashConfirmResolver
     model_selection_guard: ModelSelectionGuard
-    reply_publisher: PromptReplyPublisher
+    publish_reply: Callable[[str, str], Awaitable[object]]
     timer_scheduler: PromptTimerScheduler
 
 
@@ -543,7 +540,7 @@ class PromptService:
         self._approval_resolver = deps.approval_resolver
         self._slash_confirm_resolver = deps.slash_confirm_resolver
         self._model_selection_guard = deps.model_selection_guard
-        self._reply_publisher = deps.reply_publisher
+        self._publish_reply = deps.publish_reply
         self._timer_scheduler = deps.timer_scheduler
         self._event_publisher = deps.event_publisher
         self._clock = deps.clock
@@ -926,13 +923,7 @@ class PromptService:
         entry: _PendingPromptEntry,
         request: RespondPromptRequest,
     ) -> None:
-        if (
-            request.choice is not None
-            or request.choices is not None
-            or request.provider is not None
-            or request.text is not None
-            or request.skip
-        ):
+        if request.given_fields != {"cancel"}:
             msg = "cancel cannot be combined with other response fields"
             raise InvalidPromptParamsError(msg)
         self._pop_entry(entry.prompt.prompt_id)
@@ -1128,7 +1119,7 @@ class PromptService:
     ) -> None:
         if reply_text is None or not reply_text.strip():
             return
-        await self._reply_publisher.publish_reply(conversation_id, reply_text)
+        await self._publish_reply(conversation_id, reply_text)
 
     async def _close_menu_prompts_for_conversation(self, conversation_id: str) -> None:
         await self._cancel_matching_prompts(
@@ -1203,15 +1194,7 @@ def _resolve_question_answer(
     if request.provider is not None:
         msg = "provider is not supported for question prompts"
         raise InvalidPromptParamsError(msg)
-    provided_modes = sum(
-        (
-            request.skip,
-            request.choice is not None,
-            request.choices is not None,
-            request.text is not None,
-        ),
-    )
-    if provided_modes != 1:
+    if len(request.given_fields) != 1:
         msg = "provide exactly one of skip, choice, choices, or text"
         raise InvalidPromptParamsError(msg)
 
@@ -1304,13 +1287,7 @@ def _resolve_approval_decision(
     approval: ApprovalPrompt,
     request: RespondPromptRequest,
 ) -> ApprovalDecision:
-    if (
-        request.skip
-        or request.cancel
-        or request.choices is not None
-        or request.provider is not None
-        or request.text is not None
-    ):
+    if request.given_fields - {"choice"}:
         msg = "approval prompts only accept a single offered choice"
         raise InvalidPromptParamsError(msg)
     if request.choice is None:
@@ -1440,7 +1417,7 @@ def _resolve_model_picker_selection(
     picker: ModelPickerPrompt,
     request: RespondPromptRequest,
 ) -> tuple[str, str]:
-    if request.skip or request.choices is not None or request.text is not None:
+    if request.given_fields - {"provider", "choice"}:
         msg = "model picker prompts require provider and choice, or cancel"
         raise InvalidPromptParamsError(msg)
     if request.provider is None or request.choice is None:
@@ -1502,12 +1479,7 @@ def _resolve_choice_picker_selection(
     picker: ChoicePickerPrompt,
     request: RespondPromptRequest,
 ) -> str:
-    if (
-        request.skip
-        or request.choices is not None
-        or request.provider is not None
-        or request.text is not None
-    ):
+    if request.given_fields - {"choice"}:
         msg = "choice picker prompts accept a single choice or cancel"
         raise InvalidPromptParamsError(msg)
     if request.choice is None:
@@ -1548,12 +1520,7 @@ def _resolve_slash_confirm_decision(
     confirm: SlashConfirmPrompt,
     request: RespondPromptRequest,
 ) -> SlashConfirmDecision:
-    if (
-        request.skip
-        or request.choices is not None
-        or request.provider is not None
-        or request.text is not None
-    ):
+    if request.given_fields - {"choice", "cancel"}:
         msg = "slash confirm prompts only accept a single offered choice or cancel"
         raise InvalidPromptParamsError(msg)
     decision = _parse_slash_confirm_decision(request)

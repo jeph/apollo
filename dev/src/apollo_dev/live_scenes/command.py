@@ -10,7 +10,7 @@ from apollo_dev.live_scenes import domain, rehearsal, report
 from apollo_dev.live_scenes import scenes as script
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from apollo_dev.live_scenes import stage
 
@@ -25,7 +25,7 @@ def list_scenes(out: TextIO) -> int:
 def play_scenes(
     serial: str,
     ports: stage.Ports,
-    machine: domain.Machine,
+    read_load: Callable[[], float],
     options: domain.Options,
     out: TextIO,
 ) -> int:
@@ -33,7 +33,7 @@ def play_scenes(
     folder = options.output or pathlib.Path(tempfile.mkdtemp(prefix="live-scenes-"))
     folder.mkdir(parents=True, exist_ok=True)
     results = _Results(folder, out)
-    rehearsal.Rehearsal(serial, ports, machine, folder, results.add).play(scenes)
+    rehearsal.Rehearsal(serial, ports, read_load, folder, results.add).play(scenes)
     return results.summarize([scene.name for scene in scenes])
 
 

@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/chat/presentation/chat_top_bar.dart';
 import 'package:apollo/chat/presentation/chat_workspace.dart';
-import 'package:flutter/rendering.dart';
+import 'package:apollo/chat/presentation/snapshot_boundary.dart';
 import 'package:material_ui/material_ui.dart';
 
 typedef _Snapshot = ({ui.Image image, double pixelRatio, Size size});
@@ -45,12 +45,13 @@ class _SidebarReflowState()
         MediaQuery.disableAnimationsOf(context)) {
       return;
     }
+    final pixelRatio = MediaQuery.devicePixelRatioOf(context);
     final boundary =
-        _boundary.currentContext?.findRenderObject() as _RenderSnapshot?;
-    final snapshot = boundary?.capture(MediaQuery.devicePixelRatioOf(context));
-    if (snapshot == null) return;
+        _boundary.currentContext?.findRenderObject() as RenderSnapshot?;
+    final image = boundary?.capture(pixelRatio);
+    if (image == null) return;
     _previous?.image.dispose();
-    _previous = snapshot;
+    _previous = (image: image, pixelRatio: pixelRatio, size: boundary!.size);
     unawaited(
       _progress.forward(from: 0).then((_) {
         if (!mounted) return;
@@ -86,7 +87,7 @@ class _SidebarReflowState()
       child: widget.child,
     );
     final background = context.apolloColors.bg;
-    return _SnapshotBoundary(
+    return SnapshotBoundary(
       key: _boundary,
       child: ClipRect(
         child: ColoredBox(
@@ -160,24 +161,4 @@ class _SnapshotPainter({
       left != oldDelegate.left ||
       background != oldDelegate.background ||
       opacity != oldDelegate.opacity;
-}
-
-class const _SnapshotBoundary({required super.child, super.key})
-    extends SingleChildRenderObjectWidget {
-  @override
-  RenderObject createRenderObject(BuildContext context) => _RenderSnapshot();
-}
-
-class _RenderSnapshot() extends RenderRepaintBoundary {
-  // RenderRepaintBoundary.toImageSync rejects a boundary that is waiting to
-  // repaint. The last painted layer is what the reader currently sees.
-  _Snapshot? capture(double pixelRatio) {
-    final painted = layer;
-    if (painted is! OffsetLayer || size.isEmpty) return null;
-    return (
-      image: painted.toImageSync(Offset.zero & size, pixelRatio: pixelRatio),
-      pixelRatio: pixelRatio,
-      size: size,
-    );
-  }
 }

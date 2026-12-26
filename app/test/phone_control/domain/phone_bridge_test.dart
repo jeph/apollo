@@ -49,14 +49,13 @@ void main() {
       phoneControl: control,
       phoneControlPreferences: controlPreferences,
     );
+    addTearDown(() async {
+      assistant.dispose();
+      await pumpEventQueue();
+    });
     await assistant.initialize();
     await connect();
     await pumpEventQueue();
-  });
-  tearDown(() async {
-    assistant.dispose();
-    await pumpEventQueue();
-    await stack.dispose();
   });
 
   Future<void> android(AssistantEvent event) async {
@@ -1040,7 +1039,7 @@ void main() {
   });
 }
 
-final class _FakePhoneRequests implements PhoneRequests {
+final class _FakePhoneRequests implements PhoneRequests, PhoneAnswers {
   final _requests = StreamController<ChatPhoneRequestEvent>.broadcast(
     sync: true,
   );
@@ -1067,6 +1066,9 @@ final class _FakePhoneRequests implements PhoneRequests {
 
   @override
   Stream<void> get connectionLosses => _losses.stream;
+
+  @override
+  PhoneAnswers get phoneAnswers => this;
 
   @override
   Future<void> shareScreen(String requestId, SharedScreen screen) {

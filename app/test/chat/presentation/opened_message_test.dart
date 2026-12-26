@@ -105,7 +105,6 @@ void main() {
       await chat.attachGateway(testGatewayTarget());
       await pumpEventQueue();
     });
-    tearDown(() => stack.dispose());
 
     test('should focus a message on screen without loading anything', () async {
       await open(_lease);

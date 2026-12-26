@@ -48,25 +48,6 @@ class GatewaySessionController(Protocol):
     async def disconnect(self) -> None: ...
 
 
-class _AdapterHost(Protocol):
-    gateway_runner: object
-
-    def is_ready_for_dispatch(self) -> bool: ...
-
-    def has_active_session(self, event: object) -> bool: ...
-
-    def session_key_for_source(self, source: object) -> str: ...
-
-    def build_inbound_source(
-        self,
-        conversation_id: str,
-        client_message_id: str,
-        sender: chat_domain.AuthenticatedSender,
-    ) -> hermes_busy.Source: ...
-
-    def handle_message(self, event: object) -> Awaitable[object]: ...
-
-
 class PlatformConfig(Protocol):
     @property
     def extra(self) -> Mapping[str, object]: ...
@@ -101,43 +82,6 @@ class _ExecApprovalPrompt(Protocol):
 
 
 @dataclasses.dataclass(frozen=True)
-class _ClarifyHookCall:
-    chat_id: str
-    question: str
-    choices: Sequence[str] | None
-    clarify_id: str
-    session_key: str
-
-
-@dataclasses.dataclass(frozen=True)
-class _ModelPickerHookCall:
-    chat_id: str
-    providers: Sequence[object]
-    current_model: str
-    current_provider: str
-    session_key: str
-    on_model_selected: Callable[[str, str, str], Awaitable[str | None]]
-
-
-@dataclasses.dataclass(frozen=True)
-class _ChoicePickerHookCall:
-    chat_id: str
-    title: str
-    choices: Sequence[object]
-    session_key: str
-    on_choice_selected: Callable[[str, str], Awaitable[str | None]]
-
-
-@dataclasses.dataclass(frozen=True)
-class _SlashConfirmHookCall:
-    chat_id: str
-    title: str
-    message: str
-    session_key: str
-    confirm_id: str
-
-
-@dataclasses.dataclass(frozen=True)
 class PlatformAdapterRuntime:
     session: GatewaySessionController
     chat_service: chat_domain.ChatService
@@ -150,6 +94,7 @@ class PlatformAdapterRuntime:
     on_connected: Callable[[asyncio.AbstractEventLoop], None]
     on_disconnected: Callable[[], None]
     close_resources: Callable[[], None]
+    scheduler: chat_domain.DeltaFlushScheduler
     suggest_emoji: Callable[[str, str], None]
     screens: screen_domain.ScreenService
     phone: phone_service.PhoneControlService
@@ -164,44 +109,6 @@ class HermesPlatformSymbols:
     text_message_type: object
     command_message_type: object
     translate: Callable[[str], str]
-
-
-class LateBoundTurnDispatcher:
-    _target: _ApolloAdapterMixin
-
-    def bind(self, target: _ApolloAdapterMixin) -> None:
-        self._target = target
-
-    def running_agent(self, session_key: str) -> object | None:
-        return hermes_busy.agent_for_stream(self._target, session_key)
-
-    async def dispatch_message(
-        self,
-        message: chat_domain.InboundChatMessage,
-    ) -> chat_domain.PendingKind | None:
-        return await self._target.dispatch_message(message)
-
-    async def cancel_queued(
-        self,
-        conversation_id: str,
-        client_message_id: str,
-        *,
-        sender: chat_domain.AuthenticatedSender,
-    ) -> bool:
-        return await self._target.cancel_queued(
-            conversation_id, client_message_id, sender=sender
-        )
-
-    async def stop_conversation(
-        self,
-        conversation_id: str,
-        *,
-        sender: chat_domain.AuthenticatedSender,
-    ) -> bool:
-        return await self._target.stop_conversation(conversation_id, sender=sender)
-
-    def remove_session_routes(self, session_ids: Sequence[str]) -> None:
-        self._target.remove_session_routes(session_ids)
 
 
 def extract_relay_url_override(platform_config: PlatformConfig) -> str | None:
@@ -249,18 +156,19 @@ class _ApolloAdapterCore:
     def __init__(
         self,
         *,
+        host: ApolloAdapterMixin,
         runtime: PlatformAdapterRuntime,
         symbols: HermesPlatformSymbols,
         relay_url_override: str | None,
     ) -> None:
-        self._runtime = runtime
+        self._host = host
+        self.runtime = runtime
         self._symbols = symbols
         self._relay_url_override = relay_url_override
         self._internal_stop_anchors: collections.deque[str] = collections.deque(
             maxlen=_INTERNAL_STOP_ANCHOR_HISTORY_SIZE,
         )
         self._running_stops: dict[str, asyncio.Event] = {}
-        self._background_tasks: set[asyncio.Task[object]] = set()
         self._media_cleanup: dict[str, contextlib.ExitStack] = {}
         self._follow_ups: dict[tuple[str, str], _FollowUp] = {}
         self._processing: dict[str, _ProcessingTurn] = {}
@@ -270,14 +178,14 @@ class _ApolloAdapterCore:
 
     @property
     def turn_hook_bridge(self) -> hermes_turn_hooks.HermesTurnHookBridge:
-        return self._runtime.turn_hook_bridge
+        return self.runtime.turn_hook_bridge
 
     async def connect(self) -> bool:
-        connected = await self._runtime.session.connect(self._relay_url_override)
+        connected = await self.runtime.session.connect(self._relay_url_override)
         if not connected:
             return False
         self._loop = asyncio.get_running_loop()
-        self._runtime.on_connected(self._loop)
+        self.runtime.on_connected(self._loop)
         return True
 
     def look_at_screen(
@@ -286,7 +194,7 @@ class _ApolloAdapterCore:
         if self._loop is None:
             return None
         return asyncio.run_coroutine_threadsafe(
-            self._runtime.screens.look(conversation_id, picture=picture), self._loop
+            self.runtime.screens.look(conversation_id, picture=picture), self._loop
         )
 
     def control_phone(
@@ -298,7 +206,7 @@ class _ApolloAdapterCore:
         if self._loop is None:
             return None
         return asyncio.run_coroutine_threadsafe(
-            self._runtime.phone.act(conversation_id, action, permit), self._loop
+            self.runtime.phone.act(conversation_id, action, permit), self._loop
         )
 
     def screen_access(self, client_message_id: str) -> screen_notes.Access | None:
@@ -310,24 +218,22 @@ class _ApolloAdapterCore:
     async def disconnect(self) -> None:
         self._loop = None
         try:
-            await self._runtime.session.disconnect()
+            await self.runtime.session.disconnect()
         finally:
-            self._cancel_background_tasks()
             for cleanup in self._media_cleanup.values():
                 cleanup.close()
             self._media_cleanup.clear()
             self._processing.clear()
-            self._runtime.on_disconnected()
-            self._runtime.prompt_service.close()
-            self._runtime.chat_service.close()
-            self._runtime.close_resources()
+            self.runtime.on_disconnected()
+            self.runtime.prompt_service.close()
+            self.runtime.chat_service.close()
+            self.runtime.close_resources()
 
     async def dispatch_message(
         self,
-        host: _AdapterHost,
         message: chat_domain.InboundChatMessage,
     ) -> chat_domain.PendingKind | None:
-        if not host.is_ready_for_dispatch():
+        if not self._host.is_ready_for_dispatch():
             raise chat_domain.GatewayUnavailableError
 
         self._screen_offers.remember(
@@ -339,7 +245,7 @@ class _ApolloAdapterCore:
         )
         if message.from_live:
             self._call_notes.remember(message.client_message_id, message.call_context)
-        source = host.build_inbound_source(
+        source = self._host.build_inbound_source(
             message.conversation_id, message.client_message_id, message.sender
         )
         with contextlib.ExitStack() as cleanup:
@@ -366,58 +272,57 @@ class _ApolloAdapterCore:
                 else None,
                 **media,
             )
-            pending = await self._deliver(host, event, message)
+            pending = await self._deliver(event, message)
             if message.attachments and pending is not chat_domain.PendingKind.STEERING:
                 self._media_cleanup[message.client_message_id] = cleanup.pop_all()
             return pending
 
     async def _deliver(
         self,
-        host: _AdapterHost,
         event: hermes_busy.Event,
         message: chat_domain.InboundChatMessage,
     ) -> chat_domain.PendingKind | None:
         if message.from_live:
-            await self._wait_for_earlier_input(host, event, message.conversation_id)
-        guarded = host.has_active_session(event)
-        busy = guarded or self._runtime.chat_service.has_active_turn(
+            await self._wait_for_earlier_input(event, message.conversation_id)
+        guarded = self._host.has_active_session(event)
+        busy = guarded or self.runtime.chat_service.has_active_turn(
             message.conversation_id
         )
         if message.from_live:
             busy = busy or hermes_busy.is_working(
-                host, host.session_key_for_source(event.source)
+                self._host, self._host.session_key_for_source(event.source)
             )
         if busy and (message.follow_up_text is not None or hermes_busy.is_plain(event)):
             deliver = self._deliver_live if message.from_live else self._deliver_busy
-            return await deliver(host, event, message, guarded=guarded)
+            return await deliver(event, message, guarded=guarded)
         if message.from_live:
             # Another turn can start before Hermes looks at this one.
             event = hermes_busy.as_plain_words(event, message.text)
         if event.get_command() == "discard":
             await hermes_busy.track_paused_messages(
-                host.gateway_runner,
+                self._host.gateway_runner,
                 event.source,
-                host.session_key_for_source(event.source),
+                self._host.session_key_for_source(event.source),
             )
-        await host.handle_message(event)
+        await self._host.handle_message(event)
         if message.attachments and getattr(event, "_gateway_accepted", True) is False:
             raise chat_domain.GatewayUnavailableError
         return None
 
     async def _wait_for_earlier_input(
-        self, host: _AdapterHost, event: hermes_busy.Event, conversation_id: str
+        self, event: hermes_busy.Event, conversation_id: str
     ) -> None:
-        chat = self._runtime.chat_service
-        key = host.session_key_for_source(event.source)
+        chat = self.runtime.chat_service
+        key = self._host.session_key_for_source(event.source)
         if not await _wait_until(
             lambda: not chat.is_stopping(conversation_id), _STOP_TIMEOUT_SECONDS
         ):
             raise chat_domain.GatewayUnavailableError
         await _wait_until(
             lambda: (
-                hermes_busy.is_working(host, key)
+                hermes_busy.is_working(self._host, key)
                 or not (
-                    host.has_active_session(event)
+                    self._host.has_active_session(event)
                     or chat.has_active_turn(conversation_id)
                 )
             ),
@@ -426,24 +331,23 @@ class _ApolloAdapterCore:
 
     async def _deliver_live(
         self,
-        host: _AdapterHost,
         event: hermes_busy.Event,
         message: chat_domain.InboundChatMessage,
         *,
         guarded: bool,
     ) -> chat_domain.PendingKind | None:
-        key = host.session_key_for_source(event.source)
-        chat = self._runtime.chat_service
+        key = self._host.session_key_for_source(event.source)
+        chat = self.runtime.chat_service
         words = message.follow_up_text or message.text
         if (
             message.attachments
             or chat.has_queued_messages(message.conversation_id)
             or not chat.has_active_turn(message.conversation_id)
             or not hermes_busy.can_steer(
-                await hermes_busy.agent_for_input(host, key, event)
+                await hermes_busy.agent_for_input(self._host, key, event)
             )
         ):
-            await hermes_busy.enqueue_turn(host, event, key, words)
+            await hermes_busy.enqueue_turn(self._host, event, key, words)
             return (
                 chat_domain.PendingKind.QUEUED
                 if message.attachments
@@ -458,36 +362,35 @@ class _ApolloAdapterCore:
         call_note = self._call_notes.call_note(message.client_message_id)
         steer, text = hermes_busy.live_steer(event, words, (access_note, call_note))
         return await self._deliver_busy(
-            host, steer, dataclasses.replace(message, text=text), guarded=guarded
+            steer, dataclasses.replace(message, text=text), guarded=guarded
         )
 
     async def _deliver_busy(
         self,
-        host: _AdapterHost,
         event: hermes_busy.Event,
         message: chat_domain.InboundChatMessage,
         *,
         guarded: bool,
     ) -> chat_domain.PendingKind | None:
-        key = host.session_key_for_source(event.source)
+        key = self._host.session_key_for_source(event.source)
         turn = self._processing.get(message.conversation_id)
-        agent = await hermes_busy.agent_for_input(host, key, event)
+        agent = await hermes_busy.agent_for_input(self._host, key, event)
         is_follow_up = message.follow_up_text is not None
         if is_follow_up:
-            result = await self._deliver_command(host, event, message, guarded=guarded)
+            result = await self._deliver_command(event, message, guarded=guarded)
         else:
-            result = await hermes_busy.dispatch_plain(host, event, key)
+            result = await hermes_busy.dispatch_plain(self._host, event, key)
         if result is chat_domain.PendingKind.QUEUED:
             if (
                 not is_follow_up
                 and not message.attachments
-                and hermes_busy.uses_steering(host, event)
+                and hermes_busy.uses_steering(self._host, event)
             ):
                 return chat_domain.PendingKind.DEFERRED_STEER
             return result
         steer = hermes_busy.buffered_steer(agent, event, key)
         if steer is None:
-            latest = hermes_busy.running_agent(host, key)
+            latest = hermes_busy.running_agent(self._host, key)
             if latest is not agent:
                 steer = hermes_busy.buffered_steer(latest, event, key)
         if steer is None:
@@ -497,13 +400,12 @@ class _ApolloAdapterCore:
             current.steers.append(steer)
             return chat_domain.PendingKind.STEERING
         if steer.withdraw() and not (turn and turn.stopped):
-            await steer.enqueue(host)
+            await steer.enqueue(self._host)
             return chat_domain.PendingKind.DEFERRED_STEER
         return None
 
     async def _deliver_command(
         self,
-        host: _AdapterHost,
         event: hermes_busy.Event,
         message: chat_domain.InboundChatMessage,
         *,
@@ -514,10 +416,10 @@ class _ApolloAdapterCore:
         self._follow_ups[key] = _FollowUp(event, ack)
         try:
             if guarded:
-                await host.handle_message(event)
+                await self._host.handle_message(event)
             else:
                 await hermes_busy.dispatch(
-                    host, event, host.session_key_for_source(event.source)
+                    self._host, event, self._host.session_key_for_source(event.source)
                 )
             if getattr(event, "_gateway_accepted", False):
                 return None
@@ -559,17 +461,18 @@ class _ApolloAdapterCore:
 
     async def cancel_queued(
         self,
-        host: _AdapterHost,
         conversation_id: str,
         client_message_id: str,
         *,
         sender: chat_domain.AuthenticatedSender,
     ) -> bool:
-        if not host.is_ready_for_dispatch():
+        if not self._host.is_ready_for_dispatch():
             raise chat_domain.GatewayUnavailableError
-        source = host.build_inbound_source(conversation_id, client_message_id, sender)
+        source = self._host.build_inbound_source(
+            conversation_id, client_message_id, sender
+        )
         cancelled = await hermes_busy.cancel_queued(
-            host.gateway_runner, source, host.session_key_for_source(source)
+            self._host.gateway_runner, source, self._host.session_key_for_source(source)
         )
         if cancelled:
             self._release_media(client_message_id)
@@ -582,29 +485,28 @@ class _ApolloAdapterCore:
 
     async def stop_conversation(
         self,
-        host: _AdapterHost,
         conversation_id: str,
         *,
         sender: chat_domain.AuthenticatedSender,
     ) -> bool:
-        if not host.is_ready_for_dispatch():
+        if not self._host.is_ready_for_dispatch():
             raise chat_domain.GatewayUnavailableError
 
-        if not self._runtime.chat_service.has_active_turn(conversation_id):
-            probe = self._build_stop_event(host, conversation_id, sender, anchor="")
-            if not host.has_active_session(probe) and not hermes_busy.is_working(
-                host, host.session_key_for_source(probe.source)
+        if not self.runtime.chat_service.has_active_turn(conversation_id):
+            probe = self._build_stop_event(conversation_id, sender, anchor="")
+            if not self._host.has_active_session(probe) and not hermes_busy.is_working(
+                self._host, self._host.session_key_for_source(probe.source)
             ):
                 return False
 
         anchor = (
-            f"{_INTERNAL_STOP_ANCHOR_PREFIX}{self._runtime.stop_anchor_id_factory()}"
+            f"{_INTERNAL_STOP_ANCHOR_PREFIX}{self.runtime.stop_anchor_id_factory()}"
         )
-        event = self._build_stop_event(host, conversation_id, sender, anchor=anchor)
+        event = self._build_stop_event(conversation_id, sender, anchor=anchor)
         self._internal_stop_anchors.append(anchor)
         handled = self._running_stops[anchor] = asyncio.Event()
         try:
-            await host.handle_message(event)
+            await self._host.handle_message(event)
             if getattr(event, "_gateway_accepted", False):
                 with contextlib.suppress(TimeoutError):
                     async with asyncio.timeout(_STOP_TIMEOUT_SECONDS):
@@ -615,13 +517,12 @@ class _ApolloAdapterCore:
 
     def _build_stop_event(
         self,
-        host: _AdapterHost,
         conversation_id: str,
         sender: chat_domain.AuthenticatedSender,
         *,
         anchor: str,
     ) -> hermes_busy.Event:
-        source = host.build_inbound_source(conversation_id, anchor, sender)
+        source = self._host.build_inbound_source(conversation_id, anchor, sender)
         event: Any = self._symbols.message_event_cls(
             text="/stop",
             message_type=self._symbols.command_message_type,
@@ -642,11 +543,17 @@ class _ApolloAdapterCore:
         conversation_id = event.source.chat_id
         self._resolve_follow_up(conversation_id, client_message_id, None)
         self._processing[conversation_id] = _ProcessingTurn(client_message_id)
-        await self._runtime.prompt_service.on_conversation_turn_started(conversation_id)
-        await self._runtime.chat_service.on_turn_started(
+        await self.runtime.prompt_service.on_conversation_turn_started(conversation_id)
+        await self.runtime.chat_service.on_turn_started(
             conversation_id,
             client_message_id=client_message_id,
         )
+
+    def sent(self, message_id: str) -> object:
+        return self._symbols.send_result_cls(success=True, message_id=message_id)
+
+    def failed(self, error: str) -> object:
+        return self._symbols.send_result_cls(success=False, error=error)
 
     async def send(
         self,
@@ -660,20 +567,15 @@ class _ApolloAdapterCore:
         if chat_id == inbox_domain.INBOX_CHAT_ID:
             return self._deliver_inbox(content, metadata)
         if self._is_internal_stop_anchor(reply_to):
-            return self._symbols.send_result_cls(
-                success=True,
-                message_id=f"stop-ack-{reply_to}",
-            )
+            return self.sent(f"stop-ack-{reply_to}")
         if not chat_id:
-            return self._symbols.send_result_cls(success=False, error=_NO_CONVERSATION)
+            return self.failed(_NO_CONVERSATION)
         if hermes_busy.consume_notice(
             chat_id, reply_to, content, metadata
         ) or self._resolve_follow_up(chat_id, reply_to, content):
-            return self._symbols.send_result_cls(
-                success=True, message_id=f"follow-up-{reply_to}"
-            )
+            return self.sent(f"follow-up-{reply_to}")
         text = hermes_media.without_media_directives(content)
-        chat = self._runtime.chat_service
+        chat = self.runtime.chat_service
         if is_status:
             message_id = await chat.on_status(chat_id, text)
         else:
@@ -683,10 +585,7 @@ class _ApolloAdapterCore:
                 reply_to_client_message_id=reply_to,
                 is_interim=metadata is not None and bool(metadata.get("_interim_send")),
             )
-        return self._symbols.send_result_cls(
-            success=True,
-            message_id=message_id,
-        )
+        return self.sent(message_id)
 
     async def send_media(
         self,
@@ -698,70 +597,44 @@ class _ApolloAdapterCore:
         inline_image: bool = False,
     ) -> object:
         if chat_id == inbox_domain.INBOX_CHAT_ID:
-            return self._symbols.send_result_cls(
-                success=False, error="Media requires an Apollo conversation"
-            )
+            return self.failed("Media requires an Apollo conversation")
         try:
-            upload = await hermes_media.outbound(path, name, self._runtime.private_dir)
+            upload = await hermes_media.outbound(path, name, self.runtime.private_dir)
             if inline_image:
                 upload = dataclasses.replace(upload, inline_image=True)
-            message_id = await self._runtime.chat_service.on_assistant_attachment(
+            message_id = await self.runtime.chat_service.on_assistant_attachment(
                 chat_id, upload, caption=caption or ""
             )
         except (OSError, ValueError, chat_domain.ChatError) as exc:
             _LOGGER.warning(
                 "Apollo attachment delivery failed (%s)", type(exc).__name__
             )
-            return self._symbols.send_result_cls(
-                success=False, error="Could not deliver Apollo attachment"
-            )
-        return self._symbols.send_result_cls(success=True, message_id=message_id)
+            return self.failed("Could not deliver Apollo attachment")
+        return self.sent(message_id)
 
     def _deliver_inbox(
         self, content: str, metadata: Mapping[str, object] | None
     ) -> object:
         if not content.strip():
-            return self._symbols.send_result_cls(
-                success=False, error="Inbox delivery is empty"
-            )
+            return self.failed("Inbox delivery is empty")
         body = inbox_hermes.unwrap_cron_response(content, metadata)
-        card = self._runtime.inbox.deliver(
+        card = self.runtime.inbox.deliver(
             title=inbox_hermes.cron_title(metadata),
             content=body,
             raw_content=content if body != content else None,
         )
-        return self._symbols.send_result_cls(success=True, message_id=str(card.card_id))
-
-    async def send_clarify(self, call: _ClarifyHookCall) -> object:
-        if not call.chat_id:
-            return self._symbols.send_result_cls(success=False, error=_NO_CONVERSATION)
-        prompt_bridge = self._runtime.prompt_bridge
-        prompt = await self._runtime.prompt_service.open_question(
-            prompts_domain.OpenQuestionInput(
-                clarify_id=call.clarify_id,
-                conversation_id=call.chat_id,
-                session_key=call.session_key,
-                raw_question=call.question,
-                raw_choices=call.choices,
-                multi_select=prompt_bridge.is_clarify_multi_select(call.clarify_id),
-                extra_skip_hints=prompt_bridge.clarify_skip_hints(),
-            ),
-        )
-        return self._symbols.send_result_cls(
-            success=True,
-            message_id=prompt.prompt_id,
-        )
+        return self.sent(str(card.card_id))
 
     async def retire_clarify_card(self, clarify_id: str, notice: str) -> None:
-        prompt_service = self._runtime.prompt_service
+        prompt_service = self.runtime.prompt_service
         conversation_id = prompt_service.find_conversation_for_hermes_prompt(
             kind=prompts_domain.PromptKind.QUESTION,
             hermes_id=clarify_id,
         )
         if conversation_id is None:
             return
-        stop_requested = self._runtime.chat_service.is_stop_requested(conversation_id)
-        reason = self._runtime.prompt_bridge.classify_clarify_retire_notice(
+        stop_requested = self.runtime.chat_service.is_stop_requested(conversation_id)
+        reason = self.runtime.prompt_bridge.classify_clarify_retire_notice(
             notice,
             stop_requested=stop_requested,
         )
@@ -773,9 +646,9 @@ class _ApolloAdapterCore:
 
     async def send_exec_approval_prompt(self, prompt: _ExecApprovalPrompt) -> object:
         if not prompt.chat_id:
-            return self._symbols.send_result_cls(success=False, error=_NO_CONVERSATION)
-        prompt_bridge = self._runtime.prompt_bridge
-        active = await self._runtime.prompt_service.open_approval(
+            return self.failed(_NO_CONVERSATION)
+        prompt_bridge = self.runtime.prompt_bridge
+        active = await self.runtime.prompt_service.open_approval(
             prompts_domain.OpenApprovalInput(
                 conversation_id=prompt.chat_id,
                 session_key=prompt.session_key,
@@ -793,10 +666,7 @@ class _ApolloAdapterCore:
         )
         if prompt.session_key:
             self._attach_approval_settle_observer(prompt.session_key, prompt.request_id)
-        return self._symbols.send_result_cls(
-            success=True,
-            message_id=active.prompt_id,
-        )
+        return self.sent(active.prompt_id)
 
     def _attach_approval_settle_observer(
         self, session_key: str, request_id: str
@@ -814,7 +684,7 @@ class _ApolloAdapterCore:
             except RuntimeError:
                 return
 
-        observed = self._runtime.prompt_bridge.observe_approval_settle(
+        observed = self.runtime.prompt_bridge.observe_approval_settle(
             session_key,
             request_id,
             _on_settle,
@@ -827,118 +697,25 @@ class _ApolloAdapterCore:
     def _schedule_approval_close(
         self, request_id: str, reason: prompts_domain.PromptCloseReason
     ) -> None:
-        task: asyncio.Task[object] = asyncio.create_task(
-            self._runtime.prompt_service.close_prompt_by_hermes_id(
+        self.runtime.scheduler.schedule_soon(
+            lambda: self.runtime.prompt_service.close_prompt_by_hermes_id(
                 kind=prompts_domain.PromptKind.APPROVAL,
                 hermes_id=request_id,
                 reason=reason,
-            ),
+            )
         )
-        self._background_tasks.add(task)
-        task.add_done_callback(self._on_background_task_done)
 
-    def _on_background_task_done(self, task: asyncio.Task[object]) -> None:
-        self._background_tasks.discard(task)
-        if task.cancelled():
-            return
-        exc = task.exception()
-        if exc is not None:
-            _LOGGER.warning("background prompt close task failed: %s", exc)
-
-    def _cancel_background_tasks(self) -> None:
-        for task in list(self._background_tasks):
-            task.cancel()
-        self._background_tasks.clear()
-
-    async def _open_menu(
+    async def open_menu(
         self, opening: Awaitable[prompts_domain.ActivePrompt]
     ) -> object:
         try:
             active = await opening
         except prompts_domain.PromptError as exc:
-            return self._symbols.send_result_cls(success=False, error=exc.details)
-        return self._symbols.send_result_cls(success=True, message_id=active.prompt_id)
-
-    async def send_model_picker(self, call: _ModelPickerHookCall) -> object:
-        if not call.chat_id:
-            return self._symbols.send_result_cls(success=False, error=_NO_CONVERSATION)
-        prompt_bridge = self._runtime.prompt_bridge
-        raw_providers = _extract_raw_model_picker_providers(
-            call.providers,
-            prompt_bridge=prompt_bridge,
-        )
-        if not raw_providers:
-            return self._symbols.send_result_cls(
-                success=False,
-                error="model picker has no providers",
-            )
-        return await self._open_menu(
-            self._runtime.prompt_service.open_model_picker(
-                prompts_domain.OpenModelPickerInput(
-                    conversation_id=call.chat_id,
-                    session_key=call.session_key,
-                    raw_providers=raw_providers,
-                    on_model_selected=call.on_model_selected,
-                    current_model=call.current_model,
-                    current_provider=call.current_provider,
-                    current_provider_name=prompt_bridge.provider_display_name(
-                        call.current_provider,
-                    ),
-                    warning_confirm_label=prompt_bridge.model_warning_confirm_label(),
-                    cancel_label=prompt_bridge.cancel_label(),
-                ),
-            )
-        )
-
-    async def send_choice_picker(self, call: _ChoicePickerHookCall) -> object:
-        if not call.chat_id:
-            return self._symbols.send_result_cls(success=False, error=_NO_CONVERSATION)
-        prompt_bridge = self._runtime.prompt_bridge
-        raw_choices = _extract_raw_choice_picker_options(call.choices)
-        if not raw_choices:
-            return self._symbols.send_result_cls(
-                success=False,
-                error="choice picker has no options",
-            )
-        return await self._open_menu(
-            self._runtime.prompt_service.open_choice_picker(
-                prompts_domain.OpenChoicePickerInput(
-                    conversation_id=call.chat_id,
-                    session_key=call.session_key,
-                    raw_title=call.title,
-                    raw_choices=raw_choices,
-                    on_choice_selected=call.on_choice_selected,
-                    is_offer=prompt_bridge.is_usage_limit_offer_title(call.title),
-                ),
-            )
-        )
-
-    async def send_slash_confirm(self, call: _SlashConfirmHookCall) -> object:
-        if not call.chat_id:
-            return self._symbols.send_result_cls(success=False, error=_NO_CONVERSATION)
-        prompt_bridge = self._runtime.prompt_bridge
-        approve_once_label, always_approve_label, cancel_label = (
-            prompt_bridge.slash_confirm_action_labels()
-        )
-        return await self._open_menu(
-            self._runtime.prompt_service.open_slash_confirm(
-                prompts_domain.OpenSlashConfirmInput(
-                    conversation_id=call.chat_id,
-                    session_key=call.session_key,
-                    confirm_id=call.confirm_id,
-                    title=call.title,
-                    raw_message=call.message,
-                    approve_once_label=approve_once_label,
-                    always_approve_label=always_approve_label,
-                    cancel_label=cancel_label,
-                    timeout_seconds=prompt_bridge.slash_confirm_timeout_seconds(),
-                ),
-            )
-        )
+            return self.failed(exc.details)
+        return self.sent(active.prompt_id)
 
     async def on_processing_complete(
         self,
-        host: _AdapterHost,
         event: hermes_busy.Event,
         outcome: _ProcessingOutcome,
     ) -> None:
@@ -959,37 +736,37 @@ class _ApolloAdapterCore:
             del self._processing[conversation_id]
             turn.stopped = (
                 status is chat_domain.TurnStatus.STOPPED
-                or self._runtime.chat_service.is_stop_requested(conversation_id)
+                or self.runtime.chat_service.is_stop_requested(conversation_id)
             )
-            await self._recover_steers(host, turn)
-        await self._runtime.chat_service.on_turn_completed(
+            await self._recover_steers(turn)
+        await self.runtime.chat_service.on_turn_completed(
             conversation_id,
             status,
             client_message_id=client_message_id,
         )
         if status is chat_domain.TurnStatus.FINISHED:
-            self._runtime.suggest_emoji(conversation_id, event.text)
-        if not self._runtime.chat_service.has_active_turn(conversation_id):
-            await self._runtime.prompt_service.on_conversation_turn_completed(
+            self.runtime.suggest_emoji(conversation_id, event.text)
+        if not self.runtime.chat_service.has_active_turn(conversation_id):
+            await self.runtime.prompt_service.on_conversation_turn_completed(
                 conversation_id,
             )
 
-    async def _recover_steers(self, host: _AdapterHost, turn: _ProcessingTurn) -> None:
+    async def _recover_steers(self, turn: _ProcessingTurn) -> None:
         for steer in turn.steers:
             if not steer.withdraw() or turn.stopped:
                 continue
             try:
-                await steer.enqueue(host)
+                await steer.enqueue(self._host)
             except Exception:
                 _LOGGER.exception("Hermes could not queue a late steering message")
                 continue
             source = steer.event.source
-            self._runtime.chat_service.on_guidance_queued(
+            self.runtime.chat_service.on_guidance_queued(
                 source.chat_id, source.message_id
             )
 
 
-class _ApolloAdapterMixin:
+class ApolloAdapterMixin:
     MAX_MESSAGE_LENGTH = APOLLO_MAX_MESSAGE_LENGTH
     _EA_CMD_BUDGET = APOLLO_MAX_MESSAGE_LENGTH
     reports_partial_delivery = False
@@ -1000,6 +777,7 @@ class _ApolloAdapterMixin:
     _active_sessions: Mapping[str, object]
     _event_session_key: Callable[[object], str]
     build_source: Callable[..., hermes_busy.Source]
+    handle_message: Callable[[object], Awaitable[object]]
     _wire_plugin_handlers: Callable[[], None]
     _mark_connected: Callable[[], None]
     _mark_disconnected: Callable[[], None]
@@ -1076,8 +854,7 @@ class _ApolloAdapterMixin:
         self,
         message: chat_domain.InboundChatMessage,
     ) -> chat_domain.PendingKind | None:
-        host: Any = self
-        return await self._apollo_core.dispatch_message(host, message)
+        return await self._apollo_core.dispatch_message(message)
 
     async def cancel_queued(
         self,
@@ -1086,9 +863,8 @@ class _ApolloAdapterMixin:
         *,
         sender: chat_domain.AuthenticatedSender,
     ) -> bool:
-        host: Any = self
         return await self._apollo_core.cancel_queued(
-            host, conversation_id, client_message_id, sender=sender
+            conversation_id, client_message_id, sender=sender
         )
 
     async def stop_conversation(
@@ -1097,9 +873,7 @@ class _ApolloAdapterMixin:
         *,
         sender: chat_domain.AuthenticatedSender,
     ) -> bool:
-        host: Any = self
         return await self._apollo_core.stop_conversation(
-            host,
             conversation_id,
             sender=sender,
         )
@@ -1193,15 +967,22 @@ class _ApolloAdapterMixin:
         metadata: Mapping[str, object] | None = None,
     ) -> object:
         del metadata
-        return await self._apollo_core.send_clarify(
-            _ClarifyHookCall(
-                chat_id=chat_id,
-                question=question,
-                choices=choices,
+        core = self._apollo_core
+        if not chat_id:
+            return core.failed(_NO_CONVERSATION)
+        prompt_bridge = core.runtime.prompt_bridge
+        prompt = await core.runtime.prompt_service.open_question(
+            prompts_domain.OpenQuestionInput(
                 clarify_id=clarify_id,
+                conversation_id=chat_id,
                 session_key=session_key,
+                raw_question=question,
+                raw_choices=choices,
+                multi_select=prompt_bridge.is_clarify_multi_select(clarify_id),
+                extra_skip_hints=prompt_bridge.clarify_skip_hints(),
             ),
         )
+        return core.sent(prompt.prompt_id)
 
     async def retire_clarify_card(self, clarify_id: str, notice: str) -> None:
         await self._apollo_core.retire_clarify_card(clarify_id, notice)
@@ -1220,15 +1001,32 @@ class _ApolloAdapterMixin:
         metadata: Mapping[str, object] | None = None,
     ) -> object:
         del metadata
-        return await self._apollo_core.send_model_picker(
-            _ModelPickerHookCall(
-                chat_id=chat_id,
-                providers=providers,
-                current_model=current_model,
-                current_provider=current_provider,
-                session_key=session_key,
-                on_model_selected=on_model_selected,
-            ),
+        core = self._apollo_core
+        if not chat_id:
+            return core.failed(_NO_CONVERSATION)
+        prompt_bridge = core.runtime.prompt_bridge
+        raw_providers = _extract_raw_model_picker_providers(
+            providers,
+            prompt_bridge=prompt_bridge,
+        )
+        if not raw_providers:
+            return core.failed("model picker has no providers")
+        return await core.open_menu(
+            core.runtime.prompt_service.open_model_picker(
+                prompts_domain.OpenModelPickerInput(
+                    conversation_id=chat_id,
+                    session_key=session_key,
+                    raw_providers=raw_providers,
+                    on_model_selected=on_model_selected,
+                    current_model=current_model,
+                    current_provider=current_provider,
+                    current_provider_name=prompt_bridge.provider_display_name(
+                        current_provider,
+                    ),
+                    warning_confirm_label=prompt_bridge.model_warning_confirm_label(),
+                    cancel_label=prompt_bridge.cancel_label(),
+                ),
+            )
         )
 
     async def send_choice_picker(  # noqa: PLR0913, PLR0917 - signature fixed by Hermes gateway send_choice_picker
@@ -1241,14 +1039,24 @@ class _ApolloAdapterMixin:
         metadata: Mapping[str, object] | None = None,
     ) -> object:
         del metadata
-        return await self._apollo_core.send_choice_picker(
-            _ChoicePickerHookCall(
-                chat_id=chat_id,
-                title=title,
-                choices=choices,
-                session_key=session_key,
-                on_choice_selected=on_choice_selected,
-            ),
+        core = self._apollo_core
+        if not chat_id:
+            return core.failed(_NO_CONVERSATION)
+        prompt_bridge = core.runtime.prompt_bridge
+        raw_choices = _extract_raw_choice_picker_options(choices)
+        if not raw_choices:
+            return core.failed("choice picker has no options")
+        return await core.open_menu(
+            core.runtime.prompt_service.open_choice_picker(
+                prompts_domain.OpenChoicePickerInput(
+                    conversation_id=chat_id,
+                    session_key=session_key,
+                    raw_title=title,
+                    raw_choices=raw_choices,
+                    on_choice_selected=on_choice_selected,
+                    is_offer=prompt_bridge.is_usage_limit_offer_title(title),
+                ),
+            )
         )
 
     async def send_slash_confirm(  # noqa: PLR0913, PLR0917 - signature fixed by Hermes BasePlatformAdapter.send_slash_confirm
@@ -1261,14 +1069,27 @@ class _ApolloAdapterMixin:
         metadata: Mapping[str, object] | None = None,
     ) -> object:
         del metadata
-        return await self._apollo_core.send_slash_confirm(
-            _SlashConfirmHookCall(
-                chat_id=chat_id,
-                title=title,
-                message=message,
-                session_key=session_key,
-                confirm_id=confirm_id,
-            ),
+        core = self._apollo_core
+        if not chat_id:
+            return core.failed(_NO_CONVERSATION)
+        prompt_bridge = core.runtime.prompt_bridge
+        approve_once_label, always_approve_label, cancel_label = (
+            prompt_bridge.slash_confirm_action_labels()
+        )
+        return await core.open_menu(
+            core.runtime.prompt_service.open_slash_confirm(
+                prompts_domain.OpenSlashConfirmInput(
+                    conversation_id=chat_id,
+                    session_key=session_key,
+                    confirm_id=confirm_id,
+                    title=title,
+                    raw_message=message,
+                    approve_once_label=approve_once_label,
+                    always_approve_label=always_approve_label,
+                    cancel_label=cancel_label,
+                    timeout_seconds=prompt_bridge.slash_confirm_timeout_seconds(),
+                ),
+            )
         )
 
     async def on_processing_complete(
@@ -1276,8 +1097,7 @@ class _ApolloAdapterMixin:
         event: hermes_busy.Event,
         outcome: _ProcessingOutcome,
     ) -> None:
-        host: Any = self
-        await self._apollo_core.on_processing_complete(host, event, outcome)
+        await self._apollo_core.on_processing_complete(event, outcome)
 
     def remove_session_routes(self, session_ids: Sequence[str]) -> None:
         for session_id in session_ids:
@@ -1289,28 +1109,25 @@ class _ApolloAdapterMixin:
 
 def create_apollo_platform_adapter(
     platform_config: PlatformConfig,
-    runtime_factory: Callable[[LateBoundTurnDispatcher], PlatformAdapterRuntime],
+    runtime_factory: Callable[[ApolloAdapterMixin], PlatformAdapterRuntime],
     *,
     symbols: HermesPlatformSymbols | None = None,
 ) -> object:
     resolved = symbols if symbols is not None else _load_hermes_symbols()
-    dispatcher_proxy = LateBoundTurnDispatcher()
-    core = _ApolloAdapterCore(
-        runtime=runtime_factory(dispatcher_proxy),
-        symbols=resolved,
-        relay_url_override=extract_relay_url_override(platform_config),
-    )
     base_adapter_cls = resolved.base_adapter_cls
     platform_value = resolved.platform_factory(plugin_config.PLUGIN_NAME)
 
-    class _ApolloPlatformAdapter(_ApolloAdapterMixin, base_adapter_cls):
+    class _ApolloPlatformAdapter(ApolloAdapterMixin, base_adapter_cls):
         def __init__(self) -> None:
+            self._apollo_core = _ApolloAdapterCore(
+                host=self,
+                runtime=runtime_factory(self),
+                symbols=resolved,
+                relay_url_override=extract_relay_url_override(platform_config),
+            )
             super().__init__(platform_config, platform_value)
-            self._apollo_core = core
 
-    adapter = _ApolloPlatformAdapter()
-    dispatcher_proxy.bind(adapter)
-    return adapter
+    return _ApolloPlatformAdapter()
 
 
 async def _wait_until(is_ready: Callable[[], bool], seconds: float) -> bool:

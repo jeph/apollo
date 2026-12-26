@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/live/domain/telling_judge.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
@@ -16,13 +18,7 @@ abstract interface class ApolloRpcClient() {
 
   void checkConnection();
 
-  void setVisibility({
-    required String? conversationId,
-    required Set<String> previews,
-    String? screenConversationId,
-    bool canControlPhone = false,
-    String? tellingConversationId,
-  });
+  void setVisibility(VisibleChats visible);
 
   Future<void> shareScreen(String requestId, SharedScreen screen);
 
@@ -47,19 +43,7 @@ abstract interface class ApolloRpcClient() {
 
   Future<void> clearPush();
 
-  Future<SendReceipt> send({
-    required String conversationId,
-    required String clientMessageId,
-    required String text,
-    int? inboxCardId,
-    List<OutgoingAttachment> attachments = const [],
-    bool canShowScreen = false,
-    bool canControlPhone = false,
-    bool fromLive = false,
-    List<SpokenTurn> callContext = const [],
-    List<SpokenLine> spokenLines = const [],
-    bool resumeUpload = false,
-  });
+  Future<SendReceipt> send(OutboxMessage message);
 
   Future<String> downloadAttachment(
     ChatAttachment attachment, {
@@ -91,12 +75,7 @@ abstract interface class ApolloRpcClient() {
   Future<void> respond({
     required String promptId,
     required String conversationId,
-    String? choice,
-    List<String>? choices,
-    String? provider,
-    String? text,
-    bool skip = false,
-    bool cancel = false,
+    required ChatPromptResponse response,
   });
 
   Future<SyncSnapshot> sync({
@@ -177,8 +156,6 @@ abstract interface class GatewayChannel() {
 abstract interface class GatewayConnector() {
   Future<GatewayChannel> connect({
     required RelayConnectionTarget target,
-    required Uint8List psk,
-    required Uint8List remoteStaticPublicKey,
     SyncPosition? syncFrom,
   });
 }

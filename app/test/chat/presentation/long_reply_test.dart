@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -117,24 +116,14 @@ Matcher _containsAll(Map<String, double> positions) => allOf([
 ]);
 
 Future<String?> _copyWithSelectAll(WidgetTester tester, Finder text) async {
-  String? copied;
-  final messenger = tester.binding.defaultBinaryMessenger
-    ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'Clipboard.setData') {
-        copied = (call.arguments as Map<Object?, Object?>)['text'] as String?;
-      }
-      return null;
-    });
-  addTearDown(
-    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-  );
+  final copied = recordClipboard(tester);
   await tester.longPressAt(tester.getTopLeft(text) + const Offset(8, 10));
   await tester.pumpAndSettle();
   await tester.tap(find.text('Select all'));
   await tester.pumpAndSettle();
   await tester.tap(find.text('Copy').last);
   await tester.pumpAndSettle();
-  return copied;
+  return copied();
 }
 
 void main() {

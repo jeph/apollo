@@ -1,6 +1,7 @@
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
@@ -90,14 +91,10 @@ RpcPromptActionStyle _promptActionStyleFromWire(WirePromptActionStyle style) {
 RpcQuestionPrompt _questionPromptFromWire(QuestionPromptWire wire) {
   return RpcQuestionPrompt(
     question: wire.question,
-    choices: wire.choices
-        .map(
-          (choice) => RpcPromptChoice(
-            label: choice.label,
-            recommended: choice.recommended,
-          ),
-        )
-        .toList(growable: false),
+    choices: [
+      for (final choice in wire.choices)
+        RpcPromptChoice(label: choice.label, recommended: choice.recommended),
+    ],
     multiSelect: wire.multiSelect,
   );
 }
@@ -106,15 +103,14 @@ RpcApprovalPrompt _approvalPromptFromWire(ApprovalPromptWire wire) {
   return RpcApprovalPrompt(
     command: wire.command,
     reason: wire.reason,
-    actions: wire.actions
-        .map(
-          (action) => RpcPromptAction(
-            label: action.label,
-            choice: action.choice,
-            style: _promptActionStyleFromWire(action.style),
-          ),
-        )
-        .toList(growable: false),
+    actions: [
+      for (final action in wire.actions)
+        RpcPromptAction(
+          label: action.label,
+          choice: action.choice,
+          style: _promptActionStyleFromWire(action.style),
+        ),
+    ],
     timeoutSeconds: wire.timeoutSeconds,
   );
 }
@@ -123,26 +119,24 @@ RpcModelPickerPrompt _modelPickerPromptFromWire(ModelPickerPromptWire wire) {
   return RpcModelPickerPrompt(
     currentModel: wire.currentModel,
     currentProviderName: wire.currentProviderName,
-    providers: wire.providers
-        .map(
-          (provider) => RpcModelPickerProvider(
-            slug: provider.slug,
-            name: provider.name,
-            isCurrent: provider.isCurrent,
-            totalModels: provider.totalModels,
-            planLine: provider.planLine,
-            models: provider.models
-                .map(
-                  (model) => RpcModelPickerModel(
-                    modelId: model.modelId,
-                    isCurrent: model.isCurrent,
-                    usageBadge: model.usageBadge,
-                  ),
-                )
-                .toList(growable: false),
-          ),
-        )
-        .toList(growable: false),
+    providers: [
+      for (final provider in wire.providers)
+        RpcModelPickerProvider(
+          slug: provider.slug,
+          name: provider.name,
+          isCurrent: provider.isCurrent,
+          totalModels: provider.totalModels,
+          planLine: provider.planLine,
+          models: [
+            for (final model in provider.models)
+              RpcModelPickerModel(
+                modelId: model.modelId,
+                isCurrent: model.isCurrent,
+                usageBadge: model.usageBadge,
+              ),
+          ],
+        ),
+    ],
   );
 }
 
@@ -151,15 +145,14 @@ RpcChoicePickerPrompt _choicePickerPromptFromWire(ChoicePickerPromptWire wire) {
     title: wire.title,
     subtitle: wire.subtitle,
     isOffer: wire.isOffer,
-    choices: wire.choices
-        .map(
-          (option) => RpcChoicePickerOption(
-            value: option.value,
-            label: option.label,
-            isCurrent: option.isCurrent,
-          ),
-        )
-        .toList(growable: false),
+    choices: [
+      for (final option in wire.choices)
+        RpcChoicePickerOption(
+          value: option.value,
+          label: option.label,
+          isCurrent: option.isCurrent,
+        ),
+    ],
   );
 }
 
@@ -167,30 +160,28 @@ RpcSlashConfirmPrompt _slashConfirmPromptFromWire(SlashConfirmPromptWire wire) {
   return RpcSlashConfirmPrompt(
     title: wire.title,
     message: wire.message,
-    actions: wire.actions
-        .map(
-          (action) => RpcPromptAction(
-            label: action.label,
-            choice: action.choice,
-            style: _promptActionStyleFromWire(action.style),
-          ),
-        )
-        .toList(growable: false),
+    actions: [
+      for (final action in wire.actions)
+        RpcPromptAction(
+          label: action.label,
+          choice: action.choice,
+          style: _promptActionStyleFromWire(action.style),
+        ),
+    ],
   );
 }
 
 List<RpcSlashCommand> commandsFromWire(CommandsResult wire) {
-  return wire.commands
-      .map(
-        (command) => RpcSlashCommand(
-          name: command.name,
-          description: command.description,
-          aliases: command.aliases,
-          argsHint: command.argsHint,
-          subcommands: command.subcommands,
-        ),
-      )
-      .toList(growable: false);
+  return [
+    for (final command in wire.commands)
+      RpcSlashCommand(
+        name: command.name,
+        description: command.description,
+        aliases: command.aliases,
+        argsHint: command.argsHint,
+        subcommands: command.subcommands,
+      ),
+  ];
 }
 
 RpcActivePrompt activePromptFromWire(PromptEventParams wire) {
@@ -301,8 +292,8 @@ RpcActivityStep activityStepFromWire(ActivityStepWire wire) {
   );
 }
 
-RpcHistoryMessage historyMessageFromWire(HistoryMessageWire wire) {
-  return RpcHistoryMessage(
+RpcMessage historyMessageFromWire(HistoryMessageWire wire) {
+  return RpcMessage(
     messageId: wire.messageId,
     role: _messageRoleFromWire(wire.role),
     content: wire.content,
@@ -378,20 +369,22 @@ TurnServerEvent turnServerEventFromWire(TurnEventParams wire) {
 
 MessageServerEvent messageServerEventFromWire(MessageEventParams wire) {
   return MessageServerEvent(
-    steps: wire.activity?.steps
-        .map(activityStepFromWire)
-        .toList(growable: false),
     eventId: wire.eventId,
     conversationId: wire.conversationId,
-    role: _messageRoleFromWire(wire.role),
-    content: wire.content,
-    timestampMs: wire.timestampMs,
-    messageId: wire.messageId,
-    clientMessageId: wire.clientMessageId,
-    attachments: _attachmentsFromWire(wire.attachments),
-    mergedClientMessageIds: wire.mergedClientMessageIds ?? const [],
-    steeringLines: wire.steeringLines ?? const [],
-    spokenLines: _spokenLinesFromWire(wire.spokenLines),
+    message: RpcMessage(
+      messageId: wire.messageId,
+      role: _messageRoleFromWire(wire.role),
+      content: wire.content,
+      timestampMs: wire.timestampMs,
+      clientMessageId: wire.clientMessageId,
+      steps: wire.activity?.steps
+          .map(activityStepFromWire)
+          .toList(growable: false),
+      mergedClientMessageIds: wire.mergedClientMessageIds ?? const [],
+      steeringLines: wire.steeringLines ?? const [],
+      spokenLines: _spokenLinesFromWire(wire.spokenLines),
+      attachments: _attachmentsFromWire(wire.attachments),
+    ),
   );
 }
 
@@ -445,6 +438,42 @@ SpokenTurnWire spokenTurnToWire(SpokenTurn turn) => SpokenTurnWire(
   speaker: turn.isUser ? WireSpeaker.USER : WireSpeaker.VOICE,
   text: turn.text,
 );
+
+RespondParams promptResponseToWire(
+  ChatPromptResponse response, {
+  required String promptId,
+  required String conversationId,
+}) {
+  RespondParams params({
+    String? choice,
+    List<String>? choices,
+    String? provider,
+    String? text,
+    bool skip = false,
+    bool cancel = false,
+  }) => RespondParams(
+    promptId: promptId,
+    conversationId: conversationId,
+    choice: choice,
+    choices: choices,
+    provider: provider,
+    text: text,
+    skip: skip,
+    cancel: cancel,
+  );
+  return switch (response) {
+    ChatSingleChoiceResponse(:final choice) ||
+    ChatApprovalDecisionResponse(:final choice) => params(choice: choice),
+    ChatMultiChoiceResponse(:final choices) => params(choices: choices),
+    ChatFreeTextResponse(:final text) => params(text: text.trim()),
+    ChatSkipQuestionResponse() => params(skip: true),
+    ChatModelSelectionResponse(:final provider, :final modelId) => params(
+      provider: provider,
+      choice: modelId,
+    ),
+    ChatCancelPromptResponse() => params(cancel: true),
+  };
+}
 
 WireScreenError screenErrorToWire(ScreenCaptureFailure reason) {
   return switch (reason) {

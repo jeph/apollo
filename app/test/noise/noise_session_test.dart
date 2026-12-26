@@ -19,8 +19,7 @@ Future<NoiseSession> _makePendingResponderSession() async {
   return NoiseSession(
     compressor: rpcMessageCompressor(),
     cipher: await factory.create(
-      NoiseHandshakeConfig(
-        role: NoiseRole.responder,
+      NoiseResponderConfig(
         psk: Uint8List.fromList(List<int>.filled(32, 0x55)),
         localStaticPrivateKey: keyPair.privateKey,
       ),
@@ -37,22 +36,14 @@ _makeCompletedSessions({FramingConfig? framingConfig}) async {
   final initiator = NoiseSession(
     compressor: rpcMessageCompressor(),
     cipher: await factory.create(
-      NoiseHandshakeConfig(
-        role: NoiseRole.initiator,
-        psk: psk,
-        remoteStaticPublicKey: keyPair.publicKey,
-      ),
+      NoiseInitiatorConfig(psk: psk, remoteStaticPublicKey: keyPair.publicKey),
     ),
     framingConfig: framingConfig,
   );
   final responder = NoiseSession(
     compressor: rpcMessageCompressor(),
     cipher: await factory.create(
-      NoiseHandshakeConfig(
-        role: NoiseRole.responder,
-        psk: psk,
-        localStaticPrivateKey: keyPair.privateKey,
-      ),
+      NoiseResponderConfig(psk: psk, localStaticPrivateKey: keyPair.privateKey),
     ),
     framingConfig: framingConfig,
   );
@@ -65,29 +56,75 @@ _makeCompletedSessions({FramingConfig? framingConfig}) async {
 }
 
 void main() {
+  group('NoiseHandshakeConfig', () {
+    Matcher refusesLengthOf(String key) => throwsA(
+      isA<ArgumentError>()
+          .having((error) => error.name, 'name', key)
+          .having((error) => error.invalidValue, 'invalidValue', 31),
+    );
+
+    test('should refuse a PSK that is too short', () {
+      expect(
+        () => NoiseInitiatorConfig(
+          psk: Uint8List(31),
+          remoteStaticPublicKey: Uint8List(32),
+        ),
+        refusesLengthOf('psk'),
+      );
+      expect(
+        () => NoiseResponderConfig(
+          psk: Uint8List(31),
+          localStaticPrivateKey: Uint8List(32),
+        ),
+        refusesLengthOf('psk'),
+      );
+    });
+
+    test('should refuse a static key that is too short', () {
+      expect(
+        () => NoiseInitiatorConfig(
+          psk: Uint8List(32),
+          remoteStaticPublicKey: Uint8List(31),
+        ),
+        refusesLengthOf('remoteStaticPublicKey'),
+      );
+      expect(
+        () => NoiseResponderConfig(
+          psk: Uint8List(32),
+          localStaticPrivateKey: Uint8List(31),
+        ),
+        refusesLengthOf('localStaticPrivateKey'),
+      );
+    });
+  });
+
   group('NoiseSession refusals', () {
+    Future<void> startHandshake(
+      NoiseInitiatorConfig initiatorConfig,
+      NoiseResponderConfig responderConfig,
+    ) async {
+      final factory = CryptographyNoiseCipherFactory();
+      final initiator = await factory.create(initiatorConfig);
+      final responder = await factory.create(responderConfig);
+      await responder.readHandshakeMessage(
+        await initiator.writeHandshakeMessage(Uint8List(0)),
+      );
+    }
+
     test('should refuse handshake with wrong PSK', () async {
       final keyPair = await generateX25519KeyPair();
-      final factory = CryptographyNoiseCipherFactory();
-      final initiator = await factory.create(
-        NoiseHandshakeConfig(
-          role: NoiseRole.initiator,
-          psk: Uint8List.fromList(List<int>.filled(32, 0x11)),
-          remoteStaticPublicKey: keyPair.publicKey,
-        ),
-      );
-      final responder = await factory.create(
-        NoiseHandshakeConfig(
-          role: NoiseRole.responder,
-          psk: Uint8List.fromList(List<int>.filled(32, 0x22)),
-          localStaticPrivateKey: keyPair.privateKey,
-        ),
-      );
-
-      final msg1 = await initiator.writeHandshakeMessage(Uint8List(0));
 
       await expectLater(
-        responder.readHandshakeMessage(msg1),
+        startHandshake(
+          NoiseInitiatorConfig(
+            psk: Uint8List.fromList(List<int>.filled(32, 0x11)),
+            remoteStaticPublicKey: keyPair.publicKey,
+          ),
+          NoiseResponderConfig(
+            psk: Uint8List.fromList(List<int>.filled(32, 0x22)),
+            localStaticPrivateKey: keyPair.privateKey,
+          ),
+        ),
         throwsA(isA<NoiseHandshakeFailedException>()),
       );
     });
@@ -96,27 +133,18 @@ void main() {
       final realKeyPair = await generateX25519KeyPair();
       final wrongKeyPair = await generateX25519KeyPair();
       final psk = Uint8List.fromList(List<int>.filled(32, 0x33));
-      final factory = CryptographyNoiseCipherFactory();
-
-      final initiator = await factory.create(
-        NoiseHandshakeConfig(
-          role: NoiseRole.initiator,
-          psk: psk,
-          remoteStaticPublicKey: wrongKeyPair.publicKey,
-        ),
-      );
-      final responder = await factory.create(
-        NoiseHandshakeConfig(
-          role: NoiseRole.responder,
-          psk: psk,
-          localStaticPrivateKey: realKeyPair.privateKey,
-        ),
-      );
-
-      final msg1 = await initiator.writeHandshakeMessage(Uint8List(0));
 
       await expectLater(
-        responder.readHandshakeMessage(msg1),
+        startHandshake(
+          NoiseInitiatorConfig(
+            psk: psk,
+            remoteStaticPublicKey: wrongKeyPair.publicKey,
+          ),
+          NoiseResponderConfig(
+            psk: psk,
+            localStaticPrivateKey: realKeyPair.privateKey,
+          ),
+        ),
         throwsA(isA<NoiseHandshakeFailedException>()),
       );
     });
@@ -124,29 +152,20 @@ void main() {
     test('should refuse handshake with mismatched prologue', () async {
       final keyPair = await generateX25519KeyPair();
       final psk = Uint8List.fromList(List<int>.filled(32, 0x44));
-      final factory = CryptographyNoiseCipherFactory();
-
-      final initiator = await factory.create(
-        NoiseHandshakeConfig(
-          role: NoiseRole.initiator,
-          psk: psk,
-          remoteStaticPublicKey: keyPair.publicKey,
-          prologue: Uint8List.fromList(utf8.encode('prologue-a')),
-        ),
-      );
-      final responder = await factory.create(
-        NoiseHandshakeConfig(
-          role: NoiseRole.responder,
-          psk: psk,
-          localStaticPrivateKey: keyPair.privateKey,
-          prologue: Uint8List.fromList(utf8.encode('prologue-b')),
-        ),
-      );
-
-      final msg1 = await initiator.writeHandshakeMessage(Uint8List(0));
 
       await expectLater(
-        responder.readHandshakeMessage(msg1),
+        startHandshake(
+          NoiseInitiatorConfig(
+            psk: psk,
+            remoteStaticPublicKey: keyPair.publicKey,
+            prologue: Uint8List.fromList(utf8.encode('prologue-a')),
+          ),
+          NoiseResponderConfig(
+            psk: psk,
+            localStaticPrivateKey: keyPair.privateKey,
+            prologue: Uint8List.fromList(utf8.encode('prologue-b')),
+          ),
+        ),
         throwsA(isA<NoiseHandshakeFailedException>()),
       );
     });
@@ -227,15 +246,13 @@ void main() {
         final (initTransport, respTransport) = makeChannelPair();
 
         final initCipher = await factory.create(
-          NoiseHandshakeConfig(
-            role: NoiseRole.initiator,
+          NoiseInitiatorConfig(
             psk: psk,
             remoteStaticPublicKey: keyPair.publicKey,
           ),
         );
         final respCipher = await factory.create(
-          NoiseHandshakeConfig(
-            role: NoiseRole.responder,
+          NoiseResponderConfig(
             psk: psk,
             localStaticPrivateKey: keyPair.privateKey,
           ),

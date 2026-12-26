@@ -263,16 +263,40 @@ final class DriftMessageRepository(
       serverMessageId: message.serverMessageId,
     );
 
-    final match = await _resolveExistingRow(message);
-    if (match == null) {
-      return await _insertNewRow(message);
-    }
-    return await _updateExistingRow(
-      existing: match,
-      incoming: message,
-      serverMessageId: message.serverMessageId ?? match.serverMessageId,
-      clientMessageId: message.clientMessageId ?? match.clientMessageId,
+    final existing = await _resolveExistingRow(message);
+    final body = messageBodyToStorage(message);
+    final fields = MessagesTableCompanion.insert(
+      conversationId: message.conversationId,
+      serverMessageId: Value(
+        message.serverMessageId ?? existing?.serverMessageId,
+      ),
+      clientMessageId: Value(
+        message.clientMessageId ?? existing?.clientMessageId,
+      ),
+      role: body.role,
+      content: body.content,
+      attachmentsJson: Value(encodeMessageAttachments(message.attachments)),
+      spokenLinesJson: Value(spokenLinesToJson(message.spokenLines)),
+      createdAtMs: toUtcEpochMs(message.createdAt),
     );
+    final steps = message.steps;
+    if (existing == null) {
+      final localId = await _db.into(_db.messagesTable).insert(fields);
+      if (steps != null && steps.isNotEmpty) {
+        await _insertMessageSteps(localId, steps);
+      }
+      return localId;
+    }
+    final next = existing.copyWithCompanion(fields);
+    if (next != existing) await _db.update(_db.messagesTable).replace(next);
+    if (steps != null) {
+      await _replaceMessageSteps(
+        existing.localId,
+        previous: await listSteps(existing.localId),
+        next: steps,
+      );
+    }
+    return existing.localId;
   }
 
   Future<MessageRow?> _resolveExistingRow(IncomingChatMessage message) async {
@@ -292,62 +316,6 @@ final class DriftMessageRepository(
       await _deleteRowByLocalId(existingByClient.localId);
     }
     return existingByServer ?? existingByClient;
-  }
-
-  Future<int> _insertNewRow(IncomingChatMessage message) async {
-    final body = messageBodyToStorage(message);
-    final insertedLocalId = await _db
-        .into(_db.messagesTable)
-        .insert(
-          MessagesTableCompanion.insert(
-            conversationId: message.conversationId,
-            serverMessageId: Value(message.serverMessageId),
-            clientMessageId: Value(message.clientMessageId),
-            role: body.role,
-            content: body.content,
-            attachmentsJson: Value(
-              encodeMessageAttachments(message.attachments),
-            ),
-            spokenLinesJson: Value(spokenLinesToJson(message.spokenLines)),
-            createdAtMs: toUtcEpochMs(message.createdAt),
-          ),
-        );
-    final initialSteps = message.steps ?? const <ActivityStep>[];
-    if (initialSteps.isNotEmpty) {
-      await _insertMessageSteps(insertedLocalId, initialSteps);
-    }
-    return insertedLocalId;
-  }
-
-  Future<int> _updateExistingRow({
-    required MessageRow existing,
-    required IncomingChatMessage incoming,
-    required int? serverMessageId,
-    required String? clientMessageId,
-  }) async {
-    final body = messageBodyToStorage(incoming);
-    final next = MessageRow(
-      localId: existing.localId,
-      conversationId: incoming.conversationId,
-      serverMessageId: serverMessageId,
-      clientMessageId: clientMessageId,
-      role: body.role,
-      content: body.content,
-      attachmentsJson: encodeMessageAttachments(incoming.attachments),
-      spokenLinesJson: spokenLinesToJson(incoming.spokenLines),
-      createdAtMs: toUtcEpochMs(incoming.createdAt),
-    );
-    if (next != existing) {
-      await _db.update(_db.messagesTable).replace(next);
-    }
-    if (incoming.steps case final steps?) {
-      await _replaceMessageSteps(
-        existing.localId,
-        previous: await listSteps(existing.localId),
-        next: steps,
-      );
-    }
-    return existing.localId;
   }
 
   Future<void> _replaceMessageSteps(

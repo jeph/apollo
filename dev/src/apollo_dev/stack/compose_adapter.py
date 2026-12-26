@@ -148,56 +148,41 @@ class DockerComposeAdapter:
         args: list[str] = ["logs", f"--tail={tail}"]
         if service is not None:
             args.append(service)
-        return self._run_passthrough(project, tuple(args))
+        return self._run_compose(project, tuple(args)).returncode
 
     def exec_hermes(self, project: str, command: tuple[str, ...]) -> int:
-        return self._run_passthrough(project, (*_EXEC_AS_HERMES, *command))
+        args = (*_EXEC_AS_HERMES, *command)
+        return self._run_compose(project, args).returncode
 
     def read_hermes(self, project: str, command: tuple[str, ...]) -> str:
         failure = f"{' '.join(command)} failed"
         return self._read(project, (*_EXEC_AS_HERMES, *command), failure)
 
-    def _resolve_docker_binary(self) -> str:
-        resolved = shutil.which("docker")
-        if resolved is None:
-            msg = "Docker CLI ('docker') was not found on PATH."
-            raise domain.CommandFailedError(msg)
-        return resolved
-
-    def _compose_argv(self, project: str, args: tuple[str, ...]) -> list[str]:
-        return [
-            self._resolve_docker_binary(),
-            "compose",
-            "-p",
-            project,
-            "-f",
-            str(self._compose_file),
-            *args,
-        ]
-
-    def _run_docker(
+    def _run_compose(
         self,
-        argv: list[str],
+        project: str,
+        args: tuple[str, ...],
         *,
         capture_output: bool = False,
-        stdout: TextIO | None = None,
-        stderr: TextIO | None = None,
+        output: TextIO | None = None,
         settings: Mapping[str, str] | None = None,
     ) -> subprocess.CompletedProcess[str]:
+        docker = shutil.which("docker")
+        if docker is None:
+            msg = "Docker CLI ('docker') was not found on PATH."
+            raise domain.CommandFailedError(msg)
         return subprocess.run(  # noqa: S603 -- validated docker compose args
-            argv,
+            [docker, "compose", "-p", project, "-f", str(self._compose_file), *args],
             check=False,
             capture_output=capture_output,
-            stdout=stdout,
-            stderr=stderr,
+            stdout=output,
+            stderr=output,
             text=True,
             env=None if settings is None else {**os.environ, **settings},
         )
 
     def _read(self, project: str, args: tuple[str, ...], failure: str) -> str:
-        completed = self._run_docker(
-            self._compose_argv(project, args), capture_output=True
-        )
+        completed = self._run_compose(project, args, capture_output=True)
         if completed.returncode != 0:
             detail = completed.stderr.strip() or completed.stdout.strip()
             msg = f"{failure} in project {project!r}: {detail}"
@@ -210,11 +195,8 @@ class DockerComposeAdapter:
         args: tuple[str, ...],
         settings: Mapping[str, str] | None = None,
     ) -> None:
-        completed = self._run_docker(
-            self._compose_argv(project, args),
-            stdout=self._stderr,
-            stderr=self._stderr,
-            settings=settings,
+        completed = self._run_compose(
+            project, args, output=self._stderr, settings=settings
         )
         if completed.returncode != 0:
             msg = (
@@ -222,7 +204,3 @@ class DockerComposeAdapter:
                 f"with exit code {completed.returncode}."
             )
             raise domain.CommandFailedError(msg)
-
-    def _run_passthrough(self, project: str, args: tuple[str, ...]) -> int:
-        completed = self._run_docker(self._compose_argv(project, args))
-        return completed.returncode

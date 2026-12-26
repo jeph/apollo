@@ -34,6 +34,7 @@ use tokio::time;
 use crate::admission::{Connection, Role};
 use crate::mailbox::control_rpc;
 use crate::mailbox::control_rpc::ControlAction;
+use crate::mailbox::domain::AppConnect;
 use crate::mailbox::domain::AppIdentity;
 use crate::mailbox::domain::AppSessionError;
 use crate::mailbox::domain::DeviceId;
@@ -44,8 +45,7 @@ use crate::mailbox::domain::MailboxConfig;
 use crate::mailbox::domain::MailboxId;
 use crate::mailbox::domain::MailboxRegistry;
 use crate::mailbox::domain::PairingChallengeId;
-use crate::mailbox::domain::PendingAppSession;
-use crate::mailbox::domain::PluginControlCommand;
+use crate::mailbox::domain::PendingPeer;
 use crate::mailbox::domain::SessionId;
 use crate::mailbox::domain::SessionRejection;
 use crate::mailbox::heartbeat::{DataHeartbeat, Heartbeat, Incoming, Tick};
@@ -346,21 +346,19 @@ async fn upgrade_plugin_control(
     Extension(connection): Extension<Connection>,
     headers: HeaderMap,
     State(control): State<Arc<ControlState>>,
-) -> Response {
-    let source = match connection.admit(&headers, Role::Control) {
-        Ok(source) => source,
-        Err(status) => return status.into_response(),
-    };
+) -> Result<Response, StatusCode> {
+    let source = connection.admit(&headers, Role::Control)?;
     let config = control.registry.config();
 
-    bounded_socket(ws, MAX_CONTROL_MESSAGE_BYTES).on_upgrade(move |mut socket| async move {
+    let ws = bounded_socket(ws, MAX_CONTROL_MESSAGE_BYTES);
+    Ok(ws.on_upgrade(move |mut socket| async move {
         let Some(mailbox) = proof::control(&mut socket, config.proof_timeout).await else {
             connection.authentication_failed();
             return;
         };
         connection.established();
         handle_plugin_control(socket, mailbox, source, control).await;
-    })
+    }))
 }
 
 async fn upgrade_plugin_data(
@@ -368,20 +366,19 @@ async fn upgrade_plugin_data(
     Extension(connection): Extension<Connection>,
     headers: HeaderMap,
     State(registry): State<Arc<MailboxRegistry<WebSocket>>>,
-) -> Response {
-    if let Err(status) = connection.admit(&headers, Role::Data) {
-        return status.into_response();
-    }
+) -> Result<Response, StatusCode> {
+    connection.admit(&headers, Role::Data)?;
     let config = registry.config();
 
-    bounded_socket(ws, MAX_DATA_MESSAGE_BYTES).on_upgrade(move |mut socket| async move {
+    let ws = bounded_socket(ws, MAX_DATA_MESSAGE_BYTES);
+    Ok(ws.on_upgrade(move |mut socket| async move {
         let Some((mailbox, session)) = proof::data(&mut socket, config.proof_timeout).await else {
             connection.authentication_failed();
             return;
         };
         connection.established();
         handle_plugin_data(socket, mailbox, session, registry, connection).await;
-    })
+    }))
 }
 
 async fn upgrade_app_data(
@@ -391,27 +388,20 @@ async fn upgrade_app_data(
     Path(raw_mailbox_id): Path<String>,
     Query(query): Query<AppConnectQuery>,
     State(registry): State<Arc<MailboxRegistry<WebSocket>>>,
-) -> Response {
-    if let Err(status) = connection.admit(&headers, Role::App) {
-        return status.into_response();
-    }
-    let mailbox_id = match MailboxId::new(raw_mailbox_id) {
-        Ok(id) => id,
-        Err(error) => return bad_request_response(&error.to_string()),
-    };
-    let Some(handshake) = app_handshake(&headers) else {
-        return bad_request_response("a Noise handshake is required");
-    };
-    let identity = match query.identity() {
-        Ok(identity) => identity,
-        Err(response) => return response,
-    };
+) -> axum::response::Result<Response> {
+    connection.admit(&headers, Role::App)?;
+    let mailbox_id =
+        MailboxId::new(raw_mailbox_id).map_err(|error| bad_request_response(&error.to_string()))?;
+    let handshake = app_handshake(&headers)
+        .ok_or_else(|| bad_request_response("a Noise handshake is required"))?;
+    let identity = query.identity()?;
 
-    bounded_socket(ws, MAX_DATA_MESSAGE_BYTES).on_upgrade(move |socket| {
+    let ws = bounded_socket(ws, MAX_DATA_MESSAGE_BYTES);
+    Ok(ws.on_upgrade(move |socket| {
         handle_app_data(
             socket, mailbox_id, identity, handshake, registry, connection,
         )
-    })
+    }))
 }
 
 fn app_handshake(headers: &HeaderMap) -> Option<Bytes> {
@@ -509,7 +499,7 @@ async fn write_control(
 async fn drive_control<E>(
     mut reader: impl Stream<Item = Result<Message, E>> + Unpin,
     writer: impl Sink<Message> + Unpin,
-    mut commands: mpsc::Receiver<PluginControlCommand>,
+    mut commands: mpsc::Receiver<AppConnect>,
     control: &ControlState,
     mailbox: &MailboxId,
     source: IpAddr,
@@ -611,16 +601,12 @@ async fn handle_app_data(
         }
     };
 
-    let session_id = pending.session_id.clone();
     tracing::debug!("app session waiting for plugin data websocket");
 
     let mut plugin_socket =
         match wait_for_plugin_peer(&mut app_socket, pending, registry.config()).await {
             Ok(plugin_socket) => plugin_socket,
             Err(close) => {
-                registry
-                    .cancel_pending_session(&mailbox_id, &session_id)
-                    .await;
                 if let Some(reason) = close {
                     close_socket(&mut app_socket, reason).await;
                 }
@@ -643,17 +629,16 @@ async fn handle_app_data(
 
 async fn wait_for_plugin_peer(
     app_socket: &mut WebSocket,
-    pending: PendingAppSession<WebSocket>,
+    mut pending: PendingPeer<WebSocket>,
     config: MailboxConfig,
 ) -> Result<WebSocket, Option<RelayClose>> {
-    let mut peer_rx = pending.peer_rx;
     let timeout = time::sleep(config.connect_timeout);
     tokio::pin!(timeout);
 
     loop {
         tokio::select! {
             biased;
-            peer_result = &mut peer_rx => {
+            peer_result = &mut pending => {
                 return match peer_result {
                     Ok(Ok(plugin_socket)) => Ok(plugin_socket),
                     Err(_) => Err(Some(RelayClose::PluginOffline)),
@@ -815,6 +800,7 @@ mod mailbox_ws {
 
     use super::MAX_CONCURRENT_PUSHES;
     use super::router;
+    use crate::admission::Limits;
     use crate::mailbox::domain::MAX_PUSHES_PER_MAILBOX;
     use crate::mailbox::domain::MailboxConfig;
     use crate::mailbox::domain::MailboxId;
@@ -854,6 +840,15 @@ mod mailbox_ws {
         Ok(Builder::new(NOISE.parse()?).generate_keypair()?)
     }
 
+    fn mailbox_id(keys: &Keypair) -> String {
+        URL_SAFE_NO_PAD.encode(
+            Sha256::new()
+                .chain_update(b"apollo-mailbox-v1:")
+                .chain_update(&keys.public)
+                .finalize(),
+        )
+    }
+
     fn proof(
         keys: &Keypair,
         role: &str,
@@ -875,44 +870,33 @@ mod mailbox_ws {
         addr: SocketAddr,
         keys: Keypair,
         mailbox: String,
-        shutdown_tx: Option<oneshot::Sender<()>>,
+        shutdown_tx: oneshot::Sender<()>,
         task: tokio::task::JoinHandle<()>,
     }
 
     impl TestRelay {
         async fn start(config: MailboxConfig) -> Result<Self, Box<dyn Error>> {
-            Self::start_with_sender(config, None).await
+            Self::start_with_limits(config, None, Limits::default()).await
         }
 
         async fn with_push() -> Result<(Self, PushAttempts), Box<dyn Error>> {
             let (sender, attempts) = mpsc::unbounded_channel();
-            let relay = Self::start_with_sender(
+            let relay = Self::start_with_limits(
                 MailboxConfig::default(),
                 Some(Arc::new(TestPushSender(sender))),
+                Limits::default(),
             )
             .await?;
             Ok((relay, attempts))
         }
 
-        async fn start_with_sender(
-            config: MailboxConfig,
-            push: Option<Arc<dyn PushSender>>,
-        ) -> Result<Self, Box<dyn Error>> {
-            Self::start_with_limits(config, push, crate::admission::Limits::default()).await
-        }
-
         async fn start_with_limits(
             config: MailboxConfig,
             push: Option<Arc<dyn PushSender>>,
-            limits: crate::admission::Limits,
+            limits: Limits,
         ) -> Result<Self, Box<dyn Error>> {
             let keys = keypair()?;
-            let mailbox = URL_SAFE_NO_PAD.encode(
-                Sha256::new()
-                    .chain_update(b"apollo-mailbox-v1:")
-                    .chain_update(&keys.public)
-                    .finalize(),
-            );
+            let mailbox = mailbox_id(&keys);
             let listener = TcpListener::bind("127.0.0.1:0").await?;
             let addr = listener.local_addr()?;
             let registry = Arc::new(MailboxRegistry::<WebSocket>::new(
@@ -938,7 +922,7 @@ mod mailbox_ws {
                 addr,
                 keys,
                 mailbox,
-                shutdown_tx: Some(shutdown_tx),
+                shutdown_tx,
                 task,
             })
         }
@@ -1011,10 +995,8 @@ mod mailbox_ws {
             Ok(ws)
         }
 
-        async fn stop(mut self) -> Result<(), Box<dyn Error>> {
-            if let Some(tx) = self.shutdown_tx.take() {
-                let _ = tx.send(());
-            }
+        async fn stop(self) -> Result<(), Box<dyn Error>> {
+            let _ = self.shutdown_tx.send(());
             self.task.await?;
             Ok(())
         }
@@ -1207,8 +1189,7 @@ mod mailbox_ws {
         let close_code = read_close_code(&mut app_ws).await?;
 
         assert_eq!(close_code, 4404);
-        relay.stop().await?;
-        Ok(())
+        relay.stop().await
     }
 
     #[tokio::test]
@@ -1242,36 +1223,31 @@ mod mailbox_ws {
 
         let opaque_app_payload = vec![0x00, 0xff, 0xfe, 0x80, 0x01, 0x42];
         app_ws
-            .send(ClientMessage::Binary(TungsteniteBytes::from(
-                opaque_app_payload.clone(),
-            )))
+            .send(ClientMessage::binary(opaque_app_payload.clone()))
             .await?;
         assert_eq!(
             next_message(&mut plugin_ws).await?,
-            ClientMessage::Binary(TungsteniteBytes::from(opaque_app_payload))
+            ClientMessage::binary(opaque_app_payload)
         );
 
         let noise_max_payload = vec![0xa5_u8; 65_535];
         plugin_ws
-            .send(ClientMessage::Binary(TungsteniteBytes::from(
-                noise_max_payload.clone(),
-            )))
+            .send(ClientMessage::binary(noise_max_payload.clone()))
             .await?;
         assert_eq!(
             next_message(&mut app_ws).await?,
-            ClientMessage::Binary(TungsteniteBytes::from(noise_max_payload))
+            ClientMessage::binary(noise_max_payload)
         );
 
         app_ws
-            .send(ClientMessage::Binary(TungsteniteBytes::new()))
+            .send(ClientMessage::binary(TungsteniteBytes::new()))
             .await?;
         assert_eq!(
             next_message(&mut plugin_ws).await?,
-            ClientMessage::Binary(TungsteniteBytes::new())
+            ClientMessage::binary(TungsteniteBytes::new())
         );
 
-        relay.stop().await?;
-        Ok(())
+        relay.stop().await
     }
 
     async fn reject(control: &mut ClientWs, session: &str, reason: &str) -> Result<(), WsError> {
@@ -1368,7 +1344,7 @@ mod mailbox_ws {
     #[tokio::test]
     async fn should_not_spend_the_upgrade_budget_on_data_sockets_that_attach()
     -> Result<(), Box<dyn Error>> {
-        let limits = crate::admission::Limits::from_env(|key| match key {
+        let limits = Limits::from_env(|key| match key {
             "RELAY_UPGRADE_BURST" => Some("4".to_owned()),
             "RELAY_UPGRADES_PER_MINUTE" => Some("1".to_owned()),
             _ => None,
@@ -1474,8 +1450,7 @@ mod mailbox_ws {
             .await?;
         assert_eq!(read_close_code(&mut late_plugin_ws).await?, 4410);
 
-        relay.stop().await?;
-        Ok(())
+        relay.stop().await
     }
 
     #[tokio::test]
@@ -1538,8 +1513,7 @@ mod mailbox_ws {
         let second_session = next_session(&mut second_control).await?;
         let _data = relay.data(&second_session).await?;
 
-        relay.stop().await?;
-        Ok(())
+        relay.stop().await
     }
 
     #[tokio::test]
@@ -1563,8 +1537,7 @@ mod mailbox_ws {
             "expected peer close after text frame rejection, got {plugin_end:?}"
         );
 
-        relay.stop().await?;
-        Ok(())
+        relay.stop().await
     }
 
     #[tokio::test]
@@ -1585,8 +1558,7 @@ mod mailbox_ws {
             .await?;
 
         assert_eq!(read_close_code(&mut plugin_ws).await?, 4000);
-        relay.stop().await?;
-        Ok(())
+        relay.stop().await
     }
 
     #[tokio::test]
@@ -1623,27 +1595,22 @@ mod mailbox_ws {
         let mut plugin_two = relay.data(session_two).await?;
 
         app_one
-            .send(ClientMessage::Binary(TungsteniteBytes::from_static(
-                b"from-app-1",
-            )))
+            .send(ClientMessage::binary(b"from-app-1".as_slice()))
             .await?;
         app_two
-            .send(ClientMessage::Binary(TungsteniteBytes::from_static(
-                b"from-app-2",
-            )))
+            .send(ClientMessage::binary(b"from-app-2".as_slice()))
             .await?;
 
         assert_eq!(
             next_message(&mut plugin_one).await?,
-            ClientMessage::Binary(TungsteniteBytes::from_static(b"from-app-1"))
+            ClientMessage::binary(b"from-app-1".as_slice())
         );
         assert_eq!(
             next_message(&mut plugin_two).await?,
-            ClientMessage::Binary(TungsteniteBytes::from_static(b"from-app-2"))
+            ClientMessage::binary(b"from-app-2".as_slice())
         );
 
-        relay.stop().await?;
-        Ok(())
+        relay.stop().await
     }
 
     async fn send_json(ws: &mut ClientWs, value: &Value) -> Result<(), WsError> {
@@ -2259,12 +2226,7 @@ mod mailbox_ws {
         let mut pending = Vec::new();
         while pending.len() < MAX_CONCURRENT_PUSHES {
             let keys = keypair()?;
-            let mailbox = URL_SAFE_NO_PAD.encode(
-                Sha256::new()
-                    .chain_update(b"apollo-mailbox-v1:")
-                    .chain_update(&keys.public)
-                    .finalize(),
-            );
+            let mailbox = mailbox_id(&keys);
             let mut ws = relay.prove(&keys, CONTROL, &[]).await?;
             assert_ready(&mut ws).await?;
             let count = (MAX_CONCURRENT_PUSHES - pending.len()).min(MAX_PUSHES_PER_MAILBOX);
@@ -2384,9 +2346,8 @@ mod mailbox_ws {
     #[tokio::test]
     async fn should_count_both_bridged_sockets_until_disconnect_and_release_their_capacity()
     -> Result<(), Box<dyn Error>> {
-        let limits = crate::admission::Limits::from_env(|key| {
-            (key == "RELAY_MAX_WEBSOCKETS").then(|| "3".to_owned())
-        })?;
+        let limits =
+            Limits::from_env(|key| (key == "RELAY_MAX_WEBSOCKETS").then(|| "3".to_owned()))?;
         let relay = TestRelay::start_with_limits(MailboxConfig::default(), None, limits).await?;
         let mut control = relay.control().await?;
         let mut app = relay.app(PHONE).await?;
@@ -2449,8 +2410,7 @@ mod mailbox_ws {
             );
         }
 
-        relay.stop().await?;
-        Ok(())
+        relay.stop().await
     }
 
     #[tokio::test]
@@ -2476,7 +2436,6 @@ mod mailbox_ws {
             );
         }
 
-        relay.stop().await?;
-        Ok(())
+        relay.stop().await
     }
 }

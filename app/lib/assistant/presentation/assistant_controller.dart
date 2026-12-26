@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:apollo/appearance/domain/appearance_mode.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
@@ -19,9 +18,6 @@ import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart'
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
-import 'package:apollo/live/domain/live_chat.dart';
-import 'package:apollo/live/domain/live_state.dart';
-import 'package:apollo/live/domain/screen_sharing.dart';
 import 'package:apollo/phone_control/domain/phone_bridge.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/phone_control/domain/phone_control_preferences.dart';
@@ -33,16 +29,6 @@ typedef AssistantAppRequest = ({String? conversationId, String? notice});
 typedef _Draft = ({String text, List<OutgoingAttachment> attachments});
 
 typedef _Look = ({bool coversNavigationBar, OrbPlace? seat});
-typedef _Frame = ({
-  AssistantMood mood,
-  String? title,
-  bool keepsBubble,
-  AppearanceMode appearance,
-  _Look look,
-  BubbleLook? live,
-  LiveApproval? approval,
-  ScreenSharing? sharing,
-});
 
 final class _Question({
   required final ChatController chat,
@@ -58,10 +44,9 @@ final class _Errand({
   required final Future<void> delivery,
 }) {
   bool _wasWorking = chat.isActiveConversationWorking;
-  bool _hasEnded = false;
 
   /// Whether a turn ended. Without a connection that isn't known yet.
-  bool get hasEnded => _hasEnded;
+  bool hasEnded = false;
 
   bool get needsConnection =>
       chat.isActiveConversationWorking ||
@@ -70,13 +55,9 @@ final class _Errand({
   void follow() {
     final isWorking = chat.isActiveConversationWorking;
     if (isWorking && !_wasWorking) question?.started = true;
-    if (!isWorking && _wasWorking && chat.isConnected) {
-      _hasEnded = true;
-    }
+    if (!isWorking && _wasWorking && chat.isConnected) hasEnded = true;
     _wasWorking = isWorking;
   }
-
-  void end() => _hasEnded = true;
 
   void dispose() => unawaited(delivery.whenComplete(chat.dispose));
 }
@@ -149,7 +130,7 @@ final class AssistantController({
   bool _hasScreenAccess = false;
   bool _mayOfferScreenAccess = false;
   _Look? _look;
-  _Frame? _rendered;
+  AssistantFrame? _rendered;
 
   final _questions = <_Question>[];
   final _errands = <_Errand>[];
@@ -271,7 +252,7 @@ final class AssistantController({
       return true;
     }
     return question != null &&
-        !_hasFailed(question) &&
+        !_answerTo(question).failed &&
         (!question.started || !_chat.connectionSnapshot.isConnected);
   }
 
@@ -503,7 +484,12 @@ final class AssistantController({
   /// can move elsewhere.
   Future<void> settle() => _delivery;
 
-  Future<void> stopWork() => _stop();
+  Future<void> stopWork() async {
+    _isStopping = true;
+    _askedMessageIds.remove(_currentQuestionId(_chat));
+    _changed();
+    if (_chat.isActiveConversationWorking) await _stopRunningTurn();
+  }
 
   Future<void> close() => _request(_platform.close);
 
@@ -631,7 +617,7 @@ final class AssistantController({
   /// If no call starts, a new chat opens there, with the reason above it.
   Future<void> _startInApp() async {
     if (asksInApp) return;
-    if (_startsWithGesture && !isLive) {
+    if (_live.startsWithGesture && !isLive) {
       unawaited(_prepareScreenAccess());
       startNewChat();
       if (await startLive()) return;
@@ -641,8 +627,6 @@ final class AssistantController({
     _appRequests.add((conversationId: null, notice: null));
     _changed();
   }
-
-  bool get _startsWithGesture => _live.startsWithGesture;
 
   /// Takes the phone back from what was said in a call. Hermes may finish what
   /// was typed, with the phone if it needs that.
@@ -701,7 +685,7 @@ final class AssistantController({
     _mayOfferScreenAccess = false;
     unawaited(_prepareScreenAccess());
     if (startsOver) _emptyRow();
-    if (!resume && _startsWithGesture) {
+    if (!resume && _live.startsWithGesture) {
       _isOpeningLive = true;
       startNewChat();
       unawaited(startLive());
@@ -918,7 +902,7 @@ final class AssistantController({
       } else {
         _putBack(drafts, question.chat, text, attachments);
         for (final errand in _errands) {
-          if (errand.question == question) errand.end();
+          if (errand.question == question) errand.hasEnded = true;
         }
         question.started = true;
         _questions.remove(question);
@@ -985,13 +969,6 @@ final class AssistantController({
       if (!joinsOtherTurn) _askedMessageIds.add(id);
     }
     return true;
-  }
-
-  Future<void> _stop() async {
-    _isStopping = true;
-    _askedMessageIds.remove(_currentQuestionId(_chat));
-    _changed();
-    if (_chat.isActiveConversationWorking) await _stopRunningTurn();
   }
 
   Future<void> _stopRunningTurn() async {
@@ -1090,8 +1067,6 @@ final class AssistantController({
     if (_answerTo(question).reply != null) _questions.clear();
   }
 
-  bool _hasFailed(_Question question) => _answerTo(question).failed;
-
   ({bool failed, ChatMessage? reply}) _answerTo(_Question question) {
     ChatMessage? reply;
     for (final entry in question.chat.activeTimeline.reversed) {
@@ -1131,10 +1106,11 @@ final class AssistantController({
     if (look == null) return;
     final frame = (
       mood: mood,
+      appearance: _appearance.mode,
+      coversNavigationBar: look.coversNavigationBar,
       title: _title,
       keepsBubble: _keepsBubble,
-      appearance: _appearance.mode,
-      look: look,
+      seat: look.seat,
       live: live,
       approval: _live.approval,
       sharing: _live.sharing,
@@ -1144,19 +1120,9 @@ final class AssistantController({
     unawaited(_showFrame(frame));
   }
 
-  Future<void> _showFrame(_Frame frame) async {
+  Future<void> _showFrame(AssistantFrame frame) async {
     try {
-      await _platform.render(
-        mood: frame.mood,
-        appearance: frame.appearance,
-        coversNavigationBar: frame.look.coversNavigationBar,
-        title: frame.title,
-        keepsBubble: frame.keepsBubble,
-        seat: frame.look.seat,
-        live: frame.live,
-        approval: frame.approval,
-        sharing: frame.sharing,
-      );
+      await _platform.render(frame);
     } on AssistantFailure {
       _rendered = null;
     }

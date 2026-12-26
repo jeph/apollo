@@ -1,5 +1,4 @@
 import 'package:apollo/chat/domain/chat_exceptions.dart';
-import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
@@ -14,18 +13,12 @@ final class const RpcPushRevocation({
       throw const ChatGatewayUnavailableException(
         'Could not clear push authorization',
       );
-    } on NoiseSessionException {
-      throw const ChatGatewayUnavailableException(
-        'Could not clear push authorization',
-      );
     }
   }
 
   Future<void> _clearGrant(PairedGateway gateway) async {
     final connected = await _connectionService.connectAndNegotiate(
       target: gateway.toConnectionTarget(),
-      psk: gateway.deviceSecret,
-      remoteStaticPublicKey: gateway.pluginPublicKey,
     );
     try {
       await connected.clearPush();

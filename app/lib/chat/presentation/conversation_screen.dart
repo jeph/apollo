@@ -118,9 +118,7 @@ class const ConversationScreen({
       onOpenMenu: onOpenMenu,
       onStartNewConversation: controller.startNewConversation,
       onSubmitMessage: controller.submitMessage,
-      onStopTurn: () async {
-        await controller.stopActiveTurn();
-      },
+      onStopTurn: controller.stopActiveTurn,
       onRespondToPrompt: onRespondToPrompt ?? controller.respondToPrompt,
       onRetryOutboxMessage:
           onRetryOutboxMessage ?? controller.retryOutboxMessage,
@@ -543,22 +541,68 @@ class _ConversationScreenState()
     };
   }
 
+  _ConversationRows _buildRows() {
+    final ConversationScreen(
+      :timeline,
+      :inboxCard,
+      :streamingText,
+      :liveActivitySteps,
+      :activePrompt,
+      :failedTurn,
+      :isLoadingOlderHistory,
+    ) = widget;
+    final seed = widget.canLoadOlderHistory || isLoadingOlderHistory
+        ? null
+        : inboxCard;
+    final rows = _ConversationRows(timeline, seed);
+    if (isLoadingOlderHistory) {
+      rows.insert(0, const _OlderHistoryRow());
+    } else if (seed != null) {
+      rows.insert(0, _InboxSeedRow(seed));
+    }
+    if (!widget.reachesNewest) return rows;
+    final lastEntry = timeline.lastOrNull;
+    final hasAssistantFailureText =
+        lastEntry is PersistedMessageEntry &&
+        lastEntry.message.role == ChatMessageRole.assistant;
+    if (activePrompt?.content case ChatChoicePickerPrompt(isOffer: true)) {
+      final index = hasAssistantFailureText ? rows.length - 1 : rows.length;
+      rows.insert(index, const _UsageLimitRow());
+      return rows;
+    }
+
+    final turnBoundPrompt =
+        activePrompt != null && activePrompt.kind.isHermesWaiting
+        ? activePrompt
+        : null;
+    final hasActivity = streamingText != null
+        ? liveActivitySteps != null
+        : widget.isWorking;
+    final showActivity = hasActivity || turnBoundPrompt != null;
+    if (showActivity) {
+      rows.add(
+        _LiveActivityTailRow(
+          steps: liveActivitySteps,
+          activePrompt: turnBoundPrompt,
+        ),
+      );
+    }
+    if (streamingText != null) {
+      rows.add(_StreamingTailRow(streamingText: streamingText));
+    } else if (!showActivity && failedTurn != null && activePrompt == null) {
+      rows.add(
+        _FailedTurnTailRow(
+          failedTurn: failedTurn,
+          showFallbackError: !hasAssistantFailureText,
+        ),
+      );
+    }
+    return rows;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final rows = _buildConversationRows(
-      timeline: widget.timeline,
-      seed: widget.canLoadOlderHistory || widget.isLoadingOlderHistory
-          ? null
-          : widget.inboxCard,
-      streamingText: widget.streamingText,
-      liveActivitySteps: widget.liveActivitySteps,
-      activePrompt: widget.activePrompt,
-      failedTurn: widget.failedTurn,
-      isWorking: widget.isWorking,
-      isLoadingOlderHistory: widget.isLoadingOlderHistory,
-      reachesNewest: widget.reachesNewest,
-    );
-
+    final rows = _buildRows();
     final onOpenMenu = widget.onOpenMenu;
     if (onOpenMenu == null) {
       return Padding(
@@ -976,13 +1020,13 @@ typedef _Bookmark = ({
   bool inReply,
 });
 
-typedef _ReadingPosition = ({
-  RenderBox message,
-  double start,
-  double end,
-  double height,
-  double hidden,
-  double width,
+final class _ReadingPosition({
+  required final RenderBox message,
+  required var double start,
+  required var double end,
+  required final double height,
+  required final double hidden,
+  required final double width,
 });
 
 typedef _NewerRows = ({
@@ -1252,7 +1296,7 @@ class _HistorySliver({
     final end = _end(message);
     final viewportTop =
         constraints.scrollOffset + constraints.remainingPaintExtent;
-    _reading = (
+    _reading = _ReadingPosition(
       message: message,
       start: childScrollOffset(message)!,
       end: end,
@@ -1265,15 +1309,8 @@ class _HistorySliver({
   void _shiftReadingPosition(double delta, {RenderBox? grownRow}) {
     final reading = _reading;
     if (reading == null) return;
-    final startDelta = reading.message == grownRow ? 0 : delta;
-    _reading = (
-      message: reading.message,
-      start: reading.start + startDelta,
-      end: reading.end + delta,
-      height: reading.height,
-      hidden: reading.hidden,
-      width: reading.width,
-    );
+    if (reading.message != grownRow) reading.start += delta;
+    reading.end += delta;
   }
 
   void holdAbove(int newerRows, double spaceBelow) {
@@ -1480,28 +1517,21 @@ class _HistorySliver({
     return math.max(-_pixels, moved);
   }
 
+  bool _applyCorrection(double correction) {
+    if (correction == 0) return false;
+    geometry = SliverGeometry(scrollOffsetCorrection: correction);
+    return true;
+  }
+
   @override
   void performLayout() {
     _refill();
-    final windowCorrection =
-        _replacedWindowCorrection() + _newerRowsCorrection();
-    if (windowCorrection != 0) {
-      geometry = SliverGeometry(scrollOffsetCorrection: windowCorrection);
-      return;
-    }
-    final movedRowsCorrection = _movedRowsCorrection();
-    if (movedRowsCorrection != 0) {
-      geometry = SliverGeometry(scrollOffsetCorrection: movedRowsCorrection);
-      return;
-    }
-    final rewrapCorrection = _rewrapCorrection();
-    if (rewrapCorrection != 0) {
-      geometry = SliverGeometry(scrollOffsetCorrection: rewrapCorrection);
-      return;
-    }
-    final replyCorrection = _replyCorrection();
-    if (replyCorrection != 0) {
-      geometry = SliverGeometry(scrollOffsetCorrection: replyCorrection);
+    if (_applyCorrection(
+          _replacedWindowCorrection() + _newerRowsCorrection(),
+        ) ||
+        _applyCorrection(_movedRowsCorrection()) ||
+        _applyCorrection(_rewrapCorrection()) ||
+        _applyCorrection(_replyCorrection())) {
       return;
     }
     super.performLayout();
@@ -1510,14 +1540,7 @@ class _HistorySliver({
       return;
     }
     if (restore case (:final index, :final offset, :final fromStart)) {
-      final correction = _restoreCorrection(
-        index,
-        offset,
-        fromStart: fromStart,
-      );
-      if (correction != 0) {
-        geometry = SliverGeometry(scrollOffsetCorrection: correction);
-      }
+      _applyCorrection(_restoreCorrection(index, offset, fromStart: fromStart));
       return;
     }
     final reading = _reading;
@@ -1527,9 +1550,7 @@ class _HistorySliver({
         geometry?.scrollOffsetCorrection != null) {
       return;
     }
-    final moved = _end(reading.message) - reading.end;
-    if (moved == 0) return;
-    geometry = SliverGeometry(scrollOffsetCorrection: moved);
+    _applyCorrection(_end(reading.message) - reading.end);
   }
 }
 
@@ -1628,75 +1649,14 @@ final class _ConversationRows(
   }
 }
 
-_ConversationRows _buildConversationRows({
-  required List<ChatTimelineEntry> timeline,
-  required InboxCard? seed,
-  required ValueListenable<String>? streamingText,
-  required ValueListenable<List<ActivityStep>>? liveActivitySteps,
-  required ChatActivePrompt? activePrompt,
-  required FailedTurnState? failedTurn,
-  required bool isWorking,
-  required bool isLoadingOlderHistory,
-  required bool reachesNewest,
-}) {
-  final rows = _ConversationRows(timeline, seed);
-  if (isLoadingOlderHistory) {
-    rows.insert(0, const _OlderHistoryRow());
-  } else if (seed != null) {
-    rows.insert(0, _InboxSeedRow(seed));
-  }
-  if (!reachesNewest) return rows;
-  final lastEntry = timeline.lastOrNull;
-  final hasAssistantFailureText =
-      lastEntry is PersistedMessageEntry &&
-      lastEntry.message.role == ChatMessageRole.assistant;
-  if (activePrompt?.content case ChatChoicePickerPrompt(isOffer: true)) {
-    final index = hasAssistantFailureText ? rows.length - 1 : rows.length;
-    rows.insert(index, const _UsageLimitRow());
-    return rows;
-  }
-
-  final turnBoundPrompt =
-      activePrompt != null && activePrompt.kind.isHermesWaiting
-      ? activePrompt
-      : null;
-  final hasActivity = streamingText != null
-      ? liveActivitySteps != null
-      : isWorking;
-  final showActivity = hasActivity || turnBoundPrompt != null;
-  if (showActivity) {
-    rows.add(
-      _LiveActivityTailRow(
-        steps: liveActivitySteps,
-        activePrompt: turnBoundPrompt,
-      ),
-    );
-  }
-  if (streamingText != null) {
-    rows.add(_StreamingTailRow(streamingText: streamingText));
-  } else if (!showActivity && failedTurn != null && activePrompt == null) {
-    rows.add(
-      _FailedTurnTailRow(
-        failedTurn: failedTurn,
-        showFallbackError: !hasAssistantFailureText,
-      ),
-    );
-  }
-  return rows;
-}
-
 bool _didPrependTimeline(
   List<ChatTimelineEntry> previous,
   List<ChatTimelineEntry> current,
 ) {
-  if (current.length <= previous.length) {
-    return false;
-  }
   final oldFirstKey = previous.first.stableKey;
-  if (current.first.stableKey == oldFirstKey) {
-    return false;
-  }
-  return current.any((entry) => entry.stableKey == oldFirstKey);
+  return current.length > previous.length &&
+      current.first.stableKey != oldFirstKey &&
+      current.any((entry) => entry.stableKey == oldFirstKey);
 }
 
 const _olderHistoryIndicator = _HistoryLoadingIndicator(
@@ -1735,21 +1695,39 @@ class const _TimelineItem({
 }
 
 class _TimelineItemState() extends State<_TimelineItem> {
-  _TimelineEntryWidget? _content;
+  late Widget _content = _buildContent();
+
+  @override
+  void didUpdateWidget(_TimelineItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.entry != widget.entry ||
+        oldWidget.onRetryOutboxMessage != widget.onRetryOutboxMessage ||
+        oldWidget.loadActivitySteps != widget.loadActivitySteps) {
+      _content = _buildContent();
+    }
+  }
+
+  Widget _buildContent() {
+    final onRetry = widget.onRetryOutboxMessage;
+    return switch (widget.entry) {
+      PersistedMessageEntry(:final message) => _PersistedMessageBlock(
+        message: message,
+        loadActivitySteps: widget.loadActivitySteps,
+      ),
+      OutboxMessageEntry(:final outboxMessage) => _UserMessage(
+        parts: [outboxMessage.text],
+        spokenLines: outboxMessage.spokenLines,
+        attachments: outboxMessage.attachments.map(AttachmentCard.local),
+        outboxStatus: outboxMessage.status,
+        onRetry: onRetry == null
+            ? null
+            : () => unawaited(onRetry(outboxMessage.clientMessageId)),
+      ),
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
-    final cached = _content;
-    if (cached == null ||
-        cached.entry != widget.entry ||
-        cached.onRetryOutboxMessage != widget.onRetryOutboxMessage ||
-        cached.loadActivitySteps != widget.loadActivitySteps) {
-      _content = _TimelineEntryWidget(
-        entry: widget.entry,
-        onRetryOutboxMessage: widget.onRetryOutboxMessage,
-        loadActivitySteps: widget.loadActivitySteps,
-      );
-    }
     return Padding(
       padding: EdgeInsets.only(top: widget.isFirst ? 0 : 16),
       child: Column(
@@ -1775,7 +1753,7 @@ class _TimelineItemState() extends State<_TimelineItem> {
               child: _content,
             )
           else
-            _content!,
+            _content,
         ],
       ),
     );
@@ -1809,33 +1787,6 @@ class _FocusHighlightPainter({
   @override
   bool shouldRepaint(_FocusHighlightPainter oldDelegate) =>
       oldDelegate.progress != progress || oldDelegate.color != color;
-}
-
-class const _TimelineEntryWidget({
-  required final ChatTimelineEntry entry,
-  final Future<void> Function(String clientMessageId)? onRetryOutboxMessage,
-  final LoadActivitySteps? loadActivitySteps,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return switch (entry) {
-      PersistedMessageEntry(:final message) => _PersistedMessageBlock(
-        message: message,
-        loadActivitySteps: loadActivitySteps,
-      ),
-      OutboxMessageEntry(:final outboxMessage) => _UserMessage(
-        parts: [outboxMessage.text],
-        spokenLines: outboxMessage.spokenLines,
-        attachments: outboxMessage.attachments.map(AttachmentCard.local),
-        outboxStatus: outboxMessage.status,
-        onRetry: onRetryOutboxMessage == null
-            ? null
-            : () => unawaited(
-                onRetryOutboxMessage!(outboxMessage.clientMessageId),
-              ),
-      ),
-    };
-  }
 }
 
 class const _PersistedMessageBlock({

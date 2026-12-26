@@ -12,7 +12,6 @@ void main() {
       'should fetch commands on connect and clear them on clearAllLocalData',
       () async {
         final stack = await TestChatStack.open();
-        addTearDown(stack.dispose);
         stack.gatewayClient.availableCommands = [
           SlashCommand(
             name: 'model',
@@ -45,7 +44,6 @@ void main() {
       'should tolerate command fetch errors without failing connect',
       () async {
         final stack = await TestChatStack.open();
-        addTearDown(stack.dispose);
         stack.gatewayClient.commandsError =
             const ChatGatewayUnavailableException('offline');
 
@@ -60,7 +58,6 @@ void main() {
     test('should keep menu prompts active after turn finishes without marking '
         'conversation working', () async {
       final stack = await TestChatStack.open();
-      addTearDown(stack.dispose);
       await stack.service.connect(testGatewayTarget());
 
       final now = DateTime.utc(2026, 12, 12, 12);
@@ -108,7 +105,6 @@ void main() {
       'confirm active',
       () async {
         final stack = await TestChatStack.open();
-        addTearDown(stack.dispose);
         final now = DateTime.utc(2026, 12, 12, 12);
         final guardPrompt = ChatActivePrompt(
           promptId: 'slash_confirm:guard-1',
@@ -167,15 +163,14 @@ void main() {
         );
         await Future<void>.delayed(Duration.zero);
 
-        expect(
-          stack.gatewayClient.promptResponses.single,
-          RecordedPromptResponse(
-            promptId: 'model_picker:mp-2',
-            conversationId: 'conv-1',
+        expect(stack.gatewayClient.promptResponses.single, (
+          promptId: 'model_picker:mp-2',
+          conversationId: 'conv-1',
+          response: const ChatModelSelectionResponse(
             provider: 'anthropic',
-            choice: 'claude-opus-4.5',
+            modelId: 'claude-opus-4.5',
           ),
-        );
+        ));
         expect(stack.service.openPromptsFor('conv-1'), [guardPrompt]);
         expect(stack.service.liveActivitySteps['conv-1'], isNull);
 
@@ -184,14 +179,11 @@ void main() {
           response: const ChatSingleChoiceResponse('once'),
         );
 
-        expect(
-          stack.gatewayClient.promptResponses.last,
-          RecordedPromptResponse(
-            promptId: 'slash_confirm:guard-1',
-            conversationId: 'conv-1',
-            choice: 'once',
-          ),
-        );
+        expect(stack.gatewayClient.promptResponses.last, (
+          promptId: 'slash_confirm:guard-1',
+          conversationId: 'conv-1',
+          response: const ChatSingleChoiceResponse('once'),
+        ));
         expect(stack.service.openPrompts, isEmpty);
       },
     );
@@ -200,7 +192,6 @@ void main() {
       'should send cancel flag when dismissing choice picker or slash confirm',
       () async {
         final stack = await TestChatStack.open();
-        addTearDown(stack.dispose);
         await stack.service.connect(testGatewayTarget());
 
         final offerPrompt = ChatActivePrompt(
@@ -240,14 +231,11 @@ void main() {
           response: const ChatCancelPromptResponse(),
         );
 
-        expect(
-          stack.gatewayClient.promptResponses.single,
-          RecordedPromptResponse(
-            promptId: 'choice_picker:cp-1',
-            conversationId: 'conv-1',
-            cancel: true,
-          ),
-        );
+        expect(stack.gatewayClient.promptResponses.single, (
+          promptId: 'choice_picker:cp-1',
+          conversationId: 'conv-1',
+          response: const ChatCancelPromptResponse(),
+        ));
         expect(stack.service.openPrompts, isEmpty);
       },
     );

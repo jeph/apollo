@@ -91,14 +91,13 @@ void main() {
         agentName: () => 'Jarvis',
       ),
     );
+    addTearDown(() async {
+      assistant.dispose();
+      await pumpEventQueue();
+    });
     await assistant.initialize();
     await stack.service.connect(testGatewayTarget());
     await pumpEventQueue();
-  });
-  tearDown(() async {
-    assistant.dispose();
-    await pumpEventQueue();
-    await stack.dispose();
   });
 
   Future<void> android(AssistantEvent event) async {

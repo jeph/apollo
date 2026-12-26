@@ -117,7 +117,6 @@ void main() {
             ),
         ];
     });
-    tearDown(() => stack.dispose());
 
     Future<void> launch(WidgetTester tester) async {
       await tester.pumpWidget(buildChatShell(stack));
