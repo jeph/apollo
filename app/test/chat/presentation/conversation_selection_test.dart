@@ -7,7 +7,7 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/conversation_selection_bar.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
-import 'package:flutter/gestures.dart' show kSecondaryButton;
+import 'package:flutter/gestures.dart' show kLongPressTimeout, kSecondaryButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -435,25 +435,31 @@ void main() {
       await settleLiveStreams(tester);
     }
 
-    testWidgets('should pick with the circle that hovering shows', (
-      tester,
-    ) async {
+    testWidgets('should show no circle on hover', (tester) async {
       await launch(tester, _desktopWindow);
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       addTearDown(mouse.removePointer);
       await mouse.addPointer(location: Offset.zero);
-      final before = tester.getRect(_row('lease'));
 
       await mouse.moveTo(tester.getCenter(_row('lease')));
       await tester.pumpAndSettle();
-      final circle = find.descendant(
-        of: _row('lease'),
-        matching: find.byType(SelectionMark),
-      );
-      expect(tester.getRect(_row('lease')), before);
-      await tester.tap(circle, kind: PointerDeviceKind.mouse);
-      await settleLiveStreams(tester);
 
+      expect(find.byType(SelectionMark), findsNothing);
+    }, variant: _desktop);
+
+    testWidgets('should pick with a click and hold', (tester) async {
+      await launch(tester, _desktopWindow);
+
+      final mouse = await tester.startGesture(
+        tester.getCenter(_row('lease')),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump(kLongPressTimeout);
+      await settleLiveStreams(tester);
+      expect(picked(), {'lease'});
+
+      await mouse.up();
+      await settleLiveStreams(tester);
       expect(picked(), {'lease'});
       expect(stack.controller.activeConversationId, isNull);
     }, variant: _desktop);

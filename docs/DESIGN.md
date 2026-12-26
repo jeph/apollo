@@ -672,7 +672,7 @@ Mockup sheet 11 shows these screens.
 
 ### Selecting conversations
 
-- Hold a conversation to select it, then tap others to add or remove them. With a mouse, click the circle that appears on hover, right-click, or click with ⌘, Ctrl or Shift. See the [keyboard shortcuts](DESKTOP.md#keyboard-shortcuts).
+- Hold a conversation to select it, then tap others to add or remove them. With a mouse, click and hold, right-click, or click with ⌘, Ctrl or Shift. See the [keyboard shortcuts](DESKTOP.md#keyboard-shortcuts).
 - The circle beside Today, Yesterday or Earlier selects that whole group. In search results, it selects the group's matches.
 - A bar shows what is selected and deletes it after a confirmation. With one conversation selected, it can also rename it. The bar floats at the bottom of the list on a phone and replaces the footer in the sidebar.
 - The selection stays when a foldable is folded or unfolded. Back clears it before leaving the list.

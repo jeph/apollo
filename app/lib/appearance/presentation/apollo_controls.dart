@@ -10,7 +10,6 @@ class const ApolloInkWell({
   super.customBorder,
   super.onLongPress,
   super.onSecondaryTap,
-  super.onHover,
   super.key,
 }) extends InkWell {
   this : super(mouseCursor: WidgetStateMouseCursor.clickable);

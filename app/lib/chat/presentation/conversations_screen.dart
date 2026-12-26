@@ -743,7 +743,6 @@ class _ConversationsScreenState() extends State<ConversationsScreen> {
                 conversation.id,
               ),
               onTap: () => _handleRowTap(conversation, match),
-              onTogglePicked: () => _pick(conversation),
               onPick: () =>
                   _changeSelection(() => _selection.add(conversation.id)),
               onRename: () => unawaited(_openRenameDialog(conversation)),
@@ -1207,7 +1206,6 @@ class const _ConversationListTile({
   required final bool isUnread,
   required final ChatActivePrompt? waitingPrompt,
   required final VoidCallback onTap,
-  required final VoidCallback onTogglePicked,
   required final VoidCallback onPick,
   required final VoidCallback onRename,
   required final VoidCallback onDelete,
@@ -1216,18 +1214,11 @@ class const _ConversationListTile({
   final WordQuery? words,
   final MessageMatch? match,
   super.key,
-}) extends StatefulWidget {
-  @override
-  State<_ConversationListTile> createState() => _ConversationListTileState();
-}
-
-class _ConversationListTileState() extends State<_ConversationListTile> {
-  bool _isHovered = false;
-
-  void _pick() {
-    widget.onPick();
+}) extends StatelessWidget {
+  void _pick(BuildContext context) {
+    onPick();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!context.mounted) return;
       Scrollable.ensureVisible(
         context,
         alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
@@ -1239,15 +1230,7 @@ class _ConversationListTileState() extends State<_ConversationListTile> {
   }
 
   Widget? _buildPreview(ChatActivePrompt? prompt) {
-    final _ConversationListTile(
-      :conversation,
-      :isUnread,
-      :isWorking,
-      :liveActivitySteps,
-      :match,
-      :streamingText,
-      :words,
-    ) = widget;
+    final _ConversationListTile(:match, :streamingText, :words) = this;
     if (match != null) return MessageMatchSnippet(match: match);
     if (prompt != null) {
       return _ConversationPreviewLine(
@@ -1312,55 +1295,48 @@ class _ConversationListTileState() extends State<_ConversationListTile> {
 
   @override
   Widget build(BuildContext context) {
-    final conversation = widget.conversation;
-    final prompt = widget.waitingPrompt;
-    final isPicked = widget.isPicked;
+    final prompt = waitingPrompt;
     final timestamp = formatConversationListTimestamp(
-      widget.match?.sentAt ?? conversation.updatedAt,
-      now: widget.now,
+      match?.sentAt ?? conversation.updatedAt,
+      now: now,
     );
 
     final radius = BorderRadius.circular(isDesktop ? 13 : 18);
-    final showWorking = widget.isWorking && prompt == null;
+    final showWorking = isWorking && prompt == null;
     final tile = Semantics(
       button: true,
-      selected: widget.selected,
+      selected: selected,
       checked: isPicked,
       onLongPressHint: 'Select',
       customSemanticsActions: <CustomSemanticsAction, VoidCallback>{
-        const CustomSemanticsAction(label: 'Rename conversation'):
-            widget.onRename,
-        const CustomSemanticsAction(label: 'Delete conversation'):
-            widget.onDelete,
+        const CustomSemanticsAction(label: 'Rename conversation'): onRename,
+        const CustomSemanticsAction(label: 'Delete conversation'): onDelete,
       },
       child: Material(
         color: _background(context.apolloColors),
         borderRadius: radius,
         child: ApolloInkWell(
-          onTap: widget.onTap,
-          onLongPress: _pick,
-          onSecondaryTap: _pick,
-          onHover: isDesktop
-              ? (hovered) => setState(() => _isHovered = hovered)
-              : null,
+          onTap: onTap,
+          onLongPress: () => _pick(context),
+          onSecondaryTap: () => _pick(context),
           borderRadius: radius,
           child: Padding(
             padding: EdgeInsets.symmetric(
               horizontal: isDesktop
                   ? 16
-                  : widget.showAvatar
+                  : showAvatar
                   ? 8
                   : 12,
             ),
             child: _ConversationTileContent(
-              showAvatar: widget.showAvatar,
+              showAvatar: showAvatar,
               conversation: conversation,
-              words: widget.words,
+              words: words,
               preview: _buildPreview(prompt),
               timestamp: timestamp,
               mark: _buildMark(),
               isWorking: showWorking,
-              isUnread: widget.isUnread,
+              isUnread: isUnread,
             ),
           ),
         ),
@@ -1372,34 +1348,24 @@ class _ConversationListTileState() extends State<_ConversationListTile> {
     );
     if (!showWorking) return spaced;
     return PreviewVisibility(
-      visibility: widget.visibility,
+      visibility: visibility,
       conversationId: conversation.id,
-      surface: widget.surface,
+      surface: surface,
       child: spaced,
     );
   }
 
   Color _background(ApolloColors colors) {
-    final isPicked = widget.isPicked;
     if (isPicked ?? false) return colors.wash;
-    if (!(widget.selected ?? false)) return Colors.transparent;
+    if (!(selected ?? false)) return Colors.transparent;
     return isDesktop && isPicked == null ? colors.wash : colors.sunk;
   }
 
-  Widget? _buildMark() {
-    if (widget.isPicked case final isPicked?) {
-      return SelectionMark(
-        state: isPicked ? SelectionMarkState.all : SelectionMarkState.none,
-      );
-    }
-    if (!_isHovered) return null;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      excludeFromSemantics: true,
-      onTap: widget.onTogglePicked,
-      child: const SelectionMark(state: SelectionMarkState.none),
-    );
-  }
+  Widget? _buildMark() => switch (isPicked) {
+    null => null,
+    true => const SelectionMark(state: SelectionMarkState.all),
+    false => const SelectionMark(state: SelectionMarkState.none),
+  };
 }
 
 class const _ConversationTileContent({

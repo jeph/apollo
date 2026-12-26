@@ -40,7 +40,7 @@ These also work on phones and tablets with a keyboard attached. The iPhone and i
 | ⌘-click | Ctrl+click | Select a conversation in the list, or stop selecting it |
 | ⇧-click | Shift+click | Select every conversation up to this one |
 
-You can also select a conversation by right-clicking it, or by pointing at it and clicking the circle. These keys work while conversations are selected and you aren't typing:
+You can also select a conversation by clicking and holding it, or by right-clicking it. These keys work while conversations are selected and you aren't typing:
 
 | Mac, iPhone and iPad | Windows and Android | Action |
 | --- | --- | --- |
