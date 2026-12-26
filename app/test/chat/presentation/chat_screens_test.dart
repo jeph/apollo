@@ -565,7 +565,12 @@ void main() {
           (sent.conversationId, sent.text),
           ('travel', 'Also check buses'),
         );
-        expect(find.text('Also check buses'), findsNothing);
+        expect(find.text('Sending'), findsOneWidget);
+        expect(find.text('Also check buses'), findsOneWidget);
+        expect(
+          find.widgetWithText(SelectableText, 'Also check buses'),
+          findsNothing,
+        );
         expect(
           (await stack.conversations.findById('travel'))?.latestMessagePreview,
           isNot('Also check buses'),
@@ -588,6 +593,106 @@ void main() {
         ),
       );
     }
+
+    Future<void> sendWhileWorking(WidgetTester tester, String text) async {
+      await tester.pumpWidget(buildChatShell(stack));
+      await settleLiveStreams(tester);
+      stack.controller.openConversation('travel');
+      stack.gatewayClient.emitEvent(
+        const ChatTurnEvent(
+          conversationId: 'travel',
+          status: ChatTurnStatus.started,
+        ),
+      );
+      await settleLiveStreams(tester, settleAnimations: false);
+      await tester.enterText(find.byType(TextField), text);
+      await tester.pump();
+      await tester.tap(find.byTooltip('Send message'));
+      await settleLiveStreams(tester, settleAnimations: false);
+    }
+
+    testWidgets('should show a sending message once when Hermes accepts it', (
+      tester,
+    ) async {
+      final receipt = Completer<ChatSendReceipt>();
+      stack.gatewayClient.onSendMessage = (_) => receipt.future;
+      await sendWhileWorking(tester, 'Direct only');
+      expect(find.text('Sending'), findsOneWidget);
+      expect(find.text('Direct only'), findsOneWidget);
+      expect(find.byTooltip('Edit queued message'), findsNothing);
+
+      final id = stack.gatewayClient.sentMessages.single.clientMessageId;
+      pending(id, 'Direct only', queued: false);
+      await settleLiveStreams(tester, settleAnimations: false);
+
+      expect(find.text('Sending'), findsNothing);
+      expect(find.text('Steering'), findsOneWidget);
+      expect(find.text('Direct only'), findsOneWidget);
+      receipt.complete(ChatSendReceipt(deduplicated: false, pending: true));
+      await settleLiveStreams(tester, settleAnimations: false);
+      expect(find.text('Direct only'), findsOneWidget);
+    });
+
+    testWidgets('should list a message that waits for an earlier send', (
+      tester,
+    ) async {
+      final receipt = Completer<ChatSendReceipt>();
+      stack.gatewayClient.onSendMessage = (_) => receipt.future;
+      await sendWhileWorking(tester, 'Check trains');
+      await tester.enterText(find.byType(TextField), 'Then buses');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Send message'));
+      await settleLiveStreams(tester, settleAnimations: false);
+
+      expect(stack.gatewayClient.sentMessages, hasLength(1));
+      expect(find.text('Sending'), findsNWidgets(2));
+      expect(
+        tester.getTopLeft(find.text('Check trains')).dy,
+        lessThan(tester.getTopLeft(find.text('Then buses')).dy),
+      );
+      receipt.complete(ChatSendReceipt(deduplicated: false));
+      await settleLiveStreams(tester, settleAnimations: false);
+    });
+
+    testWidgets('should move a sending message into chat when the turn ends', (
+      tester,
+    ) async {
+      final receipt = Completer<ChatSendReceipt>();
+      stack.gatewayClient.onSendMessage = (_) => receipt.future;
+      await sendWhileWorking(tester, 'Direct only');
+      stack.gatewayClient.emitEvent(
+        const ChatTurnEvent(
+          conversationId: 'travel',
+          status: ChatTurnStatus.finished,
+        ),
+      );
+      await settleLiveStreams(tester, settleAnimations: false);
+
+      expect(find.text('Sending'), findsNothing);
+      expect(find.text('Sending...'), findsOneWidget);
+      expect(
+        find.widgetWithText(SelectableText, 'Direct only'),
+        findsOneWidget,
+      );
+      receipt.complete(ChatSendReceipt(deduplicated: false));
+      await settleLiveStreams(tester, settleAnimations: false);
+    });
+
+    testWidgets('should move a refused message into chat to retry', (
+      tester,
+    ) async {
+      stack.gatewayClient.onSendMessage = (_) async =>
+          throw const ChatSendRejectedException('Refused');
+      await sendWhileWorking(tester, 'Direct only');
+
+      expect(find.text('Sending'), findsNothing);
+      expect(find.text('Not sent'), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
+      expect(
+        find.widgetWithText(SelectableText, 'Direct only'),
+        findsOneWidget,
+      );
+    });
 
     testWidgets('should keep activity on each side of a confirmed steer', (
       tester,

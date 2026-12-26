@@ -122,6 +122,7 @@ class _AssistantSheetControlsState() extends State<AssistantSheetControls> {
         slashCommands: chat.slashCommands,
         errorText: chat.composerError,
         pendingMessages: chat.activePendingMessages,
+        sendingMessages: chat.activeSendingMessages,
         onTakeQueuedMessage: _controller.takeQueuedMessage,
         isWorking: chat.isActiveConversationWorking,
         isStopping: chat.isActiveConversationStopping,

@@ -499,6 +499,32 @@ void main() {
       expect(sent.attachments, [skill, photo]);
     });
 
+    testWidgets('should name a file that uploads while Hermes is working', (
+      tester,
+    ) async {
+      files.documents.add(skill);
+      await launch(tester);
+      stack.controller.openConversation('calendar');
+      stack.gatewayClient.emitEvent(
+        const ChatTurnEvent(
+          conversationId: 'calendar',
+          status: ChatTurnStatus.started,
+        ),
+      );
+      await settleLiveStreams(tester, settleAnimations: false);
+      await pick(tester, 'Files');
+      final receipt = Completer<ChatSendReceipt>();
+      stack.gatewayClient.onSendMessage = (_) => receipt.future;
+      await tester.tap(find.byTooltip('Send message'));
+      await settleLiveStreams(tester, settleAnimations: false);
+
+      expect(find.text('Sending'), findsOneWidget);
+      expect(find.text('SKILL.md'), findsOneWidget);
+      expect(find.byTooltip('Remove SKILL.md'), findsNothing);
+      receipt.complete(ChatSendReceipt(deduplicated: false));
+      await settleLiveStreams(tester, settleAnimations: false);
+    });
+
     testWidgets('should preview both copies when sending the same image '
         'through Photos and Files', (tester) async {
       files.photos.add(photo);

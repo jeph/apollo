@@ -54,6 +54,7 @@ class const ChatComposer({
   final bool isStopping = false,
   final Future<void> Function()? onStop,
   final List<PendingChatMessage> pendingMessages = const [],
+  final List<OutboxMessage> sendingMessages = const [],
   final TakeQueuedMessage? onTakeQueuedMessage,
   final String? errorText,
   final EdgeInsets padding = const EdgeInsets.fromLTRB(14, 10, 14, 14),
@@ -485,10 +486,12 @@ class _ChatComposerState() extends State<ChatComposer> {
                       ),
                     ),
                   ),
-                if (widget.pendingMessages.isNotEmpty)
+                if (widget.pendingMessages.isNotEmpty ||
+                    widget.sendingMessages.isNotEmpty)
                   Flexible(
                     child: _PendingMessages(
                       messages: widget.pendingMessages,
+                      sending: widget.sendingMessages,
                       editingId: _editingId,
                       onEdit: _canEdit ? _editQueued : null,
                     ),
@@ -652,6 +655,7 @@ class _ChatComposerState() extends State<ChatComposer> {
 
 class const _PendingMessages({
   required final List<PendingChatMessage> messages,
+  required final List<OutboxMessage> sending,
   required final String? editingId,
   required final Future<void> Function(PendingChatMessage)? onEdit,
 }) extends StatelessWidget {
@@ -664,6 +668,7 @@ class const _PendingMessages({
       (message.isQueued ? queued : steers).add(message);
     }
     final queuedStart = steers.isEmpty ? 0 : 1;
+    final sendingStart = queuedStart + queued.length;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       constraints: const BoxConstraints(maxHeight: 144),
@@ -677,16 +682,34 @@ class const _PendingMessages({
         primary: false,
         shrinkWrap: true,
         padding: EdgeInsets.zero,
-        itemCount: queued.length + queuedStart,
+        itemCount: sendingStart + sending.length,
         separatorBuilder: (_, _) =>
             Divider(height: 1, indent: 14, endIndent: 14, color: colors.line2),
-        itemBuilder: (context, index) => index < queuedStart
-            ? _SteeringGroup(messages: steers)
-            : _QueuedRow(
-                message: queued[index - queuedStart],
-                editingId: editingId,
-                onEdit: onEdit,
-              ),
+        itemBuilder: (context, index) {
+          if (index < queuedStart) return _SteeringGroup(messages: steers);
+          if (index < sendingStart) {
+            return _queuedRow(queued[index - queuedStart]);
+          }
+          final message = sending[index - sendingStart];
+          return _PendingRow(
+            label: 'Sending',
+            text: message.text,
+            attachments: message.attachments,
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _queuedRow(PendingChatMessage message) {
+    final edit = onEdit;
+    return _PendingRow(
+      label: 'Queued',
+      text: message.text,
+      attachments: message.attachments,
+      action: _EditQueuedButton(
+        editing: editingId == message.clientMessageId,
+        onPressed: edit == null ? null : () => unawaited(edit(message)),
       ),
     );
   }
@@ -708,24 +731,28 @@ class const _SteeringGroup({required final List<PendingChatMessage> messages})
             style: ApolloTypography.sectionLabel(colors)
                 .copyWith(color: colors.accent),
           ),
-          for (final steer in messages) _PendingPreview(message: steer),
+          for (final steer in messages)
+            _PendingPreview(text: steer.text, attachments: steer.attachments),
         ],
       ),
     );
   }
 }
 
-class const _QueuedRow({
-  required final PendingChatMessage message,
-  required final String? editingId,
-  required final Future<void> Function(PendingChatMessage)? onEdit,
+class const _PendingRow({
+  required final String label,
+  required final String text,
+  required final List<AttachmentMetadata> attachments,
+  final Widget? action,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    final edit = onEdit;
     return Padding(
-      padding: const EdgeInsetsDirectional.only(start: 14),
+      padding: EdgeInsetsDirectional.only(
+        start: 14,
+        end: action == null ? 14 : 0,
+      ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 46),
         child: Row(
@@ -733,17 +760,16 @@ class const _QueuedRow({
           children: [
             Icon(Icons.schedule_rounded, size: 16, color: colors.ink2),
             Text(
-              'Queued',
+              label,
               style: ApolloTypography.sectionLabel(colors)
                   .copyWith(color: colors.ink2),
             ),
-            if (message.attachments.isNotEmpty)
+            if (attachments.isNotEmpty)
               Icon(Icons.attach_file_rounded, size: 15, color: colors.ink2),
-            Expanded(child: _PendingPreview(message: message)),
-            _EditQueuedButton(
-              editing: editingId == message.clientMessageId,
-              onPressed: edit == null ? null : () => unawaited(edit(message)),
+            Expanded(
+              child: _PendingPreview(text: text, attachments: attachments),
             ),
+            ?action,
           ],
         ),
       ),
@@ -751,12 +777,13 @@ class const _QueuedRow({
   }
 }
 
-class const _PendingPreview({required final PendingChatMessage message})
-    extends StatelessWidget {
+class const _PendingPreview({
+  required final String text,
+  required final List<AttachmentMetadata> attachments,
+}) extends StatelessWidget {
   static final _whitespace = RegExp(r'\s+');
 
   String get _preview {
-    final text = message.text;
     const limit = 160;
     final truncated = text.length > limit;
     final prefix = truncated
@@ -764,8 +791,8 @@ class const _PendingPreview({required final PendingChatMessage message})
         : text;
     final line = prefix.replaceAll(_whitespace, ' ').trim();
     if (truncated) return '$line…';
-    if (line.isNotEmpty || message.attachments.isEmpty) return line;
-    return message.attachments.first.name;
+    if (line.isNotEmpty || attachments.isEmpty) return line;
+    return attachments.first.name;
   }
 
   @override

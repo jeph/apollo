@@ -394,6 +394,26 @@ final class ChatController._(
     return id == null ? const [] : _service.pendingMessages(id);
   }
 
+  /// What Hermes hasn't accepted yet while it works on something else.
+  List<OutboxMessage> get activeSendingMessages => [
+    for (final item in _activeOutbox)
+      if (_waitsOutsideTimeline(item) && !_isAccepted(item.clientMessageId))
+        item,
+  ];
+
+  bool _waitsOutsideTimeline(OutboxMessage item) =>
+      isActiveConversationWorking && item.status != OutboxMessageStatus.failed;
+
+  bool _isAccepted(String clientMessageId) =>
+      activePendingMessages.any(
+        (message) => message.clientMessageId == clientMessageId,
+      ) ||
+      _activeTimeline.any(
+        (entry) =>
+            entry is PersistedMessageEntry &&
+            entry.message.clientMessageId == clientMessageId,
+      );
+
   String? get composerError => _composerError;
 
   String? get promptError => _promptError;
@@ -1245,14 +1265,11 @@ final class ChatController._(
         : <ChatMessage>[..._activeMessages, ..._pendingRecordedMessages];
     _activeTimeline = mergeConversationTimeline(
       messages: messages,
-      outbox: !reachesNewest
-          ? const []
-          : isActiveConversationWorking
-          ? [
-              for (final item in _activeOutbox)
-                if (item.status == OutboxMessageStatus.failed) item,
-            ]
-          : _activeOutbox,
+      outbox: [
+        if (reachesNewest)
+          for (final item in _activeOutbox)
+            if (!_waitsOutsideTimeline(item)) item,
+      ],
     );
   }
 

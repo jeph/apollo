@@ -66,6 +66,7 @@ class const ConversationScreen({
   final Future<void> Function()? onRetryFailedTurn,
   final String? composerError,
   final List<PendingChatMessage> pendingMessages = const [],
+  final List<OutboxMessage> sendingMessages = const [],
   final TakeQueuedMessage? onTakeQueuedMessage,
   final LoadActivitySteps? loadActivitySteps,
   final ValueChanged<bool>? onBottomChanged,
@@ -125,6 +126,7 @@ class const ConversationScreen({
       onRetryFailedTurn: onRetryFailedTurn ?? controller.retryActiveFailedTurn,
       composerError: controller.composerError,
       pendingMessages: controller.activePendingMessages,
+      sendingMessages: controller.activeSendingMessages,
       onTakeQueuedMessage: controller.takeQueuedMessage,
       loadActivitySteps: controller.loadActivitySteps,
       focus: controller.focus,
@@ -872,6 +874,7 @@ class _ConversationScreenState()
         onStop: widget.onStopTurn,
         errorText: widget.composerError,
         pendingMessages: widget.pendingMessages,
+        sendingMessages: widget.sendingMessages,
         onTakeQueuedMessage: widget.onTakeQueuedMessage,
       ),
     );
