@@ -52,6 +52,9 @@ abstract interface class MessageRepository() {
 abstract interface class OutboxRepository() {
   Stream<List<OutboxMessage>> watchByConversation(String conversationId);
 
+  /// Whether any message still has to reach Hermes. Failed ones don't count.
+  Stream<bool> watchHasUnsent();
+
   /// The oldest waiting message of each chat that isn't busy. At most one has
   /// attachments, because Hermes keeps one unfinished upload per device.
   Future<List<OutboxMessage>> listNextPending({

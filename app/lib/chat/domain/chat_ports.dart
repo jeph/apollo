@@ -26,6 +26,13 @@ abstract interface class ChatConnectivity() {
   Stream<ChatNetwork> get changes;
 }
 
+/// Asks the system to let Apollo run and use the network in the background
+/// until its messages are sent.
+abstract interface class BackgroundSending() {
+  Future<void> start();
+  Future<void> stop();
+}
+
 enum ChatConversationAction { updated, deleted }
 
 @immutable

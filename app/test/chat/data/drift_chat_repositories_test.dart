@@ -544,6 +544,36 @@ void main() {
       final retriedSecond = await outbox.findByClientMessageId('out-2');
       expect(retriedSecond!.status, equals(OutboxMessageStatus.pending));
     });
+
+    test(
+      'should report unsent messages until each is sent or failed',
+      () async {
+        final unsent = <bool>[];
+        final subscription = outbox.watchHasUnsent().listen(unsent.add);
+        addTearDown(subscription.cancel);
+        await pumpEventQueue();
+        expect(unsent, [false]);
+
+        for (final id in ['out-1', 'out-2']) {
+          await outbox.enqueue(
+            OutboxMessage(
+              clientMessageId: id,
+              conversationId: 'conv-a',
+              text: 'Hello',
+              createdAt: _utc(10),
+            ),
+          );
+        }
+        await outbox.markSending('out-1');
+        await outbox.remove('out-1');
+        await pumpEventQueue();
+        expect(unsent, [false, true]);
+
+        await outbox.markFailed('out-2');
+        await pumpEventQueue();
+        expect(unsent, [false, true, false]);
+      },
+    );
   });
 
   group('DriftChatLocalStore', () {

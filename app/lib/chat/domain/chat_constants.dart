@@ -16,6 +16,7 @@ const defaultInitialReconnectDelay = Duration(seconds: 1);
 const defaultMaxReconnectDelay = Duration(seconds: 15);
 const backgroundMaxReconnectDelay = Duration(minutes: 5);
 const defaultBackgroundDisconnectDelay = Duration(seconds: 30);
+const backgroundSendCheckInterval = Duration(minutes: 5);
 const networkChangeDelay = Duration(milliseconds: 350);
 const maxStalledDownloadAttempts = 20;
 const maxDamagedDownloads = 3;

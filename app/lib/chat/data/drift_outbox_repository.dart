@@ -60,6 +60,16 @@ final class const DriftOutboxRepository(final ApolloDatabase _db)
   }
 
   @override
+  Stream<bool> watchHasUnsent() {
+    final table = _db.outboxMessagesTable;
+    final unsent = _db.selectOnly(table)
+      ..addColumns([table.clientMessageId])
+      ..where(table.status.equals(OutboxMessageStatus.failed.name).not())
+      ..limit(1);
+    return unsent.watch().map((rows) => rows.isNotEmpty).distinct();
+  }
+
+  @override
   Future<List<OutboxMessage>> listNextPending({
     Set<String> busyConversations = const {},
     bool canUpload = true,

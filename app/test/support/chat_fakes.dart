@@ -147,6 +147,11 @@ final class ManualTimer(final Duration delay, final void Function() callback)
 
   @override
   void cancel() => isActive = false;
+
+  void fire() {
+    isActive = false;
+    callback();
+  }
 }
 
 final class ManualChatDelayScheduler {
@@ -166,9 +171,7 @@ final class ManualChatDelayScheduler {
   bool fireNext() {
     final next = pending.firstOrNull;
     if (next == null) return false;
-    next
-      ..isActive = false
-      ..callback();
+    next.fire();
     return true;
   }
 }
@@ -722,6 +725,16 @@ final class _UnknownConnectivity implements ChatConnectivity {
   Future<ChatNetwork> check() => Future.syncValue(ChatNetwork.unknown);
 }
 
+final class FakeBackgroundSending() implements BackgroundSending {
+  bool isActive = false;
+
+  @override
+  Future<void> start() async => isActive = true;
+
+  @override
+  Future<void> stop() async => isActive = false;
+}
+
 final class TestChatStack._({
   required final ApolloDatabase db,
   required final DriftConversationRepository conversations,
@@ -744,6 +757,7 @@ final class TestChatStack._({
     DateTime? initialTime,
     AttachmentStore? attachmentStore,
     ChatConnectivity connectivity = const _UnknownConnectivity(),
+    BackgroundSending? backgroundSending,
     ChatException? sendError,
     ChatException? connectError,
     List<ChatActivePrompt>? syncedPrompts,
@@ -791,6 +805,7 @@ final class TestChatStack._({
       idGenerator: idGenerator,
       now: clock.now,
       connectivity: connectivity,
+      backgroundSending: backgroundSending,
       startTimer: delayScheduler.startTimer,
       reconnectPolicy: reconnectPolicy,
       historyPageSize: historyPageSize,

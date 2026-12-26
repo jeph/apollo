@@ -26,6 +26,7 @@ import 'package:apollo/chat/data/drift_message_repository.dart';
 import 'package:apollo/chat/data/drift_outbox_repository.dart';
 import 'package:apollo/chat/data/file_attachment_store.dart';
 import 'package:apollo/chat/data/native_attachment_files.dart';
+import 'package:apollo/chat/data/native_background_sending.dart';
 import 'package:apollo/chat/data/native_chat_connectivity.dart';
 import 'package:apollo/chat/data/native_voice_playback.dart';
 import 'package:apollo/chat/data/native_voice_recorder.dart';
@@ -277,6 +278,9 @@ Future<void> main() async {
     now: _utcNow,
     startTimer: Timer.new,
     connectivity: NativeChatConnectivity(Connectivity()),
+    backgroundSending: isDesktop
+        ? null
+        : const NativeBackgroundSending(MethodChannel('apollo/sending')),
   );
   final chatController = ChatController(service: chatService);
   final chatLists = chatController.loadLists();

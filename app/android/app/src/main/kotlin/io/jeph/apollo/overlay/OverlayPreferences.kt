@@ -13,6 +13,7 @@ import io.jeph.apollo.attachments.AttachmentHost
 import io.jeph.apollo.control.ControlHost
 import io.jeph.apollo.keyboard.KeyboardHost
 import io.jeph.apollo.live.LiveHost
+import io.jeph.apollo.sending.SendingHost
 import io.jeph.apollo.share.ShareHost
 import io.jeph.apollo.voice.VoiceWaveformHost
 import java.util.concurrent.Executors
@@ -31,6 +32,7 @@ open class ApolloApplication : Application() {
     internal val control by lazy { ControlHost(this) }
     internal val live by lazy { LiveHost(this) }
     private val keyboard by lazy { KeyboardHost(this) }
+    private val sending by lazy { SendingHost(this) }
     private val voice by lazy { VoiceWaveformHost(Executors.newSingleThreadExecutor()) }
     val overlayPreferences by lazy {
         OverlayPreferences(this).also {
@@ -52,6 +54,7 @@ open class ApolloApplication : Application() {
         live.attach(it)
         keyboard.attach(it.dartExecutor.binaryMessenger)
         voice.attach(it.dartExecutor.binaryMessenger)
+        sending.attach(it.dartExecutor.binaryMessenger)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -82,6 +85,7 @@ open class ApolloApplication : Application() {
         control.detach()
         live.detach()
         keyboard.detach()
+        sending.stop()
         chatEngine?.destroy()
         chatEngine = null
         frameworkHandlesBack = false

@@ -418,7 +418,7 @@ How the app and the plugin talk inside the encrypted channel.
 - **Size limit:** a Noise message holds at most 65,535 bytes. A longer JSON object, such as a page of history, is split across several frames.
 - **Why:** every layer is a standard with Dart and Python libraries. Only the list of calls and events below is ours.
 - **Direction:** the app makes calls and gets replies. Only `visibility` is a notification, which needs no reply. The plugin sends events as notifications too.
-- **Connection:** open only while the app is in use, kept alive by WebSocket pings. The app also pings, because a connection can die without either side being told. It pings after 10 seconds without incoming data while it waits for an answer, and after 30 seconds when idle or uploading. If nothing arrives for as long again, it reconnects. An upload gets more time because the ping queues behind the data being sent. When the phone changes networks, for example from Wi-Fi to mobile data or when a VPN turns on, the app checks at once: it pings after 3 quiet seconds and gives up 3 seconds later. While a file is moving, both are 10 seconds.
+- **Connection:** open while the app is in use and while it [sends in the background](#attachments), kept alive by WebSocket pings. The app also pings, because a connection can die without either side being told. It pings after 10 seconds without incoming data while it waits for an answer, and after 30 seconds when idle or uploading. If nothing arrives for as long again, it reconnects. An upload gets more time because the ping queues behind the data being sent. When the phone changes networks, for example from Wi-Fi to mobile data or when a VPN turns on, the app checks at once: it pings after 3 quiet seconds and gives up 3 seconds later. While a file is moving, both are 10 seconds.
 - **Libraries, not our own code.** WebSocket and JSON-RPC are handled by existing libraries on both sides. Apollo does not implement either protocol itself; it only registers its calls and events with the library.
 
 Libraries:
@@ -896,6 +896,15 @@ On Android, you can also insert an image, GIF or sticker from the keyboard. On A
 Open an MP4 or MOV to download it for playback. Press Play to start, drag the timeline to seek, or switch to fullscreen. After playback starts, chat can show a preview frame. The download arrow saves the original even if the device cannot play its codec.
 
 A chat message can include photos and files with an optional caption. Hermes can also send files to the conversation. Apollo downloads inline photos as they appear in chat and other files when you open them. Downloads and uploads share the encrypted chat connection. A message can carry up to 25 attachments totaling 128 MiB. Apollo transfers large attachments in chunks. If the connection drops during a download, the app continues where it stopped once it reconnects, even after a restart. Uploads continue the same way for up to 24 hours. An upload starts over if Hermes itself restarted.
+
+If you leave the app while a message is being sent, it keeps sending:
+
+- **Android** runs a [user-initiated data transfer job](https://developer.android.com/develop/background-work/background-tasks/uidt), because Android 15 and later cut a background app's network within seconds. The job shows a quiet notification and lasts as long as the upload makes progress. After a lost connection, the upload continues once Hermes is within reach again.
+- **iOS** gives the app [about 30 seconds](https://developer.apple.com/documentation/uikit/extending-your-app-s-background-execution-time). What is left of a longer upload continues when you open Apollo again.
+
+Swiping Apollo away from the recent apps stops the upload until you open it again.
+
+Apollo disconnects as soon as everything is sent, but not before the usual 30 seconds in the background. If it can't reach Hermes, it stops trying after about 5 more minutes and sends the message when you open it again.
 
 Apollo keeps up to 500 MB of downloaded attachments on this device so you can reopen them offline, even after restarting the app. Unfinished downloads count toward that limit. It removes the least recently used files first. The system can also reclaim this space. Unpairing or switching to a different Hermes mailbox clears the cache. Files you saved separately stay where you saved them.
 

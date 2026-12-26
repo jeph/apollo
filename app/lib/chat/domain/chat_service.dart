@@ -104,6 +104,7 @@ final class ChatService({
   required final DateTime Function() _now,
   required final Timer Function(Duration, void Function()) _startTimer,
   required final ChatConnectivity _connectivity,
+  final BackgroundSending? _backgroundSending,
   final ChatReconnectPolicy _reconnectPolicy = const ChatReconnectPolicy(),
   final int _historyPageSize = defaultMessagePageSize,
 }) implements PhoneRequests {
@@ -172,6 +173,10 @@ final class ChatService({
   bool _backgroundSuspended = false;
   Timer? _backgroundDisconnectTimer;
   Future<void>? _backgroundDisconnectFuture;
+  bool _isConnectedForSends = false;
+  StreamSubscription<bool>? _unsentSubscription;
+  bool _hasUnsent = false;
+  bool _isSendingInBackground = false;
   String? _refusedDeviceId;
   ChatVersionMismatch? _versionMismatch;
   Future<void>? _pendingEventQueue;
@@ -537,6 +542,8 @@ final class ChatService({
       onError: (Object _) => _networkChanged(ChatNetwork.unknown),
       onDone: () => _networkChanged(ChatNetwork.unknown),
     );
+    _unsentSubscription ??= _outbox.watchHasUnsent().listen(_unsentChanged);
+    _updateBackgroundSending();
     await _attemptConnect(
       target,
       replacing ? _ConnectTrigger.replace : _ConnectTrigger.attach,
@@ -546,6 +553,7 @@ final class ChatService({
   void setForeground({required bool active, bool suspendConnection = false}) {
     if (!active) {
       _foreground = false;
+      _updateBackgroundSending();
       if (!suspendConnection) {
         _cancelBackgroundDisconnectTimer();
         return;
@@ -557,7 +565,9 @@ final class ChatService({
       }
       _backgroundDisconnectTimer = _startTimer(
         defaultBackgroundDisconnectDelay,
-        () => unawaited(_suspendInBackground()),
+        () => _hasUnsent
+            ? _stayConnectedForSends()
+            : unawaited(_suspendInBackground()),
       );
       return;
     }
@@ -566,18 +576,52 @@ final class ChatService({
     final disconnectInFlight = _backgroundDisconnectFuture;
     _foreground = true;
     _backgroundSuspended = false;
+    _updateBackgroundSending();
     _cancelBackgroundDisconnectTimer();
     if (!wasForeground || disconnectInFlight != null) {
       unawaited(_resumeFromBackground(disconnectInFlight));
     }
   }
 
+  /// A send that makes no progress loses its connection, so one that is still
+  /// running at the next check is worth waiting for.
+  void _stayConnectedForSends() {
+    _isConnectedForSends = true;
+    _backgroundDisconnectTimer = _startTimer(
+      backgroundSendCheckInterval,
+      () => _outboxSends.isEmpty
+          ? unawaited(_suspendInBackground())
+          : _stayConnectedForSends(),
+    );
+  }
+
+  void _unsentChanged(bool hasUnsent) {
+    _hasUnsent = hasUnsent;
+    _updateBackgroundSending();
+    if (!hasUnsent && _isConnectedForSends) unawaited(_suspendInBackground());
+  }
+
+  void _updateBackgroundSending() {
+    final isNeeded =
+        _hasUnsent &&
+        !_foreground &&
+        !_backgroundSuspended &&
+        _activeTarget != null &&
+        _refusedDeviceId == null;
+    if (_isSendingInBackground == isNeeded) return;
+    _isSendingInBackground = isNeeded;
+    unawaited(
+      isNeeded ? _backgroundSending?.start() : _backgroundSending?.stop(),
+    );
+  }
+
   Future<void> _suspendInBackground() async {
-    _backgroundDisconnectTimer = null;
+    _cancelBackgroundDisconnectTimer();
     if (_foreground || _activeTarget == null) {
       return;
     }
     _backgroundSuspended = true;
+    _updateBackgroundSending();
     _cancelReconnectTimer();
     _cancelOutboxRetry();
     _invalidateHistoryOperations();
@@ -614,6 +658,7 @@ final class ChatService({
   void _cancelBackgroundDisconnectTimer() {
     _backgroundDisconnectTimer?.cancel();
     _backgroundDisconnectTimer = null;
+    _isConnectedForSends = false;
   }
 
   Future<void> reconnectNow() async {
@@ -1050,6 +1095,10 @@ final class ChatService({
     _cancelReconnectTimer();
     _reconnectAttempt = 0;
     _invalidateHistoryOperations();
+    await _unsentSubscription?.cancel();
+    _unsentSubscription = null;
+    _hasUnsent = false;
+    _updateBackgroundSending();
     await _networkSubscription?.cancel();
     _networkSubscription = null;
     _network = ChatNetwork.unknown;
@@ -1324,6 +1373,7 @@ final class ChatService({
     } on ChatUnauthorizedException catch (error) {
       if (_isTargetStale(target)) return;
       _refusedDeviceId = target.deviceId;
+      _updateBackgroundSending();
       _cancelReconnectTimer();
       _markUnreachable(
         reason: ChatUnreachableReason.hermes,

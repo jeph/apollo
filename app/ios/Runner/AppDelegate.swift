@@ -10,6 +10,7 @@ import firebase_messaging
     dismiss: UNUserNotificationCenter.dismissMatchingNotifications
   )
   private var sharePayloadBridge: SharePayloadBridge?
+  private var backgroundSending: BackgroundSending?
 
   override init() {
     super.init()
@@ -48,6 +49,7 @@ import firebase_messaging
     AttachmentChannel.register(with: engineBridge.pluginRegistry)
     let messenger = engineBridge.applicationRegistrar.messenger()
     VoiceWaveform.register(with: messenger)
+    backgroundSending = BackgroundSending(application: .shared, messenger: messenger)
     let notifications = FlutterMethodChannel(
       name: "apollo/notifications", binaryMessenger: messenger)
     notifications.setMethodCallHandler { [readNotifications] call, result in
