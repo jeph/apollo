@@ -14,12 +14,14 @@ if TYPE_CHECKING:
 
 DEFAULT_MODEL = "gpt-live-1.2-codex"
 MODEL_SETTING = "live_model"
-# The voices Codex and Hermes list for calls with a ChatGPT sign-in.
+# The voices Codex and Hermes list for calls with a ChatGPT sign-in, and Flint,
+# which only the ChatGPT account's own voice settings list.
 VOICES = (
     "arbor",
     "breeze",
     "cove",
     "ember",
+    "flint",
     "juniper",
     "maple",
     "sol",
