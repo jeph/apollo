@@ -1,6 +1,6 @@
 package io.jeph.apollo.assistant.orb
 
-/** How far a Live bubble's crown, stretch and glow reach from its centre, in dp. */
+/** How far a Live bubble's stretch and glow reach from its centre, in dp. */
 internal const val LIVE_REACH = 50
 
 /** The light inside the bubble is [lit] while the call hears the user. */
