@@ -22,7 +22,6 @@ internal class PipPainter(resources: Resources) {
     fun draw(canvas: Canvas, side: Float, motion: PipMotion, reach: Int) {
         shader.setFloatUniform("side", side)
         shader.setFloatUniform("reach", reach.toFloat() / BUBBLE_RADIUS)
-        shader.setFloatUniform("work", motion.work)
         shader.setFloatUniform("news", motion.news)
         shader.setFloatUniform("light", motion.light)
         shader.setFloatUniform("mute", motion.mute)
@@ -30,7 +29,8 @@ internal class PipPainter(resources: Resources) {
         shader.setFloatUniform("talking", motion.talking)
         shader.setFloatUniform("heard", motion.heard)
         shader.setFloatUniform("said", motion.said)
-        shader.setFloatUniform("opening", motion.opening)
+        shader.setFloatUniform("opening", motion.mouth.opening)
+        MouthShape.entries.forEach { shader.setFloatUniform(it.uniform, motion.mouth[it]) }
         shader.setFloatUniform("breath", motion.breath)
         shader.setFloatUniform("blink", motion.blink)
         shader.setFloatUniform("facing", motion.facing)

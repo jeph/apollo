@@ -53,10 +53,13 @@ internal class PipMotion(random: Random = Random.Default) {
     private val isListening
         get() = isLit && !isTalking && lastHeard.isWithin(LISTENING_MS)
     private val isLit get() = live?.lit == true
-    private val workFade = Fade { live?.isHermesWorking ?: (mood == OrbMood.WORKING) }
-    private val newsFade = Fade { live == null && mood == OrbMood.UNREAD }
+    private val isMuted get() = live?.isMuted == true
+    private val isWorking get() = live?.isHermesWorking ?: (mood == OrbMood.WORKING)
+    private val hasNews get() = live == null && mood == OrbMood.UNREAD
+    private val workFade = Fade { isWorking }
+    private val newsFade = Fade { hasNews }
     private val lightFade = Fade { isLit }
-    private val muteFade = Fade { live?.isMuted == true }
+    private val muteFade = Fade { isMuted }
     private val listenFade = Fade { isListening }
     private val talkFade = Fade { isTalking }
     private val leftFade = Fade { edge == OrbEdge.LEFT }
@@ -81,8 +84,16 @@ internal class PipMotion(random: Random = Random.Default) {
         private set
     var said = 0f
         private set
-    private val mouth = PipMouth()
-    val opening by mouth::opening
+    val mouth = PipMouth {
+        when {
+            hasNews -> MouthShape.GRIN
+            isTalking -> MouthShape.TALK
+            isMuted -> MouthShape.TIGHT
+            isListening -> MouthShape.OH
+            isWorking -> MouthShape.HUM
+            else -> null
+        }
+    }
     val breath get() = (1 + sin(breathing * BREATHS).toFloat()) / 2
 
     private var isDoubleBlink = false
@@ -140,8 +151,9 @@ internal class PipMotion(random: Random = Random.Default) {
     private var worked = 0.0
     private var rolling = false
 
+    private val changing get() = mouth.moving || fades.any { it.moving }
     private val lively
-        get() = fades.any { it.moving } ||
+        get() = changing ||
             maxOf(work, listening, talking) > 0f ||
             maxOf(abs(heard - userShown), abs(said - voiceShown)) > SILENT ||
             blinks.elapsed != null ||
@@ -153,7 +165,7 @@ internal class PipMotion(random: Random = Random.Default) {
     /** Frames per second, or null once it stands still. */
     val frameRate: Int?
         get() = when {
-            !liquid.still || fades.any { it.moving } -> LIQUID_FRAME_RATE
+            !liquid.still || changing -> LIQUID_FRAME_RATE
             lively -> FRAME_RATE
             !rolling -> null
             light > 0f -> ROLL_FRAME_RATE
@@ -199,7 +211,7 @@ internal class PipMotion(random: Random = Random.Default) {
         lastSaid = null
         heard = 0f
         said = 0f
-        mouth.shut()
+        mouth.jump()
         worked = 0.0
         fades.forEach(Fade::jump)
         blinks.stop()

@@ -1,7 +1,6 @@
 uniform float side;
 uniform float bodyRatio;
 uniform float reach;
-uniform float work;
 uniform float news;
 uniform float light;
 uniform float mute;
@@ -10,6 +9,12 @@ uniform float talking;
 uniform float heard;
 uniform float said;
 uniform float opening;
+// How much the mouth has of each shape. The rest is the smile, or the mouth of a sleepy move.
+uniform float mouthHum;
+uniform float mouthOh;
+uniform float mouthTalk;
+uniform float mouthGrin;
+uniform float mouthTight;
 uniform float breath;
 uniform float blink;
 uniform float facing;
@@ -116,26 +121,35 @@ float4 eyes(float2 f) {
     return over(paint(NIGHT, cover(smile) * happy), awake * (1.0 - happy));
 }
 
-float4 mouth(float2 m) {
-    float quiet = (1.0 - listening) * (1.0 - talking) * (1.0 - mute);
-    float smile = max(abs(length(m - float2(0.0, 0.16)) - 0.2) - 0.024, m.y - 0.015);
-    float hum = pill(turn(-0.18 * aside) * (m - float2(0.07 * aside, 0.0)), float2(0.085, 0.023));
+// How far a point is outside the mouth, and how far up the tongue is.
+float2 mouthShape(float2 m) {
+    float idle = 1.0 - mouthHum - mouthOh - mouthTalk - mouthGrin - mouthTight;
+    // The smile and the flat mouths bend into each other, or they would miss each other halfway.
+    float flatness = mouthHum + mouthTight + idle * drowsy;
+    float bend = 0.16 - sqrt(max(0.0, 0.04 - m.x * m.x));
+    float2 line = m - float2(0.0, bend * (1.0 - flatness));
+    float2 curved = line + float2(0.0, bend);
+    float pout = aside * flatness;
+
+    float smile = max(abs(length(curved - float2(0.0, 0.16)) - 0.2) - 0.024, curved.y - 0.015);
+    float sleepy = pill(line, float2(0.062, 0.022));
+    float gaping = 0.1 * (length(m / float2(0.05 + 0.07 * yawn, 0.02 + 0.13 * yawn)) - 1.0);
+    float hum = pill(turn(-0.18 * pout) * (line - float2(0.07 * pout, 0.0)), float2(0.085, 0.023));
     float oh = length(m) - 0.05 - 0.03 * heard;
     float open = 0.1 * (length(m / float2(0.12 + 0.09 * opening, 0.026 + 0.2 * opening)) - 1.0);
     float grin = max(length((m - float2(0.0, 0.07)) * float2(0.92, 1.0)) - 0.2, m.y - 0.06);
-    float tongue = length((m - float2(0.0, -0.13 - 0.05 * opening)) * float2(0.8, 1.0)) - 0.07;
-    float3 inside = mix(NIGHT, ROSE, fall(0.0, 0.05, tongue));
-    float gape = smoothstep(0.0, 0.12, yawn);
-    float wide = 0.1 * (length(m / float2(0.05 + 0.07 * yawn, 0.02 + 0.13 * yawn)) - 1.0);
-    float tip = length((m - float2(0.0, -0.13)) * float2(0.8, 1.0)) - 0.07;
-    float4 c = paint(NIGHT, cover(smile) * quiet * (1.0 - news) * (1.0 - work) * (1.0 - gape) * (1.0 - drowsy));
-    c = over(paint(NIGHT, cover(pill(m, float2(0.062, 0.022))) * drowsy * (1.0 - gape)), c);
-    c = over(paint(mix(NIGHT, ROSE, fall(0.0, 0.05, tip)), cover(wide) * gape), c);
-    c = over(paint(NIGHT, cover(hum) * quiet * work), c);
-    c = over(paint(NIGHT, cover(oh) * listening), c);
-    c = over(paint(inside, cover(open) * talking), c);
-    c = over(paint(inside, cover(grin) * news), c);
-    return over(paint(NIGHT, cover(pill(m, float2(0.1, 0.022))) * mute * (1.0 - talking)), c);
+    float tight = pill(line, float2(0.1, 0.022));
+
+    float2 calm = mix(float2(mix(smile, sleepy, drowsy), 0.0), float2(gaping, 1.0), smoothstep(0.0, 0.12, yawn));
+    float closed = hum * mouthHum + oh * mouthOh + tight * mouthTight;
+    return calm * idle + float2(closed, 0.0) + float2(open, 1.0) * mouthTalk + float2(grin, 1.0) * mouthGrin;
+}
+
+float4 mouth(float2 m) {
+    float2 shape = mouthShape(m);
+    float height = -0.13 - 0.05 * opening - 0.12 * (1.0 - shape.y);
+    float tongue = length((m - float2(0.0, height)) * float2(0.8, 1.0)) - 0.07;
+    return paint(mix(NIGHT, ROSE, fall(0.0, 0.05, tongue)), cover(shape.x));
 }
 
 float4 mitt(float2 p, float2 size) {

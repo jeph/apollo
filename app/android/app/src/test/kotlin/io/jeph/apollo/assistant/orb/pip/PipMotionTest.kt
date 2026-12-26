@@ -150,7 +150,7 @@ class PipMotionTest {
 
         pip.run(100)
 
-        assertTrue("open by ${pip.opening}", pip.opening > 0.8f)
+        assertTrue("open by ${pip.mouth.opening}", pip.mouth.opening > 0.8f)
     }
 
     @Test
@@ -186,7 +186,65 @@ class PipMotionTest {
 
         pip.run(3_000)
 
-        assertEquals(0f, pip.opening, 0.05f)
+        assertEquals(0f, pip.mouth.opening, 0.05f)
+    }
+
+    @Test
+    fun shouldHaveAMouthForEverythingItDoes() {
+        val pips = mapOf(
+            "rests" to pip(),
+            "has news" to pip().apply { mood = OrbMood.UNREAD },
+            "works" to pip().apply { mood = OrbMood.WORKING },
+            "listens" to inCall(LiveLook.LISTENING, isHermesWorking = true)
+                .apply { userLevel = 0.6f },
+            "talks" to inCall(LiveLook.TALKING).apply { voiceLevel = 0.8f },
+            "is muted" to muted(LiveLook.RESTING, isHermesWorking = true),
+            "talks while muted" to muted(LiveLook.TALKING).apply { voiceLevel = 0.8f }
+        )
+
+        val shapes = pips.mapValues { (_, pip) ->
+            pip.run(1_000)
+            MouthShape.entries.associateWith { pip.mouth[it] }.filterValues { it > 0f }
+        }
+
+        assertEquals(
+            mapOf(
+                "rests" to emptyMap(),
+                "has news" to mapOf(MouthShape.GRIN to 1f),
+                "works" to mapOf(MouthShape.HUM to 1f),
+                "listens" to mapOf(MouthShape.OH to 1f),
+                "talks" to mapOf(MouthShape.TALK to 1f),
+                "is muted" to mapOf(MouthShape.TIGHT to 1f),
+                "talks while muted" to mapOf(MouthShape.TALK to 1f)
+            ),
+            shapes
+        )
+    }
+
+    @Test
+    fun shouldMoveItsMouthFromShapeToShapeLongBeforeItsHandsArrive() {
+        val pip = pip().apply { mood = OrbMood.WORKING }
+        pip.run(1_000)
+        pip.mood = OrbMood.UNREAD
+
+        val moves = pip.record(120) { it.mouth[MouthShape.HUM] to it.mouth[MouthShape.GRIN] }
+
+        assertTrue("moved in $moves", moves.count { (_, grin) -> grin in 0.1f..0.9f } >= 3)
+        moves.forEach { (hum, grin) -> assertEquals(1f, hum + grin, 0.01f) }
+        assertTrue("moved in $moves", moves.last().second > 0.9f)
+        assertTrue("hands moved by ${pip.news}", pip.news < 0.5f)
+    }
+
+    @Test
+    fun shouldDrawNothingMoreOnceItsMouthHasMovedForASilentMute() {
+        val pip = inCall(LiveLook.LISTENING)
+        pip.run(1_000)
+        pip.live = BubbleLook(LiveLook.RESTING, isHermesWorking = false, isMuted = true)
+
+        pip.run(2_000, rolling = false)
+
+        assertEquals(1f, pip.mouth[MouthShape.TIGHT], 0f)
+        assertNull(pip.frameRate)
     }
 
     @Test
@@ -200,7 +258,7 @@ class PipMotionTest {
 
         assertEquals(0f, pip.talking, 0f)
         assertEquals(0f, pip.said, 0.01f)
-        assertEquals(0f, pip.opening, 0.01f)
+        assertEquals(0f, pip.mouth.opening, 0.01f)
     }
 
     @Test
@@ -394,10 +452,10 @@ class PipMotionTest {
     private fun PipMotion.speakSyllables(count: Int, loud: Float, quiet: Float) = List(count) {
         voiceLevel = loud
         run(120)
-        val open = opening
+        val open = mouth.opening
         voiceLevel = quiet
         run(120)
-        open to opening
+        open to mouth.opening
     }
 
     private fun PipMotion.handTravel(durationMs: Long) =
