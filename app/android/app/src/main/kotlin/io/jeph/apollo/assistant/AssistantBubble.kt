@@ -3,7 +3,6 @@ package io.jeph.apollo.assistant
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.SharedPreferences
-import android.graphics.Rect
 import android.os.Bundle
 import android.provider.Settings
 import android.view.MotionEvent
@@ -12,7 +11,6 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.content.edit
 import androidx.core.graphics.withScale
 import androidx.core.os.bundleOf
-import androidx.core.view.ViewCompat
 import io.jeph.apollo.R
 import io.jeph.apollo.agent.agentName
 import io.jeph.apollo.assistant.orb.LIVE_REACH
@@ -270,22 +268,6 @@ internal class AssistantBubble(
                 }
                 act(gesture)
                 return true
-            }
-
-            override fun show() {
-                super.show()
-                claimDrags()
-            }
-
-            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-                super.onLayout(changed, l, t, r, b)
-                claimDrags()
-            }
-
-            /** Android would otherwise go back when the bubble is dragged off the edge. */
-            private fun claimDrags() {
-                val claimed = if (look?.live == null) null else Rect(0, 0, width, height)
-                ViewCompat.setSystemGestureExclusionRects(this, listOfNotNull(claimed))
             }
         }
     }

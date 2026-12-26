@@ -288,9 +288,14 @@ class BubbleStrip(context: Context) : FrameLayout(context) {
             }
             returning = true
             val id = bubble.tag as String
-            val removed = trail.finish(event, x, y, x > width / 2) { remove ->
+            val released = trail.touch.release(event, trail.centerX, trail.centerY)
+            val back = { remove: Boolean ->
                 end()
                 if (remove && id.isEmpty()) onClose(id)
+            }
+            val removed = trail.finish(event, x > width / 2, back) {
+                val density = resources.displayMetrics.density
+                released.backTo(x / density, y / density)
             }
             if (removed && id.isNotEmpty()) onClose(id)
         }

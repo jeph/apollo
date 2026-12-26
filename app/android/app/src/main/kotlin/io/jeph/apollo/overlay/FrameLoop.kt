@@ -51,9 +51,22 @@ internal class FrameLoop(private val view: View, private val draw: () -> Unit = 
         ValueAnimator.unregisterDurationScaleChangeListener(onScaleChange)
     }
 
+    /** Something moves the [view] across the screen, which takes every frame the display has. */
+    var hurried = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
+            view.requestedFrameRate = if (value) {
+                View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
+            } else {
+                View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT
+            }
+        }
+
     /** Also lets the display slow down to [rate], so nothing else in the [view] may move faster. */
     fun pace(rate: Int) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+        if (!hurried && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             view.requestedFrameRate = rate.toFloat()
         }
         next(rate)

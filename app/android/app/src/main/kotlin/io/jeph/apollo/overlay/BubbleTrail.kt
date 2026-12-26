@@ -1,7 +1,7 @@
 package io.jeph.apollo.overlay
 
 import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
+import android.animation.TimeAnimator
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
@@ -14,8 +14,8 @@ import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.animation.DecelerateInterpolator
-import android.view.animation.LinearInterpolator
 import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.animation.doOnEnd
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.withTranslation
 import io.jeph.apollo.R
@@ -25,14 +25,23 @@ import kotlin.math.hypot
 
 private const val HOLD_DELAY_MS = 100L
 private const val MILLIS_PER_SECOND = 1_000
+private const val MIN_FRAME_MS = 8L
 private const val MAX_FRAME_MS = 64L
 private const val TARGET_REVEAL_MS = 150L
+private const val TARGET_HIDE_SECONDS = 0.15f
+private const val MIN_SINK_MS = 90L
+private const val MAX_SINK_MS = 260L
 private const val TARGET_ACTIVE_FRACTION = 0.9f
 private const val TARGET_BOTTOM_INSET = 100f
 private const val TARGET_CAPTURE_RADIUS = 54f
 private const val TARGET_RELEASE_RADIUS = 68f
 private const val MIN_FLING_DISTANCE = 48
 private const val MIN_FLING_SPEED = 1_200
+
+/** The deceleration starts at twice the average speed, so the bubble keeps the one it was let go with. */
+private fun sinkMillis(distance: Float, speed: Float) =
+    (2 * MILLIS_PER_SECOND * distance / speed.coerceAtLeast(1f)).toLong()
+        .coerceIn(MIN_SINK_MS, MAX_SINK_MS)
 
 internal enum class DropPurpose(val hint: String, val release: String) {
     REMOVE_ALL("Drop here or flick down to remove all bubbles", "Release to remove"),
@@ -57,9 +66,9 @@ internal open class BubbleTrail(context: Context) : View(context) {
     private var leader = BubbleFace.LAUNCHER
     private var dark = false
     private var badge = ""
-    protected var centerX = 0f
+    var centerX = 0f
         private set
-    protected var centerY = 0f
+    var centerY = 0f
         private set
     private var targetX = 0f
     private var targetY = 0f
@@ -70,7 +79,13 @@ internal open class BubbleTrail(context: Context) : View(context) {
     protected var size = 1f
         private set
     private var gather = 0f
-    private var release: ValueAnimator? = null
+    private val departure = Departure()
+    protected val flying get() = departure.isFlight
+    protected val hasFollowers get() = followers.isNotEmpty()
+
+    /** The chats behind the front one haven't caught up with it yet. */
+    protected var trailing = false
+        private set
     private var purpose = DropPurpose.REMOVE
     private var reveal = 0f
     private val targetActive get() = reveal >= TARGET_ACTIVE_FRACTION
@@ -130,6 +145,7 @@ internal open class BubbleTrail(context: Context) : View(context) {
         targetY = bottom / density - TARGET_BOTTOM_INSET
         this.purpose = purpose
         lastFrame = 0
+        frames.hurried = true
         invalidate()
     }
 
@@ -145,72 +161,36 @@ internal open class BubbleTrail(context: Context) : View(context) {
         invalidate()
     }
 
+    /** Returns whether the bubble goes into the X instead of on its [flight]. */
     fun finish(
         event: MotionEvent,
-        x: Float,
-        y: Float,
         right: Boolean,
-        done: (Boolean) -> Unit
+        done: (Boolean) -> Unit,
+        flight: () -> Flight
     ): Boolean {
         slide.cancel()
         val fling = event.rawY - touch.y > MIN_FLING_DISTANCE * density &&
             velocity.yVelocity > MIN_FLING_SPEED * density &&
             velocity.yVelocity > abs(velocity.xVelocity)
         val remove = event.actionMasked == MotionEvent.ACTION_UP && targetActive && (hit || fling)
-        val fromX = centerX
-        val fromY = centerY
-        val toX = if (remove) targetX else x / density
-        val toY = if (remove) targetY else y / density
+        hit = hit && remove
         onRight = right
         dragging = false
-        val dx = toX - fromX
-        val dy = toY - fromY
-        val distance = hypot(dx, dy)
-        val initialReveal = reveal
-        val speed = if (event.actionMasked == MotionEvent.ACTION_UP && distance > 0f) {
-            (velocity.xVelocity * dx + velocity.yVelocity * dy) / (density * distance)
-        } else {
-            0f
-        }
-        val flight = BubbleFlight(distance, speed, remove)
-        val animation = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = flight.duration
-            interpolator = LinearInterpolator()
-            addUpdateListener {
-                val t = it.animatedFraction
-                val progress = flight.progress(t)
-                gather = t * t
-                centerX = fromX + dx * progress
-                centerY = fromY + dy * progress
-                reveal = initialReveal * (1f - t)
-                if (remove) size = 1f - t * t
-                invalidate()
-            }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    release = null
-                    hit = false
-                    size = 1f
-                    done(remove)
-                }
-            })
-        }
-        release = animation
-        animation.start()
+        if (remove) departure.sink(done) else departure.fly(flight(), done)
         return remove
+    }
+
+    protected open fun glide(flight: Flight) {
+        centerX = flight.x.position
+        centerY = flight.y.position
+        invalidate()
     }
 
     fun reset() {
         touch.cancel()
         slide.cancel()
-        gather = 0f
-        reveal = 0f
-        release?.removeAllListeners()
-        release?.cancel()
-        release = null
-        hit = false
+        departure.stop()
         dragging = false
-        size = 1f
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -224,17 +204,81 @@ internal open class BubbleTrail(context: Context) : View(context) {
         }
         lastFrame = now
         if (reveal > 0f) painter.drawTarget(canvas)
-        var moving = false
+        trailing = false
         for (i in followers.indices.reversed()) {
             val face = followers[i]
             val destinationX = centerX + stackOffset(i, onRight)
-            if (face.step(destinationX, centerY, dt)) moving = true
+            if (face.step(destinationX, centerY, dt)) trailing = true
             val x = face.x + gather * (destinationX - face.x)
             val y = face.y + gather * (centerY - face.y)
             painter.drawFace(canvas, x, y, face.model)
         }
         canvas.withTranslation(centerX, centerY) { drawLeader(this) }
-        if (moving && dragging) postInvalidateOnAnimation()
+        if (trailing) postInvalidateOnAnimation()
+    }
+
+    /** What the bubble does after it was let go. */
+    private inner class Departure {
+        private var animation: Animator? = null
+
+        /** Not while it goes into the X, which nothing can stop. */
+        val isFlight get() = animation is TimeAnimator
+
+        fun sink(done: (Boolean) -> Unit) {
+            val fromX = centerX
+            val fromY = centerY
+            val dx = targetX - fromX
+            val dy = targetY - fromY
+            val initialReveal = reveal
+            animation = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = sinkMillis(hypot(dx, dy), velocity.yVelocity / density)
+                interpolator = DecelerateInterpolator()
+                addUpdateListener {
+                    val t = it.animatedFraction
+                    gather = t * t
+                    centerX = fromX + dx * t
+                    centerY = fromY + dy * t
+                    reveal = initialReveal * (1f - t)
+                    size = 1f - t * t
+                    invalidate()
+                }
+                doOnEnd { end(removed = true, done) }
+                start()
+            }
+        }
+
+        fun fly(flight: Flight, done: (Boolean) -> Unit) {
+            if (!ValueAnimator.areAnimatorsEnabled()) return end(removed = false, done)
+            frames.hurried = true
+            val clock = TimeAnimator()
+            clock.setTimeListener { _, _, elapsed ->
+                val time = elapsed.coerceIn(MIN_FRAME_MS, MAX_FRAME_MS)
+                val seconds = time / MILLIS_PER_SECOND.toFloat()
+                flight.advance(seconds)
+                reveal = (reveal - seconds / TARGET_HIDE_SECONDS).coerceAtLeast(0f)
+                glide(flight)
+                if (flight.hasLanded && !trailing) end(removed = false, done)
+            }
+            // The first call comes from start() itself and can already end the flight.
+            animation = clock
+            clock.start()
+        }
+
+        private fun end(removed: Boolean, done: (Boolean) -> Unit) {
+            stop()
+            done(removed)
+        }
+
+        fun stop() {
+            animation?.removeAllListeners()
+            animation?.cancel()
+            animation = null
+            frames.hurried = false
+            gather = 0f
+            reveal = 0f
+            hit = false
+            size = 1f
+        }
     }
 
     inner class DragTouch {
@@ -255,6 +299,17 @@ internal open class BubbleTrail(context: Context) : View(context) {
             if (event.actionMasked == MotionEvent.ACTION_UP) {
                 velocity.computeCurrentVelocity(MILLIS_PER_SECOND)
             }
+        }
+
+        /** The bubble was let go at [x] and [y], in dp. A cancelled drag has no speed. */
+        fun release(event: MotionEvent, x: Float, y: Float): Release {
+            val isThrown = event.actionMasked == MotionEvent.ACTION_UP
+            return Release(
+                x,
+                y,
+                if (isThrown) velocity.xVelocity / density else 0f,
+                if (isThrown) velocity.yVelocity / density else 0f
+            )
         }
 
         fun awaitHold(event: MotionEvent, startDrag: () -> Unit) {
