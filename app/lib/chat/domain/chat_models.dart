@@ -211,6 +211,7 @@ final class IncomingChatMessage with ValueEquality {
     List<String> mergedClientMessageIds = const [],
     List<ActivityStep>? steps,
     List<ChatAttachment> attachments = const [],
+    this.isUnfinished = false,
   }) : attachments = List.unmodifiable(attachments),
        steeringParts = steeringParts.isEmpty
            ? const []
@@ -235,6 +236,9 @@ final class IncomingChatMessage with ValueEquality {
   final List<ActivityStep>? steps;
   final List<String> mergedClientMessageIds;
 
+  /// The user interrupted or stopped Hermes before it was done.
+  final bool isUnfinished;
+
   ChatMessage toMessage() {
     return ChatMessage(
       conversationId: conversationId,
@@ -252,6 +256,7 @@ final class IncomingChatMessage with ValueEquality {
 
   @override
   List<Object?> get fields => [
+    isUnfinished,
     mergedClientMessageIds,
     conversationId,
     serverMessageId,

@@ -29,6 +29,7 @@ class HistoryMessage:
     merged_client_message_ids: tuple[str, ...] = ()
     steering_lines: tuple[int, ...] = ()
     spoken_lines: tuple[talk.SpokenLine, ...] = ()
+    is_unfinished: bool = False
 
 
 @dataclasses.dataclass(frozen=True)

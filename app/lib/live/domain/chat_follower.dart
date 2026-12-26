@@ -198,9 +198,16 @@ final class ChatFollower({
     if (id != null && id > _lastMessageId) _lastMessageId = id;
     if (message.role == ChatMessageRole.user) {
       _onUserMessage(message);
+    } else if (id != null && message.isUnfinished) {
+      _markKnown(id);
     } else if (id != null) {
       _onReply(id, message);
     }
+  }
+
+  void _markKnown(int id) {
+    _read.add(id, isKnown: true);
+    _advanceRead();
   }
 
   void _onUserMessage(IncomingChatMessage message) {
@@ -209,10 +216,7 @@ final class ChatFollower({
     (_turn ??= _Turn())
       ..messageIds.addAll(ids)
       ..latestMessageId = ids.lastOrNull;
-    if (message.serverMessageId case final id?) {
-      _read.add(id, isKnown: true);
-      _advanceRead();
-    }
+    if (message.serverMessageId case final id?) _markKnown(id);
   }
 
   /// Messages without an ID never get here. They are passing remarks from

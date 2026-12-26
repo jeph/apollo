@@ -340,6 +340,7 @@ final class RpcMessage with ValueEquality {
     List<SpokenLine> spokenLines = const [],
     List<RpcActivityStep>? steps,
     List<ChatAttachment> attachments = const [],
+    this.isUnfinished = false,
   }) : attachments = List.unmodifiable(attachments),
        mergedClientMessageIds = List.unmodifiable(mergedClientMessageIds),
        steeringLines = List.unmodifiable(steeringLines),
@@ -356,9 +357,11 @@ final class RpcMessage with ValueEquality {
   final List<SpokenLine> spokenLines;
   final List<RpcActivityStep>? steps;
   final List<ChatAttachment> attachments;
+  final bool isUnfinished;
 
   @override
   List<Object?> get fields => [
+    isUnfinished,
     messageId,
     role,
     content,

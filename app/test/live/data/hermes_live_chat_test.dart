@@ -65,6 +65,7 @@ IncomingChatMessage _answered(
   int? id,
   String text, {
   List<ChatAttachment> attachments = const [],
+  bool isUnfinished = false,
 }) => IncomingChatMessage(
   conversationId: _chat,
   serverMessageId: id,
@@ -72,6 +73,7 @@ IncomingChatMessage _answered(
   content: text,
   createdAt: _now,
   attachments: attachments,
+  isUnfinished: isUnfinished,
 );
 
 ChatGatewayEvent _message(IncomingChatMessage message) =>
@@ -1828,6 +1830,22 @@ There is a file in the chat: times.csv.''',
       expect(await call.news, [
         'note\n→ Hermes no longer works on "Find a train".',
         'finished item_1',
+      ]);
+    });
+
+    test('should not tell the reply that it cut off', () async {
+      final call = await _Call.start();
+      final id = await call.askAndStart('item_1', 'Find a train', 1);
+
+      await call.hear([
+        _message(_answered(2, 'Take the 9:', isUnfinished: true)),
+        _turn(ChatTurnStatus.stopped, id),
+      ]);
+
+      expect(await call.news, [
+        'note\n→ Hermes no longer works on "Find a train".',
+        'finished item_1',
+        'phone off limits',
       ]);
     });
 

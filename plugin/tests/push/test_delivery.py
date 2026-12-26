@@ -601,6 +601,26 @@ class TestNotifications:
         ]
         assert app.sent[0].preview != app.sent[1].preview
 
+    async def test_should_not_notify_about_a_reply_that_the_user_cut_off(self) -> None:
+        app = _Harness()
+        screen = _Screen()
+        await app.hub.register(screen)
+
+        await app.publisher.publish_message(
+            chat.ChatMessageEvent(
+                "thread",
+                chat.MessageRole.ASSISTANT,
+                "Take the",
+                101,
+                message_id=8,
+                is_unfinished=True,
+            )
+        )
+        await app.scheduler.advance()
+
+        assert app.sent == []
+        assert [event["is_unfinished"] for event in screen.events] == [True]
+
     async def test_should_cancel_only_persisted_replies_through_the_read_message(
         self,
     ) -> None:

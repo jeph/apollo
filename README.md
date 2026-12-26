@@ -175,7 +175,7 @@ Hermes can also operate other apps for you, such as opening an app, tapping and 
 
 ### Follow up while Hermes is working
 
-Send a message while Hermes is working to use its current `/busy` mode. Use `/queue` for a separate turn, or `/steer` for text guidance without stopping the current work. **Steering** lists pending messages in send order. Each moves into the chat when Hermes adds it to context.
+Send a message while Hermes is working to use its current `/busy` mode. If that interrupts Hermes, or you tap Stop, whatever it already wrote stays in the chat. Use `/queue` for a separate turn, or `/steer` for text guidance without stopping the current work. **Steering** lists pending messages in send order. Each moves into the chat when Hermes adds it to context.
 
 ### Report a problem
 

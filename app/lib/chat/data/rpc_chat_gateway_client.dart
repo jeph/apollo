@@ -808,6 +808,7 @@ final class RpcChatGatewayClient({
       createdAt: fromUtcEpochMs(message.timestampMs),
       steps: message.steps?.map(_mapActivityStep).nonNulls.toList(),
       attachments: message.attachments,
+      isUnfinished: message.isUnfinished,
     );
   }
 

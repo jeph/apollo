@@ -38,6 +38,7 @@ _INTERNAL_STOP_ANCHOR_HISTORY_SIZE = 64
 _FOLLOW_UP_ACK_TIMEOUT_SECONDS = 10
 _STOP_TIMEOUT_SECONDS = 10
 _START_TIMEOUT_SECONDS = 2
+_REDIRECT_TIMEOUT_SECONDS = 5
 _POLL_SECONDS = 0.02
 _NO_CONVERSATION = "missing Apollo conversation_id"
 
@@ -394,6 +395,8 @@ class _ApolloAdapterCore:
             if latest is not agent:
                 steer = hermes_busy.buffered_steer(latest, event, key)
         if steer is None:
+            if result is None and hermes_busy.is_redirecting(self._host, key, event):
+                await self._wait_for_redirect(message)
             return result
         current = self._processing.get(message.conversation_id)
         if current is not None and (turn is None or current is turn):
@@ -403,6 +406,17 @@ class _ApolloAdapterCore:
             await steer.enqueue(self._host)
             return chat_domain.PendingKind.DEFERRED_STEER
         return None
+
+    async def _wait_for_redirect(self, message: chat_domain.InboundChatMessage) -> None:
+        chat = self.runtime.chat_service
+        await _wait_until(
+            lambda: (
+                not chat.is_submitting(message.client_message_id)
+                or chat.is_stopping(message.conversation_id)
+                or not chat.has_active_turn(message.conversation_id)
+            ),
+            _REDIRECT_TIMEOUT_SECONDS,
+        )
 
     async def _deliver_command(
         self,

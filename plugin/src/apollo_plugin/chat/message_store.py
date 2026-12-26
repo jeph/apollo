@@ -48,6 +48,7 @@ class MessageRow(sqlalchemy_db.ApolloSqlBase):
             merged_client_message_ids=event.merged_client_message_ids,
             steering_lines=event.steering_lines,
             spoken_lines=event.spoken_lines,
+            is_unfinished=event.is_unfinished,
         )
 
 

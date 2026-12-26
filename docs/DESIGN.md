@@ -587,6 +587,7 @@ The plugin declares the relay setting in `plugin.yaml`. Paired phones authentica
 - The model's thinking is a step of its own. Its text streams into the step and into an open detail pop-up, which follows the newest text until the user scrolls up. Hermes only shares thinking with plugins when `plugins.stream_reasoning_deltas` is on, and only for models that send it.
 - Same idea as Pipkin's step fold, except the running step replaces the line instead of showing under it.
 - The plugin forwards activity as it happens and saves each group of steps with the confirmed guidance or reply that follows it.
+- When the user interrupts or stops Hermes, the part of the reply that already arrived stays in the chat with its steps, above the message that interrupted it. Hermes keeps the same text in its context. It counts as unfinished, so it sends no notification and Live does not read it out.
 
 ### Rendering
 

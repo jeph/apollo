@@ -304,6 +304,7 @@ RpcMessage historyMessageFromWire(HistoryMessageWire wire) {
     steeringLines: wire.steeringLines ?? const [],
     spokenLines: _spokenLinesFromWire(wire.spokenLines),
     attachments: _attachmentsFromWire(wire.attachments),
+    isUnfinished: wire.isUnfinished ?? false,
   );
 }
 
@@ -384,6 +385,7 @@ MessageServerEvent messageServerEventFromWire(MessageEventParams wire) {
       steeringLines: wire.steeringLines ?? const [],
       spokenLines: _spokenLinesFromWire(wire.spokenLines),
       attachments: _attachmentsFromWire(wire.attachments),
+      isUnfinished: wire.isUnfinished ?? false,
     ),
   );
 }

@@ -139,6 +139,17 @@ def running_agent(adapter: Adapter, session_key: str) -> object | None:
     return state.turn.agent if state is not None else None
 
 
+def is_redirecting(adapter: Adapter, session_key: str, event: Event) -> bool:
+    """Whether Hermes restarts its running answer with this message added."""
+    state = _runner_method(adapter, "_peek_session_state")(session_key)
+    if state is None or state.turn.event is None:
+        return False
+    # The Codex app server adds the message itself, without another API request.
+    if getattr(state.turn.agent, "api_mode", None) == "codex_app_server":
+        return False
+    return bool(state.turn.event.ledger_message_id == event.message_id)
+
+
 def _awaiting_agent(agent: object | None) -> bool:
     if agent is None:
         return False

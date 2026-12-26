@@ -25,6 +25,7 @@ DEFAULT_DELTA_BATCH_INTERVAL = dt.timedelta(milliseconds=64)
 DEFAULT_DELTA_BATCH_MAX_BYTES = 4096
 DEFAULT_REPLY_HOLD_CHARS = 200
 DEFAULT_STREAM_ERROR_MESSAGE = "Response stream interrupted"
+STOPPED_STEP_ERROR = "Stopped before it finished"
 _COMPLETED_TURN_ID_HISTORY_SIZE = 128
 STEER_COMMAND = "/steer"
 _FOLLOW_UP_PREFIX = re.compile(rf"^\s*(?:/queue|{STEER_COMMAND})(?:\s+|$)")
@@ -134,6 +135,7 @@ class ChatMessageEvent:
     message_id: int | None = None
     client_message_id: str | None = None
     is_failure: bool = False
+    is_unfinished: bool = False
     attachments: tuple[media.Attachment, ...] = ()
     is_update: bool = False
     pending_kind: PendingKind | None = None
@@ -294,9 +296,11 @@ class _ActiveTurnState:
     )
     published_guidance: list[ChatMessageEvent] = dataclasses.field(default_factory=list)
     awaiting_guidance: bool = False
+    guidance_ids: set[str] = dataclasses.field(default_factory=set)
     reply: ChatMessageEvent | None = None
     filter_delta: Callable[[str], str] | None = None
     draft_chars: int = 0
+    cut_off_draft: str = ""
     emitted_chunks: list[str] = dataclasses.field(default_factory=list)
     pending_chunks: list[str] = dataclasses.field(default_factory=list)
     pending_bytes: int = 0
@@ -613,6 +617,7 @@ class ChatService:
                 event = self._inline_guidance(previous, inline, client_id)
             if turn.stream_sealed:
                 turn = self._start_guidance_turn(turn, client_id, turn_id)
+            turn.guidance_ids.add(client_id)
             if event is not None:
                 injected.append(event)
         self._enqueue_guidance(turn, injected)
@@ -631,7 +636,13 @@ class ChatService:
     ) -> None:
         if not messages:
             return
-        messages[0] = dataclasses.replace(messages[0], steps=tuple(turn.steps.values()))
+        self._close_reasoning(turn)
+        steps = tuple(turn.steps.values())
+        if draft := self._take_draft(turn):
+            unfinished = self._save_unfinished_reply(turn, draft, steps)
+            self._enqueue_step_stream_item(turn, unfinished)
+            steps = ()
+        messages[0] = dataclasses.replace(messages[0], steps=steps)
         turn.steps.clear()
         turn.pending_tool_ids_by_name.clear()
         if len(messages) <= 1 or any(
@@ -718,6 +729,9 @@ class ChatService:
             raise
         return True
 
+    def is_submitting(self, client_message_id: str) -> bool:
+        return client_message_id in self._submitting
+
     def has_active_turn(self, conversation_id: str) -> bool:
         return conversation_id in self._active_turns
 
@@ -775,7 +789,7 @@ class ChatService:
     ) -> None:
         previous = self._active_turns.get(conversation_id)
         if previous is not None:
-            self._seal_turn_stream(previous)
+            await self._keep_unfinished_reply(previous)
 
         turn = _ActiveTurnState(
             conversation_id=conversation_id,
@@ -838,6 +852,7 @@ class ChatService:
         delta = turn.filter_delta(delta)
         if not delta:
             return
+        turn.cut_off_draft = ""
         turn.pending_chunks.append(delta)
         turn.pending_bytes += len(delta.encode("utf-8"))
         turn.draft_chars += len(delta)
@@ -1059,6 +1074,7 @@ class ChatService:
         if turn and reply_to_client_message_id not in (
             turn.client_message_id,
             turn.processing_client_id,
+            *turn.guidance_ids,
         ):
             turn = None
         steps = await self._finish_activity(turn)
@@ -1082,6 +1098,30 @@ class ChatService:
         self._seal_turn_stream(turn)
         await self._drain_pending_step_events(turn)
         return tuple(turn.steps.values())
+
+    async def _keep_unfinished_reply(self, turn: _ActiveTurnState) -> None:
+        steps = tuple(_stop_step(step) for step in await self._finish_activity(turn))
+        draft = self._take_draft(turn)
+        if turn.reply is not None or not (draft or steps):
+            return
+        await self._deliver_reply(turn, self._save_unfinished_reply(turn, draft, steps))
+
+    def _save_unfinished_reply(
+        self,
+        turn: _ActiveTurnState,
+        draft: str,
+        steps: tuple[activity.ActivityStep, ...],
+    ) -> ChatMessageEvent:
+        return self._messages.save(
+            ChatMessageEvent(
+                turn.conversation_id,
+                MessageRole.ASSISTANT,
+                draft,
+                self._now_ms(),
+                is_unfinished=True,
+                steps=steps,
+            )
+        )
 
     async def _deliver_reply(
         self, turn: _ActiveTurnState | None, reply: ChatMessageEvent
@@ -1141,6 +1181,8 @@ class ChatService:
 
         if turn is not None:
             client_message_id = turn.client_message_id
+            if effective_status is TurnStatus.STOPPED:
+                await self._keep_unfinished_reply(turn)
         unconfirmed = await self._settle_pending(conversation_id, effective_status)
         if unconfirmed is not None:
             effective_status = TurnStatus.FAILED
@@ -1369,7 +1411,15 @@ class ChatService:
             return None
         return turn
 
+    def _take_draft(self, turn: _ActiveTurnState) -> str:
+        self._discard_stream_buffer_for_retry(turn)
+        draft = turn.cut_off_draft
+        turn.cut_off_draft = ""
+        return draft.strip()
+
     def _discard_stream_buffer_for_retry(self, turn: _ActiveTurnState) -> None:
+        if draft := "".join((*turn.emitted_chunks, *turn.pending_chunks)):
+            turn.cut_off_draft = draft
         self._clear_pending_draft(turn)
         if turn.emitted_chunks:
             turn.emitted_chunks.clear()
@@ -1377,6 +1427,7 @@ class ChatService:
 
     def _discard_stream_buffer_for_interim(self, turn: _ActiveTurnState) -> None:
         self._clear_pending_draft(turn)
+        turn.cut_off_draft = ""
         if not turn.emitted_chunks and not turn.reset_next_delta:
             return
         turn.emitted_chunks.clear()
@@ -1412,8 +1463,6 @@ class ChatService:
         self._close_reasoning(turn)
         turn.stream_sealed = True
         self._cancel_flush_timer(turn)
-        turn.pending_chunks.clear()
-        turn.pending_bytes = 0
         if (
             turn.hermes_turn_id is not None
             and turn.hermes_turn_id not in self._completed_turn_ids
@@ -1427,6 +1476,14 @@ class ChatService:
 
     def _now_ms(self) -> int:
         return datetime_to_epoch_ms(self._clock())
+
+
+def _stop_step(step: activity.ActivityStep) -> activity.ActivityStep:
+    if step.status is not activity.StepStatus.RUNNING:
+        return step
+    return dataclasses.replace(
+        step, status=activity.StepStatus.FAILED, error=STOPPED_STEP_ERROR
+    )
 
 
 def _next_turn_step_id(turn: _ActiveTurnState, *, prefix: str) -> str:

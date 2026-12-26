@@ -218,6 +218,7 @@ def _history_response(page: history.HistoryPage) -> rpc_domain.HistoryResponse:
                 merged_client_message_ids=item.merged_client_message_ids,
                 steering_lines=item.steering_lines,
                 spoken_lines=item.spoken_lines,
+                is_unfinished=item.is_unfinished,
                 attachments=item.attachments,
                 steps=tuple(
                     rpc_domain.ActivityStep(

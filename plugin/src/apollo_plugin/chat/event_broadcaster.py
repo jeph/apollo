@@ -447,6 +447,7 @@ class RpcChatEventPublisher:
         if (
             event.role == chat_domain.MessageRole.ASSISTANT
             and not event.is_failure
+            and not event.is_unfinished
             and not event.is_update
         ):
             event_id = self._hub.notify(

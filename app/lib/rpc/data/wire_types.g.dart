@@ -787,6 +787,7 @@ final class HistoryMessageWire {
     this.attachments,
     required this.clientMessageId,
     required this.content,
+    this.isUnfinished,
     this.mergedClientMessageIds,
     required this.messageId,
     required this.role,
@@ -799,6 +800,7 @@ final class HistoryMessageWire {
   final List<AttachmentWire>? attachments;
   final String? clientMessageId;
   final String content;
+  final bool? isUnfinished;
   final List<String>? mergedClientMessageIds;
   final int messageId;
   final WireMessageRole role;
@@ -819,6 +821,9 @@ final class HistoryMessageWire {
           ? null
           : json['client_message_id'] as String,
       content: json['content'] as String,
+      isUnfinished: json['is_unfinished'] == null
+          ? null
+          : json['is_unfinished'] as bool,
       mergedClientMessageIds: json['merged_client_message_ids'] == null
           ? null
           : [
@@ -855,6 +860,7 @@ final class HistoryMessageWire {
           .toList(growable: false),
     'client_message_id': clientMessageId,
     'content': content,
+    if (isUnfinished == true) 'is_unfinished': isUnfinished,
     if (mergedClientMessageIds?.isNotEmpty ?? false)
       'merged_client_message_ids': mergedClientMessageIds,
     'message_id': messageId,
@@ -1070,6 +1076,7 @@ final class MessageEventParams {
     required this.content,
     required this.conversationId,
     this.eventId,
+    this.isUnfinished,
     this.mergedClientMessageIds,
     required this.messageId,
     required this.role,
@@ -1084,6 +1091,7 @@ final class MessageEventParams {
   final String content;
   final String conversationId;
   final String? eventId;
+  final bool? isUnfinished;
   final List<String>? mergedClientMessageIds;
   final int? messageId;
   final WireMessageRole role;
@@ -1108,6 +1116,9 @@ final class MessageEventParams {
       content: json['content'] as String,
       conversationId: json['conversation_id'] as String,
       eventId: json['event_id'] == null ? null : json['event_id'] as String,
+      isUnfinished: json['is_unfinished'] == null
+          ? null
+          : json['is_unfinished'] as bool,
       mergedClientMessageIds: json['merged_client_message_ids'] == null
           ? null
           : [
@@ -1143,6 +1154,7 @@ final class MessageEventParams {
     'content': content,
     'conversation_id': conversationId,
     if (eventId != null) 'event_id': eventId,
+    if (isUnfinished == true) 'is_unfinished': isUnfinished,
     if (mergedClientMessageIds?.isNotEmpty ?? false)
       'merged_client_message_ids': mergedClientMessageIds,
     'message_id': messageId,

@@ -890,6 +890,133 @@ class TestChatServiceStreamingAndStop:
             )
 
 
+class TestUnfinishedReplies:
+    async def test_should_keep_the_text_and_activity_of_a_stopped_reply(self) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, _, publisher, log = _build_service(scheduler=scheduler)
+
+        await service.on_turn_started("trip", client_message_id="ask")
+        service.on_interim_message("trip", "Checking")
+        service.on_stream_delta("trip", "Take the 9:40 ")
+        await scheduler.run_delayed()
+        service.on_stream_delta("trip", "train to 東京")
+        await service.stop_turn("trip", sender=_DEFAULT_SENDER)
+        await service.on_turn_completed("trip", chat_domain.TurnStatus.FINISHED)
+
+        (kept,) = log.events.values()
+        assert kept.steps is not None
+        assert [step.text for step in kept.steps] == ["Checking"]
+        assert kept == chat_domain.ChatMessageEvent(
+            "trip",
+            chat_domain.MessageRole.ASSISTANT,
+            "Take the 9:40 train to 東京",
+            kept.timestamp_ms,
+            message_id=1,
+            is_unfinished=True,
+            steps=kept.steps,
+        )
+        assert publisher.timeline[-2:] == [kept, publisher.turns[-1]]
+
+    async def test_should_keep_the_activity_when_stopped_before_any_text(self) -> None:
+        service, _, _, _, log = _build_service()
+
+        await service.on_turn_started("trip", client_message_id="ask")
+        service.on_tool_start(
+            "trip", activity.ToolStartInput(tool_name="terminal", tool_call_id="call")
+        )
+        await service.stop_turn("trip", sender=_DEFAULT_SENDER)
+        await service.on_turn_completed("trip", chat_domain.TurnStatus.STOPPED)
+
+        (kept,) = log.events.values()
+        assert kept.content == ""
+        assert kept.steps == (
+            activity.ActivityStep(
+                "call",
+                activity.StepKind.TOOL,
+                activity.StepStatus.FAILED,
+                tool_name="terminal",
+                error=chat_domain.STOPPED_STEP_ERROR,
+            ),
+        )
+
+    async def test_should_keep_nothing_when_stopped_before_hermes_did_anything(
+        self,
+    ) -> None:
+        service, _, _, _, log = _build_service()
+
+        await service.on_turn_started("trip", client_message_id="ask")
+        await service.stop_turn("trip", sender=_DEFAULT_SENDER)
+        await service.on_turn_completed("trip", chat_domain.TurnStatus.STOPPED)
+
+        assert log.events == {}
+
+    async def test_should_only_keep_the_retry_of_a_broken_stream(self) -> None:
+        service, _, _, _, log = _build_service()
+
+        await service.on_turn_started("trip", client_message_id="ask")
+        service.on_stream_delta("trip", "Broken attempt")
+        service.on_stream_end("trip", finished=False, error="reset", iteration=1)
+        service.on_stream_delta("trip", "Second attempt")
+        await service.stop_turn("trip", sender=_DEFAULT_SENDER)
+        await service.on_turn_completed("trip", chat_domain.TurnStatus.STOPPED)
+
+        assert [event.content for event in log.events.values()] == ["Second attempt"]
+
+    async def test_should_come_before_the_message_whose_turn_replaces_it(self) -> None:
+        service, _, dispatcher, _, log = _build_service()
+        dispatcher.pending_kind = chat_domain.PendingKind.QUEUED
+
+        await service.on_turn_started("trip", client_message_id="ask")
+        service.on_stream_delta("trip", "Take the")
+        await service.send_message(
+            chat_domain.InboundChatMessage("trip", "next", "By bus", _DEFAULT_SENDER)
+        )
+        await service.on_turn_started("trip", client_message_id="next")
+
+        assert [event.content for event in log.events.values()] == [
+            "Take the",
+            "By bus",
+        ]
+
+    async def test_should_not_repeat_a_reply_that_hermes_delivered(self) -> None:
+        service, _, _, _, log = _build_service()
+
+        await service.on_turn_started("trip", client_message_id="ask")
+        service.on_stream_delta("trip", "Take the 9:40")
+        await service.on_assistant_reply(
+            "trip", "Take the 9:40", reply_to_client_message_id="ask"
+        )
+        await service.on_turn_started("trip", client_message_id="next")
+        await service.on_turn_completed("trip", chat_domain.TurnStatus.STOPPED)
+
+        assert [event.content for event in log.events.values()] == ["Take the 9:40"]
+
+    async def test_should_not_repeat_an_answer_to_the_message_that_interrupted(
+        self,
+    ) -> None:
+        service, _, dispatcher, _, log = _build_service()
+        dispatcher.pending_kind = chat_domain.PendingKind.STEERING
+
+        await service.on_turn_started("trip", client_message_id="ask")
+        service.on_stream_delta("trip", "Take the")
+        await service.send_message(
+            chat_domain.InboundChatMessage("trip", "bus", "By bus", _DEFAULT_SENDER)
+        )
+        service.on_guidance_injected("trip", ("bus",))
+        service.on_stream_delta("trip", "Take bus 12")
+        await service.on_assistant_reply(
+            "trip", "Take bus 12", reply_to_client_message_id="bus"
+        )
+        await service.stop_turn("trip", sender=_DEFAULT_SENDER)
+        await service.on_turn_completed("trip", chat_domain.TurnStatus.FINISHED)
+
+        assert [event.content for event in log.events.values()] == [
+            "Take the",
+            "By bus",
+            "Take bus 12",
+        ]
+
+
 class TestChatServiceTurnFailure:
     async def test_should_emit_failed_turn_alongside_hermes_failure_text_on_api_error(
         self,

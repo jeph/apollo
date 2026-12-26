@@ -774,6 +774,7 @@ class HistoryMessageWire(ApolloWireModel):
     steering_lines: _OmitEmptyList[int]
     spoken_lines: _OmitEmptyList[SpokenLineWire]
     attachments: _OmitEmptyList[AttachmentWire]
+    is_unfinished: _OmitFalse = False
 
 
 class HistoryParams(ApolloWireModel):
@@ -837,6 +838,7 @@ class MessageEventParams(_AcknowledgableEvent):
     steering_lines: _OmitEmptyList[int]
     spoken_lines: _OmitEmptyList[SpokenLineWire]
     attachments: _OmitEmptyList[AttachmentWire]
+    is_unfinished: _OmitFalse = False
 
 
 class SpokenLinesEventParams(ApolloWireModel):

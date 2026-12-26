@@ -988,10 +988,11 @@ class _BusyGateway:
         self.steers: list[tuple[str | None, str]] = []
         self.answers: list[str] = []
         self.redirects: list[str] = []
+        self.redirected = asyncio.Event()
         self.queued: list[_FakeMessageEvent] = []
         self.agent = types.SimpleNamespace(_pending_steer_lock=contextlib.nullcontext())
         self.starting = object()
-        self.turn = types.SimpleNamespace(agent=self.agent)
+        self.turn = types.SimpleNamespace(agent=self.agent, event=None)
         self.adapter.gateway_runner = types.SimpleNamespace(
             _effective_busy_input_mode=lambda _source: self.mode,
             _peek_session_state=lambda _key: types.SimpleNamespace(turn=self.turn),
@@ -1046,6 +1047,8 @@ class _BusyGateway:
             self._queue(event)
         else:
             self.redirects.append(event.text)
+            self.turn.event = types.SimpleNamespace(ledger_message_id=event.message_id)
+            self.redirected.set()
 
     async def start_first_turn(self) -> _FakeMessageEvent:
         await self.adapter.connect()
@@ -1158,6 +1161,30 @@ class TestLiveRequests:
             [event.text for event in gateway.queued],
             gateway.steered_texts[1:],
         ) == outcome
+
+    async def test_should_keep_an_interrupted_reply_before_the_message_that_cut_it_off(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        gateway = _BusyGateway(monkeypatch)
+        await gateway.start_first_turn()
+        gateway.chat.on_stream_delta("conv-1", "Take the 9:40", turn_id="turn-1")
+
+        sending = asyncio.create_task(
+            gateway.chat.send_message(_message("msg-2", "By bus"))
+        )
+        async with asyncio.timeout(1):
+            await gateway.redirected.wait()
+        gateway.chat.on_stream_end(
+            "conv-1", finished=False, turn_id="turn-1", iteration=1
+        )
+        gateway.chat.on_guidance_injected("conv-1", ("msg-2",), turn_id="turn-1")
+        await sending
+        await gateway.adapter.disconnect()
+
+        assert [
+            (event.message_id, event.content, event.is_unfinished)
+            for event in gateway.publisher.messages
+        ] == [(1, "Take the 9:40", True), (2, "By bus", False)]
 
     async def test_should_tell_hermes_that_the_phone_came_within_reach(
         self, monkeypatch: pytest.MonkeyPatch

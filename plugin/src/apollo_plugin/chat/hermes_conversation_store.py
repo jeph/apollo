@@ -224,7 +224,7 @@ def _preview(message: history.HistoryMessage) -> str:
         return "Voice message"
     if message.attachments and not message.content.strip():
         return conversations.message_preview(message.attachments[0].name)
-    return conversations.message_preview(message.content)
+    return conversations.message_preview(message.content) or "Stopped"
 
 
 def _set_session_title(

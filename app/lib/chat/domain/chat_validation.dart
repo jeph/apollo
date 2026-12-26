@@ -81,7 +81,8 @@ String _normalizeTitleText(String raw) {
 }
 
 String messagePreviewSource(String content, List<AttachmentMetadata> files) {
-  if (files.isEmpty || content.trim().isNotEmpty) return content;
+  if (content.trim().isNotEmpty) return content;
+  if (files.isEmpty) return 'Stopped';
   return isVoiceMessage(content, files) ? 'Voice message' : files.first.name;
 }
 

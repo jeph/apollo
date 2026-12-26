@@ -880,6 +880,11 @@
           "title": "Content",
           "type": "string"
         },
+        "is_unfinished": {
+          "default": false,
+          "title": "Is Unfinished",
+          "type": "boolean"
+        },
         "merged_client_message_ids": {
           "items": {
             "type": "string"
@@ -1237,6 +1242,11 @@
           ],
           "default": null,
           "title": "Event Id"
+        },
+        "is_unfinished": {
+          "default": false,
+          "title": "Is Unfinished",
+          "type": "boolean"
         },
         "merged_client_message_ids": {
           "items": {

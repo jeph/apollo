@@ -117,6 +117,10 @@ void main() {
       expect(messagePreviewSource('', [file]), file.name);
     });
 
+    test('should say that Hermes was stopped when only activity is left', () {
+      expect(messagePreviewSource('', const []), 'Stopped');
+    });
+
     test('should accept valid conversation and client message identifiers '
         'including 128-character boundary', () {
       final maxLenId = 'a' * maxChatIdentifierLength;
