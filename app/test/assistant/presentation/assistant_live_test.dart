@@ -232,10 +232,14 @@ void main() {
 
       expect(beforeReady, (
         0,
-        (look: LiveLook.resting, isHermesWorking: false),
+        (look: LiveLook.resting, isMuted: false, isHermesWorking: false),
       ));
       expect(platform.closes, 1);
-      expect(bubble(), (look: LiveLook.listening, isHermesWorking: false));
+      expect(bubble(), (
+        look: LiveLook.listening,
+        isMuted: false,
+        isHermesWorking: false,
+      ));
     });
 
     test('should start one call however often it is asked for', () async {
@@ -698,7 +702,7 @@ void main() {
       await android(const BubbleTouched(BubbleGesture.toggleMute));
 
       expect(voice.isMuted, isTrue);
-      expect(bubble()?.look, LiveLook.muted);
+      expect(bubble()?.isMuted, isTrue);
     });
 
     test(
@@ -712,14 +716,14 @@ void main() {
         };
         await tapLive();
         await android(const BubbleTouched(BubbleGesture.toggleMute));
-        final whileOpening = bubble()?.look;
+        final whileOpening = bubble()?.isMuted;
 
         opening.complete();
         await pumpEventQueue();
         await hear(const CallReady());
 
-        expect(whileOpening, LiveLook.muted);
-        expect(bubble()?.look, LiveLook.muted);
+        expect(whileOpening, isTrue);
+        expect(bubble()?.isMuted, isTrue);
         expect(voice.isMuted, isTrue);
       },
     );

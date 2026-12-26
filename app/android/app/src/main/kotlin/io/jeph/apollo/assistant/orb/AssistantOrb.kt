@@ -14,16 +14,16 @@ internal class AssistantOrb(private val resources: Resources, style: BubbleStyle
             val previous = figure
             figure = value.figure(resources).apply {
                 mood = previous.mood
-                mirrored = previous.mirrored
+                edge = previous.edge
                 live = previous.live
                 jumpToMood()
             }
         }
 
-    var mirrored
-        get() = figure.mirrored
+    var edge
+        get() = figure.edge
         set(value) {
-            figure.mirrored = value
+            if (figure.edge != value) figure.edge = value
         }
     var live
         get() = figure.live

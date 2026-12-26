@@ -10,7 +10,8 @@ class LiveMicrophoneTest {
     private val events = mutableListOf<LiveMicrophoneEvent>()
     private val service = FakeService()
     private val audio = FakeAudio()
-    private val microphone = LiveMicrophone(service, audio, events::add)
+    private var now = 60_000L
+    private val microphone = LiveMicrophone(service, audio, { now }, events::add)
 
     private fun hold() {
         microphone.start(answers::add)
@@ -91,8 +92,8 @@ class LiveMicrophoneTest {
     @Test
     fun shouldReportAPhoneCallAndItsEnd() {
         hold()
-        audio.report(Interruption.BRIEF)
-        audio.report(Interruption.BRIEF)
+        audio.report(Interruption.OTHER_SOUND)
+        audio.report(Interruption.PHONE_CALL)
         audio.report(null)
 
         assertEquals(
@@ -104,13 +105,88 @@ class LiveMicrophoneTest {
     @Test
     fun shouldTakeAudioBackFromAnotherAppWhenAsked() {
         hold()
-        audio.report(Interruption.LASTING)
-        audio.available = false
+        audio.report(Interruption.OTHER_SOUND)
         microphone.resume()
-        assertEquals(listOf(LiveMicrophoneEvent.INTERRUPTED), events)
 
-        audio.available = true
+        assertEquals(
+            listOf(LiveMicrophoneEvent.INTERRUPTED, LiveMicrophoneEvent.RESUMED),
+            events
+        )
+        assertFalse(audio.isPaused)
+    }
+
+    @Test
+    fun shouldStayPausedWhenAndroidKeepsAudioFromIt() {
+        hold()
+        audio.report(Interruption.OTHER_SOUND)
+        audio.available = false
+
         microphone.resume()
+
+        assertEquals(listOf(LiveMicrophoneEvent.INTERRUPTED), events)
+    }
+
+    @Test
+    fun shouldGoOnWhenTheOtherAppTakesAudioRightBack() {
+        hold()
+        audio.report(Interruption.OTHER_SOUND)
+        microphone.resume()
+        now += 300
+
+        audio.report(Interruption.OTHER_SOUND)
+
+        assertEquals(LiveMicrophoneEvent.RESUMED, events.last())
+        assertFalse(audio.isPaused)
+    }
+
+    @Test
+    fun shouldPauseAgainForAnotherAppLater() {
+        hold()
+        audio.report(Interruption.OTHER_SOUND)
+        microphone.resume()
+        now += 10_000
+
+        audio.report(Interruption.OTHER_SOUND)
+
+        assertEquals(LiveMicrophoneEvent.INTERRUPTED, events.last())
+        assertTrue(audio.isPaused)
+    }
+
+    @Test
+    fun shouldPauseForAPhoneCallRightAfterItWasResumed() {
+        hold()
+        audio.report(Interruption.OTHER_SOUND)
+        microphone.resume()
+        now += 300
+
+        audio.report(Interruption.PHONE_CALL)
+
+        assertEquals(LiveMicrophoneEvent.INTERRUPTED, events.last())
+    }
+
+    @Test
+    fun shouldGoOnAfterAPhoneCallWhenItTalkedOverAnotherAppBefore() {
+        hold()
+        audio.report(Interruption.OTHER_SOUND)
+        microphone.resume()
+        audio.report(Interruption.OTHER_SOUND)
+        now += 60_000
+        audio.report(Interruption.PHONE_CALL)
+
+        audio.report(Interruption.OTHER_SOUND)
+
+        assertEquals(LiveMicrophoneEvent.RESUMED, events.last())
+        assertFalse(audio.isPaused)
+    }
+
+    @Test
+    fun shouldGoOnAfterAShortPhoneCallRightAfterItWasResumed() {
+        hold()
+        audio.report(Interruption.OTHER_SOUND)
+        microphone.resume()
+        audio.report(Interruption.PHONE_CALL)
+
+        audio.report(Interruption.OTHER_SOUND)
 
         assertEquals(LiveMicrophoneEvent.RESUMED, events.last())
     }
@@ -118,7 +194,7 @@ class LiveMicrophoneTest {
     @Test
     fun shouldNotTakeAudioFromAPhoneCall() {
         hold()
-        audio.report(Interruption.BRIEF)
+        audio.report(Interruption.PHONE_CALL)
         microphone.resume()
 
         assertEquals(listOf(LiveMicrophoneEvent.INTERRUPTED), events)
@@ -127,10 +203,10 @@ class LiveMicrophoneTest {
     @Test
     fun shouldForgetAnInterruptionWhenStartedAgain() {
         hold()
-        audio.report(Interruption.LASTING)
+        audio.report(Interruption.OTHER_SOUND)
         microphone.stop()
         hold()
-        audio.report(Interruption.LASTING)
+        audio.report(Interruption.OTHER_SOUND)
 
         assertEquals(2, events.size)
     }
@@ -150,12 +226,22 @@ private class FakeService : MicrophoneService {
 private class FakeAudio : CallAudio {
     var available = true
     var isOpen = false
+    var isPaused = false
     lateinit var report: (Interruption?) -> Unit
 
     override fun open(onInterruption: (Interruption?) -> Unit): Boolean {
         report = onInterruption
         isOpen = available
+        if (available) isPaused = false
         return available
+    }
+
+    override fun pause() {
+        isPaused = true
+    }
+
+    override fun resume() {
+        isPaused = false
     }
 
     override fun close() {

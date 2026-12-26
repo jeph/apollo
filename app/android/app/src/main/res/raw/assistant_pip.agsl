@@ -12,6 +12,7 @@ uniform float said;
 uniform float breath;
 uniform float blink;
 uniform float facing;
+uniform float handed;
 uniform float aside;
 uniform float2 gaze;
 uniform float rise;
@@ -103,7 +104,7 @@ float4 mouth(float2 m) {
     c = over(paint(NIGHT, cover(oh) * listening), c);
     c = over(paint(inside, cover(open) * talking), c);
     c = over(paint(inside, cover(grin) * news), c);
-    return over(paint(NIGHT, cover(pill(m, float2(0.1, 0.022))) * mute), c);
+    return over(paint(NIGHT, cover(pill(m, float2(0.1, 0.022))) * mute * (1.0 - talking)), c);
 }
 
 float4 mitt(float2 p, float2 size) {
@@ -126,15 +127,16 @@ float4 withGlow(float4 c, float r) {
 }
 
 float4 withHands(float4 c, float2 p) {
-    float atRight = 0.5 + 0.5 * facing;
-    float2 far = 0.185 * float2(1.0 - 0.06 * news, 1.0 + 0.16 * news);
+    float2 near = float2(0.21);
+    // The outer hand is farther away on a body that is turned.
+    float2 far = mix(near, 0.185 * float2(1.0 - 0.06 * news, 1.0 + 0.16 * news), abs(facing));
     float2 mirror = float2(-1.0, 1.0);
-    float2 left = mix(outer * mirror, inner, atRight);
-    float2 right = mix(inner * mirror, outer, atRight);
-    float2 leftSize = mix(float2(0.21), far, atRight);
-    float2 rightSize = mix(far, float2(0.21), atRight);
-    c = over(mitt(turn(innerTurn * atRight) * (p - left), leftSize), c);
-    return over(mitt(turn(innerTurn * (atRight - 1.0)) * (p - right), rightSize), c);
+    float2 left = mix(outer * mirror, inner, handed);
+    float2 right = mix(inner * mirror, outer, handed);
+    float2 leftSize = mix(near, far, handed);
+    float2 rightSize = mix(far, near, handed);
+    c = over(mitt(turn(innerTurn * handed) * (p - left), leftSize), c);
+    return over(mitt(turn(innerTurn * (handed - 1.0)) * (p - right), rightSize), c);
 }
 
 half4 main(float2 position) {

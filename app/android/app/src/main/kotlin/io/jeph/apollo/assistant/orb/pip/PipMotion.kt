@@ -6,7 +6,7 @@ import io.jeph.apollo.assistant.orb.LIQUID_FRAME_RATE
 import io.jeph.apollo.assistant.orb.LiveLook
 import io.jeph.apollo.assistant.orb.MAX_STEP_MS
 import io.jeph.apollo.assistant.orb.MILLIS_PER_SECOND
-import io.jeph.apollo.assistant.orb.MOOD_RATE
+import io.jeph.apollo.assistant.orb.OrbEdge
 import io.jeph.apollo.assistant.orb.OrbLiquid
 import io.jeph.apollo.assistant.orb.OrbMood
 import io.jeph.apollo.assistant.orb.OrbPlace
@@ -27,11 +27,17 @@ import kotlin.random.Random
 
 /**
  * What Pip does. The glow says that a call hears the user, and the hands say what is going on.
- * Everything is as at the right edge of the screen, and the painter mirrors it for the left one.
+ * The hands are as at the right edge of the screen, and the painter swaps them for the left one.
  */
 internal class PipMotion(random: Random = Random.Default) {
     var mood = OrbMood.RESTING
-    var mirrored = false
+    var edge: OrbEdge? = null
+        set(value) {
+            field = value
+            // The hands don't swap on the way into the open assistant.
+            if (value != null) isRightHanded = value == OrbEdge.RIGHT
+        }
+    private var isRightHanded = true
     var live: BubbleLook? = null
     var userLevel = 0f
         set(value) {
@@ -48,16 +54,18 @@ internal class PipMotion(random: Random = Random.Default) {
         get() = live?.look == LiveLook.TALKING && lastSaid.isWithin(TALKING_MS)
     private val isListening
         get() = isLit && !isTalking && lastHeard.isWithin(LISTENING_MS)
-    private val isLit get() = live?.look?.lit == true
+    private val isLit get() = live?.lit == true
     private val workFade = Fade { live?.isHermesWorking ?: (mood == OrbMood.WORKING) }
     private val newsFade = Fade { live == null && mood == OrbMood.UNREAD }
     private val lightFade = Fade { isLit }
-    private val muteFade = Fade { live?.look == LiveLook.MUTED }
+    private val muteFade = Fade { live?.isMuted == true }
     private val listenFade = Fade { isListening }
     private val talkFade = Fade { isTalking }
-    private val rightFade = Fade { mirrored }
+    private val leftFade = Fade { edge == OrbEdge.LEFT }
+    private val rightFade = Fade { edge == OrbEdge.RIGHT }
+    private val handFade = Fade { isRightHanded }
     private val liveFades = listOf(lightFade, muteFade, listenFade, talkFade)
-    private val fades = liveFades + listOf(workFade, newsFade, rightFade)
+    private val fades = liveFades + listOf(workFade, newsFade, leftFade, rightFade, handFade)
 
     val work get() = workFade.shown
     val news get() = newsFade.shown
@@ -66,8 +74,11 @@ internal class PipMotion(random: Random = Random.Default) {
     val listening get() = listenFade.shown
     val talking get() = talkFade.shown
 
-    /** From -1 at the left edge of the screen to 1 at the right one. */
-    val facing get() = 2 * rightFade.shown - 1
+    /** From -1 at the left edge of the screen to 1 at the right one, and 0 away from both. */
+    val facing get() = rightFade.shown - leftFade.shown
+
+    /** From 0 with the inner hand on the right to 1 with it on the left. */
+    val handed get() = handFade.shown
     var heard = 0f
         private set
     var said = 0f
@@ -132,7 +143,7 @@ internal class PipMotion(random: Random = Random.Default) {
     /** Frames per second, or null once it stands still. */
     val frameRate: Int?
         get() = when {
-            !liquid.still -> LIQUID_FRAME_RATE
+            !liquid.still || fades.any { it.moving } -> LIQUID_FRAME_RATE
             lively -> FRAME_RATE
             !rolling -> null
             light > 0f -> ROLL_FRAME_RATE
@@ -151,7 +162,7 @@ internal class PipMotion(random: Random = Random.Default) {
         if (isLit && userLevel > SPEECH) lastHeard = now
         if (voiceLevel > SILENT) lastSaid = now
         val hadNews = newsFade.shown > 0f
-        val ease = easing(MOOD_RATE, seconds)
+        val ease = easing(FADE_RATE, seconds)
         fades.forEach { it.advance(ease) }
         heard = followVoice(heard, userShown, seconds)
         said = followVoice(said, voiceLevel * talking, seconds)
@@ -162,8 +173,8 @@ internal class PipMotion(random: Random = Random.Default) {
             breathing += elapsed.coerceAtMost(MAX_STEP_MS) / MILLIS_PER_SECOND
             fidget(elapsed / MILLIS_PER_SECOND, hasNewNews = !hadNews && news > 0f)
         } else {
-            blinks.stop()
-            waves.stop()
+            blinks.finish(seconds)
+            waves.finish(seconds)
         }
         pose()
         wasSettled = settled
@@ -210,9 +221,10 @@ internal class PipMotion(random: Random = Random.Default) {
 
     private fun poseHands() {
         val gesture = GESTURE * said
-        val covering = mute * (1 - work)
+        val covering = mute * (1 - work) * (1 - talking)
+        val turned = abs(facing)
         inner.apply {
-            rest()
+            rest(turned)
             reach(PipPose.THINK.inner, work)
             reach(PipPose.WAVE.inner, news, WAVE_WIDTH * wave, -WAVE_DIP * abs(wave))
             reach(PipPose.LISTEN.inner, listening, -NUDGE * heard, NUDGE * heard)
@@ -226,7 +238,7 @@ internal class PipMotion(random: Random = Random.Default) {
             trail()
         }
         outer.apply {
-            rest()
+            rest(turned)
             // Below the mouth, which opens while it talks.
             reach(
                 PipPose.THINK.outer,
@@ -251,7 +263,7 @@ internal class PipMotion(random: Random = Random.Default) {
         return TAP * (bump(beat - 1) + bump(beat - 2))
     }
 
-    private fun PipHand.trail() = shift(TRAIL * liquid.lagX * facing, TRAIL * liquid.lagY)
+    private fun PipHand.trail() = shift(TRAIL * liquid.lagX * (2 * handed - 1), TRAIL * liquid.lagY)
 
     private fun swing(speed: Double, ahead: Double = 0.0) = sin(time * speed + ahead).toFloat()
 
@@ -268,12 +280,15 @@ private fun lid(elapsed: Float) = if (elapsed in 0f..BLINK) {
 
 private const val REST_FRAME_RATE = 4
 
+/** Per second. A change of look takes a bit more than half a second. */
+private const val FADE_RATE = 10f
+
 /** Quieter sounds are more often the room than the user. */
 private const val SPEECH = 0.25f
 
-// Long enough for the hands to stay where they are between two words.
+// Long enough for the hands to stay where they are between two sentences.
 private const val LISTENING_MS = 900L
-private const val TALKING_MS = 500L
+private const val TALKING_MS = 800L
 
 // Speeds are in radians per second, and distances in radii of the bubble.
 private const val BREATHS = 1.8

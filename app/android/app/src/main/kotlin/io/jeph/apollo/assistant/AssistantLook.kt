@@ -54,7 +54,8 @@ internal fun MethodCall.assistantLook() = AssistantLook(
     live = argument<Map<String, Any>>("live")?.let {
         BubbleLook(
             look = liveLook(it.getValue("look") as String),
-            isHermesWorking = it.getValue("isHermesWorking") as Boolean
+            isHermesWorking = it.getValue("isHermesWorking") as Boolean,
+            isMuted = it.getValue("isMuted") as Boolean
         )
     },
     approval = argument<Map<String, Any?>>("approval")?.liveApproval(),

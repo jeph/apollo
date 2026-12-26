@@ -2,16 +2,18 @@ import 'package:apollo/live/domain/call_end.dart';
 import 'package:apollo/shared/value_equality.dart';
 import 'package:meta/meta.dart';
 
-enum LiveLook { resting, listening, talking, resultNext, muted }
+enum LiveLook { resting, listening, talking, resultNext }
 
 /// `isHermesWorking` is the droplet that circles the bubble in any look but
 /// [LiveLook.resultNext], where the droplet falls in. It keeps circling for a
-/// result that has to wait for that look.
-typedef BubbleLook = ({LiveLook look, bool isHermesWorking});
+/// result that has to wait for that look. `isMuted` goes with any look in which
+/// the call doesn't have to hear the user.
+typedef BubbleLook = ({LiveLook look, bool isMuted, bool isHermesWorking});
 
 @immutable
 sealed class const LiveState() {
-  BubbleLook get bubble => (look: LiveLook.resting, isHermesWorking: false);
+  BubbleLook get bubble =>
+      (look: LiveLook.resting, isMuted: false, isHermesWorking: false);
 }
 
 final class const LiveIdle({
@@ -20,7 +22,7 @@ final class const LiveIdle({
 }) extends LiveState with ValueEquality {
   @override
   BubbleLook get bubble =>
-      isMuted ? (look: LiveLook.muted, isHermesWorking: false) : super.bubble;
+      (look: LiveLook.resting, isMuted: isMuted, isHermesWorking: false);
 
   @override
   List<Object?> get fields => [isMuted];
@@ -54,14 +56,16 @@ final class const LiveOngoing({
     final look = _look;
     return (
       look: look,
+      isMuted: !hearsUser,
       isHermesWorking:
           look != LiveLook.resultNext && (openRequests > 0 || isResultNext),
     );
   }
 
   LiveLook get _look {
-    if (!hearsUser) return LiveLook.muted;
+    if (isOnHold) return LiveLook.resting;
     if (phase == LivePhase.talking) return LiveLook.talking;
+    if (isMuted) return LiveLook.resting;
     if (isResultNext) return LiveLook.resultNext;
     if (phase == LivePhase.listening) return LiveLook.listening;
     return LiveLook.resting;

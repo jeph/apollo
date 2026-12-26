@@ -6,8 +6,8 @@ import android.graphics.Canvas
 internal interface BubbleFigure {
     var mood: OrbMood
 
-    /** Whether the bubble is at the right edge of the screen. */
-    var mirrored: Boolean
+    /** Null in the open assistant, away from the edges. */
+    var edge: OrbEdge?
 
     /** Null outside a Live call. */
     var live: BubbleLook?

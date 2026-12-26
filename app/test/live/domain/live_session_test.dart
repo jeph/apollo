@@ -156,8 +156,16 @@ void main() {
       final whenFinished = session.state.bubble;
       timers.elapse(const Duration(seconds: 1));
 
-      expect(whileWorking, (look: LiveLook.listening, isHermesWorking: true));
-      expect(whenFinished, (look: LiveLook.resultNext, isHermesWorking: false));
+      expect(whileWorking, (
+        look: LiveLook.listening,
+        isMuted: false,
+        isHermesWorking: true,
+      ));
+      expect(whenFinished, (
+        look: LiveLook.resultNext,
+        isMuted: false,
+        isHermesWorking: false,
+      ));
       expect(voice.tellings, const [
         Telling(
           kind: NewsKind.result,
@@ -249,13 +257,13 @@ void main() {
       microphone.answer = null;
       await run();
       session.toggleMute();
-      final before = session.state.bubble.look;
+      final before = session.state.bubble.isMuted;
 
       await android(const LiveMicrophoneStarted());
       await hear(const CallReady());
 
-      expect(before, LiveLook.muted);
-      expect(session.state.bubble.look, LiveLook.muted);
+      expect(before, isTrue);
+      expect(session.state.bubble.isMuted, isTrue);
       expect(voice.isMuted, isTrue);
     });
 
@@ -508,9 +516,14 @@ void main() {
 
       await hermes(const [RequestFinished('question-1')]);
 
-      expect(before, (look: LiveLook.listening, isHermesWorking: true));
+      expect(before, (
+        look: LiveLook.listening,
+        isMuted: false,
+        isHermesWorking: true,
+      ));
       expect(session.state.bubble, (
         look: LiveLook.listening,
+        isMuted: false,
         isHermesWorking: false,
       ));
     });

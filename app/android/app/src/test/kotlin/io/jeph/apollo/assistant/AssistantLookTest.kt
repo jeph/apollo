@@ -12,18 +12,25 @@ import org.junit.Test
 class AssistantLookTest {
     @Test
     fun shouldUnderstandEveryLookOfALiveCall() {
-        val looks = listOf("resting", "listening", "talking", "resultNext", "muted")
-            .map { render(live = mapOf("look" to it, "isHermesWorking" to true)).live }
+        val looks = listOf("resting", "listening", "talking", "resultNext")
+            .map { render(live = live(it, isMuted = false)).live }
 
         assertEquals(
             listOf(
                 BubbleLook(LiveLook.RESTING, isHermesWorking = true),
                 BubbleLook(LiveLook.LISTENING, isHermesWorking = true),
                 BubbleLook(LiveLook.TALKING, isHermesWorking = true),
-                BubbleLook(LiveLook.RESULT_NEXT, isHermesWorking = true),
-                BubbleLook(LiveLook.MUTED, isHermesWorking = true)
+                BubbleLook(LiveLook.RESULT_NEXT, isHermesWorking = true)
             ),
             looks
+        )
+    }
+
+    @Test
+    fun shouldTalkWhileTheUserIsMuted() {
+        assertEquals(
+            BubbleLook(LiveLook.TALKING, isHermesWorking = true, isMuted = true),
+            render(live = live("talking", isMuted = true)).live
         )
     }
 
@@ -34,7 +41,7 @@ class AssistantLookTest {
 
     @Test
     fun shouldEndACallOnlyWithTheFirstLookWithoutOne() {
-        val inCall = render(live = mapOf("look" to "listening", "isHermesWorking" to false))
+        val inCall = render(live = live("listening", isMuted = false))
         val outsideCall = render(live = null)
 
         assertTrue(outsideCall.endsCallOf(inCall))
@@ -55,6 +62,9 @@ class AssistantLookTest {
             ).map { it.keepsChat }
         )
     }
+
+    private fun live(look: String, isMuted: Boolean) =
+        mapOf("look" to look, "isHermesWorking" to true, "isMuted" to isMuted)
 
     private fun render(
         live: Map<String, Any>? = null,

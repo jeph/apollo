@@ -54,7 +54,11 @@ final class AndroidAssistant(final MethodChannel _channel)
       'seat': seat == null ? null : _placeMap(seat),
       'live': live == null
           ? null
-          : {'look': live.look.name, 'isHermesWorking': live.isHermesWorking},
+          : {
+              'look': live.look.name,
+              'isMuted': live.isMuted,
+              'isHermesWorking': live.isHermesWorking,
+            },
       'approval': approval == null ? null : _approval(approval),
       'sharing': sharing == null ? null : _sharing(sharing),
     });

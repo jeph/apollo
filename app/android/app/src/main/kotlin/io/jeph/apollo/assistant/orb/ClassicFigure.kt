@@ -11,13 +11,18 @@ internal class ClassicFigure(resources: Resources) : BubbleFigure {
     private val painter = OrbPainter(resources)
 
     override var mood by motion::mood
-    override var mirrored by motion::mirrored
+    override var edge: OrbEdge? = null
+        set(value) {
+            field = value
+            // In the open assistant it looks as it did at the edge.
+            if (value != null) motion.mirrored = value == OrbEdge.RIGHT
+        }
     override var live: BubbleLook? = null
         set(value) {
             field = value
             motion.droplet.working = value?.isHermesWorking == true
-            motion.muted = value?.look == LiveLook.MUTED
-            motion.lit = value?.look?.lit == true
+            motion.muted = value?.isMuted == true
+            motion.lit = value?.lit == true
             if (value?.look == LiveLook.RESULT_NEXT) motion.droplet.land()
         }
     override val settled by motion::settled

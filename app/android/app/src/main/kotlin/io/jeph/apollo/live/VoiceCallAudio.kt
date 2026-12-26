@@ -6,6 +6,7 @@ import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import androidx.core.content.ContextCompat
 
 // Android would choose the earpiece, but nobody holds the phone to their ear for Live.
 private val DEVICES_BY_PREFERENCE = listOf(
@@ -18,7 +19,10 @@ private val DEVICES_BY_PREFERENCE = listOf(
     AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
 )
 
-internal class VoiceCallAudio(context: Context) : CallAudio {
+private val PHONE_CALL_MODES =
+    setOf(AudioManager.MODE_RINGTONE, AudioManager.MODE_CALL_SCREENING, AudioManager.MODE_IN_CALL)
+
+internal class VoiceCallAudio(private val context: Context) : CallAudio {
     private val audio = requireNotNull(context.getSystemService(AudioManager::class.java))
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
         .setAudioAttributes(
@@ -30,28 +34,54 @@ internal class VoiceCallAudio(context: Context) : CallAudio {
         .setOnAudioFocusChangeListener(::onFocusChange)
         .build()
     private var onInterruption: ((Interruption?) -> Unit)? = null
+    private var hasFocus = false
+    private var inPhoneCall = false
+
+    // Another app can have taken the focus before, and then Android doesn't report a phone call.
+    private val modes = AudioManager.OnModeChangedListener { mode ->
+        inPhoneCall = mode in PHONE_CALL_MODES
+        report()
+    }
     private val route = CallRoute(CommunicationDevices(audio), DEVICES_BY_PREFERENCE)
 
     override fun open(onInterruption: (Interruption?) -> Unit): Boolean {
         if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
+        hasFocus = true
+        inPhoneCall = false
+        if (this.onInterruption == null) {
+            audio.addOnModeChangedListener(ContextCompat.getMainExecutor(context), modes)
+        }
         this.onInterruption = onInterruption
         enterCall()
         return true
     }
 
+    override fun pause() = leaveCall()
+
+    override fun resume() = enterCall()
+
     override fun close() {
+        audio.removeOnModeChangedListener(modes)
+        onInterruption = null
         leaveCall()
         audio.abandonAudioFocusRequest(focus)
     }
 
     private fun onFocusChange(change: Int) {
-        val interruption = when (change) {
-            AudioManager.AUDIOFOCUS_GAIN -> null
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> Interruption.BRIEF
-            AudioManager.AUDIOFOCUS_LOSS -> Interruption.LASTING
+        hasFocus = when (change) {
+            AudioManager.AUDIOFOCUS_GAIN -> true
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_LOSS -> false
             else -> return
         }
-        if (interruption == null) enterCall() else leaveCall()
+        report()
+    }
+
+    private fun report() {
+        val interruption = when {
+            inPhoneCall -> Interruption.PHONE_CALL
+            !hasFocus -> Interruption.OTHER_SOUND
+            else -> null
+        }
         onInterruption?.invoke(interruption)
     }
 

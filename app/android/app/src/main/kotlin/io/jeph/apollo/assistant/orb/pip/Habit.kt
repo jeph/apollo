@@ -23,6 +23,11 @@ internal class Habit(private val length: () -> Float, private val pause: () -> F
         }
     }
 
+    /** Ends a move that has begun, without another one. */
+    fun finish(seconds: Float) {
+        if (elapsed != null) advance(seconds)
+    }
+
     fun start() {
         elapsed = 0f
         end = length()

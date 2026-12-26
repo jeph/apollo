@@ -15,8 +15,8 @@ final class const LiveMicrophoneRefused(final LiveMicrophoneRefusal reason)
   List<Object?> get fields => [reason];
 }
 
-/// A brief interruption, such as a phone call, ends by itself. After a lasting
-/// one, such as a video, only [LiveMicrophone.resume] takes audio back.
+/// It ends by itself once the other app gives audio back. Some never do, so
+/// [LiveMicrophone.resume] takes it back from anything but a phone call.
 final class const LiveMicrophoneInterrupted() extends LiveMicrophoneEvent;
 
 final class const LiveMicrophoneResumed() extends LiveMicrophoneEvent;

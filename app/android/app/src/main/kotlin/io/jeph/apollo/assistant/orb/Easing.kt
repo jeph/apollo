@@ -21,16 +21,20 @@ internal fun followVoice(shown: Float, level: Float, seconds: Float) =
 /** How much of something is shown, on its way to all or nothing of it. */
 internal class Fade(private val isOn: () -> Boolean) {
     private val target get() = if (isOn()) 1f else 0f
+    private var lead = 0f
     var shown = 0f
         private set
-    val moving get() = shown != target
+    val moving get() = shown != target || lead != target
 
+    /** Follows a [lead] that is on its way itself, so it also starts softly and turns back softly. */
     fun advance(ease: Float) {
-        shown += (target - shown) * ease
-        if (abs(target - shown) < NEAR) jump()
+        lead += (target - lead) * ease
+        shown += (lead - shown) * ease
+        if (maxOf(abs(target - lead), abs(target - shown)) < NEAR) jump()
     }
 
     fun jump() {
+        lead = target
         shown = target
     }
 }

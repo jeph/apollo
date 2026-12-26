@@ -16,7 +16,7 @@ import androidx.core.view.ViewCompat
 import io.jeph.apollo.R
 import io.jeph.apollo.agent.agentName
 import io.jeph.apollo.assistant.orb.LIVE_REACH
-import io.jeph.apollo.assistant.orb.LiveLook
+import io.jeph.apollo.assistant.orb.OrbEdge
 import io.jeph.apollo.assistant.orb.OrbMood
 import io.jeph.apollo.assistant.orb.OrbPlace
 import io.jeph.apollo.overlay.ApolloApplication
@@ -226,8 +226,9 @@ internal class AssistantBubble(
                     if (app.assistant.sheet?.landing == true) return@draw
                     val scale = 1 / density
                     val ball = OrbPlace(0f, 0f, BUBBLE_DIAMETER * size * density)
-                    val still = keyguard.isKeyguardLocked || look?.live?.look == LiveLook.MUTED
+                    val still = keyguard.isKeyguardLocked || look?.live?.isSilent == true
                     val spot = OrbPlace(spot.x, spot.y, BUBBLE_DIAMETER * density)
+                    orb.edge = if (home.rightEdge) OrbEdge.RIGHT else OrbEdge.LEFT
                     canvas.withScale(scale, scale) {
                         orb.draw(this, ball, drawingTime, frames, still, spot)
                         if (look?.sharing?.state == SharingState.ON) {
@@ -272,7 +273,6 @@ internal class AssistantBubble(
             }
 
             override fun show() {
-                orb.mirrored = home.rightEdge
                 super.show()
                 claimDrags()
             }

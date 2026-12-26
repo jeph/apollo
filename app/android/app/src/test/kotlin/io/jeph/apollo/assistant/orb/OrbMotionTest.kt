@@ -117,8 +117,7 @@ class OrbMotionTest {
             LiveLook.RESTING to 0f,
             LiveLook.LISTENING to 1f,
             LiveLook.TALKING to 1f,
-            LiveLook.RESULT_NEXT to 1f,
-            LiveLook.MUTED to 0f
+            LiveLook.RESULT_NEXT to 1f
         )
         heard.forEach { (look, level) -> assertEquals(expected.getValue(look), level, 0.001f) }
     }
@@ -252,8 +251,7 @@ class OrbMotionTest {
             LiveLook.RESTING to 0f,
             LiveLook.LISTENING to 1f,
             LiveLook.TALKING to 1f,
-            LiveLook.RESULT_NEXT to 1f,
-            LiveLook.MUTED to 0f
+            LiveLook.RESULT_NEXT to 1f
         )
         lights.forEach { (look, light) -> assertEquals(expected.getValue(look), light, 0.001f) }
     }

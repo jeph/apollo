@@ -70,6 +70,7 @@ internal class OrbTile(
 
     private fun animate() {
         if (!live) return
+        orb.edge = null
         val now = AnimationUtils.currentAnimationTimeMillis()
         draw { orb.draw(it, seat, now, frames, still = false, spot = spot) }
     }

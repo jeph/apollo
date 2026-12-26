@@ -2,8 +2,11 @@ package io.jeph.apollo.live
 
 internal enum class Refusal { PERMISSION, CALL, UNAVAILABLE }
 
-/** A brief interruption ends by itself. After a lasting one, audio has to be asked for again. */
-internal enum class Interruption { BRIEF, LASTING }
+/** Why the call has to pause. Only a phone call can't be talked over. */
+internal enum class Interruption { OTHER_SOUND, PHONE_CALL }
+
+/** Some apps take audio back at once when they lose it. */
+private const val INSISTING_MS = 3_000L
 
 internal enum class LiveMicrophoneEvent(val wireName: String) {
     INTERRUPTED("interrupted"),
@@ -18,8 +21,13 @@ internal interface MicrophoneService {
 }
 
 internal interface CallAudio {
-    /** Reports null once an interruption is over. */
+    /** Takes audio from other apps, except from a phone call. Reports null once that is over. */
     fun open(onInterruption: (Interruption?) -> Unit): Boolean
+
+    /** Leaves the phone's sound to the other app. */
+    fun pause()
+
+    fun resume()
 
     fun close()
 }
@@ -27,11 +35,16 @@ internal interface CallAudio {
 internal class LiveMicrophone(
     private val service: MicrophoneService,
     private val audio: CallAudio,
+    private val now: () -> Long,
     private val emit: (LiveMicrophoneEvent) -> Unit
 ) {
     private var starting: ((Refusal?) -> Unit)? = null
     private var held = false
     private var interruption: Interruption? = null
+    private var resumedAt: Long? = null
+
+    /** The other app took audio right back, and Android reports nothing more about it. */
+    private var talksOver = false
 
     fun start(answer: (Refusal?) -> Unit) {
         if (held) return answer(null)
@@ -56,6 +69,8 @@ internal class LiveMicrophone(
         if (!held) return
         held = false
         interruption = null
+        resumedAt = null
+        talksOver = false
         audio.close()
         service.stop()
     }
@@ -67,13 +82,32 @@ internal class LiveMicrophone(
     }
 
     fun resume() {
-        if (interruption != Interruption.LASTING) return
-        if (audio.open(::onInterruption)) onInterruption(null)
+        if (interruption != Interruption.OTHER_SOUND || !audio.open(::onInterruption)) return
+        resumedAt = now()
+        talksOver = false
+        interruption = null
+        emit(LiveMicrophoneEvent.RESUMED)
     }
 
-    private fun onInterruption(current: Interruption?) {
-        if (!held || interruption == current) return
+    private fun onInterruption(reported: Interruption?) {
+        if (!held) return
+        if (reported == Interruption.OTHER_SOUND && isInsisting()) talksOver = true
+        if (reported == null) talksOver = false
+        val current = reported.takeUnless { it == Interruption.OTHER_SOUND && talksOver }
+        val previous = interruption
         interruption = current
-        emit(if (current == null) LiveMicrophoneEvent.RESUMED else LiveMicrophoneEvent.INTERRUPTED)
+        when {
+            previous == null && current != null -> {
+                audio.pause()
+                emit(LiveMicrophoneEvent.INTERRUPTED)
+            }
+
+            previous != null && current == null -> {
+                audio.resume()
+                emit(LiveMicrophoneEvent.RESUMED)
+            }
+        }
     }
+
+    private fun isInsisting() = resumedAt?.let { now() - it < INSISTING_MS } == true
 }

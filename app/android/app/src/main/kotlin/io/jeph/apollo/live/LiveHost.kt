@@ -1,6 +1,7 @@
 package io.jeph.apollo.live
 
 import android.content.Intent
+import android.os.SystemClock
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -17,7 +18,12 @@ import java.util.TimeZone
 internal class LiveHost(app: ApolloApplication) {
     private var channel: MethodChannel? = null
     val consent = ScreenConsent(app)
-    val microphone = LiveMicrophone(ForegroundMicrophone(app), VoiceCallAudio(app), ::send)
+    val microphone = LiveMicrophone(
+        ForegroundMicrophone(app),
+        VoiceCallAudio(app),
+        SystemClock::elapsedRealtime,
+        ::send
+    )
     private val loudnessChannels = listOf(
         // Without the echo of the voice.
         LoudnessChannel("apollo/live-microphone-loudness") { it.capturePostProcessing },

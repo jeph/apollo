@@ -5,7 +5,6 @@ import android.graphics.Canvas
 import androidx.core.graphics.withTranslation
 import io.jeph.apollo.assistant.orb.BadgePlace
 import io.jeph.apollo.assistant.orb.BubbleFigure
-import io.jeph.apollo.assistant.orb.LiveLook
 import io.jeph.apollo.assistant.orb.MUTE_DISC_SHARE
 import io.jeph.apollo.assistant.orb.MuteBadge
 import io.jeph.apollo.assistant.orb.ORB_BODY_RATIO
@@ -13,21 +12,24 @@ import io.jeph.apollo.assistant.orb.OrbPlace
 import io.jeph.apollo.assistant.orb.reach
 import io.jeph.apollo.overlay.BUBBLE_DIAMETER
 
-/** A small character with a face and two hands, turned to the middle of the screen. */
+/**
+ * A small character with a face and two hands. At an edge of the screen it is turned to the middle,
+ * and in the open assistant to the user.
+ */
 internal class PipFigure(resources: Resources) : BubbleFigure {
     private val motion = PipMotion()
     private val muteBadge = MuteBadge(resources)
     private val painter = PipPainter(resources)
 
     override var mood by motion::mood
-    override var mirrored by motion::mirrored
+    override var edge by motion::edge
     override var live by motion::live
     override val settled by motion::settled
     override val frameRate by motion::frameRate
 
     /** The mute badge takes the place at the hand first. */
     override val sharingBadge
-        get() = if (live?.look == LiveLook.MUTED) BESIDE_THE_HAND else AT_THE_HAND
+        get() = if (live?.isMuted == true) BESIDE_THE_HAND else AT_THE_HAND
 
     override fun hear(user: Float, voice: Float) {
         motion.userLevel = user
@@ -52,7 +54,7 @@ internal class PipFigure(resources: Resources) : BubbleFigure {
     private fun OrbPlace.badge(): OrbPlace {
         val dp = diameter / BUBBLE_DIAMETER
         return OrbPlace(
-            centerX + AT_THE_HAND.x * motion.facing * dp,
+            centerX + AT_THE_HAND.x * (2 * motion.handed - 1) * dp,
             centerY + AT_THE_HAND.y * dp,
             2 * AT_THE_HAND.radius * dp / MUTE_DISC_SHARE
         )

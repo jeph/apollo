@@ -3,31 +3,85 @@ package io.jeph.apollo.assistant.orb.pip
 /** In radii of the bubble from its centre, with y pointing up. */
 internal data class Spot(val x: Float, val y: Float)
 
+/** The same place on the body when it is [turned] to the side and when it looks [ahead]. */
+internal data class HandPlace(val turned: Spot, val ahead: Spot)
+
 /** Where the hands go. The inner one is on the side of the middle of the screen. */
-internal enum class PipPose(val inner: Spot, val outer: Spot) {
-    REST(inner = Spot(x = -0.84f, y = -0.42f), outer = Spot(x = 0.62f, y = -0.6f)),
-    THINK(inner = Spot(x = -0.5f, y = -0.76f), outer = Spot(x = -0.02f, y = -0.57f)),
-    WAVE(inner = Spot(x = -0.86f, y = 0.56f), outer = REST.outer),
-    LISTEN(inner = Spot(x = -0.9f, y = 0.12f), outer = REST.outer),
-    TALK(inner = Spot(x = -0.92f, y = -0.25f), outer = Spot(x = 0.8f, y = -0.34f)),
-    COVER_EARS(inner = Spot(x = -0.8f, y = 0.1f), outer = Spot(x = 0.66f, y = 0.08f))
+internal enum class PipPose(val inner: HandPlace, val outer: HandPlace) {
+    REST(
+        inner = HandPlace(
+            turned = Spot(x = -0.84f, y = -0.42f),
+            ahead = Spot(x = -0.74f, y = -0.5f)
+        ),
+        outer = HandPlace(
+            turned = Spot(x = 0.62f, y = -0.6f),
+            ahead = Spot(x = 0.74f, y = -0.5f)
+        )
+    ),
+    THINK(
+        inner = HandPlace(
+            turned = Spot(x = -0.5f, y = -0.76f),
+            ahead = Spot(x = -0.22f, y = -0.78f)
+        ),
+        outer = HandPlace(
+            turned = Spot(x = -0.02f, y = -0.57f),
+            ahead = Spot(x = 0.24f, y = -0.59f)
+        )
+    ),
+    WAVE(
+        inner = HandPlace(
+            turned = Spot(x = -0.86f, y = 0.56f),
+            ahead = Spot(x = -0.84f, y = 0.52f)
+        ),
+        outer = REST.outer
+    ),
+    LISTEN(
+        inner = HandPlace(
+            turned = Spot(x = -0.9f, y = 0.12f),
+            ahead = Spot(x = -0.86f, y = 0.1f)
+        ),
+        outer = REST.outer
+    ),
+    TALK(
+        inner = HandPlace(
+            turned = Spot(x = -0.92f, y = -0.25f),
+            ahead = Spot(x = -0.86f, y = -0.3f)
+        ),
+        outer = HandPlace(
+            turned = Spot(x = 0.8f, y = -0.34f),
+            ahead = Spot(x = 0.86f, y = -0.3f)
+        )
+    ),
+    COVER_EARS(
+        inner = HandPlace(
+            turned = Spot(x = -0.8f, y = 0.1f),
+            ahead = Spot(x = -0.76f, y = 0.09f)
+        ),
+        outer = HandPlace(
+            turned = Spot(x = 0.66f, y = 0.08f),
+            ahead = Spot(x = 0.76f, y = 0.09f)
+        )
+    )
 }
 
-internal class PipHand(private val rest: Spot) {
-    var x = rest.x
+internal class PipHand(private val rest: HandPlace) {
+    private var turned = 1f
+    var x = rest.turned.x
         private set
-    var y = rest.y
+    var y = rest.turned.y
         private set
 
-    fun rest() {
-        x = rest.x
-        y = rest.y
+    /** Starts from its place at rest on a body that is this far [turned] to the side. */
+    fun rest(turned: Float) {
+        this.turned = turned
+        reach(rest, 1f)
     }
 
-    /** Goes this [share] of the way to a place beside the [spot]. */
-    fun reach(spot: Spot, share: Float, besideX: Float = 0f, besideY: Float = 0f) {
-        x += (spot.x + besideX - x) * share
-        y += (spot.y + besideY - y) * share
+    /** Goes this [share] of the way to a place beside the [place]. */
+    fun reach(place: HandPlace, share: Float, besideX: Float = 0f, besideY: Float = 0f) {
+        val (side, ahead) = place
+        x += (ahead.x + (side.x - ahead.x) * turned + besideX - x) * share
+        y += (ahead.y + (side.y - ahead.y) * turned + besideY - y) * share
     }
 
     fun shift(byX: Float, byY: Float) {

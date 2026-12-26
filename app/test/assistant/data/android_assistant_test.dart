@@ -145,7 +145,11 @@ void main() {
         title: null,
         keepsBubble: false,
         seat: null,
-        live: (look: LiveLook.resultNext, isHermesWorking: false),
+        live: (
+          look: LiveLook.resultNext,
+          isMuted: false,
+          isHermesWorking: false,
+        ),
         approval: null,
         sharing: null,
       ));
@@ -160,7 +164,11 @@ void main() {
             'title': null,
             'keepsBubble': false,
             'seat': null,
-            'live': {'look': 'resultNext', 'isHermesWorking': false},
+            'live': {
+              'look': 'resultNext',
+              'isMuted': false,
+              'isHermesWorking': false,
+            },
             'approval': null,
             'sharing': null,
           },
@@ -192,7 +200,7 @@ void main() {
         title: null,
         keepsBubble: false,
         seat: null,
-        live: (look: LiveLook.listening, isHermesWorking: true),
+        live: (look: LiveLook.listening, isMuted: false, isHermesWorking: true),
         approval: (
           promptId: 'prompt-7',
           prompt: ChatApprovalPrompt(
@@ -284,7 +292,11 @@ void main() {
           title: null,
           keepsBubble: false,
           seat: null,
-          live: (look: LiveLook.listening, isHermesWorking: false),
+          live: (
+            look: LiveLook.listening,
+            isMuted: false,
+            isHermesWorking: false,
+          ),
           approval: null,
           sharing: sharing,
         ));

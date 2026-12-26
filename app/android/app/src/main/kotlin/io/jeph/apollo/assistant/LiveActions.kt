@@ -14,8 +14,8 @@ internal fun liveDescription(agentName: String, live: BubbleLook, sharing: Shari
             LiveLook.LISTENING -> append(", listening")
             LiveLook.TALKING -> append(", talking")
             LiveLook.RESULT_NEXT -> append(", has a result")
-            LiveLook.MUTED -> append(", muted")
         }
+        if (live.isMuted) append(", muted")
         if (live.isHermesWorking) append(", Hermes is working")
         if (sharing?.state == SharingState.ON) append(", sees your screen")
     }

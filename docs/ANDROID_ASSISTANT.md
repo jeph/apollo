@@ -41,7 +41,7 @@ This is the classic style. [Pip](#pip) shows the same with a face and two hands.
 | Stretches tall with every word, then bounces back into shape | The voice is talking |
 | A droplet circles it | Hermes is working. You can keep talking |
 | The droplet falls into it | A result is about to be told |
-| Gray with a crossed-out microphone | You're muted, or something else has the sound |
+| Gray with a crossed-out microphone | You're muted, or something else has the sound. While you're muted, it still moves with the voice |
 | A small screen badge | You share your screen |
 
 | Touch | What it does |
@@ -98,7 +98,7 @@ If [phone control](#phone-control) is on, Hermes can use other apps during a cal
 ### Phone calls, other sound and headphones
 
 - **During a phone call**, Live neither hears nor speaks, and no pictures are sent. It goes on by itself afterwards. You can't start Live during a phone call.
-- **When another app plays sound**, such as a video, Live pauses and the bubble turns gray. Tap it and then the filled microphone to go on. In Chrome, the other sound then paused.
+- **When another app plays sound**, such as a video, Live pauses and the bubble turns gray. Tap it and then the filled microphone to go on, which takes the sound back. Most apps then pause. If one goes on or starts something new, Live can pause again, and another tap takes the sound back again.
 - **Headphones** are used before the speaker: first Bluetooth, then hearing aids, USB and wired ones. You can connect or remove them during a call.
 
 ### Hang up
@@ -293,9 +293,11 @@ When you close the assistant after asking something, in a new chat or an earlier
 
 ### Pip
 
-Pip is a little character with a face and two hands. It is turned to the middle of the screen and looks at you. It only looks away while it thinks.
+Pip is a little character with a face and two hands. At the edge of the screen it is turned to the middle and looks at you. In the open assistant it faces you. It only looks away while it thinks.
 
-![Pip in every state, in a chat and in a Live call](mockups/renders/assistant-pip.gif)
+![Pip in every state at the edge of the screen, in a chat and in a Live call](mockups/renders/assistant-pip.gif)
+
+![Pip in the open assistant, waiting, while Hermes works and with a new reply](mockups/renders/assistant-pip-open.gif)
 
 | Look | Meaning |
 | --- | --- |
@@ -305,7 +307,9 @@ Pip is a little character with a face and two hands. It is turned to the middle 
 | Glows | A Live call is on and Apollo listens. The glow is blue while you talk and pink while the voice does |
 | Holds a hand to its ear | You talk |
 | Moves its mouth and hands | The voice talks |
-| Gray, covers its ears | You're muted, or something else has the sound. While Hermes works, its hands are back at its chin |
+| Gray, covers its ears | You're muted, or something else has the sound |
+| Gray, moves its mouth and hands | You're muted and the voice talks |
+| Gray, taps its chin | You're muted and Hermes works |
 | A small badge at its hand | You're muted, or you share your screen |
 
 - One hand stays at its chin when somebody talks while Hermes works.
@@ -328,7 +332,7 @@ Run from 2026-12-23 to 2026-12-26 on Android 17 emulators, with a real Hermes an
 | Setup | Choosing Apollo and screen access worked from Settings |
 | Live, talking | Calls started with the button, with the power button and in Apollo. Results, two in a row and one after a minute of silence were each told once. A spoken answer reached Hermes. A spoken yes approved nothing, and a tap did |
 | Live, sharing | Sharing worked from the bubble and when the voice asked. The badge and Android's own notice showed it. Questions were answered from the picture |
-| Live, interruptions | A phone call and another app's sound paused the call. It went on by itself after the phone call and with a tap after the sound. After a few seconds offline, the same call went on |
+| Live, interruptions | A phone call and another app's sound paused the call. It went on by itself after the phone call and with a tap after the sound, also when the other app had taken the sound only for a while or took it right back. A tap didn't take it from a phone call. After a few seconds offline, the same call went on |
 | Live, ending | The X, the power button and the notification ended calls. A quiet call ended after two minutes, but not while Hermes worked or other sound played |
 | Live, OpenAI's voice | Real calls ran from scripts and with the whole app. The voice told results by itself, and Apollo noticed when it hadn't |
 | Screen | Hermes looked at Chrome in 0.2 seconds. Apollo was not in the picture. An app that blocks screenshots was reported as blocked |
@@ -340,7 +344,7 @@ Run from 2026-12-23 to 2026-12-26 on Android 17 emulators, with a real Hermes an
 | Unsent messages | Text and a photo from the photo picker stayed in their chat after switching away and back, and after closing the sheet |
 | Both bubbles | The chat bubble and the assistant's bubble stayed on opposite edges. A reply that arrived with the sheet closed showed on both, and a tap opened that chat |
 | Bubble in a release build | On Android 17 with shrunk code, a reply still showed the droplet after Android had restarted Apollo and freed its memory. While dragged, the bubble's area stayed within 0.3% |
-| Pip | On Android 16, a question in the sheet, dragging, both edges, the lock screen, a restart and switching styles worked. In Live calls, talking, a result, muting, moving, sharing and hanging up did. At rest it drew about 300 frames a minute, and none in Battery Saver or with animations off |
+| Pip | On Android 16, a question in the sheet, dragging, both edges, the lock screen, a restart and switching styles worked. In Live calls, talking, a result, muting, moving, sharing and hanging up did. At rest it drew about 300 frames a minute, and none in Battery Saver, with animations off or while muted and silent. In a silent call it drew 20 a second. It turned smoothly between the edge and the open assistant |
 | Phone control, a whole task | On Android 17, Hermes looked, opened apps, tapped by number and by place, typed emoji, Chinese and German, sent a form, scrolled, went back and answered. The sheet closed at the first step, and neither the bubble nor the bar was in Hermes's pictures. Looking, tapping, typing, pausing and stopping also ran on Android 16 |
 | Ending phone control | Stop, the bubble on the X, a locked phone, opening Apollo, stopping the answer, a lost connection and turning the service off each removed the bar. Nothing was done afterwards, and what Hermes was told was true |
 | Pausing phone control | A touch paused it, also before the first step, and Resume went on. Touching the bar, the bubble or the sheet didn't pause it |

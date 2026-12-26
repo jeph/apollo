@@ -5,7 +5,6 @@ import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
 import io.jeph.apollo.R
 import io.jeph.apollo.assistant.orb.BubbleLook
-import io.jeph.apollo.assistant.orb.LiveLook
 
 /** A button beside the bubble. Without [showsLabel], only TalkBack gets to know the label. */
 internal data class SideButton(
@@ -18,15 +17,12 @@ internal data class SideButton(
 )
 
 /** The icon is the one of what is on now, as the bubble has it too. */
-internal fun BubbleLook.muteButton(context: Context): SideButton {
-    val isMuted = look == LiveLook.MUTED
-    return SideButton(
-        context.getString(if (isMuted) R.string.live_unmute else R.string.live_mute),
-        if (isMuted) R.drawable.ic_microphone_off else R.drawable.ic_microphone,
-        BubbleGesture.TOGGLE_MUTE,
-        isOn = isMuted
-    )
-}
+internal fun BubbleLook.muteButton(context: Context) = SideButton(
+    context.getString(if (isMuted) R.string.live_unmute else R.string.live_mute),
+    if (isMuted) R.drawable.ic_microphone_off else R.drawable.ic_microphone,
+    BubbleGesture.TOGGLE_MUTE,
+    isOn = isMuted
+)
 
 /** Null while Android asks the user. */
 internal fun SharingLook.button(context: Context) = when (state) {

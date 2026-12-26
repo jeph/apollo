@@ -2,6 +2,7 @@ package io.jeph.apollo.assistant.orb.pip
 
 import io.jeph.apollo.assistant.orb.BubbleLook
 import io.jeph.apollo.assistant.orb.LiveLook
+import io.jeph.apollo.assistant.orb.OrbEdge
 import io.jeph.apollo.assistant.orb.OrbMood
 import io.jeph.apollo.assistant.orb.OrbPlace
 import io.jeph.apollo.overlay.FRAME_RATE
@@ -61,11 +62,11 @@ class PipMotionTest {
                 LiveLook.RESTING to 0f,
                 LiveLook.LISTENING to 1f,
                 LiveLook.TALKING to 1f,
-                LiveLook.RESULT_NEXT to 1f,
-                LiveLook.MUTED to 0f
+                LiveLook.RESULT_NEXT to 1f
             ),
             glow
         )
+        assertEquals(0f, muted(LiveLook.LISTENING).apply { run(2_000) }.light, 0f)
     }
 
     @Test
@@ -132,14 +133,63 @@ class PipMotionTest {
 
     @Test
     fun shouldCoverBothEarsWhenMutedUnlessHermesWorks() {
-        val idle = inCall(LiveLook.MUTED)
-        val working = inCall(LiveLook.MUTED, isHermesWorking = true)
+        val idle = muted(LiveLook.RESTING)
+        val working = muted(LiveLook.RESTING, isHermesWorking = true)
 
         idle.run(2_000)
         working.run(2_000)
 
         assertTrue(minOf(idle.inner.y, idle.outer.y) > 0f)
         assertTrue(maxOf(working.inner.y, working.outer.y) < -0.4f)
+    }
+
+    @Test
+    fun shouldTalkWithItsHandsWhileMutedAndThenCoverItsEarsAgain() {
+        val pip = muted(LiveLook.TALKING)
+        pip.voiceLevel = 0.8f
+        pip.run(2_000)
+        val during = Triple(pip.mute, pip.talking, pip.inner.y < 0.05f)
+        pip.voiceLevel = 0f
+
+        pip.run(2_000)
+
+        assertEquals(Triple(1f, 1f, true), during)
+        assertTrue("hand at ${pip.inner.y}", pip.inner.y > 0.05f)
+    }
+
+    @Test
+    fun shouldNotJumpBetweenItsLooks() {
+        val looks = listOf<(PipMotion) -> Unit>(
+            { it.edge = null },
+            { it.live = BubbleLook(LiveLook.LISTENING, isHermesWorking = false) },
+            { it.live = BubbleLook(LiveLook.RESTING, isHermesWorking = false, isMuted = true) },
+            { it.live = BubbleLook(LiveLook.TALKING, isHermesWorking = false, isMuted = true) },
+            { it.live = BubbleLook(LiveLook.LISTENING, isHermesWorking = true) },
+            { it.edge = OrbEdge.LEFT },
+            { it.live = null }
+        )
+        val pip = pip()
+        pip.run(2_000)
+
+        val steps = looks.flatMap { change ->
+            change(pip)
+            pip.record(1_500) { listOf(it.inner.x, it.inner.y, it.outer.x, it.outer.y, it.facing) }
+        }.zipWithNext { before, after -> before.zip(after) { a, b -> abs(a - b) }.max() }
+
+        // At most a sixth of the way from one edge to the other within a frame of 20 ms.
+        assertTrue("jumped by ${steps.max()}", steps.max() < 0.12f)
+    }
+
+    @Test
+    fun shouldFinishABlinkWhenItStopsMoving() {
+        val pip = pip()
+        while (pip.blink < 0.5f) pip.step(20)
+
+        val lids = pip.record(400, rolling = false) { it.blink }
+
+        assertTrue("eyes snapped open to ${lids.first()}", lids.first() > 0.2f)
+        assertEquals(0f, lids.last(), 0f)
+        assertNull(pip.frameRate)
     }
 
     @Test
@@ -192,7 +242,7 @@ class PipMotionTest {
 
     @Test
     fun shouldLeanBackAndTrailItsHandsWhileItIsDragged() {
-        val pip = pip().apply { mirrored = true }
+        val pip = pip()
         pip.run(2_000)
         val (hand, lean) = pip.outer.x to pip.lean
         repeat(10) { pip.step(20, OrbPlace(100f + 40 * it, 0f, 100f)) }
@@ -202,14 +252,16 @@ class PipMotionTest {
     }
 
     @Test
-    fun shouldTurnToTheMiddleOfTheScreenAtBothEdges() {
+    fun shouldTurnToTheMiddleOfTheScreenAtBothEdgesAndToTheUserAwayFromThem() {
         val pip = pip()
-        pip.run(2_000)
-        val atLeft = pip.facing
-        pip.mirrored = true
-        pip.run(2_000)
 
-        assertEquals(-1f to 1f, atLeft to pip.facing)
+        val facing = listOf(OrbEdge.LEFT, OrbEdge.RIGHT, null).map {
+            pip.edge = it
+            pip.run(2_000)
+            pip.facing
+        }
+
+        assertEquals(listOf(-1f, 1f, 0f), facing)
     }
 
     @Test
@@ -244,7 +296,13 @@ class PipMotionTest {
         assertTrue("moved by ${steps.sum()}", steps.sum() > 0.1f)
     }
 
-    private fun pip() = PipMotion(Random(7))
+    private fun pip() = PipMotion(Random(7)).apply {
+        edge = OrbEdge.RIGHT
+        jumpToMood()
+    }
+
+    private fun muted(look: LiveLook, isHermesWorking: Boolean = false) =
+        pip().apply { live = BubbleLook(look, isHermesWorking, isMuted = true) }
 
     private fun inCall(look: LiveLook, isHermesWorking: Boolean = false) =
         pip().apply { live = BubbleLook(look, isHermesWorking) }
@@ -252,11 +310,14 @@ class PipMotionTest {
     private fun PipMotion.handTravel(durationMs: Long) =
         record(durationMs) { it.inner.x }.let { it.max() - it.min() }
 
-    private fun <T> PipMotion.record(durationMs: Long, value: (PipMotion) -> T) =
-        List((durationMs / 20).toInt()) {
-            step(20)
-            value(this)
-        }
+    private fun <T> PipMotion.record(
+        durationMs: Long,
+        rolling: Boolean = true,
+        value: (PipMotion) -> T
+    ) = List((durationMs / 20).toInt()) {
+        step(20, rolling = rolling)
+        value(this)
+    }
 
     private fun PipMotion.run(durationMs: Long, frameMs: Long = 20, rolling: Boolean = true) =
         repeat((durationMs / frameMs).toInt()) { step(frameMs, rolling = rolling) }

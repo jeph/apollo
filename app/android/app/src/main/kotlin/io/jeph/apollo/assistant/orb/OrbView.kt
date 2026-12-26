@@ -15,6 +15,7 @@ internal abstract class OrbView(context: Context, attributes: AttributeSet? = nu
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val seat = seat
+        orb.edge = null
         orb.draw(canvas, seat, drawingTime, frames, still = false, spot = seat)
     }
 
