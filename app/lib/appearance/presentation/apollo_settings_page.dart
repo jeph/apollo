@@ -8,6 +8,20 @@ class const ApolloSettingsPage({
   required final List<Widget> children,
   super.key,
 }) extends StatelessWidget {
+  static const EdgeInsets padding = EdgeInsets.fromLTRB(14, 22, 14, 24);
+
+  @override
+  Widget build(BuildContext context) => ApolloSettingsScaffold(
+    title: title,
+    body: ListView(padding: padding, children: children),
+  );
+}
+
+class const ApolloSettingsScaffold({
+  required final String title,
+  required final Widget body,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -21,12 +35,7 @@ class const ApolloSettingsPage({
         ),
       ),
     ),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 22, 14, 24),
-        children: children,
-      ),
-    ),
+    body: SafeArea(child: body),
   );
 }
 

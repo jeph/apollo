@@ -6,6 +6,7 @@ import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_logo.dart';
 import 'package:apollo/appearance/presentation/apollo_radii.dart';
+import 'package:apollo/appearance/presentation/apollo_search_field.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
@@ -16,7 +17,6 @@ import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_widgets.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
-import 'package:apollo/chat/presentation/chat_controls.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/chat_header_icons.dart';
 import 'package:apollo/chat/presentation/chat_visibility.dart';
@@ -1012,44 +1012,10 @@ class const _ConversationsSearchBar({
     }
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14),
-      child: Container(
-        height: 46,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        decoration: BoxDecoration(
-          color: colors.sunk,
-          borderRadius: BorderRadius.circular(23),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.search_rounded, size: 20, color: colors.ink3),
-            const SizedBox(width: 10),
-            Expanded(
-              child: TextField(
-                controller: controller,
-                focusNode: focusNode,
-                textInputAction: TextInputAction.search,
-                style: ApolloTypography.body(colors),
-                decoration: borderlessInputDecoration(
-                  context,
-                  hint: 'Search',
-                  style: ApolloTypography.body(colors),
-                ),
-              ),
-            ),
-            if (hasQuery)
-              IconButton(
-                tooltip: 'Clear search',
-                onPressed: onClear,
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(
-                  width: 32,
-                  height: 32,
-                ),
-                icon: Icon(Icons.close_rounded, size: 18, color: colors.ink3),
-              ),
-          ],
-        ),
+      child: ApolloSearchField(
+        controller: controller,
+        focusNode: focusNode,
+        hint: 'Search',
       ),
     );
   }

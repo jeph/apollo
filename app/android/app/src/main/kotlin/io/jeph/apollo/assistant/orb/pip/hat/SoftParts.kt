@@ -195,6 +195,67 @@ internal val EAR_BENT = SoftPart(
     flatZ = 1.7f
 )
 
+internal val PLUME = SoftPart(
+    joints = listOf(
+        Point(x = 0f, y = 1.12f, z = 0f),
+        Point(x = 0f, y = 1.4f, z = -0.05f),
+        Point(x = 0f, y = 1.62f, z = -0.2f),
+        Point(x = 0f, y = 1.7f, z = -0.45f),
+        Point(x = 0f, y = 1.6f, z = -0.72f),
+        Point(x = 0f, y = 1.38f, z = -0.95f),
+        Point(x = 0f, y = 1.1f, z = -1.12f)
+    ),
+    sewn = 2,
+    give = 0.8f,
+    thickness = { 0.08f + 0.12f * sin(PLUME_CURVE * it.pow(0.7f)) }
+)
+
+internal val DEVIL_HORN = SoftPart(
+    joints = listOf(
+        Point(x = 0.5f, y = 0.86f, z = 0f),
+        Point(x = 0.6f, y = 1f, z = 0f),
+        Point(x = 0.72f, y = 1.12f, z = 0f),
+        Point(x = 0.84f, y = 1.24f, z = 0f),
+        Point(x = 0.92f, y = 1.38f, z = 0f),
+        Point(x = 0.92f, y = 1.54f, z = 0f),
+        Point(x = 0.84f, y = 1.7f, z = 0f)
+    ),
+    sewn = JOINTS,
+    thickness = { taper(0.19f, 0.02f, 1.1f, it) }
+)
+
+internal val FEELER = SoftPart(
+    joints = listOf(
+        Point(x = 0.42f, y = 0.96f, z = 0f),
+        Point(x = 0.48f, y = 1.12f, z = 0f),
+        Point(x = 0.55f, y = 1.28f, z = 0f),
+        Point(x = 0.63f, y = 1.43f, z = 0f),
+        Point(x = 0.72f, y = 1.57f, z = 0f),
+        Point(x = 0.8f, y = 1.7f, z = 0f),
+        Point(x = 0.86f, y = 1.82f, z = 0f)
+    ),
+    sewn = 2,
+    give = 0.7f,
+    thickness = { 0.045f },
+    tip = 0.19f
+)
+
+internal val STALK = SoftPart(
+    joints = listOf(
+        Point(x = 0f, y = 0.98f, z = 0f),
+        Point(x = 0f, y = 1.08f, z = 0f),
+        Point(x = 0.01f, y = 1.18f, z = 0f),
+        Point(x = 0.02f, y = 1.27f, z = 0f),
+        Point(x = 0.04f, y = 1.36f, z = 0f),
+        Point(x = 0.05f, y = 1.44f, z = 0f),
+        Point(x = 0.05f, y = 1.52f, z = 0f)
+    ),
+    sewn = 2,
+    give = 0.6f,
+    thickness = { 0.05f },
+    tip = 0.76f
+)
+
 private fun taper(start: Float, end: Float, power: Float, along: Float) =
     start + (end - start) * along.pow(power)
 
@@ -205,3 +266,6 @@ private fun smoothstep(from: Float, to: Float, x: Float): Float {
 
 /** An ear is widest a little below its middle, and nearly pointed at its end. */
 private const val EAR = 0.93f * 3.1416f
+
+/** A plume is widest before its middle and pointed at its end. */
+private const val PLUME_CURVE = 3f

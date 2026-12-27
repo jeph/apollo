@@ -349,29 +349,84 @@ void main() {
     );
 
     group('Pip’s hat', () {
-      Future<void> open(WidgetTester tester) async {
-        useWindowSize(const Size(400, 2400));
+      Future<void> open(WidgetTester tester, {double height = 5000}) async {
+        useWindowSize(Size(400, height));
         bubble.chosenStyle = BubbleStyle.pip;
         await pump(tester);
         await tester.tap(find.text('Pip’s hat'));
         await tester.pumpAndSettle();
       }
 
+      Set<String> pictures(WidgetTester tester) => {
+        for (final image in tester.widgetList<Image>(find.byType(Image)))
+          (image.image as AssetImage).assetName,
+      };
+
+      Future<void> search(WidgetTester tester, String query) async {
+        await tester.enterText(find.byType(TextField), query);
+        await tester.pump();
+      }
+
       testWidgets('should have a picture of every hat', (tester) async {
         await open(tester);
 
-        expect(
-          {
-            for (final image in tester.widgetList<Image>(find.byType(Image)))
-              (image.image as AssetImage).assetName,
-          },
-          {
-            'assets/bubbles/pip.png',
-            for (final hat in PipHat.values.skip(1))
-              'assets/bubbles/hats/${hat.name}.webp',
-          },
-        );
+        expect(pictures(tester), {
+          'assets/bubbles/pip.png',
+          for (final hat in PipHat.values.skip(1))
+            'assets/bubbles/hats/${hat.name}.webp',
+        });
         expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('should only load pictures close to the screen', (
+        tester,
+      ) async {
+        await open(tester, height: 800);
+
+        expect(pictures(tester), contains('assets/bubbles/hats/beanie.webp'));
+        expect(pictures(tester).length, lessThan(PipHat.values.length / 2));
+      });
+
+      testWidgets('should find hats by name, theme and group', (tester) async {
+        await open(tester);
+
+        await search(tester, 'viking');
+        expect(pictures(tester), {'assets/bubbles/hats/viking.webp'});
+        await search(tester, 'CHRISTMAS ');
+        expect(pictures(tester), {
+          'assets/bubbles/hats/santa.webp',
+          'assets/bubbles/hats/antlers.webp',
+        });
+        await search(tester, 'chefs');
+        expect(find.text('Chef’s hat'), findsOneWidget);
+        await search(tester, "chef's hat");
+        expect(find.text('Chef’s hat'), findsOneWidget);
+        await search(tester, 'animals');
+        expect(pictures(tester), hasLength(6));
+      });
+
+      testWidgets('should say when no hat matches, and show all again', (
+        tester,
+      ) async {
+        await open(tester);
+
+        await search(tester, 'toaster');
+        expect(find.text('No hats match “toaster”.'), findsOneWidget);
+        expect(find.byType(Image), findsNothing);
+        await tester.tap(find.byTooltip('Clear search'));
+        await tester.pump();
+
+        expect(pictures(tester), hasLength(PipHat.values.length));
+      });
+
+      testWidgets('should put on a hat that was searched for', (tester) async {
+        await open(tester);
+
+        await search(tester, 'dino');
+        await tester.tap(find.text('Dinosaur hat'));
+        await tester.pump();
+
+        expect(bubble.hat, PipHat.dinosaur);
       });
 
       testWidgets('should put on a hat, show its name and take it off again', (

@@ -1,0 +1,25 @@
+const int STEPS = 72;
+float2 hat(float3 p) {
+    float shell = abs(length(p) - 1.2) - 0.035;
+    float window = length(p.xy - float2(0.0, 0.02));
+    float ball = max(max(shell, p.z > 0.0 ? 0.82 - window : -1.0), -0.86 - p.y);
+    float frame = hoop((p - float3(0.0, 0.02, 0.9)).xzy, 0.84, 0.085);
+    float collar = plate(float2(abs(length(p.xz) - 0.98) - 0.06, abs(p.y + 0.88) - 0.07)) - 0.05;
+    float a = atan(p.x, p.y - 0.02);
+    float back = -floor(a / TAU * 10.0 + 0.5) * TAU / 10.0;
+    float2 w = turn(back) * (p.xy - float2(0.0, 0.02)).yx;
+    float bolts = orb(float3(w.x - 0.84, w.y, p.z - 0.98), 0.052);
+    float3 s = float3(abs(p.x), p.yz);
+    float port = drum((s - float3(1.21, 0.1, -0.05)).yxz, 0.27, 0.07, 0.03);
+    float eye = drum((s - float3(1.27, 0.1, -0.05)).yxz, 0.17, 0.04, 0.02);
+    float valve = min(drum(p - float3(0.0, 1.28, 0.0), 0.2, 0.09, 0.03), drum(p - float3(0.0, 1.42, 0.0), 0.11, 0.08, 0.03));
+    float2 d = near(float2(0.8 * ball, 1.0), float2(min(min(frame, collar), min(port, valve)), 2.0));
+    return near(d, near(float2(bolts, 3.0), float2(eye, 4.0)));
+}
+float3 dye(float3 p, float m, inout float gloss) {
+    gloss = 0.7;
+    if (m > 3.5) { gloss = 1.0; return float3(0.4, 0.8, 0.88); }
+    if (m > 2.5) return float3(1.0, 0.88, 0.55);
+    if (m > 1.5) return float3(0.95, 0.66, 0.26);
+    return float3(0.8, 0.46, 0.24);
+}

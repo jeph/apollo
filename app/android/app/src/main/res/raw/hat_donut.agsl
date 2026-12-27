@@ -1,0 +1,24 @@
+const int STEPS = 64;
+float2 hat(float3 p) {
+    float3 q = p - float3(0.0, 0.94, 0.0);
+    float ring_ = length(float2(length(q.xz) - 0.62, 1.1 * q.y)) - 0.31;
+    float a = around(p);
+    float hem = 0.02 + 0.05 * sin(a * 5.0) + 0.035 * sin(a * 8.0 + 1.0);
+    float icing = 0.8 * carve(ring_ - 0.035, hem - q.y - 0.04, 0.06);
+    return near(float2(0.9 * ring_, 1.0), float2(icing, 2.0));
+}
+float3 dye(float3 p, float m, inout float gloss) {
+    gloss = 0.08;
+    if (m < 1.5) return float3(0.95, 0.68, 0.36);
+    gloss = 0.55;
+    float3 icing = float3(1.0, 0.5, 0.7);
+    float r = length(p.xz);
+    float2 g = float2(around(p) / TAU * 26.0, (r - 0.62) * 6.5 + 0.5);
+    float2 cell = floor(g);
+    float turned = TAU * hash(cell);
+    float2 f = (turn(turned) * ((fract(g) - 0.5) * float2(TAU / 26.0 * r, 0.154)));
+    float d = length(float2(max(abs(f.x) - 0.032, 0.0), f.y)) - 0.016;
+    float pick = hash(cell + 7.0);
+    float3 sprinkle = pick < 0.25 ? GOLD : pick < 0.5 ? float3(0.3, 0.8, 0.95) : pick < 0.75 ? float3(1.0) : float3(0.5, 0.9, 0.45);
+    return mix(sprinkle, icing, smoothstep(-0.006, 0.006, d));
+}

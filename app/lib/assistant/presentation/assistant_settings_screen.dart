@@ -235,6 +235,15 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
       Navigator.of(context)
           .push<void>(MaterialPageRoute<void>(builder: (_) => page));
 
+  /// Android otherwise shows a still image of the page while it opens, which is
+  /// taken before the pictures of the hats have loaded.
+  Future<void> _openHats(PipHat hat) => Navigator.of(context).push<void>(
+    MaterialPageRoute<void>(
+      allowSnapshotting: false,
+      builder: (_) => PipHatPage(selected: hat, onSelected: _saveHat),
+    ),
+  );
+
   Widget _bubbleRow() {
     final needsRole = (_bubbleStays ?? false) && !(_state?.selected ?? true);
     return _switchRow(
@@ -272,7 +281,7 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
     icon: Icons.checkroom_rounded,
     title: 'Pip’s hat',
     description: pipHatName(hat),
-    onTap: () => _open(PipHatPage(selected: hat, onSelected: _saveHat)),
+    onTap: () => _openHats(hat),
     trailing: _chevron,
   );
 

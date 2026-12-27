@@ -1,0 +1,20 @@
+const int STEPS = 48;
+float2 hat(float3 p) {
+    float stem = tubeA(p);
+    float3 q = p - joints[8].xyz;
+    float side_ = q.x < 0.0 ? 1.0 : 0.0;
+    float3 l = float3(abs(q.x), q.yz);
+    l.xy = turn(0.42 + 0.2 * side_) * l.xy;
+    l.x -= 0.36 - 0.04 * side_;
+    l.y += 0.55 * l.x * l.x - 0.3 * abs(l.z) * abs(l.z);
+    float wide = 0.23 * (1.0 - 0.5 * smoothstep(0.0, 0.42, l.x));
+    float leaf = 0.55 * egg(l, float3(0.38 - 0.04 * side_, 0.055, wide));
+    float mound = egg(p - float3(0.0, 0.97, 0.0), float3(0.2, 0.1, 0.2));
+    return near(float2(min(stem, mound), 1.0), float2(leaf, 2.0));
+}
+float3 dye(float3 p, float m, inout float gloss) {
+    gloss = 0.25;
+    if (m < 1.5) return float3(0.42, 0.72, 0.3);
+    float vein = smoothstep(0.0, 0.03, abs(p.z - joints[8].z));
+    return mix(float3(0.7, 0.95, 0.5), float3(0.38, 0.82, 0.34), vein);
+}

@@ -360,3 +360,24 @@ class const ApolloHermesDot({
     );
   }
 }
+
+/// For a field that sits in a box of its own.
+InputDecoration borderlessInputDecoration(
+  BuildContext context, {
+  required String hint,
+  required TextStyle style,
+  EdgeInsets contentPadding = EdgeInsets.zero,
+  bool maintainHintSize = true,
+}) => InputDecoration(
+  isDense: true,
+  filled: false,
+  border: InputBorder.none,
+  enabledBorder: InputBorder.none,
+  focusedBorder: InputBorder.none,
+  disabledBorder: InputBorder.none,
+  visualDensity: VisualDensity.standard,
+  contentPadding: contentPadding,
+  hintText: hint,
+  hintStyle: style.copyWith(color: context.apolloColors.ink3),
+  maintainHintSize: maintainHintSize,
+);

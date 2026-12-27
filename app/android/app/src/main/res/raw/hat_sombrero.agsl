@@ -1,0 +1,26 @@
+const int STEPS = 64;
+float2 hat(float3 p) {
+    float r = length(p.xz);
+    float lift_ = smoothstep(0.75, 1.5, r);
+    float brim = 0.6 * sheet(p.y - 0.66 - 0.3 * lift_ * lift_, r - 1.42, 0.03);
+    float crown = 0.85 * bucket(p, 0.6, 1.66, 0.74, 0.3, 0.16);
+    float cord = 0.8 * hoop(p - float3(0.0, 0.76, 0.0), 0.72, 0.05);
+    float i;
+    float3 s = slice(p, 18.0, i);
+    float beads = orb(s - float3(0.0, 0.9, 1.44), 0.062);
+    return near(near(float2(min(brim, crown), 1.0), float2(cord, 2.0)), float2(beads, 3.0));
+}
+float3 dye(float3 p, float m, inout float gloss) {
+    gloss = 0.08;
+    if (m > 2.5) return CREAM;
+    if (m > 1.5) return RED;
+    float r = length(p.xz);
+    float a = abs(fract(around(p) / TAU * 18.0) - 0.5);
+    float3 straw = float3(1.0, 0.78, 0.36) * (0.97 + 0.03 * sin(r * 90.0));
+    if (p.y > 1.0 && r < 0.72) {
+        float zig = p.y - 1.14 - 0.24 * abs(fract(around(p) / TAU * 10.0) - 0.5);
+        return mix(straw, RED, edge(0.05 - abs(zig)));
+    }
+    straw = mix(straw, float3(0.12, 0.62, 0.5), edge(0.06 - abs(r - 1.02 - 0.24 * a)));
+    return mix(straw, RED, edge(r - 1.28));
+}

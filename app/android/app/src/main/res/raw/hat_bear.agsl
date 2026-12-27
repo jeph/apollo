@@ -1,0 +1,13 @@
+const int STEPS = 64;
+float2 hat(float3 p) {
+    float3 s = float3(abs(p.x), p.yz);
+    float band = 0.8 * max(length(float2(length(p.xy) - 1.02, 0.8 * p.z)) - 0.06, 0.1 - p.y);
+    float3 e = s - float3(0.72, 1.0, 0.0);
+    float ear = 0.85 * furry(egg(e, float3(0.36, 0.36, 0.2)), p);
+    float inner = 0.85 * egg(e - float3(0.02, 0.0, 0.13), float3(0.23, 0.23, 0.12));
+    return near(near(float2(band, 1.0), float2(ear, 1.0)), float2(inner, 2.0));
+}
+float3 dye(float3 p, float m, inout float gloss) {
+    gloss = 0.04;
+    return m > 1.5 ? float3(1.0, 0.78, 0.56) : float3(0.62, 0.38, 0.22);
+}

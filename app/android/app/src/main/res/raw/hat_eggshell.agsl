@@ -1,0 +1,18 @@
+const int STEPS = 64;
+float jagged(float a) {
+    float x = a / TAU * 9.0;
+    return 0.5 + (0.3 + 0.1 * sin(floor(x + 0.5) * 2.3)) * abs(fract(x) - 0.5);
+}
+float2 hat(float3 p) {
+    float shell = length(p / float3(1.0, 1.2, 1.0)) - 1.1;
+    float cap = 0.72 * (max(abs(shell) - 0.02, jagged(around(p)) - p.y) - 0.015);
+    return float2(cap, 1.0);
+}
+float3 dye(float3 p, float m, inout float gloss) {
+    gloss = 0.25;
+    float2 g = float2(around(p) * 3.0, p.y * 4.5);
+    float2 cell = floor(g);
+    float2 off = fract(g) - 0.5 - 0.4 * (float2(hash(cell), hash(cell + 3.0)) - 0.5);
+    float spot = length(off) - 0.16 * hash(cell + 5.0);
+    return mix(float3(1.0, 0.95, 0.86), float3(0.78, 0.66, 0.54), 0.8 * smoothstep(0.03, -0.03, spot));
+}

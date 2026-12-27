@@ -1,0 +1,17 @@
+const int STEPS = 64;
+float2 hat(float3 p) {
+    float crown = 0.9 * bucket(p, 0.62, 1.5, 0.74, 0.66, 0.06);
+    float r = length(p.xz);
+    float brim = 0.75 * sheet(p.y - 0.66 - 0.12 * smoothstep(0.75, 1.15, r), r - 1.14, 0.025);
+    float ribbon = 0.9 * bucket(p, 0.72, 0.98, 0.765, 0.745, 0.02);
+    float3 b = p - float3(0.0, 0.85, 0.76);
+    float2 q = abs(b.xy) - float2(0.17, 0.14);
+    float buckle = max(abs(max(q.x, q.y)) - 0.03, abs(b.z) - 0.035) - 0.015;
+    return near(near(float2(min(crown, brim), 1.0), float2(ribbon, 2.0)), float2(buckle, 3.0));
+}
+float3 dye(float3 p, float m, inout float gloss) {
+    gloss = 0.12;
+    if (m > 2.5) { gloss = 0.85; return GOLD; }
+    if (m > 1.5) return float3(0.16, 0.16, 0.2);
+    return float3(0.14, 0.62, 0.32);
+}

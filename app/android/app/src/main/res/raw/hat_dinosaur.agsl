@@ -1,0 +1,26 @@
+const int STEPS = 64;
+float2 hat(float3 p) {
+    float cap = dome(p / float3(1.0, 1.06, 1.03), 1.08, 0.4);
+    // A row of spikes from the forehead to the back.
+    float a = atan(p.z, p.y) + 0.12;
+    float index = clamp(floor(a / 0.5 + 0.5), -2.0, 1.0);
+    float2 w = turn(index * 0.5 - 0.12) * p.yz;
+    float left_ = 1.0 - (w.x - 1.0) / 0.55;
+    float spike = 0.55 * (max(max(abs(w.y) - 0.25 * left_, abs(p.x) - 0.2 * left_), 0.9 - w.x) - 0.03);
+    float3 e = float3(abs(p.x), p.yz) - float3(0.56, 0.95, 0.52);
+    float eye = orb(e, 0.17);
+    float pupil = orb(e - float3(-0.01, 0.01, 0.1), 0.1);
+    return near(near(float2(cap, 1.0), float2(spike, 2.0)), near(float2(eye, 3.0), float2(pupil, 4.0)));
+}
+float3 dye(float3 p, float m, inout float gloss) {
+    gloss = 0.2;
+    if (m > 3.5) { gloss = 1.0; return INK; }
+    if (m > 2.5) { gloss = 0.4; return float3(1.0, 0.98, 0.94); }
+    if (m > 1.5) return float3(1.0, 0.55, 0.2);
+    float tooth = 0.41 + 0.36 * abs(fract(around(p) / TAU * 18.0) - 0.5) - p.y;
+    if (abs(around(p)) < 1.75 && tooth > 0.0) return float3(1.0, 0.98, 0.94);
+    float2 g = float2(around(p) * 2.6, p.y * 4.0);
+    g.x += 0.5 * mod(floor(g.y), 2.0);
+    float spot = length(fract(g) - 0.5) - 0.17 - 0.1 * hash(floor(g));
+    return mix(float3(0.2, 0.7, 0.58), float3(0.12, 0.54, 0.5), edge(-spot));
+}

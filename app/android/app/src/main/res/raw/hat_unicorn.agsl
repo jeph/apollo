@@ -1,0 +1,29 @@
+const int STEPS = 64;
+float2 hat(float3 p) {
+    float3 s = float3(abs(p.x), p.yz);
+    float band = 0.8 * max(length(float2(length(p.xy) - 1.02, 0.8 * p.z)) - 0.055, 0.1 - p.y);
+    float3 h = p - float3(0.0, 0.92, 0.22);
+    h.yz = turn(0.3) * h.yz;
+    float r = mix(0.2, 0.025, clamp(h.y / 1.0, 0.0, 1.0));
+    float groove = 0.018 * sin(h.y * 34.0 + atan(h.x, h.z) * 2.0) * smoothstep(1.0, 0.7, h.y);
+    float horn = 0.75 * (plate(float2(length(h.xz) - r - groove + 0.02, abs(h.y - 0.5) - 0.48)) - 0.02);
+    float3 e = s - float3(0.6, 0.84, 0.0);
+    e.xy = turn(-0.35) * e.xy;
+    float ear = 0.75 * egg(e - float3(0.0, 0.22, 0.0), float3(0.15, 0.3, 0.09));
+    float i;
+    float3 f = slice(float3(p.x, p.y, p.z), 7.0, i) - float3(0.0, 0.99, 0.32);
+    float curls = 0.9 * orb(f, 0.17);
+    return near(near(float2(min(band, ear), 1.0), float2(horn, 2.0)), float2(curls, 3.0 + mod(i + 7.0, 4.0)));
+}
+float3 dye(float3 p, float m, inout float gloss) {
+    gloss = 0.12;
+    if (m > 5.5) return float3(1.05, 0.88, 0.45);
+    if (m > 4.5) return float3(0.5, 0.85, 1.0);
+    if (m > 3.5) return float3(0.75, 0.6, 1.0);
+    if (m > 2.5) return float3(1.05, 0.55, 0.75);
+    if (m > 1.5) { gloss = 0.7; return float3(1.0, 0.8, 0.4); }
+    float3 e = float3(abs(p.x), p.yz) - float3(0.6, 0.84, 0.0);
+    e.xy = turn(-0.35) * e.xy;
+    float inside = length((e.xy - float2(0.0, 0.21)) / float2(0.08, 0.2)) - 1.0;
+    return p.z > 0.03 && e.y > 0.0 ? mix(float3(1.0, 0.66, 0.76), float3(1.0, 0.98, 1.0), edge(0.1 * inside)) : float3(1.0, 0.98, 1.0);
+}

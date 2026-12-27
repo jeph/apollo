@@ -1,0 +1,24 @@
+const int STEPS = 64;
+float2 hat(float3 p) {
+    float sponge = drum(p - float3(0.0, 0.9, 0.0), 0.71, 0.3, 0.04);
+    float a = around(p);
+    float hem = 1.0 + 0.07 * sin(a * 6.0) + 0.05 * sin(a * 11.0 + 1.0);
+    float icing = 0.7 * (max(drum(p - float3(0.0, 0.98, 0.0), 0.745, 0.28, 0.07), hem - p.y) - 0.01);
+    float plate_ = drum(p - float3(0.0, 0.63, 0.0), 0.95, 0.03, 0.025);
+    float i;
+    float3 c = slice(p, 5.0, i) - float3(0.0, 1.4, 0.42);
+    float candles = drum(c, 0.05, 0.2, 0.02);
+    float flames = 0.8 * egg(c - float3(0.0, 0.3, 0.0), float3(0.055, 0.1, 0.055));
+    float berry = orb(p - float3(0.0, 1.32, 0.0), 0.13);
+    float2 d = near(near(float2(sponge, 1.0), float2(icing, 2.0)), float2(plate_, 3.0));
+    return near(near(d, float2(candles, 4.0)), near(float2(flames, 5.0), float2(berry, 6.0)));
+}
+float3 dye(float3 p, float m, inout float gloss) {
+    gloss = 0.2;
+    if (m > 5.5) { gloss = 0.7; return RED; }
+    if (m > 4.5) return float3(1.5, 1.05, 0.35);
+    if (m > 3.5) return mix(float3(0.35, 0.75, 1.0), float3(1.0), step(0.5, fract(p.y * 9.0 + around(p) * 0.6)));
+    if (m > 2.5) return float3(0.7, 0.86, 1.0);
+    if (m > 1.5) return float3(1.0, 0.68, 0.8);
+    return abs(p.y - 0.84) < 0.04 ? float3(1.0, 0.95, 0.85) : float3(0.9, 0.62, 0.34);
+}

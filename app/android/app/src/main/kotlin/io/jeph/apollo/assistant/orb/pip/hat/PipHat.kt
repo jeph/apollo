@@ -257,6 +257,242 @@ internal enum class PipHat(@param:RawRes val shader: Int, val fit: HatFit) {
             aside = -0.06f,
             box = HatBox(x = -1.14f..1.14f, y = 0.31f..1.04f, z = -1.11f..1.11f)
         )
+    ),
+    HEADPHONES(
+        R.raw.hat_headphones,
+        HatFit(
+            forward = -0.04f,
+            aside = 0.05f,
+            box = HatBox(x = -1.36f..1.36f, y = -0.32f..1.2f, z = -0.37f..0.37f)
+        )
+    ),
+    EARMUFFS(
+        R.raw.hat_earmuffs,
+        HatFit(
+            forward = -0.04f,
+            aside = 0.05f,
+            box = HatBox(x = -1.4f..1.4f, y = -0.36f..1.15f, z = -0.42f..0.46f)
+        )
+    ),
+    VISOR(
+        R.raw.hat_visor,
+        HatFit(
+            forward = -0.04f,
+            aside = 0.05f,
+            box = HatBox(x = -1.13f..1.13f, y = 0.1f..0.76f, z = -1.13f..1.71f)
+        )
+    ),
+    BOATER(
+        R.raw.hat_boater,
+        HatFit(
+            forward = 0.12f,
+            aside = -0.14f,
+            box = HatBox(x = -1.16f..1.16f, y = 0.66f..1.31f, z = -1.16f..1.16f)
+        )
+    ),
+    NEWSBOY(
+        R.raw.hat_newsboy,
+        HatFit(
+            forward = -0.02f,
+            aside = -0.1f,
+            box = HatBox(x = -1.2f..1.2f, y = 0.25f..1.35f, z = -1.21f..1.36f)
+        )
+    ),
+    BIKE(
+        R.raw.hat_bike,
+        HatFit(
+            forward = 0.02f,
+            aside = 0.04f,
+            box = HatBox(x = -1.17f..1.17f, y = 0.28f..1.27f, z = -1.34f..1.26f)
+        )
+    ),
+    TIARA(
+        R.raw.hat_tiara,
+        HatFit(
+            forward = 0.1f,
+            aside = 0.06f,
+            box = HatBox(x = -0.92f..0.92f, y = 0.63f..1.43f, z = -0.92f..0.92f)
+        )
+    ),
+    BOW(
+        R.raw.hat_bow,
+        HatFit(
+            forward = 0.04f,
+            aside = -0.2f,
+            box = HatBox(x = -0.98f..0.98f, y = 0.6f..1.68f, z = -0.15f..0.42f)
+        )
+    ),
+    SOMBRERO(
+        R.raw.hat_sombrero,
+        HatFit(
+            forward = 0.12f,
+            aside = 0.1f,
+            box = HatBox(x = -1.52f..1.52f, y = 0.56f..1.7f, z = -1.52f..1.52f)
+        )
+    ),
+    FIREFIGHTER(
+        R.raw.hat_firefighter,
+        HatFit(
+            forward = 0.02f,
+            aside = -0.05f,
+            box = HatBox(x = -1.24f..1.24f, y = 0.12f..1.28f, z = -1.6f..1.3f)
+        )
+    ),
+    AVIATOR(
+        R.raw.hat_aviator,
+        HatFit(
+            forward = -0.03f,
+            box = HatBox(x = -1.2f..1.2f, y = -0.63f..1.15f, z = -1.2f..1.2f)
+        )
+    ),
+    DIVER(
+        R.raw.hat_diver,
+        HatFit(
+            box = HatBox(x = -1.36f..1.36f, y = -1.02f..1.54f, z = -1.26f..1.1f)
+        )
+    ),
+    KNIGHT(
+        R.raw.hat_knight,
+        HatFit(
+            forward = -0.04f,
+            box = HatBox(x = -1.24f..1.24f, y = 0.07f..1.62f, z = -1.2f..1.3f),
+            parts = listOf(PLUME)
+        )
+    ),
+    SPARTAN(
+        R.raw.hat_spartan,
+        HatFit(
+            forward = -0.03f,
+            box = HatBox(x = -1.18f..1.18f, y = -0.56f..1.66f, z = -1.66f..1.66f)
+        )
+    ),
+    DEVIL(
+        R.raw.hat_devil,
+        HatFit(
+            forward = -0.04f,
+            box = HatBox(x = -1.08f..1.08f, y = 0.04f..1.16f, z = -0.26f..0.26f),
+            parts = listOf(DEVIL_HORN)
+        )
+    ),
+    ALIEN(
+        R.raw.hat_alien,
+        HatFit(
+            forward = -0.04f,
+            box = HatBox(x = -1.09f..1.09f, y = 0.04f..1.1f, z = -0.12f..0.12f),
+            parts = listOf(FEELER, FEELER.mirrored())
+        )
+    ),
+    CAT(
+        R.raw.hat_cat,
+        HatFit(
+            forward = -0.04f,
+            aside = 0.05f,
+            box = HatBox(x = -1.2f..1.2f, y = 0.04f..1.62f, z = -0.28f..0.28f)
+        )
+    ),
+    BEAR(
+        R.raw.hat_bear,
+        HatFit(
+            forward = -0.04f,
+            aside = -0.04f,
+            box = HatBox(x = -1.13f..1.13f, y = 0.04f..1.42f, z = -0.25f..0.28f)
+        )
+    ),
+    FROG(
+        R.raw.hat_frog,
+        HatFit(
+            forward = -0.03f,
+            aside = 0.04f,
+            box = HatBox(x = -1.12f..1.12f, y = 0.36f..1.45f, z = -1.12f..1.12f)
+        )
+    ),
+    DINOSAUR(
+        R.raw.hat_dinosaur,
+        HatFit(
+            forward = -0.03f,
+            aside = 0.05f,
+            box = HatBox(x = -1.12f..1.12f, y = 0.05f..1.62f, z = -1.62f..1.62f)
+        )
+    ),
+    UNICORN(
+        R.raw.hat_unicorn,
+        HatFit(
+            forward = -0.04f,
+            box = HatBox(x = -1.09f..1.09f, y = 0.04f..1.98f, z = -0.62f..0.62f)
+        )
+    ),
+    SPROUT(
+        R.raw.hat_sprout,
+        HatFit(
+            forward = 0.04f,
+            aside = 0.06f,
+            box = HatBox(x = -0.25f..0.25f, y = 0.84f..1.1f, z = -0.25f..0.25f),
+            parts = listOf(STALK)
+        )
+    ),
+    STRAWBERRY(
+        R.raw.hat_strawberry,
+        HatFit(
+            forward = -0.04f,
+            aside = -0.07f,
+            box = HatBox(x = -1.1f..1.1f, y = 0.38f..1.58f, z = -1.1f..1.1f)
+        )
+    ),
+    PINEAPPLE(
+        R.raw.hat_pineapple,
+        HatFit(
+            forward = 0.06f,
+            aside = 0.1f,
+            box = HatBox(x = -0.66f..0.66f, y = 0.5f..2.12f, z = -0.66f..0.66f)
+        )
+    ),
+    DONUT(
+        R.raw.hat_donut,
+        HatFit(
+            forward = 0.1f,
+            aside = -0.12f,
+            box = HatBox(x = -0.98f..0.98f, y = 0.6f..1.28f, z = -0.98f..0.98f)
+        )
+    ),
+    ANTLERS(
+        R.raw.hat_antlers,
+        HatFit(
+            forward = -0.04f,
+            aside = 0.03f,
+            box = HatBox(x = -1.36f..1.36f, y = 0.04f..2.04f, z = -0.12f..0.12f)
+        )
+    ),
+    PUMPKIN(
+        R.raw.hat_pumpkin,
+        HatFit(
+            forward = 0.05f,
+            aside = -0.08f,
+            box = HatBox(x = -1.05f..1.05f, y = 0.52f..1.74f, z = -1.05f..1.05f)
+        )
+    ),
+    CAKE(
+        R.raw.hat_cake,
+        HatFit(
+            forward = 0.1f,
+            aside = 0.1f,
+            box = HatBox(x = -0.98f..0.98f, y = 0.56f..1.83f, z = -0.98f..0.98f)
+        )
+    ),
+    LEPRECHAUN(
+        R.raw.hat_leprechaun,
+        HatFit(
+            forward = 0.12f,
+            aside = -0.12f,
+            box = HatBox(x = -1.19f..1.19f, y = 0.6f..1.56f, z = -1.19f..1.19f)
+        )
+    ),
+    EGGSHELL(
+        R.raw.hat_eggshell,
+        HatFit(
+            forward = -0.02f,
+            aside = 0.07f,
+            box = HatBox(x = -1.14f..1.14f, y = 0.42f..1.38f, z = -1.14f..1.14f)
+        )
     );
 
     companion object {

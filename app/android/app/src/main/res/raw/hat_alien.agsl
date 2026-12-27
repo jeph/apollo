@@ -1,0 +1,13 @@
+const int STEPS = 40;
+float2 hat(float3 p) {
+    float band = 0.8 * max(length(float2(length(p.xy) - 1.03, 0.7 * p.z)) - 0.055, 0.1 - p.y);
+    float springs = min(tubeA(p), tubeB(p));
+    float balls = min(orb(p - joints[8].xyz, 0.19), orb(p - joints[17].xyz, 0.19));
+    float feet = orb(float3(abs(p.x) - 0.42, p.y - 0.96, p.z), 0.11);
+    return near(near(float2(min(band, feet), 1.0), float2(springs, 1.0)), float2(balls, 2.0));
+}
+float3 dye(float3 p, float m, inout float gloss) {
+    gloss = 0.5;
+    if (m < 1.5) return float3(0.62, 0.66, 0.8);
+    return float3(0.55, 1.05, 0.3);
+}

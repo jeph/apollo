@@ -1,0 +1,23 @@
+const int STEPS = 64;
+float2 hat(float3 p) {
+    float3 q = p / float3(1.0, 1.16, 1.0);
+    float cap = 0.9 * carve(length(q) - 1.08 + 0.05 * smoothstep(0.7, 1.1, q.y), 0.46 - p.y, 0.1);
+    float i;
+    float3 l = slice(p, 6.0, i) - float3(0.0, 1.17, 0.3);
+    l.yz = turn(-0.42) * l.yz;
+    l.y += 0.5 * l.z * l.z - 0.12;
+    float wide = 0.17 * (1.0 - 0.75 * smoothstep(-0.05, 0.34, l.z));
+    float leaf = 0.55 * egg(l, float3(wide, 0.045, 0.36));
+    float stem = stick(p, float3(0.0, 1.2, 0.0), float3(0.07, 1.5, 0.0), 0.055);
+    return near(float2(cap, 1.0), float2(min(leaf, stem), 2.0));
+}
+float3 dye(float3 p, float m, inout float gloss) {
+    gloss = 0.3;
+    if (m > 1.5) return LEAF;
+    float row = floor(p.y * 5.0);
+    float count = 16.0 - 2.0 * max(row - 2.0, 0.0);
+    float a = fract(around(p) / TAU * count + 0.5 * mod(row, 2.0)) - 0.5;
+    float2 seed = float2(a * TAU / count * length(p.xz), (fract(p.y * 5.0) - 0.5) / 5.0);
+    float d = length(seed / float2(0.026, 0.04)) - 1.0;
+    return mix(float3(1.0, 0.86, 0.45), float3(0.95, 0.16, 0.24), smoothstep(-0.3, 0.3, d));
+}
