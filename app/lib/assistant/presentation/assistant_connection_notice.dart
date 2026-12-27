@@ -23,12 +23,17 @@ class _AssistantConnectionNoticeState()
     extends State<AssistantConnectionNotice> {
   static const _shortWait = Duration(seconds: 1);
 
+  /// Long enough to see that a tap did something, however fast it fails.
+  static const _shortestRetry = Duration(milliseconds: 800);
+
   /// As high as the buttons beside the title.
   static const _height = 40.0;
 
   Timer? _timer;
   bool _waitsLong = false;
   bool _waitsTooLong = false;
+  Timer? _retryTimer;
+  bool _isRetrying = false;
 
   @override
   void initState() {
@@ -45,6 +50,7 @@ class _AssistantConnectionNoticeState()
   @override
   void dispose() {
     _timer?.cancel();
+    _retryTimer?.cancel();
     super.dispose();
   }
 
@@ -52,9 +58,12 @@ class _AssistantConnectionNoticeState()
     if (!widget.snapshot.isInterrupted) {
       _timer?.cancel();
       _timer = null;
-      _waitsLong = _waitsTooLong = false;
+      _retryTimer?.cancel();
+      _retryTimer = null;
+      _waitsLong = _waitsTooLong = _isRetrying = false;
       return;
     }
+    _followRetry();
     _timer ??= Timer(_shortWait, () {
       setState(() => _waitsLong = true);
       _timer = Timer(
@@ -64,14 +73,30 @@ class _AssistantConnectionNoticeState()
     });
   }
 
+  void _retry() {
+    widget.onRetry();
+    _retryTimer?.cancel();
+    _retryTimer = Timer(_shortestRetry, () {
+      _retryTimer = null;
+      setState(_followRetry);
+    });
+    setState(() => _isRetrying = true);
+  }
+
+  void _followRetry() {
+    final isConnecting =
+        widget.snapshot.state == ChatGatewayConnectionState.connecting;
+    if (_retryTimer == null && !isConnecting) _isRetrying = false;
+  }
+
   @override
   Widget build(BuildContext context) {
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 180);
     final snapshot = widget.snapshot;
-    final failed = snapshot.hasFailed || _waitsTooLong;
-    final shown = failed || _waitsLong;
+    final failed = !_isRetrying && (snapshot.hasFailed || _waitsTooLong);
+    final shown = failed || _isRetrying || _waitsLong;
     final notice = AnimatedSwitcher(
       duration: duration,
       child: shown
@@ -80,7 +105,7 @@ class _AssistantConnectionNoticeState()
               snapshot: snapshot,
               connecting: !failed,
               floating: false,
-              onRetry: widget.onRetry,
+              onRetry: _retry,
             )
           : const SizedBox.shrink(),
     );

@@ -655,6 +655,51 @@ void main() {
       expect(assistant.chat.connectionSnapshot.isConnected, isTrue);
       expect(find.text('Hermes is out of reach'), findsNothing);
     });
+
+    testWidgets('should show that it tries again, however fast that fails', (
+      tester,
+    ) async {
+      stack.gatewayClient
+        ..connectError = const ChatGatewayUnavailableException('Offline')
+        ..emitConnectionState(ChatGatewayConnectionState.disconnected);
+      await open(tester);
+      await tester.pump(const Duration(seconds: 5));
+      await settle(tester);
+
+      await tester.tap(find.text('Try again'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Connecting…'), findsOneWidget);
+      expect(find.text('Try again'), findsNothing);
+
+      await tester.pump(const Duration(milliseconds: 600));
+      await settle(tester);
+      expect(find.text('Hermes is out of reach'), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
+    });
+
+    testWidgets('should show that it tries again for as long as it does', (
+      tester,
+    ) async {
+      stack.gatewayClient
+        ..connectError = const ChatGatewayUnavailableException('Offline')
+        ..emitConnectionState(ChatGatewayConnectionState.disconnected);
+      await open(tester);
+      await tester.pump(const Duration(seconds: 5));
+      await settle(tester);
+      final connecting = stack.gatewayClient.pendingConnect = Completer<void>();
+
+      await tester.tap(find.text('Try again'));
+      await settleLiveStreams(tester, settleAnimations: false);
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Connecting…'), findsOneWidget);
+      expect(find.text('Hermes is out of reach'), findsNothing);
+
+      connecting.complete();
+      await settle(tester);
+      expect(find.text('Hermes is out of reach'), findsOneWidget);
+    });
   });
 
   group('Closing', () {
