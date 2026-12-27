@@ -34,7 +34,7 @@ uniform float squash;
 uniform float2 joy;
 uniform float2 doze;
 uniform float2 dreams;
-uniform float rest;
+uniform float dreaming;
 uniform float drowsy;
 uniform float yawn;
 uniform float snore;
@@ -207,7 +207,7 @@ float4 dream(float2 p, float inward, float way) {
     float2 q = (p - at * float2(inward, 1.0)) / tall;
     float d = min(stroke(q, float2(-0.7, 0.8), float2(0.7, 0.8)), stroke(q, float2(-0.7, -0.8), float2(0.7, -0.8)));
     d = min(d, stroke(q, float2(0.7, 0.8), float2(-0.7, -0.8)));
-    return paint(DREAM, cover((d - 0.27) * tall) * rest * smoothstep(0.0, 0.2, way) * fall(0.65, 1.0, way));
+    return paint(DREAM, cover((d - 0.27) * tall) * dreaming * smoothstep(0.0, 0.2, way) * fall(0.65, 1.0, way));
 }
 
 half4 main(float2 position) {
@@ -228,7 +228,7 @@ half4 main(float2 position) {
     float inward = 2.0 * handed - 1.0;
     if (snore > 0.0) c = over(bubble(p, inward), c);
     c = withHands(c, p);
-    if (dreams.x > 0.0) c = over(dream(p, inward, dreams.x), over(dream(p, inward, dreams.y), c));
+    if (max(dreams.x, dreams.y) > 0.0) c = over(dream(p, inward, dreams.x), over(dream(p, inward, dreams.y), c));
 
     float ash = 0.72 * dot(c.rgb, float3(0.25, 0.65, 0.1)) + 0.1 * c.a;
     c.rgb = mix(c.rgb, float3(ash), grey);

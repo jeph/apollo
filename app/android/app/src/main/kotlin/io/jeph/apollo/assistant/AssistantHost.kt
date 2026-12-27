@@ -49,7 +49,7 @@ internal class AssistantHost(private val app: ApolloApplication) {
             keyguard.phoneLock.gestureTarget(inApp) != GestureTarget.UNLOCK
     val floatingBubbles
         get() = bubble.windows + listOfNotNull(app.overlayPreferences.collapsedBubble)
-    val orb by lazy { AssistantOrb(app.resources, bubble.style) }
+    val orb by lazy { AssistantOrb(app.resources, bubble.style, bubble.bedtime) }
     val bubble = AssistantBubble(
         app,
         onGesture = { send("gesture", it.wireName) },
@@ -124,7 +124,7 @@ internal class AssistantHost(private val app: ApolloApplication) {
                 reply.success(null)
             }
 
-            "enter", "takeOver", "showFlight" ->
+            "enter", "takeOver", "showFlight", "touchBubble" ->
                 openSheet?.handover?.handle(call, reply) ?: reply.unavailable()
 
             "close", "dismiss", "openSheet", "openApp", "openAppSettings" -> switch(

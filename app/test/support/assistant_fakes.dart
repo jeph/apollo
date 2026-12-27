@@ -7,6 +7,7 @@ import 'package:apollo/assistant/domain/assistant_preferences.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/domain/last_assistant_view.dart';
 import 'package:apollo/assistant/domain/live_introduction.dart';
+import 'package:apollo/assistant/domain/pip_bedtime.dart';
 
 final class FakeAssistantPlatform implements AssistantPlatform {
   final _events = StreamController<AssistantEvent>.broadcast(sync: true);
@@ -35,6 +36,7 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   AssistantEntrance entrance = (bubble: 7, from: null);
   int takeovers = 0;
   final List<OrbPlace> flight = [];
+  int bubbleTouches = 0;
   int closes = 0;
   int dismissals = 0;
   int sheetOpenings = 0;
@@ -129,6 +131,12 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   Future<void> showFlight(OrbPlace place) async {
     _throwFailure();
     flight.add(place);
+  }
+
+  @override
+  Future<void> touchBubble() async {
+    _throwFailure();
+    bubbleTouches++;
   }
 
   @override
@@ -229,6 +237,8 @@ final class MemoryAssistantBubbleRepository
   bool alwaysShown = false;
   BubbleStyle chosenStyle = BubbleStyle.classic;
   bool savesStyle = true;
+  PipBedtime bedtime = defaultPipBedtime;
+  bool savesBedtime = true;
   final List<AssistantBubbleReport> reports = [];
   bool hasChats = false;
 
@@ -245,6 +255,13 @@ final class MemoryAssistantBubbleRepository
   @override
   Future<void> setStyle(BubbleStyle style) async =>
       savesStyle ? chosenStyle = style : throw const FormatException();
+
+  @override
+  Future<PipBedtime> pipBedtime() async => bedtime;
+
+  @override
+  Future<void> setPipBedtime(PipBedtime bedtime) async =>
+      savesBedtime ? this.bedtime = bedtime : throw const FormatException();
 
   @override
   Future<void> report(AssistantBubbleReport report) async {

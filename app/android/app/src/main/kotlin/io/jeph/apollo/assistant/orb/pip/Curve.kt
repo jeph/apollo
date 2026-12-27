@@ -48,6 +48,10 @@ internal fun spring(from: Float, size: Float, speed: Float) = Curve {
     if (since < 0f) 0f else size * cos(since * speed) * exp(-SPRING_DAMPING * since)
 }
 
+/** Jumps up at once and settles slowly. */
+internal fun jolt(from: Float, size: Float) =
+    hold(from = from, to = from + 1f, soft = 0.14f, softEnd = 0.85f, size = size)
+
 /** Goes evenly from 0 to 1. */
 internal fun ramp(from: Float, seconds: Float) = Curve { ((it - from) / seconds).coerceIn(0f, 1f) }
 

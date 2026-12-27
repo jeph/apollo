@@ -387,6 +387,8 @@ final class AssistantController({
   Future<void> showFlight(OrbPlace place) =>
       _request(() => _platform.showFlight(place));
 
+  Future<void> touchBubble() => _request(_platform.touchBubble);
+
   /// Starts a Live call in the open chat, or in a new one. False when none
   /// starts: the open card then says why, or first explains Live and asks for
   /// the microphone. After [AssistantRequestedInApp], Apollo does so.

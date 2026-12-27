@@ -289,6 +289,14 @@ void main() {
       ]);
     });
 
+    test('should tell Android that the bubble was touched', () async {
+      answer(() => null);
+
+      await assistant.touchBubble();
+
+      expect(calls, [isMethodCall('touchBubble', arguments: null)]);
+    });
+
     test('should ask Android to close, dismiss and open the sheet and open '
         'the app', () async {
       answer(() => null);

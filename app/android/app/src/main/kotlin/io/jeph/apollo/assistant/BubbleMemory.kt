@@ -1,9 +1,11 @@
 package io.jeph.apollo.assistant
 
+import io.jeph.apollo.assistant.orb.Bedtime
 import io.jeph.apollo.assistant.orb.BubbleStyle
 
 private const val NEWS_PREFIX = "news."
 private const val CHAT_PREFIX = "chat:"
+private const val NEVER = -1L
 
 /** What was left for the bubble and the sheet, which start working before Flutter does. */
 internal class BubbleMemory(stored: Map<String, *>) {
@@ -34,6 +36,12 @@ internal class BubbleMemory(stored: Map<String, *>) {
     val opensInLive = stored["apollo.live.opens_in_live"] == true
 
     val style = BubbleStyle.of(stored["style"] as String?)
+    val bedtime = Bedtime().let { usual ->
+        Bedtime(
+            awake = stored.minutes("pip.awake", usual.awake),
+            sleepy = stored.minutes("pip.sleepy", usual.sleepy)
+        )
+    }
 
     /** The bubble's distance from the right of the screen when the sheet last closed, in dp. */
     val seatFromRight = stored[SEAT_FROM_RIGHT] as Float?
@@ -56,6 +64,9 @@ internal class BubbleMemory(stored: Map<String, *>) {
         needsAnswer || view == null -> last
         else -> null
     }
+
+    private fun Map<String, *>.minutes(key: String, usual: Long?) =
+        if (key in this) (this[key] as Long).takeIf { it != NEVER } else usual
 
     companion object {
         const val FILE = "apollo.assistant"

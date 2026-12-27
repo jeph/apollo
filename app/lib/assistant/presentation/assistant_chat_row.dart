@@ -96,6 +96,7 @@ class const AssistantChatRow({
 
   /// The space before the first and after the last circle, which scrolls too.
   required final double margin,
+  required final VoidCallback onTouchBubble,
   required final VoidCallback onNewChat,
   required final ValueChanged<String> onOpenChat,
   required final ValueChanged<String> onCloseChat,
@@ -513,13 +514,16 @@ class _AssistantChatRowState()
     ),
   );
 
-  Widget _buildBubble(Widget child) => _buildDraggable((
-    key: _newChatKey,
-    slot: 0,
-    chat: null,
-    face: widget.draggedBubble,
-    onRemove: widget.onDismiss,
-  ), child);
+  Widget _buildBubble(Widget child) => Listener(
+    onPointerDown: (_) => widget.onTouchBubble(),
+    child: _buildDraggable((
+      key: _newChatKey,
+      slot: 0,
+      chat: null,
+      face: widget.draggedBubble,
+      onRemove: widget.onDismiss,
+    ), child),
+  );
 
   Widget _buildNewChat() {
     final isOpen = _isNewChat;

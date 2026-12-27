@@ -50,6 +50,12 @@ internal enum class IdlePart {
 /** The curves of all tracks for the same part add up. */
 internal class Track(val curve: Curve, vararg val parts: IdlePart)
 
+/** Adds what the [track] does this many [seconds] in to the share of each [IdlePart]. */
+internal fun FloatArray.add(track: Track, seconds: Float, size: Float = 1f) {
+    val share = size * track.curve.at(seconds)
+    for (part in track.parts) this[part.ordinal] += share
+}
+
 /**
  * What Pip does now and then while nothing goes on. None may look like a hand at its chin or its
  * ear, a single raised hand or covered ears, because those mean something.
@@ -215,9 +221,9 @@ internal enum class IdleMove(
         Track(NODDING.scaled(by = 0.18f), LEAN),
         Track(NODDING.scaled(by = 0.06f), SQUASH),
         Track(NODDING.scaled(by = -0.04f), HANDS_UP),
-        Track(STARTLED.scaled(by = -0.07f), SQUASH),
-        Track(STARTLED.scaled(by = 0.04f), RISE),
-        Track(STARTLED.scaled(by = 0.13f), HANDS_UP),
+        Track(jolt(from = 3.2f, size = -0.07f), SQUASH),
+        Track(jolt(from = 3.2f, size = 0.04f), RISE),
+        Track(jolt(from = 3.2f, size = 0.13f), HANDS_UP),
         Track(blinkAt(start = 3.8f), BLINK),
         Track(blinkAt(start = 4.1f), BLINK),
         isSleepy = true
@@ -307,7 +313,6 @@ private val NODDING = path(
     Stop(at = 3.2f, value = 1f),
     Stop(at = 3.34f, value = 0f)
 )
-private val STARTLED = hold(from = 3.2f, to = 4.2f, soft = 0.14f, softEnd = 0.85f)
 private val NAPPING = hold(from = 0.1f, to = 6f, soft = 0.8f)
 private val MELTING = path(
     Stop(at = 0.2f, value = 0f),

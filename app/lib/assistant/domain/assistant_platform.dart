@@ -162,6 +162,9 @@ abstract interface class AssistantPlatform() {
   /// Where the bubble is on its way to its seat, and at last there. Android
   /// stretches it along the way and lets it wobble when it lands.
   Future<void> showFlight(OrbPlace place);
+
+  /// The user touched the bubble in the sheet, which wakes it.
+  Future<void> touchBubble();
   Future<void> close();
 
   /// Closes the sheet as [close] does, but no bubble stays, as after dropping

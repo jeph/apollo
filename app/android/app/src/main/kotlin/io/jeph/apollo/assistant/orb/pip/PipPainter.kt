@@ -56,7 +56,7 @@ internal class PipPainter(resources: Resources) {
             idle.whole(IdlePart.DREAM_ONE),
             idle.whole(IdlePart.DREAM_TWO)
         )
-        shader.setFloatUniform("rest", idle.rest)
+        shader.setFloatUniform("dreaming", idle.dreaming)
         shader.setFloatUniform("drowsy", idle.drowsy)
         shader.setFloatUniform("yawn", idle[IdlePart.YAWN])
         shader.setFloatUniform("snore", idle[IdlePart.SNORE])

@@ -1,5 +1,6 @@
 import 'package:apollo/assistant/data/shared_preferences_assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_bubble.dart';
+import 'package:apollo/assistant/domain/pip_bedtime.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -54,6 +55,25 @@ void main() {
 
       expect(await bubble.style(), BubbleStyle.classic);
     });
+
+    test('should let Pip sleep after a while unless told otherwise', () async {
+      expect(await bubble.pipBedtime(), defaultPipBedtime);
+    });
+
+    for (final (PipBedtime bedtime, minutes) in [
+      (
+        (awake: const Duration(minutes: 10), sleepy: Duration.zero),
+        {'pip.awake': 10, 'pip.sleepy': 0},
+      ),
+      ((awake: null, sleepy: null), {'pip.awake': -1, 'pip.sleepy': -1}),
+    ]) {
+      test('should leave Android $minutes for when Pip sleeps', () async {
+        await bubble.setPipBedtime(bedtime);
+
+        expect(await bubble.pipBedtime(), bedtime);
+        expect(await stored(), minutes);
+      });
+    }
 
     test('should leave Android the news and the last chat', () async {
       await report({'lunch': _news(1000, 7), 'travel': _news(2000)});
@@ -143,10 +163,16 @@ void main() {
       () async {
         await bubble.setAlwaysShown(shown: true);
         await bubble.setStyle(BubbleStyle.pip);
+        await bubble.setPipBedtime(defaultPipBedtime);
         await report({'lunch': _news(1000, 7)}, needsAnswer: true);
         await bubble.forgetChats();
 
-        expect(await stored(), {'always': true, 'style': 'pip'});
+        expect(await stored(), {
+          'always': true,
+          'style': 'pip',
+          'pip.awake': 3,
+          'pip.sleepy': 5,
+        });
       },
     );
   });

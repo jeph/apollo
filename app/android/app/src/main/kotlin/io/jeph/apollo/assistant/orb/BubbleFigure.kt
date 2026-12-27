@@ -22,6 +22,12 @@ internal interface BubbleFigure {
     /** How loud both sides of the call are, from 0 to 1. */
     fun hear(user: Float, voice: Float)
 
+    /** Not every look sleeps. */
+    fun sleepAt(bedtime: Bedtime) = Unit
+
+    /** The user touched it, even if that doesn't move it. */
+    fun touch() = Unit
+
     /** Leaves nothing of a Live look behind for when the bubble is next drawn. */
     fun settleLive()
 

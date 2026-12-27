@@ -1,16 +1,17 @@
 package io.jeph.apollo.assistant.orb.pip
 
+import io.jeph.apollo.assistant.orb.Bedtime
 import io.jeph.apollo.assistant.orb.BubbleLook
 import io.jeph.apollo.assistant.orb.LiveLook
 import io.jeph.apollo.assistant.orb.OrbEdge
 import io.jeph.apollo.assistant.orb.OrbMood
+import io.jeph.apollo.assistant.orb.OrbPlace
 import io.jeph.apollo.overlay.BUBBLE_RADIUS
 import io.jeph.apollo.overlay.DOCK_INSET
 import io.jeph.apollo.overlay.DOCK_REACH
 import kotlin.math.abs
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,7 +21,7 @@ class PipIdleTest {
 
     @Test
     fun shouldMakeAMoveEvery8To20Seconds() {
-        val pip = pip()
+        val pip = pip(Bedtime(awake = null))
 
         val pauses = pip.record(600) { it.idle.isPlaying }.pauses()
 
@@ -28,29 +29,184 @@ class PipIdleTest {
     }
 
     @Test
-    fun shouldPlayEveryMoveButNeverTheSameTwiceInARow() {
-        val moves = pip().moves(seconds = 3_600)
+    fun shouldPlayEveryMoveOfAStageButNeverTheSameTwiceInARow() {
+        val awake = pip(Bedtime(awake = null)).moves(seconds = 3_600)
+        val sleepy = pip(Bedtime(awake = 0, sleepy = null)).moves(seconds = 3_600)
 
-        val repeats = moves.zipWithNext().filter { (before, after) -> before == after }
+        val repeats = (awake.zipWithNext() + sleepy.zipWithNext())
+            .filter { (before, after) -> before == after }
+        val (sleepyOnes, calmOnes) = IdleMove.entries.partition { it.isSleepy }
         assertEquals(emptyList<Any>(), repeats)
-        assertEquals(IdleMove.entries.toSet(), moves.toSet())
+        assertEquals(calmOnes.toSet() to sleepyOnes.toSet(), awake.toSet() to sleepy.toSet())
     }
 
     @Test
-    fun shouldPlayCalmAndSleepyMovesInAnyOrderAfterThreeQuietMinutes() {
-        val pip = pip()
+    fun shouldMakeCalmMovesThenSleepyOnesAndThenSleep() {
+        val pip = pip(Bedtime(awake = 3, sleepy = 5))
 
-        val before = pip.moves(seconds = 179).map { it.isSleepy }
-        val after = pip.moves(seconds = 600).map { it.isSleepy }
+        val awake = pip.moves(seconds = 179).map { it.isSleepy }
+        pip.record(2)
+        val sleepy = pip.moves(seconds = 298).map { it.isSleepy }
+        pip.record(10)
+        val asleep = pip.moves(seconds = 600)
 
-        assertFalse(before.any { it })
-        val anyOrder = setOf(false to false, false to true, true to false, true to true)
-        assertEquals(anyOrder, after.zipWithNext().toSet())
+        assertEquals(setOf(false) to setOf(true), awake.toSet() to sleepy.toSet())
+        assertEquals(emptyList<IdleMove>(), asleep)
+        assertTrue(pip.idle.isAsleep)
+    }
+
+    @Test
+    fun shouldFallAsleepWithoutBeingSleepyFirst() {
+        val pip = pip(Bedtime(awake = 2, sleepy = 0))
+
+        val moves = pip.moves(seconds = 119)
+        pip.record(10)
+
+        assertTrue(moves.isNotEmpty() && moves.none { it.isSleepy })
+        assertTrue(pip.idle.isAsleep)
+    }
+
+    @Test
+    fun shouldSleepWithItsEyesShutAndZs() {
+        val pip = sleepingPip()
+
+        val eyes = pip.record(20) { it.idle[IdlePart.DOZE_INNER] to it.idle[IdlePart.DOZE_OUTER] }
+        val dreams = pip.record(20) { it.idle.whole(IdlePart.DREAM_ONE) }
+        val rates = pip.record(20) { it.frameRate }
+
+        assertEquals(setOf(1f to 1f), eyes.toSet())
+        assertTrue("z's at ${dreams.max()}", dreams.max() > 0.9f && dreams.min() < 0.1f)
+        assertEquals(setOf(15), rates.toSet())
+    }
+
+    @Test
+    fun shouldShutItsEyesSlowly() {
+        val pip = pip(Bedtime(awake = 1, sleepy = 0))
+        while (!pip.idle.isAsleep) pip.step()
+
+        val shut = pip.record(6) { it.idle[IdlePart.DOZE_INNER] }
+
+        assertTrue("shut by ${shut[FRAMES]}", shut[FRAMES] < 0.5f)
+        assertEquals(1f, shut.last(), 0.01f)
+    }
+
+    @Test
+    fun shouldWakeUpWithAStartWhenItIsTouchedOrMoved() {
+        val disturbances = listOf<PipMotion.() -> Unit>(
+            { isTouched = true },
+            { repeat(5) { step(spot = OrbPlace(100f + 40 * it, 0f, 100f)) } }
+        )
+
+        val reactions = disturbances.map { disturb ->
+            sleepingPip().run {
+                val hand = outer.y
+                disturb()
+                val frames = record(2) { it.outer.y to it.blink }
+                val blinks = frames.map { it.second }.zipWithNext()
+                    .count { (before, after) -> before == 0f && after > 0f }
+                Triple(
+                    frames.maxOf { it.first } > hand + 0.15f,
+                    idle[IdlePart.DOZE_INNER],
+                    blinks >= 2
+                )
+            }
+        }
+
+        assertEquals(List(2) { Triple(true, 0f, true) }, reactions)
+    }
+
+    @Test
+    fun shouldRestAfterItWasWokenBeforeItMovesAgain() {
+        val pip = sleepingPip()
+
+        val moves = List(20) {
+            pip.isTouched = true
+            pip.moves(seconds = 7).also { pip.record(80) }
+        }
+
+        assertTrue(moves.all { it.isEmpty() })
+    }
+
+    @Test
+    fun shouldOnlyGaspWhenItIsWokenWithAStart() {
+        val touched = sleepingPip().apply { isTouched = true }.widestGasp()
+        val withNews = sleepingPip().apply { mood = OrbMood.UNREAD }.widestGasp()
+        val awake = pip().apply { isTouched = true }.widestGasp()
+
+        assertEquals(listOf(1f, 0f, 0f), listOf(touched, withNews, awake))
+    }
+
+    @Test
+    fun shouldWakeUpToWhateverHappens() {
+        val events = listOf<PipMotion.() -> Unit>(
+            { mood = OrbMood.WORKING },
+            { mood = OrbMood.UNREAD },
+            { live = BubbleLook(LiveLook.LISTENING, isHermesWorking = false) }
+        )
+
+        val woken = events.map { happen ->
+            sleepingPip().apply(happen).run {
+                record(2)
+                Triple(idle.isAsleep, idle[IdlePart.DOZE_INNER], idle.dreaming)
+            }
+        }
+
+        assertEquals(List(3) { Triple(false, 0f, 0f) }, woken)
+    }
+
+    @Test
+    fun shouldStartWithItsCalmMovesAgainAfterItWasWoken() {
+        val pip = pip(Bedtime(awake = 2, sleepy = 1))
+        pip.record(240)
+        pip.isTouched = true
+
+        val moves = pip.moves(seconds = 119)
+
+        assertTrue(moves.isNotEmpty() && moves.none { it.isSleepy })
+    }
+
+    @Test
+    fun shouldStayAwakeLongerWhenItIsTouchedBeforeItGetsSleepy() {
+        val pip = pip(Bedtime(awake = 2, sleepy = null))
+        pip.record(100)
+        pip.isTouched = true
+
+        val moves = pip.moves(seconds = 119)
+
+        assertTrue(moves.isNotEmpty() && moves.none { it.isSleepy })
+    }
+
+    @Test
+    fun shouldWakeUpWhenItMayNoLongerSleep() {
+        val pip = sleepingPip()
+
+        pip.idle.bedtime = Bedtime(awake = null)
+        pip.record(1)
+
+        assertEquals(false to 0f, pip.idle.isAsleep to pip.idle[IdlePart.DOZE_INNER])
+    }
+
+    @Test
+    fun shouldBlendItsSleepIntoWhateverHappens() {
+        val events = listOf<PipMotion.() -> Unit>(
+            { isTouched = true },
+            { mood = OrbMood.WORKING },
+            { mood = OrbMood.UNREAD }
+        )
+
+        val steps = events.map { happen ->
+            sleepingPip().apply(happen)
+                .record(3) { listOf(it.inner.x, it.inner.y, it.outer.x, it.outer.y, it.lean) }
+                .zipWithNext { one, next -> one.zip(next) { a, b -> abs(a - b) }.max() }
+                .max()
+        }
+
+        assertTrue("jumped by $steps", steps.max() < 0.15f)
     }
 
     @Test
     fun shouldBeWideAwakeAgainOnceSomethingHappened() {
-        val pip = pip()
+        val pip = pip(Bedtime(awake = 3, sleepy = null))
         pip.moves(seconds = 400)
         pip.mood = OrbMood.UNREAD
         pip.moves(seconds = 5)
@@ -117,7 +273,7 @@ class PipIdleTest {
 
     @Test
     fun shouldBlendAMoveIntoWhateverHappensDuringIt() {
-        val pip = pip()
+        val pip = pip(Bedtime(awake = null))
         pip.playUntilDone(IdleMove.BIG_STRETCH, seconds = 1.6f)
         pip.mood = OrbMood.WORKING
 
@@ -130,12 +286,19 @@ class PipIdleTest {
 
     @Test
     fun shouldKeepItsHandsWithinItsWindowInEveryMove() {
-        val pip = pip()
-        val hands =
-            pip.record(3_600) { minOf(it.inner.x, it.outer.x) to maxOf(it.inner.y, it.outer.y) }
+        val pips = listOf(
+            pip(Bedtime(awake = null)),
+            pip(Bedtime(awake = 0, sleepy = null)),
+            sleepingPip().apply { isTouched = true }
+        )
+        val hands = pips.flatMap { pip ->
+            pip.record(3_600) {
+                minOf(it.inner.x, it.outer.x) to maxOf(it.inner.y, it.outer.y) + it.rise
+            }
+        }
 
         val side = hands.minOf { it.first } - HAND
-        val top = hands.maxOf { it.second } + pip.rise + HAND
+        val top = hands.maxOf { it.second } + HAND
 
         assertTrue("reached $side", side > -DOCK_REACH.toFloat() / BUBBLE_RADIUS)
         assertTrue("reached $top", top < DOCK_INSET.toFloat() / BUBBLE_RADIUS)
@@ -144,7 +307,7 @@ class PipIdleTest {
     @Test
     fun shouldMoveTheSameWayWhenItFacesTheUserAndMirroredAtTheOtherEdge() {
         val leans = listOf(OrbEdge.RIGHT, OrbEdge.LEFT, null).map { edge ->
-            val pip = pip()
+            val pip = pip(Bedtime(awake = null))
             pip.edge = edge
             pip.jumpToMood()
             pip.playUntilDone(IdleMove.TILT, seconds = 1f)
@@ -154,10 +317,15 @@ class PipIdleTest {
         assertEquals(listOf(0.26f, -0.26f, 0.26f), leans.map { "%.2f".format(it).toFloat() })
     }
 
-    private fun pip() = PipMotion(Random(7)).apply {
+    private fun pip(bedtime: Bedtime = Bedtime()) = PipMotion(Random(7)).apply {
+        idle.bedtime = bedtime
         edge = OrbEdge.RIGHT
         jumpToMood()
     }
+
+    private fun PipMotion.widestGasp() = record(1) { it.mouth[MouthShape.OH] }.max()
+
+    private fun sleepingPip() = pip(Bedtime(awake = 1, sleepy = 0)).apply { record(80) }
 
     private fun IdleMove.share(part: IdlePart, seconds: Float) =
         tracks.filter { part in it.parts }.fold(0f) { sum, track -> sum + track.curve.at(seconds) }
@@ -195,9 +363,9 @@ class PipIdleTest {
         value(this)
     }
 
-    private fun PipMotion.step(rolling: Boolean = true) {
+    private fun PipMotion.step(rolling: Boolean = true, spot: OrbPlace? = null) {
         now += 1_000 / FRAMES
-        advance(now, null, rolling)
+        advance(now, spot, rolling)
     }
 }
 

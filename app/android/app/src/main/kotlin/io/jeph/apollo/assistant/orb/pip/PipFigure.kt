@@ -4,6 +4,7 @@ import android.content.res.Resources
 import android.graphics.Canvas
 import androidx.core.graphics.withTranslation
 import io.jeph.apollo.assistant.orb.BadgePlace
+import io.jeph.apollo.assistant.orb.Bedtime
 import io.jeph.apollo.assistant.orb.BubbleFigure
 import io.jeph.apollo.assistant.orb.MuteBadge
 import io.jeph.apollo.assistant.orb.ORB_BODY_RATIO
@@ -29,6 +30,14 @@ internal class PipFigure(resources: Resources) : BubbleFigure {
     override fun hear(user: Float, voice: Float) {
         motion.userLevel = user
         motion.voiceLevel = voice
+    }
+
+    override fun sleepAt(bedtime: Bedtime) {
+        motion.idle.bedtime = bedtime
+    }
+
+    override fun touch() {
+        motion.isTouched = true
     }
 
     override fun settleLive() = motion.settleLive()

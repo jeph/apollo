@@ -126,6 +126,9 @@ final class AndroidAssistant(final MethodChannel _channel)
       _invoke('showFlight', _placeMap(place));
 
   @override
+  Future<void> touchBubble() => _invoke('touchBubble');
+
+  @override
   Future<void> close() => _invoke('close');
   @override
   Future<void> dismiss() => _invoke('dismiss');

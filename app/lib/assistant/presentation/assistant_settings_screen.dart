@@ -8,8 +8,10 @@ import 'package:apollo/appearance/presentation/apollo_settings_page.dart';
 import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
+import 'package:apollo/assistant/domain/pip_bedtime.dart';
 import 'package:apollo/assistant/presentation/bubble_style_page.dart';
 import 'package:apollo/assistant/presentation/live_settings_screen.dart';
+import 'package:apollo/assistant/presentation/pip_sleep_page.dart';
 import 'package:apollo/phone_control/presentation/phone_control_section.dart';
 import 'package:apollo/phone_control/presentation/phone_control_settings_controller.dart';
 import 'package:material_ui/material_ui.dart';
@@ -52,6 +54,7 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
   bool? _maySeeScreen;
   bool? _bubbleStays;
   BubbleStyle? _bubbleStyle;
+  PipBedtime? _pipBedtime;
 
   @override
   void initState() {
@@ -92,6 +95,7 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
       _run(_Request.loadPreferences, () async {
         _bubbleStays = await widget.ports.bubble.isAlwaysShown();
         _bubbleStyle = await widget.ports.bubble.style();
+        _pipBedtime = await widget.ports.bubble.pipBedtime();
         _maySeeScreen = await widget.ports.preferences.maySeeScreen();
       }, failure: 'Couldn’t load this setting. Try again.'),
     );
@@ -145,6 +149,11 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
     if (mounted) setState(() => _bubbleStyle = style);
   }
 
+  Future<void> _saveBedtime(PipBedtime bedtime) async {
+    await widget.ports.bubble.setPipBedtime(bedtime);
+    if (mounted) setState(() => _pipBedtime = bedtime);
+  }
+
   bool get _screenNeedsAccess =>
       (_maySeeScreen ?? false) && !(_state?.screenAccess ?? true);
 
@@ -158,6 +167,9 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
           _liveRow(),
           _bubbleRow(),
           _styleRow(),
+          if (_pipBedtime case final bedtime?
+              when _bubbleStyle == BubbleStyle.pip)
+            _sleepRow(bedtime),
           _screenRow(),
         ],
       ),
@@ -243,6 +255,14 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
           : (label: 'Try again', onPressed: _refresh),
     );
   }
+
+  Widget _sleepRow(PipBedtime bedtime) => ApolloSettingRow(
+    icon: Icons.bedtime_outlined,
+    title: 'Pip’s sleep',
+    description: describePipBedtime(bedtime),
+    onTap: () => _open(PipSleepPage(bedtime: bedtime, onChanged: _saveBedtime)),
+    trailing: _chevron,
+  );
 
   Widget _screenRow() {
     final error = _errors[_Request.saveScreen];

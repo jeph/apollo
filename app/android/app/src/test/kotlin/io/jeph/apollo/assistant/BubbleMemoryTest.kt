@@ -1,5 +1,6 @@
 package io.jeph.apollo.assistant
 
+import io.jeph.apollo.assistant.orb.Bedtime
 import io.jeph.apollo.assistant.orb.BubbleStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,6 +59,22 @@ class BubbleMemoryTest {
             listOf(BubbleStyle.CLASSIC, BubbleStyle.PIP, BubbleStyle.CLASSIC),
             listOf(null, "pip", "from a later version")
                 .map { BubbleMemory(mapOf("style" to it)).style }
+        )
+    }
+
+    @Test
+    fun shouldKnowWhenPipGetsSleepyAndFallsAsleep() {
+        assertEquals(
+            listOf(
+                Bedtime(awake = 3, sleepy = 5),
+                Bedtime(awake = 10, sleepy = 0),
+                Bedtime(awake = null, sleepy = null)
+            ),
+            listOf(
+                emptyMap(),
+                mapOf("pip.awake" to 10L, "pip.sleepy" to 0L),
+                mapOf("pip.awake" to -1L, "pip.sleepy" to -1L)
+            ).map { BubbleMemory(it).bedtime }
         )
     }
 

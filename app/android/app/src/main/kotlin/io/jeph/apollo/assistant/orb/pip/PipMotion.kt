@@ -45,6 +45,9 @@ internal class PipMotion(random: Random = Random.Default) {
             field = value.coerceIn(0f, 1f)
         }
 
+    /** Until the next frame. */
+    var isTouched = false
+
     private var lastHeard: Long? = null
     private var lastSaid: Long? = null
 
@@ -94,6 +97,7 @@ internal class PipMotion(random: Random = Random.Default) {
             isMuted -> MouthShape.TIGHT
             isListening -> MouthShape.OH
             isWorking -> MouthShape.HUM
+            idle.isGasping -> MouthShape.OH
             else -> null
         }
     }
@@ -172,6 +176,7 @@ internal class PipMotion(random: Random = Random.Default) {
             lively -> FRAME_RATE
             !rolling -> null
             light > 0f -> ROLL_FRAME_RATE
+            idle.isAsleep -> SLEEP_FRAME_RATE
             idle.rest > 0f -> BREATH_FRAME_RATE
             else -> REST_FRAME_RATE
         }
@@ -194,8 +199,14 @@ internal class PipMotion(random: Random = Random.Default) {
         said = followVoice(said, voiceShown, seconds)
         mouth.follow(voiceShown, seconds)
         liquid.advance(spot, elapsed)
-        val isAtRest = live == null && mood == OrbMood.RESTING && rolling && liquid.still
-        idle.advance(elapsed / MILLIS_PER_SECOND, ease, isAtRest)
+        val isCalm = live == null && mood == OrbMood.RESTING && rolling
+        idle.advance(
+            elapsed / MILLIS_PER_SECOND,
+            ease,
+            isAtRest = isCalm && liquid.still,
+            isDisturbed = isCalm && (isTouched || !liquid.still)
+        )
+        isTouched = false
         time += seconds
         worked = if (work > 0f) worked + seconds else 0.0
         if (rolling) {
@@ -232,7 +243,7 @@ internal class PipMotion(random: Random = Random.Default) {
     }
 
     private fun fidget(seconds: Float, hasNewNews: Boolean) {
-        if (idle.isPlaying) blinks.finish(seconds) else blinks.advance(seconds)
+        if (idle.hasEyes) blinks.finish(seconds) else blinks.advance(seconds)
         when {
             news == 0f -> waves.stop()
             hasNewNews -> waves.start()
@@ -324,6 +335,9 @@ private const val REST_FRAME_RATE = 4
 
 /** It breathes so slowly that a frame moves it by less than a pixel. */
 private const val BREATH_FRAME_RATE = 8
+
+/** The z's are faster than its breath. */
+private const val SLEEP_FRAME_RATE = 15
 
 /** Per second. A change of look takes a bit more than half a second. */
 private const val FADE_RATE = 10f

@@ -41,6 +41,9 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
     /** The bubble was docked, or the user started to drag it. */
     protected open fun onPlaced() = Unit
 
+    /** A finger came down on the bubble. */
+    protected open fun onTouched() = Unit
+
     /** Where the bubble is on the screen right now, also while it is dragged. */
     protected val spot get() = dock.spot
 
@@ -156,6 +159,7 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
             var tapped = false
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    onTouched()
                     downX = event.rawX
                     downY = event.rawY
                     stopFlight()

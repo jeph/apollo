@@ -56,6 +56,11 @@ internal class OrbTile(
         view.postOnAnimation(onFrame)
     }
 
+    fun touch() {
+        orb.touch()
+        redraw()
+    }
+
     /** [place] is where the bubble is on the screen, on its way to its seat. */
     fun fly(place: OrbPlace) {
         spot = place

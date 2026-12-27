@@ -5,8 +5,17 @@ import android.graphics.Canvas
 import io.jeph.apollo.overlay.FrameLoop
 
 /** The assistant's bubble, in the [style] that the user chose. */
-internal class AssistantOrb(private val resources: Resources, style: BubbleStyle) {
-    private var figure = style.figure(resources)
+internal class AssistantOrb(
+    private val resources: Resources,
+    style: BubbleStyle,
+    bedtime: Bedtime = Bedtime()
+) {
+    private var figure = style.figure(resources).apply { sleepAt(bedtime) }
+    var bedtime = bedtime
+        set(value) {
+            field = value
+            figure.sleepAt(value)
+        }
     var style = style
         set(value) {
             if (field == value) return
@@ -16,6 +25,7 @@ internal class AssistantOrb(private val resources: Resources, style: BubbleStyle
                 mood = previous.mood
                 edge = previous.edge
                 live = previous.live
+                sleepAt(bedtime)
                 jumpToMood()
             }
         }
@@ -35,6 +45,8 @@ internal class AssistantOrb(private val resources: Resources, style: BubbleStyle
         set(value) {
             if (figure.mood != value) figure.mood = value
         }
+
+    fun touch() = figure.touch()
 
     fun settleLive() = figure.settleLive()
 

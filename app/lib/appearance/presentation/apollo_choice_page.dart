@@ -31,7 +31,7 @@ class const ApolloChoicePage<T>({
 
 class _ApolloChoicePageState<T>() extends State<ApolloChoicePage<T>> {
   late T _selected = widget.selected;
-  T? _unsaved;
+  ({T value})? _unsaved;
 
   Future<void> _choose(T value) async {
     var failed = false;
@@ -42,7 +42,7 @@ class _ApolloChoicePageState<T>() extends State<ApolloChoicePage<T>> {
     }
     if (!mounted) return;
     setState(() {
-      _unsaved = failed ? value : null;
+      _unsaved = failed ? (value: value) : null;
       if (!failed) _selected = value;
     });
   }
@@ -76,7 +76,9 @@ class _ApolloChoicePageState<T>() extends State<ApolloChoicePage<T>> {
                     child: _ChoiceText(
                       title: choice.title,
                       description: choice.description,
-                      failure: choice.value == _unsaved ? widget.failure : null,
+                      failure: _unsaved == (value: choice.value)
+                          ? widget.failure
+                          : null,
                     ),
                   ),
                   if (isSelected)

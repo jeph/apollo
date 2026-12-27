@@ -15,6 +15,7 @@ import '../../support/chat_widget_helpers.dart';
 void main() {
   late TestChatStack stack;
   late List<String> openIds;
+  late int bubbleTouches;
   late List<String> opened;
   late List<String> closed;
   late AssistantPlace place;
@@ -29,6 +30,7 @@ void main() {
   setUp(() async {
     stack = await TestChatStack.open();
     openIds = [];
+    bubbleTouches = 0;
     opened = [];
     closed = [];
     place = AssistantPlace.chat;
@@ -95,6 +97,7 @@ void main() {
                 place: place,
                 call: call,
                 margin: 8,
+                onTouchBubble: () => bubbleTouches++,
                 onNewChat: () {
                   opened.add('new');
                   stack.controller.startNewConversation();
@@ -143,6 +146,21 @@ void main() {
   }
 
   group('AssistantChatRow', () {
+    testWidgets('should tell only touches of the bubble, even without a tap', (
+      tester,
+    ) async {
+      await connectMany(tester, 1);
+      await show(tester);
+
+      final gesture = await tester.startGesture(tester.getCenter(newChat()));
+      await gesture.cancel();
+      await tester.tap(circle('0'));
+      await settleLiveStreams(tester);
+
+      expect(bubbleTouches, 1);
+      expect(opened, ['0']);
+    });
+
     for (final width in [320.0, 390.0, 840.0]) {
       for (final count in [0, 1]) {
         testWidgets('should line up $count open chats and its buttons at the '

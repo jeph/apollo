@@ -388,6 +388,7 @@ class _AssistantSheetState()
                 place: _controller.place,
                 call: _controller.isLiveChatOn ? _callRow : null,
                 margin: _floats ? 0 : _margin,
+                onTouchBubble: _controller.touchBubble,
                 onNewChat: _controller.startNewChat,
                 onOpenChat: _controller.openConversation,
                 onCloseChat: _controller.closeChat,

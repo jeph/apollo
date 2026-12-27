@@ -121,6 +121,7 @@ internal class AssistantBubble(
         }
     val opensInLive get() = memory.opensInLive
     val style get() = memory.style
+    val bedtime get() = memory.bedtime
     val showedNewChat get() = memory.showedNewChat
     private val working get() = look?.mood == OrbMood.WORKING
     val mood
@@ -151,6 +152,7 @@ internal class AssistantBubble(
     override fun onSharedPreferenceChanged(stored: SharedPreferences, key: String?) {
         memory = BubbleMemory(stored.all)
         app.assistant.orb.style = memory.style
+        app.assistant.orb.bedtime = memory.bedtime
         refresh()
     }
 
@@ -212,6 +214,11 @@ internal class AssistantBubble(
             override val ignoresTouch get() = look?.live != null && alpha == 0f
             override val hangsUp get() = look?.live != null
             override val reach get() = if (look?.live == null) super.reach else LIVE_REACH
+
+            override fun onTouched() {
+                orb.touch()
+                invalidate()
+            }
 
             override fun onPlaced() {
                 if (isAttachedToWindow) showSide()

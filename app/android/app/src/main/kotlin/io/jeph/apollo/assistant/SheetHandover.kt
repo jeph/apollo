@@ -28,6 +28,11 @@ internal class SheetHandover(private val container: View, private val orb: Sheet
                 card.bubble.fly(requireNotNull(call.arguments<Map<String, Number>>()).toOrbPlace())
                 reply.success(null)
             }
+
+            "touchBubble" -> {
+                card.bubble.touch()
+                reply.success(null)
+            }
         }
     }
 

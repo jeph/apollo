@@ -4,6 +4,7 @@ import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
+import 'package:apollo/assistant/domain/pip_bedtime.dart';
 import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
@@ -321,6 +322,139 @@ void main() {
         isSemantics(isChecked: true, isInMutuallyExclusiveGroup: true),
       );
       semantics.dispose();
+    });
+
+    testWidgets('should offer the sleep of Pip only while Pip is chosen', (
+      tester,
+    ) async {
+      await pump(tester);
+      expect(find.text('Pip’s sleep'), findsNothing);
+
+      await tester.tap(find.text('Bubble style'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pip'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pip’s sleep'), findsOneWidget);
+      expect(
+        find.text('Sleepy after 3 minutes, asleep after 8 minutes'),
+        findsOneWidget,
+      );
+    });
+
+    group('Pip’s sleep', () {
+      Future<void> open(WidgetTester tester) async {
+        useWindowSize(const Size(400, 1200));
+        bubble.chosenStyle = BubbleStyle.pip;
+        await pump(tester);
+        await tester.tap(find.text('Pip’s sleep'));
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> choose(WidgetTester tester, String row, String time) async {
+        await tester.tap(find.text(row));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(time));
+        await tester.pump();
+      }
+
+      Future<void> goBack(WidgetTester tester) async {
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('should save both times and show them on the way back', (
+        tester,
+      ) async {
+        await open(tester);
+
+        await choose(tester, 'Gets sleepy', '10 minutes');
+        await goBack(tester);
+        expect(find.text('After 10 minutes at rest'), findsOneWidget);
+        await choose(tester, 'Falls asleep', '1 minute');
+        await goBack(tester);
+        expect(find.text('After being sleepy for 1 minute'), findsOneWidget);
+        await goBack(tester);
+
+        expect(bubble.bedtime, (
+          awake: const Duration(minutes: 10),
+          sleepy: const Duration(minutes: 1),
+        ));
+        expect(
+          find.text('Sleepy after 10 minutes, asleep after 11 minutes'),
+          findsOneWidget,
+        );
+      });
+
+      for (final (row, time, PipBedtime bedtime, summary) in [
+        (
+          'Gets sleepy',
+          'Never',
+          (awake: null, sleepy: defaultPipBedtime.sleepy),
+          'Never gets sleepy',
+        ),
+        (
+          'Falls asleep',
+          'Never',
+          (awake: defaultPipBedtime.awake, sleepy: null),
+          'Sleepy after 3 minutes, never asleep',
+        ),
+        (
+          'Falls asleep',
+          'Right away',
+          (awake: defaultPipBedtime.awake, sleepy: Duration.zero),
+          'Asleep after 3 minutes',
+        ),
+      ]) {
+        testWidgets('should say "$summary" for $row: $time', (tester) async {
+          await open(tester);
+
+          await choose(tester, row, time);
+          await goBack(tester);
+          await goBack(tester);
+
+          expect(bubble.bedtime, bedtime);
+          expect(find.text(summary), findsOneWidget);
+        });
+      }
+
+      testWidgets('should not ask when Pip falls asleep if it never gets '
+          'sleepy', (tester) async {
+        bubble.bedtime = (awake: null, sleepy: null);
+        await open(tester);
+
+        await tester.tap(find.text('Falls asleep'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Never, because it doesn’t get sleepy'),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('should keep the old time when the new one is not saved', (
+        tester,
+      ) async {
+        const failure = 'Couldn’t save this time. Try again.';
+        final semantics = tester.ensureSemantics();
+        bubble.savesBedtime = false;
+        await open(tester);
+
+        await tester.tap(find.text('Gets sleepy'));
+        await tester.pumpAndSettle();
+        expect(find.text(failure), findsNothing);
+        await tester.tap(find.text('Never'));
+        await tester.pump();
+
+        expect(find.text(failure), findsOneWidget);
+        expect(
+          tester.getSemantics(find.text('3 minutes')),
+          isSemantics(isChecked: true, isInMutuallyExclusiveGroup: true),
+        );
+        semantics.dispose();
+      });
     });
 
     testWidgets('should put a switch back when saving fails', (tester) async {
