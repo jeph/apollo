@@ -2,5 +2,6 @@
 <resources>
     <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:colorControlHighlight">@color/assistant_ripple</item>
     </style>
 </resources>

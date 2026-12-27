@@ -4,6 +4,7 @@
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:colorControlHighlight">@color/assistant_ripple</item>
     </style>
     <style name="BubbleTheme" parent="NormalTheme">
         <item name="android:windowIsTranslucent">true</item>
