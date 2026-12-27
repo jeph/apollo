@@ -2,7 +2,7 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/live/domain/call_end.dart';
 import 'package:apollo/live/domain/live_microphone.dart';
-import 'package:apollo/live/domain/live_settings.dart';
+import 'package:apollo/shared/wording.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// What the user can do about a [LiveNotice] with one tap.
@@ -57,9 +57,9 @@ LiveNotice? liveNotice(
   required String agentName,
 }) => switch (end) {
   HungUp() => null,
-  WentQuiet() => (
+  WentQuiet(:final quietTime) => (
     icon: Icons.schedule_rounded,
-    title: 'Live hung up after ${longestQuiet.inMinutes} quiet minutes',
+    title: 'Live hung up after ${counted(quietTime.inMinutes, 'quiet minute')}',
     detail: null,
     remedy: null,
   ),

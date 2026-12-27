@@ -8,11 +8,12 @@ import 'package:apollo/appearance/presentation/apollo_settings_page.dart';
 import 'package:apollo/assistant/presentation/live_notice.dart';
 import 'package:apollo/live/domain/live_settings.dart';
 import 'package:apollo/live/domain/live_setup.dart';
+import 'package:apollo/shared/wording.dart';
 import 'package:material_ui/material_ui.dart';
 
 typedef LiveSettingsPorts = ({LiveSettings settings, LiveSetupSource setup});
 
-enum _Switch { opensInLive, hangsUpWhenQuiet }
+const _quietMinutes = [1, 2, 5, 10, 15, 30];
 
 class const LiveSettingsScreen({
   required final LiveSettingsPorts ports,
@@ -28,7 +29,7 @@ class _LiveSettingsScreenState() extends State<LiveSettingsScreen> {
   LiveSetup? _setup;
   LiveSetupFailure? _failure;
   bool _isChecking = false;
-  _Switch? _unsaved;
+  bool _isUnsaved = false;
 
   LiveSettings get _settings => widget.ports.settings;
 
@@ -67,28 +68,37 @@ class _LiveSettingsScreenState() extends State<LiveSettingsScreen> {
     });
   }
 
-  Future<void> _flip(_Switch which) async {
-    final (:opensInLive, :voice, :hangsUpWhenQuiet) = _settings.preferences;
+  Future<void> _flipOpensInLive() async {
+    final (:opensInLive, :voice, :quietTime) = _settings.preferences;
     var failed = false;
     try {
       await _settings.save((
-        opensInLive: opensInLive != (which == _Switch.opensInLive),
+        opensInLive: !opensInLive,
         voice: voice,
-        hangsUpWhenQuiet:
-            hangsUpWhenQuiet != (which == _Switch.hangsUpWhenQuiet),
+        quietTime: quietTime,
       ));
     } on Exception {
       failed = true;
     }
-    if (mounted) setState(() => _unsaved = failed ? which : null);
+    if (mounted) setState(() => _isUnsaved = failed);
   }
 
   Future<void> _saveVoice(String voice) async {
-    final (:opensInLive, voice: _, :hangsUpWhenQuiet) = _settings.preferences;
+    final (:opensInLive, voice: _, :quietTime) = _settings.preferences;
     await _settings.save((
       opensInLive: opensInLive,
       voice: voice,
-      hangsUpWhenQuiet: hangsUpWhenQuiet,
+      quietTime: quietTime,
+    ));
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _saveQuietTime(Duration? quietTime) async {
+    final (:opensInLive, :voice, quietTime: _) = _settings.preferences;
+    await _settings.save((
+      opensInLive: opensInLive,
+      voice: voice,
+      quietTime: quietTime,
     ));
     if (mounted) setState(() {});
   }
@@ -114,6 +124,30 @@ class _LiveSettingsScreenState() extends State<LiveSettingsScreen> {
           ),
         ),
       );
+
+  Future<void> _chooseQuietTime() => Navigator.of(context).push<void>(
+    MaterialPageRoute<void>(
+      builder: (_) => ApolloChoicePage<Duration?>(
+        title: 'Hang up when it’s quiet',
+        choices: [
+          for (final minutes in _quietMinutes)
+            (
+              value: Duration(minutes: minutes),
+              title: counted(minutes, 'minute'),
+              description: null,
+              picture: null,
+            ),
+          (value: null, title: 'Never', description: null, picture: null),
+        ],
+        selected: _settings.preferences.quietTime,
+        onSelected: _saveQuietTime,
+        failure: 'Couldn’t save this time. Try again.',
+        note:
+            'How long nobody has to talk or type before Live hangs up, from '
+            'your next call. Hermes working doesn’t count as quiet.',
+      ),
+    ),
+  );
 
   /// A voice that Hermes no longer offers isn't used in calls either.
   String _voiceOf(LiveSetup setup) {
@@ -181,44 +215,38 @@ class _LiveSettingsScreenState() extends State<LiveSettingsScreen> {
     );
   }
 
-  Widget _openInLiveRow() => _switchRow(
-    _Switch.opensInLive,
-    icon: Icons.graphic_eq_rounded,
-    title: 'Open in Live',
-    description: widget.isDefaultAssistant
-        ? 'Holding the power button starts talking right away'
-        : 'Holding the power button starts talking right away. Make Apollo '
-              'the default assistant first.',
-    value: _settings.preferences.opensInLive,
-  );
-
-  Widget _quietRow() => _switchRow(
-    _Switch.hangsUpWhenQuiet,
-    icon: Icons.schedule_rounded,
-    title: 'Hang up when it’s quiet',
-    description: 'After ${longestQuiet.inMinutes} minutes with nobody talking',
-    value: _settings.preferences.hangsUpWhenQuiet,
-  );
-
-  Widget _switchRow(
-    _Switch which, {
-    required IconData icon,
-    required String title,
-    required String description,
-    required bool value,
-  }) {
-    void flip() => unawaited(_flip(which));
+  Widget _openInLiveRow() {
+    void flip() => unawaited(_flipOpensInLive());
     return ApolloSettingRow(
-      icon: icon,
-      title: title,
-      description: description,
-      error: _unsaved == which
-          ? 'Couldn’t save this setting. Try again.'
-          : null,
+      icon: Icons.graphic_eq_rounded,
+      title: 'Open in Live',
+      description: widget.isDefaultAssistant
+          ? 'Holding the power button starts talking right away'
+          : 'Holding the power button starts talking right away. Make Apollo '
+                'the default assistant first.',
+      error: _isUnsaved ? 'Couldn’t save this setting. Try again.' : null,
       onTap: flip,
-      trailing: ApolloSwitch(value: value, onChanged: (_) => flip()),
+      trailing: ApolloSwitch(
+        value: _settings.preferences.opensInLive,
+        onChanged: (_) => flip(),
+      ),
     );
   }
+
+  Widget _quietRow() => ApolloSettingRow(
+    icon: Icons.schedule_rounded,
+    title: 'Hang up when it’s quiet',
+    description: switch (_settings.preferences.quietTime) {
+      null => 'Never',
+      final time =>
+        'After ${counted(time.inMinutes, 'minute')} with nobody talking',
+    },
+    onTap: () => unawaited(_chooseQuietTime()),
+    trailing: Icon(
+      Icons.chevron_right_rounded,
+      color: context.apolloColors.ink2,
+    ),
+  );
 }
 
 /// OpenAI's voices are named by a single lowercase word.

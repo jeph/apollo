@@ -3,9 +3,9 @@ from __future__ import annotations
 from apollo_dev.device import domain as device_domain
 from apollo_dev.live_scenes import app_preferences, domain, lines, stage
 
-_QUIET_SECONDS = 210
+_QUIET_SECONDS = 110
 _STOPPED_WORK_SECONDS = 40
-_QUIET_AT_LEAST_SECONDS = 115
+_QUIET_AT_LEAST_SECONDS = 55
 _LONG_LOSS_SECONDS = 45
 _SHORT_LOSS_SECONDS = 4
 
@@ -16,6 +16,19 @@ def _start_work(play: stage.Stage, seconds: int) -> None:
     play.start_live()
     play.cue()
     play.wait_for_hermes_request(lines.PARCEL_REQUEST)
+
+
+def _choose_one_quiet_minute(play: stage.Stage) -> None:
+    play.set_preference(app_preferences.QUIET_MINUTES, value=1)
+    play.restart_apollo()
+
+
+def _wait_for_quiet_end(play: stage.Stage) -> None:
+    play.wait_until(
+        "that the quiet call ends",
+        lambda: play.call().state == "ended",
+        _QUIET_SECONDS,
+    )
 
 
 def _see_it_over(play: stage.Stage) -> None:
@@ -171,22 +184,41 @@ def _with_work_left(play: stage.Stage) -> None:
 
 @domain.scene(
     "hang-up-quiet",
-    "A call where nobody talks ends by itself after two minutes",
+    "A call where nobody talks ends by itself after the minute that was chosen",
     "A short message says so",
 )
 def _when_quiet(play: stage.Stage) -> None:
+    _choose_one_quiet_minute(play)
     play.start_live()
-    play.wait_until(
-        "that the quiet call ends",
-        lambda: play.call().state == "ended",
-        _QUIET_SECONDS,
-    )
+    _wait_for_quiet_end(play)
     play.shoot("over")
     _see_it_over(play)
     seconds = play.call().audio.seconds
     play.check(
-        f"two quiet minutes, not {seconds}", passed=seconds > _QUIET_AT_LEAST_SECONDS
+        f"one quiet minute, not {seconds}", passed=seconds > _QUIET_AT_LEAST_SECONDS
     )
+
+
+@domain.scene(
+    "hang-up-quiet-in-place",
+    "A quiet call ends by itself, and the bubble stays where it was dropped",
+    "A tap on it opens the chat of the call",
+)
+def _when_quiet_in_place(play: stage.Stage) -> None:
+    _choose_one_quiet_minute(play)
+    _start_work(play, 5)
+    play.hear(lines.PARCEL_ANSWER)
+    width, height = play.screen_size()
+    play.drag_bubble(device_domain.Point(width - 1, height // 3))
+    play.pause(2)
+    during = play.see(stage.BUBBLE).center
+    play.shoot("dropped")
+    _wait_for_quiet_end(play)
+    _see_it_over(play)
+    play.shoot("over")
+    play.touch(during)
+    play.see(lines.PARCEL_ANSWER)
+    play.shoot("card")
 
 
 @domain.scene("quiet-while-working", "A quiet call goes on while Hermes works")
@@ -200,7 +232,7 @@ def _not_when_working(play: stage.Stage) -> None:
 
 @domain.scene("quiet-turned-off", "With the setting off, a quiet call goes on")
 def _not_when_turned_off(play: stage.Stage) -> None:
-    play.set_preference(app_preferences.HANGS_UP_WHEN_QUIET, value=False)
+    play.set_preference(app_preferences.QUIET_MINUTES, value=app_preferences.NEVER)
     play.restart_apollo()
     play.start_live()
     play.pause(150)
@@ -337,6 +369,7 @@ CHAPTER = domain.Chapter(
         _with_the_power_button,
         _with_work_left,
         _when_quiet,
+        _when_quiet_in_place,
         _not_when_working,
         _not_when_turned_off,
         _when_killed,

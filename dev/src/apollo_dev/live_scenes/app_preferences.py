@@ -6,7 +6,8 @@ ASSISTANT_FILE = "shared_prefs/apollo.assistant.xml"
 APP_FILE = "files/datastore/FlutterSharedPreferences.preferences_pb"
 
 OPENS_IN_LIVE = "apollo.live.opens_in_live"
-HANGS_UP_WHEN_QUIET = "apollo.live.hangs_up_when_quiet"
+QUIET_MINUTES = "apollo.live.quiet_minutes"
+NEVER = -1
 INTRODUCED = "apollo.live.introduced"
 CONTROLS_PHONE = "apollo.phone_control.enabled"
 AGENT_NAME = "apollo.agent_name"
@@ -18,9 +19,10 @@ _VALUE = b"\x12"
 _BOOLEAN = b"\x08"
 
 
-def assistant_command(name: str, *, value: bool) -> str:
-    entry = f'<boolean name="{name}" value="{str(value).lower()}" />'
-    old = f'<boolean name="{name}" value="[a-z]*" />'
+def assistant_command(name: str, *, value: bool | int) -> str:
+    kind = "boolean" if isinstance(value, bool) else "long"
+    entry = f'<{kind} name="{name}" value="{str(value).lower()}" />'
+    old = f'<{kind} name="{name}" value="[^"]*" />'
     return (
         f"[ -s {ASSISTANT_FILE} ] || {{ mkdir -p shared_prefs; "
         f"echo '<map></map>' > {ASSISTANT_FILE}; }}; "

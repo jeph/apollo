@@ -1,6 +1,7 @@
 import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/pip_bedtime.dart';
 import 'package:apollo/assistant/domain/pip_hat.dart';
+import 'package:apollo/storage/data/optional_minutes.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_android/shared_preferences_android.dart';
 
@@ -9,7 +10,6 @@ const _styleKey = 'style';
 const _pipHatKey = 'pip.hat';
 const _pipAwakeKey = 'pip.awake';
 const _pipSleepyKey = 'pip.sleepy';
-const _never = -1;
 const _pairedKey = 'paired';
 const _lastKey = 'last';
 const _questionKey = 'question';
@@ -63,22 +63,21 @@ final class SharedPreferencesAssistantBubble()
 
   @override
   Future<PipBedtime> pipBedtime() async => (
-    awake: await _minutes(_pipAwakeKey, defaultPipBedtime.awake),
-    sleepy: await _minutes(_pipSleepyKey, defaultPipBedtime.sleepy),
+    awake: await _preferences.getMinutes(
+      _pipAwakeKey,
+      usual: defaultPipBedtime.awake,
+    ),
+    sleepy: await _preferences.getMinutes(
+      _pipSleepyKey,
+      usual: defaultPipBedtime.sleepy,
+    ),
   );
-
-  Future<Duration?> _minutes(String key, Duration? usual) async =>
-      switch (await _preferences.getInt(key)) {
-        null => usual,
-        _never => null,
-        final minutes => Duration(minutes: minutes),
-      };
 
   @override
   Future<void> setPipBedtime(PipBedtime bedtime) async {
     final (:awake, :sleepy) = bedtime;
-    await _preferences.setInt(_pipAwakeKey, awake?.inMinutes ?? _never);
-    await _preferences.setInt(_pipSleepyKey, sleepy?.inMinutes ?? _never);
+    await _preferences.setMinutes(_pipAwakeKey, awake);
+    await _preferences.setMinutes(_pipSleepyKey, sleepy);
   }
 
   @override

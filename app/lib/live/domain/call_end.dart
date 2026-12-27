@@ -7,7 +7,12 @@ sealed class const CallEnd();
 
 final class const HungUp() extends CallEnd;
 
-final class const WentQuiet() extends CallEnd;
+final class const WentQuiet(final Duration quietTime)
+    extends CallEnd
+    with ValueEquality {
+  @override
+  List<Object?> get fields => [quietTime];
+}
 
 final class const ConnectionLost() extends CallEnd;
 

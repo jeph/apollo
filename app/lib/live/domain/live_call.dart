@@ -164,6 +164,6 @@ final class LiveCall({
     if (current is! LiveOngoing || !current.isQuiet || quietTime == null) {
       return;
     }
-    _quietTimer = _startTimer(quietTime, () => _end(const WentQuiet()));
+    _quietTimer = _startTimer(quietTime, () => _end(WentQuiet(quietTime)));
   }
 }

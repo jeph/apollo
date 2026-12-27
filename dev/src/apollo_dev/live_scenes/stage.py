@@ -88,7 +88,7 @@ class Stage:
         self.allow_microphone()
         self.allow_bubble(is_allowed=True)
         self.set_preference(app_preferences.OPENS_IN_LIVE, value=False)
-        self.set_preference(app_preferences.HANGS_UP_WHEN_QUIET, value=True)
+        self.set_preference(app_preferences.QUIET_MINUTES, value=2)
         for text in (app_preferences.AGENT_NAME, app_preferences.LAST_VIEW):
             self._run_as_app(app_preferences.forget_assistant_text_command(text))
         self._run_as_app(f"rm -f {app_preferences.APP_FILE}")
@@ -105,7 +105,7 @@ class Stage:
     def pause(self, seconds: float) -> None:
         self._clock.sleep(seconds)
 
-    def set_preference(self, name: str, *, value: bool) -> None:
+    def set_preference(self, name: str, *, value: bool | int) -> None:
         self._run_as_app(app_preferences.assistant_command(name, value=value))
 
     def set_introduced(self, *, value: bool) -> None:

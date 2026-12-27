@@ -1,17 +1,15 @@
-/// A call that is told to hang up when it is quiet does so after this long.
-const longestQuiet = Duration(minutes: 2);
-
-/// `voice` is null until the user chooses one, which leaves it to Hermes.
+/// `voice` is null until the user chooses one, which leaves it to Hermes. A
+/// call that is quiet for `quietTime` hangs up, or never when that is null.
 typedef LivePreferences = ({
   bool opensInLive,
   String? voice,
-  bool hangsUpWhenQuiet,
+  Duration? quietTime,
 });
 
 const LivePreferences defaultLivePreferences = (
   opensInLive: false,
   voice: null,
-  hangsUpWhenQuiet: true,
+  quietTime: Duration(minutes: 2),
 );
 
 abstract interface class LivePreferencesRepository() {
@@ -30,10 +28,6 @@ final class LiveSettings._(
   ) async => LiveSettings._(repository, await repository.load());
 
   LivePreferences get preferences => _preferences;
-
-  /// How long a quiet call lasts. Null when it never ends by itself.
-  Duration? get quietTime =>
-      _preferences.hangsUpWhenQuiet ? longestQuiet : null;
 
   Future<void> save(LivePreferences preferences) async {
     await _repository.save(preferences);

@@ -109,11 +109,7 @@ void main() {
     }
 
     testWidgets('should save the voice that was chosen', (tester) async {
-      preferences.stored = (
-        opensInLive: true,
-        voice: null,
-        hangsUpWhenQuiet: false,
-      );
+      preferences.stored = (opensInLive: true, voice: null, quietTime: null);
       await pump(tester);
       expect(find.text('Juniper'), findsOneWidget);
 
@@ -128,7 +124,7 @@ void main() {
       expect(preferences.stored, (
         opensInLive: true,
         voice: 'sol',
-        hangsUpWhenQuiet: false,
+        quietTime: null,
       ));
     });
 
@@ -156,7 +152,7 @@ void main() {
       preferences.stored = (
         opensInLive: false,
         voice: 'cove',
-        hangsUpWhenQuiet: true,
+        quietTime: const Duration(minutes: 2),
       );
       await pump(tester);
 
@@ -165,19 +161,52 @@ void main() {
     });
 
     testWidgets('should switch only what was tapped', (tester) async {
+      preferences.stored = (
+        opensInLive: false,
+        voice: 'sol',
+        quietTime: const Duration(minutes: 10),
+      );
       await pump(tester);
 
-      await tester.tap(find.text('Hang up when it’s quiet'));
+      await tester.tap(find.text('Open in Live'));
       await tester.pumpAndSettle();
 
-      expect(isSwitchOn(tester, 'Hang up when it’s quiet'), isFalse);
-      expect(isSwitchOn(tester, 'Open in Live'), isFalse);
+      expect(isSwitchOn(tester, 'Open in Live'), isTrue);
       expect(preferences.stored, (
-        opensInLive: false,
-        voice: null,
-        hangsUpWhenQuiet: false,
+        opensInLive: true,
+        voice: 'sol',
+        quietTime: const Duration(minutes: 10),
       ));
     });
+
+    for (final (choice, quietTime, description) in [
+      ('1 minute', const Duration(minutes: 1), 'After 1 minute with nobody'),
+      ('30 minutes', const Duration(minutes: 30), 'After 30 minutes with'),
+      ('Never', null, 'Never'),
+    ]) {
+      testWidgets('should save $choice as the quiet time', (tester) async {
+        preferences.stored = (
+          opensInLive: true,
+          voice: 'sol',
+          quietTime: const Duration(minutes: 2),
+        );
+        await pump(tester);
+
+        await tester.tap(find.text('Hang up when it’s quiet'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(choice));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining(description), findsOneWidget);
+        expect(preferences.stored, (
+          opensInLive: true,
+          voice: 'sol',
+          quietTime: quietTime,
+        ));
+      });
+    }
 
     testWidgets('should leave a switch as it was when it is not saved', (
       tester,

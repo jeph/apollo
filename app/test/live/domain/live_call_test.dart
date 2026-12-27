@@ -553,7 +553,7 @@ void main() {
       microphone.completeError(Exception('Still in use'));
       await pumpEventQueue();
 
-      expect(call.state, const LiveEnded(WentQuiet()));
+      expect(call.state, const LiveEnded(WentQuiet(Duration(minutes: 2))));
     });
 
     test('should tell whoever waits that a hang-up failed', () async {
@@ -572,7 +572,7 @@ void main() {
 
       timers.elapse(const Duration(minutes: 2));
 
-      expect(call.state, const LiveEnded(WentQuiet()));
+      expect(call.state, const LiveEnded(WentQuiet(Duration(minutes: 2))));
       expect(voice.hangUps, 1);
     });
 
@@ -657,7 +657,7 @@ void main() {
 
       timers.elapse(const Duration(minutes: 2));
 
-      expect(call.state, const LiveEnded(WentQuiet()));
+      expect(call.state, const LiveEnded(WentQuiet(Duration(minutes: 2))));
     });
 
     test('should hang up when muted in the middle of a sentence', () async {
@@ -667,7 +667,7 @@ void main() {
 
       timers.elapse(const Duration(minutes: 2));
 
-      expect(call.state, const LiveEnded(WentQuiet()));
+      expect(call.state, const LiveEnded(WentQuiet(Duration(minutes: 2))));
     });
 
     test('should wait while on hold', () async {

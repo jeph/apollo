@@ -14,17 +14,20 @@ void main() {
       repository = SharedPreferencesLivePreferences(SharedPreferencesAsync());
     });
 
-    test('should open in text and hang up when quiet by default', () async {
-      expect(await repository.load(), (
-        opensInLive: false,
-        voice: null,
-        hangsUpWhenQuiet: true,
-      ));
-    });
+    test(
+      'should open in text and hang up after two quiet minutes by default',
+      () async {
+        expect(await repository.load(), (
+          opensInLive: false,
+          voice: null,
+          quietTime: const Duration(minutes: 2),
+        ));
+      },
+    );
 
     for (final preferences in [
-      (opensInLive: true, voice: 'sol', hangsUpWhenQuiet: true),
-      (opensInLive: false, voice: 'maple', hangsUpWhenQuiet: false),
+      (opensInLive: true, voice: 'sol', quietTime: const Duration(minutes: 30)),
+      (opensInLive: false, voice: 'maple', quietTime: null),
     ]) {
       test('should reload $preferences after saving it', () async {
         await repository.save(preferences);

@@ -798,7 +798,7 @@ flowchart LR
 
 **Limits.** They are constants in the app and the plugin, mostly chosen from real calls.
 
-- A quiet call ends after two minutes, so that a forgotten one doesn't go on listening. Typing and touching the assistant count as activity.
+- A quiet call ends after two minutes, so that a forgotten one doesn't go on listening. The user can choose another time or none. Typing and touching the assistant count as activity.
 - A call may be without a connection for 15 seconds. WebRTC needs a few more to notice.
 - Results over 300 characters are told as a summary. The voice reads about 15 characters a second.
 - The fast model gets at most 3 seconds to judge an interrupted result. After that the result counts as not told.

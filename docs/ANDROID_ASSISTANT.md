@@ -114,7 +114,7 @@ If [phone control](#phone-control) is on, Hermes can use other apps during a cal
 - **To remove the bubble too**, drag it onto the X. The power button brings it back.
 - You can also hold the power button, or tap **Hang up** in the notification "Live is on", which also shows on the lock screen.
 - Locking the phone doesn't end a call. The voice still listens and tells you results.
-- **Hang up when it's quiet** in **Settings → Assistant → Live** ends a call after two minutes in which nobody talks or types, also while you're muted. A short message says so. Touching the assistant counts as activity. Hermes working, a waiting result, a phone call and a pause for other sound don't count as quiet. It's on at first.
+- **Hang up when it's quiet** in **Settings → Assistant → Live** ends a call after two minutes in which nobody talks or types, also while you're muted. Choose another time there, from one minute to 30, or **Never**. A short message says so. Touching the assistant counts as activity. Hermes working, a waiting result, a phone call and a pause for other sound don't count as quiet.
 
 ### What it costs
 
@@ -164,7 +164,7 @@ If the call ended while Hermes was working, its result is still in the chat.
 ### Known limits
 
 - **The voice can't see your screen.** Hermes looks instead, which takes longer, and it can't follow a video or a game.
-- **A quiet call ends after two minutes.** Turn off **Hang up when it's quiet** to prevent that.
+- **A quiet call ends after two minutes.** Choose a longer time or **Never** under **Hang up when it's quiet** to prevent that.
 - **Android's Settings app hides the bubble**, and so do permission questions. The call goes on. Use the notification to hang up there.
 - **A lost connection takes about 20 seconds to notice.** Until then the bubble looks as if it still listened. After a shorter gap, the same call goes on.
 - **Unusual names** of people and places are sometimes misheard. Hermes is told that your words were heard, not typed, and to check names. For something important, type it.

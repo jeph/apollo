@@ -365,7 +365,7 @@ final class AssistantLive({
       voice: _createVoice(chat.conversationId),
       judge: _judge,
       phoneAccess: callbacks.phoneAccess,
-      quietTime: _settings.quietTime,
+      quietTime: _settings.preferences.quietTime,
       startTimer: _startTimer,
       onChanged: _followSession,
       onRequestSent: (messageId) {

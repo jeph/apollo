@@ -486,7 +486,7 @@ void main() {
       () => settings.save((
         opensInLive: true,
         voice: null,
-        hangsUpWhenQuiet: true,
+        quietTime: const Duration(minutes: 2),
       )),
     );
 
@@ -643,29 +643,40 @@ void main() {
   });
 
   group('A quiet call', () {
-    for (final (hangsUp, isLive) in [(true, false), (false, true)]) {
-      test('should ${hangsUp ? '' : 'not '}hang up by itself when that is '
-          '${hangsUp ? 'on' : 'off'}', () async {
-        await settings.save((
-          opensInLive: false,
-          voice: null,
-          hangsUpWhenQuiet: hangsUp,
-        ));
-        await talk();
+    test('should hang up by itself after the chosen time', () async {
+      await settings.save((
+        opensInLive: false,
+        voice: null,
+        quietTime: const Duration(minutes: 5),
+      ));
+      await talk();
 
-        timers.elapse(longestQuiet);
-        await pumpEventQueue();
+      timers.elapse(const Duration(minutes: 4, seconds: 59));
+      await pumpEventQueue();
+      final before = assistant.isLive;
+      timers.elapse(const Duration(seconds: 1));
+      await pumpEventQueue();
 
-        expect(assistant.isLive, isLive);
-        expect(assistant.liveNotice, isNull);
-      });
-    }
+      expect((before, assistant.isLive), (true, false));
+      expect(platform.messages, ['Live hung up after 5 quiet minutes']);
+      expect(assistant.liveNotice, isNull);
+    });
+
+    test('should not hang up by itself when that is off', () async {
+      await settings.save((opensInLive: false, voice: null, quietTime: null));
+      await talk();
+
+      timers.elapse(const Duration(hours: 1));
+      await pumpEventQueue();
+
+      expect(assistant.isLive, isTrue);
+    });
 
     test('should last as long as Hermes works', () async {
       await talk();
       await askForTable();
 
-      timers.elapse(longestQuiet);
+      timers.elapse(const Duration(minutes: 2));
       await pumpEventQueue();
 
       expect(assistant.isLive, isTrue);
@@ -1372,9 +1383,9 @@ void main() {
     test('should say that it went quiet, without a card', () async {
       await talk();
 
-      await hear(const CallEnded(WentQuiet()));
+      await hear(const CallEnded(WentQuiet(Duration(minutes: 1))));
 
-      expect(platform.messages, ['Live hung up after 2 quiet minutes']);
+      expect(platform.messages, ['Live hung up after 1 quiet minute']);
       expect(platform.sheetOpenings, 0);
       expect((bubble(), assistant.liveNotice), (null, null));
     });
@@ -1384,7 +1395,7 @@ void main() {
       await android(const BubbleTouched(BubbleGesture.toggleChat));
       await open(resume: true);
 
-      await hear(const CallEnded(WentQuiet()));
+      await hear(const CallEnded(WentQuiet(Duration(minutes: 2))));
 
       expect(assistant.liveNotice?.title, 'Live hung up after 2 quiet minutes');
       expect(platform.messages, isEmpty);
@@ -1404,7 +1415,7 @@ void main() {
       await talk();
       final chat = await askForTable();
 
-      await hear(const CallEnded(WentQuiet()));
+      await hear(const CallEnded(WentQuiet(Duration(minutes: 2))));
 
       expect(platform.renders.last.mood, AssistantMood.working);
       expect(assistant.screenConversationId, chat);
@@ -1427,7 +1438,7 @@ void main() {
       ),
     );
 
-    await hear(const CallEnded(WentQuiet()));
+    await hear(const CallEnded(WentQuiet(Duration(minutes: 2))));
     action.complete(phone.result);
     await pumpEventQueue();
 

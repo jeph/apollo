@@ -261,13 +261,13 @@ void main() {
     ) async {
       await openInCall(tester);
       for (var i = 0; i < 4; i++) {
-        timers.elapse(longestQuiet - const Duration(seconds: 1));
+        timers.elapse(const Duration(minutes: 1, seconds: 59));
         await tester.enterText(composer, 'A table for ${i + 1}');
         await settle(tester);
       }
       final whileTyping = assistant.isLive;
 
-      timers.elapse(longestQuiet);
+      timers.elapse(const Duration(minutes: 2));
       await settle(tester);
 
       expect((whileTyping, assistant.isLive), (true, false));
@@ -397,7 +397,7 @@ void main() {
       () => settings.save((
         opensInLive: true,
         voice: null,
-        hangsUpWhenQuiet: true,
+        quietTime: const Duration(minutes: 2),
       )),
     );
 
