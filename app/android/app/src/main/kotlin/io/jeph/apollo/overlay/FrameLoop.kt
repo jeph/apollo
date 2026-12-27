@@ -7,10 +7,23 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.view.View
 import android.view.animation.AnimationUtils
+import kotlin.math.floor
 
 internal const val FRAME_RATE = 30
 private const val MILLIS_PER_SECOND = 1_000L
 private const val VSYNC_LEAD_MS = 4L
+
+/** A display that is said to refresh at 60 Hz can do so at 59.94 Hz. */
+private const val REFRESH_TOLERANCE = 0.1f
+
+/**
+ * At least about [rate], but with the same number of refreshes of the display between any two
+ * frames. Motion stutters if that number changes, as with 60 frames a second at 90 Hz.
+ */
+internal fun evenFrameRate(rate: Int, refreshRate: Float): Float {
+    val refreshes = floor(refreshRate / rate + REFRESH_TOLERANCE)
+    return if (refreshes < 1f) rate.toFloat() else refreshRate / refreshes
+}
 
 /** Calls [draw] for every frame, for as long as the [view] is on a screen that is on. */
 internal class FrameLoop(private val view: View, private val draw: () -> Unit = view::invalidate) :
@@ -67,20 +80,27 @@ internal class FrameLoop(private val view: View, private val draw: () -> Unit = 
     /** Also lets the display slow down to [rate], so nothing else in the [view] may move faster. */
     fun pace(rate: Int) {
         if (!hurried && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            view.requestedFrameRate = rate.toFloat()
+            view.requestedFrameRate = even(rate)
         }
         next(rate)
     }
 
     fun next(rate: Int = FRAME_RATE) {
         // Android 17 can hold View.drawingTime a frame back, which would double the frame rate.
-        val next = AnimationUtils.currentAnimationTimeMillis() + MILLIS_PER_SECOND / rate
+        val next = AnimationUtils.currentAnimationTimeMillis() +
+            (MILLIS_PER_SECOND / even(rate)).toLong()
         if (!view.isShown || (scheduled && due <= next)) return
         stop()
         due = next
         val delay = next - VSYNC_LEAD_MS - SystemClock.uptimeMillis()
         view.postOnAnimationDelayed(this, delay.coerceAtLeast(0L))
         scheduled = true
+    }
+
+    private fun even(rate: Int): Float {
+        // Display.refreshRate is lower while Android slows down the app, which would keep it slow.
+        val refreshRate = view.display?.mode?.refreshRate ?: return rate.toFloat()
+        return evenFrameRate(rate, refreshRate)
     }
 
     override fun run() {

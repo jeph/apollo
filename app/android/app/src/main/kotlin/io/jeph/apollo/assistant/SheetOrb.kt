@@ -11,6 +11,7 @@ import android.view.animation.PathInterpolator
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import io.jeph.apollo.assistant.orb.AssistantOrb
+import io.jeph.apollo.assistant.orb.OrbEdge
 import io.jeph.apollo.assistant.orb.OrbPlace
 import io.jeph.apollo.assistant.orb.OrbView
 
@@ -41,6 +42,7 @@ internal class SheetOrb(context: Context, orb: AssistantOrb) {
     private val across = PathInterpolator(0.3f, 1.25f, 0.5f, 1f)
     private val along = PathInterpolator(0.35f, 1f, 0.4f, 1f)
     private var flight: ValueAnimator? = null
+    private var towards: OrbEdge? = null
     private var current = OrbPlace(0f, 0f, 0f)
         set(value) {
             field = value
@@ -50,6 +52,7 @@ internal class SheetOrb(context: Context, orb: AssistantOrb) {
     val view: View = object : OrbView(context) {
         override val orb = orb
         override val seat get() = current
+        override val edge get() = towards
 
         init {
             isInvisible = true
@@ -70,6 +73,7 @@ internal class SheetOrb(context: Context, orb: AssistantOrb) {
 
     fun hold(place: OrbPlace) {
         stop()
+        towards = null
         current = place
         view.alpha = 1f
         view.isVisible = true
@@ -82,8 +86,10 @@ internal class SheetOrb(context: Context, orb: AssistantOrb) {
         view.isInvisible = true
     }
 
-    fun fly(target: OrbPlace, onEnd: () -> Unit = {}) {
+    /** It already turns on its way to an [edge], and has hardly any of that left to do there. */
+    fun fly(target: OrbPlace, edge: OrbEdge? = null, onEnd: () -> Unit = {}) {
         flight?.cancel()
+        towards = edge
         val from = current
         flight = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = TRAVEL_MS

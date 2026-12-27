@@ -143,6 +143,7 @@ internal class AssistantBubble(
             val center = view().center
             return OrbPlace(center.x, center.y, BUBBLE_DIAMETER * density)
         }
+    val edge get() = if (home.rightEdge) OrbEdge.RIGHT else OrbEdge.LEFT
 
     init {
         // Android keeps only a weak reference, and R8 drops a field that nothing else reads.
@@ -232,7 +233,7 @@ internal class AssistantBubble(
                     val ball = OrbPlace(0f, 0f, BUBBLE_DIAMETER * size * density)
                     val still = keyguard.isKeyguardLocked || look?.live?.isSilent == true
                     val spot = OrbPlace(spot.x, spot.y, BUBBLE_DIAMETER * density)
-                    orb.edge = if (home.rightEdge) OrbEdge.RIGHT else OrbEdge.LEFT
+                    orb.edge = this@AssistantBubble.edge
                     canvas.withScale(scale, scale) {
                         orb.draw(this, ball, drawingTime, frames, still, spot)
                     }

@@ -139,7 +139,7 @@ internal class AssistantSheet(
             card.drop {}
             landing = true
             assistant.bubble.refresh()
-            orb.fly(dock, ::left)
+            orb.fly(dock, assistant.bubble.edge, ::left)
         }
     }
 
