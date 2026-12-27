@@ -2,7 +2,7 @@ const int STEPS = 64;
 float2 hat(float3 p) {
     float crown = bucket(p, 0.5, 1.2, 0.91, 0.74, 0.07);
     float r = length(p.xz);
-    float y = p.y - 0.6 + 0.62 * max(r - 0.84, 0.0) - 0.5 * dot(lag.xz, p.xz) - 0.02 * sin(around(p) * 5.0) * smoothstep(0.9, 1.2, r);
+    float y = p.y - 0.6 + 0.62 * max(r - 0.84, 0.0) - 0.02 * sin(around(p) * 5.0) * smoothstep(0.9, 1.2, r);
     float brim = 0.75 * sheet(y, max(r - 1.2, 0.8 - r), 0.012);
     return near(float2(crown, 1.0), float2(brim, 2.0));
 }

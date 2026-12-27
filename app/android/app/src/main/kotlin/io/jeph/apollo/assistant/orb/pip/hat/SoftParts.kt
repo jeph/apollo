@@ -15,7 +15,6 @@ internal val EAR_FLAP = SoftPart(
         Point(x = 1.16f, y = -0.46f, z = 0.08f)
     ),
     sewn = 2,
-    stiffness = 26f,
     thickness = { 0.15f + 0.1f * smoothstep(0f, 0.5f, it) - 0.03f * smoothstep(0.8f, 1f, it) },
     flatX = 1.35f,
     flatZ = 0.75f
@@ -32,6 +31,7 @@ internal val FEZ_TASSEL = SoftPart(
         Point(x = 0.64f, y = 0.78f, z = 0.38f)
     ),
     sewn = 3,
+    give = 1.6f,
     thickness = {
         0.028f + 0.06f * smoothstep(0.62f, 0.7f, it) + 0.035f * smoothstep(0.7f, 1f, it)
     },
@@ -49,6 +49,7 @@ internal val GRADUATION_TASSEL = SoftPart(
         Point(x = 0.9f, y = 0.5f, z = 0.48f)
     ),
     sewn = 3,
+    give = 1.6f,
     thickness = {
         0.026f + 0.055f * smoothstep(0.66f, 0.72f, it) + 0.03f * smoothstep(0.72f, 1f, it)
     },
@@ -68,7 +69,7 @@ internal val ANTENNA = SoftPart(
         Point(x = 0.98f, y = 1.7f, z = 0f)
     ),
     sewn = 2,
-    stiffness = 70f,
+    give = 0.6f,
     thickness = { 0.03f },
     tip = 0.1f
 )
@@ -84,7 +85,7 @@ internal val WIZARD_CONE = SoftPart(
         Point(x = 0.52f, y = 1.9f, z = 0f)
     ),
     sewn = 2,
-    stiffness = 45f,
+    give = 0.7f,
     thickness = { taper(0.7f, 0.035f, 0.8f, it) }
 )
 
@@ -113,7 +114,6 @@ internal val JESTER_HORN = SoftPart(
         Point(x = 1.46f, y = 0.6f, z = 0.2f)
     ),
     sewn = 2,
-    stiffness = 16f,
     thickness = { taper(0.42f, 0.075f, 0.62f, it) },
     tip = 0.13f
 )
@@ -129,7 +129,6 @@ internal val JESTER_CREST = SoftPart(
         Point(x = 0.5f, y = 1.52f, z = 0.3f)
     ),
     sewn = 2,
-    stiffness = 22f,
     thickness = { taper(0.42f, 0.075f, 0.62f, it) },
     tip = 0.13f
 )
@@ -145,7 +144,6 @@ internal val SANTA_CONE = SoftPart(
         Point(x = 1.2f, y = 0.72f, z = 0.18f)
     ),
     sewn = 2,
-    stiffness = 12f,
     thickness = { taper(0.86f, 0.1f, 0.72f, it) },
     tip = 0.24f
 )
@@ -161,7 +159,6 @@ internal val NIGHTCAP_CONE = SoftPart(
         Point(x = -1.27f, y = 0.3f, z = 0.26f)
     ),
     sewn = 2,
-    stiffness = 5f,
     thickness = { taper(0.86f, 0.09f, 0.62f, it) },
     tip = 0.21f
 )
@@ -177,7 +174,7 @@ internal val EAR_UP = SoftPart(
         Point(x = -0.53f, y = 2.06f, z = 0f)
     ),
     sewn = 2,
-    stiffness = 48f,
+    give = 0.8f,
     thickness = { 0.11f + 0.115f * sin(EAR * it.pow(0.8f)) - 0.03f * it },
     flatZ = 1.7f
 )
@@ -193,7 +190,7 @@ internal val EAR_BENT = SoftPart(
         Point(x = 0.98f, y = 1.38f, z = 0.16f)
     ),
     sewn = 2,
-    stiffness = 34f,
+    give = 0.8f,
     thickness = { 0.11f + 0.115f * sin(EAR * it.pow(0.8f)) - 0.03f * it },
     flatZ = 1.7f
 )

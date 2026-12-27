@@ -2,7 +2,7 @@ const int STEPS = 64;
 float2 hat(float3 p) {
     float3 b = p;
     float up = clamp((p.y - 0.75) / 0.8, 0.0, 1.3);
-    b -= 1.3 * lag * up * up;
+    b -= 0.35 * sway * up * up;
     float band = bucket(p, 0.56, 1.04, 0.76, 0.74, 0.04);
     float i;
     float3 s = slice(b, 7.0, i);

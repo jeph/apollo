@@ -1,0 +1,4 @@
+half4 main(float2 position) {
+    float2 p = placeOf(position);
+    return greyed(withFront(head(p), p));
+}

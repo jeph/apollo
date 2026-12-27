@@ -20,8 +20,6 @@ internal class Point(var x: Float = 0f, var y: Float = 0f, var z: Float = 0f) {
         set(x + other.x * times, y + other.y * times, z + other.z * times)
 
     fun scale(by: Float) = set(x * by, y * by, z * by)
-
-    fun distanceTo(other: Point) = length(x - other.x, y - other.y, z - other.z)
 }
 
 /** Turns one after the other, the last one first. Angles are in radians. */

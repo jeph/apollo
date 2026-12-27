@@ -1,3 +1,0 @@
-float4 withHat(float4 c, float2 q) {
-    return c;
-}

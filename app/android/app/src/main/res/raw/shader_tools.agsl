@@ -1,0 +1,19 @@
+float2x2 turn(float a) {
+    return float2x2(cos(a), -sin(a), sin(a), cos(a));
+}
+
+float fall(float full, float gone, float x) {
+    return 1.0 - smoothstep(full, gone, x);
+}
+
+float bump(float x, float wide) {
+    return exp(-x * x / (wide * wide));
+}
+
+float4 over(float4 top, float4 under) {
+    return top + under * (1.0 - top.a);
+}
+
+float4 paint(float3 color, float alpha) {
+    return float4(color * alpha, alpha);
+}

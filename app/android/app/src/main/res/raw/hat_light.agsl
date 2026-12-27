@@ -1,0 +1,19 @@
+const float3 SUN = float3(-0.449, 0.679, 0.579);
+
+float2 onHead(float2 position) {
+    return float2(position.x - middle.x, middle.y - position.y) / radius;
+}
+
+// Where a line enters and leaves the box around the hat.
+float2 across(float3 from, float3 way, float margin) {
+    float3 safe = float3(
+        abs(way.x) < 0.0001 ? 0.0001 : way.x,
+        abs(way.y) < 0.0001 ? 0.0001 : way.y,
+        abs(way.z) < 0.0001 ? 0.0001 : way.z
+    );
+    float3 a = (hatLow - margin - from) / safe;
+    float3 b = (hatHigh + margin - from) / safe;
+    float3 first = min(a, b);
+    float3 last = max(a, b);
+    return float2(max(first.x, max(first.y, first.z)), min(last.x, min(last.y, last.z)));
+}

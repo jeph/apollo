@@ -135,7 +135,7 @@ class const PipHatPage({
                   ),
                 const ApolloSettingsNote(
                   'Pip wears it wherever you see it. A hat uses a little more '
-                  'battery while Pip moves, most of all during Live calls.',
+                  'battery, mostly while you move Pip.',
                 ),
               ],
             ),

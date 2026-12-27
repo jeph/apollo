@@ -50,18 +50,6 @@ const float3 MILK = float3(1.0, 0.95, 0.99);
 const float3 NIGHT = float3(0.08, 0.05, 0.2);
 const float3 DREAM = float3(0.66, 0.5, 1.0);
 
-float2x2 turn(float a) {
-    return float2x2(cos(a), -sin(a), sin(a), cos(a));
-}
-
-float fall(float full, float gone, float x) {
-    return 1.0 - smoothstep(full, gone, x);
-}
-
-float bump(float x, float wide) {
-    return exp(-x * x / (wide * wide));
-}
-
 float pixel() {
     return 2.0 / (side * bodyRatio);
 }
@@ -73,14 +61,6 @@ float cover(float d) {
 float pill(float2 p, float2 size) {
     float r = min(size.x, size.y);
     return length(max(abs(p) - size + r, 0.0)) - r;
-}
-
-float4 over(float4 top, float4 under) {
-    return top + under * (1.0 - top.a);
-}
-
-float4 paint(float3 color, float alpha) {
-    return float4(color * alpha, alpha);
 }
 
 float3 skin(float2 q) {
@@ -216,12 +196,15 @@ float4 dream(float2 p, float inward, float way) {
     return paint(DREAM, cover((d - 0.27) * tall) * dreaming * smoothstep(0.0, 0.2, way) * fall(0.65, 1.0, way));
 }
 
-// In the file of the hat, or of no hat.
-float4 withHat(float4 c, float2 q);
-
-half4 main(float2 position) {
+// With y pointing up and the middle of the bubble at 0.
+float2 placeOf(float2 position) {
     float2 p = (float2(position.x, side - position.y) / side * 2.0 - 1.0) / bodyRatio;
     p.y -= rise;
+    return p;
+}
+
+// Everything that a hat covers.
+float4 head(float2 p) {
     // It stays on its lowest point while it gets flatter or taller.
     float2 body = float2(p.x / (1.0 + widening * squash), (p.y + bodySize) / (1.0 - squash) - bodySize);
     float2 q = turn(lean) * body / bodySize;
@@ -233,13 +216,18 @@ half4 main(float2 position) {
     float front = step(r, 0.985);
     c = over(mouth(f - 0.6 * gaze - float2(0.0, -0.29)) * front, c);
     c = over(eyes(f) * front, c);
-    c = withGlow(c, r);
+    return withGlow(c, r);
+}
+
+float4 withFront(float4 c, float2 p) {
     float inward = 2.0 * handed - 1.0;
-    c = withHat(c, q);
     if (snore > 0.0) c = over(bubble(p, inward), c);
     c = withHands(c, p);
     if (max(dreams.x, dreams.y) > 0.0) c = over(dream(p, inward, dreams.x), over(dream(p, inward, dreams.y), c));
+    return c;
+}
 
+half4 greyed(float4 c) {
     float ash = 0.72 * dot(c.rgb, float3(0.25, 0.65, 0.1)) + 0.1 * c.a;
     c.rgb = mix(c.rgb, float3(ash), grey);
     return half4(c);

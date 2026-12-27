@@ -1,7 +1,7 @@
 const int STEPS = 64;
 float2 hat(float3 p) {
     float cone = bucket(p, 0.78, 1.88, 0.56, 0.03, 0.01);
-    float3 t = p - float3(0.0, 1.88, 0.0) - 0.7 * lag;
+    float3 t = p - float3(0.0, 1.88, 0.0);
     float a = atan(t.x, t.y), b = atan(t.z, length(t.xy));
     float tuft = 0.55 * (length(t) - 0.17 - 0.06 * sin(a * 9.0) * cos(b * 8.0));
     float i;

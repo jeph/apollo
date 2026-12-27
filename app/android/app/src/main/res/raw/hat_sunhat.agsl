@@ -3,7 +3,7 @@ float2 hat(float3 p) {
     float r = length(p.xz), a = around(p);
     float crown = carve(egg(p - float3(0.0, 0.66, 0.0), float3(0.76, 0.58, 0.76)), 0.62 - p.y, 0.04);
     float far = smoothstep(0.7, 1.4, r);
-    float y = p.y - 0.65 + 0.1 * far + 0.045 * sin(a * 4.0 + 0.7) * far - 1.6 * far * dot(lag, float3(p.x, 0.0, p.z)) - 0.7 * far * lag.y;
+    float y = p.y - 0.65 + 0.1 * far + 0.045 * sin(a * 4.0 + 0.7) * far - far * (0.3 * dot(sway.xz, p.xz) + 0.25 * sway.y);
     float brim = 0.7 * sheet(y, r - 1.4, 0.008);
     float ribbon = plate(float2(abs(r - 0.755) - 0.02, abs(p.y - 0.74) - 0.07)) - 0.015;
     float3 f = p - float3(0.44, 0.78, 0.66);

@@ -3,7 +3,7 @@ float2 hat(float3 p) {
     float a = around(p), rib = cos(a * 26.0);
     float cap = carve(length(p / float3(1.0, 1.13, 1.0)) - 1.08 - 0.014 * rib * smoothstep(1.15, 0.8, p.y), 0.4 - p.y, 0.05);
     float cuff = plate(float2(abs(length(p) - 1.1) - 0.02, abs(p.y - 0.44) - 0.09)) - 0.05 - 0.012 * rib;
-    float pom = furry(orb(p - float3(0.0, 1.4, 0.0) - 0.8 * lag, 0.25), p - lag);
+    float pom = furry(orb(p - float3(0.0, 1.4, 0.0), 0.25), p);
     return near(near(float2(cap, 1.0), float2(cuff, 2.0)), float2(0.8 * pom, 3.0));
 }
 float3 dye(float3 p, float m, inout float gloss) {

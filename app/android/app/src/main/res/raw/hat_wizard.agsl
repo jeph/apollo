@@ -2,7 +2,7 @@ const int STEPS = 40;
 float2 hat(float3 p) {
     float r = length(p.xz);
     float far = smoothstep(0.7, 1.3, r);
-    float y = p.y - 0.64 + 0.06 * far - 0.05 * far * sin(around(p) * 3.0 + 1.0) - 0.8 * far * dot(lag.xz, p.xz);
+    float y = p.y - 0.64 + 0.06 * far - 0.05 * far * sin(around(p) * 3.0 + 1.0);
     float brim = 0.72 * sheet(y, r - 1.24, 0.012);
     float2 t = tube(p);
     float cone = 0.75 * (max(t.x, 0.6 - p.y) - 0.012 * sin(t.y * 40.0) * smoothstep(0.3, 0.7, t.y));

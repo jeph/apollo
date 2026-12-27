@@ -4,28 +4,28 @@ package io.jeph.apollo.assistant.orb.pip.hat
  * The soft [parts] of a hat as the shader needs them: a smooth curve through the joints of each,
  * and a box around the whole hat. All of it is in the space of the hat.
  */
-internal class RopeShape(private val parts: List<SoftPart>) {
+internal class HatShape(private val parts: List<SoftPart>) {
     private val thickness = parts.map { part ->
         FloatArray(KNOTS) { part.thickness(it / (KNOTS - 1f)) }
     }
 
     /** Place and thickness of every knot. */
-    val knots = FloatArray(MAX_PARTS * KNOTS * CELL)
+    val knots = FloatArray(KNOT_VALUES)
 
     /** The way to the next knot, and 1 / its length squared. */
-    val ways = FloatArray(MAX_PARTS * KNOTS * CELL)
+    val ways = FloatArray(KNOT_VALUES)
 
     /** A ball around each half of every part. */
     val halves = FloatArray(MAX_PARTS * 2 * CELL)
     val low = FloatArray(AXES)
     val high = FloatArray(AXES)
 
-    fun update(box: HatBox, ropes: List<List<Point>>, slack: Float) {
+    fun update(box: HatBox, bent: List<List<Point>>, slack: Float) {
         box.axes.forEachIndexed { axis, range ->
             low[axis] = range.start
             high[axis] = range.endInclusive
         }
-        ropes.forEachIndexed { index, joints ->
+        bent.forEachIndexed { index, joints ->
             curve(index, joints)
             connect(index)
             val start = index * KNOTS
@@ -129,5 +129,6 @@ private const val KNOTS = 9
 private const val MAX_PARTS = 3
 private const val CELL = 4
 private const val RADIUS = 3
+internal const val KNOT_VALUES = MAX_PARTS * KNOTS * CELL
 private const val MARGIN = 0.03f
 private const val TINY = 0.00001f

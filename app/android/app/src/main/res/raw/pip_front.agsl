@@ -1,0 +1,3 @@
+half4 main(float2 position) {
+    return greyed(withFront(float4(0.0), placeOf(position)));
+}

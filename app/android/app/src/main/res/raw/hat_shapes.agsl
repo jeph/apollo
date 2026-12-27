@@ -2,10 +2,12 @@
 uniform float3x3 hatTurn;
 uniform float3 hatLow;
 uniform float3 hatHigh;
-uniform float lift;
-uniform float3 lag;
+// Which way cloth leans while the head moves.
+uniform float3 sway;
 uniform float spin;
-uniform float clock;
+// The middle of the head in the picture, and its radius there.
+uniform float2 middle;
+uniform float radius;
 // Three soft parts of 9 joints each, with their thickness. Each joint has the way to the next one
 // and 1 / its length squared, and each half of a part has a ball around it.
 uniform float4 joints[27];

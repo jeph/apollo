@@ -15,7 +15,7 @@ internal data class BubbleOutfit(val style: BubbleStyle, val hat: PipHat? = null
     val reach get() = worn?.let { inDp(it.side + ROOM_TO_SWING) } ?: 0
 
     /** How far it reaches above that. */
-    val headroom get() = worn?.let { inDp(it.top + ROOM_TO_JUMP) } ?: 0
+    val headroom get() = worn?.let { inDp(it.top + ROOM_TO_RISE) } ?: 0
 
     private fun inDp(headRadii: Float) = ceil(headRadii * PIP_SIZE * BUBBLE_RADIUS).toInt()
 
@@ -25,10 +25,10 @@ internal data class BubbleOutfit(val style: BubbleStyle, val hat: PipHat? = null
     }
 }
 
-/** From the centre of the bubble in dp, for the tallest hat while Pip tilts his head or jumps. */
+/** From the centre of the bubble in dp, for the tallest hat while Pip tilts his head or rises. */
 internal const val HAT_REACH = 70
 
 // Android lets no touch through the window of a docked bubble, so it has little room to spare.
 // These are in radii of Pip's head.
 private const val ROOM_TO_SWING = 0.15f
-private const val ROOM_TO_JUMP = 0.3f
+private const val ROOM_TO_RISE = 0.2f

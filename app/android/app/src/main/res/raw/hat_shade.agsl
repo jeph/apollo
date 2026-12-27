@@ -1,0 +1,28 @@
+// How far a hat can be from the skin that it shades.
+const float SHADE_REACH = 1.7;
+
+// How much of the light gets past the hat to a point on the head.
+float lightOn(float3 skinAt, float3 sun) {
+    float2 span = across(skinAt, sun, 0.3);
+    float t = max(0.05, span.x);
+    float lit = 1.0;
+    for (int i = 0; i < 8; i++) {
+        if (t > min(span.y, SHADE_REACH) || lit <= 0.0) break;
+        float d = hat(skinAt + sun * t).x;
+        lit = min(lit, 0.5 + 0.5 * d / (0.32 * t));
+        t += max(clamp(d, 0.03, 0.14), 0.7 * (d - 0.32 * t));
+    }
+    return smoothstep(0.0, 1.0, clamp(lit, 0.0, 1.0));
+}
+
+// What the hat leaves of the light on Pip's skin.
+half4 main(float2 position) {
+    float2 q = onHead(position);
+    float r2 = dot(q, q);
+    if (r2 >= 1.0) return half4(1.0);
+    // Everything happens in the space of the hat, where only the light and the eye turn.
+    float3 way = float3(q, sqrt(1.0 - r2)) * hatTurn;
+    float close = clamp(hat(1.09 * way).x / 0.09, 0.0, 1.0);
+    float3 light = mix(float3(0.5, 0.42, 0.7), float3(1.0), 0.35 + 0.65 * lightOn(way, SUN * hatTurn));
+    return half4(float4(light * mix(float3(0.62, 0.5, 0.78), float3(1.0), close), 1.0));
+}

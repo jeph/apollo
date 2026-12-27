@@ -50,6 +50,11 @@ internal class PipIdle(private val random: Random) {
     /** How much of the z's is there. */
     val dreaming get() = fade.shown * if (sleep.depth > 0f) sleep.depth else 1f
 
+    /** Of its nose or its dreams. */
+    val hasBubbles
+        get() = this[IdlePart.SNORE] > 0f ||
+            maxOf(whole(IdlePart.DREAM_ONE), whole(IdlePart.DREAM_TWO)) > 0f
+
     /** The smile goes as its eyes shut. */
     var drowsy = 0f
         private set

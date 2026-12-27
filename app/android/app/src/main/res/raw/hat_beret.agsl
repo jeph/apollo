@@ -1,6 +1,6 @@
 const int STEPS = 64;
 float2 hat(float3 p) {
-    float3 b = p - 0.9 * lag * smoothstep(0.6, 1.1, p.y);
+    float3 b = p - 0.15 * sway * smoothstep(0.6, 1.1, p.y);
     float top = egg(b - float3(0.1, 0.92, -0.02), float3(1.02, 0.31, 0.98)) + 0.012 * sin(around(p) * 9.0) * smoothstep(0.5, 0.95, length(b.xz));
     float band = plate(float2(abs(length(p) - 1.03) - 0.02, abs(p.y - 0.62) - 0.05)) - 0.025;
     float stalk = stick(b, float3(0.1, 1.2, 0.0), float3(0.15, 1.37, 0.0), 0.035);

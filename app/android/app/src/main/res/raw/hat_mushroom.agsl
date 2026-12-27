@@ -1,7 +1,7 @@
 const int STEPS = 64;
 const float3 SIZE = float3(1.32, 0.9, 1.26);
 
-float3 centred(float3 p) { return p - float3(0.0, 0.6, 0.0) - 0.5 * lag * smoothstep(0.6, 1.4, p.y); }
+float3 centred(float3 p) { return p - float3(0.0, 0.6, 0.0); }
 float spot(float3 way, float3 middle, float wide) {
     return fall(0.17 + wide, 0.24 + wide, length(way - middle));
 }
