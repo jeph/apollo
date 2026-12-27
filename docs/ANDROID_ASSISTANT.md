@@ -298,7 +298,6 @@ When you close the assistant after asking something, in a new chat or an earlier
 
 - A resting bubble never stands still. Its colours roll and its outline shifts slowly, and every 5 to 12 seconds it sloshes or swirls.
 - A resting bubble stops moving in Battery Saver, and on the edge of the screen also while the phone is locked. Every bubble stops when the screen is off or the phone's animations are off.
-- On Android 15 and later, the bubble on the edge of the screen tells Android how few frames it needs, so a screen that can refresh more slowly may do so.
 - The assistant role brings "Display over other apps" for Apollo, which the bubble needs. It needs no notification.
 
 ### Pip

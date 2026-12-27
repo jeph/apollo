@@ -72,6 +72,6 @@ internal class AssistantOrb(
             figure.jumpToMood()
         }
         figure.draw(canvas, place)
-        if (animate) figure.frameRate?.let(frames::pace)
+        if (animate) figure.frameRate?.let(frames::next)
     }
 }

@@ -77,14 +77,10 @@ internal class FrameLoop(private val view: View, private val draw: () -> Unit = 
             }
         }
 
-    /** Also lets the display slow down to [rate], so nothing else in the [view] may move faster. */
-    fun pace(rate: Int) {
-        if (!hurried && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            view.requestedFrameRate = even(rate)
-        }
-        next(rate)
-    }
-
+    /**
+     * Doesn't tell Android the [rate]. It would slow down everything else that Apollo shows, and
+     * some displays freeze for a moment whenever their refresh rate changes.
+     */
     fun next(rate: Int = FRAME_RATE) {
         // Android 17 can hold View.drawingTime a frame back, which would double the frame rate.
         val next = AnimationUtils.currentAnimationTimeMillis() +
