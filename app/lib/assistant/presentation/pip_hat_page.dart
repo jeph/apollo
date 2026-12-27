@@ -255,7 +255,7 @@ class _PipHatPageState() extends State<PipHatPage> {
     body: Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
           child: ApolloSearchField(controller: _query, hint: 'Search hats'),
         ),
         Expanded(
@@ -309,7 +309,9 @@ class const _HatList({
 }) extends StatelessWidget {
   static const _gap = 8.0;
   static const _leastTileWidth = 100.0;
-  static const EdgeInsets _padding = ApolloSettingsPage.padding;
+  static final EdgeInsets _padding = ApolloSettingsPage.padding.copyWith(
+    top: 10,
+  );
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
