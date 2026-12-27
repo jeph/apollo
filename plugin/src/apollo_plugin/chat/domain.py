@@ -5,6 +5,7 @@ import collections
 import dataclasses
 import datetime as dt
 import enum
+import itertools
 import re
 from typing import TYPE_CHECKING, Protocol, TypeAlias
 
@@ -1007,8 +1008,8 @@ class ChatService:
             self._finish_stopped_step(conversation_id, tool_finish)
             return
 
-        step = _build_finished_tool_step(turn, tool_finish)
-        self._record_and_enqueue_step(turn, step)
+        for step in _finish_tool_steps(turn, tool_finish):
+            self._record_and_enqueue_step(turn, step)
 
     def _finish_stopped_step(
         self, conversation_id: str, tool_finish: activity.ToolFinishInput
@@ -1021,10 +1022,10 @@ class ChatService:
             or turn.hermes_turn_id != tool_finish.turn_id
         ):
             return
-        step = _build_finished_tool_step(turn, tool_finish)
-        if step.step_id not in turn.steps:
+        finished = _finish_tool_steps(turn, tool_finish)
+        if any(step.step_id not in turn.steps for step in finished):
             return
-        turn.steps[step.step_id] = step
+        turn.steps.update((step.step_id, step) for step in finished)
         if turn.reply is not None:
             self._flush_scheduler.schedule_soon(lambda: self._correct_steps(turn))
 
@@ -1665,6 +1666,30 @@ def _build_finished_tool_step(
         result=tool_finish.result,
         error=activity.normalize_error_message(tool_finish.error),
     )
+
+
+def _finish_tool_steps(
+    turn: _ActiveTurnState,
+    tool_finish: activity.ToolFinishInput,
+) -> list[activity.ActivityStep]:
+    finished = _build_finished_tool_step(turn, tool_finish)
+    if tool_finish.tool_name != activity.SCRIPT_TOOL_NAME:
+        return [finished]
+    # Hermes tells when a script starts a tool, but not when that tool finishes.
+    pending_ids = set(
+        itertools.chain.from_iterable(turn.pending_tool_ids_by_name.values())
+    )
+    turn.pending_tool_ids_by_name.clear()
+    started = [step for step in turn.steps.values() if step.step_id in pending_ids]
+    settled = [
+        dataclasses.replace(step, status=activity.StepStatus.COMPLETED)
+        for step in started
+    ]
+    reported = tool_finish.script_tools_finished
+    if tool_finish.failed and (reported is None or reported < len(started)):
+        # A script runs its tools one after another, so only its last is cut off.
+        settled[-1:] = map(_stop_step, started[-1:])
+    return [*settled, finished]
 
 
 def _failure_superseded_by_success(

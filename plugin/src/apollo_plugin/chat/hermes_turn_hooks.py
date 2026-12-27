@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextvars
 import importlib
+import json
 import threading
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Protocol
@@ -20,6 +21,7 @@ if TYPE_CHECKING:
 _TEXT_DELTA_KIND = "text"
 _REASONING_DELTA_KIND = "reasoning"
 _HERMES_TOOL_STATUS_ERROR = "error"
+_HERMES_TOOL_STATUS_TIMEOUT = "timeout"
 _HERMES_TOOL_STATUS_CANCELLED = "cancelled"
 _DIRECT_TURN = contextvars.ContextVar[str | None]("apollo_direct_turn", default=None)
 _TURN_CALLBACK = "_stream_callback"
@@ -258,7 +260,10 @@ class HermesTurnHookBridge:
 
         status = payload.get("status")
         cancelled = status == _HERMES_TOOL_STATUS_CANCELLED
-        failed = cancelled or status == _HERMES_TOOL_STATUS_ERROR
+        failed = cancelled or status in (
+            _HERMES_TOOL_STATUS_ERROR,
+            _HERMES_TOOL_STATUS_TIMEOUT,
+        )
         error = (
             chat_domain.STOPPED_STEP_ERROR
             if cancelled
@@ -276,6 +281,9 @@ class HermesTurnHookBridge:
             failed=failed,
             error=error if failed else None,
             turn_id=_extract_non_empty_str(payload.get("turn_id")),
+            script_tools_finished=_script_tools_finished(
+                tool_name, payload.get("result")
+            ),
         )
         self._dispatch(lambda sink: sink.on_tool_finish(conversation_id, tool_finish))
 
@@ -319,6 +327,19 @@ def _step_result(tool_name: str, result: object) -> object:
     if tool_name in phone_result.TOOL_NAMES:
         return phone_result.for_step(result)
     return result
+
+
+def _script_tools_finished(tool_name: str, result: object) -> int | None:
+    if tool_name != activity.SCRIPT_TOOL_NAME or not isinstance(result, str):
+        return None
+    try:
+        report = json.loads(result)
+    except ValueError:
+        return None
+    if not isinstance(report, Mapping):
+        return None
+    count = report.get("tool_calls_made")
+    return count if isinstance(count, int) else None
 
 
 def _extract_non_empty_str(raw: object) -> str | None:

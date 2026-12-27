@@ -912,6 +912,28 @@ _FOUND_TRAINS = activity.ToolFinishInput(
 )
 
 
+def _run_script_with_tools(
+    service: chat_domain.ChatService, conversation_id: str
+) -> None:
+    service.on_tool_start(
+        conversation_id,
+        activity.ToolStartInput(
+            tool_name="execute_code", tool_call_id="script", turn_id="turn"
+        ),
+    )
+    for tool_name, arguments in (
+        ("web_extract", '{"urls":["https://a.example"]}'),
+        ("terminal", '{"command":"date"}'),
+        ("web_extract", '{"urls":["https://b.example"]}'),
+    ):
+        service.on_tool_start(
+            conversation_id,
+            activity.ToolStartInput(
+                tool_name=tool_name, arguments=arguments, turn_id="turn"
+            ),
+        )
+
+
 class TestUnfinishedReplies:
     async def test_should_keep_the_text_and_activity_of_a_stopped_reply(self) -> None:
         scheduler = _ManualFlushScheduler()
@@ -1004,6 +1026,44 @@ class TestUnfinishedReplies:
                 error=chat_domain.STOPPED_STEP_ERROR,
             ),
         )
+
+    async def test_should_correct_the_tools_of_a_script_that_reports_after_a_stop(
+        self,
+    ) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, _, publisher, log = _build_service(scheduler=scheduler)
+
+        await service.on_turn_started("news", client_message_id="ask")
+        _run_script_with_tools(service, "news")
+        await service.stop_turn("news", sender=_DEFAULT_SENDER)
+        await service.on_turn_completed("news", chat_domain.TurnStatus.STOPPED)
+        service.on_tool_finish(
+            "news",
+            activity.ToolFinishInput(
+                tool_name="execute_code",
+                tool_call_id="script",
+                duration_ms=900,
+                failed=True,
+                error="Interrupted",
+                turn_id="turn",
+                script_tools_finished=2,
+            ),
+        )
+        await scheduler.run_immediate()
+
+        (kept,) = log.events.values()
+        assert publisher.messages[-1] == kept
+        assert kept.steps is not None
+        assert [(step.step_id, step.status, step.error) for step in kept.steps] == [
+            ("script", activity.StepStatus.FAILED, "Interrupted"),
+            ("tool-turn-1", activity.StepStatus.COMPLETED, None),
+            ("tool-turn-2", activity.StepStatus.COMPLETED, None),
+            (
+                "tool-turn-3",
+                activity.StepStatus.FAILED,
+                chat_domain.STOPPED_STEP_ERROR,
+            ),
+        ]
 
     async def test_should_not_miss_a_result_that_arrives_while_the_stop_is_sent(
         self,
@@ -1665,6 +1725,147 @@ class TestChatServiceTurnFailure:
         final_step_idx = publisher.timeline.index(publisher.steps[-1])
         final_msg_idx = publisher.timeline.index(publisher.messages[-1])
         assert final_step_idx < final_msg_idx
+
+    async def test_should_finish_the_tools_a_script_ran_when_the_script_finishes(
+        self,
+    ) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, _, publisher, _ = _build_service(scheduler=scheduler)
+
+        await service.on_turn_started("news", client_message_id="ask")
+        _run_script_with_tools(service, "news")
+        await scheduler.run_immediate()
+        publisher.steps.clear()
+        service.on_tool_finish(
+            "news",
+            activity.ToolFinishInput(
+                tool_name="execute_code",
+                tool_call_id="script",
+                duration_ms=10300,
+                turn_id="turn",
+            ),
+        )
+        await scheduler.run_immediate()
+
+        assert [event.step for event in publisher.steps] == [
+            activity.ActivityStep(
+                "tool-turn-1",
+                activity.StepKind.TOOL,
+                activity.StepStatus.COMPLETED,
+                tool_name="web_extract",
+                arguments='{"urls":["https://a.example"]}',
+            ),
+            activity.ActivityStep(
+                "tool-turn-2",
+                activity.StepKind.TOOL,
+                activity.StepStatus.COMPLETED,
+                tool_name="terminal",
+                arguments='{"command":"date"}',
+            ),
+            activity.ActivityStep(
+                "tool-turn-3",
+                activity.StepKind.TOOL,
+                activity.StepStatus.COMPLETED,
+                tool_name="web_extract",
+                arguments='{"urls":["https://b.example"]}',
+            ),
+            activity.ActivityStep(
+                "script",
+                activity.StepKind.TOOL,
+                activity.StepStatus.COMPLETED,
+                duration_ms=10300,
+                tool_name="execute_code",
+            ),
+        ]
+
+    @pytest.mark.parametrize("reported", [2, None])
+    async def test_should_tell_which_tool_a_broken_off_script_was_running(
+        self, reported: int | None
+    ) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, _, publisher, _ = _build_service(scheduler=scheduler)
+
+        await service.on_turn_started("news", client_message_id="ask")
+        _run_script_with_tools(service, "news")
+        await scheduler.run_immediate()
+        publisher.steps.clear()
+        service.on_tool_finish(
+            "news",
+            activity.ToolFinishInput(
+                tool_name="execute_code",
+                tool_call_id="script",
+                duration_ms=300000,
+                failed=True,
+                error="Script timed out",
+                turn_id="turn",
+                script_tools_finished=reported,
+            ),
+        )
+        await scheduler.run_immediate()
+
+        assert [
+            (event.step.step_id, event.step.status, event.step.error)
+            for event in publisher.steps
+        ] == [
+            ("tool-turn-1", activity.StepStatus.COMPLETED, None),
+            ("tool-turn-2", activity.StepStatus.COMPLETED, None),
+            (
+                "tool-turn-3",
+                activity.StepStatus.FAILED,
+                chat_domain.STOPPED_STEP_ERROR,
+            ),
+            ("script", activity.StepStatus.FAILED, "Script timed out"),
+        ]
+
+    async def test_should_finish_the_tools_that_ran_before_a_script_crashed(
+        self,
+    ) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, _, publisher, _ = _build_service(scheduler=scheduler)
+
+        await service.on_turn_started("news", client_message_id="ask")
+        _run_script_with_tools(service, "news")
+        await scheduler.run_immediate()
+        publisher.steps.clear()
+        service.on_tool_finish(
+            "news",
+            activity.ToolFinishInput(
+                tool_name="execute_code",
+                tool_call_id="script",
+                duration_ms=900,
+                failed=True,
+                error="ValueError: page is empty",
+                turn_id="turn",
+                script_tools_finished=3,
+            ),
+        )
+        await scheduler.run_immediate()
+
+        assert [
+            (event.step.step_id, event.step.status) for event in publisher.steps
+        ] == [
+            ("tool-turn-1", activity.StepStatus.COMPLETED),
+            ("tool-turn-2", activity.StepStatus.COMPLETED),
+            ("tool-turn-3", activity.StepStatus.COMPLETED),
+            ("script", activity.StepStatus.FAILED),
+        ]
+
+    async def test_should_keep_the_tools_of_a_running_script_running(self) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, _, publisher, _ = _build_service(scheduler=scheduler)
+
+        await service.on_turn_started("news", client_message_id="ask")
+        _run_script_with_tools(service, "news")
+        await scheduler.run_immediate()
+
+        assert [
+            (event.step.step_id, event.step.status) for event in publisher.steps
+        ] == [
+            ("script", activity.StepStatus.RUNNING),
+            ("tool-turn-1", activity.StepStatus.RUNNING),
+            ("tool-turn-2", activity.StepStatus.RUNNING),
+            ("tool-turn-3", activity.StepStatus.RUNNING),
+        ]
 
     async def test_should_match_tool_calls_without_ids_and_report_failed_tool_steps(
         self,

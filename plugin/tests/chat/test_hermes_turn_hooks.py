@@ -502,6 +502,45 @@ class TestHermesTurnHookBridge:
             )
         ]
 
+    @pytest.mark.parametrize(
+        ("status", "result", "expected_count"),
+        [
+            ("error", '{"status": "interrupted", "tool_calls_made": 2}', 2),
+            ("error", '{"status": "error", "tool_calls_made": 0}', 0),
+            ("timeout", "Tool execution timed out after 420s", None),
+            ("timeout", "null", None),
+        ],
+    )
+    async def test_should_tell_how_many_tools_of_a_failed_script_finished(
+        self, status: str, result: str, expected_count: int | None
+    ) -> None:
+        bridge, sink = _bound_bridge("trip")
+
+        bridge.handle_post_tool_call(
+            tool_name="execute_code",
+            tool_call_id="script",
+            status=status,
+            error_message="Interrupted",
+            result=result,
+            duration_ms=900,
+        )
+        await asyncio.sleep(0)
+
+        assert sink.tool_finishes == [
+            (
+                "trip",
+                activity.ToolFinishInput(
+                    tool_name="execute_code",
+                    tool_call_id="script",
+                    result=result,
+                    duration_ms=900,
+                    failed=True,
+                    error="Interrupted",
+                    script_tools_finished=expected_count,
+                ),
+            )
+        ]
+
     async def test_should_forward_tool_start_and_post_tool_call_ignoring_hermes_root_id(
         self,
     ) -> None:

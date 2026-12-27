@@ -7,6 +7,7 @@ import json
 MAX_STEP_TEXT_BYTES = 64 * 1024
 MAX_ERROR_MESSAGE_LENGTH = 512
 TRUNCATION_SUFFIX = "…"
+SCRIPT_TOOL_NAME = "execute_code"
 
 
 class StepKind(enum.StrEnum):
@@ -64,6 +65,7 @@ class ToolFinishInput:
     failed: bool = False
     error: str | None = None
     turn_id: str | None = None
+    script_tools_finished: int | None = None
 
 
 def normalize_error_message(raw: str | None) -> str | None:
