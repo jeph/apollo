@@ -12,6 +12,7 @@ import 'package:apollo/live/domain/voice_event.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../live/domain/fake_headset.dart';
 import '../../live/domain/fake_live_microphone.dart';
 import '../../live/domain/fake_telling_judge.dart';
 import '../../live/domain/fake_timers.dart';
@@ -43,6 +44,7 @@ void main() {
       live: AssistantLive(
         platform: platform,
         microphone: FakeLiveMicrophone(),
+        headset: FakeHeadset(),
         service: stack.service,
         introduction: MemoryLiveIntroductionRepository(isAccepted: true),
         openChat: (conversationId) => HermesLiveChat.open(

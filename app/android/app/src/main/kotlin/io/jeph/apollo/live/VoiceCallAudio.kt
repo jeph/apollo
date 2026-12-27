@@ -22,7 +22,11 @@ private val DEVICES_BY_PREFERENCE = listOf(
 private val PHONE_CALL_MODES =
     setOf(AudioManager.MODE_RINGTONE, AudioManager.MODE_CALL_SCREENING, AudioManager.MODE_IN_CALL)
 
-internal class VoiceCallAudio(private val context: Context) : CallAudio {
+internal class VoiceCallAudio(
+    private val context: Context,
+    /** Android would end what the button of a headset started if Apollo chose a device itself. */
+    private val usesHeadsetButton: () -> Boolean
+) : CallAudio {
     private val audio = requireNotNull(context.getSystemService(AudioManager::class.java))
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
         .setAudioAttributes(
@@ -87,7 +91,7 @@ internal class VoiceCallAudio(private val context: Context) : CallAudio {
 
     private fun enterCall() {
         audio.mode = AudioManager.MODE_IN_COMMUNICATION
-        route.open()
+        if (!usesHeadsetButton()) route.open()
     }
 
     private fun leaveCall() {

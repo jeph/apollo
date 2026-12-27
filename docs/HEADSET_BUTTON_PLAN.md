@@ -1,6 +1,6 @@
 # Headset button plan
 
-Status: planned, not built. The start, the second press and the locked phone [worked on an emulator](#tested-so-far) with a virtual headset. No real headset has been tried, because there is none yet. That comes [once there is one](#5-physical-headsets).
+Status: built and [tested on an emulator](#tested) with a virtual headset. It is off at first. No real headset has been tried, because there is none yet. That comes [once there is one](#next). [Some of the plan](#not-built-yet) isn't built.
 
 Press the assistant button of a Bluetooth headset and talk to Apollo, with the phone in your pocket. Press it again to hang up.
 
@@ -47,33 +47,27 @@ A phone call and a disconnected headset make no sound.
 
 ### Which chat
 
-- A call gets a new chat.
-- It continues the chat of the last headset call if that ended less than 10 minutes ago, or if Hermes is still working there.
-- It never uses the chat that happens to be open in Apollo.
+Each call gets a new chat. It never uses the chat that happens to be open in Apollo.
 
 ### Locked phone
 
 - **Use while locked** is off at first. The press then plays the problem sound.
 - When it is on, anyone who holds the headset can ask Hermes and hear the answers. The setting has to say so.
-- Approvals, screen questions and phone control still need the phone unlocked. The voice says to unlock it instead of pointing at buttons.
+- Approvals, screen questions and phone control still need the phone unlocked. The voice doesn't know yet that the phone is locked, so it can still point at buttons.
 
 ### Settings
 
-In **Settings → Assistant → Live → Headset button**:
+In **Settings → Assistant → Live**:
 
-| Setting | Choices | At first |
-| --- | --- | --- |
-| Headset button | On, off | Off |
-| Use while locked | On, off | Off |
-| Continue the last headset chat | Never, 5, 10 or 30 minutes, 1 hour | 10 minutes |
-| Hang up when it's quiet | 30 seconds, 1, 2, 5, 10, 15 or 30 minutes, never | 30 seconds |
+| Setting | At first |
+| --- | --- |
+| Headset button | Off |
+| Use while locked | Off, and only shown when the button is on |
 
-Turning it on does the whole setup, because nothing can be asked later with the phone in a pocket:
-
-1. Live's own introduction and the microphone, if they are still missing.
-2. The "Nearby devices" permission (`BLUETOOTH_CONNECT`).
-3. Which app gets the button. Being the default assistant isn't enough: Android shows a chooser, or uses an app chosen before, often Google's. Apollo checks which app it is and explains how to change it.
-4. What to set on the headset. The button has to call the phone's own assistant, not a certain one such as ChatGPT, Google Assistant or Alexa. On AirPods, the stem has to be Siri, not noise control.
+- Turning it on asks for Android's "Nearby devices" permission (`BLUETOOTH_CONNECT`).
+- Live's own introduction and the microphone question come with the first call on the phone, so the setting says to make one first.
+- Being the default assistant isn't enough for the button. Android asks which app to open at the first press, or uses an app chosen before, often Google's.
+- The button has to call the phone's own assistant, not a certain one such as ChatGPT, Google Assistant or Alexa. On AirPods, the stem has to be Siri, not noise control.
 
 Until it is on, Apollo doesn't offer itself to Android for the button.
 
@@ -89,8 +83,9 @@ The same for every headset:
 4. One second after the press, it calls `startVoiceRecognition()` again. This opens the microphone audio and [tells the headset](#why-it-starts-twice) that an assistant is on.
 5. Once this audio is connected, the sound plays and the call listens.
 
-- On the emulator, the audio was on 1.6 seconds after the press.
-- If the audio doesn't connect, there is no call and the problem sound plays.
+- On the emulator, the audio was on 1 second after the press, and the call listened after about 2.
+- If the audio doesn't connect within 5 seconds of the press, there is no call and the problem sound plays.
+- Step 4 waits for the audio of step 3 to close and tries again every 0.1 seconds if Android refuses.
 - Apollo can pass any connected headset in step 3, because Android uses the one that asked. `ACTION_AUDIO_STATE_CHANGED` names it for step 4.
 - The audio of step 3 can connect and disconnect for a moment. That neither starts nor ends the call.
 - A second press before step 4 arrives as another `ACTION_VOICE_COMMAND`. Apollo answers it as in step 3 and drops step 4, so there is no call.
@@ -98,7 +93,7 @@ The same for every headset:
 
 ### Only from Android's Bluetooth
 
-The activity requires the permission `BLUETOOTH_PRIVILEGED`. Android's Bluetooth service has it, and an app from the store can't get it. On the emulator, Android opened Apollo's stand-in for the headset and refused another app, both with its name and without.
+The activity requires the permission `BLUETOOTH_PRIVILEGED`. Android's Bluetooth service has it, and an app from the store can't get it. On the emulator, Android opened Apollo for the headset and refused another app.
 
 An app that sends `ACTION_VOICE_COMMAND` itself is refused as well while Apollo has the button. LibrePods does that for AirPods.
 
@@ -113,7 +108,8 @@ This needs nothing special. With a PIN set and the screen off, the press opened 
 
 - When Apollo ends the call itself, after silence or a problem, it plays the sound and calls `stopVoiceRecognition()`. The audio closes and step 2 follows.
 - A phone call needs no code of its own. Android closed the audio when the phone rang.
-- A short dropout of the audio also hangs up. The next press continues the same chat.
+- A short dropout of the audio also hangs up.
+- The sounds at the end play like music, because the headset's call audio is closed by then.
 
 ### Why it starts twice
 
@@ -134,16 +130,19 @@ The firmware of Ear (note) 1.0.2.85 and Ear (3) 1.0.1.69 needs that message, or 
 - `stopVoiceRecognition()` alone isn't enough in step 3. Before Android 16 QPR2 it doesn't clear the headset's request, and Android then answers step 4 with `OK` too.
 - If real headsets turn out not to need this, step 3 and the wait can go. The call then listens about a second sooner.
 
-### Changes in Apollo
+### Where it is in the code
 
-| Part | Change |
+| Part | What it does |
 | --- | --- |
-| `AndroidManifest.xml` | An activity for `ACTION_VOICE_COMMAND` that requires `BLUETOOTH_PRIVILEGED`, disabled until the setting is on, and `BLUETOOTH_CONNECT` |
-| `live/VoiceCallAudio.kt`, `CallRoute.kt` | A second kind of `CallAudio` for headset calls. It must never call `setCommunicationDevice()`, because Android would treat that as a phone call and end the session |
-| `live/LiveMicrophone.kt` | Which audio a call uses, and hanging up when the headset's audio disconnects |
-| `assistant_live.dart` | Starting without a sheet, on a locked phone too, and choosing the chat. Today, a call that can't start says so only in an open sheet or in Apollo |
-| `live_settings.dart` | The new settings. Quiet times are only shown in whole minutes today |
-| The plugin's `voice_prompt.py` | Telling the voice that the phone is locked |
+| `android/.../headset/HeadsetSession.kt` | The steps above, without any Android in it |
+| `BluetoothHeadsetLink.kt`, `HeadsetButtonActivity.kt` | Android's Bluetooth and the press |
+| `HeadsetHost.kt` | Connects both with the Flutter side, and starts Apollo if it isn't running |
+| `live/VoiceCallAudio.kt` | A headset call never calls `setCommunicationDevice()`, because Android would treat that as a phone call and end the session |
+| `lib/live/domain/headset_button.dart`, `assistant_live.dart` | Starting without a sheet, on a locked phone too, and hanging up |
+
+### Apollo in the background
+
+Apollo closes its connection to Hermes after 30 seconds in the background. A press used to trust the closed connection, so the call ended at once. It now connects again first. This only showed when testing with Apollo closed for a while.
 
 ## Other headsets
 
@@ -170,23 +169,30 @@ These come from the makers' guides and users' reports, not from tests.
 
 Some headsets may ignore the button during a session, although Android told them about it. The call still ends after 30 seconds of silence, when the headset is turned off or disconnected, and from the phone. Apollo doesn't keep a list of headsets.
 
-## Tested so far
+## Tested
 
-On an Android 16 emulator on 2026-12-27, with a throwaway app and a virtual headset made with [Bumble](https://github.com/google/bumble). Android's own Bluetooth service handled the button.
+On an Android 16 emulator on 2026-12-27, with the whole app, a scripted voice in place of OpenAI's and a virtual headset made with [Bumble](https://github.com/google/bumble). Android's own Bluetooth service handled the button.
 
 | Case | Result |
 | --- | --- |
-| Starting once | The audio was on after half a second. Android answered `OK` and sent no `+BVRA: 1` |
-| Starting twice, as planned | `+BVRA: 1` came 1.1 seconds after the press and the audio was on after 1.6 seconds |
-| Second press, both as `AT+BVRA=0` and `AT+BVRA=1` | The audio closed at once |
-| Locked with the screen off | Worked, also when the app wasn't the default assistant |
-| App not running | Worked |
+| Press | `+BVRA: 1` came 1 second after the press. The call listened about a second later, and the app in front stayed there |
+| Second press, both as `AT+BVRA=0` and `AT+BVRA=1` | The audio closed at once and the call was over |
+| Second press after 0.6 seconds | No call started |
+| Second press just as the audio opened | The call was over |
+| A stop after 0.3 seconds, as a released button might send | Ignored. The call started |
+| Apollo in the background for 45 seconds, or not running | The call started |
+| Locked with a PIN and the screen off | With **Use while locked**, the call worked, Android didn't mute the microphone and the screen stayed off. Without it, no call started |
+| Quiet for 30 seconds | Hung up |
+| Phone rings, or the headset is switched off | Hung up |
+| Hang up at the bubble | The headset's audio closed too |
+| Hang up on the phone 0.3 to 0.95 seconds after the press | No call, and the next press worked |
+| No internet | The problem sound after 1.5 seconds. The first press after it was back worked |
+| The assistant's sheet open | It closed and the call started |
+| A Live call from the phone is already on | It stayed as it was |
+| The sounds at the end | They arrived at the headset |
 | Another app sending `ACTION_VOICE_COMMAND` | Refused |
-| Phone rings | The audio closed |
 | Several apps for the button | Android asked which one, and **Always** kept the choice |
-| Nobody answers the headset | Android sent `ERROR` after 5 seconds. Its source says that it takes no other press meanwhile |
-
-A second press before step 4 still has to be tried. The throwaway app didn't drop step 4, so its call started after all.
+| "Nearby devices" refused | The setting stayed off and said what to allow |
 
 The emulator has no Bluetooth microphone for apps, so the recordings came from the phone's own. **Whether the sound goes through the headset is still open.**
 
@@ -202,53 +208,22 @@ All of these need a physical phone and headset:
 - Does the Ear (note)'s Super Mic work during a session? The Nothing app only describes it for calls.
 - Cars send the same command. Try one before promising it.
 
-## Tasks
+## Not built yet
 
-Tasks 1 to 4 need only the emulator. The setting stays off at first, so nothing changes for anyone meanwhile.
+- Continuing the last headset chat. The plan: if that call ended less than 10 minutes ago, or if Hermes is still working there, with a setting for the time.
+- A setting for how long a headset call may be quiet. It is always 30 seconds.
+- Telling the voice that the phone is locked, so that it says to unlock it instead of pointing at buttons.
+- Checking in the settings which app gets the button.
+- The virtual headset as a command of `apollo-dev`. The tests above used a script outside this repository, so nobody can repeat them from here yet. It would add Bumble to the test tools.
 
-### 1. Press to talk
+## Next
 
-The virtual headset in `apollo-dev`, the activity, the headset audio, starting and hanging up, the sounds, and new chats. Unlocked phone only.
-
-### 2. Setup and settings
-
-The settings page with its setup steps, and the check which app gets the button.
-
-### 3. Endings and chats
-
-The shorter quiet time and continuing the last headset chat.
-
-### 4. Locked phone
-
-**Use while locked**, and what the voice says about approvals and the screen.
-
-### 5. Physical headsets
-
-Once there is one, with Ear (note), AirPods and a Sony WH-1000XM as far as they are at hand:
+Once there is a headset, with Ear (note), AirPods and a Sony WH-1000XM as far as they are at hand:
 
 - Whether the sound comes from the headset's microphone and goes to the headset. This comes first, because a call is of little use without it.
 - Press, release, second press after 0.5, 2 and 10 seconds.
 - Unlocked, and locked with the screen off.
 - Taking the headset off, a phone call, and music playing before.
+- Connected to two devices.
 
 If a second press does nothing on a headset, silence and disconnecting are left there. Decide then whether that is enough.
-
-### 6. Finish
-
-The assistant guide with the headsets that were tried, and the README.
-
-## Testing
-
-- Unit tests with a fake headset cover the rule: connected then disconnected, never connected, a press while starting and a press during a call.
-- `apollo-dev voice` covers silence and the chat choice.
-- A virtual headset in `apollo-dev` presses the button on the emulator, so that this can be tested again without hardware. It adds Bumble as a dependency of the test tools only.
-- The sound and each real headset's button need a physical phone.
-
-| Case | Expected |
-| --- | --- |
-| Second press while the voice talks | Silence at once, the call is over |
-| Second press while Hermes works | The call is over, Hermes goes on, the next press continues that chat |
-| No internet or Hermes not reachable | The problem sound within 10 seconds |
-| The connection is lost during a call | The problem sound, the call is over |
-| A Live call from the phone is already on | It stays as it is |
-| Headset connected to two devices | The press reaches Apollo only when the headset picks the phone |

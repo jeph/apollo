@@ -29,6 +29,21 @@ In Live you talk with an OpenAI voice in real time. It handles small talk itself
 - The voice calls itself Apollo, or whatever you enter in **Settings → Agent name**. That counts from the next call too.
 - To change how it talks, such as its tone or pace, set `voice.instructions` [in Hermes](../README.md#live-and-your-chatgpt-sign-in). They don't change what it hands to Hermes or what it asks you before.
 
+### Headset button
+
+The assistant button of a Bluetooth headset can start a call, with the phone in your pocket. Press it again to hang up. This has only been tried with a simulated headset so far, so it may not work with yours.
+
+1. Make one Live call on the phone first, for Apollo's introduction and the microphone.
+2. Turn on **Headset button** in **Settings → Assistant → Live** and allow "Nearby devices".
+3. In the headset's own app, let the button call the phone's assistant, not Google Assistant, Alexa or ChatGPT.
+4. Press the button. If Android asks what to open, choose Apollo and **Always**.
+
+- Wait for the sound that says Apollo listens, about two seconds after the press. Two other sounds say that the call has ended or that there was a problem. Open the assistant to see what the problem was.
+- Every call starts a new chat.
+- The call also ends after 30 seconds in which nobody talks, when the headset disconnects and when somebody calls you. Hermes finishes what it's doing.
+- **Use while locked** also lets the button work on a locked phone. Anyone with your headset can then ask Hermes and hear the answers. Approvals, your screen and phone control still need the phone unlocked.
+- Android keeps the choice of app. If Google opens instead, clear its choice under **Open by default** in Android's settings for that app.
+
 ### The bubble
 
 This is the classic style. [Pip](#pip) shows the same with a face and two hands.
@@ -113,8 +128,9 @@ If [phone control](#phone-control) is on, Hermes can use other apps during a cal
 - **To keep the bubble**, tap it and then the red phone. It stays where it is, and a tap opens the assistant. If you do this over Apollo itself, the bubble is back once you leave Apollo.
 - **To remove the bubble too**, drag it onto the X. The power button brings it back.
 - You can also hold the power button, or tap **Hang up** in the notification "Live is on", which also shows on the lock screen.
+- A call from the [headset button](#headset-button) ends with a second press.
 - Locking the phone doesn't end a call. The voice still listens and tells you results.
-- **Hang up when it's quiet** in **Settings → Assistant → Live** ends a call after two minutes in which nobody talks or types, also while you're muted. Choose another time there, from one minute to 30, or **Never**. A short message says so. Touching the assistant counts as activity. Hermes working, a waiting result, a phone call and a pause for other sound don't count as quiet.
+- **Hang up when it's quiet** in **Settings → Assistant → Live** ends a call after two minutes in which nobody talks or types, also while you're muted. Choose another time there, from one minute to 30, or **Never**. A short message says so. Calls from the headset button always end after 30 seconds, with a sound. Touching the assistant counts as activity. Hermes working, a waiting result, a phone call and a pause for other sound don't count as quiet.
 
 ### What it costs
 
@@ -384,6 +400,7 @@ Run from 2026-12-23 to 2026-12-26 on Android 17 emulators, with a real Hermes an
 | Live, screen | Asked about the screen during a call, Hermes looked and the voice told its answer. In real calls, the voice handed over every question about the screen without guessing or asking to be shown it |
 | Live, interruptions | A phone call and another app's sound paused the call. It went on by itself after the phone call and with a tap after the sound, also when the other app had taken the sound only for a while or took it right back. A tap didn't take it from a phone call. After a few seconds offline, the same call went on |
 | Live, ending | The X, the power button and the notification ended calls. A quiet call ended after two minutes, but not while Hermes worked or other sound played |
+| Live, headset button | On Android 16 with a simulated headset, a press started a call and another one ended it, also with the phone locked and with Apollo not running. The [plan](HEADSET_BUTTON_PLAN.md#tested) lists every case. No real headset has been tried |
 | Live, OpenAI's voice | Real calls ran from scripts and with the whole app. The voice told results by itself, and Apollo noticed when it hadn't |
 | Screen | Hermes looked at Chrome in 0.2 seconds. Apollo was not in the picture. An app that blocks screenshots was reported as blocked |
 | Screen, from the bubble | On Android 16 and 17, Hermes looked at the home screen and at Chrome with its keyboard open in about 0.1 seconds. No Apollo bubble was in the picture and typing went on. Nothing was shared with the phone locked, the screen off or Apollo in front |
@@ -423,6 +440,7 @@ Run from 2026-12-23 to 2026-12-26 on Android 17 emulators, with a real Hermes an
 ## Still to test
 
 - Live on a physical phone: whether the voice hears itself over the speaker, headphones and Bluetooth, real voices, accents and background noise.
+- The headset button with a real headset: whether the voice hears you through its microphone, and whether the second press hangs up.
 - Starting Live with the plugin's own ChatGPT sign-in. The tests used other ways to reach OpenAI.
 - Battery and data use of long calls.
 - What happens when the ChatGPT allowance runs out during a call.

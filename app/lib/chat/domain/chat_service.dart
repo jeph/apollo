@@ -502,6 +502,13 @@ final class ChatService({
 
   ChatConnectionSnapshot get connectionSnapshot => _connectionSnapshot;
 
+  /// Whether Hermes can be asked right now. The [connectionSnapshot] doesn't
+  /// tell while Apollo has let the connection go in the background.
+  bool get isConnected =>
+      !_backgroundSuspended &&
+      _isGatewayConnected &&
+      _connectionSnapshot.isConnected;
+
   Stream<ChatGatewayConnectionState> get connectionStates =>
       _gatewayClient.connectionStates;
 
@@ -648,7 +655,7 @@ final class ChatService({
     }
     final target = _activeTarget;
     if (target == null) return;
-    if (_sessionReady) {
+    if (isConnected) {
       await _refreshNetwork(target);
       return;
     }
@@ -662,10 +669,12 @@ final class ChatService({
   }
 
   Future<void> reconnectNow() async {
+    if (_backgroundDisconnectFuture case final disconnect?) await disconnect;
+    _backgroundSuspended = false;
     final target = _activeTarget;
     if (target == null ||
         _refusedDeviceId != null ||
-        _sessionReady ||
+        isConnected ||
         _connectTask != null) {
       return;
     }
@@ -693,7 +702,7 @@ final class ChatService({
         (network == ChatNetwork.unknown && previous != ChatNetwork.offline)) {
       return;
     }
-    if (_sessionReady) {
+    if (isConnected) {
       _gatewayClient.checkConnection();
       return;
     }
@@ -1368,16 +1377,13 @@ final class ChatService({
   bool _isTargetStale(ChatGatewayTarget target) =>
       !identical(_activeTarget, target);
 
-  bool get _sessionReady =>
-      _isGatewayConnected && _connectionSnapshot.isConnected;
-
   Future<void> _attemptConnect(
     ChatGatewayTarget target,
     _ConnectTrigger trigger,
   ) {
     return _connectTask ??= _runConnect(target, trigger).whenComplete(() {
       _connectTask = null;
-      if (_isTargetStale(target) || _refusedDeviceId != null || _sessionReady) {
+      if (_isTargetStale(target) || _refusedDeviceId != null || isConnected) {
         return;
       }
       _scheduleRecovery(target, networkChanged: _networkChangedDuringConnect);
@@ -1396,7 +1402,7 @@ final class ChatService({
     if (trigger != _ConnectTrigger.automatic) await _refreshNetwork(target);
     if (_isTargetStale(target) ||
         _network == ChatNetwork.offline ||
-        _sessionReady) {
+        isConnected) {
       return;
     }
     _networkChangedDuringConnect = false;

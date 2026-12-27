@@ -5,14 +5,15 @@ import android.os.SystemClock
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import io.jeph.apollo.headset.HeadsetHost
 import java.util.Locale
 import java.util.TimeZone
 
-internal class LiveHost(context: Context) {
+internal class LiveHost(context: Context, private val headset: () -> HeadsetHost) {
     private var channel: MethodChannel? = null
     val microphone = LiveMicrophone(
         ForegroundMicrophone(context),
-        VoiceCallAudio(context),
+        VoiceCallAudio(context) { headset().isOn },
         SystemClock::elapsedRealtime,
         ::send
     )
@@ -45,15 +46,25 @@ internal class LiveHost(context: Context) {
         channel?.setMethodCallHandler(null)
         channel = null
         loudnessChannels.forEach(LoudnessChannel::detach)
+        stop()
+    }
+
+    private fun start(isReady: Boolean, reply: MethodChannel.Result) {
+        if (!isReady) return reply.success(Refusal.UNAVAILABLE.wire())
+        microphone.start { reply.success(it?.wire()) }
+    }
+
+    private fun stop() {
+        headset().forgetCall()
         microphone.stop()
     }
 
     private fun handle(call: MethodCall, reply: MethodChannel.Result) {
         when (call.method) {
-            "start" -> microphone.start { reply.success(it?.wire()) }
+            "start" -> headset().beforeCall { isReady -> start(isReady, reply) }
 
             "stop" -> {
-                microphone.stop()
+                stop()
                 reply.success(null)
             }
 

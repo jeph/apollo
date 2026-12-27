@@ -5,6 +5,7 @@ import 'package:apollo/live/domain/live_setup.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../live/domain/fake_headset.dart';
 import '../../support/apollo_switches.dart';
 import '../../support/chat_widget_helpers.dart';
 import '../../support/live_fakes.dart';
@@ -13,10 +14,12 @@ void main() {
   group('LiveSettingsScreen', () {
     late MemoryLivePreferencesRepository preferences;
     late FakeLiveSetup setup;
+    late FakeHeadset headset;
 
     setUp(() {
       preferences = MemoryLivePreferencesRepository();
       setup = FakeLiveSetup();
+      headset = FakeHeadset();
     });
 
     Future<void> pump(
@@ -36,6 +39,7 @@ void main() {
             ports: (
               settings: await LiveSettings.load(preferences),
               setup: setup,
+              headset: headset,
             ),
             isDefaultAssistant: isDefaultAssistant,
           ),
@@ -229,6 +233,55 @@ void main() {
         expect(find.textContaining('default assistant first'), findsOneWidget);
       },
     );
+
+    testWidgets('should turn the headset button on and show what locks it', (
+      tester,
+    ) async {
+      await pump(tester);
+      final before = find.text('Use while locked').evaluate().length;
+
+      await tester.scrollUntilVisible(find.text('Headset button'), 200);
+      await tester.tap(find.text('Headset button'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Use while locked'), 200);
+      await tester.tap(find.text('Use while locked'));
+      await tester.pumpAndSettle();
+
+      expect(before, 0);
+      expect(headset.settings, (isOn: true, worksLocked: true));
+      expect(isSwitchOn(tester, 'Use while locked'), isTrue);
+    });
+
+    testWidgets('should say what to allow when the headset button stays off', (
+      tester,
+    ) async {
+      headset.isAllowed = false;
+      await pump(tester);
+
+      await tester.scrollUntilVisible(find.text('Headset button'), 200);
+      await tester.tap(find.text('Headset button'));
+      await tester.pumpAndSettle();
+      // As after Android's question.
+      tester.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Nearby devices'), findsOneWidget);
+      expect(isSwitchOn(tester, 'Headset button'), isFalse);
+    });
+
+    testWidgets('should turn the headset button off again', (tester) async {
+      headset.settings = (isOn: true, worksLocked: true);
+      await pump(tester);
+
+      await tester.scrollUntilVisible(find.text('Headset button'), 200);
+      await tester.tap(find.text('Headset button'));
+      await tester.pumpAndSettle();
+
+      expect(headset.settings.isOn, isFalse);
+      expect(find.text('Use while locked'), findsNothing);
+    });
 
     testWidgets('should fit a small screen with the largest font', (
       tester,

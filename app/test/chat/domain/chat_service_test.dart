@@ -2601,6 +2601,30 @@ void main() {
     });
 
     test(
+      'should stay reachable after reconnecting in the background',
+      () async {
+        final stack = await TestChatStack.open();
+        await stack.service.connect(testGatewayTarget());
+        stack.service.setForeground(active: false, suspendConnection: true);
+        stack.delayScheduler.fireNext();
+        await pumpEventQueue();
+        final whileSuspended = stack.service.isConnected;
+
+        await stack.service.reconnectNow();
+        final afterwards = stack.service.isConnected;
+        stack.gatewayClient.emitConnectionState(
+          ChatGatewayConnectionState.disconnected,
+        );
+        await pumpEventQueue();
+        stack.delayScheduler.fireNext();
+        await pumpEventQueue();
+
+        expect((whileSuspended, afterwards), (false, true));
+        expect(stack.service.isConnected, isTrue);
+      },
+    );
+
+    test(
       'should cancel pending background suspension when resumed early',
       () async {
         final stack = await TestChatStack.open();

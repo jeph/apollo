@@ -46,6 +46,8 @@ internal class LiveMicrophone(
     /** The other app took audio right back, and Android reports nothing more about it. */
     private var talksOver = false
 
+    val isOn get() = held || starting != null
+
     fun start(answer: (Refusal?) -> Unit) {
         if (held) return answer(null)
         val refusal = service.start()

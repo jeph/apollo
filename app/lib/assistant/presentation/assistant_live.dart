@@ -8,6 +8,7 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
 import 'package:apollo/live/domain/call_end.dart';
+import 'package:apollo/live/domain/headset_button.dart';
 import 'package:apollo/live/domain/live_chat.dart';
 import 'package:apollo/live/domain/live_microphone.dart';
 import 'package:apollo/live/domain/live_session.dart';
@@ -59,6 +60,7 @@ typedef LiveTalk = ({
 final class AssistantLive({
   required final AssistantPlatform _platform,
   required final LiveMicrophone _microphone,
+  required final HeadsetButton _headset,
 
   /// Goes on in the given chat, or in a new one.
   required final Future<LiveChat> Function(String? conversationId) _openChat,
@@ -88,6 +90,10 @@ final class AssistantLive({
   CallLoudness _shownLoudness = (user: 0, voice: 0);
   bool _isOn = false;
   bool _isHungUp = false;
+
+  /// The headset's button started the call, and the phone may be in a pocket.
+  bool _isFromHeadset = false;
+  bool _saidListening = false;
   bool _isDismissed = false;
 
   /// What the user chose while the chat was still opening.
@@ -131,6 +137,10 @@ final class AssistantLive({
 
   /// Stays after a call in which something was said, until the next one.
   ValueListenable<LiveTalk?> get liveTalk => _liveTalk;
+
+  /// Answer a press with [startFromHeadset] or [refuseHeadset], and a release
+  /// with [releaseHeadset].
+  Stream<HeadsetEvent> get headsetEvents => _headset.events;
 
   BubbleLook? get look => _isOn
       ? (_session?.state ?? LiveIdle(isMuted: _startsMuted)).bubble
@@ -187,6 +197,42 @@ final class AssistantLive({
     bool allowsBubble = false,
   }) async {
     if (_isOn || _isPreparing || _isIntroducing) return false;
+    _isFromHeadset = false;
+    return await _start(conversationId, callbacks, allowsBubble: allowsBubble);
+  }
+
+  /// Starts a call in a new chat, or plays that it can't. Nobody looks at the
+  /// phone, so it asks for nothing.
+  Future<void> startFromHeadset(LiveCallbacks callbacks) async {
+    if (_isOn || _isPreparing || _isIntroducing) return refuseHeadset();
+    _isFromHeadset = true;
+    _saidListening = false;
+    final starts = await _start(() => null, callbacks, allowsBubble: false);
+    if (!starts) refuseHeadset();
+  }
+
+  void refuseHeadset() => _closeHeadset(hasFailed: true);
+
+  void releaseHeadset() {
+    if (_isFromHeadset) hangUp();
+  }
+
+  void _closeHeadset({required bool hasFailed}) =>
+      unawaited(_tellHeadset(() => _headset.close(hasFailed: hasFailed)));
+
+  Future<void> _tellHeadset(Future<void> Function() action) async {
+    try {
+      await action();
+    } on HeadsetFailure {
+      return;
+    }
+  }
+
+  Future<bool> _start(
+    String? Function() conversationId,
+    LiveCallbacks callbacks, {
+    required bool allowsBubble,
+  }) async {
     _isPreparing = true;
     _isHungUp = false;
     _notice = null;
@@ -249,7 +295,7 @@ final class AssistantLive({
     return false;
   }
 
-  bool get _canAsk => _isSheetOpen || _isInApp;
+  bool get _canAsk => !_isFromHeadset && (_isSheetOpen || _isInApp);
 
   void _show(LiveNotice? notice) {
     if (_canAsk) _notice = notice;
@@ -271,11 +317,16 @@ final class AssistantLive({
     _hasClosedSheet = false;
     _messageIds.clear();
     _changed();
+    var hasFailed = true;
     try {
       final end = await _run(conversationId, callbacks);
+      hasFailed = end is! HungUp && end is! WentQuiet;
       _allowanceBackAt = end is UsedUp ? end.resetsAt : null;
       final notice = _noticeOf(end);
-      if (end is WentQuiet && !_isSheetOpen) {
+      if (_isFromHeadset) {
+        // Doesn't open the card, but is there when the user does.
+        _notice = hasFailed ? notice : null;
+      } else if (end is WentQuiet && !_isSheetOpen) {
         unawaited(_request(() => _platform.showMessage(notice!.title)));
       } else {
         _notice = notice;
@@ -283,6 +334,7 @@ final class AssistantLive({
       }
       await _openingSheet?.future;
     } finally {
+      if (_isFromHeadset) _closeHeadset(hasFailed: hasFailed);
       _isOn = false;
       _session = null;
       _changed();
@@ -380,7 +432,9 @@ final class AssistantLive({
       voice: _createVoice(chat.conversationId),
       judge: _judge,
       phoneAccess: callbacks.phoneAccess,
-      quietTime: _settings.preferences.quietTime,
+      quietTime: _isFromHeadset
+          ? headsetQuietTime
+          : _settings.preferences.quietTime,
       startTimer: _startTimer,
       onChanged: _followSession,
       onRequestSent: (messageId) {
@@ -476,7 +530,7 @@ final class AssistantLive({
   }
 
   Future<bool> _connect() async {
-    if (_service.connectionSnapshot.isConnected) return true;
+    if (_service.isConnected) return true;
     final connecting = _connecting = Completer<void>();
     final timer = _startTimer(longestConnecting, _stopConnecting);
     unawaited(
@@ -487,12 +541,12 @@ final class AssistantLive({
     await connecting.future;
     _connecting = null;
     timer.cancel();
-    return !_isHungUp && _service.connectionSnapshot.isConnected;
+    return !_isHungUp && _service.isConnected;
   }
 
   void _followConnection(ChatConnectionSnapshot connection) {
     final isTrying = connection.state == ChatGatewayConnectionState.connecting;
-    if (connection.isConnected || (connection.hasFailed && !isTrying)) {
+    if (_service.isConnected || (connection.hasFailed && !isTrying)) {
       _stopConnecting();
     }
   }
@@ -506,6 +560,10 @@ final class AssistantLive({
     if (_isSheetOpen && isReady && !_hasClosedSheet) {
       _hasClosedSheet = true;
       unawaited(_request(_platform.close));
+    }
+    if (isReady && _isFromHeadset && !_saidListening) {
+      _saidListening = true;
+      unawaited(_tellHeadset(_headset.playListening));
     }
     _changed();
   }

@@ -6,12 +6,17 @@ import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_setting_row.dart';
 import 'package:apollo/appearance/presentation/apollo_settings_page.dart';
 import 'package:apollo/assistant/presentation/live_notice.dart';
+import 'package:apollo/live/domain/headset_button.dart';
 import 'package:apollo/live/domain/live_settings.dart';
 import 'package:apollo/live/domain/live_setup.dart';
 import 'package:apollo/shared/wording.dart';
 import 'package:material_ui/material_ui.dart';
 
-typedef LiveSettingsPorts = ({LiveSettings settings, LiveSetupSource setup});
+typedef LiveSettingsPorts = ({
+  LiveSettings settings,
+  LiveSetupSource setup,
+  HeadsetSetup headset,
+});
 
 const _quietMinutes = [1, 2, 5, 10, 15, 30];
 
@@ -30,20 +35,27 @@ class _LiveSettingsScreenState() extends State<LiveSettingsScreen> {
   LiveSetupFailure? _failure;
   bool _isChecking = false;
   bool _isUnsaved = false;
+  HeadsetSettings _headset = defaultHeadsetSettings;
+  String? _headsetError;
 
   LiveSettings get _settings => widget.ports.settings;
 
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(onResume: _check);
-    _check();
+    _lifecycle = AppLifecycleListener(onResume: _refresh);
+    _refresh();
   }
 
   @override
   void dispose() {
     _lifecycle.dispose();
     super.dispose();
+  }
+
+  void _refresh() {
+    _check();
+    unawaited(_loadHeadset());
   }
 
   void _check() {
@@ -81,6 +93,52 @@ class _LiveSettingsScreenState() extends State<LiveSettingsScreen> {
       failed = true;
     }
     if (mounted) setState(() => _isUnsaved = failed);
+  }
+
+  /// Android's question comes back to here too, so what it led to stays.
+  Future<void> _loadHeadset() async {
+    try {
+      final headset = await widget.ports.headset.load();
+      if (!mounted) return;
+      setState(() {
+        _headset = headset;
+        if (headset.isOn) _headsetError = null;
+      });
+    } on HeadsetFailure {
+      return;
+    }
+  }
+
+  Future<void> _flipHeadset() async {
+    final turnsOn = !_headset.isOn;
+    final setup = widget.ports.headset;
+    await _changeHeadset(turnsOn ? setup.turnOn : setup.turnOff);
+    if (!mounted || _headset.isOn == turnsOn) return;
+    setState(
+      () => _headsetError =
+          'Allow “Nearby devices” under Permissions in Android’s settings.',
+    );
+  }
+
+  Future<void> _flipWorksLocked() => _changeHeadset(
+    () =>
+        widget.ports.headset.setWorksLocked(worksLocked: !_headset.worksLocked),
+  );
+
+  Future<void> _changeHeadset(Future<HeadsetSettings> Function() change) async {
+    HeadsetSettings? changed;
+    try {
+      changed = await change();
+    } on HeadsetFailure {
+      // Stays as it was.
+    }
+    if (!mounted) return;
+    setState(() {
+      _headset = changed ?? _headset;
+      _headsetError = changed == null
+          ? 'Couldn’t change the headset button. Try again.'
+          : null;
+    });
   }
 
   Future<void> _saveVoice(String voice) async {
@@ -162,6 +220,15 @@ class _LiveSettingsScreenState() extends State<LiveSettingsScreen> {
       ApolloGroupedCard(rows: [_signInRow(), _voiceRow()]),
       const SizedBox(height: 18),
       ApolloGroupedCard(rows: [_openInLiveRow(), _quietRow()]),
+      const SizedBox(height: 18),
+      ApolloGroupedCard(
+        rows: [_headsetRow(), if (_headset.isOn) _worksLockedRow()],
+      ),
+      const ApolloSettingsNote(
+        'Make one Live call on the phone first. Then choose Apollo when '
+        'Android asks what the button should open. The headset’s own app has '
+        'to leave the button to the phone’s assistant.',
+      ),
       const ApolloSettingsNote(
         'Live counts toward your ChatGPT plan. Work that Hermes does '
         'uses the model you chose for Hermes.',
@@ -228,6 +295,36 @@ class _LiveSettingsScreenState() extends State<LiveSettingsScreen> {
       onTap: flip,
       trailing: ApolloSwitch(
         value: _settings.preferences.opensInLive,
+        onChanged: (_) => flip(),
+      ),
+    );
+  }
+
+  Widget _headsetRow() {
+    void flip() => unawaited(_flipHeadset());
+    return ApolloSettingRow(
+      icon: Icons.headphones_rounded,
+      title: 'Headset button',
+      description:
+          'The assistant button of a Bluetooth headset starts a Live call in '
+          'a new chat. Press it again to hang up.',
+      error: _headsetError,
+      onTap: flip,
+      trailing: ApolloSwitch(value: _headset.isOn, onChanged: (_) => flip()),
+    );
+  }
+
+  Widget _worksLockedRow() {
+    void flip() => unawaited(_flipWorksLocked());
+    return ApolloSettingRow(
+      icon: Icons.lock_open_rounded,
+      title: 'Use while locked',
+      description:
+          'Whoever has your headset can then ask Hermes and hear the answers, '
+          'without unlocking the phone',
+      onTap: flip,
+      trailing: ApolloSwitch(
+        value: _headset.worksLocked,
         onChanged: (_) => flip(),
       ),
     );

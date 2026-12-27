@@ -18,6 +18,7 @@ import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart'
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
+import 'package:apollo/live/domain/headset_button.dart';
 import 'package:apollo/phone_control/domain/phone_bridge.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/phone_control/domain/phone_control_preferences.dart';
@@ -104,6 +105,7 @@ final class AssistantController({
   );
 
   StreamSubscription<AssistantEvent>? _events;
+  StreamSubscription<HeadsetEvent>? _headsetEvents;
   late final PhoneBridge _phone;
   late final StreamSubscription<String> _deletions;
   late ChatController _chat;
@@ -369,6 +371,7 @@ final class AssistantController({
 
   Future<void> initialize() {
     _events = _platform.events.listen(_receive);
+    _headsetEvents = _live.headsetEvents.listen(_receiveHeadset);
     return _request(_platform.state);
   }
 
@@ -413,18 +416,31 @@ final class AssistantController({
     return await _live.start(
       conversationId: () =>
           _place == AssistantPlace.chat ? _chat.activeConversationId : null,
-      callbacks: (
-        phoneAccess: () => (
-          canShowScreen: _mayShowScreen,
-          canControlPhone: _phone.canControlPhone,
-        ),
-        onRequestSent: _followLiveRequest,
-        onStopAsked: _followLiveStop,
-        onSavedAlone: _followSavedCall,
-      ),
+      callbacks: _liveCallbacks,
       allowsBubble: allowsBubble,
     );
   }
+
+  void _receiveHeadset(HeadsetEvent event) => switch (event) {
+    HeadsetEvent.pressed => _startFromHeadset(),
+    HeadsetEvent.released => _live.releaseHeadset(),
+  };
+
+  void _startFromHeadset() {
+    if (!_isPaired()) return _live.refuseHeadset();
+    unawaited(_prepareScreenAccess());
+    unawaited(_live.startFromHeadset(_liveCallbacks));
+  }
+
+  LiveCallbacks get _liveCallbacks => (
+    phoneAccess: () => (
+      canShowScreen: _mayShowScreen,
+      canControlPhone: _phone.canControlPhone,
+    ),
+    onRequestSent: _followLiveRequest,
+    onStopAsked: _followLiveStop,
+    onSavedAlone: _followSavedCall,
+  );
 
   Future<void> acceptLiveIntroduction() async {
     await _live.acceptIntroduction();
@@ -1244,6 +1260,7 @@ final class AssistantController({
   void dispose() {
     _isDisposed = true;
     unawaited(_events?.cancel());
+    unawaited(_headsetEvents?.cancel());
     _appearance.removeListener(_render);
     _live
       ..removeListener(_followLive)

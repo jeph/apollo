@@ -14,6 +14,7 @@ import 'package:apollo/live/domain/live_setup.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/phone_control/domain/phone_control_preferences.dart';
 
+import '../live/domain/fake_headset.dart';
 import '../live/domain/fake_live_microphone.dart';
 import '../live/domain/fake_telling_judge.dart';
 import 'appearance_fakes.dart';
@@ -28,6 +29,7 @@ Future<AssistantLive> idleLive(
 ) async => AssistantLive(
   platform: platform,
   microphone: FakeLiveMicrophone(),
+  headset: FakeHeadset(),
   openChat: (_) => throw UnimplementedError(),
   createVoice: (_) => throw UnimplementedError(),
   judge: FakeTellingJudge(),
@@ -42,6 +44,7 @@ Future<AssistantLive> idleLive(
 Future<LiveSettingsPorts> memoryLiveSettings() async => (
   settings: await LiveSettings.load(MemoryLivePreferencesRepository()),
   setup: FakeLiveSetup(),
+  headset: FakeHeadset(),
 );
 
 final class MemoryLivePreferencesRepository

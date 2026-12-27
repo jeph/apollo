@@ -48,6 +48,7 @@ import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/config/domain/app_environment.dart';
 import 'package:apollo/config/domain/app_logger.dart';
 import 'package:apollo/config/presentation/copy_logs_button.dart';
+import 'package:apollo/live/data/android_headset_button.dart';
 import 'package:apollo/live/data/android_live_microphone.dart';
 import 'package:apollo/live/data/chat_gpt_voice_call.dart';
 import 'package:apollo/live/data/hermes_live_chat.dart';
@@ -368,6 +369,7 @@ Future<void> main() async {
     final liveSettings = await LiveSettings.load(
       SharedPreferencesLivePreferences(openAssistantFile()),
     );
+    final headset = AndroidHeadsetButton(const MethodChannel('apollo/headset'));
     assistant = (
       platform: platform,
       preferences: assistantPreferences,
@@ -375,6 +377,7 @@ Future<void> main() async {
       live: (
         settings: liveSettings,
         setup: RpcLiveSetup(() => gatewayClient.rpcClient),
+        headset: headset,
       ),
       phoneControl: (
         platform: phoneControl,
@@ -400,6 +403,7 @@ Future<void> main() async {
           microphone,
           pausePlayback: playback.pause,
         ),
+        headset: headset,
         openChat: (conversationId) => HermesLiveChat.open(
           service: chatService,
           idGenerator: idGenerator,

@@ -24,6 +24,7 @@ internal class CallRoute(
     }
 
     fun close() {
+        if (!inCall) return
         inCall = false
         devices.unwatch()
         devices.clear()

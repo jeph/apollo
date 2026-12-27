@@ -151,7 +151,7 @@ internal class AssistantHost(private val app: ApolloApplication) {
         }
     }
 
-    private fun request(prompt: Intent?, reply: MethodChannel.Result, answer: (PromptEnd) -> Any) {
+    fun request(prompt: Intent?, reply: MethodChannel.Result, answer: (PromptEnd) -> Any) {
         val closed = { end: PromptEnd ->
             if (end == PromptEnd.UNAVAILABLE) {
                 reply.unavailable()

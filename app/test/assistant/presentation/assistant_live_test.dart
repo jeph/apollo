@@ -21,6 +21,7 @@ import 'package:apollo/notifications/domain/notice.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../live/domain/fake_headset.dart';
 import '../../live/domain/fake_live_microphone.dart';
 import '../../live/domain/fake_telling_judge.dart';
 import '../../live/domain/fake_timers.dart';
@@ -36,6 +37,7 @@ void main() {
   late TestChatStack stack;
   late FakeAssistantPlatform platform;
   late FakeLiveMicrophone microphone;
+  late FakeHeadset headset;
   late FakeVoiceCall voice;
   late FakeTimers timers;
   late FakePhoneControl phone;
@@ -50,6 +52,7 @@ void main() {
     stack = await TestChatStack.open();
     platform = FakeAssistantPlatform();
     microphone = FakeLiveMicrophone();
+    headset = FakeHeadset();
     voice = FakeVoiceCall();
     timers = FakeTimers();
     introduction = MemoryLiveIntroductionRepository(isAccepted: true);
@@ -74,6 +77,7 @@ void main() {
       live: AssistantLive(
         platform: platform,
         microphone: microphone,
+        headset: headset,
         openChat: (conversationId) => openChat(conversationId),
         createVoice: (_) => voice,
         judge: FakeTellingJudge(),
@@ -255,6 +259,202 @@ void main() {
       await talk();
 
       expect(assistant.needsConnection, isTrue);
+    });
+  });
+
+  group('The headset button', () {
+    Future<void> press() async {
+      headset.press();
+      await pumpEventQueue();
+    }
+
+    Future<void> release() async {
+      headset.release();
+      await pumpEventQueue();
+    }
+
+    test(
+      'should start a call without the card and say when it hears',
+      () async {
+        await press();
+        final beforeReady = headset.sounds.toList();
+
+        await hear(const CallReady());
+
+        expect(beforeReady, isEmpty);
+        expect(headset.sounds, ['listening']);
+        expect(bubble()?.look, LiveLook.listening);
+        expect((platform.sheetOpenings, platform.closes), (0, 0));
+      },
+    );
+
+    test('should say only once per call that it hears', () async {
+      await press();
+      await hear(const CallReady());
+      await hear(const VoiceStartedSpeaking());
+      await hear(const VoiceStoppedSpeaking());
+
+      expect(headset.sounds, ['listening']);
+    });
+
+    test('should hang up when pressed again', () async {
+      await press();
+      await hear(const CallReady());
+
+      await release();
+
+      expect((assistant.isLive, microphone.isHeld), (false, false));
+      expect(voice.hangUps, 1);
+      expect(headset.sounds, ['listening', 'ended']);
+    });
+
+    test('should start no call when pressed again at once', () async {
+      headset
+        ..press()
+        ..release();
+      await pumpEventQueue();
+
+      expect((assistant.isLive, voice.isStarted), (false, false));
+    });
+
+    test('should start a new chat, whatever chat was open', () async {
+      final opened = <String?>[];
+      final openAsUsual = openChat;
+      openChat = (id) {
+        opened.add(id);
+        return openAsUsual(id);
+      };
+      await talk();
+      await askForTable();
+      assistant.hangUpLive();
+      await pumpEventQueue();
+      final openBefore = assistant.chat.activeConversationId;
+      opened.clear();
+      voice = FakeVoiceCall();
+
+      await press();
+
+      expect(openBefore, isNotNull);
+      expect(opened, [null]);
+    });
+
+    test('should start again after a call', () async {
+      await press();
+      await release();
+      voice = FakeVoiceCall();
+
+      await press();
+      await hear(const CallReady());
+
+      expect(assistant.isLive, isTrue);
+      expect(headset.sounds, ['ended', 'listening']);
+    });
+
+    test('should reconnect when Apollo was long in the background', () async {
+      stack.service.setForeground(active: false, suspendConnection: true);
+      stack.delayScheduler.fireNext();
+      await pumpEventQueue();
+      final before = stack.service.isConnected;
+
+      await press();
+      await hear(const CallReady());
+
+      expect((before, stack.service.isConnected), (false, true));
+      expect(headset.sounds, ['listening']);
+    });
+
+    test('should wait for a connection that is still on its way', () async {
+      final disconnecting = Completer<void>();
+      stack.gatewayClient.disconnectGate = disconnecting;
+      stack.service.setForeground(active: false, suspendConnection: true);
+      stack.delayScheduler.fireNext();
+      await pumpEventQueue();
+
+      await press();
+      final whileDisconnecting = (voice.isStarted, headset.sounds.toList());
+      disconnecting.complete();
+      stack.gatewayClient.disconnectGate = null;
+      await pumpEventQueue();
+      await hear(const CallReady());
+
+      expect(whileDisconnecting.$1, isFalse);
+      expect(whileDisconnecting.$2, isEmpty);
+      expect(headset.sounds, ['listening']);
+    });
+
+    test('should hang up after 30 quiet seconds without a word', () async {
+      await press();
+      await hear(const CallReady());
+
+      timers.elapse(const Duration(seconds: 30));
+      await pumpEventQueue();
+
+      expect(assistant.isLive, isFalse);
+      expect(headset.sounds, ['listening', 'ended']);
+      expect(platform.messages, isEmpty);
+    });
+
+    test('should leave the quiet time of other calls as chosen', () async {
+      await press();
+      await release();
+      voice = FakeVoiceCall();
+
+      await talk();
+      timers.elapse(const Duration(seconds: 31));
+      await pumpEventQueue();
+
+      expect(assistant.isLive, isTrue);
+      expect(headset.sounds, ['ended']);
+    });
+
+    test('should play a problem and keep the reason for the card', () async {
+      microphone.answer = const LiveMicrophoneRefused(
+        LiveMicrophoneRefusal.call,
+      );
+
+      await press();
+
+      expect(headset.sounds, ['problem']);
+      expect(platform.sheetOpenings, 0);
+      expect(
+        assistant.liveNotice?.title,
+        'Live can’t start during a phone call',
+      );
+    });
+
+    test('should play a problem when the call is lost', () async {
+      await press();
+      await hear(const CallReady());
+
+      await hear(const CallEnded(ConnectionLost()));
+
+      expect(headset.sounds, ['listening', 'problem']);
+      expect((assistant.isLive, platform.sheetOpenings), (false, 0));
+    });
+
+    for (final (name, breakSetup) in [
+      ('Live was never explained', () => introduction.isAccepted = false),
+      ('the microphone is not allowed', () => microphoneIs(allowed: false)),
+      ('the bubble is not allowed', () => platform.showsBubble = false),
+    ]) {
+      test('should play a problem and ask nothing when $name', () async {
+        breakSetup();
+
+        await press();
+
+        expect(headset.sounds, ['problem']);
+        expect(assistant.isIntroducingLive, isFalse);
+        expect((platform.microphoneRequests, microphone.holds), (0, 0));
+      });
+    }
+
+    test('should leave a call alone that was started on the phone', () async {
+      await talk();
+
+      await release();
+
+      expect(assistant.isLive, isTrue);
+      expect(headset.sounds, isEmpty);
     });
   });
 

@@ -11,6 +11,7 @@ import io.jeph.apollo.agent.agentName
 import io.jeph.apollo.assistant.AssistantHost
 import io.jeph.apollo.attachments.AttachmentHost
 import io.jeph.apollo.control.ControlHost
+import io.jeph.apollo.headset.HeadsetHost
 import io.jeph.apollo.keyboard.KeyboardHost
 import io.jeph.apollo.live.LiveHost
 import io.jeph.apollo.sending.SendingHost
@@ -27,7 +28,8 @@ open class ApolloApplication : Application() {
     internal val shares by lazy { ShareHost(this, Executors.newSingleThreadExecutor()) }
     internal val assistant by lazy { AssistantHost(this) }
     internal val control by lazy { ControlHost(this) }
-    internal val live by lazy { LiveHost(this) }
+    internal val live by lazy { LiveHost(this, ::headset) }
+    internal val headset by lazy { HeadsetHost(this) }
     private val keyboard by lazy { KeyboardHost(this) }
     private val sending by lazy { SendingHost(this) }
     private val voice by lazy { VoiceWaveformHost(Executors.newSingleThreadExecutor()) }
@@ -49,6 +51,7 @@ open class ApolloApplication : Application() {
         assistant.attach(it.dartExecutor.binaryMessenger)
         control.attach(it.dartExecutor.binaryMessenger)
         live.attach(it)
+        headset.attach(it.dartExecutor.binaryMessenger)
         keyboard.attach(it.dartExecutor.binaryMessenger)
         voice.attach(it.dartExecutor.binaryMessenger)
         sending.attach(it.dartExecutor.binaryMessenger)
@@ -76,11 +79,12 @@ open class ApolloApplication : Application() {
 
     internal fun releaseEngine() {
         if (detachChat != null || bubbleWindow != null) return
-        if (assistant.sheet != null || assistant.bubble.holdsChat) return
+        if (assistant.sheet != null || assistant.bubble.holdsChat || headset.isOn) return
         shares.detach()
         assistant.detach()
         control.detach()
         live.detach()
+        headset.detach()
         keyboard.detach()
         sending.stop()
         chatEngine?.destroy()
