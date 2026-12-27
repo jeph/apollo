@@ -2,6 +2,7 @@ package io.jeph.apollo.assistant
 
 import io.jeph.apollo.assistant.orb.Bedtime
 import io.jeph.apollo.assistant.orb.BubbleStyle
+import io.jeph.apollo.assistant.orb.pip.hat.PipHat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -58,7 +59,16 @@ class BubbleMemoryTest {
         assertEquals(
             listOf(BubbleStyle.CLASSIC, BubbleStyle.PIP, BubbleStyle.CLASSIC),
             listOf(null, "pip", "from a later version")
-                .map { BubbleMemory(mapOf("style" to it)).style }
+                .map { BubbleMemory(mapOf("style" to it)).outfit.style }
+        )
+    }
+
+    @Test
+    fun shouldWearTheChosenHatOrNone() {
+        assertEquals(
+            listOf(null, null, PipHat.SUNHAT, null),
+            listOf(null, "none", "sunhat", "from a later version")
+                .map { BubbleMemory(mapOf("pip.hat" to it)).outfit.hat }
         )
     }
 

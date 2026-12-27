@@ -1,4 +1,5 @@
 import 'package:apollo/assistant/domain/pip_bedtime.dart';
+import 'package:apollo/assistant/domain/pip_hat.dart';
 
 /// Something new in a chat or the Inbox. `messageId` is null when it isn't a
 /// message.
@@ -29,6 +30,10 @@ abstract interface class AssistantBubbleRepository() {
   Future<BubbleStyle> style();
 
   Future<void> setStyle(BubbleStyle style);
+
+  Future<PipHat> pipHat();
+
+  Future<void> setPipHat(PipHat hat);
 
   Future<PipBedtime> pipBedtime();
 

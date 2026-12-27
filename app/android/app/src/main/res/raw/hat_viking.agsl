@@ -1,0 +1,22 @@
+const int STEPS = 40;
+float2 hat(float3 p) {
+    float3 s = float3(abs(p.x), p.yz);
+    float cap = dome(p / float3(1.0, 1.06, 1.0), 1.07, 0.42);
+    float band = plate(float2(abs(length(p) - 1.1) - 0.02, abs(p.y - 0.47) - 0.07)) - 0.025;
+    float strap = max(abs(length(p / float3(1.0, 1.06, 1.0)) - 1.09) - 0.03, max(min(abs(p.x), abs(p.z)) - 0.09, 0.45 - p.y));
+    float i;
+    float3 r = slice(p, 12.0, i);
+    float rivets = orb(r - float3(0.0, 0.47, 1.045), 0.045);
+    float socket = drum((s - float3(0.98, 0.73, 0.0)).yxz, 0.25, 0.07, 0.03);
+    float2 d = near(float2(cap, 1.0), float2(min(min(band, 0.8 * strap), socket), 2.0));
+    return near(d, near(float2(rivets, 1.0), float2(tube(s).x, 3.0)));
+}
+float3 dye(float3 p, float m, inout float gloss) {
+    if (m > 2.5) {
+        gloss = 0.3;
+        float t = tube(float3(abs(p.x), p.yz)).y;
+        return mix(CREAM, float3(0.55, 0.36, 0.26), smoothstep(0.6, 1.0, t)) * (0.94 + 0.06 * sin(t * 70.0));
+    }
+    gloss = 0.7;
+    return m > 1.5 ? float3(0.86, 0.55, 0.24) : float3(0.66, 0.72, 0.82);
+}

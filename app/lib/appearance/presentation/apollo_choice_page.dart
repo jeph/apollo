@@ -1,5 +1,4 @@
-import 'dart:async';
-
+import 'package:apollo/appearance/presentation/apollo_choice_saver.dart';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_settings_page.dart';
@@ -24,77 +23,75 @@ class const ApolloChoicePage<T>({
   required final String failure,
   required final String note,
   super.key,
-}) extends StatefulWidget {
+}) extends StatelessWidget {
   @override
-  State<ApolloChoicePage<T>> createState() => _ApolloChoicePageState<T>();
+  Widget build(BuildContext context) => ApolloChoiceSaver(
+    selected: selected,
+    onSelected: onSelected,
+    builder:
+        (context, {required isSelected, required hasFailed, required choose}) =>
+            ApolloSettingsPage(
+              title: title,
+              children: [
+                ApolloGroupedCard(
+                  rows: [
+                    for (final choice in choices)
+                      ApolloChoiceRow(
+                        choice: choice,
+                        selected: isSelected(choice.value),
+                        failure: hasFailed(choice.value) ? failure : null,
+                        onTap: () => choose(choice.value),
+                      ),
+                  ],
+                ),
+                ApolloSettingsNote(note),
+              ],
+            ),
+  );
 }
 
-class _ApolloChoicePageState<T>() extends State<ApolloChoicePage<T>> {
-  late T _selected = widget.selected;
-  ({T value})? _unsaved;
-
-  Future<void> _choose(T value) async {
-    var failed = false;
-    try {
-      await widget.onSelected(value);
-    } on Exception {
-      failed = true;
-    }
-    if (!mounted) return;
-    setState(() {
-      _unsaved = failed ? (value: value) : null;
-      if (!failed) _selected = value;
-    });
-  }
-
+class const ApolloChoiceRow<T>({
+  required final ApolloChoice<T> choice,
+  required final bool selected,
+  required final String? failure,
+  required final VoidCallback onTap,
+  super.key,
+}) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => ApolloSettingsPage(
-    title: widget.title,
-    children: [
-      ApolloGroupedCard(rows: widget.choices.map(_row).toList()),
-      ApolloSettingsNote(widget.note),
-    ],
-  );
-
-  Widget _row(ApolloChoice<T> choice) {
-    final isSelected = choice.value == _selected;
-    return MergeSemantics(
-      child: Semantics(
-        inMutuallyExclusiveGroup: true,
-        checked: isSelected,
-        child: ApolloInkWell(
-          onTap: () => unawaited(_choose(choice.value)),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 52),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Row(
-                spacing: 12,
-                children: [
-                  ?choice.picture,
-                  Expanded(
-                    child: _ChoiceText(
-                      title: choice.title,
-                      description: choice.description,
-                      failure: _unsaved == (value: choice.value)
-                          ? widget.failure
-                          : null,
-                    ),
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Semantics(
+      inMutuallyExclusiveGroup: true,
+      checked: selected,
+      child: ApolloInkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              spacing: 12,
+              children: [
+                ?choice.picture,
+                Expanded(
+                  child: _ChoiceText(
+                    title: choice.title,
+                    description: choice.description,
+                    failure: failure,
                   ),
-                  if (isSelected)
-                    Icon(
-                      Icons.check_rounded,
-                      size: 22,
-                      color: context.apolloColors.accent,
-                    ),
-                ],
-              ),
+                ),
+                if (selected)
+                  Icon(
+                    Icons.check_rounded,
+                    size: 22,
+                    color: context.apolloColors.accent,
+                  ),
+              ],
             ),
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 class const _ChoiceText({

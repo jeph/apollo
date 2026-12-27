@@ -36,6 +36,9 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
 
     /** How much of the screen beside the docked bubble it can draw on, in dp from its centre. */
     protected open val reach get() = DOCK_REACH
+
+    /** How much it can draw on above that centre. */
+    protected open val headroom get() = DOCK_INSET
     val dragged get() = dock.dragging
 
     /** The bubble was docked, or the user started to drag it. */
@@ -263,7 +266,8 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
         /** Where the docked bubble is in its own window. */
         private val seatX
             get() = if (dock.isAtRightEdge) dockX - screen.width() + params.width else dockX
-        private val middle get() = maxOf(DOCK_INSET, reach) * density
+        private val below get() = maxOf(DOCK_INSET, reach) * density
+        private val above get() = maxOf(below, headroom * density)
         val spot
             get() = PointF(
                 screen.left + params.x + centerX * density,
@@ -285,13 +289,13 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
         fun wrapBubble() {
             spansScreen = false
             params.width = ((BUBBLE_DIAMETER + reach - DOCK_REACH) * density).roundToInt()
-            params.height = (middle * 2).roundToInt()
-            place(seatX, middle, dock.isAtRightEdge)
+            params.height = (above + below).roundToInt()
+            place(seatX, above, dock.isAtRightEdge)
         }
 
         fun moveTo(x: Float, y: Float) {
             params.x = (x - seatX).roundToInt()
-            params.y = (y - middle).roundToInt()
+            params.y = (y - above).roundToInt()
             if (parent != null) windows.updateViewLayout(this@DockedBubble, params)
         }
 

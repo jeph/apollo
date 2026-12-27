@@ -10,16 +10,17 @@ import io.jeph.apollo.assistant.orb.MuteBadge
 import io.jeph.apollo.assistant.orb.ORB_BODY_RATIO
 import io.jeph.apollo.assistant.orb.OrbPlace
 import io.jeph.apollo.assistant.orb.at
+import io.jeph.apollo.assistant.orb.pip.hat.PipHat
 import io.jeph.apollo.assistant.orb.reach
 
 /**
  * A small character with a face and two hands. At an edge of the screen it is turned to the middle,
- * and in the open assistant to the user.
+ * and in the open assistant to the user. It can wear a hat.
  */
-internal class PipFigure(resources: Resources) : BubbleFigure {
-    private val motion = PipMotion()
+internal class PipFigure(resources: Resources, hat: PipHat?) : BubbleFigure {
+    private val motion = PipMotion(hat = hat?.fit)
     private val muteBadge = MuteBadge(resources)
-    private val painter = PipPainter(resources)
+    private val painter = PipPainter(resources, hat)
 
     override var mood by motion::mood
     override var edge by motion::edge

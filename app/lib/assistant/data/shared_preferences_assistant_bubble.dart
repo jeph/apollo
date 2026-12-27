@@ -1,10 +1,12 @@
 import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/pip_bedtime.dart';
+import 'package:apollo/assistant/domain/pip_hat.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_android/shared_preferences_android.dart';
 
 const _alwaysKey = 'always';
 const _styleKey = 'style';
+const _pipHatKey = 'pip.hat';
 const _pipAwakeKey = 'pip.awake';
 const _pipSleepyKey = 'pip.sleepy';
 const _never = -1;
@@ -49,6 +51,15 @@ final class SharedPreferencesAssistantBubble()
   @override
   Future<void> setStyle(BubbleStyle style) =>
       _preferences.setString(_styleKey, style.name);
+
+  @override
+  Future<PipHat> pipHat() async =>
+      PipHat.values.asNameMap()[await _preferences.getString(_pipHatKey)] ??
+      PipHat.none;
+
+  @override
+  Future<void> setPipHat(PipHat hat) =>
+      _preferences.setString(_pipHatKey, hat.name);
 
   @override
   Future<PipBedtime> pipBedtime() async => (

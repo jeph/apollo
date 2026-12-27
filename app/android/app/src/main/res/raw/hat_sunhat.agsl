@@ -1,0 +1,27 @@
+const int STEPS = 64;
+float2 hat(float3 p) {
+    float r = length(p.xz), a = around(p);
+    float crown = carve(egg(p - float3(0.0, 0.66, 0.0), float3(0.76, 0.58, 0.76)), 0.62 - p.y, 0.04);
+    float far = smoothstep(0.7, 1.4, r);
+    float y = p.y - 0.65 + 0.1 * far + 0.045 * sin(a * 4.0 + 0.7) * far - 1.6 * far * dot(lag, float3(p.x, 0.0, p.z)) - 0.7 * far * lag.y;
+    float brim = 0.7 * sheet(y, r - 1.4, 0.008);
+    float ribbon = plate(float2(abs(r - 0.755) - 0.02, abs(p.y - 0.74) - 0.07)) - 0.015;
+    float3 f = p - float3(0.44, 0.78, 0.66);
+    f = float3(dot(f, normalize(float3(0.83, 0.0, -0.55))), f.y, dot(f, normalize(float3(0.55, 0.0, 0.83))));
+    float k = mod(atan(f.y, f.x) + TAU / 12.0, TAU / 6.0) - TAU / 12.0;
+    float3 petal = float3(length(f.xy) * float2(cos(k), sin(k)), f.z);
+    float flower = egg(petal - float3(0.12, 0.0, 0.02), float3(0.1, 0.065, 0.045));
+    float heart = orb(f - float3(0.0, 0.0, 0.04), 0.07);
+    float2 d = near(near(float2(crown, 1.0), float2(brim, 1.0)), float2(ribbon, 2.0));
+    return near(d, near(float2(0.8 * flower, 3.0), float2(heart, 4.0)));
+}
+float3 dye(float3 p, float m, inout float gloss) {
+    gloss = 0.06;
+    if (m > 3.5) return GOLD;
+    if (m > 2.5) return CREAM;
+    if (m > 1.5) return float3(0.95, 0.36, 0.34);
+    float r = length(p.xz);
+    float rows = p.y > 0.8 ? p.y : r;
+    float weave = sin(rows * 95.0) * sin(around(p) * 70.0 + 3.14 * floor(rows * 95.0 / 3.1416));
+    return float3(0.98, 0.82, 0.5) * (0.92 + 0.1 * weave);
+}

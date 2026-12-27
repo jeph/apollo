@@ -1,12 +1,9 @@
 package io.jeph.apollo.assistant.orb
 
-import android.content.res.Resources
-import io.jeph.apollo.assistant.orb.pip.PipFigure
-
 /** The looks to choose from. Dart's `BubbleStyle` has the same names in lower case. */
-internal enum class BubbleStyle(val figure: (Resources) -> BubbleFigure) {
-    CLASSIC(::ClassicFigure),
-    PIP(::PipFigure);
+internal enum class BubbleStyle {
+    CLASSIC,
+    PIP;
 
     companion object {
         /** A look that this version doesn't have falls back to the first one. */

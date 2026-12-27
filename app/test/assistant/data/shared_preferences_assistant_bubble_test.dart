@@ -1,6 +1,7 @@
 import 'package:apollo/assistant/data/shared_preferences_assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/pip_bedtime.dart';
+import 'package:apollo/assistant/domain/pip_hat.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -54,6 +55,22 @@ void main() {
       await SharedPreferencesAsync().setString('style', 'from a later version');
 
       expect(await bubble.style(), BubbleStyle.classic);
+    });
+
+    test('should keep the chosen hat and start without one', () async {
+      expect(await bubble.pipHat(), PipHat.none);
+      await bubble.setPipHat(PipHat.wizard);
+      expect(await bubble.pipHat(), PipHat.wizard);
+      expect(await stored(), {'pip.hat': 'wizard'});
+    });
+
+    test('should take off a hat that it does not know', () async {
+      await SharedPreferencesAsync().setString(
+        'pip.hat',
+        'from a later version',
+      );
+
+      expect(await bubble.pipHat(), PipHat.none);
     });
 
     test('should let Pip sleep after a while unless told otherwise', () async {
@@ -163,6 +180,7 @@ void main() {
       () async {
         await bubble.setAlwaysShown(shown: true);
         await bubble.setStyle(BubbleStyle.pip);
+        await bubble.setPipHat(PipHat.fez);
         await bubble.setPipBedtime(defaultPipBedtime);
         await report({'lunch': _news(1000, 7)}, needsAnswer: true);
         await bubble.forgetChats();
@@ -170,6 +188,7 @@ void main() {
         expect(await stored(), {
           'always': true,
           'style': 'pip',
+          'pip.hat': 'fez',
           'pip.awake': 3,
           'pip.sleepy': 5,
         });

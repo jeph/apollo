@@ -1,0 +1,114 @@
+uniform float glass;
+uniform float shine;
+
+// Where a line enters and leaves the box around the hat.
+float2 across(float3 from, float3 way, float margin) {
+    float3 safe = float3(
+        abs(way.x) < 0.0001 ? 0.0001 : way.x,
+        abs(way.y) < 0.0001 ? 0.0001 : way.y,
+        abs(way.z) < 0.0001 ? 0.0001 : way.z
+    );
+    float3 a = (hatLow - margin - from) / safe;
+    float3 b = (hatHigh + margin - from) / safe;
+    float3 first = min(a, b);
+    float3 last = max(a, b);
+    return float2(max(first.x, max(first.y, first.z)), min(last.x, min(last.y, last.z)));
+}
+
+// How far a hat can be from the skin that it shades.
+const float SHADE_REACH = 1.7;
+
+// How much of the light gets past the hat to a point on the head.
+float lightOn(float3 skinAt, float3 sun) {
+    float2 span = across(skinAt, sun, 0.3);
+    float t = max(0.05, span.x);
+    float lit = 1.0;
+    for (int i = 0; i < 8; i++) {
+        if (t > min(span.y, SHADE_REACH) || lit <= 0.0) break;
+        float d = hat(skinAt + sun * t).x;
+        lit = min(lit, 0.5 + 0.5 * d / (0.32 * t));
+        t += max(clamp(d, 0.03, 0.14), 0.7 * (d - 0.32 * t));
+    }
+    return smoothstep(0.0, 1.0, clamp(lit, 0.0, 1.0));
+}
+
+// The same for a point on the hat itself.
+float lightPast(float3 from, float3 sun) {
+    float end = across(from, sun, 0.0).y;
+    float t = 0.06;
+    float lit = 1.0;
+    for (int i = 0; i < 7; i++) {
+        if (t > end || lit <= 0.0) break;
+        float d = hat(from + sun * t).x;
+        lit = min(lit, 5.0 * d / t);
+        t += max(clamp(d, 0.04, 0.2), 0.75 * (d - 0.2 * t));
+    }
+    return clamp(lit, 0.0, 1.0);
+}
+
+float3 shaded(float3 h, float3 toUser, float3 sun) {
+    const float2 E = float2(0.003, -0.003);
+    float3 n = normalize(
+        E.xyy * hat(h + E.xyy).x + E.yyx * hat(h + E.yyx).x + E.yxy * hat(h + E.yxy).x + E.xxx * hat(h + E.xxx).x
+    );
+    float gloss = 0.15;
+    float3 color = dye(h, hat(h).y, gloss);
+    float open = 0.6 * clamp(hat(h + n * 0.12).x / 0.12, 0.0, 1.0) + 0.4 * clamp(hat(h + n * 0.3).x / 0.3, 0.0, 1.0);
+    float past = lightPast(h + n * 0.02, sun);
+    float light = smoothstep(0.12, 0.92, 0.5 + 0.5 * dot(n, sun)) * mix(0.55, 1.0, past);
+    float3 lit = mix(color * float3(0.52, 0.44, 0.68), color * 1.06, light);
+    lit *= mix(float3(0.6, 0.52, 0.76), float3(1.0), open);
+    // Pip gets darker towards his outline, so his hat does too.
+    lit = mix(lit, lit * float3(0.58, 0.44, 0.74), 0.75 * smoothstep(0.5, 1.0, 1.0 - dot(n, toUser)));
+    float glint = pow(max(dot(n, normalize(sun + toUser)), 0.0), mix(12.0, 60.0, gloss));
+    lit += gloss * glint * mix(0.35, 1.0, past);
+    return clamp(mix(lit, color * 1.15, 0.8 * shine), 0.0, 1.0);
+}
+
+float4 withGlass(float4 c, float2 q, float height) {
+    float g = length(q) / glass;
+    float body = cover((g - 1.0) * glass * bodySize) * smoothstep(-0.9, -0.84, height);
+    float rim = smoothstep(0.72, 1.0, g);
+    float2 s = q / glass - 0.5 * lag.xy;
+    float crescent = fall(0.0, 0.05, abs(length(s - float2(0.05, -0.05)) - 0.9) - 0.012);
+    crescent *= smoothstep(0.35, 0.7, dot(normalize(s), float2(-0.75, 0.66)));
+    c = over(paint(float3(0.6, 0.84, 1.0), body * (0.06 + 0.42 * rim * rim * rim)), c);
+    return over(paint(float3(1.0), body * 0.8 * crescent), c);
+}
+
+float4 withHat(float4 c, float2 q) {
+    // Everything happens in the space of the hat, where only the light and the eye turn.
+    float3 toUser = float3(0.0, 0.0, 1.0) * hatTurn;
+    float3 sun = float3(-0.449, 0.679, 0.579) * hatTurn;
+    float3 base = float3(q, 0.0) * hatTurn - float3(0.0, lift, 0.0);
+    float r2 = dot(q, q);
+    float ground = r2 < 1.0 ? sqrt(1.0 - r2) : -2.4;
+    if (r2 < 0.985) {
+        float3 skinAt = base + ground * toUser;
+        float close = clamp(hat(base + 0.09 * float3(q, ground) * hatTurn + ground * toUser).x / 0.09, 0.0, 1.0);
+        c.rgb *= mix(float3(0.5, 0.42, 0.7), float3(1.0), 0.35 + 0.65 * lightOn(skinAt, sun));
+        c.rgb *= mix(float3(0.62, 0.5, 0.78), float3(1.0), close);
+    }
+
+    float2 span = across(base, toUser, 0.0);
+    float z = span.y;
+    float floor_ = max(ground, span.x);
+    float px = pixel() / bodySize;
+    float closest = 1000.0;
+    float closestZ = z;
+    bool isHit = false;
+    for (int i = 0; i < STEPS; i++) {
+        if (z < floor_) break;
+        float d = hat(base + z * toUser).x;
+        if (d < closest) { closest = d; closestZ = z; }
+        if (d < 0.12 * px) { isHit = true; break; }
+        z -= 0.9 * d;
+    }
+    c = over(paint(float3(1.0, 0.83, 0.4), shine * 0.55 * exp(-max(closest, 0.0) * 7.0)), c);
+    float alpha = isHit ? 1.0 : 1.0 - smoothstep(0.0, 1.4 * px, closest);
+    if (alpha > 0.0) {
+        float3 h = base + (isHit ? z : max(closestZ, ground)) * toUser;
+        c = over(paint(shaded(h, toUser, sun), alpha), c);
+    }
+    return glass > 0.0 ? withGlass(c, q, base.y) : c;
+}

@@ -337,11 +337,31 @@ Pip is a little character with a face and two hands. At the edge of the screen i
 
 ![Pip falling asleep, and waking up with a start](mockups/renders/assistant-pip-sleep.gif)
 
+**Pip's hat** in **Settings → Assistant** gives Pip one of 30 hats, or none, which is the default.
+
+![Pip's 30 hats](mockups/renders/assistant-pip-hats.png)
+
+![Hats that move with Pip's head: a nightcap, a top hat, a trapper hat, a space helmet and bunny ears](mockups/renders/assistant-pip-hats.gif)
+
+- Pip wears the hat wherever you see it: at the edge of the screen, in the open assistant, in a Live call and on the lock screen.
+- A hat turns and tilts with Pip's head, a little behind it. Loose ones slip and jump off for a moment when Pip stops suddenly. Tips, ears, tassels and brims swing.
+- The propeller only turns while Pip moves, and comes to a stop.
+- A tap on the hat counts as a tap on Pip.
+- A hat takes more work to draw, so it uses a little more battery while Pip moves. At rest, Pip draws as few frames as without one.
+
 To add a move, add an entry to `IdleMove` in `app/android/app/src/main/kotlin/io/jeph/apollo/assistant/orb/pip/`. A raised hand, a hand at the chin or the ear and covered ears already mean something, so no move may look like them.
+
+### Add a hat
+
+1. Write its shape and colours in `app/android/app/src/main/res/raw/hat_<name>.agsl`. `hat` returns the distance to it from a point in the space of the head and the number of its material, and `dye` returns the colour. `hat_shapes.agsl` has shapes to build it from.
+2. Add it to `PipHat` in `app/android/app/src/main/kotlin/io/jeph/apollo/assistant/orb/pip/hat/`, with how it sits and moves. What swings is a `SoftPart`.
+3. Add the same name to `PipHat` in `app/lib/assistant/domain/pip_hat.dart`. The analyzer then asks for its name in the settings. Put it in a group in `pip_hat_page.dart`.
+4. Add its picture as `app/assets/bubbles/hats/<name>.webp`.
+5. Try it on Android 14, which refuses a shader that is too long. `STEPS` in the hat's file counts most. A hat with soft parts can use up to about 60, and the jester hat with three of them no more than 31.
 
 ### Add a style
 
-1. Implement `BubbleFigure` in `app/android/app/src/main/kotlin/io/jeph/apollo/assistant/orb/` and add it to `BubbleStyle` there. It gets what the bubble has to show and draws it.
+1. Implement `BubbleFigure` in `app/android/app/src/main/kotlin/io/jeph/apollo/assistant/orb/` and add it to `BubbleStyle` and `BubbleOutfit` there. It gets what the bubble has to show and draws it.
 2. Add the same name to `BubbleStyle` in `app/lib/assistant/domain/assistant_bubble.dart`. The analyzer then asks for its name and description in the settings.
 3. Add its picture as `app/assets/bubbles/<name>.png`.
 
@@ -369,6 +389,7 @@ Run from 2026-12-23 to 2026-12-26 on Android 17 emulators, with a real Hermes an
 | Throwing the bubble | On Android 16, faint, easy and hard flicks in every direction flew as far as their speed suggests, in both styles, in a Live call and with four chat bubbles. Catching a bubble in flight, rotating the phone meanwhile, the X and turned-off animations worked. Flicks from the edge no longer made the app below go back. For about a third of a second after a hard throw, other apps got no touches |
 | Bubble in a release build | On Android 17 with shrunk code, a reply still showed the droplet after Android had restarted Apollo and freed its memory. While dragged, the bubble's area stayed within 0.3% |
 | Pip | On Android 16, a question in the sheet, dragging, both edges, the lock screen, a restart and switching styles worked. In Live calls, talking, a result, muting, moving and hanging up did. All 20 moves at rest played at the edge and in the open assistant, and gave way to a drag, an answer and a new reply. At rest it drew about 700 frames a minute at the edge, and the classic bubble about 1,360. It drew none in Battery Saver, with animations off or while muted and silent. In a silent call it drew 20 a second. It turned smoothly between the edge and the open assistant. It fell asleep after the chosen time at both edges and in the open assistant. Asleep at the edge it drew about 900 frames a minute. A flick, a short drag, a tap and closing the assistant woke it with a start, and a sent question without one. Typing didn't wake it. With **Never** it stayed awake |
+| Pip's hats | On Android 16, all 30 hats showed at the edge and in the open assistant. Dragging, throwing, both edges, the lock screen, a Live call, a restart, taps right beside the hat and taking it off worked. On Android 14, all 30 drew, and the jester hat worked in a release build. On a recent flagship phone, drawing Pip took the graphics chip about 0.1 milliseconds without a hat, 0.2 to 0.35 with most and 0.6 with the jester hat |
 | Phone control, a whole task | On Android 17, Hermes looked, opened apps, tapped by number and by place, typed emoji, Chinese and German, sent a form, scrolled, went back and answered. The sheet closed at the first step, and neither the bubble nor the bar was in Hermes's pictures. Looking, tapping, typing, pausing and stopping also ran on Android 16 |
 | Ending phone control | Stop, the bubble on the X, a locked phone, opening Apollo, stopping the answer, a lost connection and turning the service off each removed the bar. Nothing was done afterwards, and what Hermes was told was true |
 | Pausing phone control | A touch paused it, also before the first step, and Resume went on. Touching the bar, the bubble or the sheet didn't pause it |

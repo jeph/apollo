@@ -1,0 +1,19 @@
+const int STEPS = 40;
+float2 hat(float3 p) {
+    float ring_ = plate(float2(abs(length(p.xz) - 0.98) - 0.05, abs(p.y + 0.86) - 0.07)) - 0.05;
+    float seam = hoop(p + float3(0.0, 0.74, 0.0), 1.0, 0.035);
+    float3 s = float3(abs(p.x), p.yz);
+    float ears = drum((s - float3(1.24, 0.02, 0.0)).yxz, 0.24, 0.09, 0.04);
+    float caps = drum((s - float3(1.33, 0.02, 0.0)).yxz, 0.13, 0.05, 0.03);
+    float mast = tube(p).x;
+    float foot = orb(p - joints[0].xyz, 0.09);
+    float light_ = orb(p - joints[8].xyz, 0.1);
+    float2 d = near(float2(min(min(ring_, ears), foot), 1.0), float2(min(seam, caps), 2.0));
+    return near(d, near(float2(mast, 3.0), float2(light_, 2.0)));
+}
+float3 dye(float3 p, float m, inout float gloss) {
+    gloss = 0.4;
+    if (m > 2.5) return float3(0.75, 0.78, 0.88);
+    if (m > 1.5) return float3(1.0, 0.42, 0.16);
+    return float3(0.95, 0.96, 1.0);
+}

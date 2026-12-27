@@ -5,13 +5,15 @@ import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:flutter/widgets.dart';
 
 /// A bubble that Android draws and Flutter places, so that it never trails
-/// behind what is around it. It glows a little outside its [diameter].
+/// behind what is around it. It glows a little outside its [diameter], where
+/// also a hat can be.
 class const LivingBubble({
   required final int? texture,
   required final double diameter,
   super.key,
 }) extends StatelessWidget {
-  static const _bodyShare = 0.6;
+  /// How much larger the texture is. Android's `OrbTile` has the same.
+  static const _roomForHat = 2.1875;
 
   @override
   Widget build(BuildContext context) => IgnorePointer(
@@ -21,7 +23,7 @@ class const LivingBubble({
       maxWidth: double.infinity,
       maxHeight: double.infinity,
       child: SizedBox.square(
-        dimension: diameter / _bodyShare,
+        dimension: diameter * _roomForHat,
         child: switch (texture) {
           final id? => Texture(textureId: id),
           null => null,

@@ -1,0 +1,22 @@
+const int STEPS = 64;
+float2 hat(float3 p) {
+    float r = length(p.xz), i, j;
+    float3 s = slice(p, 8.0, i);
+    float3 g = slice(float3(p.x, p.y, p.z), 8.0, j);
+    float wide = 0.72 + 0.14 * (p.y - 0.65);
+    float up = 1.27 - 1.35 * abs(s.x);
+    float wall = 0.6 * (max(max(abs(r - wide) - 0.02, p.y - max(up, 0.9)), 0.6 - p.y) - 0.02);
+    float tips = orb(s - float3(0.0, 1.32, 0.82), 0.075);
+    float bands = min(hoop(p - float3(0.0, 0.63, 0.0), 0.74, 0.05), hoop(p - float3(0.0, 0.88, 0.0), 0.765, 0.03));
+    float gems = egg(g - float3(0.0, 0.76, 0.77), float3(0.075, 0.075, 0.05));
+    float velvet = egg(p - float3(0.0, 0.66, 0.0), float3(0.68, 0.46, 0.68));
+    float2 d = near(float2(min(min(wall, tips), bands), 1.0), float2(velvet, 2.0));
+    return near(d, float2(gems, 3.0 + mod(j, 2.0)));
+}
+float3 dye(float3 p, float m, inout float gloss) {
+    if (m > 3.5) { gloss = 0.9; return float3(0.1, 0.75, 0.6); }
+    if (m > 2.5) { gloss = 0.9; return float3(0.95, 0.12, 0.3); }
+    if (m > 1.5) { gloss = 0.05; return float3(0.75, 0.08, 0.22); }
+    gloss = 0.75;
+    return GOLD;
+}

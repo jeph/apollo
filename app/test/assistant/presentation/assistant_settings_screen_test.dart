@@ -5,6 +5,7 @@ import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
 import 'package:apollo/assistant/domain/pip_bedtime.dart';
+import 'package:apollo/assistant/domain/pip_hat.dart';
 import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
@@ -324,24 +325,92 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('should offer the sleep of Pip only while Pip is chosen', (
-      tester,
-    ) async {
-      await pump(tester);
-      expect(find.text('Pip’s sleep'), findsNothing);
+    testWidgets(
+      'should offer the hat and sleep of Pip only while Pip is chosen',
+      (tester) async {
+        await pump(tester);
+        expect(find.text('Pip’s hat'), findsNothing);
+        expect(find.text('Pip’s sleep'), findsNothing);
 
-      await tester.tap(find.text('Bubble style'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Pip'));
-      await tester.pump();
-      await tester.tap(find.byTooltip('Back'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.text('Bubble style'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Pip'));
+        await tester.pump();
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pumpAndSettle();
 
-      expect(find.text('Pip’s sleep'), findsOneWidget);
-      expect(
-        find.text('Sleepy after 3 minutes, asleep after 8 minutes'),
-        findsOneWidget,
-      );
+        expect(find.text('No hat'), findsOneWidget);
+        expect(find.text('Pip’s sleep'), findsOneWidget);
+        expect(
+          find.text('Sleepy after 3 minutes, asleep after 8 minutes'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    group('Pip’s hat', () {
+      Future<void> open(WidgetTester tester) async {
+        useWindowSize(const Size(400, 2400));
+        bubble.chosenStyle = BubbleStyle.pip;
+        await pump(tester);
+        await tester.tap(find.text('Pip’s hat'));
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('should have a picture of every hat', (tester) async {
+        await open(tester);
+
+        expect(
+          {
+            for (final image in tester.widgetList<Image>(find.byType(Image)))
+              (image.image as AssetImage).assetName,
+          },
+          {
+            'assets/bubbles/pip.png',
+            for (final hat in PipHat.values.skip(1))
+              'assets/bubbles/hats/${hat.name}.webp',
+          },
+        );
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('should put on a hat, show its name and take it off again', (
+        tester,
+      ) async {
+        await open(tester);
+
+        await tester.tap(find.text('Viking helmet'));
+        await tester.pump();
+        expect(bubble.hat, PipHat.viking);
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Viking helmet'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('No hat'));
+        await tester.pump();
+
+        expect(bubble.hat, PipHat.none);
+      });
+
+      testWidgets('should keep the old hat when the new one is not saved', (
+        tester,
+      ) async {
+        final semantics = tester.ensureSemantics();
+        bubble
+          ..hat = PipHat.fez
+          ..savesHat = false;
+        await open(tester);
+
+        await tester.tap(find.text('Crown'));
+        await tester.pump();
+
+        expect(find.text('Couldn’t save this hat. Try again.'), findsOneWidget);
+        expect(
+          tester.getSemantics(find.text('Fez')),
+          isSemantics(isChecked: true, isInMutuallyExclusiveGroup: true),
+        );
+        semantics.dispose();
+      });
     });
 
     group('Pip’s sleep', () {

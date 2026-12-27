@@ -1,0 +1,14 @@
+const int STEPS = 40;
+float2 hat(float3 p) {
+    float cap = max(dome(p, 1.07, 0.5), p.y - 1.1);
+    float3 b = p - float3(0.0, 1.14, 0.0);
+    b.xz = turn(TAU / 8.0) * b.xz;
+    float board = block(b, float3(0.88, 0.035, 0.88), 0.03);
+    float button = egg(p - float3(0.0, 1.19, 0.0), float3(0.09, 0.05, 0.09));
+    return near(float2(min(cap, board), 1.0), float2(min(button, tube(p).x), 2.0));
+}
+float3 dye(float3 p, float m, inout float gloss) {
+    gloss = 0.12;
+    if (m > 1.5) return GOLD * (tube(p).y > 0.72 ? 0.85 + 0.15 * sin(p.x * 100.0 + p.z * 50.0) : 1.0);
+    return p.y > 1.16 ? float3(0.31, 0.34, 0.56) : float3(0.22, 0.24, 0.42);
+}

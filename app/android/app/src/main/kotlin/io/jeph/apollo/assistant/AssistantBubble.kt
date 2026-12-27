@@ -120,7 +120,7 @@ internal class AssistantBubble(
             preferences.edit { putBoolean(BubbleMemory.OUTLIVES_CALL, value) }
         }
     val opensInLive get() = memory.opensInLive
-    val style get() = memory.style
+    val outfit get() = memory.outfit
     val bedtime get() = memory.bedtime
     val showedNewChat get() = memory.showedNewChat
     private val working get() = look?.mood == OrbMood.WORKING
@@ -152,7 +152,7 @@ internal class AssistantBubble(
 
     override fun onSharedPreferenceChanged(stored: SharedPreferences, key: String?) {
         memory = BubbleMemory(stored.all)
-        app.assistant.orb.style = memory.style
+        app.assistant.orb.outfit = memory.outfit
         app.assistant.orb.bedtime = memory.bedtime
         refresh()
     }
@@ -214,7 +214,12 @@ internal class AssistantBubble(
             // The bubble is only transparent while Android takes a picture of the screen.
             override val ignoresTouch get() = look?.live != null && alpha == 0f
             override val hangsUp get() = look?.live != null
-            override val reach get() = if (look?.live == null) super.reach else LIVE_REACH
+            override val reach
+                get() = maxOf(
+                    if (look?.live == null) super.reach else LIVE_REACH,
+                    memory.outfit.reach
+                )
+            override val headroom get() = memory.outfit.headroom
 
             override fun onTouched() {
                 orb.touch()

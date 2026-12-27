@@ -1,0 +1,21 @@
+const int STEPS = 64;
+float2 hat(float3 p) {
+    float cap = dome(p / float3(1.0, 1.05, 1.0), 1.075, 0.52);
+    float button = egg(p - float3(0.0, 1.13, 0.0), float3(0.08, 0.045, 0.08));
+    return near(near(float2(cap, 1.0), float2(bill(p, 0.6, 0.3, float2(0.68, 0.64)), 2.0)), float2(button, 2.0));
+}
+float3 dye(float3 p, float m, inout float gloss) {
+    gloss = 0.12;
+    float3 blue = float3(0.13, 0.62, 0.62);
+    if (m > 1.5) {
+        float3 b = p - float3(0.0, 0.6, 0.84);
+        float line = abs(fract(length(b.xz / float2(0.68, 0.64)) * 6.0) - 0.5);
+        return blue * (p.y > 1.0 ? 1.0 : 0.88 + 0.12 * smoothstep(0.02, 0.1, line));
+    }
+    float a = around(p);
+    float seam = smoothstep(0.0, 0.03, abs(fract(a / TAU * 6.0) - 0.5) * length(p.xz));
+    float3 c = mix(blue, CREAM, step(abs(a), TAU / 6.0));
+    c *= 0.78 + 0.22 * seam;
+    float mark = star(float2(p.x, p.y - 0.8), 0.15);
+    return p.z > 0.0 ? mix(GOLD, c, edge(mark)) : c;
+}

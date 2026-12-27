@@ -1,0 +1,24 @@
+const int STEPS = 64;
+float2 hat(float3 p) {
+    float cap = dome(p / float3(1.0, 1.05, 1.0), 1.07, 0.47);
+    float post = stick(p, float3(0.0, 1.1, 0.0), float3(0.0, 1.36, 0.0), 0.035);
+    float3 b = p - float3(0.0, 1.38, 0.0);
+    b.xz = turn(spin) * b.xz;
+    float way = sign(b.x);
+    float3 w = float3(abs(b.x) - 0.34, b.y, b.z);
+    w.yz = turn(0.45 * way) * w.yz;
+    float blades = 0.8 * egg(w, float3(0.34, 0.035, 0.13));
+    float knob = orb(b, 0.075);
+    float2 d = near(float2(cap, 1.0), float2(bill(p, 0.58, 0.32, float2(0.6, 0.46)), 2.0));
+    return near(d, near(float2(min(post, knob), 3.0), float2(blades, way > 0.0 ? 4.0 : 5.0)));
+}
+float3 dye(float3 p, float m, inout float gloss) {
+    gloss = 0.3;
+    float3 yellow = float3(1.0, 0.8, 0.15), green = float3(0.18, 0.72, 0.4), blue = float3(0.15, 0.55, 0.95);
+    if (m > 4.5) return yellow;
+    if (m > 3.5) return RED;
+    if (m > 2.5) return CREAM;
+    if (m > 1.5) return RED;
+    float s = mod(floor(around(p) / TAU * 8.0 + 0.5), 4.0);
+    return s < 0.5 ? yellow : s < 1.5 ? RED : s < 2.5 ? green : blue;
+}

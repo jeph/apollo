@@ -1,0 +1,22 @@
+const int STEPS = 64;
+float2 hat(float3 p) {
+    float3 c = p;
+    float up = smoothstep(0.7, 1.4, p.y);
+    c.x /= 1.0 - 0.22 * up * smoothstep(-0.3, 0.6, p.z);
+    float r = length(c.xz * float2(1.0, 0.95));
+    float top = 1.42 - 0.2 * bump(c.x, 0.2) - 0.12 * smoothstep(0.2, 0.7, abs(c.x));
+    float crown = 0.62 * carve(r - mix(0.74, 0.6, clamp((p.y - 0.6) / 0.8, 0.0, 1.0)), max(p.y - top, 0.58 - p.y), 0.17);
+    float out_ = length(p.xz * float2(0.82, 1.0));
+    float side_ = smoothstep(0.55, 1.5, abs(p.x));
+    float brim = 0.58 * sheet(p.y - 0.64 - 0.52 * side_ * side_ + 0.1 * p.z * p.z * smoothstep(0.5, 1.0, abs(p.z)), out_ - 1.18, 0.014);
+    float ribbon = 0.8 * (plate(float2(abs(r - 0.72) - 0.02, abs(p.y - 0.75) - 0.055)) - 0.018);
+    float3 b = p - float3(0.0, 0.78, 0.78);
+    float badge = 0.7 * max(star(b.xy, 0.15), abs(b.z) - 0.05);
+    return near(near(float2(crown, 1.0), float2(brim, 1.0)), near(float2(ribbon, 2.0), float2(badge, 3.0)));
+}
+float3 dye(float3 p, float m, inout float gloss) {
+    gloss = 0.08;
+    if (m > 2.5) { gloss = 0.7; return GOLD; }
+    if (m > 1.5) return float3(0.3, 0.13, 0.08);
+    return float3(0.72, 0.42, 0.22);
+}

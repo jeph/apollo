@@ -1,7 +1,9 @@
 package io.jeph.apollo.assistant
 
 import io.jeph.apollo.assistant.orb.Bedtime
+import io.jeph.apollo.assistant.orb.BubbleOutfit
 import io.jeph.apollo.assistant.orb.BubbleStyle
+import io.jeph.apollo.assistant.orb.pip.hat.PipHat
 
 private const val NEWS_PREFIX = "news."
 private const val CHAT_PREFIX = "chat:"
@@ -35,7 +37,10 @@ internal class BubbleMemory(stored: Map<String, *>) {
     /** The power button starts a Live call with a new chat, which then needs no keyboard. */
     val opensInLive = stored["apollo.live.opens_in_live"] == true
 
-    val style = BubbleStyle.of(stored["style"] as String?)
+    val outfit = BubbleOutfit(
+        BubbleStyle.of(stored["style"] as String?),
+        PipHat.of(stored["pip.hat"] as String?)
+    )
     val bedtime = Bedtime().let { usual ->
         Bedtime(
             awake = stored.minutes("pip.awake", usual.awake),

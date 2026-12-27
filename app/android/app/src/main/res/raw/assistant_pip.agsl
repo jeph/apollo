@@ -216,6 +216,9 @@ float4 dream(float2 p, float inward, float way) {
     return paint(DREAM, cover((d - 0.27) * tall) * dreaming * smoothstep(0.0, 0.2, way) * fall(0.65, 1.0, way));
 }
 
+// In the file of the hat, or of no hat.
+float4 withHat(float4 c, float2 q);
+
 half4 main(float2 position) {
     float2 p = (float2(position.x, side - position.y) / side * 2.0 - 1.0) / bodyRatio;
     p.y -= rise;
@@ -232,6 +235,7 @@ half4 main(float2 position) {
     c = over(eyes(f) * front, c);
     c = withGlow(c, r);
     float inward = 2.0 * handed - 1.0;
+    c = withHat(c, q);
     if (snore > 0.0) c = over(bubble(p, inward), c);
     c = withHands(c, p);
     if (max(dreams.x, dreams.y) > 0.0) c = over(dream(p, inward, dreams.x), over(dream(p, inward, dreams.y), c));

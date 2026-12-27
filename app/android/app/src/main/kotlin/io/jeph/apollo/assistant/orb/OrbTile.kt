@@ -7,8 +7,12 @@ import android.graphics.PorterDuff
 import android.view.View
 import android.view.animation.AnimationUtils
 import io.flutter.view.TextureRegistry
+import io.jeph.apollo.overlay.BUBBLE_DIAMETER
 import io.jeph.apollo.overlay.FrameLoop
 import kotlin.math.ceil
+
+/** With room for a hat. Dart's `LivingBubble` has the same. */
+private const val TILE_SHARE = 2f * HAT_REACH / BUBBLE_DIAMETER
 
 /** Draws a bubble for Flutter, which can then move it in the same frame as what is around it. */
 internal class OrbTile(
@@ -18,7 +22,7 @@ internal class OrbTile(
     diameter: Float
 ) {
     private val texture = textures.createSurfaceProducer()
-    private val side = ceil(diameter / ORB_BODY_RATIO).toInt()
+    private val side = ceil(diameter * TILE_SHARE).toInt()
     private val seat = OrbPlace(side / 2f, side / 2f, diameter)
 
     /** Shows nothing, but has to be in the window to follow its frames. */

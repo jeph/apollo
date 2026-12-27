@@ -13,6 +13,7 @@ import io.jeph.apollo.assistant.orb.ROLL_FRAME_RATE
 import io.jeph.apollo.assistant.orb.SILENT
 import io.jeph.apollo.assistant.orb.easing
 import io.jeph.apollo.assistant.orb.followVoice
+import io.jeph.apollo.assistant.orb.pip.hat.HatFit
 import io.jeph.apollo.assistant.orb.smooth
 import io.jeph.apollo.overlay.FRAME_RATE
 import kotlin.math.PI
@@ -26,7 +27,7 @@ import kotlin.random.Random
  * What Pip does. The glow says that a call hears the user, and the hands say what is going on.
  * The hands are as at the right edge of the screen, and the painter swaps them for the left one.
  */
-internal class PipMotion(random: Random = Random.Default) {
+internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
     var mood = OrbMood.RESTING
     var edge: OrbEdge? = null
         set(value) {
@@ -151,6 +152,8 @@ internal class PipMotion(random: Random = Random.Default) {
     /** How far the inner hand is turned to the left, in radians. */
     val turn get() = -news * (WAVE_TILT + WAVE_TURN * wave)
 
+    val hat = hat?.let(::WornHat)
+
     private val liquid = OrbLiquid()
     private var now = 0L
     private var time = 0.0
@@ -165,7 +168,8 @@ internal class PipMotion(random: Random = Random.Default) {
             maxOf(abs(heard - userShown), abs(said - voiceShown)) > SILENT ||
             blinks.elapsed != null ||
             waves.elapsed != null ||
-            idle.moving
+            idle.moving ||
+            hat?.motion?.moving == true
     private val userShown get() = if (isLit) userLevel else 0f
     private val voiceShown get() = if (isTalking) voiceLevel else 0f
 
@@ -217,6 +221,7 @@ internal class PipMotion(random: Random = Random.Default) {
             waves.finish(seconds)
         }
         pose()
+        hat?.follow(this, spot, seconds)
         wasSettled = settled
     }
 
@@ -233,6 +238,7 @@ internal class PipMotion(random: Random = Random.Default) {
         idle.jump()
         liquid.stop()
         pose()
+        hat?.jump(this)
     }
 
     /** Leaves nothing of a Live look behind for when the bubble is next drawn. */

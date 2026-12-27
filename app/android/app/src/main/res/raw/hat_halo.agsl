@@ -1,0 +1,8 @@
+const int STEPS = 64;
+float2 hat(float3 p) {
+    return float2(hoop(p - float3(0.0, 1.36 + 0.025 * sin(clock), 0.0) - 0.7 * lag, 0.56, 0.07), 1.0);
+}
+float3 dye(float3 p, float m, inout float gloss) {
+    gloss = 0.6;
+    return float3(1.0, 0.85, 0.42);
+}

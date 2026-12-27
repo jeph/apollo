@@ -1,0 +1,15 @@
+const int STEPS = 64;
+float2 hat(float3 p) {
+    float r = length(p.xz);
+    float crown = carve(egg(p - float3(0.0, 0.7, 0.0), float3(0.74, 0.66, 0.74)), 0.62 - p.y, 0.04);
+    float curl = smoothstep(0.75, 1.08, r);
+    float brim = 0.7 * sheet(p.y - 0.65 - (0.1 + 0.1 * p.x * p.x) * curl * curl, r - 1.05, 0.016);
+    float ribbon = plate(float2(abs(r - 0.735) - 0.02, abs(p.y - 0.76) - 0.075)) - 0.012;
+    float3 b = p - float3(0.735, 0.76, 0.16);
+    float bow = min(egg(b - float3(0.02, 0.0, 0.12), float3(0.05, 0.09, 0.13)), egg(b + float3(-0.02, 0.0, 0.12), float3(0.05, 0.09, 0.13)));
+    return near(near(float2(crown, 1.0), float2(brim, 1.0)), float2(min(ribbon, bow), 2.0));
+}
+float3 dye(float3 p, float m, inout float gloss) {
+    gloss = 0.18;
+    return m > 1.5 ? float3(0.95, 0.7, 0.28) : float3(0.42, 0.24, 0.17);
+}

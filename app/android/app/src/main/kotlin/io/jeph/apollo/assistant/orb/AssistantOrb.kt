@@ -4,19 +4,19 @@ import android.content.res.Resources
 import android.graphics.Canvas
 import io.jeph.apollo.overlay.FrameLoop
 
-/** The assistant's bubble, in the [style] that the user chose. */
+/** The assistant's bubble, in the [outfit] that the user chose. */
 internal class AssistantOrb(
     private val resources: Resources,
-    style: BubbleStyle,
+    outfit: BubbleOutfit,
     bedtime: Bedtime = Bedtime()
 ) {
-    private var figure = style.figure(resources).apply { sleepAt(bedtime) }
+    private var figure = outfit.figure(resources).apply { sleepAt(bedtime) }
     var bedtime = bedtime
         set(value) {
             field = value
             figure.sleepAt(value)
         }
-    var style = style
+    var outfit = outfit
         set(value) {
             if (field == value) return
             field = value

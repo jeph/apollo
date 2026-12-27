@@ -1,0 +1,16 @@
+const int STEPS = 64;
+float2 hat(float3 p) {
+    float shell = carve(egg(p, float3(1.11, 1.13, 1.15)), 0.5 - p.y, 0.03);
+    float x = abs(p.x);
+    float ridges = max(egg(p, float3(1.17, 1.2, 1.21)), max(min(x - 0.1, abs(x - 0.36) - 0.045), 0.62 - p.y));
+    float r = length(p.xz * float2(1.0, 0.94));
+    float lip = 0.7 * sheet(p.y - 0.52 + 0.16 * smoothstep(0.8, 1.5, p.z), r - 1.13 - 0.24 * smoothstep(0.3, 1.0, p.z / max(length(p.xz), 0.01)), 0.02);
+    float3 e = p - float3(0.0, 0.79, 0.86);
+    float badge = max(length(e.xy) - 0.14, abs(length(p) - 1.2) - 0.03);
+    return near(near(float2(0.85 * blend(shell, ridges, 0.05), 1.0), float2(lip, 1.0)), float2(p.z > 0.0 ? badge : 1000.0, 2.0));
+}
+float3 dye(float3 p, float m, inout float gloss) {
+    gloss = 0.6;
+    if (m > 1.5) { gloss = 0.2; return mix(float3(0.95, 0.35, 0.15), CREAM, edge(0.09 - length(p.xy - float2(0.0, 0.79)))); }
+    return float3(1.0, 0.78, 0.08);
+}

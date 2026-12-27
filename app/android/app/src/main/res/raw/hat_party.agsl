@@ -1,0 +1,22 @@
+const int STEPS = 64;
+float2 hat(float3 p) {
+    float cone = bucket(p, 0.78, 1.88, 0.56, 0.03, 0.01);
+    float3 t = p - float3(0.0, 1.88, 0.0) - 0.7 * lag;
+    float a = atan(t.x, t.y), b = atan(t.z, length(t.xy));
+    float tuft = 0.55 * (length(t) - 0.17 - 0.06 * sin(a * 9.0) * cos(b * 8.0));
+    float i;
+    float3 s = slice(p, 16.0, i);
+    float frill = orb(s - float3(0.0, 0.8, 0.57), 0.085);
+    return near(near(float2(cone, 1.0), float2(tuft, 2.0)), float2(frill, 3.0));
+}
+float3 dye(float3 p, float m, inout float gloss) {
+    gloss = 0.2;
+    if (m > 2.5) return CREAM;
+    if (m > 1.5) return float3(1.0, 0.86, 0.36);
+    float s = fract(around(p) / TAU * 2.0 + p.y * 2.3) * 3.0;
+    float soft = 0.04;
+    float3 a = float3(1.0, 0.8, 0.2), b = float3(0.1, 0.72, 0.66), c = float3(0.98, 0.35, 0.3);
+    float3 col = mix(a, b, smoothstep(1.0 - soft, 1.0 + soft, s));
+    col = mix(col, c, smoothstep(2.0 - soft, 2.0 + soft, s));
+    return mix(col, a, smoothstep(3.0 - soft, 3.0, s));
+}

@@ -5,16 +5,25 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RuntimeShader
 import io.jeph.apollo.R
+import io.jeph.apollo.assistant.orb.HAT_REACH
 import io.jeph.apollo.assistant.orb.ORB_BODY_RATIO
+import io.jeph.apollo.assistant.orb.pip.hat.HatMotion
+import io.jeph.apollo.assistant.orb.pip.hat.PipHat
 import io.jeph.apollo.overlay.BUBBLE_RADIUS
 
-internal class PipPainter(resources: Resources) {
+internal class PipPainter(resources: Resources, private val hat: PipHat?) {
     private val shader = RuntimeShader(
-        resources.openRawResource(R.raw.assistant_pip).bufferedReader().use { it.readText() }
+        sources(hat).joinToString("\n") { source ->
+            resources.openRawResource(source).bufferedReader().use { it.readText() }
+        }
     ).apply {
         setFloatUniform("bodyRatio", ORB_BODY_RATIO)
         setFloatUniform("bodySize", PIP_SIZE)
         setFloatUniform("widening", PIP_WIDENING)
+        hat?.fit?.let {
+            setFloatUniform("glass", it.glass)
+            setFloatUniform("shine", if (it.shines) 1f else 0f)
+        }
     }
     private val paint = Paint().also { it.shader = shader }
 
@@ -45,7 +54,22 @@ internal class PipPainter(resources: Resources) {
         shader.setFloatUniform("innerTurn", motion.turn)
         shader.setFloatUniform("squash", motion.squash)
         setIdle(motion.idle)
-        canvas.drawRect(0f, 0f, side, side, paint)
+        motion.hat?.let { setHat(it.motion) }
+        val headroom = if (hat == null) 0f else side * HEADROOM
+        canvas.drawRect(0f, -headroom, side, side, paint)
+    }
+
+    private fun setHat(hat: HatMotion) {
+        shader.setFloatUniform("hatTurn", hat.turn.columns)
+        shader.setFloatUniform("hatLow", hat.shape.low)
+        shader.setFloatUniform("hatHigh", hat.shape.high)
+        shader.setFloatUniform("lift", hat.lift)
+        shader.setFloatUniform("lag", hat.lag.x, hat.lag.y, hat.lag.z)
+        shader.setFloatUniform("spin", hat.spin)
+        shader.setFloatUniform("clock", hat.clock)
+        shader.setFloatUniform("joints", hat.shape.knots)
+        shader.setFloatUniform("ways", hat.shape.ways)
+        shader.setFloatUniform("halves", hat.shape.halves)
     }
 
     private fun setIdle(idle: PipIdle) {
@@ -62,3 +86,12 @@ internal class PipPainter(resources: Resources) {
         shader.setFloatUniform("snore", idle[IdlePart.SNORE])
     }
 }
+
+private fun sources(hat: PipHat?) = if (hat == null) {
+    listOf(R.raw.assistant_pip, R.raw.hat_none)
+} else {
+    listOf(R.raw.assistant_pip, R.raw.hat_shapes, hat.shader, R.raw.hat_draw)
+}
+
+/** How much farther up a hat can reach than the square that Pip is in, in sides of that. */
+private const val HEADROOM = (HAT_REACH * ORB_BODY_RATIO / BUBBLE_RADIUS - 1) / 2
