@@ -347,7 +347,7 @@ CHAPTER = domain.Chapter(
         ),
         domain.OpenScene(
             "hang-up-talkback",
-            ("The bubble's TalkBack actions mute, share, open the chat and hang up",),
+            ("The bubble's TalkBack actions mute, open the chat and hang up",),
             "By hand: TalkBack's menu needs its own gestures",
         ),
         _short_loss,

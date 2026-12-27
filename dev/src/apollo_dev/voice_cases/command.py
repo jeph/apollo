@@ -14,7 +14,6 @@ from apollo_dev.voice_cases import (
     delivery_adapter,
     domain,
     judge,
-    look_adapter,
     performance,
     report,
     schemas,
@@ -28,7 +27,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
 _CALLS_AT_ONCE = 2
-_BUILT_IN_PICTURES = pathlib.Path(__file__).parent / "screens"
 
 
 def hold_calls(
@@ -59,13 +57,7 @@ def hold_calls(
     folder.mkdir(parents=True, exist_ok=True)
     results = _Results(folder, out)
     judge = telling_adapter.PluginJudge(url)
-    look = look_adapter.PluginLooks(url).look
-    pictures = (
-        _BUILT_IN_PICTURES
-        if options.cases_file is None
-        else options.cases_file.resolve().parent
-    )
-    calls = _Calls(start, judge, speech, look, pictures, results, on_over)
+    calls = _Calls(start, judge, speech, results, on_over)
     signal.signal(signal.SIGINT, signal.default_int_handler)
     signal.signal(signal.SIGTERM, lambda *_: signal.raise_signal(signal.SIGINT))
     with contextlib.suppress(KeyboardInterrupt):
@@ -89,8 +81,6 @@ class _Calls:
     start: start_adapter.PluginStart
     judge: telling_adapter.PluginJudge
     speech: Mapping[str, bytes]
-    look: delivery_adapter.Look
-    pictures: pathlib.Path
     results: _Results
     on_over: Callable[[str], None]
     places: asyncio.Semaphore = dataclasses.field(
@@ -115,9 +105,7 @@ class _Calls:
             recording = await performance.Performance(
                 case,
                 webrtc_adapter.AiortcPhone(exchange, self.speech),
-                delivery_adapter.AppDelivery(
-                    self.judge.was_told, self.look, self.pictures
-                ),
+                delivery_adapter.AppDelivery(self.judge.was_told),
                 now=time.monotonic,
                 sleep=asyncio.sleep,
             ).perform()

@@ -16,7 +16,7 @@ DEFAULT_MAX_USED_PERCENT = 80
 
 _HANG_UP_ATTEMPTS = 3
 _SECONDS_BETWEEN_ATTEMPTS = 2
-_LOOKS_CHECK_ALLOWANCE_EVERY_SECONDS = 60
+_ALLOWANCE_KNOWN_SECONDS = 60
 _SUCCESS = range(200, 300)
 _CALL_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
 
@@ -81,7 +81,7 @@ class StartedCall:
 class ChatGpt(Protocol):
     def start(self, request: PluginRequest) -> Reply: ...
 
-    def look(self, request: PluginRequest) -> Reply: ...
+    def check(self, request: PluginRequest) -> Reply: ...
 
     def allowance(self, headers: Mapping[str, str]) -> Reply: ...
 
@@ -107,7 +107,7 @@ class _RunningCall:
 
 
 @dataclasses.dataclass(frozen=True)
-class _AllowanceCheck:
+class _KnownAllowance:
     used: UsedShare
     valid_until: float
 
@@ -130,7 +130,7 @@ class RealCalls:
         self._lock = threading.Lock()
         self._started = 0
         self._running: dict[int, _RunningCall] = {}
-        self._last_check: _AllowanceCheck | None = None
+        self._known_allowance: _KnownAllowance | None = None
 
     def start(self, request: PluginRequest) -> Reply | UsedShare:
         used = self._check_allowance(request)
@@ -147,18 +147,18 @@ class RealCalls:
         )
         return reply
 
-    def look(self, request: PluginRequest) -> Reply | UsedShare:
-        check = self._last_check
-        if check is None or self._clock.now() >= check.valid_until:
+    def check(self, request: PluginRequest) -> Reply | UsedShare:
+        known = self._known_allowance
+        if known is None or self._clock.now() >= known.valid_until:
             used = self._check_allowance(request)
         else:
-            used = check.used
+            used = known.used
         if used.percent >= self._limits.max_used_percent:
-            self._report(f"Refused a look: {used.percent}% of the allowance is used.")
+            self._report(f"Refused a check: {used.percent}% of the allowance is used.")
             return used
-        reply = self._chatgpt.look(request)
+        reply = self._chatgpt.check(request)
         if reply.status not in _SUCCESS:
-            self._report(f"ChatGPT refused a look with HTTP {reply.status}.")
+            self._report(f"ChatGPT refused a check with HTTP {reply.status}.")
         return reply
 
     def forget(self, call_id: str) -> None:
@@ -176,8 +176,8 @@ class RealCalls:
 
     def _check_allowance(self, request: PluginRequest) -> UsedShare:
         used = self._read_used_share(self._chatgpt.allowance(request.headers))
-        self._last_check = _AllowanceCheck(
-            used, self._clock.now() + _LOOKS_CHECK_ALLOWANCE_EVERY_SECONDS
+        self._known_allowance = _KnownAllowance(
+            used, self._clock.now() + _ALLOWANCE_KNOWN_SECONDS
         )
         return used
 

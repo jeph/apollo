@@ -75,7 +75,7 @@ class FakeVoiceClient:
     def __init__(self) -> None:
         self.queued: list[Mapping[str, object]] = []
         self.allowances: list[voice_domain.Allowance] = []
-        self.queued_looks: list[voice_domain.Look] = []
+        self.queued_checks: list[voice_domain.Check] = []
 
     def health(self) -> voice_domain.VoiceHealth:
         return voice_domain.VoiceHealth(status="ok")
@@ -94,12 +94,12 @@ class FakeVoiceClient:
         self.allowances.append(allowance)
         return allowance
 
-    def queue_look(self, look: voice_domain.Look) -> voice_domain.QueueResult:
-        self.queued_looks.append(look)
-        return voice_domain.QueueResult(queued=len(self.queued_looks))
+    def queue_check(self, check: voice_domain.Check) -> voice_domain.QueueResult:
+        self.queued_checks.append(check)
+        return voice_domain.QueueResult(queued=len(self.queued_checks))
 
-    def looks(self) -> tuple[voice_domain.AskedLook, ...]:
-        return (voice_domain.AskedLook("note", "luna", "Describe.", 9, {}),)
+    def checks(self) -> tuple[voice_domain.AskedCheck, ...]:
+        return (voice_domain.AskedCheck("luna", "At 8:15.", {}),)
 
     def reset(self) -> voice_domain.ResetResult:
         return voice_domain.ResetResult(status="reset")
@@ -506,45 +506,30 @@ class TestVoiceCommands:
         assert client.allowances == [voice_domain.Allowance(100, 4_000_000_000)]
 
     @pytest.mark.parametrize(
-        ("arguments", "look"),
+        ("arguments", "check"),
         [
-            (["--text", "At 14:31."], voice_domain.Look("question", "At 14:31.")),
-            (
-                ["--for", "note", "--text", "Settings.", "--order", "Tell Hermes"],
-                voice_domain.Look("note", "Settings.", ("Tell Hermes",)),
-            ),
-            (
-                ["--for", "telling", "--told"],
-                voice_domain.Look("telling", is_told=True),
-            ),
+            ([], voice_domain.Check()),
+            (["--told"], voice_domain.Check(is_told=True)),
             (
                 ["--delay", "9.5", "--refuse", "used_up"],
-                voice_domain.Look("question", delay_seconds=9.5, refuse_as="used_up"),
+                voice_domain.Check(delay_seconds=9.5, refuse_as="used_up"),
             ),
         ],
-        ids=["answer", "note with an order", "telling", "late failure"],
+        ids=["not told", "told", "late failure"],
     )
-    def test_should_queue_a_look_at_the_screen(
-        self, arguments: list[str], look: voice_domain.Look
+    def test_should_queue_a_check(
+        self, arguments: list[str], check: voice_domain.Check
     ) -> None:
-        output, client, _ = _run_voice("look", "smoke", *arguments)
+        output, client, _ = _run_voice("check", "smoke", *arguments)
 
         assert output == {"queued": 1}
-        assert client.queued_looks == [look]
+        assert client.queued_checks == [check]
 
-    def test_should_list_the_looks_at_the_screen(self) -> None:
-        output, _, _ = _run_voice("looks", "smoke")
+    def test_should_list_the_checks(self) -> None:
+        output, _, _ = _run_voice("checks", "smoke")
 
         assert output == {
-            "looks": [
-                {
-                    "kind": "note",
-                    "model": "luna",
-                    "asked": "Describe.",
-                    "picture_bytes": 9,
-                    "headers": {},
-                }
-            ]
+            "checks": [{"model": "luna", "asked": "At 8:15.", "headers": {}}]
         }
 
     def test_should_list_calls_and_show_the_latest_in_full(self) -> None:

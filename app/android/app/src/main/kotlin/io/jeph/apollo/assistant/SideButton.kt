@@ -6,14 +6,13 @@ import androidx.annotation.DrawableRes
 import io.jeph.apollo.R
 import io.jeph.apollo.assistant.orb.BubbleLook
 
-/** A button beside the bubble. Without [showsLabel], only TalkBack gets to know the label. */
+/** A button beside the bubble. Only TalkBack gets to know the [label]. */
 internal data class SideButton(
     val label: String,
     @param:DrawableRes val icon: Int,
-    val gesture: BubbleGesture?,
+    val gesture: BubbleGesture,
     @param:ColorRes val tint: Int = R.color.live_icon,
-    val isOn: Boolean = false,
-    val showsLabel: Boolean = false
+    val isOn: Boolean = false
 )
 
 internal fun chatButton(context: Context, isOn: Boolean) = SideButton(
@@ -31,34 +30,9 @@ internal fun BubbleLook.muteButton(context: Context) = SideButton(
     isOn = isQuiet
 )
 
-/** Null while Android asks the user. */
-internal fun SharingLook.button(context: Context) = when (state) {
-    SharingState.OFF -> SideButton(
-        context.getString(R.string.live_share_screen),
-        R.drawable.ic_share_screen,
-        BubbleGesture.SHARE_SCREEN
-    )
-
-    SharingState.ASKING -> null
-
-    SharingState.ON -> SideButton(
-        context.getString(R.string.live_stop_sharing),
-        R.drawable.ic_stop_sharing,
-        BubbleGesture.STOP_SHARING,
-        isOn = true
-    )
-}
-
 internal fun hangUpButton(context: Context) = SideButton(
     context.getString(R.string.live_hang_up),
     R.drawable.ic_hang_up,
     BubbleGesture.HANG_UP,
     tint = R.color.assistant_alert
-)
-
-internal fun SharingProblem.button() = SideButton(
-    text,
-    R.drawable.ic_share_screen,
-    BubbleGesture.SHARE_SCREEN.takeIf { canRetry },
-    showsLabel = true
 )

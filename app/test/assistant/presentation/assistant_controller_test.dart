@@ -222,7 +222,6 @@ void main() {
           live: null,
           isChatOn: false,
           approval: null,
-          sharing: null,
         ));
       },
     );

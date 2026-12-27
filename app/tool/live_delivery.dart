@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:apollo/config/domain/app_logger.dart';
 import 'package:apollo/config/domain/log_level.dart';
@@ -11,12 +10,7 @@ import 'package:apollo/live/domain/live_chat.dart';
 import 'package:apollo/live/domain/live_microphone.dart';
 import 'package:apollo/live/domain/live_session.dart';
 import 'package:apollo/live/domain/news.dart';
-import 'package:apollo/live/domain/quick_look.dart';
-import 'package:apollo/live/domain/screen_reader.dart';
-import 'package:apollo/live/domain/screen_share.dart';
-import 'package:apollo/live/domain/screen_sharing.dart';
 import 'package:apollo/live/domain/spoken_requests.dart';
-import 'package:apollo/live/domain/spoken_signal.dart';
 import 'package:apollo/live/domain/telling_judge.dart';
 import 'package:apollo/live/domain/voice_call.dart';
 import 'package:apollo/live/domain/voice_event.dart';
@@ -26,13 +20,9 @@ import 'package:apollo/live/domain/voice_event.dart';
 Future<void> main() async {
   final line = _RemoteLine();
   final chat = _RemoteChat();
-  final phone = _RemoteScreen();
-  final reader = _RemoteReader();
   final judge = _RemoteJudge();
   var typed = 0;
-  ScreenSharing sharing = const NotSharing();
-  late final LiveSession session;
-  session = LiveSession(
+  final session = LiveSession(
     microphone: const _OpenMicrophone(),
     chat: chat,
     voice: ChatGptVoiceCall(
@@ -44,16 +34,11 @@ Future<void> main() async {
     phoneAccess: () => (canShowScreen: false, canControlPhone: false),
     judge: judge,
     startTimer: Timer.new,
-    onChanged: () {
-      if (session.sharing == sharing) return;
-      sharing = session.sharing;
-      _write({'type': 'sharing', 'state': _nameOf(sharing)});
-    },
+    onChanged: () {},
     onRequestSent: (_) {},
     onStopAsked: () {},
     onTalk: (_) {},
     quietTime: null,
-    screen: (share: phone, reader: reader),
   );
   unawaited(session.run());
   _write({'type': 'ready'});
@@ -91,22 +76,6 @@ Future<void> main() async {
         chat
           ..emit(RequestTyped(messageId: messageId, text: text))
           ..emit(RequestFinished(messageId));
-      case {'type': 'screen', 'picture': final String path}:
-        if (session.sharing is NotSharing) session.shareScreen();
-        phone.show(path);
-      case {'type': 'hide_screen'}:
-        phone.hide();
-      case {'type': 'decline_screen'}:
-        phone.decline();
-      case {'type': 'end_sharing'}:
-        phone.end();
-      case {
-        'type': 'seen',
-        'id': final int id,
-        'text': final String? text,
-        'failed': final bool failed,
-      }:
-        reader.finish(id, text, failed: failed);
       case {'type': 'judged', 'id': final int id, 'told': final bool? wasTold}:
         judge.decide(id, wasTold: wasTold);
       case {'type': 'hang_up'}:
@@ -118,12 +87,6 @@ Future<void> main() async {
   await stdout.flush();
   exit(0);
 }
-
-String _nameOf(ScreenSharing sharing) => switch (sharing) {
-  AskingToShare() => 'asking',
-  Sharing() => 'on',
-  NotSharing(:final problem) => problem?.name ?? 'off',
-};
 
 void _write(Map<String, Object?> happening) =>
     stdout.writeln(jsonEncode(happening));
@@ -145,11 +108,6 @@ final class _RemoteChat implements LiveChat {
   late final _spoken = SpokenRequests(
     startTimer: Timer.new,
     onStop: (_) => _write({'type': 'signal', 'signal': 'stop'}),
-    onScreenNeeded: (question) => emit(ScreenNeeded(question)),
-    onScreenLeft: () {
-      _write({'type': 'signal', 'signal': 'leave'});
-      emit(const ScreenLeft());
-    },
   );
 
   void emit(LiveChatEvent event) => _events.add(event);
@@ -164,42 +122,20 @@ final class _RemoteChat implements LiveChat {
   Stream<LiveChatEvent> get events => _events.stream;
 
   @override
-  void hear(
-    VoiceEvent event, {
-    required bool isTellingNews,
-    required ScreenInCall? screen,
-  }) => _spoken.hear(event, isTellingNews: isTellingNews, screen: screen);
+  void hear(VoiceEvent event, {required bool isTellingNews}) =>
+      _spoken.hear(event, isTellingNews: isTellingNews);
 
   @override
   Future<String?> handOver({
     required String requestId,
     required String text,
     required PhoneAccess access,
-    required LookFirst lookFirst,
   }) async {
-    final taken = await _spoken.take(text);
-    if (taken == null) {
+    final request = await _spoken.take(text);
+    if (request == null) {
       emit(RequestFinished(requestId));
-      return null;
-    }
-    final (:request, :needsScreen) = taken;
-    switch (await lookFirst(request.latest, needsScreen: needsScreen)) {
-      case SeenOnScreen(:final text):
-        emit(
-          NewsArrived(
-            News(
-              id: 'screen-$requestId',
-              kind: NewsKind.result,
-              text: text,
-              request: request.latest,
-            ),
-          ),
-        );
-        emit(RequestFinished(requestId));
-      case ForHermes():
-        _write({'type': 'request', 'text': request.text});
-      case NotShown():
-        emit(RequestFinished(requestId));
+    } else {
+      _write({'type': 'request', 'text': request.text});
     }
     return null;
   }
@@ -216,85 +152,6 @@ final class _RemoteChat implements LiveChat {
 
   @override
   Future<void> close() async {}
-}
-
-/// The time a real screen takes to be still.
-const _settling = Duration(milliseconds: 400);
-
-final _paths = Expando<String>();
-
-final class _RemoteScreen implements ScreenShare {
-  StreamController<ScreenShareEvent>? _events;
-  ScreenLook? _picture;
-
-  /// Also says yes to Android's question.
-  void show(String path) {
-    final events = _events;
-    if (events == null) return;
-    final isNew = _picture == null;
-    final jpeg = File(path).readAsBytesSync();
-    _paths[jpeg] = path;
-    final picture = _picture = ScreenPicture(jpeg);
-    events.add(isNew ? const ScreenShareStarted() : const ScreenChanged());
-    Timer(_settling, () {
-      if (_picture == picture) events.add(picture);
-    });
-  }
-
-  void hide() {
-    final hidden = _picture = const ScreenUnseen(ScreenObstacle.blocked);
-    _events?.add(hidden);
-  }
-
-  void decline() =>
-      _finish(const ScreenShareRefused(ScreenShareRefusal.declined));
-
-  void end() => _finish(const ScreenShareEnded(ScreenShareEnding.stopped));
-
-  void _finish(ScreenShareEvent last) {
-    _events?.add(last);
-    unawaited(_events?.close());
-    _forget();
-  }
-
-  void _forget() {
-    _events = null;
-    _picture = null;
-  }
-
-  @override
-  Stream<ScreenShareEvent> share() =>
-      (_events = StreamController(onCancel: _forget)).stream;
-
-  @override
-  Future<ScreenLook?> look() async => _picture;
-}
-
-final class _RemoteReader implements ScreenReader {
-  final _looks = <Completer<String?>>[];
-
-  void finish(int id, String? text, {required bool failed}) => failed
-      ? _looks[id].completeError(const LookFailure(LookProblem.unavailable))
-      : _looks[id].complete(text);
-
-  @override
-  Future<String?> describe(Uint8List jpeg) => _look(jpeg);
-
-  @override
-  Future<String?> answer(String question, Uint8List jpeg) =>
-      _look(jpeg, question);
-
-  Future<String?> _look(Uint8List jpeg, [String? question]) {
-    final look = Completer<String?>();
-    _write({
-      'type': 'look',
-      'id': _looks.length,
-      'picture': _paths[jpeg],
-      'question': question,
-    });
-    _looks.add(look);
-    return look.future;
-  }
 }
 
 final class _RemoteLine implements VoiceLine {

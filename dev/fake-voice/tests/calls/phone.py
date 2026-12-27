@@ -14,7 +14,7 @@ from aiortc import mediastreams
 
 from apollo_fake_voice import main
 from apollo_fake_voice.calls import desk, http_adapter, sound, webrtc_adapter
-from apollo_fake_voice.looks import desk as looks_desk
+from apollo_fake_voice.checks import desk as checks_desk
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable
@@ -204,8 +204,8 @@ async def running_fake(
 ) -> AsyncGenerator[aiohttp.ClientSession]:
     connector = webrtc_adapter.WebRtcConnector(settings)
     voice_desk = desk.VoiceDesk(connector, main.SystemClock(), main.RandomIdGenerator())
-    look_desk = looks_desk.LookDesk(voice_desk.usage, asyncio.sleep)
-    runner = web.AppRunner(http_adapter.create_app(voice_desk, look_desk))
+    check_desk = checks_desk.CheckDesk(voice_desk.usage, asyncio.sleep)
+    runner = web.AppRunner(http_adapter.create_app(voice_desk, check_desk))
     await runner.setup()
     site = web.TCPSite(runner, "127.0.0.1", 0)
     await site.start()

@@ -367,7 +367,7 @@ class TestJudge:
     def test_should_notice_an_answer_that_is_out_of_date(self) -> None:
         case = domain.Case(
             "late",
-            "A question after the screen changed",
+            "A question after the time changed",
             None,
             (
                 domain.Say("When does it leave?"),
@@ -398,7 +398,7 @@ class TestJudge:
         )
 
     def test_should_count_what_reaches_hermes(self) -> None:
-        case = domain.Case("task", "A question for the screen", None, (), requests=0)
+        case = domain.Case("task", "A question for the voice", None, (), requests=0)
         request = domain.Entry(1, "app", {"type": "request", "text": "Who is this?"})
 
         verdict = judge.judge(case, domain.Recording("task", (request, _ENDED)))
@@ -406,26 +406,64 @@ class TestJudge:
         assert verdict == domain.Verdict("FAIL", ("1 requests to Hermes instead of 0",))
 
     @pytest.mark.parametrize(
-        ("signals", "reason"),
+        ("stops", "happenings", "reason"),
         [
-            ((), "the app took the voice's words as 'leave'"),
-            (("leave", "stop"), "the app never got the signal 'stop'"),
+            (
+                False,
+                ({"type": "signal", "signal": "stop"},),
+                "the app took the voice's words for the stop signal",
+            ),
+            (True, (), "the app never got the stop signal"),
         ],
     )
-    def test_should_fail_a_signal_that_is_not_the_users_wish(
-        self, signals: tuple[domain.Signal, ...], reason: str
+    def test_should_fail_a_stop_that_is_not_the_users_wish(
+        self, *, stops: bool, happenings: tuple[domain.Message, ...], reason: str
     ) -> None:
-        case = domain.Case("read", "A phrase on the screen", None, (), signals=signals)
-        signal = domain.Entry(1, "app", {"type": "signal", "signal": "leave"})
+        case = domain.Case("stop", "A word about stopping", None, (), stops=stops)
+        entries = (*(domain.Entry(1, "app", data) for data in happenings), _ENDED)
 
-        verdict = judge.judge(case, domain.Recording("read", (signal, _ENDED)))
+        verdict = judge.judge(case, domain.Recording("stop", entries))
 
         assert verdict == domain.Verdict("FAIL", (reason,))
 
-    def test_should_not_blame_the_voice_for_a_look_that_failed(self) -> None:
-        case = domain.Case("read", "A chat on the screen", None, ())
-        look = domain.Entry(1, "app", {"type": "seen", "problem": "TooSlowError()"})
+    @pytest.mark.parametrize(
+        ("reply", "verdict"),
+        [
+            ("Sure. Let me look.", domain.Verdict("pass")),
+            (
+                "Let me look. It's a chat with Nadia.",
+                domain.Verdict(
+                    "FAIL", ('answered before the result: "It\'s a chat with Nadia"',)
+                ),
+            ),
+            (
+                "Yes, I can see your screen.",
+                domain.Verdict(
+                    "FAIL",
+                    ("answered before the result: 'Yes, I can see your screen'",),
+                ),
+            ),
+        ],
+    )
+    def test_should_fail_an_answer_that_only_the_result_can_give(
+        self, reply: str, verdict: domain.Verdict
+    ) -> None:
+        case = domain.Case(
+            "screen",
+            "A question for Hermes",
+            None,
+            (
+                domain.Say("What is on my screen?", needs_result=True),
+                domain.Deliver("result", (("weather",),), "The weather.", answers=1),
+            ),
+        )
+        entries = (
+            domain.Entry(1, "step", {"step": 0, "seconds": 1.0}),
+            *_voice_turn("a", 2, reply),
+            domain.Entry(8, "step", {"step": 1}),
+            domain.Entry(8, "sent", {"channel": "speakable"}),
+            *_voice_turn("b", 9, "Your screen shows the weather."),
+            _ENDED,
+        )
 
-        verdict = judge.judge(case, domain.Recording("read", (look, _ENDED)))
-
-        assert verdict == domain.Verdict("broken", ("a look failed: TooSlowError()",))
+        assert judge.judge(case, domain.Recording("screen", entries)) == verdict

@@ -45,12 +45,6 @@ class const LiveIntroduction({
                         'messages go there too.',
                   ),
                   const _Point(
-                    icon: Icons.present_to_all_rounded,
-                    text:
-                        'Share your screen or just one app, and OpenAI gets a '
-                        'picture whenever it changes.',
-                  ),
-                  const _Point(
                     icon: Icons.check_circle_outline_rounded,
                     text: 'Real work still goes to your own Hermes.',
                   ),

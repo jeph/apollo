@@ -27,10 +27,6 @@ final _endsInQuestion = RegExp(
 typedef SpokenRequest = ({
   String text,
 
-  /// The end of it that the voice hasn't responded to. An earlier question
-  /// would keep the screen from being the whole answer.
-  String latest,
-
   /// The conversation that led to it. Empty when the voice said nothing in it.
   List<SpokenTurn> context,
 
@@ -64,16 +60,9 @@ final class CallTranscript() {
   bool get hasNewUserWords =>
       _turns.any((turn) => turn.isUser && _hasWords(turn.rest));
 
-  /// The voice sometimes hands the same words over again by itself, for example
-  /// when the screen changes while the user is silent.
+  /// The voice sometimes hands the same words over again by itself.
   bool wasTaken(String handedOver) =>
       !hasNewUserWords && containsWords(_takenWords, handedOver);
-
-  /// Null when they belong to an earlier request.
-  String? get lastUserWords => _turns
-      .where((turn) => turn.isUser && _hasWords(turn.rest))
-      .lastOrNull
-      ?.rest;
 
   /// [text] is everything said in that turn so far. With [isTellingNews], the
   /// new part and what follows it are in the chat already.
@@ -109,22 +98,23 @@ final class CallTranscript() {
       }
       said.add((index: index, text: _onOneLine(handedOver)));
     }
-    String join(int start) => _newest([
-      for (final turn in said)
-        if (turn.index >= start) turn.text,
-    ]).reduce((before, next) => '${_asSentence(before)} $next');
     final end = said.last.index;
-    final latestStart = _startAfterResponse(end, onlyToQuestions: false);
+    final start = _startAfterResponse(end, onlyToQuestions: true);
     final request = (
-      text: join(_startAfterResponse(end, onlyToQuestions: true)),
-      latest: join(latestStart),
+      text: _newest([
+        for (final turn in said)
+          if (turn.index >= start) turn.text,
+      ]).reduce((before, next) => '${_asSentence(before)} $next'),
       context: _contextBefore(end),
       sinceQuestion: [
         for (final turn in said)
           if (turn.index >= _questionStart) turn.text,
       ],
       lines: [
-        ..._linesBefore(end, requestStart: latestStart),
+        ..._linesBefore(
+          end,
+          requestStart: _startAfterResponse(end, onlyToQuestions: false),
+        ),
         spokenLine(said.last.text, isUser: true, isRequest: true),
       ],
     );

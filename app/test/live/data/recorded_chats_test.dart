@@ -5,8 +5,7 @@ import 'dart:io';
 import 'package:apollo/chat/domain/chat_service.dart';
 import 'package:apollo/live/data/hermes_live_chat.dart';
 import 'package:apollo/live/domain/live_chat.dart';
-import 'package:apollo/live/domain/quick_look.dart';
-import 'package:apollo/live/domain/spoken_signal.dart';
+import 'package:apollo/live/domain/stop_signal.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:json_rpc_2/json_rpc_2.dart' as json_rpc_2;
@@ -142,13 +141,7 @@ final class _Replay {
         entry.params['removed'] == true;
     if (!isStop || _stopAsked.isCompleted) return;
     await _arrived();
-    unawaited(
-      _handOver(
-        'stop',
-        'Stop all of that',
-        answer: SpokenSignal.stopHermes.phrase,
-      ),
-    );
+    unawaited(_handOver('stop', 'Stop all of that', answer: stopPhrase));
     await _stopAsked.future;
   }
 
@@ -185,13 +178,11 @@ final class _Replay {
     _chat.hear(
       UserSaid(turnId: 'user-$requestId', text: text, isFinal: true),
       isTellingNews: false,
-      screen: null,
     );
     final handOver = _chat.handOver(
       requestId: requestId,
       text: text,
       access: (canShowScreen: true, canControlPhone: true),
-      lookFirst: (_, {required needsScreen}) async => const ForHermes(),
     );
     _chat.hear(
       VoiceSaid(
@@ -200,7 +191,6 @@ final class _Replay {
         turn: VoiceTurn.finished,
       ),
       isTellingNews: false,
-      screen: null,
     );
     return handOver;
   }

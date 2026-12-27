@@ -8,7 +8,6 @@ from apollo_plugin.live import (
     chatgpt_calls,
     chatgpt_exchange,
     chatgpt_judge,
-    chatgpt_looks,
     development_exchange,
     domain,
     fast_model,
@@ -44,12 +43,6 @@ def build_service(
     else:
         return domain.LiveService(calls=None)
     read_model = functools.partial(_model, get_setting)
-    fast_model_name = functools.partial(
-        read_model, fast_model.MODEL_SETTING, fast_model.DEFAULT_MODEL
-    )
-    build_fast_model = functools.partial(
-        fast_model.FastModel, exchange, model=fast_model_name, now_ms=now_ms
-    )
     return domain.LiveService(
         calls=chatgpt_calls.ChatGptCalls(
             exchange,
@@ -62,14 +55,15 @@ def build_service(
             ),
             now_ms=now_ms,
         ),
-        screens=chatgpt_looks.ChatGptLooks(
-            notes=build_fast_model(timeout_seconds=chatgpt_looks.NOTE_TIMEOUT_SECONDS),
-            answers=build_fast_model(
-                timeout_seconds=chatgpt_looks.ANSWER_TIMEOUT_SECONDS
-            ),
-        ),
         judge=chatgpt_judge.ChatGptJudge(
-            build_fast_model(timeout_seconds=chatgpt_judge.JUDGE_TIMEOUT_SECONDS),
+            fast_model.FastModel(
+                exchange,
+                model=functools.partial(
+                    read_model, fast_model.MODEL_SETTING, fast_model.DEFAULT_MODEL
+                ),
+                now_ms=now_ms,
+                timeout_seconds=chatgpt_judge.JUDGE_TIMEOUT_SECONDS,
+            ),
             monotonic_seconds=time.monotonic,
         ),
     )

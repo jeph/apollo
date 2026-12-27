@@ -116,7 +116,6 @@ class TestFieldParity:
             (wire_models.SearchResult, rpc_domain.SearchResponse),
             (wire_models.CommandsResult, rpc_domain.CommandsResponse),
             (wire_models.StartLiveResult, rpc_domain.StartLiveResponse),
-            (wire_models.LookAtScreenResult, rpc_domain.LookAtScreenResponse),
             (wire_models.LiveStatusResult, rpc_domain.LiveStatusResponse),
             (wire_models.CheckTellingResult, rpc_domain.CheckTellingResponse),
         ],

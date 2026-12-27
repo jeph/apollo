@@ -638,24 +638,6 @@ class StartLiveResult(ApolloWireModel):
     answer_sdp: str = pydantic.Field(repr=False)
 
 
-class LookAtScreenParams(ApolloWireModel):
-    model_config = pydantic.ConfigDict(extra="forbid", hide_input_in_errors=True)
-    data: bytes = pydantic.Field(
-        min_length=1, max_length=screen_domain.MAX_JPEG_BYTES, repr=False
-    )
-    question: _OmitNone[str] = pydantic.Field(
-        default=None,
-        min_length=1,
-        max_length=live_domain.MAX_QUESTION_LENGTH,
-        repr=False,
-    )
-    agent_name: _AgentName
-
-
-class LookAtScreenResult(ApolloWireModel):
-    text: _OmitNone[str] = pydantic.Field(default=None, repr=False)
-
-
 class LiveStatusParams(ApolloWireModel):
     pass
 
@@ -1081,16 +1063,6 @@ def report_phone_action_params_to_domain(
             ),
             detail=params.detail,
         ),
-    )
-
-
-def look_at_screen_params_to_domain(
-    params: LookAtScreenParams,
-) -> rpc_domain.LookAtScreenRequest:
-    return rpc_domain.LookAtScreenRequest(
-        jpeg=_checked_jpeg(params.data),
-        question=params.question,
-        agent_name=params.agent_name,
     )
 
 

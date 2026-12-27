@@ -35,10 +35,7 @@ internal class AssistantLook(
 
     /** Whether the call goes on beside the sheet, which a tap on the bubble then opens. */
     val isChatOn: Boolean,
-    val approval: LiveApproval?,
-
-    /** Null while the call can't share the screen. */
-    val sharing: SharingLook?
+    val approval: LiveApproval?
 ) {
     val keepsChat get() = title != null && keepsBubble
 
@@ -63,8 +60,7 @@ internal fun MethodCall.assistantLook() = AssistantLook(
         )
     },
     isChatOn = requireNotNull(argument("isChatOn")),
-    approval = argument<Map<String, Any?>>("approval")?.liveApproval(),
-    sharing = argument<Map<String, Any?>>("sharing")?.sharingLook()
+    approval = argument<Map<String, Any?>>("approval")?.liveApproval()
 )
 
 internal fun Map<String, Number>.toOrbPlace() = OrbPlace(

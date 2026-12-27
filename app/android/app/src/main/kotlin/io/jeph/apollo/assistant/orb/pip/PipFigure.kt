@@ -26,10 +26,6 @@ internal class PipFigure(resources: Resources) : BubbleFigure {
     override val settled by motion::settled
     override val frameRate by motion::frameRate
 
-    /** The mute badge takes the place at the hand first. */
-    override val sharingBadge
-        get() = if (live?.isQuiet == true) BESIDE_THE_HAND else AT_THE_HAND
-
     override fun hear(user: Float, voice: Float) {
         motion.userLevel = user
         motion.voiceLevel = voice
@@ -55,4 +51,3 @@ internal class PipFigure(resources: Resources) : BubbleFigure {
 }
 
 private val AT_THE_HAND = BadgePlace(x = 13.8f, y = 22f, radius = 11f)
-private val BESIDE_THE_HAND = BadgePlace(x = -9f, y = 27f, radius = 11f)

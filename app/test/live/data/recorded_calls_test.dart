@@ -230,89 +230,10 @@ void main() {
       ]);
     });
 
-    test('should hand over a question about the screen', () async {
-      final replay = await _replay('shared-screen');
-
-      expect(replay.conversation, const [
-        RequestHandedOver(
-          id: 'item_18',
-          text:
-              'Look at the screen I am sharing. What is the big word on it? '
-              'Just say the word.',
-        ),
-        UserSaid(
-          turnId: 'turn_1',
-          text:
-              'Look at the screen I am sharing. What is the big word on it? '
-              'Just say the word.',
-          isFinal: true,
-        ),
-        VoiceSaid(
-          turnId: 'turn_2',
-          text: 'Let me check the shared screen.',
-          turn: VoiceTurn.finished,
-        ),
-      ]);
-      expect(replay.states, const [
-        LiveOngoing(),
-        _listening,
-        _userSpeaking,
-        _handedOver,
-        _bothSpeaking,
-        _talking,
-        _waiting,
-        LiveEnded(HungUp()),
-      ]);
-    });
-
-    test('should tell that the voice cannot see the screen', () async {
-      final replay = await _replay('cannot-see-screen');
-
-      expect(replay.conversation, const [
-        RequestHandedOver(
-          id: 'item_18',
-          text:
-              'Look at the screen I am sharing. What is the big word on it? '
-              'Just say the word.',
-        ),
-        UserSaid(
-          turnId: 'turn_1',
-          text:
-              'Look at the screen I am sharing. What is the big word on it? '
-              'Just say the word.',
-          isFinal: true,
-        ),
-        VoiceSaid(
-          turnId: 'turn_2',
-          text: 'I’ll check.',
-          turn: VoiceTurn.finished,
-        ),
-        VoiceSaid(
-          turnId: 'turn_3',
-          text: 'I can’t see it.',
-          turn: VoiceTurn.finished,
-        ),
-      ]);
-      expect(replay.states, const [
-        LiveOngoing(),
-        _listening,
-        _userSpeaking,
-        _handedOver,
-        _bothSpeaking,
-        _talking,
-        _waiting,
-        _talking,
-        _waiting,
-        LiveEnded(HungUp()),
-      ]);
-    });
-
     for (final recording in const [
       'result-during-small-talk',
       'three-results-one-lost',
       'later-results-never-spoken',
-      'shared-screen',
-      'cannot-see-screen',
     ]) {
       test('should talk whenever the voice is heard in $recording', () async {
         final replay = await _replay(recording);

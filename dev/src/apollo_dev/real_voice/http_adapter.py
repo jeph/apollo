@@ -47,7 +47,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
-        if not self._is_meant_for(ssh_adapter.CALL_PATH, ssh_adapter.LOOK_PATH):
+        if not self._is_meant_for(ssh_adapter.CALL_PATH, ssh_adapter.CHECK_PATH):
             return
         if _PLUGIN_ONLY_HEADER not in self.headers:
             self._fail(
@@ -62,8 +62,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self._fail(http.HTTPStatus.BAD_REQUEST, "The body is not JSON.")
             return
         ask = (
-            self._calls.look
-            if self.path == ssh_adapter.LOOK_PATH
+            self._calls.check
+            if self.path == ssh_adapter.CHECK_PATH
             else self._calls.start
         )
         self._answer(lambda: ask(request))

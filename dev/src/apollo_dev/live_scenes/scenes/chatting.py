@@ -22,8 +22,6 @@ _LONG_ANSWER = (
 )
 _CHAT_OFF = "Turn chat off"
 _BUBBLE_IN_CARD = "Live call"
-_SETTINGS = "The settings of the phone."
-_COVERED_SECONDS = 8
 _QUIET_SECONDS = 100
 _ENDED = "Live hung up after 2 quiet minutes"
 
@@ -180,48 +178,6 @@ def _with_the_power_button(play: stage.Stage) -> None:
 
 
 @domain.scene(
-    "chat-share-screen",
-    "Share screen folds the card before Android asks",
-    "The voice gets no picture while the card covers the screen, but one afterwards",
-)
-def _sharing(play: stage.Stage) -> None:
-    play.show_note("The home screen.")
-    play.start_live()
-    _open_chat(play)
-    play.tap("Share screen")
-    play.accept_sharing()
-    play.see_bubble("sees your screen")
-    play.wait_for_note("The home screen.")
-    play.show_note(_SETTINGS)
-    play.tap_bubble()
-    play.see("Stop sharing")
-    play.shoot("sharing")
-    play.open_settings()
-    play.pause(_COVERED_SECONDS)
-    play.check("no picture under the card", passed=not play.voice_knows(_SETTINGS))
-    play.tap(_BUBBLE_IN_CARD)
-    play.wait_for_note(_SETTINGS)
-
-
-@domain.scene(
-    "chat-share-by-voice",
-    "The card folds when the voice needs to see the screen, so that Android can ask",
-)
-def _shared_by_voice(play: stage.Stage) -> None:
-    play.script_voice(
-        lines.CUE,
-        lines.user_says("What is on my screen?"),
-        lines.voice_says("Can you show me?"),
-    )
-    play.start_live()
-    _open_chat(play)
-    play.cue()
-    play.accept_sharing()
-    play.see_bubble("sees your screen")
-    play.shoot("sharing")
-
-
-@domain.scene(
     "chat-quiet",
     "Tapping in the card keeps a quiet call going",
     "After two quiet minutes, the card says that the call ended",
@@ -245,8 +201,6 @@ CHAPTER = domain.Chapter(
         _typed_and_spoken,
         _long_texts,
         _at_the_left,
-        _sharing,
-        _shared_by_voice,
         _hanging_up,
         _with_the_power_button,
         _when_quiet,

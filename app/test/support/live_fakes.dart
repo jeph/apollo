@@ -15,8 +15,6 @@ import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/phone_control/domain/phone_control_preferences.dart';
 
 import '../live/domain/fake_live_microphone.dart';
-import '../live/domain/fake_screen_reader.dart';
-import '../live/domain/fake_screen_share.dart';
 import '../live/domain/fake_telling_judge.dart';
 import 'appearance_fakes.dart';
 import 'assistant_fakes.dart';
@@ -36,7 +34,6 @@ Future<AssistantLive> idleLive(
   service: service,
   introduction: MemoryLiveIntroductionRepository(),
   settings: await LiveSettings.load(MemoryLivePreferencesRepository()),
-  screen: (share: FakeScreenShare(), reader: FakeScreenReader()),
   startTimer: Timer.new,
   now: DateTime.now,
   agentName: () => 'Apollo',

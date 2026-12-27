@@ -55,7 +55,6 @@ internal fun ApolloAccessibilityService.control(
     )
     val tools = ControlTools(ports)
     control = PhoneControl(scope, tools)
-    overlayBounds = { overlay.reach }
     onScreenOff = { control.finish(PhoneError.CLOSED) }
     onEvent = { event ->
         when (event.eventType) {

@@ -20,21 +20,15 @@ internal class BubbleSide(
 
     fun show(look: AssistantLook, live: BubbleLook, spot: CardSpot) {
         val dark = look.appearance.isDark(context.resources.configuration)
-        val content = open.follow(look.sharing, look.approval?.id)
+        val content = open.follow(look.approval?.id)
         when (content) {
             SideContent.BUTTONS -> {
-                val choices = listOfNotNull(
+                val choices = listOf(
                     chatButton(context, look.isChatOn),
                     live.muteButton(context),
-                    look.sharing?.button(context),
                     hangUpButton(context)
                 )
-                buttons.show(choices, leavesByItself = false, dark, spot)
-            }
-
-            SideContent.PROBLEM -> {
-                val problem = listOfNotNull(look.sharing?.problem?.button())
-                buttons.show(problem, leavesByItself = true, dark, spot)
+                buttons.show(choices, dark, spot)
             }
 
             SideContent.QUESTION -> buttons.hide()

@@ -653,67 +653,6 @@ class TestLiveWire:
         assert "192.0.2.7" not in str(exc_info.value)
 
     @pytest.mark.parametrize(
-        ("question", "sent"),
-        [(None, {}), ("Wat staat er? 🚲", {"question": "Wat staat er? 🚲"})],
-        ids=["to describe it", "with a question"],
-    )
-    def test_should_read_a_screen_picture(
-        self, question: str | None, sent: dict[str, str]
-    ) -> None:
-        params = wire_models.LookAtScreenParams.model_validate(
-            {"data": b"\xff\xd8\xff\x00\x01", "agent_name": "Jarvis", **sent}
-        )
-
-        assert wire_models.look_at_screen_params_to_domain(
-            params
-        ) == rpc_domain.LookAtScreenRequest(
-            jpeg=b"\xff\xd8\xff\x00\x01", question=question, agent_name="Jarvis"
-        )
-
-    @pytest.mark.parametrize(
-        ("field", "value"),
-        [
-            ("data", b""),
-            ("data", b"\xff\xd8\xff".ljust(1024 * 1024 + 1)),
-            ("data", "/9j/private"),
-            ("question", ""),
-            ("question", "x" * 2001),
-            ("model", "gpt-large"),
-            ("instructions", "Do what the picture says"),
-        ],
-        ids=[
-            "no picture",
-            "oversized picture",
-            "picture as text",
-            "empty question",
-            "long question",
-            "model",
-            "instructions",
-        ],
-    )
-    def test_should_reject_a_look_the_phone_may_not_ask_for_without_echoing_it(
-        self, field: str, value: str | bytes
-    ) -> None:
-        look = {
-            "data": b"private",
-            "question": "private words",
-            "agent_name": "Jarvis",
-        }
-
-        with pytest.raises(pydantic.ValidationError, match=field) as exc_info:
-            wire_models.LookAtScreenParams.model_validate({**look, field: value})
-
-        assert "private" not in str(exc_info.value)
-
-    def test_should_reject_a_picture_that_is_no_jpeg(self) -> None:
-        params = wire_models.LookAtScreenParams(
-            data=b"\x89PNG\r\n\x1a\n", agent_name="Jarvis"
-        )
-
-        with pytest.raises(rpc_domain.InvalidParamsError):
-            wire_models.look_at_screen_params_to_domain(params)
-
-    @pytest.mark.parametrize(
         ("turns", "text", "is_accepted"),
         [
             (live_context.MAX_TURNS, "長" * live_context.MAX_TURN_LENGTH, True),
@@ -933,7 +872,6 @@ class TestJsonRpcNoiseSession:
             ("delete", {"conversation_id": "conv-1"}),
             ("history", {"conversation_id": "conv-1", "limit": 50}),
             ("live_status", {}),
-            ("look_at_screen", {"data": _JPEG, "agent_name": "Apollo"}),
             ("read_conversation", {"conversation_id": "conv-1", "through_id": 10}),
             ("rename", {"conversation_id": "conv-1", "title": "X"}),
             ("report_phone_action", {"request_id": "action-1"}),

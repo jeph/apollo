@@ -37,16 +37,14 @@ class AssistantBubbleTest {
             "Jarvis Live, listening",
             liveDescription(
                 "Jarvis",
-                BubbleLook(LiveLook.LISTENING, isHermesWorking = false),
-                sharing = null
+                BubbleLook(LiveLook.LISTENING, isHermesWorking = false)
             )
         )
         assertEquals(
             "Jarvis Live, muted, Hermes is working",
             liveDescription(
                 "Jarvis",
-                BubbleLook(LiveLook.RESTING, isHermesWorking = true, isMuted = true),
-                sharing = null
+                BubbleLook(LiveLook.RESTING, isHermesWorking = true, isMuted = true)
             )
         )
     }
@@ -57,23 +55,8 @@ class AssistantBubbleTest {
             "Jarvis Live, on hold",
             liveDescription(
                 "Jarvis",
-                BubbleLook(LiveLook.RESTING, isHermesWorking = false, isOnHold = true),
-                sharing = null
+                BubbleLook(LiveLook.RESTING, isHermesWorking = false, isOnHold = true)
             )
-        )
-    }
-
-    @Test
-    fun shouldSayWhetherTheVoiceSeesTheScreen() {
-        val muted = BubbleLook(LiveLook.RESTING, isHermesWorking = false, isMuted = true)
-
-        assertEquals(
-            "Jarvis Live, muted, sees your screen",
-            liveDescription("Jarvis", muted, SharingLook(SharingState.ON))
-        )
-        assertEquals(
-            "Jarvis Live, muted",
-            liveDescription("Jarvis", muted, SharingLook(SharingState.ASKING))
         )
     }
 }

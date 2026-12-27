@@ -254,28 +254,6 @@ class Stage:
         self._mouse(point, _LEFT_BUTTON)
         self._mouse(point, _NO_BUTTON)
 
-    def accept_sharing(self) -> None:
-        self.tap("Share one app")
-        self.tap("Share entire screen")
-        self.tap("Share screen")
-
-    def is_screen_captured(self) -> bool:
-        return APP in self.shell("dumpsys media_projection")
-
-    def open_settings(self) -> None:
-        self.shell("am start -W -a android.settings.SETTINGS")
-
-    def show_note(self, text: str) -> None:
-        """Choose what the fast model finds on the next shared screen."""
-        self._voice.queue_look(voice_domain.Look("note", text))
-
-    def refuse_note(self, refused_as: str) -> None:
-        self._voice.queue_look(voice_domain.Look("note", refuse_as=refused_as))
-
-    def show_answer(self, text: str | None) -> None:
-        """Choose the fast model's next answer. Without one, Hermes gets it."""
-        self._voice.queue_look(voice_domain.Look("question", text))
-
     def script_voice(self, *steps: Mapping[str, object], **more: object) -> None:
         idle = {"do": "wait", "seconds": 600}
         self._voice.queue_scripts(({"steps": [*steps, idle], **more},))
@@ -353,11 +331,11 @@ class Stage:
     def wait_for_note(self, words: str) -> None:
         """Wait until the app has told the voice something it only has to know."""
         self.wait_until(
-            f"that the voice learns {words!r}", lambda: self.voice_knows(words)
+            f"that the voice learns {words!r}",
+            lambda: any(
+                words in text for text in call_log.given(self.call(), "commentary")
+            ),
         )
-
-    def voice_knows(self, words: str) -> bool:
-        return any(words in text for text in call_log.given(self.call(), "commentary"))
 
     def hermes_was_asked(self, *words: str) -> bool:
         """Tell whether one request to the model has all these words."""

@@ -130,17 +130,6 @@
             android:name=".live.LiveService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
-        <activity
-            android:name=".live.screen.ScreenConsentActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:taskAffinity=""
-            android:theme="@style/BubbleTheme"
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode" />
-        <service
-            android:name=".live.screen.ScreenShareService"
-            android:exported="false"
-            android:foregroundServiceType="mediaProjection" />
         <service
             android:name=".control.ApolloAccessibilityService"
             android:exported="true"

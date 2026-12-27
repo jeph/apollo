@@ -3,7 +3,6 @@ package io.jeph.apollo.control
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
-import android.graphics.Rect
 import android.view.accessibility.AccessibilityEvent
 import io.jeph.apollo.overlay.ActionReceiver
 import io.jeph.apollo.overlay.ApolloApplication
@@ -17,9 +16,6 @@ class ApolloAccessibilityService : AccessibilityService() {
     private var isWatching = false
     internal var onEvent: ((AccessibilityEvent) -> Unit)? = null
     internal var onScreenOff: (() -> Unit)? = null
-
-    /** Where phone control shows something on the display. */
-    internal var overlayBounds: (() -> Rect?)? = null
     private val screenOff =
         ActionReceiver(this, Intent.ACTION_SCREEN_OFF) { onScreenOff?.invoke() }
 

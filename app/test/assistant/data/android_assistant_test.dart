@@ -5,8 +5,6 @@ import 'package:apollo/assistant/data/android_assistant.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/live/domain/live_state.dart';
-import 'package:apollo/live/domain/screen_share.dart';
-import 'package:apollo/live/domain/screen_sharing.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -115,7 +113,6 @@ void main() {
         live: null,
         isChatOn: false,
         approval: null,
-        sharing: null,
       ));
 
       expect(calls, [
@@ -131,7 +128,6 @@ void main() {
             'live': null,
             'isChatOn': false,
             'approval': null,
-            'sharing': null,
           },
         ),
       ]);
@@ -155,7 +151,6 @@ void main() {
         ),
         isChatOn: false,
         approval: null,
-        sharing: null,
       ));
 
       expect(calls, [
@@ -176,7 +171,6 @@ void main() {
             },
             'isChatOn': false,
             'approval': null,
-            'sharing': null,
           },
         ),
       ]);
@@ -235,7 +229,6 @@ void main() {
           isSubmitting: true,
           error: 'Try again.',
         ),
-        sharing: null,
       ));
 
       expect((calls.single.arguments as Map<Object?, Object?>)['approval'], {
@@ -263,62 +256,6 @@ void main() {
         ],
       });
     });
-
-    for (final (sharing, sent) in [
-      (
-        const NotSharing(),
-        {'state': 'off', 'problem': null, 'canRetry': false},
-      ),
-      (
-        const AskingToShare(),
-        {'state': 'asking', 'problem': null, 'canRetry': false},
-      ),
-      (
-        const Sharing(obstacle: ScreenObstacle.blocked),
-        {'state': 'on', 'problem': null, 'canRetry': false},
-      ),
-      (
-        const NotSharing(problem: SharingProblem.unavailable),
-        {
-          'state': 'off',
-          'problem': 'Couldn’t share. Try again',
-          'canRetry': true,
-        },
-      ),
-      (
-        const NotSharing(problem: SharingProblem.usedUp),
-        {
-          'state': 'off',
-          'problem': 'Your ChatGPT plan can’t read the screen now',
-          'canRetry': false,
-        },
-      ),
-    ]) {
-      test('should show the screen as $sharing', () async {
-        answer(() => null);
-
-        await assistant.render((
-          mood: AssistantMood.resting,
-          appearance: AppearanceMode.auto,
-          coversNavigationBar: false,
-          title: null,
-          keepsBubble: false,
-          seat: null,
-          live: (
-            look: LiveLook.listening,
-            isMuted: false,
-            isOnHold: false,
-            isHermesWorking: false,
-          ),
-          isChatOn: false,
-          approval: null,
-          sharing: sharing,
-        ));
-
-        final sentLook = calls.single.arguments as Map<Object?, Object?>;
-        expect(sentLook['sharing'], sent);
-      });
-    }
 
     for (final (reported, from) in [
       (null, null),

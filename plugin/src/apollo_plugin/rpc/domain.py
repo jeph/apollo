@@ -395,18 +395,6 @@ class StartLiveResponse:
 
 
 @dataclasses.dataclass(frozen=True)
-class LookAtScreenRequest:
-    jpeg: bytes = dataclasses.field(repr=False)
-    agent_name: str
-    question: str | None = dataclasses.field(default=None, repr=False)
-
-
-@dataclasses.dataclass(frozen=True)
-class LookAtScreenResponse:
-    text: str | None = dataclasses.field(repr=False)
-
-
-@dataclasses.dataclass(frozen=True)
 class LiveStatusRequest:
     pass
 
@@ -676,7 +664,6 @@ class RpcHandlers:
     share_screen: SessionHandler[ShareScreenRequest] | None = None
     report_phone_action: SessionHandler[ReportPhoneActionRequest] | None = None
     start_live: Handler[StartLiveRequest, StartLiveResponse] | None = None
-    look_at_screen: Handler[LookAtScreenRequest, LookAtScreenResponse] | None = None
     live_status: Handler[LiveStatusRequest, LiveStatusResponse] | None = None
     check_telling: Handler[CheckTellingRequest, CheckTellingResponse] | None = None
 

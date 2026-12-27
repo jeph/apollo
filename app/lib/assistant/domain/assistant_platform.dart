@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'package:apollo/appearance/domain/appearance_mode.dart';
 import 'package:apollo/live/domain/live_chat.dart';
 import 'package:apollo/live/domain/live_state.dart';
-import 'package:apollo/live/domain/screen_sharing.dart';
 import 'package:apollo/shared/value_equality.dart';
 import 'package:meta/meta.dart';
 
@@ -36,9 +35,6 @@ typedef AssistantEntrance = ({int bubble, OrbPlace? from});
 /// approval that can't be shown whole or safely can only be denied there. A tap
 /// on its "Open chat" is a [BubbleGesture.openChat]. With `isChatOn`, a tap on
 /// the bubble opens the sheet instead of its buttons.
-///
-/// `sharing` is null while the call can't share the screen. Otherwise a tap on
-/// the bubble offers to start or stop it.
 typedef AssistantFrame = ({
   AssistantMood mood,
   AppearanceMode appearance,
@@ -49,7 +45,6 @@ typedef AssistantFrame = ({
   BubbleLook? live,
   bool isChatOn,
   LiveApproval? approval,
-  ScreenSharing? sharing,
 });
 
 const int maxScreenCaptureBytes = 1024 * 1024;
@@ -111,9 +106,6 @@ enum BubbleGesture {
   /// already gone. Render a look without a call once the microphone is free,
   /// which then leads to [AssistantDismissed].
   drop,
-
-  shareScreen,
-  stopSharing,
 }
 
 final class const BubbleTouched(final BubbleGesture gesture)

@@ -272,17 +272,14 @@ void main() {
       expect(checks, [quiet, quiet]);
     });
 
-    test(
-      'should keep checking while looks at the screen get no answer',
-      () async {
-        for (var look = 1; look <= 2; look++) {
-          client.lookAtScreen(Uint8List(3), agentName: 'Hermes').ignore();
-          await pumpEventQueue();
-        }
+    test('should keep checking while other requests get no answer', () async {
+      for (var request = 1; request <= 2; request++) {
+        client.liveStatus().ignore();
+        await pumpEventQueue();
+      }
 
-        expect(checks, [quiet, waiting]);
-      },
-    );
+      expect(checks, [quiet, waiting]);
+    });
 
     test('should be more patient after a network change during a file '
         'transfer', () async {
@@ -1920,43 +1917,6 @@ void main() {
         request,
         {...request, 'is_summary': true},
       ]);
-    });
-
-    test('should send a large picture and read what is on it', () async {
-      final jpeg = Uint8List(maxScreenCaptureBytes)..fillRange(0, 9, 0xff);
-      final requests = <Object?>[];
-      final (:client, peer: _) = await _connect((peer) {
-        peer.registerMethod('look_at_screen', (json_rpc_2.Parameters params) {
-          requests.add(params.value);
-          return params.asMap.containsKey('question')
-              ? const <String, Object>{}
-              : {'text': 'Settings ⚙️'};
-        });
-      });
-
-      expect(
-        await client.lookAtScreen(jpeg, agentName: 'Hermes'),
-        'Settings ⚙️',
-      );
-      expect(
-        await client.lookAtScreen(
-          jpeg,
-          question: 'Call her.',
-          agentName: 'Señor Bot',
-        ),
-        isNull,
-      );
-      expect(requests, [
-        {'data': jpeg, 'agent_name': 'Hermes'},
-        {'data': jpeg, 'question': 'Call her.', 'agent_name': 'Señor Bot'},
-      ]);
-      await expectLater(
-        client.lookAtScreen(
-          Uint8List(maxScreenCaptureBytes + 1),
-          agentName: 'Hermes',
-        ),
-        throwsA(isA<InvalidRpcParamsException>()),
-      );
     });
 
     for (final isSignedIn in [true, false, null]) {

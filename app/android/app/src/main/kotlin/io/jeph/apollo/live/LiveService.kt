@@ -5,7 +5,6 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.pm.ServiceInfo
 import android.os.IBinder
 import io.jeph.apollo.overlay.ApolloApplication
 import io.jeph.apollo.startsInForeground
@@ -32,10 +31,7 @@ class LiveService : Service() {
         super.onDestroy()
     }
 
-    private fun enterForeground(): Refusal? {
-        val hasEntered = entersForeground(ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-        return if (hasEntered) null else Refusal.UNAVAILABLE
-    }
+    private fun enterForeground() = if (entersForeground()) null else Refusal.UNAVAILABLE
 }
 
 internal class ForegroundMicrophone(private val context: Context) : MicrophoneService {

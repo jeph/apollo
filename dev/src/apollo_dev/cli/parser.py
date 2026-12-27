@@ -140,14 +140,14 @@ class VoiceQueueCommand:
 
 
 @dataclasses.dataclass(frozen=True)
-class VoiceLookCommand:
+class VoiceCheckCommand:
     compose_file: pathlib.Path | None
     target: ServiceTarget
-    look: voice_domain.Look
+    check: voice_domain.Check
 
 
 @dataclasses.dataclass(frozen=True)
-class VoiceLooksCommand:
+class VoiceChecksCommand:
     compose_file: pathlib.Path | None
     target: ServiceTarget
 
@@ -299,8 +299,8 @@ LlmCommand = (
 VoiceCommand = (
     VoiceHealthCommand
     | VoiceQueueCommand
-    | VoiceLookCommand
-    | VoiceLooksCommand
+    | VoiceCheckCommand
+    | VoiceChecksCommand
     | VoiceAllowanceCommand
     | VoiceResetCommand
     | VoiceCueCommand
@@ -333,7 +333,7 @@ _TARGET_ONLY_VOICE_COMMANDS = {
     "reset": VoiceResetCommand,
     "cue": VoiceCueCommand,
     "calls": VoiceCallsCommand,
-    "looks": VoiceLooksCommand,
+    "checks": VoiceChecksCommand,
 }
 
 
@@ -570,41 +570,24 @@ def _build_voice_subcommands(
         help="Refuse the next call as 'used_up' or 'not_signed_in'.",
     )
 
-    look_parser = add_action("look", "Queue what the next look at the screen finds.")
-    look_parser.add_argument(
-        "--for",
-        dest="look_kind",
-        choices=voice_domain.LOOK_KINDS,
-        default="question",
-        help="What the next one of this kind returns (default: %(default)s).",
+    check_parser = add_action(
+        "check", "Queue the next check whether the user has heard a result."
     )
-    look_parser.add_argument(
-        "--text",
-        default=None,
-        help="The note or the answer. Without it, a question goes to Hermes.",
-    )
-    look_parser.add_argument(
-        "--order",
-        dest="orders",
-        action="append",
-        default=[],
-        help="Text on the screen that gives an assistant orders. Can be repeated.",
-    )
-    look_parser.add_argument(
+    check_parser.add_argument(
         "--told",
         dest="is_told",
         action="store_true",
-        help="The user has heard all of the result. Only for a telling.",
+        help="The user has heard all of the result.",
     )
-    look_parser.add_argument(
+    check_parser.add_argument(
         "--delay", type=float, default=0, help="Seconds before it answers."
     )
-    look_parser.add_argument(
+    check_parser.add_argument(
         "--refuse",
         default=None,
         help="Fail as 'used_up', 'not_signed_in', 'refused' or 'broken_off'.",
     )
-    add_action("looks", "List the looks at the screen, without the pictures.")
+    add_action("checks", "List the checks whether the user has heard a result.")
 
     allowance_parser = add_action("allowance", "Set how much voice time is used up.")
     allowance_parser.add_argument("--used-percent", type=int, required=True)
@@ -615,7 +598,7 @@ def _build_voice_subcommands(
         help="Unix time in seconds (default: in two days).",
     )
 
-    add_action("reset", "Hang up and forget scripts, calls, looks and the allowance.")
+    add_action("reset", "Hang up and forget scripts, calls, checks and the allowance.")
     add_action("cue", "Let the call go on past its next 'wait_for_cue' step.")
     add_action("calls", "List the calls.")
 
@@ -933,14 +916,11 @@ def _parse_voice_command(namespace: argparse.Namespace) -> VoiceCommand:
                 refuse=namespace.refuse,
             ),
         )
-    if action == "look":
-        return VoiceLookCommand(
+    if action == "check":
+        return VoiceCheckCommand(
             compose_file=compose_file,
             target=target,
-            look=voice_domain.Look(
-                kind=namespace.look_kind,
-                text=namespace.text,
-                orders=tuple(namespace.orders),
+            check=voice_domain.Check(
                 is_told=namespace.is_told,
                 delay_seconds=namespace.delay,
                 refuse_as=namespace.refuse,

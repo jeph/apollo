@@ -14,19 +14,7 @@ type Message = dict[str, object]
 type Fact = tuple[str, ...]
 type Talker = Literal["voice", "user"]
 type NewsKind = Literal["result", "failure", "question", "approval", "unrequested"]
-type Awaited = Literal[
-    "hand_off",
-    "quiet",
-    "given",
-    "telling",
-    "answer",
-    "settled",
-    "screen_question",
-    "screen_note",
-    "screen_left",
-]
-type ScreenEvent = Literal["show", "hide", "decline", "end"]
-type Signal = Literal["stop", "leave"]
+type Awaited = Literal["hand_off", "quiet", "given", "telling", "answer", "settled"]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -35,6 +23,7 @@ class Say:
     answer: tuple[Fact, ...] = ()
     during: Talker | None = None
     never: tuple[str, ...] = ()
+    needs_result: bool = False
     do: Literal["say"] = "say"
 
 
@@ -73,14 +62,7 @@ class WaitFor:
     do: Literal["wait_for"] = "wait_for"
 
 
-@dataclasses.dataclass(frozen=True)
-class Screen:
-    event: ScreenEvent
-    picture: str | None = None
-    do: Literal["screen"] = "screen"
-
-
-Step = Say | Type | Deliver | Note | Wait | WaitFor | Screen
+Step = Say | Type | Deliver | Note | Wait | WaitFor
 
 
 type Writer = Literal["user", "assistant"]
@@ -101,7 +83,7 @@ class Case:
     steps: tuple[Step, ...]
     never: tuple[str, ...] = ()
     requests: int | None = None
-    signals: tuple[Signal, ...] = ()
+    stops: bool = False
     history: tuple[Written, ...] = ()
 
 

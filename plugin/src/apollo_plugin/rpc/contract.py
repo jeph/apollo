@@ -60,9 +60,6 @@ REPORT_PHONE_ACTION = Method(
     wire.ReportPhoneActionResult,
 )
 START_LIVE = Method("start_live", wire.StartLiveParams, wire.StartLiveResult)
-LOOK_AT_SCREEN = Method(
-    "look_at_screen", wire.LookAtScreenParams, wire.LookAtScreenResult
-)
 LIVE_STATUS = Method("live_status", wire.LiveStatusParams, wire.LiveStatusResult)
 CHECK_TELLING = Method(
     "check_telling", wire.CheckTellingParams, wire.CheckTellingResult
@@ -95,7 +92,6 @@ METHODS = (
     SHARE_SCREEN,
     REPORT_PHONE_ACTION,
     START_LIVE,
-    LOOK_AT_SCREEN,
     LIVE_STATUS,
     CHECK_TELLING,
 )

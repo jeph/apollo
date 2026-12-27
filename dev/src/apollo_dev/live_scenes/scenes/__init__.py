@@ -8,7 +8,6 @@ from apollo_dev.live_scenes.scenes import (
     chatting,
     ending,
     phone_control,
-    sharing,
     starting,
     talking,
 )
@@ -24,5 +23,4 @@ CHAPTERS: tuple[domain.Chapter, ...] = (
     ending.CHAPTER,
     phone_control.CHAPTER,
     afterwards.CHAPTER,
-    sharing.CHAPTER,
 )

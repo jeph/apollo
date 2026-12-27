@@ -3,5 +3,4 @@
     <item name="hang_up" type="id" />
     <item name="toggle_chat" type="id" />
     <item name="toggle_mute" type="id" />
-    <item name="toggle_sharing" type="id" />
 </resources>

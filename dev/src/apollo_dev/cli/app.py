@@ -293,17 +293,17 @@ class CliApp:
         return self._write_json(client.reset())
 
     def _queue_voice(
-        self, command: parser.VoiceQueueCommand | parser.VoiceLookCommand
+        self, command: parser.VoiceQueueCommand | parser.VoiceCheckCommand
     ) -> int:
-        if isinstance(command, parser.VoiceLookCommand):
+        if isinstance(command, parser.VoiceCheckCommand):
             client = self._resolve_voice_client(command.target)
-            return self._write_json(client.queue_look(command.look))
+            return self._write_json(client.queue_check(command.check))
         scripts = resolve_voice_scripts(command.options, self._streams.stdin)
         client = self._resolve_voice_client(command.target)
         return self._write_json(client.queue_scripts(scripts))
 
     def _execute_voice(self, command: parser.VoiceCommand) -> int:
-        if isinstance(command, parser.VoiceQueueCommand | parser.VoiceLookCommand):
+        if isinstance(command, parser.VoiceQueueCommand | parser.VoiceCheckCommand):
             return self._queue_voice(command)
         client = self._resolve_voice_client(command.target)
         payload: object
@@ -319,8 +319,8 @@ class CliApp:
                 payload = client.reset()
             case parser.VoiceCueCommand():
                 payload = client.cue()
-            case parser.VoiceLooksCommand():
-                payload = {"looks": client.looks()}
+            case parser.VoiceChecksCommand():
+                payload = {"checks": client.checks()}
             case parser.VoiceCallsCommand():
                 payload = {"calls": [call.summarize() for call in client.calls()]}
             case parser.VoiceInspectCommand():

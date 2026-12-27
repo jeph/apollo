@@ -35,7 +35,6 @@ internal class AssistantOrb(private val resources: Resources, style: BubbleStyle
         set(value) {
             if (figure.mood != value) figure.mood = value
         }
-    val sharingBadge get() = figure.sharingBadge
 
     fun settleLive() = figure.settleLive()
 

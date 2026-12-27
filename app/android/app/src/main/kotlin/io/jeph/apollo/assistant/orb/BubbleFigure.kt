@@ -18,7 +18,6 @@ internal interface BubbleFigure {
 
     /** Frames per second, or null once it stands still. */
     val frameRate: Int?
-    val sharingBadge: BadgePlace
 
     /** How loud both sides of the call are, from 0 to 1. */
     fun hear(user: Float, voice: Float)

@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:apollo/live/domain/live_chat.dart';
 import 'package:apollo/live/domain/news.dart';
-import 'package:apollo/live/domain/spoken_signal.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 
 typedef HandedOver = ({String requestId, String text, PhoneAccess access});
@@ -20,10 +19,8 @@ final class FakeLiveChat implements LiveChat {
   @override
   Future<bool> get isSavedAlone => savedAlone.future;
 
-  final heard =
-      <({VoiceEvent event, bool isTellingNews, ScreenInCall? screen})>[];
+  final heard = <({VoiceEvent event, bool isTellingNews})>[];
   final handedOver = <HandedOver>[];
-  late LookFirst lookFirst;
   final approvals = <({String promptId, String choice})>[];
   final reports = <NewsReport>[];
   bool isClosed = false;
@@ -38,20 +35,15 @@ final class FakeLiveChat implements LiveChat {
   Stream<LiveChatEvent> get events => _events.stream;
 
   @override
-  void hear(
-    VoiceEvent event, {
-    required bool isTellingNews,
-    required ScreenInCall? screen,
-  }) => heard.add((event: event, isTellingNews: isTellingNews, screen: screen));
+  void hear(VoiceEvent event, {required bool isTellingNews}) =>
+      heard.add((event: event, isTellingNews: isTellingNews));
 
   @override
   Future<String?> handOver({
     required String requestId,
     required String text,
     required PhoneAccess access,
-    required LookFirst lookFirst,
   }) {
-    this.lookFirst = lookFirst;
     handedOver.add((requestId: requestId, text: text, access: access));
     return send(requestId);
   }

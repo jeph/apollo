@@ -11,7 +11,6 @@ from apollo_plugin.rpc import jsonrpc_adapter, message_codec
 
 _LARGE_OFFER = "v=0\r\n" + "a=candidate:1 1 udp 1 192.0.2.7 9 typ host\r\n" * 1000
 _LARGE_ANSWER = "v=0\r\n" + "a=candidate:2 1 udp 1 192.0.2.8 9 typ host\r\n" * 1000
-_LARGE_JPEG = b"\xff\xd8\xff".ljust(1024 * 1024, b"\x07")
 _RESETS_AT_MS = 1_798_000_000_000
 _STATUS = domain.Status(
     is_signed_in=False, voices=("juniper", "sol"), default_voice="juniper"
@@ -31,26 +30,6 @@ class _Calls:
 
     async def status(self) -> domain.Status:
         return _STATUS
-
-
-class _Screens:
-    def __init__(self, outcome: str | domain.LiveError | None) -> None:
-        self._outcome = outcome
-        self.looks: list[domain.Look] = []
-
-    async def describe(self, jpeg: bytes, *, agent_name: str) -> str | None:
-        return self._look(domain.Look(jpeg, agent_name=agent_name))
-
-    async def answer(
-        self, question: str, jpeg: bytes, *, agent_name: str
-    ) -> str | None:
-        return self._look(domain.Look(jpeg, question, agent_name))
-
-    def _look(self, look: domain.Look) -> str | None:
-        self.looks.append(look)
-        if isinstance(self._outcome, domain.LiveError):
-            raise self._outcome
-        return self._outcome
 
 
 class _Judge:
@@ -91,7 +70,6 @@ _NO_CHATS = _Chats(earlier_chat.EarlierChat())
 def _handlers(live: rpc_adapter.LiveRpcAdapter) -> rpc_domain.RpcHandlers:
     return rpc_domain.RpcHandlers(
         start_live=live.handle_start_live,
-        look_at_screen=live.handle_look_at_screen,
         live_status=live.handle_live_status,
         check_telling=live.handle_check_telling,
     )
@@ -223,60 +201,6 @@ class TestStartingACall:
         assert reply["error"]["data"]["provider_message"] == "é" * 300
 
 
-class TestLookingAtTheScreen:
-    @pytest.mark.parametrize(
-        "text", ["She wants the blue folder 📁", None], ids=["text", "for Hermes"]
-    )
-    def test_should_answer_from_a_large_picture(self, text: str | None) -> None:
-        screens = _Screens(text)
-
-        reply = _call(
-            domain.LiveService(None, screens),
-            "look_at_screen",
-            {
-                "data": _LARGE_JPEG,
-                "question": "What does she want?",
-                "agent_name": "Apollo",
-            },
-        )
-
-        assert reply["result"] == ({} if text is None else {"text": text})
-        assert screens.looks == [domain.Look(_LARGE_JPEG, "What does she want?")]
-
-    def test_should_look_for_the_agent_by_the_name_the_user_gave_it(self) -> None:
-        screens = _Screens("A chat")
-
-        _call(
-            domain.LiveService(None, screens),
-            "look_at_screen",
-            {"data": _LARGE_JPEG, "agent_name": "Jarvis"},
-        )
-
-        assert screens.looks == [domain.Look(_LARGE_JPEG, agent_name="Jarvis")]
-
-    @pytest.mark.parametrize(
-        ("error", "reason"),
-        [
-            (domain.NotSignedInError(), "live_not_signed_in"),
-            (domain.UsedUpError(resets_at_ms=_RESETS_AT_MS), "live_used_up"),
-            (domain.RefusedError("No such model"), "live_refused"),
-            (domain.TooSlowError(), "live_too_slow"),
-            (domain.UnavailableError(), "live_unavailable"),
-        ],
-        ids=lambda value: value if isinstance(value, str) else "",
-    )
-    def test_should_tell_the_phone_why_a_look_failed(
-        self, error: domain.LiveError, reason: str
-    ) -> None:
-        reply = _call(
-            domain.LiveService(None, _Screens(error)),
-            "look_at_screen",
-            {"data": b"\xff\xd8\xff\x00\x01", "agent_name": "Apollo"},
-        )
-
-        assert reply["error"]["data"]["reason"] == reason
-
-
 _CUT_OFF_TELLING: dict[str, object] = {
     "text": "The train leaves at 9:39 🚆",
     "said": [
@@ -372,20 +296,6 @@ class _SlowCalls:
         return _STATUS
 
 
-class _SlowScreens:
-    def __init__(self) -> None:
-        self.finish = asyncio.Event()
-
-    async def describe(self, jpeg: bytes, *, agent_name: str) -> str | None:
-        await self.finish.wait()
-        return f"{len(jpeg)} bytes for {agent_name}"
-
-    async def answer(
-        self, question: str, jpeg: bytes, *, agent_name: str
-    ) -> str | None:
-        raise AssertionError(question, jpeg, agent_name)
-
-
 def _serve(channel: _PhoneChannel, service: domain.LiveService) -> asyncio.Task[None]:
     live = rpc_adapter.LiveRpcAdapter(service, _NO_CHATS)
     session = jsonrpc_adapter.JsonRpcNoiseSession(
@@ -469,25 +379,3 @@ class TestStatus:
         reply = _call(domain.LiveService(None), "live_status", {})
 
         assert reply["error"]["data"]["reason"] == "live_unavailable"
-
-
-class TestSlowLooks:
-    async def test_should_check_a_telling_while_many_looks_are_running(self) -> None:
-        async with asyncio.timeout(5):
-            channel, screens = _PhoneChannel(), _SlowScreens()
-            judge = _Judge(outcome=True)
-            serving = _serve(channel, domain.LiveService(None, screens, judge))
-            for look in range(4):
-                channel.request(
-                    look,
-                    "look_at_screen",
-                    data=b"\xff\xd8\xff\x00\x01",
-                    agent_name="Apollo",
-                )
-            channel.request(4, "check_telling", **_CUT_OFF_TELLING)
-            checked = await channel.reply()
-            screens.finish.set()
-            channel.inbound.put_nowait(None)
-            await serving
-
-        assert checked == {"jsonrpc": "2.0", "id": 4, "result": {"is_told": True}}

@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
 DEFAULT_MODEL = "gpt-6-luna"
-MODEL_SETTING = "live_look_model"
+MODEL_SETTING = "live_check_model"
 
 _PATH = "/backend-api/codex/responses"
 _MAX_REPLY_BYTES = 1024 * 1024

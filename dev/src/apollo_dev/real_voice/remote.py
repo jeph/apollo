@@ -42,7 +42,7 @@ class _BadAnswerError(Exception):
 def main(raw_job: str) -> None:
     job = json.loads(raw_job)
     signal.alarm(job["seconds"])
-    run = {"request": _request, "look": _request, "hang_up": _hang_up}[job["do"]]
+    run = {"request": _request, "check": _request, "hang_up": _hang_up}[job["do"]]
     try:
         answer = run(job, _login_headers(job["login_path"]))
     except _NoLoginError:
@@ -117,7 +117,7 @@ def _request(job: dict[str, Any], login: dict[str, str]) -> dict[str, Any]:
             "location": response.getheader("Location"),
             "body": body.decode(),
         }
-    if response.status in _SUCCESS and job["do"] == "look":
+    if response.status in _SUCCESS and job["do"] == "check":
         return {
             "status": response.status,
             "content_type": "text/event-stream",

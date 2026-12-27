@@ -11,10 +11,8 @@ import 'package:apollo/live/domain/chat_follower.dart';
 import 'package:apollo/live/domain/live_chat.dart';
 import 'package:apollo/live/domain/news.dart';
 import 'package:apollo/live/domain/progress_notes.dart';
-import 'package:apollo/live/domain/quick_look.dart';
 import 'package:apollo/live/domain/spoken_question.dart';
 import 'package:apollo/live/domain/spoken_requests.dart';
-import 'package:apollo/live/domain/spoken_signal.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 import 'package:apollo/phone_control/domain/phone_bridge.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
@@ -45,8 +43,6 @@ final class HermesLiveChat._({
     _spoken = SpokenRequests(
       startTimer: _startTimer,
       onStop: (words) => _stopping = _stop(words),
-      onScreenNeeded: (question) => _emit(ScreenNeeded(question)),
-      onScreenLeft: () => _emit(const ScreenLeft()),
     );
     _progress = ProgressNotes(
       startTimer: _startTimer,
@@ -130,10 +126,6 @@ final class HermesLiveChat._({
   Future<void>? _stopping;
   int _stops = 0;
 
-  /// Requests reach Hermes in the order they were made, also when looking at
-  /// the screen takes longer for the first.
-  Future<void> _earlierRequest = Future.value();
-
   String? _outageId;
   int _outages = 0;
 
@@ -150,12 +142,8 @@ final class HermesLiveChat._({
       _service.activeTurnConversations.contains(conversationId);
 
   @override
-  void hear(
-    VoiceEvent event, {
-    required bool isTellingNews,
-    required ScreenInCall? screen,
-  }) {
-    _spoken.hear(event, isTellingNews: isTellingNews, screen: screen);
+  void hear(VoiceEvent event, {required bool isTellingNews}) {
+    _spoken.hear(event, isTellingNews: isTellingNews);
     _showTalk();
   }
 
@@ -175,14 +163,8 @@ final class HermesLiveChat._({
     required String requestId,
     required String text,
     required PhoneAccess access,
-    required LookFirst lookFirst,
   }) async {
-    final handOver = _handOver(
-      requestId,
-      text,
-      access: access,
-      lookFirst: lookFirst,
-    );
+    final handOver = _handOver(requestId, text, access);
     _handOvers.add(handOver);
     try {
       return await handOver;
@@ -194,66 +176,29 @@ final class HermesLiveChat._({
 
   Future<String?> _handOver(
     String requestId,
-    String handedOver, {
-    required PhoneAccess access,
-    required LookFirst lookFirst,
-  }) async {
+    String handedOver,
+    PhoneAccess access,
+  ) async {
     final stopsBefore = _stops;
-    final taken = await _spoken.take(handedOver);
-    if (taken == null) {
+    final request = await _spoken.take(handedOver);
+    if (request == null) {
       await _stopping;
       _emit(RequestFinished(requestId));
       return null;
     }
-    _asking.add(taken.request);
+    _asking.add(request);
     try {
-      return await _ask(requestId, taken, access, lookFirst, stopsBefore);
-    } finally {
-      _asking.remove(taken.request);
-    }
-  }
-
-  Future<String?> _ask(
-    String requestId,
-    TakenRequest taken,
-    PhoneAccess access,
-    LookFirst lookFirst,
-    int stopsBefore,
-  ) async {
-    final (:request, :needsScreen) = taken;
-    if (!needsScreen &&
-        await _answerQuestion(requestId, request.sinceQuestion)) {
-      _unsavedLines.addAll(request.lines.where((line) => !line.isRequest));
-      return null;
-    }
-    final earlier = _earlierRequest;
-    final done = Completer<void>();
-    // Android's question can stay open for long, so nothing waits for that.
-    if (!needsScreen) _earlierRequest = done.future;
-    try {
-      final answer = await lookFirst(request.latest, needsScreen: needsScreen);
-      if (answer is ForHermes) await earlier;
-      final isStopped = _stops > stopsBefore;
-      if (answer is ForHermes && !isStopped) {
-        return await _send(requestId, request, access);
+      if (await _answerQuestion(requestId, request.sinceQuestion)) {
+        _unsavedLines.addAll(request.lines.where((line) => !line.isRequest));
+        return null;
       }
-      if (!isStopped) _keepUnasked(request, answer);
-      if (answer is SeenOnScreen && !isStopped) {
-        _emit(NewsArrived(_newsFromScreen(requestId, request.latest, answer)));
+      if (_stops > stopsBefore) {
+        _emit(RequestFinished(requestId));
+        return null;
       }
-      _emit(RequestFinished(requestId));
-      return null;
+      return await _send(requestId, request, access);
     } finally {
-      done.complete();
-    }
-  }
-
-  void _keepUnasked(SpokenRequest request, LookAnswer answer) {
-    for (final line in request.lines) {
-      _unsavedLines.add(spokenLine(line.text, isUser: line.isUser));
-    }
-    if (answer case SeenOnScreen(:final text)) {
-      _unsavedLines.add(spokenLine(text, isUser: false));
+      _asking.remove(request);
     }
   }
 
@@ -310,14 +255,6 @@ final class HermesLiveChat._({
     unawaited(_service.flushOutbox(userInitiated: true));
     return messageId;
   }
-
-  News _newsFromScreen(String requestId, String request, SeenOnScreen seen) =>
-      News(
-        id: 'screen-$requestId',
-        kind: NewsKind.result,
-        text: seen.text,
-        request: request,
-      );
 
   /// Only once the voice has asked it. Before that, the user can't have meant
   /// the question.

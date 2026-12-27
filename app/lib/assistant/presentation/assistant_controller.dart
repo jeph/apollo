@@ -18,7 +18,6 @@ import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart'
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
-import 'package:apollo/live/domain/screen_sharing.dart';
 import 'package:apollo/phone_control/domain/phone_bridge.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/phone_control/domain/phone_control_preferences.dart';
@@ -215,9 +214,6 @@ final class AssistantController({
       isMuted || isOnHold,
     null => false,
   };
-
-  /// Null while the call can't share the screen.
-  ScreenSharing? get sharing => _live.sharing;
 
   /// The chat of the Live call.
   String? get liveConversationId => _live.conversationId;
@@ -456,8 +452,6 @@ final class AssistantController({
   void toggleLiveMute() => _live.toggleMute();
 
   void toggleLiveChat() => _live.toggleChat();
-
-  void toggleScreenSharing() => _live.toggleSharing();
 
   /// The user is busy in the card, which keeps a quiet call going.
   void noteActivity() => _live.noteActivity();
@@ -1227,7 +1221,6 @@ final class AssistantController({
       live: live,
       isChatOn: _live.isChatOn,
       approval: _live.approval,
-      sharing: _live.sharing,
     );
     if (frame == _rendered) return;
     _rendered = frame;

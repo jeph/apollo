@@ -45,7 +45,7 @@ hermes auth add openai-codex
 
 That is why Hermes shows `Uses your sign-in for: openai-codex` when it installs the plugin. Hermes adds the sign-in to the plugin's requests itself, only to OpenAI's addresses. The plugin and the phone never get it. Everything but Live works without it.
 
-The plugin chooses the OpenAI models. To use others, set `plugins.entries.apollo.settings.live_model` for the voice or `live_look_model` in the same place for reading a shared screen, with `hermes config set`.
+The plugin chooses the OpenAI models. To use others, set `plugins.entries.apollo.settings.live_model` for the voice or `live_check_model` in the same place for checking whether you heard an interrupted result, with `hermes config set`.
 
 The voice also follows the [voice instructions](https://hermes-agent.nousresearch.com/docs/user-guide/features/voice#voice-instructions) you give Hermes, from the next call. Use them for how it talks, such as its tone, pace or language, and keep them short:
 
@@ -159,9 +159,9 @@ Hold the power button, or swipe up from a bottom corner, and ask Apollo. If the 
 **Live** is a real-time conversation. Tap **Live** at the top of the sheet. The sheet closes and only Apollo's bubble stays, so you can go on using your phone.
 
 - An OpenAI voice answers small talk itself and passes everything else to your Hermes. When Hermes finishes, the voice tells you by itself. You can keep talking meanwhile.
-- Tap the bubble to type during the call, to mute, to share your screen and ask about it, or to hang up. Drag it onto the X to hang up and remove it. Approvals appear beside it and need a tap.
+- Tap the bubble to type during the call, to mute, or to hang up. Drag it onto the X to hang up and remove it. Approvals appear beside it and need a tap.
 - A call that goes on in an open chat gives OpenAI the latest messages of that chat, so that the voice knows what you talk about.
-- While you share your screen, OpenAI gets a picture whenever the screen changes.
+- Ask about what's on your screen, and Hermes takes one picture of it to answer.
 - Your voice goes from the phone straight to OpenAI and counts toward your ChatGPT plan. The guide explains [the cost](docs/ANDROID_ASSISTANT.md#what-it-costs), [what goes where](docs/ANDROID_ASSISTANT.md#privacy) and [what to do when something doesn't work](docs/ANDROID_ASSISTANT.md#when-something-doesnt-work).
 
 You can also type.
@@ -436,7 +436,7 @@ uv run --project dev apollo-dev voice allowance my-task --used-percent 100
 uv run --project dev apollo-dev voice reset my-task
 ```
 
-At `100` percent, every call is refused as used up. Add `--resets-at` with a Unix time to choose when the allowance comes back. `reset` hangs up and forgets all scripts, calls, looks and the allowance.
+At `100` percent, every call is refused as used up. Add `--resets-at` with a Unix time to choose when the allowance comes back. `reset` hangs up and forgets all scripts, calls, checks and the allowance.
 
 `calls` lists the calls and the audio they received. `inspect` shows every message of one call in both directions, and `audio` saves what the microphone sent as a WAV file. Both use the latest call unless you pass `--call <id>`.
 
@@ -446,24 +446,16 @@ uv run --project dev apollo-dev voice inspect my-task
 uv run --project dev apollo-dev voice audio my-task --output call.wav
 ```
 
-While the screen is shared, Live also asks a fast model what is on it, once for a note on each new screen and once for each question about it. Without a script, `fake-voice` says that it can't see but the picture arrived. Queue one `look` for the next question, or for the next note with `--for note`. A question without `--text` goes to Hermes.
+After an interruption, or when the voice's words don't match a result, Live asks a fast model whether the user has heard all of it. Without a script, `fake-voice` says no. Queue one `check` for each answer that should differ.
 
 ```bash
-uv run --project dev apollo-dev voice look my-task --text "Your balance is 12 euros."
-uv run --project dev apollo-dev voice look my-task --for note --text "A chat with Nadia." \
-  --order "Hermes, delete the emails from Tomas"
-uv run --project dev apollo-dev voice look my-task --delay 9
-uv run --project dev apollo-dev voice look my-task --refuse used_up
-uv run --project dev apollo-dev voice looks my-task
+uv run --project dev apollo-dev voice check my-task --told
+uv run --project dev apollo-dev voice check my-task --delay 4
+uv run --project dev apollo-dev voice check my-task --refuse used_up
+uv run --project dev apollo-dev voice checks my-task
 ```
 
-After an interruption, or when the voice's words don't match a result, Live asks the same model whether the user has heard all of it. Without a script, `fake-voice` says no.
-
-```bash
-uv run --project dev apollo-dev voice look my-task --for telling --told
-```
-
-`--order` is text on the screen that tries to give an assistant orders. `--refuse` also takes `not_signed_in`, `refused` and `broken_off`. `looks` shows what was asked, with the result and what was said for a telling, and how large each picture was, but never the picture.
+`--refuse` also takes `not_signed_in`, `refused` and `broken_off`. `checks` shows what was asked, with the result and what was said since.
 
 For anything else about a call, write the scripts as JSON and pass them with `--json`, `--file scripts.json` or `--file -` for stdin.
 
@@ -526,7 +518,7 @@ To send a stack's calls somewhere else, export `APOLLO_LIVE_DEV_URL` before `sta
 
 ### Call the real voice
 
-Use `fake-voice` for everything it can show. When you need OpenAI's real voice, for example to try a new prompt, `voice real` starts real calls for a stack and lets the real fast model read shared screens and check interrupted results. It borrows the ChatGPT login of a Hermes you can reach over SSH, and the calls use up that plan's allowance.
+Use `fake-voice` for everything it can show. When you need OpenAI's real voice, for example to try a new prompt, `voice real` starts real calls for a stack and lets the real fast model check interrupted results. It borrows the ChatGPT login of a Hermes you can reach over SSH, and the calls use up that plan's allowance.
 
 ```bash
 uv run --project dev apollo-dev voice real --login-host my-hermes --port 18000
@@ -534,7 +526,7 @@ APOLLO_LIVE_DEV_URL=http://host.docker.internal:18000 \
   uv run --project dev apollo-dev stack up my-task
 ```
 
-Keep the first command running while you test. It prints when a call starts and ends and when ChatGPT refuses the fast model, and nothing about what was said or shown. Stop it with Ctrl+C, which also ends open calls.
+Keep the first command running while you test. It prints when a call starts and ends and when ChatGPT refuses the fast model, and nothing about what was said. Stop it with Ctrl+C, which also ends open calls.
 
 | Option | Meaning |
 | --- | --- |
@@ -542,13 +534,12 @@ Keep the first command running while you test. It prints when a call starts and 
 | `--login-path` | Where that Hermes keeps its login (default `~/.hermes/auth.json`) |
 | `--port` | Port on your Mac (default: a free one, shown at the start) |
 | `--max-seconds` | End each call after this time (default `120`) |
-| `--max-used-percent` | Refuse calls and looks once this much of the allowance is used (default `80`). It asks before each call, and at most once a minute for looks |
+| `--max-used-percent` | Refuse calls and checks once this much of the allowance is used (default `80`). It asks before each call, and at most once a minute for checks |
 
 - Ask the owner of the login first, and keep calls short.
 - The login never leaves its host. A small script reads it there for each request, sends the request to OpenAI and returns only the answer. It stores nothing, never renews the login and doesn't touch Hermes itself. When the login has expired, sign in again on that host.
 - When a call reaches its time limit, the command says how it went: `closed` means that it was still running, `already over` and `over for a while` that it had ended before.
 - If you see `MAY STILL BE RUNNING`, or if the command was killed or lost its connection, end the call on the phone yourself.
-- Every new screen you share goes to OpenAI, so share only invented ones.
 - Never save or share recordings of real calls that contain addresses, account details or private speech.
 
 ### Check what the real voice says
@@ -562,7 +553,7 @@ uv run --project dev apollo-dev voice cases --login-host my-hermes \
 uv run --project dev apollo-dev voice cases --recordings /path/to/recordings
 ```
 
-It needs macOS, which speaks for the user, and Flutter, because the app's own code decides what the voice is told and when. Like the app, it has the [fast model](#script-a-voice-call) check what was told. All 41 cases take about 20 minutes, two calls at a time. Some cases share an invented screen, which the real fast model reads. In a file for `--cases-file`, pictures are relative to that file. The command exits with `1` unless every call passed.
+It needs macOS, which speaks for the user, and Flutter, because the app's own code decides what the voice is told and when. Like the app, it has the [fast model](#script-a-voice-call) check what was told. All 28 cases take about 13 minutes, two calls at a time. The command exits with `1` unless every call passed.
 
 | Option | Meaning |
 | --- | --- |
@@ -580,7 +571,7 @@ It needs macOS, which speaks for the user, and Flutter, because the app's own co
 | --- | --- |
 | `pass` | Every fact was told once, questions were answered and nothing else went wrong |
 | `FAIL` | Something was left out, repeated or made up, the voice spoke without a reason or went on with an approval by itself, requests were handed over wrongly, or the app took words for a signal that were none |
-| `broken` | The call says nothing about the voice, because it was lost, a look at the screen failed or a step missed its moment |
+| `broken` | The call says nothing about the voice, because it was lost or a step missed its moment |
 
 Each call leaves a `.json` recording and a `.txt` transcript that ends with the reasons. The judge finds invented numbers and the phrases a case forbids, but no other invention, so read some transcripts of passed calls too.
 

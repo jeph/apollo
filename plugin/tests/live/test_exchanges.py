@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 _NOW_MS = 1_797_000_000_000
 _CALL_PATH = "/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas"
-_LOOK_PATH = "/backend-api/codex/responses"
+_CHECK_PATH = "/backend-api/codex/responses"
 _IDENTITY = {"User-Agent": "HermesAgent/1.0.6", "originator": "hermes-agent"}
 _ROUTE = chatgpt_exchange.Route(
     path="/backend-api/some/route?with=query",
@@ -35,6 +35,7 @@ _ROUTE = chatgpt_exchange.Route(
 _HEADERS = {**_IDENTITY, "Accept": "text/event-stream"}
 _SIGN_IN = "synthetic-sign-in"
 _REQUEST = {"sdp": "v=0 private-offer", "session": {"model": "gpt-live"}}
+_TELLING = domain.Telling("The train leaves at 9:39.", ())
 
 
 class _NotSignedInError(RuntimeError):
@@ -300,39 +301,39 @@ class TestChoosingWhereRequestsGo:
 
         call = await live.start(domain.Offer(sdp="v=0", language="en-US"))
         with pytest.raises(domain.UnavailableError):
-            await live.look(domain.Look(jpeg=b"picture"))
+            await live.was_told(_TELLING)
 
         assert call == domain.Call("rtc_dev", "v=0 answer")
         assert hermes.requests == []
         assert server.received is not None
         path, headers, _ = server.received
-        assert path == _LOOK_PATH
+        assert path == _CHECK_PATH
         assert headers["user-agent"] == _IDENTITY["User-Agent"]
 
-    async def test_should_send_calls_and_looks_with_the_sign_in(self) -> None:
+    async def test_should_send_calls_and_checks_with_the_sign_in(self) -> None:
         hermes = _Hermes(_NotSignedInError())
         live = _service(request_signed_in=hermes.request_signed_in)
 
         with pytest.raises(domain.NotSignedInError):
             await live.start(domain.Offer(sdp="v=0", language="en-US"))
         with pytest.raises(domain.NotSignedInError):
-            await live.look(domain.Look(jpeg=b"picture"))
+            await live.was_told(_TELLING)
 
         assert [args for args, _ in hermes.requests] == [
             ("openai-codex", "POST", f"https://chatgpt.com{_CALL_PATH}"),
-            ("openai-codex", "POST", f"https://chatgpt.com{_LOOK_PATH}"),
+            ("openai-codex", "POST", f"https://chatgpt.com{_CHECK_PATH}"),
         ]
 
-    async def test_should_not_look_when_hermes_cannot_attach_a_sign_in(self) -> None:
+    async def test_should_not_check_when_hermes_cannot_attach_a_sign_in(self) -> None:
         live = _service()
 
         with pytest.raises(domain.UnavailableError):
-            await live.look(domain.Look(jpeg=b"picture"))
+            await live.was_told(_TELLING)
 
 
 class TestModelSettings:
     @pytest.mark.parametrize(
-        ("setting", "voice_model", "look_model"),
+        ("setting", "voice_model", "check_model"),
         [
             (None, "gpt-live-1.2-codex", "gpt-6-luna"),
             (" gpt-next ", "gpt-next", "gpt-next"),
@@ -341,7 +342,7 @@ class TestModelSettings:
         ],
     )
     async def test_should_use_a_changed_model_from_the_next_request(
-        self, setting: object, voice_model: str, look_model: str
+        self, setting: object, voice_model: str, check_model: str
     ) -> None:
         hermes = _Hermes(_NotSignedInError())
         settings: dict[str, object] = {}
@@ -350,10 +351,10 @@ class TestModelSettings:
         settings["live_model"] = setting
         with pytest.raises(domain.NotSignedInError):
             await live.start(domain.Offer(sdp="v=0", language="en-US"))
-        settings["live_look_model"] = setting
+        settings["live_check_model"] = setting
         with pytest.raises(domain.NotSignedInError):
-            await live.look(domain.Look(jpeg=b"picture"))
+            await live.was_told(_TELLING)
 
-        call, look = (kwargs["json"] for _, kwargs in hermes.requests)
+        call, check = (kwargs["json"] for _, kwargs in hermes.requests)
         assert call["session"]["model"] == voice_model
-        assert look["model"] == look_model
+        assert check["model"] == check_model

@@ -1,14 +1,10 @@
 from __future__ import annotations
 
 import dataclasses
-from typing import TYPE_CHECKING, Literal, Protocol
+from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-
-
-type LookKind = Literal["note", "question", "telling"]
-LOOK_KINDS: tuple[LookKind, ...] = ("note", "question", "telling")
 
 
 class UnknownCallError(LookupError):
@@ -42,21 +38,16 @@ class Allowance:
 
 
 @dataclasses.dataclass(frozen=True)
-class Look:
-    kind: LookKind
-    text: str | None = None
-    orders: tuple[str, ...] = ()
+class Check:
     is_told: bool = False
     delay_seconds: float = 0
     refuse_as: str | None = None
 
 
 @dataclasses.dataclass(frozen=True)
-class AskedLook:
-    kind: LookKind
+class AskedCheck:
     model: str
     asked: str
-    picture_bytes: int | None
     headers: Mapping[str, object]
 
 
@@ -104,9 +95,9 @@ class FakeVoiceClient(Protocol):
         scripts: tuple[Mapping[str, object], ...],
     ) -> QueueResult: ...
 
-    def queue_look(self, look: Look) -> QueueResult: ...
+    def queue_check(self, check: Check) -> QueueResult: ...
 
-    def looks(self) -> tuple[AskedLook, ...]: ...
+    def checks(self) -> tuple[AskedCheck, ...]: ...
 
     def set_allowance(self, allowance: Allowance) -> Allowance: ...
 

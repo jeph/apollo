@@ -6,7 +6,5 @@ internal enum class BubbleGesture(val wireName: String) {
     OPEN_CHAT("openChat"),
     TOGGLE_CHAT("toggleChat"),
     HANG_UP("hangUp"),
-    DROP("drop"),
-    SHARE_SCREEN("shareScreen"),
-    STOP_SHARING("stopSharing")
+    DROP("drop")
 }

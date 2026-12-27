@@ -13,7 +13,6 @@ import 'package:apollo/live/domain/live_microphone.dart';
 import 'package:apollo/live/domain/live_session.dart';
 import 'package:apollo/live/domain/live_settings.dart';
 import 'package:apollo/live/domain/live_state.dart';
-import 'package:apollo/live/domain/screen_sharing.dart';
 import 'package:apollo/live/domain/telling_judge.dart';
 import 'package:apollo/live/domain/voice_call.dart';
 import 'package:apollo/phone_control/domain/phone_bridge.dart';
@@ -58,7 +57,6 @@ final class AssistantLive({
   required final ChatService _service,
   required final LiveIntroductionRepository _introduction,
   required final LiveSettings _settings,
-  required final LiveScreen _screen,
   required final Timer Function(Duration, void Function()) _startTimer,
   required final DateTime Function() _now,
   required final String Function() _agentName,
@@ -87,7 +85,6 @@ final class AssistantLive({
   /// Apollo itself is open, which can say why no call starts as the card does.
   bool _isInApp = false;
   bool _hasClosedSheet = false;
-  bool _wasAskingToShare = false;
   bool _isDisposed = false;
 
   /// While the sheet is on its way to show the chat of the call.
@@ -132,9 +129,6 @@ final class AssistantLive({
   };
 
   LiveApproval? get approval => _session?.approval;
-
-  /// Null while there is no call yet that could share the screen.
-  ScreenSharing? get sharing => isReady ? _session?.sharing : null;
 
   /// Why the last call ended, until the user has seen it.
   LiveNotice? get notice => _notice;
@@ -296,7 +290,7 @@ final class AssistantLive({
         _isInApp = false;
         _sheetArrived();
         if (resume && _isChatOn) {
-          _followSheet();
+          noteActivity();
         } else if (_isOn) {
           hangUp();
         }
@@ -304,7 +298,7 @@ final class AssistantLive({
         // Nothing listens yet, so whoever closes the card has given up.
         if (_isPreparing || _connecting != null) hangUp();
         _isSheetOpen = false;
-        _followSheet();
+        noteActivity();
         _isIntroducing = false;
         _notice = null;
       case AssistantRequestedInApp():
@@ -322,10 +316,6 @@ final class AssistantLive({
         toggleChat();
       case BubbleTouched(gesture: BubbleGesture.hangUp || BubbleGesture.drop):
         hangUp();
-      case BubbleTouched(gesture: BubbleGesture.shareScreen):
-        _session?.shareScreen();
-      case BubbleTouched(gesture: BubbleGesture.stopSharing):
-        _session?.stopSharingScreen();
       case ApprovalAnswered(:final promptId, :final choice):
         _session?.answerApproval(promptId, choice);
     }
@@ -352,22 +342,12 @@ final class AssistantLive({
     _changed();
   }
 
-  void _followSheet() => _session
-    ?..setCovered(isCovered: _isSheetOpen)
-    ..noteActivity();
-
   void toggleMute() {
     if (_session case final session?) return session.toggleMute();
     if (!_isOn) return;
     _startsMuted = !_startsMuted;
     _changed();
   }
-
-  void toggleSharing() => switch (sharing) {
-    Sharing() => _session?.stopSharingScreen(),
-    NotSharing() => _session?.shareScreen(),
-    AskingToShare() || null => null,
-  };
 
   Future<CallEnd> _run(String? conversationId, LiveCallbacks callbacks) async {
     if (!await _connect()) {
@@ -386,7 +366,6 @@ final class AssistantLive({
       judge: _judge,
       phoneAccess: callbacks.phoneAccess,
       quietTime: _settings.quietTime,
-      screen: _screen,
       startTimer: _startTimer,
       onChanged: _followSession,
       onRequestSent: (messageId) {
@@ -397,7 +376,7 @@ final class AssistantLive({
           callbacks.onStopAsked(chat.conversationId, _messageIds),
       onTalk: _followTalk,
     );
-    _session = session..setCovered(isCovered: _isSheetOpen);
+    _session = session;
     _isTelling = true;
     _changed();
     if (_startsMuted) session.toggleMute();
@@ -476,11 +455,7 @@ final class AssistantLive({
   }
 
   void _followSession() {
-    final isAsking = sharing == const AskingToShare();
-    final hidesQuestion = isAsking && !_wasAskingToShare;
-    _wasAskingToShare = isAsking;
-    final hidesCall = isReady && !_hasClosedSheet;
-    if (_isSheetOpen && (hidesQuestion || hidesCall)) {
+    if (_isSheetOpen && isReady && !_hasClosedSheet) {
       _hasClosedSheet = true;
       unawaited(_request(_platform.close));
     }

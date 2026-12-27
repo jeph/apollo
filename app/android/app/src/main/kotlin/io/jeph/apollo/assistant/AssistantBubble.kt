@@ -70,7 +70,6 @@ internal class AssistantBubble(
     private var memory = BubbleMemory(preferences.all)
     private var view: DockedBubble? = null
     private val side by lazy { BubbleSide(context, onApproval, ::act, ::showSide) }
-    private val badge by lazy { SharingBadge(context.resources) }
     private val livePlaces = PreferencesLivePlaceStore(app)
     private var livePlace: LivePlace? = null
     private lateinit var ownPlace: DockPlace
@@ -123,7 +122,6 @@ internal class AssistantBubble(
     val opensInLive get() = memory.opensInLive
     val style get() = memory.style
     val showedNewChat get() = memory.showedNewChat
-    private val sharingButton get() = look?.sharing?.button(context)
     private val working get() = look?.mood == OrbMood.WORKING
     val mood
         get() = look?.live?.look?.mood ?: when {
@@ -184,7 +182,7 @@ internal class AssistantBubble(
         view().apply {
             val agentName = app.agentName
             val title = look?.title?.takeIf { working || memory.showedChat }
-            contentDescription = look?.live?.let { liveDescription(agentName, it, look?.sharing) }
+            contentDescription = look?.live?.let { liveDescription(agentName, it) }
                 ?: bubbleDescription(agentName, title, mood, memory.needsAnswer)
             show()
             invalidate()
@@ -230,11 +228,6 @@ internal class AssistantBubble(
                     orb.edge = if (home.rightEdge) OrbEdge.RIGHT else OrbEdge.LEFT
                     canvas.withScale(scale, scale) {
                         orb.draw(this, ball, drawingTime, frames, still, spot)
-                        if (look?.sharing?.state == SharingState.ON) {
-                            withScale(size, size) {
-                                badge.draw(this, orb.sharingBadge, home.rightEdge)
-                            }
-                        }
                     }
                 }
                 setOnClickListener {
@@ -251,7 +244,6 @@ internal class AssistantBubble(
                     info.nameLiveActions(
                         chatButton(context, isChatOn),
                         it.muteButton(context),
-                        sharingButton,
                         hangUpButton(context)
                     )
                 }
@@ -261,7 +253,6 @@ internal class AssistantBubble(
                 val gesture = when (action) {
                     R.id.toggle_mute -> BubbleGesture.TOGGLE_MUTE
                     R.id.toggle_chat -> BubbleGesture.TOGGLE_CHAT
-                    R.id.toggle_sharing -> sharingButton?.gesture
                     R.id.hang_up -> BubbleGesture.HANG_UP
                     else -> null
                 }

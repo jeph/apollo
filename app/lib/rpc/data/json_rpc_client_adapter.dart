@@ -594,25 +594,6 @@ final class JsonRpcClientAdapter(
   );
 
   @override
-  Future<String?> lookAtScreen(
-    Uint8List jpeg, {
-    required String agentName,
-    String? question,
-  }) async {
-    _checkPictureSize(jpeg);
-    return await _callTyped(
-      WireRequest.lookAtScreen(
-        LookAtScreenParams(
-          data: jpeg,
-          question: question,
-          agentName: agentName,
-        ),
-      ).map((result) => result.text),
-      failureMessage: 'Could not look at the screen.',
-    );
-  }
-
-  @override
   Future<LiveStatus> liveStatus() => _callTyped(
     WireRequest.liveStatus(LiveStatusParams()).map(liveStatusFromWire),
   );

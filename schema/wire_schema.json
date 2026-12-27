@@ -1157,62 +1157,6 @@
       "title": "LiveStatusResult",
       "type": "object"
     },
-    "LookAtScreenParams": {
-      "additionalProperties": false,
-      "properties": {
-        "agent_name": {
-          "maxLength": 32,
-          "pattern": "^\\S+( \\S+)*$",
-          "title": "Agent Name",
-          "type": "string"
-        },
-        "data": {
-          "format": "binary",
-          "maxLength": 1048576,
-          "minLength": 1,
-          "title": "Data",
-          "type": "string"
-        },
-        "question": {
-          "anyOf": [
-            {
-              "maxLength": 2000,
-              "minLength": 1,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Question"
-        }
-      },
-      "required": [
-        "data",
-        "agent_name"
-      ],
-      "title": "LookAtScreenParams",
-      "type": "object"
-    },
-    "LookAtScreenResult": {
-      "properties": {
-        "text": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Text"
-        }
-      },
-      "title": "LookAtScreenResult",
-      "type": "object"
-    },
     "MessageEventParams": {
       "properties": {
         "activity": {
@@ -3576,12 +3520,6 @@
     "live_status_result": {
       "$ref": "#/$defs/LiveStatusResult"
     },
-    "look_at_screen_params": {
-      "$ref": "#/$defs/LookAtScreenParams"
-    },
-    "look_at_screen_result": {
-      "$ref": "#/$defs/LookAtScreenResult"
-    },
     "message_event_params": {
       "$ref": "#/$defs/MessageEventParams"
     },
@@ -3758,8 +3696,6 @@
     "report_phone_action_result",
     "start_live_params",
     "start_live_result",
-    "look_at_screen_params",
-    "look_at_screen_result",
     "live_status_params",
     "live_status_result",
     "check_telling_params",
@@ -3870,10 +3806,6 @@
       "live_status": {
         "params": "LiveStatusParams",
         "result": "LiveStatusResult"
-      },
-      "look_at_screen": {
-        "params": "LookAtScreenParams",
-        "result": "LookAtScreenResult"
       },
       "pair": {
         "params": "PairParams",

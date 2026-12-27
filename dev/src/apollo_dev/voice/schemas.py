@@ -36,16 +36,14 @@ class _UsageDto(fakes_schemas.StrictDto):
     resets_at: pydantic.StrictInt
 
 
-class _LookDto(fakes_schemas.StrictDto):
-    kind: domain.LookKind = pydantic.Field(alias="for")
+class _CheckDto(fakes_schemas.StrictDto):
     model: pydantic.StrictStr
     asked: pydantic.StrictStr
-    picture_bytes: pydantic.StrictInt | None
     headers: dict[str, Any]
 
 
-class _LooksDto(fakes_schemas.StrictDto):
-    looks: tuple[_LookDto, ...]
+class _ChecksDto(fakes_schemas.StrictDto):
+    checks: tuple[_CheckDto, ...]
 
 
 class _AudioDto(fakes_schemas.StrictDto):
@@ -109,10 +107,10 @@ def parse_cue_response(raw_json: str) -> domain.CueResult:
     return domain.CueResult(call_id=dto.call_id)
 
 
-def parse_looks_response(raw_json: str) -> tuple[domain.AskedLook, ...]:
-    context = "Invalid fake-voice /_control/looks response"
-    dto = fakes_schemas.parse_json(_LooksDto, raw_json, context)
-    return tuple(domain.AskedLook(**look.model_dump()) for look in dto.looks)
+def parse_checks_response(raw_json: str) -> tuple[domain.AskedCheck, ...]:
+    context = "Invalid fake-voice /_control/checks response"
+    dto = fakes_schemas.parse_json(_ChecksDto, raw_json, context)
+    return tuple(domain.AskedCheck(**check.model_dump()) for check in dto.checks)
 
 
 def parse_calls_response(raw_json: str) -> tuple[domain.VoiceCall, ...]:

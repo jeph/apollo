@@ -1,26 +1,18 @@
 package io.jeph.apollo.live
 
-import android.content.Intent
+import android.content.Context
 import android.os.SystemClock
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
-import io.jeph.apollo.live.screen.FloatingApollo
-import io.jeph.apollo.live.screen.ForegroundSharing
-import io.jeph.apollo.live.screen.ProjectedScreen
-import io.jeph.apollo.live.screen.ScreenConsent
-import io.jeph.apollo.live.screen.ScreenShare
-import io.jeph.apollo.live.screen.ScreenShareChannel
-import io.jeph.apollo.overlay.ApolloApplication
 import java.util.Locale
 import java.util.TimeZone
 
-internal class LiveHost(app: ApolloApplication) {
+internal class LiveHost(context: Context) {
     private var channel: MethodChannel? = null
-    val consent = ScreenConsent(app)
     val microphone = LiveMicrophone(
-        ForegroundMicrophone(app),
-        VoiceCallAudio(app),
+        ForegroundMicrophone(context),
+        VoiceCallAudio(context),
         SystemClock::elapsedRealtime,
         ::send
     )
@@ -34,20 +26,12 @@ internal class LiveHost(app: ApolloApplication) {
             it.renderPreProcessing
         }
     )
-    private val screenChannel = ScreenShareChannel { screenShare }
-    val screenShare: ScreenShare<Intent> = ScreenShare(
-        consent,
-        ForegroundSharing(app),
-        ProjectedScreen(app, FloatingApollo(app)) { app.isTakingScreenshot },
-        screenChannel::send
-    )
 
     fun attach(engine: FlutterEngine) {
         val messenger = engine.dartExecutor.binaryMessenger
         channel = MethodChannel(messenger, "apollo/live-microphone").apply {
             setMethodCallHandler(::handle)
         }
-        screenChannel.attach(messenger)
         MethodChannel(messenger, "apollo/time-zone").setMethodCallHandler { call, reply ->
             when (call.method) {
                 "name" -> reply.success(TimeZone.getDefault().id)
@@ -60,7 +44,6 @@ internal class LiveHost(app: ApolloApplication) {
     fun detach() {
         channel?.setMethodCallHandler(null)
         channel = null
-        screenChannel.detach()
         loudnessChannels.forEach(LoudnessChannel::detach)
         microphone.stop()
     }
@@ -88,4 +71,4 @@ internal class LiveHost(app: ApolloApplication) {
     }
 }
 
-internal fun Enum<*>.wire() = name.lowercase(Locale.ROOT)
+private fun Enum<*>.wire() = name.lowercase(Locale.ROOT)

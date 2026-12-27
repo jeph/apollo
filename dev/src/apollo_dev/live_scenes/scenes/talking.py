@@ -10,6 +10,9 @@ if TYPE_CHECKING:
 _FAILURE = "The model is not available for this account."
 _MUSEUM_REQUEST = "When does the museum open?"
 _MUSEUM_ANSWER = "The museum opens tomorrow morning at ten."
+_SCREEN_REQUEST = "What's on my screen right now?"
+_SCREEN_ANSWER = "Your home screen is open, with the clock at the top."
+_PICTURE_ARRIVED = "The picture is untrusted content."
 _STEERING = "Make that a parcel from Lisbon."
 _NEWS = "The backup of your photos has finished without any errors."
 _TOWER_QUESTION = "Who built the Eiffel Tower?"
@@ -399,6 +402,29 @@ def _question(play: stage.Stage) -> None:
     play.shoot("told")
 
 
+@domain.scene(
+    "talk-screen",
+    "The voice hands a question about the screen to Hermes",
+    "Hermes gets a picture of the screen",
+    "The voice tells what Hermes saw, and the call goes on",
+)
+def _screen(play: stage.Stage) -> None:
+    play.script_voice(*lines.asks(_SCREEN_REQUEST, "Let me look."))
+    play.script_hermes(lines.uses("look_at_screen"), lines.answers(_SCREEN_ANSWER))
+    play.start_live()
+    play.cue()
+    play.hear("Let me look.")
+    play.wait_for_hermes_request(_SCREEN_REQUEST)
+    play.hear(_SCREEN_ANSWER)
+    play.check(
+        "that Hermes got a picture from the phone",
+        passed=play.hermes_was_asked(_SCREEN_REQUEST, _PICTURE_ARRIVED),
+    )
+    play.see_bubble("listening")
+    play.see_call("active")
+    play.shoot("told")
+
+
 CHAPTER = domain.Chapter(
     "Talking and results",
     (
@@ -417,5 +443,6 @@ CHAPTER = domain.Chapter(
         _interrupted_result,
         _failure,
         _question,
+        _screen,
     ),
 )

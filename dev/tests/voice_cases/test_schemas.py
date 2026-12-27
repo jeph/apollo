@@ -12,7 +12,6 @@ _STEPS: list[dict[str, object]] = [
     {"do": "wait_for", "event": "hand_off", "count": 2},
     {"do": "note", "text": "still looking"},
     {"do": "wait", "seconds": 1.5},
-    {"do": "screen", "event": "show", "picture": "chat.jpg"},
     {
         "do": "deliver",
         "kind": "result",
@@ -48,7 +47,6 @@ class TestCases:
                     domain.WaitFor("hand_off", 2),
                     domain.Note("still looking"),
                     domain.Wait(1.5),
-                    domain.Screen("show", "chat.jpg"),
                     domain.Deliver(
                         "result", (("booked",), ("8",)), "Booked for 8.", 2, "user"
                     ),

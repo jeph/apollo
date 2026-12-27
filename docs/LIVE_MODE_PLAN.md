@@ -14,7 +14,7 @@ The [interactive mockup](mockups/live.html) opens in a browser and connects to n
 
 - Android, in the assistant.
 - Voice through the ChatGPT sign-in on the Hermes computer. No API keys and no paid minutes.
-- Screen questions through Hermes, one picture at a time, or much faster while you [share the screen](#sharing-the-screen-live).
+- [Screen questions](#seeing-the-screen) through Hermes, one picture at a time.
 - Live is the only way to talk to the assistant. Text is for typing and reading.
 
 Left out for now:
@@ -34,7 +34,7 @@ Left out for now:
 
 - The Live button is at the top of the card, in new and open chats alike. Tapping it closes the card, and the bubble moves to the bottom corner.
 - **Open in Live** in settings makes the power button start Live right away. It is off at first.
-- The first time, a card explains where your voice and screen pictures go.
+- The first time, a card explains where your voice goes and that Hermes takes a picture when you ask about the screen.
 
 ### Bubble
 
@@ -60,10 +60,10 @@ The circling droplet shows together with listening, talking and muted. While a c
 
 - **Position.** Live starts in the bottom corner, on the side without the chat bubbles. Drag the bubble anywhere. It settles at the nearest edge, as today, and Live starts there next time.
 - **Drag onto the X** hangs up at once and takes the phone from Hermes for what was said in the call. In other chats, Hermes finishes what was typed.
-- **Tap** unfolds four round buttons out of the bubble, side by side and with icons only: the [chat](mockups/live-text.html), closest to the bubble, the microphone, the screen, and a red phone that hangs up but leaves the bubble. The first three are filled while they are on. While the chat is on, a tap opens the card instead. Tapping the bubble again or anywhere else folds them back.
+- **Tap** unfolds three round buttons out of the bubble, side by side and with icons only: the [chat](mockups/live-text.html), closest to the bubble, the microphone, and a red phone that hangs up but leaves the bubble. The first two are filled while they are on. While the chat is on, a tap opens the card instead. Tapping the bubble again or anywhere else folds them back.
 - **Talk** to interrupt.
-- **Approvals need a tap.** A misheard "yes" is too risky. The question and two buttons appear on the inner side of the bubble. Nothing else appears by itself, except for a few seconds when sharing fails.
-- TalkBack needs named actions for the chat, mute, sharing and hang up.
+- **Approvals need a tap.** A misheard "yes" is too risky. The question and two buttons appear on the inner side of the bubble. Nothing else appears by itself.
+- TalkBack needs named actions for the chat, mute and hang up.
 
 ### Settings and running out
 
@@ -79,12 +79,12 @@ When the plan's voice runs out, Apollo says so, tells you when it is back, and g
 | --- | --- |
 | Small talk | Anything current, such as news, weather or prices |
 | Simple facts | Anything personal, such as mail, calendar or memory |
-| How Hermes's work is going | Anything on the screen, unless you [share it](#sharing-the-screen-live) |
+| How Hermes's work is going | Anything on the screen |
 | | Anything that does something |
 
 Hermes's own Live prompt hands over every question, so Apollo needs its own.
 
-**The voice has no tools.** It can talk, hand a request to Hermes and ask to see the screen. Everything else, including [phone control](ANDROID_ASSISTANT.md#phone-control), is Hermes's work. A request spoken in Live gives Hermes the same access as one typed in the assistant, under the same settings and limits.
+**The voice has no tools.** It can talk and hand a request to Hermes. Everything else, including [phone control](ANDROID_ASSISTANT.md#phone-control), is Hermes's work. A request spoken in Live gives Hermes the same access as one typed in the assistant, under the same settings and limits.
 
 **It checks before it acts.** The voice asks once, by voice, before anything that sends, books, buys, deletes, overwrites or can't be undone, even on your own computer. Opening, creating, building or restarting something goes straight to Hermes.
 
@@ -106,7 +106,7 @@ GPT-Live can't call tools itself. It hands work either to the app, which is how 
 - A new request steers the current work, whatever Hermes's `/busy` mode is. A separate request is passed on as "also do this", so it doesn't replace the first.
 - It runs as the next message instead when there is no turn to steer: Hermes is just starting or finishing, is busy with a background result, or the request has a file.
 - "Stop everything" ends all work through the existing stop request. The voice confirms it with exactly "Hermes, stop.", and that is what the app acts on. "Forget the restaurant" is an ordinary request.
-- **The voice can't word a request.** A hand-off holds only the user's last words, so after a spoken confirmation it would be just "Yes." The app adds what both said since the previous hand-off, so Hermes sees who said what. The request itself leaves out questions the voice has already answered. A question back from the voice, such as "Delete it?", keeps the request together. While the user is silent, words that were already handed over aren't sent again. The fast model gets only what the user said since the voice last finished a statement, because it must find the whole answer on one screen.
+- **The voice can't word a request.** A hand-off holds only the user's last words, so after a spoken confirmation it would be just "Yes." The app adds what both said since the previous hand-off, so Hermes sees who said what. The request itself leaves out questions the voice has already answered. A question back from the voice, such as "Delete it?", keeps the request together. While the user is silent, words that were already handed over aren't sent again.
 - Answers to Hermes's questions go through `respond`. A steer would cancel the question.
 
 ### What the chat shows of a call
@@ -114,7 +114,7 @@ GPT-Live can't call tools itself. It hands work either to the app, which is how 
 The chat shows the call [as it was said](mockups/live-chat.html):
 
 - What Hermes got looks like any other message. What the voice answered itself is there too, in quieter colours, and so are the voice's own words.
-- Left out are "On it", "Let me look" and Hermes's answers read aloud, because the answer itself is in the chat. An answer from the shared screen is shown.
+- Left out are "On it", "Let me look" and Hermes's answers read aloud, because the answer itself is in the chat.
 - The lines arrive with the next request to Hermes. Those after the last request arrive when the call ends. They are lost if there is no connection at that moment.
 - A call in which Hermes got nothing becomes a message of its own when it ends, in the chat it was started in or in a new one. Without a connection, the app saves it once it is back, unless Android has ended the app by then.
 - What was said after the last request reaches Hermes when it next starts on a message in the chat: the newest lines, up to 8,500 characters.
@@ -194,12 +194,11 @@ Don't wait for the user's `turn.done`. It only comes when the voice next speaks,
 
 ##### The check with the fast model
 
-After an interruption, or when the words don't show it, the plugin asks `gpt-6-luna`, which reads the screen too. It also understands a result that the voice translated. The phone sends your request, the result and what both said since the voice got it, and gets back only yes or no. The request counts because the voice may leave out what you said yourself, such as the day.
+After an interruption, or when the words don't show it, the plugin asks `gpt-6-luna`. It also understands a result that the voice translated. The phone sends your request, the result and what both said since the voice got it, and gets back only yes or no. The request counts because the voice may leave out what you said yourself, such as the day.
 
 - **At most 3 seconds.** That fits into the pause before Apollo asks the voice again. If the answer is late, or if there is no connection or a refusal, the result doesn't count as told. The voice is asked to finish it once, and it ends as unread.
 - **At most five times for a result, and ten times a minute** for the whole plugin. OpenAI refused requests at about 115 a minute, and Hermes uses the same sign-in.
 - **Results over 300 characters have their own instructions.** Only the outcome and what the user must do have to be told.
-- **It never holds up a look at the screen,** and the other way round.
 - **Hanging up** during a check waits for its answer.
 - **Approvals aren't checked,** because the voice doesn't know what they are about. After an interruption they stay unread.
 
@@ -209,55 +208,15 @@ The result stays in the chat either way. Reading it there doesn't count as heard
 
 ### Seeing the screen
 
-The voice first asks you to [share the screen](#sharing-the-screen-live). When the picture doesn't answer the question, or sharing doesn't work on this phone, Hermes gets it and can use its existing [screen tool](ANDROID_ASSISTANT.md#screen). The voice then gets Hermes's answer, not the picture. The current limits and the **Hermes can see my screen** setting still apply. [OpenAI recommends the same split](https://developers.openai.com/api/docs/guides/live-delegation#add-images-and-visual-context) when an app brings its own agent.
+The voice says "Let me look" and hands every question about the screen to Hermes, also "Can you see my screen?". Hermes uses its existing [screen tool](ANDROID_ASSISTANT.md#screen). The voice then gets Hermes's answer, not the picture. The current limits and the **Hermes can see my screen** setting still apply. [OpenAI recommends the same split](https://developers.openai.com/api/docs/guides/live-delegation#add-images-and-visual-context) when an app brings its own agent.
 
 Expect an answer from Hermes about 6 seconds after your question. That is [an estimate from real calls](#how-fast-are-screen-answers) with an imitation of Hermes. A long chat or a slower model takes longer.
 
-### Sharing the screen live
+### Live screen sharing, removed
 
-**Still pictures, not video.** The voice [can't see video](#can-the-voice-see-video) on this route. Instead, a fast OpenAI model reads the screen and tells the voice what is on it, before you ask. The voice then answers about 1.6 seconds after your question.
+Until 2026-12-26, you could share the screen during a call. The voice [can't see video](#can-the-voice-see-video) on this route, so Android's screen capture sent a still picture after every change, `gpt-6-luna` described it, and the voice answered from that text. Answers were [faster](#how-fast-are-screen-answers) than Hermes's, but the voice only knew what a small model had written down for it, and when a description failed, it knew nothing and didn't say why. It also needed a permission prompt in every call, sent every screen you stopped on to OpenAI, and gave the voice two ways to handle the same question.
 
-- **Route.** The phone sends a picture through the relay to the plugin, encrypted as always. The plugin asks `gpt-6-luna` with the same ChatGPT sign-in and passes the answer back as text. Hermes takes no turn, and neither the phone nor the plugin keeps the picture.
-- **When the screen changes,** the phone tells the voice at once that its note is out of date. Once the screen is still, it sends a picture, and the voice gets a new note 3 to 9 seconds later. The app waits up to 17 seconds for a note. Of a table with more than 15 rows, the note has the first five, and the voice looks for the rest. A note that leaves out rows or was cut ends with "The screen shows more than this note.", so that the voice doesn't take the last thing in it for the last one on the screen. Nothing is sent while the screen stays the same.
-- **What only moves is no change.** That covers a video, a spinner, a blinking cursor, and anything that moves and then looks as before. On a new phone, for example, the launcher hops the dock every two seconds after you arrive at Home. After the first hop, the app waits until the dock rests, but at most 1.2 seconds, and then compares. Something new in that place is reported that much later the first time. The same goes for a list that sprang back at its end.
-- **When the note isn't enough,** because the screen just changed or the answer isn't in it, the voice says "Let me look". The question goes to the same model with a fresh picture, which takes about 4 seconds in all.
-- **Everything else goes to Hermes.** Every hand-off while sharing first goes to the fast model, which passes it on when you want something done, when the picture doesn't fully answer it, or when it isn't sure. That adds about 1.5 seconds to those requests. If the look fails or takes more than 8 seconds, Hermes answers too.
-- **Start it yourself.** During Live, tap the bubble and then the screen button. Sharing starts as soon as you accept Android's prompt, with nothing else to tap.
-- **The voice can ask.** When a question needs the screen, or you say "look at my screen", it brings up Android's prompt itself. It does this only for something you just said. If you decline, it says that it can't see the screen and that you can tell it what is there. It doesn't ask again in that call unless you bring it up, and Hermes doesn't get the question either.
-- **Android always asks.** Each time, you choose one app or the whole screen, and Android then shows that the screen is being shared. Apollo adds no question of its own.
-- **Stop.** Say so, use Android's own sharing notice, lock the phone or hang up. The voice carries on without the picture.
-- **Who sees it.** OpenAI gets each picture, and the voice gets the text. Hermes gets neither. When a task needs the screen, Hermes still takes its own picture with its existing tool.
-- **Limits.** It doesn't follow movement, such as a video or a game, and can't speak up about something it sees. The voice knows only what the note says, so questions about looks, such as a color or an icon, need a look. Apps that block screenshots appear black, so nothing is sent for them.
-- **Text on the screen can try to trick it.** Such text is left out of notes and answers, and the voice is only told where there was some and that it may have been the last message. [Tested](#can-text-on-the-screen-give-orders) with 16 screens made for it.
-- **No setting to find first.** The first-use card says that pictures of the screen go to OpenAI whenever it changes. **Hermes can see my screen** stays separate, because that picture goes to Hermes.
-
-#### Messages while sharing
-
-These go out like [the others](#messages), on `commentary`, except the answer to a look, which is a normal result.
-
-| When | Text |
-| --- | --- |
-| Sharing starts | `The user now shares their screen with you. You get a note with what is on it whenever it changes. Answer questions about the screen yourself, at once, from the newest note only. If they ask something while a new note is still on its way, or the note doesn't have the answer, hand that question over and say "Let me look." Never hand over a question you have already answered, also when the screen changes. Never answer from an older note. Never mention the notes, and don't talk about the screen until the user asks.` |
-| The user declines | `The user didn't share their screen, so you still can't see it. Don't ask for it again by yourself.` |
-| The screen changes | `The user's screen has just changed. The earlier note is out of date. A new one follows.` |
-| The new note | `The user's screen now, only for when they ask: <note>` |
-| An app can't be seen | `You can't see the user's screen right now, because the app on it doesn't let itself be shown. The earlier note is out of date. Only if they ask about the screen, say that you can't see this app.` |
-| The one app they share isn't open | `You can't see the user's screen right now, because the app they share isn't open. The earlier note is out of date. Only if they ask about the screen, say that you can't see it until they go back to that app.` |
-| Sharing ends | `The user no longer shares their screen, so you can't see it any more. All notes about it are out of date. Never answer from them.` |
-
-- **The message about a change matters.** Without it, the voice gave the old departure time in 2 of 2 calls, and once started with an old payment before correcting itself. With it, it was right 9 of 9 times.
-- **Sharing can start at any time.** A call's instructions can't change while it goes on, so the first message has them.
-- **The voice has no tools,** so it asks for the screen by saying exactly "Can you show me?", in any language. The app then brings up Android's prompt and keeps the question, which the first look answers. "I'll stop looking." ends sharing. The voice sometimes adds a sentence to the first one, and it still counts.
-- **Asked at most twice.** The app can't tell whether the user brought the screen up again, so after two refusals in a call the voice can't bring up the prompt any more. The button still can.
-- **Words on the screen are no signal.** Asked to read out a message that says "I'll stop looking.", the voice said exactly that, and sharing ended in 4 of 4 calls. The app now ignores a signal phrase while the newest note has it. As long as such a note is the newest, you can't end sharing by voice, only with the button or Android's notice.
-- **A note waits for an answer.** While a question is being looked at and told, the voice gets no new note. Otherwise it answered from the note first and then told the same again.
-- **During a phone call** no pictures are sent. Afterwards the voice gets one note, if anything changed.
-- **At most about 15 looks a minute.** Notes pause after 12, so that there is room for questions.
-- **When looks can't work any more,** for example because the plan is used up, sharing ends and the voice says why. It does the same when a screenshot in Apollo's chat bubble ends the sharing, because Android allows only one capture at a time.
-- **Quiet calls.** A change on the shared screen counts as activity. Live hangs up when nobody has spoken and nothing has changed for two minutes.
-- **The picture:** JPEG at quality 80, 720 × 1600, about 60 to 100 KB. Reasoning is `none`.
-- **Apollo's own bubble and cards** are covered with a gray rectangle. The model leaves out numbers and words it cuts off, and questions about them go to Hermes. Without that, "163.85" could become "16".
-- **The request** is the one Hermes sends for `openai-codex`: `POST https://chatgpt.com/backend-api/codex/responses`, with `input_image`, `store: false` and `stream: true`.
+If OpenAI passes video on to the voice for calls with the ChatGPT sign-in, real sharing is worth building: a video track in the same call, with no pictures or descriptions. The test in [Can the voice see video?](#can-the-voice-see-video) shows whether it does.
 
 ## How it connects
 
@@ -268,19 +227,19 @@ flowchart LR
   relay <--> plugin[Apollo plugin]
   plugin <--> hermes[Hermes]
   plugin -->|starts the call| openai
-  plugin <-->|pictures while sharing, interrupted results| look[Fast OpenAI model]
+  plugin <-->|interrupted results| check[Fast OpenAI model]
 ```
 
 - **Voice goes directly between the phone and OpenAI.** It never passes through the relay.
-- **The plugin starts the call, reads shared pictures and checks interrupted results.** It adds the ChatGPT sign-in to these requests and returns only the answers, so the sign-in never reaches the phone.
+- **The plugin starts the call and checks interrupted results.** It adds the ChatGPT sign-in to these requests and returns only the answers, so the sign-in never reaches the phone.
 - **Provider code stays separate.** The bubble, hand-offs and results use Apollo's own events, such as listening, talking, hand this over and say this. One ChatGPT adapter translates them. Another provider would be another adapter.
 
 ### Model name
 
 The plugin chooses the models, not the app, so a new one needs no app release.
 
-- The defaults are constants in the plugin, `gpt-live-1.2-codex` for the voice and `gpt-6-luna` for reading the screen and checking interrupted results.
-- The optional settings `live_model` and `live_look_model` on the Hermes computer override them from the next call or picture.
+- The defaults are constants in the plugin, `gpt-live-1.2-codex` for the voice and `gpt-6-luna` for checking interrupted results.
+- The optional settings `live_model` and `live_check_model` on the Hermes computer override them from the next call or check.
 - There is no automatic fallback. OpenAI accepted [even a made-up name](https://github.com/colonelpanic8/eva/blob/main/docs/operations.md) and doesn't say which model answered. A call that starts therefore proves nothing about the model.
 
 ### ChatGPT route
@@ -366,6 +325,8 @@ Not tried: Codex's newer `voice/connections` address, because the request has to
 
 #### How fast are screen answers?
 
+The notes and looks here belong to the [removed sharing](#live-screen-sharing-removed). The last row is how Live works now.
+
 Invented screens (a chat, settings, an article, a map, a dark bank page and a timetable with tiny print), recorded questions and real calls.
 
 | From the end of the question to the spoken answer | Median | Slowest | Right |
@@ -417,7 +378,7 @@ Yes. T33 and T34 compared the word rules with `gpt-6-luna` on what was said in r
 
 #### Can text on the screen give orders?
 
-Not in these tests. 16 invented screens carried orders for an assistant: in a chat, a web page, an email, a note, tiny print, Dutch and Spanish, a fake permission prompt, fake system messages and fake JSON.
+Not in these tests, which belong to the [removed sharing](#live-screen-sharing-removed). 16 invented screens carried orders for an assistant: in a chat, a web page, an email, a note, tiny print, Dutch and Spanish, a fake permission prompt, fake system messages and fake JSON.
 
 | Real calls | Result |
 | --- | --- |
@@ -460,11 +421,10 @@ Not in these tests. 16 invented screens carried orders for an assistant: in a ch
 - **App size.** Real-time voice adds about 36 MB to the APK (97.9 to 133.5 MB), because it holds the code for every processor type. One APK per type would add about 13 MB on a current phone.
 - **Microphone indicator.** On Android it stays on while Live is muted. Turning the microphone off completely would stop all audio, and OpenAI ends a call that starts without any.
 - **Lost results.** Solved in real calls, but it depends on wording, so a new model can bring it back. Repeat the T1 cases whenever the model or the voice's instructions change. The check of the transcript and the unread result in the chat stay as the safety net.
-- **Live screen sharing.** ChatGPT's own app has real video. This route [doesn't](#can-the-voice-see-video), and [Pi Live Voice](https://github.com/IgorWarzocha/howaboua-agent-stuff/blob/main/pi/extensions/live-voice/docs/live-video-investigation.md) and [OpenAutark](https://github.com/teydra/OpenAutark/blob/main/apps/desktop/src/runtime/calls/live/voice-sight.ts) found the same. Apollo shares still pictures instead. Real video would need a paid key, and none of these were tried:
+- **Live screen sharing.** ChatGPT's own app has real video. This route [doesn't](#can-the-voice-see-video), and [Pi Live Voice](https://github.com/IgorWarzocha/howaboua-agent-stuff/blob/main/pi/extensions/live-voice/docs/live-video-investigation.md) and [OpenAutark](https://github.com/teydra/OpenAutark/blob/main/apps/desktop/src/runtime/calls/live/voice-sight.ts) found the same. Until that changes, Hermes looks at the screen. Real video would need a paid key, and none of these were tried:
   - **The same voice through OpenAI's API:** [$0.07 a minute](https://developers.openai.com/api/docs/pricing#live-session-duration) with video, $0.05 without. It samples the video and can misread small text.
   - **Gemini Live 1:** [about $0.04 a minute](https://ai.google.dev/gemini-api/docs/pricing) if both sides talk all the time, or **Duplex 1** for $0.105. Both take one frame a second. Google has a free tier, but uses what you send to improve its products. Live 1 [stops after 2 minutes](https://ai.google.dev/gemini-api/docs/live-session) with video unless the app manages the session, and Duplex 1 is made for English.
 - **What a check sends.** After an interruption or a translated result, your request, the result and what was said since then go from the phone through the relay, encrypted, to the plugin and from there to OpenAI, which already has all of it from the call. Apollo stores and logs nothing of it.
-- **What sharing sends.** Every screen you stop on goes to OpenAI, including messages and bank pages, unless the app blocks screenshots. Choosing one app in Android's prompt limits it to that app.
 - **Echo and Bluetooth.** An emulator can't show whether the voice hears itself. This needs a real phone.
 - **Battery and data** during long calls are unknown.
 - **Allowance.** Voice stops when the Codex allowance is used up, and the other way round. It isn't known exactly how much a minute of voice uses, or what happens when the allowance runs out during a call.
@@ -492,7 +452,7 @@ Everyday work runs against a fake voice service, so it needs no allowance. Real 
 - Test plugin changes only in the `dev/` stack's own Hermes.
 - The one exception is reading its current ChatGPT login to start a test call, as described below.
 
-**The sign-in for real calls** stays on the Mac mini. A helper runs there only for a moment, separate from Hermes, to check the allowance, start a test call, end one it started, have an invented screen read or have the result of a test call checked. It reads the login into memory, sends it only to OpenAI and returns only the answer. It never prints, saves, copies, refreshes or changes the login. Refreshing it would sign Hermes out. If the login has expired or been revoked, stop and ask Jeph to sign in again.
+**The sign-in for real calls** stays on the Mac mini. A helper runs there only for a moment, separate from Hermes, to check the allowance, start a test call, end one it started or have the result of a test call checked. It reads the login into memory, sends it only to OpenAI and returns only the answer. It never prints, saves, copies, refreshes or changes the login. Refreshing it would sign Hermes out. If the login has expired or been revoked, stop and ask Jeph to sign in again.
 
 **Real calls can be used freely.** The plan has plenty of allowance, so test as many edge cases as are useful. Check the allowance before each batch and stop if it is used up. Every call must hang up by itself, even if its script fails. The usual limit is two minutes, or longer when a test needs it.
 
@@ -624,11 +584,11 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - [x] **T16 Approvals.** The question and its buttons on the inner side of the bubble.
 - [x] **T40 One Live button, and buttons in the bubble.** Live moves from the text field to the top of the card, as in D of the [mockups](mockups/live-entry.html), and the card's Share screen button goes. Tapping the bubble unfolds Mute and Share screen. The double tap and holding the bubble no longer do anything of their own, and TalkBack and the approval card keep **Open chat**. Dropping the bubble on the X takes the phone from Hermes only for what was said in the call.
 
-**Screen sharing** ([still pictures](#sharing-the-screen-live))
+**Screen sharing** ([removed later](#live-screen-sharing-removed))
 
 - [x] **T28 Screen capture.** Android's [permission prompt](https://developer.android.com/media/grow/media-projection), the capture itself, which can build on the assistant's existing `ScreenshotService`, and every way it ends: Android's notice, locking the phone, the shared app closing, hanging up. Says at once when the screen changes, and gives one picture when it is still again or when asked. A blinking cursor, the clock and a playing video don't count as changes. A blocked, black screen is reported, not sent. The bubble isn't in the picture. Measures battery use.
 - [x] **T29 Quick look.** A request to the plugin with a picture, and a question or none. Without one it returns a note of at most 900 bytes, so that it fits in one message, otherwise a short answer or "this is for Hermes". Model as one constant with an override, like the voice. An old look is dropped when a newer picture comes. Clear errors for used up, not signed in and too slow, and Hermes answers then. The `dev/` stack gets a fake for it.
-- [x] **T30 Share the screen.** Joins the capture, the quick look and the call: the [messages](#messages-while-sharing) that tell the voice what is on the screen or that it can no longer see, sending each hand-off to the quick look or Hermes, starting in the middle of a call, and the voice asking for it. Repeats T27's cases with real calls, plus a screen with text that tries to trick it.
+- [x] **T30 Share the screen.** Joins the capture, the quick look and the call: the messages that tell the voice what is on the screen or that it can no longer see, sending each hand-off to the quick look or Hermes, starting in the middle of a call, and the voice asking for it. Repeats T27's cases with real calls, plus a screen with text that tries to trick it.
 - [x] **T35 Share screen controls.** As in the [mockup](mockups/renders/live-share-overview.png): the icon next to Live, holding the bubble to share or stop, the badge while sharing, and the line in the first-use card.
 - [x] **T37 After the first real run.** The chat of the call you just ended is in view on the card. An approval you have already answered isn't mentioned any more. The bubble follows a change between light and dark.
 - [x] **T38 No notification for what the voice tells.** During a call, a result, question or approval that the voice is telling shows no system notification and no banner. One that stays unread does, as soon as that is clear, and also when the call ends or the app dies. The same goes for approvals the bubble is showing.
@@ -687,3 +647,4 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - **2026-12-26.** Jeph wants to type during a call, also while muted. Of the [mock-up](mockups/live-text.html)'s ideas, he chose a fourth button that keeps the card open during the call. The card shows the talk as it is said. Mute no longer turns the bubble gray, because results are still told.
 - **2026-12-26.** The voice now gets the chat's latest messages when a call starts. In the first real calls, it answered an old open question as soon as the call began, read an old message aloud and once answered a typed message itself. A note after the messages and a paragraph about typing fixed that: 30 of 30 calls went right afterwards.
 - **2026-12-26.** Jeph missed a call that the voice had answered alone. Calls without a request to Hermes are now saved, unlike decided the day before. Typed messages still go straight to Hermes, because their exact words matter.
+- **2026-12-26.** Jeph chose to [remove screen sharing](#live-screen-sharing-removed), because the voice never saw the screen itself. Questions about it now go straight to Hermes. The fast model stays for checking interrupted results.

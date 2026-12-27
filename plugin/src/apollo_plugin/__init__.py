@@ -396,7 +396,6 @@ def _build_platform_runtime(
                     phone
                 ).handle_report_phone_action,
                 start_live=live.handle_start_live,
-                look_at_screen=live.handle_look_at_screen,
                 live_status=live.handle_live_status,
                 check_telling=live.handle_check_telling,
             ),

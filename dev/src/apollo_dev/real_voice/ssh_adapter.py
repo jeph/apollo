@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 CALL_PATH = "/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas"
-LOOK_PATH = "/backend-api/codex/responses"
+CHECK_PATH = "/backend-api/codex/responses"
 ALLOWANCE_PATH = "/backend-api/wham/usage"
 
 _IDENTITY_HEADERS = ("User-Agent", "originator")
@@ -51,8 +51,8 @@ class SshChatGpt:
     def start(self, request: domain.PluginRequest) -> domain.Reply:
         return self._post("request", CALL_PATH, request)
 
-    def look(self, request: domain.PluginRequest) -> domain.Reply:
-        return self._post("look", LOOK_PATH, request)
+    def check(self, request: domain.PluginRequest) -> domain.Reply:
+        return self._post("check", CHECK_PATH, request)
 
     def allowance(self, headers: Mapping[str, str]) -> domain.Reply:
         job = {"do": "request", "method": "GET", "body": "", "keep": ("rate_limit",)}
@@ -72,7 +72,7 @@ class SshChatGpt:
         return schemas.parse_hang_up(answer)
 
     def _post(
-        self, do: Literal["request", "look"], path: str, request: domain.PluginRequest
+        self, do: Literal["request", "check"], path: str, request: domain.PluginRequest
     ) -> domain.Reply:
         body = request.body.decode()
         job = {"do": do, "method": "POST", "body": body, "keep": _ERROR_FIELDS}

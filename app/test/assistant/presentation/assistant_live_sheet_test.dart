@@ -15,8 +15,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../live/domain/fake_live_microphone.dart';
-import '../../live/domain/fake_screen_reader.dart';
-import '../../live/domain/fake_screen_share.dart';
 import '../../live/domain/fake_telling_judge.dart';
 import '../../live/domain/fake_timers.dart';
 import '../../live/domain/fake_voice_call.dart';
@@ -56,7 +54,6 @@ void main() {
         microphone: microphone,
         service: stack.service,
         introduction: introduction,
-        screen: (share: FakeScreenShare(), reader: FakeScreenReader()),
         openChat: (conversationId) => HermesLiveChat.open(
           service: stack.service,
           idGenerator: stack.idGenerator,
@@ -134,13 +131,7 @@ void main() {
   }
 
   group('The card during a call', () {
-    const buttons = [
-      'Live call',
-      'Turn chat off',
-      'Mute',
-      'Share screen',
-      'Hang up',
-    ];
+    const buttons = ['Live call', 'Turn chat off', 'Mute', 'Hang up'];
     List<double> places(WidgetTester tester) => [
       for (final button in buttons)
         tester.getCenter(find.bySemanticsLabel(button)).dx,
@@ -151,7 +142,7 @@ void main() {
     ) async {
       await openInCall(tester);
 
-      expect(places(tester), [352, 293, 236, 179, 36]);
+      expect(places(tester), [352, 293, 236, 36]);
       expect(find.bySemanticsLabel('All chats'), findsNothing);
       expect(live, findsNothing);
     });
@@ -161,7 +152,7 @@ void main() {
     ) async {
       await openInCall(tester, bubbleX: 20);
 
-      expect(places(tester), [38, 97, 154, 211, 354]);
+      expect(places(tester), [38, 97, 154, 354]);
     });
 
     testWidgets('should fit on a narrow phone with large text', (tester) async {
@@ -172,8 +163,8 @@ void main() {
 
       await openInCall(tester, bubbleX: 310);
 
-      final [_, _, _, screen, hangUp] = places(tester);
-      expect(screen - hangUp, greaterThanOrEqualTo(48));
+      final [_, _, mute, hangUp] = places(tester);
+      expect(mute - hangUp, greaterThanOrEqualTo(48));
     });
 
     testWidgets('should not bring the keyboard, not even when it ends', (

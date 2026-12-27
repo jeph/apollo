@@ -23,7 +23,6 @@ import 'package:apollo/chat/presentation/chat_workspace.dart';
 import 'package:apollo/chat/presentation/conversation_preview.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/smooth_height.dart';
-import 'package:apollo/live/domain/screen_sharing.dart';
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -433,17 +432,6 @@ class _AssistantSheetState()
           isOn: isMuted,
           onTap: _controller.toggleLiveMute,
         ),
-        if (_controller.sharing case final sharing?
-            when sharing != const AskingToShare())
-          AssistantCallButton(
-            key: const ValueKey('call-screen'),
-            label: sharing is Sharing ? 'Stop sharing' : 'Share screen',
-            icon: sharing is Sharing
-                ? Icons.cancel_presentation_rounded
-                : Icons.present_to_all_rounded,
-            isOn: sharing is Sharing,
-            onTap: _controller.toggleScreenSharing,
-          ),
       ],
       hangUp: AssistantCallButton(
         key: const ValueKey('call-hang-up'),

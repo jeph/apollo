@@ -9,8 +9,6 @@
     <string name="live_chat_off">Turn chat off</string>
     <string name="live_mute">Mute</string>
     <string name="live_unmute">Unmute</string>
-    <string name="live_share_screen">Share screen</string>
-    <string name="live_stop_sharing">Stop sharing</string>
     <string name="live_hang_up">Hang up</string>
     <style name="LiveApprovalText">
         <item name="android:layout_width">match_parent</item>

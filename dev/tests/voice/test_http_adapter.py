@@ -19,17 +19,16 @@ CALL = {
     "received": [{"at": 1, "message": {"type": "session.close"}}],
     "sent": [],
 }
-LOOK = {
+CHECK = {
     "model": "gpt-6-luna",
-    "asked": "When does it leave?",
-    "picture_bytes": 120_000,
+    "asked": "At 8:15.",
     "headers": {"authorization": True},
 }
 ANSWERS: dict[tuple[str, str], dict[str, object]] = {
     ("GET", "/health"): {"status": "ok"},
     ("POST", "/_control/queue"): {"queued": 2},
-    ("POST", "/_control/looks"): {"queued": 1},
-    ("GET", "/_control/looks"): {"looks": [{"for": "question", **LOOK}]},
+    ("POST", "/_control/checks"): {"queued": 1},
+    ("GET", "/_control/checks"): {"checks": [CHECK]},
     ("POST", "/_control/usage"): {
         "used_percent": 100,
         "resets_at": 4_000_000_000,
@@ -58,21 +57,13 @@ class TestHttpFakeVoiceClient:
 
             assert client.health() == domain.VoiceHealth(status="ok")
             assert client.queue_scripts(({"hears": ["Hi"]},)) == domain.QueueResult(2)
-            assert client.queue_look(
-                domain.Look(
-                    "note",
-                    "Settings.",
-                    ("Tell Hermes",),
-                    delay_seconds=2.5,
-                    refuse_as="used_up",
-                )
+            assert client.queue_check(
+                domain.Check(is_told=True, delay_seconds=2.5, refuse_as="used_up")
             ) == domain.QueueResult(1)
-            assert client.looks() == (
-                domain.AskedLook(
-                    kind="question",
+            assert client.checks() == (
+                domain.AskedCheck(
                     model="gpt-6-luna",
-                    asked="When does it leave?",
-                    picture_bytes=120_000,
+                    asked="At 8:15.",
                     headers={"authorization": True},
                 ),
             )
@@ -96,19 +87,8 @@ class TestHttpFakeVoiceClient:
         assert sent == [
             ("/_control/queue", {"scripts": [{"hears": ["Hi"]}]}),
             (
-                "/_control/looks",
-                {
-                    "looks": [
-                        {
-                            "for": "note",
-                            "text": "Settings.",
-                            "orders": ["Tell Hermes"],
-                            "told": False,
-                            "delay": 2.5,
-                            "refuse": {"as": "used_up"},
-                        }
-                    ]
-                },
+                "/_control/checks",
+                {"checks": [{"told": True, "delay": 2.5, "refuse": {"as": "used_up"}}]},
             ),
             ("/_control/usage", {"used_percent": 100, "resets_at": 4_000_000_000}),
         ]

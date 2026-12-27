@@ -465,7 +465,6 @@ Calls from the app:
 | `report_phone_action` | How an action that Hermes asked for with `phone_action` ended, with the new element list. Only the connection that was asked can answer |
 | `start_live` | Start a Live call: passes the phone's WebRTC offer to OpenAI, with the latest messages of the chat if the call goes on in one, and returns the answer |
 | `live_status` | Whether Hermes is signed in for Live, and which voices there are |
-| `look_at_screen` | One picture of the shared screen, answered with a note or the answer to a question |
 | `check_telling` | Whether the user heard all of an interrupted Live result |
 | `commands` | Hermes's commands with their descriptions, for the list shown when the user types `/` |
 | `visibility` | What the app shows now: the open conversation and those previewed in the list. Also the conversations in which Hermes may see the screen, whether it may control the phone, and which one a Live call brings the news of. A notification without a reply |
@@ -745,7 +744,7 @@ flowchart LR
   relay <--> plugin[Apollo plugin]
   plugin <--> hermes[Hermes]
   plugin -->|starts the call| openai
-  plugin <-->|shared pictures, interrupted results| fast[Fast OpenAI model]
+  plugin <-->|interrupted results| fast[Fast OpenAI model]
 ```
 
 **Who talks to whom.**
@@ -753,7 +752,8 @@ flowchart LR
 - Sound goes directly between the phone and OpenAI over WebRTC. The relay and Hermes would only add delay.
 - Hermes does the work, as in any chat. The voice has no tools. It hands over a request, and the phone sends it as a normal message marked as spoken. So the relay, the history, approvals and phone control work as they do for typed messages.
 - The voice can't word a request. The hand-off holds only the user's last words, so the app adds up to ten earlier turns of the call for Hermes. The chat shows only the user's words.
-- The voice also has no way to call the app. It says fixed phrases instead, such as "Hermes, stop." or "Can you show me?", and the app acts on those. A phrase that it is reading from the screen or from a result doesn't count.
+- The voice also has no way to call the app. To stop Hermes, it says the fixed phrase "Hermes, stop.", and the app acts on that. The phrase doesn't count while it is telling a result.
+- The voice can't see on this route, neither video nor pictures. Questions about the screen are requests like any other: Hermes looks with its own `look_at_screen` tool, and the voice gets its answer as text. That takes some seconds longer than a voice that sees, but there is only one way to look, one setting for it and no picture that Hermes doesn't have.
 - Typed messages go straight to Hermes, so that the user decides who answers. The voice gets a quiet note of them, and Hermes gets what was said just before.
 - At the start of a call, the plugin gives the voice the newest whole messages of the chat, up to a fixed size, and says when older ones are left out. A summary would need another model and could drop what matters.
 - Provider code stays in one adapter on each side. The rest of the app knows only events such as listening, talking and "hand this over".
@@ -772,15 +772,7 @@ flowchart LR
 - What wasn't told is given to the voice once more and otherwise stays unread. A result that comes up twice is better than one that is lost.
 - Approvals need a tap. A voice can mishear, and what it hears may come from someone else in the room.
 
-**The shared screen.**
-
-- The voice can't see on this route, neither video nor pictures. A fast model reads still pictures and the voice gets its text.
-- It reads each new screen before the user asks, because a look takes seconds and a note is there at once.
-- Pictures go through the plugin, because only Hermes has the sign-in.
-- Text on the screen can be written to give an assistant orders. The model lists such text first and the plugin removes it from the notes. That lowers the risk but doesn't remove it.
-- This is separate from `look_at_screen`, where Hermes gets the picture.
-
-**Looks.** Text has a card and Live has only the bubble, so that the app underneath stays usable. The bubble shows who is talking and whether Hermes works. Buttons appear only for an approval and when the user taps the bubble, for the chat, the microphone, sharing the screen and hanging up. That button leaves the bubble on the screen, and the X removes it. The call needs a foreground service with a notification, which is also the way to hang up where Android hides the bubble.
+**Looks.** Text has a card and Live has only the bubble, so that the app underneath stays usable. The bubble shows who is talking and whether Hermes works. Buttons appear only for an approval and when the user taps the bubble, for the chat, the microphone and hanging up. That last button leaves the bubble on the screen, and the X removes it. The call needs a foreground service with a notification, which is also the way to hang up where Android hides the bubble.
 
 **What is stored where.**
 
@@ -790,16 +782,16 @@ flowchart LR
 | Earlier turns of the call | On the phone until the request has reached Hermes. In the plugin's memory, and in Hermes's session as context for the request |
 | What else both said | With the chat's messages, if Hermes got a request. Phrases such as "On it." and results read aloud are left out |
 | Sound | Nowhere. It is gone when the call ends |
-| Shared pictures and the fast model's answers | Nowhere. The requests ask OpenAI not to store them |
+| What the fast model gets and answers | Nowhere. The requests ask OpenAI not to store them |
 | The chosen voice, the Live settings and the bubble's place | On the phone |
 | The ChatGPT sign-in | In Hermes |
 
 **Limits.** They are constants in the app and the plugin, mostly chosen from real calls.
 
-- A quiet call ends after two minutes, so that a forgotten one doesn't go on listening. Typing and touching the assistant count as activity. Neither a playing video nor a blinking cursor on a shared screen counts as activity.
+- A quiet call ends after two minutes, so that a forgotten one doesn't go on listening. Typing and touching the assistant count as activity.
 - A call may be without a connection for 15 seconds. WebRTC needs a few more to notice.
 - Results over 300 characters are told as a summary. The voice reads about 15 characters a second.
-- The fast model gets at most 3 seconds to judge an interrupted result and 8 for a question about the screen. After that the result counts as not told, and the question goes to Hermes.
+- The fast model gets at most 3 seconds to judge an interrupted result. After that the result counts as not told.
 - Only Android has Live, because it starts from the assistant.
 
 ### Phone control

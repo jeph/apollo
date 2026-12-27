@@ -6,7 +6,6 @@ import 'package:apollo/live/data/chat_gpt_events.dart';
 import 'package:apollo/live/data/voice_line.dart';
 import 'package:apollo/live/data/voice_texts.dart';
 import 'package:apollo/live/domain/call_end.dart';
-import 'package:apollo/live/domain/screen_report.dart';
 import 'package:apollo/live/domain/telling.dart';
 import 'package:apollo/live/domain/voice_call.dart';
 import 'package:apollo/live/domain/voice_event.dart';
@@ -97,11 +96,6 @@ final class ChatGptVoiceCall({
   @override
   Future<void> noteTyped(String text) async {
     if (_canTalk) _texts.noteTyped(text);
-  }
-
-  @override
-  Future<void> noteScreen(ScreenReport report) async {
-    if (_canTalk) _texts.noteScreen(report);
   }
 
   @override

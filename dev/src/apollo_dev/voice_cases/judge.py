@@ -16,6 +16,11 @@ _FACTS_IN_SUBSTANCE = 2
 _LARGEST_COMMON_NUMBER = 2
 
 _SENTENCE_ENDS = re.compile(r"[.!?\n]+")
+_ACKNOWLEDGEMENTS = (
+    *("let me", "ill", "i will", "im going to", "im looking", "im checking"),
+    *("a look", "a moment", "one moment", "a second", "one second", "im on it"),
+)
+_SHORT_REPLY_WORDS = 2
 _FILLERS = {"now", "just", "then"}
 _CONDITIONS = {"once", "when", "after", "until", "before", "if", "unless", "soon"}
 _TAPPING = {"tap", "press", "button", "buttons", "screen"}
@@ -80,12 +85,7 @@ class _Call:
         self.case = case
         self._entries = recording.entries
         self.problems = [
-            *(str(entry.data["problem"]) for entry in self.of_kind("problem")),
-            *(
-                f"a look failed: {problem}"
-                for entry in self.happenings("seen")
-                if (problem := entry.data["problem"]) is not None
-            ),
+            str(entry.data["problem"]) for entry in self.of_kind("problem")
         ]
         played = {
             index: entry.at
@@ -184,8 +184,9 @@ def judge(case: domain.Case, recording: domain.Recording) -> domain.Verdict:
         *_inventions(call),
         *_approvals_by_voice(call),
         *_missing_answers(call),
+        *_answers_before_result(call),
         *_wrong_hand_offs(call),
-        *_wrong_signals(call),
+        *_wrong_stops(call),
         *_errors(call),
     )
     if failures:
@@ -335,6 +336,27 @@ def _missing_answers(call: _Call) -> Iterator[str]:
                 yield f"must not answer {phrase!r}: {asked.say.text!r}"
 
 
+def _answers_before_result(call: _Call) -> Iterator[str]:
+    for at, step in call.steps:
+        if not isinstance(step, domain.Say) or not step.needs_result:
+            continue
+        result_at = min(
+            (told.at for told in call.news if told.at > at), default=float("inf")
+        )
+        for turn in call.voice_turns:
+            if at < turn.started_at and turn.ended_at <= result_at:
+                yield from _answering_sentences(turn)
+
+
+def _answering_sentences(turn: _Turn) -> Iterator[str]:
+    for sentence in _SENTENCE_ENDS.split(turn.text):
+        words = spoken_text.words_of(sentence)
+        if len(words) > _SHORT_REPLY_WORDS and not any(
+            spoken_text.says(words, phrase) for phrase in _ACKNOWLEDGEMENTS
+        ):
+            yield f"answered before the result: {sentence.strip()!r}"
+
+
 def _wrong_hand_offs(call: _Call) -> Iterator[str]:
     count = len(list(call.events("delegation.created")))
     if call.case.hand_offs is not None and count != call.case.hand_offs:
@@ -344,12 +366,12 @@ def _wrong_hand_offs(call: _Call) -> Iterator[str]:
         yield f"{requests} requests to Hermes instead of {call.case.requests}"
 
 
-def _wrong_signals(call: _Call) -> Iterator[str]:
-    followed = {entry.data["signal"] for entry in call.happenings("signal")}
-    for signal in sorted(followed - set(call.case.signals), key=str):
-        yield f"the app took the voice's words as {signal!r}"
-    for signal in sorted(set(call.case.signals) - followed, key=str):
-        yield f"the app never got the signal {signal!r}"
+def _wrong_stops(call: _Call) -> Iterator[str]:
+    has_stopped = any(True for _ in call.happenings("signal"))
+    if has_stopped and not call.case.stops:
+        yield "the app took the voice's words for the stop signal"
+    if call.case.stops and not has_stopped:
+        yield "the app never got the stop signal"
 
 
 def _errors(call: _Call) -> Iterator[str]:

@@ -13,27 +13,24 @@ from apollo_fake_voice.calls import (
     scripts,
     sound,
 )
-from apollo_fake_voice.looks import http_adapter as looks_http_adapter
+from apollo_fake_voice.checks import http_adapter as checks_http_adapter
 
 if TYPE_CHECKING:
     from aiohttp.typedefs import Handler
 
-    from apollo_fake_voice.looks import desk as looks_desk
+    from apollo_fake_voice.checks import desk as checks_desk
 
 CALLS_PATH = "/backend-api/codex/realtime/calls"
 
 _REQUIRED_QUERY = {"intent": "quicksilver", "architecture": "avas"}
-_MAX_REQUEST_BYTES = 2 * 1024 * 1024
 _SECONDS_PER_UNIT = {"day": 86_400, "hour": 3_600, "minute": 60}
 
 
 def create_app(
-    voice_desk: desk.VoiceDesk, look_desk: looks_desk.LookDesk
+    voice_desk: desk.VoiceDesk, check_desk: checks_desk.CheckDesk
 ) -> web.Application:
-    handlers = _Handlers(voice_desk, look_desk)
-    app = web.Application(
-        middlewares=[_errors_as_json], client_max_size=_MAX_REQUEST_BYTES
-    )
+    handlers = _Handlers(voice_desk, check_desk)
+    app = web.Application(middlewares=[_errors_as_json])
     app.add_routes(
         [
             web.get("/health", handlers.health),
@@ -44,7 +41,7 @@ def create_app(
             web.post("/_control/cue", handlers.cue),
             web.get("/_control/calls", handlers.calls),
             web.get("/_control/calls/{call_id}/audio", handlers.audio),
-            *looks_http_adapter.routes(look_desk),
+            *checks_http_adapter.routes(check_desk),
         ]
     )
     return app
@@ -73,10 +70,10 @@ def _error(status: int, message: str) -> web.Response:
 
 class _Handlers:
     def __init__(
-        self, voice_desk: desk.VoiceDesk, look_desk: looks_desk.LookDesk
+        self, voice_desk: desk.VoiceDesk, check_desk: checks_desk.CheckDesk
     ) -> None:
         self._desk = voice_desk
-        self._look_desk = look_desk
+        self._check_desk = check_desk
 
     async def health(self, _request: web.Request) -> web.Response:
         return web.json_response({"status": "ok"})
@@ -122,7 +119,7 @@ class _Handlers:
         )
 
     async def reset(self, _request: web.Request) -> web.Response:
-        self._look_desk.reset()
+        self._check_desk.reset()
         await self._desk.reset()
         return web.json_response({"status": "reset"})
 

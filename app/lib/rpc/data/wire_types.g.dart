@@ -1039,50 +1039,6 @@ final class LiveStatusResult {
   };
 }
 
-final class LookAtScreenParams {
-  LookAtScreenParams({
-    required this.agentName,
-    required this.data,
-    this.question,
-  });
-
-  final String agentName;
-  final Uint8List data;
-  final String? question;
-
-  factory LookAtScreenParams.fromJson(Map<String, dynamic> json) {
-    if (json.keys.any(
-      (key) => !const {'agent_name', 'data', 'question'}.contains(key),
-    ))
-      throw const FormatException('Unexpected field in LookAtScreenParams');
-    return LookAtScreenParams(
-      agentName: json['agent_name'] as String,
-      data: json['data'] as Uint8List,
-      question: json['question'] == null ? null : json['question'] as String,
-    );
-  }
-
-  Map<String, dynamic> toJson() => {
-    'agent_name': agentName,
-    'data': data,
-    if (question != null) 'question': question,
-  };
-}
-
-final class LookAtScreenResult {
-  LookAtScreenResult({this.text});
-
-  final String? text;
-
-  factory LookAtScreenResult.fromJson(Map<String, dynamic> json) {
-    return LookAtScreenResult(
-      text: json['text'] == null ? null : json['text'] as String,
-    );
-  }
-
-  Map<String, dynamic> toJson() => {if (text != null) 'text': text};
-}
-
 final class MessageEventParams {
   MessageEventParams({
     this.activity,
@@ -3069,7 +3025,6 @@ const rpcMethodGetAttachment = 'get_attachment';
 const rpcMethodHello = 'hello';
 const rpcMethodHistory = 'history';
 const rpcMethodLiveStatus = 'live_status';
-const rpcMethodLookAtScreen = 'look_at_screen';
 const rpcMethodPair = 'pair';
 const rpcMethodReadConversation = 'read_conversation';
 const rpcMethodReadInbox = 'read_inbox';
@@ -3217,14 +3172,6 @@ final class WireRequest<T> {
         params.toJson(),
         LiveStatusResult.fromJson,
       );
-
-  static WireRequest<LookAtScreenResult> lookAtScreen(
-    LookAtScreenParams params,
-  ) => WireRequest._(
-    rpcMethodLookAtScreen,
-    params.toJson(),
-    LookAtScreenResult.fromJson,
-  );
 
   static WireRequest<PairResult> pair(PairParams params) =>
       WireRequest._(rpcMethodPair, params.toJson(), PairResult.fromJson);
