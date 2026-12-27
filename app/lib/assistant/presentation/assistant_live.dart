@@ -432,9 +432,7 @@ final class AssistantLive({
       voice: _createVoice(chat.conversationId),
       judge: _judge,
       phoneAccess: callbacks.phoneAccess,
-      quietTime: _isFromHeadset
-          ? headsetQuietTime
-          : _settings.preferences.quietTime,
+      quietTime: _settings.preferences.quietTime,
       startTimer: _startTimer,
       onChanged: _followSession,
       onRequestSent: (messageId) {

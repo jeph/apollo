@@ -28,7 +28,7 @@ Left out:
 | Press | A Live call starts. A sound says that Apollo listens |
 | Talking | Works like any Live call, with follow-ups. The bubble shows as usual when the phone is unlocked |
 | Second press | Hangs up, also while the call is still starting. [A few headsets](#when-the-second-press-does-nothing) may ignore it |
-| Quiet for 30 seconds | Hangs up. Hermes working doesn't count as quiet |
+| Quiet for as long as **Hang up when it's quiet** says, 2 minutes at first | Hangs up, as in any Live call. Hermes working doesn't count as quiet |
 | Headset off, out of range or on another device | Hangs up |
 | Phone call | Hangs up as soon as it rings |
 | Call can't start or fails | The problem sound. The reason is in Apollo |
@@ -167,7 +167,7 @@ These come from the makers' guides and users' reports, not from tests.
 
 ### When the second press does nothing
 
-Some headsets may ignore the button during a session, although Android told them about it. The call still ends after 30 seconds of silence, when the headset is turned off or disconnected, and from the phone. Apollo doesn't keep a list of headsets.
+Some headsets may ignore the button during a session, although Android told them about it. The call still ends after the chosen quiet time, unless that is **Never**, when the headset is turned off or disconnected, and from the phone. Apollo doesn't keep a list of headsets.
 
 ## Tested
 
@@ -182,7 +182,7 @@ On an Android 16 emulator on 2026-12-27, with the whole app, a scripted voice in
 | A stop after 0.3 seconds, as a released button might send | Ignored. The call started |
 | Apollo in the background for 45 seconds, or not running | The call started |
 | Locked with a PIN and the screen off | With **Use while locked**, the call worked, Android didn't mute the microphone and the screen stayed off. Without it, no call started |
-| Quiet for 30 seconds | Hung up |
+| Quiet for the chosen 1 and 2 minutes | Hung up after each |
 | Phone rings, or the headset is switched off | Hung up |
 | Hang up at the bubble | The headset's audio closed too |
 | Hang up on the phone 0.3 to 0.95 seconds after the press | No call, and the next press worked |
@@ -211,7 +211,6 @@ All of these need a physical phone and headset:
 ## Not built yet
 
 - Continuing the last headset chat. The plan: if that call ended less than 10 minutes ago, or if Hermes is still working there, with a setting for the time.
-- A setting for how long a headset call may be quiet. It is always 30 seconds.
 - Telling the voice that the phone is locked, so that it says to unlock it instead of pointing at buttons.
 - Checking in the settings which app gets the button.
 - The virtual headset as a command of `apollo-dev`. The tests above used a script outside this repository, so nobody can repeat them from here yet. It would add Bumble to the test tools.

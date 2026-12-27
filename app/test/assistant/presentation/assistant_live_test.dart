@@ -382,29 +382,24 @@ void main() {
       expect(headset.sounds, ['listening']);
     });
 
-    test('should hang up after 30 quiet seconds without a word', () async {
+    test('should hang up without a word after the chosen quiet time', () async {
+      await settings.save((
+        opensInLive: false,
+        voice: null,
+        quietTime: const Duration(minutes: 5),
+      ));
       await press();
       await hear(const CallReady());
 
-      timers.elapse(const Duration(seconds: 30));
+      timers.elapse(const Duration(minutes: 4, seconds: 59));
+      await pumpEventQueue();
+      final before = assistant.isLive;
+      timers.elapse(const Duration(seconds: 1));
       await pumpEventQueue();
 
-      expect(assistant.isLive, isFalse);
+      expect((before, assistant.isLive), (true, false));
       expect(headset.sounds, ['listening', 'ended']);
       expect(platform.messages, isEmpty);
-    });
-
-    test('should leave the quiet time of other calls as chosen', () async {
-      await press();
-      await release();
-      voice = FakeVoiceCall();
-
-      await talk();
-      timers.elapse(const Duration(seconds: 31));
-      await pumpEventQueue();
-
-      expect(assistant.isLive, isTrue);
-      expect(headset.sounds, ['ended']);
     });
 
     test('should play a problem and keep the reason for the card', () async {

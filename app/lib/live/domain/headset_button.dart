@@ -7,9 +7,6 @@ const HeadsetSettings defaultHeadsetSettings = (
   worksLocked: false,
 );
 
-/// Nobody looks at the phone, so a forgotten call must not go on for long.
-const headsetQuietTime = Duration(seconds: 30);
-
 enum HeadsetEvent {
   /// Start a call, or [HeadsetButton.close] it with `hasFailed`.
   pressed,

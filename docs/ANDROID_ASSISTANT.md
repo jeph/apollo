@@ -40,7 +40,7 @@ The assistant button of a Bluetooth headset can start a call, with the phone in 
 
 - Wait for the sound that says Apollo listens, about two seconds after the press. Two other sounds say that the call has ended or that there was a problem. Open the assistant to see what the problem was.
 - Every call starts a new chat.
-- The call also ends after 30 seconds in which nobody talks, when the headset disconnects and when somebody calls you. Hermes finishes what it's doing.
+- The call also ends when it's quiet for [as long as you chose](#hang-up), two minutes at first, when the headset disconnects and when somebody calls you. Hermes finishes what it's doing.
 - **Use while locked** also lets the button work on a locked phone. Anyone with your headset can then ask Hermes and hear the answers. Approvals, your screen and phone control still need the phone unlocked.
 - Android keeps the choice of app. If Google opens instead, clear its choice under **Open by default** in Android's settings for that app.
 
@@ -130,7 +130,7 @@ If [phone control](#phone-control) is on, Hermes can use other apps during a cal
 - You can also hold the power button, or tap **Hang up** in the notification "Live is on", which also shows on the lock screen.
 - A call from the [headset button](#headset-button) ends with a second press.
 - Locking the phone doesn't end a call. The voice still listens and tells you results.
-- **Hang up when it's quiet** in **Settings → Assistant → Live** ends a call after two minutes in which nobody talks or types, also while you're muted. Choose another time there, from one minute to 30, or **Never**. A short message says so. Calls from the headset button always end after 30 seconds, with a sound. Touching the assistant counts as activity. Hermes working, a waiting result, a phone call and a pause for other sound don't count as quiet.
+- **Hang up when it's quiet** in **Settings → Assistant → Live** ends a call after two minutes in which nobody talks or types, also while you're muted. Choose another time there, from one minute to 30, or **Never**. A short message says so. Calls from the headset button play a sound instead. Touching the assistant counts as activity. Hermes working, a waiting result, a phone call and a pause for other sound don't count as quiet.
 
 ### What it costs
 
