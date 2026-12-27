@@ -373,10 +373,11 @@ class AddSpokenLinesParams(ApolloWireModel):
     lines: list[SpokenLineWire] = pydantic.Field(
         min_length=1, max_length=talk.MAX_LINES
     )
+    client_message_id: _OmitNone[str] = None
 
 
 class AddSpokenLinesResult(ApolloWireModel):
-    pass
+    message_id: _OmitNone[int] = None
 
 
 class CancelQueuedParams(ApolloWireModel):
@@ -957,7 +958,9 @@ def add_spoken_lines_params_to_domain(
     params: AddSpokenLinesParams,
 ) -> rpc_domain.AddSpokenLinesRequest:
     return rpc_domain.AddSpokenLinesRequest(
-        params.conversation_id, _spoken_lines_to_domain(params.lines)
+        params.conversation_id,
+        _spoken_lines_to_domain(params.lines),
+        client_message_id=params.client_message_id,
     )
 
 

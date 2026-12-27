@@ -451,7 +451,7 @@ Calls from the app:
 | `upload_chunk` | The next part of a message's files, at most 256 KiB. The `send` that follows names the files. Files that fit in one part together travel in `send` itself |
 | `get_attachment` | One part of a file in a message, from a given byte on |
 | `cancel_queued` | Take back a queued message before Hermes starts on it |
-| `add_spoken_lines` | What was said in a Live call after its last request. The plugin adds it to the newest message |
+| `add_spoken_lines` | What was said in a Live call after its last request. The plugin adds it to the newest message. A whole call without a request has an ID and becomes a message of its own |
 | `respond` | The answer to a question, an approval or a menu, including Skip and Cancel |
 | `stop` | Stop the running task in a conversation |
 | `ack` | Acknowledge a live notification by `event_id` while the app is on screen, or say that the voice of a Live call left it unread. This also covers prompts, failures and Inbox arrivals without a chat message ID. |

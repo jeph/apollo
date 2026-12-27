@@ -431,10 +431,13 @@ abstract interface class ChatGatewayClient() implements PhoneAnswers {
 
   Future<ChatSendReceipt> sendMessage(OutboxMessage message);
 
-  /// Adds to the newest message of the chat, if there is one.
-  Future<void> addSpokenLines({
+  /// With [clientMessageId], a whole call becomes a message of its own, and a
+  /// chat if there is none yet. Without, the end of a call is added to the
+  /// newest message, if there is one. Returns the ID of the message.
+  Future<int?> addSpokenLines({
     required String conversationId,
     required List<SpokenLine> lines,
+    String? clientMessageId,
   });
 
   Future<void> readInbox({required int throughId});

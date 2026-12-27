@@ -25,6 +25,11 @@ class SpokenLinesEvent:
     lines: tuple[SpokenLine, ...]
 
 
+def opening(lines: Iterable[SpokenLine]) -> str:
+    said = (line.text for line in lines if line.speaker is call_context.Speaker.USER)
+    return next(said, "")
+
+
 def merge(
     requests: Iterable[tuple[str, tuple[SpokenLine, ...]]],
 ) -> tuple[SpokenLine, ...]:

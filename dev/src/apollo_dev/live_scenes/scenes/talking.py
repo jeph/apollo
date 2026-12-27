@@ -12,6 +12,8 @@ _MUSEUM_REQUEST = "When does the museum open?"
 _MUSEUM_ANSWER = "The museum opens tomorrow morning at ten."
 _STEERING = "Make that a parcel from Lisbon."
 _NEWS = "The backup of your photos has finished without any errors."
+_TOWER_QUESTION = "Who built the Eiffel Tower?"
+_TOWER_ANSWER = "The company of Gustave Eiffel did."
 _GOODBYE = "You're welcome, have a good day."
 _ANYTHING_TOLD_AGAIN = 12
 _TRIES = 2
@@ -172,6 +174,65 @@ def _as_it_was_said(play: stage.Stage) -> None:
         play.see(text)
     play.must_not_see("Let me look.")
     play.shoot("in-the-chat")
+
+
+@domain.scene(
+    "talk-saved-below-the-chat",
+    "A call that Hermes was asked nothing in is below the chat it was started in",
+    "Hermes gets what was said with the next message",
+)
+def _saved_below_the_chat(play: stage.Stage) -> None:
+    follow_up = "Is that far?"
+    play.script_voice(
+        lines.CUE, lines.user_says(_TOWER_QUESTION), lines.voice_says(_TOWER_ANSWER)
+    )
+    play.script_hermes(lines.answers(lines.PARCEL_ANSWER))
+    play.open_card()
+    play.type_in_card(lines.PARCEL_REQUEST)
+    play.see(lines.PARCEL_ANSWER)
+    play.tap("Talk live")
+    play.see_bubble("listening")
+    play.cue()
+    play.hear(_TOWER_ANSWER)
+    play.see_bubble("listening")
+    play.drag_bubble_to_the_x()
+    play.see_microphone_free()
+    play.check("that nothing is unread", passed=play.new_unread_chats() == 0)
+    play.open_newest_chat_in_card()
+    play.see(lines.PARCEL_ANSWER)
+    play.see(_TOWER_QUESTION)
+    play.see(_TOWER_ANSWER)
+    play.shoot("below-the-chat")
+    play.type_in_card(follow_up)
+    play.wait_for_hermes_request(follow_up)
+    play.check(
+        "that Hermes knows of the call",
+        passed=play.hermes_was_asked(follow_up, _TOWER_QUESTION, _TOWER_ANSWER),
+    )
+
+
+@domain.scene(
+    "talk-saved-as-a-new-chat",
+    "A call that Hermes was asked nothing in stays in the card when it ends",
+    "It is in the list of chats, by its first words",
+)
+def _saved_as_a_new_chat(play: stage.Stage) -> None:
+    play.script_voice(
+        lines.CUE, lines.user_says(_TOWER_QUESTION), lines.voice_says(_TOWER_ANSWER)
+    )
+    play.start_live()
+    play.tap_beside_bubble("Chat")
+    play.cue()
+    play.see(_TOWER_ANSWER)
+    play.tap("Hang up")
+    play.see("Talk live")
+    play.see_microphone_free()
+    play.pause(2)
+    play.see(_TOWER_ANSWER)
+    play.shoot("in-the-card")
+    play.tap("All chats")
+    play.see(_TOWER_QUESTION)
+    play.shoot("in-the-list")
 
 
 @domain.scene(
@@ -347,6 +408,8 @@ CHAPTER = domain.Chapter(
         _result_in_the_open_chat,
         _repeated_request,
         _as_it_was_said,
+        _saved_below_the_chat,
+        _saved_as_a_new_chat,
         _steering,
         _late_result,
         _background_news,

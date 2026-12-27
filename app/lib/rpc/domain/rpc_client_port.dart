@@ -60,9 +60,10 @@ abstract interface class ApolloRpcClient() {
 
   Future<void> ack({required String eventId, bool isSeen = true});
 
-  Future<void> addSpokenLines({
+  Future<int?> addSpokenLines({
     required String conversationId,
     required List<SpokenLine> lines,
+    String? clientMessageId,
   });
 
   Future<bool> cancelQueued({

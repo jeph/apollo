@@ -116,7 +116,8 @@ The chat shows the call [as it was said](mockups/live-chat.html):
 - What Hermes got looks like any other message. What the voice answered itself is there too, in quieter colours, and so are the voice's own words.
 - Left out are "On it", "Let me look" and Hermes's answers read aloud, because the answer itself is in the chat. An answer from the shared screen is shown.
 - The lines arrive with the next request to Hermes. Those after the last request arrive when the call ends. They are lost if there is no connection at that moment.
-- A call in which Hermes got nothing leaves no chat.
+- A call in which Hermes got nothing becomes a message of its own when it ends, in the chat it was started in or in a new one. Without a connection, the app saves it once it is back, unless Android has ended the app by then.
+- What was said after the last request reaches Hermes when it next starts on a message in the chat: the newest lines, up to 8,500 characters.
 
 ### Which result belongs to which request
 
@@ -685,3 +686,4 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - **2026-12-25.** Jeph asked for a button that ends the call and leaves the bubble on the screen. Until then only the X hung up at the bubble, which also removes it.
 - **2026-12-26.** Jeph wants to type during a call, also while muted. Of the [mock-up](mockups/live-text.html)'s ideas, he chose a fourth button that keeps the card open during the call. The card shows the talk as it is said. Mute no longer turns the bubble gray, because results are still told.
 - **2026-12-26.** The voice now gets the chat's latest messages when a call starts. In the first real calls, it answered an old open question as soon as the call began, read an old message aloud and once answered a typed message itself. A note after the messages and a paragraph about typing fixed that: 30 of 30 calls went right afterwards.
+- **2026-12-26.** Jeph missed a call that the voice had answered alone. Calls without a request to Hermes are now saved, unlike decided the day before. Typed messages still go straight to Hermes, because their exact words matter.

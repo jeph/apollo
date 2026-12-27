@@ -9,7 +9,7 @@ if TYPE_CHECKING:
 
 
 class NoteHost(Protocol):
-    def call_note(self, client_message_id: str) -> str | None: ...
+    def call_note(self, conversation_id: str, client_message_id: str) -> str | None: ...
 
 
 class HermesCallNotes:
@@ -24,5 +24,8 @@ class HermesCallNotes:
         if self._host is None or payload.get("platform") != plugin_config.PLUGIN_NAME:
             return None
         message_id = self._session_env("HERMES_SESSION_MESSAGE_ID")
-        note = None if message_id is None else self._host.call_note(message_id)
+        conversation_id = self._session_env("HERMES_SESSION_CHAT_ID")
+        if message_id is None or conversation_id is None:
+            return None
+        note = self._host.call_note(conversation_id, message_id)
         return None if note is None else {"context": note}

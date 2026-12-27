@@ -185,6 +185,9 @@ final class ChatFollower({
   /// the voice can only answer questions about what it knows.
   void onReadThrough(int messageId) => _read.markReadThrough(messageId);
 
+  /// The user knows what they said themselves.
+  void onCallSaved(int messageId) => _markKnown(messageId);
+
   void onDeleted() {
     _turn = null;
     openMessageIds.forEach(dropRequest);
@@ -196,7 +199,9 @@ final class ChatFollower({
   void _onMessage(IncomingChatMessage message) {
     final id = message.serverMessageId;
     if (id != null && id > _lastMessageId) _lastMessageId = id;
-    if (message.role == ChatMessageRole.user) {
+    if (id != null && message.isOnlyTalk) {
+      _markKnown(id);
+    } else if (message.role == ChatMessageRole.user) {
       _onUserMessage(message);
     } else if (id != null && message.isUnfinished) {
       _markKnown(id);

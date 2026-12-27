@@ -15,6 +15,11 @@ final class FakeLiveChat implements LiveChat {
   @override
   final String conversationId;
 
+  final savedAlone = Completer<bool>();
+
+  @override
+  Future<bool> get isSavedAlone => savedAlone.future;
+
   final heard =
       <({VoiceEvent event, bool isTellingNews, ScreenInCall? screen})>[];
   final handedOver = <HandedOver>[];

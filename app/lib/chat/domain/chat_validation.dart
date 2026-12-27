@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
 
 final RegExp _identifierPattern = RegExp(
   '^[A-Za-z0-9][A-Za-z0-9._-]{0,${maxChatIdentifierLength - 1}}\$',
@@ -80,9 +81,16 @@ String _normalizeTitleText(String raw) {
   return stripped.replaceAll(_whitespaceCollapsePattern, ' ').trim();
 }
 
-String messagePreviewSource(String content, List<AttachmentMetadata> files) {
+String messagePreviewSource(
+  String content,
+  List<AttachmentMetadata> files, {
+  List<SpokenLine> spokenLines = const [],
+}) {
   if (content.trim().isNotEmpty) return content;
-  if (files.isEmpty) return 'Stopped';
+  if (files.isEmpty) {
+    return spokenLines.where((line) => line.isUser).firstOrNull?.text ??
+        'Stopped';
+  }
   return isVoiceMessage(content, files) ? 'Voice message' : files.first.name;
 }
 

@@ -419,6 +419,7 @@ final class AssistantController({
         ),
         onRequestSent: _followLiveRequest,
         onStopAsked: _followLiveStop,
+        onSavedAlone: _followSavedCall,
       ),
       allowsBubble: allowsBubble,
     );
@@ -495,6 +496,16 @@ final class AssistantController({
     _askedMessageIds.add(messageId);
     _spokenMessageIds.add(messageId);
     _changed();
+  }
+
+  /// Shows it unless the user has moved on.
+  void _followSavedCall(String conversationId) {
+    final page = _chat.page;
+    final isUntouched =
+        isNewChat && page.draft.isEmpty && page.draftAttachments.isEmpty;
+    final isInOtherCall = isLive && liveConversationId != conversationId;
+    if (isInOtherCall || (_isOpen && !isUntouched)) return;
+    openConversation(conversationId);
   }
 
   /// Takes the phone back at once, also for what was typed in that chat.

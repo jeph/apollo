@@ -141,6 +141,12 @@ class SendResponse:
 class AddSpokenLinesRequest:
     conversation_id: str
     lines: tuple[talk.SpokenLine, ...]
+    client_message_id: str | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class AddSpokenLinesResponse:
+    message_id: int | None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -651,7 +657,9 @@ class RpcHandlers:
     get_attachment: Handler[GetAttachmentRequest, GetAttachmentResponse] | None = None
     stop: Handler[StopRequest, StopResponse] | None = None
     cancel_queued: Handler[CancelQueuedRequest, CancelQueuedResponse] | None = None
-    add_spoken_lines: Handler[AddSpokenLinesRequest, None] | None = None
+    add_spoken_lines: Handler[AddSpokenLinesRequest, AddSpokenLinesResponse] | None = (
+        None
+    )
     sync: Handler[SyncRequest, SyncResponse] | None = None
     rename: Handler[RenameRequest, RenameResponse] | None = None
     delete: Handler[DeleteRequest, None] | None = None

@@ -1245,6 +1245,41 @@ void main() {
       expect(assistant.talk, isNull);
     });
 
+    for (final (name, end) in [
+      ('a hang-up', () async => assistant.hangUpLive()),
+      ('the power button', open),
+    ]) {
+      test('should show a call that Hermes was asked nothing in after '
+          '$name', () async {
+        stack.gatewayClient.addedMessageId = 1;
+        await talk();
+        await openChat();
+        await hear(spoken);
+        final chat = assistant.liveConversationId;
+
+        await end();
+        await pumpEventQueue();
+
+        expect(chat, isNotNull);
+        expect(assistant.chat.activeConversationId, chat);
+      });
+    }
+
+    test('should not take the user away from what they do after such a '
+        'call', () async {
+      stack.gatewayClient.addedMessageId = 1;
+      await talk();
+      await openChat();
+      await hear(spoken);
+
+      assistant
+        ..openConversation('dinner')
+        ..hangUpLive();
+      await pumpEventQueue();
+
+      expect(assistant.chat.activeConversationId, 'dinner');
+    });
+
     test('should show nothing said in the chat of another call', () async {
       await talk();
       await openChat();

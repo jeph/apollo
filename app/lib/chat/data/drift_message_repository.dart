@@ -258,7 +258,11 @@ final class DriftMessageRepository(
     await syncConversationActivity(
       _db,
       conversationId: message.conversationId,
-      content: messagePreviewSource(message.content, message.attachments),
+      content: messagePreviewSource(
+        message.content,
+        message.attachments,
+        spokenLines: message.spokenLines,
+      ),
       activityAt: message.createdAt,
       serverMessageId: message.serverMessageId,
     );
@@ -378,6 +382,7 @@ final class DriftMessageRepository(
       messagePreviewSource(
         messageTextFromRow(row),
         decodeMessageAttachments(row.attachmentsJson),
+        spokenLines: spokenLinesFromJson(row.spokenLinesJson),
       ),
     );
   }

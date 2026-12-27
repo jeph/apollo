@@ -132,7 +132,7 @@ ChatMessage chatMessageFromRow(
     role: chatMessageRoleFromStorage(row.role),
     content: messageTextFromRow(row),
     steeringParts: steeringPartsFromRow(row),
-    spokenLines: _spokenLinesFromJson(row.spokenLinesJson),
+    spokenLines: spokenLinesFromJson(row.spokenLinesJson),
     createdAt: fromUtcEpochMs(row.createdAtMs),
     steps: steps,
     storedActivity: storedActivity,
@@ -165,7 +165,7 @@ String? spokenLinesToJson(List<SpokenLine> lines) {
   ]);
 }
 
-List<SpokenLine> _spokenLinesFromJson(String? encoded) {
+List<SpokenLine> spokenLinesFromJson(String? encoded) {
   if (encoded == null) return const [];
   final lines = (jsonDecode(encoded) as List<Object?>)
       .cast<Map<String, Object?>>();
@@ -192,7 +192,7 @@ OutboxMessage outboxMessageFromRow(
     fromLive: row.fromLive,
     wasTyped: row.wasTyped,
     callContext: _spokenTurnsFromJson(row.callContextJson),
-    spokenLines: _spokenLinesFromJson(row.spokenLinesJson),
+    spokenLines: spokenLinesFromJson(row.spokenLinesJson),
     text: row.content,
     attachments: attachments,
     status: OutboxMessageStatus.values.byName(row.status),

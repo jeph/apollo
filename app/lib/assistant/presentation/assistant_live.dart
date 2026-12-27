@@ -40,6 +40,9 @@ typedef LiveCallbacks = ({
 
   /// Gets the IDs of the chat and of everything that was said in the call.
   void Function(String conversationId, Set<String> messageIds) onStopAsked,
+
+  /// Gets the ID of the chat, after a call in which Hermes was asked nothing.
+  void Function(String conversationId) onSavedAlone,
 });
 
 /// Joins a Live call to the assistant's bubble and sheet. Opening the sheet
@@ -74,6 +77,7 @@ final class AssistantLive({
   CallLoudness _shownLoudness = (user: 0, voice: 0);
   bool _isOn = false;
   bool _isHungUp = false;
+  bool _isDismissed = false;
 
   /// What the user chose while the chat was still opening.
   bool _startsMuted = false;
@@ -252,6 +256,7 @@ final class AssistantLive({
   Future<void> _call(String? conversationId, LiveCallbacks callbacks) async {
     _isOn = true;
     _isChatOn = false;
+    _isDismissed = false;
     _startsMuted = false;
     _hasClosedSheet = false;
     _messageIds.clear();
@@ -307,6 +312,7 @@ final class AssistantLive({
         _sheetArrived();
         leaveChat();
       case AssistantDismissed():
+        _isDismissed = true;
         hangUp();
       case BubbleTouched(gesture: BubbleGesture.toggleMute):
         toggleMute();
@@ -407,7 +413,9 @@ final class AssistantLive({
       _showLoudness();
     });
     try {
-      return await session.run();
+      final end = await session.run();
+      if (!_isDismissed) unawaited(_followSaving(chat, callbacks));
+      return end;
     } finally {
       _isTelling = false;
       _changed();
@@ -416,6 +424,11 @@ final class AssistantLive({
       _microphoneLevel = _voiceLevel = 0;
       _showLoudness();
     }
+  }
+
+  Future<void> _followSaving(LiveChat chat, LiveCallbacks callbacks) async {
+    if (!await chat.isSavedAlone || _isDisposed) return;
+    callbacks.onSavedAlone(chat.conversationId);
   }
 
   void _followTalk(List<SpokenLine> lines) {

@@ -144,6 +144,18 @@
     },
     "AddSpokenLinesParams": {
       "properties": {
+        "client_message_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Client Message Id"
+        },
         "conversation_id": {
           "title": "Conversation Id",
           "type": "string"
@@ -166,7 +178,20 @@
       "type": "object"
     },
     "AddSpokenLinesResult": {
-      "properties": {},
+      "properties": {
+        "message_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Message Id"
+        }
+      },
       "title": "AddSpokenLinesResult",
       "type": "object"
     },

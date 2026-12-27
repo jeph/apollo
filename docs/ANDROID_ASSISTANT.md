@@ -84,7 +84,7 @@ Tap the bubble and then the speech bubble. The sheet opens with the chat of the 
 - If you interrupt it, Apollo checks whether you heard all of it. If not, the voice finishes it once.
 - What you didn't hear stays unread in the chat. That check is careful, so now and then a result you did hear stays unread too.
 - The chat shows the call as it was said. Your requests and Hermes's results look as usual. What the voice answered itself is there in quieter colours, up to the end of the call.
-- A call in which Hermes got nothing leaves no chat.
+- A call in which Hermes got nothing is saved too: below the chat it was started in, or as a new chat. Hermes learns what was said with your next message in that chat.
 - If you hang up while Hermes works, it goes on. The result is in the chat, marked as new.
 
 ### Approvals
@@ -142,7 +142,7 @@ If [phone control](#phone-control) is on, Hermes can use other apps during a cal
 | Hermes's results and questions, and during longer work the step it is on, such as a search, a file name or a command | To the phone, and from there to OpenAI, so that the voice can tell you |
 | Pictures of a shared screen | Through the relay, encrypted, to your Hermes computer and from there to OpenAI |
 | An interrupted result, your request for it and what was said since | The same way, for the check whether you heard it |
-| Your requests, with up to ten things said in the call before them | To Hermes and its model provider |
+| Your requests, with the latest of what was said in the call before them | To Hermes and its model provider |
 
 - A call in a new chat sends no earlier messages. OpenAI never gets the names of your chats, or messages from chats other than the one you call in. If a message, a result or a step mentions something private, OpenAI gets that too.
 - OpenAI sees the phone's internet address, because the call goes there directly.

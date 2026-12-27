@@ -7,7 +7,12 @@ import logging
 from typing import TYPE_CHECKING
 
 from apollo_plugin import config as plugin_config
-from apollo_plugin.chat import conversations, hermes_media, hermes_persistence
+from apollo_plugin.chat import (
+    conversations,
+    hermes_media,
+    hermes_persistence,
+    talk,
+)
 from apollo_plugin.chat import domain as chat_domain
 
 if TYPE_CHECKING:
@@ -224,7 +229,11 @@ def _preview(message: history.HistoryMessage) -> str:
         return "Voice message"
     if message.attachments and not message.content.strip():
         return conversations.message_preview(message.attachments[0].name)
-    return conversations.message_preview(message.content) or "Stopped"
+    return (
+        conversations.message_preview(message.content)
+        or conversations.message_preview(talk.opening(message.spoken_lines))
+        or "Stopped"
+    )
 
 
 def _set_session_title(

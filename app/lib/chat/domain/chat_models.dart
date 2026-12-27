@@ -247,6 +247,13 @@ final class IncomingChatMessage with ValueEquality {
   /// The user interrupted or stopped Hermes before it was done.
   final bool isUnfinished;
 
+  /// A Live call in which Hermes was asked nothing, so it doesn't answer.
+  bool get isOnlyTalk =>
+      role == ChatMessageRole.user &&
+      content.isEmpty &&
+      attachments.isEmpty &&
+      spokenLines.isNotEmpty;
+
   ChatMessage toMessage() {
     return ChatMessage(
       conversationId: conversationId,

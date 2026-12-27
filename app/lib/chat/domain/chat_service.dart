@@ -1207,7 +1207,7 @@ final class ChatService({
 
   /// Keeps what was said in a Live call after its last request. Without a
   /// connection it is lost.
-  Future<void> addSpokenLines(
+  Future<void> addEndOfCall(
     String conversationId,
     List<SpokenLine> lines,
   ) async {
@@ -1221,6 +1221,35 @@ final class ChatService({
       return;
     }
   }
+
+  /// Keeps a Live call in which Hermes was asked nothing, once there is a
+  /// connection. Returns the ID of its message, or null when it is lost.
+  Future<int?> addCall(
+    String conversationId,
+    String clientMessageId,
+    List<SpokenLine> lines,
+  ) async {
+    final mailboxId = _activeTarget?.mailboxId;
+    var isConnected = _isGatewayConnected || await _nextConnection();
+    while (isConnected && _activeTarget?.mailboxId == mailboxId) {
+      try {
+        return await _gatewayClient.addSpokenLines(
+          conversationId: conversationId,
+          lines: lines,
+          clientMessageId: clientMessageId,
+        );
+      } on ChatGatewayUnavailableException {
+        isConnected = await _nextConnection();
+      } on ChatException {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  Future<bool> _nextConnection() => connectionStates
+      .map((state) => state == ChatGatewayConnectionState.connected)
+      .firstWhere((isConnected) => isConnected, orElse: () => false);
 
   Future<void> flushOutbox({bool userInitiated = false}) {
     if (!_isGatewayConnected) {

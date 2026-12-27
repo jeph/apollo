@@ -149,12 +149,16 @@ final class RpcChatGatewayClient({
   }
 
   @override
-  Future<void> addSpokenLines({
+  Future<int?> addSpokenLines({
     required String conversationId,
     required List<SpokenLine> lines,
+    String? clientMessageId,
   }) => _runSessionCall(
-    (session) =>
-        session.addSpokenLines(conversationId: conversationId, lines: lines),
+    (session) => session.addSpokenLines(
+      conversationId: conversationId,
+      lines: lines,
+      clientMessageId: clientMessageId,
+    ),
   );
 
   @override

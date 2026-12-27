@@ -1925,7 +1925,9 @@ class const _UserMessage({
   Widget build(BuildContext context) {
     final lines = [
       if (!spokenLines.any((line) => line.isRequest))
-        for (final part in parts) (isUser: true, isRequest: true, text: part),
+        for (final part in parts)
+          if (part.isNotEmpty || attachments.isNotEmpty)
+            (isUser: true, isRequest: true, text: part),
       ...spokenLines,
     ];
     final last = lines.lastIndexWhere((line) => line.isRequest);

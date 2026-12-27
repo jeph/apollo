@@ -7,7 +7,7 @@ const _maxTextLength = 1000;
 // Hermes refuses a request with more or longer turns.
 const _maxTurns = 10;
 const _maxTurnLength = 400;
-const _maxLines = 100;
+const maxLines = 100;
 const _maxLineLength = 1000;
 
 final _blanks = RegExp(r'[\s\p{Cc}]+', unicode: true);
@@ -42,7 +42,7 @@ typedef SpokenRequest = ({
 });
 
 List<SpokenLine> newestLines(List<SpokenLine> lines) =>
-    lines.length > _maxLines ? lines.sublist(lines.length - _maxLines) : lines;
+    lines.length > maxLines ? lines.sublist(lines.length - maxLines) : lines;
 
 SpokenLine spokenLine(
   String text, {

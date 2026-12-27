@@ -105,13 +105,21 @@ final class ActivityStepWire {
 }
 
 final class AddSpokenLinesParams {
-  AddSpokenLinesParams({required this.conversationId, required this.lines});
+  AddSpokenLinesParams({
+    this.clientMessageId,
+    required this.conversationId,
+    required this.lines,
+  });
 
+  final String? clientMessageId;
   final String conversationId;
   final List<SpokenLineWire> lines;
 
   factory AddSpokenLinesParams.fromJson(Map<String, dynamic> json) {
     return AddSpokenLinesParams(
+      clientMessageId: json['client_message_id'] == null
+          ? null
+          : json['client_message_id'] as String,
       conversationId: json['conversation_id'] as String,
       lines: [
         for (final item in json['lines'] as List<dynamic>)
@@ -121,19 +129,26 @@ final class AddSpokenLinesParams {
   }
 
   Map<String, dynamic> toJson() => {
+    if (clientMessageId != null) 'client_message_id': clientMessageId,
     'conversation_id': conversationId,
     'lines': lines.map((item) => item.toJson()).toList(growable: false),
   };
 }
 
 final class AddSpokenLinesResult {
-  AddSpokenLinesResult();
+  AddSpokenLinesResult({this.messageId});
+
+  final int? messageId;
 
   factory AddSpokenLinesResult.fromJson(Map<String, dynamic> json) {
-    return AddSpokenLinesResult();
+    return AddSpokenLinesResult(
+      messageId: json['message_id'] == null ? null : json['message_id'] as int,
+    );
   }
 
-  Map<String, dynamic> toJson() => {};
+  Map<String, dynamic> toJson() => {
+    if (messageId != null) 'message_id': messageId,
+  };
 }
 
 final class ApprovalActionWire {

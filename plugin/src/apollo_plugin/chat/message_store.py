@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from collections.abc import Generator
 
 _EVENT = pydantic.TypeAdapter(chat_domain.ChatMessageEvent)
+_LINES = pydantic.TypeAdapter(tuple[talk.SpokenLine, ...])
 
 
 class MessageRow(sqlalchemy_db.ApolloSqlBase):
@@ -65,6 +66,18 @@ class ClientMessageRow(sqlalchemy_db.ApolloSqlBase):
             index=True,
         ),
     )
+
+
+class UntoldTalkRow(sqlalchemy_db.ApolloSqlBase):
+    """What was said in a Live call that Hermes hasn't been told."""
+
+    __tablename__ = "chat_untold_talk"
+
+    talk_id: sa_orm.Mapped[sqlalchemy_db.RowId]
+    conversation_id: sa_orm.Mapped[str] = cast(
+        "sa_orm.Mapped[str]", sa_orm.mapped_column(index=True)
+    )
+    payload: sa_orm.Mapped[bytes]
 
 
 class SqlAlchemyMessageStore:
@@ -128,6 +141,25 @@ class SqlAlchemyMessageStore:
             )
             return talk.SpokenLinesEvent(conversation_id, row.message_id, all_lines)
 
+    def keep_untold_talk(
+        self, conversation_id: str, lines: tuple[talk.SpokenLine, ...]
+    ) -> None:
+        payload = _LINES.dump_json(lines)
+        with self._transaction() as session:
+            session.add(UntoldTalkRow(conversation_id=conversation_id, payload=payload))
+
+    def take_untold_talk(self, conversation_id: str) -> tuple[talk.SpokenLine, ...]:
+        taken = (
+            sqlalchemy.delete(UntoldTalkRow)
+            .where(UntoldTalkRow.conversation_id == conversation_id)
+            .returning(UntoldTalkRow.talk_id, UntoldTalkRow.payload)
+        )
+        with self._transaction() as session:
+            rows = sorted(tuple(row) for row in session.execute(taken))
+        return tuple(
+            line for _, payload in rows for line in _LINES.validate_json(payload)
+        )
+
     def latest(
         self, conversation_id: str | None = None
     ) -> dict[str, history.HistoryMessage]:
@@ -153,6 +185,11 @@ class SqlAlchemyMessageStore:
             session.execute(
                 sqlalchemy.delete(MessageRow).where(
                     MessageRow.conversation_id == conversation_id
+                )
+            )
+            session.execute(
+                sqlalchemy.delete(UntoldTalkRow).where(
+                    UntoldTalkRow.conversation_id == conversation_id
                 )
             )
 

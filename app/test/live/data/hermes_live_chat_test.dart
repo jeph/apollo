@@ -436,15 +436,121 @@ void main() {
       ]);
     });
 
-    test('should not exist when Hermes was asked nothing', () async {
+    test('should be saved as a whole when Hermes was asked nothing', () async {
       final call = await _Call.start(conversationId: null);
+      call.gateway.addedMessageId = 1;
       call
         ..userSays('How are you?')
         ..voiceSays('Great.');
 
+      expect(await call.endCall(), [
+        ['User: How are you?', 'Voice: Great.'],
+      ]);
+      expect(call.gateway.addedLines.single.clientMessageId, isNotNull);
+      expect(await call.live.isSavedAlone, isTrue);
+    });
+
+    test('should be nothing when the user said nothing', () async {
+      final call = await _Call.start(conversationId: null);
+      call.voiceSays('Hello?');
+
       expect(await call.endCall(), isEmpty);
-      expect(call.gateway.sentMessages, isEmpty);
-      expect(await call.stack.service.watchConversations().first, isEmpty);
+      expect(await call.live.isSavedAlone, isFalse);
+    });
+
+    test('should be saved in parts when nothing of it fits', () async {
+      final call = await _Call.start(conversationId: null);
+      call.gateway.addedMessageId = 1;
+      for (var i = 0; i < _maxLines; i++) {
+        call
+          ..userSays('Question $i?')
+          ..voiceSays('Answer $i.');
+      }
+
+      final parts = await call.endCall();
+
+      expect([for (final part in parts) part.length], [_maxLines, _maxLines]);
+      expect(parts.first.first, 'User: Question 0?');
+      expect(parts.last.last, 'Voice: Answer ${_maxLines - 1}.');
+    });
+
+    test('should be saved once Hermes is back', () async {
+      final call = await _Call.start();
+      call.gateway.addedMessageId = 1;
+      call.userSays('How far is Mars?');
+      await call.loseConnection();
+
+      final beforeReturn = await call.endCall();
+      await call.reconnect();
+
+      expect(beforeReturn, isEmpty);
+      expect(call.gateway.addedLines, hasLength(1));
+      expect(await call.live.isSavedAlone, isTrue);
+    });
+
+    test(
+      'should be saved under the same ID when the first try fails',
+      () async {
+        final call = await _Call.start();
+        call.gateway
+          ..addedMessageId = 1
+          ..addError = const ChatGatewayUnavailableException('Gone');
+        call.userSays('How far is Mars?');
+        await call.endCall();
+
+        call.gateway.addError = null;
+        await call.loseConnection();
+        await call.reconnect();
+
+        final ids = [
+          for (final added in call.gateway.addedLines) added.clientMessageId,
+        ];
+        expect(ids, [isNotNull, ids.first]);
+        expect(await call.live.isSavedAlone, isTrue);
+      },
+    );
+
+    test('should count as read, but not with an answer that is on its '
+        'way', () async {
+      for (final isHermesWorking in [false, true]) {
+        final call = await _Call.start();
+        call.gateway.addedMessageId = 7;
+        await call.hear([_message(_answered(5, 'Hi'))]);
+        await call.stack.service.markRead(_chat, 5);
+        if (isHermesWorking) await call.hear([_started('typed')]);
+        call.userSays('How far is Mars?');
+
+        await call.endCall();
+
+        expect(await call.readThrough, isHermesWorking ? 5 : 7);
+      }
+    });
+
+    test('should not go to another Hermes', () async {
+      final call = await _Call.start();
+      call.userSays('How far is Mars?');
+      await call.loseConnection();
+      await call.live.close();
+
+      await call.stack.service.disconnect();
+      await call.reconnect();
+
+      expect(call.gateway.addedLines, isEmpty);
+      expect(await call.live.isSavedAlone, isFalse);
+    });
+
+    test('should not bring back a chat that was deleted meanwhile', () async {
+      final call = await _Call.start();
+      call.userSays('How far is Mars?');
+      await call.hear([
+        ChatConversationEvent(
+          conversationId: _chat,
+          action: ChatConversationAction.deleted,
+          timestamp: _now,
+        ),
+      ]);
+
+      expect(await call.endCall(), isEmpty);
     });
 
     test(

@@ -422,14 +422,32 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   final resumedUploads = <String>[];
   ChatException? downloadError;
 
-  final addedLines = <({String conversationId, List<SpokenLine> lines})>[];
+  final addedLines =
+      <
+        ({
+          String conversationId,
+          List<SpokenLine> lines,
+          String? clientMessageId,
+        })
+      >[];
+
+  /// What Hermes answers to the next [addSpokenLines].
+  int? addedMessageId;
+  ChatException? addError;
 
   @override
-  Future<void> addSpokenLines({
+  Future<int?> addSpokenLines({
     required String conversationId,
     required List<SpokenLine> lines,
+    String? clientMessageId,
   }) async {
-    addedLines.add((conversationId: conversationId, lines: lines));
+    addedLines.add((
+      conversationId: conversationId,
+      lines: lines,
+      clientMessageId: clientMessageId,
+    ));
+    if (addError case final error?) throw error;
+    return addedMessageId;
   }
 
   @override

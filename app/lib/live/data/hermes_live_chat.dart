@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
@@ -25,6 +26,7 @@ const _settleDelay = Duration(seconds: 3);
 
 final class HermesLiveChat._({
   required final ChatService _service,
+  required final ChatIdGenerator _idGenerator,
   @override required final String conversationId,
   required final Timer Function(Duration, void Function()) _startTimer,
   required final String Function(ActivityStep step) _describeStep,
@@ -77,6 +79,7 @@ final class HermesLiveChat._({
     required String Function(ActivityStep step) describeStep,
   }) async => HermesLiveChat._(
     service: service,
+    idGenerator: idGenerator,
     conversationId: conversationId ?? idGenerator.nextConversationId(),
     startTimer: startTimer,
     describeStep: describeStep,
@@ -100,6 +103,8 @@ final class HermesLiveChat._({
   final _asking = <SpokenRequest>[];
   List<SpokenLine> _talk = const [];
   bool _hasAskedHermes = false;
+  bool _isDeleted = false;
+  final _isSavedAlone = Completer<bool>();
   Map<String, OutboxMessage> _unsent = const {};
 
   /// Held back while it isn't known what happened before them.
@@ -134,6 +139,9 @@ final class HermesLiveChat._({
 
   @override
   Stream<LiveChatEvent> get events => _events.stream;
+
+  @override
+  Future<bool> get isSavedAlone => _isSavedAlone.future;
 
   bool get _isConnected =>
       _service.connectionState == ChatGatewayConnectionState.connected;
@@ -460,11 +468,30 @@ final class HermesLiveChat._({
     unawaited(_events.close());
   }
 
-  /// A call without a request to Hermes leaves no trace in the chat.
   void _saveRest() {
-    final lines = newestLines([..._unsavedLines, ..._spoken.takeRest().lines]);
-    if (!_hasAskedHermes || lines.isEmpty) return;
-    unawaited(_service.addSpokenLines(conversationId, lines));
+    if (_isSavedAlone.isCompleted) return;
+    final lines = [..._unsavedLines, ..._spoken.takeRest().lines];
+    if (!_hasAskedHermes) return _isSavedAlone.complete(_saveCall(lines));
+    _isSavedAlone.complete(false);
+    if (lines.isEmpty) return;
+    unawaited(_service.addEndOfCall(conversationId, newestLines(lines)));
+  }
+
+  Future<bool> _saveCall(List<SpokenLine> lines) async {
+    if (_isDeleted || !lines.any((line) => line.isUser)) return false;
+    final mayMissReply = _missedEvents != null || _follower.isHermesWorking;
+    var isSaved = false;
+    for (var start = 0; start < lines.length; start += maxLines) {
+      final messageId = await _service.addCall(
+        conversationId,
+        _idGenerator.nextClientMessageId(),
+        lines.sublist(start, math.min(start + maxLines, lines.length)),
+      );
+      if (messageId == null) return isSaved;
+      isSaved = true;
+      if (!mayMissReply) _follower.onCallSaved(messageId);
+    }
+    return isSaved;
   }
 
   void _emit(LiveChatEvent event) {
@@ -632,6 +659,7 @@ final class HermesLiveChat._({
 
   void _onDeleted(String deletedId) {
     if (deletedId != conversationId) return;
+    _isDeleted = true;
     _follower.onDeleted();
     _showPhoneTask();
   }

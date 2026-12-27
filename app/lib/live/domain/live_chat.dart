@@ -31,8 +31,13 @@ typedef LookFirst = Future<LookAnswer> Function(
 /// Takes what the user asks for in one call into the chat, and brings back what
 /// Hermes does there.
 abstract interface class LiveChat() {
-  /// The chat only exists once something was handed over in it.
+  /// A new chat only exists once something was handed over in it or the call
+  /// is saved.
   String get conversationId;
+
+  /// Completes some time after [close], with whether a call in which Hermes was
+  /// asked nothing is in the chat now. False for any other call.
+  Future<bool> get isSavedAlone;
 
   /// For a single listener. Holds back what happens before that.
   Stream<LiveChatEvent> get events;

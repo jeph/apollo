@@ -1110,7 +1110,11 @@ def _message(
 
 
 def _with_notes(words: str, access_note: str | None = None) -> str:
-    notes = [hermes_persistence.LIVE_STEER_NOTE, access_note, live_context.note(())]
+    notes = [
+        hermes_persistence.LIVE_STEER_NOTE,
+        access_note,
+        live_context.note((), live_context.Occasion.HEARD),
+    ]
     return "\n".join([*filter(None, notes), words])
 
 
@@ -1239,7 +1243,10 @@ class TestLiveRequests:
         await adapter.disconnect()
 
         [(_, content)] = gateway.steers
-        assert live_context.note(spoken) in content.splitlines()
+        assert (
+            live_context.note(spoken, live_context.Occasion.HEARD)
+            in content.splitlines()
+        )
         assert hermes_persistence.steering_from_content(
             content, "conv-1", marked=False
         ) == hermes_persistence.SteeringMessage("Delete it. Yes.", ("msg-2",))
@@ -1257,7 +1264,9 @@ class TestLiveRequests:
         await gateway.adapter.disconnect()
 
         [(_, content)] = gateway.steers
-        assert live_context.note((), was_typed=True) in content.splitlines()
+        assert (
+            live_context.note((), live_context.Occasion.TYPED) in content.splitlines()
+        )
         assert hermes_persistence.steering_from_content(
             content, "conv-1", marked=False
         ) == hermes_persistence.SteeringMessage(_WORDS, ("msg-2",))

@@ -213,7 +213,13 @@ class _ApolloAdapterCore:
     def screen_access(self, client_message_id: str) -> screen_notes.Access | None:
         return self._screen_offers.screen_access(client_message_id)
 
-    def call_note(self, client_message_id: str) -> str | None:
+    def call_note(self, conversation_id: str, client_message_id: str) -> str | None:
+        """Write what Hermes has to know at the start of a turn about earlier talk."""
+        untold = self.runtime.chat_service.take_untold_talk(conversation_id)
+        self._call_notes.add_earlier(
+            client_message_id,
+            [call_context.SpokenTurn(line.speaker, line.text) for line in untold],
+        )
         return self._call_notes.call_note(client_message_id)
 
     async def disconnect(self) -> None:
@@ -247,7 +253,10 @@ class _ApolloAdapterCore:
         if message.from_live:
             self._call_notes.remember(
                 message.client_message_id,
-                call_context.note(message.call_context, was_typed=message.was_typed),
+                message.call_context,
+                call_context.Occasion.TYPED
+                if message.was_typed
+                else call_context.Occasion.HEARD,
             )
         source = self._host.build_inbound_source(
             message.conversation_id, message.client_message_id, message.sender
@@ -824,8 +833,8 @@ class ApolloAdapterMixin:
     def screen_access(self, client_message_id: str) -> screen_notes.Access | None:
         return self._apollo_core.screen_access(client_message_id)
 
-    def call_note(self, client_message_id: str) -> str | None:
-        return self._apollo_core.call_note(client_message_id)
+    def call_note(self, conversation_id: str, client_message_id: str) -> str | None:
+        return self._apollo_core.call_note(conversation_id, client_message_id)
 
     def is_ready_for_dispatch(self) -> bool:
         return bool(self._running and self._message_handler is not None)

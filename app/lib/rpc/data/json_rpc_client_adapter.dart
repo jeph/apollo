@@ -382,17 +382,22 @@ final class JsonRpcClientAdapter(
   );
 
   @override
-  Future<void> addSpokenLines({
+  Future<int?> addSpokenLines({
     required String conversationId,
     required List<SpokenLine> lines,
-  }) => _callTyped(
-    WireRequest.addSpokenLines(
-      AddSpokenLinesParams(
-        conversationId: conversationId,
-        lines: [for (final line in lines) spokenLineToWire(line)],
+    String? clientMessageId,
+  }) async {
+    final result = await _callTyped(
+      WireRequest.addSpokenLines(
+        AddSpokenLinesParams(
+          conversationId: conversationId,
+          lines: [for (final line in lines) spokenLineToWire(line)],
+          clientMessageId: clientMessageId,
+        ),
       ),
-    ),
-  );
+    );
+    return result.messageId;
+  }
 
   @override
   Future<bool> cancelQueued({

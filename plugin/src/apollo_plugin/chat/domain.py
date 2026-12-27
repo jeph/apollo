@@ -171,6 +171,12 @@ class MessageStore(Protocol):
         self, conversation_id: str, lines: tuple[talk.SpokenLine, ...]
     ) -> talk.SpokenLinesEvent | None: ...
 
+    def keep_untold_talk(
+        self, conversation_id: str, lines: tuple[talk.SpokenLine, ...]
+    ) -> None: ...
+
+    def take_untold_talk(self, conversation_id: str) -> tuple[talk.SpokenLine, ...]: ...
+
 
 class ClientMessageDedupStore(Protocol):
     def try_record(self, client_message_id: str, created_at: dt.datetime) -> bool: ...
@@ -535,13 +541,48 @@ class ChatService:
             )
 
     async def add_spoken_lines(
-        self, conversation_id: str, lines: tuple[talk.SpokenLine, ...]
-    ) -> None:
-        event = self._messages.append_spoken_lines(
-            validate_conversation_id(conversation_id), lines
+        self,
+        conversation_id: str,
+        lines: tuple[talk.SpokenLine, ...],
+        *,
+        client_message_id: str | None = None,
+    ) -> int | None:
+        """Add the end of a call to the newest message, a whole call as its own."""
+        validate_conversation_id(conversation_id)
+        if client_message_id is not None:
+            return await self._add_call(conversation_id, lines, client_message_id)
+        event = self._messages.append_spoken_lines(conversation_id, lines)
+        if event is None:
+            return None
+        self._messages.keep_untold_talk(conversation_id, lines)
+        await self._event_publisher.publish_spoken_lines(event)
+        return event.message_id
+
+    async def _add_call(
+        self,
+        conversation_id: str,
+        lines: tuple[talk.SpokenLine, ...],
+        client_message_id: str,
+    ) -> int | None:
+        validate_client_message_id(client_message_id)
+        is_retry = self._messages.contains_client(client_message_id)
+        call = self._messages.save(
+            ChatMessageEvent(
+                conversation_id=conversation_id,
+                role=MessageRole.USER,
+                content="",
+                timestamp_ms=self._now_ms(),
+                client_message_id=client_message_id,
+                spoken_lines=lines,
+            )
         )
-        if event is not None:
-            await self._event_publisher.publish_spoken_lines(event)
+        if not is_retry:
+            self._messages.keep_untold_talk(conversation_id, lines)
+            await self._event_publisher.publish_message(call)
+        return call.message_id
+
+    def take_untold_talk(self, conversation_id: str) -> tuple[talk.SpokenLine, ...]:
+        return self._messages.take_untold_talk(conversation_id)
 
     def pending_messages(self) -> tuple[ChatMessageEvent, ...]:
         return tuple(self._pending_messages.values())

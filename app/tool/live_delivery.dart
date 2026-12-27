@@ -158,6 +158,9 @@ final class _RemoteChat implements LiveChat {
   String get conversationId => 'voice-cases';
 
   @override
+  Future<bool> get isSavedAlone async => false;
+
+  @override
   Stream<LiveChatEvent> get events => _events.stream;
 
   @override

@@ -26,6 +26,7 @@ from apollo_plugin.chat import (
     search_index,
     sqlalchemy_store,
     sync_adapter,
+    talk,
 )
 from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.credentials import crypto_adapter, file_store
@@ -888,6 +889,40 @@ class TestScreenOverNoise:
                 "message_id": shown["params"]["message_id"],
                 "lines": [*asked, thanks],
             }
+
+    async def test_should_save_a_call_without_a_request_once_and_keep_it_for_hermes(
+        self, harness: _RpcHarness
+    ) -> None:
+        lines: list[dict[str, object]] = [
+            {"speaker": "user", "text": "Who built the Eiffel Tower? 🗼"},
+            {"speaker": "voice", "text": "Gustave Eiffel's company."},
+        ]
+        call = {
+            "conversation_id": "tower",
+            "lines": lines,
+            "client_message_id": "call-1",
+        }
+
+        async with asyncio.timeout(5):
+            phone, _ = await _connect_client(harness, device_id="phone-a")
+            shown = await _request(phone, "add_spoken_lines", call)
+            saved = await _recv_json(phone)
+            retried = await _request(phone, "add_spoken_lines", call)
+
+        assert (shown["method"], shown["params"]["role"]) == ("message", "user")
+        assert (shown["params"]["content"], shown["params"]["spoken_lines"]) == (
+            "",
+            lines,
+        )
+        message_id = shown["params"]["message_id"]
+        assert saved["result"] == retried["result"] == {"message_id": message_id}
+        assert harness.dispatcher.dispatched == []
+        assert harness.chat_service.take_untold_talk("tower") == (
+            talk.SpokenLine(
+                live_context.Speaker.USER, "Who built the Eiffel Tower? 🗼"
+            ),
+            talk.SpokenLine(live_context.Speaker.VOICE, "Gustave Eiffel's company."),
+        )
 
 
 class TestInboxReplies:

@@ -137,6 +137,23 @@ class TestSqlAlchemyMessageStore:
         ]
         assert store.append_spoken_lines("deleted", (thanks,)) is None
 
+    def test_should_hand_out_untold_talk_of_a_chat_once_and_in_order(
+        self, store: message_store.SqlAlchemyMessageStore
+    ) -> None:
+        first, second, other, deleted = (
+            talk.SpokenLine(_USER, text) for text in ("Olá 🚆", "Mars?", "Hi", "Bye")
+        )
+        store.keep_untold_talk("one", (first,))
+        store.keep_untold_talk("two", (other,))
+        store.keep_untold_talk("one", (second,))
+        store.keep_untold_talk("deleted", (deleted,))
+        store.delete("deleted")
+
+        assert store.take_untold_talk("one") == (first, second)
+        assert store.take_untold_talk("one") == ()
+        assert store.take_untold_talk("two") == (other,)
+        assert store.take_untold_talk("deleted") == ()
+
     async def test_should_record_concurrent_retries_once(
         self, store: message_store.SqlAlchemyMessageStore
     ) -> None:

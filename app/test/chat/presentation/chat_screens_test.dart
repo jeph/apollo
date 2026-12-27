@@ -865,6 +865,42 @@ void main() {
       expect(find.byIcon(Icons.graphic_eq_rounded), findsNWidgets(2));
     });
 
+    testWidgets('should show a Live call without a request below the chat, and '
+        'by its first words in the list', (tester) async {
+      await tester.pumpWidget(buildChatShell(stack));
+      await settleLiveStreams(tester);
+      stack.controller.openConversation('mars');
+      stack.gatewayClient.emitEvent(
+        ChatIncomingMessageEvent(
+          IncomingChatMessage(
+            conversationId: 'mars',
+            role: ChatMessageRole.user,
+            content: '',
+            spokenLines: const [
+              (isUser: true, isRequest: false, text: 'How far is Mars?'),
+              (isUser: false, isRequest: false, text: 'It depends.'),
+              (isUser: true, isRequest: false, text: 'Thanks'),
+            ],
+            createdAt: stack.clock.now(),
+            serverMessageId: 1,
+          ),
+        ),
+      );
+      await settleLiveStreams(tester, settleAnimations: false);
+
+      final bubbles = tester.widgetList<SelectableText>(
+        find.byType(SelectableText),
+      );
+      expect(
+        [for (final bubble in bubbles) bubble.data],
+        ['How far is Mars?', 'It depends.', 'Thanks'],
+      );
+      final chat = await tester.runAsync(
+        () => stack.service.watchConversation('mars').first,
+      );
+      expect(chat?.latestMessagePreview, 'How far is Mars?');
+    });
+
     testWidgets('should move only the steers added to context into chat', (
       tester,
     ) async {

@@ -98,11 +98,14 @@ class ChatRpcAdapter:
 
     async def handle_add_spoken_lines(
         self, request: rpc_domain.AddSpokenLinesRequest
-    ) -> None:
+    ) -> rpc_domain.AddSpokenLinesResponse:
         with _rpc_errors():
-            await self._chat_service.add_spoken_lines(
-                request.conversation_id, request.lines
+            message_id = await self._chat_service.add_spoken_lines(
+                request.conversation_id,
+                request.lines,
+                client_message_id=request.client_message_id,
             )
+        return rpc_domain.AddSpokenLinesResponse(message_id)
 
     async def handle_stop(
         self,

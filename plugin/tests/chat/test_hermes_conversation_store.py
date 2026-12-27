@@ -13,8 +13,10 @@ from apollo_plugin.chat import (
     conversations,
     hermes_conversation_store,
     message_store,
+    talk,
 )
 from apollo_plugin.chat import domain as chat_domain
+from apollo_plugin.live import call_context
 
 if TYPE_CHECKING:
     import pathlib
@@ -136,6 +138,38 @@ class TestHermesConversationStore:
                 updated_at_ms=1_700_000_100_000,
             ),
         )
+
+    async def test_should_list_and_delete_a_call_that_hermes_knows_nothing_of(
+        self, tmp_path: pathlib.Path, messages: message_store.SqlAlchemyMessageStore
+    ) -> None:
+        adapter = hermes_conversation_store.HermesConversationStore(
+            tmp_path,
+            persistence=hermes_store.persistence(hermes_store.Sessions([])),
+            messages=messages,
+            route_cleaner=stubs.UNUSED,
+        )
+        messages.save(
+            chat_domain.ChatMessageEvent(
+                conversation_id="call",
+                role=chat_domain.MessageRole.USER,
+                content="",
+                timestamp_ms=1,
+                spoken_lines=(
+                    talk.SpokenLine(call_context.Speaker.VOICE, "Hey!"),
+                    talk.SpokenLine(call_context.Speaker.USER, "How  far\nis Mars?"),
+                    talk.SpokenLine(call_context.Speaker.USER, "Thanks"),
+                ),
+            )
+        )
+
+        [summary] = await adapter.list_conversations()
+
+        assert (summary.title, summary.latest_message_preview) == (
+            None,
+            "How far is Mars?",
+        )
+        assert await adapter.delete_conversation("call")
+        assert await adapter.list_conversations() == ()
 
     async def test_should_ignore_hermes_sessions_without_any_apollo_messages(
         self, tmp_path: pathlib.Path, messages: message_store.SqlAlchemyMessageStore
