@@ -75,6 +75,29 @@ class LivePlaceTest {
     }
 
     @Test
+    fun shouldLeaveTheBubbleWhereItWasDroppedWhenTheCallEnds() {
+        val ownPlace = DockPlace(rightEdge = true, 0.7f)
+        val place = LivePlace.next(store, chats = null)
+        place.rest(isInFront = false, screenHeight = 884f)
+        place.moveTo(rightEdge = false, verticalPosition = 0.3f)
+
+        place.leaveTo { ownPlace }
+
+        assertFalse(ownPlace.rightEdge)
+        assertEquals(0.3f, ownPlace.verticalPosition, 0f)
+    }
+
+    @Test
+    fun shouldNotMoveTheBubbleForACallThatOnlyTheSheetShowed() {
+        val ownPlace = DockPlace(rightEdge = false, 0.7f)
+
+        LivePlace.next(store, chats = null).leaveTo { ownPlace }
+
+        assertFalse(ownPlace.rightEdge)
+        assertEquals(0.7f, ownPlace.verticalPosition, 0f)
+    }
+
+    @Test
     fun shouldKeepFollowingTheChatBubblesUntilItIsDragged() {
         val place = LivePlace.next(store, DockPlace(rightEdge = true, 0.47f))
         place.moveTo(place.rightEdge, place.verticalPosition)

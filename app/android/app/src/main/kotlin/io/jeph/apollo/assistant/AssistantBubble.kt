@@ -86,6 +86,7 @@ internal class AssistantBubble(
         set(value) {
             if (field?.live != value?.live) app.assistant.orb.live = value?.live
             if (value == null) hangingUp = false
+            if (value?.live == null) livePlace?.leaveTo(::ownPlace)
             livePlace = value?.live?.let { livePlace ?: LivePlace.next(livePlaces, chats) }
             field = value
             refresh()
@@ -280,8 +281,6 @@ internal class AssistantBubble(
 
     private fun act(gesture: BubbleGesture) {
         if (gesture == BubbleGesture.HANG_UP) {
-            // The bubble would otherwise jump to where it was before the call.
-            livePlace?.let { ownPlace.moveTo(it.rightEdge, it.verticalPosition) }
             dismissed = false
             outlivesCall = true
         }

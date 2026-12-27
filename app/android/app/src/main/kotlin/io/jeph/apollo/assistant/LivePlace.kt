@@ -28,8 +28,14 @@ internal class LivePlace private constructor(
     verticalPosition: Float,
     private var dropped: Boolean
 ) : DockPlace(rightEdge, verticalPosition) {
-    /** Leaves the text field free while Apollo [isInFront], unless the user dropped it before. */
+    private var shown = false
+
+    /**
+     * Shows the bubble here. That leaves the text field free while Apollo [isInFront], unless the
+     * user dropped the bubble before.
+     */
     fun rest(isInFront: Boolean, screenHeight: Float) {
+        shown = true
         if (dropped) return
         super.moveTo(rightEdge, if (isInFront) aboveTextField(screenHeight) else BOTTOM)
     }
@@ -39,6 +45,11 @@ internal class LivePlace private constructor(
         dropped = true
         super.moveTo(rightEdge, verticalPosition)
         store.save(this)
+    }
+
+    /** Keeps the bubble where it is when the call ends, unless a sheet hid it all along. */
+    fun leaveTo(ownPlace: () -> DockPlace) {
+        if (shown) ownPlace().moveTo(rightEdge, verticalPosition)
     }
 
     companion object {
