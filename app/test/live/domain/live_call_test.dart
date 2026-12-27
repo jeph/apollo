@@ -216,7 +216,7 @@ void main() {
       await call.setOnHold(onHold: true);
 
       expect((voice.isMuted, voice.isAudible), (true, false));
-      expect(call.state.bubble.isMuted, isTrue);
+      expect(call.state.bubble.isOnHold, isTrue);
     });
 
     test('should go on afterwards', () async {
@@ -376,6 +376,7 @@ void main() {
       expect(call.state.bubble, (
         look: LiveLook.talking,
         isMuted: false,
+        isOnHold: false,
         isHermesWorking: true,
       ));
 
@@ -383,6 +384,7 @@ void main() {
       expect(call.state.bubble, (
         look: LiveLook.resultNext,
         isMuted: false,
+        isOnHold: false,
         isHermesWorking: false,
       ));
     });
@@ -398,6 +400,7 @@ void main() {
       expect(call.state.bubble, (
         look: LiveLook.resting,
         isMuted: true,
+        isOnHold: false,
         isHermesWorking: true,
       ));
 
@@ -405,6 +408,7 @@ void main() {
       expect(call.state.bubble, (
         look: LiveLook.resultNext,
         isMuted: false,
+        isOnHold: false,
         isHermesWorking: false,
       ));
     });

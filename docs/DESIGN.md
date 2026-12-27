@@ -463,7 +463,7 @@ Calls from the app:
 | `rename`, `delete` | Manage a conversation |
 | `share_screen` | The answer to a `screen_request`: the picture, the element list or both, or why there is neither. Only the connection that was asked can answer |
 | `report_phone_action` | How an action that Hermes asked for with `phone_action` ended, with the new element list. Only the connection that was asked can answer |
-| `start_live` | Start a Live call: passes the phone's WebRTC offer to OpenAI and returns the answer |
+| `start_live` | Start a Live call: passes the phone's WebRTC offer to OpenAI, with the latest messages of the chat if the call goes on in one, and returns the answer |
 | `live_status` | Whether Hermes is signed in for Live, and which voices there are |
 | `look_at_screen` | One picture of the shared screen, answered with a note or the answer to a question |
 | `check_telling` | Whether the user heard all of an interrupted Live result |
@@ -752,6 +752,8 @@ flowchart LR
 - Hermes does the work, as in any chat. The voice has no tools. It hands over a request, and the phone sends it as a normal message marked as spoken. So the relay, the history, approvals and phone control work as they do for typed messages.
 - The voice can't word a request. The hand-off holds only the user's last words, so the app adds up to ten earlier turns of the call for Hermes. The chat shows only the user's words.
 - The voice also has no way to call the app. It says fixed phrases instead, such as "Hermes, stop." or "Can you show me?", and the app acts on those. A phrase that it is reading from the screen or from a result doesn't count.
+- Typed messages go straight to Hermes, so that the user decides who answers. The voice gets a quiet note of them, and Hermes gets what was said just before.
+- At the start of a call, the plugin gives the voice the newest whole messages of the chat, up to a fixed size, and says when older ones are left out. A summary would need another model and could drop what matters.
 - Provider code stays in one adapter on each side. The rest of the app knows only events such as listening, talking and "hand this over".
 
 **Joining a call.** The phone makes the WebRTC offer, and the plugin passes it to OpenAI with Hermes's ChatGPT sign-in and returns the answer.
@@ -776,7 +778,7 @@ flowchart LR
 - Text on the screen can be written to give an assistant orders. The model lists such text first and the plugin removes it from the notes. That lowers the risk but doesn't remove it.
 - This is separate from `look_at_screen`, where Hermes gets the picture.
 
-**Looks.** Text has a card and Live has only the bubble, so that the app underneath stays usable. The bubble shows who is talking and whether Hermes works. Buttons appear only for an approval and when the user taps the bubble, for the microphone, sharing the screen and hanging up. That button leaves the bubble on the screen, and the X removes it. The call needs a foreground service with a notification, which is also the way to hang up where Android hides the bubble.
+**Looks.** Text has a card and Live has only the bubble, so that the app underneath stays usable. The bubble shows who is talking and whether Hermes works. Buttons appear only for an approval and when the user taps the bubble, for the chat, the microphone, sharing the screen and hanging up. That button leaves the bubble on the screen, and the X removes it. The call needs a foreground service with a notification, which is also the way to hang up where Android hides the bubble.
 
 **What is stored where.**
 
@@ -792,7 +794,7 @@ flowchart LR
 
 **Limits.** They are constants in the app and the plugin, mostly chosen from real calls.
 
-- A quiet call ends after two minutes, so that a forgotten one doesn't go on listening. Neither a playing video nor a blinking cursor on a shared screen counts as activity.
+- A quiet call ends after two minutes, so that a forgotten one doesn't go on listening. Typing and touching the assistant count as activity. Neither a playing video nor a blinking cursor on a shared screen counts as activity.
 - A call may be without a connection for 15 seconds. WebRTC needs a few more to notice.
 - Results over 300 characters are told as a summary. The voice reads about 15 characters a second.
 - The fast model gets at most 3 seconds to judge an interrupted result and 8 for a question about the screen. After that the result counts as not told, and the question goes to Hermes.

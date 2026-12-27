@@ -93,6 +93,7 @@ internal class AssistantBubble(
         }
     private val allowed get() = service != null && Settings.canDrawOverlays(app)
 
+    private val isChatOn get() = look?.isChatOn == true
     private val isLive get() = look?.live != null
     private val keepsChat get() = look?.keepsChat == true
 
@@ -173,7 +174,7 @@ internal class AssistantBubble(
             side.hide()
             view?.let {
                 it.hide()
-                app.assistant.orb.settleLive()
+                if (!behindSheet) app.assistant.orb.settleLive()
             }
             return
         }
@@ -237,7 +238,7 @@ internal class AssistantBubble(
                     }
                 }
                 setOnClickListener {
-                    if (look?.live == null) openSheet() else side.toggleButtons()
+                    if (look?.live == null || isChatOn) openSheet() else side.toggleButtons()
                 }
             }
 
@@ -248,6 +249,7 @@ internal class AssistantBubble(
                 super.onInitializeAccessibilityNodeInfo(info)
                 look?.live?.let {
                     info.nameLiveActions(
+                        chatButton(context, isChatOn),
                         it.muteButton(context),
                         sharingButton,
                         hangUpButton(context)
@@ -258,7 +260,7 @@ internal class AssistantBubble(
             override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
                 val gesture = when (action) {
                     R.id.toggle_mute -> BubbleGesture.TOGGLE_MUTE
-                    R.id.open_live_chat -> BubbleGesture.OPEN_CHAT
+                    R.id.toggle_chat -> BubbleGesture.TOGGLE_CHAT
                     R.id.toggle_sharing -> sharingButton?.gesture
                     R.id.hang_up -> BubbleGesture.HANG_UP
                     else -> null

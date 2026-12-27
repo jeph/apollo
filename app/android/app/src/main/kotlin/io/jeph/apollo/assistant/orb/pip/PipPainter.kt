@@ -25,6 +25,7 @@ internal class PipPainter(resources: Resources) {
         shader.setFloatUniform("news", motion.news)
         shader.setFloatUniform("light", motion.light)
         shader.setFloatUniform("mute", motion.mute)
+        shader.setFloatUniform("grey", motion.grey)
         shader.setFloatUniform("listening", motion.listening)
         shader.setFloatUniform("talking", motion.talking)
         shader.setFloatUniform("heard", motion.heard)

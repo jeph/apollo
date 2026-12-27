@@ -41,6 +41,7 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   int appOpenings = 0;
   int captures = 0;
   final List<Uri> links = [];
+  final List<String> messages = [];
   bool opensLinks = true;
 
   void emit(AssistantEvent event) => _events.add(event);
@@ -92,6 +93,12 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   Future<void> openAppSettings() async {
     _throwFailure();
     appSettingsOpenings++;
+  }
+
+  @override
+  Future<void> showMessage(String text) async {
+    _throwFailure();
+    messages.add(text);
   }
 
   @override

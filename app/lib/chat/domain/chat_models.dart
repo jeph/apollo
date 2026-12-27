@@ -12,6 +12,10 @@ typedef SpokenTurn = ({bool isUser, String text});
 /// what Hermes was asked, not only talk with the voice.
 typedef SpokenLine = ({bool isUser, bool isRequest, String text});
 
+/// What was said in a call before a message: what Hermes needs to know of it,
+/// and what the chat shows.
+typedef SpokenBefore = ({List<SpokenTurn> context, List<SpokenLine> lines});
+
 typedef SyncPosition = ({String? conversationCursor, int inboxRevision});
 
 enum OutboxMessageStatus { pending, sending, failed }
@@ -308,8 +312,11 @@ final class OutboxMessage({
   /// Whether Hermes may try to operate that phone.
   final bool canControlPhone = false,
 
-  /// Whether the user said this in a Live call.
+  /// Whether the user asked this in a Live call.
   final bool fromLive = false,
+
+  /// Whether the user typed it there instead of saying it.
+  final bool wasTyped = false,
   List<SpokenTurn> callContext = const [],
   List<SpokenLine> spokenLines = const [],
   final OutboxMessageStatus status = OutboxMessageStatus.pending,
@@ -353,6 +360,7 @@ final class OutboxMessage({
     canShowScreen,
     canControlPhone,
     fromLive,
+    wasTyped,
     callContext,
     spokenLines,
     status,
@@ -365,7 +373,7 @@ final class OutboxMessage({
       'OutboxMessage(clientMessageId: $clientMessageId, '
       'conversationId: $conversationId, inboxCardId: $inboxCardId, '
       'canShowScreen: $canShowScreen, canControlPhone: $canControlPhone, '
-      'fromLive: $fromLive, status: $status, '
+      'fromLive: $fromLive, wasTyped: $wasTyped, status: $status, '
       'attemptCount: $attemptCount)';
 }
 

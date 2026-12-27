@@ -9,6 +9,9 @@ final class const RpcCallStarter(
   required final String Function() _language,
   required final Future<String?> Function() _timeZone,
   required final String Function() _agentName,
+
+  /// The chat that the call goes on in.
+  required final String? _conversationId,
 }) implements CallStarter {
   @override
   Future<String> answer(String offer, {String? voice}) async {
@@ -21,6 +24,7 @@ final class const RpcCallStarter(
         language: _language(),
         timeZone: await _timeZone(),
         agentName: _agentName(),
+        conversationId: _conversationId,
       );
     } on ApolloRpcException catch (error) {
       throw switch (error) {

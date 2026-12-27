@@ -1,22 +1,31 @@
 from __future__ import annotations
 
-from apollo_plugin.live import domain
+from apollo_plugin.live import domain, earlier_chat
 from apollo_plugin.rpc import domain as rpc_domain
 
 
 class LiveRpcAdapter:
-    def __init__(self, live: domain.LiveService) -> None:
+    def __init__(
+        self, live: domain.LiveService, chats: earlier_chat.ChatReader
+    ) -> None:
         self._live = live
+        self._chats = chats
 
     async def handle_start_live(
         self, request: rpc_domain.StartLiveRequest
     ) -> rpc_domain.StartLiveResponse:
+        earlier = (
+            earlier_chat.NO_CHAT
+            if request.conversation_id is None
+            else await self._chats.read_latest(request.conversation_id)
+        )
         offer = domain.Offer(
             sdp=request.offer_sdp,
             voice=request.voice,
             language=request.language,
             time_zone=request.time_zone,
             agent_name=request.agent_name,
+            earlier=earlier,
         )
         try:
             call = await self._live.start(offer)

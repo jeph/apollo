@@ -21,13 +21,16 @@ internal class ClassicFigure(resources: Resources) : BubbleFigure {
         set(value) {
             field = value
             motion.droplet.working = value?.isHermesWorking == true
-            motion.muted = value?.isMuted == true
+            motion.onHold = value?.isOnHold == true
+            motion.muted = value?.isMuted == true && !motion.onHold
             motion.lit = value?.lit == true
             if (value?.look == LiveLook.RESULT_NEXT) motion.droplet.land()
         }
     override val settled by motion::settled
     override val frameRate by motion::frameRate
-    override val sharingBadge = BadgePlace(x = -22f, y = 22f, radius = 14f)
+
+    /** The mute sign takes the lower place first. */
+    override val sharingBadge get() = if (motion.muted) UPPER_PLACE else LOWER_PLACE
 
     override fun hear(user: Float, voice: Float) {
         motion.userLevel = user
@@ -49,5 +52,11 @@ internal class ClassicFigure(resources: Resources) : BubbleFigure {
             painter.draw(this, side, motion, live.reach)
         }
         if (motion.grey > 0f) muteBadge.draw(canvas, place, motion.grey)
+        if (motion.muteSign > 0f) {
+            muteBadge.drawSign(canvas, place.at(LOWER_PLACE, -motion.facing), motion.muteSign)
+        }
     }
 }
+
+private val LOWER_PLACE = BadgePlace(x = -22f, y = 22f, radius = 14f)
+private val UPPER_PLACE = BadgePlace(x = -22f, y = -22f, radius = 14f)

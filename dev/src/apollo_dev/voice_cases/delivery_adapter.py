@@ -70,6 +70,9 @@ class AppDelivery:
     def note(self, text: str) -> None:
         self._command("note", text=text)
 
+    def type(self, text: str) -> None:
+        self._command("type", text=text)
+
     def screen(self, step: domain.Screen) -> None:
         match step.event:
             case "show":

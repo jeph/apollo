@@ -501,6 +501,7 @@ void main() {
         canShowScreen: true,
         canControlPhone: true,
         fromLive: true,
+        wasTyped: true,
         callContext: const [
           (isUser: true, text: 'I am late 🙈'),
           (isUser: false, text: 'Text "Ana"?'),

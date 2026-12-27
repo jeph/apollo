@@ -77,6 +77,8 @@ class Delivery(Protocol):
 
     def note(self, text: str) -> None: ...
 
+    def type(self, text: str) -> None: ...
+
     def screen(self, step: domain.Screen) -> None: ...
 
     def hang_up(self) -> None: ...
@@ -102,6 +104,7 @@ class Performance:
         self._entries: list[domain.Entry] = []
         self._started_at = 0.0
         self._hand_offs: list[str] = []
+        self._requests: list[str] = []
         self._talking: set[object] = set()
         self._turn_began_at = 0.0
         self._sound_at = 0.0
@@ -169,7 +172,7 @@ class Performance:
     def _act(
         self,
         index: int,
-        step: domain.Say | domain.Deliver | domain.Note | domain.Screen,
+        step: domain.Say | domain.Type | domain.Deliver | domain.Note | domain.Screen,
     ) -> None:
         match step:
             case domain.Say():
@@ -177,6 +180,10 @@ class Performance:
                 self._said_at = self._at
                 self._user_until = self._at + seconds
                 self._write("step", {"step": index, "seconds": seconds})
+            case domain.Type():
+                self._write("step", {"step": index})
+                self._requests.append(step.text)
+                self._delivery.type(step.text)
             case domain.Deliver():
                 self._write("step", {"step": index})
                 self._deliver(step)
@@ -191,10 +198,10 @@ class Performance:
     def _deliver(self, step: domain.Deliver) -> None:
         request: str | None = None
         if step.answers is not None:
-            if step.answers > len(self._hand_offs):
-                msg = f"hand-off {step.answers} came later than its result"
+            if step.answers > len(self._requests):
+                msg = f"request {step.answers} came later than its result"
                 raise CallFailedError(msg)
-            request = self._hand_offs[step.answers - 1]
+            request = self._requests[step.answers - 1]
         news_id = str(len(self._delivered) + 1)
         self._delivered.add(news_id)
         self._openings.append(step.text[:_OPENING_LETTERS] or _APPROVAL_OPENING)
@@ -274,6 +281,7 @@ class Performance:
                 "item": {"content": [{"text": str(text)}, *_]},
             }:
                 self._hand_offs.append(text)
+                self._requests.append(text)
             case {"type": "session.closed"}:
                 if not self._has_hung_up:
                     reason = f"the call ended early: {event.get('reason')}"

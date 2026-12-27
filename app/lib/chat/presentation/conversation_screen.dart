@@ -76,6 +76,10 @@ class const ConversationScreen({
   /// Makes the conversation only as tall as its messages instead of filling the
   /// space it gets, and leaves the composer to the parent.
   final bool hugsMessages = false,
+
+  /// What is being said in a Live call. The chat has to be rebuilt when this
+  /// gets its first line or loses its last one.
+  final ValueListenable<List<SpokenLine>>? talk,
   super.key,
 }) extends StatefulWidget {
   factory fromController({
@@ -86,6 +90,7 @@ class const ConversationScreen({
     Future<void> Function(String clientMessageId)? onRetryOutboxMessage,
     Future<void> Function()? onRetryFailedTurn,
     bool hugsMessages = false,
+    ValueListenable<List<SpokenLine>>? talk,
   }) {
     final card = controller.activeInboxCard;
     final page = controller.page;
@@ -132,6 +137,7 @@ class const ConversationScreen({
       focus: controller.focus,
       isLocatingFocus: controller.isLocatingFocus,
       hugsMessages: hugsMessages,
+      talk: talk,
     );
   }
 
@@ -531,6 +537,15 @@ class _ConversationScreenState()
           ),
         ),
       ),
+      _TalkTailRow(:final talk) => Padding(
+        key: _talkKey,
+        padding: EdgeInsets.only(top: isFirst ? 0 : 16),
+        child: ValueListenableBuilder(
+          valueListenable: talk,
+          builder: (_, lines, _) =>
+              _MessageLines([for (final line in lines) _spokenLine(line)]),
+        ),
+      ),
       _FailedTurnTailRow(:final failedTurn, :final showFallbackError) =>
         Padding(
           padding: EdgeInsets.only(top: isFirst ? 0 : 14),
@@ -546,6 +561,15 @@ class _ConversationScreenState()
   }
 
   _ConversationRows _buildRows() {
+    final rows = _buildChatRows();
+    final talk = widget.talk;
+    if (talk != null && talk.value.isNotEmpty && widget.reachesNewest) {
+      rows.add(_TalkTailRow(talk));
+    }
+    return rows;
+  }
+
+  _ConversationRows _buildChatRows() {
     final ConversationScreen(
       :timeline,
       :inboxCard,
@@ -1585,6 +1609,7 @@ final class const _InboxSeedRow(final InboxCard card)
 final class const _UsageLimitRow() extends _ConversationListRow;
 
 const _liveActivityKey = ValueKey<String>('live-activity-tail');
+const _talkKey = ValueKey<String>('live-talk-tail');
 const _inboxSeedKey = ValueKey<String>('inbox-thread-seed');
 
 final class const _MessageKey(super.value, final int fromEnd)
@@ -1599,6 +1624,9 @@ final class const _TimelineEntryRow({
 final class const _StreamingTailRow({
   required final ValueListenable<String> streamingText,
 }) extends _ConversationListRow;
+
+final class const _TalkTailRow(final ValueListenable<List<SpokenLine>> talk)
+    extends _ConversationListRow;
 
 final class const _LiveActivityTailRow({
   required final ValueListenable<List<ActivityStep>>? steps,
@@ -1631,6 +1659,7 @@ final class _ConversationRows(
   int? findIndex(Key key) {
     if (key == _liveActivityKey) return _insertedIndex<_LiveActivityTailRow>();
     if (key == _inboxSeedKey) return _insertedIndex<_InboxSeedRow>();
+    if (key == _talkKey) return _insertedIndex<_TalkTailRow>();
     if (key is! _MessageKey) return null;
     var index = timeline.length - 1 - key.fromEnd;
     if (index < 0 || timeline[index].stableKey != key.value) {

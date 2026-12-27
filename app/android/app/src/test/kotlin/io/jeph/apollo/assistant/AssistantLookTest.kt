@@ -63,8 +63,12 @@ class AssistantLookTest {
         )
     }
 
-    private fun live(look: String, isMuted: Boolean) =
-        mapOf("look" to look, "isHermesWorking" to true, "isMuted" to isMuted)
+    private fun live(look: String, isMuted: Boolean) = mapOf(
+        "look" to look,
+        "isHermesWorking" to true,
+        "isMuted" to isMuted,
+        "isOnHold" to false
+    )
 
     private fun render(
         live: Map<String, Any>? = null,
@@ -79,7 +83,8 @@ class AssistantLookTest {
             "title" to title,
             "keepsBubble" to keepsBubble,
             "seat" to null,
-            "live" to live
+            "live" to live,
+            "isChatOn" to false
         )
     ).assistantLook()
 }

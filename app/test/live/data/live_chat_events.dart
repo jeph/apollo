@@ -9,6 +9,8 @@ String describe(LiveChatEvent event) => switch (event) {
   ].join(),
   NewsWithdrawn(:final newsId) => 'withdrawn ${newsId.split(':').first}',
   ProgressNoted(:final text) => 'note\n→ $text',
+  RequestTyped(:final messageId, :final text) => 'typed $messageId "$text"',
+  TalkChanged(:final lines) => 'talk of ${lines.length} lines',
   RequestFinished(:final requestId) => 'finished $requestId',
   ScreenNeeded(question: null) => 'needs the screen',
   ScreenNeeded(:final question?) => 'needs the screen for "$question"',

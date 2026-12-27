@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
@@ -121,6 +122,7 @@ ChatGatewayEvent _closed(ChatActivePrompt prompt) =>
 final class _Call {
   new _(this.stack, this.live, this.timers) {
     live.events.listen((event) {
+      if (event is TalkChanged) return talk.add(describeLines(event.lines));
       events.add(event);
       _news.add(describe(event));
     });
@@ -156,6 +158,9 @@ final class _Call {
   Future<LookAnswer> Function(String question) look = (_) async =>
       const ForHermes();
   final events = <LiveChatEvent>[];
+
+  /// Every change of what the chat has to show itself.
+  final talk = <List<String>>[];
   final _news = <String>[];
   int _turns = 0;
 
@@ -192,6 +197,21 @@ final class _Call {
       return look(question);
     },
   );
+
+  Future<OutboxMessage> type(
+    String text, {
+    String conversationId = _chat,
+    List<OutgoingAttachment> attachments = const [],
+  }) async {
+    final message = await stack.service.enqueueMessage(
+      conversationId: conversationId,
+      rawText: text,
+      attachments: attachments,
+    );
+    await stack.service.flushOutbox();
+    await pumpEventQueue();
+    return message;
+  }
 
   void userSays(String text, {String? turnId}) => live.hear(
     UserSaid(turnId: turnId ?? 'turn-${++_turns}', text: text, isFinal: false),
@@ -1541,6 +1561,180 @@ There is a file in the chat: times.csv.''',
 
       await failure;
       expect(call.gateway.sentMessages, isEmpty);
+    });
+  });
+
+  group('A message typed during the call', () {
+    test('should reach Hermes with what was said just before', () async {
+      final call = await _Call.start();
+      await call.ask('item_1', 'Find a table for two');
+      call
+        ..voiceSays('Near the park?')
+        ..userSays('Yes, there.');
+
+      final message = await call.type('Make it 5 people 👨‍👩‍👧‍👦');
+
+      expect(
+        call.gateway.sentMessages.last,
+        RecordedChatSend(
+          conversationId: _chat,
+          clientMessageId: message.clientMessageId,
+          text: 'Make it 5 people 👨‍👩‍👧‍👦',
+          fromLive: true,
+          wasTyped: true,
+          callContext: const [
+            (isUser: false, text: 'On it.'),
+            (isUser: false, text: 'Near the park?'),
+            (isUser: true, text: 'Yes, there.'),
+          ],
+          spokenLines: const [
+            (isUser: true, isRequest: false, text: 'Yes, there.'),
+            (
+              isUser: true,
+              isRequest: true,
+              text: 'Make it 5 people 👨‍👩‍👧‍👦',
+            ),
+          ],
+        ),
+      );
+    });
+
+    test('should be told to the voice, and so should its result', () async {
+      final call = await _Call.start();
+
+      final OutboxMessage(clientMessageId: id) = await call.type(
+        'Book the 9:15',
+      );
+      final before = await call.news;
+      await call.hear([
+        _message(_asked(5, id)),
+        _started(id),
+        _message(_answered(6, 'Booked.')),
+        _finished(id),
+      ]);
+
+      expect(before, ['typed $id "Book the 9:15"']);
+      expect(await call.news, [
+        'phone for $id',
+        'result for "Book the 9:15"\n→ Booked.',
+        'finished $id',
+        'phone off limits',
+      ]);
+    });
+
+    test('should be told by its files when it has no text', () async {
+      final call = await _Call.start();
+
+      final OutboxMessage(clientMessageId: id) = await call.type(
+        '',
+        attachments: [
+          OutgoingAttachment(
+            name: 'menu.pdf',
+            mimeType: 'application/pdf',
+            bytes: Uint8List.fromList([1]),
+          ),
+        ],
+      );
+
+      expect(await call.news, ['typed $id "menu.pdf"']);
+    });
+
+    test('should start the chat of a call without one', () async {
+      final call = await _Call.start(conversationId: null);
+      call.userSays('Hi there');
+
+      final started = await call.stack.service.enqueueNewConversation(
+        'Find a train',
+        conversationId: call.live.conversationId,
+      );
+      await call.stack.service.flushOutbox();
+
+      expect(started.conversationId, call.live.conversationId);
+      expect(call.chatLines, [
+        ['User: Hi there', 'User → Find a train'],
+      ]);
+    });
+
+    test('should not be the call’s when it is a command', () async {
+      final call = await _Call.start();
+      call.userSays('Hi there');
+
+      await call.type('/status');
+
+      final sent = call.gateway.sentMessages.single;
+      expect(sent.fromLive, isFalse);
+      expect(sent.spokenLines, isEmpty);
+      expect(await call.news, isEmpty);
+    });
+
+    test('should not be the call’s in another chat', () async {
+      final call = await _Call.start();
+
+      await call.type('Hello', conversationId: 'dinner');
+
+      expect(call.gateway.sentMessages.single.fromLive, isFalse);
+      expect(await call.news, isEmpty);
+    });
+
+    test('should not be the call’s once that is over', () async {
+      final call = await _Call.start();
+      await call.live.close();
+
+      await call.type('Hello');
+
+      expect(call.gateway.sentMessages.single.fromLive, isFalse);
+    });
+  });
+
+  group('Talk that the chat has yet to get', () {
+    test('should grow with every word', () async {
+      final call = await _Call.start();
+
+      call
+        ..userSays('How', turnId: 'user')
+        ..userSays('How are you?', turnId: 'user')
+        ..voiceSays('Doing well.');
+      await pumpEventQueue();
+
+      expect(call.talk, [
+        ['User: How'],
+        ['User: How are you?'],
+        ['User: How are you?', 'Voice: Doing well.'],
+      ]);
+    });
+
+    test('should leave out what the voice reads out from Hermes', () async {
+      final call = await _Call.start();
+
+      call.voiceSays('Your train leaves at 9.', isTellingNews: true);
+      await pumpEventQueue();
+
+      expect(call.talk, isEmpty);
+    });
+
+    test('should stay in sight until the chat has the request', () async {
+      final call = await _Call.start();
+
+      await call.ask('item_1', 'Find a train');
+
+      final emptied = call.talk.indexWhere((lines) => lines.isEmpty);
+      expect(
+        call.talk.take(emptied),
+        everyElement(contains(endsWith('Find a train'))),
+      );
+      expect(call.talk.last, isEmpty);
+      expect(call.chatLines, [
+        ['User → Find a train'],
+      ]);
+    });
+
+    test('should go to the chat with a typed message', () async {
+      final call = await _Call.start();
+      call.userSays('Hi there');
+
+      await call.type('Find a train');
+
+      expect(call.talk.last, isEmpty);
     });
   });
 

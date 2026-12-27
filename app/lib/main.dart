@@ -409,7 +409,7 @@ Future<void> main() async {
           startTimer: Timer.new,
           describeStep: formatLiveActivityLabel,
         ),
-        createVoice: () => ChatGptVoiceCall(
+        createVoice: (conversationId) => ChatGptVoiceCall(
           openLine: () => WebRtcVoiceLine.open(
             microphoneLoudness: const EventChannel(
               'apollo/live-microphone-loudness',
@@ -423,6 +423,7 @@ Future<void> main() async {
                 const MethodChannel('apollo/time-zone')
                     .invokeMethod<String>('name'),
             agentName: () => agent.name,
+            conversationId: conversationId,
           ),
           voice: liveSettings.preferences.voice,
           startTimer: Timer.new,

@@ -129,6 +129,7 @@ class _AssistantSheetControlsState() extends State<AssistantSheetControls> {
         onStop: _controller.stopWork,
         offersVoiceMessages: false,
         onSubmit: _controller.submit,
+        onTyped: _controller.noteActivity,
       ),
     );
   }

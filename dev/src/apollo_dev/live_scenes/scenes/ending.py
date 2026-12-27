@@ -83,13 +83,13 @@ def _muting(play: stage.Stage) -> None:
 
 @domain.scene(
     "phone-call",
-    "A phone call mutes Live, and nothing is told into it",
+    "A phone call puts Live on hold, and nothing is told into it",
     "The result is told after the phone call",
 )
 def _phone_call(play: stage.Stage) -> None:
     _start_work(play, 30)
     play.receive_phone_call()
-    play.see_bubble("muted")
+    play.see_bubble("on hold")
     play.shoot("in-phone-call")
     play.pause(35)
     play.check(
@@ -170,7 +170,9 @@ def _with_work_left(play: stage.Stage) -> None:
 
 
 @domain.scene(
-    "hang-up-quiet", "A call where nobody talks ends by itself after two minutes"
+    "hang-up-quiet",
+    "A call where nobody talks ends by itself after two minutes",
+    "A short message says so",
 )
 def _when_quiet(play: stage.Stage) -> None:
     play.start_live()
@@ -179,8 +181,8 @@ def _when_quiet(play: stage.Stage) -> None:
         lambda: play.call().state == "ended",
         _QUIET_SECONDS,
     )
-    _see_it_over(play)
     play.shoot("over")
+    _see_it_over(play)
     seconds = play.call().audio.seconds
     play.check(
         f"two quiet minutes, not {seconds}", passed=seconds > _QUIET_AT_LEAST_SECONDS

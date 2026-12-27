@@ -134,7 +134,7 @@ class _AssistantLayerState() extends State<AssistantLayer> {
     } else if (from.activeInboxCard case final card?) {
       to.openInboxCard(card);
     } else {
-      to.startNewConversation();
+      to.startNewConversation(id: from.page.newConversationId);
     }
     if (to.page.draft.isEmpty && to.page.draftAttachments.isEmpty) {
       to.page

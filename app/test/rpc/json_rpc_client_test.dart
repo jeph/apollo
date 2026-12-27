@@ -1866,6 +1866,7 @@ void main() {
         language: 'pt-PT',
         timeZone: 'Europe/Lisbon',
         agentName: 'Señor Bot',
+        conversationId: 'trip',
       );
       await client.startLive(
         offerSdp: offer,
@@ -1881,6 +1882,7 @@ void main() {
           'language': 'pt-PT',
           'time_zone': 'Europe/Lisbon',
           'agent_name': 'Señor Bot',
+          'conversation_id': 'trip',
         },
         {'offer_sdp': offer, 'language': 'en-US', 'agent_name': 'Hermes'},
       ]);
@@ -2061,6 +2063,16 @@ void main() {
       await client.send(
         OutboxMessage(
           conversationId: 'trip',
+          clientMessageId: 'typed-in-live',
+          text: 'For two',
+          fromLive: true,
+          wasTyped: true,
+          createdAt: DateTime.utc(2026),
+        ),
+      );
+      await client.send(
+        OutboxMessage(
+          conversationId: 'trip',
           clientMessageId: 'typed',
           text: 'Thanks',
           createdAt: DateTime.utc(2026),
@@ -2077,6 +2089,13 @@ void main() {
             {'speaker': 'user', 'text': 'A table'},
             {'speaker': 'voice', 'text': 'For how many?'},
           ],
+        },
+        {
+          'conversation_id': 'trip',
+          'client_message_id': 'typed-in-live',
+          'text': 'For two',
+          'from_live': true,
+          'was_typed': true,
         },
         {
           'conversation_id': 'trip',

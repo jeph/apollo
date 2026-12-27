@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 STEER_DISPLAY_KIND = "steer"
 SESSION_QUERY_PAGE_SIZE = 500
 LIVE_STEER_NOTE = (
-    "[Apollo: The user said this in a live call while you were working. Finish what "
+    "[Apollo: The user added this in a live call while you were working. Finish what "
     "you have not finished yet and do this too, unless they are changing or "
     "cancelling it. Your reply should cover everything you have not answered yet. "
     "A subagent should leave new requests to the main agent.]"

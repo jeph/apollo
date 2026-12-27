@@ -253,7 +253,7 @@ void main() {
       await share();
       await android([_picture(1)]);
       await takeNote(1, 'A chat.');
-      screen.setOnHold(isOnHold: true);
+      screen.setPaused(isPaused: true);
       await android([
         const ScreenChanged(),
         _picture(2),
@@ -262,7 +262,7 @@ void main() {
       ]);
       final before = voice.screenReports.length;
 
-      screen.setOnHold(isOnHold: false);
+      screen.setPaused(isPaused: false);
       await pumpEventQueue();
       await takeNote(3, 'A map.');
 
@@ -277,15 +277,15 @@ void main() {
       await share();
 
       screen
-        ..setOnHold(isOnHold: true)
-        ..setOnHold(isOnHold: false);
+        ..setPaused(isPaused: true)
+        ..setPaused(isPaused: false);
 
       expect(voice.screenReports, const [ScreenShared()]);
     });
 
     test('should send no picture for a question', () async {
       await share();
-      screen.setOnHold(isOnHold: true);
+      screen.setPaused(isPaused: true);
 
       final answer = await screen.answer(_question, needsScreen: false);
 

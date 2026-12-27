@@ -20,10 +20,10 @@ In Live you talk with an OpenAI voice in real time. It handles small talk itself
 
 ### Start talking
 
-- **Live** is at the top of the sheet. In a new chat, the call gets a chat of its own. In an open chat, it goes on there.
+- **Live** is at the top of the sheet. In a new chat, the call gets a chat of its own. In an open chat, it goes on there, and the voice knows the latest messages.
 - **Open in Live** in **Settings → Assistant → Live** starts a call in a new chat as soon as you hold the power button, also while you're in Apollo itself. It's off at first.
 - The first time, Apollo explains where your voice goes and asks for your OK.
-- The sheet closes once the voice listens. Opening it again ends the call.
+- The sheet closes once the voice listens. To type or read during the call, [turn on the chat](#chat-during-a-call). Holding the power button opens the sheet too, but ends the call.
 - Speak any language. The voice starts in your phone's language and then follows yours.
 - **Voice** in the same settings has ten voices. Your choice counts from the next call.
 - The voice calls itself Apollo, or whatever you enter in **Settings → Agent name**. That counts from the next call too.
@@ -41,17 +41,32 @@ This is the classic style. [Pip](#pip) shows the same with a face and two hands.
 | Stretches tall with every word, then bounces back into shape | The voice is talking |
 | A droplet circles it | Hermes is working. You can keep talking |
 | The droplet falls into it | A result is about to be told |
-| Gray with a crossed-out microphone | You're muted, or something else has the sound. While you're muted, it still moves with the voice |
+| A small badge with a crossed-out microphone | You're muted. Everything else goes on, and results are still told |
+| Gray with a crossed-out microphone | Something else has the sound, so the call is on hold |
 | A small screen badge | You share your screen |
 
 | Touch | What it does |
 | --- | --- |
-| Tap | Brings up three buttons beside it. The microphone mutes you, the screen shares it and the red phone hangs up. A filled button is on, and another tap turns it off. Tap the bubble again or anywhere else to put them away |
+| Tap | Brings up four buttons beside it. The speech bubble opens the chat, the microphone mutes you, the screen shares it and the red phone hangs up. A filled button is on, and another tap turns it off. Tap the bubble again or anywhere else to put them away. While the chat is on, a tap opens the chat instead |
 | Drag | Moves it. Dropped on the X, it hangs up and the bubble goes away |
 
-Results are still told while you're muted. With TalkBack, the bubble has these buttons and **Open chat** as actions with a name. **Hang up and remove bubble** does what the X does.
+With TalkBack, the bubble has these buttons as actions with a name. **Hang up and remove bubble** does what the X does.
 
 Swiping Apollo out of the recent apps doesn't end the call. The bubble stays until you hang up. Afterwards the assistant's own bubble can still be there until you next open the assistant and close it without asking anything. Without the light, nothing is listening.
+
+### Chat during a call
+
+![The chat during a call: what both said, a typed message while muted and its answer](mockups/renders/assistant-live-chat.png)
+
+Tap the bubble and then the speech bubble. The sheet opens with the chat of the call, and the call goes on. Every call starts with the chat off.
+
+- **Type or speak**, in any order. What you type goes to Hermes, also when the voice could have answered it. The voice knows what you typed and reads you the answer. Of a long answer it tells only the outcome.
+- **You can read along.** What you and the voice say appears as it is said. Answers from Hermes aren't written a second time when the voice reads them.
+- **The row above** has the bubble and the buttons of the call instead of your chats. The bubble stays on its side of the screen.
+- **To see the app underneath**, tap the bubble or beside the sheet. The next tap on the bubble opens the chat again.
+- **To turn the chat off**, tap the filled speech bubble. A tap on the bubble then brings up the buttons again.
+- The button with two arrows opens the same chat in Apollo itself. The call goes on, but Apollo shows only what was typed, handed to Hermes and answered.
+- While the sheet covers a [shared screen](#share-your-screen), no pictures are sent.
 
 ### While Hermes works
 
@@ -78,7 +93,7 @@ When Hermes needs your approval, a card with the exact command and its buttons a
 
 ### Share your screen
 
-![A tap on the bubble brings up buttons for the microphone, the screen, which is filled while shared, and hanging up](mockups/renders/assistant-live-share.png)
+![A tap on the bubble brings up buttons for the chat, the microphone, the screen, which is filled while shared, and hanging up](mockups/renders/assistant-live-share.png)
 
 Without sharing, the voice can't see anything. With it, you can ask about what's in front of you and get an answer within a few seconds.
 
@@ -107,7 +122,7 @@ If [phone control](#phone-control) is on, Hermes can use other apps during a cal
 - **To remove the bubble too**, drag it onto the X. The power button brings it back.
 - You can also hold the power button, or tap **Hang up** in the notification "Live is on", which also shows on the lock screen.
 - Locking the phone doesn't end a call. The voice still listens and tells you results.
-- **Hang up when it's quiet** in **Settings → Assistant → Live** ends a call after two minutes in which nobody talks, also while you're muted. Hermes working, a waiting result, a phone call and a pause for other sound don't count as quiet. While you share the screen, a change on it counts as activity, but a playing video doesn't. It's on at first.
+- **Hang up when it's quiet** in **Settings → Assistant → Live** ends a call after two minutes in which nobody talks or types, also while you're muted. A short message says so. Touching the assistant counts as activity. Hermes working, a waiting result, a phone call and a pause for other sound don't count as quiet. While you share the screen, a change on it counts as activity, but a playing video doesn't. It's on at first.
 
 ### What it costs
 
@@ -122,12 +137,14 @@ If [phone control](#phone-control) is on, Hermes can use other apps during a cal
 | --- | --- |
 | The sound of the call, in both directions | Directly between the phone and OpenAI. It doesn't pass through the relay or Hermes |
 | The voice's instructions, your choice of voice, the agent's name, the phone's language and time zone | From your Hermes computer to OpenAI when a call starts |
+| The latest messages of the chat in which you start a call: at most 100, and about 10,000 characters | The same way |
+| What you type during a call | To Hermes and its model provider, and from the phone to OpenAI, so that the voice knows it |
 | Hermes's results and questions, and during longer work the step it is on, such as a search, a file name or a command | To the phone, and from there to OpenAI, so that the voice can tell you |
 | Pictures of a shared screen | Through the relay, encrypted, to your Hermes computer and from there to OpenAI |
 | An interrupted result, your request for it and what was said since | The same way, for the check whether you heard it |
 | Your requests, with up to ten things said in the call before them | To Hermes and its model provider |
 
-- Live doesn't send OpenAI the names of your chats or earlier messages in them. If a result or a step mentions something private, OpenAI gets that too.
+- A call in a new chat sends no earlier messages. OpenAI never gets the names of your chats, or messages from chats other than the one you call in. If a message, a result or a step mentions something private, OpenAI gets that too.
 - OpenAI sees the phone's internet address, because the call goes there directly.
 - The ChatGPT sign-in stays on your Hermes computer. The phone never gets it.
 - Apollo doesn't record the sound of calls. If Hermes got a request, the words of the call are kept in its chat, on your Hermes computer and your devices. How long OpenAI keeps something is up to OpenAI.
@@ -296,7 +313,7 @@ When you close the assistant after asking something, in a new chat or an earlier
 
 Pip is a little character with a face and two hands. At the edge of the screen it is turned to the middle and looks at you. In the open assistant it faces you.
 
-![Pip in every state at the edge of the screen, in a chat and in a Live call](mockups/renders/assistant-pip.gif)
+![Pip at the edge of the screen, in a chat and in a Live call](mockups/renders/assistant-pip.gif)
 
 ![Pip in the open assistant, waiting, while Hermes works and with a new reply](mockups/renders/assistant-pip-open.gif)
 
@@ -308,10 +325,9 @@ Pip is a little character with a face and two hands. At the edge of the screen i
 | Glows | A Live call is on and Apollo listens. The glow is blue while you talk and pink while the voice does |
 | Holds a hand to its ear | You talk |
 | Moves its hands, and its mouth with the syllables | The voice talks |
-| Gray, covers its ears | You're muted, or something else has the sound |
-| Gray, moves its mouth and hands | You're muted and the voice talks |
-| Gray, taps its chin | You're muted and Hermes works |
-| A small badge at its hand | You're muted, or you share your screen |
+| Covers its ears, with a small badge at its hand | You're muted. It still moves its mouth and hands when the voice talks, and taps its chin while Hermes works |
+| Gray, covers its ears | Something else has the sound, so the call is on hold |
+| A small badge with a screen | You share your screen |
 
 - One hand stays at its chin when somebody talks while Hermes works.
 - A result that waits until you pause has no look of its own.
@@ -341,6 +357,7 @@ Run from 2026-12-23 to 2026-12-26 on Android 17 emulators, with a real Hermes an
 | --- | --- |
 | Setup | Choosing Apollo and screen access worked from Settings |
 | Live, talking | Calls started with the button, with the power button and in Apollo. Results, two in a row and one after a minute of silence were each told once. A spoken answer reached Hermes. A spoken yes approved nothing, and a tap did |
+| Live, chat | Typed messages, also while muted and while Hermes worked, reached Hermes and were answered aloud once. The chat opened and closed over the call on both sides of the screen, and what was said appeared in it. In real calls, the voice knew typed and earlier messages and left the answers to Hermes |
 | Live, sharing | Sharing worked from the bubble and when the voice asked. The badge and Android's own notice showed it. Questions were answered from the picture |
 | Live, interruptions | A phone call and another app's sound paused the call. It went on by itself after the phone call and with a tap after the sound, also when the other app had taken the sound only for a while or took it right back. A tap didn't take it from a phone call. After a few seconds offline, the same call went on |
 | Live, ending | The X, the power button and the notification ended calls. A quiet call ended after two minutes, but not while Hermes worked or other sound played |

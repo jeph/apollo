@@ -8,6 +8,9 @@ const _maxRequestBytes = 120;
 
 const gapInText = ' […] ';
 const noteLead = 'Progress, only for when the user asks: ';
+const typedLead =
+    'The user typed this to Hermes, who answers it himself. It is only for you '
+    'to know, so say nothing about it now: ';
 const restLead = 'More of the last result, only for questions: ';
 
 const screenLead = "The user's screen now, only for when they ask: ";

@@ -18,6 +18,7 @@ void main() {
   late List<String> opened;
   late List<String> closed;
   late AssistantPlace place;
+  AssistantCallRow? call;
 
   final remove = find.byKey(const ValueKey('assistant-row-remove'));
   Finder newChat() => find.bySemanticsLabel('New chat');
@@ -92,6 +93,7 @@ void main() {
                 draggedBubble: const ColoredBox(color: Colors.pink),
                 bubbleLanded: true,
                 place: place,
+                call: call,
                 margin: 8,
                 onNewChat: () {
                   opened.add('new');

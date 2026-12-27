@@ -16,12 +16,19 @@ internal data class SideButton(
     val showsLabel: Boolean = false
 )
 
-/** The icon is the one of what is on now, as the bubble has it too. */
+internal fun chatButton(context: Context, isOn: Boolean) = SideButton(
+    context.getString(if (isOn) R.string.live_chat_off else R.string.live_chat),
+    R.drawable.ic_chat,
+    BubbleGesture.TOGGLE_CHAT,
+    isOn = isOn
+)
+
+/** The icon is the one of what is on now. A tap also takes the sound back from something else. */
 internal fun BubbleLook.muteButton(context: Context) = SideButton(
-    context.getString(if (isMuted) R.string.live_unmute else R.string.live_mute),
-    if (isMuted) R.drawable.ic_microphone_off else R.drawable.ic_microphone,
+    context.getString(if (isQuiet) R.string.live_unmute else R.string.live_mute),
+    if (isQuiet) R.drawable.ic_microphone_off else R.drawable.ic_microphone,
     BubbleGesture.TOGGLE_MUTE,
-    isOn = isMuted
+    isOn = isQuiet
 )
 
 /** Null while Android asks the user. */

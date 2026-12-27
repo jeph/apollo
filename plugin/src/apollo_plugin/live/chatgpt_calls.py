@@ -7,7 +7,13 @@ import re
 import urllib.parse
 from typing import TYPE_CHECKING, Protocol
 
-from apollo_plugin.live import chatgpt_exchange, domain, locality, voice_prompt
+from apollo_plugin.live import (
+    chatgpt_exchange,
+    chatgpt_messages,
+    domain,
+    locality,
+    voice_prompt,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -78,7 +84,7 @@ class ChatGptCalls:
             or self._hermes.home_time_zone(),
             voice_instructions=self._hermes.voice_instructions(),
         )
-        session = _session(self._model(), offer.voice, instructions)
+        session = _session(self._model(), offer, instructions)
         request = {"sdp": offer.sdp, "session": session}
         try:
             async with asyncio.timeout(self._timeout_seconds):
@@ -100,19 +106,17 @@ class ChatGptCalls:
         )
 
 
-def _session(model: str, voice: str | None, instructions: str) -> dict[str, object]:
+def _session(model: str, offer: domain.Offer, instructions: str) -> dict[str, object]:
+    voice = offer.voice if offer.voice in VOICES else DEFAULT_VOICE
     return {
         "model": model,
         "instructions": instructions,
-        "audio": {"output": {"voice": voice if voice in VOICES else DEFAULT_VOICE}},
+        "audio": {"output": {"voice": voice}},
         "delegation": {"type": "client"},
         # The voice may ignore `instructions` on their own.
         "initial_items": [
-            {
-                "type": "message",
-                "role": "developer",
-                "content": [{"type": "input_text", "text": instructions}],
-            }
+            chatgpt_messages.message("developer", instructions),
+            *chatgpt_messages.as_messages(offer.earlier),
         ],
     }
 

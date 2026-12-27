@@ -122,7 +122,10 @@ internal class AssistantSheet(
         val card = card
         val dock = if (keepsBubble && assistant.bubble.kept) assistant.bubble.dock else null
         val from = handover.seat ?: orb.place
-        handover.seat?.let(assistant.bubble::rememberSeat)
+        // In a call, the row of the sheet has other places.
+        if (assistant.bubble.look?.live == null) {
+            handover.seat?.let(assistant.bubble::rememberSeat)
+        }
         assistant.captures.leaveStage()
         window.setTouchable(false, focusable = true)
         // The sheet would jump in front of the keyboard if the window lost its focus now.

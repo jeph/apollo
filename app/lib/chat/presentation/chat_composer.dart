@@ -59,6 +59,7 @@ class const ChatComposer({
   final String? errorText,
   final EdgeInsets padding = const EdgeInsets.fromLTRB(14, 10, 14, 14),
   final bool offersVoiceMessages = true,
+  final VoidCallback? onTyped,
   super.key,
 }) extends StatefulWidget {
   @override
@@ -183,6 +184,7 @@ class _ChatComposerState() extends State<ChatComposer> {
         nextText.isEmpty != _previousText.isEmpty ||
         nextText.startsWith('/') != _previousText.startsWith('/');
     _previousText = nextText;
+    if (_page.draft != nextText) widget.onTyped?.call();
     _page.draft = nextText;
     final nextHasText = nextText.trimLeft().isNotEmpty;
     final nextSuggestions = _suggestions(nextText);

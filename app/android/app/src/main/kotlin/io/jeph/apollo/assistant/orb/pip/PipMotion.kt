@@ -53,25 +53,28 @@ internal class PipMotion(random: Random = Random.Default) {
     private val isListening
         get() = isLit && !isTalking && lastHeard.isWithin(LISTENING_MS)
     private val isLit get() = live?.lit == true
-    private val isMuted get() = live?.isMuted == true
+    private val isMuted get() = live?.isQuiet == true
+    private val isOnHold get() = live?.isOnHold == true
     private val isWorking get() = live?.isHermesWorking ?: (mood == OrbMood.WORKING)
     private val hasNews get() = live == null && mood == OrbMood.UNREAD
     private val workFade = Fade { isWorking }
     private val newsFade = Fade { hasNews }
     private val lightFade = Fade { isLit }
     private val muteFade = Fade { isMuted }
+    private val greyFade = Fade { isOnHold }
     private val listenFade = Fade { isListening }
     private val talkFade = Fade { isTalking }
     private val leftFade = Fade { edge == OrbEdge.LEFT }
     private val rightFade = Fade { edge == OrbEdge.RIGHT }
     private val handFade = Fade { isRightHanded }
-    private val liveFades = listOf(lightFade, muteFade, listenFade, talkFade)
+    private val liveFades = listOf(lightFade, muteFade, greyFade, listenFade, talkFade)
     private val fades = liveFades + listOf(workFade, newsFade, leftFade, rightFade, handFade)
 
     val work get() = workFade.shown
     val news get() = newsFade.shown
     val light get() = lightFade.shown
     val mute get() = muteFade.shown
+    val grey get() = greyFade.shown
     val listening get() = listenFade.shown
     val talking get() = talkFade.shown
 

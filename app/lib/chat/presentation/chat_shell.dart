@@ -203,12 +203,12 @@ class _ChatShellState() extends State<ChatShell> with WidgetsBindingObserver {
       ..addListener(_askAboutLive);
     _assistantRequests = assistant?.appRequests.listen((request) {
       if (!mounted) return;
-      final (:conversationId, :notice) = request;
+      final (:conversationId, :newConversationId, :notice) = request;
       final chat = widget.chatController;
       Navigator.of(context).popUntil((route) => route.isFirst);
       _selectPage(
         conversationId == null
-            ? chat.startNewConversation
+            ? () => chat.startNewConversation(id: newConversationId)
             : () => chat.openConversation(conversationId),
       );
       if (notice == null) return;

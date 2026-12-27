@@ -3,6 +3,8 @@ from __future__ import annotations
 import dataclasses
 from typing import TYPE_CHECKING, Protocol
 
+from apollo_plugin.live import earlier_chat
+
 if TYPE_CHECKING:
     from apollo_plugin.live import call_context
 
@@ -27,6 +29,7 @@ class Offer:
     voice: str | None = None
     time_zone: str | None = None
     agent_name: str = DEFAULT_AGENT_NAME
+    earlier: earlier_chat.EarlierChat = earlier_chat.NO_CHAT
 
 
 @dataclasses.dataclass(frozen=True)

@@ -1117,15 +1117,20 @@ final class ChatService({
   Future<Uint8List> downloadAttachment(ChatAttachment attachment) =>
       _attachments.load(attachment);
 
+  /// What the user types in its chat becomes part of it. Null without a call.
+  CallInChat? call;
+
+  /// Hermes knows the chat by [conversationId], or by a new ID.
   Future<OutboxMessage> enqueueNewConversation(
     String text, {
+    String? conversationId,
     int? inboxCardId,
     List<OutgoingAttachment> attachments = const [],
     bool canShowScreen = false,
     bool canControlPhone = false,
   }) {
     return enqueueMessage(
-      conversationId: _idGenerator.nextConversationId(),
+      conversationId: conversationId ?? _idGenerator.nextConversationId(),
       rawText: text,
       inboxCardId: inboxCardId,
       attachments: attachments,
@@ -1145,19 +1150,46 @@ final class ChatService({
     List<SpokenTurn> callContext = const [],
     List<SpokenLine> spokenLines = const [],
   }) async {
-    final outboxMessage = OutboxMessage(
-      inboxCardId: inboxCardId,
-      clientMessageId: _idGenerator.nextClientMessageId(),
-      conversationId: conversationId,
-      attachments: attachments,
-      canShowScreen: canShowScreen,
-      canControlPhone: canControlPhone,
-      fromLive: fromLive,
-      callContext: callContext,
-      spokenLines: spokenLines,
-      text: rawText,
-      createdAt: _now(),
+    final call = fromLive || isSlashCommandText(rawText) ? null : this.call;
+    if (call != null && call.conversationId == conversationId) {
+      final (:context, :lines) = call.takeSpokenBefore(rawText.trim());
+      final message = await _enqueue(
+        OutboxMessage(
+          clientMessageId: _idGenerator.nextClientMessageId(),
+          conversationId: conversationId,
+          attachments: attachments,
+          canShowScreen: canShowScreen,
+          canControlPhone: canControlPhone,
+          fromLive: true,
+          wasTyped: true,
+          callContext: context,
+          spokenLines: lines,
+          text: rawText,
+          createdAt: _now(),
+        ),
+      );
+      call.followTyped(message);
+      return message;
+    }
+    return await _enqueue(
+      OutboxMessage(
+        inboxCardId: inboxCardId,
+        clientMessageId: _idGenerator.nextClientMessageId(),
+        conversationId: conversationId,
+        attachments: attachments,
+        canShowScreen: canShowScreen,
+        canControlPhone: canControlPhone,
+        fromLive: fromLive,
+        callContext: callContext,
+        spokenLines: spokenLines,
+        text: rawText,
+        createdAt: _now(),
+      ),
     );
+  }
+
+  Future<OutboxMessage> _enqueue(OutboxMessage outboxMessage) async {
+    final OutboxMessage(:conversationId, :inboxCardId) = outboxMessage;
     _failedTurns.remove(conversationId);
     if (inboxCardId == null &&
         _activeTurnConversations.contains(conversationId)) {

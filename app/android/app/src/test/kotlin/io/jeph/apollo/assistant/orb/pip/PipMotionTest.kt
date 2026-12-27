@@ -248,6 +248,20 @@ class PipMotionTest {
     }
 
     @Test
+    fun shouldKeepItsColorWhileMutedAndLoseItOnHold() {
+        val muted = muted(LiveLook.RESTING)
+        val onHold = pip().apply {
+            live = BubbleLook(LiveLook.RESTING, isHermesWorking = false, isOnHold = true)
+        }
+
+        muted.run(2_000)
+        onHold.run(2_000)
+
+        assertEquals(1f to 0f, muted.mute to muted.grey)
+        assertEquals(1f to 1f, onHold.mute to onHold.grey)
+    }
+
+    @Test
     fun shouldStopTalkingWhenTheCallEnds() {
         val pip = inCall(LiveLook.TALKING)
         pip.voiceLevel = 0.8f

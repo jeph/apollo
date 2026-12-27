@@ -34,7 +34,8 @@ typedef AssistantEntrance = ({int bubble, OrbPlace? from});
 /// `live` is null outside a Live call. During one, the bubble at the edge of
 /// the screen shows it instead of `mood` and news, and `approval` beside it. An
 /// approval that can't be shown whole or safely can only be denied there. A tap
-/// on its "Open chat" is a [BubbleGesture.openChat].
+/// on its "Open chat" is a [BubbleGesture.openChat]. With `isChatOn`, a tap on
+/// the bubble opens the sheet instead of its buttons.
 ///
 /// `sharing` is null while the call can't share the screen. Otherwise a tap on
 /// the bubble offers to start or stop it.
@@ -46,6 +47,7 @@ typedef AssistantFrame = ({
   bool keepsBubble,
   OrbPlace? seat,
   BubbleLook? live,
+  bool isChatOn,
   LiveApproval? approval,
   ScreenSharing? sharing,
 });
@@ -100,6 +102,7 @@ enum BubbleGesture {
 
   /// Chosen in the approval beside the bubble, or with TalkBack.
   openChat,
+  toggleChat,
 
   /// Chosen beside the bubble, which stays after the call.
   hangUp,
@@ -173,11 +176,14 @@ abstract interface class AssistantPlatform() {
   /// it on the X. [AssistantClosed] comes first and then what the X leads to.
   Future<void> dismiss();
 
-  /// Opens the sheet as a tap on the bubble does outside a Live call. Keep the
-  /// Live look until [AssistantOpened], because Android may stop Flutter when
-  /// nothing is left for it to show.
+  /// Opens the sheet as a tap on the bubble does outside a Live call. When a
+  /// call ends with it, keep the Live look until [AssistantOpened], because
+  /// Android may stop Flutter when nothing is left for it to show.
   Future<void> openSheet();
   Future<void> openApp();
+
+  /// Shows a short text over whatever is open.
+  Future<void> showMessage(String text);
 
   /// Works only while the sheet is open. Android closes the sheet when it opens
   /// the link. The result is false when no app can.

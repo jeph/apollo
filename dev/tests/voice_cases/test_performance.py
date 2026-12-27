@@ -114,6 +114,9 @@ class _Call:
         self.news.append(news)
         self._on_send(json.dumps(_TELL_NOW))
 
+    def type(self, text: str) -> None:
+        self._on_happening({"type": "log", "text": f"typed {text}"})
+
     def note(self, text: str) -> None:
         self._on_happening({"type": "log", "text": text})
 
@@ -194,6 +197,24 @@ class TestPerformance:
         assert call.levels == {0.4}
         assert call.closed == 2
 
+    def test_should_answer_what_the_user_types(self) -> None:
+        call = _Call()
+
+        entries = _perform(
+            call,
+            domain.Type("For 5 people, café 🍽"),
+            domain.Deliver("result", (("8:15",),), "8:15", answers=1),
+        )
+
+        assert entries[1:4] == [
+            ("step", {"step": 0}),
+            ("app", {"type": "log", "text": "typed For 5 people, café 🍽"}),
+            ("step", {"step": 1}),
+        ]
+        assert call.news == [
+            performance.News("1", "result", "8:15", "For 5 people, café 🍽")
+        ]
+
     def test_should_hang_up_when_an_awaited_moment_never_comes(self) -> None:
         call = _Call(hands_over=False)
 
@@ -217,7 +238,7 @@ class TestPerformance:
         assert entries == [
             ("event", {"type": "session.started"}),
             ("step", {"step": 0}),
-            ("problem", {"problem": "hand-off 1 came later than its result"}),
+            ("problem", {"problem": "request 1 came later than its result"}),
         ]
 
     def test_should_let_the_voice_finish_before_hanging_up(self) -> None:

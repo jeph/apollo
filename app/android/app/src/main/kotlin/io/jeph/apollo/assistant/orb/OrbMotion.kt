@@ -26,6 +26,11 @@ internal class OrbMotion(random: Random = Random.Default) {
             if (field != value) calmSince = null
             field = value
         }
+    var onHold = false
+        set(value) {
+            if (field != value) calmSince = null
+            field = value
+        }
     var muted = false
         set(value) {
             if (field != value) calmSince = null
@@ -60,6 +65,10 @@ internal class OrbMotion(random: Random = Random.Default) {
     var unread = 0f
         private set
     var grey = 0f
+        private set
+
+    /** How much of the small sign shows that says the user is muted. */
+    var muteSign = 0f
         private set
     var lantern = 0f
         private set
@@ -133,7 +142,8 @@ internal class OrbMotion(random: Random = Random.Default) {
 
     /** Leaves nothing of a Live look behind for when the bubble is next drawn. */
     fun settleLive() {
-        grey = if (muted) 1f else 0f
+        grey = if (onHold) 1f else 0f
+        muteSign = if (muted) 1f else 0f
         lantern = if (lit) 1f else 0f
         droplet.jumpToEnd()
     }
@@ -153,7 +163,8 @@ internal class OrbMotion(random: Random = Random.Default) {
         working += (weight(OrbMood.WORKING) - working) * moodEase
         speaking += (weight(OrbMood.SPEAKING) - speaking) * moodEase
         unread += (weight(OrbMood.UNREAD) - unread) * moodEase
-        grey += ((if (muted) 1f else 0f) - grey) * moodEase
+        grey += ((if (onHold) 1f else 0f) - grey) * moodEase
+        muteSign += ((if (muted) 1f else 0f) - muteSign) * moodEase
         lantern += ((if (lit) 1f else 0f) - lantern) * moodEase
         facing += ((if (mirrored) -1f else 1f) - facing) * moodEase
         drift += (mood.drift - drift) * moodEase

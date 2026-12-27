@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from apollo_plugin.live import chatgpt_calls, chatgpt_exchange, domain
+from apollo_plugin.live import chatgpt_calls, chatgpt_exchange, domain, earlier_chat
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -156,6 +156,35 @@ class TestStartingACall:
                 ],
             },
         }
+
+    async def test_should_put_the_earlier_messages_after_the_instructions(self) -> None:
+        exchange = _Exchange(_answer())
+        earlier = earlier_chat.EarlierChat(
+            (
+                earlier_chat.Line(earlier_chat.Writer.USER, "When do we fly? ✈️"),
+                earlier_chat.Line(earlier_chat.Writer.ASSISTANT, "On **Friday**."),
+            )
+        )
+
+        await _calls(exchange).start(
+            domain.Offer(sdp=_OFFER_SDP, language="en-US", earlier=earlier)
+        )
+
+        (request,) = exchange.requests
+        _, before, *messages, after = request["session"]["initial_items"]
+        assert (before["role"], after["role"]) == ("developer", "developer")
+        assert messages == [
+            {
+                "type": "message",
+                "role": "user",
+                "content": [{"type": "input_text", "text": "When do we fly? ✈️"}],
+            },
+            {
+                "type": "message",
+                "role": "assistant",
+                "content": [{"type": "output_text", "text": "On **Friday**."}],
+            },
+        ]
 
     @pytest.mark.parametrize(
         ("phone_zone", "home_zone", "expected", "unexpected"),

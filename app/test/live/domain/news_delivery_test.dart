@@ -1522,12 +1522,42 @@ void main() {
       await conversation.voiceSays(_tableTold);
 
       expect(looks, const [
-        (look: LiveLook.listening, isMuted: false, isHermesWorking: true),
-        (look: LiveLook.resultNext, isMuted: false, isHermesWorking: false),
-        (look: LiveLook.resultNext, isMuted: false, isHermesWorking: false),
-        (look: LiveLook.listening, isMuted: false, isHermesWorking: false),
-        (look: LiveLook.talking, isMuted: false, isHermesWorking: false),
-        (look: LiveLook.listening, isMuted: false, isHermesWorking: false),
+        (
+          look: LiveLook.listening,
+          isMuted: false,
+          isOnHold: false,
+          isHermesWorking: true,
+        ),
+        (
+          look: LiveLook.resultNext,
+          isMuted: false,
+          isOnHold: false,
+          isHermesWorking: false,
+        ),
+        (
+          look: LiveLook.resultNext,
+          isMuted: false,
+          isOnHold: false,
+          isHermesWorking: false,
+        ),
+        (
+          look: LiveLook.listening,
+          isMuted: false,
+          isOnHold: false,
+          isHermesWorking: false,
+        ),
+        (
+          look: LiveLook.talking,
+          isMuted: false,
+          isOnHold: false,
+          isHermesWorking: false,
+        ),
+        (
+          look: LiveLook.listening,
+          isMuted: false,
+          isOnHold: false,
+          isHermesWorking: false,
+        ),
       ]);
     });
 
@@ -1541,6 +1571,7 @@ void main() {
       expect(conversation.call.state.bubble, (
         look: LiveLook.talking,
         isMuted: false,
+        isOnHold: false,
         isHermesWorking: true,
       ));
     });

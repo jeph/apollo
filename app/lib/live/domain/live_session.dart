@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/live/domain/call_end.dart';
 import 'package:apollo/live/domain/live_call.dart';
 import 'package:apollo/live/domain/live_chat.dart';
@@ -33,6 +34,9 @@ final class LiveSession({
   /// Gets the ID of the message in the chat.
   required final void Function(String messageId) _onRequestSent,
   required final void Function() _onStopAsked,
+
+  /// Gets what was said that the chat doesn't show, or not yet.
+  required final void Function(List<SpokenLine> lines) _onTalk,
   required Duration? quietTime,
   required LiveScreen screen,
 }) {
@@ -77,6 +81,7 @@ final class LiveSession({
 
   /// The requests the screen may still answer.
   final _looking = <String>{};
+  bool _isCovered = false;
   int _screenQuestions = 0;
   int _unshownQuestions = 0;
   int _sharingProblems = 0;
@@ -137,6 +142,21 @@ final class LiveSession({
 
   void stopSharingScreen() => _screen.stop();
 
+  /// The user is busy with the chat, so the call isn't quiet.
+  void noteActivity() => _call.noteActivity();
+
+  /// The chat covers what the user shares.
+  void setCovered({required bool isCovered}) {
+    _isCovered = isCovered;
+    _pauseScreen();
+  }
+
+  void _pauseScreen() {
+    final current = state;
+    final isOnHold = current is LiveOngoing && current.isOnHold;
+    _screen.setPaused(isPaused: isOnHold || _isCovered);
+  }
+
   void answerApproval(String promptId, String choice) {
     if (state is LiveOngoing) unawaited(_chat.answerApproval(promptId, choice));
   }
@@ -146,7 +166,7 @@ final class LiveSession({
       _screen.stop();
       _ended.complete(reason);
     }
-    _screen.setOnHold(isOnHold: state is LiveOngoing && state.isOnHold);
+    _pauseScreen();
     _onChanged();
   }
 
@@ -278,6 +298,12 @@ final class LiveSession({
         _screen.catchUp();
       case ProgressNoted(:final text):
         _delivery.note(text);
+      case RequestTyped(:final messageId, :final text):
+        _call.requestStarted(messageId);
+        noteActivity();
+        unawaited(_attempt(() => _voice.noteTyped(text)));
+      case TalkChanged(:final lines):
+        _onTalk(lines);
       case RequestFinished(:final requestId):
         _call.requestFinished(requestId);
         _stopLooking(requestId);

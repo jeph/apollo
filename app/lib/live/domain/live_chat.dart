@@ -1,3 +1,4 @@
+import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/live/domain/news.dart';
 import 'package:apollo/live/domain/quick_look.dart';
@@ -113,6 +114,31 @@ final class const ProgressNoted(final String text)
 
   @override
   String toString() => 'ProgressNoted($text)';
+}
+
+/// The user typed a request in the chat of the call. One [RequestFinished]
+/// follows with this ID.
+final class const RequestTyped({
+  required final String messageId,
+  required final String text,
+}) extends LiveChatEvent with ValueEquality {
+  @override
+  List<Object?> get fields => [messageId, text];
+
+  @override
+  String toString() => 'RequestTyped($messageId)';
+}
+
+/// What was said in the call that isn't in the chat, or not yet. Grows while
+/// somebody talks.
+final class const TalkChanged(final List<SpokenLine> lines)
+    extends LiveChatEvent
+    with ValueEquality {
+  @override
+  List<Object?> get fields => [lines];
+
+  @override
+  String toString() => 'TalkChanged(${lines.length} lines)';
 }
 
 /// Comes after the news about the request.

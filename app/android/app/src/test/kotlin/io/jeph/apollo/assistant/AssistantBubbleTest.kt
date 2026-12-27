@@ -52,6 +52,18 @@ class AssistantBubbleTest {
     }
 
     @Test
+    fun shouldSayThatTheCallIsOnHold() {
+        assertEquals(
+            "Jarvis Live, on hold",
+            liveDescription(
+                "Jarvis",
+                BubbleLook(LiveLook.RESTING, isHermesWorking = false, isOnHold = true),
+                sharing = null
+            )
+        )
+    }
+
+    @Test
     fun shouldSayWhetherTheVoiceSeesTheScreen() {
         val muted = BubbleLook(LiveLook.RESTING, isHermesWorking = false, isMuted = true)
 

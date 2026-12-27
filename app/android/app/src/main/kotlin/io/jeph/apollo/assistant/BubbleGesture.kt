@@ -4,6 +4,7 @@ package io.jeph.apollo.assistant
 internal enum class BubbleGesture(val wireName: String) {
     TOGGLE_MUTE("toggleMute"),
     OPEN_CHAT("openChat"),
+    TOGGLE_CHAT("toggleChat"),
     HANG_UP("hangUp"),
     DROP("drop"),
     SHARE_SCREEN("shareScreen"),

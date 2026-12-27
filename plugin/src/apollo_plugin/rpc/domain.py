@@ -125,6 +125,7 @@ class SendRequest:
     can_show_screen: bool = False
     can_control_phone: bool = False
     from_live: bool = False
+    was_typed: bool = False
     call_context: tuple[live_context.SpokenTurn, ...] = ()
     spoken_lines: tuple[talk.SpokenLine, ...] = ()
 
@@ -379,6 +380,7 @@ class StartLiveRequest:
     agent_name: str
     voice: str | None = None
     time_zone: str | None = None
+    conversation_id: str | None = None
 
 
 @dataclasses.dataclass(frozen=True)

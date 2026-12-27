@@ -195,6 +195,7 @@ final class JsonRpcClientAdapter(
         canShowScreen: message.canShowScreen ? true : null,
         canControlPhone: message.canControlPhone ? true : null,
         fromLive: message.fromLive ? true : null,
+        wasTyped: message.wasTyped ? true : null,
         callContext: [
           for (final turn in message.callContext) spokenTurnToWire(turn),
         ],
@@ -572,6 +573,7 @@ final class JsonRpcClientAdapter(
     required String agentName,
     String? voice,
     String? timeZone,
+    String? conversationId,
   }) => _callTyped(
     WireRequest.startLive(
       StartLiveParams(
@@ -580,6 +582,7 @@ final class JsonRpcClientAdapter(
         language: language,
         timeZone: timeZone,
         agentName: agentName,
+        conversationId: conversationId,
       ),
     ).map((result) => result.answerSdp),
     failureMessage: 'Could not start Live.',

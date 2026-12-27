@@ -16,6 +16,7 @@ import 'package:apollo/live/domain/spoken_requests.dart';
 import 'package:apollo/live/domain/spoken_signal.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 import 'package:apollo/phone_control/domain/phone_bridge.dart';
+import 'package:apollo/shared/collections/list_equality.dart';
 
 const _retryDelay = Duration(seconds: 2);
 
@@ -28,8 +29,9 @@ final class HermesLiveChat._({
   required final Timer Function(Duration, void Function()) _startTimer,
   required final String Function(ActivityStep step) _describeStep,
   required Conversation? conversation,
-}) implements LiveChat {
+}) implements LiveChat, CallInChat {
   this {
+    _service.call = this;
     _follower = ChatFollower(
       emit: _emit,
       onReadThrough: (messageId) =>
@@ -93,6 +95,10 @@ final class HermesLiveChat._({
 
   /// What was said but isn't in the chat, because it was no request to Hermes.
   final _unsavedLines = <SpokenLine>[];
+
+  /// What is on its way to the chat.
+  final _asking = <SpokenRequest>[];
+  List<SpokenLine> _talk = const [];
   bool _hasAskedHermes = false;
   Map<String, OutboxMessage> _unsent = const {};
 
@@ -140,7 +146,21 @@ final class HermesLiveChat._({
     VoiceEvent event, {
     required bool isTellingNews,
     required ScreenInCall? screen,
-  }) => _spoken.hear(event, isTellingNews: isTellingNews, screen: screen);
+  }) {
+    _spoken.hear(event, isTellingNews: isTellingNews, screen: screen);
+    _showTalk();
+  }
+
+  void _showTalk() {
+    final talk = [
+      ..._unsavedLines,
+      for (final request in _asking) ...request.lines,
+      ..._spoken.rest,
+    ];
+    if (listsEqual(talk, _talk)) return;
+    _talk = talk;
+    _emit(TalkChanged(talk));
+  }
 
   @override
   Future<String?> handOver({
@@ -160,6 +180,7 @@ final class HermesLiveChat._({
       return await handOver;
     } finally {
       _handOvers.remove(handOver);
+      _showTalk();
     }
   }
 
@@ -176,6 +197,21 @@ final class HermesLiveChat._({
       _emit(RequestFinished(requestId));
       return null;
     }
+    _asking.add(taken.request);
+    try {
+      return await _ask(requestId, taken, access, lookFirst, stopsBefore);
+    } finally {
+      _asking.remove(taken.request);
+    }
+  }
+
+  Future<String?> _ask(
+    String requestId,
+    TakenRequest taken,
+    PhoneAccess access,
+    LookFirst lookFirst,
+    int stopsBefore,
+  ) async {
     final (:request, :needsScreen) = taken;
     if (!needsScreen &&
         await _answerQuestion(requestId, request.sinceQuestion)) {
@@ -211,6 +247,36 @@ final class HermesLiveChat._({
     if (answer case SeenOnScreen(:final text)) {
       _unsavedLines.add(spokenLine(text, isUser: false));
     }
+  }
+
+  @override
+  SpokenBefore takeSpokenBefore(String text) {
+    final (:context, :lines) = _spoken.takeRest();
+    final before = [..._unsavedLines, ...lines];
+    _unsavedLines.clear();
+    if (before.isEmpty) return (context: context, lines: const []);
+    return (
+      context: context,
+      lines: newestLines([
+        ...before,
+        if (text.isNotEmpty) (isUser: true, isRequest: true, text: text),
+      ]),
+    );
+  }
+
+  @override
+  void followTyped(OutboxMessage message) {
+    final OutboxMessage(clientMessageId: messageId, :text) = message;
+    final names = [for (final file in message.attachments) file.name];
+    final request = [
+      text,
+      ...names,
+    ].where((part) => part.isNotEmpty).join(', ');
+    _hasAskedHermes = true;
+    _follower.addRequest(messageId, messageId: messageId, text: request);
+    _emit(RequestTyped(messageId: messageId, text: request));
+    _showTalk();
+    _showOutage();
   }
 
   Future<String> _send(
@@ -378,6 +444,7 @@ final class HermesLiveChat._({
 
   @override
   Future<void> close() async {
+    _service.call = null;
     _spoken.release();
     // Whoever handed it over learns about a failure.
     await [
@@ -395,7 +462,7 @@ final class HermesLiveChat._({
 
   /// A call without a request to Hermes leaves no trace in the chat.
   void _saveRest() {
-    final lines = newestLines([..._unsavedLines, ..._spoken.takeRest()]);
+    final lines = newestLines([..._unsavedLines, ..._spoken.takeRest().lines]);
     if (!_hasAskedHermes || lines.isEmpty) return;
     unawaited(_service.addSpokenLines(conversationId, lines));
   }

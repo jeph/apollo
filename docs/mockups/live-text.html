@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Apollo · Chat in Live</title>
+  <link rel="stylesheet" href="mockups.css">
+  <link rel="stylesheet" href="assistant.css">
+  <link rel="stylesheet" href="live.css">
+  <link rel="stylesheet" href="live-share.css">
+  <link rel="stylesheet" href="live-entry.css">
+  <link rel="stylesheet" href="live-text.css">
+  <script defer src="assistant-orb.js"></script>
+  <script defer src="live-parts.js"></script>
+  <script defer src="live-text.js"></script>
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true">
+    <symbol id="share" viewBox="0 0 24 24"><rect x="2.500" y="4" width="19" height="16" rx="3"/><path d="M12 16V8.500m-3.500 3.300L12 8.300l3.500 3.500"/></symbol>
+    <symbol id="talk" viewBox="0 0 24 24"><path d="M20.5 11.5a8.5 8.5 0 0 1-12 7.8L3 21l1.5-5.4a8.5 8.5 0 1 1 16-4.1Z"/><path d="M9 10h6m-6 4h4"/></symbol>
+    <symbol id="mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 1 3 3v7a3 3 0 0 1-6 0V5a3 3 0 0 1 3-3ZM19 11a7 7 0 0 1-14 0M12 18v4"/></symbol>
+    <symbol id="micoff" viewBox="0 0 24 24"><path d="M9 9v3a3 3 0 0 0 5 2.200M15 11V5a3 3 0 0 0-5.700-1.300M5 11a7 7 0 0 0 11.500 5.400M19 11a7 7 0 0 1-.6 2.800M12 18v4M3 3l18 18"/></symbol>
+    <symbol id="hangup" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 9c-1.600 0-3.150.25-4.600.72v3.100c0 .39-.23.74-.56.9-.98.49-1.870 1.120-2.660 1.850-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.080a.99.99 0 0 1 0-1.410C3.340 8.780 7.460 7 12 7s8.660 1.780 11.710 4.670a1 1 0 0 1 0 1.420l-2.480 2.480c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28-.79-.74-1.690-1.360-2.670-1.850-.33-.16-.56-.5-.56-.9v-3.100C15.150 9.250 13.600 9 12 9Z"/></symbol>
+    <symbol id="wave" viewBox="0 0 24 24"><path stroke-width="2.200" d="M4 10v4m4-8v12m4-15v18m4-14v10m4-7v4"/></symbol>
+    <symbol id="done" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="m8.400 12.300 2.400 2.400 4.800-5.200"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+    <symbol id="more" viewBox="0 0 24 24"><path stroke-width="3.5" d="M12 5v.1m0 7v.1m0 7v.1"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path stroke-width="2" d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="up" viewBox="0 0 24 24"><path stroke-width="2.200" d="M12 19V5m-6 6 6-6 6 6"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path stroke-width="2" d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></symbol>
+  </svg>
+  <header>
+    <img src="../../app/assets/branding/apollo_dark.png" alt="">
+    <div><small>APOLLO &nbsp; / &nbsp; LIVE MODE</small><h1>Chat in Live</h1></div>
+    <nav aria-label="Scenario">
+      <button data-mode="flow">Right side</button>
+      <button data-mode="left">Left side</button>
+      <button data-mode="dark">Dark</button>
+      <button data-mode="looks">Bubble</button>
+    </nav>
+  </header>
+  <main></main>
+  <footer></footer>
+</body>
+</html>

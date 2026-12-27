@@ -5,6 +5,8 @@
     <string name="live_approval_covered">Another app is showing something on top of this. Open the chat to answer.</string>
     <string name="live_approval_open">Open chat</string>
     <string name="live_buttons_window">%1$s Live buttons</string>
+    <string name="live_chat">Chat</string>
+    <string name="live_chat_off">Turn chat off</string>
     <string name="live_mute">Mute</string>
     <string name="live_unmute">Unmute</string>
     <string name="live_share_screen">Share screen</string>

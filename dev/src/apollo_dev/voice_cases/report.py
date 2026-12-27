@@ -87,6 +87,8 @@ def _step_line(step: domain.Step) -> str:
     match step:
         case domain.Say():
             return f"the user says: {step.text}"
+        case domain.Type():
+            return f"the user types: {step.text}"
         case domain.Deliver():
             return f"Hermes sends a {step.kind}"
         case domain.Note():

@@ -4,6 +4,7 @@ uniform float reach;
 uniform float news;
 uniform float light;
 uniform float mute;
+uniform float grey;
 uniform float listening;
 uniform float talking;
 uniform float heard;
@@ -229,7 +230,7 @@ half4 main(float2 position) {
     c = withHands(c, p);
     if (dreams.x > 0.0) c = over(dream(p, inward, dreams.x), over(dream(p, inward, dreams.y), c));
 
-    float grey = 0.72 * dot(c.rgb, float3(0.25, 0.65, 0.1)) + 0.1 * c.a;
-    c.rgb = mix(c.rgb, float3(grey), mute);
+    float ash = 0.72 * dot(c.rgb, float3(0.25, 0.65, 0.1)) + 0.1 * c.a;
+    c.rgb = mix(c.rgb, float3(ash), grey);
     return half4(c);
 }

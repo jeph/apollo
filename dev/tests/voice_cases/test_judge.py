@@ -256,6 +256,31 @@ class TestJudge:
             "FAIL", (f"spoke without a reason: {question!r}",)
         )
 
+    def test_should_know_numbers_that_were_typed_or_written_before(self) -> None:
+        case = domain.Case(
+            "typed",
+            "The user types a number",
+            0,
+            (
+                domain.Type("For 47 people"),
+                domain.Deliver("result", (("on time",),), "On time.", answers=1),
+            ),
+            history=(domain.Written("assistant", "Gate 83, on time."),),
+        )
+        entries = (
+            domain.Entry(1, "step", {"step": 0}),
+            domain.Entry(2, "step", {"step": 1}),
+            domain.Entry(2, "sent", {"channel": "speakable"}),
+            *_voice_turn("a", 3, "On time for 47 people, at gate 83, in 61 minutes."),
+            _ENDED,
+        )
+
+        verdict = judge.judge(case, domain.Recording("typed", entries))
+
+        assert [reason.partition(":")[0] for reason in verdict.reasons] == [
+            "invented [61]"
+        ]
+
     def test_should_fail_an_invented_number(self) -> None:
         recording = _real_call("every_result_told")
         said_wrong = json.loads(

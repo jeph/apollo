@@ -8,6 +8,7 @@ void main() {
       const resting = (
         look: LiveLook.resting,
         isMuted: false,
+        isOnHold: false,
         isHermesWorking: false,
       );
 
@@ -21,6 +22,7 @@ void main() {
       expect(state.bubble, (
         look: LiveLook.resting,
         isMuted: false,
+        isOnHold: false,
         isHermesWorking: false,
       ));
     });
@@ -31,6 +33,7 @@ void main() {
       expect(state.bubble, (
         look: LiveLook.listening,
         isMuted: false,
+        isOnHold: false,
         isHermesWorking: false,
       ));
     });
@@ -41,6 +44,7 @@ void main() {
       expect(state.bubble, (
         look: LiveLook.listening,
         isMuted: false,
+        isOnHold: false,
         isHermesWorking: true,
       ));
     });
@@ -51,6 +55,7 @@ void main() {
       expect(state.bubble, (
         look: LiveLook.talking,
         isMuted: false,
+        isOnHold: false,
         isHermesWorking: true,
       ));
     });
@@ -65,6 +70,7 @@ void main() {
       expect(state.bubble, (
         look: LiveLook.resting,
         isMuted: true,
+        isOnHold: false,
         isHermesWorking: true,
       ));
     });
@@ -79,6 +85,7 @@ void main() {
       expect(state.bubble, (
         look: LiveLook.resultNext,
         isMuted: false,
+        isOnHold: false,
         isHermesWorking: false,
       ));
     });
@@ -89,6 +96,7 @@ void main() {
       expect(state.bubble, (
         look: LiveLook.talking,
         isMuted: false,
+        isOnHold: false,
         isHermesWorking: true,
       ));
     });
@@ -103,6 +111,7 @@ void main() {
       expect(state.bubble, (
         look: LiveLook.resting,
         isMuted: true,
+        isOnHold: false,
         isHermesWorking: true,
       ));
     });
@@ -113,6 +122,7 @@ void main() {
       expect(state.bubble, (
         look: LiveLook.talking,
         isMuted: true,
+        isOnHold: false,
         isHermesWorking: false,
       ));
     });
@@ -122,7 +132,8 @@ void main() {
 
       expect(state.bubble, (
         look: LiveLook.resting,
-        isMuted: true,
+        isMuted: false,
+        isOnHold: true,
         isHermesWorking: false,
       ));
     });
@@ -133,6 +144,7 @@ void main() {
       expect(state.bubble, (
         look: LiveLook.resting,
         isMuted: true,
+        isOnHold: false,
         isHermesWorking: false,
       ));
     });

@@ -107,7 +107,7 @@ class _Calls:
         call_ids: list[str] = []
 
         async def exchange(offer_sdp: str) -> str:
-            call = await self.start.start(offer_sdp)
+            call = await self.start.start(offer_sdp, case.history)
             call_ids.append(call.call_id)
             return call.answer_sdp
 

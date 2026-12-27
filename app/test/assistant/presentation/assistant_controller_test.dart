@@ -199,6 +199,7 @@ void main() {
           keepsBubble: true,
           seat: _seat,
           live: null,
+          isChatOn: false,
           approval: null,
           sharing: null,
         ));

@@ -43,7 +43,7 @@ final class SharedScreen({
   int _refusals = 0;
 
   bool _isCallReady = false;
-  bool _isOnHold = false;
+  bool _isPaused = false;
   ScreenReport? _lastReport;
 
   /// What the voice was told last.
@@ -93,10 +93,10 @@ final class SharedScreen({
     catchUp();
   }
 
-  /// The screen shows a phone call then, and nobody hears the voice.
-  void setOnHold({required bool isOnHold}) {
-    if (isOnHold == _isOnHold) return;
-    _isOnHold = isOnHold;
+  /// While the screen shows a phone call or the chat, there is nothing to see.
+  void setPaused({required bool isPaused}) {
+    if (isPaused == _isPaused) return;
+    _isPaused = isPaused;
     catchUp();
     unawaited(_describe());
   }
@@ -114,7 +114,7 @@ final class SharedScreen({
       await _answered.future;
       if (_state == const NotSharing()) return const NotShown();
     }
-    if (_state is! Sharing || _isOnHold) return const ForHermes();
+    if (_state is! Sharing || _isPaused) return const ForHermes();
     return await Future.any([
       _look(question),
       _ended.future.then((_) => const ForHermes()),
@@ -168,7 +168,7 @@ final class SharedScreen({
 
   Future<void> _describe() async {
     final jpeg = _unread;
-    if (jpeg == null || _isOnHold) return;
+    if (jpeg == null || _isPaused) return;
     if (_recentLooks >= _maxLooksBeforeNote) return;
     _unread = null;
     _countLook();
@@ -223,7 +223,7 @@ final class SharedScreen({
   bool _mayTell(ScreenReport report) =>
       _isListening && (report is! ScreenDescribed || !_isAnswering());
 
-  bool get _isListening => _isCallReady && !_isOnHold;
+  bool get _isListening => _isCallReady && !_isPaused;
 
   /// Tells only the newest of what the voice has missed.
   void catchUp() {

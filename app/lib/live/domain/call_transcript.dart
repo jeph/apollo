@@ -134,10 +134,13 @@ final class CallTranscript() {
   }
 
   /// What the chat could show of the call since the last request.
-  List<SpokenLine> takeRest() {
-    final lines = _linesBefore(_turns.length);
+  List<SpokenLine> get rest => _linesBefore(_turns.length);
+
+  /// Takes [rest], and what Hermes needs to know of it.
+  SpokenBefore takeRest() {
+    final taken = (context: _contextBefore(_turns.length), lines: rest);
     drop();
-    return lines;
+    return taken;
   }
 
   /// What the voice says without a word from the user before it belongs to the

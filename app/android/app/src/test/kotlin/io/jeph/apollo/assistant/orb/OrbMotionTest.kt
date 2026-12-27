@@ -461,11 +461,25 @@ class OrbMotionTest {
     }
 
     @Test
-    fun shouldTurnFullyGreyAndThenStandStillWhenMutedAtRest() {
+    fun shouldKeepItsColorAndThenStandStillWithASignWhenMutedAtRest() {
         val motion = OrbMotion()
         motion.run(10_000)
 
         motion.muted = true
+        assertNotNull(motion.frameRate)
+        motion.run(5_000)
+
+        assertEquals(1f, motion.muteSign, 0.001f)
+        assertEquals(0f, motion.grey, 0f)
+        assertNull(motion.frameRate)
+    }
+
+    @Test
+    fun shouldTurnFullyGreyAndThenStandStillOnHoldAtRest() {
+        val motion = OrbMotion()
+        motion.run(10_000)
+
+        motion.onHold = true
         assertNotNull(motion.frameRate)
         motion.run(5_000)
 
@@ -477,11 +491,13 @@ class OrbMotionTest {
     fun shouldLeaveNothingOfALiveLookBehindWhenTheBubbleGoesAway() {
         val motion = OrbMotion()
         motion.muted = true
+        motion.onHold = true
         motion.droplet.working = true
         motion.run(1_000)
         motion.droplet.land()
         motion.droplet.working = false
         motion.muted = false
+        motion.onHold = false
         motion.lit = true
         motion.run(1_000)
         motion.lit = false
@@ -489,6 +505,7 @@ class OrbMotionTest {
         motion.settleLive()
 
         assertEquals(0f, motion.grey, 0f)
+        assertEquals(0f, motion.muteSign, 0f)
         assertEquals(0f, motion.lantern, 0f)
         assertFalse(motion.droplet.moving)
     }

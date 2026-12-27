@@ -72,8 +72,11 @@ final class SpokenRequests({
 
   void onQuestion() => _transcript.onQuestion();
 
-  /// What was said since the last request.
-  List<SpokenLine> takeRest() => _transcript.takeRest();
+  /// What was said since the last request that [take] has decided on.
+  List<SpokenLine> get rest => [...?_held?.request.lines, ..._transcript.rest];
+
+  /// Leaves a request alone that [take] hasn't decided on yet.
+  SpokenBefore takeRest() => _transcript.takeRest();
 
   /// Null when it was for the app, or when it was taken before.
   Future<TakenRequest?> take(String handedOver) {

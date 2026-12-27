@@ -31,6 +31,7 @@ void main() {
   late FakeLiveMicrophone microphone;
   late MemoryLiveIntroductionRepository introduction;
   late FakeVoiceCall voice;
+  late FakeTimers timers;
   late LiveSettings settings;
   late AssistantController assistant;
 
@@ -46,7 +47,7 @@ void main() {
     introduction = MemoryLiveIntroductionRepository(isAccepted: true);
     voice = FakeVoiceCall();
     settings = await LiveSettings.load(MemoryLivePreferencesRepository());
-    final timers = FakeTimers();
+    timers = FakeTimers();
     assistant = await buildTestAssistant(
       stack,
       platform,
@@ -63,7 +64,7 @@ void main() {
           startTimer: timers.start,
           describeStep: (step) => step.toolName ?? '',
         ),
-        createVoice: () => voice,
+        createVoice: (_) => voice,
         judge: FakeTellingJudge(),
         settings: settings,
         startTimer: timers.start,
@@ -106,6 +107,183 @@ void main() {
   void refuseMicrophone(MicrophonePermission refusal) => platform
     ..microphoneRefusal = refusal
     ..currentState = (selected: true, screenAccess: true, microphone: false);
+
+  /// The bubble of the call was at [bubbleX] on a screen that is 390 wide.
+  Future<void> openInCall(WidgetTester tester, {double bubbleX = 370}) async {
+    await tester.runAsync(() async {
+      await assistant.startLive();
+      await pumpEventQueue();
+      voice.emit(const CallReady());
+      platform.emit(const BubbleTouched(BubbleGesture.toggleChat));
+      await pumpEventQueue();
+    });
+    final ratio = tester.view.devicePixelRatio;
+    platform
+      ..entrance = (
+        bubble: 7,
+        from: (centerX: bubbleX * ratio, centerY: 500 * ratio, diameter: 64),
+      )
+      ..emit(const AssistantOpened(resume: true));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ApolloTheme.light(),
+        home: AssistantSheet(controller: assistant, onOpenApp: () {}),
+      ),
+    );
+    await settle(tester);
+  }
+
+  group('The card during a call', () {
+    const buttons = [
+      'Live call',
+      'Turn chat off',
+      'Mute',
+      'Share screen',
+      'Hang up',
+    ];
+    List<double> places(WidgetTester tester) => [
+      for (final button in buttons)
+        tester.getCenter(find.bySemanticsLabel(button)).dx,
+    ];
+
+    testWidgets('should have the bubble at the right, where it was', (
+      tester,
+    ) async {
+      await openInCall(tester);
+
+      expect(places(tester), [352, 293, 236, 179, 36]);
+      expect(find.bySemanticsLabel('All chats'), findsNothing);
+      expect(live, findsNothing);
+    });
+
+    testWidgets('should have the bubble at the left, where it was', (
+      tester,
+    ) async {
+      await openInCall(tester, bubbleX: 20);
+
+      expect(places(tester), [38, 97, 154, 211, 354]);
+    });
+
+    testWidgets('should fit on a narrow phone with large text', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      tester.view.physicalSize =
+          const Size(320, 640) * tester.view.devicePixelRatio;
+
+      await openInCall(tester, bubbleX: 310);
+
+      final [_, _, _, screen, hangUp] = places(tester);
+      expect(screen - hangUp, greaterThanOrEqualTo(48));
+    });
+
+    testWidgets('should not bring the keyboard, not even when it ends', (
+      tester,
+    ) async {
+      await openInCall(tester);
+      final atFirst = tester.testTextInput.isVisible;
+
+      await tap(tester, find.bySemanticsLabel('Hang up'));
+
+      expect((atFirst, tester.testTextInput.isVisible), (false, false));
+      expect(assistant.isLive, isFalse);
+      expect(find.bySemanticsLabel('All chats'), findsOneWidget);
+    });
+
+    testWidgets('should mute the user, but not the voice', (tester) async {
+      await openInCall(tester);
+
+      await tap(tester, find.bySemanticsLabel('Mute'));
+
+      expect((voice.isMuted, voice.isAudible), (true, true));
+      expect(find.bySemanticsLabel('Unmute'), findsOneWidget);
+    });
+
+    testWidgets('should fold with its chat button', (tester) async {
+      await openInCall(tester);
+      final closes = platform.closes;
+
+      await tap(tester, find.bySemanticsLabel('Turn chat off'));
+
+      expect(platform.closes, closes + 1);
+      expect((assistant.isLive, assistant.isLiveChatOn), (true, false));
+    });
+
+    testWidgets('should fold with a tap on the bubble, and stay on', (
+      tester,
+    ) async {
+      await openInCall(tester);
+      final closes = platform.closes;
+
+      await tap(tester, find.bySemanticsLabel('Live call'));
+
+      expect(platform.closes, closes + 1);
+      expect((assistant.isLive, assistant.isLiveChatOn), (true, true));
+    });
+
+    testWidgets('should hang up with the bubble on the X', (tester) async {
+      await openInCall(tester);
+
+      final finger = await tester.startGesture(
+        tester.getCenter(find.bySemanticsLabel('Live call')),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await finger.moveTo(const Offset(195, 780));
+      await settle(tester);
+      await finger.up();
+      await settle(tester);
+
+      expect(platform.dismissals, 1);
+    });
+
+    testWidgets('should show what both say as they say it', (tester) async {
+      await openInCall(tester);
+
+      voice.emit(
+        const UserSaid(turnId: 'user', text: 'Olá, how’s', isFinal: false),
+      );
+      await settle(tester);
+      final atFirst = find.text('Olá, how’s').evaluate().length;
+      voice
+        ..emit(
+          const UserSaid(
+            turnId: 'user',
+            text: 'Olá, how’s it going? 👋',
+            isFinal: true,
+          ),
+        )
+        ..emit(
+          const VoiceSaid(
+            turnId: 'voice',
+            text: 'Doing well.',
+            turn: VoiceTurn.finished,
+          ),
+        );
+      await settle(tester);
+
+      expect(atFirst, 1);
+      expect(find.text('Olá, how’s it going? 👋'), findsOneWidget);
+      expect(find.text('Doing well.'), findsOneWidget);
+    });
+
+    testWidgets('should keep the call going while the user types', (
+      tester,
+    ) async {
+      await openInCall(tester);
+      for (var i = 0; i < 4; i++) {
+        timers.elapse(longestQuiet - const Duration(seconds: 1));
+        await tester.enterText(composer, 'A table for ${i + 1}');
+        await settle(tester);
+      }
+      final whileTyping = assistant.isLive;
+
+      timers.elapse(longestQuiet);
+      await settle(tester);
+
+      expect((whileTyping, assistant.isLive), (true, false));
+      expect(find.text('Live hung up after 2 quiet minutes'), findsOneWidget);
+      expect(assistant.chat.page.draft, 'A table for 4');
+    });
+  });
 
   group('The Live button', () {
     testWidgets('should start a call without sending the draft', (

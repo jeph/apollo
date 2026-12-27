@@ -18,13 +18,19 @@ import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart'
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
+import 'package:apollo/live/domain/screen_sharing.dart';
 import 'package:apollo/phone_control/domain/phone_bridge.dart';
 import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/phone_control/domain/phone_control_preferences.dart';
 import 'package:flutter/foundation.dart';
 
 /// A chat to open in Apollo, or a new one, and what to tell the user there.
-typedef AssistantAppRequest = ({String? conversationId, String? notice});
+/// Its first message then gets `newConversationId`, if there is one.
+typedef AssistantAppRequest = ({
+  String? conversationId,
+  String? newConversationId,
+  String? notice,
+});
 
 typedef _Draft = ({String text, List<OutgoingAttachment> attachments});
 
@@ -184,6 +190,31 @@ final class AssistantController({
   bool get asksInApp => _asksInApp && (isIntroducingLive || liveNotice != null);
 
   bool get isLiveStarting => _live.isStarting;
+
+  /// Whether the user types beside the call, which goes on with the card open.
+  bool get isLiveChatOn => _live.isChatOn;
+
+  /// What of the call the open chat doesn't show itself.
+  ValueListenable<List<SpokenLine>>? get talk =>
+      _showsLiveChat && _live.talk.value.isNotEmpty ? _live.talk : null;
+
+  bool get _showsLiveChat {
+    final id = _chat.activeConversationId ?? _chat.page.newConversationId;
+    return isLive &&
+        id != null &&
+        id == _live.conversationId &&
+        _place == AssistantPlace.chat;
+  }
+
+  /// Whether a tap makes the call hear the user again.
+  bool get isLiveMuted => switch (_live.look) {
+    (:final isMuted, :final isOnHold, look: _, isHermesWorking: _) =>
+      isMuted || isOnHold,
+    null => false,
+  };
+
+  /// Null while the call can't share the screen.
+  ScreenSharing? get sharing => _live.sharing;
 
   /// The chat of the Live call.
   String? get liveConversationId => _live.conversationId;
@@ -415,14 +446,46 @@ final class AssistantController({
 
   void hangUpLive() => _live.hangUp();
 
+  void toggleLiveMute() => _live.toggleMute();
+
+  void toggleLiveChat() => _live.toggleChat();
+
+  void toggleScreenSharing() => _live.toggleSharing();
+
+  /// The user is busy in the card, which keeps a quiet call going.
+  void noteActivity() => _live.noteActivity();
+
   void _followLive() {
     if (_live.isReady) _keepsBubble = true;
+    _joinNewChat();
     _changed();
+  }
+
+  /// What the user types first during a call starts the chat of the call.
+  void _joinNewChat() {
+    if (!isNewChat) return;
+    final id = _live.conversationId;
+    _chat.page.newConversationId = id == null || _chat.knowsConversation(id)
+        ? null
+        : id;
+  }
+
+  void _showLiveChat() {
+    _place = AssistantPlace.chat;
+    _showsLastView = true;
+    final id = _live.conversationId;
+    if (id != null && _chat.knowsConversation(id)) return openConversation(id);
+    if (!isNewChat) startNewChat();
+    _joinNewChat();
   }
 
   /// Hermes may go on with it after the call, as if it had been typed here.
   void _followLiveRequest(String conversationId, String messageId) {
-    if (!_isOpen) openConversation(conversationId);
+    if (!_isOpen) {
+      openConversation(conversationId);
+    } else if (isLiveChatOn) {
+      shelf.add(conversationId);
+    }
     _askedMessageIds.add(messageId);
     _spokenMessageIds.add(messageId);
     _changed();
@@ -496,7 +559,10 @@ final class AssistantController({
   /// Closes the sheet and takes the bubble away with it.
   Future<void> dismiss() => _request(_platform.dismiss);
 
-  Future<void> openApp() => _request(_platform.openApp);
+  Future<void> openApp() async {
+    await _request(_platform.openApp);
+    _live.leaveChat();
+  }
 
   Future<bool> openLink(Uri uri) async {
     try {
@@ -518,6 +584,7 @@ final class AssistantController({
 
   void startNewChat() {
     _showChat(_createChat());
+    _joinNewChat();
     _changed();
   }
 
@@ -583,6 +650,7 @@ final class AssistantController({
 
   void _receive(AssistantEvent event) {
     final opensLiveChat = _live.opensChat;
+    final isChatOn = _live.isChatOn;
     _live.receive(event);
     switch (event) {
       case AssistantOpened(
@@ -590,11 +658,16 @@ final class AssistantController({
         :final startsOver,
         :final conversationId,
       ):
-        if (opensLiveChat) _place = AssistantPlace.chat;
+        final keepsCall = isChatOn && resume;
+        if (keepsCall) {
+          _showLiveChat();
+        } else if (opensLiveChat) {
+          _place = AssistantPlace.chat;
+        }
         _open(
           resume: resume,
           startsOver: startsOver,
-          conversationId: opensLiveChat ? null : conversationId,
+          conversationId: opensLiveChat || keepsCall ? null : conversationId,
         );
       case AssistantClosed():
         _isOpen = false;
@@ -602,9 +675,11 @@ final class AssistantController({
         _changed();
       case AssistantDismissed():
         _putChatAway();
-      case AssistantRequestedInApp() when opensLiveChat:
+      case AssistantRequestedInApp() when opensLiveChat || isChatOn:
+        if (isChatOn) _showLiveChat();
         _appRequests.add((
           conversationId: _chat.activeConversationId,
+          newConversationId: _chat.page.newConversationId,
           notice: _live.takeNotice()?.text,
         ));
       case AssistantRequestedInApp():
@@ -624,7 +699,11 @@ final class AssistantController({
       _asksInApp = true;
     }
     if (_isDisposed) return;
-    _appRequests.add((conversationId: null, notice: null));
+    _appRequests.add((
+      conversationId: null,
+      newConversationId: null,
+      notice: null,
+    ));
     _changed();
   }
 
@@ -948,7 +1027,11 @@ final class AssistantController({
         chat.isActiveConversationWorking &&
         !_isAnswering(chat) &&
         !_queueCommand.hasMatch(text);
-    if (chat.isActiveConversationWorking && !isCommand) {
+    // In a call, it adds to what Hermes is doing instead of replacing it.
+    final joinsTurn =
+        isLive && chat.activeConversationId == _live.conversationId;
+    if (chat.isActiveConversationWorking && joinsTurn) question.started = true;
+    if (chat.isActiveConversationWorking && !isCommand && !joinsTurn) {
       _askedMessageIds.remove(_currentQuestionId(chat));
       _changed();
       await _stopTurn(chat);
@@ -1112,6 +1195,7 @@ final class AssistantController({
       keepsBubble: _keepsBubble,
       seat: look.seat,
       live: live,
+      isChatOn: _live.isChatOn,
       approval: _live.approval,
       sharing: _live.sharing,
     );

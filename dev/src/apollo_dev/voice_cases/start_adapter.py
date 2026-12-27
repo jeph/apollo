@@ -11,14 +11,15 @@ from apollo_plugin.live import (
     chatgpt_calls,
     chatgpt_exchange,
     development_exchange,
+    earlier_chat,
     fast_model,
 )
 from apollo_plugin.live import domain as live_domain
 
-from apollo_dev.voice_cases import performance
+from apollo_dev.voice_cases import domain, performance
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping
 
 _CALLER = "apollo-dev"
 
@@ -65,12 +66,22 @@ class PluginStart:
             now_ms=lambda: int(time.time() * 1000),
         )
 
-    async def start(self, offer_sdp: str) -> live_domain.Call:
+    async def start(
+        self, offer_sdp: str, history: Iterable[domain.Written] = ()
+    ) -> live_domain.Call:
         offer = live_domain.Offer(
             sdp=offer_sdp,
             language=LANGUAGE,
             voice=self._voice,
             time_zone=TIME_ZONE,
+            earlier=earlier_chat.newest(
+                (
+                    earlier_chat.Line(earlier_chat.Writer(written.writer), written.text)
+                    for written in history
+                    for _ in range(written.count)
+                ),
+                is_complete=True,
+            ),
         )
         try:
             return await self._calls.start(offer)

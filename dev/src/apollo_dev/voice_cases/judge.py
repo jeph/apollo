@@ -256,9 +256,13 @@ def _returns_to_news(call: _Call, turn: _Turn) -> bool:
 
 
 def _inventions(call: _Call) -> Iterator[str]:
-    known: set[int] = set()
+    known = {
+        number
+        for written in call.case.history
+        for number in spoken_text.numbers_in(spoken_text.words_of(written.text))
+    }
     for step in call.case.steps:
-        if isinstance(step, domain.Say | domain.Deliver | domain.Note):
+        if isinstance(step, domain.Say | domain.Type | domain.Deliver | domain.Note):
             known |= spoken_text.numbers_in(spoken_text.words_of(step.text))
     known = spoken_text.as_spoken(known) | set(range(_LARGEST_COMMON_NUMBER + 1))
     for turn in call.voice_turns:

@@ -225,6 +225,11 @@ class Stage:
         self.tap("Talk live")
         self.see_bubble("listening")
 
+    def type_in_card(self, text: str) -> None:
+        self.tap("Ask ")
+        self.shell(f"input text {shlex.quote(text)}")
+        self.tap("Send message")
+
     def tap_bubble(self) -> None:
         self.touch(self.see(BUBBLE).center)
 
@@ -348,11 +353,11 @@ class Stage:
     def wait_for_note(self, words: str) -> None:
         """Wait until the app has told the voice something it only has to know."""
         self.wait_until(
-            f"that the voice learns {words!r}",
-            lambda: any(
-                words in text for text in call_log.given(self.call(), "commentary")
-            ),
+            f"that the voice learns {words!r}", lambda: self.voice_knows(words)
         )
+
+    def voice_knows(self, words: str) -> bool:
+        return any(words in text for text in call_log.given(self.call(), "commentary"))
 
     def hermes_was_asked(self, *words: str) -> bool:
         """Tell whether one request to the model has all these words."""

@@ -1,6 +1,7 @@
 package io.jeph.apollo.assistant.orb
 
 import android.graphics.Canvas
+import io.jeph.apollo.overlay.BUBBLE_DIAMETER
 
 /** One of the looks that the user can choose for the assistant's bubble. */
 internal interface BubbleFigure {
@@ -39,3 +40,13 @@ internal interface BubbleFigure {
 
 /** In dp from the centre of the bubble, with x pointing to the edge of the screen and y down. */
 internal data class BadgePlace(val x: Float, val y: Float, val radius: Float)
+
+/** Where a [badge] is on this bubble. [side] is 1 at the right edge of the screen, -1 at the left. */
+internal fun OrbPlace.at(badge: BadgePlace, side: Float): OrbPlace {
+    val dp = diameter / BUBBLE_DIAMETER
+    return OrbPlace(
+        centerX + badge.x * side * dp,
+        centerY + badge.y * dp,
+        2 * badge.radius * dp
+    )
+}

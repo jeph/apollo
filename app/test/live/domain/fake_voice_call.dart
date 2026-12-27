@@ -20,6 +20,7 @@ final class FakeVoiceCall implements VoiceCall {
   final List<Telling> tellings = [];
   final List<Telling> notedRests = [];
   final List<String> notes = [];
+  final List<String> typedNotes = [];
   final List<ScreenReport> screenReports = [];
   Future<void> Function() freeMicrophone = () async {};
 
@@ -60,6 +61,9 @@ final class FakeVoiceCall implements VoiceCall {
 
   @override
   Future<void> note(String text) async => notes.add(text);
+
+  @override
+  Future<void> noteTyped(String text) async => typedNotes.add(text);
 
   @override
   Future<void> noteScreen(ScreenReport report) async =>

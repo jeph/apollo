@@ -23,6 +23,7 @@ from apollo_plugin.chat import (
     hermes_platform_adapter,
     hermes_turn_hooks,
     history,
+    live_reader,
     message_store,
     rpc_adapter,
     search,
@@ -332,7 +333,9 @@ def _build_platform_runtime(
     )
     search_rpc = rpc_adapter.SearchRpcAdapter(search_service=search_service)
     prompts_rpc = prompts_rpc_adapter.PromptRpcAdapter(prompt_service=prompt_service)
-    live = live_rpc.LiveRpcAdapter(ctx.live)
+    live = live_rpc.LiveRpcAdapter(
+        ctx.live, live_reader.HistoryChatReader(history_store)
+    )
     event_hub.set_catchup_events_factory(
         stream_snapshot=chat_service.stream_snapshot,
         factory=lambda: event_publisher.build_catchup_events(

@@ -7,6 +7,7 @@ import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/presentation/assistant_all_chats.dart';
+import 'package:apollo/assistant/presentation/assistant_call_button.dart';
 import 'package:apollo/assistant/presentation/assistant_card_content.dart';
 import 'package:apollo/assistant/presentation/assistant_chat_row.dart';
 import 'package:apollo/assistant/presentation/assistant_connection_notice.dart';
@@ -22,6 +23,7 @@ import 'package:apollo/chat/presentation/chat_workspace.dart';
 import 'package:apollo/chat/presentation/conversation_preview.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/smooth_height.dart';
+import 'package:apollo/live/domain/screen_sharing.dart';
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -60,6 +62,7 @@ class _AssistantSheetState()
   late ChatController _chat = _controller.chat;
   late int _asked = _controller.asked;
   late bool _introducing = _controller.isIntroducingLive;
+  late bool _isInCall = _controller.isLiveChatOn;
   AssistantEntrance? _entrance;
   Timer? _waitingForKeyboard;
   double _keyboardBefore = 0;
@@ -156,6 +159,8 @@ class _AssistantSheetState()
     _asked = _controller.asked;
     final introduces = _controller.isIntroducingLive && !_introducing;
     _introducing = _controller.isIntroducingLive;
+    if (_isInCall && !_controller.isLiveChatOn) _typesWithoutLive = false;
+    _isInCall = _controller.isLiveChatOn;
     if (switched) _replaceFocus();
     if (_isNewChat && (switched || _typesWithoutLive)) {
       _typesWithoutLive = _controller.opensInLive || _introducing;
@@ -286,54 +291,58 @@ class _AssistantSheetState()
     return PopScope<void>(
       canPop: false,
       onPopInvokedWithResult: (_, _) => _close(),
-      child: ScaffoldMessenger(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              excludeFromSemantics: true,
-              onTap: _close,
-            ),
-            Positioned(
-              left: safe.left + gap,
-              right: safe.right + gap,
-              bottom: bottom - behindNavigationBar,
-              child: AnimatedBuilder(
-                animation: _position,
-                builder: (_, child) => Transform.translate(
-                  offset: Offset(0, spaceBelow * (1 - _position.value)),
-                  child: FractionalTranslation(
-                    translation: Offset(0, 1 - _position.value),
-                    child: child,
+      child: Listener(
+        onPointerDown: (_) => _controller.noteActivity(),
+        onPointerUp: (_) => _controller.noteActivity(),
+        child: ScaffoldMessenger(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                excludeFromSemantics: true,
+                onTap: _close,
+              ),
+              Positioned(
+                left: safe.left + gap,
+                right: safe.right + gap,
+                bottom: bottom - behindNavigationBar,
+                child: AnimatedBuilder(
+                  animation: _position,
+                  builder: (_, child) => Transform.translate(
+                    offset: Offset(0, spaceBelow * (1 - _position.value)),
+                    child: FractionalTranslation(
+                      translation: Offset(0, 1 - _position.value),
+                      child: child,
+                    ),
                   ),
-                ),
-                child: MediaQuery(
-                  data: media.copyWith(
-                    size: size,
-                    padding: EdgeInsets.zero,
-                    viewInsets: EdgeInsets.zero,
-                    viewPadding: EdgeInsets.zero,
-                  ),
-                  child: ListenableBuilder(
-                    listenable: _controller,
-                    builder: (_, _) => _buildSheet(
-                      size,
-                      behindNavigationBar: behindNavigationBar,
-                      keyboardOpen: keyboard > 0,
+                  child: MediaQuery(
+                    data: media.copyWith(
+                      size: size,
+                      padding: EdgeInsets.zero,
+                      viewInsets: EdgeInsets.zero,
+                      viewPadding: EdgeInsets.zero,
+                    ),
+                    child: ListenableBuilder(
+                      listenable: _controller,
+                      builder: (_, _) => _buildSheet(
+                        size,
+                        behindNavigationBar: behindNavigationBar,
+                        keyboardOpen: keyboard > 0,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            Positioned(
-              left: safe.left,
-              right: safe.right,
-              top: safe.top,
-              bottom: bottom + AssistantSheetControls.height,
-              child: const _Notices(),
-            ),
-          ],
+              Positioned(
+                left: safe.left,
+                right: safe.right,
+                top: safe.top,
+                bottom: bottom + AssistantSheetControls.height,
+                child: const _Notices(),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -378,6 +387,7 @@ class _AssistantSheetState()
                 draggedBubble: livingBubble,
                 bubbleLanded: _bubbleLanded,
                 place: _controller.place,
+                call: _controller.isLiveChatOn ? _callRow : null,
                 margin: _floats ? 0 : _margin,
                 onNewChat: _controller.startNewChat,
                 onOpenChat: _controller.openConversation,
@@ -398,6 +408,49 @@ class _AssistantSheetState()
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  AssistantCallRow get _callRow {
+    final from = _origin;
+    final isMuted = _controller.isLiveMuted;
+    return (
+      isBubbleOnRight:
+          from == null || from.centerX > MediaQuery.widthOf(context) / 2,
+      buttons: [
+        AssistantCallButton(
+          key: const ValueKey('call-chat'),
+          label: 'Turn chat off',
+          icon: Icons.chat_outlined,
+          isOn: true,
+          onTap: _controller.toggleLiveChat,
+        ),
+        AssistantCallButton(
+          key: const ValueKey('call-mute'),
+          label: isMuted ? 'Unmute' : 'Mute',
+          icon: isMuted ? Icons.mic_off_outlined : Icons.mic_none_rounded,
+          isOn: isMuted,
+          onTap: _controller.toggleLiveMute,
+        ),
+        if (_controller.sharing case final sharing?
+            when sharing != const AskingToShare())
+          AssistantCallButton(
+            key: const ValueKey('call-screen'),
+            label: sharing is Sharing ? 'Stop sharing' : 'Share screen',
+            icon: sharing is Sharing
+                ? Icons.cancel_presentation_rounded
+                : Icons.present_to_all_rounded,
+            isOn: sharing is Sharing,
+            onTap: _controller.toggleScreenSharing,
+          ),
+      ],
+      hangUp: AssistantCallButton(
+        key: const ValueKey('call-hang-up'),
+        label: 'Hang up',
+        icon: Icons.call_end_rounded,
+        isAlert: true,
+        onTap: _controller.hangUpLive,
       ),
     );
   }
@@ -461,7 +514,10 @@ class _AssistantSheetState()
                       },
                       conversation: chat.activeConversation,
                       connection: chat.connectionSnapshot,
-                      live: place == AssistantPlace.chat && !_introducing
+                      live:
+                          place == AssistantPlace.chat &&
+                              !_introducing &&
+                              !_controller.isLiveChatOn
                           ? LiveButton(
                               isStarting: _controller.isLiveStarting,
                               isBlocked: _controller.isLiveBlocked,
@@ -482,6 +538,7 @@ class _AssistantSheetState()
                                   _controller.retryOutboxMessage,
                               onRetryFailedTurn: _controller.retryFailedTurn,
                               hugsMessages: true,
+                              talk: _controller.talk,
                             )
                           : AssistantAllChats(
                               chat: chat,

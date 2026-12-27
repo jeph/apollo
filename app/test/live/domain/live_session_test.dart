@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/live/domain/call_end.dart';
 import 'package:apollo/live/domain/live_chat.dart';
@@ -42,6 +43,7 @@ void main() {
   late LiveSession session;
   late List<String> sent;
   late int stops;
+  late List<SpokenLine> untold;
   CallEnd? end;
 
   setUp(() {
@@ -53,6 +55,7 @@ void main() {
     reader = FakeScreenReader();
     sent = [];
     stops = 0;
+    untold = [];
     end = null;
     session = LiveSession(
       microphone: microphone,
@@ -65,6 +68,7 @@ void main() {
       onChanged: () {},
       onRequestSent: sent.add,
       onStopAsked: () => stops++,
+      onTalk: (lines) => untold = lines,
       screen: (share: screen, reader: reader),
     );
   });
@@ -159,11 +163,13 @@ void main() {
       expect(whileWorking, (
         look: LiveLook.listening,
         isMuted: false,
+        isOnHold: false,
         isHermesWorking: true,
       ));
       expect(whenFinished, (
         look: LiveLook.resultNext,
         isMuted: false,
+        isOnHold: false,
         isHermesWorking: false,
       ));
       expect(voice.tellings, const [
@@ -242,6 +248,45 @@ void main() {
     expect(stops, 1);
   });
 
+  group('A message typed in the chat', () {
+    test('should be known to the voice, which waits for the result', () async {
+      await talk();
+
+      await hermes(const [RequestTyped(messageId: 'm1', text: 'For five')]);
+      final whileWorking = session.state;
+      await hermes(const [RequestFinished('m1')]);
+
+      expect(voice.typedNotes, ['For five']);
+      expect(whileWorking.bubble.isHermesWorking, isTrue);
+      expect(session.state.bubble.isHermesWorking, isFalse);
+    });
+
+    test('should have its result told to a muted user', () async {
+      await talk();
+      session.toggleMute();
+      await pumpEventQueue();
+
+      await hermes(const [
+        RequestTyped(messageId: 'm1', text: 'For five'),
+        NewsArrived(_tableFound),
+        RequestFinished('m1'),
+      ]);
+      timers.elapse(const Duration(seconds: 5));
+      await pumpEventQueue();
+
+      expect(voice.tellings, hasLength(1));
+    });
+  });
+
+  test('should pass on what the chat has yet to get', () async {
+    const said = [(isUser: true, isRequest: false, text: 'Hi')];
+    await talk();
+
+    await hermes(const [TalkChanged(said)]);
+
+    expect(untold, said);
+  });
+
   group('Muting', () {
     test('should mute and unmute', () async {
       await talk();
@@ -316,6 +361,22 @@ void main() {
       screen.emit(const ScreenShareStarted());
       await pumpEventQueue();
     }
+
+    test('should pause while the chat covers the screen', () async {
+      await talk();
+      await share();
+
+      session.setCovered(isCovered: true);
+      screen.emit(ScreenPicture(Uint8List.fromList([1])));
+      await pumpEventQueue();
+      final whileCovered = [...reader.notes.keys];
+      session.setCovered(isCovered: false);
+      await pumpEventQueue();
+
+      expect(session.sharing, const Sharing());
+      expect(whileCovered, isEmpty);
+      expect(reader.notes.keys, [1]);
+    });
 
     test('should start and stop in the middle of a call', () async {
       await talk();
@@ -519,11 +580,13 @@ void main() {
       expect(before, (
         look: LiveLook.listening,
         isMuted: false,
+        isOnHold: false,
         isHermesWorking: true,
       ));
       expect(session.state.bubble, (
         look: LiveLook.listening,
         isMuted: false,
+        isOnHold: false,
         isHermesWorking: false,
       ));
     });

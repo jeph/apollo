@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/live_introduction.dart';
 import 'package:apollo/assistant/presentation/live_notice.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
 import 'package:apollo/live/domain/call_end.dart';
@@ -37,19 +38,19 @@ typedef LiveCallbacks = ({
   /// Gets the IDs of the chat and of the message in it.
   void Function(String conversationId, String messageId) onRequestSent,
 
-  /// Gets the IDs of the chat and of everything that was sent in the call.
+  /// Gets the IDs of the chat and of everything that was said in the call.
   void Function(String conversationId, Set<String> messageIds) onStopAsked,
 });
 
-/// Joins a Live call to the assistant's bubble and sheet. The card is for text
-/// and Live is only the bubble, so opening the sheet ends the call.
+/// Joins a Live call to the assistant's bubble and sheet. Opening the sheet
+/// ends the call, unless the user has turned its chat on.
 final class AssistantLive({
   required final AssistantPlatform _platform,
   required final LiveMicrophone _microphone,
 
   /// Goes on in the given chat, or in a new one.
   required final Future<LiveChat> Function(String? conversationId) _openChat,
-  required final VoiceCall Function() _createVoice,
+  required final VoiceCall Function(String conversationId) _createVoice,
   required final TellingJudge _judge,
   required final ChatService _service,
   required final LiveIntroductionRepository _introduction,
@@ -64,6 +65,7 @@ final class AssistantLive({
   }
 
   final _messageIds = <String>{};
+  final _talk = ValueNotifier<List<SpokenLine>>(const []);
   LiveSession? _session;
   bool _isTelling = false;
   double _microphoneLevel = 0;
@@ -75,11 +77,13 @@ final class AssistantLive({
 
   /// What the user chose while the chat was still opening.
   bool _startsMuted = false;
+  bool _isChatOn = false;
   bool _isSheetOpen = false;
 
   /// Apollo itself is open, which can say why no call starts as the card does.
   bool _isInApp = false;
   bool _hasClosedSheet = false;
+  bool _wasAskingToShare = false;
   bool _isDisposed = false;
 
   /// While the sheet is on its way to show the chat of the call.
@@ -104,6 +108,12 @@ final class AssistantLive({
     LiveOngoing() || LiveEnded() => false,
     null => _isOn,
   };
+
+  /// Whether the sheet goes along with the call, so that the user can type.
+  bool get isChatOn => _isOn && _isChatOn;
+
+  /// What was said that its chat doesn't show, or not yet.
+  ValueListenable<List<SpokenLine>> get talk => _talk;
 
   BubbleLook? get look => _isOn
       ? (_session?.state ?? LiveIdle(isMuted: _startsMuted)).bubble
@@ -241,6 +251,7 @@ final class AssistantLive({
 
   Future<void> _call(String? conversationId, LiveCallbacks callbacks) async {
     _isOn = true;
+    _isChatOn = false;
     _startsMuted = false;
     _hasClosedSheet = false;
     _messageIds.clear();
@@ -248,16 +259,24 @@ final class AssistantLive({
     try {
       final end = await _run(conversationId, callbacks);
       _allowanceBackAt = end is UsedUp ? end.resetsAt : null;
-      _notice = _noticeOf(end);
-      if (_notice != null) _openSheet();
+      final notice = _noticeOf(end);
+      if (end is WentQuiet && !_isSheetOpen) {
+        unawaited(_request(() => _platform.showMessage(notice!.title)));
+      } else {
+        _notice = notice;
+        if (notice != null) _openSheet();
+      }
       await _openingSheet?.future;
     } finally {
-      _openingSheet = null;
       _isOn = false;
       _session = null;
+      _followTalk(const []);
       _changed();
     }
   }
+
+  /// The user is busy with the chat, so the call isn't quiet.
+  void noteActivity() => _session?.noteActivity();
 
   void hangUp() {
     _isHungUp = true;
@@ -267,28 +286,34 @@ final class AssistantLive({
 
   void receive(AssistantEvent event) {
     switch (event) {
-      case AssistantOpened():
+      case AssistantOpened(:final resume):
         _isSheetOpen = true;
         _isInApp = false;
         _sheetArrived();
-        if (_isOn) hangUp();
+        if (resume && _isChatOn) {
+          _followSheet();
+        } else if (_isOn) {
+          hangUp();
+        }
       case AssistantClosed():
         // Nothing listens yet, so whoever closes the card has given up.
         if (_isPreparing || _connecting != null) hangUp();
         _isSheetOpen = false;
+        _followSheet();
         _isIntroducing = false;
         _notice = null;
       case AssistantRequestedInApp():
         _isInApp = true;
         _sheetArrived();
+        leaveChat();
       case AssistantDismissed():
         hangUp();
       case BubbleTouched(gesture: BubbleGesture.toggleMute):
-        _toggleMute();
+        toggleMute();
       case BubbleTouched(gesture: BubbleGesture.openChat):
-        if (!_isOn) return;
-        _openSheet();
-        hangUp();
+        if (_isOn) _turnChatOn();
+      case BubbleTouched(gesture: BubbleGesture.toggleChat):
+        toggleChat();
       case BubbleTouched(gesture: BubbleGesture.hangUp || BubbleGesture.drop):
         hangUp();
       case BubbleTouched(gesture: BubbleGesture.shareScreen):
@@ -300,12 +325,43 @@ final class AssistantLive({
     }
   }
 
-  void _toggleMute() {
+  void toggleChat() {
+    if (!_isOn) return;
+    if (!_isChatOn) return _turnChatOn();
+    _isChatOn = false;
+    if (_isSheetOpen) unawaited(_request(_platform.close));
+    _changed();
+  }
+
+  /// Apollo shows the chat instead of the sheet.
+  void leaveChat() {
+    if (!_isChatOn) return;
+    _isChatOn = false;
+    _changed();
+  }
+
+  void _turnChatOn() {
+    _isChatOn = _hasClosedSheet = true;
+    _openSheet();
+    _changed();
+  }
+
+  void _followSheet() => _session
+    ?..setCovered(isCovered: _isSheetOpen)
+    ..noteActivity();
+
+  void toggleMute() {
     if (_session case final session?) return session.toggleMute();
     if (!_isOn) return;
     _startsMuted = !_startsMuted;
     _changed();
   }
+
+  void toggleSharing() => switch (sharing) {
+    Sharing() => _session?.stopSharingScreen(),
+    NotSharing() => _session?.shareScreen(),
+    AskingToShare() || null => null,
+  };
 
   Future<CallEnd> _run(String? conversationId, LiveCallbacks callbacks) async {
     if (!await _connect()) {
@@ -320,7 +376,7 @@ final class AssistantLive({
     final session = LiveSession(
       microphone: _microphone,
       chat: chat,
-      voice: _createVoice(),
+      voice: _createVoice(chat.conversationId),
       judge: _judge,
       phoneAccess: callbacks.phoneAccess,
       quietTime: _settings.quietTime,
@@ -333,8 +389,9 @@ final class AssistantLive({
       },
       onStopAsked: () =>
           callbacks.onStopAsked(chat.conversationId, _messageIds),
+      onTalk: _followTalk,
     );
-    _session = session;
+    _session = session..setCovered(isCovered: _isSheetOpen);
     _isTelling = true;
     _changed();
     if (_startsMuted) session.toggleMute();
@@ -359,6 +416,13 @@ final class AssistantLive({
       _microphoneLevel = _voiceLevel = 0;
       _showLoudness();
     }
+  }
+
+  void _followTalk(List<SpokenLine> lines) {
+    if (_isDisposed) return;
+    final appears = lines.isEmpty != _talk.value.isEmpty;
+    _talk.value = lines;
+    if (appears) _changed();
   }
 
   void _showLoudness() {
@@ -399,7 +463,11 @@ final class AssistantLive({
   }
 
   void _followSession() {
-    if (isReady && _isSheetOpen && !_hasClosedSheet) {
+    final isAsking = sharing == const AskingToShare();
+    final hidesQuestion = isAsking && !_wasAskingToShare;
+    _wasAskingToShare = isAsking;
+    final hidesCall = isReady && !_hasClosedSheet;
+    if (_isSheetOpen && (hidesQuestion || hidesCall)) {
       _hasClosedSheet = true;
       unawaited(_request(_platform.close));
     }
@@ -412,7 +480,16 @@ final class AssistantLive({
     if (_isSheetOpen || _openingSheet != null) return;
     final opening = _openingSheet = Completer<void>();
     final timer = _startTimer(longestSheetOpening, _sheetArrived);
-    unawaited(opening.future.whenComplete(timer.cancel));
+    unawaited(
+      opening.future.whenComplete(() {
+        timer.cancel();
+        _openingSheet = null;
+        // Apollo has opened instead, or the phone is locked.
+        if (_isSheetOpen || !_isChatOn) return;
+        _isChatOn = false;
+        _changed();
+      }),
+    );
     unawaited(_request(_platform.openSheet, onFailure: _sheetArrived));
   }
 
@@ -441,6 +518,7 @@ final class AssistantLive({
     _isDisposed = true;
     unawaited(_connections.cancel());
     hangUp();
+    _talk.dispose();
     super.dispose();
   }
 }

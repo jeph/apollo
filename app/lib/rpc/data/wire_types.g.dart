@@ -1932,6 +1932,7 @@ final class SendParams {
     this.inboxCardId,
     this.spokenLines,
     required this.text,
+    this.wasTyped,
   });
 
   final List<UploadWire>? attachments;
@@ -1945,6 +1946,7 @@ final class SendParams {
   final int? inboxCardId;
   final List<SpokenLineWire>? spokenLines;
   final String text;
+  final bool? wasTyped;
 
   factory SendParams.fromJson(Map<String, dynamic> json) {
     return SendParams(
@@ -1980,6 +1982,7 @@ final class SendParams {
                 SpokenLineWire.fromJson(item),
             ],
       text: json['text'] as String,
+      wasTyped: json['was_typed'] == null ? null : json['was_typed'] as bool,
     );
   }
 
@@ -2004,6 +2007,7 @@ final class SendParams {
           ?.map((item) => item.toJson())
           .toList(growable: false),
     'text': text,
+    if (wasTyped == true) 'was_typed': wasTyped,
   };
 }
 
@@ -2272,6 +2276,7 @@ final class SpokenTurnWire {
 final class StartLiveParams {
   StartLiveParams({
     required this.agentName,
+    this.conversationId,
     required this.language,
     required this.offerSdp,
     this.timeZone,
@@ -2279,6 +2284,7 @@ final class StartLiveParams {
   });
 
   final String agentName;
+  final String? conversationId;
   final String language;
   final String offerSdp;
   final String? timeZone;
@@ -2288,6 +2294,7 @@ final class StartLiveParams {
     if (json.keys.any(
       (key) => !const {
         'agent_name',
+        'conversation_id',
         'language',
         'offer_sdp',
         'time_zone',
@@ -2297,6 +2304,9 @@ final class StartLiveParams {
       throw const FormatException('Unexpected field in StartLiveParams');
     return StartLiveParams(
       agentName: json['agent_name'] as String,
+      conversationId: json['conversation_id'] == null
+          ? null
+          : json['conversation_id'] as String,
       language: json['language'] as String,
       offerSdp: json['offer_sdp'] as String,
       timeZone: json['time_zone'] == null ? null : json['time_zone'] as String,
@@ -2306,6 +2316,7 @@ final class StartLiveParams {
 
   Map<String, dynamic> toJson() => {
     'agent_name': agentName,
+    if (conversationId != null) 'conversation_id': conversationId,
     'language': language,
     'offer_sdp': offerSdp,
     if (timeZone != null) 'time_zone': timeZone,

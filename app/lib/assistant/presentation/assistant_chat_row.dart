@@ -3,6 +3,7 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/assistant/domain/assistant_place.dart';
+import 'package:apollo/assistant/presentation/assistant_call_button.dart';
 import 'package:apollo/assistant/presentation/assistant_row_circle.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
@@ -38,6 +39,18 @@ typedef _Circle = ({
   Conversation? chat,
   Widget face,
   VoidCallback onRemove,
+});
+
+/// What the row shows of a Live call instead of the chats.
+typedef AssistantCallRow = ({
+  /// The bubble stays on the side of the screen where it was.
+  bool isBubbleOnRight,
+
+  /// The first one gets closest to the bubble.
+  List<Widget> buttons,
+
+  /// Gets the place at the other end of the row.
+  Widget hangUp,
 });
 
 final class _Drag({
@@ -77,6 +90,9 @@ class const AssistantChatRow({
   /// Whether [bubble] is in its place, and not still on its way there.
   required final bool bubbleLanded,
   required final AssistantPlace place,
+
+  /// Null while no call goes along with the card.
+  required final AssistantCallRow? call,
 
   /// The space before the first and after the last circle, which scrolls too.
   required final double margin,
@@ -168,14 +184,21 @@ class _AssistantChatRowState()
       _edge +
       _pitch * slot;
 
+  double _callBubbleLeft(AssistantCallRow call) => call.isBubbleOnRight
+      ? _viewport - widget.margin - _edge - AssistantRowCircle.size
+      : widget.margin + _edge;
+
+  double _circleLeft(int slot) => switch (widget.call) {
+    final call? => _callBubbleLeft(call),
+    null => _slotLeft(slot, _count) - _scroll.offset,
+  };
+
   Offset _circleCenter(int slot) {
     final row = context.findRenderObject()! as RenderBox;
     return _inOverlay(
       row.localToGlobal(
         Offset(
-          _slotLeft(slot, _count) +
-              AssistantRowCircle.size / 2 -
-              _scroll.offset,
+          _circleLeft(slot) + AssistantRowCircle.size / 2,
           AssistantChatRow.height / 2,
         ),
       ),
@@ -290,8 +313,12 @@ class _AssistantChatRowState()
       for (final other in chat.conversations)
         if (ids.contains(other.id)) other.id: other,
     };
-    final shown = [for (final id in ids) ?byId[id]];
-    _reveal(shown, width);
+    final isInCall = widget.call != null;
+    final shown = [
+      if (!isInCall)
+        for (final id in ids) ?byId[id],
+    ];
+    if (!isInCall) _reveal(shown, width);
     _wereChatsShown |= shown.isNotEmpty;
 
     // Scrolling needs the whole width, but a tap between or beside the circles
@@ -377,6 +404,7 @@ class _AssistantChatRowState()
     double viewport, {
     required Widget allChats,
   }) {
+    final call = widget.call;
     final dragged = _drag;
     final held = dragged != null && !dragged.removed
         ? dragged.circle.chat
@@ -425,21 +453,26 @@ class _AssistantChatRowState()
                   shown: shown,
                   duration: duration,
                 ),
-              AnimatedPositioned(
-                key: _allChatsKey,
-                duration: duration,
-                curve: Curves.easeOutCubic,
-                left: width - widget.margin - _edge - AssistantRowCircle.size,
-                top: top,
-                child: allChats,
-              ),
+              if (call == null)
+                AnimatedPositioned(
+                  key: _allChatsKey,
+                  duration: duration,
+                  curve: Curves.easeOutCubic,
+                  left: width - widget.margin - _edge - AssistantRowCircle.size,
+                  top: top,
+                  child: allChats,
+                )
+              else
+                ..._buildCallButtons(call),
               AnimatedPositioned(
                 key: _newChatKey,
                 duration: duration,
                 curve: Curves.easeOutCubic,
-                left: _slotLeft(0, settled),
+                left: call == null
+                    ? _slotLeft(0, settled)
+                    : _callBubbleLeft(call),
                 top: top,
-                child: _buildNewChat(),
+                child: call == null ? _buildNewChat() : _buildCallBubble(),
               ),
             ],
           ),
@@ -448,16 +481,49 @@ class _AssistantChatRowState()
     );
   }
 
+  List<Widget> _buildCallButtons(AssistantCallRow call) {
+    const size = AssistantCallButton.size;
+    const top = (AssistantChatRow.height - size) / 2;
+    final start = widget.margin + _edge;
+    final nearest = start + _pitch;
+    Widget place(double fromBubble, Widget button) => Positioned(
+      key: button.key,
+      left: call.isBubbleOnRight ? null : fromBubble,
+      right: call.isBubbleOnRight ? fromBubble : null,
+      top: top,
+      child: button,
+    );
+    return [
+      for (final (index, button) in call.buttons.indexed)
+        place(nearest + index * (size + _gap), button),
+      place(_viewport - start - size, call.hangUp),
+    ];
+  }
+
+  Widget _buildCallBubble() => _buildBubble(
+    AssistantRowCircle(
+      label: 'Live call',
+      tapHint: 'close the chat and go on talking',
+      selected: true,
+      outlined: widget.bubbleLanded,
+      onTap: widget.onClose,
+      removeLabel: 'Hang up and remove bubble',
+      onRemove: widget.onDismiss,
+      child: IgnorePointer(child: ExcludeSemantics(child: widget.bubble)),
+    ),
+  );
+
+  Widget _buildBubble(Widget child) => _buildDraggable((
+    key: _newChatKey,
+    slot: 0,
+    chat: null,
+    face: widget.draggedBubble,
+    onRemove: widget.onDismiss,
+  ), child);
+
   Widget _buildNewChat() {
     final isOpen = _isNewChat;
-    return _buildDraggable(
-      (
-        key: _newChatKey,
-        slot: 0,
-        chat: null,
-        face: widget.draggedBubble,
-        onRemove: widget.onDismiss,
-      ),
+    return _buildBubble(
       AssistantRowCircle(
         label: 'New chat',
         tapHint: isOpen ? 'close the assistant' : null,

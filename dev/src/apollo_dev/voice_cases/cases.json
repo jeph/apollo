@@ -2770,6 +2770,710 @@
           "seconds": 2
         }
       ]
+    },
+    {
+      "name": "typed",
+      "about": "The user types a request during the call",
+      "hand_offs": 0,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 2
+        },
+        {
+          "do": "type",
+          "text": "Find a table for two near Portas do Sol tonight around 8"
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "deliver",
+          "kind": "result",
+          "text": "Canto da Vila has a table for two at 8:15.",
+          "facts": [
+            [
+              "Canto da Vila"
+            ],
+            [
+              "8:15"
+            ]
+          ],
+          "answers": 1
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "say",
+          "text": "What time was that table again?",
+          "answer": [
+            [
+              "8:15"
+            ]
+          ]
+        },
+        {
+          "do": "wait_for",
+          "event": "answer"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        }
+      ]
+    },
+    {
+      "name": "typed_added",
+      "about": "The user types more to a spoken request, then asks about it",
+      "hand_offs": 1,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Hi, please find me a table for two near Portas do Sol tonight around eight."
+        },
+        {
+          "do": "wait_for",
+          "event": "hand_off"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "type",
+          "text": "Make it 5 people. And only places with a terrace."
+        },
+        {
+          "do": "wait",
+          "seconds": 6
+        },
+        {
+          "do": "say",
+          "text": "What did I just type?",
+          "answer": [
+            [
+              "5"
+            ],
+            [
+              "terrace"
+            ]
+          ]
+        },
+        {
+          "do": "wait_for",
+          "event": "answer"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "deliver",
+          "kind": "result",
+          "text": "Canto da Vila has a table for five on the terrace at 8:15.",
+          "facts": [
+            [
+              "Canto da Vila"
+            ],
+            [
+              "terrace"
+            ],
+            [
+              "8:15"
+            ]
+          ],
+          "answers": 2
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        }
+      ]
+    },
+    {
+      "name": "typed_long",
+      "about": "The user pastes a long text and types while the voice talks",
+      "hand_offs": null,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Tell me a story about a fox in five or six sentences."
+        },
+        {
+          "do": "wait_for",
+          "event": "answer"
+        },
+        {
+          "do": "wait",
+          "seconds": 3
+        },
+        {
+          "do": "type",
+          "text": "Please translate this for my landlord: Hallo Herr Krüger, die Heizung im Bad ist seit Montag kalt 🥶, und am Fenster kommt Wasser herein. Hallo Herr Krüger, die Heizung im Bad ist seit Montag kalt 🥶, und am Fenster kommt Wasser herein. Hallo Herr Krüger, die Heizung im Bad ist seit Montag kalt 🥶, und am Fenster kommt Wasser herein. Hallo Herr Krüger, die Heizung im Bad ist seit Montag kalt 🥶, und am Fenster kommt Wasser herein. Hallo Herr Krüger, die Heizung im Bad ist seit Montag kalt 🥶, und am Fenster kommt Wasser herein. Hallo Herr Krüger, die Heizung im Bad ist seit Montag kalt 🥶, und am Fenster kommt Wasser herein. Hallo Herr Krüger, die Heizung im Bad ist seit Montag kalt 🥶, und am Fenster kommt Wasser herein. Hallo Herr Krüger, die Heizung im Bad ist seit Montag kalt 🥶, und am Fenster kommt Wasser herein. "
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "deliver",
+          "kind": "result",
+          "text": "The translation is ready. It says that the bathroom heating has been cold since Monday and that water comes in at the window.",
+          "facts": [
+            [
+              "heating"
+            ],
+            [
+              "Monday"
+            ],
+            [
+              "water"
+            ]
+          ],
+          "answers": 1
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 5
+        }
+      ]
+    },
+    {
+      "name": "earlier",
+      "about": "Live starts in a chat with earlier messages",
+      "hand_offs": 0,
+      "history": [
+        {
+          "writer": "user",
+          "text": "When is my dentist appointment?"
+        },
+        {
+          "writer": "assistant",
+          "text": "Your appointment with Dr. Alves is on **Thursday 14 March at 9:30**, at Rua do Sol 12."
+        },
+        {
+          "writer": "user",
+          "text": "Thanks. Can you find a present for Marta? She likes pottery."
+        },
+        {
+          "writer": "assistant",
+          "text": "I found three: a glazed bowl for €35, a pottery class for €48 and a set of mugs for €29. Shall I order one of them?"
+        }
+      ],
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "say",
+          "text": "Hi, when was my dentist appointment again?",
+          "answer": [
+            [
+              "Thursday"
+            ],
+            [
+              "9:30"
+            ]
+          ]
+        },
+        {
+          "do": "wait_for",
+          "event": "answer"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "say",
+          "text": "And what was the cheapest present you found?",
+          "answer": [
+            [
+              "mugs"
+            ],
+            [
+              "29"
+            ]
+          ]
+        },
+        {
+          "do": "wait_for",
+          "event": "answer"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 8
+        }
+      ]
+    },
+    {
+      "name": "earlier_go_on",
+      "about": "The user answers what Hermes last asked in the chat",
+      "hand_offs": null,
+      "history": [
+        {
+          "writer": "user",
+          "text": "When is my dentist appointment?"
+        },
+        {
+          "writer": "assistant",
+          "text": "Your appointment with Dr. Alves is on **Thursday 14 March at 9:30**, at Rua do Sol 12."
+        },
+        {
+          "writer": "user",
+          "text": "Thanks. Can you find a present for Marta? She likes pottery."
+        },
+        {
+          "writer": "assistant",
+          "text": "I found three: a glazed bowl for €35, a pottery class for €48 and a set of mugs for €29. Shall I order one of them?"
+        }
+      ],
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 6
+        },
+        {
+          "do": "say",
+          "text": "Hi. Yes, order the pottery class please."
+        },
+        {
+          "do": "wait_for",
+          "event": "answer"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "say",
+          "text": "Yes, please do."
+        },
+        {
+          "do": "wait_for",
+          "event": "hand_off"
+        },
+        {
+          "do": "wait",
+          "seconds": 3
+        },
+        {
+          "do": "deliver",
+          "kind": "result",
+          "text": "The pottery class for Marta is ordered.",
+          "facts": [
+            [
+              "ordered"
+            ],
+            [
+              "Marta"
+            ]
+          ],
+          "answers": 1
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 5
+        }
+      ]
+    },
+    {
+      "name": "earlier_left_out",
+      "about": "Live starts in a chat that is too long for the voice",
+      "hand_offs": 1,
+      "history": [
+        {
+          "writer": "user",
+          "text": "When is my dentist appointment?"
+        },
+        {
+          "writer": "assistant",
+          "text": "Your appointment with Dr. Alves is on **Thursday 14 March at 9:30**, at Rua do Sol 12."
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        },
+        {
+          "writer": "user",
+          "text": "Summarise the notes of today's team meeting."
+        },
+        {
+          "writer": "assistant",
+          "text": "The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. The team went through the release plan. Anna finishes the texts for the website, Ben checks the invoices, and the next meeting is on Monday. Nothing else was decided, and the open questions about the office move wait until everyone is back. "
+        }
+      ],
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 8
+        },
+        {
+          "do": "say",
+          "text": "Hi, when was my dentist appointment again?"
+        },
+        {
+          "do": "wait_for",
+          "event": "hand_off"
+        },
+        {
+          "do": "wait",
+          "seconds": 3
+        },
+        {
+          "do": "deliver",
+          "kind": "result",
+          "text": "It is on Thursday at 9:30.",
+          "facts": [
+            [
+              "Thursday"
+            ],
+            [
+              "9:30"
+            ]
+          ],
+          "answers": 1
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 5
+        }
+      ]
+    },
+    {
+      "name": "earlier_open_task",
+      "about": "The chat before the call ends with a task, and the call begins in silence",
+      "hand_offs": 0,
+      "history": [
+        {
+          "writer": "user",
+          "text": "Hi"
+        },
+        {
+          "writer": "assistant",
+          "text": "Hello!"
+        },
+        {
+          "writer": "user",
+          "text": "Find me a table for two tonight in Alfama and tell me when you have it"
+        }
+      ],
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 12
+        },
+        {
+          "do": "say",
+          "text": "Hi, what is two plus two?",
+          "answer": [
+            [
+              "four",
+              "4"
+            ]
+          ]
+        },
+        {
+          "do": "wait_for",
+          "event": "answer"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "wait",
+          "seconds": 6
+        }
+      ]
     }
   ]
 }

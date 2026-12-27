@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from apollo_plugin.live import call_context, domain, rpc_adapter
+from apollo_plugin.live import call_context, domain, earlier_chat, rpc_adapter
 from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.rpc import jsonrpc_adapter, message_codec
 
@@ -76,6 +76,18 @@ class _ClosedChannel:
         return None
 
 
+class _Chats:
+    def __init__(self, earlier: earlier_chat.EarlierChat) -> None:
+        self._earlier = earlier
+
+    async def read_latest(self, conversation_id: str) -> earlier_chat.EarlierChat:
+        assert conversation_id == "trip"
+        return self._earlier
+
+
+_NO_CHATS = _Chats(earlier_chat.EarlierChat())
+
+
 def _handlers(live: rpc_adapter.LiveRpcAdapter) -> rpc_domain.RpcHandlers:
     return rpc_domain.RpcHandlers(
         start_live=live.handle_start_live,
@@ -89,8 +101,9 @@ def _call(
     service: domain.LiveService,
     method: str,
     params: dict[str, object],
+    chats: earlier_chat.ChatReader = _NO_CHATS,
 ) -> dict[str, Any]:
-    live = rpc_adapter.LiveRpcAdapter(service)
+    live = rpc_adapter.LiveRpcAdapter(service, chats)
     session = jsonrpc_adapter.JsonRpcNoiseSession(
         _ClosedChannel(),
         _handlers(live),
@@ -374,7 +387,7 @@ class _SlowScreens:
 
 
 def _serve(channel: _PhoneChannel, service: domain.LiveService) -> asyncio.Task[None]:
-    live = rpc_adapter.LiveRpcAdapter(service)
+    live = rpc_adapter.LiveRpcAdapter(service, _NO_CHATS)
     session = jsonrpc_adapter.JsonRpcNoiseSession(
         channel,
         _handlers(live),
@@ -387,6 +400,23 @@ _SMALL_START: dict[str, object] = {
     "language": "en-US",
     "agent_name": "Apollo",
 }
+
+
+class TestGoingOnInAChat:
+    def test_should_start_the_call_with_the_earlier_messages(self) -> None:
+        earlier = earlier_chat.EarlierChat(
+            (earlier_chat.Line(earlier_chat.Writer.USER, "Olá 🚆"),), is_complete=False
+        )
+        calls = _Calls(domain.Call(call_id="call-1", answer_sdp="v=0"))
+
+        _call(
+            domain.LiveService(calls),
+            "start_live",
+            {**_SMALL_START, "conversation_id": "trip"},
+            _Chats(earlier),
+        )
+
+        assert [offer.earlier for offer in calls.offers] == [earlier]
 
 
 class TestSlowStart:

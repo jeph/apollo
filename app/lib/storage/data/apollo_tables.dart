@@ -126,6 +126,8 @@ class OutboxMessagesTable() extends Table {
 
   BoolColumn get fromLive => boolean()();
 
+  BoolColumn get wasTyped => boolean()();
+
   TextColumn get callContextJson => text().nullable()();
 
   TextColumn get spokenLinesJson => text().nullable()();

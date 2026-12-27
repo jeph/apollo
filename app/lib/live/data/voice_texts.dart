@@ -34,6 +34,9 @@ final class VoiceTexts(final void Function(String message) _send) {
   void note(String text) =>
       _giveQuietly(text, lead: noteLead, maxBytes: usualTextBytes);
 
+  void noteTyped(String text) =>
+      _giveQuietly(text, lead: typedLead, maxBytes: usualTextBytes);
+
   void noteScreen(ScreenReport report) {
     final number = ++_screenReports;
     _give(

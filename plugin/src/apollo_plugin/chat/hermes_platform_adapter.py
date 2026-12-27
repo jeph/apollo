@@ -245,7 +245,10 @@ class _ApolloAdapterCore:
             ),
         )
         if message.from_live:
-            self._call_notes.remember(message.client_message_id, message.call_context)
+            self._call_notes.remember(
+                message.client_message_id,
+                call_context.note(message.call_context, was_typed=message.was_typed),
+            )
         source = self._host.build_inbound_source(
             message.conversation_id, message.client_message_id, message.sender
         )

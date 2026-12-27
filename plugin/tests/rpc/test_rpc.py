@@ -579,6 +579,7 @@ class TestLiveWire:
                     "language": "pt-PT",
                     "time_zone": "Europe/Lisbon",
                     "agent_name": "Señor Bot",
+                    "conversation_id": "trip",
                 }
             )
         )
@@ -589,6 +590,7 @@ class TestLiveWire:
             "language": "pt-PT",
             "time_zone": "Europe/Lisbon",
             "agent_name": "Señor Bot",
+            "conversation_id": "trip",
         }
 
     def test_should_leave_out_what_the_phone_does_not_say(self) -> None:

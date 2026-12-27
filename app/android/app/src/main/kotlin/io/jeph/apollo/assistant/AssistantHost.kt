@@ -3,12 +3,14 @@ package io.jeph.apollo.assistant
 import android.app.KeyguardManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.widget.Toast
 import androidx.core.net.toUri
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
@@ -75,10 +77,12 @@ internal class AssistantHost(private val app: ApolloApplication) {
         val handover = openSheet?.handover
         openSheet?.window?.matchBars(app, look)
         handover?.seat = look.seat
-        if (orb.mood != look.mood) handover?.card?.bubble?.redraw()
-        val callEnded = look.endsCallOf(bubble.look)
+        val previous = bubble.look
+        val callEnded = look.endsCallOf(previous)
         bubble.look = look
-        orb.mood = if (openSheet == null) bubble.mood else look.mood
+        val mood = if (openSheet == null || look.live != null) bubble.mood else look.mood
+        if (orb.mood != mood || previous?.live != look.live) handover?.card?.bubble?.redraw()
+        orb.mood = mood
         if (openSheet != null) bubble.dismissed = false
         // Posted, because Dart still waits for the answer to this look.
         if (callEnded || !bubble.holdsChat) main.post(::afterWork)
@@ -115,10 +119,8 @@ internal class AssistantHost(private val app: ApolloApplication) {
                 reply.success(null)
             }
 
-            "showLoudness" -> {
-                val user = requireNotNull(call.argument<Double>("user")).toFloat()
-                val voice = requireNotNull(call.argument<Double>("voice")).toFloat()
-                orb.hear(user, voice) { bubble.window?.invalidate() }
+            "showLoudness", "showMessage" -> {
+                show(call, app)
                 reply.success(null)
             }
 
@@ -197,6 +199,19 @@ internal class AssistantHost(private val app: ApolloApplication) {
         "screenAccess" to if (access.screen) "granted" else "needed",
         "microphone" to if (access.microphone) "granted" else "needed"
     )
+}
+
+private fun AssistantHost.show(call: MethodCall, context: Context) {
+    if (call.method == "showMessage") {
+        Toast.makeText(context, call.arguments as String, Toast.LENGTH_LONG).show()
+        return
+    }
+    val user = requireNotNull(call.argument<Double>("user")).toFloat()
+    val voice = requireNotNull(call.argument<Double>("voice")).toFloat()
+    orb.hear(user, voice) {
+        bubble.window?.invalidate()
+        openSheet?.handover?.card?.bubble?.redraw()
+    }
 }
 
 private fun AssistantHost.capture(

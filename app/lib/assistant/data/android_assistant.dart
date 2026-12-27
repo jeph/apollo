@@ -57,8 +57,10 @@ final class AndroidAssistant(final MethodChannel _channel)
           : {
               'look': live.look.name,
               'isMuted': live.isMuted,
+              'isOnHold': live.isOnHold,
               'isHermesWorking': live.isHermesWorking,
             },
+      'isChatOn': frame.isChatOn,
       'approval': approval == null ? null : _approval(approval),
       'sharing': sharing == null ? null : _sharing(sharing),
     });
@@ -154,6 +156,8 @@ final class AndroidAssistant(final MethodChannel _channel)
   Future<void> openSheet() => _invoke('openSheet');
   @override
   Future<void> openApp() => _invoke('openApp');
+  @override
+  Future<void> showMessage(String text) => _invoke('showMessage', text);
 
   @override
   Future<bool> openLink(Uri uri) async =>

@@ -352,6 +352,7 @@ class SendParams(ApolloWireModel):
     can_show_screen: _OmitFalse = False
     can_control_phone: _OmitFalse = False
     from_live: _OmitFalse = False
+    was_typed: _OmitFalse = False
     call_context: _OmitEmptyList[SpokenTurnWire] = pydantic.Field(
         max_length=live_context.MAX_TURNS
     )
@@ -629,6 +630,7 @@ class StartLiveParams(ApolloWireModel):
         default=None, max_length=live_domain.MAX_LOCALITY_LENGTH
     )
     agent_name: _AgentName
+    conversation_id: _OmitNone[str] = None
 
 
 class StartLiveResult(ApolloWireModel):
@@ -931,6 +933,7 @@ def send_params_to_domain(
         can_show_screen=params.can_show_screen,
         can_control_phone=params.can_control_phone,
         from_live=params.from_live,
+        was_typed=params.was_typed,
         call_context=tuple(
             live_context.SpokenTurn(live_context.Speaker(turn.speaker), turn.text)
             for turn in params.call_context

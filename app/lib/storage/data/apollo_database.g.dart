@@ -1956,6 +1956,20 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
       'CHECK ("from_live" IN (0, 1))',
     ),
   );
+  static const VerificationMeta _wasTypedMeta = const VerificationMeta(
+    'wasTyped',
+  );
+  @override
+  late final GeneratedColumn<bool> wasTyped = GeneratedColumn<bool>(
+    'was_typed',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("was_typed" IN (0, 1))',
+    ),
+  );
   static const VerificationMeta _callContextJsonMeta = const VerificationMeta(
     'callContextJson',
   );
@@ -2042,6 +2056,7 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
     canShowScreen,
     canControlPhone,
     fromLive,
+    wasTyped,
     callContextJson,
     spokenLinesJson,
     content,
@@ -2122,6 +2137,14 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
       );
     } else if (isInserting) {
       context.missing(_fromLiveMeta);
+    }
+    if (data.containsKey('was_typed')) {
+      context.handle(
+        _wasTypedMeta,
+        wasTyped.isAcceptableOrUnknown(data['was_typed']!, _wasTypedMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_wasTypedMeta);
     }
     if (data.containsKey('call_context_json')) {
       context.handle(
@@ -2223,6 +2246,10 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
         DriftSqlType.bool,
         data['${effectivePrefix}from_live'],
       )!,
+      wasTyped: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}was_typed'],
+      )!,
       callContextJson: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}call_context_json'],
@@ -2268,6 +2295,7 @@ class OutboxMessageRow extends DataClass
   final bool canShowScreen;
   final bool canControlPhone;
   final bool fromLive;
+  final bool wasTyped;
   final String? callContextJson;
   final String? spokenLinesJson;
   final String content;
@@ -2282,6 +2310,7 @@ class OutboxMessageRow extends DataClass
     required this.canShowScreen,
     required this.canControlPhone,
     required this.fromLive,
+    required this.wasTyped,
     this.callContextJson,
     this.spokenLinesJson,
     required this.content,
@@ -2301,6 +2330,7 @@ class OutboxMessageRow extends DataClass
     map['can_show_screen'] = Variable<bool>(canShowScreen);
     map['can_control_phone'] = Variable<bool>(canControlPhone);
     map['from_live'] = Variable<bool>(fromLive);
+    map['was_typed'] = Variable<bool>(wasTyped);
     if (!nullToAbsent || callContextJson != null) {
       map['call_context_json'] = Variable<String>(callContextJson);
     }
@@ -2325,6 +2355,7 @@ class OutboxMessageRow extends DataClass
       canShowScreen: Value(canShowScreen),
       canControlPhone: Value(canControlPhone),
       fromLive: Value(fromLive),
+      wasTyped: Value(wasTyped),
       callContextJson: callContextJson == null && nullToAbsent
           ? const Value.absent()
           : Value(callContextJson),
@@ -2351,6 +2382,7 @@ class OutboxMessageRow extends DataClass
       canShowScreen: serializer.fromJson<bool>(json['canShowScreen']),
       canControlPhone: serializer.fromJson<bool>(json['canControlPhone']),
       fromLive: serializer.fromJson<bool>(json['fromLive']),
+      wasTyped: serializer.fromJson<bool>(json['wasTyped']),
       callContextJson: serializer.fromJson<String?>(json['callContextJson']),
       spokenLinesJson: serializer.fromJson<String?>(json['spokenLinesJson']),
       content: serializer.fromJson<String>(json['content']),
@@ -2370,6 +2402,7 @@ class OutboxMessageRow extends DataClass
       'canShowScreen': serializer.toJson<bool>(canShowScreen),
       'canControlPhone': serializer.toJson<bool>(canControlPhone),
       'fromLive': serializer.toJson<bool>(fromLive),
+      'wasTyped': serializer.toJson<bool>(wasTyped),
       'callContextJson': serializer.toJson<String?>(callContextJson),
       'spokenLinesJson': serializer.toJson<String?>(spokenLinesJson),
       'content': serializer.toJson<String>(content),
@@ -2387,6 +2420,7 @@ class OutboxMessageRow extends DataClass
     bool? canShowScreen,
     bool? canControlPhone,
     bool? fromLive,
+    bool? wasTyped,
     Value<String?> callContextJson = const Value.absent(),
     Value<String?> spokenLinesJson = const Value.absent(),
     String? content,
@@ -2401,6 +2435,7 @@ class OutboxMessageRow extends DataClass
     canShowScreen: canShowScreen ?? this.canShowScreen,
     canControlPhone: canControlPhone ?? this.canControlPhone,
     fromLive: fromLive ?? this.fromLive,
+    wasTyped: wasTyped ?? this.wasTyped,
     callContextJson: callContextJson.present
         ? callContextJson.value
         : this.callContextJson,
@@ -2431,6 +2466,7 @@ class OutboxMessageRow extends DataClass
           ? data.canControlPhone.value
           : this.canControlPhone,
       fromLive: data.fromLive.present ? data.fromLive.value : this.fromLive,
+      wasTyped: data.wasTyped.present ? data.wasTyped.value : this.wasTyped,
       callContextJson: data.callContextJson.present
           ? data.callContextJson.value
           : this.callContextJson,
@@ -2460,6 +2496,7 @@ class OutboxMessageRow extends DataClass
           ..write('canShowScreen: $canShowScreen, ')
           ..write('canControlPhone: $canControlPhone, ')
           ..write('fromLive: $fromLive, ')
+          ..write('wasTyped: $wasTyped, ')
           ..write('callContextJson: $callContextJson, ')
           ..write('spokenLinesJson: $spokenLinesJson, ')
           ..write('content: $content, ')
@@ -2479,6 +2516,7 @@ class OutboxMessageRow extends DataClass
     canShowScreen,
     canControlPhone,
     fromLive,
+    wasTyped,
     callContextJson,
     spokenLinesJson,
     content,
@@ -2497,6 +2535,7 @@ class OutboxMessageRow extends DataClass
           other.canShowScreen == this.canShowScreen &&
           other.canControlPhone == this.canControlPhone &&
           other.fromLive == this.fromLive &&
+          other.wasTyped == this.wasTyped &&
           other.callContextJson == this.callContextJson &&
           other.spokenLinesJson == this.spokenLinesJson &&
           other.content == this.content &&
@@ -2513,6 +2552,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
   final Value<bool> canShowScreen;
   final Value<bool> canControlPhone;
   final Value<bool> fromLive;
+  final Value<bool> wasTyped;
   final Value<String?> callContextJson;
   final Value<String?> spokenLinesJson;
   final Value<String> content;
@@ -2528,6 +2568,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     this.canShowScreen = const Value.absent(),
     this.canControlPhone = const Value.absent(),
     this.fromLive = const Value.absent(),
+    this.wasTyped = const Value.absent(),
     this.callContextJson = const Value.absent(),
     this.spokenLinesJson = const Value.absent(),
     this.content = const Value.absent(),
@@ -2544,6 +2585,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     required bool canShowScreen,
     required bool canControlPhone,
     required bool fromLive,
+    required bool wasTyped,
     this.callContextJson = const Value.absent(),
     this.spokenLinesJson = const Value.absent(),
     required String content,
@@ -2557,6 +2599,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
        canShowScreen = Value(canShowScreen),
        canControlPhone = Value(canControlPhone),
        fromLive = Value(fromLive),
+       wasTyped = Value(wasTyped),
        content = Value(content),
        hasAttachments = Value(hasAttachments),
        status = Value(status),
@@ -2569,6 +2612,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     Expression<bool>? canShowScreen,
     Expression<bool>? canControlPhone,
     Expression<bool>? fromLive,
+    Expression<bool>? wasTyped,
     Expression<String>? callContextJson,
     Expression<String>? spokenLinesJson,
     Expression<String>? content,
@@ -2585,6 +2629,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
       if (canShowScreen != null) 'can_show_screen': canShowScreen,
       if (canControlPhone != null) 'can_control_phone': canControlPhone,
       if (fromLive != null) 'from_live': fromLive,
+      if (wasTyped != null) 'was_typed': wasTyped,
       if (callContextJson != null) 'call_context_json': callContextJson,
       if (spokenLinesJson != null) 'spoken_lines_json': spokenLinesJson,
       if (content != null) 'content': content,
@@ -2603,6 +2648,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     Value<bool>? canShowScreen,
     Value<bool>? canControlPhone,
     Value<bool>? fromLive,
+    Value<bool>? wasTyped,
     Value<String?>? callContextJson,
     Value<String?>? spokenLinesJson,
     Value<String>? content,
@@ -2619,6 +2665,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
       canShowScreen: canShowScreen ?? this.canShowScreen,
       canControlPhone: canControlPhone ?? this.canControlPhone,
       fromLive: fromLive ?? this.fromLive,
+      wasTyped: wasTyped ?? this.wasTyped,
       callContextJson: callContextJson ?? this.callContextJson,
       spokenLinesJson: spokenLinesJson ?? this.spokenLinesJson,
       content: content ?? this.content,
@@ -2650,6 +2697,9 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     }
     if (fromLive.present) {
       map['from_live'] = Variable<bool>(fromLive.value);
+    }
+    if (wasTyped.present) {
+      map['was_typed'] = Variable<bool>(wasTyped.value);
     }
     if (callContextJson.present) {
       map['call_context_json'] = Variable<String>(callContextJson.value);
@@ -2687,6 +2737,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
           ..write('canShowScreen: $canShowScreen, ')
           ..write('canControlPhone: $canControlPhone, ')
           ..write('fromLive: $fromLive, ')
+          ..write('wasTyped: $wasTyped, ')
           ..write('callContextJson: $callContextJson, ')
           ..write('spokenLinesJson: $spokenLinesJson, ')
           ..write('content: $content, ')

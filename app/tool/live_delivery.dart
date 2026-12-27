@@ -29,6 +29,7 @@ Future<void> main() async {
   final phone = _RemoteScreen();
   final reader = _RemoteReader();
   final judge = _RemoteJudge();
+  var typed = 0;
   ScreenSharing sharing = const NotSharing();
   late final LiveSession session;
   session = LiveSession(
@@ -50,6 +51,7 @@ Future<void> main() async {
     },
     onRequestSent: (_) {},
     onStopAsked: () {},
+    onTalk: (_) {},
     quietTime: null,
     screen: (share: phone, reader: reader),
   );
@@ -84,6 +86,11 @@ Future<void> main() async {
         chat.emit(NewsArrived(news));
       case {'type': 'note', 'text': final String text}:
         chat.emit(ProgressNoted(text));
+      case {'type': 'type', 'text': final String text}:
+        final messageId = 'typed-${++typed}';
+        chat
+          ..emit(RequestTyped(messageId: messageId, text: text))
+          ..emit(RequestFinished(messageId));
       case {'type': 'screen', 'picture': final String path}:
         if (session.sharing is NotSharing) session.shareScreen();
         phone.show(path);

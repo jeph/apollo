@@ -24,6 +24,7 @@ internal class BubbleSide(
         when (content) {
             SideContent.BUTTONS -> {
                 val choices = listOfNotNull(
+                    chatButton(context, look.isChatOn),
                     live.muteButton(context),
                     look.sharing?.button(context),
                     hangUpButton(context)

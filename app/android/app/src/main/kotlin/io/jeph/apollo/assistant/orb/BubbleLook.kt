@@ -13,14 +13,19 @@ internal enum class LiveLook(val mood: OrbMood, val lit: Boolean = true) {
     RESULT_NEXT(OrbMood.RESTING)
 }
 
-/** What the bubble shows during a Live call. A droplet circles it while Hermes is working. */
+/**
+ * What the bubble shows during a Live call. A droplet circles it while Hermes is working. It is
+ * only gray [isOnHold], when something else has the phone's sound and the voice can't talk either.
+ */
 internal data class BubbleLook(
     val look: LiveLook,
     val isHermesWorking: Boolean,
-    val isMuted: Boolean = false
+    val isMuted: Boolean = false,
+    val isOnHold: Boolean = false
 ) {
-    val lit get() = look.lit && !isMuted
-    val isSilent get() = isMuted && look != LiveLook.TALKING
+    val lit get() = look.lit && !isQuiet
+    val isQuiet get() = isMuted || isOnHold
+    val isSilent get() = isQuiet && look != LiveLook.TALKING
 }
 
 /** Beyond this many dp the window of a docked bubble would cut the drawing off. */

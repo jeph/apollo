@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_live.dart';
@@ -80,7 +81,7 @@ void main() {
         platform: platform,
         microphone: microphone,
         openChat: (conversationId) => openChat(conversationId),
-        createVoice: () => voice,
+        createVoice: (_) => voice,
         judge: FakeTellingJudge(),
         service: stack.service,
         introduction: introduction,
@@ -232,12 +233,18 @@ void main() {
 
       expect(beforeReady, (
         0,
-        (look: LiveLook.resting, isMuted: false, isHermesWorking: false),
+        (
+          look: LiveLook.resting,
+          isMuted: false,
+          isOnHold: false,
+          isHermesWorking: false,
+        ),
       ));
       expect(platform.closes, 1);
       expect(bubble(), (
         look: LiveLook.listening,
         isMuted: false,
+        isOnHold: false,
         isHermesWorking: false,
       ));
     });
@@ -631,7 +638,9 @@ void main() {
         await android(const AssistantRequestedInApp());
 
         expect(asked, (true, false));
-        expect(requests, [(conversationId: null, notice: null)]);
+        expect(requests, [
+          (conversationId: null, newConversationId: null, notice: null),
+        ]);
         assistant.dismissLiveQuestion();
         expect(
           (assistant.asksInApp, assistant.isIntroducingLive),
@@ -661,7 +670,9 @@ void main() {
       await android(const AssistantRequestedInApp());
 
       expect(assistant.isLive, isTrue);
-      expect(requests, [(conversationId: null, notice: null)]);
+      expect(requests, [
+        (conversationId: null, newConversationId: null, notice: null),
+      ]);
     });
   });
 
@@ -1068,48 +1079,229 @@ void main() {
     });
   });
 
-  group('Opening the chat from the bubble', () {
-    const openChat = BubbleTouched(BubbleGesture.openChat);
+  group('Chat during a call', () {
+    const toggleChat = BubbleTouched(BubbleGesture.toggleChat);
+    const spoken = UserSaid(turnId: 'hi', text: 'Hi there', isFinal: true);
 
-    test('should show the chat of the call and end it', () async {
+    Future<void> openChat() async {
+      await android(toggleChat);
+      await open(resume: true, chat: 'other-chat-with-news');
+    }
+
+    bool isChatOn() => platform.renders.last.isChatOn;
+
+    test('should be off at the start of every call', () async {
+      await talk();
+      final atFirst = isChatOn();
+      await openChat();
+      final whileOn = isChatOn();
+      assistant.hangUpLive();
+      await pumpEventQueue();
+      voice = FakeVoiceCall();
+
+      await talk();
+
+      expect((atFirst, whileOn, isChatOn()), (false, true, false));
+    });
+
+    test('should show the chat of the call, which goes on', () async {
       await talk();
       final chat = await askForTable();
 
-      await android(openChat);
-      final whileOpening = bubble();
-      await open(resume: true, chat: 'other-chat-with-news');
+      await openChat();
 
       expect(platform.sheetOpenings, 1);
-      expect(whileOpening, isNotNull);
-      expect(bubble(), isNull);
+      expect((assistant.isLive, voice.hangUps), (true, 0));
       expect(assistant.chat.activeConversationId, chat);
-      expect(assistant.mood, AssistantMood.working);
-      expect(assistant.screenConversationId, chat);
-      expect(voice.hangUps, 1);
+      expect(assistant.place, AssistantPlace.chat);
     });
 
-    test('should end the call even if Android shows no card', () async {
+    test('should fold and open again without ending the call', () async {
+      await talk();
+      await openChat();
+
+      await android(const AssistantClosed());
+      await open(resume: true);
+
+      expect((assistant.isLive, isChatOn()), (true, true));
+    });
+
+    test('should close the card when it is turned off', () async {
+      await talk();
+      await openChat();
+      final closes = platform.closes;
+
+      assistant.toggleLiveChat();
+      await android(const AssistantClosed());
+
+      expect((assistant.isLive, isChatOn()), (true, false));
+      expect(platform.closes, closes + 1);
+    });
+
+    test('should be open for an approval beside the bubble', () async {
+      await talk();
+      final chat = await askForTable();
+
+      await android(const BubbleTouched(BubbleGesture.openChat));
+      await open(resume: true);
+
+      expect((assistant.isLive, isChatOn()), (true, true));
+      expect(assistant.chat.activeConversationId, chat);
+    });
+
+    test('should go off when Android shows no card', () async {
       await talk();
 
-      await android(openChat);
+      await android(toggleChat);
       timers.elapse(longestSheetOpening);
       await pumpEventQueue();
 
-      expect(bubble(), isNull);
-      expect(assistant.isLive, isFalse);
+      expect((assistant.isLive, isChatOn()), (true, false));
     });
 
-    test('should show the chat in Apollo when that is in front', () async {
+    test('should show its chat in Apollo when that is in front', () async {
       final requests = <AssistantAppRequest>[];
       assistant.appRequests.listen(requests.add);
       await talk();
       final chat = await askForTable();
 
-      await android(openChat);
+      await android(toggleChat);
       await android(const AssistantRequestedInApp());
 
-      expect(requests, [(conversationId: chat, notice: null)]);
-      expect(assistant.isLive, isFalse);
+      expect(requests, [
+        (conversationId: chat, newConversationId: null, notice: null),
+      ]);
+      expect((assistant.isLive, isChatOn()), (true, false));
+    });
+
+    test('should start the chat of the call in Apollo too', () async {
+      final requests = <AssistantAppRequest>[];
+      assistant.appRequests.listen(requests.add);
+      await talk();
+
+      await android(toggleChat);
+      await android(const AssistantRequestedInApp());
+
+      expect(requests, [
+        (
+          conversationId: null,
+          newConversationId: assistant.liveConversationId,
+          notice: null,
+        ),
+      ]);
+    });
+
+    test('should start the chat of the call with a typed message', () async {
+      await talk();
+      final chat = assistant.liveConversationId;
+      await openChat();
+
+      await assistant.submit('Find a table for two');
+      await pumpEventQueue();
+
+      final sent = stack.gatewayClient.sentMessages.single;
+      expect((sent.conversationId, sent.fromLive), (chat, true));
+      expect(assistant.chat.activeConversationId, chat);
+      expect(voice.typedNotes, ['Find a table for two']);
+    });
+
+    test('should add to what Hermes is doing', () async {
+      await talk();
+      await askForTable();
+      await openChat();
+
+      await assistant.submit('For five people');
+      await pumpEventQueue();
+
+      expect(stack.gatewayClient.stopRequests, isEmpty);
+      expect(stack.gatewayClient.sentMessages.last.wasTyped, isTrue);
+    });
+
+    test('should keep what is typed when the voice asks first', () async {
+      await talk();
+      await openChat();
+      final page = assistant.chat.page..draft = 'At the win';
+
+      final chat = await askForTable();
+
+      expect(assistant.chat.activeConversationId, chat);
+      expect((assistant.chat.page, page.draft), (page, 'At the win'));
+      expect(assistant.shelf.contains(chat), isTrue);
+    });
+
+    test('should show what is said until the chat has it', () async {
+      await talk();
+      await openChat();
+      final silent = assistant.talk;
+
+      await hear(spoken);
+      final whileTalking = [...?assistant.talk?.value];
+      await askForTable();
+
+      expect(silent, isNull);
+      expect(whileTalking, const [
+        (isUser: true, isRequest: false, text: 'Hi there'),
+      ]);
+      expect(assistant.talk, isNull);
+    });
+
+    test('should show nothing said in the chat of another call', () async {
+      await talk();
+      await openChat();
+      await hear(spoken);
+
+      assistant.openConversation('dinner');
+
+      expect(assistant.talk, isNull);
+    });
+
+    test('should end with the power button, which keeps the card', () async {
+      await talk();
+      final chat = await askForTable();
+      await openChat();
+
+      await open();
+
+      expect((assistant.isLive, voice.hangUps), (false, 1));
+      expect(
+        (assistant.isOpen, assistant.chat.activeConversationId),
+        (true, chat),
+      );
+    });
+
+    test('should fold before Android asks about the screen', () async {
+      await talk();
+      await openChat();
+      final closes = platform.closes;
+
+      assistant.toggleScreenSharing();
+
+      expect(platform.closes, closes + 1);
+      expect(platform.renders.last.sharing, const AskingToShare());
+    });
+
+    test('should fold when the voice needs to see the screen', () async {
+      await talk();
+      await openChat();
+      final closes = platform.closes;
+
+      await hear(
+        const UserSaid(
+          turnId: 'user',
+          text: 'What is on my screen?',
+          isFinal: true,
+        ),
+      );
+      await hear(
+        const VoiceSaid(
+          turnId: 'voice',
+          text: 'Can you show me?',
+          turn: VoiceTurn.finished,
+        ),
+      );
+
+      expect(platform.renders.last.sharing, const AskingToShare());
+      expect(platform.closes, closes + 1);
     });
   });
 
@@ -1211,7 +1403,28 @@ void main() {
       expect(assistant.liveNotice, isNull);
     });
 
-    test('should open no card when it was hung up or went quiet', () async {
+    test('should say that it went quiet, without a card', () async {
+      await talk();
+
+      await hear(const CallEnded(WentQuiet()));
+
+      expect(platform.messages, ['Live hung up after 2 quiet minutes']);
+      expect(platform.sheetOpenings, 0);
+      expect((bubble(), assistant.liveNotice), (null, null));
+    });
+
+    test('should say in the open card that it went quiet', () async {
+      await talk();
+      await android(const BubbleTouched(BubbleGesture.toggleChat));
+      await open(resume: true);
+
+      await hear(const CallEnded(WentQuiet()));
+
+      expect(assistant.liveNotice?.title, 'Live hung up after 2 quiet minutes');
+      expect(platform.messages, isEmpty);
+    });
+
+    test('should open no card when it was hung up', () async {
       await talk();
 
       microphone.emit(const LiveHangUpRequested());

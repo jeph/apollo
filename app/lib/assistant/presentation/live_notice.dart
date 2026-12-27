@@ -2,6 +2,7 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/live/domain/call_end.dart';
 import 'package:apollo/live/domain/live_microphone.dart';
+import 'package:apollo/live/domain/live_settings.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// What the user can do about a [LiveNotice] with one tap.
@@ -47,8 +48,7 @@ extension LiveNoticeText on LiveNotice {
   String get text => [title, ?detail].join('. ');
 }
 
-/// Why a Live call ended or never started. Null when the user ended it or it
-/// had gone quiet.
+/// Why a Live call ended or never started. Null when the user ended it.
 LiveNotice? liveNotice(
   CallEnd end, {
   required ChatConnectionSnapshot connection,
@@ -56,7 +56,13 @@ LiveNotice? liveNotice(
   required DateTime now,
   required String agentName,
 }) => switch (end) {
-  HungUp() || WentQuiet() => null,
+  HungUp() => null,
+  WentQuiet() => (
+    icon: Icons.schedule_rounded,
+    title: 'Live hung up after ${longestQuiet.inMinutes} quiet minutes',
+    detail: null,
+    remedy: null,
+  ),
   TimeLimitReached() => (
     icon: Icons.schedule_rounded,
     title: 'This call got as long as OpenAI allows',

@@ -57,7 +57,10 @@ final class _Replay {
       describeStep: (step) => step.toolName ?? '',
     );
     final events = <String>[];
-    chat.events.map(describe).listen(events.add);
+    chat.events
+        .where((event) => event is! TalkChanged)
+        .map(describe)
+        .listen(events.add);
 
     for (final entry in _entries) {
       await _doWhatCameBefore(entry);
@@ -164,7 +167,11 @@ final class _Replay {
     if (params['from_live']! as bool) {
       await _handOver(letter, text);
     } else {
+      // From before the call.
+      final call = _service.call;
+      _service.call = null;
       await _service.enqueueMessage(conversationId: 'chat', rawText: text);
+      _service.call = call;
       unawaited(_service.flushOutbox());
     }
     await sent.future;

@@ -398,6 +398,16 @@ final class const VisibleChats({
   final String? tellingConversationId,
 });
 
+/// A Live call that goes on in a chat, where the user can type as well.
+abstract interface class CallInChat() {
+  String get conversationId;
+
+  /// What was said since the last request belongs to the message [text].
+  SpokenBefore takeSpokenBefore(String text);
+
+  void followTyped(OutboxMessage message);
+}
+
 abstract interface class ChatGatewayClient() implements PhoneAnswers {
   void setAwaitingReply({required bool awaiting});
 

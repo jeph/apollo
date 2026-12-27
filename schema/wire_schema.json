@@ -2369,6 +2369,11 @@
         "text": {
           "title": "Text",
           "type": "string"
+        },
+        "was_typed": {
+          "default": false,
+          "title": "Was Typed",
+          "type": "boolean"
         }
       },
       "required": [
@@ -2664,6 +2669,18 @@
           "pattern": "^\\S+( \\S+)*$",
           "title": "Agent Name",
           "type": "string"
+        },
+        "conversation_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Conversation Id"
         },
         "language": {
           "maxLength": 64,

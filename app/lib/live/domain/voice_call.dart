@@ -32,6 +32,9 @@ abstract interface class VoiceCall() {
   /// Lets the voice know without telling the user.
   Future<void> note(String text);
 
+  /// Lets the voice know what the user typed to Hermes during the call.
+  Future<void> noteTyped(String text);
+
   /// Lets the voice know about the user's screen without telling the user.
   Future<void> noteScreen(ScreenReport report);
 

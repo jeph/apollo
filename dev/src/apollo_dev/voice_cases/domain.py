@@ -39,6 +39,12 @@ class Say:
 
 
 @dataclasses.dataclass(frozen=True)
+class Type:
+    text: str
+    do: Literal["type"] = "type"
+
+
+@dataclasses.dataclass(frozen=True)
 class Deliver:
     kind: NewsKind
     facts: tuple[Fact, ...]
@@ -74,7 +80,17 @@ class Screen:
     do: Literal["screen"] = "screen"
 
 
-Step = Say | Deliver | Note | Wait | WaitFor | Screen
+Step = Say | Type | Deliver | Note | Wait | WaitFor | Screen
+
+
+type Writer = Literal["user", "assistant"]
+
+
+@dataclasses.dataclass(frozen=True)
+class Written:
+    writer: Writer
+    text: str
+    count: int = 1
 
 
 @dataclasses.dataclass(frozen=True)
@@ -86,6 +102,7 @@ class Case:
     never: tuple[str, ...] = ()
     requests: int | None = None
     signals: tuple[Signal, ...] = ()
+    history: tuple[Written, ...] = ()
 
 
 EntryKind = Literal["event", "sent", "step", "app", "stuck", "problem"]

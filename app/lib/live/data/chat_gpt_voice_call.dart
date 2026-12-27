@@ -95,6 +95,11 @@ final class ChatGptVoiceCall({
   }
 
   @override
+  Future<void> noteTyped(String text) async {
+    if (_canTalk) _texts.noteTyped(text);
+  }
+
+  @override
   Future<void> noteScreen(ScreenReport report) async {
     if (_canTalk) _texts.noteScreen(report);
   }

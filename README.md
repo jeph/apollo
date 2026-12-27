@@ -159,7 +159,8 @@ Hold the power button, or swipe up from a bottom corner, and ask Apollo. If the 
 **Live** is a real-time conversation. Tap **Live** at the top of the sheet. The sheet closes and only Apollo's bubble stays, so you can go on using your phone.
 
 - An OpenAI voice answers small talk itself and passes everything else to your Hermes. When Hermes finishes, the voice tells you by itself. You can keep talking meanwhile.
-- Tap the bubble to mute, to share your screen and ask about it, or to hang up. Drag it onto the X to hang up and remove it. Approvals appear beside it and need a tap.
+- Tap the bubble to type during the call, to mute, to share your screen and ask about it, or to hang up. Drag it onto the X to hang up and remove it. Approvals appear beside it and need a tap.
+- A call that goes on in an open chat gives OpenAI the latest messages of that chat, so that the voice knows what you talk about.
 - While you share your screen, OpenAI gets a picture whenever the screen changes.
 - Your voice goes from the phone straight to OpenAI and counts toward your ChatGPT plan. The guide explains [the cost](docs/ANDROID_ASSISTANT.md#what-it-costs), [what goes where](docs/ANDROID_ASSISTANT.md#privacy) and [what to do when something doesn't work](docs/ANDROID_ASSISTANT.md#when-something-doesnt-work).
 
@@ -552,7 +553,7 @@ Keep the first command running while you test. It prints when a call starts and 
 
 ### Check what the real voice says
 
-`voice cases` holds whole calls by itself and judges them. Run it after changing the voice's instructions, the model, or how the app hands over results. Each case plays a user's speech, sends results in the middle of it, and checks the transcript.
+`voice cases` holds whole calls by itself and judges them. Run it after changing the voice's instructions, the model, or how the app hands over results. Each case plays a user's speech, sends results or types messages in the middle of it, and checks the transcript. A case can begin with earlier messages of the chat.
 
 ```bash
 uv run --project dev apollo-dev voice cases --login-host my-hermes
@@ -561,7 +562,7 @@ uv run --project dev apollo-dev voice cases --login-host my-hermes \
 uv run --project dev apollo-dev voice cases --recordings /path/to/recordings
 ```
 
-It needs macOS, which speaks for the user, and Flutter, because the app's own code decides what the voice is told and when. Like the app, it has the [fast model](#script-a-voice-call) check what was told. All 34 cases take about 15 minutes, two calls at a time. Some cases share an invented screen, which the real fast model reads. In a file for `--cases-file`, pictures are relative to that file. The command exits with `1` unless every call passed.
+It needs macOS, which speaks for the user, and Flutter, because the app's own code decides what the voice is told and when. Like the app, it has the [fast model](#script-a-voice-call) check what was told. All 41 cases take about 20 minutes, two calls at a time. Some cases share an invented screen, which the real fast model reads. In a file for `--cases-file`, pictures are relative to that file. The command exits with `1` unless every call passed.
 
 | Option | Meaning |
 | --- | --- |

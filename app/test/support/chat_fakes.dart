@@ -76,6 +76,7 @@ final class RecordedChatSend {
     this.canShowScreen = false,
     this.canControlPhone = false,
     this.fromLive = false,
+    this.wasTyped = false,
     this.callContext = const [],
     this.spokenLines = const [],
   });
@@ -86,6 +87,7 @@ final class RecordedChatSend {
   final bool canShowScreen;
   final bool canControlPhone;
   final bool fromLive;
+  final bool wasTyped;
   final List<SpokenTurn> callContext;
   final List<SpokenLine> spokenLines;
   final int? inboxCardId;
@@ -102,6 +104,7 @@ final class RecordedChatSend {
           canShowScreen == other.canShowScreen &&
           canControlPhone == other.canControlPhone &&
           fromLive == other.fromLive &&
+          wasTyped == other.wasTyped &&
           listsEqual(callContext, other.callContext) &&
           listsEqual(spokenLines, other.spokenLines) &&
           listsEqual(attachments, other.attachments);
@@ -115,6 +118,7 @@ final class RecordedChatSend {
     canShowScreen,
     canControlPhone,
     fromLive,
+    wasTyped,
     Object.hashAll(callContext),
     Object.hashAll(spokenLines),
     Object.hashAll(attachments),
@@ -459,6 +463,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
       canShowScreen: message.canShowScreen,
       canControlPhone: message.canControlPhone,
       fromLive: message.fromLive,
+      wasTyped: message.wasTyped,
       callContext: message.callContext,
       spokenLines: message.spokenLines,
       inboxCardId: message.inboxCardId,

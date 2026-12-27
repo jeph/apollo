@@ -32,7 +32,7 @@ def test_should_tell_hermes_what_was_said_before_a_request(
     platform: str, session: dict[str, str], *, is_told: bool
 ) -> None:
     notes = call_context.CallNotes()
-    notes.remember("spoken", _SPOKEN)
+    notes.remember("spoken", call_context.note(_SPOKEN))
     call_notes = hermes_notes.HermesCallNotes(session.get)
     call_notes.attach(None, notes)
 
@@ -46,6 +46,17 @@ def test_should_warn_about_misheard_names_when_nothing_was_said_before() -> None
 
     assert "misspelled" in note
     assert "User lines" not in note
+    assert re.fullmatch(call_context.NOTE_PATTERN, note)
+
+
+@pytest.mark.parametrize("turns", [(), _SPOKEN], ids=["alone", "after some talk"])
+def test_should_not_call_a_typed_message_heard(
+    turns: tuple[call_context.SpokenTurn, ...],
+) -> None:
+    note = call_context.note(turns, was_typed=True)
+
+    assert "The user typed this" in note
+    assert "misspelled" not in note
     assert re.fullmatch(call_context.NOTE_PATTERN, note)
 
 

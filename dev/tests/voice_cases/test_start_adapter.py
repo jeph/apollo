@@ -11,7 +11,7 @@ import pytest
 from apollo_plugin.live import chatgpt_calls, voice_prompt
 from apollo_plugin.live import domain as live_domain
 
-from apollo_dev.voice_cases import performance, start_adapter
+from apollo_dev.voice_cases import domain, performance, start_adapter
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -66,6 +66,20 @@ def _session(instructions: str, model: str, voice: str) -> dict[str, object]:
 
 
 class TestPluginStart:
+    def test_should_begin_with_what_was_written_before(self) -> None:
+        history = [domain.Written("user", "Hallo 👋", 2)]
+        with _voice(201) as (server, url):
+            start = start_adapter.PluginStart(url, start_adapter.VoiceSetup())
+            asyncio.run(start.start("offer", history))
+
+        (session,) = server.sessions
+        assert isinstance(session, dict)
+        assert [
+            item["content"][0]["text"]
+            for item in session["initial_items"]
+            if item["role"] == "user"
+        ] == ["Hallo 👋", "Hallo 👋"]
+
     def test_should_start_calls_as_the_plugin_does_unless_told_otherwise(self) -> None:
         changed = start_adapter.VoiceSetup('Say "hi".\n', "other-model", "ember")
         with _voice(201) as (server, url):

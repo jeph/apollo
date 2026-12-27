@@ -1244,6 +1244,24 @@ class TestLiveRequests:
             content, "conv-1", marked=False
         ) == hermes_persistence.SteeringMessage("Delete it. Yes.", ("msg-2",))
 
+    async def test_should_not_tell_hermes_that_a_typed_message_was_heard(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        gateway = _BusyGateway(monkeypatch)
+        typed = dataclasses.replace(
+            _message("msg-2", _WORDS, from_live=True), was_typed=True
+        )
+
+        await gateway.start_first_turn()
+        await gateway.adapter.dispatch_message(typed)
+        await gateway.adapter.disconnect()
+
+        [(_, content)] = gateway.steers
+        assert live_context.note((), was_typed=True) in content.splitlines()
+        assert hermes_persistence.steering_from_content(
+            content, "conv-1", marked=False
+        ) == hermes_persistence.SteeringMessage(_WORDS, ("msg-2",))
+
     async def test_should_pass_on_two_requests_in_a_row(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

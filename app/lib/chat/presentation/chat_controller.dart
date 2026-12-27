@@ -35,10 +35,14 @@ final class ShareDraft(
 }
 
 final class ChatPage({
-  final String? conversationId,
+  var String? _conversationId,
   final InboxCard? reply,
   final bool inbox = false,
 }) {
+  String? get conversationId => _conversationId;
+
+  /// The new chat gets this ID, or joins the chat that already has it.
+  String? newConversationId;
   String draft = '';
   ShareDraft? share;
   List<OutgoingAttachment> draftAttachments = const [];
@@ -144,6 +148,7 @@ final class ChatController._(
         }
       }
       _unread = unread;
+      _joinStartedChat();
       _notify(list: true, pane: _page._isNew);
     });
     _listen(_service.pendingChanges, (id) {
@@ -302,6 +307,9 @@ final class ChatController._(
       _page.reply ?? _threadCards[_activeConversationId];
 
   List<Conversation> get conversations => _conversations;
+
+  bool knowsConversation(String id) =>
+      _conversations.any((conversation) => conversation.id == id);
 
   bool get conversationsSynced => _service.conversationsSynced;
 
@@ -612,12 +620,14 @@ final class ChatController._(
     _push(ChatPage(reply: card));
   }
 
-  void startNewConversation() {
+  /// Hermes will know the new chat by [id], if it has one already.
+  void startNewConversation({String? id}) {
     if (_page._isNew && !_page._hasDraft) {
+      _page.newConversationId = id;
       if (_composerError != null || _promptError != null) _show(_page);
       return;
     }
-    _push(ChatPage());
+    _push(ChatPage()..newConversationId = id);
   }
 
   void openConversation(String conversationId, {int? messageId}) {
@@ -1112,6 +1122,7 @@ final class ChatController._(
     try {
       enqueued = await _service.enqueueNewConversation(
         rawText,
+        conversationId: origin.newConversationId,
         inboxCardId: draft?.cardId,
         attachments: attachments,
         canShowScreen: canShowScreen,
@@ -1126,16 +1137,28 @@ final class ChatController._(
       }
       return null;
     }
-    if (!_isDisposed && _page == origin) {
-      final history = _history;
-      if (origin._isNew && history != null && history.isEmpty) {
-        history.add(ChatPage());
-      }
+    if (!_isDisposed && _page == origin && origin.conversationId == null) {
+      _keepNewChatBehind(origin);
       final thread = ChatPage(conversationId: enqueued.conversationId)
         .._restoreDraft(origin);
       _show(thread, reconcileOnOpen: false);
     }
     return enqueued.clientMessageId;
+  }
+
+  void _keepNewChatBehind(ChatPage page) {
+    final history = _history;
+    if (page._isNew && history != null && history.isEmpty) {
+      history.add(ChatPage());
+    }
+  }
+
+  /// What the user is typing stays where it is.
+  void _joinStartedChat() {
+    final id = _page.newConversationId;
+    if (id == null || !_page._isNew || !knowsConversation(id)) return;
+    _keepNewChatBehind(_page);
+    _show(_page.._conversationId = id, reconcileOnOpen: false);
   }
 
   Future<void> retryOutboxMessage(String clientMessageId) async {

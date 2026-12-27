@@ -6,14 +6,18 @@ enum LiveLook { resting, listening, talking, resultNext }
 
 /// `isHermesWorking` is the droplet that circles the bubble in any look but
 /// [LiveLook.resultNext], where the droplet falls in. It keeps circling for a
-/// result that has to wait for that look. `isMuted` goes with any look in which
-/// the call doesn't have to hear the user.
-typedef BubbleLook = ({LiveLook look, bool isMuted, bool isHermesWorking});
+/// result that has to wait for that look. `isMuted` is the user's own choice.
+/// `isOnHold` is that something else, such as a phone call, has the sound.
+typedef BubbleLook = ({
+  LiveLook look,
+  bool isMuted,
+  bool isOnHold,
+  bool isHermesWorking,
+});
 
 @immutable
 sealed class const LiveState() {
-  BubbleLook get bubble =>
-      (look: LiveLook.resting, isMuted: false, isHermesWorking: false);
+  BubbleLook get bubble => const LiveIdle().bubble;
 }
 
 final class const LiveIdle({
@@ -21,8 +25,12 @@ final class const LiveIdle({
   final bool isMuted = false,
 }) extends LiveState with ValueEquality {
   @override
-  BubbleLook get bubble =>
-      (look: LiveLook.resting, isMuted: isMuted, isHermesWorking: false);
+  BubbleLook get bubble => (
+    look: LiveLook.resting,
+    isMuted: isMuted,
+    isOnHold: false,
+    isHermesWorking: false,
+  );
 
   @override
   List<Object?> get fields => [isMuted];
@@ -37,7 +45,6 @@ final class const LiveOngoing({
   /// The user's own choice, which outlasts [isOnHold].
   final bool isMuted = false,
 
-  /// Something else, such as a phone call, has the phone's sound.
   final bool isOnHold = false,
   final int openRequests = 0,
   final bool isResultNext = false,
@@ -56,7 +63,8 @@ final class const LiveOngoing({
     final look = _look;
     return (
       look: look,
-      isMuted: !hearsUser,
+      isMuted: isMuted,
+      isOnHold: isOnHold,
       isHermesWorking:
           look != LiveLook.resultNext && (openRequests > 0 || isResultNext),
     );
