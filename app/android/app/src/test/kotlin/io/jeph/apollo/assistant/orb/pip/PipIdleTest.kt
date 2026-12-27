@@ -28,25 +28,24 @@ class PipIdleTest {
     }
 
     @Test
-    fun shouldNotRepeatACalmOrASleepyMoveRightAway() {
+    fun shouldPlayEveryMoveButNeverTheSameTwiceInARow() {
         val moves = pip().moves(seconds = 3_600)
 
-        val repeats = moves.groupBy { it.isSleepy }.values.flatMap { kind ->
-            kind.zipWithNext().filter { (before, after) -> before == after }
-        }
+        val repeats = moves.zipWithNext().filter { (before, after) -> before == after }
         assertEquals(emptyList<Any>(), repeats)
         assertEquals(IdleMove.entries.toSet(), moves.toSet())
     }
 
     @Test
-    fun shouldMixSleepyMovesInWithTheCalmOnesAfterThreeQuietMinutes() {
+    fun shouldPlayCalmAndSleepyMovesInAnyOrderAfterThreeQuietMinutes() {
         val pip = pip()
 
         val before = pip.moves(seconds = 179).map { it.isSleepy }
-        val after = pip.moves(seconds = 300).map { it.isSleepy }
+        val after = pip.moves(seconds = 600).map { it.isSleepy }
 
         assertFalse(before.any { it })
-        assertTrue("$after", after.zipWithNext().drop(1).all { (one, next) -> one != next })
+        val anyOrder = setOf(false to false, false to true, true to false, true to true)
+        assertEquals(anyOrder, after.zipWithNext().toSet())
     }
 
     @Test

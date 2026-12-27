@@ -324,7 +324,7 @@ Pip is a little character with a face and two hands. At the edge of the screen i
 - A result that waits until you pause has no look of its own.
 - When you drag it, it leans back and its hands trail behind.
 - Every 8 to 20 seconds at rest it makes one of ten calm moves, such as a wink, a tilt of its head or a look around. A big stretch comes half as often as the others.
-- After three quiet minutes it gets sleepy. Every other move is then one of ten sleepy ones, such as a yawn or a short nap.
+- After three quiet minutes it gets sleepy. Each move is then a random one of the calm ones and ten sleepy ones, such as a yawn or a short nap.
 - It is wide awake again as soon as you touch it, a reply arrives or Hermes works. It makes none of these moves during a Live call.
 - It draws fewer frames at rest than the classic bubble. The rules for Battery Saver, a locked phone and turned-off animations are the same.
 

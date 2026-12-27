@@ -5,13 +5,14 @@ import io.jeph.apollo.assistant.orb.smooth
 import kotlin.math.sin
 import kotlin.random.Random
 
-/** Plays a move now and then at rest. After a few quiet minutes, every other one is a sleepy one. */
+/** Plays a move now and then at rest. After a few quiet minutes, it can also be a sleepy one. */
 internal class PipIdle(private val random: Random) {
     private var isAtRest = false
     private val fade = Fade { isAtRest }
     private val shares = FloatArray(IdlePart.entries.size)
-    private val calmMoves = MovePool(IdleMove.entries.filter { !it.isSleepy })
-    private val sleepyMoves = MovePool(IdleMove.entries.filter { it.isSleepy })
+    private val allMoves =
+        IdleMove.entries.flatMap { if (it.isRare) listOf(it) else listOf(it, it) }
+    private val calmMoves = allMoves.filter { !it.isSleepy }
     private var quiet = 0f
     private var breathing = 0.0
     private val habit = Habit(
@@ -95,21 +96,8 @@ internal class PipIdle(private val random: Random) {
     }
 
     private fun pick(): IdleMove {
-        val isSleepy = quiet >= SLEEPY_AFTER && move?.isSleepy != true
-        return (if (isSleepy) sleepyMoves else calmMoves).next(random)
-    }
-}
-
-/** Draws one of its moves, and never the same twice in a row. */
-private class MovePool(moves: List<IdleMove>) {
-    private val chances = moves.flatMap { if (it.isRare) listOf(it) else listOf(it, it) }
-    private var last: IdleMove? = null
-
-    fun next(random: Random): IdleMove {
-        var next = chances.random(random)
-        while (next == last) next = chances.random(random)
-        last = next
-        return next
+        val moves = if (quiet >= SLEEPY_AFTER) allMoves else calmMoves
+        return moves.filter { it != move }.random(random)
     }
 }
 
