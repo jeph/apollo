@@ -503,7 +503,7 @@ void main() {
       await android(const AssistantOpened(resume: false, startsOver: true));
 
       expect(view(), newChatView);
-      expect(shelf.ids, isEmpty);
+      expect(shelf.ids, ['trip']);
     });
 
     test('should show a new chat once the last one was deleted', () async {
@@ -642,25 +642,35 @@ void main() {
       expect(shelf.ids, ['conv-1']);
     });
 
-    test('should be empty when the assistant starts over', () async {
+    test('should be kept beside the new chat when the assistant starts '
+        'over', () async {
       await askAndClose('Which stop?');
       await startOver();
+
+      expect(shelf.ids, ['conv-1']);
+      expect(assistant.isNewChat, isTrue);
+    });
+
+    test('should be empty once the assistant is dismissed', () async {
+      await askAndClose('Which stop?');
+      await android(const AssistantDismissed());
 
       expect(shelf.ids, isEmpty);
       expect(assistant.isNewChat, isTrue);
       expect(assistant.lastConversationId, isNull);
     });
 
-    test('should leave its chats among all chats when the assistant starts '
-        'over', () async {
+    test('should leave its chats among all chats when the assistant is '
+        'dismissed', () async {
       await askAndClose('Which stop?');
-      await startOver();
+      await android(const AssistantDismissed());
 
       expect(assistant.chat.conversations.map((chat) => chat.id), ['conv-1']);
     });
 
     test('should fill again with the chats opened since', () async {
       await askAndClose('Which stop?');
+      await android(const AssistantDismissed());
       await startOver();
       assistant.openConversation('conv-1');
       await close();
@@ -675,7 +685,7 @@ void main() {
       () async {
         await ask('Which stop?');
         await close();
-        await startOver();
+        await android(const AssistantDismissed());
         await finishTurn('Portas do Sol');
 
         expect(shelf.ids, isEmpty);

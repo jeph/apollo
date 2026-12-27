@@ -37,7 +37,8 @@ enum _Request {
 
 const _screenRule = 'Only while it works on what you asked in the assistant';
 
-const _bubbleRule = 'Even if you didn’t ask anything, until you open Apollo';
+const _bubbleRule =
+    'Even if you didn’t ask anything, until you drop it on the X';
 
 class const AssistantSettingsScreen({
   required final AssistantSettingsPorts ports,

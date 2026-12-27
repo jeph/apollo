@@ -183,6 +183,7 @@ void main() {
         await bubble.setPipHat(PipHat.fez);
         await bubble.setPipBedtime(defaultPipBedtime);
         await report({'lunch': _news(1000, 7)}, needsAnswer: true);
+        await SharedPreferencesAsync().setBool('pinned', true);
         await bubble.forgetChats();
 
         expect(await stored(), {

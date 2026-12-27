@@ -6,12 +6,14 @@ import org.junit.Test
 class AssistantOpeningsTest {
     private val log = mutableListOf<Any?>()
     private var lastChat: String? = "lunch"
+    private var dismissed = false
     private val openings = AssistantOpenings(
         send = { method, arguments -> log += method to arguments },
-        lastChat = { lastChat }
+        lastChat = { lastChat },
+        dismissed = { dismissed }
     )
 
-    private fun askForState() = openings.report { log += "state" to it }
+    private fun askForState() = openings.report { _, opening -> log += "state" to opening }
 
     private fun AssistantOpenings.opened(resume: Boolean) = opened(resume, startsOver = false)
 
@@ -112,6 +114,16 @@ class AssistantOpeningsTest {
         openings.requestedInApp()
 
         assertEquals(listOf("state" to null, OPENED, CLOSED, REQUESTED_IN_APP), log)
+    }
+
+    @Test
+    fun shouldReportADismissalOnlyIfDartMissedIt() {
+        val reports = mutableListOf<Boolean>()
+        dismissed = true
+
+        repeat(2) { openings.report { missedDismissal, _ -> reports += missedDismissal } }
+
+        assertEquals(listOf(true, false), reports)
     }
 
     private companion object {

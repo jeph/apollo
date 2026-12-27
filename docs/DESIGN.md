@@ -739,7 +739,7 @@ Mockup sheet 11 shows these screens.
 
 ### Assistant
 
-- Apollo can be the default assistant. It opens in a small sheet over any app, with its open chats in a row above it and a floating bubble of its own. While the bubble is on the screen, the sheet opens where the user left it. Otherwise it starts over with a new chat and an empty row. Its voice is [Live](#live).
+- Apollo can be the default assistant. It opens in a small sheet over any app, with its open chats in a row above it and a floating bubble of its own. While the bubble is on the screen, the sheet opens where the user left it. Otherwise it starts over with a new chat. The row keeps its chats until the assistant is dropped on the X. Apollo hides the bubble only while it is in front. Its voice is [Live](#live).
 - Hermes can look at the screen with the `look_at_screen` tool only while it works on a question asked in the assistant on that phone, with the sheet open or closed. Dropping the bubble on the X only hides it, but it ends what was said in a Live call.
 - See [Apollo as the Android assistant](ANDROID_ASSISTANT.md) for the behaviour, limits and test results.
 

@@ -11,6 +11,7 @@ const _pipHatKey = 'pip.hat';
 const _pipAwakeKey = 'pip.awake';
 const _pipSleepyKey = 'pip.sleepy';
 const _pairedKey = 'paired';
+const _pinnedKey = 'pinned';
 const _lastKey = 'last';
 const _questionKey = 'question';
 const _newsPrefix = 'news.';
@@ -143,8 +144,13 @@ final class SharedPreferencesAssistantBubble()
   Future<void> forgetChats() => _changes = _changes.then((_) async {
     final stored = await _preferences.getKeys();
     for (final key in stored) {
-      if (const {_pairedKey, _lastKey, _questionKey}.contains(key) ||
-          key.startsWith(_newsPrefix)) {
+      if (key.startsWith(_newsPrefix) ||
+          const {
+            _pairedKey,
+            _pinnedKey,
+            _lastKey,
+            _questionKey,
+          }.contains(key)) {
         await _preferences.remove(key);
       }
     }

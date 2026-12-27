@@ -42,11 +42,6 @@ internal fun bubbleDescription(
     else -> title ?: agentName
 }
 
-/** A call goes on over other apps. Its bubble then stays for what Hermes still does after it. */
-internal fun AssistantBubble.appLeft() {
-    if (look?.live != null) dismissed = false
-}
-
 /** Whether the sheet opens with a new chat to type in. [resume] is a tap on the bubble. */
 internal fun AssistantBubble.opensToType(resume: Boolean, startsOver: Boolean) =
     (startsOver || showedNewChat) &&
@@ -88,7 +83,9 @@ internal class AssistantBubble(
             if (value == null) hangingUp = false
             if (value?.live == null) livePlace?.leaveTo(::ownPlace)
             livePlace = value?.live?.let { livePlace ?: LivePlace.next(livePlaces, chats) }
+            val callStarts = field?.live == null && value?.live != null
             field = value
+            if (callStarts) dismissed = false
             refresh()
         }
     private val allowed get() = service != null && Settings.canDrawOverlays(app)
@@ -111,15 +108,16 @@ internal class AssistantBubble(
             if (memory.dismissed == value) return
             preferences.edit {
                 putBoolean(BubbleMemory.DISMISSED, value)
-                if (value) remove(BubbleMemory.OUTLIVES_CALL)
+                if (value) remove(BubbleMemory.PINNED)
             }
         }
-    var outlivesCall
-        get() = memory.outlivesCall
+    var pinned
+        get() = memory.pinned
         set(value) {
-            if (memory.outlivesCall == value) return
-            preferences.edit { putBoolean(BubbleMemory.OUTLIVES_CALL, value) }
+            if (memory.pinned == value) return
+            preferences.edit { putBoolean(BubbleMemory.PINNED, value) }
         }
+    val paired get() = memory.paired
     val opensInLive get() = memory.opensInLive
     val outfit get() = memory.outfit
     val bedtime get() = memory.bedtime
@@ -282,7 +280,7 @@ internal class AssistantBubble(
     private fun act(gesture: BubbleGesture) {
         if (gesture == BubbleGesture.HANG_UP) {
             dismissed = false
-            outlivesCall = true
+            pinned = true
         }
         onGesture(gesture)
     }

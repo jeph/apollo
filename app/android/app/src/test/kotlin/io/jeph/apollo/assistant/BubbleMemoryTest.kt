@@ -160,12 +160,12 @@ class BubbleMemoryTest {
     }
 
     @Test
-    fun shouldStayAfterHangingUpBesideItUntilRemoved() {
-        val hungUp = mapOf("outlivesCall" to true, "paired" to true)
+    fun shouldStayWhilePinnedUntilRemoved() {
+        val pinned = mapOf("pinned" to true, "paired" to true)
 
         assertEquals(
             listOf(true, false, false),
-            listOf(hungUp, hungUp + ("dismissed" to true), hungUp - "paired")
+            listOf(pinned, pinned + ("dismissed" to true), pinned - "paired")
                 .map { BubbleMemory(it).stays }
         )
     }

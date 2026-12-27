@@ -279,7 +279,7 @@ void main() {
         expect(isSwitchOn(tester, 'Keep the bubble'), isTrue);
         expect(
           find.text(
-            'Even if you didn’t ask anything, until you open Apollo$hint',
+            'Even if you didn’t ask anything, until you drop it on the X$hint',
           ),
           findsOneWidget,
         );
@@ -573,7 +573,7 @@ void main() {
           isSemantics(
             label:
                 'Keep the bubble\nEven if you didn’t ask anything, '
-                'until you open Apollo',
+                'until you drop it on the X',
             hasToggledState: true,
             isToggled: false,
             hasTapAction: true,

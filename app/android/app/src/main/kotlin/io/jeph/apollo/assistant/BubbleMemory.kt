@@ -25,14 +25,16 @@ internal class BubbleMemory(stored: Map<String, *>) {
     /** Hermes waits for an answer in the last chat, which the user may have seen already. */
     val needsAnswer = last != null && stored["question"] == last
 
-    /** Since it was dropped on the X or Apollo was opened, until the assistant opens again. */
+    /** Since it was dropped on the X, until the assistant opens or a Live call starts. */
     val dismissed = stored[DISMISSED] == true
 
-    /** Since Hang up beside the bubble ended a call, until the power button opens the sheet. */
-    val outlivesCall = stored[OUTLIVES_CALL] == true
-    val stays = (stored["always"] == true || outlivesCall) &&
-        stored["paired"] == true &&
-        !dismissed
+    /**
+     * Since Hang up beside the bubble ended a call or the sheet led to Apollo, until the power
+     * button opens the sheet.
+     */
+    val pinned = stored[PINNED] == true
+    val paired = stored["paired"] == true
+    val stays = (stored["always"] == true || pinned) && paired && !dismissed
 
     /** The power button starts a Live call with a new chat, which then needs no keyboard. */
     val opensInLive = stored["apollo.live.opens_in_live"] == true
@@ -76,7 +78,7 @@ internal class BubbleMemory(stored: Map<String, *>) {
     companion object {
         const val FILE = "apollo.assistant"
         const val DISMISSED = "dismissed"
-        const val OUTLIVES_CALL = "outlivesCall"
+        const val PINNED = "pinned"
         const val SEAT_FROM_RIGHT = "seatFromRight"
     }
 }

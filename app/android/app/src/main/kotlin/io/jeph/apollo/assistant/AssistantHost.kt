@@ -26,9 +26,10 @@ private const val CAPTURE_DEADLINE_MS = 3_000L
 internal class AssistantHost(private val app: ApolloApplication) {
     private val access = AssistantAccess(app)
     private var channel: MethodChannel? = null
-    var openings = AssistantOpenings(::send, ::chat)
+    var openings = AssistantOpenings(::send, ::chat, ::dismissed)
         private set
     private val chat get() = bubble.chat
+    private val dismissed get() = bubble.dismissed
     var sheet: AssistantSheet? = null
     var prompts: AssistantPrompts? = null
     val openSheet get() = sheet?.takeIf { openings.open }
@@ -69,7 +70,7 @@ internal class AssistantHost(private val app: ApolloApplication) {
         captures.close()
         channel?.setMethodCallHandler(null)
         channel = null
-        openings = AssistantOpenings(::send, ::chat)
+        openings = AssistantOpenings(::send, ::chat, ::dismissed)
         bubble.look = null
     }
 
@@ -99,7 +100,10 @@ internal class AssistantHost(private val app: ApolloApplication) {
 
     private fun handle(call: MethodCall, reply: MethodChannel.Result) {
         when (call.method) {
-            "state" -> openings.report { opening -> reply.success(state() + opening.orEmpty()) }
+            "state" -> openings.report { missedDismissal, opening ->
+                val report = state() + ("dismissed" to missedDismissal)
+                reply.success(report + opening.orEmpty())
+            }
 
             "openAssistantSettings" -> openSettings(reply)
 
@@ -186,10 +190,13 @@ internal class AssistantHost(private val app: ApolloApplication) {
                 sheet?.hide()
             }
 
-            "openApp" -> app.startActivity(
-                Intent.makeMainActivity(ComponentName(app, MainActivity::class.java))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
+            "openApp" -> {
+                bubble.pinned = bubble.paired
+                app.startActivity(
+                    Intent.makeMainActivity(ComponentName(app, MainActivity::class.java))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
         }
         reply.success(null)
     }

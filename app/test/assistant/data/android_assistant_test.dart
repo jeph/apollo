@@ -448,6 +448,26 @@ void main() {
       ]);
     });
 
+    test(
+      'should tell of a dismissal nobody heard before the opening',
+      () async {
+        answer(
+          () => {
+            ...closedState,
+            'dismissed': true,
+            ...opening(resume: false, startsOver: true),
+          },
+        );
+
+        await assistant.state();
+
+        expect(events, const [
+          AssistantDismissed(),
+          AssistantOpened(resume: false, startsOver: true),
+        ]);
+      },
+    );
+
     test('should tell when the assistant starts over', () async {
       await send('opened', opening(resume: false, startsOver: true));
 

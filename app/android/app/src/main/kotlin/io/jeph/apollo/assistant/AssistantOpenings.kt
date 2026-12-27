@@ -1,11 +1,12 @@
 package io.jeph.apollo.assistant
 
-/** [startsOver] when the bubble wasn't on the screen, so that no earlier chats come along. */
+/** [startsOver] when the bubble wasn't on the screen, so that a new chat opens. */
 private data class Opening(val resume: Boolean, val startsOver: Boolean)
 
 internal class AssistantOpenings(
     private val send: (method: String, arguments: Any?) -> Unit,
-    private val lastChat: () -> String?
+    private val lastChat: () -> String?,
+    private val dismissed: () -> Boolean
 ) {
     var open = false
         private set
@@ -25,12 +26,14 @@ internal class AssistantOpenings(
         if (heard) send("closed", null) else missed = null
     }
 
-    fun report(reply: (opening: Map<String, Any?>?) -> Unit) {
+    /** Replies whether the assistant was dismissed before Dart heard anything, and how it opened. */
+    fun report(reply: (missedDismissal: Boolean, opening: Map<String, Any?>?) -> Unit) {
+        val missedDismissal = !heard && dismissed()
         val opening = missed
         missed = null
         heard = true
-        if (open || opening == null) return reply(opening?.let(::arguments))
-        reply(null)
+        if (open || opening == null) return reply(missedDismissal, opening?.let(::arguments))
+        reply(missedDismissal, null)
         announce(opening)
     }
 

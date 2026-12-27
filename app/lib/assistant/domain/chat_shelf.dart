@@ -8,8 +8,8 @@ abstract interface class ChatShelfRepository() {
 }
 
 /// The chats beside the assistant's bubble, by id, in the order they were
-/// opened. Each stays until the user takes it out or deletes it, or until the
-/// assistant starts over.
+/// opened. Each stays until the user takes it out, deletes it or drops the
+/// assistant on the X.
 final class ChatShelf._(
   final ChatShelfRepository _repository,
   List<String>? ids,

@@ -205,6 +205,9 @@ final class AndroidAssistant(final MethodChannel _channel)
       'screenAccess': final String screenAccess && ('granted' || 'needed'),
       'microphone': final String microphone && ('granted' || 'needed'),
     }) {
+      if (result case {'dismissed': true}) {
+        _events.add(const AssistantDismissed());
+      }
       if (result case {
         'resume': final bool resume,
         'startsOver': final bool startsOver,

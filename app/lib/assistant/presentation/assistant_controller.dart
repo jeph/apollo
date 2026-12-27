@@ -696,6 +696,7 @@ final class AssistantController({
         _changed();
       case AssistantDismissed():
         _putChatAway();
+        _emptyRow();
       case AssistantRequestedInApp() when opensLiveChat || isChatOn:
         if (isChatOn) _showLiveChat();
         _appRequests.add((
@@ -784,7 +785,6 @@ final class AssistantController({
     _rendered = null;
     _mayOfferScreenAccess = false;
     unawaited(_prepareScreenAccess());
-    if (startsOver) _emptyRow();
     if (!resume && _live.startsWithGesture) {
       _isOpeningLive = true;
       startNewChat();

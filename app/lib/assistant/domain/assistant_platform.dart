@@ -69,8 +69,7 @@ sealed class const AssistantEvent();
 final class const AssistantOpened({
   required final bool resume,
 
-  /// The bubble wasn't on the screen, so a new chat opens and no earlier chats
-  /// come along.
+  /// The bubble wasn't on the screen, so a new chat opens.
   final bool startsOver = false,
 
   /// The chat to open, `inboxConversationId` for the Inbox, or null for what

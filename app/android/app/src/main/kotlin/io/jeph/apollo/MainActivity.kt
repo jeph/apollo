@@ -14,7 +14,6 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.systemchannels.PlatformChannel
 import io.flutter.plugin.platform.PlatformPlugin
 import io.jeph.apollo.assistant.AssistantPrompts
-import io.jeph.apollo.assistant.appLeft
 import io.jeph.apollo.overlay.ApolloApplication
 import io.jeph.apollo.overlay.OverlayHost
 import io.jeph.apollo.overlay.hideFocusHighlight
@@ -131,12 +130,10 @@ class MainActivity :
         super.onResume()
         if (isFinishing) return
         overlay?.resume()
-        app.assistant.bubble.dismissed = true
         app.shares.deliver()
     }
 
     override fun onStop() {
-        app.assistant.bubble.appLeft()
         overlay?.stop()
         super.onStop()
     }
