@@ -193,6 +193,9 @@ final class AssistantController({
 
   bool get isLiveStarting => _live.isStarting;
 
+  /// The chat of the last call and what it doesn't show itself.
+  ValueListenable<LiveTalk?> get liveTalk => _live.liveTalk;
+
   /// Whether the user types beside the call, which goes on with the card open.
   bool get isLiveChatOn => _live.isChatOn;
 

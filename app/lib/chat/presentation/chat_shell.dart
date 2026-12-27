@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_layer.dart';
+import 'package:apollo/assistant/presentation/assistant_live.dart';
 import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
 import 'package:apollo/assistant/presentation/live_question_sheet.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/shared_content.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
@@ -26,7 +28,8 @@ import 'package:apollo/settings/presentation/settings_screen.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/shared/keyboard.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageTransition;
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -626,13 +629,17 @@ class _ChatShellState() extends State<ChatShell> with WidgetsBindingObserver {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final workspace = ChatWorkspace(
-      sidebar: _conversations(context, sidebar: true),
-      showSidebar: _sidebar,
-      onDismissSidebar: _dismissSidebar,
-      child: VisibleChatBuilder(
+  ValueListenable<List<SpokenLine>>? _talkHere(LiveTalk? live) {
+    if (live == null) return null;
+    final controller = widget.chatController;
+    final known = controller.activeConversationId;
+    if (known != null && live.isSaved) return null;
+    final id = known ?? controller.page.newConversationId;
+    return live.conversationId == id ? live.lines : null;
+  }
+
+  Widget _openPage(BuildContext context, {LiveTalk? live}) =>
+      VisibleChatBuilder(
         listenable: widget.chatController.activePaneChanges,
         builder: (context) {
           final controller = widget.chatController;
@@ -648,6 +655,7 @@ class _ChatShellState() extends State<ChatShell> with WidgetsBindingObserver {
               onOpenMenu: () => _openConversations(context),
               onStartNewConversation: controller.startNewConversation,
               onOpenConversation: controller.openConversation,
+              talk: _talkHere(live),
             ),
           );
           if (isDesktop) return pane;
@@ -669,7 +677,21 @@ class _ChatShellState() extends State<ChatShell> with WidgetsBindingObserver {
             ),
           );
         },
-      ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final liveTalk = widget.assistantController?.liveTalk;
+    final workspace = ChatWorkspace(
+      sidebar: _conversations(context, sidebar: true),
+      showSidebar: _sidebar,
+      onDismissSidebar: _dismissSidebar,
+      child: liveTalk == null
+          ? _openPage(context)
+          : ValueListenableBuilder(
+              valueListenable: liveTalk,
+              builder: (context, live, _) => _openPage(context, live: live),
+            ),
     );
     final bubbles = widget.bubbles;
     if (bubbles != null) {

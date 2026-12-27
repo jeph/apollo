@@ -434,6 +434,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   /// What Hermes answers to the next [addSpokenLines].
   int? addedMessageId;
   ChatException? addError;
+  Completer<void>? pendingAddedLines;
 
   @override
   Future<int?> addSpokenLines({
@@ -446,6 +447,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
       lines: lines,
       clientMessageId: clientMessageId,
     ));
+    await pendingAddedLines?.future;
     if (addError case final error?) throw error;
     return addedMessageId;
   }

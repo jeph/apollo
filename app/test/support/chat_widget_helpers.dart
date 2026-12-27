@@ -1,5 +1,6 @@
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/chat/domain/shared_content.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
@@ -23,6 +24,7 @@ Widget buildChatShell(
   VoidCallback? onUnpair,
   BubbleController? bubbles,
   SharedContentReceiver? sharedContentReceiver,
+  AssistantController? assistantController,
 }) {
   final appearance = AppearanceController(
     repository: MemoryAppearanceRepository(),
@@ -39,6 +41,7 @@ Widget buildChatShell(
       onUnpair: onUnpair ?? () {},
       bubbles: bubbles,
       sharedContentReceiver: sharedContentReceiver,
+      assistantController: assistantController,
     ),
   );
 }

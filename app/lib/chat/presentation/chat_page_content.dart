@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/new_conversation_screen.dart';
 import 'package:apollo/inbox/presentation/inbox_screen.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 
 Widget chatPageContent(
@@ -12,6 +14,7 @@ Widget chatPageContent(
   required VoidCallback onStartNewConversation,
   required ValueChanged<String> onOpenConversation,
   bool showsChatHeader = true,
+  ValueListenable<List<SpokenLine>>? talk,
 }) {
   if (controller.showingInbox) {
     return InboxScreen(
@@ -24,7 +27,8 @@ Widget chatPageContent(
     );
   }
   if (controller.activeConversationId == null &&
-      controller.activeInboxCard == null) {
+      controller.activeInboxCard == null &&
+      talk == null) {
     return NewConversationScreen(
       now: controller.now(),
       recentConversations: controller.conversations,
@@ -39,5 +43,6 @@ Widget chatPageContent(
   return ConversationScreen.fromController(
     controller: controller,
     onOpenMenu: showsChatHeader ? onOpenMenu : null,
+    talk: talk,
   );
 }

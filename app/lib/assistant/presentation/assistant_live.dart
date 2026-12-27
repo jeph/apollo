@@ -44,6 +44,16 @@ typedef LiveCallbacks = ({
   void Function(String conversationId) onSavedAlone,
 });
 
+/// What is said in the chat of a call and not shown there otherwise. A record
+/// with other `hasLines` follows when the first line comes or the last goes.
+/// Once it `isSaved`, only a page that doesn't know the chat yet needs it.
+typedef LiveTalk = ({
+  String conversationId,
+  bool hasLines,
+  bool isSaved,
+  ValueListenable<List<SpokenLine>> lines,
+});
+
 /// Joins a Live call to the assistant's bubble and sheet. Opening the sheet
 /// ends the call, unless the user has turned its chat on.
 final class AssistantLive({
@@ -67,6 +77,9 @@ final class AssistantLive({
 
   final _messageIds = <String>{};
   final _talk = ValueNotifier<List<SpokenLine>>(const []);
+  final _liveTalk = ValueNotifier<LiveTalk?>(null);
+  LiveChat? _talkingChat;
+  bool _isTalkSaved = false;
   LiveSession? _session;
   bool _isTelling = false;
   double _microphoneLevel = 0;
@@ -115,6 +128,9 @@ final class AssistantLive({
 
   /// What was said that its chat doesn't show, or not yet.
   ValueListenable<List<SpokenLine>> get talk => _talk;
+
+  /// Stays after a call in which something was said, until the next one.
+  ValueListenable<LiveTalk?> get liveTalk => _liveTalk;
 
   BubbleLook? get look => _isOn
       ? (_session?.state ?? LiveIdle(isMuted: _startsMuted)).bubble
@@ -269,7 +285,6 @@ final class AssistantLive({
     } finally {
       _isOn = false;
       _session = null;
-      _followTalk(const []);
       _changed();
     }
   }
@@ -378,6 +393,7 @@ final class AssistantLive({
     );
     _session = session;
     _isTelling = true;
+    _talkIn(chat);
     _changed();
     if (_startsMuted) session.toggleMute();
     if (_isHungUp) session.hangUp();
@@ -393,7 +409,9 @@ final class AssistantLive({
     });
     try {
       final end = await session.run();
-      if (!_isDismissed) unawaited(_followSaving(chat, callbacks));
+      unawaited(
+        _followSaving(chat, _isDismissed ? null : callbacks.onSavedAlone),
+      );
       return end;
     } finally {
       _isTelling = false;
@@ -405,16 +423,46 @@ final class AssistantLive({
     }
   }
 
-  Future<void> _followSaving(LiveChat chat, LiveCallbacks callbacks) async {
-    if (!await chat.isSavedAlone || _isDisposed) return;
-    callbacks.onSavedAlone(chat.conversationId);
+  Future<void> _followSaving(
+    LiveChat chat,
+    void Function(String conversationId)? onSavedAlone,
+  ) async {
+    final isSavedAlone = await chat.isSavedAlone;
+    if (_isDisposed) return;
+    if (isSavedAlone) onSavedAlone?.call(chat.conversationId);
+    if (_talkingChat != chat) return;
+    if (_talk.value.isEmpty) return _talkIn(null);
+    _isTalkSaved = true;
+    _showTalk();
+  }
+
+  void _talkIn(LiveChat? chat) {
+    _talkingChat = chat;
+    _isTalkSaved = false;
+    _followTalk(const []);
+    _showTalk();
+  }
+
+  void _showTalk() {
+    if (_isDisposed) return;
+    final id = _talkingChat?.conversationId;
+    _liveTalk.value = id == null
+        ? null
+        : (
+            conversationId: id,
+            hasLines: _talk.value.isNotEmpty,
+            isSaved: _isTalkSaved,
+            lines: _talk,
+          );
   }
 
   void _followTalk(List<SpokenLine> lines) {
     if (_isDisposed) return;
     final appears = lines.isEmpty != _talk.value.isEmpty;
     _talk.value = lines;
-    if (appears) _changed();
+    if (!appears) return;
+    _showTalk();
+    _changed();
   }
 
   void _showLoudness() {
@@ -507,6 +555,7 @@ final class AssistantLive({
     unawaited(_connections.cancel());
     hangUp();
     _talk.dispose();
+    _liveTalk.dispose();
     super.dispose();
   }
 }

@@ -1257,6 +1257,61 @@ void main() {
       expect(assistant.chat.activeConversationId, 'dinner');
     });
 
+    test('should tell Apollo what is said and once the chat has it', () async {
+      final saving = Completer<void>();
+      stack.gatewayClient
+        ..addedMessageId = 1
+        ..pendingAddedLines = saving;
+      final before = assistant.liveTalk.value;
+      await talk();
+      final silent = assistant.liveTalk.value;
+      await hear(spoken);
+      final chat = assistant.liveConversationId;
+
+      assistant.hangUpLive();
+      await pumpEventQueue();
+      final unsaved = assistant.liveTalk.value;
+      saving.complete();
+      await pumpEventQueue();
+
+      expect(before, isNull);
+      expect((silent?.conversationId, silent?.hasLines), (chat, false));
+      expect((unsaved?.conversationId, unsaved?.hasLines), (chat, true));
+      expect(unsaved?.lines, same(silent?.lines));
+      expect(unsaved?.isSaved, isFalse);
+      expect(assistant.liveTalk.value?.isSaved, isTrue);
+    });
+
+    test('should tell Apollo nothing after a silent call', () async {
+      await talk();
+
+      assistant.hangUpLive();
+      await pumpEventQueue();
+
+      expect(assistant.liveTalk.value, isNull);
+    });
+
+    test('should tell Apollo of the next call although the last one is not '
+        'saved yet', () async {
+      final saving = Completer<void>();
+      stack.gatewayClient
+        ..addedMessageId = 1
+        ..pendingAddedLines = saving;
+      await talk();
+      await hear(spoken);
+      assistant.hangUpLive();
+      await pumpEventQueue();
+
+      voice = FakeVoiceCall();
+      await talk();
+      saving.complete();
+      await pumpEventQueue();
+
+      final talking = assistant.liveTalk.value;
+      expect(talking?.conversationId, assistant.liveConversationId);
+      expect(talking?.hasLines, isFalse);
+    });
+
     test('should show nothing said in the chat of another call', () async {
       await talk();
       await openChat();

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:apollo/agent/presentation/agent_name_scope.dart';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
@@ -823,6 +824,8 @@ class _ConversationScreenState()
                 child: list,
               ),
             ),
+          if (widget.talk != null && rows.isEmpty)
+            const Positioned.fill(child: _SilentCallHint()),
           Positioned(
             bottom: 10,
             child: Column(
@@ -1625,6 +1628,23 @@ final class const _TimelineEntryRow({
 final class const _StreamingTailRow({
   required final ValueListenable<String> streamingText,
 }) extends _ConversationListRow;
+
+class const _SilentCallHint() extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Text(
+          'What you and ${context.agentName} say appears here',
+          textAlign: TextAlign.center,
+          style: ApolloTypography.body(colors).copyWith(color: colors.ink2),
+        ),
+      ),
+    );
+  }
+}
 
 final class const _TalkTailRow(final ValueListenable<List<SpokenLine>> talk)
     extends _ConversationListRow;

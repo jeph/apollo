@@ -622,9 +622,12 @@ final class ChatController._(
 
   /// Hermes will know the new chat by [id], if it has one already.
   void startNewConversation({String? id}) {
+    final isSame = _page.newConversationId == id;
+    if (_page._isNew && isSame && id != null) return;
     if (_page._isNew && !_page._hasDraft) {
       _page.newConversationId = id;
       if (_composerError != null || _promptError != null) _show(_page);
+      if (!isSame) _notify(pane: true);
       return;
     }
     _push(ChatPage()..newConversationId = id);
