@@ -751,22 +751,16 @@ void main() {
       expect(assistant.screenConversationId, isNot('conv-1'));
     });
 
-    test('should end before Hermes is told to stop for a new '
-        'question', () async {
+    test('should go on when a follow-up joins the work', () async {
       await ask('Set an alarm');
-      control.pendingAction = Completer();
       act('a', _back);
       await pumpEventQueue();
-      final stop = stack.gatewayClient.pendingStopCompleter = Completer();
-      unawaited(assistant.submit('No, a timer'));
-      await pumpEventQueue();
-      expect(control.ends, 1);
-
+      await assistant.submit('For 7:30');
       act('b', _home);
       await pumpEventQueue();
-      expect(performed(), [_back]);
-      stop.complete(true);
-      await pumpEventQueue();
+
+      expect(performed(), [_back, _home]);
+      expect(control.ends, 0);
     });
 
     test('should outlast the sheet that an action hides', () async {

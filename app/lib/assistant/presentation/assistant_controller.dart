@@ -148,6 +148,9 @@ final class AssistantController({
   final _spokenMessageIds = <String>{};
   bool _wasWorking = false;
   bool _isStopping = false;
+
+  /// What was still on its way to Hermes when the user stopped the work.
+  final _unsentAtStop = <String>{};
   ValueListenable<List<ActivityStep>>? _liveSteps;
 
   /// The chat last used here, whose waiting question the bubble tells of. Null
@@ -276,9 +279,12 @@ final class AssistantController({
   bool get needsConnection {
     final question = _question;
     if (isLive || _chat.isActiveConversationWorking) return true;
-    if (_chat.activeTimeline.any(_isQueued)) return true;
+    if (_hasWaitingMessage(_chat)) return true;
     if (_errands.any(
-      (errand) => errand.needsConnection || _awaits(errand.question),
+      (errand) =>
+          errand.needsConnection ||
+          _awaits(errand.question) ||
+          _hasWaitingMessage(errand.chat),
     )) {
       return true;
     }
@@ -517,6 +523,7 @@ final class AssistantController({
 
   Future<void> retryOutboxMessage(String clientMessageId) {
     _keepBubble();
+    _unsentAtStop.remove(clientMessageId);
     return _chat.retryOutboxMessage(clientMessageId);
   }
 
@@ -549,7 +556,14 @@ final class AssistantController({
 
   Future<void> stopWork() async {
     _isStopping = true;
-    _askedMessageIds.remove(_currentQuestionId(_chat));
+    _unsentAtStop.addAll([
+      ..._chat.activeTimeline.where(_isQueued).map(_questionId).nonNulls,
+      for (final message in _chat.activeSendingMessages)
+        message.clientMessageId,
+    ]);
+    _askedMessageIds
+      ..remove(_currentQuestionId(_chat))
+      ..removeAll(_unsentAtStop);
     _changed();
     if (_chat.isActiveConversationWorking) await _stopRunningTurn();
   }
@@ -876,6 +890,7 @@ final class AssistantController({
     }
     _questions.clear();
     _isStopping = false;
+    _unsentAtStop.clear();
     if (!_wasClosed(_chat)) _lastId = _chat.activeConversationId ?? _lastId;
     _wasWorking = next.isActiveConversationWorking;
     _delivery = Future.value();
@@ -950,6 +965,7 @@ final class AssistantController({
     _live.dismissNotice();
     _offersScreenAccess = false;
     _isStopping = false;
+    _unsentAtStop.clear();
     final question = _Question(
       chat: _chat,
       earlierIds: _chat.activeTimeline.map(_questionId).nonNulls.toSet(),
@@ -1027,14 +1043,10 @@ final class AssistantController({
         chat.isActiveConversationWorking &&
         !_isAnswering(chat) &&
         !_queueCommand.hasMatch(text);
-    // In a call, it adds to what Hermes is doing instead of replacing it.
-    final joinsTurn =
-        isLive && chat.activeConversationId == _live.conversationId;
-    if (chat.isActiveConversationWorking && joinsTurn) question.started = true;
-    if (chat.isActiveConversationWorking && !isCommand && !joinsTurn) {
-      _askedMessageIds.remove(_currentQuestionId(chat));
-      _changed();
-      await _stopTurn(chat);
+    // Whether it gets a turn of its own depends on Hermes's busy mode.
+    if (chat.isActiveConversationWorking &&
+        !chat.isActiveConversationStopping) {
+      question.started = true;
     }
     final isNew = chat.activeConversationId == null;
     final id = await chat.enqueueMessage(
@@ -1056,19 +1068,12 @@ final class AssistantController({
 
   Future<void> _stopRunningTurn() async {
     final chat = _chat;
-    final stopped = await _stopTurn(chat);
+    final running = _questions.where((question) => question.started).lastOrNull;
+    final stopped = await chat.stopActiveTurn();
+    if (stopped) _questions.remove(running);
     if (stopped || chat != _chat || _awaitsTurn) return;
     _isStopping = false;
     _changed();
-  }
-
-  Future<bool> _stopTurn(ChatController chat) async {
-    final running = _questions
-        .where((question) => question.chat == chat && question.started)
-        .lastOrNull;
-    final stopped = await chat.stopActiveTurn();
-    if (stopped) _questions.remove(running);
-    return stopped;
   }
 
   void _scheduleUpdate() {
@@ -1106,10 +1111,16 @@ final class AssistantController({
 
   void _followTurn() {
     final isWorking = _chat.isActiveConversationWorking;
-    if (isWorking && !_wasWorking) {
+    final hasStarted = isWorking && !_wasWorking;
+    if (hasStarted) {
       _questions.where((question) => !question.started).firstOrNull?.started =
           true;
-      if (_isStopping) unawaited(_stopRunningTurn());
+    }
+    final wasStopped =
+        isWorking && _unsentAtStop.remove(_chat.activeTurnMessageId);
+    if (wasStopped) _isStopping = true;
+    if (wasStopped || (hasStarted && _isStopping)) {
+      unawaited(_stopRunningTurn());
     }
     if (!isWorking && !_awaitsTurn) _isStopping = false;
     _wasWorking = isWorking;
@@ -1118,6 +1129,7 @@ final class AssistantController({
   void _followErrands() {
     _errands.removeWhere((errand) {
       errand.follow();
+      if (_hasWaitingMessage(errand.chat)) errand.hasEnded = false;
       if (_isPending(errand) || !_isOver(errand)) return false;
       _dropErrand(errand);
       return true;
@@ -1135,7 +1147,14 @@ final class AssistantController({
   bool _isPending(_Errand errand) =>
       _awaits(errand.question) ||
       _isAnswering(errand.chat) ||
-      errand.chat.activeTimeline.any(_isQueued);
+      _hasWaitingMessage(errand.chat);
+
+  /// Whether something asked here is on its way to Hermes or in its queue.
+  bool _hasWaitingMessage(ChatController chat) =>
+      chat.activeTimeline.any(_isQueued) ||
+      chat.activePendingMessages.any(
+        (message) => _askedMessageIds.contains(message.clientMessageId),
+      );
 
   bool _isQueued(ChatTimelineEntry entry) => switch (entry) {
     OutboxMessageEntry(:final outboxMessage) =>

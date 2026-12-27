@@ -275,7 +275,7 @@ Apollo refuses these. Hermes has to leave them to you.
 - To close the sheet without leaving the bubble on the screen, drag Apollo's bubble or the last button onto the X. That does the same as [dropping the bubble](#bubble) there while the sheet is closed. With TalkBack, use the action **Dismiss the assistant** of either one.
 - To add a picture of the app below, tap **+** and choose **Screenshot**. Apollo isn't in the picture. This also works with **Hermes can see my screen** turned off.
 - Images, GIFs and stickers from your keyboard are attached like files.
-- If Hermes is still working, a new message stops that work first, whatever Hermes's `/busy` mode is. If Hermes asked a question that takes text, the message answers it. Approvals and choices need a tap, and until then a message stays in the text field.
+- If Hermes is still working, a new message follows Hermes's `/busy` mode, as in Apollo itself. With `steer` it joins the work, with `queue` it waits for its turn, and with `interrupt` Hermes turns to it at once. To end the work, tap **Stop**. If Hermes asked a question that takes text, the message answers it. Approvals and choices need a tap, and until then a message stays in the text field.
 - The button with two arrows opens the same chat, or the list of chats, in Apollo itself.
 - Closing the sheet doesn't stop Hermes. If the bubble is still there, it changes when the reply arrives.
 - With Apollo itself on screen, the power button starts a new chat in the app, or a Live call if **Open in Live** is on.

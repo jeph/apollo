@@ -116,9 +116,23 @@ void main() {
     ),
   );
 
-  Future<void> startTurn() async {
+  Future<void> holdMessage({required bool isQueued}) {
     final sent = stack.gatewayClient.sentMessages.last;
-    await hermes(
+    return hermes(
+      ChatPendingMessageEvent(
+        PendingChatMessage(
+          conversationId: sent.conversationId,
+          clientMessageId: sent.clientMessageId,
+          text: sent.text,
+          isQueued: isQueued,
+        ),
+      ),
+    );
+  }
+
+  Future<void> recordMessage() {
+    final sent = stack.gatewayClient.sentMessages.last;
+    return hermes(
       ChatIncomingMessageEvent(
         IncomingChatMessage(
           conversationId: sent.conversationId,
@@ -130,7 +144,14 @@ void main() {
         ),
       ),
     );
-    await turn(ChatTurnStatus.started, question: sent.clientMessageId);
+  }
+
+  Future<void> startTurn() async {
+    await recordMessage();
+    await turn(
+      ChatTurnStatus.started,
+      question: stack.gatewayClient.sentMessages.last.clientMessageId,
+    );
   }
 
   Future<void> say(String text) => hermes(
@@ -242,20 +263,16 @@ void main() {
       expect(assistant.chat.page.draft, isEmpty);
     });
 
-    test(
-      'should interrupt the old chat after moving on to a new one',
-      () async {
-        await ask('First');
-        final stop = stack.gatewayClient.pendingStopCompleter = Completer();
-        await send('Follow-up');
-        assistant.startNewChat();
-        stop.complete(true);
-        await pumpEventQueue();
-        final sent = stack.gatewayClient.sentMessages.last;
-        expect((sent.conversationId, sent.text), ('conv-1', 'Follow-up'));
-        expect(assistant.chat.activeConversationId, isNull);
-      },
-    );
+    test('should send a follow-up to the old chat after moving on to a new '
+        'one', () async {
+      await ask('First');
+      unawaited(assistant.submit('Follow-up'));
+      assistant.startNewChat();
+      await pumpEventQueue();
+      final sent = stack.gatewayClient.sentMessages.last;
+      expect((sent.conversationId, sent.text), ('conv-1', 'Follow-up'));
+      expect(assistant.chat.activeConversationId, isNull);
+    });
 
     test('should not redraw the sheet for every part of a thought', () async {
       await ask('Which stop?');
@@ -854,32 +871,70 @@ void main() {
       expect(stack.gatewayClient.stopRequests, ['conv-1']);
     });
 
-    for (final alreadyOver in [false, true]) {
-      test(
-        'should stop a follow-up stopped while '
-        '${alreadyOver ? 'nothing is left to stop' : 'the old turn ends'}',
-        () async {
-          await ask('First');
-          final stop = stack.gatewayClient.pendingStopCompleter = Completer();
-          unawaited(assistant.submit('Second'));
-          await pumpEventQueue();
-          await pressStop();
-          expect(assistant.mood, AssistantMood.resting);
-          stack.gatewayClient.pendingStopCompleter = null;
-          stop.complete(!alreadyOver);
-          await pumpEventQueue();
-          await turn(ChatTurnStatus.stopped);
-          expect(stack.gatewayClient.stopRequests, ['conv-1']);
-          await startTurn();
-          expect(sentTexts(), ['First', 'Second']);
-          expect(stack.gatewayClient.stopRequests, ['conv-1', 'conv-1']);
-          expect(assistant.mood, AssistantMood.resting);
-          await turn(ChatTurnStatus.stopped);
-          await turn(ChatTurnStatus.started);
-          expect(assistant.mood, AssistantMood.working);
-        },
-      );
-    }
+    test('should stop only the turn that a follow-up joined', () async {
+      await ask('First');
+      await send('Second');
+      await pressStop();
+      await turn(ChatTurnStatus.stopped);
+      expect(assistant.mood, AssistantMood.resting);
+
+      await turn(ChatTurnStatus.started);
+      expect(stack.gatewayClient.stopRequests, ['conv-1']);
+      expect(assistant.mood, AssistantMood.working);
+    });
+
+    group('should with a follow-up still on its way', () {
+      late Completer<ChatSendReceipt> receipt;
+
+      setUp(() async {
+        await ask('First');
+        receipt = Completer();
+        stack.gatewayClient.onSendMessage = (_) => receipt.future;
+        await send('Second');
+        await pressStop();
+        await turn(ChatTurnStatus.stopped);
+        expect(stack.gatewayClient.stopRequests, ['conv-1']);
+        expect(assistant.mood, AssistantMood.resting);
+        expect(assistant.screenConversationId, isNull);
+      });
+
+      test('stop its turn too, and only that one', () async {
+        receipt.complete(ChatSendReceipt(deduplicated: false));
+        await startTurn();
+        expect(stack.gatewayClient.stopRequests, ['conv-1', 'conv-1']);
+        expect(assistant.mood, AssistantMood.resting);
+        expect(assistant.screenConversationId, isNull);
+
+        await turn(ChatTurnStatus.stopped);
+        await turn(ChatTurnStatus.started);
+        expect(stack.gatewayClient.stopRequests, ['conv-1', 'conv-1']);
+        expect(assistant.mood, AssistantMood.working);
+      });
+
+      test('not stop what is asked afterwards', () async {
+        receipt.complete(ChatSendReceipt(deduplicated: false));
+        await send('Third');
+        await startTurn();
+        expect(stack.gatewayClient.stopRequests, ['conv-1']);
+        expect(assistant.mood, AssistantMood.working);
+      });
+    });
+
+    test('should wait for the turn of a message sent while the old one '
+        'stops', () async {
+      await ask('First');
+      final stop = stack.gatewayClient.pendingStopCompleter = Completer();
+      await pressStop();
+      await send('Second');
+      stop.complete(true);
+      await turn(ChatTurnStatus.stopped);
+      expect(assistant.mood, AssistantMood.working);
+
+      await startTurn();
+      await finishTurn('Second answer');
+      expect(stack.gatewayClient.stopRequests, ['conv-1']);
+      expect(assistant.mood, AssistantMood.resting);
+    });
 
     test('should let the connection go after a stopped turn', () async {
       await ask('Long task');
@@ -902,22 +957,42 @@ void main() {
       expect(assistant.mood, AssistantMood.working);
     });
 
-    test('should stop the turn before a new message', () async {
+    test('should send a follow-up without stopping the turn', () async {
       await ask('First');
-      final stopsBeforeSend = <int>[];
-      stack.gatewayClient.onSendMessage = (_) async {
-        stopsBeforeSend.add(stack.gatewayClient.stopRequests.length);
-        return ChatSendReceipt(deduplicated: false);
-      };
       await send('Second');
-      expect(stopsBeforeSend, [1]);
       expect(sentTexts(), ['First', 'Second']);
-      await turn(ChatTurnStatus.stopped);
+      expect(stack.gatewayClient.stopRequests, isEmpty);
       expect(assistant.mood, AssistantMood.working);
-      await startTurn();
-      await finishTurn('Second answer');
+
+      await holdMessage(isQueued: false);
+      expect(assistant.chat.activePendingMessages.single.text, 'Second');
+      await recordMessage();
+      await finishTurn('An answer to both');
+      await close();
       expect(assistant.mood, AssistantMood.resting);
+      expect(assistant.needsConnection, isFalse);
     });
+
+    for (final (name, moveOn) in [
+      ('with the sheet closed', () {}),
+      ('after moving on to a new chat', () => assistant.startNewChat()),
+    ]) {
+      test('should wait for the answer to a queued follow-up $name', () async {
+        await ask('First');
+        await send('Second');
+        await holdMessage(isQueued: true);
+        moveOn();
+        await close();
+        await finishTurn('First answer');
+        expect(assistant.needsConnection, isTrue);
+
+        await startTurn();
+        expect(assistant.mood, AssistantMood.working);
+        await finishTurn('Second answer');
+        expect(assistant.mood, AssistantMood.resting);
+        expect(assistant.needsConnection, isFalse);
+      });
+    }
 
     test('should leave typed commands to Hermes', () async {
       await ask('First');
