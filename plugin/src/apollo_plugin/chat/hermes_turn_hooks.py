@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 _TEXT_DELTA_KIND = "text"
 _REASONING_DELTA_KIND = "reasoning"
 _HERMES_TOOL_STATUS_ERROR = "error"
+_HERMES_TOOL_STATUS_CANCELLED = "cancelled"
 _DIRECT_TURN = contextvars.ContextVar[str | None]("apollo_direct_turn", default=None)
 _TURN_CALLBACK = "_stream_callback"
 
@@ -255,9 +256,15 @@ class HermesTurnHookBridge:
         if tool_name is None:
             return
 
-        error_message = _extract_non_empty_str(payload.get("error_message"))
-        error_type = _extract_non_empty_str(payload.get("error_type"))
-        failed = payload.get("status") == _HERMES_TOOL_STATUS_ERROR
+        status = payload.get("status")
+        cancelled = status == _HERMES_TOOL_STATUS_CANCELLED
+        failed = cancelled or status == _HERMES_TOOL_STATUS_ERROR
+        error = (
+            chat_domain.STOPPED_STEP_ERROR
+            if cancelled
+            else _extract_non_empty_str(payload.get("error_message"))
+            or _extract_non_empty_str(payload.get("error_type"))
+        )
         tool_finish = activity.ToolFinishInput(
             tool_name=tool_name,
             tool_call_id=_extract_non_empty_str(payload.get("tool_call_id")),
@@ -265,9 +272,9 @@ class HermesTurnHookBridge:
             result=activity.serialize_tool_payload(
                 _step_result(tool_name, payload.get("result"))
             ),
-            duration_ms=max(0, duration_ms),
+            duration_ms=None if cancelled else max(0, duration_ms),
             failed=failed,
-            error=(error_message or error_type) if failed else None,
+            error=error if failed else None,
             turn_id=_extract_non_empty_str(payload.get("turn_id")),
         )
         self._dispatch(lambda sink: sink.on_tool_finish(conversation_id, tool_finish))

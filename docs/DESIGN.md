@@ -588,6 +588,7 @@ The plugin declares the relay setting in `plugin.yaml`. Paired phones authentica
 - Same idea as Pipkin's step fold, except the running step replaces the line instead of showing under it.
 - The plugin forwards activity as it happens and saves each group of steps with the confirmed guidance or reply that follows it.
 - When the user interrupts or stops Hermes, the part of the reply that already arrived stays in the chat with its steps, above the message that interrupted it. Hermes keeps the same text in its context. It counts as unfinished, so it sends no notification and Live does not read it out.
+- Hermes ends a stopped turn before the tools it was running. Those that still finish are corrected in the saved activity. The others show "Stopped before it finished".
 
 ### Rendering
 

@@ -388,6 +388,7 @@ class ChatService:
         self._submitting: dict[str, ChatMessageEvent] = {}
         self._active_turns: dict[str, _ActiveTurnState] = {}
         self._stopping: set[str] = set()
+        self._stopped_turns: dict[str, _ActiveTurnState] = {}
         self._completed_turn_ids: collections.deque[str] = collections.deque(
             maxlen=_COMPLETED_TURN_ID_HISTORY_SIZE,
         )
@@ -715,6 +716,7 @@ class ChatService:
         prior_sealed = turn.stream_sealed
         turn.stop_requested = True
         self._stopping.add(conversation_id)
+        self._stopped_turns[conversation_id] = turn
         self._seal_turn_stream(turn)
 
         try:
@@ -773,6 +775,7 @@ class ChatService:
         for client_id, event in tuple(self._pending_messages.items()):
             if event.conversation_id == conversation_id:
                 del self._pending_messages[client_id]
+        self._stopped_turns.pop(conversation_id, None)
         self._attachments.delete(conversation_id)
 
     def close(self) -> None:
@@ -780,6 +783,7 @@ class ChatService:
             self._cancel_flush_timer(turn)
         self._active_turns.clear()
         self._stopping.clear()
+        self._stopped_turns.clear()
         self._pending_messages.clear()
 
     async def on_turn_started(
@@ -959,10 +963,55 @@ class ChatService:
             turn_id=tool_finish.turn_id,
         )
         if turn is None or turn.stream_sealed:
+            self._finish_stopped_step(conversation_id, tool_finish)
             return
 
         step = _build_finished_tool_step(turn, tool_finish)
         self._record_and_enqueue_step(turn, step)
+
+    def _finish_stopped_step(
+        self, conversation_id: str, tool_finish: activity.ToolFinishInput
+    ) -> None:
+        # Hermes ends a stopped turn before the tools that were still running.
+        turn = self._stopped_turns.get(conversation_id)
+        if (
+            turn is None
+            or turn.hermes_turn_id is None
+            or turn.hermes_turn_id != tool_finish.turn_id
+        ):
+            return
+        step = _build_finished_tool_step(turn, tool_finish)
+        if step.step_id not in turn.steps:
+            return
+        turn.steps[step.step_id] = step
+        if turn.reply is not None:
+            self._flush_scheduler.schedule_soon(lambda: self._correct_steps(turn))
+
+    async def _correct_steps(self, turn: _ActiveTurnState) -> None:
+        conversation_id = turn.conversation_id
+        reply = turn.reply
+        if (
+            reply is None
+            or not reply.is_unfinished
+            or self._stopped_turns.get(conversation_id) is not turn
+        ):
+            return
+        steps = tuple(_stop_step(step) for step in turn.steps.values())
+        if steps == reply.steps:
+            return
+        turn.reply = self._messages.save(
+            dataclasses.replace(reply, steps=steps, is_update=True)
+        )
+        self._forget_settled_turn(turn)
+        # The app would take it for the end of a turn that runs by now. It gets the
+        # change when it next compares its history.
+        if conversation_id not in self._active_turns:
+            await self._event_publisher.publish_message(turn.reply)
+
+    def _forget_settled_turn(self, turn: _ActiveTurnState) -> None:
+        saved = () if turn.reply is None else turn.reply.steps
+        if saved == tuple(turn.steps.values()):
+            self._stopped_turns.pop(turn.conversation_id, None)
 
     def on_stream_end(
         self,
@@ -1184,6 +1233,7 @@ class ChatService:
             client_message_id = turn.client_message_id
             if effective_status is TurnStatus.STOPPED:
                 await self._keep_unfinished_reply(turn)
+                self._forget_settled_turn(turn)
         unconfirmed = await self._settle_pending(conversation_id, effective_status)
         if unconfirmed is not None:
             effective_status = TurnStatus.FAILED

@@ -57,7 +57,7 @@ class ToolStartInput:
 @dataclasses.dataclass(frozen=True)
 class ToolFinishInput:
     tool_name: str
-    duration_ms: int
+    duration_ms: int | None
     tool_call_id: str | None = None
     arguments: str | None = None
     result: str | None = None

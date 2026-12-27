@@ -134,6 +134,7 @@ class RecordingPublisher:
         self.steps: list[activity.StepEvent] = []
         self.step_deltas: list[activity.StepDeltaEvent] = []
         self.timeline: list[object] = []
+        self.on_message: Callable[[], None] = lambda: None
 
     async def publish_turn(self, event: chat_domain.TurnEvent) -> None:
         self.turns.append(event)
@@ -142,6 +143,7 @@ class RecordingPublisher:
     async def publish_message(self, event: chat_domain.ChatMessageEvent) -> None:
         self.messages.append(event)
         self.timeline.append(event)
+        self.on_message()
 
     async def publish_delta(self, event: chat_domain.DeltaEvent) -> None:
         self.deltas.append(event)

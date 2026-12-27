@@ -473,6 +473,35 @@ class TestHermesTurnHookBridge:
             ("conv-1", "Searching Italian spots…", "t-1"),
         ]
 
+    async def test_should_report_a_tool_that_hermes_cancelled_as_stopped(self) -> None:
+        bridge, sink = _bound_bridge("trip")
+        skipped = "[Tool execution cancelled — web_search was skipped.]"
+
+        bridge.handle_post_tool_call(
+            tool_name="web_search",
+            tool_call_id="call-1",
+            status="cancelled",
+            error_type="keyboard_interrupt",
+            error_message="Tool execution cancelled. The user sent a new message",
+            result=skipped,
+            duration_ms=0,
+        )
+        await asyncio.sleep(0)
+
+        assert sink.tool_finishes == [
+            (
+                "trip",
+                activity.ToolFinishInput(
+                    tool_name="web_search",
+                    tool_call_id="call-1",
+                    result=skipped,
+                    duration_ms=None,
+                    failed=True,
+                    error=chat_domain.STOPPED_STEP_ERROR,
+                ),
+            )
+        ]
+
     async def test_should_forward_tool_start_and_post_tool_call_ignoring_hermes_root_id(
         self,
     ) -> None:

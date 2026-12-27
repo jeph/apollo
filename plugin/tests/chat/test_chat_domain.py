@@ -16,6 +16,8 @@ from apollo_plugin.storage import sqlalchemy_db
 if TYPE_CHECKING:
     import pathlib
 
+    import sqlalchemy
+
 _FIXED_TIME = dt.datetime(2026, 12, 11, 15, 30, 0, tzinfo=dt.UTC)
 _FIXED_TIME_MS = round(_FIXED_TIME.timestamp() * 1000)
 _DEFAULT_SENDER = chat_domain.AuthenticatedSender(
@@ -41,6 +43,7 @@ def _build_service(
     dispatcher: fakes.RecordingDispatcher | None = None,
     scheduler: _ManualFlushScheduler | None = None,
     delta_batch_config: chat_domain.DeltaBatchConfig | None = None,
+    engine: sqlalchemy.Engine | None = None,
 ) -> tuple[
     chat_domain.ChatService,
     fakes.MemoryDedupStore,
@@ -62,6 +65,13 @@ def _build_service(
             messages=log,
             clock=lambda: flush_scheduler.now,
             flush_scheduler=flush_scheduler,
+            attachment_store=(
+                stubs.CHAT.attachment_store
+                if engine is None
+                else attachment_store.SqlAlchemyAttachmentStore(
+                    engine, id_factory=lambda: "a" * 32
+                )
+            ),
         ),
         delta_batch_config=(
             delta_batch_config
@@ -890,6 +900,18 @@ class TestChatServiceStreamingAndStop:
             )
 
 
+_FOUND_TRAINS = activity.ToolFinishInput(
+    tool_name="web_search",
+    tool_call_id="trains",
+    arguments='{"query":"trains"}',
+    result="9:40 to 東京",
+    duration_ms=1200,
+    failed=False,
+    error=None,
+    turn_id="turn",
+)
+
+
 class TestUnfinishedReplies:
     async def test_should_keep_the_text_and_activity_of_a_stopped_reply(self) -> None:
         scheduler = _ManualFlushScheduler()
@@ -938,6 +960,117 @@ class TestUnfinishedReplies:
                 error=chat_domain.STOPPED_STEP_ERROR,
             ),
         )
+
+    @pytest.mark.parametrize("ends_first", [False, True])
+    async def test_should_tell_which_tools_still_finished_after_a_stop(
+        self, *, ends_first: bool
+    ) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, _, publisher, log = _build_service(scheduler=scheduler)
+
+        await service.on_turn_started("trip", client_message_id="ask")
+        for call in ("trains", "buses"):
+            service.on_tool_start(
+                "trip",
+                activity.ToolStartInput(
+                    tool_name="web_search", tool_call_id=call, turn_id="turn"
+                ),
+            )
+        await service.stop_turn("trip", sender=_DEFAULT_SENDER)
+        if ends_first:
+            await service.on_turn_completed("trip", chat_domain.TurnStatus.STOPPED)
+        service.on_tool_finish("trip", _FOUND_TRAINS)
+        if not ends_first:
+            await service.on_turn_completed("trip", chat_domain.TurnStatus.STOPPED)
+        await scheduler.run_immediate()
+
+        (kept,) = log.events.values()
+        assert publisher.messages[-1] == kept
+        assert kept.steps == (
+            activity.ActivityStep(
+                "trains",
+                activity.StepKind.TOOL,
+                activity.StepStatus.COMPLETED,
+                duration_ms=1200,
+                tool_name="web_search",
+                arguments='{"query":"trains"}',
+                result="9:40 to 東京",
+            ),
+            activity.ActivityStep(
+                "buses",
+                activity.StepKind.TOOL,
+                activity.StepStatus.FAILED,
+                tool_name="web_search",
+                error=chat_domain.STOPPED_STEP_ERROR,
+            ),
+        )
+
+    async def test_should_not_miss_a_result_that_arrives_while_the_stop_is_sent(
+        self,
+    ) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, _, publisher, log = _build_service(scheduler=scheduler)
+
+        await service.on_turn_started("trip", client_message_id="ask")
+        service.on_tool_start(
+            "trip",
+            activity.ToolStartInput(
+                tool_name="web_search", tool_call_id="trains", turn_id="turn"
+            ),
+        )
+        await service.stop_turn("trip", sender=_DEFAULT_SENDER)
+        publisher.on_message = lambda: service.on_tool_finish("trip", _FOUND_TRAINS)
+        await service.on_turn_completed("trip", chat_domain.TurnStatus.STOPPED)
+        await scheduler.run_immediate()
+
+        (kept,) = log.events.values()
+        assert kept.steps is not None
+        assert [step.result for step in kept.steps] == ["9:40 to 東京"]
+
+    async def test_should_not_disturb_the_next_turn_with_a_late_result(self) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, _, publisher, log = _build_service(scheduler=scheduler)
+
+        await service.on_turn_started("trip", client_message_id="ask")
+        service.on_tool_start(
+            "trip",
+            activity.ToolStartInput(
+                tool_name="web_search", tool_call_id="trains", turn_id="turn"
+            ),
+        )
+        await service.stop_turn("trip", sender=_DEFAULT_SENDER)
+        await service.on_turn_completed("trip", chat_domain.TurnStatus.STOPPED)
+        await service.on_turn_started("trip", client_message_id="next")
+        sent = list(publisher.timeline)
+        service.on_tool_finish("trip", _FOUND_TRAINS)
+        await scheduler.run_immediate()
+
+        assert publisher.timeline == sent
+        (kept,) = log.events.values()
+        assert kept.steps is not None
+        assert [step.result for step in kept.steps] == ["9:40 to 東京"]
+
+    async def test_should_ignore_a_late_result_in_a_deleted_chat(
+        self, engine: sqlalchemy.Engine
+    ) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, _, publisher, _ = _build_service(scheduler=scheduler, engine=engine)
+
+        await service.on_turn_started("trip", client_message_id="ask")
+        service.on_tool_start(
+            "trip",
+            activity.ToolStartInput(
+                tool_name="web_search", tool_call_id="trains", turn_id="turn"
+            ),
+        )
+        await service.stop_turn("trip", sender=_DEFAULT_SENDER)
+        await service.on_turn_completed("trip", chat_domain.TurnStatus.STOPPED)
+        service.on_tool_finish("trip", _FOUND_TRAINS)
+        service.clear_conversation_state("trip")
+        sent = list(publisher.timeline)
+        await scheduler.run_immediate()
+
+        assert publisher.timeline == sent
 
     async def test_should_keep_nothing_when_stopped_before_hermes_did_anything(
         self,
