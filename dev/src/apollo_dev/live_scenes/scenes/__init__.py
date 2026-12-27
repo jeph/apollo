@@ -10,6 +10,7 @@ from apollo_dev.live_scenes.scenes import (
     phone_control,
     starting,
     talking,
+    visiting,
 )
 
 if TYPE_CHECKING:
@@ -21,6 +22,7 @@ CHAPTERS: tuple[domain.Chapter, ...] = (
     chatting.CHAPTER,
     approving.CHAPTER,
     ending.CHAPTER,
+    visiting.CHAPTER,
     phone_control.CHAPTER,
     afterwards.CHAPTER,
 )

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import re
 import shlex
 from typing import TYPE_CHECKING
 
@@ -239,9 +240,12 @@ class Stage:
         self.tap(label)
 
     def drag_bubble_to_the_x(self) -> None:
-        start = self.see(BUBBLE).center
+        self.drag_to_the_x(self.see(BUBBLE))
+
+    def drag_to_the_x(self, bubble: device_domain.Element) -> None:
         width, height = self.screen_size()
-        self._drag(start, device_domain.Point(width // 2, round(height * _X_HEIGHT)))
+        x = device_domain.Point(width // 2, round(height * _X_HEIGHT))
+        self._drag(bubble.center, x)
 
     def drag_bubble(self, target: device_domain.Point) -> None:
         self._drag(self.see(BUBBLE).center, target)
@@ -293,6 +297,18 @@ class Stage:
 
     def see_no_bubble(self) -> None:
         self.wait_until("that the Live bubble is gone", lambda: not self._read(BUBBLE))
+
+    def see_closed_bubble(self, name: str) -> device_domain.Element:
+        """Wait for the bubble without a call, whose name is a pattern."""
+        self.wait_until(
+            f"the bubble called {name!r}", lambda: bool(self._closed_bubble(name))
+        )
+        self.pause(BRIEF_SECONDS)
+        return self._closed_bubble(name)[0]
+
+    def see_no_closed_bubble(self, name: str) -> None:
+        self.pause(2 * BRIEF_SECONDS)
+        self.check(f"no bubble called {name!r}", passed=not self._closed_bubble(name))
 
     def see_microphone_free(self) -> None:
         self.wait_until(
@@ -429,6 +445,13 @@ class Stage:
 
         self.wait_until(f"{label!r} on the screen", is_steady, seconds)
         return reads[-1]
+
+    def _closed_bubble(self, name: str) -> tuple[device_domain.Element, ...]:
+        return tuple(
+            item
+            for item in self._windows()
+            if any(re.fullmatch(name, label) for label in item.labels)
+        )
 
     def _windows(self) -> tuple[device_domain.Element, ...]:
         reads: list[tuple[device_domain.Element, ...]] = []
