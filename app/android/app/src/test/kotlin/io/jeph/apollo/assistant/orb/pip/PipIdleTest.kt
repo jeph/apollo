@@ -155,6 +155,28 @@ class PipIdleTest {
     }
 
     @Test
+    fun shouldOnlyGetSleepyOnceNothingHasGoneOnForLongEnough() {
+        val events = listOf<PipMotion.() -> Unit>(
+            { mood = OrbMood.WORKING },
+            { mood = OrbMood.UNREAD },
+            { live = BubbleLook(LiveLook.LISTENING, isHermesWorking = false) }
+        )
+
+        val asleep = events.map { happen ->
+            pip(Bedtime(awake = 1, sleepy = 0)).apply(happen).run {
+                val during = record(600) { it.idle.isAsleep }
+                mood = OrbMood.RESTING
+                live = null
+                val soonAfter = record(58) { it.idle.isAsleep }
+                record(12)
+                Triple(true in during, true in soonAfter, idle.isAsleep)
+            }
+        }
+
+        assertEquals(List(3) { Triple(false, false, true) }, asleep)
+    }
+
+    @Test
     fun shouldStartWithItsCalmMovesAgainAfterItWasWoken() {
         val pip = pip(Bedtime(awake = 2, sleepy = 1))
         pip.record(240)

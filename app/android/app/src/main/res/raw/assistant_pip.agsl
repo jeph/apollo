@@ -101,25 +101,31 @@ float4 eyes(float2 f) {
     float2 pupil = at - float2(0.03 * facing, 0.0) - gaze * float2(0.24, 0.32);
     float3 iris = mix(float3(0.42, 0.28, 0.86), float3(0.6, 0.42, 1.0), fall(-0.2, 0.05, at.y));
     float3 color = mix(iris, float3(0.055, 0.035, 0.15), cover(pill(pupil, wide * float2(0.72, 0.8))));
-    float big = cover(length(pupil - float2(-0.026, 0.085)) - 0.038 * (1.0 + 0.35 * news));
-    float small = cover(length(pupil - float2(0.03, -0.075)) - 0.02 * (1.0 + news));
-    float open = 1.0 - step(0.3, blink);
-    color = mix(color, float3(1.0), max(big, small * max(light, news)) * open * (1.0 - 0.5 * mute));
     bool isInner = (e.x < 0.0) == (handed > 0.5);
     float glad = isInner ? joy.x : joy.y;
     float tired = isInner ? doze.x : doze.y;
-    float happy = smoothstep(0.35, 0.65, glad);
-    float smile = max(abs(length((at - float2(0.0, -0.1)) * float2(1.0, 0.9)) - 0.13) - 0.03, -0.08 - at.y);
-    // The lid comes down flat, lower on the outside, and ends as a soft curve.
+    float big = cover(length(pupil - float2(-0.026, 0.085)) - 0.038 * (1.0 + 0.35 * news) + 0.12 * glad);
+    float small = cover(length(pupil - float2(0.03, -0.075)) - 0.02 * (1.0 + news) + 0.12 * glad);
+    float open = 1.0 - step(0.3, blink);
+    color = mix(color, NIGHT, smoothstep(0.0, 0.2, glad));
+    color = mix(color, float3(1.0), max(big, small * max(light, news)) * open * (1.0 - 0.5 * mute));
+    // A round cheek rises into a glad eye and leaves an arch.
+    float2 arch = (at + float2(0.0, 0.1)) * float2(1.0, 0.9);
+    float cheek = 0.25 * (1.0 - glad);
+    float below = min(length(arch + float2(0.0, cheek)) - 0.1, at.y + 0.08 + cheek);
+    float ball = max(mix(pill(at, wide), length(arch) - 0.16, glad), -below);
+    if (tired <= 0.0) return paint(color, cover(ball));
+
+    // The upper lid comes down flat, lower on the outside. The lower one rises to meet it, and shut
+    // they are one soft curve.
     float bend = at.x / 0.125;
+    float shutting = smoothstep(0.5, 1.0, tired);
     float lidded = smoothstep(0.1, 0.4, tired) * (1.0 - smoothstep(0.6, 1.0, tired));
-    float edge = at.y - mix(0.23, -0.1, tired) - 0.055 * smoothstep(0.5, 1.0, tired) * bend * bend;
-    edge += 0.03 * bend * sign(e.x) * lidded;
-    float lash = cover(max(abs(edge) - 0.02, abs(at.x) - 0.135)) * smoothstep(0.08, 0.2, tired);
-    float ball = cover(pill(at, wide * float2(1.0, 1.0 - 0.9 * glad)));
-    ball *= mix(1.0, cover(edge), step(0.001, tired)) * (1.0 - smoothstep(0.85, 1.0, tired));
-    float4 awake = over(paint(NIGHT, lash), paint(color, ball));
-    return over(paint(NIGHT, cover(smile) * happy), awake * (1.0 - happy));
+    float upper = mix(0.25, -0.1, tired) + 0.055 * shutting * bend * bend - 0.03 * bend * sign(e.x) * lidded;
+    float lower = mix(-0.22 + 0.1 * bend * bend, upper, shutting);
+    float lash = max(abs(at.y - upper) - 0.02, pill(at, float2(0.125, 0.204)) - 0.01);
+    ball = max(ball, max(at.y - upper, lower - at.y));
+    return over(paint(NIGHT, cover(lash)), paint(color, cover(ball)));
 }
 
 // How far a point is outside the mouth, and how far up the tongue is.
