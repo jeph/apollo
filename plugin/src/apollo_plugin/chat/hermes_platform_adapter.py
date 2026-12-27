@@ -297,14 +297,24 @@ class _ApolloAdapterCore:
     ) -> chat_domain.PendingKind | None:
         if message.from_live:
             await self._wait_for_earlier_input(event, message.conversation_id)
+        key = self._host.session_key_for_source(event.source)
         guarded = self._host.has_active_session(event)
         busy = guarded or self.runtime.chat_service.has_active_turn(
             message.conversation_id
         )
         if message.from_live:
-            busy = busy or hermes_busy.is_working(
-                self._host, self._host.session_key_for_source(event.source)
-            )
+            busy = busy or hermes_busy.is_working(self._host, key)
+        words = message.follow_up_text
+        if message.from_live:
+            words = words or message.text
+        if (
+            busy
+            and words is not None
+            and (words or message.attachments)
+            and await hermes_busy.has_lost_session(self._host, key)
+        ):
+            await hermes_busy.enqueue_turn(self._host, event, key, words)
+            return chat_domain.PendingKind.QUEUED
         if busy and (message.follow_up_text is not None or hermes_busy.is_plain(event)):
             deliver = self._deliver_live if message.from_live else self._deliver_busy
             return await deliver(event, message, guarded=guarded)
@@ -313,9 +323,7 @@ class _ApolloAdapterCore:
             event = hermes_busy.as_plain_words(event, message.text)
         if event.get_command() == "discard":
             await hermes_busy.track_paused_messages(
-                self._host.gateway_runner,
-                event.source,
-                self._host.session_key_for_source(event.source),
+                self._host.gateway_runner, event.source, key
             )
         await self._host.handle_message(event)
         if message.attachments and getattr(event, "_gateway_accepted", True) is False:

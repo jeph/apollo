@@ -139,6 +139,19 @@ def running_agent(adapter: Adapter, session_key: str) -> object | None:
     return state.turn.agent if state is not None else None
 
 
+async def has_lost_session(adapter: Adapter, session_key: str) -> bool:
+    """Whether the running turn's session has ended, as when Hermes compresses a chat.
+
+    Hermes then drops the turn if a command such as /steer arrives, and answers the
+    command unannounced. A queued message lets the turn finish.
+    """
+    reaped = importlib.import_module("gateway.run_inbound_reaped")
+    session_id = await asyncio.to_thread(
+        reaped.reaped_session_id, adapter.gateway_runner, session_key
+    )
+    return session_id is not None
+
+
 def is_redirecting(adapter: Adapter, session_key: str, event: Event) -> bool:
     """Whether Hermes restarts its running answer with this message added."""
     state = _runner_method(adapter, "_peek_session_state")(session_key)

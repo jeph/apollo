@@ -104,7 +104,7 @@ GPT-Live can't call tools itself. It hands work either to the app, which is how 
 ### Asking for something while Hermes works
 
 - A new request steers the current work, whatever Hermes's `/busy` mode is. A separate request is passed on as "also do this", so it doesn't replace the first.
-- It runs as the next message instead when there is no turn to steer: Hermes is just starting or finishing, is busy with a background result, or the request has a file.
+- It runs as the next message instead when there is no turn to steer: Hermes is just starting or finishing, is busy with a background result, or the request has a file. The same goes for a turn whose Hermes session has ended, such as after Hermes compressed the chat, because a steer would make Hermes drop that turn.
 - "Stop everything" ends all work through the existing stop request. The voice confirms it with exactly "Hermes, stop.", and that is what the app acts on. "Forget the restaurant" is an ordinary request.
 - **The voice can't word a request.** A hand-off holds only the user's last words, so after a spoken confirmation it would be just "Yes." The app adds what both said since the previous hand-off, so Hermes sees who said what. The request itself leaves out questions the voice has already answered. A question back from the voice, such as "Delete it?", keeps the request together. While the user is silent, words that were already handed over aren't sent again.
 - Answers to Hermes's questions go through `respond`. A steer would cancel the question.

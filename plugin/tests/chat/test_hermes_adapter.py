@@ -78,6 +78,7 @@ class _FakeBasePlatformAdapter:
         self._message_handler: object | None = None
         self._active_sessions: dict[str, asyncio.Event] = {}
         self.handled_events: list[_FakeMessageEvent] = []
+        self.got_follow_up = asyncio.Event()
         self.marked_connected = False
         self.marked_disconnected = False
         self.handlers_wired = False
@@ -120,6 +121,8 @@ class _FakeBasePlatformAdapter:
 
     async def handle_message(self, event: _FakeMessageEvent) -> None:
         self.handled_events.append(event)
+        if len(self.handled_events) > 1:
+            self.got_follow_up.set()
 
 
 def _install_module(
@@ -128,6 +131,15 @@ def _install_module(
     module = types.ModuleType(name)
     vars(module).update(members)
     monkeypatch.setitem(sys.modules, name, module)
+
+
+@pytest.fixture(autouse=True)
+def _running_sessions(monkeypatch: pytest.MonkeyPatch) -> None:
+    _install_module(
+        monkeypatch,
+        "gateway.run_inbound_reaped",
+        reaped_session_id=lambda _runner, _key: None,
+    )
 
 
 class _AdmissionRefusedError(Exception):
@@ -523,7 +535,7 @@ class TestHermesPlatformAdapter:
                 )
             )
         )
-        await asyncio.sleep(0)
+        await asyncio.wait_for(adapter.got_follow_up.wait(), 1)
         await adapter.send("conv-1", reply, reply_to="msg-2")
         assert await follow_up is kind
         await adapter.send("conv-1", "First answer", reply_to="msg-1")
@@ -552,7 +564,7 @@ class TestHermesPlatformAdapter:
         follow_up = asyncio.create_task(
             adapter.dispatch_message(_message("msg-2", "/steer guidance"))
         )
-        await asyncio.sleep(0)
+        await asyncio.wait_for(adapter.got_follow_up.wait(), 1)
         adapter.handled_events[1].admit()
         await adapter.send("conv-1", "Next answer", reply_to="msg-2")
         follow_up.cancel()
@@ -580,7 +592,7 @@ class TestHermesPlatformAdapter:
                 )
             )
         )
-        await asyncio.sleep(0)
+        await asyncio.wait_for(adapter.got_follow_up.wait(), 1)
         await adapter.send("conv-1", "Command denied", reply_to="msg-2")
         with pytest.raises(chat_domain.InvalidChatParamsError, match="Command denied"):
             await follow_up
@@ -992,6 +1004,7 @@ class _BusyGateway:
         self.queued: list[_FakeMessageEvent] = []
         self.agent = types.SimpleNamespace(_pending_steer_lock=contextlib.nullcontext())
         self.starting = object()
+        self.ended_session: str | None = None
         self.turn = types.SimpleNamespace(agent=self.agent, event=None)
         self.adapter.gateway_runner = types.SimpleNamespace(
             _effective_busy_input_mode=lambda _source: self.mode,
@@ -1001,6 +1014,11 @@ class _BusyGateway:
         )
         _install_module(
             monkeypatch, "gateway.run", _AGENT_PENDING_SENTINEL=self.starting
+        )
+        _install_module(
+            monkeypatch,
+            "gateway.run_inbound_reaped",
+            reaped_session_id=lambda _runner, _key: self.ended_session,
         )
         _install_module(
             monkeypatch,
@@ -1317,6 +1335,45 @@ class TestLiveRequests:
         assert [(event.message_id, event.text) for event in gateway.queued] == queued
         assert gateway.steers == []
 
+    @pytest.mark.parametrize(
+        ("text", "from_live"),
+        [(_WORDS, True), (f"/steer {_WORDS}", False), (f"/queue {_WORDS}", False)],
+    )
+    async def test_should_let_a_turn_finish_whose_session_has_ended(
+        self, monkeypatch: pytest.MonkeyPatch, text: str, *, from_live: bool
+    ) -> None:
+        gateway = _BusyGateway(monkeypatch)
+        adapter = gateway.adapter
+        first = await gateway.start_first_turn()
+        gateway.ended_session = "session-1"
+
+        await gateway.chat.send_message(_message("msg-2", text, from_live=from_live))
+        await adapter.send("conv-1", "At 9", reply_to="msg-1")
+        await adapter.on_processing_complete(first, hermes.Outcome.SUCCESS)
+        [second] = gateway.queued
+        await adapter.on_processing_start(second)
+        await adapter.send("conv-1", "Rain", reply_to="msg-2")
+        await adapter.on_processing_complete(second, hermes.Outcome.SUCCESS)
+        await adapter.disconnect()
+
+        assert (second.text, gateway.steers) == (_WORDS, [])
+        assert [
+            (event.content, event.pending_kind) for event in gateway.publisher.messages
+        ] == [
+            (_WORDS, chat_domain.PendingKind.QUEUED),
+            ("At 9", None),
+            (_WORDS, None),
+            ("Rain", None),
+        ]
+        assert [
+            (turn.status, turn.client_message_id) for turn in gateway.publisher.turns
+        ] == [
+            (chat_domain.TurnStatus.STARTED, "msg-1"),
+            (chat_domain.TurnStatus.FINISHED, "msg-1"),
+            (chat_domain.TurnStatus.STARTED, "msg-2"),
+            (chat_domain.TurnStatus.FINISHED, "msg-2"),
+        ]
+
     async def test_should_never_answer_an_approval_or_a_question(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -1360,14 +1417,26 @@ class TestLiveRequests:
         assert [event.text for event in gateway.queued] == [_WORDS]
         assert gateway.steers == []
 
+    @pytest.mark.parametrize(
+        ("message", "ended_session", "queued"),
+        [
+            (_message("msg-2", _WORDS, from_live=True), None, _WORDS),
+            (_message("msg-2", "/queue"), "session-1", ""),
+        ],
+    )
     async def test_should_queue_a_request_that_carries_a_file(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: pathlib.Path,
+        message: chat_domain.InboundChatMessage,
+        ended_session: str | None,
+        queued: str,
     ) -> None:
         gateway = _BusyGateway(monkeypatch)
         adapter = gateway.adapter
         cached = str(tmp_path / "note.txt")
         request = dataclasses.replace(
-            _message("msg-2", _WORDS, from_live=True),
+            message,
             attachments=(attachments.Upload("note.txt", "text/plain", b"content"),),
         )
 
@@ -1383,12 +1452,13 @@ class TestLiveRequests:
         )
 
         await gateway.start_first_turn()
+        gateway.ended_session = ended_session
         kind = await adapter.dispatch_message(request)
         await adapter.disconnect()
 
         assert kind is chat_domain.PendingKind.QUEUED
         assert [(event.text, event.media_urls) for event in gateway.queued] == [
-            (_WORDS, [cached])
+            (queued, [cached])
         ]
         assert gateway.steers == []
 
