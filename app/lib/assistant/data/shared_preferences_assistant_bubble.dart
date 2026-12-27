@@ -1,6 +1,7 @@
 import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/pip_bedtime.dart';
 import 'package:apollo/assistant/domain/pip_hat.dart';
+import 'package:apollo/assistant/domain/pip_hat_rotation.dart';
 import 'package:apollo/storage/data/optional_minutes.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_android/shared_preferences_android.dart';
@@ -8,6 +9,8 @@ import 'package:shared_preferences_android/shared_preferences_android.dart';
 const _alwaysKey = 'always';
 const _styleKey = 'style';
 const _pipHatKey = 'pip.hat';
+const _pipHatEveryKey = 'pip.hat.every';
+const _pipHatLeftOutKey = 'pip.hat.leftOut';
 const _pipAwakeKey = 'pip.awake';
 const _pipSleepyKey = 'pip.sleepy';
 const _pairedKey = 'paired';
@@ -61,6 +64,29 @@ final class SharedPreferencesAssistantBubble()
   @override
   Future<void> setPipHat(PipHat hat) =>
       _preferences.setString(_pipHatKey, hat.name);
+
+  @override
+  Future<PipHatRotation> pipHatRotation() async {
+    final hats = PipHat.values.asNameMap();
+    final leftOut = await _preferences.getString(_pipHatLeftOutKey) ?? '';
+    return (
+      every: await _preferences.getMinutes(
+        _pipHatEveryKey,
+        usual: defaultPipHatRotation.every,
+      ),
+      leftOut: {for (final name in leftOut.split(',')) ?hats[name]},
+    );
+  }
+
+  @override
+  Future<void> setPipHatRotation(PipHatRotation rotation) async {
+    final (:every, :leftOut) = rotation;
+    await _preferences.setString(
+      _pipHatLeftOutKey,
+      leftOut.map((hat) => hat.name).join(','),
+    );
+    await _preferences.setMinutes(_pipHatEveryKey, every);
+  }
 
   @override
   Future<PipBedtime> pipBedtime() async => (

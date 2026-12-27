@@ -1,6 +1,7 @@
 package io.jeph.apollo.assistant.orb
 
 import android.graphics.Canvas
+import io.jeph.apollo.assistant.orb.pip.hat.PipHat
 import io.jeph.apollo.overlay.BUBBLE_DIAMETER
 
 /** One of the looks that the user can choose for the assistant's bubble. */
@@ -24,6 +25,9 @@ internal interface BubbleFigure {
 
     /** Not every look sleeps. */
     fun sleepAt(bedtime: Bedtime) = Unit
+
+    /** Not every look wears hats. */
+    fun wear(hat: PipHat?) = Unit
 
     /** The user touched it, even if that doesn't move it. */
     fun touch() = Unit

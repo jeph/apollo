@@ -73,6 +73,41 @@ void main() {
       expect(await bubble.pipHat(), PipHat.none);
     });
 
+    test('should keep the chosen hat until told to change it', () async {
+      final (:every, :leftOut) = await bubble.pipHatRotation();
+
+      expect(every, isNull);
+      expect(leftOut, isEmpty);
+    });
+
+    for (final (every, minutes) in [
+      (null, -1),
+      (Duration.zero, 0),
+      (const Duration(days: 7), 10080),
+    ]) {
+      test('should leave Android $minutes for when Pip changes hats', () async {
+        const hats = {PipHat.santa, PipHat.fez};
+        await bubble.setPipHatRotation((every: every, leftOut: hats));
+
+        final rotation = await bubble.pipHatRotation();
+        expect(rotation.every, every);
+        expect(rotation.leftOut, hats);
+        expect(await stored(), {
+          'pip.hat.every': minutes,
+          'pip.hat.leftOut': 'santa,fez',
+        });
+      });
+    }
+
+    test('should ignore hats that it does not know', () async {
+      await SharedPreferencesAsync().setString(
+        'pip.hat.leftOut',
+        'fez,from a later version',
+      );
+
+      expect((await bubble.pipHatRotation()).leftOut, {PipHat.fez});
+    });
+
     test('should let Pip sleep after a while unless told otherwise', () async {
       expect(await bubble.pipBedtime(), defaultPipBedtime);
     });
@@ -181,6 +216,10 @@ void main() {
         await bubble.setAlwaysShown(shown: true);
         await bubble.setStyle(BubbleStyle.pip);
         await bubble.setPipHat(PipHat.fez);
+        await bubble.setPipHatRotation((
+          every: const Duration(hours: 1),
+          leftOut: {PipHat.santa},
+        ));
         await bubble.setPipBedtime(defaultPipBedtime);
         await report({'lunch': _news(1000, 7)}, needsAnswer: true);
         await SharedPreferencesAsync().setBool('pinned', true);
@@ -190,6 +229,8 @@ void main() {
           'always': true,
           'style': 'pip',
           'pip.hat': 'fez',
+          'pip.hat.every': 60,
+          'pip.hat.leftOut': 'santa',
           'pip.awake': 3,
           'pip.sleepy': 5,
         });

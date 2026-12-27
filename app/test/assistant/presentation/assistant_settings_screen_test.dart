@@ -6,6 +6,7 @@ import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
 import 'package:apollo/assistant/domain/pip_bedtime.dart';
 import 'package:apollo/assistant/domain/pip_hat.dart';
+import 'package:apollo/assistant/domain/pip_hat_rotation.dart';
 import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
@@ -465,6 +466,188 @@ void main() {
           isSemantics(isChecked: true, isInMutuallyExclusiveGroup: true),
         );
         semantics.dispose();
+      });
+    });
+
+    group('Pip’s random hats', () {
+      Future<void> open(WidgetTester tester) async {
+        useWindowSize(const Size(400, 5000));
+        bubble.chosenStyle = BubbleStyle.pip;
+        await pump(tester);
+        await tester.tap(find.text('Pip’s hat'));
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> choose(WidgetTester tester, String interval) async {
+        await tester.tap(find.text('Change hats'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(interval));
+        await tester.pump();
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pumpAndSettle();
+      }
+
+      void expectChecked(
+        WidgetTester tester,
+        String hat, {
+        required bool checked,
+      }) => expect(
+        tester.getSemantics(find.text(hat)),
+        isSemantics(
+          label: hat,
+          hasCheckedState: true,
+          isChecked: checked,
+          isInMutuallyExclusiveGroup: false,
+          hasTapAction: true,
+        ),
+      );
+
+      for (final (label, every, summary) in [
+        (
+          'Every time the assistant opens',
+          Duration.zero,
+          'Random, every time the assistant opens',
+        ),
+        (
+          'Every 10 minutes',
+          const Duration(minutes: 10),
+          'Random, every 10 minutes',
+        ),
+        (
+          'Every 30 minutes',
+          const Duration(minutes: 30),
+          'Random, every 30 minutes',
+        ),
+        ('Every hour', const Duration(hours: 1), 'Random, every hour'),
+        ('Every 6 hours', const Duration(hours: 6), 'Random, every 6 hours'),
+        ('Every day', const Duration(days: 1), 'Random, every day'),
+        ('Every week', const Duration(days: 7), 'Random, every week'),
+      ]) {
+        testWidgets('should save "$label" with all hats', (tester) async {
+          await open(tester);
+          await choose(tester, label);
+
+          expect(bubble.hatRotation.every, every);
+          expect(bubble.hatRotation.leftOut, isEmpty);
+          expect(find.text('60 of 60 hats'), findsOneWidget);
+          expect(find.text('No hat'), findsNothing);
+          await tester.tap(find.byTooltip('Back'));
+          await tester.pumpAndSettle();
+          expect(find.text(summary), findsOneWidget);
+        });
+      }
+
+      testWidgets('should leave out hats and add them again', (tester) async {
+        final semantics = tester.ensureSemantics();
+        bubble.hatRotation = (every: Duration.zero, leftOut: {PipHat.fez});
+        await open(tester);
+        expect(find.text('59 of 60 hats'), findsOneWidget);
+        expectChecked(tester, 'Fez', checked: false);
+        expectChecked(tester, 'Crown', checked: true);
+
+        await tester.tap(find.text('Crown'));
+        await tester.tap(find.text('Cowboy hat'));
+        await tester.tap(find.text('Fez'));
+        await tester.pump();
+
+        expect(bubble.hat, PipHat.none);
+        expect(bubble.hatRotation.leftOut, {PipHat.crown, PipHat.cowboy});
+        expect(find.text('58 of 60 hats'), findsOneWidget);
+        expectChecked(tester, 'Fez', checked: true);
+        expectChecked(tester, 'Crown', checked: false);
+        semantics.dispose();
+      });
+
+      testWidgets('should leave out a hat that was searched for', (
+        tester,
+      ) async {
+        bubble.hatRotation = (every: Duration.zero, leftOut: {});
+        await open(tester);
+
+        await tester.enterText(find.byType(TextField), 'santa');
+        await tester.pump();
+        expect(find.text('Change hats'), findsNothing);
+        await tester.tap(find.text('Santa hat'));
+        await tester.pump();
+
+        expect(bubble.hatRotation.leftOut, {PipHat.santa});
+      });
+
+      testWidgets('should clear all hats to pick a few, and use all again', (
+        tester,
+      ) async {
+        bubble.hatRotation = (every: Duration.zero, leftOut: {});
+        await open(tester);
+
+        await tester.tap(find.text('Clear'));
+        await tester.pump();
+        expect(find.text('No hats to pick from'), findsOneWidget);
+        await tester.tap(find.text('Fez'));
+        await tester.pump();
+        expect(find.text('1 of 60 hats'), findsOneWidget);
+        expect(bubble.hatRotation.leftOut, allPipHats.difference({PipHat.fez}));
+        await tester.tap(find.text('Use all'));
+        await tester.pump();
+
+        expect(bubble.hatRotation.leftOut, isEmpty);
+      });
+
+      testWidgets('should show the hat that Pip wears once it keeps it', (
+        tester,
+      ) async {
+        final semantics = tester.ensureSemantics();
+        bubble.hatRotation = (every: Duration.zero, leftOut: {PipHat.santa});
+        await open(tester);
+        bubble.hat = PipHat.viking;
+
+        await choose(tester, 'Never');
+
+        expect(
+          tester.getSemantics(find.text('Viking helmet')),
+          isSemantics(isChecked: true, isInMutuallyExclusiveGroup: true),
+        );
+        expect(bubble.hatRotation.leftOut, {PipHat.santa});
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pumpAndSettle();
+        expect(find.text('Viking helmet'), findsOneWidget);
+        semantics.dispose();
+      });
+
+      testWidgets('should put back every hat of several unsaved taps', (
+        tester,
+      ) async {
+        bubble
+          ..hatRotation = (every: Duration.zero, leftOut: {})
+          ..savesHatRotation = false;
+        await open(tester);
+
+        await tester.tap(find.text('Fez'));
+        await tester.tap(find.text('Crown'));
+        await tester.pump();
+
+        expect(find.text('60 of 60 hats'), findsOneWidget);
+      });
+
+      testWidgets('should put hats back when leaving them out is not saved', (
+        tester,
+      ) async {
+        bubble
+          ..hatRotation = (every: Duration.zero, leftOut: {})
+          ..savesHatRotation = false;
+        await open(tester);
+
+        await tester.tap(find.text('Fez'));
+        await tester.pump();
+        expect(find.text('Couldn’t save this hat. Try again.'), findsOneWidget);
+        expect(find.text('60 of 60 hats'), findsOneWidget);
+        await tester.tap(find.text('Clear'));
+        await tester.pump();
+
+        expect(
+          find.text('Couldn’t save your hats. Try again.'),
+          findsOneWidget,
+        );
+        expect(find.text('60 of 60 hats'), findsOneWidget);
       });
     });
 

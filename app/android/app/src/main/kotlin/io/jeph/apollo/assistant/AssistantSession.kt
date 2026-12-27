@@ -115,6 +115,7 @@ internal class AssistantSession(context: Context, private val app: ApolloApplica
         lock.close()
         if (captures.staged) captures.close()
         host.sheet?.close()
+        host.bubble.hats.prepareNext()
     }
 
     override fun onDestroy() {

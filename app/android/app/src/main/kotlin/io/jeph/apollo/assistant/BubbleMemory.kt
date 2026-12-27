@@ -41,8 +41,16 @@ internal class BubbleMemory(stored: Map<String, *>) {
 
     val outfit = BubbleOutfit(
         BubbleStyle.of(stored["style"] as String?),
-        PipHat.of(stored["pip.hat"] as String?)
+        PipHat.of(stored[HAT] as String?)
     )
+
+    /** Null while Pip keeps its hat. */
+    val hatRotation = stored.minutes("pip.hat.every", null)?.let { every ->
+        val leftOut = (stored["pip.hat.leftOut"] as String?).orEmpty().split(',').map(PipHat::of)
+        val hats = PipHat.entries.toSet() - leftOut.filterNotNull().toSet()
+        HatRotation(every, hats, outfit.hat, stored[HAT_CHANGED] as Long?)
+            .takeIf { outfit.style == BubbleStyle.PIP && hats.isNotEmpty() }
+    }
     val bedtime = Bedtime().let { usual ->
         Bedtime(
             awake = stored.minutes("pip.awake", usual.awake),
@@ -77,6 +85,8 @@ internal class BubbleMemory(stored: Map<String, *>) {
 
     companion object {
         const val FILE = "apollo.assistant"
+        const val HAT = "pip.hat"
+        const val HAT_CHANGED = "pip.hat.changed"
         const val DISMISSED = "dismissed"
         const val PINNED = "pinned"
         const val SEAT_FROM_RIGHT = "seatFromRight"

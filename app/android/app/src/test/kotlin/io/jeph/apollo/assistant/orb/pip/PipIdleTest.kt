@@ -6,6 +6,7 @@ import io.jeph.apollo.assistant.orb.LiveLook
 import io.jeph.apollo.assistant.orb.OrbEdge
 import io.jeph.apollo.assistant.orb.OrbMood
 import io.jeph.apollo.assistant.orb.OrbPlace
+import io.jeph.apollo.assistant.orb.pip.hat.PipHat
 import io.jeph.apollo.overlay.BUBBLE_RADIUS
 import io.jeph.apollo.overlay.DOCK_INSET
 import io.jeph.apollo.overlay.DOCK_REACH
@@ -63,6 +64,16 @@ class PipIdleTest {
         pip.record(10)
 
         assertTrue(moves.isNotEmpty() && moves.none { it.isSleepy })
+        assertTrue(pip.idle.isAsleep)
+    }
+
+    @Test
+    fun shouldSleepOnWhenItsHatChanges() {
+        val pip = sleepingPip()
+
+        pip.hat = WornHat(PipHat.CROWN.fit)
+        pip.record(1)
+
         assertTrue(pip.idle.isAsleep)
     }
 

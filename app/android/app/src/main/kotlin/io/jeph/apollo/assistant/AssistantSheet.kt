@@ -74,6 +74,7 @@ internal class AssistantSheet(
 
     private fun appear(resume: Boolean, startsOver: Boolean) {
         landing = false
+        assistant.bubble.hats.assistantOpens()
         if (!resume) assistant.bubble.pinned = false
         val waiting = orb.place ?: assistant.bubble.place
         val rest = assistant.bubble.sheetSeat

@@ -10,6 +10,7 @@ import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
 import 'package:apollo/assistant/domain/pip_bedtime.dart';
 import 'package:apollo/assistant/domain/pip_hat.dart';
+import 'package:apollo/assistant/domain/pip_hat_rotation.dart';
 import 'package:apollo/assistant/presentation/bubble_style_page.dart';
 import 'package:apollo/assistant/presentation/live_settings_screen.dart';
 import 'package:apollo/assistant/presentation/pip_hat_page.dart';
@@ -58,6 +59,7 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
   bool? _bubbleStays;
   BubbleStyle? _bubbleStyle;
   PipHat? _pipHat;
+  PipHatRotation? _pipHatRotation;
   PipBedtime? _pipBedtime;
 
   @override
@@ -100,6 +102,7 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
         _bubbleStays = await widget.ports.bubble.isAlwaysShown();
         _bubbleStyle = await widget.ports.bubble.style();
         _pipHat = await widget.ports.bubble.pipHat();
+        _pipHatRotation = await widget.ports.bubble.pipHatRotation();
         _pipBedtime = await widget.ports.bubble.pipBedtime();
         _maySeeScreen = await widget.ports.preferences.maySeeScreen();
       }, failure: 'Couldn’t load this setting. Try again.'),
@@ -159,6 +162,19 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
     if (mounted) setState(() => _pipHat = hat);
   }
 
+  Future<PipHat> _saveHatRotation(PipHatRotation rotation) async {
+    final bubble = widget.ports.bubble;
+    await bubble.setPipHatRotation(rotation);
+    final hat = await bubble.pipHat();
+    if (mounted) {
+      setState(() {
+        _pipHatRotation = rotation;
+        _pipHat = hat;
+      });
+    }
+    return hat;
+  }
+
   Future<void> _saveBedtime(PipBedtime bedtime) async {
     await widget.ports.bubble.setPipBedtime(bedtime);
     if (mounted) setState(() => _pipBedtime = bedtime);
@@ -177,8 +193,9 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
           _liveRow(),
           _bubbleRow(),
           _styleRow(),
-          if (_pipHat case final hat? when _bubbleStyle == BubbleStyle.pip)
-            _hatRow(hat),
+          if ((_pipHat, _pipHatRotation) case (final hat?, final rotation?)
+              when _bubbleStyle == BubbleStyle.pip)
+            _hatRow(hat, rotation),
           if (_pipBedtime case final bedtime?
               when _bubbleStyle == BubbleStyle.pip)
             _sleepRow(bedtime),
@@ -237,12 +254,18 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
 
   /// Android otherwise shows a still image of the page while it opens, which is
   /// taken before the pictures of the hats have loaded.
-  Future<void> _openHats(PipHat hat) => Navigator.of(context).push<void>(
-    MaterialPageRoute<void>(
-      allowSnapshotting: false,
-      builder: (_) => PipHatPage(selected: hat, onSelected: _saveHat),
-    ),
-  );
+  Future<void> _openHats(PipHat hat, PipHatRotation rotation) =>
+      Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          allowSnapshotting: false,
+          builder: (_) => PipHatPage(
+            hat: hat,
+            rotation: rotation,
+            onHatSelected: _saveHat,
+            onRotationChanged: _saveHatRotation,
+          ),
+        ),
+      );
 
   Widget _bubbleRow() {
     final needsRole = (_bubbleStays ?? false) && !(_state?.selected ?? true);
@@ -277,11 +300,11 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
     );
   }
 
-  Widget _hatRow(PipHat hat) => ApolloSettingRow(
+  Widget _hatRow(PipHat hat, PipHatRotation rotation) => ApolloSettingRow(
     icon: Icons.checkroom_rounded,
     title: 'Pip’s hat',
-    description: pipHatName(hat),
-    onTap: () => _openHats(hat),
+    description: describePipHat(hat, rotation),
+    onTap: () => _openHats(hat, rotation),
     trailing: _chevron,
   );
 

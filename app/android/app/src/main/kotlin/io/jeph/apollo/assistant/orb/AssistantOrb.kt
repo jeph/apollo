@@ -19,7 +19,9 @@ internal class AssistantOrb(
     var outfit = outfit
         set(value) {
             if (field == value) return
+            val keepsStyle = value.style == field.style
             field = value
+            if (keepsStyle) return figure.wear(value.hat)
             val previous = figure
             figure = value.figure(resources).apply {
                 mood = previous.mood

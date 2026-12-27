@@ -1,5 +1,6 @@
 import 'package:apollo/assistant/domain/pip_bedtime.dart';
 import 'package:apollo/assistant/domain/pip_hat.dart';
+import 'package:apollo/assistant/domain/pip_hat_rotation.dart';
 
 /// Something new in a chat or the Inbox. `messageId` is null when it isn't a
 /// message.
@@ -31,9 +32,14 @@ abstract interface class AssistantBubbleRepository() {
 
   Future<void> setStyle(BubbleStyle style);
 
+  /// The hat that Pip wears now. Android changes it during a rotation.
   Future<PipHat> pipHat();
 
   Future<void> setPipHat(PipHat hat);
+
+  Future<PipHatRotation> pipHatRotation();
+
+  Future<void> setPipHatRotation(PipHatRotation rotation);
 
   Future<PipBedtime> pipBedtime();
 

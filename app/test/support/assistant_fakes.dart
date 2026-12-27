@@ -9,6 +9,7 @@ import 'package:apollo/assistant/domain/last_assistant_view.dart';
 import 'package:apollo/assistant/domain/live_introduction.dart';
 import 'package:apollo/assistant/domain/pip_bedtime.dart';
 import 'package:apollo/assistant/domain/pip_hat.dart';
+import 'package:apollo/assistant/domain/pip_hat_rotation.dart';
 
 final class FakeAssistantPlatform implements AssistantPlatform {
   final _events = StreamController<AssistantEvent>.broadcast(sync: true);
@@ -240,6 +241,8 @@ final class MemoryAssistantBubbleRepository
   bool savesStyle = true;
   PipHat hat = PipHat.none;
   bool savesHat = true;
+  PipHatRotation hatRotation = defaultPipHatRotation;
+  bool savesHatRotation = true;
   PipBedtime bedtime = defaultPipBedtime;
   bool savesBedtime = true;
   final List<AssistantBubbleReport> reports = [];
@@ -265,6 +268,13 @@ final class MemoryAssistantBubbleRepository
   @override
   Future<void> setPipHat(PipHat hat) async =>
       savesHat ? this.hat = hat : throw const FormatException();
+
+  @override
+  Future<PipHatRotation> pipHatRotation() async => hatRotation;
+
+  @override
+  Future<void> setPipHatRotation(PipHatRotation rotation) async =>
+      savesHatRotation ? hatRotation = rotation : throw const FormatException();
 
   @override
   Future<PipBedtime> pipBedtime() async => bedtime;

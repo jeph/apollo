@@ -17,6 +17,7 @@ import io.jeph.apollo.assistant.orb.LIVE_REACH
 import io.jeph.apollo.assistant.orb.OrbEdge
 import io.jeph.apollo.assistant.orb.OrbMood
 import io.jeph.apollo.assistant.orb.OrbPlace
+import io.jeph.apollo.assistant.orb.drawUnseen
 import io.jeph.apollo.overlay.ApolloApplication
 import io.jeph.apollo.overlay.BUBBLE_DIAMETER
 import io.jeph.apollo.overlay.DockPlace
@@ -64,6 +65,16 @@ internal class AssistantBubble(
         app.getSharedPreferences(BubbleMemory.FILE, Context.MODE_PRIVATE)
     private var memory = BubbleMemory(preferences.all)
     private var view: DockedBubble? = null
+    val hats = HatChanger(
+        rotation = { memory.hatRotation },
+        prepare = { outfit.copy(hat = it).drawUnseen(app.resources) },
+        wear = { hat, now ->
+            preferences.edit {
+                putString(BubbleMemory.HAT, hat.name.lowercase())
+                putLong(BubbleMemory.HAT_CHANGED, now)
+            }
+        }
+    )
     private val side by lazy { BubbleSide(context, onApproval, ::act, ::showSide) }
     private val livePlaces = PreferencesLivePlaceStore(app)
     private var livePlace: LivePlace? = null
@@ -233,6 +244,8 @@ internal class AssistantBubble(
                 dock = BubbleDock(::home, dismissAll = false, ::remove, ::chats)
                 drawLeader = draw@{ canvas ->
                     if (app.assistant.sheet?.landing == true) return@draw
+                    // A finger has the bubble until it lands, and its window changes with the hat.
+                    if (!busy && hats.isDue) post(hats::changeIfDue)
                     val scale = 1 / density
                     val ball = OrbPlace(0f, 0f, BUBBLE_DIAMETER * size * density)
                     val still = keyguard.isKeyguardLocked || look?.live?.isSilent == true

@@ -1,13 +1,18 @@
+import 'dart:async';
+
 import 'package:apollo/appearance/presentation/apollo_choice_page.dart';
 import 'package:apollo/appearance/presentation/apollo_choice_saver.dart';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_radii.dart';
 import 'package:apollo/appearance/presentation/apollo_search_field.dart';
+import 'package:apollo/appearance/presentation/apollo_setting_row.dart';
 import 'package:apollo/appearance/presentation/apollo_settings_page.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/assistant/domain/pip_hat.dart';
+import 'package:apollo/assistant/domain/pip_hat_rotation.dart';
 import 'package:apollo/chat/domain/message_search.dart';
+import 'package:apollo/shared/wording.dart';
 import 'package:material_ui/material_ui.dart';
 
 String pipHatName(PipHat hat) => switch (hat) {
@@ -231,9 +236,29 @@ final class _HatSearch(String query) {
 
 const _failure = 'Couldn’t save this hat. Try again.';
 
+String _period(Duration time) => switch (time) {
+  Duration.zero => 'time the assistant opens',
+  Duration(inDays: 7) => 'week',
+  Duration(inDays: 1) => 'day',
+  Duration(inHours: 1) => 'hour',
+  Duration(inHours: > 1) => counted(time.inHours, 'hour'),
+  _ => counted(time.inMinutes, 'minute'),
+};
+
+String describePipHat(PipHat hat, PipHatRotation rotation) =>
+    switch (rotation.every) {
+      null => pipHatName(hat),
+      final every => 'Random, every ${_period(every)}',
+    };
+
 class const PipHatPage({
-  required final PipHat selected,
-  required final Future<void> Function(PipHat hat) onSelected,
+  required final PipHat hat,
+  required final PipHatRotation rotation,
+  required final Future<void> Function(PipHat hat) onHatSelected,
+
+  /// Returns the hat that Pip wears by then.
+  required final Future<PipHat> Function(PipHatRotation rotation)
+  onRotationChanged,
   super.key,
 }) extends StatefulWidget {
   @override
@@ -242,12 +267,84 @@ class const PipHatPage({
 
 class _PipHatPageState() extends State<PipHatPage> {
   final _query = TextEditingController();
+  late PipHat _hat = widget.hat;
+  late PipHatRotation _rotation = widget.rotation;
+  late PipHatRotation _saved = widget.rotation;
+
+  /// The tile that couldn't be saved, or none of them for all hats at once.
+  ({PipHat? tile})? _unsaved;
 
   @override
   void dispose() {
     _query.dispose();
     super.dispose();
   }
+
+  Future<void> _saveInterval(Duration? every) async {
+    final rotation = (every: every, leftOut: _rotation.leftOut);
+    final hat = await widget.onRotationChanged(rotation);
+    if (!mounted) return;
+    setState(() {
+      _rotation = _saved = rotation;
+      _hat = hat;
+      _unsaved = null;
+    });
+  }
+
+  Future<void> _leaveOut(Set<PipHat> hats, {PipHat? tile}) async {
+    final rotation = (every: _rotation.every, leftOut: hats);
+    setState(() {
+      _rotation = rotation;
+      _unsaved = null;
+    });
+    try {
+      await widget.onRotationChanged(rotation);
+      _saved = rotation;
+    } on Exception {
+      final isOutdated = !identical(_rotation.leftOut, hats);
+      if (!mounted || isOutdated) return;
+      setState(() {
+        _rotation = _saved;
+        _unsaved = (tile: tile);
+      });
+    }
+  }
+
+  void _toggle(PipHat hat) {
+    final leftOut = {..._rotation.leftOut};
+    if (!leftOut.remove(hat)) leftOut.add(hat);
+    unawaited(_leaveOut(leftOut, tile: hat));
+  }
+
+  Future<void> _chooseInterval() => Navigator.of(context).push<void>(
+    MaterialPageRoute<void>(
+      builder: (_) => ApolloChoicePage<Duration?>(
+        title: 'Change hats',
+        choices: [
+          (
+            value: null,
+            title: 'Never',
+            description: 'Pip wears the hat you choose',
+            picture: null,
+          ),
+          for (final every in pipHatIntervals)
+            (
+              value: every,
+              title: 'Every ${_period(every)}',
+              description: null,
+              picture: null,
+            ),
+        ],
+        selected: _rotation.every,
+        onSelected: _saveInterval,
+        failure: 'Couldn’t save this setting. Try again.',
+        note:
+            'Pip puts on a random hat, and never the same one twice in a row. '
+            'If you can’t see Pip when it is time, it changes hats the next '
+            'time you do.',
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => ApolloSettingsScaffold(
@@ -259,44 +356,87 @@ class _PipHatPageState() extends State<PipHatPage> {
           child: ApolloSearchField(controller: _query, hint: 'Search hats'),
         ),
         Expanded(
-          child: ApolloChoiceSaver(
-            selected: widget.selected,
-            onSelected: widget.onSelected,
-            builder:
-                (
-                  context, {
-                  required isSelected,
-                  required hasFailed,
-                  required choose,
-                }) => ListenableBuilder(
-                  listenable: _query,
-                  builder: (context, _) => _HatList(
-                    query: _query.text,
-                    buildNone: () => ApolloChoiceRow(
-                      choice: (
-                        value: PipHat.none,
-                        title: pipHatName(PipHat.none),
-                        description: 'Uses the least battery',
-                        picture: const _HatPicture(
-                          'assets/bubbles/pip.png',
-                          size: 60,
-                        ),
-                      ),
-                      selected: isSelected(PipHat.none),
-                      failure: hasFailed(PipHat.none) ? _failure : null,
-                      onTap: () => choose(PipHat.none),
-                    ),
-                    buildTile: (hat) => _HatTile(
-                      hat: hat,
-                      selected: isSelected(hat),
-                      failure: hasFailed(hat) ? _failure : null,
-                      onTap: () => choose(hat),
-                    ),
-                  ),
-                ),
+          child: ListenableBuilder(
+            listenable: _query,
+            builder: (context, _) =>
+                _rotation.every == null ? _buildChoice() : _buildRotation(),
           ),
         ),
       ],
+    ),
+  );
+
+  Widget _buildChoice() => ApolloChoiceSaver(
+    selected: _hat,
+    onSelected: widget.onHatSelected,
+    builder:
+        (context, {required isSelected, required hasFailed, required choose}) =>
+            _HatList(
+              query: _query.text,
+              settings: [_intervalRow('Never')],
+              buildNone: () => ApolloChoiceRow(
+                choice: (
+                  value: PipHat.none,
+                  title: pipHatName(PipHat.none),
+                  description: 'Uses the least battery',
+                  picture: const _HatPicture(
+                    'assets/bubbles/pip.png',
+                    size: 60,
+                  ),
+                ),
+                selected: isSelected(PipHat.none),
+                failure: hasFailed(PipHat.none) ? _failure : null,
+                onTap: () => choose(PipHat.none),
+              ),
+              buildTile: (hat) => _HatTile(
+                hat: hat,
+                look: isSelected(hat) ? _TileLook.worn : _TileLook.plain,
+                failure: hasFailed(hat) ? _failure : null,
+                onTap: () => choose(hat),
+              ),
+            ),
+  );
+
+  Widget _buildRotation() {
+    final leftOut = _rotation.leftOut;
+    final picked = allPipHats.length - leftOut.length;
+    return _HatList(
+      query: _query.text,
+      settings: [
+        _intervalRow('Every ${_period(_rotation.every!)}'),
+        ApolloSettingRow(
+          icon: Icons.shuffle_rounded,
+          title: picked == 0
+              ? 'No hats to pick from'
+              : '$picked of ${counted(allPipHats.length, 'hat')}',
+          description: picked == 0
+              ? 'Pip keeps the hat it has on. Tap hats to add them.'
+              : 'Tap a hat to leave it out or add it again',
+          error: _unsaved == (tile: null)
+              ? 'Couldn’t save your hats. Try again.'
+              : null,
+          action: leftOut.isEmpty
+              ? (label: 'Clear', onPressed: () => _leaveOut(allPipHats))
+              : (label: 'Use all', onPressed: () => _leaveOut(const {})),
+        ),
+      ],
+      buildTile: (hat) => _HatTile(
+        hat: hat,
+        look: leftOut.contains(hat) ? _TileLook.leftOut : _TileLook.picked,
+        failure: _unsaved == (tile: hat) ? _failure : null,
+        onTap: () => _toggle(hat),
+      ),
+    );
+  }
+
+  Widget _intervalRow(String description) => ApolloSettingRow(
+    icon: Icons.schedule_rounded,
+    title: 'Change hats',
+    description: description,
+    onTap: _chooseInterval,
+    trailing: Icon(
+      Icons.chevron_right_rounded,
+      color: context.apolloColors.ink2,
     ),
   );
 }
@@ -304,8 +444,9 @@ class _PipHatPageState() extends State<PipHatPage> {
 /// Every row is a child of its own, so only pictures close to the screen load.
 class const _HatList({
   required final String query,
-  required final Widget Function() buildNone,
+  required final List<Widget> settings,
   required final Widget Function(PipHat hat) buildTile,
+  final Widget Function()? buildNone,
 }) extends StatelessWidget {
   static const _gap = 8.0;
   static const _leastTileWidth = 100.0;
@@ -325,7 +466,8 @@ class const _HatList({
       };
       final search = _HatSearch(query);
       final rows = [
-        if (search.finds(PipHat.none)) ApolloGroupedCard(rows: [buildNone()]),
+        if (buildNone case final buildNone? when search.finds(PipHat.none))
+          ApolloGroupedCard(rows: [buildNone()]),
         for (final MapEntry(key: group, value: hats) in _groups.entries)
           ..._groupRows(group, [
             for (final hat in hats)
@@ -337,6 +479,11 @@ class const _HatList({
         padding: _padding,
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         children: [
+          if (search.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: ApolloGroupedCard(rows: settings),
+            ),
           ...rows,
           if (rows.isEmpty)
             ApolloSettingsNote('No hats match “${query.trim()}”.'),
@@ -395,8 +542,11 @@ class const _GroupTitle(final String title) extends StatelessWidget {
 }
 
 /// Keeps its place while it loads, so nothing on the page moves.
-class const _HatPicture(final String asset, {required final double size})
-    extends StatelessWidget {
+class const _HatPicture(
+  final String asset, {
+  required final double size,
+  final double opacity = 1,
+}) extends StatelessWidget {
   static const _appearing = Duration(milliseconds: 120);
 
   @override
@@ -405,6 +555,7 @@ class const _HatPicture(final String asset, {required final double size})
     width: size,
     height: size,
     excludeFromSemantics: true,
+    opacity: AlwaysStoppedAnimation(opacity),
     frameBuilder: (context, child, frame, wasLoaded) => wasLoaded
         ? child
         : AnimatedOpacity(
@@ -417,57 +568,105 @@ class const _HatPicture(final String asset, {required final double size})
   );
 }
 
+enum _TileLook { plain, worn, picked, leftOut }
+
 class const _HatTile({
   required final PipHat hat,
-  required final bool selected,
+  required final _TileLook look,
   required final String? failure,
   required final VoidCallback onTap,
 }) extends StatelessWidget {
+  IconData? get _badge => switch (look) {
+    _TileLook.plain || _TileLook.worn => null,
+    _TileLook.picked => Icons.check_circle_rounded,
+    _TileLook.leftOut => Icons.radio_button_unchecked_rounded,
+  };
+
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    final caption = ApolloTypography.caption(colors);
+    final isLeftOut = look == _TileLook.leftOut;
     return MergeSemantics(
       child: Semantics(
-        inMutuallyExclusiveGroup: true,
-        checked: selected,
+        inMutuallyExclusiveGroup: _badge == null,
+        checked: look == _TileLook.worn || look == _TileLook.picked,
         child: Material(
           color: colors.sunk,
           shape: RoundedRectangleBorder(
             borderRadius: ApolloRadii.cardBorder,
             side: BorderSide(
-              color: selected ? colors.accent : Colors.transparent,
+              color: look == _TileLook.worn
+                  ? colors.accent
+                  : Colors.transparent,
               width: 2,
             ),
           ),
           clipBehavior: Clip.antiAlias,
           child: ApolloInkWell(
             onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(6, 8, 6, 10),
-              child: Column(
-                spacing: 4,
-                children: [
-                  _HatPicture('assets/bubbles/hats/${hat.name}.webp', size: 88),
-                  Text(
-                    pipHatName(hat),
-                    textAlign: TextAlign.center,
-                    style: caption.copyWith(color: colors.ink),
-                  ),
-                  if (failure case final failure?)
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        failure,
-                        textAlign: TextAlign.center,
-                        style: caption.copyWith(color: colors.alert),
-                      ),
+            child: Stack(
+              alignment: Alignment.topCenter,
+              children: [
+                _HatTileContent(
+                  hat: hat,
+                  isLeftOut: isLeftOut,
+                  failure: failure,
+                ),
+                if (_badge case final badge?)
+                  PositionedDirectional(
+                    top: 6,
+                    end: 6,
+                    child: Icon(
+                      badge,
+                      size: 20,
+                      color: isLeftOut ? colors.ink2 : colors.accent,
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class const _HatTileContent({
+  required final PipHat hat,
+  required final bool isLeftOut,
+  required final String? failure,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    final caption = ApolloTypography.caption(colors);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 8, 6, 10),
+      child: Column(
+        spacing: 4,
+        children: [
+          _HatPicture(
+            'assets/bubbles/hats/${hat.name}.webp',
+            size: 88,
+            opacity: isLeftOut ? 0.35 : 1,
+          ),
+          Text(
+            pipHatName(hat),
+            textAlign: TextAlign.center,
+            style: caption.copyWith(
+              color: isLeftOut ? colors.ink2 : colors.ink,
+            ),
+          ),
+          if (failure case final failure?)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                failure,
+                textAlign: TextAlign.center,
+                style: caption.copyWith(color: colors.alert),
+              ),
+            ),
+        ],
       ),
     );
   }

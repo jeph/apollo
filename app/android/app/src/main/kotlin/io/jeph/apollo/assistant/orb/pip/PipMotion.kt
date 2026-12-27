@@ -152,7 +152,11 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
     /** How far the inner hand is turned to the left, in radians. */
     val turn get() = -news * (WAVE_TILT + WAVE_TURN * wave)
 
-    val hat = hat?.let(::WornHat)
+    var hat = hat?.let(::WornHat)
+        set(value) {
+            field = value
+            value?.jump(this)
+        }
 
     private val liquid = OrbLiquid()
     private var now = 0L
