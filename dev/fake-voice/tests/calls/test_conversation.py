@@ -165,8 +165,8 @@ class TestChoiceOfResults:
             ),
             (["You cannot approve it. Tell the user now to look."], " look."),
             (
-                ["Tell the user now in at most 3 words: A table at eight, outside."],
-                " A table at",
+                [f"Tell the user now the key points: the rest is: Yes.{' Rain.' * 40}"],
+                f" Yes.{' Rain.' * 29}",
             ),
         ],
     )

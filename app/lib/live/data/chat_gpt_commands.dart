@@ -37,26 +37,36 @@ String textMessage(String text, {required VoiceTextChannel channel}) =>
 /// One text, because the voice reads all of it aloud when it comes in several.
 /// Leaves out the middle of what doesn't fit.
 String textToTell(Telling telling, {required int maxBytes}) {
-  final lead = leadOf(telling);
-  final (:outline, rest: _) = _outlineOf(telling, lead, maxBytes);
+  final (:lead, :outline, rest: _, isComplete: _) = _split(telling, maxBytes);
   return '$lead$outline';
 }
 
+/// The part of the news that is in [textToTell].
+String outlineOf(Telling telling, {required int maxBytes}) =>
+    _split(telling, maxBytes).outline;
+
 /// What [textToTell] left out.
-String restOf(Telling telling, {required int maxBytes}) {
-  final (outline: _, :rest) = _outlineOf(telling, leadOf(telling), maxBytes);
-  return rest;
+String restOf(Telling telling, {required int maxBytes}) =>
+    _split(telling, maxBytes).rest;
+
+typedef _Split = ({String lead, String outline, String rest, bool isComplete});
+
+_Split _split(Telling telling, int maxBytes) {
+  final split = _splitAfter(
+    leadOf(telling, isRestKnown: true),
+    telling.text,
+    maxBytes,
+  );
+  if (split.rest.isNotEmpty && split.isComplete) return split;
+  return _splitAfter(leadOf(telling), telling.text, maxBytes);
 }
 
 /// Keeps the beginning and the end, which often says what is still needed.
-({String outline, String rest}) _outlineOf(
-  Telling telling,
-  String lead,
-  int maxBytes,
-) {
-  final text = telling.text;
+_Split _splitAfter(String lead, String text, int maxBytes) {
   final room = maxBytes - bytesOf(lead);
-  if (bytesOf(text) <= room) return (outline: text, rest: '');
+  if (bytesOf(text) <= room) {
+    return (lead: lead, outline: text, rest: '', isComplete: true);
+  }
   var left = room - bytesOf(gapInText);
   final pieces = splitBetweenSentences(
     text,
@@ -79,8 +89,10 @@ String restOf(Telling telling, {required int maxBytes}) {
     maxBytes: _maxRestBytes,
   );
   return (
+    lead: lead,
     outline: '$beginning$gapInText$ending',
     rest: middle.firstOrNull ?? '',
+    isComplete: middle.length <= 1,
   );
 }
 

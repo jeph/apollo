@@ -14,6 +14,12 @@ abstract final class DeliveryRules() {
   /// all.
   static const skippedAfter = Duration(seconds: 6);
 
+  /// More of that time for a new long result, because the voice takes in all of
+  /// it before it says a word. In real calls, it needed 5.5 seconds for 2,900
+  /// characters.
+  static const readingTimePerCharacter = Duration(milliseconds: 2);
+  static const longestReadingTime = Duration(seconds: 16);
+
   /// How much of the news must be recognized in what the voice said, so that it
   /// told the news whatever else it said.
   static const toldShare = 0.6;

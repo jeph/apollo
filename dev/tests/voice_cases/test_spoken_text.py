@@ -19,6 +19,7 @@ class TestSpokenText:
             ("nine thirty nine", ("9", "39")),
             ("ten five", ("10", "5")),
             ("two hundred and twelve", ("212",)),
+            ("At eight thirty. One more", ("at", "8", "30", "1", "more")),
             ("a hundred euros", ("a", "100", "euros")),
             ("a quarter past eight", ("a", "8", "15")),
             ("quarter to nine", ("8", "45")),

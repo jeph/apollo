@@ -10,23 +10,42 @@ typedef _SentText = ({int bytes, void Function() sendShorter});
 final class VoiceTexts(final void Function(String message) _send) {
   final _unconfirmed = <_SentText>[];
   final _textsWithManyTokens = <String>{};
+  final _knownRests = <String>{};
 
-  void tell(Telling telling) => _give(
-    textToTell(telling, maxBytes: _maxBytesFor(telling)),
-    channel: VoiceTextChannel.speakable,
-    sendShorter: () {
-      _textsWithManyTokens.add(telling.text);
-      tell(telling);
-    },
-  );
-
-  void noteRest(Telling telling) {
+  /// What is too long for one text goes first, so that the voice knows all of
+  /// it when it begins to tell.
+  void tell(Telling telling) {
     final maxBytes = _maxBytesFor(telling);
-    _giveQuietly(
-      restOf(telling, maxBytes: maxBytes),
-      lead: restLead,
-      maxBytes: maxBytes,
+    if (telling.reason == TellingReason.isNew) {
+      _giveRest(restOf(telling, maxBytes: maxBytes));
+    }
+    _give(
+      textToTell(telling, maxBytes: maxBytes),
+      channel: VoiceTextChannel.speakable,
+      sendShorter: () => _tellShorter(telling, maxBytes: maxBytes),
     );
+  }
+
+  /// The voice already knows the rest, so only what was dropped goes again.
+  /// Without the request, there is more room for it.
+  void _tellShorter(Telling telling, {required int maxBytes}) {
+    final outline = outlineOf(telling, maxBytes: maxBytes);
+    _textsWithManyTokens.addAll([telling.text, outline]);
+    tell(
+      Telling(
+        kind: telling.kind,
+        text: outline,
+        reason: telling.reason,
+        isSummary: telling.isSummary,
+      ),
+    );
+  }
+
+  /// In parts that OpenAI never drops, because one sent again would come after
+  /// the result.
+  void _giveRest(String rest) {
+    if (!_knownRests.add(rest)) return;
+    _giveQuietly(rest, lead: restLead, maxBytes: safeTextBytes);
   }
 
   void note(String text) =>

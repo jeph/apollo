@@ -209,6 +209,7 @@ void main() {
       await call.say(
         Telling(kind: NewsKind.result, text: '7, ' * 500, isSummary: true),
       );
+      final sentBefore = line.sent.length;
 
       line.receive({
         'type': 'error',
@@ -218,7 +219,7 @@ void main() {
         },
       });
 
-      expect(line.sent, hasLength(2));
+      expect(line.sent, hasLength(greaterThan(sentBefore)));
       expect(events, const [CallReady()]);
     });
 

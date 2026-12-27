@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-_WORD = re.compile(r"\d+|[^\W\d_]+")
+_SENTENCE_ENDS = frozenset(".!?")
+_WORD = re.compile(r"\d+|[^\W\d_]+|[.!?]")
 _APOSTROPHES = str.maketrans("", "", "'\N{RIGHT SINGLE QUOTATION MARK}")
 _NUMBERS = {
     "zero": 0,
@@ -62,6 +63,9 @@ def words_without_clock_times(text: str) -> tuple[str, ...]:
     words: list[str] = []
     number: int | None = None
     for word, following in itertools.zip_longest(spelled, spelled[1:], fillvalue=""):
+        if word in _SENTENCE_ENDS:
+            number = None
+            continue
         value = _HUNDRED if word == "hundred" else _NUMBERS.get(word)
         is_between_numbers = (
             bool(words) and words[-1].isdigit() and _is_number(following)

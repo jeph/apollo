@@ -63,9 +63,9 @@ say is never missing. Then "{TOLD}": true only if "{MISSING}" is empty.\
 SUMMARY_INSTRUCTIONS = f"""\
 {_SITUATION}
 
-The result is long, and the assistant was asked to say only the outcome in about 30 \
-words, and what the user must decide or do. All other details may be missing or wrong \
-in number: ignore them completely.
+The result is long, and the assistant was asked to sum up the key points in its own \
+words, and say what the user must decide or do. All other details may be missing or \
+wrong in number: ignore them completely.
 
 First write in "{TO_DO}" what the user must decide, answer or do according to the \
 result, in a few words, with its deadline if there is one, or an empty string. Then:

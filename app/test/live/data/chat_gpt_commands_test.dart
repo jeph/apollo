@@ -94,6 +94,21 @@ void main() {
       }
     });
 
+    test('should say that the result is complete only when it is', () {
+      const isComplete = 'You now have the full result.';
+      String told(String result) => textToTell(
+        _telling(result, isSummary: true),
+        maxBytes: usualTextBytes,
+      );
+
+      expect(told(_trip), contains(isComplete));
+      expect(told(_table), isNot(contains(isComplete)));
+      expect(
+        told(List.filled(5, _trip).join(' ')),
+        isNot(contains(isComplete)),
+      );
+    });
+
     test('should keep both ends in the little room of a second try', () {
       final numbers = [for (var i = 0; i < 300; i++) '${i * 7919}.'].join(' ');
       for (final result in [numbers, _trip]) {

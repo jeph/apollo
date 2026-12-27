@@ -1594,6 +1594,26 @@ void main() {
       expect(conversation.reports, [_told(trip)]);
     });
 
+    test('should leave the voice time to take in a long result', () async {
+      final report = News(
+        id: 'report',
+        kind: NewsKind.result,
+        text: 'The attic has to be insulated first. ' * 81,
+      );
+      delivery.add(report);
+      await conversation.giveNext();
+
+      await conversation.pass(const Duration(seconds: 11));
+      final givenSoFar = conversation.tellings.length;
+      await conversation.pass(const Duration(seconds: 2));
+
+      expect(givenSoFar, 1);
+      expect(conversation.tellings.map((telling) => telling.reason), [
+        TellingReason.isNew,
+        TellingReason.wasSkipped,
+      ]);
+    });
+
     test('should recognize a short summary of a very long result', () async {
       String word(int number) => 'word${String.fromCharCode(0x4E00 + number)}';
       final report = News(
@@ -1610,35 +1630,6 @@ void main() {
       );
 
       expect(conversation.reports, [_told(report)]);
-    });
-
-    test('should give the rest only once the user heard it', () async {
-      delivery.add(_table);
-      await conversation.giveNext();
-      final turnId = await conversation.voiceBegins(_tableTold);
-      final restsWhileTelling = conversation.voice.notedRests.length;
-
-      await conversation.emit([
-        VoiceSaid(turnId: turnId, text: _tableTold, turn: VoiceTurn.finished),
-      ]);
-
-      expect(restsWhileTelling, 0);
-      expect(conversation.voice.notedRests, [_telling(_table)]);
-    });
-
-    test('should give the rest when a result is told late', () async {
-      delivery.add(_table);
-      await conversation.giveNext();
-      await conversation.staySilentUntilSkipped();
-      await conversation.staySilentUntilSkipped();
-      final restsWhileUnread = conversation.voice.notedRests.length;
-
-      await conversation.voiceSays(_tableTold);
-
-      expect(restsWhileUnread, 0);
-      expect(conversation.voice.notedRests, [
-        _telling(_table, reason: TellingReason.wasSkipped),
-      ]);
     });
   });
 

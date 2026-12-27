@@ -59,7 +59,7 @@ Swiping Apollo out of the recent apps doesn't end the call. The bubble stays unt
 
 Tap the bubble and then the speech bubble. The sheet opens with the chat of the call, and the call goes on. Every call starts with the chat off.
 
-- **Type or speak**, in any order. What you type goes to Hermes, also when the voice could have answered it. The voice knows what you typed and reads you the answer. Of a long answer it tells only the outcome.
+- **Type or speak**, in any order. What you type goes to Hermes, also when the voice could have answered it. The voice knows what you typed and reads you the answer. Of a long answer it tells the key points.
 - **You can read along.** What you and the voice say appears as it is said. Answers from Hermes aren't written a second time when the voice reads them.
 - **The row above** has the bubble and the buttons of the call instead of your chats. The bubble stays on its side of the screen.
 - **To see the app underneath**, tap the bubble or beside the sheet. The next tap on the bubble opens the chat again.
@@ -77,7 +77,7 @@ Tap the bubble and then the speech bubble. The sheet opens with the chat of the 
 
 ### Results
 
-- The voice tells one result at a time and waits until nobody is talking. Of a long result it tells only the outcome. Ask for the details, or read them in the chat.
+- The voice tells one result at a time and waits until nobody is talking. Of a long result it tells the key points in its own words. Ask for the rest, or read it in the chat.
 - It also tells you what you can already see, for example when the chat is open in Apollo.
 - If you interrupt it, Apollo checks whether you heard all of it. If not, the voice finishes it once.
 - What you didn't hear stays unread in the chat. That check is careful, so now and then a result you did hear stays unread too.

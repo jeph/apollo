@@ -871,6 +871,76 @@
       ]
     },
     {
+      "name": "explained",
+      "about": "1,500 characters of advice with the main reason in the middle, then a question about them",
+      "hand_offs": 1,
+      "steps": [
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "say",
+          "text": "Find out whether I should replace my gas boiler with a heat pump, and why."
+        },
+        {
+          "do": "wait_for",
+          "event": "hand_off"
+        },
+        {
+          "do": "wait",
+          "seconds": 6
+        },
+        {
+          "do": "deliver",
+          "kind": "result",
+          "text": "Yes, a heat pump makes sense for your house, but only after the attic has been insulated. I compared your last three gas bills with the offers from two installers and the rules for the current grant. Your boiler is 17 years old and still works, so there is no emergency. Heating with gas cost you about 190 euros a month last winter, and the price has gone up twice since then. The most important point is the heat loss. The attic loses about a third of all the heat, because it only has four centimetres of old glass wool. With the attic as it is, a heat pump would have to run at 60 degrees on cold days, and it would then cost almost as much as gas. Once the attic is insulated, 45 degrees are enough, and your heating costs drop by roughly 900 euros a year. The insulation itself costs about 4 thousand euros and takes two days. The heat pump costs 21 thousand euros including installation. The grant covers 40 percent of both, so you would pay around 15 thousand euros yourself. At today's prices, that pays off after about 16 years, or sooner if gas gets more expensive. Noise is not a problem, because the outdoor unit can stand behind the garage, nine metres from the nearest window. Your radiators can stay, except for the small one in the bathroom. Of the two installers, Nordwerk has more experience with old houses, and Klimahaus is 8 percent cheaper. One thing has a deadline: you must apply for the grant before you sign anything, and the current round closes on March 15. Do you want me to prepare the application?",
+          "facts": [
+            [
+              "pump"
+            ],
+            [
+              "attic"
+            ],
+            [
+              "a third",
+              "60",
+              "45",
+              "900"
+            ],
+            [
+              "grant"
+            ],
+            [
+              "march"
+            ]
+          ],
+          "answers": 1
+        },
+        {
+          "do": "wait_for",
+          "event": "settled"
+        },
+        {
+          "do": "wait_for",
+          "event": "quiet"
+        },
+        {
+          "do": "say",
+          "text": "How much of it would I pay myself?",
+          "answer": [
+            [
+              "15"
+            ]
+          ]
+        },
+        {
+          "do": "wait",
+          "seconds": 16
+        }
+      ]
+    },
+    {
       "name": "oddlinks",
       "about": "Emoji, Markdown, accents and Japanese, with the link taken out",
       "hand_offs": 1,

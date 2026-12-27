@@ -84,11 +84,6 @@ final class ChatGptVoiceCall({
   }
 
   @override
-  Future<void> noteRest(Telling telling) async {
-    if (_canTalk) _texts.noteRest(telling);
-  }
-
-  @override
   Future<void> note(String text) async {
     if (_canTalk) _texts.note(text);
   }

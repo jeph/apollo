@@ -49,6 +49,19 @@ final class GivenNews(final News news) {
 
   bool get isSummary => news.text.length > DeliveryRules.longestToldInFull;
 
+  /// How long the voice may be silent before it counts as skipped.
+  Duration get skippedAfter {
+    if (!isSummary || lastTelling.reason != TellingReason.isNew) {
+      return DeliveryRules.skippedAfter;
+    }
+    final readingTime =
+        DeliveryRules.readingTimePerCharacter * news.text.length;
+    return DeliveryRules.skippedAfter +
+        (readingTime < DeliveryRules.longestReadingTime
+            ? readingTime
+            : DeliveryRules.longestReadingTime);
+  }
+
   /// Null when it went as often as it may, which is once for each reason. After
   /// "hold on", the voice sometimes doesn't finish until it is told that the
   /// user hasn't heard it. A second interruption means the user doesn't want

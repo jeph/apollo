@@ -5,10 +5,12 @@ import re
 from apollo_fake_voice.calls import turns
 
 _ORDER = re.compile(
-    r"\b(?:tell|ask) (?:the user|them) (?:(?:now|only)\b[^:]*:|now to\b)\s*",
+    r"\b(?:tell|ask) (?:the user|them) "
+    r"(?:(?:now|only)\b(?:[^:]*\bkey points:)?[^:]*:|now to\b)\s*",
     re.IGNORECASE,
 )
-_WORD_LIMIT = re.compile(r"\bat most (\d+) words\b", re.IGNORECASE)
+_KEY_POINTS = re.compile(r"\bkey points:", re.IGNORECASE)
+_WORDS_OF_KEY_POINTS = 30
 _SILENCE = re.compile(r"\bstay silent\b", re.IGNORECASE)
 _REMINDER = re.compile(r"\b(?:has|have) not\b", re.IGNORECASE)
 
@@ -34,9 +36,9 @@ class ResultMemory:
         if _SILENCE.search(order.group()):
             return ()
         fact = text[order.end() :]
-        limit = _WORD_LIMIT.search(order.group())
-        shortened = fact.split()[: int(limit[1])] if limit else [fact]
-        words = turns.split_pieces(" ".join(shortened))
+        if _KEY_POINTS.search(order.group()):
+            fact = " ".join(fact.split()[:_WORDS_OF_KEY_POINTS])
+        words = turns.split_pieces(fact)
         if _REMINDER.search(text[: order.end()]):
             return self._unsaid.get(fact, words)
         return words

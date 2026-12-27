@@ -29,18 +29,41 @@ void main() {
 
   int bytesOf(_Sent message) => utf8.encode(message.text).length;
 
+  List<_Sent> sentOn(String channel) => [
+    for (final message in sent)
+      if (message.channel == channel) message,
+  ];
+
   group('Giving texts to the voice', () {
-    test('should say one text aloud and give the rest quietly', () {
+    test('should give the middle quietly before it says one text aloud', () {
+      texts.tell(table);
+
+      expect(sentOn('speakable'), [sent.last]);
+      expect(bytesOf(sent.last), lessThanOrEqualTo(1000));
+      expect(sentOn('commentary'), isNotEmpty);
+      expect(
+        sentOn('commentary').map(bytesOf),
+        everyElement(lessThanOrEqualTo(500)),
+      );
+    });
+
+    test('should give the middle only once', () {
+      texts.tell(table);
+      final middle = sentOn('commentary');
+
       texts
         ..tell(table)
-        ..noteRest(table);
+        ..tell(
+          Telling(
+            kind: table.kind,
+            text: table.text,
+            reason: TellingReason.wasSkipped,
+            isSummary: true,
+          ),
+        );
 
-      expect(sent.first.channel, 'speakable');
-      expect(
-        {for (final message in sent.skip(1)) message.channel},
-        {'commentary'},
-      );
-      expect(sent.map(bytesOf), everyElement(lessThanOrEqualTo(1000)));
+      expect(sentOn('commentary'), middle);
+      expect(sentOn('speakable'), hasLength(3));
     });
 
     test('should pass on progress quietly', () {
@@ -54,9 +77,9 @@ void main() {
     test('should give nothing when there is nothing to know', () {
       texts
         ..note(' \n ')
-        ..noteRest(const Telling(kind: NewsKind.result, text: 'All done.'));
+        ..tell(const Telling(kind: NewsKind.result, text: 'All done.'));
 
-      expect(sent, isEmpty);
+      expect(sentOn('commentary'), isEmpty);
     });
   });
 
@@ -66,7 +89,7 @@ void main() {
         ..tell(table)
         ..onTooManyTokens();
 
-      expect(sent, hasLength(2));
+      expect(sentOn('speakable'), hasLength(2));
       expect(sent.last.channel, 'speakable');
       expect(bytesOf(sent.last), lessThanOrEqualTo(500));
     });
@@ -80,19 +103,42 @@ void main() {
       expect(bytesOf(sent.last), lessThanOrEqualTo(500));
     });
 
-    test('should leave everything for the rest that was not told', () {
+    test('should get all of it once before it is told again', () {
+      final result = [for (var i = 100; i < 400; i++) 'n$i.'].join(' ');
       texts
-        ..tell(table)
+        ..tell(
+          Telling(
+            kind: NewsKind.result,
+            text: result,
+            request: 'x' * 200,
+            isSummary: true,
+          ),
+        )
         ..onTooManyTokens();
-      final told = sent.last.text;
 
-      texts.noteRest(table);
-
-      final rest = [for (final message in sent.skip(2)) message.text].join(' ');
+      final known = [
+        ...sentOn('commentary'),
+        sent.last,
+      ].map((message) => message.text).join(' ');
       expect([
-        for (final number in numbers.split(' '))
-          if (!told.contains(number) && !rest.contains(number)) number,
-      ], isEmpty);
+        for (final word in result.split(' ')) word.allMatches(known).length,
+      ], everyElement(1));
+    });
+
+    test('should keep long words whole when it is told again', () {
+      final hash = 'c0ffee' * 7;
+      texts
+        ..tell(
+          Telling(
+            kind: NewsKind.result,
+            text: '$hash. ${'Fixed. ' * 200}',
+            request: 'x' * 200,
+            isSummary: true,
+          ),
+        )
+        ..onTooManyTokens();
+
+      expect(sent.last.text, contains(hash));
     });
 
     test('should be known quietly in several parts', () {
@@ -126,13 +172,16 @@ void main() {
     });
 
     test('should not be mistaken for one that OpenAI took', () {
+      texts.tell(table);
+      final given = sent.length;
+      for (var i = 0; i < given; i++) {
+        texts.onAccepted();
+      }
       texts
-        ..tell(table)
-        ..onAccepted()
         ..note('Still looking.')
         ..onTooManyTokens();
 
-      expect(sent, hasLength(2));
+      expect(sent, hasLength(given + 1));
     });
   });
 }

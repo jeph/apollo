@@ -509,7 +509,7 @@ Each entry in `results` and `commentary` is one of these:
 
 Without an entry, the voice does what real calls showed:
 
-- It says a result that tells it to, such as `Tell the user now: <result>` or `Ask the user now: <question>`. With `in at most 30 words` before the colon, it says only that many.
+- It says a result that tells it to, such as `Tell the user now: <result>` or `Ask the user now: <question>`. When asked for `the key points: …`, it says only the first 30 words.
 - It says a bare result only as the first answer to a request. Real calls often skip later ones, so the fake always does.
 - A reminder such as `The user has not heard this yet. Tell them now: <result>` is spoken only as far as the user hasn't heard it.
 - Texts above about 500 tokens are rejected, and a call that never sends audio expires after 30 seconds.
@@ -553,7 +553,7 @@ uv run --project dev apollo-dev voice cases --login-host my-hermes \
 uv run --project dev apollo-dev voice cases --recordings /path/to/recordings
 ```
 
-It needs macOS, which speaks for the user, and Flutter, because the app's own code decides what the voice is told and when. Like the app, it has the [fast model](#script-a-voice-call) check what was told. All 28 cases take about 13 minutes, two calls at a time. The command exits with `1` unless every call passed.
+It needs macOS, which speaks for the user, and Flutter, because the app's own code decides what the voice is told and when. Like the app, it has the [fast model](#script-a-voice-call) check what was told. All 29 cases take about 15 minutes, two calls at a time. The command exits with `1` unless every call passed.
 
 | Option | Meaning |
 | --- | --- |

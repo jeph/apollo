@@ -179,7 +179,7 @@ final class NewsDelivery({
     _wasAnswered = false;
     _turnIdBeforeTelling = _turnId;
     unawaited(_voice.say(given.tell(reason)));
-    _pause.waitFor(DeliveryRules.skippedAfter, () => _onNotTold(given));
+    _pause.waitFor(given.skippedAfter, () => _onNotTold(given));
   }
 
   void _onNotTold(GivenNews given) {
@@ -194,7 +194,6 @@ final class NewsDelivery({
   void _settle(GivenNews given, NewsOutcome outcome) {
     _outstanding = null;
     given.outcome = outcome;
-    if (outcome == NewsOutcome.told) _noteRest(given);
     if (!given.isWithdrawn) {
       _settled.add(given);
       _report(given.news, outcome);
@@ -202,9 +201,6 @@ final class NewsDelivery({
     _silenceSettledApproval();
     _waitForGap();
   }
-
-  void _noteRest(GivenNews given) =>
-      unawaited(_voice.noteRest(given.lastTelling));
 
   void _report(News news, NewsOutcome outcome) =>
       _reports.add((newsId: news.id, outcome: outcome));
@@ -351,7 +347,6 @@ final class NewsDelivery({
       if (given.outcome == NewsOutcome.told) continue;
       if (!_isAbout(given, words) || _isAboutOther(given, words)) continue;
       given.outcome = NewsOutcome.told;
-      _noteRest(given);
       _report(given.news, NewsOutcome.told);
     }
   }
