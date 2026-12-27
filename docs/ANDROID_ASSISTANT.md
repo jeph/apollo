@@ -82,7 +82,8 @@ Tap the bubble and then the speech bubble. The sheet opens with the chat of the 
 - If you interrupt it, Apollo checks whether you heard all of it. If not, the voice finishes it once.
 - What you didn't hear stays unread in the chat. That check is careful, so now and then a result you did hear stays unread too.
 - The chat shows the call as it was said. Your requests and Hermes's results look as usual. What the voice answered itself is there in quieter colours, up to the end of the call.
-- A call in which Hermes got nothing is saved too: below the chat it was started in, or as a new chat. Hermes learns what was said with your next message in that chat.
+- A call in which Hermes got nothing is saved too: below the chat it was started in, or as a new chat named after your first words. Hermes learns what was said with your next message in that chat.
+- In your list of chats, the line below the name is the newest answer, from Hermes or the voice.
 - If you hang up while Hermes works, it goes on. The result is in the chat, marked as new.
 
 ### Approvals

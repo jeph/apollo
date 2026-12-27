@@ -533,6 +533,7 @@ Considered and not chosen:
 ### Conversation titles
 
 - **Hermes names conversations.** It sets an instant title from the first line of the opening message, then replaces it with a short title written by a small model in the background. A title the user typed is never overwritten.
+- **A Live call that Hermes hasn't seen** has no title in Hermes. The plugin uses the user's first words in it until Hermes names the chat.
 - **Rename from the app** sets a user-typed title through Hermes's storage interface, so it sticks.
 - **The plugin polls for the title while Hermes is working.** Hermes does not tell a platform plugin when a title lands, so during a conversation's turn, and for up to a minute after, the plugin re-reads the session record and sends a `conversation` event to the phones when the title changes.
 - It stops polling a conversation once the title is model-written or user-typed, since Hermes will not change it again by itself. Later turns in that conversation need no polling.

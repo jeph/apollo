@@ -866,7 +866,7 @@ void main() {
     });
 
     testWidgets('should show a Live call without a request below the chat, and '
-        'by its first words in the list', (tester) async {
+        "by the voice's last words in the list", (tester) async {
       await tester.pumpWidget(buildChatShell(stack));
       await settleLiveStreams(tester);
       stack.controller.openConversation('mars');
@@ -898,7 +898,7 @@ void main() {
       final chat = await tester.runAsync(
         () => stack.service.watchConversation('mars').first,
       );
-      expect(chat?.latestMessagePreview, 'How far is Mars?');
+      expect(chat?.latestMessagePreview, 'It depends.');
     });
 
     testWidgets('should move only the steers added to context into chat', (

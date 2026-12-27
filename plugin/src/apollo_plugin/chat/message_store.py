@@ -180,6 +180,17 @@ class SqlAlchemyMessageStore:
                 row.conversation_id: row.message() for row in session.scalars(query)
             }
 
+    def first(self, conversation_id: str) -> history.HistoryMessage | None:
+        query = (
+            sqlalchemy.select(MessageRow)
+            .where(MessageRow.conversation_id == conversation_id)
+            .order_by(MessageRow.message_id)
+            .limit(1)
+        )
+        with self._transaction() as session:
+            row = session.scalar(query)
+            return None if row is None else row.message()
+
     def delete(self, conversation_id: str) -> None:
         with self._transaction() as session:
             session.execute(

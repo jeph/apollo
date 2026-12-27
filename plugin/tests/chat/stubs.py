@@ -21,7 +21,9 @@ if TYPE_CHECKING:
 
 UNUSED = prompt_stubs.UNUSED
 _LISTENER: Any = types.SimpleNamespace(
-    on_turn_started=lambda _id: None, on_turn_completed=lambda _id: None
+    on_turn_started=lambda _id: None,
+    on_turn_completed=lambda _id: None,
+    on_call_saved=lambda _id: None,
 )
 _EMOJI_STORE: Any = types.SimpleNamespace(list_emojis=dict, delete=lambda _id: None)
 

@@ -87,8 +87,27 @@ final class DriftChatLocalStore(final ApolloDatabase _db)
   }
 
   @override
-  Future<void> applySpokenLines(ChatSpokenLinesEvent event) => _messages
-      .replaceSpokenLines(event.conversationId, event.messageId, event.lines);
+  Future<void> applySpokenLines(ChatSpokenLinesEvent event) {
+    return _db.transaction(() async {
+      final ChatSpokenLinesEvent(:conversationId, :messageId, :lines) = event;
+      await _messages.replaceSpokenLines(conversationId, messageId, lines);
+      final answer = newestVoiceAnswer(lines);
+      if (answer == null) return;
+      final unsent = _db.select(_db.outboxMessagesTable)
+        ..where((row) => row.conversationId.equals(conversationId));
+      await (_db.update(_db.conversationsTable)..where(
+            (table) =>
+                table.id.equals(conversationId) &
+                table.latestMessageId.equals(messageId) &
+                notExistsQuery(unsent),
+          ))
+          .write(
+            ConversationsTableCompanion(
+              latestMessagePreview: Value(deriveMessagePreview(answer)),
+            ),
+          );
+    });
+  }
 
   @override
   Future<void> recordHistoryBatch(List<IncomingChatMessage> messages) async {

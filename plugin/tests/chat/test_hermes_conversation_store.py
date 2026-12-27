@@ -67,6 +67,11 @@ def _reply(
     )
 
 
+_ASKED = talk.SpokenLine(call_context.Speaker.USER, "Which platform?", is_request=True)
+_ANSWERED = talk.SpokenLine(call_context.Speaker.VOICE, "Platform 4.")
+_THANKED = talk.SpokenLine(call_context.Speaker.USER, "Obrigado 🚆")
+
+
 class TestHermesConversationStore:
     async def test_should_order_apollo_chats_by_message_activity_and_use_visible_titles(
         self, tmp_path: pathlib.Path, messages: message_store.SqlAlchemyMessageStore
@@ -157,6 +162,7 @@ class TestHermesConversationStore:
                 spoken_lines=(
                     talk.SpokenLine(call_context.Speaker.VOICE, "Hey!"),
                     talk.SpokenLine(call_context.Speaker.USER, "How  far\nis Mars?"),
+                    talk.SpokenLine(call_context.Speaker.VOICE, "It  depends."),
                     talk.SpokenLine(call_context.Speaker.USER, "Thanks"),
                 ),
             )
@@ -165,11 +171,91 @@ class TestHermesConversationStore:
         [summary] = await adapter.list_conversations()
 
         assert (summary.title, summary.latest_message_preview) == (
-            None,
             "How far is Mars?",
+            "It depends.",
         )
         assert await adapter.delete_conversation("call")
         assert await adapter.list_conversations() == ()
+
+    async def test_should_not_name_a_call_when_the_titles_cannot_be_read(
+        self, tmp_path: pathlib.Path, messages: message_store.SqlAlchemyMessageStore
+    ) -> None:
+        def fail(_home: pathlib.Path) -> Never:
+            msg = "disk is busy"
+            raise PermissionError(msg)
+
+        adapter = hermes_conversation_store.HermesConversationStore(
+            tmp_path,
+            persistence=dataclasses.replace(
+                hermes_store.persistence(hermes_store.Sessions([])), reader=fail
+            ),
+            messages=messages,
+            route_cleaner=stubs.UNUSED,
+        )
+        messages.save(
+            dataclasses.replace(_reply("call", ""), spoken_lines=(_THANKED, _ANSWERED))
+        )
+
+        [summary] = await adapter.list_conversations()
+
+        assert (summary.title, summary.latest_message_preview) == (None, "Platform 4.")
+
+    async def test_should_keep_the_title_of_a_call_that_goes_on_in_another_message(
+        self, tmp_path: pathlib.Path, messages: message_store.SqlAlchemyMessageStore
+    ) -> None:
+        adapter = hermes_conversation_store.HermesConversationStore(
+            tmp_path,
+            persistence=hermes_store.persistence(hermes_store.Sessions([])),
+            messages=messages,
+            route_cleaner=stubs.UNUSED,
+        )
+        opening = f"{'🚀' * 99} Mars"
+        for text in (opening, "Yeah"):
+            messages.save(
+                chat_domain.ChatMessageEvent(
+                    conversation_id="call",
+                    role=chat_domain.MessageRole.USER,
+                    content="",
+                    timestamp_ms=1,
+                    spoken_lines=(talk.SpokenLine(call_context.Speaker.USER, text),),
+                )
+            )
+
+        [summary] = await adapter.list_conversations()
+
+        assert (summary.title, summary.latest_message_preview) == (
+            f"{'🚀' * 99}…",
+            "Yeah",
+        )
+
+    @pytest.mark.parametrize(
+        ("lines", "expected"),
+        [
+            ((_ASKED,), "At 9"),
+            ((_ASKED, _ANSWERED), "Platform 4."),
+            ((_ASKED, _ANSWERED, _THANKED), "Platform 4."),
+            ((_ANSWERED, _ASKED), "At 9"),
+            ((_THANKED,), "At 9"),
+        ],
+    )
+    async def test_should_preview_what_the_voice_said_since_the_last_request(
+        self,
+        tmp_path: pathlib.Path,
+        messages: message_store.SqlAlchemyMessageStore,
+        lines: tuple[talk.SpokenLine, ...],
+        expected: str,
+    ) -> None:
+        adapter = hermes_conversation_store.HermesConversationStore(
+            tmp_path,
+            persistence=hermes_store.persistence(hermes_store.Sessions([])),
+            messages=messages,
+            route_cleaner=stubs.UNUSED,
+        )
+        messages.save(dataclasses.replace(_reply("trip", "At 9"), spoken_lines=lines))
+
+        [summary] = await adapter.list_conversations()
+
+        assert (summary.title, summary.latest_message_preview) == (None, expected)
 
     async def test_should_ignore_hermes_sessions_without_any_apollo_messages(
         self, tmp_path: pathlib.Path, messages: message_store.SqlAlchemyMessageStore

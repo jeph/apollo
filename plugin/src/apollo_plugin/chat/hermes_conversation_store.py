@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import importlib
 import logging
 from typing import TYPE_CHECKING
@@ -74,6 +75,7 @@ class HermesConversationStore:
         if not latest:
             return ()
         sessions: dict[str, hermes_persistence.SessionRecord] = {}
+        are_titles_known = True
         try:
             with self._persistence.reader(self._hermes_home) as store:
                 sessions = _matching_sessions(store, latest)
@@ -81,12 +83,29 @@ class HermesConversationStore:
             pass
         except OSError as exc:
             _LOGGER.warning("failed to read Hermes session metadata: %s", exc)
+            are_titles_known = False
 
         summaries = [
             _summary(key, message, sessions.get(key)) for key, message in latest.items()
         ]
+        if are_titles_known:
+            summaries = [self._titled(summary) for summary in summaries]
         summaries.sort(key=lambda item: item.updated_at_ms, reverse=True)
         return tuple(summaries)
+
+    def _titled(
+        self, summary: conversations.ConversationSummary
+    ) -> conversations.ConversationSummary:
+        """Name a Live call that Hermes hasn't seen after its first words."""
+        if summary.title is not None:
+            return summary
+        first = self._messages.first(summary.conversation_id)
+        if first is None or first.content.strip():
+            return summary
+        title = conversations.message_preview(
+            talk.opening(first.spoken_lines), conversations.MAX_TITLE_LENGTH
+        )
+        return dataclasses.replace(summary, title=title or None)
 
     def _rename_conversation_sync(
         self,
@@ -225,13 +244,18 @@ def _summary(
 
 
 def _preview(message: history.HistoryMessage) -> str:
+    answer = conversations.message_preview(talk.newest_answer(message.spoken_lines))
+    if answer:
+        return answer
     if hermes_media.is_voice_message(message.attachments, message.content):
         return "Voice message"
     if message.attachments and not message.content.strip():
         return conversations.message_preview(message.attachments[0].name)
     return (
         conversations.message_preview(message.content)
-        or conversations.message_preview(talk.opening(message.spoken_lines))
+        or conversations.message_preview(
+            message.spoken_lines[-1].text if message.spoken_lines else ""
+        )
         or "Stopped"
     )
 

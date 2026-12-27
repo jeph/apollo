@@ -53,11 +53,11 @@ class ConversationSummary:
     emoji: str | None = None
 
 
-def message_preview(content: str) -> str:
+def message_preview(content: str, max_length: int = MAX_PREVIEW_LENGTH) -> str:
     text = _WHITESPACE_RUN_PATTERN.sub(" ", content).strip()
-    if len(text) <= MAX_PREVIEW_LENGTH:
+    if len(text) <= max_length:
         return text
-    return f"{text[: MAX_PREVIEW_LENGTH - 1].rstrip()}…"
+    return f"{text[: max_length - 1].rstrip()}…"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -282,6 +282,9 @@ class ConversationService:
         self._reset_polling(conversation_id, post_turn=False)
 
     def on_turn_completed(self, conversation_id: str) -> None:
+        self._reset_polling(conversation_id, post_turn=True)
+
+    def on_call_saved(self, conversation_id: str) -> None:
         self._reset_polling(conversation_id, post_turn=True)
 
     def suggest_emoji(self, conversation_id: str, text: str) -> None:

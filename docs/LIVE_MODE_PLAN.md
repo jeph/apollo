@@ -117,6 +117,7 @@ The chat shows the call [as it was said](mockups/live-chat.html):
 - Left out are "On it", "Let me look" and Hermes's answers read aloud, because the answer itself is in the chat.
 - The lines arrive with the next request to Hermes. Those after the last request arrive when the call ends. They are lost if there is no connection at that moment.
 - A call in which Hermes got nothing becomes a message of its own when it ends, in the chat it was started in or in a new one. Without a connection, the app saves it once it is back, unless Android has ended the app by then.
+- In the list of chats, the preview is what the voice said last, unless Hermes got a request or answered since. A call in which Hermes got nothing has the user's first words as its title.
 - What was said after the last request reaches Hermes when it next starts on a message in the chat: the newest lines, up to 8,500 characters.
 
 ### Which result belongs to which request

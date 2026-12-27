@@ -117,6 +117,30 @@ void main() {
       expect(messagePreviewSource('', [file]), file.name);
     });
 
+    test('should preview what the voice said since the last request', () {
+      const asked = (isUser: true, isRequest: true, text: 'Which platform?');
+      const answered = (isUser: false, isRequest: false, text: 'Platform 4.');
+      const thanked = (isUser: true, isRequest: false, text: 'Obrigado 🚆');
+
+      expect(
+        [
+          for (final lines in [
+            [asked],
+            [asked, answered],
+            [asked, answered, thanked],
+            [answered, asked],
+            [thanked],
+          ])
+            messagePreviewSource('At 9', const [], spokenLines: lines),
+        ],
+        ['At 9', 'Platform 4.', 'Platform 4.', 'At 9', 'At 9'],
+      );
+      expect(
+        messagePreviewSource('', const [], spokenLines: const [thanked]),
+        'Obrigado 🚆',
+      );
+    });
+
     test('should say that Hermes was stopped when only activity is left', () {
       expect(messagePreviewSource('', const []), 'Stopped');
     });

@@ -659,6 +659,26 @@ class TestTitlePollingLifecycle:
         assert publisher.events[0].title == "User Wins"
         assert scheduler.pending_timer_count() == 0
 
+    async def test_should_publish_the_title_of_a_saved_call(self) -> None:
+        clock = _FakeClock(dt.datetime(2026, 12, 12, 10, 0, tzinfo=dt.UTC))
+        scheduler = _FakeScheduler()
+        publisher = _RecordingEventPublisher()
+        store = fakes.MemoryConversationStore()
+        store.items["mars"] = _summary("mars", title="How far is Mars?")
+        service = conversations.ConversationService(
+            stubs.conversation_dependencies(
+                store=store,
+                event_publisher=publisher,
+                clock=clock,
+                scheduler=scheduler,
+            ),
+        )
+
+        service.on_call_saved("mars")
+        await scheduler.run_immediate()
+
+        assert [event.title for event in publisher.events] == ["How far is Mars?"]
+
     async def test_should_publish_the_title_after_hermes_refused_a_delete(self) -> None:
         clock = _FakeClock(dt.datetime(2026, 12, 12, 10, 0, tzinfo=dt.UTC))
         scheduler = _FakeScheduler()

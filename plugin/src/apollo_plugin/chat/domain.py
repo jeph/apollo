@@ -244,6 +244,8 @@ class TurnLifecycleListener(Protocol):
 
     def on_turn_completed(self, conversation_id: str) -> None: ...
 
+    def on_call_saved(self, conversation_id: str) -> None: ...
+
 
 @dataclasses.dataclass(frozen=True)
 class DeltaBatchConfig:
@@ -580,6 +582,7 @@ class ChatService:
         if not is_retry:
             self._messages.keep_untold_talk(conversation_id, lines)
             await self._event_publisher.publish_message(call)
+            self._turn_lifecycle_listener.on_call_saved(conversation_id)
         return call.message_id
 
     def take_untold_talk(self, conversation_id: str) -> tuple[talk.SpokenLine, ...]:

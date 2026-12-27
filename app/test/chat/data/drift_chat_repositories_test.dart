@@ -685,6 +685,67 @@ void main() {
       expect((await messages.listPage('other')).single.spokenLines, [asked]);
     });
 
+    test('should preview what the voice said at the end of a call, unless '
+        'there is a newer message', () async {
+      const asked = (isUser: true, isRequest: true, text: 'Find a train');
+      const answered = (isUser: false, isRequest: false, text: 'Have  fun! 🚆');
+      final previews = <String?>[];
+      for (final (id, content) in [(4, 'At 9'), (5, 'At 10')]) {
+        await localStore.recordServerMessage(
+          IncomingChatMessage(
+            conversationId: 'trip',
+            serverMessageId: id,
+            role: ChatMessageRole.assistant,
+            content: content,
+            createdAt: _utc(id),
+          ),
+        );
+        await localStore.applySpokenLines(
+          const ChatSpokenLinesEvent(
+            conversationId: 'trip',
+            messageId: 4,
+            lines: [asked, answered],
+          ),
+        );
+        final trip = await conversations.findById('trip');
+        previews.add(trip!.latestMessagePreview);
+      }
+
+      expect(previews, ['Have fun! 🚆', 'At 10']);
+    });
+
+    test('should keep the preview of an unsent message when the end of a call '
+        'arrives', () async {
+      await localStore.recordServerMessage(
+        IncomingChatMessage(
+          conversationId: 'trip',
+          serverMessageId: 4,
+          role: ChatMessageRole.assistant,
+          content: 'At 9',
+          createdAt: _utc(4),
+        ),
+      );
+      await localStore.enqueueLocalMessage(
+        OutboxMessage(
+          clientMessageId: 'out-1',
+          conversationId: 'trip',
+          text: 'And back?',
+          createdAt: _utc(5),
+        ),
+      );
+
+      await localStore.applySpokenLines(
+        const ChatSpokenLinesEvent(
+          conversationId: 'trip',
+          messageId: 4,
+          lines: [(isUser: false, isRequest: false, text: 'Have fun!')],
+        ),
+      );
+
+      final trip = await conversations.findById('trip');
+      expect(trip?.latestMessagePreview, 'And back?');
+    });
+
     test(
       'should reconcile multiple steering messages folded into one turn',
       () async {

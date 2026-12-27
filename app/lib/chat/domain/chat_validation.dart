@@ -81,16 +81,22 @@ String _normalizeTitleText(String raw) {
   return stripped.replaceAll(_whitespaceCollapsePattern, ' ').trim();
 }
 
+/// What the voice said last, unless Hermes was asked something since.
+String? newestVoiceAnswer(List<SpokenLine> lines) {
+  final line = lines.reversed
+      .where((line) => line.isRequest || !line.isUser)
+      .firstOrNull;
+  return line == null || line.isRequest ? null : line.text;
+}
+
 String messagePreviewSource(
   String content,
   List<AttachmentMetadata> files, {
   List<SpokenLine> spokenLines = const [],
 }) {
+  if (newestVoiceAnswer(spokenLines) case final answer?) return answer;
   if (content.trim().isNotEmpty) return content;
-  if (files.isEmpty) {
-    return spokenLines.where((line) => line.isUser).firstOrNull?.text ??
-        'Stopped';
-  }
+  if (files.isEmpty) return spokenLines.lastOrNull?.text ?? 'Stopped';
   return isVoiceMessage(content, files) ? 'Voice message' : files.first.name;
 }
 
