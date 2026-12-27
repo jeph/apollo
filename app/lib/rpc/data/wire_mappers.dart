@@ -267,6 +267,7 @@ RpcStepKind _stepKindFromWire(WireStepKind kind) {
   return switch (kind) {
     WireStepKind.THOUGHT => RpcStepKind.thought,
     WireStepKind.TOOL => RpcStepKind.tool,
+    WireStepKind.STATUS => RpcStepKind.status,
   };
 }
 

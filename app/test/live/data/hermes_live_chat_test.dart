@@ -1013,7 +1013,7 @@ There is a file in the chat: times.csv.''',
       );
     });
 
-    test('should appear at once in other chats and for passing remarks from '
+    test('should appear at once in other chats, but not for a status from '
         'Hermes', () async {
       final call = await _Call.start();
       final shown = call.collectNotices();
@@ -1026,7 +1026,7 @@ There is a file in the chat: times.csv.''',
         ChatIncomingMessageEvent(_answered(null, 'Retrying.'), eventId: 'note'),
       ]);
 
-      expect(shown, ['reply', 'note']);
+      expect(shown, ['reply']);
     });
 
     test('should leave a told failure alone', () async {

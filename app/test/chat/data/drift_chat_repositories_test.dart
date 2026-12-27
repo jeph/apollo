@@ -275,6 +275,73 @@ void main() {
       expect(oldestPage.map((m) => m.serverMessageId), equals([1]));
     });
 
+    group('statuses', () {
+      ActivityStep status(String id, String text) => ActivityStep(
+        stepId: id,
+        kind: ActivityStepKind.status,
+        status: ActivityStepStatus.completed,
+        text: text,
+      );
+      const search = ActivityStep(
+        stepId: 'search',
+        kind: ActivityStepKind.tool,
+        status: ActivityStepStatus.completed,
+        toolName: 'web_search',
+      );
+
+      test('should load with their message in order, without counting as '
+          'steps', () async {
+        final steps = [
+          status('one', '💭 Hindsight — recalled "3" memories'),
+          search,
+          status('two', '⚠️ Model fallback: 東京'),
+        ];
+        final saved = await messages.upsert(
+          IncomingChatMessage(
+            conversationId: 'trip',
+            serverMessageId: 1,
+            role: ChatMessageRole.assistant,
+            content: 'Done',
+            createdAt: _utc(1),
+            steps: steps,
+          ),
+        );
+
+        final shown = (await messages.listPage('trip')).single;
+
+        expect(shown, saved);
+        expect(shown.statuses, [steps.first.text, steps.last.text]);
+        expect(shown.stepCount, 1);
+        expect(await messages.listSteps(shown.localId!), steps);
+      });
+
+      test('should leave the preview and unread state alone when sent outside '
+          'of a turn', () async {
+        final before = Conversation(
+          id: 'trip',
+          latestMessageId: 1,
+          lastReadMessageId: 1,
+          latestMessagePreview: 'Done',
+          updatedAt: _utc(1),
+        );
+        await db.saveConversation(before);
+
+        final shown = await localStore.recordServerMessage(
+          IncomingChatMessage(
+            conversationId: 'trip',
+            role: ChatMessageRole.assistant,
+            content: '',
+            createdAt: _utc(2),
+            steps: [status('one', '🌐 Network back')],
+          ),
+        );
+
+        expect(shown.statuses, ['🌐 Network back']);
+        expect(shown.stepCount, 0);
+        expect(await conversations.findById('trip'), before);
+      });
+    });
+
     group('reading saved history forward', () {
       IncomingChatMessage incoming(
         int? id, {

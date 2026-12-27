@@ -49,6 +49,7 @@ class MessageRole(enum.StrEnum):
 class StepKind(enum.StrEnum):
     THOUGHT = "thought"
     TOOL = "tool"
+    STATUS = "status"
 
 
 class StepStatus(enum.StrEnum):

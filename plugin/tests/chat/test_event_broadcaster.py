@@ -152,7 +152,7 @@ class TestSessionEventHubAndPublisher:
             ]
         }
 
-    async def test_should_keep_missed_activity_through_a_status_notice(self) -> None:
+    async def test_should_keep_missed_activity_through_a_user_message(self) -> None:
         hub = event_broadcaster.SessionEventHub()
         publisher = event_broadcaster.RpcChatEventPublisher(
             hub, invalidate=lambda _id: None
@@ -168,7 +168,7 @@ class TestSessionEventHubAndPublisher:
         await publisher.publish_step(activity.StepEvent("trip", step))
         await publisher.publish_message(
             chat_domain.ChatMessageEvent(
-                "trip", chat_domain.MessageRole.ASSISTANT, "Model fallback", 2
+                "trip", chat_domain.MessageRole.USER, "Also check trains", 2
             )
         )
         assert [method for method, _ in phone.events] == [rpc_domain.EVENT_MESSAGE]

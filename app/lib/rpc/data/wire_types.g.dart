@@ -2948,7 +2948,8 @@ enum WireSpeaker {
 
 enum WireStepKind {
   THOUGHT('thought'),
-  TOOL('tool');
+  TOOL('tool'),
+  STATUS('status');
 
   const WireStepKind(this.value);
   final String value;
@@ -2956,6 +2957,7 @@ enum WireStepKind {
   factory WireStepKind.fromJson(Object? json) => switch (json) {
     'thought' => WireStepKind.THOUGHT,
     'tool' => WireStepKind.TOOL,
+    'status' => WireStepKind.STATUS,
     _ => throw const FormatException('Invalid WireStepKind'),
   };
 }

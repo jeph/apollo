@@ -10,6 +10,7 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_widgets.dart';
+import 'package:apollo/chat/presentation/activity/status_chips.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_card.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_connection_banner.dart';
@@ -511,7 +512,7 @@ class _ConversationScreenState()
       ),
       _LiveActivityTailRow(:final steps, :final activePrompt) => Padding(
         key: _liveActivityKey,
-        padding: EdgeInsets.only(top: isFirst ? 0 : 12),
+        padding: EdgeInsets.only(top: isFirst ? 0 : 16),
         child: SelectionContainer.disabled(
           child: LiveActivityLine(
             key: ValueKey(widget.conversation?.id),
@@ -1860,11 +1861,14 @@ class const _PersistedMessageBlock({
               loadSteps: loadActivitySteps,
             ),
           );
+    final statuses = message.statuses;
+    final statusChips = statuses.isEmpty ? null : StatusChips(statuses);
     return switch (message.role) {
       ChatMessageRole.user => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 16,
         children: [
+          ?statusChips,
           ?activity,
           _UserMessage(
             parts: message.steeringParts.isEmpty
@@ -1879,6 +1883,7 @@ class const _PersistedMessageBlock({
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
+          ?statusChips,
           ?activity,
           if (message.content.isNotEmpty) _reply(),
           if (isVoiceMessage(message.content, message.attachments))

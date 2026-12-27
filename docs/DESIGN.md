@@ -50,7 +50,7 @@ App  <-- Noise, end to end -->  Hermes plugin
 - The Apollo plugin records messages accepted from the app and replies delivered through the gateway, including slash commands and their responses. It assigns each message a permanent ID before broadcasting it. New devices and reinstalls fetch this same history.
 - Hermes manages model context, routing and session titles. Its internal prompts, summaries and tool transcripts never become chat messages. Changing model context with `/undo` or `/retry` leaves delivered messages in chat.
 - The app caches history and queues unsent messages. The relay stores no history. Devices can fetch missed messages when the plugin is online.
-- Pending guidance stays separate until Hermes applies it. Typing progress and status notices are transient. Read positions and reply notifications use the same message IDs as chat history.
+- Pending guidance stays separate until Hermes applies it. Typing progress is transient, and so is a [status](#statuses) outside of a turn. Read positions and reply notifications use the same message IDs as chat history.
 
 
 ### Conversations and Hermes sessions
@@ -589,6 +589,15 @@ The plugin declares the relay setting in `plugin.yaml`. Paired phones authentica
 - When the user interrupts or stops Hermes, the part of the reply that already arrived stays in the chat with its steps, above the message that interrupted it. Hermes keeps the same text in its context. It counts as unfinished, so it sends no notification and Live does not read it out.
 - Hermes ends a stopped turn before the tools it was running. Those that still finish are corrected in the saved activity. The others show "Stopped before it finished".
 - Hermes says when a script starts a tool, but not when that tool finishes. The plugin settles those steps, without a duration, when the script ends. If the script failed or was stopped, its report tells whether its last tool was cut off.
+
+### Statuses
+
+- Hermes also says things about itself while it works. Examples are that it recalled memories, switched to a fallback model, is waiting for the network, or needs `/compress`.
+- Hermes sends these through `send_or_update_status`, apart from its replies. That call is how the plugin knows them. It never looks at their wording.
+- Each one is a full-width chip above the activity line, in the order they arrived, with its whole text. It is a step of its own kind, so it is saved with the turn. It doesn't count as a step in "Done · 5 steps" or show in the list under it.
+- An emoji at the start of the text becomes the chip's icon. Without one, the chip shows an info icon.
+- A status never sends a notification, makes a chat unread or changes its preview, and Live does not read it out.
+- A status that arrives outside of a turn, or after the turn's reply, shows in the chat of the connected apps but isn't in the history. If you stop a turn that had nothing but statuses, it leaves nothing behind.
 
 ### Rendering
 

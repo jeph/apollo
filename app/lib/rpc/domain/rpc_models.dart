@@ -42,7 +42,7 @@ enum RpcMessageRole { user, assistant }
 
 enum RpcConversationAction { updated, deleted }
 
-enum RpcStepKind { thought, tool }
+enum RpcStepKind { thought, tool, status }
 
 enum RpcStepStatus { running, completed, failed }
 

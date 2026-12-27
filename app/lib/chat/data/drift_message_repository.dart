@@ -12,6 +12,7 @@ import 'package:apollo/shared/crypto/sha256_digest.dart';
 import 'package:apollo/shared/utc_epoch.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:drift/drift.dart';
+import 'package:drift/extensions/json1.dart';
 
 typedef DatabaseTask<T> = Future<T> Function(ApolloDatabase db);
 typedef DatabaseTaskRunner = Future<T> Function<T>(
@@ -254,7 +255,8 @@ final class DriftMessageRepository(
     });
   }
 
-  Future<int> _upsertSingle(IncomingChatMessage message) async {
+  Future<void> _syncConversation(IncomingChatMessage message) async {
+    if (message.isOnlyStatus) return;
     await syncConversationActivity(
       _db,
       conversationId: message.conversationId,
@@ -266,6 +268,10 @@ final class DriftMessageRepository(
       activityAt: message.createdAt,
       serverMessageId: message.serverMessageId,
     );
+  }
+
+  Future<int> _upsertSingle(IncomingChatMessage message) async {
+    await _syncConversation(message);
 
     final existing = await _resolveExistingRow(message);
     final body = messageBodyToStorage(message);
@@ -539,7 +545,13 @@ final class DriftMessageRepository(
     List<int> localIds,
   ) async {
     final steps = _db.activityStepsTable;
-    final stepCount = steps.localId.count();
+    final isStatus = steps.kind.equals(ActivityStepKind.status.name);
+    final stepCount = steps.localId.count(filter: isStatus.not());
+    final statuses = jsonGroupArray(
+      steps.textContent,
+      filter: isStatus,
+      orderBy: OrderBy([OrderingTerm.asc(steps.stepOrder)]),
+    );
     final revision = steps.localId.max();
     final firstStepId = steps.stepId.max(filter: steps.stepOrder.equals(0));
     final activity = <int, StoredActivity>{};
@@ -556,15 +568,17 @@ final class DriftMessageRepository(
                   firstStepId,
                   stepCount,
                   revision,
+                  statuses,
                 ])
                 ..where(steps.messageLocalId.isIn(ids))
                 ..groupBy([steps.messageLocalId]))
               .get();
       for (final row in rows) {
-        activity[row.read(steps.messageLocalId)!] = (
+        activity[row.read(steps.messageLocalId)!] = StoredActivity(
           firstStepId: row.read(firstStepId)!,
           stepCount: row.read(stepCount)!,
           revision: row.read(revision)!,
+          statuses: statusesFromJson(row.read(statuses)!),
         );
       }
     }

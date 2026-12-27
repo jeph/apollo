@@ -77,6 +77,9 @@ ActivityStepsTableCompanion activityStepToCompanion({
   );
 }
 
+List<String> statusesFromJson(String encoded) =>
+    (jsonDecode(encoded) as List<Object?>).cast<String>();
+
 String? encodeMessageAttachments(List<ChatAttachment> attachments) {
   if (attachments.isEmpty) return null;
   return jsonEncode([

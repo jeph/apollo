@@ -8,6 +8,7 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_detail_sheet.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
+import 'package:apollo/chat/presentation/activity/status_chips.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_card.dart';
 import 'package:apollo/chat/presentation/chat_visibility.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
@@ -79,6 +80,22 @@ class const LiveActivityLine({
 
   @override
   Widget build(BuildContext context) {
+    final activity = _buildActivity(context);
+    return VisibleChatBuilder(
+      listenable: steps,
+      select: () => steps.value.statuses.length,
+      builder: (_) {
+        final statuses = steps.value.statuses;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [if (statuses.isNotEmpty) StatusChips(statuses), activity],
+        );
+      },
+    );
+  }
+
+  Widget _buildActivity(BuildContext context) {
     return _ExpandableActivitySection(
       key: const ValueKey<String>('live-activity-line'),
       conversationId: conversationId,
@@ -324,7 +341,11 @@ class _ExpandableActivitySectionState()
     if (step != null) selected.value = step;
   }
 
+  int get _stepCount =>
+      widget.stepCount ?? widget.steps.value.withoutStatuses.length;
+
   _ExpansionId? get _expansionId {
+    if (_stepCount == 0) return null;
     final firstStepId =
         widget.firstStepId ?? widget.steps.value.firstOrNull?.stepId;
     if (firstStepId == null) return null;
@@ -337,8 +358,7 @@ class _ExpandableActivitySectionState()
         PageStorage.of(context).readState(context, identifier: id) != null;
   }
 
-  double get _stepsHeight =>
-      _ActivityStepRow.height * (widget.stepCount ?? widget.steps.value.length);
+  double get _stepsHeight => _ActivityStepRow.height * _stepCount;
 
   void _toggleExpanded() {
     final expanded = !_expanded;
@@ -400,7 +420,7 @@ class _ExpandableActivitySectionState()
     if (steps.isEmpty) return SizedBox(height: _stepsHeight);
     widget.onShowSteps?.call(steps);
     return ActivityStepList(
-      steps: steps,
+      steps: steps.withoutStatuses,
       selectedStepId: _selectedStep?.value.stepId,
       onSelectStep: _openStep,
     );

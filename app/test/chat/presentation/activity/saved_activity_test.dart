@@ -23,17 +23,23 @@ ActivityStep _search(String id, {String result = 'Osteria Lume 🍝'}) =>
       result: result,
     );
 
-ChatMessage _answer(int id, {int steps = 0, int revision = 1}) => ChatMessage(
+ChatMessage _answer(
+  int id, {
+  int steps = 0,
+  int revision = 1,
+  List<String> statuses = const [],
+}) => ChatMessage(
   localId: id,
   conversationId: 'dinner',
   serverMessageId: id,
   role: ChatMessageRole.assistant,
   content: 'Answer $id',
   createdAt: _time.add(Duration(minutes: id)),
-  storedActivity: (
+  storedActivity: StoredActivity(
     firstStepId: 'first-of-$id',
     stepCount: steps,
     revision: revision,
+    statuses: statuses,
   ),
 );
 
@@ -109,6 +115,28 @@ void main() {
       await tester.pump();
       expect(find.text('Searched the web'), findsNWidgets(2));
       expect(loads, [2]);
+    });
+
+    testWidgets('should show statuses above the answer without loading '
+        'steps', (tester) async {
+      await show(tester, [
+        _answer(1, statuses: ['💭 Recalled 3 memories']),
+        _answer(2, steps: 1, statuses: ['🌐 Network back']),
+      ]);
+
+      final tops = [
+        for (final text in [
+          'Recalled 3 memories',
+          'Answer 1',
+          'Network back',
+          'Done · 1 step',
+          'Answer 2',
+        ])
+          tester.getTopLeft(find.text(text, findRichText: true)).dy,
+      ];
+      expect(tops, [...tops]..sort());
+      expect(find.byType(CompletedActivityFold), findsOneWidget);
+      expect(loads, isEmpty);
     });
 
     testWidgets('should start loading when pressed, so that expanding shows '

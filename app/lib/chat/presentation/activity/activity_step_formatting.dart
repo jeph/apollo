@@ -104,11 +104,13 @@ const int _maxDisplayedResultItems = 8;
 
 bool hasNonEmptyText(String? value) => value != null && value.trim().isNotEmpty;
 
-ActivityStep? resolveCurrentLiveActivityStep(List<ActivityStep> steps) =>
-    steps.reversed
-        .where((step) => step.status == ActivityStepStatus.running)
-        .firstOrNull ??
-    steps.lastOrNull;
+ActivityStep? resolveCurrentLiveActivityStep(List<ActivityStep> steps) {
+  final activity = steps.withoutStatuses;
+  return activity.reversed
+          .where((step) => step.status == ActivityStepStatus.running)
+          .firstOrNull ??
+      activity.lastOrNull;
+}
 
 ScreenLook? resolveScreenLook(ActivityStep step) {
   if (step.toolName != lookAtScreenToolName) return null;

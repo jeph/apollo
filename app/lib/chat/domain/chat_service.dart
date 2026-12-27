@@ -1491,6 +1491,14 @@ final class ChatService({
     messages.forEach(_startOutboxSend);
   }
 
+  Future<void> _recordStatus(IncomingChatMessage message) async {
+    final chat = await _conversations.findById(message.conversationId);
+    if (chat == null) return;
+    _recordedMessagesController.add(
+      await _localStore.recordServerMessage(message),
+    );
+  }
+
   void _startOutboxSend(OutboxMessage message) {
     final done = dispatchOutboxMessage(message).whenComplete(() {
       _outboxSends.remove(message.conversationId);
@@ -2019,6 +2027,8 @@ final class ChatService({
             _readPositions.add({inboxConversationId: through});
           }
         }
+      case ChatIncomingMessageEvent(:final message) when message.isOnlyStatus:
+        await _recordStatus(message);
       case ChatIncomingMessageEvent(:final message):
         _duringSync?.conversationIds.add(message.conversationId);
         if (message.serverMessageId case final id?) {

@@ -2,6 +2,7 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_detail_sheet.dart';
+import 'package:apollo/chat/presentation/activity/activity_step_widgets.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -285,6 +286,55 @@ void main() {
       await thought(tester, 'trip', 'next', 'Now compare prices.');
       expect(inChat('Thinking'), findsOneWidget);
       expect(inList('Thinking'), findsOneWidget);
+    });
+
+    testWidgets('should show statuses above the current step and only in the '
+        'chat', (tester) async {
+      Future<void> status(String id, String text) => hermes(
+        tester,
+        ChatStepEvent(
+          conversationId: 'trip',
+          step: ActivityStep(
+            stepId: id,
+            kind: ActivityStepKind.status,
+            status: ActivityStepStatus.completed,
+            text: text,
+          ),
+        ),
+      );
+      await launch(tester, _wide);
+      await openChat(tester, 'trip');
+      await turn(tester, 'trip', ChatTurnStatus.started);
+
+      await status('recall', '💭 Hindsight — recalled relevant memory');
+      const recall = 'Hindsight — recalled relevant memory';
+      expect(inChat(recall), findsOneWidget);
+      expect(inChat('Thinking'), findsOneWidget);
+      expect(inList('Hermes is working...'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(LiveActivityLine),
+          matching: find.byIcon(Icons.keyboard_arrow_down_rounded),
+        ),
+        findsNothing,
+      );
+
+      await search(tester, 'trip', 'tool', 'kyoto');
+      await status('fallback', '⚠️ Model fallback');
+      const label = 'Searching the web for kyoto';
+      expect(inList(label), findsOneWidget);
+      expect(inList('Model fallback'), findsNothing);
+      final tops = [
+        for (final text in [recall, 'Model fallback', label])
+          tester.getTopLeft(inChat(text)).dy,
+      ];
+      expect(tops, [...tops]..sort());
+
+      await tester.tap(inChat(label));
+      await tester.pumpAndSettle();
+      expect(stepRow('tool'), findsOneWidget);
+      expect(stepRow('recall'), findsNothing);
+      expect(stepRow('fallback'), findsNothing);
     });
 
     testWidgets('should keep the reading position when a step joins an open '

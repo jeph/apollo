@@ -17,9 +17,7 @@ final class HeldNotices() {
   }
 
   bool hold(Notice notice) {
-    if (notice.conversationId != _conversationId || !notice.canBeTold) {
-      return false;
-    }
+    if (notice.conversationId != _conversationId) return false;
     _notices[notice.eventId] = notice;
     return true;
   }

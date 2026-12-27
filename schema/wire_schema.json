@@ -3392,7 +3392,8 @@
     "WireStepKind": {
       "enum": [
         "thought",
-        "tool"
+        "tool",
+        "status"
       ],
       "title": "WireStepKind",
       "type": "string"

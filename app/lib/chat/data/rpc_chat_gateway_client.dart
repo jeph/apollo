@@ -745,6 +745,7 @@ final class RpcChatGatewayClient({
       kind: switch (step.kind) {
         RpcStepKind.thought => ActivityStepKind.thought,
         RpcStepKind.tool => ActivityStepKind.tool,
+        RpcStepKind.status => ActivityStepKind.status,
       },
       status: switch (step.status) {
         RpcStepStatus.running => ActivityStepStatus.running,

@@ -224,8 +224,8 @@ final class ChatFollower({
     if (message.serverMessageId case final id?) _markKnown(id);
   }
 
-  /// Messages without an ID never get here. They are passing remarks from
-  /// Hermes, such as that it is trying again.
+  /// Messages without an ID never get here. They are statuses from Hermes, such
+  /// as that it is trying again.
   void _onReply(int id, IncomingChatMessage message) {
     if (_turn?.reply?.serverMessageId == id) {
       _turn?.reply = message;

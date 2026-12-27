@@ -582,7 +582,11 @@ class TestNotifications:
         await app.question()
         await app.publisher.publish_message(
             chat.ChatMessageEvent(
-                "second", chat.MessageRole.ASSISTANT, "Another reply", 101
+                "second",
+                chat.MessageRole.ASSISTANT,
+                "Another reply",
+                101,
+                message_id=3,
             )
         )
         await app.scheduler.advance(1)
@@ -621,6 +625,31 @@ class TestNotifications:
         assert app.sent == []
         assert [event["is_unfinished"] for event in screen.events] == [True]
 
+    @pytest.mark.parametrize("in_turn", [True, False])
+    async def test_should_never_notify_about_a_status(self, *, in_turn: bool) -> None:
+        app = _Harness()
+        screen = _Screen()
+        await app.hub.register(screen)
+        await app.hub.set_visibility(screen, rpc.SessionVisibility("thread"))
+        chats = chat.ChatService(
+            dataclasses.replace(
+                stubs.CHAT,
+                event_publisher=app.publisher,
+                flush_scheduler=app.scheduler,
+                clock=lambda: dt.datetime(2026, 1, 1, tzinfo=dt.UTC),
+            )
+        )
+        if in_turn:
+            await chats.on_turn_started("thread")
+
+        await chats.on_status("thread", "💭 Hindsight — recalled relevant memory")
+        await app.scheduler.advance()
+        await app.scheduler.advance()
+
+        assert app.sent == []
+        assert "Hindsight" in str(screen.events[-1])
+        assert screen.events[-1].get("event_id") is None
+
     async def test_should_cancel_only_persisted_replies_through_the_read_message(
         self,
     ) -> None:
@@ -633,7 +662,6 @@ class TestNotifications:
             ("thread", 7),
             ("thread", 9),
             ("other", 3),
-            ("thread", None),
         ):
             await app.reply(message_id, conversation_id)
         await app.read(7)
@@ -643,7 +671,6 @@ class TestNotifications:
             (domain.Kind.WAITING, "thread"),
             (domain.Kind.REPLY, "thread"),
             (domain.Kind.REPLY, "other"),
-            (domain.Kind.REPLY, "thread"),
         ]
 
     async def test_should_keep_a_newer_reply_pending_when_an_older_read_is_retried(
@@ -667,10 +694,7 @@ class TestNotifications:
             ("tablet", domain.Kind.REPLY),
         ]
 
-    @pytest.mark.parametrize("message_id", [None, 12])
-    async def test_should_accept_an_event_ack_for_a_reply(
-        self, message_id: int | None
-    ) -> None:
+    async def test_should_accept_an_event_ack_for_a_reply(self) -> None:
         app = _Harness()
         screen = _Screen()
         await app.hub.register(screen)
@@ -680,7 +704,7 @@ class TestNotifications:
                 chat.MessageRole.ASSISTANT,
                 "Ready",
                 101,
-                message_id=message_id,
+                message_id=12,
             )
         )
         event_id = screen.events[0]["event_id"]
@@ -968,7 +992,6 @@ class TestLiveCalls:
         await app.reply(1)
         await caller.tell()
 
-        await app.reply(None)
         await app.reply(2, conversation_id="other")
         await app.scheduler.advance()
 
@@ -976,7 +999,7 @@ class TestLiveCalls:
             (push.conversation_id, push.message_id)
             for push in app.sent
             if push.device_id == "device-phone"
-        ] == [("thread", 1), ("thread", None), ("other", 2)]
+        ] == [("thread", 1), ("other", 2)]
 
     async def test_should_not_notify_of_a_prompt_that_was_dealt_with_in_the_call(
         self,

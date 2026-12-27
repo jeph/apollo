@@ -13,6 +13,7 @@ SCRIPT_TOOL_NAME = "execute_code"
 class StepKind(enum.StrEnum):
     THOUGHT = "thought"
     TOOL = "tool"
+    STATUS = "status"
 
 
 class StepStatus(enum.StrEnum):

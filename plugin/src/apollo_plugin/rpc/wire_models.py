@@ -98,6 +98,7 @@ class WireSpeaker(enum.StrEnum):
 class WireStepKind(enum.StrEnum):
     THOUGHT = "thought"
     TOOL = "tool"
+    STATUS = "status"
 
 
 class WireStepStatus(enum.StrEnum):

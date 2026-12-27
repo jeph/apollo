@@ -15,12 +15,7 @@ final class const Notice._(
   final int? messageId,
   final int? afterMessageId,
 }) {
-  bool get isTransient =>
-      messageId == null &&
-      (kind == NoticeKind.failure || kind == NoticeKind.reply);
-
-  /// Replies without an ID are passing remarks from Hermes.
-  bool get canBeTold => kind != NoticeKind.reply || messageId != null;
+  bool get isTransient => kind == NoticeKind.failure;
 
   Notice afterMessage(int id) =>
       Notice._(eventId, conversationId, kind, body, afterMessageId: id);
@@ -36,7 +31,8 @@ final class const Notice._(
     if (id == null || id.isEmpty) return null;
     return switch (event) {
       ChatIncomingMessageEvent(:final message)
-          when message.role == ChatMessageRole.assistant =>
+          when message.role == ChatMessageRole.assistant &&
+              message.serverMessageId != null =>
         Notice._(
           id,
           message.conversationId,

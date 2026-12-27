@@ -446,6 +446,7 @@ class RpcChatEventPublisher:
         event_id = None
         if (
             event.role == chat_domain.MessageRole.ASSISTANT
+            and event.message_id is not None
             and not event.is_failure
             and not event.is_unfinished
             and not event.is_update

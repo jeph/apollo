@@ -82,6 +82,15 @@ def _build_service(
     return service, store, disp, pub, log
 
 
+def _status(number: int, text: str) -> activity.ActivityStep:
+    return activity.ActivityStep(
+        f"status-t{_FIXED_TIME_MS}-{number}",
+        activity.StepKind.STATUS,
+        activity.StepStatus.COMPLETED,
+        text=text,
+    )
+
+
 class TestChatValidation:
     @pytest.mark.parametrize(
         "bad_conversation_id",
@@ -566,26 +575,73 @@ class TestChatService:
             ),
         ]
 
-    async def test_should_keep_status_updates_out_of_history_and_save_direct_sends(
+    async def test_should_save_statuses_with_the_activity_of_their_turn(self) -> None:
+        scheduler = _ManualFlushScheduler()
+        service, _, _, publisher, log = _build_service(scheduler=scheduler)
+
+        await service.on_turn_started("chat", client_message_id="ask")
+        await service.on_status("chat", "💭 Hindsight — recalled 3 memories\n")
+        service.on_tool_start(
+            "chat", activity.ToolStartInput("terminal", tool_call_id="call")
+        )
+        await service.on_status("chat", "⚠️ Model fallback: 東京 → gpt")
+        service.on_tool_finish(
+            "chat", activity.ToolFinishInput("terminal", 5, tool_call_id="call")
+        )
+        await scheduler.run_immediate()
+        live = [event.step for event in publisher.steps]
+        await service.on_assistant_reply(
+            "chat", "Done", reply_to_client_message_id="ask"
+        )
+
+        recalled = _status(1, "💭 Hindsight — recalled 3 memories")
+        fallback = _status(2, "⚠️ Model fallback: 東京 → gpt")
+        running = activity.ActivityStep(
+            "call",
+            activity.StepKind.TOOL,
+            activity.StepStatus.RUNNING,
+            tool_name="terminal",
+        )
+        finished = dataclasses.replace(
+            running, status=activity.StepStatus.COMPLETED, duration_ms=5
+        )
+        assert live == [recalled, running, fallback, finished]
+        assert publisher.messages == list(log.events.values())
+        assert [(event.content, event.steps) for event in publisher.messages] == [
+            ("Done", (recalled, finished, fallback))
+        ]
+
+    async def test_should_show_a_status_without_saving_it_outside_of_a_turn(
         self,
     ) -> None:
         service, _, _, publisher, log = _build_service()
 
-        await service.on_turn_started("chat", client_message_id="thanks")
-        await service.on_assistant_reply("chat", "Recalled relevant memory")
-        await service.on_status("chat", "Memory updated")
+        await service.on_status("chat", "🌐 Network back")
+        await service.on_turn_started("chat", client_message_id="ask")
         await service.on_assistant_reply(
-            "chat", "You're welcome", reply_to_client_message_id="thanks"
+            "chat", "Done", reply_to_client_message_id="ask"
         )
-        assert [(event.content, event.message_id) for event in publisher.messages] == [
-            ("Recalled relevant memory", 1),
-            ("Memory updated", None),
-            ("You're welcome", 2),
+        await service.on_status("chat", "Session is free")
+
+        assert [
+            (event.message_id, event.content, [step.text for step in event.steps or ()])
+            for event in publisher.messages
+        ] == [
+            (None, "", ["🌐 Network back"]),
+            (1, "Done", []),
+            (None, "", ["Session is free"]),
         ]
-        assert list(log.events.values()) == [
-            publisher.messages[0],
-            publisher.messages[2],
-        ]
+        assert list(log.events.values()) == [publisher.messages[1]]
+
+    async def test_should_drop_a_status_after_the_user_stopped_the_turn(self) -> None:
+        service, _, _, publisher, _ = _build_service()
+        await service.on_turn_started("chat", client_message_id="ask")
+        await service.stop_turn("chat", sender=_DEFAULT_SENDER)
+
+        await service.on_status("chat", "⏳ Retrying")
+
+        assert publisher.messages == []
+        assert publisher.steps == []
 
     async def test_should_save_an_immediate_command_reply_after_its_submission(
         self,
@@ -935,6 +991,17 @@ def _run_script_with_tools(
 
 
 class TestUnfinishedReplies:
+    async def test_should_not_save_a_stopped_turn_that_only_had_a_status(self) -> None:
+        service, _, _, publisher, log = _build_service()
+
+        await service.on_turn_started("trip", client_message_id="ask")
+        await service.on_status("trip", "💭 Recalled 3 memories")
+        await service.stop_turn("trip", sender=_DEFAULT_SENDER)
+        await service.on_turn_completed("trip", chat_domain.TurnStatus.FINISHED)
+
+        assert publisher.messages == []
+        assert log.events == {}
+
     async def test_should_keep_the_text_and_activity_of_a_stopped_reply(self) -> None:
         scheduler = _ManualFlushScheduler()
         service, _, _, publisher, log = _build_service(scheduler=scheduler)

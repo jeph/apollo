@@ -1133,19 +1133,30 @@ class ChatService:
 
     async def on_status(self, conversation_id: str, content: str) -> str:
         turn = self._active_turns.get(conversation_id)
-        if turn is not None and self._showing_progress(turn):
-            return f"progress-{self._now_ms()}"
         timestamp = self._now_ms()
-        await self._event_publisher.publish_message(
-            ChatMessageEvent(
-                conversation_id,
-                MessageRole.ASSISTANT,
-                content,
-                timestamp,
-                is_failure=turn is not None and turn.pending_failure is not None,
-            )
+        step = activity.ActivityStep(
+            step_id=(
+                f"status-{timestamp}"
+                if turn is None
+                else _next_turn_step_id(turn, prefix="status")
+            ),
+            kind=activity.StepKind.STATUS,
+            status=activity.StepStatus.COMPLETED,
+            text=activity.truncate_utf8_text(content.strip()),
         )
-        return f"ephemeral-{timestamp}"
+        if turn is not None and not turn.stream_sealed:
+            self._record_and_enqueue_step(turn, step)
+        elif turn is None or not turn.stop_requested:
+            await self._event_publisher.publish_message(
+                ChatMessageEvent(
+                    conversation_id,
+                    MessageRole.ASSISTANT,
+                    "",
+                    timestamp,
+                    steps=(step,),
+                )
+            )
+        return step.step_id
 
     async def on_assistant_reply(
         self,
@@ -1194,7 +1205,8 @@ class ChatService:
     async def _keep_unfinished_reply(self, turn: _ActiveTurnState) -> None:
         steps = tuple(_stop_step(step) for step in await self._finish_activity(turn))
         draft = self._take_draft(turn)
-        if turn.reply is not None or not (draft or steps):
+        has_activity = any(step.kind is not activity.StepKind.STATUS for step in steps)
+        if turn.reply is not None or not (draft or has_activity):
             return
         await self._deliver_reply(turn, self._save_unfinished_reply(turn, draft, steps))
 

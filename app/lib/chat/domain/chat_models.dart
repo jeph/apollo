@@ -22,7 +22,7 @@ enum OutboxMessageStatus { pending, sending, failed }
 
 enum ChatUnreachableReason { relay, hermes }
 
-enum ActivityStepKind { thought, tool }
+enum ActivityStepKind { thought, tool, status }
 
 enum ActivityStepStatus { running, completed, failed }
 
@@ -55,6 +55,18 @@ final class const ActivityStep({
   String toString() =>
       'ActivityStep(stepId: $stepId, kind: $kind, status: $status, '
       'toolName: $toolName, durationMs: $durationMs)';
+}
+
+extension ActivityStepList on List<ActivityStep> {
+  List<String> get statuses => [
+    for (final step in this)
+      if (step.kind == ActivityStepKind.status) ?step.text,
+  ];
+
+  List<ActivityStep> get withoutStatuses => [
+    for (final step in this)
+      if (step.kind != ActivityStepKind.status) step,
+  ];
 }
 
 @immutable
@@ -100,8 +112,19 @@ final class Conversation with ValueEquality {
       'lastReadMessageId: $lastReadMessageId, updatedAt: $updatedAt)';
 }
 
-/// Steps left in storage. Rewriting them changes the revision.
-typedef StoredActivity = ({String firstStepId, int stepCount, int revision});
+/// Steps left in storage. Rewriting them changes the [revision].
+@immutable
+final class const StoredActivity({
+  required final String firstStepId,
+
+  /// Leaves out the [statuses], which show without loading the steps.
+  required final int stepCount,
+  required final int revision,
+  final List<String> statuses = const [],
+}) with ValueEquality {
+  @override
+  List<Object?> get fields => [firstStepId, stepCount, revision, statuses];
+}
 
 @immutable
 final class ChatMessage with ValueEquality {
@@ -153,7 +176,10 @@ final class ChatMessage with ValueEquality {
   /// Null when [storedActivity] says what to load.
   final List<ActivityStep>? steps;
 
-  int get stepCount => storedActivity?.stepCount ?? steps!.length;
+  int get stepCount =>
+      storedActivity?.stepCount ?? steps!.withoutStatuses.length;
+
+  List<String> get statuses => storedActivity?.statuses ?? steps!.statuses;
 
   /// Also the first live step while Hermes was working on this message.
   String? get firstStepId =>
@@ -246,6 +272,13 @@ final class IncomingChatMessage with ValueEquality {
 
   /// The user interrupted or stopped Hermes before it was done.
   final bool isUnfinished;
+
+  /// A status that Hermes sent outside of a turn. It isn't in the history.
+  bool get isOnlyStatus =>
+      role == ChatMessageRole.assistant &&
+      serverMessageId == null &&
+      content.isEmpty &&
+      attachments.isEmpty;
 
   /// A Live call in which Hermes was asked nothing, so it doesn't answer.
   bool get isOnlyTalk =>

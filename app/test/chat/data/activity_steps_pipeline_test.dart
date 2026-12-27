@@ -431,8 +431,53 @@ void main() {
       });
     });
 
-    test('should keep live steps and the draft through a status notice and '
-        'save the steps only with the reply', () async {
+    test('should show a status outside of a turn only in a chat that '
+        'exists', () async {
+      final stack = await TestChatStack.open();
+      final now = stack.clock.now();
+      IncomingChatMessage status(String conversationId) => IncomingChatMessage(
+        conversationId: conversationId,
+        role: ChatMessageRole.assistant,
+        content: '',
+        createdAt: now,
+        steps: const [
+          ActivityStep(
+            stepId: 'status-1',
+            kind: ActivityStepKind.status,
+            status: ActivityStepStatus.completed,
+            text: '🌐 Network back',
+          ),
+        ],
+      );
+      await stack.service.connect(testGatewayTarget());
+      await stack.localStore.recordServerMessage(
+        IncomingChatMessage(
+          conversationId: 'trip',
+          serverMessageId: 1,
+          role: ChatMessageRole.assistant,
+          content: 'Done',
+          createdAt: now,
+        ),
+      );
+      final shown = <List<String>>[];
+      final subscription = stack.service.watchRecordedMessages().listen(
+        (message) => shown.add([message.conversationId, ...message.statuses]),
+      );
+      addTearDown(subscription.cancel);
+
+      stack.gatewayClient
+        ..emitEvent(ChatIncomingMessageEvent(status('deleted')))
+        ..emitEvent(ChatIncomingMessageEvent(status('trip')));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      expect(shown, [
+        ['trip', '🌐 Network back'],
+      ]);
+      expect(await stack.conversations.findById('deleted'), isNull);
+    });
+
+    test('should keep the draft through a status and save it with the other '
+        'steps of the reply', () async {
       final stack = await TestChatStack.open();
       final t0 = stack.clock.now();
       const search = ActivityStep(
@@ -440,6 +485,12 @@ void main() {
         kind: ActivityStepKind.tool,
         status: ActivityStepStatus.completed,
         toolName: 'web_search',
+      );
+      const fallback = ActivityStep(
+        stepId: 'status-1',
+        kind: ActivityStepKind.status,
+        status: ActivityStepStatus.completed,
+        text: '⚠️ Model fallback',
       );
       await stack.service.connect(testGatewayTarget());
       stack.gatewayClient
@@ -454,14 +505,7 @@ void main() {
           const ChatDeltaEvent(conversationId: 'conv-1', delta: 'Three '),
         )
         ..emitEvent(
-          ChatIncomingMessageEvent(
-            IncomingChatMessage(
-              conversationId: 'conv-1',
-              role: ChatMessageRole.assistant,
-              content: 'Model fallback',
-              createdAt: t0.add(const Duration(seconds: 1)),
-            ),
-          ),
+          const ChatStepEvent(conversationId: 'conv-1', step: fallback),
         )
         ..emitEvent(
           const ChatDeltaEvent(conversationId: 'conv-1', delta: 'spots'),
@@ -469,7 +513,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 20));
 
       expect(stack.service.liveActivitySteps, {
-        'conv-1': [search],
+        'conv-1': [search, fallback],
       });
       expect(stack.service.streamingDrafts['conv-1'], 'Three spots');
 
@@ -481,7 +525,7 @@ void main() {
             role: ChatMessageRole.assistant,
             content: 'Three spots',
             createdAt: t0.add(const Duration(seconds: 2)),
-            steps: const [search],
+            steps: const [search, fallback],
           ),
         ),
       );
@@ -496,8 +540,7 @@ void main() {
             message.content: await stack.messages.listSteps(message.localId!),
         },
         {
-          'Model fallback': <ActivityStep>[],
-          'Three spots': [search],
+          'Three spots': [search, fallback],
         },
       );
     });
