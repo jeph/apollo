@@ -6,6 +6,10 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 const _channelName = 'oai-events';
 
+/// The first connection of the app fixes these for all later ones. WARP saves
+/// round trips, and either side can do without it.
+const _librarySettings = {'enableWARP': true};
+
 /// The phone finds a new way to the provider by itself after a change of
 /// network. The offer needs no addresses, because the provider only answers.
 const _connectionSettings = {
@@ -35,6 +39,7 @@ final class WebRtcVoiceLine._(
     required EventChannel microphoneLoudness,
     required EventChannel voiceLoudness,
   }) => _during('open', () async {
+    await WebRTC.initialize(options: _librarySettings);
     final line = WebRtcVoiceLine._(
       await createPeerConnection(_connectionSettings),
       microphoneLoudness,
