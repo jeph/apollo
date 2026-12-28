@@ -31,14 +31,15 @@ In Live you talk with an OpenAI voice in real time. It handles small talk itself
 
 ### Headset button
 
-The assistant button of a Bluetooth headset can start a call, with the phone in your pocket. Press it again to hang up. This has only been tried with a simulated headset so far, so it may not work with yours.
+The assistant button of a Bluetooth headset can start a call, with the phone in your pocket. Press it again to hang up. A short sound says that Apollo got the press, and a second one that it listens. It works with the Sony WH-1000XM6. Other headsets haven't been tried yet.
 
 1. Make one Live call on the phone first, for Apollo's introduction and the microphone.
 2. Turn on **Headset button** in **Settings → Assistant → Live** and allow "Nearby devices".
 3. In the headset's own app, let the button call the phone's assistant, not Google Assistant, Alexa or ChatGPT.
 4. Press the button. If Android asks what to open, choose Apollo and **Always**.
 
-- Wait for the sound that says Apollo listens, about two seconds after the press. Two other sounds say that the call has ended or that there was a problem. Open the assistant to see what the problem was.
+- If nothing happens after setting it up, disconnect the headset and connect it again.
+- Wait for the sound that says Apollo listens, one to four seconds after the press. Two other sounds say that the call has ended or that there was a problem. Open the assistant to see what the problem was.
 - Every call starts a new chat.
 - The call also ends when it's quiet for [as long as you chose](#hang-up), two minutes at first, when the headset disconnects and when somebody calls you. Hermes finishes what it's doing.
 - **Use while locked** also lets the button work on a locked phone. Anyone with your headset can then ask Hermes and hear the answers. Approvals, your screen and phone control still need the phone unlocked.
@@ -400,7 +401,7 @@ Run from 2026-12-23 to 2026-12-26 on Android 17 emulators, with a real Hermes an
 | Live, screen | Asked about the screen during a call, Hermes looked and the voice told its answer. In real calls, the voice handed over every question about the screen without guessing or asking to be shown it |
 | Live, interruptions | A phone call and another app's sound paused the call. It went on by itself after the phone call and with a tap after the sound, also when the other app had taken the sound only for a while or took it right back. A tap didn't take it from a phone call. After a few seconds offline, the same call went on |
 | Live, ending | The X, the power button and the notification ended calls. A quiet call ended after two minutes, but not while Hermes worked or other sound played |
-| Live, headset button | On Android 16 with a simulated headset, a press started a call and another one ended it, also with the phone locked and with Apollo not running. The [plan](HEADSET_BUTTON_PLAN.md#tested) lists every case. No real headset has been tried |
+| Live, headset button | On Android 16 with a simulated headset, a press started a call and another one ended it, also with the phone locked and with Apollo not running. The [plan](HEADSET_BUTTON_PLAN.md#tested) lists every case. It also worked with a Sony WH-1000XM6 on Android 17 |
 | Live, OpenAI's voice | Real calls ran from scripts and with the whole app. The voice told results by itself, and Apollo noticed when it hadn't |
 | Screen | Hermes looked at Chrome in 0.2 seconds. Apollo was not in the picture. An app that blocks screenshots was reported as blocked |
 | Screen, from the bubble | On Android 16 and 17, Hermes looked at the home screen and at Chrome with its keyboard open in about 0.1 seconds. No Apollo bubble was in the picture and typing went on. Nothing was shared with the phone locked, the screen off or Apollo in front |
@@ -440,7 +441,7 @@ Run from 2026-12-23 to 2026-12-26 on Android 17 emulators, with a real Hermes an
 ## Still to test
 
 - Live on a physical phone: whether the voice hears itself over the speaker, headphones and Bluetooth, real voices, accents and background noise.
-- The headset button with a real headset: whether the voice hears you through its microphone, and whether the second press hangs up.
+- The headset button with other real headsets than the Sony WH-1000XM6.
 - Starting Live with the plugin's own ChatGPT sign-in. The tests used other ways to reach OpenAI.
 - Battery and data use of long calls.
 - What happens when the ChatGPT allowance runs out during a call.

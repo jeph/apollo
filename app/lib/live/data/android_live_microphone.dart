@@ -4,6 +4,8 @@ import 'package:apollo/live/domain/live_microphone.dart';
 import 'package:apollo/shared/microphone.dart';
 import 'package:flutter/services.dart';
 
+const _unavailable = LiveMicrophoneRefused(LiveMicrophoneRefusal.unavailable);
+
 final class AndroidLiveMicrophone(
   final MethodChannel _channel,
   final Microphone _microphone, {
@@ -32,14 +34,14 @@ final class AndroidLiveMicrophone(
           claim.release();
         }
       };
-      final refusal = await _start(events);
+      final event = await _start(events);
       if (_held != events) return;
-      if (refusal == null) {
-        events.add(const LiveMicrophoneStarted());
+      if (event case LiveMicrophoneRefused(:final reason)) {
+        _held = null;
+        _refuse(events, reason);
         return;
       }
-      _held = null;
-      _refuse(events, refusal);
+      events.add(event);
     };
     return events.stream;
   }
@@ -47,18 +49,22 @@ final class AndroidLiveMicrophone(
   @override
   Future<void> resume() => _channel.invokeMethod<void>('resume');
 
-  Future<LiveMicrophoneRefusal?> _start(
+  Future<LiveMicrophoneEvent> _start(
     StreamController<LiveMicrophoneEvent> events,
   ) async {
     try {
       await _pausePlayback();
-      if (_held != events) return null;
-      final reason = await _channel.invokeMethod<String>('start');
-      if (reason == null) return null;
-      return LiveMicrophoneRefusal.values.asNameMap()[reason] ??
-          LiveMicrophoneRefusal.unavailable;
+      if (_held != events) return _unavailable;
+      return switch (await _channel.invokeMethod<String>('start')) {
+        null => const LiveMicrophoneStarted(),
+        'opening' => const LiveMicrophoneOpening(),
+        final reason => LiveMicrophoneRefused(
+          LiveMicrophoneRefusal.values.asNameMap()[reason] ??
+              LiveMicrophoneRefusal.unavailable,
+        ),
+      };
     } on PlatformException {
-      return LiveMicrophoneRefusal.unavailable;
+      return _unavailable;
     }
   }
 
@@ -78,6 +84,12 @@ final class AndroidLiveMicrophone(
 
   Future<void> _receive(MethodCall call) async {
     switch ((call.method, call.arguments)) {
+      case ('opened', null):
+        _held?.add(const LiveMicrophoneStarted());
+      case ('failed', null):
+        final events = _held;
+        _held = null;
+        if (events != null) _refuse(events, _unavailable.reason);
       case ('interrupted', null):
         _held?.add(const LiveMicrophoneInterrupted());
       case ('resumed', null):

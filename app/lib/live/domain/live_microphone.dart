@@ -6,6 +6,10 @@ enum LiveMicrophoneRefusal { permission, inUse, call, unavailable }
 @immutable
 sealed class const LiveMicrophoneEvent();
 
+/// The call may connect, but the microphone of the headset isn't open yet.
+/// [LiveMicrophoneStarted] or [LiveMicrophoneRefused] follows.
+final class const LiveMicrophoneOpening() extends LiveMicrophoneEvent;
+
 final class const LiveMicrophoneStarted() extends LiveMicrophoneEvent;
 
 final class const LiveMicrophoneRefused(final LiveMicrophoneRefusal reason)

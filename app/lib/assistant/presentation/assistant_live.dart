@@ -82,6 +82,7 @@ final class AssistantLive({
   final _liveTalk = ValueNotifier<LiveTalk?>(null);
   LiveChat? _talkingChat;
   bool _isTalkSaved = false;
+  LiveChat? _savingChat;
   LiveSession? _session;
   bool _isTelling = false;
   double _microphoneLevel = 0;
@@ -145,6 +146,9 @@ final class AssistantLive({
   BubbleLook? get look => _isOn
       ? (_session?.state ?? LiveIdle(isMuted: _startsMuted)).bubble
       : null;
+
+  /// The last call may still become a chat of its own.
+  bool get isSaving => _savingChat != null;
 
   String? get conversationId => _session?.conversationId;
 
@@ -461,6 +465,7 @@ final class AssistantLive({
     });
     try {
       final end = await session.run();
+      if (!_isDismissed) _savingChat = chat;
       unawaited(
         _followSaving(chat, _isDismissed ? null : callbacks.onSavedAlone),
       );
@@ -482,6 +487,10 @@ final class AssistantLive({
     final isSavedAlone = await chat.isSavedAlone;
     if (_isDisposed) return;
     if (isSavedAlone) onSavedAlone?.call(chat.conversationId);
+    if (_savingChat == chat) {
+      _savingChat = null;
+      _changed();
+    }
     if (_talkingChat != chat) return;
     if (_talk.value.isEmpty) return _talkIn(null);
     _isTalkSaved = true;

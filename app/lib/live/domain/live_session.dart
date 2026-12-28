@@ -123,8 +123,11 @@ final class LiveSession({
 
   void _onMicrophoneEvent(LiveMicrophoneEvent event) {
     switch (event) {
+      case LiveMicrophoneOpening():
+        _call.start(isMicrophoneOpen: false);
       case LiveMicrophoneStarted():
         _call.start();
+        unawaited(_changeSound(_call.microphoneOpened));
       case LiveMicrophoneRefused(:final reason):
         unawaited(_call.hangUp(MicrophoneRefused(reason)));
       case LiveMicrophoneInterrupted():

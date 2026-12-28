@@ -9,9 +9,11 @@ internal enum class Interruption { OTHER_SOUND, PHONE_CALL }
 private const val INSISTING_MS = 3_000L
 
 internal enum class LiveMicrophoneEvent(val wireName: String) {
+    OPENED("opened"),
     INTERRUPTED("interrupted"),
     RESUMED("resumed"),
-    HUNG_UP("hungUp")
+    HUNG_UP("hungUp"),
+    FAILED("failed")
 }
 
 internal interface MicrophoneService {
@@ -77,10 +79,16 @@ internal class LiveMicrophone(
         service.stop()
     }
 
-    fun hangUp() {
+    fun hangUp() = end(LiveMicrophoneEvent.HUNG_UP)
+
+    /** The headset's microphone, which this call has waited for, doesn't open. */
+    fun fail() = end(LiveMicrophoneEvent.FAILED)
+
+    /** The headset's microphone, which this call has waited for, is open. */
+    fun opened() {
         if (!held) return
-        stop()
-        emit(LiveMicrophoneEvent.HUNG_UP)
+        if (interruption == null) audio.resume()
+        emit(LiveMicrophoneEvent.OPENED)
     }
 
     fun resume() {
@@ -89,6 +97,12 @@ internal class LiveMicrophone(
         talksOver = false
         interruption = null
         emit(LiveMicrophoneEvent.RESUMED)
+    }
+
+    private fun end(event: LiveMicrophoneEvent) {
+        if (!held) return
+        stop()
+        emit(event)
     }
 
     private fun onInterruption(reported: Interruption?) {

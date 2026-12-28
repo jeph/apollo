@@ -53,6 +53,58 @@ void main() {
       expect(call.state, const LiveOngoing(phase: LivePhase.listening));
     });
 
+    test('should connect silently before the microphone is open', () async {
+      call.start(isMicrophoneOpen: false);
+      voice.emit(const CallReady());
+
+      expect((voice.isStarted, voice.isMuted), (true, true));
+      expect(call.state, const LiveOngoing());
+    });
+
+    test('should listen once the microphone is open as well', () async {
+      final events = call.events.toList();
+      call.start(isMicrophoneOpen: false);
+      voice.emit(const CallReady());
+
+      await call.microphoneOpened();
+
+      expect(voice.isMuted, isFalse);
+      expect(call.state, const LiveOngoing(phase: LivePhase.listening));
+      await call.hangUp();
+      expect(await events, const [CallReady()]);
+    });
+
+    test('should wait for the call when the microphone opens first', () async {
+      call.start(isMicrophoneOpen: false);
+      await call.microphoneOpened();
+      final beforeReady = call.state;
+
+      voice.emit(const CallReady());
+
+      expect(beforeReady, const LiveOngoing());
+      expect(call.state, const LiveOngoing(phase: LivePhase.listening));
+    });
+
+    test('should stay muted when the user muted it meanwhile', () async {
+      call.start(isMicrophoneOpen: false);
+      await call.setMuted(muted: true);
+
+      await call.microphoneOpened();
+
+      expect(voice.isMuted, isTrue);
+    });
+
+    test('should not hear the user when unmuted before it opens', () async {
+      await call.setMuted(muted: true);
+      call.start(isMicrophoneOpen: false);
+
+      await call.setMuted(muted: false);
+      final beforeItOpens = voice.isMuted;
+      await call.microphoneOpened();
+
+      expect((beforeItOpens, voice.isMuted), (true, false));
+    });
+
     test('should keep the running call when started again', () {
       startAndGetReady();
 

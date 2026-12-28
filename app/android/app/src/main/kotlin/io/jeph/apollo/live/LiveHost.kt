@@ -9,11 +9,14 @@ import io.jeph.apollo.headset.HeadsetHost
 import java.util.Locale
 import java.util.TimeZone
 
+/** The call may connect, but nobody is heard before [LiveMicrophoneEvent.OPENED]. */
+private const val OPENING = "opening"
+
 internal class LiveHost(context: Context, private val headset: () -> HeadsetHost) {
     private var channel: MethodChannel? = null
     val microphone = LiveMicrophone(
         ForegroundMicrophone(context),
-        VoiceCallAudio(context) { headset().isOn },
+        VoiceCallAudio(context, headset),
         SystemClock::elapsedRealtime,
         ::send
     )
@@ -46,25 +49,19 @@ internal class LiveHost(context: Context, private val headset: () -> HeadsetHost
         channel?.setMethodCallHandler(null)
         channel = null
         loudnessChannels.forEach(LoudnessChannel::detach)
-        stop()
-    }
-
-    private fun start(isReady: Boolean, reply: MethodChannel.Result) {
-        if (!isReady) return reply.success(Refusal.UNAVAILABLE.wire())
-        microphone.start { reply.success(it?.wire()) }
-    }
-
-    private fun stop() {
-        headset().forgetCall()
         microphone.stop()
+    }
+
+    private fun start(reply: MethodChannel.Result) = microphone.start { refusal ->
+        reply.success(refusal?.wire() ?: OPENING.takeIf { headset().isOpening })
     }
 
     private fun handle(call: MethodCall, reply: MethodChannel.Result) {
         when (call.method) {
-            "start" -> headset().beforeCall { isReady -> start(isReady, reply) }
+            "start" -> start(reply)
 
             "stop" -> {
-                stop()
+                microphone.stop()
                 reply.success(null)
             }
 

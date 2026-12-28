@@ -15,7 +15,7 @@ internal class HeadsetHost(private val app: ApolloApplication) {
     private val keyguard = requireNotNull(app.getSystemService(KeyguardManager::class.java))
     private val settings = HeadsetSettings(app)
     private val sounds = HeadsetSounds(app)
-    private val link = BluetoothHeadsetLink(app) { session.audioChanged(it) }
+    private val link = BluetoothHeadsetLink(app) { session.audioChanged() }
     private val session: HeadsetSession = HeadsetSession(link, main::schedule, ::onEvent)
     private var channel: MethodChannel? = null
     private var isHeard = false
@@ -28,6 +28,9 @@ internal class HeadsetHost(private val app: ApolloApplication) {
 
     /** The button started this call, or is about to. */
     val isOn get() = session.isOn
+
+    /** The call can connect already, but the headset's microphone isn't open yet. */
+    val isOpening get() = session.isOpening
 
     fun attach(messenger: BinaryMessenger) {
         channel = MethodChannel(messenger, "apollo/headset").also {
@@ -53,22 +56,25 @@ internal class HeadsetHost(private val app: ApolloApplication) {
         session.press()
     }
 
-    /** A call from the button waits for the headset's microphone. False if that fails. */
-    fun beforeCall(answer: (Boolean) -> Unit) = if (isOn) session.whenOpen(answer) else answer(true)
-
-    /** Nobody wants the call any more that waits for the headset's microphone. */
-    fun forgetCall() = session.stopWaiting()
+    fun phoneRang() = session.phoneRang()
 
     private fun onEvent(event: HeadsetEvent) = when (event) {
-        HeadsetEvent.PRESSED -> startDart()
+        HeadsetEvent.PRESSED -> {
+            sounds.pressed()
+            startDart()
+        }
+
+        HeadsetEvent.OPENED -> app.live.microphone.opened()
 
         HeadsetEvent.RELEASED -> {
             sounds.ended()
+            app.live.microphone.hangUp()
             ended()
         }
 
         HeadsetEvent.FAILED -> {
             sounds.problem()
+            app.live.microphone.fail()
             ended()
         }
     }
@@ -87,7 +93,6 @@ internal class HeadsetHost(private val app: ApolloApplication) {
 
     private fun ended() {
         missedPress = false
-        app.live.microphone.hangUp()
         channel?.invokeMethod("released", null)
         releaseEngine()
     }
@@ -139,7 +144,10 @@ internal class HeadsetHost(private val app: ApolloApplication) {
     private fun close(hasFailed: Boolean) {
         // The sound was heard when the headset ended it.
         if (!isOn) return
+        val wasOpening = isOpening
         session.close()
+        // A call from the phone that started meanwhile waits for this headset.
+        if (wasOpening) app.live.microphone.opened()
         if (hasFailed) sounds.problem() else sounds.ended()
         releaseEngine()
     }

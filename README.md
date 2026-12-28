@@ -160,7 +160,7 @@ Hold the power button, or swipe up from a bottom corner, and ask Apollo. If the 
 
 - An OpenAI voice answers small talk itself and passes everything else to your Hermes. When Hermes finishes, the voice tells you by itself. You can keep talking meanwhile.
 - Tap the bubble to type during the call, to mute, or to hang up. Drag it onto the X to hang up and remove it. Approvals appear beside it and need a tap.
-- The assistant button of a Bluetooth headset can start and end a call too. [Turn it on](docs/ANDROID_ASSISTANT.md#headset-button) first. It hasn't been tried with a real headset yet.
+- The assistant button of a Bluetooth headset can start and end a call too. [Turn it on](docs/ANDROID_ASSISTANT.md#headset-button) first. It works with the Sony WH-1000XM6. Other headsets haven't been tried yet.
 - A call that goes on in an open chat gives OpenAI the latest messages of that chat, so that the voice knows what you talk about.
 - Ask about what's on your screen, and Hermes takes one picture of it to answer.
 - Your voice goes from the phone straight to OpenAI and counts toward your ChatGPT plan. The guide explains [the cost](docs/ANDROID_ASSISTANT.md#what-it-costs), [what goes where](docs/ANDROID_ASSISTANT.md#privacy) and [what to do when something doesn't work](docs/ANDROID_ASSISTANT.md#when-something-doesnt-work).

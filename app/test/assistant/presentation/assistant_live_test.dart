@@ -288,6 +288,34 @@ void main() {
       },
     );
 
+    test('should connect while the microphone of the headset opens', () async {
+      microphone.answer = const LiveMicrophoneOpening();
+      await press();
+      await hear(const CallReady());
+      final beforeItOpened = (voice.isMuted, headset.sounds.length);
+
+      microphone.emit(const LiveMicrophoneStarted());
+      await pumpEventQueue();
+
+      expect(beforeItOpened, (true, 0));
+      expect(voice.isMuted, isFalse);
+      expect(headset.sounds, ['listening']);
+    });
+
+    test('should play a problem when the headset does not open', () async {
+      microphone.answer = const LiveMicrophoneOpening();
+      await press();
+      await hear(const CallReady());
+
+      microphone.emit(
+        const LiveMicrophoneRefused(LiveMicrophoneRefusal.unavailable),
+      );
+      await pumpEventQueue();
+
+      expect((assistant.isLive, voice.hangUps), (false, 1));
+      expect(headset.sounds, ['problem']);
+    });
+
     test('should say only once per call that it hears', () async {
       await press();
       await hear(const CallReady());
@@ -1450,6 +1478,39 @@ void main() {
       await pumpEventQueue();
 
       expect(assistant.chat.activeConversationId, 'dinner');
+    });
+
+    test('should keep the bubble while such a call is saved', () async {
+      final saving = Completer<void>();
+      stack.gatewayClient
+        ..addedMessageId = 1
+        ..pendingAddedLines = saving;
+      await talk();
+      await hear(spoken);
+
+      assistant.hangUpLive();
+      await pumpEventQueue();
+      final whileSaving = platform.renders.last;
+      saving.complete();
+      await pumpEventQueue();
+      final afterwards = platform.renders.last;
+
+      for (final frame in [whileSaving, afterwards]) {
+        expect(frame.live, isNull);
+        expect(frame.keepsBubble, isTrue);
+        expect(frame.title, isNotNull);
+      }
+    });
+
+    test('should leave no bubble after a call in which nothing was '
+        'said', () async {
+      await talk();
+
+      assistant.hangUpLive();
+      await pumpEventQueue();
+
+      expect(platform.renders.last.live, isNull);
+      expect(platform.renders.last.title, isNull);
     });
 
     test('should tell Apollo what is said and once the chat has it', () async {

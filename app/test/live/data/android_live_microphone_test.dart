@@ -72,6 +72,31 @@ void main() {
       ]);
     });
 
+    test("should say when the headset's microphone is open", () async {
+      answerStart(() => 'opening');
+      await hold();
+      final beforeItOpened = events.toList();
+      await send('opened');
+      await pumpEventQueue();
+
+      expect(beforeItOpened, const [LiveMicrophoneOpening()]);
+      expect(events, const [LiveMicrophoneOpening(), LiveMicrophoneStarted()]);
+    });
+
+    test('should refuse when the headset does not open', () async {
+      answerStart(() => 'opening');
+      final events = live.hold().toList();
+      await pumpEventQueue();
+      await send('failed');
+
+      expect(await events, const [
+        LiveMicrophoneOpening(),
+        LiveMicrophoneRefused(LiveMicrophoneRefusal.unavailable),
+      ]);
+      expect(calls, isNot(contains('stop')));
+      expect(microphone.claim(MicrophoneUse.voiceMessage), isNotNull);
+    });
+
     for (final (answer, reason) in [
       ('permission', LiveMicrophoneRefusal.permission),
       ('call', LiveMicrophoneRefusal.call),

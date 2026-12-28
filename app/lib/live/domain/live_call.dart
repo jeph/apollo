@@ -21,6 +21,8 @@ final class LiveCall({
   Timer? _quietTimer;
   Future<void> _microphoneFreed = Future.value();
   bool _isSilenced = false;
+  bool _isMicrophoneOpen = true;
+  bool _isReadyEarly = false;
 
   LiveState get state => _state;
 
@@ -29,13 +31,27 @@ final class LiveCall({
   /// What the voice call reports, without a request handed over twice.
   Stream<VoiceEvent> get events => _events.stream;
 
-  void start() {
+  /// Without an open microphone the call only connects until
+  /// [microphoneOpened].
+  void start({bool isMicrophoneOpen = true}) {
     final current = _state;
     if (current is! LiveIdle) return;
-    _become(LiveOngoing(isMuted: current.isMuted));
-    if (current.isMuted) unawaited(_voice.setMuted(muted: true));
+    _isMicrophoneOpen = isMicrophoneOpen;
+    final next = LiveOngoing(isMuted: current.isMuted);
+    _become(next);
+    if (!_hears(next)) unawaited(_voice.setMuted(muted: true));
     _subscription = _voice.start().listen(_onEvent);
   }
+
+  Future<void> microphoneOpened() async {
+    final current = _state;
+    if (current is! LiveOngoing || _isMicrophoneOpen) return;
+    _isMicrophoneOpen = true;
+    await _voice.setMuted(muted: !_hears(current));
+    if (_isReadyEarly) _onEvent(const CallReady());
+  }
+
+  bool _hears(LiveOngoing call) => call.hearsUser && _isMicrophoneOpen;
 
   /// Before [start], this decides whether the call starts muted.
   Future<void> setMuted({required bool muted}) async {
@@ -70,7 +86,7 @@ final class LiveCall({
 
   Future<void> _setSound(LiveOngoing next) async {
     _become(next);
-    await _voice.setMuted(muted: !next.hearsUser);
+    await _voice.setMuted(muted: !_hears(next));
     await _setAudible(next);
   }
 
@@ -112,6 +128,10 @@ final class LiveCall({
   void _onEvent(VoiceEvent event) {
     final current = _state;
     if (current is! LiveOngoing) return;
+    if (event is CallReady && !_isMicrophoneOpen) {
+      _isReadyEarly = true;
+      return;
+    }
     if (event case RequestHandedOver(:final id)) {
       if (!_handedOver.add(id)) return;
       _open.add(id);

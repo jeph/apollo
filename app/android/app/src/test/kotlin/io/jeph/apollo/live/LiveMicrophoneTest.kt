@@ -70,6 +70,46 @@ class LiveMicrophoneTest {
     }
 
     @Test
+    fun shouldEnterTheCallAgainOnceTheHeadsetsMicrophoneIsOpen() {
+        hold()
+        microphone.opened()
+
+        assertEquals(1, audio.resumes)
+        assertEquals(listOf(LiveMicrophoneEvent.OPENED), events)
+    }
+
+    @Test
+    fun shouldLeaveTheSoundToAnotherAppWhenTheHeadsetsMicrophoneOpens() {
+        hold()
+        audio.report(Interruption.OTHER_SOUND)
+        microphone.opened()
+
+        assertTrue(audio.isPaused)
+        assertEquals(
+            listOf(LiveMicrophoneEvent.INTERRUPTED, LiveMicrophoneEvent.OPENED),
+            events
+        )
+    }
+
+    @Test
+    fun shouldGiveEverythingBackWhenTheHeadsetsMicrophoneDoesNotOpen() {
+        hold()
+        microphone.fail()
+
+        assertFalse(audio.isOpen)
+        assertEquals(1, service.stops)
+        assertEquals(listOf(LiveMicrophoneEvent.FAILED), events)
+    }
+
+    @Test
+    fun shouldSayNothingAboutAHeadsetWithoutACall() {
+        microphone.opened()
+        microphone.fail()
+
+        assertEquals(emptyList<LiveMicrophoneEvent>(), events)
+    }
+
+    @Test
     fun shouldGiveAudioBackWhenStopped() {
         hold()
         microphone.stop()
@@ -227,6 +267,7 @@ private class FakeAudio : CallAudio {
     var available = true
     var isOpen = false
     var isPaused = false
+    var resumes = 0
     lateinit var report: (Interruption?) -> Unit
 
     override fun open(onInterruption: (Interruption?) -> Unit): Boolean {
@@ -241,6 +282,7 @@ private class FakeAudio : CallAudio {
     }
 
     override fun resume() {
+        resumes++
         isPaused = false
     }
 

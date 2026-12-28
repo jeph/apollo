@@ -23,6 +23,8 @@ internal class HeadsetSounds(private val context: Context) {
     private val audio = requireNotNull(context.getSystemService(AudioManager::class.java))
     private val main = Handler(Looper.getMainLooper())
 
+    fun pressed() = playToHeadset(R.raw.headset_pressed)
+
     fun listening() = play(R.raw.headset_listening, AudioAttributes.USAGE_VOICE_COMMUNICATION, null)
 
     fun ended() = afterCall(R.raw.headset_ended)
@@ -30,13 +32,15 @@ internal class HeadsetSounds(private val context: Context) {
     fun problem() = afterCall(R.raw.headset_problem)
 
     private fun afterCall(sound: Int) {
-        val _ = main.postDelayed({
-            val headset = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-                .find { it.type in HEADSETS }
-            // Otherwise a phone call has taken over.
-            val isFree = audio.mode == AudioManager.MODE_NORMAL
-            if (headset != null && isFree) play(sound, AudioAttributes.USAGE_ASSISTANT, headset)
-        }, AFTER_CALL_MS)
+        val _ = main.postDelayed({ playToHeadset(sound) }, AFTER_CALL_MS)
+    }
+
+    private fun playToHeadset(sound: Int) {
+        val headset = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            .find { it.type in HEADSETS }
+        // Otherwise a phone call has taken over.
+        val isFree = audio.mode == AudioManager.MODE_NORMAL
+        if (headset != null && isFree) play(sound, AudioAttributes.USAGE_ASSISTANT, headset)
     }
 
     private fun play(sound: Int, usage: Int, headset: AudioDeviceInfo?) {

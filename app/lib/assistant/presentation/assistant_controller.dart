@@ -366,7 +366,9 @@ final class AssistantController({
       return resolveConversationDisplayTitle(chat.activeConversation);
     }
     final last = _chat.conversations.where((chat) => chat.id == _lastId);
-    return last.isEmpty ? null : resolveConversationDisplayTitle(last.first);
+    if (last.isNotEmpty) return resolveConversationDisplayTitle(last.first);
+    // Without a call or a chat, Android would take the bubble away.
+    return _live.isSaving ? defaultConversationTitle : null;
   }
 
   Future<void> initialize() {

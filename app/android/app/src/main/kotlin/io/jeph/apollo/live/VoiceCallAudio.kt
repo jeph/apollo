@@ -7,6 +7,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import androidx.core.content.ContextCompat
+import io.jeph.apollo.headset.HeadsetHost
 
 // Android would choose the earpiece, but nobody holds the phone to their ear for Live.
 private val DEVICES_BY_PREFERENCE = listOf(
@@ -24,8 +25,7 @@ private val PHONE_CALL_MODES =
 
 internal class VoiceCallAudio(
     private val context: Context,
-    /** Android would end what the button of a headset started if Apollo chose a device itself. */
-    private val usesHeadsetButton: () -> Boolean
+    private val headset: () -> HeadsetHost
 ) : CallAudio {
     private val audio = requireNotNull(context.getSystemService(AudioManager::class.java))
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
@@ -44,6 +44,7 @@ internal class VoiceCallAudio(
     // Another app can have taken the focus before, and then Android doesn't report a phone call.
     private val modes = AudioManager.OnModeChangedListener { mode ->
         inPhoneCall = mode in PHONE_CALL_MODES
+        if (inPhoneCall) headset().phoneRang()
         report()
     }
     private val route = CallRoute(CommunicationDevices(audio), DEVICES_BY_PREFERENCE)
@@ -90,8 +91,12 @@ internal class VoiceCallAudio(
     }
 
     private fun enterCall() {
+        val headset = headset()
+        // Until then, the headset plays the sound of the press like music.
+        if (headset.isOpening) return
         audio.mode = AudioManager.MODE_IN_COMMUNICATION
-        if (!usesHeadsetButton()) route.open()
+        // Android would end what the button of a headset started if Apollo chose a device itself.
+        if (!headset.isOn) route.open()
     }
 
     private fun leaveCall() {
