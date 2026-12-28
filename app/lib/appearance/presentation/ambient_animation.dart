@@ -1,14 +1,21 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
-/// Moves every running [AmbientAnimation] on in the same frame.
-final class AmbientClock() extends ChangeNotifier {
-  static const step = Duration(
-    microseconds: Duration.microsecondsPerSecond ~/ 12,
-  );
+/// Moves every running [AmbientAnimation] on in the same frame, as often as the
+/// one that needs the most frames.
+final class AmbientClock() {
+  /// Asks for a frame a little early, or it would come one refresh of the
+  /// display too late. Less than a refresh at 120 Hz.
+  static const _lead = Duration(milliseconds: 5);
 
+  final _rates = <ValueSetter<Duration>, int>{};
+  Duration _step = Duration.zero;
+  Duration? _lastFrame;
   Timer? _timer;
+  int? _frameRequest;
   bool _paused = false;
 
   bool get paused => _paused;
@@ -18,30 +25,50 @@ final class AmbientClock() extends ChangeNotifier {
     _sync();
   }
 
-  @override
-  void addListener(VoidCallback listener) {
-    super.addListener(listener);
+  /// Tells [advance] in every frame how much time has passed.
+  void add(ValueSetter<Duration> advance, {required int framesPerSecond}) {
+    _rates[advance] = framesPerSecond;
     _sync();
   }
 
-  @override
-  void removeListener(VoidCallback listener) {
-    super.removeListener(listener);
+  void remove(ValueSetter<Duration> advance) {
+    _rates.remove(advance);
     _sync();
   }
 
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
+  void dispose() => _stop();
 
   void _sync() {
-    if (hasListeners && !_paused) {
-      _timer ??= Timer.periodic(step, (_) => notifyListeners());
-    } else {
-      _timer?.cancel();
+    if (_paused || _rates.isEmpty) return _stop();
+    if (_timer == null && _frameRequest == null) _waitForNextFrame();
+  }
+
+  void _stop() {
+    _timer?.cancel();
+    _timer = null;
+    if (_frameRequest case final request?) {
+      SchedulerBinding.instance.cancelFrameCallbackWithId(request);
+    }
+    _frameRequest = null;
+    _lastFrame = null;
+  }
+
+  void _waitForNextFrame() {
+    final rate = _rates.values.reduce(math.max);
+    _step = Duration(microseconds: Duration.microsecondsPerSecond ~/ rate);
+    _timer = Timer(_step - _lead, () {
       _timer = null;
+      _frameRequest = SchedulerBinding.instance.scheduleFrameCallback(_advance);
+    });
+  }
+
+  void _advance(Duration now) {
+    _frameRequest = null;
+    final elapsed = now - (_lastFrame ?? now - _step);
+    _lastFrame = now;
+    _waitForNextFrame();
+    for (final advance in _rates.keys) {
+      advance(elapsed);
     }
   }
 }
@@ -100,6 +127,9 @@ class const AmbientAnimation({
 
   /// Goes back to the start of the animation when false.
   final bool running = true,
+
+  /// More than a few are only worth their battery for fast motion.
+  final int framesPerSecond = 12,
   super.key,
 }) extends StatefulWidget {
   @override
@@ -119,13 +149,12 @@ class _AmbientAnimationState()
         ? context.dependOnInheritedWidgetOfExactType<_ClockProvider>()?.clock
         : null;
     if (clock == _clock) return;
-    _clock?.removeListener(_advance);
-    _clock = clock?..addListener(_advance);
+    _clock?.remove(_advance);
+    _clock = clock?..add(_advance, framesPerSecond: widget.framesPerSecond);
   }
 
-  void _advance() {
-    final step =
-        AmbientClock.step.inMicroseconds / widget.period.inMicroseconds;
+  void _advance(Duration elapsed) {
+    final step = elapsed.inMicroseconds / widget.period.inMicroseconds;
     _phase.value = (_phase.value + step) % 1;
   }
 
@@ -143,7 +172,7 @@ class _AmbientAnimationState()
 
   @override
   void dispose() {
-    _clock?.removeListener(_advance);
+    _clock?.remove(_advance);
     _phase.dispose();
     super.dispose();
   }

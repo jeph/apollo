@@ -432,9 +432,8 @@ void main() {
       ChatTurnEvent(conversationId: id, status: ChatTurnStatus.started),
     );
 
-    testWidgets('should turn the rings of working chats together', (
-      tester,
-    ) async {
+    testWidgets('should turn the rings of working chats together, 30 times a '
+        'second', (tester) async {
       await connectMany(tester, 12);
       await show(tester);
       startTurn('0');
@@ -443,7 +442,7 @@ void main() {
 
       expect(
         await countFrames(tester, const Duration(seconds: 1)),
-        closeTo(12, 1),
+        closeTo(30, 1),
       );
     });
 

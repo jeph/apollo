@@ -79,7 +79,9 @@ class const AssistantRowCircle({
                 bottom: -_halo,
                 child: RepaintBoundary(
                   child: AmbientAnimation(
-                    period: const Duration(seconds: 1),
+                    period: const Duration(milliseconds: 1600),
+                    // As many as the bubble in this row takes meanwhile.
+                    framesPerSecond: 30,
                     builder: (turn) =>
                         CustomPaint(painter: _ArcPainter(turn, colors.accent)),
                   ),

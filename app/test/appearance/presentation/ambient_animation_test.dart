@@ -10,15 +10,19 @@ void main() {
 
   setUp(() => phases = []);
 
-  Widget animation({Duration period = second, bool running = true}) =>
-      AmbientAnimation(
-        period: period,
-        running: running,
-        builder: (phase) {
-          if (!phases.contains(phase)) phases.add(phase);
-          return FadeTransition(opacity: phase, child: const Text('Working'));
-        },
-      );
+  Widget animation({
+    Duration period = second,
+    bool running = true,
+    int framesPerSecond = 12,
+  }) => AmbientAnimation(
+    period: period,
+    running: running,
+    framesPerSecond: framesPerSecond,
+    builder: (phase) {
+      if (!phases.contains(phase)) phases.add(phase);
+      return FadeTransition(opacity: phase, child: const Text('Working'));
+    },
+  );
 
   Future<void> show(
     WidgetTester tester,
@@ -69,6 +73,48 @@ void main() {
 
       expect(phases, hasLength(3));
       expect(await countFrames(tester, second * 10), closeTo(120, 1));
+    });
+
+    testWidgets('should draw as often as the fastest animation needs, and '
+        'calm down without it', (tester) async {
+      await show(tester, [animation(), animation(framesPerSecond: 30)]);
+      await countFrames(tester, const Duration(milliseconds: 100));
+      expect(await countFrames(tester, second * 10), closeTo(300, 2));
+
+      await show(tester, [animation()]);
+      await countFrames(tester, const Duration(milliseconds: 100));
+
+      expect(await countFrames(tester, second * 10), closeTo(120, 2));
+    });
+
+    for (final hertz in [60, 90, 120]) {
+      testWidgets('should leave the same time between any two of 30 frames a '
+          'second at $hertz Hz', (tester) async {
+        await show(tester, [animation(framesPerSecond: 30)]);
+        await countFrames(tester, second, hertz: hertz);
+        final turns = <double>[];
+        var last = phases.single.value;
+        phases.single.addListener(() {
+          turns.add((phases.single.value - last) % 1);
+          last = phases.single.value;
+        });
+
+        await countFrames(tester, second, hertz: hertz);
+
+        expect(turns, hasLength(closeTo(30, 1)));
+        expect(turns, everyElement(closeTo(1 / 30, 0.001)));
+      });
+    }
+
+    testWidgets('should make up for a late frame', (tester) async {
+      await show(tester, [animation(framesPerSecond: 30)]);
+      await countFrames(tester, const Duration(milliseconds: 105));
+      final before = phases.single.value;
+
+      await tester.binding.delayed(const Duration(milliseconds: 250));
+      await tester.pump();
+
+      expect(phases.single.value - before, closeTo(0.25, 0.04));
     });
 
     testWidgets('should keep the pace of its period', (tester) async {

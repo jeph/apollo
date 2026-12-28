@@ -59,9 +59,15 @@ void useWindowSize(Size size) {
   addTearDown(view.reset);
 }
 
-/// Counts the frames that the app asks for on a 120 Hz display.
-Future<int> countFrames(WidgetTester tester, Duration duration) async {
-  const refresh = Duration(microseconds: Duration.microsecondsPerSecond ~/ 120);
+/// Counts the frames that the app asks for on a display with [hertz].
+Future<int> countFrames(
+  WidgetTester tester,
+  Duration duration, {
+  int hertz = 120,
+}) async {
+  final refresh = Duration(
+    microseconds: Duration.microsecondsPerSecond ~/ hertz,
+  );
   var frames = 0;
   for (var passed = Duration.zero; passed < duration; passed += refresh) {
     await tester.binding.delayed(refresh);
