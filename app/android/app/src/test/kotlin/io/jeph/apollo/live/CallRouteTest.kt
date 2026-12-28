@@ -9,13 +9,13 @@ class CallRouteTest {
     private val devices = FakeDevices()
     private val route = CallRoute(
         devices,
-        listOf(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+        listOf(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER),
+        setOf(AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
     )
 
     @Test
-    fun shouldUseTheSpeakerInsteadOfTheEarpiece() {
+    fun shouldUseTheSpeakerInsteadOfTheEarpieceFromTheStart() {
         route.open()
-        devices.onChange()
 
         assertEquals(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, devices.used)
     }
@@ -30,6 +30,35 @@ class CallRouteTest {
         devices.available -= AudioDeviceInfo.TYPE_BLUETOOTH_SCO
         devices.onChange()
         assertEquals(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, devices.used)
+    }
+
+    @Test
+    fun shouldKeepAPausedCallOnTheSpeaker() {
+        route.open()
+        route.pause()
+
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, devices.used)
+    }
+
+    @Test
+    fun shouldLeaveAHeadsetInFullQualityWhileAnotherAppPlaysSound() {
+        devices.available += AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+        route.open()
+        route.pause()
+        assertNull(devices.used)
+
+        devices.available -= AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+        devices.onChange()
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, devices.used)
+    }
+
+    @Test
+    fun shouldTakeTheHeadsetForTheCallAgainAfterwards() {
+        devices.available += AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+        route.pause()
+        route.open()
+
+        assertEquals(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, devices.used)
     }
 
     @Test

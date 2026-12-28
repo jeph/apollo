@@ -26,8 +26,8 @@ internal interface CallAudio {
     /** Takes audio from other apps, except from a phone call. Reports null once that is over. */
     fun open(onInterruption: (Interruption?) -> Unit): Boolean
 
-    /** Leaves the phone's sound to the other app. */
-    fun pause()
+    /** Leaves the phone's sound to [interruption]. */
+    fun pause(interruption: Interruption)
 
     fun resume()
 
@@ -111,17 +111,12 @@ internal class LiveMicrophone(
         if (reported == null) talksOver = false
         val current = reported.takeUnless { it == Interruption.OTHER_SOUND && talksOver }
         val previous = interruption
+        if (current == previous) return
         interruption = current
+        if (current == null) audio.resume() else audio.pause(current)
         when {
-            previous == null && current != null -> {
-                audio.pause()
-                emit(LiveMicrophoneEvent.INTERRUPTED)
-            }
-
-            previous != null && current == null -> {
-                audio.resume()
-                emit(LiveMicrophoneEvent.RESUMED)
-            }
+            current == null -> emit(LiveMicrophoneEvent.RESUMED)
+            previous == null -> emit(LiveMicrophoneEvent.INTERRUPTED)
         }
     }
 

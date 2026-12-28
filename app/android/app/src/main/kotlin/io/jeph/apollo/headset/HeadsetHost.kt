@@ -10,6 +10,7 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.jeph.apollo.overlay.ApolloApplication
+import io.jeph.apollo.timing.schedule
 
 internal class HeadsetHost(private val app: ApolloApplication) {
     private val main = Handler(Looper.getMainLooper())
@@ -153,10 +154,4 @@ internal class HeadsetHost(private val app: ApolloApplication) {
         if (hasFailed) sounds.problem() else sounds.ended()
         releaseEngine()
     }
-}
-
-private fun Handler.schedule(delayMs: Long, action: () -> Unit): () -> Unit {
-    val task = Runnable(action)
-    val _ = postDelayed(task, delayMs)
-    return { removeCallbacks(task) }
 }

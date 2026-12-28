@@ -2,6 +2,7 @@ package io.jeph.apollo.live
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -84,7 +85,7 @@ class LiveMicrophoneTest {
         audio.report(Interruption.OTHER_SOUND)
         microphone.opened()
 
-        assertTrue(audio.isPaused)
+        assertEquals(Interruption.OTHER_SOUND, audio.pausedFor)
         assertEquals(
             listOf(LiveMicrophoneEvent.INTERRUPTED, LiveMicrophoneEvent.OPENED),
             events
@@ -134,8 +135,10 @@ class LiveMicrophoneTest {
         hold()
         audio.report(Interruption.OTHER_SOUND)
         audio.report(Interruption.PHONE_CALL)
+        assertEquals(Interruption.PHONE_CALL, audio.pausedFor)
         audio.report(null)
 
+        assertNull(audio.pausedFor)
         assertEquals(
             listOf(LiveMicrophoneEvent.INTERRUPTED, LiveMicrophoneEvent.RESUMED),
             events
@@ -152,7 +155,7 @@ class LiveMicrophoneTest {
             listOf(LiveMicrophoneEvent.INTERRUPTED, LiveMicrophoneEvent.RESUMED),
             events
         )
-        assertFalse(audio.isPaused)
+        assertNull(audio.pausedFor)
     }
 
     @Test
@@ -176,7 +179,7 @@ class LiveMicrophoneTest {
         audio.report(Interruption.OTHER_SOUND)
 
         assertEquals(LiveMicrophoneEvent.RESUMED, events.last())
-        assertFalse(audio.isPaused)
+        assertNull(audio.pausedFor)
     }
 
     @Test
@@ -189,7 +192,7 @@ class LiveMicrophoneTest {
         audio.report(Interruption.OTHER_SOUND)
 
         assertEquals(LiveMicrophoneEvent.INTERRUPTED, events.last())
-        assertTrue(audio.isPaused)
+        assertEquals(Interruption.OTHER_SOUND, audio.pausedFor)
     }
 
     @Test
@@ -216,7 +219,7 @@ class LiveMicrophoneTest {
         audio.report(Interruption.OTHER_SOUND)
 
         assertEquals(LiveMicrophoneEvent.RESUMED, events.last())
-        assertFalse(audio.isPaused)
+        assertNull(audio.pausedFor)
     }
 
     @Test
@@ -266,24 +269,24 @@ private class FakeService : MicrophoneService {
 private class FakeAudio : CallAudio {
     var available = true
     var isOpen = false
-    var isPaused = false
+    var pausedFor: Interruption? = null
     var resumes = 0
     lateinit var report: (Interruption?) -> Unit
 
     override fun open(onInterruption: (Interruption?) -> Unit): Boolean {
         report = onInterruption
         isOpen = available
-        if (available) isPaused = false
+        if (available) pausedFor = null
         return available
     }
 
-    override fun pause() {
-        isPaused = true
+    override fun pause(interruption: Interruption) {
+        pausedFor = interruption
     }
 
     override fun resume() {
         resumes++
-        isPaused = false
+        pausedFor = null
     }
 
     override fun close() {

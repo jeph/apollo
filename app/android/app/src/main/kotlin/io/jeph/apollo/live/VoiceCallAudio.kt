@@ -6,8 +6,12 @@ import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
+import android.os.Handler
+import android.os.Looper
 import androidx.core.content.ContextCompat
 import io.jeph.apollo.headset.HeadsetHost
+import io.jeph.apollo.timing.schedule
 
 // Android would choose the earpiece, but nobody holds the phone to their ear for Live.
 private val DEVICES_BY_PREFERENCE = listOf(
@@ -19,6 +23,9 @@ private val DEVICES_BY_PREFERENCE = listOf(
     AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
     AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
 )
+
+// Other apps play in full quality on the same headset without it.
+private val DEVICES_ONLY_FOR_CALLS = setOf(AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
 
 private val PHONE_CALL_MODES =
     setOf(AudioManager.MODE_RINGTONE, AudioManager.MODE_CALL_SCREENING, AudioManager.MODE_IN_CALL)
@@ -46,12 +53,25 @@ internal class VoiceCallAudio(
         inPhoneCall = mode in PHONE_CALL_MODES
         if (inPhoneCall) headset().phoneRang()
         report()
+        lookForOtherSound()
     }
-    private val route = CallRoute(CommunicationDevices(audio), DEVICES_BY_PREFERENCE)
+    private val main = Handler(Looper.getMainLooper())
+    private val otherSound = OtherSound(main::schedule, ::takeBack)
+    private val playback = object : AudioManager.AudioPlaybackCallback() {
+        override fun onPlaybackConfigChanged(configs: List<AudioPlaybackConfiguration>) =
+            lookForOtherSound()
+    }
+    private var isFocusGone = false
+    private val route = CallRoute(
+        CommunicationDevices(audio),
+        DEVICES_BY_PREFERENCE,
+        DEVICES_ONLY_FOR_CALLS
+    )
 
     override fun open(onInterruption: (Interruption?) -> Unit): Boolean {
         if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
         hasFocus = true
+        stopLookingForOtherSound()
         inPhoneCall = false
         if (this.onInterruption == null) {
             audio.addOnModeChangedListener(ContextCompat.getMainExecutor(context), modes)
@@ -61,13 +81,18 @@ internal class VoiceCallAudio(
         return true
     }
 
-    override fun pause() = leaveCall()
+    override fun pause(interruption: Interruption) {
+        if (interruption == Interruption.PHONE_CALL || headset().isOn) return leaveCall()
+        audio.mode = AudioManager.MODE_NORMAL
+        route.pause()
+    }
 
     override fun resume() = enterCall()
 
     override fun close() {
         audio.removeOnModeChangedListener(modes)
         onInterruption = null
+        stopLookingForOtherSound()
         leaveCall()
         audio.abandonAudioFocusRequest(focus)
     }
@@ -78,6 +103,32 @@ internal class VoiceCallAudio(
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_LOSS -> false
             else -> return
         }
+        report()
+        if (change != AudioManager.AUDIOFOCUS_LOSS) return
+        isFocusGone = true
+        audio.registerAudioPlaybackCallback(playback, main)
+        lookForOtherSound()
+    }
+
+    private fun lookForOtherSound() {
+        if (!isFocusGone) return
+        val isPlaying = audio.activePlaybackConfigurations.any {
+            it.audioAttributes.usage != AudioAttributes.USAGE_VOICE_COMMUNICATION
+        }
+        otherSound.changed(isPlaying || audio.mode != AudioManager.MODE_NORMAL)
+    }
+
+    private fun stopLookingForOtherSound() {
+        if (!isFocusGone) return
+        isFocusGone = false
+        audio.unregisterAudioPlaybackCallback(playback)
+        otherSound.forget()
+    }
+
+    private fun takeBack() {
+        if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return
+        hasFocus = true
+        stopLookingForOtherSound()
         report()
     }
 
@@ -94,15 +145,16 @@ internal class VoiceCallAudio(
         val headset = headset()
         // Tried with a real headset only in this order.
         if (headset.isOpening) return
-        audio.mode = AudioManager.MODE_IN_COMMUNICATION
         // Android would end what the button of a headset started if Apollo chose a device itself.
+        // Without a device, call mode would play the voice on the earpiece.
         if (!headset.isOn) route.open()
+        audio.mode = AudioManager.MODE_IN_COMMUNICATION
     }
 
     private fun leaveCall() {
-        route.close()
         // Withdraws only Apollo's own request. Another app's mode comes back.
         audio.mode = AudioManager.MODE_NORMAL
+        route.close()
     }
 }
 

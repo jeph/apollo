@@ -121,7 +121,7 @@ If [phone control](#phone-control) is on, Hermes can use other apps during a cal
 ### Phone calls, other sound and headphones
 
 - **During a phone call**, Live neither hears nor speaks. It goes on by itself afterwards. You can't start Live during a phone call.
-- **When another app plays sound**, such as a video, Live pauses and the bubble turns gray. Tap it and then the filled microphone to go on, which takes the sound back. Most apps then pause. If one goes on or starts something new, Live can pause again, and another tap takes the sound back again.
+- **When another app plays sound**, such as a video, Live pauses and the bubble turns gray. It goes on by itself a few seconds after the sound stops, and tells what it missed. Chrome keeps its sound open for about 10 seconds after a video, so there it takes that much longer. To go on earlier, tap the bubble and then the filled microphone, which takes the sound back. Most apps then pause. If one goes on or starts something new, Live can pause again, and another tap takes the sound back again.
 - **Headphones** are used before the speaker: first Bluetooth, then hearing aids, USB and wired ones. You can connect or remove them during a call.
 
 ### Hang up
@@ -399,7 +399,7 @@ Run from 2026-12-23 to 2026-12-26 on Android 17 emulators, with a real Hermes an
 | Live, talking | Calls started with the button, with the power button and in Apollo. Results, two in a row and one after a minute of silence were each told once. A spoken answer reached Hermes. A spoken yes approved nothing, and a tap did |
 | Live, chat | Typed messages, also while muted and while Hermes worked, reached Hermes and were answered aloud once. The chat opened and closed over the call on both sides of the screen, and what was said appeared in it. In real calls, the voice knew typed and earlier messages and left the answers to Hermes |
 | Live, screen | Asked about the screen during a call, Hermes looked and the voice told its answer. In real calls, the voice handed over every question about the screen without guessing or asking to be shown it |
-| Live, interruptions | A phone call and another app's sound paused the call. It went on by itself after the phone call and with a tap after the sound, also when the other app had taken the sound only for a while or took it right back. A tap didn't take it from a phone call. After a few seconds offline, the same call went on |
+| Live, interruptions | A phone call and another app's sound paused the call. It went on by itself after the phone call and once a video had stopped, but not in a gap of 1.5 seconds. With a tap it went on earlier, also when the other app had taken the sound only for a while or took it right back. The paused call stayed on the speaker instead of the earpiece. A tap didn't take it from a phone call. After a few seconds offline, the same call went on |
 | Live, ending | The X, the power button and the notification ended calls. A quiet call ended after two minutes, but not while Hermes worked or other sound played |
 | Live, headset button | On Android 16 with a simulated headset, a press started a call and another one ended it, also with the phone locked and with Apollo not running. The [plan](HEADSET_BUTTON_PLAN.md#tested) lists every case. It also worked with a Sony WH-1000XM6 on Android 17 |
 | Live, OpenAI's voice | Real calls ran from scripts and with the whole app. The voice told results by itself, and Apollo noticed when it hadn't |

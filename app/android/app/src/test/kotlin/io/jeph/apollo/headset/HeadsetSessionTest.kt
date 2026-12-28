@@ -1,5 +1,6 @@
 package io.jeph.apollo.headset
 
+import io.jeph.apollo.timing.FakeClock
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -244,31 +245,5 @@ private class FakeLink : HeadsetLink {
     override fun stop(): Boolean {
         calls += "stop"
         return stops
-    }
-}
-
-private class FakeClock {
-    private class Task(val due: Long, val action: () -> Unit)
-
-    private val tasks = mutableListOf<Task>()
-    private var time = 0L
-
-    fun now() = time
-
-    fun schedule(delayMs: Long, action: () -> Unit): () -> Unit {
-        val task = Task(time + delayMs, action)
-        tasks += task
-        return { tasks -= task }
-    }
-
-    fun advance(ms: Long) {
-        val end = time + ms
-        while (true) {
-            val next = tasks.filter { it.due <= end }.minByOrNull { it.due } ?: break
-            tasks -= next
-            time = next.due
-            next.action()
-        }
-        time = end
     }
 }
