@@ -8,6 +8,7 @@ import 'package:apollo/assistant/domain/pip_bedtime.dart';
 import 'package:apollo/assistant/domain/pip_hat.dart';
 import 'package:apollo/assistant/domain/pip_hat_rotation.dart';
 import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
+import 'package:apollo/assistant/presentation/auto_dismiss_controller.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -38,9 +39,11 @@ void main() {
     late FakeAssistantPlatform platform;
     late MemoryAssistantPreferencesRepository preferences;
     late MemoryAssistantBubbleRepository bubble;
+    late MemoryAutoDismissRepository dismissal;
     late FakePhoneControl phoneControl;
 
     setUp(() {
+      dismissal = MemoryAutoDismissRepository();
       platform = FakeAssistantPlatform();
       preferences = MemoryAssistantPreferencesRepository();
       bubble = MemoryAssistantBubbleRepository();
@@ -52,6 +55,7 @@ void main() {
       AssistantPreferencesRepository? repository,
     }) async {
       final live = await memoryLiveSettings();
+      final autoDismiss = await AutoDismissController.load(dismissal);
       await tester.pumpWidget(
         MaterialApp(
           theme: ApolloTheme.light(),
@@ -60,6 +64,7 @@ void main() {
               platform: platform,
               preferences: repository ?? preferences,
               bubble: bubble,
+              autoDismiss: autoDismiss,
               live: live,
               phoneControl: (
                 platform: phoneControl,
@@ -286,6 +291,92 @@ void main() {
         );
       });
     }
+
+    group('Auto-dismiss chats', () {
+      Future<void> open(WidgetTester tester) async {
+        useWindowSize(const Size(400, 2400));
+        await pump(tester);
+        await tester.tap(find.text('Auto-dismiss chats'));
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('should be off at first and offer every time', (
+        tester,
+      ) async {
+        final semantics = tester.ensureSemantics();
+        await open(tester);
+
+        expect(
+          tester.getSemantics(find.text('Off')),
+          isSemantics(isChecked: true, isInMutuallyExclusiveGroup: true),
+        );
+        for (final time in [
+          '5 minutes',
+          '10 minutes',
+          '15 minutes',
+          '30 minutes',
+          '1 hour',
+          '3 hours',
+          '6 hours',
+          '1 day',
+          '3 days',
+          '1 week',
+        ]) {
+          expect(find.text(time), findsOneWidget);
+        }
+        semantics.dispose();
+      });
+
+      testWidgets('should save the chosen time and turn off again', (
+        tester,
+      ) async {
+        await open(tester);
+
+        await tester.tap(find.text('3 hours'));
+        await tester.pump();
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pumpAndSettle();
+
+        expect(dismissal.stored, const Duration(hours: 3));
+        expect(
+          find.text('After 3 hours without a look or a message'),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.text('Auto-dismiss chats'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Off'));
+        await tester.pump();
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pumpAndSettle();
+
+        expect(dismissal.stored, isNull);
+        expect(find.text('Off'), findsOneWidget);
+      });
+
+      testWidgets('should keep the old time when the new one is not saved', (
+        tester,
+      ) async {
+        final semantics = tester.ensureSemantics();
+        dismissal
+          ..stored = const Duration(days: 1)
+          ..saves = false;
+        await open(tester);
+
+        await tester.tap(find.text('1 week'));
+        await tester.pump();
+
+        expect(
+          find.text('Couldn’t save this time. Try again.'),
+          findsOneWidget,
+        );
+        expect(
+          tester.getSemantics(find.text('1 day')),
+          isSemantics(isChecked: true, isInMutuallyExclusiveGroup: true),
+        );
+        semantics.dispose();
+      });
+    });
 
     testWidgets(
       'should save the chosen style of the bubble and show its name',
@@ -860,6 +951,7 @@ void main() {
           platform: FakeAssistantPlatform(),
           preferences: MemoryAssistantPreferencesRepository(),
           bubble: MemoryAssistantBubbleRepository(),
+          autoDismiss: await memoryAutoDismiss(),
           live: await memoryLiveSettings(),
           phoneControl: (
             platform: FakePhoneControl(),

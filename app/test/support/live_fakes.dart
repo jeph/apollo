@@ -91,11 +91,16 @@ Future<AssistantController> buildTestAssistant(
   platform: platform,
   preferences: preferences ?? MemoryAssistantPreferencesRepository(),
   isPaired: () => true,
-  shelf: await ChatShelf.load(MemoryChatShelfRepository()),
+  shelf: await ChatShelf.load(
+    MemoryChatShelfRepository(),
+    now: stack.clock.now,
+  ),
   lastView: await LastAssistantView.load(MemoryAssistantViewRepository()),
   appearance: AppearanceController(repository: MemoryAppearanceRepository()),
   phoneControl: phoneControl ?? FakePhoneControl(),
   phoneControlPreferences:
       phoneControlPreferences ?? MemoryPhoneControlPreferencesRepository(),
   live: live ?? await idleLive(platform, stack.service),
+  autoDismiss: await memoryAutoDismiss(),
+  startTimer: Timer.new,
 );

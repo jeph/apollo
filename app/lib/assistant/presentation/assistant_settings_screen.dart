@@ -11,6 +11,8 @@ import 'package:apollo/assistant/domain/assistant_preferences.dart';
 import 'package:apollo/assistant/domain/pip_bedtime.dart';
 import 'package:apollo/assistant/domain/pip_hat.dart';
 import 'package:apollo/assistant/domain/pip_hat_rotation.dart';
+import 'package:apollo/assistant/presentation/auto_dismiss_controller.dart';
+import 'package:apollo/assistant/presentation/auto_dismiss_page.dart';
 import 'package:apollo/assistant/presentation/bubble_style_page.dart';
 import 'package:apollo/assistant/presentation/live_settings_screen.dart';
 import 'package:apollo/assistant/presentation/pip_hat_page.dart';
@@ -23,6 +25,7 @@ typedef AssistantSettingsPorts = ({
   AssistantPlatform platform,
   AssistantPreferencesRepository preferences,
   AssistantBubbleRepository bubble,
+  AutoDismissController autoDismiss,
   LiveSettingsPorts live,
   PhoneControlSettingsPorts phoneControl,
 });
@@ -152,6 +155,11 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
     }
   }, failure: 'Couldn’t save this setting. Try again.');
 
+  Future<void> _saveAutoDismiss(Duration? after) async {
+    await widget.ports.autoDismiss.choose(after);
+    if (mounted) setState(() {});
+  }
+
   Future<void> _saveStyle(BubbleStyle style) async {
     await widget.ports.bubble.setStyle(style);
     if (mounted) setState(() => _bubbleStyle = style);
@@ -192,6 +200,7 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
           _assistantRow(),
           _liveRow(),
           _bubbleRow(),
+          _autoDismissRow(),
           _styleRow(),
           if ((_pipHat, _pipHatRotation) case (final hat?, final rotation?)
               when _bubbleStyle == BubbleStyle.pip)
@@ -278,6 +287,18 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
       error: _errors[_Request.saveBubble],
       value: _bubbleStays,
       onToggle: _toggleBubble,
+    );
+  }
+
+  Widget _autoDismissRow() {
+    final after = widget.ports.autoDismiss.after;
+    return ApolloSettingRow(
+      icon: Icons.timer_outlined,
+      title: 'Auto-dismiss chats',
+      description: describeAutoDismiss(after),
+      onTap: () =>
+          _open(AutoDismissPage(selected: after, onSelected: _saveAutoDismiss)),
+      trailing: _chevron,
     );
   }
 

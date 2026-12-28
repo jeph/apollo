@@ -82,6 +82,7 @@ void main() {
     );
     addTearDown(appearance.dispose);
     final liveSettings = await memoryLiveSettings();
+    final autoDismiss = await memoryAutoDismiss();
     await tester.pumpWidget(
       MaterialApp(
         theme: ApolloTheme.dark(),
@@ -97,6 +98,7 @@ void main() {
             platform: platform,
             preferences: MemoryAssistantPreferencesRepository(),
             bubble: edge,
+            autoDismiss: autoDismiss,
             live: liveSettings,
             phoneControl: (
               platform: FakePhoneControl(),

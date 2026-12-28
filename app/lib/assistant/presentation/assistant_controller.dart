@@ -7,6 +7,7 @@ import 'package:apollo/assistant/domain/assistant_preferences.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/domain/last_assistant_view.dart';
 import 'package:apollo/assistant/presentation/assistant_live.dart';
+import 'package:apollo/assistant/presentation/auto_dismiss_controller.dart';
 import 'package:apollo/assistant/presentation/live_notice.dart';
 import 'package:apollo/chat/domain/attachment_files.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
@@ -81,6 +82,9 @@ final class AssistantController({
   required PhoneControlPlatform phoneControl,
   required PhoneControlPreferencesRepository phoneControlPreferences,
   required final AssistantLive _live,
+  required final AutoDismissController _autoDismiss,
+  required final Timer Function(Duration delay, void Function() onDone)
+  _startTimer,
 }) extends ChangeNotifier {
   this {
     _chat = _createChat()..addListener(_scheduleUpdate);
@@ -98,6 +102,7 @@ final class AssistantController({
     _deletions = _chat.deletedConversations.listen(_unshelve);
     _live.addListener(_followLive);
     _appearance.addListener(_render);
+    _autoDismiss.addListener(_dismissIdleChats);
   }
 
   final _appRequests = StreamController<AssistantAppRequest>.broadcast(
@@ -115,6 +120,16 @@ final class AssistantController({
   /// What was not sent yet in the chats that are not open, by their id. The one
   /// of the new chat has none.
   Map<Object?, _Draft> _drafts = {};
+  String? _lookedAtId;
+
+  /// The chats of the row that Hermes works in or waits for an answer in.
+  /// Without a connection, these are the ones Apollo last knew of.
+  Set<String> _busyIds = const {};
+  Timer? _untilIdle;
+
+  /// Whether the last chat left the row by itself, which leaves the bubble on
+  /// the screen.
+  bool _rowRanOut = false;
   bool _updateScheduled = false;
   bool _isDisposed = false;
 
@@ -368,7 +383,7 @@ final class AssistantController({
     final last = _chat.conversations.where((chat) => chat.id == _lastId);
     if (last.isNotEmpty) return resolveConversationDisplayTitle(last.first);
     // Without a call or a chat, Android would take the bubble away.
-    return _live.isSaving ? defaultConversationTitle : null;
+    return _live.isSaving || _rowRanOut ? defaultConversationTitle : null;
   }
 
   Future<void> initialize() {
@@ -508,7 +523,7 @@ final class AssistantController({
     if (!_isOpen) {
       openConversation(conversationId);
     } else if (isLiveChatOn) {
-      shelf.add(conversationId);
+      _shelve(conversationId);
     }
     _askedMessageIds.add(messageId);
     _spokenMessageIds.add(messageId);
@@ -633,7 +648,7 @@ final class AssistantController({
   void openConversation(String id, {int? messageId}) {
     if (!shelf.contains(id)) _keepsBubble = true;
     if (_chat.activeConversationId == id && messageId == null) {
-      _shelve(_chat);
+      _shelve(id);
       showPlace(AssistantPlace.chat);
       return;
     }
@@ -642,13 +657,71 @@ final class AssistantController({
   }
 
   /// Takes a chat out of the row, which leaves the chat itself as it is.
-  void closeChat(String id) {
-    _unshelve(id);
-    if (_place == AssistantPlace.chat && _chat.activeConversationId == id) {
+  void closeChat(String id) => _closeChats([id]);
+
+  void _closeChats(List<String> ids) {
+    ids.forEach(_unshelve);
+    if (_place == AssistantPlace.chat &&
+        ids.contains(_chat.activeConversationId)) {
       startNewChat();
     } else {
       _changed();
     }
+  }
+
+  /// Not while the row is in sight, so that no chat moves away under a finger.
+  void _dismissIdleChats() {
+    _untilIdle?.cancel();
+    _untilIdle = null;
+    final limit = _autoDismiss.after;
+    if (limit == null || _isOpen) return;
+    final idle = [
+      for (final id in shelf.ids)
+        if (_timeLeft(id, limit) <= Duration.zero) id,
+    ];
+    if (idle.isNotEmpty) {
+      _rowRanOut = idle.length == shelf.ids.length;
+      _closeChats(idle);
+    }
+    _awaitIdleChat();
+  }
+
+  void _awaitIdleChat() {
+    final limit = _autoDismiss.after;
+    if (_untilIdle != null || limit == null || _isOpen) return;
+    Duration? next;
+    for (final id in shelf.ids) {
+      final left = _timeLeft(id, limit);
+      if (next == null || left < next) next = left;
+    }
+    if (next != null) _untilIdle = _startTimer(next, _dismissIdleChats);
+  }
+
+  Duration _timeLeft(String id, Duration limit) {
+    if (id == liveConversationId || _busyIds.contains(id)) return limit;
+    final chat = _chat.conversations.where((chat) => chat.id == id).firstOrNull;
+    return shelf.timeLeft(id, limit: limit, lastMessageAt: chat?.updatedAt);
+  }
+
+  void _followBusyChats() {
+    final isKnown = _chat.conversationsSynced;
+    _busyIds = {
+      for (final id in shelf.ids)
+        if (_chat.isConversationWorking(id) ||
+            _chat.waitingPromptFor(id) != null ||
+            (!isKnown && _busyIds.contains(id)))
+          id,
+    };
+  }
+
+  /// The user looks at a chat until something else is shown.
+  void _followLook() {
+    final id = _isOpen && _place == AssistantPlace.chat
+        ? _chat.activeConversationId
+        : null;
+    if (id == _lookedAtId) return;
+    if (_lookedAtId case final left?) shelf.noteLook(left);
+    _lookedAtId = id;
   }
 
   void openInboxCard(InboxCard card) {
@@ -715,6 +788,7 @@ final class AssistantController({
         _isOpen = false;
         _offersScreenAccess = false;
         _changed();
+        _dismissIdleChats();
       case AssistantDismissed():
         _putChatAway();
         _emptyRow();
@@ -778,12 +852,14 @@ final class AssistantController({
     _errands.clear();
     _askedMessageIds.clear();
     _spokenMessageIds.clear();
+    _rowRanOut = false;
     _lastId = null;
     _changed();
   }
 
   void _emptyRow() {
     shelf.empty();
+    _rowRanOut = false;
     _lastId = null;
   }
 
@@ -796,6 +872,7 @@ final class AssistantController({
       unawaited(openApp());
       return;
     }
+    _dismissIdleChats();
     final wasOpen = _isOpen;
     if (!wasOpen) {
       _openings++;
@@ -923,12 +1000,13 @@ final class AssistantController({
     _wasWorking = next.isActiveConversationWorking;
     _delivery = Future.value();
     _chat = next..addListener(_scheduleUpdate);
-    _shelve(next);
+    if (next.activeConversationId case final id?) _shelve(id);
     _restoreDraft();
   }
 
-  void _shelve(ChatController chat) {
-    if (chat.activeConversationId case final id?) shelf.add(id);
+  void _shelve(String id) {
+    _rowRanOut = false;
+    shelf.add(id);
   }
 
   void _unshelve(String id) {
@@ -1088,7 +1166,7 @@ final class AssistantController({
     final isDismissed =
         chat != _chat && !_errands.any((errand) => errand.chat == chat);
     if (!isDismissed) {
-      if (isNew) _shelve(chat);
+      if (chat.activeConversationId case final id? when isNew) _shelve(id);
       if (!joinsOtherTurn) _askedMessageIds.add(id);
     }
     return true;
@@ -1222,6 +1300,9 @@ final class AssistantController({
   void _changed() {
     if (_isDisposed) return;
     _rememberView();
+    _followLook();
+    _followBusyChats();
+    _awaitIdleChat();
     _phone.update();
     _render();
     notifyListeners();
@@ -1264,6 +1345,8 @@ final class AssistantController({
     unawaited(_events?.cancel());
     unawaited(_headsetEvents?.cancel());
     _appearance.removeListener(_render);
+    _autoDismiss.removeListener(_dismissIdleChats);
+    _untilIdle?.cancel();
     _live
       ..removeListener(_followLive)
       ..dispose();

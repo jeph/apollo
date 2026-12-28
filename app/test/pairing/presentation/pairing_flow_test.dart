@@ -161,7 +161,8 @@ void main() {
         );
         await pumpEventQueue();
       });
-      final removed = MemoryChatShelfRepository()..stored = ['trip'];
+      final removed = MemoryChatShelfRepository()
+        ..stored = {'trip': DateTime.utc(2026)};
       final pairing = PairingController(
         initialState: PairingReady(buildTestPairedGateway()),
         service: buildTestPairingService(),
@@ -172,7 +173,7 @@ void main() {
         platform: platform,
         preferences: MemoryAssistantPreferencesRepository(),
         isPaired: () => pairing.state is PairingReady,
-        shelf: await ChatShelf.load(removed),
+        shelf: await ChatShelf.load(removed, now: chatStack.clock.now),
         lastView: await LastAssistantView.load(MemoryAssistantViewRepository()),
         appearance: AppearanceController(
           repository: MemoryAppearanceRepository(),
@@ -180,6 +181,8 @@ void main() {
         phoneControl: FakePhoneControl(),
         phoneControlPreferences: MemoryPhoneControlPreferencesRepository(),
         live: await idleLive(platform, chatStack.service),
+        autoDismiss: await memoryAutoDismiss(),
+        startTimer: Timer.new,
       );
       addTearDown(assistant.dispose);
       await assistant.initialize();
@@ -197,6 +200,7 @@ void main() {
             platform: platform,
             preferences: MemoryAssistantPreferencesRepository(),
             bubble: bubble,
+            autoDismiss: await memoryAutoDismiss(),
             live: await memoryLiveSettings(),
             phoneControl: (
               platform: FakePhoneControl(),

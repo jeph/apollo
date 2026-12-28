@@ -274,10 +274,10 @@ Apollo refuses these. Hermes has to leave them to you.
 
 - On a phone, the card reaches the sides and the bottom of the screen. On a wide screen, such as an unfolded foldable or a tablet, it floats with a small gap around it.
 - Above the card is a row. Apollo's bubble starts a new chat, and the last button opens all chats and the Inbox. Tap either again, or the chat that is open, to close the sheet. A tap outside it, also on an empty spot of the row, does the same.
-- Between them are the chats you started or opened in the assistant, like chat bubbles. They stay until you drop the assistant on the X.
+- Between them are the chats you started or opened in the assistant, like chat bubbles. They stay until you drop the assistant on the X, or [leave by themselves](#auto-dismiss-chats) if you want that.
 - The row lines up at the right, and another chat goes right before the last button. Once it doesn't fit, drag it sideways to reach either end. The bubble and the last button scroll along, and one comes back into sight when you open its place. If an unread chat would be out of sight, the row starts at the newest one.
 - A turning ring means Hermes is working in that chat, a dot means there is a new reply, and an outline marks the open chat.
-- While the bubble is on the screen, the sheet opens where you left it. That can be a chat, a new chat, All chats or the Inbox. If that chat was deleted or you took it out of the row, a new one opens.
+- While the bubble is on the screen, the sheet opens where you left it. That can be a chat, a new chat, All chats or the Inbox. If that chat was deleted or is no longer in the row, a new one opens.
 - If the bubble wasn't on the screen, the power button starts over with a new chat. The others stay beside it, unless you dropped the assistant on the X. They are still in All chats then.
 - Text and attachments you haven't sent wait in their own chat, also in a new one, until Apollo restarts.
 - If the connection takes longer than a second, the sheet says "Connecting…" in place of the chat's title. It tells you at once when Hermes or the relay can't be reached.
@@ -291,6 +291,16 @@ Apollo refuses these. Hermes has to leave them to you.
 - With Apollo itself on screen, the power button starts a new chat in the app, or a Live call if **Open in Live** is on.
 - On a locked phone, Apollo asks you to unlock before showing chats or taking a question. A swipe-only lock screen counts as locked.
 - Turning the screen off closes the sheet. A Live call goes on.
+
+### Auto-dismiss chats
+
+**Auto-dismiss chats** in **Settings → Assistant** takes chats out of the row that you no longer use. It is off at first. Choose from 5 minutes to a week.
+
+- A chat leaves once you haven't opened it in the assistant and nobody has written in it for that long. A message from you on another device or a reply from Hermes starts the time over. Reading the chat in Apollo itself doesn't.
+- It does the same as dragging the chat onto the X. The chat stays in All chats.
+- The assistant's bubble stays on the screen, also when the last chat leaves. A tap then opens a new chat.
+- Chats stay while Hermes works in them or waits for your answer, and during their Live call.
+- The row doesn't change while the assistant is open. Chats whose time runs out meanwhile leave when you close it.
 
 ## Bubble
 

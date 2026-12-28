@@ -4,12 +4,14 @@ import 'dart:typed_data';
 import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
+import 'package:apollo/assistant/domain/auto_dismiss.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/domain/last_assistant_view.dart';
 import 'package:apollo/assistant/domain/live_introduction.dart';
 import 'package:apollo/assistant/domain/pip_bedtime.dart';
 import 'package:apollo/assistant/domain/pip_hat.dart';
 import 'package:apollo/assistant/domain/pip_hat_rotation.dart';
+import 'package:apollo/assistant/presentation/auto_dismiss_controller.dart';
 
 final class FakeAssistantPlatform implements AssistantPlatform {
   final _events = StreamController<AssistantEvent>.broadcast(sync: true);
@@ -212,17 +214,32 @@ final class MemoryLiveIntroductionRepository
 }
 
 final class MemoryChatShelfRepository implements ChatShelfRepository {
-  List<String>? stored;
+  Map<String, DateTime>? stored;
 
   @override
-  Future<List<String>?> load() async => stored;
+  Future<Map<String, DateTime>?> load() async => stored;
 
   @override
-  Future<void> save(List<String> ids) async => stored = ids;
+  Future<void> save(Map<String, DateTime> chats) async => stored = chats;
 
   @override
   Future<void> clear() async => stored = null;
 }
+
+final class MemoryAutoDismissRepository implements AutoDismissRepository {
+  Duration? stored;
+  bool saves = true;
+
+  @override
+  Future<Duration?> load() async => stored;
+
+  @override
+  Future<void> save(Duration? after) async =>
+      saves ? stored = after : throw const FormatException();
+}
+
+Future<AutoDismissController> memoryAutoDismiss() =>
+    AutoDismissController.load(MemoryAutoDismissRepository());
 
 final class MemoryAssistantViewRepository implements AssistantViewRepository {
   AssistantView? stored;

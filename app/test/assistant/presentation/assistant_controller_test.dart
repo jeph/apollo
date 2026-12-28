@@ -8,6 +8,7 @@ import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/domain/last_assistant_view.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
+import 'package:apollo/assistant/presentation/auto_dismiss_controller.dart';
 import 'package:apollo/chat/domain/attachment_files.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
@@ -18,6 +19,7 @@ import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../live/domain/fake_timers.dart';
 import '../../support/appearance_fakes.dart';
 import '../../support/assistant_fakes.dart';
 import '../../support/chat_fakes.dart';
@@ -37,7 +39,10 @@ void main() {
   late MemoryAssistantPreferencesRepository preferences;
   late AssistantController assistant;
   late AppearanceController appearance;
+  late MemoryChatShelfRepository shelved;
   late ChatShelf shelf;
+  late AutoDismissController autoDismiss;
+  late FakeTimers timers;
   late MemoryAssistantViewRepository views;
   late int lastMessageId;
   late bool paired;
@@ -56,6 +61,8 @@ void main() {
       phoneControl: FakePhoneControl(),
       phoneControlPreferences: MemoryPhoneControlPreferencesRepository(),
       live: await idleLive(platform, stack.service),
+      autoDismiss: autoDismiss,
+      startTimer: timers.start,
     )..layout(coversNavigationBar: true, seat: _seat);
     await assistant.initialize();
   }
@@ -71,7 +78,10 @@ void main() {
     preferences = MemoryAssistantPreferencesRepository();
     lastMessageId = 0;
     paired = true;
-    shelf = await ChatShelf.load(MemoryChatShelfRepository());
+    shelved = MemoryChatShelfRepository();
+    shelf = await ChatShelf.load(shelved, now: stack.clock.now);
+    autoDismiss = await memoryAutoDismiss();
+    timers = FakeTimers();
     views = MemoryAssistantViewRepository();
     appearance = AppearanceController(repository: MemoryAppearanceRepository());
     await startAssistant();
@@ -1267,6 +1277,262 @@ void main() {
 
         expect(shelf.ids, ['trip']);
       });
+    });
+  });
+
+  group('Idle chats', () {
+    const limit = Duration(minutes: 5);
+    const almost = Duration(minutes: 4, seconds: 59);
+    const second = Duration(seconds: 1);
+
+    Future<void> pass(Duration time) async {
+      stack.clock.advance(time);
+      timers.elapse(time);
+      await pumpEventQueue();
+    }
+
+    Future<void> leaveOpen(List<String> chats) async {
+      await open(resume: true);
+      chats.forEach(assistant.openConversation);
+      await close();
+    }
+
+    test('should stay for good unless the user chose a time', () async {
+      await leaveOpen(['trip', 'lunch']);
+
+      await pass(const Duration(days: 30));
+
+      expect(shelf.ids, ['trip', 'lunch']);
+    });
+
+    test('should leave the row once their time is up', () async {
+      await autoDismiss.choose(limit);
+      await leaveOpen(['trip']);
+
+      await pass(almost);
+      expect(shelf.ids, ['trip']);
+      await pass(second);
+
+      expect(shelf.ids, isEmpty);
+    });
+
+    test('should leave one by one', () async {
+      await autoDismiss.choose(limit);
+      await leaveOpen(['trip', 'lunch']);
+      await pass(const Duration(minutes: 3));
+      await open(resume: true, chat: 'trip');
+      await close();
+
+      await pass(const Duration(minutes: 2));
+      expect(shelf.ids, ['trip']);
+      await pass(const Duration(minutes: 3));
+
+      expect(shelf.ids, isEmpty);
+    });
+
+    test('should not be looked at by opening the assistant with another '
+        'chat', () async {
+      await autoDismiss.choose(limit);
+      await leaveOpen(['trip']);
+      await pass(const Duration(minutes: 3));
+      await android(const AssistantOpened(resume: false, startsOver: true));
+      await close();
+
+      await pass(const Duration(minutes: 2));
+
+      expect(shelf.ids, isEmpty);
+    });
+
+    test('should not be deleted', () async {
+      await autoDismiss.choose(limit);
+      await ask('Which stop?');
+      await finishTurn('Portas do Sol');
+      await close();
+
+      await pass(limit);
+
+      expect(shelf.ids, isEmpty);
+      expect(assistant.chat.knowsConversation('conv-1'), isTrue);
+    });
+
+    test('should leave the bubble on the screen when the last one goes, and '
+        'then open a new chat', () async {
+      await autoDismiss.choose(limit);
+      await leaveOpen(['trip']);
+
+      await pass(limit);
+
+      final frame = platform.renders.last;
+      expect((frame.title, frame.keepsBubble), ('New conversation', true));
+      expect(views.stored, newChatView);
+      await open(resume: true);
+      expect(assistant.isNewChat, isTrue);
+      expect(shelf.ids, isEmpty);
+      await close();
+      expect(platform.renders.last.title, 'New conversation');
+    });
+
+    test('should still let the user empty the row and the bubble '
+        'go', () async {
+      await autoDismiss.choose(limit);
+      await leaveOpen(['trip']);
+      await pass(limit);
+      await open(resume: true);
+      assistant
+        ..openConversation('lunch')
+        ..closeChat('lunch');
+      await close();
+
+      expect(platform.renders.last.title, isNull);
+    });
+
+    test('should let the bubble go when a later chat is deleted', () async {
+      await autoDismiss.choose(limit);
+      await leaveOpen(['trip']);
+      await pass(limit);
+      await stack.db.saveConversation(
+        Conversation(id: 'lunch', updatedAt: stack.clock.now()),
+      );
+      await leaveOpen(['lunch']);
+      assistant.startNewChat();
+
+      await stack.service.deleteConversation('lunch');
+      await pumpEventQueue();
+      await open(resume: true);
+
+      expect(shelf.ids, isEmpty);
+      expect(platform.renders.last.title, isNull);
+    });
+
+    test('should start over after a message', () async {
+      await autoDismiss.choose(limit);
+      await ask('Which stop?');
+      await finishTurn('Portas do Sol');
+      await close();
+      await pass(const Duration(minutes: 3));
+      await say('Or Graça');
+
+      await pass(const Duration(minutes: 2));
+      expect(shelf.ids, ['conv-1']);
+      await pass(const Duration(minutes: 3));
+
+      expect(shelf.ids, isEmpty);
+    });
+
+    test('should stay while Hermes works', () async {
+      await autoDismiss.choose(limit);
+      await ask('Which stop?');
+      await close();
+
+      await pass(const Duration(hours: 1));
+      expect(shelf.ids, ['conv-1']);
+      await finishTurn('Portas do Sol');
+      await pass(limit);
+
+      expect(shelf.ids, isEmpty);
+    });
+
+    test('should stay while Hermes works and the connection is lost', () async {
+      await autoDismiss.choose(limit);
+      await ask('Which stop?');
+      await close();
+      stack.gatewayClient
+        ..connectError = const ChatGatewayUnavailableException('Offline')
+        ..emitConnectionState(ChatGatewayConnectionState.disconnected);
+      await pumpEventQueue();
+
+      await pass(const Duration(hours: 1));
+      expect(shelf.ids, ['conv-1']);
+      stack.gatewayClient.connectError = null;
+      await stack.service.reconnectNow();
+      await pumpEventQueue();
+      await pass(limit);
+
+      expect(shelf.ids, isEmpty);
+    });
+
+    test('should stay while Hermes waits for an answer', () async {
+      await autoDismiss.choose(limit);
+      await ask('Clean up');
+      await askPermission();
+      await turn(ChatTurnStatus.finished);
+      await close();
+
+      await pass(const Duration(hours: 1));
+
+      expect(shelf.ids, ['conv-1']);
+    });
+
+    test('should stay as long as the assistant is open', () async {
+      await autoDismiss.choose(limit);
+      await open(resume: true);
+      assistant
+        ..openConversation('trip')
+        ..openConversation('lunch');
+
+      await pass(const Duration(hours: 1));
+      expect(shelf.ids, ['trip', 'lunch']);
+      await close();
+
+      expect(shelf.ids, ['lunch']);
+      await pass(limit);
+      expect(shelf.ids, isEmpty);
+    });
+
+    test('should be gone when the assistant opens after a sleep that held up '
+        'the timers', () async {
+      await autoDismiss.choose(limit);
+      await leaveOpen(['trip']);
+
+      stack.clock.advance(limit);
+      await open(resume: true);
+
+      expect(shelf.ids, isEmpty);
+      expect(assistant.isNewChat, isTrue);
+    });
+
+    test('should be gone when their time ran out while Apollo was not '
+        'running', () async {
+      await autoDismiss.choose(limit);
+      await leaveOpen(['trip']);
+      stack.clock.advance(limit);
+
+      shelf = await ChatShelf.load(shelved, now: stack.clock.now);
+      await restartAssistant();
+      await open(resume: true);
+
+      expect(shelf.ids, isEmpty);
+      expect(assistant.isNewChat, isTrue);
+    });
+
+    test('should leave at once when a shorter time is chosen, and stay when '
+        'it is turned off', () async {
+      await autoDismiss.choose(const Duration(days: 1));
+      await leaveOpen(['trip']);
+      await pass(const Duration(hours: 1));
+      expect(shelf.ids, ['trip']);
+
+      await autoDismiss.choose(limit);
+      expect(shelf.ids, isEmpty);
+
+      await leaveOpen(['lunch']);
+      await autoDismiss.choose(null);
+      await pass(const Duration(days: 1));
+      expect(shelf.ids, ['lunch']);
+    });
+
+    test('should keep an unsent draft', () async {
+      await autoDismiss.choose(limit);
+      await open(resume: true);
+      assistant.openConversation('trip');
+      assistant.chat.page.fillDraft('Tram 28', attachments: const []);
+      await close();
+      await pass(limit);
+
+      await open(resume: true);
+      assistant.openConversation('trip');
+
+      expect(assistant.chat.page.draft, 'Tram 28');
     });
   });
 

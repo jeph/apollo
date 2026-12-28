@@ -13,6 +13,7 @@ import 'package:apollo/assistant/data/android_assistant.dart';
 import 'package:apollo/assistant/data/shared_preferences_assistant_bubble.dart';
 import 'package:apollo/assistant/data/shared_preferences_assistant_preferences.dart';
 import 'package:apollo/assistant/data/shared_preferences_assistant_view.dart';
+import 'package:apollo/assistant/data/shared_preferences_auto_dismiss.dart';
 import 'package:apollo/assistant/data/shared_preferences_chat_shelf.dart';
 import 'package:apollo/assistant/data/shared_preferences_live_introduction.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
@@ -20,6 +21,7 @@ import 'package:apollo/assistant/domain/last_assistant_view.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_live.dart';
 import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
+import 'package:apollo/assistant/presentation/auto_dismiss_controller.dart';
 import 'package:apollo/chat/data/drift_chat_local_store.dart';
 import 'package:apollo/chat/data/drift_conversation_repository.dart';
 import 'package:apollo/chat/data/drift_message_repository.dart';
@@ -340,7 +342,7 @@ Future<void> main() async {
     ),
   );
   final shelf = android
-      ? ChatShelf.load(SharedPreferencesChatShelf(preferences))
+      ? ChatShelf.load(SharedPreferencesChatShelf(preferences), now: _utcNow)
       : null;
   final (pairingController, _, _, _) = await (
     _loadPairing(config, gatewayConnectionService, sha256),
@@ -370,10 +372,14 @@ Future<void> main() async {
       SharedPreferencesLivePreferences(openAssistantFile()),
     );
     final headset = AndroidHeadsetButton(const MethodChannel('apollo/headset'));
+    final autoDismiss = await AutoDismissController.load(
+      SharedPreferencesAutoDismiss(preferences),
+    );
     assistant = (
       platform: platform,
       preferences: assistantPreferences,
       bubble: SharedPreferencesAssistantBubble(),
+      autoDismiss: autoDismiss,
       live: (
         settings: liveSettings,
         setup: RpcLiveSetup(() => gatewayClient.rpcClient),
@@ -396,6 +402,8 @@ Future<void> main() async {
       appearance: appearanceController,
       phoneControl: phoneControl,
       phoneControlPreferences: phoneControlPreferences,
+      autoDismiss: autoDismiss,
+      startTimer: Timer.new,
       live: AssistantLive(
         platform: platform,
         microphone: AndroidLiveMicrophone(
