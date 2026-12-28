@@ -9,86 +9,81 @@ class HeadsetSessionTest {
     private val link = FakeLink()
     private val clock = FakeClock()
     private val events = mutableListOf<HeadsetEvent>()
-    private val session = HeadsetSession(link, clock::schedule, events::add)
+    private val session = HeadsetSession(link, clock::now, clock::schedule, events::add)
 
     private fun open() {
         session.press()
-        clock.advance(1_000)
         link.hasAudio = true
         clock.advance(50)
     }
 
     private fun closeMicrophone() {
         link.hasAudio = false
-        session.audioChanged()
+        session.audioChanged(hasOpened = false)
     }
 
     @Test
-    fun shouldAnswerTheHeadsetAndAnnounceTheAssistantASecondLater() {
+    fun shouldOpenTheMicrophoneRightAfterThePress() {
         session.press()
-        clock.advance(999)
-        val justBefore = link.calls.toList()
-        clock.advance(1)
 
-        assertEquals(listOf("answer"), justBefore)
-        assertEquals(listOf("answer", "start"), link.calls)
+        assertEquals(listOf("start"), link.calls)
         assertEquals(listOf(HeadsetEvent.PRESSED), events)
     }
 
     @Test
-    fun shouldAnswerOnlyAfterTheSoundOfThePress() {
+    fun shouldKeepTheMicrophoneThatOpensInTime() {
         session.press()
-        clock.advance(399)
-        val duringTheSound = link.calls.toList()
-        clock.advance(1)
-
-        assertEquals(emptyList<String>(), duringTheSound)
-        assertEquals(listOf("answer"), link.calls)
-    }
-
-    @Test
-    fun shouldStillAnswerWhenApolloEndsTheCallRightAfterThePress() {
-        session.press()
-        session.close()
-        clock.advance(10_000)
-
-        assertEquals(listOf("answer"), link.calls)
-        assertFalse(session.isOn)
-    }
-
-    @Test
-    fun shouldNotTakeTheAudioOfTheAnswerForTheCall() {
-        session.press()
-        clock.advance(400)
+        clock.advance(750)
+        val beforeAudio = session.isOpening
         link.hasAudio = true
-        session.audioChanged()
+        clock.advance(50)
+
+        assertTrue(beforeAudio)
+        assertFalse(session.isOpening)
+        assertEquals(listOf("start"), link.calls)
+        assertEquals(listOf(HeadsetEvent.PRESSED, HeadsetEvent.OPENED), events)
+    }
+
+    @Test
+    fun shouldOpenTheMicrophoneAgainWhenItOpensTooLateForTheButtonToHangUp() {
+        session.press()
+        clock.advance(800)
+        link.hasAudio = true
         clock.advance(300)
-        closeMicrophone()
+        val beforeItClosed = link.calls.toList()
+        link.hasAudio = false
+        clock.advance(50)
+        val beforeItOpenedAgain = events.toList()
+        link.hasAudio = true
+        clock.advance(50)
+
+        assertEquals(listOf("start", "stop"), beforeItClosed)
+        assertEquals(listOf(HeadsetEvent.PRESSED), beforeItOpenedAgain)
+        assertEquals(listOf("start", "stop", "start"), link.calls)
+        assertEquals(listOf(HeadsetEvent.PRESSED, HeadsetEvent.OPENED), events)
+    }
+
+    @Test
+    fun shouldNotTakeLateMessagesAboutTheFirstMicrophoneForTheEnd() {
+        session.press()
+        clock.advance(800)
+        link.hasAudio = true
+        clock.advance(50)
+        link.hasAudio = false
+        session.audioChanged(hasOpened = true)
+        clock.advance(50)
+        session.audioChanged(hasOpened = true)
+        session.audioChanged(hasOpened = false)
 
         assertTrue(session.isOpening)
         assertEquals(listOf(HeadsetEvent.PRESSED), events)
     }
 
     @Test
-    fun shouldWaitForTheAudioOfTheAnswerToEndOnASlowHeadset() {
-        session.press()
-        clock.advance(400)
-        link.hasAudio = true
-        clock.advance(1_000)
-        val beforeItEnded = link.calls.toList()
-        link.hasAudio = false
-        clock.advance(50)
-
-        assertEquals(listOf("answer"), beforeItEnded)
-        assertEquals(listOf("answer", "start"), link.calls)
-        assertTrue(session.isOn)
-    }
-
-    @Test
-    fun shouldTryAgainWhenAndroidIsNotReadyForTheAssistantYet() {
+    fun shouldTryAgainWhenAndroidIsNotReadyYet() {
         link.starts = false
         session.press()
-        clock.advance(1_000)
+        clock.advance(200)
         link.starts = true
         clock.advance(50)
         link.hasAudio = true
@@ -98,22 +93,23 @@ class HeadsetSessionTest {
     }
 
     @Test
-    fun shouldSayWhenTheMicrophoneIsOpen() {
+    fun shouldStillAnswerWhenApolloEndsTheCallBeforeAndroidIsReady() {
+        link.starts = false
         session.press()
-        clock.advance(1_000)
-        val beforeAudio = session.isOpening
-        link.hasAudio = true
-        clock.advance(50)
+        session.close()
+        clock.advance(10_000)
 
-        assertTrue(beforeAudio)
-        assertFalse(session.isOpening)
-        assertEquals(listOf(HeadsetEvent.PRESSED, HeadsetEvent.OPENED), events)
+        assertEquals(listOf("answer"), link.calls)
+        assertFalse(session.isOn)
     }
 
     @Test
-    fun shouldIgnoreAMessageAboutTheAnswerThatArrivesDuringTheCall() {
-        open()
-        session.audioChanged()
+    fun shouldIgnoreAMessageAboutTheCallBeforeThatArrivesLate() {
+        session.press()
+        session.audioChanged(hasOpened = false)
+        link.hasAudio = true
+        clock.advance(50)
+        session.audioChanged(hasOpened = false)
 
         assertEquals(listOf(HeadsetEvent.PRESSED, HeadsetEvent.OPENED), events)
         assertTrue(session.isOn)
@@ -137,7 +133,7 @@ class HeadsetSessionTest {
         session.phoneRang()
         session.phoneRang()
 
-        assertEquals(listOf("answer", "start"), link.calls)
+        assertEquals(listOf("start"), link.calls)
         assertEquals(
             listOf(HeadsetEvent.PRESSED, HeadsetEvent.OPENED, HeadsetEvent.RELEASED),
             events
@@ -145,7 +141,8 @@ class HeadsetSessionTest {
     }
 
     @Test
-    fun shouldStillAnswerWhenThePhoneRingsRightAfterThePress() {
+    fun shouldStillAnswerWhenThePhoneRingsBeforeAndroidIsReady() {
+        link.starts = false
         session.press()
         session.phoneRang()
         clock.advance(10_000)
@@ -155,13 +152,38 @@ class HeadsetSessionTest {
     }
 
     @Test
-    fun shouldStartNothingWhenPressedAgainBeforeTheMicrophoneIsOpen() {
+    fun shouldEndWhenPressedAgainWhileTheMicrophoneOpens() {
         session.press()
-        clock.advance(600)
-        session.press()
+        clock.advance(300)
+        session.audioChanged(hasOpened = true)
         clock.advance(10_000)
 
-        assertEquals(listOf("answer", "answer"), link.calls)
+        assertEquals(listOf(HeadsetEvent.PRESSED, HeadsetEvent.RELEASED), events)
+    }
+
+    @Test
+    fun shouldEndWhenPressedAgainBeforeTheMicrophoneOpensLate() {
+        session.press()
+        clock.advance(1_000)
+        link.stops = false
+        link.hasAudio = true
+        clock.advance(10_000)
+
+        assertEquals(listOf("start", "stop"), link.calls)
+        assertEquals(listOf(HeadsetEvent.PRESSED, HeadsetEvent.RELEASED), events)
+    }
+
+    @Test
+    fun shouldStartNothingWhenPressedAgainWhileTheMicrophoneIsClosedInBetween() {
+        session.press()
+        clock.advance(800)
+        link.hasAudio = true
+        clock.advance(50)
+        session.press()
+        link.hasAudio = false
+        clock.advance(10_000)
+
+        assertEquals(listOf("start", "stop", "answer"), link.calls)
         assertEquals(listOf(HeadsetEvent.PRESSED, HeadsetEvent.RELEASED), events)
     }
 
@@ -170,7 +192,7 @@ class HeadsetSessionTest {
         session.press()
         clock.advance(5_000)
 
-        assertEquals(listOf("answer", "start", "stop"), link.calls)
+        assertEquals(listOf("start", "stop"), link.calls)
         assertEquals(listOf(HeadsetEvent.PRESSED, HeadsetEvent.FAILED), events)
     }
 
@@ -189,7 +211,7 @@ class HeadsetSessionTest {
         closeMicrophone()
         session.close()
 
-        assertEquals(listOf("answer", "start", "stop"), link.calls)
+        assertEquals(listOf("start", "stop"), link.calls)
         assertEquals(listOf(HeadsetEvent.PRESSED, HeadsetEvent.OPENED), events)
     }
 
@@ -207,6 +229,7 @@ class HeadsetSessionTest {
 private class FakeLink : HeadsetLink {
     val calls = mutableListOf<String>()
     var starts = true
+    var stops = true
     override var hasAudio = false
 
     override fun answer() {
@@ -218,8 +241,9 @@ private class FakeLink : HeadsetLink {
         return starts
     }
 
-    override fun stop() {
+    override fun stop(): Boolean {
         calls += "stop"
+        return stops
     }
 }
 
@@ -227,22 +251,24 @@ private class FakeClock {
     private class Task(val due: Long, val action: () -> Unit)
 
     private val tasks = mutableListOf<Task>()
-    private var now = 0L
+    private var time = 0L
+
+    fun now() = time
 
     fun schedule(delayMs: Long, action: () -> Unit): () -> Unit {
-        val task = Task(now + delayMs, action)
+        val task = Task(time + delayMs, action)
         tasks += task
         return { tasks -= task }
     }
 
     fun advance(ms: Long) {
-        val end = now + ms
+        val end = time + ms
         while (true) {
             val next = tasks.filter { it.due <= end }.minByOrNull { it.due } ?: break
             tasks -= next
-            now = next.due
+            time = next.due
             next.action()
         }
-        now = end
+        time = end
     }
 }

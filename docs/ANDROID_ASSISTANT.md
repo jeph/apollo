@@ -31,7 +31,7 @@ In Live you talk with an OpenAI voice in real time. It handles small talk itself
 
 ### Headset button
 
-The assistant button of a Bluetooth headset can start a call, with the phone in your pocket. Press it again to hang up. A short sound says that Apollo got the press, and a second one that it listens. It works with the Sony WH-1000XM6. Other headsets haven't been tried yet.
+The assistant button of a Bluetooth headset can start a call, with the phone in your pocket. Press it again to hang up. A sound says that Apollo listens. If connecting takes longer, a shorter one before it says that Apollo got the press. It works with the Sony WH-1000XM6. Other headsets haven't been tried yet.
 
 1. Make one Live call on the phone first, for Apollo's introduction and the microphone.
 2. Turn on **Headset button** in **Settings → Assistant → Live** and allow "Nearby devices".

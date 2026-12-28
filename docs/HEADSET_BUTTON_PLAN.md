@@ -25,7 +25,7 @@ Left out:
 
 | Moment | What happens |
 | --- | --- |
-| Press | A short sound right away, and a Live call starts. A second sound says that Apollo listens |
+| Press | A Live call starts, and a sound says that Apollo listens. If connecting takes longer, a short sound before that says that Apollo got the press |
 | Talking | Works like any Live call, with follow-ups. The bubble shows as usual when the phone is unlocked |
 | Second press | Hangs up, also while the call is still starting. [A few headsets](#when-the-second-press-does-nothing) may ignore it |
 | Quiet for as long as **Hang up when it's quiet** says, 2 minutes at first | Hangs up, as in any Live call. Hermes working doesn't count as quiet |
@@ -39,7 +39,7 @@ Hanging up ends only the voice call. If Hermes is still working, it goes on, and
 
 | Sound | When |
 | --- | --- |
-| Press | Apollo got the press. It isn't listening yet |
+| Press | Apollo got the press and the headset's microphone is on, but the call isn't connected yet. Left out if it connects within 0.3 seconds |
 | Listening | The call has started and the headset's microphone is on |
 | Ended | You hung up, or it was quiet for too long |
 | Problem | The call couldn't start, or ended without you wanting it: the phone is locked and that isn't allowed, setup is missing, no connection, the ChatGPT allowance is used up or OpenAI ended the call |
@@ -79,20 +79,18 @@ Until it is on, Apollo doesn't offer itself to Android for the button.
 The same for every headset:
 
 1. The headset sends `AT+BVRA=1`. Android opens Apollo with `ACTION_VOICE_COMMAND`.
-2. Apollo plays the sound of the press and starts connecting the call. Nothing from a microphone is sent yet.
-3. After 0.4 seconds it calls `startVoiceRecognition()`, which answers the headset, and right after that `stopVoiceRecognition()`.
-4. One second after the press, it calls `startVoiceRecognition()` again. This opens the microphone audio and [tells the headset](#why-it-starts-twice) that an assistant is on.
-5. Once this audio and the call are both connected, the listening sound plays and the call listens.
+2. Apollo calls `startVoiceRecognition()` at once. That answers the headset and opens the microphone audio. The call connects at the same time, and nothing from a microphone is sent yet.
+3. If the audio opens within 0.8 seconds of the press, it stays open for the whole call. If it opens later, Apollo closes it and calls `startVoiceRecognition()` again, because [some headsets need that](#when-it-opens-twice).
+4. Once the audio and the call are both connected, the listening sound plays and the call listens.
 
-- On the emulator, the call listened 1.1 seconds after the press. It was 1.9 seconds when Apollo did one thing after the other.
-- Step 3 waits because the answer opens the microphone audio, and that cuts off a sound that plays like music.
-- Android tells apps about the audio half a second late, or later while Apollo starts. So Apollo asks every 0.05 seconds with `isAudioConnected()` whether the audio is on. Trusting the late messages once ended a call right after its start, because the end of step 3's audio looked like the end of the call.
+- The time decides about the second opening, not the kind of headset.
+- The sound of the press plays through the call audio, so it can't be heard before the headset has opened it.
+- Android tells apps about the audio half a second late, or later while Apollo starts. So Apollo asks every 0.05 seconds with `isAudioConnected()` whether the audio is on. Trusting the late messages once ended a call right after its start.
 - If the audio doesn't connect within 5 seconds of the press, there is no call and the problem sound plays.
-- Step 4 waits for the audio of step 3 to close and tries again every 0.05 seconds if Android refuses.
-- Apollo can pass any connected headset in step 3, because Android uses the one that asked. `ACTION_AUDIO_STATE_CHANGED` names it for step 4.
-- The audio of step 3 can connect and disconnect for a moment. That neither starts nor ends the call.
-- A second press before step 4 arrives as another `ACTION_VOICE_COMMAND`. Apollo answers it as in step 3 and drops step 4, so there is no call.
-- A press that starts no call, for example on a locked phone, is still answered as in step 3. Otherwise the headset waits 5 seconds and the next press is lost.
+- Apollo tries again every 0.05 seconds if Android refuses.
+- Apollo can pass any connected headset at first, because Android uses the one that asked. After that, it uses the one whose audio is on.
+- A second press while the audio opens never reaches Apollo. Android opens the audio for a moment and closes it. Apollo takes that for hanging up, and also when `stopVoiceRecognition()` finds nothing to stop.
+- A press that starts no call, for example on a locked phone, is still answered with a start and a stop. Otherwise the headset waits 5 seconds and the next press is lost. A stop alone isn't enough: before Android 16 QPR2, it doesn't clear the headset's request.
 
 ### Only from Android's Bluetooth
 
@@ -107,18 +105,16 @@ This needs nothing special. With a PIN set and the screen off, the press opened 
 ### End
 
 1. You press again. The headset sends `AT+BVRA=0` or `AT+BVRA=1`, and Android closes the audio for either.
-2. `ACTION_AUDIO_STATE_CHANGED` ends the call if the audio of step 4 was connected and is now off. Nothing else about the headset matters.
+2. `ACTION_AUDIO_STATE_CHANGED` ends the call if its audio was connected and is now off. Nothing else about the headset matters.
 
 - When Apollo ends the call itself, after silence or a problem, it plays the sound and calls `stopVoiceRecognition()`. The audio closes and step 2 follows.
 - A ringing phone ends the call through Android's audio mode. The headset's audio is no sign of it, because Android opens it again for the ringtone at once.
 - A short dropout of the audio also hangs up.
 - The sounds at the end play like music, because the headset's call audio is closed by then.
 
-### Why it starts twice
+### When it opens twice
 
-`+BVRA: 1` is the standard Bluetooth message for "an assistant is on". When the headset asks for the session, Android only answers `OK`. It sends `+BVRA: 1` when the app starts the session, which is what step 4 does.
-
-The firmware of Ear (note) 1.0.2.85 and Ear (3) 1.0.1.69 remembers whether an assistant is on. A press only does something during open audio if it is:
+The firmware of the Nothing Ear (note) 1.0.2.85 and Ear (3) 1.0.1.69 remembers whether an assistant is on. A press during open audio only does something if it is:
 
 | What happens | What the earbuds remember |
 | --- | --- |
@@ -130,12 +126,11 @@ The firmware of Ear (note) 1.0.2.85 and Ear (3) 1.0.1.69 remembers whether an as
 
 While it is on, a second press sends `AT+BVRA=1` from Ear (note) and `AT+BVRA=0` from Ear (3). Both hang up. While it is off and audio is open, the earbuds take the audio for a phone call and ignore the press.
 
-- **Audio opens within a second of the press:** opening it once is enough, and `+BVRA: 1` isn't needed.
-- **Audio opens later:** they need a `+BVRA: 1` after that second. Android has no way to send it with the audio left open, so Apollo has to close and open it.
-- An earlier version of this document missed that opening the audio stops the timer, and said that they always need `+BVRA: 1`.
+- **Audio opens within a second of the press:** opening it once is enough.
+- **Audio opens later:** they need `+BVRA: 1`, the standard message for "an assistant is on". Android answers the headset's own request only with `OK`, and sends `+BVRA: 1` when the app starts the session. It can't do that with the audio left open.
+- The limit is 0.8 seconds because Apollo sees the press a little later than the earbuds do.
 - This comes from reading the firmware, not from trying the earbuds.
-- `stopVoiceRecognition()` alone isn't enough in step 3. Before Android 16 QPR2 it doesn't clear the headset's request, and Android then answers step 4 with `OK` too.
-- Whether other headsets, such as the WH-1000XM6, send the second press without `+BVRA: 1` isn't known.
+- Whether other headsets, such as the WH-1000XM6, hang up with the second press after a single opening isn't known.
 
 ### Where it is in the code
 
@@ -171,13 +166,13 @@ Tried on 2026-12-27 with an OPPO phone on Android 17 and Apollo 0.1.73:
 - At first Android got nothing from the headphones. After connecting them again, it worked every time.
 - Holding the touch panel sent `AT+BVRA=1`, and holding it again sent `AT+BVRA=0`, which hung up. That worked after 24 and after 43 seconds.
 - Apollo recorded from the headset's microphone.
-- It took 3.3 and 5 seconds from the press until Apollo listened. The headset needed up to 1.2 seconds each time its microphone opened. The faster start hasn't been tried there yet.
+- It took 3.3 and 5 seconds from the press until Apollo listened. The headset needed up to 1.2 seconds each time its microphone opened. Opening it only once hasn't been tried there yet.
 
 ### Sony WH-1000XM
 
 - **Starting.** Hold a finger on the touch panel for about 1 second on the [XM5](https://helpguide.sony.net/mdr/wh1000xm5/v1/en/contents/TP1000534708.html) or 2 on the [XM4](https://helpguide.sony.net/mdr/wh1000xm4/v1/en/contents/TP0002752761.html). On the [XM6](https://helpguide.sony.net/mdr/2984/v1/en/contents/TP1001856871.html), hold it too.
 - **Setup.** In Sony's app, neither the CUSTOM button nor the touch panel may be set to Google Assistant or Alexa. Sony then turns this function off.
-- **Release.** The XM6's [guide](https://helpguide.sony.net/mdr/2984/v1/en/contents/TP1001867598.html) says to release the finger to finish voice input. If that sends a stop, a long hold ends the call on release. A stop within the first second does nothing: on the emulator, one after 0.3 seconds was ignored and the call started.
+- **Release.** The XM6's [guide](https://helpguide.sony.net/mdr/2984/v1/en/contents/TP1001867598.html) says to release the finger to finish voice input. It didn't send a stop on release when tried. If a headset does, releasing the button ends the call.
 - **Second press.** Sony doesn't say what it does.
 - **LE Audio.** The XM6 has no assistant while connected that way, so it has to use classic Bluetooth.
 
@@ -191,22 +186,23 @@ On an Android 16 emulator on 2026-12-27, with the whole app, a scripted voice in
 
 | Case | Result |
 | --- | --- |
-| Press | `+BVRA: 1` came 1 second after the press. The call listened about a second later, and the app in front stayed there |
+| Press | The audio opened at once and stayed open. The call listened 0.8 to 1.2 seconds after the press, which is how long connecting it took there. The app in front stayed there |
+| A headset that opens its audio 0.5 to 1.2 seconds late | One opening up to 0.7 seconds, two from 0.75 on |
+| A copy of the button logic from the firmware of Ear (note) and Ear (3), with the audio opening after 0 to 1.2 seconds | The second press always hung up |
 | Second press, both as `AT+BVRA=0` and `AT+BVRA=1` | The audio closed at once and the call was over |
-| Second press after 0.6 seconds | No call started |
-| Second press within 0.4 seconds | Either no call, or Android ignored it and the call went on. The headset's microphone was never left on without a call |
+| Second press 0.05 to 1.3 seconds after the first | The call was over. Once in 33 tries, a press after 0.1 seconds on a slow headset did nothing and the call went on, and the next press hung up. The copy of the earbuds ignores a press in the moment after a late opening |
 | Second press just as the audio opened | The call was over |
-| A stop after 0.3 seconds, as a released button might send | Ignored. The call started |
 | Apollo in the background for 45 seconds, or not running | The call started |
 | Locked with a PIN and the screen off | With **Use while locked**, the call worked, Android didn't mute the microphone and the screen stayed off. Without it, no call started |
 | Quiet for the chosen 1 and 2 minutes | Hung up after each |
 | Phone rings, also right after the press, or the headset is switched off | Hung up |
 | Hang up at the bubble | The headset's audio closed too |
-| Hang up on the phone 0.3 to 0.95 seconds after the press | No call, and the next press worked |
+| Hang up on the phone 0.3 to 1.6 seconds after the press, also before the audio opened | No call, and the next press worked |
 | No internet | The problem sound after 1.5 seconds. The first press after it was back worked |
 | The assistant's sheet open | It closed and the call started |
 | A Live call from the phone is already on | It stayed as it was |
-| The sounds of the press and at the end | They arrived at the headset, the first one 0.06 seconds after the press |
+| The voice answers 2 seconds late | The sound of the press came after 0.4 seconds, and the listening sound once it was connected |
+| The sounds at the end | They arrived at the headset |
 | Another app sending `ACTION_VOICE_COMMAND` | Refused |
 | Several apps for the button | Android asked which one, and **Always** kept the choice |
 | "Nearby devices" refused | The setting stayed off and said what to allow |
@@ -217,16 +213,16 @@ The emulator has no Bluetooth microphone for apps, so the recordings came from t
 
 All of these need a physical phone and headset:
 
-- Does the second press hang up on Ear (note) and AirPods?
+- Does the second press hang up on Ear (note) and AirPods, and on the WH-1000XM6 after a single opening?
+- How fast does the Ear (note) open its audio?
 - Does the AirPods stem's Siri setting survive on Android?
-- Does the short audio of step 3 make a sound in the headset?
-- How long does it take until Apollo listens, now that it connects during step 3?
+- Does the short first audio of a slow headset make a sound in it?
+- How long does it take until Apollo listens?
 - Does the Ear (note)'s Super Mic work during a session? The Nothing app only describes it for calls.
 - Cars send the same command. Try one before promising it.
 
 ## Not built yet
 
-- Keeping the first audio open when it opens within a second of the press, which is all that the Nothing earbuds need. The sound for the press delays the answer by 0.4 seconds, and that counts against the second. It needs a try with real headsets, because the WH-1000XM6 took up to 1.2 seconds to open.
 - Continuing the last headset chat. The plan: if that call ended less than 10 minutes ago, or if Hermes is still working there, with a setting for the time.
 - Telling the voice that the phone is locked, so that it says to unlock it instead of pointing at buttons.
 - Checking in the settings which app gets the button.

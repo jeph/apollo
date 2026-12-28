@@ -92,7 +92,7 @@ internal class VoiceCallAudio(
 
     private fun enterCall() {
         val headset = headset()
-        // Until then, the headset plays the sound of the press like music.
+        // Tried with a real headset only in this order.
         if (headset.isOpening) return
         audio.mode = AudioManager.MODE_IN_COMMUNICATION
         // Android would end what the button of a headset started if Apollo chose a device itself.

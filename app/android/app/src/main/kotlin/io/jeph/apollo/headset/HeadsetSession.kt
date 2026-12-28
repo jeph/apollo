@@ -1,13 +1,10 @@
 package io.jeph.apollo.headset
 
 /**
- * The answer opens the headset's microphone, which cuts off the sound of the press. Before Android
- * 16 QPR2, only that microphone names the headset, half a second late.
+ * The button of the Nothing earbuds hangs up only if their audio opens within a second of the press,
+ * which Apollo sees a little late.
  */
-private const val ANSWER_AFTER_MS = 400L
-
-/** The Nothing earbuds forget a session that the phone announces sooner after the press. */
-private const val ANNOUNCE_AFTER_MS = 1_000L
+private const val KEEPS_AUDIO_WITHIN_MS = 800L
 
 /** Android tells apps about the microphone half a second late, so Apollo looks by itself. */
 private const val LOOK_AGAIN_MS = 50L
@@ -23,24 +20,27 @@ internal interface HeadsetLink {
     fun answer()
 
     /**
-     * Opens the headset's microphone and tells it that an assistant is on. False while the audio of
-     * the answer isn't closed yet.
+     * Opens the headset's microphone. The first time, this answers the press. After that, it tells
+     * the headset that an assistant is on. False while Android isn't ready for it.
      */
     fun start(): Boolean
 
-    fun stop()
+    /** False if the headset has already ended it. */
+    fun stop(): Boolean
 }
 
 /** From one press of the headset's assistant button until its microphone audio is gone. */
 internal class HeadsetSession(
     private val link: HeadsetLink,
+    private val now: () -> Long,
     /** Returns how to cancel it. */
     private val schedule: (delayMs: Long, action: () -> Unit) -> (() -> Unit),
     private val emit: (HeadsetEvent) -> Unit
 ) {
-    private enum class Stage { OFF, PRESSED, ANSWERED, OPENING, OPEN }
+    private enum class Stage { OFF, PRESSED, OPENING, CLOSING, REOPENING, OPEN }
 
     private var stage = Stage.OFF
+    private var pressedAt = 0L
     private var cancelNext = {}
     private var cancelDeadline = {}
 
@@ -53,17 +53,21 @@ internal class HeadsetSession(
             return end(HeadsetEvent.RELEASED)
         }
         stage = Stage.PRESSED
-        cancelNext = schedule(ANSWER_AFTER_MS, ::answer)
+        pressedAt = now()
         cancelDeadline = schedule(OPENS_WITHIN_MS) {
-            link.stop()
+            val _ = link.stop()
             end(HeadsetEvent.FAILED)
         }
+        look()
         emit(HeadsetEvent.PRESSED)
     }
 
     /** Android's own message, which is early enough for the end of a call. */
-    fun audioChanged() {
-        if (stage == Stage.OPEN && !link.hasAudio) end(HeadsetEvent.RELEASED)
+    fun audioChanged(hasOpened: Boolean) {
+        if (link.hasAudio) return
+        // Android doesn't pass on a second press while the audio opens. It closes it again.
+        val wasPressedAgain = stage == Stage.OPENING && hasOpened
+        if (stage == Stage.OPEN || wasPressedAgain) end(HeadsetEvent.RELEASED)
     }
 
     /** Android has already taken the headset's audio for the call. */
@@ -75,23 +79,31 @@ internal class HeadsetSession(
 
     fun close() {
         if (!isOn) return
-        if (stage == Stage.PRESSED) link.answer() else link.stop()
+        if (stage == Stage.PRESSED) {
+            link.answer()
+        } else {
+            val _ = link.stop()
+        }
         end(null)
-    }
-
-    private fun answer() {
-        link.answer()
-        stage = Stage.ANSWERED
-        cancelNext = schedule(ANNOUNCE_AFTER_MS - ANSWER_AFTER_MS, ::look)
     }
 
     private fun look() {
         when {
-            stage == Stage.OPENING && link.hasAudio -> return open()
-            stage == Stage.ANSWERED && !link.hasAudio && link.start() -> stage = Stage.OPENING
+            stage == Stage.PRESSED && link.start() -> stage = Stage.OPENING
+
+            stage == Stage.OPENING && link.hasAudio && isTooLateToKeep() -> {
+                if (!link.stop()) return end(HeadsetEvent.RELEASED)
+                stage = Stage.CLOSING
+            }
+
+            stage == Stage.CLOSING && !link.hasAudio && link.start() -> stage = Stage.REOPENING
+
+            (stage == Stage.OPENING || stage == Stage.REOPENING) && link.hasAudio -> return open()
         }
         cancelNext = schedule(LOOK_AGAIN_MS, ::look)
     }
+
+    private fun isTooLateToKeep() = now() - pressedAt > KEEPS_AUDIO_WITHIN_MS
 
     private fun open() {
         cancelDeadline()

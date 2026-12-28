@@ -16,7 +16,7 @@ import androidx.core.content.IntentCompat
 /** Connects to Android's Bluetooth with the first press and stays connected to it. */
 internal class BluetoothHeadsetLink(
     private val context: Context,
-    private val onAudioChanged: () -> Unit
+    private val onAudioChanged: (hasOpened: Boolean) -> Unit
 ) : HeadsetLink {
     private var headset: BluetoothHeadset? = null
     private var isConnecting = false
@@ -31,29 +31,28 @@ internal class BluetoothHeadsetLink(
 
     override fun answer() {
         owesAnswer = true
-        when {
-            headset != null -> payAnswer()
-            !isConnecting -> connect()
-        }
+        if (headset != null) payAnswer() else connect()
     }
 
     override val hasAudio
         get() = try {
-            headset?.let { device(it)?.let(it::isAudioConnected) } == true
+            headset?.run { connectedDevices.any(::isAudioConnected) } == true
         } catch (_: SecurityException) {
             false
         }
 
-    override fun start() = recognizeVoice(true)
-
-    override fun stop() {
-        val _ = recognizeVoice(false)
+    override fun start(): Boolean {
+        if (headset == null) connect()
+        return recognizeVoice(true)
     }
+
+    override fun stop() = recognizeVoice(false)
 
     /** While a headset waits for its answer, Android uses that one instead of another. */
     private fun recognizeVoice(isOn: Boolean): Boolean = try {
         val headset = headset
         val device = headset?.let(::device)
+        pressed = device ?: pressed
         when {
             headset == null || device == null -> false
             isOn -> headset.startVoiceRecognition(device)
@@ -67,18 +66,21 @@ internal class BluetoothHeadsetLink(
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
     private fun device(headset: BluetoothHeadset): BluetoothDevice? {
         val connected = headset.connectedDevices
-        return pressed.takeIf { it in connected } ?: connected.firstOrNull()
+        return connected.find(headset::isAudioConnected)
+            ?: pressed.takeIf { it in connected }
+            ?: connected.firstOrNull()
     }
 
     private fun payAnswer() {
         if (!owesAnswer) return
         owesAnswer = false
         // Before Android 16 QPR2, a stop alone doesn't take the request away.
-        val _ = start()
-        stop()
+        val _ = recognizeVoice(true)
+        val _ = stop()
     }
 
     private fun connect() {
+        if (isConnecting) return
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
         isConnecting =
             adapter?.getProfileProxy(context, connection, BluetoothProfile.HEADSET) == true
@@ -100,7 +102,7 @@ internal class BluetoothHeadsetLink(
 
         override fun onServiceDisconnected(profile: Int) {
             headset = null
-            onAudioChanged()
+            onAudioChanged(false)
         }
     }
 
@@ -113,7 +115,7 @@ internal class BluetoothHeadsetLink(
             )
             val state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, 0)
             if (state != BluetoothHeadset.STATE_AUDIO_DISCONNECTED) pressed = device
-            onAudioChanged()
+            onAudioChanged(state == BluetoothHeadset.STATE_AUDIO_CONNECTED)
         }
     }
 }

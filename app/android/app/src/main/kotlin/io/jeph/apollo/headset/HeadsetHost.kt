@@ -4,6 +4,7 @@ import android.app.KeyguardManager
 import android.bluetooth.BluetoothDevice
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
@@ -15,8 +16,9 @@ internal class HeadsetHost(private val app: ApolloApplication) {
     private val keyguard = requireNotNull(app.getSystemService(KeyguardManager::class.java))
     private val settings = HeadsetSettings(app)
     private val sounds = HeadsetSounds(app)
-    private val link = BluetoothHeadsetLink(app) { session.audioChanged() }
-    private val session: HeadsetSession = HeadsetSession(link, main::schedule, ::onEvent)
+    private val link = BluetoothHeadsetLink(app) { session.audioChanged(it) }
+    private val session: HeadsetSession =
+        HeadsetSession(link, SystemClock::elapsedRealtime, main::schedule, ::onEvent)
     private var channel: MethodChannel? = null
     private var isHeard = false
     private var missedPress = false
@@ -59,12 +61,12 @@ internal class HeadsetHost(private val app: ApolloApplication) {
     fun phoneRang() = session.phoneRang()
 
     private fun onEvent(event: HeadsetEvent) = when (event) {
-        HeadsetEvent.PRESSED -> {
-            sounds.pressed()
-            startDart()
-        }
+        HeadsetEvent.PRESSED -> startDart()
 
-        HeadsetEvent.OPENED -> app.live.microphone.opened()
+        HeadsetEvent.OPENED -> {
+            app.live.microphone.opened()
+            sounds.opened()
+        }
 
         HeadsetEvent.RELEASED -> {
             sounds.ended()
