@@ -9,13 +9,18 @@ import android.content.ComponentName
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 
-/** Starts a quiet notification that stays while the service runs and opens Apollo on tap. */
+/**
+ * Starts a soundless notification that stays while the service runs and opens Apollo on tap.
+ * Android can hide those below [NotificationManager.IMPORTANCE_DEFAULT] on the lock screen.
+ */
 internal fun Service.ongoingNotification(
     channelId: String,
-    channelName: String
+    channelName: String,
+    importance: Int = NotificationManager.IMPORTANCE_LOW
 ): NotificationCompat.Builder {
-    val channel = NotificationChannel(channelId, channelName, NotificationManager.IMPORTANCE_LOW)
+    val channel = NotificationChannel(channelId, channelName, importance)
     channel.setShowBadge(false)
+    channel.setSound(null, null)
     requireNotNull(getSystemService(NotificationManager::class.java))
         .createNotificationChannel(channel)
     val launcher = Intent.makeMainActivity(ComponentName(this, MainActivity::class.java))

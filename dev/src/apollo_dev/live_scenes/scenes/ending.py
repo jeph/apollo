@@ -8,6 +8,8 @@ _STOPPED_WORK_SECONDS = 40
 _QUIET_AT_LEAST_SECONDS = 55
 _LONG_LOSS_SECONDS = 45
 _SHORT_LOSS_SECONDS = 4
+# Android itself names the button of a call's notice.
+_HANG_UP_IN_NOTICE = "Hang Up"
 
 
 def _start_work(play: stage.Stage, seconds: int) -> None:
@@ -29,6 +31,15 @@ def _wait_for_quiet_end(play: stage.Stage) -> None:
         lambda: play.call().state == "ended",
         _QUIET_SECONDS,
     )
+
+
+def _hang_up_in_the_notice(play: stage.Stage, picture: str) -> None:
+    play.see("Live is on")
+    if not play.sees(_HANG_UP_IN_NOTICE):
+        play.tap_beside("Live is on", "Expand")
+    play.see(_HANG_UP_IN_NOTICE)
+    play.shoot(picture)
+    play.tap(_HANG_UP_IN_NOTICE)
 
 
 def _see_it_over(play: stage.Stage) -> None:
@@ -144,12 +155,29 @@ def _with_the_button(play: stage.Stage) -> None:
 def _in_the_notice(play: stage.Stage) -> None:
     play.start_live()
     play.shell("cmd statusbar expand-notifications")
-    if not play.sees("Hang up"):
-        play.tap_beside("Live is on", "Expand")
-    play.shoot("notice")
-    play.tap("Hang up")
+    _hang_up_in_the_notice(play, "notice")
     play.shell("cmd statusbar collapse")
     _see_it_over(play)
+
+
+@domain.scene(
+    "hang-up-locked",
+    "Hang up on the lock screen ends the call without unlocking",
+    "That works too when the phone hides private notifications",
+)
+def _on_the_lock_screen(play: stage.Stage) -> None:
+    play.hide_private_notifications(is_hidden=True)
+    play.start_live()
+    play.lock()
+    play.see("Live is on")
+    play.shoot("locked")
+    _hang_up_in_the_notice(play, "locked-button")
+    _see_it_over(play)
+    play.shoot("over")
+    play.check(
+        "that the phone is still locked",
+        passed="deviceLocked=1" in play.shell("dumpsys trust"),
+    )
 
 
 @domain.scene(
@@ -366,6 +394,7 @@ CHAPTER = domain.Chapter(
         _to_the_x,
         _with_the_button,
         _in_the_notice,
+        _on_the_lock_screen,
         _with_the_power_button,
         _with_work_left,
         _when_quiet,

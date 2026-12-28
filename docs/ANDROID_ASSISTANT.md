@@ -128,7 +128,7 @@ If [phone control](#phone-control) is on, Hermes can use other apps during a cal
 
 - **To keep the bubble**, tap it and then the red phone. It stays where it is, and a tap opens the assistant. If you do this over Apollo itself, the bubble is back once you leave Apollo.
 - **To remove the bubble too**, drag it onto the X. The power button brings it back.
-- You can also hold the power button, or tap **Hang up** in the notification "Live is on", which also shows on the lock screen.
+- You can also hold the power button, or tap the red **Hang Up** button in the notification "Live is on". It also shows on the lock screen and works there without unlocking. If you don't see the button, tap the arrow in the notification first.
 - A call from the [headset button](#headset-button) ends with a second press.
 - Locking the phone doesn't end a call. The voice still listens and tells you results.
 - **Hang up when it's quiet** in **Settings → Assistant → Live** ends a call after two minutes in which nobody talks or types, also while you're muted. Choose another time there, from one minute to 30, or **Never**. A short message says so. Calls from the headset button play a sound instead. Touching the assistant counts as activity. Hermes working, a waiting result, a phone call and a pause for other sound don't count as quiet.

@@ -77,6 +77,7 @@ class Stage:
         self.shell("settings put system user_rotation 0")
         self.shell("settings put system screen_off_timeout 1800000")
         self.shell("settings put global hide_error_dialogs 1")
+        self.hide_private_notifications(is_hidden=False)
         # The keyboard would explain handwriting, as console touches look like a pen.
         self.shell("settings put secure stylus_handwriting_enabled 0")
         self.shell("settings delete secure enabled_accessibility_services")
@@ -169,6 +170,11 @@ class Stage:
         self._press(_KEY_WAKE)
         self.shell("wm dismiss-keyguard")
         self._wait_for_unlocked()
+
+    def hide_private_notifications(self, *, is_hidden: bool) -> None:
+        """Choose whether a locked phone hides what notifications call private."""
+        setting = "lock_screen_allow_private_notifications"
+        self.shell(f"settings put secure {setting} {int(not is_hidden)}")
 
     def lock(self) -> None:
         self.shell(f"locksettings set-pin {PIN}")

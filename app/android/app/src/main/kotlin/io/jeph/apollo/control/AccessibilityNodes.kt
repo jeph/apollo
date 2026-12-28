@@ -1,6 +1,5 @@
 package io.jeph.apollo.control
 
-import android.os.Build
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
@@ -48,7 +47,9 @@ internal fun AccessibilityNodeInfo.toScreenNode(
         text = if (hidesText) null else text?.toString(),
         contentDescription = contentDescription?.toString(),
         hint = info.hintText?.toString(),
-        labelledBy = info.labeledBy?.let { it.text ?: it.contentDescription }?.toString(),
+        labelledBy = info.labeledByList.firstOrNull()
+            ?.let { it.text ?: it.contentDescription }
+            ?.toString(),
         paneTitle = info.paneTitle?.toString(),
         stateDescription = info.stateDescription?.toString(),
         checked = info.checkedState(),
@@ -77,16 +78,14 @@ internal fun AccessibilityNodeInfo.toScreenNode(
 private fun AccessibilityNodeInfo.isSelectableText(): Boolean =
     isTextSelectable && className == "android.widget.TextView"
 
-private fun AccessibilityNodeInfoCompat.checkedState(): CheckedState? = when {
-    !isCheckable -> null
-    isPartlyChecked() -> CheckedState.PARTIAL
-    isChecked -> CheckedState.ON
-    else -> CheckedState.OFF
+private fun AccessibilityNodeInfoCompat.checkedState(): CheckedState? {
+    if (!isCheckable) return null
+    return when (checked) {
+        AccessibilityNodeInfoCompat.CHECKED_STATE_PARTIAL -> CheckedState.PARTIAL
+        AccessibilityNodeInfoCompat.CHECKED_STATE_TRUE -> CheckedState.ON
+        else -> CheckedState.OFF
+    }
 }
-
-private fun AccessibilityNodeInfoCompat.isPartlyChecked(): Boolean =
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
-        unwrap().checked == AccessibilityNodeInfo.CHECKED_STATE_PARTIAL
 
 private fun AccessibilityNodeInfo.scrolls(): Map<ScrollDirection, Int> {
     val offered = actionList.mapTo(HashSet()) { it.id }

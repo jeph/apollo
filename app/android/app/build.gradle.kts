@@ -146,6 +146,7 @@ configure<com.android.build.api.dsl.ApplicationExtension> {
 
 dependencies {
     implementation("androidx.appcompat:appcompat-resources:1.8.0")
+    implementation("androidx.core:core:1.20.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     // Only for compiling. flutter_webrtc brings the version that runs.
     compileOnly("io.github.webrtc-sdk:android:150.7871.10")
