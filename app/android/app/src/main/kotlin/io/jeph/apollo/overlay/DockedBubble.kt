@@ -8,6 +8,8 @@ import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.Button
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -34,7 +36,7 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
     protected open val ignoresTouch get() = false
     protected open val hangsUp get() = false
 
-    /** How much of the screen beside the docked bubble it can draw on, in dp from its centre. */
+    /** How much the docked bubble can draw on to either side, in dp from its centre. */
     protected open val reach get() = DOCK_REACH
 
     /** How much it can draw on above that centre. */
@@ -149,7 +151,7 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
         fun reposition() {
             stopTracking()
             window.measureScreen()
-            window.wrapBubble()
+            window.wrapBubble(spare = 0)
             window.moveTo(window.dockX, dockY)
             onPlaced()
         }
@@ -205,7 +207,7 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
                 startDrag()
                 if (event.actionMasked == MotionEvent.ACTION_MOVE) touch.awaitHold(event) {}
             }
-            if (dragging) follow(startX + dx, startY + dy)
+            if (dragging) window.drag(startX + dx, startY + dy)
             if (event.actionMasked != MotionEvent.ACTION_UP) return false
             tracking = false
             when {
@@ -220,7 +222,7 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
             dragging = true
             window.spanScreen(startX, startY)
             val purpose = if (hangsUp) DropPurpose.HANG_UP else DropPurpose.removing(dismissAll)
-            begin(window.screen.width(), window.screen.height(), purpose)
+            begin(window.middle, window.bottom, purpose)
             onPlaced()
         }
 
@@ -255,7 +257,7 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
     private inner class DockWindow {
         private val windows = requireNotNull(context.getSystemService(WindowManager::class.java))
         private val params = floatingWindow().apply {
-            // Keeps the bubble in place when only its glow reaches out of the safe area.
+            // Lets the bubble and its hat reach out of the safe area.
             flags = flags or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
         }
         private var spansScreen = false
@@ -263,11 +265,15 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
             private set
         val dockX get() = dockX(screen.width(), density, dock.isAtRightEdge)
 
-        /** Where the docked bubble is in its own window. */
-        private val seatX
-            get() = if (dock.isAtRightEdge) dockX - screen.width() + params.width else dockX
+        /** Where the bubble is in a window that wraps it. */
+        private var seatX = 0f
+        private var seatY = 0f
         private val below get() = maxOf(DOCK_INSET, reach) * density
         private val above get() = maxOf(below, headroom * density)
+
+        /** Of the safe area, seen from the window. */
+        val middle get() = screen.width() / 2f - params.x
+        val bottom get() = (screen.height() - params.y).toFloat()
         val spot
             get() = PointF(
                 screen.left + params.x + centerX * density,
@@ -286,29 +292,40 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
             if (parent != null) windows.removeViewImmediate(this@DockedBubble)
         }
 
-        fun wrapBubble() {
+        /** Leaves this many [spare] dp on every side. */
+        fun wrapBubble(spare: Int) {
             spansScreen = false
-            params.width = ((BUBBLE_DIAMETER + reach - DOCK_REACH) * density).roundToInt()
-            params.height = (above + below).roundToInt()
-            place(seatX, above, dock.isAtRightEdge)
+            val room = spare * density
+            val side = reach * density + room
+            seatX = seatIn(dockX, side)
+            seatY = seatIn(DOCK_INSET * density, above + room)
+            params.width = ceil(seatX + side).toInt()
+            params.height = ceil(seatY + below + room).toInt()
+            place(seatX, seatY, dock.isAtRightEdge)
         }
+
+        /** A window starts on a whole pixel, and the bubble has to end up exactly at its [dock]. */
+        private fun seatIn(dock: Float, room: Float) = dock - floor(dock - room)
 
         fun moveTo(x: Float, y: Float) {
             params.x = (x - seatX).roundToInt()
-            params.y = (y - above).roundToInt()
+            params.y = (y - seatY).roundToInt()
             if (parent != null) windows.updateViewLayout(this@DockedBubble, params)
         }
 
         fun spanScreen(x: Float, y: Float) {
             if (spansScreen) return
             spansScreen = true
-            params.width = screen.width()
-            params.height = screen.height()
-            params.x = 0
-            params.y = 0
+            val display = windows.currentWindowMetrics.bounds
+            params.width = display.width()
+            params.height = display.height()
+            params.x = display.left - screen.left
+            params.y = display.top - screen.top
             windows.updateViewLayout(this@DockedBubble, params)
-            place(x, y, dock.isAtRightEdge)
+            place(x - params.x, y - params.y, dock.isAtRightEdge)
         }
+
+        fun drag(x: Float, y: Float) = follow(x - params.x, y - params.y)
 
         /** Gives the rest of the screen back to other apps as soon as the bubble is slow enough. */
         fun glide(flight: Flight) {
@@ -317,9 +334,16 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
             } else {
                 flight.speed < MAX_WINDOW_SPEED
             }
-            if (spansScreen && fits) wrapBubble()
-            if (spansScreen) return super@DockedBubble.glide(flight)
-            moveTo(flight.x.position * density, flight.y.position * density)
+            // A smaller window would show as a dark box while it is still dimmed.
+            if (spansScreen && fits && !dimsScreen) wrapBubble(SWING_ROOM)
+            val x = flight.x.position
+            val y = flight.y.position
+            if (spansScreen) {
+                centerX = x - params.x / density
+                centerY = y - params.y / density
+            } else {
+                moveTo(x * density, y * density)
+            }
             invalidate()
         }
 
@@ -340,3 +364,6 @@ private const val NEAR_DOCK = 12f
 
 /** In dp per second. A faster bubble stretches out of its own window. */
 private const val MAX_WINDOW_SPEED = 300f
+
+/** In dp. A hat swings up to 5 farther on a bubble that is that fast than on one at rest. */
+private const val SWING_ROOM = 8

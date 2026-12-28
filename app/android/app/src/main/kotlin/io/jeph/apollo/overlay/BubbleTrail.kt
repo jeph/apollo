@@ -67,9 +67,9 @@ internal open class BubbleTrail(context: Context) : View(context) {
     private var dark = false
     private var badge = ""
     var centerX = 0f
-        private set
+        protected set
     var centerY = 0f
-        private set
+        protected set
     private var targetX = 0f
     private var targetY = 0f
     private var hit = false
@@ -88,6 +88,9 @@ internal open class BubbleTrail(context: Context) : View(context) {
         private set
     private var purpose = DropPurpose.REMOVE
     private var reveal = 0f
+
+    /** The screen is dimmed around the X. */
+    protected val dimsScreen get() = reveal > 0f
     private val targetActive get() = reveal >= TARGET_ACTIVE_FRACTION
     private val slide = ValueAnimator.ofFloat(0f, 1f).apply {
         duration = TARGET_REVEAL_MS
@@ -139,9 +142,10 @@ internal open class BubbleTrail(context: Context) : View(context) {
         super.onDetachedFromWindow()
     }
 
-    fun begin(width: Int, bottom: Int, purpose: DropPurpose) {
+    /** The X appears in the [middle], some way above the [bottom]. */
+    fun begin(middle: Float, bottom: Float, purpose: DropPurpose) {
         dragging = true
-        targetX = width / (2 * density)
+        targetX = middle / density
         targetY = bottom / density - TARGET_BOTTOM_INSET
         this.purpose = purpose
         lastFrame = 0
@@ -203,7 +207,7 @@ internal open class BubbleTrail(context: Context) : View(context) {
             (now - lastFrame).coerceAtMost(MAX_FRAME_MS) / MILLIS_PER_SECOND.toFloat()
         }
         lastFrame = now
-        if (reveal > 0f) painter.drawTarget(canvas)
+        if (dimsScreen) painter.drawTarget(canvas)
         trailing = false
         for (i in followers.indices.reversed()) {
             val face = followers[i]
