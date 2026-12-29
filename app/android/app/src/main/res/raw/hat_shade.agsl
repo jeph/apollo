@@ -21,7 +21,7 @@ half4 main(float2 position) {
     float r2 = dot(q, q);
     if (r2 >= 1.0) return half4(1.0);
     // Everything happens in the space of the hat, where only the light and the eye turn.
-    float3 way = float3(q, sqrt(1.0 - r2)) * hatTurn;
+    float3 way = worn(float3(q, sqrt(1.0 - r2))) * hatTurn;
     float close = clamp(hat(1.09 * way).x / 0.09, 0.0, 1.0);
     float3 light = mix(float3(0.5, 0.42, 0.7), float3(1.0), 0.35 + 0.65 * lightOn(way, SUN * hatTurn));
     return half4(float4(light * mix(float3(0.62, 0.5, 0.78), float3(1.0), close), 1.0));

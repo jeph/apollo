@@ -27,6 +27,12 @@ internal class HeadSpeed {
         x *= MAX_SPEED / speed
         y *= MAX_SPEED / speed
     }
+
+    /** What sits on the head moves on it as well. */
+    fun add(x: Float, y: Float) {
+        this.x += x
+        this.y += y
+    }
 }
 
 private const val MAX_SPEED = 14f

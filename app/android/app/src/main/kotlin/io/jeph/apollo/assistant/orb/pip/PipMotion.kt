@@ -34,6 +34,7 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
             field = value
             // The hands don't swap on the way into the open assistant.
             if (value != null) isRightHanded = value == OrbEdge.RIGHT
+            if (value == null) idle.hatChange.stop()
         }
     private var isRightHanded = true
     var live: BubbleLook? = null
@@ -70,7 +71,11 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
     private val talkFade = Fade { isTalking }
     private val leftFade = Fade { edge == OrbEdge.LEFT }
     private val rightFade = Fade { edge == OrbEdge.RIGHT }
-    private val handFade = Fade { isRightHanded }
+
+    /** Swapping hands in the middle of a change of hats would turn it around. */
+    private val handFade: Fade = Fade {
+        if (idle.hatChange.isPlaying) handed == 1f else isRightHanded
+    }
     private val liveFades = listOf(lightFade, muteFade, greyFade, listenFade, talkFade)
     private val fades = liveFades + listOf(workFade, newsFade, leftFade, rightFade, handFade)
 
@@ -138,7 +143,10 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
     val rise get() = HOP * said - SEAT + idle[IdlePart.RISE]
 
     /** 1 with the inner hand on the left and -1 with it on the right. */
-    private val inward get() = 2 * handed - 1
+    val inward get() = 2 * handed - 1
+
+    /** How far it is turned around to the left, in radians. */
+    val spin get() = inward * idle.hatChange.spin
 
     /** How much lower the body is than when it is round. It breathes at rest. */
     val squash get() = idle[IdlePart.SQUASH] - idle.breath()
@@ -156,7 +164,14 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
         set(value) {
             field = value
             value?.jump(this)
+            idle.hatChange.stop()
+            oldHat = null
         }
+
+    /** The one that it takes off while it changes hats. */
+    var oldHat: WornHat? = null
+        get() = field.takeIf { idle.hatChange.isPlaying }
+        private set
 
     private val liquid = OrbLiquid()
     private var now = 0L
@@ -165,7 +180,14 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
     private var worked = 0.0
     private var rolling = false
 
-    private val changing get() = mouth.moving || fades.any { it.moving }
+    /** How far it trails behind when it is moved across the screen, with y pointing up. */
+    val lagX by liquid::lagX
+    val lagY by liquid::lagY
+
+    /** Another hat would spoil what it does. It may also still be on its way to the other edge. */
+    val isPerforming get() = idle.isPerforming || !liquid.still || handFade.moving
+    private val changing
+        get() = mouth.moving || idle.hatChange.isPlaying || fades.any { it.moving }
     private val lively
         get() = changing ||
             maxOf(work, listening, talking) > 0f ||
@@ -225,8 +247,21 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
             waves.finish(seconds)
         }
         pose()
-        hat?.follow(this, spot, seconds)
+        oldHat?.follow(this, spot, seconds, idle.hatChange.takenOff)
+        hat?.follow(this, spot, seconds, idle.hatChange.putOn)
         wasSettled = settled
+    }
+
+    /**
+     * Shows how it changes from the [old] hat to the one that it wears by now. It only does that
+     * where the user can watch it and nothing else goes on.
+     */
+    fun changeHats(old: HatFit?): Boolean {
+        val isCalm = live == null && mood == OrbMood.RESTING && rolling && edge != null
+        if (!isCalm || idle.isAsleep) return false
+        oldHat = old?.let(::WornHat)?.also { it.jump(this) }
+        idle.hatChange.start(old, hat?.fit)
+        return true
     }
 
     fun jumpToMood() {
@@ -241,7 +276,9 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
         waves.stop()
         idle.jump()
         liquid.stop()
+        rolling = false
         pose()
+        oldHat = null
         hat?.jump(this)
     }
 
@@ -291,8 +328,7 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
             reach(PipPose.STRETCH.inner, idle[IdlePart.HANDS_RAISED])
             reach(PipPose.RUB_EYE.inner, idle[IdlePart.RUB])
             shift(idle[IdlePart.INNER_X], idle[IdlePart.INNER_Y])
-            idle(outward = -1f)
-            trail()
+            moveAlong(outward = -1f)
         }
         outer.apply {
             rest(turned)
@@ -311,8 +347,7 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
             )
             reach(PipPose.COVER_EARS.outer, covering)
             reach(PipPose.STRETCH.outer, idle[IdlePart.HANDS_RAISED])
-            idle(outward = 1f)
-            trail()
+            moveAlong(outward = 1f)
         }
     }
 
@@ -322,7 +357,8 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
         return TAP * (bump(beat - 1) + bump(beat - 2))
     }
 
-    private fun PipHand.idle(outward: Float) {
+    /** Goes where the rest of the body takes it. */
+    private fun PipHand.moveAlong(outward: Float) {
         val breath = idle.breath(ago = HAND_DELAY)
         shift(
             outward * (idle[IdlePart.HANDS_APART] + HANDS_SPREAD * breath) +
@@ -330,9 +366,9 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
             idle[IdlePart.HANDS_UP] + breath
         )
         follow(HANDS_LEAN * idle[IdlePart.LEAN], squash)
+        orbit(idle.hatChange.spin)
+        shift(TRAIL * liquid.lagX * inward, TRAIL * liquid.lagY)
     }
-
-    private fun PipHand.trail() = shift(TRAIL * liquid.lagX * inward, TRAIL * liquid.lagY)
 
     private fun swing(speed: Double, ahead: Double = 0.0) = sin(time * speed + ahead).toFloat()
 

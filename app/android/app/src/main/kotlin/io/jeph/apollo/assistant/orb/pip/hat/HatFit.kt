@@ -12,6 +12,8 @@ internal class HatFit(
     val parts: List<SoftPart> = emptyList(),
     /** The radius of a glass ball around the head. */
     val glass: Float = 0f,
+    /** If only the head holds its pieces together, it falls apart in the air. */
+    val isOnePiece: Boolean = true,
     val shines: Boolean = false,
     val spins: Boolean = false
 ) {
@@ -24,9 +26,10 @@ internal class HatFit(
     val top get() = atRest.high[1]
 }
 
-/** Turns with the head, and by how the hat of this [fit] sits on it. */
-internal fun Turn.point(fit: HatFit, yaw: Float, pitch: Float) {
+/** Turns with the head, and by how the hat of this [fit] sits on it or [roll]s off it. */
+internal fun Turn.point(fit: HatFit, yaw: Float, pitch: Float, roll: Float = 0f) {
     reset()
+    aroundZ(roll)
     aroundY(yaw)
     aroundX(pitch + fit.forward)
     aroundZ(fit.aside)

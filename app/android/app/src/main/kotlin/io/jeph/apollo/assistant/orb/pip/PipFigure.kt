@@ -20,13 +20,17 @@ import io.jeph.apollo.assistant.orb.reach
 internal class PipFigure(private val resources: Resources, hat: PipHat?) : BubbleFigure {
     private val motion = PipMotion(hat = hat?.fit)
     private val muteBadge = MuteBadge(resources)
+    private var hat = hat
     private var painter = PipPainter(resources, hat)
+    private val stars by lazy(::HatStars)
 
     override var mood by motion::mood
     override var edge by motion::edge
     override var live by motion::live
     override val settled by motion::settled
     override val frameRate by motion::frameRate
+    override val isPerforming by motion::isPerforming
+    override val isChangingHats get() = motion.idle.hatChange.isPlaying
 
     override fun hear(user: Float, voice: Float) {
         motion.userLevel = user
@@ -38,8 +42,15 @@ internal class PipFigure(private val resources: Resources, hat: PipHat?) : Bubbl
     }
 
     override fun wear(hat: PipHat?) {
+        this.hat = hat
         painter = PipPainter(resources, hat)
         motion.hat = hat?.fit?.let(::WornHat)
+    }
+
+    override fun showHatChange(from: PipHat?): Boolean {
+        if (!motion.changeHats(from?.fit)) return false
+        painter = PipPainter(resources, hat, from)
+        return true
     }
 
     override fun touch() {
@@ -55,6 +66,7 @@ internal class PipFigure(private val resources: Resources, hat: PipHat?) : Bubbl
 
     override fun draw(canvas: Canvas, place: OrbPlace) {
         val side = place.diameter / ORB_BODY_RATIO
+        motion.idle.hatChange.stars?.let { stars.draw(canvas, place, it) }
         canvas.withTranslation(place.centerX - side / 2, place.centerY - side / 2) {
             painter.draw(this, side, motion, live.reach)
         }

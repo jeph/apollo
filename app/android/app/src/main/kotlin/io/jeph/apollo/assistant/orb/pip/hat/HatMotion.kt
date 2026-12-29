@@ -12,6 +12,10 @@ internal class HatMotion(private val fit: HatFit) {
     val sway = Point()
     val shape = HatShape(fit.parts)
 
+    /** It is only off the head while Pip changes hats. */
+    var pose = HatPose.WORN
+        private set
+
     /** In radians, for a propeller. */
     var spin = 0f
         private set
@@ -30,12 +34,20 @@ internal class HatMotion(private val fit: HatFit) {
     fun jump(yaw: Float, pitch: Float) {
         swing.stop()
         spinSpeed = 0f
+        pose = HatPose.WORN
         turn.point(fit, yaw, pitch)
         bend()
     }
 
-    fun advance(yaw: Float, pitch: Float, head: HeadSpeed, seconds: Float) {
-        turn.point(fit, yaw, pitch)
+    fun advance(
+        yaw: Float,
+        pitch: Float,
+        head: HeadSpeed,
+        seconds: Float,
+        pose: HatPose = HatPose.WORN
+    ) {
+        this.pose = pose
+        turn.point(fit, yaw, pitch, pose.roll)
         if (fit.spins) turnPropeller(head, seconds)
         if (!isSoft) return
         val wasMoving = swing.moving

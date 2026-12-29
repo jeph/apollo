@@ -28,6 +28,10 @@ internal data class BubbleOutfit(val style: BubbleStyle, val hat: PipHat? = null
 /** From the centre of the bubble in dp, for the tallest hat while Pip tilts his head or rises. */
 internal const val HAT_REACH = 70
 
+// In dp from the centre of the bubble, for a hat that flies off or turns around with Pip.
+internal const val HAT_CHANGE_REACH = 80
+internal const val HAT_CHANGE_HEADROOM = 96
+
 // Android lets no touch through the window of a docked bubble, so it has little room to spare.
 // These are in radii of Pip's head.
 private const val ROOM_TO_SWING = 0.15f

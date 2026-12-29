@@ -91,6 +91,10 @@ internal class PipHand(private val rest: HandPlace) {
     var y = rest.turned.y
         private set
 
+    /** The body is between it and the user. */
+    var isBehind = false
+        private set
+
     /** Starts from its place at rest on a body that is this far [turned] to the side. */
     fun rest(turned: Float) {
         this.turned = turned
@@ -116,7 +120,16 @@ internal class PipHand(private val rest: HandPlace) {
         x = leftward * (1 + PIP_WIDENING * squash)
         y = (upward + PIP_SIZE) * (1 - squash) - PIP_SIZE
     }
+
+    /** Goes around the body with it by this [angle] to the left, in radians. */
+    fun orbit(angle: Float) {
+        isBehind = x * sin(angle) + HAND_DEPTH * cos(angle) < 0
+        x = x * cos(angle) - HAND_DEPTH * sin(angle)
+    }
 }
+
+/** How far the hands are in front of the middle of the body. */
+private const val HAND_DEPTH = 0.28f
 
 /** The radius of the body. */
 internal const val PIP_SIZE = 0.82f

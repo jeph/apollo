@@ -13,6 +13,10 @@ import androidx.core.graphics.withScale
 import androidx.core.os.bundleOf
 import io.jeph.apollo.R
 import io.jeph.apollo.agent.agentName
+import io.jeph.apollo.assistant.orb.AssistantOrb
+import io.jeph.apollo.assistant.orb.BubbleOutfit
+import io.jeph.apollo.assistant.orb.HAT_CHANGE_HEADROOM
+import io.jeph.apollo.assistant.orb.HAT_CHANGE_REACH
 import io.jeph.apollo.assistant.orb.LIVE_REACH
 import io.jeph.apollo.assistant.orb.OrbEdge
 import io.jeph.apollo.assistant.orb.OrbMood
@@ -50,6 +54,21 @@ internal fun AssistantBubble.opensToType(resume: Boolean, startsOver: Boolean) =
         if (resume) look?.live == null && chat == null else !opensInLive
 
 private fun SharedPreferences.recall(day: LocalDate) = BubbleMemory(all, holidayHat(day))
+
+private fun AssistantOrb.reach(outfit: BubbleOutfit) =
+    if (isChangingHats) HAT_CHANGE_REACH else outfit.reach
+
+private fun AssistantOrb.headroom(outfit: BubbleOutfit) =
+    if (isChangingHats) HAT_CHANGE_HEADROOM else outfit.headroom
+
+/** Pip shows it only here, where nothing else is going on. */
+private fun AssistantBubble.changeHats(orb: AssistantOrb) {
+    val before = outfit
+    hats.changeIfDue()
+    if (outfit == before) return
+    orb.showHatChange(before)
+    refresh()
+}
 
 internal fun AssistantBubble.openSheet() {
     service?.showSession(bundleOf(RESUME to true), 0)
@@ -231,9 +250,9 @@ internal class AssistantBubble(
             override val reach
                 get() = maxOf(
                     if (look?.live == null) super.reach else LIVE_REACH,
-                    memory.outfit.reach
+                    orb.reach(memory.outfit)
                 )
-            override val headroom get() = memory.outfit.headroom
+            override val headroom get() = orb.headroom(memory.outfit)
 
             override fun onTouched() {
                 orb.touch()
@@ -248,16 +267,21 @@ internal class AssistantBubble(
                 dock = BubbleDock(::home, dismissAll = false, ::remove, ::chats)
                 drawLeader = draw@{ canvas ->
                     if (app.assistant.sheet?.landing == true) return@draw
-                    // A finger has the bubble until it lands, and its window changes with the hat.
-                    if (!busy && hats.isDue) post(hats::changeIfDue)
+                    val isLocked = keyguard.isKeyguardLocked
+                    val wasChangingHats = orb.isChangingHats
                     val scale = 1 / density
                     val ball = OrbPlace(0f, 0f, BUBBLE_DIAMETER * size * density)
-                    val still = keyguard.isKeyguardLocked || look?.live?.isSilent == true
+                    val still = isLocked || look?.live?.isSilent == true
                     val spot = OrbPlace(spot.x, spot.y, BUBBLE_DIAMETER * density)
                     orb.edge = this@AssistantBubble.edge
                     canvas.withScale(scale, scale) {
                         orb.draw(this, ball, drawingTime, frames, still, spot)
                     }
+                    if (wasChangingHats && !orb.isChangingHats) post(::refresh)
+                    // A finger has the bubble until it lands, and its window changes with the hat.
+                    // This comes last, as there may be no other frame once it stands still.
+                    val hasTime = !busy && !isLocked && !orb.isPerforming
+                    if (hasTime && hats.isDue) post { if (!busy) changeHats(orb) }
                 }
                 setOnClickListener {
                     if (look?.live == null || isChatOn) openSheet() else side.toggleButtons()

@@ -14,10 +14,14 @@ internal class HatFrame(left: Float = 0f, right: Float = 0f, low: Float = 0f, hi
 
     /** Takes in all that a [hat] with a [glass] ball of that radius covers. */
     fun surround(hat: HatMotion, glass: Float) {
-        left = -glass
-        right = glass
-        low = -glass
-        high = glass
+        left = 0f
+        right = 0f
+        low = 0f
+        high = 0f
+        corner.set(-glass, -glass, 0f)
+        widen(hat.pose)
+        corner.set(glass, glass, 0f)
+        widen(hat.pose)
         for (index in 0 until CORNERS) {
             corner.set(
                 hat.shape.side(index, axis = 0),
@@ -25,11 +29,16 @@ internal class HatFrame(left: Float = 0f, right: Float = 0f, low: Float = 0f, hi
                 hat.shape.side(index, axis = 2)
             )
             hat.turn.apply(corner)
-            left = minOf(left, corner.x)
-            right = maxOf(right, corner.x)
-            low = minOf(low, corner.y)
-            high = maxOf(high, corner.y)
+            widen(hat.pose)
         }
+    }
+
+    private fun widen(pose: HatPose) {
+        pose.apply(corner)
+        left = minOf(left, corner.x)
+        right = maxOf(right, corner.x)
+        low = minOf(low, corner.y)
+        high = maxOf(high, corner.y)
     }
 
     /** Every corner of the box has another combination of its sides. */

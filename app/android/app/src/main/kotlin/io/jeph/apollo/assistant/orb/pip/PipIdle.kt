@@ -16,6 +16,7 @@ internal class PipIdle(private val random: Random) {
     private var isAtRest = false
     private val fade = Fade { isAtRest }
     private val sleep = PipSleep()
+    val hatChange = HatChange(random)
     private val shares = FloatArray(IdlePart.entries.size)
     private val jolts = FloatArray(IdlePart.entries.size)
     private val allMoves =
@@ -39,10 +40,12 @@ internal class PipIdle(private val random: Random) {
     val isPlaying get() = habit.elapsed != null
     val isAsleep get() = sleep.isAsleep
     val isGasping get() = sleep.isGasping
-    val moving get() = isPlaying || fade.moving || sleep.moving
+    val moving get() = isPlaying || fade.moving || sleep.moving || hatChange.isPlaying
+
+    val isPerforming get() = isPlaying || sleep.isStartled || hatChange.isPlaying
 
     /** It shuts and opens its eyes itself. */
-    val hasEyes get() = isPlaying || isAsleep || sleep.isStartled
+    val hasEyes get() = isPerforming || isAsleep
 
     /** From 0 while anything goes on to 1 at rest. */
     val rest get() = fade.shown
@@ -95,6 +98,7 @@ internal class PipIdle(private val random: Random) {
             else -> stop()
         }
         sleep.advance(seconds)
+        hatChange.advance(seconds)
         pose()
     }
 
@@ -108,8 +112,9 @@ internal class PipIdle(private val random: Random) {
     private fun rest(seconds: Float) {
         quiet += seconds
         val isBedtime = bedtime.stage(quiet) == SleepStage.ASLEEP
-        if (isBedtime) habit.finish(seconds) else habit.advance(seconds)
-        sleep.isAsleep = isBedtime && !isPlaying
+        val startsNothing = isBedtime || hatChange.isPlaying
+        if (startsNothing) habit.finish(seconds) else habit.advance(seconds)
+        sleep.isAsleep = isBedtime && !isPlaying && !hatChange.isPlaying
     }
 
     private fun stop() {
@@ -121,6 +126,7 @@ internal class PipIdle(private val random: Random) {
     private fun forget() {
         stop()
         sleep.jump()
+        hatChange.stop()
     }
 
     private fun pose() {
@@ -129,6 +135,7 @@ internal class PipIdle(private val random: Random) {
         val playing = move.takeIf { isPlaying }
         playing?.tracks?.forEach { shares.add(it, habit.elapsed ?: 0f) }
         sleep.pose(shares, jolts)
+        hatChange.pose(jolts)
         val isSleepy = sleep.depth > 0f || playing?.isSleepy == true
         val shut = maxOf(this[IdlePart.DOZE_INNER], this[IdlePart.DOZE_OUTER])
         drowsy = if (isSleepy) smooth(shut * SMILE_FADE) else 0f

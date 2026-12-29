@@ -1,4 +1,16 @@
 const float3 SUN = float3(-0.449, 0.679, 0.579);
+// Where the hat is while Pip changes hats, its size, and how it is stretched above the pivot.
+uniform float3 lift;
+uniform float grown;
+uniform float2 stretch;
+uniform float pivot;
+
+// Turns a point on the head into the same point on a hat that is still on it.
+float3 worn(float3 p) {
+    p -= lift;
+    float y = (p.y - 1.0) / grown + 1.0;
+    return float3(p.x / (stretch.x * grown), min(y, pivot) + max(y - pivot, 0.0) / stretch.y, p.z);
+}
 
 float2 onHead(float2 position) {
     return float2(position.x - middle.x, middle.y - position.y) / radius;

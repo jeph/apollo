@@ -19,6 +19,8 @@ uniform float mouthTight;
 uniform float breath;
 uniform float blink;
 uniform float facing;
+// How far Pip is turned around to the left.
+uniform float spun;
 uniform float handed;
 uniform float aside;
 uniform float2 gaze;
@@ -211,9 +213,10 @@ float4 head(float2 p) {
     float r = length(q);
     float4 c = paint(skin(q), cover((r - 1.0) * bodySize));
 
-    float yaw = TURNED * facing;
+    float yaw = TURNED * facing + spun;
     float2 f = float2(q.x * cos(yaw) + sqrt(max(0.0, 1.0 - dot(q, q))) * sin(yaw), q.y);
-    float front = step(r, 0.985);
+    float towardsUser = sqrt(max(0.0, 1.0 - dot(q, q))) * cos(yaw) - q.x * sin(yaw);
+    float front = step(r, 0.985) * smoothstep(0.0, 0.1, towardsUser);
     c = over(mouth(f - 0.6 * gaze - float2(0.0, -0.29)) * front, c);
     c = over(eyes(f) * front, c);
     return withGlow(c, r);

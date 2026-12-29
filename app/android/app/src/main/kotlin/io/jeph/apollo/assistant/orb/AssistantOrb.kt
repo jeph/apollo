@@ -48,7 +48,15 @@ internal class AssistantOrb(
             if (figure.mood != value) figure.mood = value
         }
 
+    val isPerforming get() = figure.isPerforming
+    val isChangingHats get() = figure.isChangingHats
+
     fun touch() = figure.touch()
+
+    /** Gets the new hat ready first, which can take a moment that would show during the move. */
+    fun showHatChange(from: BubbleOutfit) {
+        if (figure.showHatChange(from.hat)) outfit.drawUnseen(resources)
+    }
 
     fun settleLive() = figure.settleLive()
 

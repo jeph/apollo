@@ -49,7 +49,8 @@ half4 main(float2 position) {
     float2 q = onHead(position);
     // Everything happens in the space of the hat, where only the light and the eye turn.
     float3 toUser = float3(0.0, 0.0, 1.0) * hatTurn;
-    float3 base = float3(q, 0.0) * hatTurn;
+    float3 held = worn(float3(q, 0.0));
+    float3 base = held * hatTurn;
     float r2 = dot(q, q);
     float ground = r2 < 1.0 ? sqrt(1.0 - r2) : -2.4;
     float2 span = across(base, toUser, 0.0);
@@ -72,5 +73,5 @@ half4 main(float2 position) {
         float3 h = base + (isHit ? z : max(closestZ, ground)) * toUser;
         c = over(paint(shaded(h, toUser, SUN * hatTurn), alpha), c);
     }
-    return half4(glass > 0.0 ? withGlass(c, q, base.y) : c);
+    return half4(glass > 0.0 ? withGlass(c, held.xy, base.y) : c);
 }

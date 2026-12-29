@@ -11,26 +11,40 @@ import io.jeph.apollo.assistant.orb.ORB_BODY_RATIO
 import io.jeph.apollo.assistant.orb.pip.hat.PipHat
 import io.jeph.apollo.overlay.BUBBLE_RADIUS
 
-/** Draws Pip, with the picture of his hat between his head and his hands. */
-internal class PipPainter(resources: Resources, hat: PipHat?) {
+/**
+ * Draws Pip, with the picture of his hat between his head and his hands. It also has the [oldHat]
+ * while he changes hats.
+ */
+internal class PipPainter(resources: Resources, hat: PipHat?, oldHat: PipHat? = null) {
     private val hat = hat?.let { HatPainter(resources, it) }
+    private val oldHat = oldHat?.let { HatPainter(resources, it) }
+    private val hasHats = hat != null || oldHat != null
     private val back =
-        PipLayer(resources, if (hat == null) R.raw.pip_whole else R.raw.pip_back)
-    private val front = hat?.let { PipLayer(resources, R.raw.pip_front) }
+        PipLayer(resources, if (hasHats) R.raw.pip_back else R.raw.pip_whole)
+    private val front = if (hasHats) PipLayer(resources, R.raw.pip_front) else null
     private val inner = RectF()
     private val outer = RectF()
 
     /** Beyond [reach] dp the window of a docked bubble would cut the glow off in a straight line. */
     fun draw(canvas: Canvas, side: Float, motion: PipMotion, reach: Int) {
+        if (motion.inner.isBehind || motion.outer.isBehind) {
+            front?.follow(motion, side, reach, isBehind = true)
+            front?.draw(canvas, 0f, 0f, side, side)
+        }
         back.follow(motion, side, reach)
         back.draw(canvas, 0f, 0f, side, side)
-        val worn = motion.hat ?: return
+        if (front == null) return
         canvas.withSave {
             moveToHead(side, motion)
-            hat?.draw(this, worn.motion, side * HEAD_SHARE, motion.grey)
+            oldHat?.draw(this, motion.oldHat, side, motion.grey)
+            hat?.draw(this, motion.hat, side, motion.grey)
         }
-        front?.follow(motion, side, reach)
-        front?.drawHands(canvas, side, motion)
+        front.follow(motion, side, reach)
+        front.drawHands(canvas, side, motion)
+    }
+
+    private fun HatPainter.draw(canvas: Canvas, worn: WornHat?, side: Float, grey: Float) {
+        if (worn?.isShown == true) draw(canvas, worn.motion, side * HEAD_SHARE, grey)
     }
 
     /** Hands are small, so this skips the rest of the picture while there is nothing in it. */
@@ -75,7 +89,8 @@ private class PipLayer(resources: Resources, main: Int) {
     fun draw(canvas: Canvas, left: Float, top: Float, right: Float, bottom: Float) =
         canvas.drawRect(left, top, right, bottom, paint)
 
-    fun follow(motion: PipMotion, side: Float, reach: Int) {
+    /** It shows either the hands that are [isBehind] the body or the others. */
+    fun follow(motion: PipMotion, side: Float, reach: Int, isBehind: Boolean = false) {
         shader.setFloatUniform("side", side)
         shader.setFloatUniform("reach", reach.toFloat() / BUBBLE_RADIUS)
         shader.setFloatUniform("news", motion.news)
@@ -91,16 +106,22 @@ private class PipLayer(resources: Resources, main: Int) {
         shader.setFloatUniform("breath", motion.breath)
         shader.setFloatUniform("blink", motion.blink)
         shader.setFloatUniform("facing", motion.facing)
+        shader.setFloatUniform("spun", motion.spin)
         shader.setFloatUniform("handed", motion.handed)
         shader.setFloatUniform("aside", motion.aside)
         shader.setFloatUniform("gaze", motion.gazeX, motion.gazeY)
         shader.setFloatUniform("rise", motion.rise)
         shader.setFloatUniform("lean", motion.lean)
-        shader.setFloatUniform("inner", motion.inner.x, motion.inner.y)
-        shader.setFloatUniform("outer", motion.outer.x, motion.outer.y)
+        place("inner", motion.inner, isBehind)
+        place("outer", motion.outer, isBehind)
         shader.setFloatUniform("innerTurn", motion.turn)
         shader.setFloatUniform("squash", motion.squash)
         setIdle(motion.idle)
+    }
+
+    private fun place(name: String, hand: PipHand, isBehind: Boolean) {
+        val away = if (hand.isBehind == isBehind) 0f else OUT_OF_SIGHT
+        shader.setFloatUniform(name, hand.x + away, hand.y + away)
     }
 
     private fun setIdle(idle: PipIdle) {
@@ -127,6 +148,9 @@ internal fun Resources.shader(vararg sources: Int) = RuntimeShader(
 
 /** The radius of the head, in sides of the square that Pip is in. */
 private const val HEAD_SHARE = ORB_BODY_RATIO * PIP_SIZE / 2
+
+/** In radii of the bubble. */
+private const val OUT_OF_SIGHT = 9f
 
 /** The radius of the largest hand with its smoothed edge, in radii of the bubble. */
 private const val HAND_REACH = 0.28f

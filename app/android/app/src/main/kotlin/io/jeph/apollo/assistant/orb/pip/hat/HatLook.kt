@@ -30,9 +30,15 @@ internal class HatLook {
         action(sway.y)
         action(sway.z)
         action(spin)
+        action(pose.x)
+        action(pose.y)
+        action(pose.z)
+        action(pose.size)
+        action(pose.wide)
+        action(pose.tall)
     }
 }
 
 /** In radii of the head. It is about a quarter of a pixel, which nobody sees. */
 private const val SAME = 0.003f
-private const val LOOK_SIZE = 9 + KNOT_VALUES + 4
+private const val LOOK_SIZE = 9 + KNOT_VALUES + 4 + 6

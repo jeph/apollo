@@ -17,6 +17,10 @@ internal interface BubbleFigure {
     /** It hardly moves, or not at all, so a sound has to wake it. */
     val settled: Boolean
 
+    /** Another hat would spoil what it does. */
+    val isPerforming get() = false
+    val isChangingHats get() = false
+
     /** Frames per second, or null once it stands still. */
     val frameRate: Int?
 
@@ -28,6 +32,12 @@ internal interface BubbleFigure {
 
     /** Not every look wears hats. */
     fun wear(hat: PipHat?) = Unit
+
+    /**
+     * Shows how it changed [from] another hat to the one that it wears by now. Returns whether it
+     * does, because it doesn't while it sleeps or anything goes on.
+     */
+    fun showHatChange(from: PipHat?) = false
 
     /** The user touched it, even if that doesn't move it. */
     fun touch() = Unit

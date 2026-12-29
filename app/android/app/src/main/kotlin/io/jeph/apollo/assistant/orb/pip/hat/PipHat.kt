@@ -514,7 +514,8 @@ internal enum class PipHat(@param:RawRes val shader: Int, val fit: HatFit) {
         R.raw.hat_lincoln,
         HatFit(
             forward = 0.05f,
-            box = HatBox(x = -1.16f..1.16f, y = -1.16f..1.98f, z = -1.05f..1.16f)
+            box = HatBox(x = -1.16f..1.16f, y = -1.16f..1.98f, z = -1.05f..1.16f),
+            isOnePiece = false
         )
     ),
     POPPIES(
