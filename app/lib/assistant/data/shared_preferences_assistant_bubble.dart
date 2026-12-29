@@ -11,6 +11,7 @@ const _styleKey = 'style';
 const _pipHatKey = 'pip.hat';
 const _pipHatEveryKey = 'pip.hat.every';
 const _pipHatLeftOutKey = 'pip.hat.leftOut';
+const _pipHatHolidaysKey = 'pip.hat.holidays';
 const _pipAwakeKey = 'pip.awake';
 const _pipSleepyKey = 'pip.sleepy';
 const _pairedKey = 'paired';
@@ -87,6 +88,14 @@ final class SharedPreferencesAssistantBubble()
     );
     await _preferences.setMinutes(_pipHatEveryKey, every);
   }
+
+  @override
+  Future<bool> overridesHatOnHolidays() async =>
+      await _preferences.getBool(_pipHatHolidaysKey) ?? false;
+
+  @override
+  Future<void> setOverridesHatOnHolidays({required bool overrides}) =>
+      _preferences.setBool(_pipHatHolidaysKey, overrides);
 
   @override
   Future<PipBedtime> pipBedtime() async => (

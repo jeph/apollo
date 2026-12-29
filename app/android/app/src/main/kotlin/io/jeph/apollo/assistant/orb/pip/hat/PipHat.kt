@@ -493,6 +493,77 @@ internal enum class PipHat(@param:RawRes val shader: Int, val fit: HatFit) {
             aside = 0.07f,
             box = HatBox(x = -1.14f..1.14f, y = 0.42f..1.38f, z = -1.14f..1.14f)
         )
+    ),
+    NEWYEAR(
+        R.raw.hat_newyear,
+        HatFit(
+            forward = 0.12f,
+            aside = -0.14f,
+            box = HatBox(x = -1.05f..1.05f, y = 0.62f..1.74f, z = -1.05f..1.05f)
+        )
+    ),
+    HEARTS(
+        R.raw.hat_hearts,
+        HatFit(
+            forward = -0.04f,
+            box = HatBox(x = -1.09f..1.09f, y = 0.04f..1.1f, z = -0.12f..0.12f),
+            parts = listOf(HEART_SPRING, HEART_SPRING.mirrored())
+        )
+    ),
+    LINCOLN(
+        R.raw.hat_lincoln,
+        HatFit(
+            forward = 0.05f,
+            box = HatBox(x = -1.16f..1.16f, y = -1.16f..1.98f, z = -1.05f..1.16f)
+        )
+    ),
+    POPPIES(
+        R.raw.hat_poppies,
+        HatFit(
+            forward = 0.06f,
+            aside = 0.06f,
+            box = HatBox(x = -1.24f..1.24f, y = 0.28f..1.12f, z = -1.24f..1.24f)
+        )
+    ),
+    JUNETEENTH(
+        R.raw.hat_juneteenth,
+        HatFit(
+            forward = -0.03f,
+            aside = -0.06f,
+            box = HatBox(x = -1.09f..1.09f, y = 0.28f..1.26f, z = -1.09f..1.53f)
+        )
+    ),
+    UNCLESAM(
+        R.raw.hat_unclesam,
+        HatFit(
+            forward = 0.12f,
+            aside = 0.13f,
+            box = HatBox(x = -1.11f..1.11f, y = 0.6f..1.9f, z = -1.11f..1.11f)
+        )
+    ),
+    WITCH(
+        R.raw.hat_witch,
+        HatFit(
+            forward = 0.12f,
+            aside = -0.06f,
+            box = HatBox(x = -1.41f..1.41f, y = 0.45f..1.0f, z = -1.41f..1.41f),
+            parts = listOf(WITCH_CONE)
+        )
+    ),
+    GARRISON(
+        R.raw.hat_garrison,
+        HatFit(
+            forward = 0.02f,
+            aside = -0.2f,
+            box = HatBox(x = -1.06f..1.06f, y = 0.4f..1.52f, z = -1.17f..1.17f)
+        )
+    ),
+    TURKEY(
+        R.raw.hat_turkey,
+        HatFit(
+            forward = -0.02f,
+            box = HatBox(x = -1.24f..1.24f, y = 0.42f..2.0f, z = -1.09f..1.09f)
+        )
     );
 
     companion object {

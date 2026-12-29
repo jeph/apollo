@@ -256,6 +256,37 @@ internal val STALK = SoftPart(
     tip = 0.76f
 )
 
+internal val HEART_SPRING = SoftPart(
+    joints = listOf(
+        Point(x = 0.4f, y = 0.96f, z = 0f),
+        Point(x = 0.45f, y = 1.08f, z = 0f),
+        Point(x = 0.5f, y = 1.2f, z = 0f),
+        Point(x = 0.55f, y = 1.31f, z = 0f),
+        Point(x = 0.6f, y = 1.42f, z = 0f),
+        Point(x = 0.65f, y = 1.52f, z = 0f),
+        Point(x = 0.7f, y = 1.62f, z = 0f)
+    ),
+    sewn = 2,
+    give = 0.7f,
+    thickness = { 0.045f },
+    tip = 0.34f
+)
+
+internal val WITCH_CONE = SoftPart(
+    joints = listOf(
+        Point(x = 0f, y = 0.66f, z = 0f),
+        Point(x = 0f, y = 0.96f, z = 0f),
+        Point(x = 0.03f, y = 1.26f, z = 0f),
+        Point(x = -0.02f, y = 1.54f, z = 0f),
+        Point(x = -0.18f, y = 1.76f, z = 0f),
+        Point(x = -0.42f, y = 1.85f, z = 0f),
+        Point(x = -0.66f, y = 1.74f, z = 0f)
+    ),
+    sewn = 2,
+    give = 0.7f,
+    thickness = { taper(0.72f, 0.04f, 0.75f, it) }
+)
+
 private fun taper(start: Float, end: Float, power: Float, along: Float) =
     start + (end - start) * along.pow(power)
 

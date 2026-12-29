@@ -41,6 +41,12 @@ abstract interface class AssistantBubbleRepository() {
 
   Future<void> setPipHatRotation(PipHatRotation rotation);
 
+  /// Whether Pip wears the hat of a US holiday on that day, instead of the one
+  /// that was chosen or picked. Android knows the days.
+  Future<bool> overridesHatOnHolidays();
+
+  Future<void> setOverridesHatOnHolidays({required bool overrides});
+
   Future<PipBedtime> pipBedtime();
 
   Future<void> setPipBedtime(PipBedtime bedtime);

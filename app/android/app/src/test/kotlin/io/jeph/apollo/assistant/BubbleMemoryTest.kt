@@ -73,6 +73,19 @@ class BubbleMemoryTest {
     }
 
     @Test
+    fun shouldWearTheHatOfAHolidayOnlyOnceTheUserWantsThat() {
+        assertEquals(
+            listOf(PipHat.FEZ, PipHat.FEZ, PipHat.TURKEY, PipHat.TURKEY),
+            listOf(
+                mapOf("pip.hat" to "fez"),
+                mapOf("pip.hat" to "fez", "pip.hat.holidays" to false),
+                mapOf("pip.hat" to "fez", "pip.hat.holidays" to true),
+                mapOf("pip.hat" to "none", "pip.hat.holidays" to true)
+            ).map { BubbleMemory(it, todaysHat = PipHat.TURKEY).outfit.hat }
+        )
+    }
+
+    @Test
     fun shouldKnowWhenPipGetsSleepyAndFallsAsleep() {
         assertEquals(
             listOf(

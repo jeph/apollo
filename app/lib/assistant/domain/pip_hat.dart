@@ -61,4 +61,13 @@ enum PipHat {
   cake,
   leprechaun,
   eggshell,
+  newyear,
+  hearts,
+  lincoln,
+  poppies,
+  juneteenth,
+  unclesam,
+  witch,
+  garrison,
+  turkey,
 }

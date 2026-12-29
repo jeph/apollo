@@ -25,6 +25,7 @@ import io.jeph.apollo.overlay.DockedBubble
 import io.jeph.apollo.overlay.afterFrame
 import io.jeph.apollo.overlay.overlayContext
 import io.jeph.apollo.overlay.safeArea
+import java.time.LocalDate
 
 private const val START_POSITION = 0.7f
 
@@ -48,6 +49,8 @@ internal fun AssistantBubble.opensToType(resume: Boolean, startsOver: Boolean) =
     (startsOver || showedNewChat) &&
         if (resume) look?.live == null && chat == null else !opensInLive
 
+private fun SharedPreferences.recall(day: LocalDate) = BubbleMemory(all, holidayHat(day))
+
 internal fun AssistantBubble.openSheet() {
     service?.showSession(bundleOf(RESUME to true), 0)
 }
@@ -63,7 +66,6 @@ internal class AssistantBubble(
     private val chats get() = app.overlayPreferences.takeIf { it.enabled }?.dock
     private val preferences =
         app.getSharedPreferences(BubbleMemory.FILE, Context.MODE_PRIVATE)
-    private var memory = BubbleMemory(preferences.all)
     private var view: DockedBubble? = null
     val hats = HatChanger(
         rotation = { memory.hatRotation },
@@ -73,8 +75,10 @@ internal class AssistantBubble(
                 putString(BubbleMemory.HAT, hat.name.lowercase())
                 putLong(BubbleMemory.HAT_CHANGED, now)
             }
-        }
+        },
+        onNewDay = { onSharedPreferenceChanged(preferences, null) }
     )
+    private var memory: BubbleMemory = preferences.recall(hats.day)
     private val side by lazy { BubbleSide(context, onApproval, ::act, ::showSide) }
     private val livePlaces = PreferencesLivePlaceStore(app)
     private var livePlace: LivePlace? = null
@@ -161,7 +165,7 @@ internal class AssistantBubble(
     }
 
     override fun onSharedPreferenceChanged(stored: SharedPreferences, key: String?) {
-        memory = BubbleMemory(stored.all)
+        memory = stored.recall(hats.day)
         app.assistant.orb.outfit = memory.outfit
         app.assistant.orb.bedtime = memory.bedtime
         refresh()

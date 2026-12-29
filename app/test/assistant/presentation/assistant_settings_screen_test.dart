@@ -495,6 +495,10 @@ void main() {
         expect(find.text('Chef’s hat'), findsOneWidget);
         await search(tester, 'animals');
         expect(pictures(tester), hasLength(6));
+        await search(tester, "Presidents' day");
+        expect(pictures(tester), {'assets/bubbles/hats/lincoln.webp'});
+        await search(tester, 'seasonal');
+        expect(pictures(tester), hasLength(15));
       });
 
       testWidgets('should say when no hat matches, and show all again', (
@@ -560,6 +564,51 @@ void main() {
       });
     });
 
+    group('Pip’s holiday hats', () {
+      Future<void> open(WidgetTester tester) async {
+        useWindowSize(const Size(400, 5000));
+        bubble.chosenStyle = BubbleStyle.pip;
+        await pump(tester);
+        await tester.tap(find.text('Pip’s hat'));
+        await tester.pumpAndSettle();
+      }
+
+      for (final every in [null, Duration.zero]) {
+        testWidgets('should be off at first and stay on once chosen while Pip '
+            '${every == null ? 'keeps its hat' : 'changes hats'}', (
+          tester,
+        ) async {
+          bubble.hatRotation = (every: every, leftOut: {});
+          await open(tester);
+          expect(isSwitchOn(tester, 'Holiday override'), isFalse);
+
+          await tester.tap(find.text('Holiday override'));
+          await tester.pump();
+          expect(bubble.holidayOverride, isTrue);
+          await tester.tap(find.byTooltip('Back'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Pip’s hat'));
+          await tester.pumpAndSettle();
+
+          expect(isSwitchOn(tester, 'Holiday override'), isTrue);
+        });
+      }
+
+      testWidgets('should switch back when that is not saved', (tester) async {
+        bubble.savesHolidayOverride = false;
+        await open(tester);
+
+        await tester.tap(find.text('Holiday override'));
+        await tester.pump();
+
+        expect(isSwitchOn(tester, 'Holiday override'), isFalse);
+        expect(
+          find.text('Couldn’t save this setting. Try again.'),
+          findsOneWidget,
+        );
+      });
+    });
+
     group('Pip’s random hats', () {
       Future<void> open(WidgetTester tester) async {
         useWindowSize(const Size(400, 5000));
@@ -620,7 +669,7 @@ void main() {
 
           expect(bubble.hatRotation.every, every);
           expect(bubble.hatRotation.leftOut, isEmpty);
-          expect(find.text('60 of 60 hats'), findsOneWidget);
+          expect(find.text('69 of 69 hats'), findsOneWidget);
           expect(find.text('No hat'), findsNothing);
           await tester.tap(find.byTooltip('Back'));
           await tester.pumpAndSettle();
@@ -632,7 +681,7 @@ void main() {
         final semantics = tester.ensureSemantics();
         bubble.hatRotation = (every: Duration.zero, leftOut: {PipHat.fez});
         await open(tester);
-        expect(find.text('59 of 60 hats'), findsOneWidget);
+        expect(find.text('68 of 69 hats'), findsOneWidget);
         expectChecked(tester, 'Fez', checked: false);
         expectChecked(tester, 'Crown', checked: true);
 
@@ -643,7 +692,7 @@ void main() {
 
         expect(bubble.hat, PipHat.none);
         expect(bubble.hatRotation.leftOut, {PipHat.crown, PipHat.cowboy});
-        expect(find.text('58 of 60 hats'), findsOneWidget);
+        expect(find.text('67 of 69 hats'), findsOneWidget);
         expectChecked(tester, 'Fez', checked: true);
         expectChecked(tester, 'Crown', checked: false);
         semantics.dispose();
@@ -675,7 +724,7 @@ void main() {
         expect(find.text('No hats to pick from'), findsOneWidget);
         await tester.tap(find.text('Fez'));
         await tester.pump();
-        expect(find.text('1 of 60 hats'), findsOneWidget);
+        expect(find.text('1 of 69 hats'), findsOneWidget);
         expect(bubble.hatRotation.leftOut, allPipHats.difference({PipHat.fez}));
         await tester.tap(find.text('Use all'));
         await tester.pump();
@@ -716,7 +765,7 @@ void main() {
         await tester.tap(find.text('Crown'));
         await tester.pump();
 
-        expect(find.text('60 of 60 hats'), findsOneWidget);
+        expect(find.text('69 of 69 hats'), findsOneWidget);
       });
 
       testWidgets('should put hats back when leaving them out is not saved', (
@@ -730,7 +779,7 @@ void main() {
         await tester.tap(find.text('Fez'));
         await tester.pump();
         expect(find.text('Couldn’t save this hat. Try again.'), findsOneWidget);
-        expect(find.text('60 of 60 hats'), findsOneWidget);
+        expect(find.text('69 of 69 hats'), findsOneWidget);
         await tester.tap(find.text('Clear'));
         await tester.pump();
 
@@ -738,7 +787,7 @@ void main() {
           find.text('Couldn’t save your hats. Try again.'),
           findsOneWidget,
         );
-        expect(find.text('60 of 60 hats'), findsOneWidget);
+        expect(find.text('69 of 69 hats'), findsOneWidget);
       });
     });
 

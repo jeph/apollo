@@ -1,0 +1,36 @@
+const int STEPS = 64;
+float3 inFan(float3 p) {
+    float3 f = p - float3(0.0, 0.78, -0.22);
+    float index = clamp(floor(atan(f.x, f.y) / 0.36 + 0.5), -4.0, 4.0);
+    f.xy = turn(-0.36 * index) * f.xy;
+    return f;
+}
+float2 hat(float3 p) {
+    float3 s = float3(abs(p.x), p.yz);
+    float feathers = 0.6 * egg(inFan(p) - float3(0.0, 0.72, 0.0), float3(0.215, 0.46, 0.07));
+    float body = dome(p / float3(1.0, 1.06, 1.0), 1.07, 0.5);
+    float head = egg(p - float3(0.0, 1.14, 0.56), float3(0.27, 0.3, 0.26));
+    float3 e = s - float3(0.12, 1.22, 0.75);
+    float white_ = orb(e, 0.085);
+    float pupil = orb(e - float3(-0.01, 0.0, 0.055), 0.05);
+    float3 b = p - float3(0.0, 1.1, 0.8);
+    float beak = 0.7 * egg(b, float3(0.085, 0.065, 0.2));
+    float wattle = 0.8 * egg(p - float3(0.05, 0.97, 0.86), float3(0.055, 0.13, 0.055));
+    float2 d = near(float2(feathers, 1.0), float2(blend(body, head, 0.08), 2.0));
+    d = near(d, near(float2(white_, 3.0), float2(pupil, 4.0)));
+    return near(d, near(float2(beak, 5.0), float2(wattle, 6.0)));
+}
+float3 dye(float3 p, float m, inout float gloss) {
+    gloss = 0.1;
+    if (m > 5.5) return RED;
+    if (m > 4.5) return float3(1.0, 0.66, 0.16);
+    if (m > 3.5) { gloss = 1.0; return INK; }
+    if (m > 2.5) { gloss = 0.5; return float3(1.0); }
+    if (m > 1.5) return float3(0.52, 0.31, 0.19);
+    float3 f = inFan(p);
+    float along = length(f.xy) + 0.8 * f.x * f.x;
+    float3 c = mix(float3(0.5, 0.24, 0.14), float3(0.86, 0.26, 0.12), edge(along - 0.62));
+    c = mix(c, float3(1.0, 0.56, 0.14), edge(along - 0.82));
+    c = mix(c, float3(1.0, 0.84, 0.42), edge(along - 1.02));
+    return c * (0.8 + 0.2 * smoothstep(0.0, 0.03, abs(f.x)));
+}

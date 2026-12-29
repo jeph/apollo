@@ -1,0 +1,28 @@
+const int STEPS = 64;
+float2 hat(float3 p) {
+    float r = length(p.xz);
+    float flare = 0.06 * pow(abs(p.y - 1.17) / 0.5, 2.0);
+    float crown = 0.9 * drum(p - float3(0.0, 1.17, 0.0), 0.64 + flare, 0.54, 0.05);
+    float y = p.y - 0.68 - 0.2 * p.x * p.x * smoothstep(0.6, 1.05, abs(p.x));
+    float brim = 0.8 * sheet(y, r - 1.0, 0.014);
+    float ribbon = drum(p - float3(0.0, 0.8, 0.0), 0.7, 0.09, 0.02);
+    float3 c = (p - float3(0.0, 1.27, 0.68)).xzy;
+    float face = drum(c, 0.33, 0.05, 0.02);
+    float rim = hoop(c - float3(0.0, 0.04, 0.0), 0.33, 0.045);
+    return near(near(float2(min(crown, brim), 1.0), float2(min(ribbon, rim), 2.0)), float2(face, 3.0));
+}
+float3 dye(float3 p, float m, inout float gloss) {
+    gloss = 0.5;
+    if (m > 2.5) {
+        float2 c = p.xy - float2(0.0, 1.27);
+        float2 late = turn(0.35) * c;
+        float hands = min(max(abs(c.x) - 0.022, abs(c.y - 0.11) - 0.13), max(abs(late.x) - 0.03, abs(late.y - 0.07) - 0.09));
+        float hour = abs(fract(atan(c.x, c.y) / TAU * 12.0 + 0.5) - 0.5) * length(c);
+        hands = min(hands, max(hour - 0.05, 0.22 - length(c)));
+        return mix(INK, CREAM, edge(hands));
+    }
+    if (m > 1.5) return float3(0.17, 0.15, 0.3);
+    float2 g = floor(float2(around(p) * 16.0, (p.y > 0.75 && p.y < 1.68 ? p.y : length(p.xz)) * 26.0));
+    float glitter = hash(g);
+    return GOLD * (0.82 + 0.26 * glitter) + 0.4 * step(0.93, glitter);
+}

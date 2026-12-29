@@ -364,7 +364,7 @@ Pip is a little character with a face and two hands. At the edge of the screen i
 
 ![Pip falling asleep, and waking up with a start](mockups/renders/assistant-pip-sleep.gif)
 
-**Pip's hat** in **Settings → Assistant** gives Pip one of 60 hats, or none, which is the default. Search finds them by name or theme, such as “christmas”.
+**Pip's hat** in **Settings → Assistant** gives Pip one of 69 hats, or none, which is the default. Hats for holidays and seasons are in the **Seasonal** group. Search finds hats by name or theme, such as “christmas”.
 
 **Change hats** on the same page lets Pip put on a random hat every time the assistant opens, or every 10 minutes, 30 minutes, hour, 6 hours, day or week. It's off at first.
 
@@ -373,7 +373,30 @@ Pip is a little character with a face and two hands. At the edge of the screen i
 - That needs no timer and never wakes the phone. A new hat doesn't wake a sleeping Pip either.
 - After the assistant closes, Apollo prepares the next hat. The first picture of a hat can take half a second, which would hold up the next opening.
 
-![Pip's 60 hats](mockups/renders/assistant-pip-hats.png)
+**Holiday override** on the same page puts a matching hat on Pip on major US holidays, whether you chose its hat, it changes hats by itself or it has none. It's off at first.
+
+| Holiday | Hat |
+| --- | --- |
+| New Year's Eve and New Year's Day | New Year's hat |
+| Valentine's Day | Heart headband |
+| Presidents' Day | Lincoln's hat |
+| St. Patrick's Day | Leprechaun hat |
+| Easter Sunday | Bunny ears |
+| Memorial Day | Poppy crown |
+| Juneteenth | Juneteenth cap |
+| Independence Day | Uncle Sam hat |
+| Labor Day | Hard hat |
+| Halloween | Witch hat |
+| Veterans Day | Garrison cap |
+| Thanksgiving | Turkey hat |
+| December 24 and 25 | Santa hat |
+
+- A holiday lasts from midnight to midnight where the phone is. Like other changes of hats, this one waits until you next see Pip and never happens in the open assistant.
+- Pip also wears the hat of a holiday that you left out of the random ones. It picks no random hat that day.
+- The day after, it has its usual hat on again, or a new random one if that is due.
+- The days are in `HolidayHats.kt` in `app/android/app/src/main/kotlin/io/jeph/apollo/assistant/`.
+
+![Pip's 69 hats](mockups/renders/assistant-pip-hats.png)
 
 ![Hats that move with Pip's head: a nightcap, a top hat, a trapper hat, a space helmet and bunny ears](mockups/renders/assistant-pip-hats.gif)
 
@@ -424,8 +447,9 @@ Run from 2026-12-23 to 2026-12-26 on Android 17 emulators, with a real Hermes an
 | Throwing the bubble | On Android 16, faint, easy and hard flicks in every direction flew as far as their speed suggests, in both styles, in a Live call and with four chat bubbles. Catching a bubble in flight, rotating the phone meanwhile, the X and turned-off animations worked. Flicks from the edge no longer made the app below go back. For about a third of a second after a hard throw, other apps got no touches |
 | Bubble in a release build | On Android 17 with shrunk code, a reply still showed the droplet after Android had restarted Apollo and freed its memory. While dragged, the bubble's area stayed within 0.3% |
 | Pip | On Android 16, a question in the sheet, dragging, both edges, the lock screen, a restart and switching styles worked. In Live calls, talking, a result, muting, moving and hanging up did. All 20 moves at rest played at the edge and in the open assistant, and gave way to a drag, an answer and a new reply. At rest it drew about 700 frames a minute at the edge, and the classic bubble about 1,360. It drew none in Battery Saver, with animations off or while muted and silent. In a silent call it drew 20 a second. It turned smoothly between the edge and the open assistant. It fell asleep after the chosen time at both edges and in the open assistant. Asleep at the edge it drew about 900 frames a minute. A flick, a short drag, a tap and closing the assistant woke it with a start, and a sent question without one. Typing didn't wake it. With **Never** it stayed awake |
-| Pip's hats | On Android 16, all 30 hats showed at the edge and in the open assistant. Dragging, throwing, both edges, the lock screen, a Live call, a restart, taps right beside the hat and taking it off worked. On Android 14, all 30 drew, and the jester hat worked in a release build. 30 more hats came on 2026-12-27: all 60 drew on Android 14 and 16 and none of the new ones took longer to draw than the slowest of the old. On Android 16, search and one of the new hats worked in a release build. On a recent flagship phone, drawing Pip in the jester hat took the graphics chip about as long as in a cap, and some seven times as long in the moments when the hat swayed |
+| Pip's hats | On Android 16, all 30 hats showed at the edge and in the open assistant. Dragging, throwing, both edges, the lock screen, a Live call, a restart, taps right beside the hat and taking it off worked. On Android 14, all 30 drew, and the jester hat worked in a release build. 30 more hats came on 2026-12-27: all 60 drew on Android 14 and 16 and none of the new ones took longer to draw than the slowest of the old. On Android 16, search and one of the new hats worked in a release build. 9 holiday hats came on 2026-12-28: all 69 drew on Android 14, and on Android 16 none of the new ones took longer to draw than the slowest of the old. On a recent flagship phone, drawing Pip in the jester hat took the graphics chip about as long as in a cap, and some seven times as long in the moments when the hat swayed |
 | Changing hats | On Android 16, every opening with the power button and every tap on the bubble brought another hat, with and without **Keep the bubble**. With 10 minutes, the hat changed at the edge of the screen, after the screen had been off and after a drag that was going on when the time was up. A restart kept the hat, and the lock screen didn't use up a change. The bubble drew no more frames at rest than before. On a recent flagship phone, the first picture of a new hat took 150 to 300 milliseconds unprepared and 2 to 5 prepared |
+| Holiday override | On Android 16 with the clock set to the days around New Year and Christmas, the New Year's hat came on at midnight at the edge of the screen, stayed for both days and gave way to the chosen hat. With a random hat at every opening, the Santa hat stayed on through all openings on December 24 and 25. At midnight in the open assistant, Pip kept it until the assistant closed |
 | Phone control, a whole task | On Android 17, Hermes looked, opened apps, tapped by number and by place, typed emoji, Chinese and German, sent a form, scrolled, went back and answered. The sheet closed at the first step, and neither the bubble nor the bar was in Hermes's pictures. Looking, tapping, typing, pausing and stopping also ran on Android 16 |
 | Ending phone control | Stop, the bubble on the X, a locked phone, opening Apollo, stopping the answer, a lost connection and turning the service off each removed the bar. Nothing was done afterwards, and what Hermes was told was true |
 | Pausing phone control | A touch paused it, also before the first step, and Resume went on. Touching the bar, the bubble or the sheet didn't pause it |

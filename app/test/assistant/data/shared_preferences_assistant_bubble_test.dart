@@ -108,6 +108,13 @@ void main() {
       expect((await bubble.pipHatRotation()).leftOut, {PipHat.fez});
     });
 
+    test('should only put on holiday hats once the user wants them', () async {
+      expect(await bubble.overridesHatOnHolidays(), isFalse);
+      await bubble.setOverridesHatOnHolidays(overrides: true);
+      expect(await bubble.overridesHatOnHolidays(), isTrue);
+      expect(await stored(), {'pip.hat.holidays': true});
+    });
+
     test('should let Pip sleep after a while unless told otherwise', () async {
       expect(await bubble.pipBedtime(), defaultPipBedtime);
     });
@@ -220,6 +227,7 @@ void main() {
           every: const Duration(hours: 1),
           leftOut: {PipHat.santa},
         ));
+        await bubble.setOverridesHatOnHolidays(overrides: true);
         await bubble.setPipBedtime(defaultPipBedtime);
         await report({'lunch': _news(1000, 7)}, needsAnswer: true);
         await SharedPreferencesAsync().setBool('pinned', true);
@@ -231,6 +239,7 @@ void main() {
           'pip.hat': 'fez',
           'pip.hat.every': 60,
           'pip.hat.leftOut': 'santa',
+          'pip.hat.holidays': true,
           'pip.awake': 3,
           'pip.sleepy': 5,
         });

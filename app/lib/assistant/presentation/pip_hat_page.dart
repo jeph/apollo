@@ -77,6 +77,15 @@ String pipHatName(PipHat hat) => switch (hat) {
   PipHat.cake => 'Birthday cake',
   PipHat.leprechaun => 'Leprechaun hat',
   PipHat.eggshell => 'Eggshell',
+  PipHat.newyear => 'New Year’s hat',
+  PipHat.hearts => 'Heart headband',
+  PipHat.lincoln => 'Lincoln’s hat',
+  PipHat.poppies => 'Poppy crown',
+  PipHat.juneteenth => 'Juneteenth cap',
+  PipHat.unclesam => 'Uncle Sam hat',
+  PipHat.witch => 'Witch hat',
+  PipHat.garrison => 'Garrison cap',
+  PipHat.turkey => 'Turkey hat',
 };
 
 const Map<String, List<PipHat>> _groups = {
@@ -128,7 +137,6 @@ const Map<String, List<PipHat>> _groups = {
     PipHat.alien,
   ],
   'Animals': [
-    PipHat.bunny,
     PipHat.cat,
     PipHat.bear,
     PipHat.frog,
@@ -143,16 +151,28 @@ const Map<String, List<PipHat>> _groups = {
     PipHat.pineapple,
     PipHat.donut,
   ],
-  'Parties and seasons': [
+  'Parties and play': [
     PipHat.party,
-    PipHat.santa,
-    PipHat.nightcap,
-    PipHat.propeller,
-    PipHat.antlers,
-    PipHat.pumpkin,
     PipHat.cake,
+    PipHat.propeller,
+    PipHat.nightcap,
+  ],
+  'Seasonal': [
+    PipHat.newyear,
+    PipHat.hearts,
+    PipHat.lincoln,
     PipHat.leprechaun,
+    PipHat.bunny,
     PipHat.eggshell,
+    PipHat.poppies,
+    PipHat.juneteenth,
+    PipHat.unclesam,
+    PipHat.witch,
+    PipHat.pumpkin,
+    PipHat.garrison,
+    PipHat.turkey,
+    PipHat.santa,
+    PipHat.antlers,
   ],
 };
 
@@ -172,7 +192,7 @@ String _keywords(PipHat hat) => switch (hat) {
   PipHat.graduation => 'school university mortarboard student',
   PipHat.crown => 'king queen royal gold',
   PipHat.chef => 'cook kitchen baker',
-  PipHat.hardhat => 'builder construction safety',
+  PipHat.hardhat => 'builder construction safety labor day holiday',
   PipHat.captain => 'sailor navy ship boat',
   PipHat.cowboy => 'western sheriff',
   PipHat.detective => 'sherlock holmes deerstalker',
@@ -184,9 +204,9 @@ String _keywords(PipHat hat) => switch (hat) {
   PipHat.halo => 'angel',
   PipHat.mushroom => 'toadstool',
   PipHat.party => 'birthday',
-  PipHat.santa => 'christmas xmas winter',
+  PipHat.santa => 'christmas xmas winter holiday',
   PipHat.nightcap => 'sleep bed',
-  PipHat.bunny => 'rabbit easter',
+  PipHat.bunny => 'rabbit easter holiday animals',
   PipHat.propeller => 'beanie helicopter',
   PipHat.flowers => 'spring floral hippie',
   PipHat.headphones => 'music dj',
@@ -215,10 +235,20 @@ String _keywords(PipHat hat) => switch (hat) {
   PipHat.pineapple => 'fruit',
   PipHat.donut => 'doughnut sweet',
   PipHat.antlers => 'christmas xmas deer winter',
-  PipHat.pumpkin => 'halloween autumn fall',
+  PipHat.pumpkin => 'halloween autumn fall thanksgiving',
   PipHat.cake => 'candles party',
-  PipHat.leprechaun => 'irish lucky st patrick green',
+  PipHat.leprechaun => 'irish lucky st patricks day green holiday',
   PipHat.eggshell => 'easter chick',
+  PipHat.newyear => 'new years eve party clock gold glitter holiday',
+  PipHat.hearts => 'valentines day love holiday',
+  PipHat.lincoln => 'abraham presidents day stovepipe beard holiday',
+  PipHat.poppies => 'memorial day flower red holiday',
+  PipHat.juneteenth => 'freedom day flag star holiday',
+  PipHat.unclesam =>
+    'independence day fourth 4th of july usa american flag holiday',
+  PipHat.witch => 'halloween magic holiday',
+  PipHat.garrison => 'veterans day army soldier military holiday',
+  PipHat.turkey => 'thanksgiving bird feathers holiday',
 };
 
 final class _HatSearch(String query) {
@@ -259,6 +289,9 @@ class const PipHatPage({
   /// Returns the hat that Pip wears by then.
   required final Future<PipHat> Function(PipHatRotation rotation)
   onRotationChanged,
+  required final bool holidayOverride,
+  required final Future<void> Function({required bool overrides})
+  onHolidayOverrideChanged,
   super.key,
 }) extends StatefulWidget {
   @override
@@ -270,6 +303,9 @@ class _PipHatPageState() extends State<PipHatPage> {
   late PipHat _hat = widget.hat;
   late PipHatRotation _rotation = widget.rotation;
   late PipHatRotation _saved = widget.rotation;
+
+  late bool _holidayOverride = widget.holidayOverride;
+  var _isHolidayUnsaved = false;
 
   /// The tile that couldn't be saved, or none of them for all hats at once.
   ({PipHat? tile})? _unsaved;
@@ -306,6 +342,24 @@ class _PipHatPageState() extends State<PipHatPage> {
       setState(() {
         _rotation = _saved;
         _unsaved = (tile: tile);
+      });
+    }
+  }
+
+  Future<void> _toggleHolidayOverride() async {
+    final overrides = !_holidayOverride;
+    setState(() {
+      _holidayOverride = overrides;
+      _isHolidayUnsaved = false;
+    });
+    try {
+      await widget.onHolidayOverrideChanged(overrides: overrides);
+    } on Exception {
+      final isOutdated = _holidayOverride != overrides;
+      if (!mounted || isOutdated) return;
+      setState(() {
+        _holidayOverride = !overrides;
+        _isHolidayUnsaved = true;
       });
     }
   }
@@ -373,7 +427,7 @@ class _PipHatPageState() extends State<PipHatPage> {
         (context, {required isSelected, required hasFailed, required choose}) =>
             _HatList(
               query: _query.text,
-              settings: [_intervalRow('Never')],
+              settings: [_intervalRow('Never'), _holidayRow()],
               buildNone: () => ApolloChoiceRow(
                 choice: (
                   value: PipHat.none,
@@ -404,6 +458,7 @@ class _PipHatPageState() extends State<PipHatPage> {
       query: _query.text,
       settings: [
         _intervalRow('Every ${_period(_rotation.every!)}'),
+        _holidayRow(),
         ApolloSettingRow(
           icon: Icons.shuffle_rounded,
           title: picked == 0
@@ -439,6 +494,20 @@ class _PipHatPageState() extends State<PipHatPage> {
       color: context.apolloColors.ink2,
     ),
   );
+
+  Widget _holidayRow() => ApolloSettingRow(
+    icon: Icons.celebration_outlined,
+    title: 'Holiday override',
+    description:
+        'On US holidays, Pip wears a matching hat instead, such as the Santa '
+        'hat on December 24 and 25',
+    error: _isHolidayUnsaved ? 'Couldn’t save this setting. Try again.' : null,
+    onTap: _toggleHolidayOverride,
+    trailing: ApolloSwitch(
+      value: _holidayOverride,
+      onChanged: (_) => _toggleHolidayOverride(),
+    ),
+  );
 }
 
 /// Every row is a child of its own, so only pictures close to the screen load.
@@ -458,7 +527,7 @@ class const _HatList({
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final width = constraints.maxWidth - _padding.horizontal;
-      // Groups of six, nine and twelve hats fill rows of three.
+      // Most groups fill rows of three.
       final columns = switch ((width + _gap) ~/ (_leastTileWidth + _gap)) {
         >= 6 => 6,
         >= 3 => 3,

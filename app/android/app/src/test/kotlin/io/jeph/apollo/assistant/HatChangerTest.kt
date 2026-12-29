@@ -1,6 +1,7 @@
 package io.jeph.apollo.assistant
 
 import io.jeph.apollo.assistant.orb.pip.hat.PipHat
+import java.time.LocalDate
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,16 +12,20 @@ class HatChangerTest {
     private val stored = mutableMapOf<String, Any>("style" to "pip", "pip.hat" to "fez")
     private val prepared = mutableListOf<PipHat>()
     private var now = 1_700_000_000_000L
-    private val worn get() = BubbleMemory(stored).outfit.hat
-    private val changer = HatChanger(
-        rotation = { BubbleMemory(stored).hatRotation },
+    private var today = LocalDate.of(2026, 12, 23)
+    private var todaysHat: PipHat? = null
+    private val worn get() = BubbleMemory(stored, todaysHat).outfit.hat
+    private val changer: HatChanger = HatChanger(
+        rotation = { BubbleMemory(stored, todaysHat).hatRotation },
         prepare = prepared::add,
         wear = { hat, now ->
             stored["pip.hat"] = hat.name.lowercase()
             stored["pip.hat.changed"] = now
         },
+        onNewDay = { todaysHat = holidayHat(changer.day) },
         random = Random(7),
-        clock = { now }
+        clock = { now },
+        today = { today }
     )
 
     @Test
@@ -166,6 +171,70 @@ class HatChangerTest {
         changer.assistantOpens()
 
         assertTrue(worn != prepared.single() && worn != PipHat.FEZ)
+    }
+
+    @Test
+    fun shouldWearTheHatOfAHolidayAndThenTheChosenOneAgain() {
+        stored["pip.hat.holidays"] = true
+
+        val hats = listOf(23, 24, 25, 26).map { day ->
+            today = LocalDate.of(2026, 12, day)
+            changer.changeIfDue()
+            worn to changer.isDue
+        }
+
+        assertEquals(
+            listOf(
+                PipHat.FEZ to false,
+                PipHat.SANTA to false,
+                PipHat.SANTA to false,
+                PipHat.FEZ to false
+            ),
+            hats
+        )
+    }
+
+    @Test
+    fun shouldNoticeAHolidayThatStartsWhileNobodyOpensTheAssistant() {
+        stored["pip.hat.holidays"] = true
+        today = LocalDate.of(2026, 12, 24)
+
+        assertTrue(changer.isDue)
+        assertEquals(PipHat.FEZ, worn)
+    }
+
+    @Test
+    fun shouldWearTheHatOfAHolidayInPlaceOfRandomOnesEvenIfItIsLeftOut() {
+        stored += mapOf(
+            "pip.hat.every" to 0L,
+            "pip.hat.leftOut" to "santa",
+            "pip.hat.holidays" to true
+        )
+        today = LocalDate.of(2026, 12, 24)
+
+        repeat(3) {
+            changer.assistantOpens()
+            changer.prepareNext()
+            assertEquals(PipHat.SANTA, worn)
+        }
+        assertEquals(emptyList<PipHat>(), prepared)
+
+        today = LocalDate.of(2026, 12, 26)
+        changer.assistantOpens()
+        assertTrue(worn != PipHat.SANTA && worn != PipHat.FEZ)
+    }
+
+    @Test
+    fun shouldKeepChangingHatsOnAHolidayWithoutTheOverride() {
+        stored["pip.hat.every"] = 0L
+        today = LocalDate.of(2026, 12, 25)
+
+        val seen = List(50) {
+            changer.assistantOpens()
+            worn
+        }
+
+        assertTrue(seen.toSet().size > 1)
     }
 
     private fun allBut(hat: PipHat?) =

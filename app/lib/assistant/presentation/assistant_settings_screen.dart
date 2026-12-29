@@ -63,6 +63,7 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
   BubbleStyle? _bubbleStyle;
   PipHat? _pipHat;
   PipHatRotation? _pipHatRotation;
+  bool? _holidayOverride;
   PipBedtime? _pipBedtime;
 
   @override
@@ -106,6 +107,7 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
         _bubbleStyle = await widget.ports.bubble.style();
         _pipHat = await widget.ports.bubble.pipHat();
         _pipHatRotation = await widget.ports.bubble.pipHatRotation();
+        _holidayOverride = await widget.ports.bubble.overridesHatOnHolidays();
         _pipBedtime = await widget.ports.bubble.pipBedtime();
         _maySeeScreen = await widget.ports.preferences.maySeeScreen();
       }, failure: 'Couldn’t load this setting. Try again.'),
@@ -183,6 +185,11 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
     return hat;
   }
 
+  Future<void> _saveHolidayOverride({required bool overrides}) async {
+    await widget.ports.bubble.setOverridesHatOnHolidays(overrides: overrides);
+    if (mounted) setState(() => _holidayOverride = overrides);
+  }
+
   Future<void> _saveBedtime(PipBedtime bedtime) async {
     await widget.ports.bubble.setPipBedtime(bedtime);
     if (mounted) setState(() => _pipBedtime = bedtime);
@@ -202,9 +209,10 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
           _bubbleRow(),
           _autoDismissRow(),
           _styleRow(),
-          if ((_pipHat, _pipHatRotation) case (final hat?, final rotation?)
+          if ((_pipHat, _pipHatRotation, _holidayOverride)
+              case (final hat?, final rotation?, final holidayOverride?)
               when _bubbleStyle == BubbleStyle.pip)
-            _hatRow(hat, rotation),
+            _hatRow(hat, rotation, holidayOverride: holidayOverride),
           if (_pipBedtime case final bedtime?
               when _bubbleStyle == BubbleStyle.pip)
             _sleepRow(bedtime),
@@ -263,18 +271,23 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
 
   /// Android otherwise shows a still image of the page while it opens, which is
   /// taken before the pictures of the hats have loaded.
-  Future<void> _openHats(PipHat hat, PipHatRotation rotation) =>
-      Navigator.of(context).push<void>(
-        MaterialPageRoute<void>(
-          allowSnapshotting: false,
-          builder: (_) => PipHatPage(
-            hat: hat,
-            rotation: rotation,
-            onHatSelected: _saveHat,
-            onRotationChanged: _saveHatRotation,
-          ),
-        ),
-      );
+  Future<void> _openHats(
+    PipHat hat,
+    PipHatRotation rotation, {
+    required bool holidayOverride,
+  }) => Navigator.of(context).push<void>(
+    MaterialPageRoute<void>(
+      allowSnapshotting: false,
+      builder: (_) => PipHatPage(
+        hat: hat,
+        rotation: rotation,
+        onHatSelected: _saveHat,
+        onRotationChanged: _saveHatRotation,
+        holidayOverride: holidayOverride,
+        onHolidayOverrideChanged: _saveHolidayOverride,
+      ),
+    ),
+  );
 
   Widget _bubbleRow() {
     final needsRole = (_bubbleStays ?? false) && !(_state?.selected ?? true);
@@ -321,11 +334,15 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
     );
   }
 
-  Widget _hatRow(PipHat hat, PipHatRotation rotation) => ApolloSettingRow(
+  Widget _hatRow(
+    PipHat hat,
+    PipHatRotation rotation, {
+    required bool holidayOverride,
+  }) => ApolloSettingRow(
     icon: Icons.checkroom_rounded,
     title: 'Pip’s hat',
     description: describePipHat(hat, rotation),
-    onTap: () => _openHats(hat, rotation),
+    onTap: () => _openHats(hat, rotation, holidayOverride: holidayOverride),
     trailing: _chevron,
   );
 

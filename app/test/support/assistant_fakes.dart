@@ -260,6 +260,8 @@ final class MemoryAssistantBubbleRepository
   bool savesHat = true;
   PipHatRotation hatRotation = defaultPipHatRotation;
   bool savesHatRotation = true;
+  bool holidayOverride = false;
+  bool savesHolidayOverride = true;
   PipBedtime bedtime = defaultPipBedtime;
   bool savesBedtime = true;
   final List<AssistantBubbleReport> reports = [];
@@ -292,6 +294,15 @@ final class MemoryAssistantBubbleRepository
   @override
   Future<void> setPipHatRotation(PipHatRotation rotation) async =>
       savesHatRotation ? hatRotation = rotation : throw const FormatException();
+
+  @override
+  Future<bool> overridesHatOnHolidays() async => holidayOverride;
+
+  @override
+  Future<void> setOverridesHatOnHolidays({required bool overrides}) async =>
+      savesHolidayOverride
+      ? holidayOverride = overrides
+      : throw const FormatException();
 
   @override
   Future<PipBedtime> pipBedtime() async => bedtime;

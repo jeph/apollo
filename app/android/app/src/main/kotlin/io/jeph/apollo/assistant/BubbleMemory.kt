@@ -9,8 +9,11 @@ private const val NEWS_PREFIX = "news."
 private const val CHAT_PREFIX = "chat:"
 private const val NEVER = -1L
 
-/** What was left for the bubble and the sheet, which start working before Flutter does. */
-internal class BubbleMemory(stored: Map<String, *>) {
+/**
+ * What was left for the bubble and the sheet, which start working before Flutter does.
+ * [todaysHat] is for a holiday.
+ */
+internal class BubbleMemory(stored: Map<String, *>, todaysHat: PipHat? = null) {
     private val newest = stored.filterKeys { it.startsWith(NEWS_PREFIX) }
         .maxByOrNull { (_, news) -> (news as String).substringBefore(':').toLong() }
         ?.key?.removePrefix(NEWS_PREFIX)
@@ -39,17 +42,17 @@ internal class BubbleMemory(stored: Map<String, *>) {
     /** The power button starts a Live call with a new chat, which then needs no keyboard. */
     val opensInLive = stored["apollo.live.opens_in_live"] == true
 
-    val outfit = BubbleOutfit(
-        BubbleStyle.of(stored["style"] as String?),
-        PipHat.of(stored[HAT] as String?)
-    )
+    private val holidayHat = todaysHat?.takeIf { stored["pip.hat.holidays"] == true }
+    private val usualHat = PipHat.of(stored[HAT] as String?)
+    val outfit = BubbleOutfit(BubbleStyle.of(stored["style"] as String?), holidayHat ?: usualHat)
 
-    /** Null while Pip keeps its hat. */
+    /** Null while Pip keeps its hat, as it does on a holiday. */
     val hatRotation = stored.minutes("pip.hat.every", null)?.let { every ->
         val leftOut = (stored["pip.hat.leftOut"] as String?).orEmpty().split(',').map(PipHat::of)
         val hats = PipHat.entries.toSet() - leftOut.filterNotNull().toSet()
-        HatRotation(every, hats, outfit.hat, stored[HAT_CHANGED] as Long?)
-            .takeIf { outfit.style == BubbleStyle.PIP && hats.isNotEmpty() }
+        HatRotation(every, hats, usualHat, stored[HAT_CHANGED] as Long?).takeIf {
+            outfit.style == BubbleStyle.PIP && holidayHat == null && hats.isNotEmpty()
+        }
     }
     val bedtime = Bedtime().let { usual ->
         Bedtime(
