@@ -7,6 +7,7 @@ import android.graphics.PorterDuff
 import android.view.View
 import android.view.animation.AnimationUtils
 import io.flutter.view.TextureRegistry
+import io.jeph.apollo.assistant.orb.pip.hat.HAT_REACH
 import io.jeph.apollo.overlay.BUBBLE_DIAMETER
 import io.jeph.apollo.overlay.FrameLoop
 import kotlin.math.ceil

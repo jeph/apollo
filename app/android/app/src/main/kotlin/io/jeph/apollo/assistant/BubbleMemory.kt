@@ -1,8 +1,7 @@
 package io.jeph.apollo.assistant
 
 import io.jeph.apollo.assistant.orb.Bedtime
-import io.jeph.apollo.assistant.orb.BubbleOutfit
-import io.jeph.apollo.assistant.orb.BubbleStyle
+import io.jeph.apollo.assistant.orb.OrbMood
 import io.jeph.apollo.assistant.orb.pip.hat.PipHat
 
 private const val NEWS_PREFIX = "news."
@@ -44,15 +43,14 @@ internal class BubbleMemory(stored: Map<String, *>, todaysHat: PipHat? = null) {
 
     private val holidayHat = todaysHat?.takeIf { stored["pip.hat.holidays"] == true }
     private val usualHat = PipHat.of(stored[HAT] as String?)
-    val outfit = BubbleOutfit(BubbleStyle.of(stored["style"] as String?), holidayHat ?: usualHat)
+    val hat = holidayHat ?: usualHat
 
     /** Null while Pip keeps its hat, as it does on a holiday. */
     val hatRotation = stored.minutes("pip.hat.every", null)?.let { every ->
         val leftOut = (stored["pip.hat.leftOut"] as String?).orEmpty().split(',').map(PipHat::of)
         val hats = PipHat.entries.toSet() - leftOut.filterNotNull().toSet()
-        HatRotation(every, hats, usualHat, stored[HAT_CHANGED] as Long?).takeIf {
-            outfit.style == BubbleStyle.PIP && holidayHat == null && hats.isNotEmpty()
-        }
+        HatRotation(every, hats, usualHat, stored[HAT_CHANGED] as Long?)
+            .takeIf { holidayHat == null && hats.isNotEmpty() }
     }
     val bedtime = Bedtime().let { usual ->
         Bedtime(
@@ -72,15 +70,22 @@ internal class BubbleMemory(stored: Map<String, *>, todaysHat: PipHat? = null) {
     fun holdsChat(isLive: Boolean, keepsChat: Boolean, isWorking: Boolean) =
         isLive || isWorking || (keepsChat && !dismissed)
 
-    /**
-     * What a tap opens, or null for what the sheet showed last. The bubble shows no news while
-     * Hermes is [working].
-     */
-    fun chat(working: Boolean) = when {
-        working -> null
+    /** What a tap opens, or null for what the sheet showed last. */
+    val chat = when {
+        needsAnswer -> last
         newest != null -> newest
-        needsAnswer || view == null -> last
+        view == null -> last
         else -> null
+    }
+
+    fun mood(isWorking: Boolean): OrbMood {
+        val isAwaited = needsAnswer || hasNews
+        return when {
+            isWorking && isAwaited -> OrbMood.WORKING_UNREAD
+            isWorking -> OrbMood.WORKING
+            isAwaited -> OrbMood.UNREAD
+            else -> OrbMood.RESTING
+        }
     }
 
     private fun Map<String, *>.minutes(key: String, usual: Long?) =

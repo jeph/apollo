@@ -47,18 +47,18 @@ The assistant button of a Bluetooth headset can start a call, with the phone in 
 
 ### The bubble
 
-This is the classic style. [Pip](#pip) shows the same with a face and two hands.
-
-![The bubble listening, talking, with Hermes working and muted](mockups/renders/assistant-live-bubble.gif)
+[Pip](#pip) shows what is going on in the call:
 
 | Look | Meaning |
 | --- | --- |
-| A light glows inside it. It flashes while you talk, brighter the louder you are | Apollo listens, also while the voice talks or a result waits |
-| Stretches tall with every word, then bounces back into shape | The voice is talking |
-| A droplet circles it | Hermes is working. You can keep talking |
-| The droplet falls into it | A result is about to be told |
-| A small badge with a crossed-out microphone | You're muted. Everything else goes on, and results are still told |
-| Gray with a crossed-out microphone | Something else has the sound, so the call is on hold |
+| Glows. The glow is blue while you talk and pink while the voice does | Apollo listens, also while the voice talks or a result waits |
+| Holds a hand to its ear | You talk |
+| Moves its hands, and its mouth with the syllables | The voice talks |
+| Taps its chin and looks up | Hermes is working. You can keep talking. One hand stays at its chin when somebody talks meanwhile |
+| Covers its ears, with a small badge at its hand | You're muted. Everything else goes on, and results are still told. Pip still moves its mouth and hands when the voice talks, and taps its chin while Hermes works |
+| Gray, covers its ears | Something else has the sound, so the call is on hold |
+
+A result that waits until you pause has no look of its own.
 
 | Touch | What it does |
 | --- | --- |
@@ -304,28 +304,17 @@ Apollo refuses these. Hermes has to leave them to you.
 
 ## Bubble
 
-The assistant has one animated bubble. **Bubble style** in **Settings → Assistant** switches between the classic one in the logo's colours, described here, and [Pip](#pip). Chat bubbles keep their logo or emoji. In the sheet it is the first button of the row. A [Live call](#the-bubble) has looks and touches of its own.
-
-![The assistant bubble resting, working and with a new reply](mockups/renders/assistant-bubble.gif)
-
-| Look | Meaning |
-| --- | --- |
-| A soft blob with colours that roll slowly | Nothing is going on |
-| Swirls | Hermes works |
-| Has a small droplet | Something is new, or Hermes waits for your answer |
+The assistant's bubble is [Pip](#pip). Chat bubbles keep their logo or emoji. In the sheet it is the first button of the row. A [Live call](#the-bubble) has looks and touches of its own.
 
 When you close the assistant after asking something, in a new chat or an earlier one, the bubble waits at the edge of the screen. It also stays after you add a chat to the row by opening it from All chats. If you open the assistant with the power button and only look around, also in the chats of the row, the bubble goes away when you close it, even if it was there before. Hermes still finishes an earlier question.
 
-- There it swirls while Hermes works on your last question. A small droplet means that one of your chats or the Inbox has something new, or that Hermes still waits for your answer in your last chat. That one stays until the question is answered, here or on another device.
-- Tap it to open the newest of those chats or the Inbox. When there is nothing new, or while the bubble swirls, it opens what the assistant showed last. Before you first open the assistant, it opens the newest of all your chats.
+- There Pip taps its chin while Hermes works on something you asked in the assistant. It waves when one of your chats or the Inbox has something new, or when Hermes still waits for your answer in your last chat. It keeps waving until you have read the news, or until the question is answered, here or on another device. Swiping away Android's notifications doesn't change it.
+- Tap it to open what waits for you, also while Hermes works in another chat: your last chat if Hermes needs an answer there, otherwise the newest of those chats or the Inbox. When nothing waits, it opens what the assistant showed last. Before you first open the assistant, it opens the newest of all your chats.
 - **Keep the bubble** in **Settings → Assistant** also keeps it there when you close the assistant without asking anything, with or without chat bubbles. On its own, that gives Hermes no access to the screen.
 - Apollo itself hides it, and it is back when you leave. After the button with two arrows it waits there too, even if you didn't ask anything. A Live call keeps its bubble over Apollo.
 - Drag it onto the X to remove it. Hermes still finishes what you typed in the assistant, and the bubble returns once you use the assistant again.
 - Flick it to throw it. The harder the flick, the farther and faster it flies, and a faint one doesn't cross the screen. It then drifts to the edge, and you can catch it on the way. Chat bubbles fly the same way.
-- It moves like a drop of liquid: it stretches while you drag it or while it flies into the sheet and back, and wobbles when it stops. It keeps its area, so it never grows.
-
-- A resting bubble never stands still. Its colours roll and its outline shifts slowly, and every 5 to 12 seconds it sloshes or swirls.
-- A resting bubble stops moving in Battery Saver, and on the edge of the screen also while the phone is locked. Every bubble stops when the screen is off or the phone's animations are off.
+- At rest, Pip stops moving in Battery Saver, and on the edge of the screen also while the phone is locked. It always stops when the screen is off or the phone's animations are off.
 - The assistant role brings "Display over other apps" for Apollo, which the bubble needs. It needs no notification.
 
 ### Pip
@@ -340,15 +329,11 @@ Pip is a little character with a face and two hands. At the edge of the screen i
 | --- | --- |
 | Breathes, blinks and makes a small move now and then | Nothing is going on |
 | Taps its chin and looks up | Hermes works, in a chat or in a Live call |
-| Raises a hand and gives a small wave every few seconds | Something is new, or Hermes waits for your answer |
-| Glows | A Live call is on and Apollo listens. The glow is blue while you talk and pink while the voice does |
-| Holds a hand to its ear | You talk |
-| Moves its hands, and its mouth with the syllables | The voice talks |
-| Covers its ears, with a small badge at its hand | You're muted. It still moves its mouth and hands when the voice talks, and taps its chin while Hermes works |
-| Gray, covers its ears | Something else has the sound, so the call is on hold |
+| Turns pink, smiles, raises a hand and gives a small wave every few seconds | Something is new, or Hermes waits for your answer |
+| Turns pink and waves with one hand, taps its chin with the other and looks up | The same, while Hermes still works in another chat. Once you have read or answered it, Pip only thinks again |
 
-- One hand stays at its chin when somebody talks while Hermes works.
-- A result that waits until you pause has no look of its own.
+A [Live call](#the-bubble) has looks of its own.
+
 - When you drag it, it leans back and its hands trail behind.
 - Every 8 to 20 seconds at rest it makes one of ten calm moves, such as a wink, a tilt of its head or a look around. A big stretch comes half as often as the others.
 - After three quiet minutes it gets sleepy. Its moves are then ten sleepy ones, such as a yawn or a short nap.
@@ -356,7 +341,6 @@ Pip is a little character with a face and two hands. At the edge of the screen i
 - **Pip's sleep** in **Settings → Assistant** changes both times. Pip can also skip being sleepy, never fall asleep or never get sleepy.
 - Touch, drag or flick it while it sleeps, and it wakes up with a start. When a reply arrives, Hermes works or a Live call begins, it wakes up and shows that right away.
 - All of these start its time over, and so does turning the screen off. Typing in the open assistant doesn't. It makes none of these moves and doesn't sleep during a Live call.
-- It draws fewer frames at rest than the classic bubble. The rules for Battery Saver, a locked phone and turned-off animations are the same.
 
 ![Pip's calm and sleepy moves at the edge of the screen](mockups/renders/assistant-pip-idle.gif)
 
@@ -420,12 +404,6 @@ To add a way to change hats, add an entry to `HatMove` in the same folder. `HatC
 4. Add its picture as `app/assets/bubbles/hats/<name>.webp`.
 5. Try it on Android 14, which refuses a shader that is too long. `STEPS` in the hat's file counts most. A hat with soft parts can use up to about 60, and the jester hat with three of them no more than 31.
 
-### Add a style
-
-1. Implement `BubbleFigure` in `app/android/app/src/main/kotlin/io/jeph/apollo/assistant/orb/` and add it to `BubbleStyle` and `BubbleOutfit` there. It gets what the bubble has to show and draws it.
-2. Add the same name to `BubbleStyle` in `app/lib/assistant/domain/assistant_bubble.dart`. The analyzer then asks for its name and description in the settings.
-3. Add its picture as `app/assets/bubbles/<name>.png`.
-
 ## Tested
 
 Run from 2026-12-23 to 2026-12-26 on Android 17 emulators, with a real Hermes and scripted model replies. Screen capture also ran on Android 16. Live ran on Android 16, with a scripted voice in place of OpenAI's unless noted. Earlier builds of the assistant without Live also ran on a physical phone.
@@ -448,9 +426,9 @@ Run from 2026-12-23 to 2026-12-26 on Android 17 emulators, with a real Hermes an
 | Pictures | A screenshot from the **+** menu, and a sticker and a GIF from Google's keyboard, were attached and sent |
 | Unsent messages | Text and a photo from the photo picker stayed in their chat after switching away and back, and after closing the sheet |
 | Both bubbles | The chat bubble and the assistant's bubble stayed on opposite edges. A reply that arrived with the sheet closed showed on both, and a tap opened that chat |
-| Throwing the bubble | On Android 16, faint, easy and hard flicks in every direction flew as far as their speed suggests, in both styles, in a Live call and with four chat bubbles. Catching a bubble in flight, rotating the phone meanwhile, the X and turned-off animations worked. Flicks from the edge no longer made the app below go back. For about a third of a second after a hard throw, other apps got no touches |
-| Bubble in a release build | On Android 17 with shrunk code, a reply still showed the droplet after Android had restarted Apollo and freed its memory. While dragged, the bubble's area stayed within 0.3% |
-| Pip | On Android 16, a question in the sheet, dragging, both edges, the lock screen, a restart and switching styles worked. In Live calls, talking, a result, muting, moving and hanging up did. All 20 moves at rest played at the edge and in the open assistant, and gave way to a drag, an answer and a new reply. At rest it drew about 700 frames a minute at the edge, and the classic bubble about 1,360. It drew none in Battery Saver, with animations off or while muted and silent. In a silent call it drew 20 a second. It turned smoothly between the edge and the open assistant. It fell asleep after the chosen time at both edges and in the open assistant. Asleep at the edge it drew about 900 frames a minute. A flick, a short drag, a tap and closing the assistant woke it with a start, and a sent question without one. Typing didn't wake it. With **Never** it stayed awake |
+| Throwing the bubble | On Android 16, faint, easy and hard flicks in every direction flew as far as their speed suggests, in a Live call and with four chat bubbles. Catching a bubble in flight, rotating the phone meanwhile, the X and turned-off animations worked. Flicks from the edge no longer made the app below go back. For about a third of a second after a hard throw, other apps got no touches |
+| Pip | On Android 16, a question in the sheet, dragging, both edges, the lock screen and a restart worked. In Live calls, talking, a result, muting, moving and hanging up did. All 20 moves at rest played at the edge and in the open assistant, and gave way to a drag, an answer and a new reply. At rest it drew about 700 frames a minute at the edge. It drew none in Battery Saver, with animations off or while muted and silent. In a silent call it drew 20 a second. It turned smoothly between the edge and the open assistant. It fell asleep after the chosen time at both edges and in the open assistant. Asleep at the edge it drew about 900 frames a minute. A flick, a short drag, a tap and closing the assistant woke it with a start, and a sent question without one. Typing didn't wake it. With **Never** it stayed awake |
+| Pip thinking and waving | On Android 16 and 17, with up to three chats at work, Pip thought and waved at once as soon as a reply, a question or Inbox news waited, and only thought again once that was read or answered, in the assistant or in Apollo. Every tap opened what waited, a question first and then the newest. It worked at both edges, with a hat, in Battery Saver, with animations off, before and after a Live call, for a reply on a locked phone and after Android had restarted Apollo |
 | Pip's hats | On Android 16, all 30 hats showed at the edge and in the open assistant. Dragging, throwing, both edges, the lock screen, a Live call, a restart, taps right beside the hat and taking it off worked. On Android 14, all 30 drew, and the jester hat worked in a release build. 30 more hats came on 2026-12-27: all 60 drew on Android 14 and 16 and none of the new ones took longer to draw than the slowest of the old. On Android 16, search and one of the new hats worked in a release build. 9 holiday hats came on 2026-12-28: all 69 drew on Android 14, and on Android 16 none of the new ones took longer to draw than the slowest of the old. On a recent flagship phone, drawing Pip in the jester hat took the graphics chip about as long as in a cap, and some seven times as long in the moments when the hat swayed |
 | Changing hats | On Android 16, every opening with the power button and every tap on the bubble brought another hat, with and without **Keep the bubble**. With 10 minutes, the hat changed at the edge of the screen, after the screen had been off and after a drag that was going on when the time was up. A restart kept the hat, and the lock screen didn't use up a change. The bubble drew no more frames at rest than before. On a recent flagship phone, the first picture of a new hat took 150 to 300 milliseconds unprepared and 2 to 5 prepared. The three ways to change hats came on 2026-12-29. On Android 16, all 69 hats went through each of them at the edge without being cut off, and on Android 14 all 69 drew while tossed and popped. A drag, a throw to the other edge, a tap and a drop on the X in the middle of a change worked, and a change that came due while Pip was held or the phone was locked waited |
 | Holiday override | On Android 16 with the clock set to the days around New Year and Christmas, the New Year's hat came on at midnight at the edge of the screen, stayed for both days and gave way to the chosen hat. With a random hat at every opening, the Santa hat stayed on through all openings on December 24 and 25. At midnight in the open assistant, Pip kept it until the assistant closed |
@@ -460,7 +438,7 @@ Run from 2026-12-23 to 2026-12-26 on Android 17 emulators, with a real Hermes an
 | Phone control in other apps | Lists that moved never led to a tap on the wrong row. Buttons of a playing song and a running stopwatch worked by number. Chrome's Incognito never gave a picture. If several apps could open a link, the choice stayed with the user |
 | Phone control under the sheet | A first tap by place worked. A dialog, a menu and a drop-down list that were open in Chrome when the assistant came up were in the first list |
 | Phone control in a release build | On Android 17, looking, tapping by number and by place, typing, pausing and stopping worked in a production build with shrunk code. It was changed only to accept the local test relay without TLS |
-| Animation | Openings, closings and switching chats ran at 60 frames per second. The first opening after Apollo has started dropped a few frames. At rest, the bubble drew about 1,340 frames a minute on the edge of the screen. It drew none in Battery Saver, and still changed its look when Hermes started and finished |
+| Animation | Openings, closings and switching chats ran at 60 frames per second. The first opening after Apollo has started dropped a few frames. |
 
 ## How Android behaves
 

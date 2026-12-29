@@ -2,13 +2,12 @@ package io.jeph.apollo.assistant.orb.pip
 
 import io.jeph.apollo.assistant.orb.Bedtime
 import io.jeph.apollo.assistant.orb.BubbleLook
-import io.jeph.apollo.assistant.orb.HAT_CHANGE_HEADROOM
-import io.jeph.apollo.assistant.orb.HAT_CHANGE_REACH
-import io.jeph.apollo.assistant.orb.LIQUID_FRAME_RATE
 import io.jeph.apollo.assistant.orb.LiveLook
 import io.jeph.apollo.assistant.orb.OrbEdge
 import io.jeph.apollo.assistant.orb.OrbMood
 import io.jeph.apollo.assistant.orb.OrbPlace
+import io.jeph.apollo.assistant.orb.pip.hat.HAT_CHANGE_HEADROOM
+import io.jeph.apollo.assistant.orb.pip.hat.HAT_CHANGE_REACH
 import io.jeph.apollo.assistant.orb.pip.hat.HatFrame
 import io.jeph.apollo.assistant.orb.pip.hat.HatPose
 import io.jeph.apollo.assistant.orb.pip.hat.PipHat
@@ -342,4 +341,4 @@ class HatChangeTest {
     private fun frames(seconds: Float) = (seconds * 1_000 / FRAME).toInt()
 }
 
-private const val FRAME = 1_000L / LIQUID_FRAME_RATE
+private const val FRAME = 1_000L / MOVING_FRAME_RATE

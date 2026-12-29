@@ -1,7 +1,6 @@
 package io.jeph.apollo.assistant.orb.pip
 
 import io.jeph.apollo.assistant.orb.BubbleLook
-import io.jeph.apollo.assistant.orb.LIQUID_FRAME_RATE
 import io.jeph.apollo.assistant.orb.LiveLook
 import io.jeph.apollo.assistant.orb.OrbEdge
 import io.jeph.apollo.assistant.orb.OrbMood
@@ -49,6 +48,52 @@ class PipMotionTest {
 
         assertTrue("hand at ${inText.outer.x}", abs(inText.outer.x) < 0.1f)
         assertEquals(inText.outer.x to inText.outer.y, inACall.outer.x to inACall.outer.y)
+    }
+
+    @Test
+    fun shouldWaveWithOneHandAndTapItsChinWithTheOtherWhileItWorksWithNews() {
+        val thinking = pip().apply { mood = OrbMood.WORKING }
+        val both = pip().apply { mood = OrbMood.WORKING_UNREAD }
+        thinking.run(1_000)
+        both.run(1_000)
+
+        val waving = both.handTravel(300)
+        thinking.run(300)
+
+        assertTrue("moved by $waving", waving > 0.03f)
+        assertTrue("hand at ${both.inner.y}", both.inner.y > 0.5f)
+        assertEquals(thinking.outer.x to thinking.outer.y, both.outer.x to both.outer.y)
+    }
+
+    @Test
+    fun shouldTurnPinkForNewsButOnlyCheerOnceItStopsThinking() {
+        val pip = pip().apply { mood = OrbMood.WORKING_UNREAD }
+
+        pip.run(2_000)
+        val busy = pip.news to pip.cheer
+        val glance = pip.gazeY
+        pip.mood = OrbMood.UNREAD
+        pip.run(2_000)
+
+        assertEquals(1f to 0f, busy)
+        assertTrue("looked up by $glance", glance > 0.1f)
+        assertEquals(1f to 1f, pip.news to pip.cheer)
+    }
+
+    @Test
+    fun shouldGoBackToThinkingOnceTheNewsIsRead() {
+        val thinking = pip().apply { mood = OrbMood.WORKING }
+        val pip = pip().apply { mood = OrbMood.WORKING_UNREAD }
+        thinking.run(3_000)
+        pip.run(3_000)
+
+        pip.mood = OrbMood.WORKING
+        thinking.run(2_000)
+        pip.run(2_000)
+
+        assertEquals(0f, pip.news, 0f)
+        assertEquals(thinking.inner.x to thinking.inner.y, pip.inner.x to pip.inner.y)
+        assertEquals(thinking.outer.x to thinking.outer.y, pip.outer.x to pip.outer.y)
     }
 
     @Test
@@ -195,6 +240,7 @@ class PipMotionTest {
             "rests" to pip(),
             "has news" to pip().apply { mood = OrbMood.UNREAD },
             "works" to pip().apply { mood = OrbMood.WORKING },
+            "works with news" to pip().apply { mood = OrbMood.WORKING_UNREAD },
             "listens" to inCall(LiveLook.LISTENING, isHermesWorking = true)
                 .apply { userLevel = 0.6f },
             "talks" to inCall(LiveLook.TALKING).apply { voiceLevel = 0.8f },
@@ -212,6 +258,7 @@ class PipMotionTest {
                 "rests" to emptyMap(),
                 "has news" to mapOf(MouthShape.GRIN to 1f),
                 "works" to mapOf(MouthShape.HUM to 1f),
+                "works with news" to mapOf(MouthShape.HUM to 1f),
                 "listens" to mapOf(MouthShape.OH to 1f),
                 "talks" to mapOf(MouthShape.TALK to 1f),
                 "is muted" to mapOf(MouthShape.TIGHT to 1f),
@@ -368,7 +415,7 @@ class PipMotionTest {
         val rates = resting.record(20_000) { it.frameRate }
         still.run(2_000, rolling = false)
 
-        assertEquals(setOf(8, FRAME_RATE), rates.dropWhile { it == LIQUID_FRAME_RATE }.toSet())
+        assertEquals(setOf(8, FRAME_RATE), rates.dropWhile { it == MOVING_FRAME_RATE }.toSet())
         assertTrue(rates.count { it == 8 } > rates.size * 2 / 3)
         assertNull(still.frameRate)
     }

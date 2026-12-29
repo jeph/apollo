@@ -591,6 +591,28 @@ void main() {
       expect(assistant.needsConnection, isFalse);
     });
 
+    test('should be the one Hermes works in while another waits for an '
+        'answer', () async {
+      await ask('Which stop?');
+      final first = stack.gatewayClient.sentMessages.last.conversationId;
+      await ask('Clean up');
+      await askPermission();
+      final second = assistant.chat.activeConversationId;
+      expect(assistant.mood, AssistantMood.resting);
+
+      await close();
+
+      expect(platform.renders.last.mood, AssistantMood.working);
+      expect(platform.renders.last.title, 'Which stop?');
+      expect(assistant.lastConversationId, second);
+
+      await hermes(
+        ChatTurnEvent(conversationId: first, status: ChatTurnStatus.finished),
+      );
+      expect(platform.renders.last.mood, AssistantMood.resting);
+      expect(platform.renders.last.title, 'Clean up');
+    });
+
     test('should not be one that was dismissed', () async {
       await ask('Which stop?');
       await finishTurn('Portas do Sol');

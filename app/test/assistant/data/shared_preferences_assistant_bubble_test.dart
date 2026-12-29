@@ -42,21 +42,6 @@ void main() {
       expect(await bubble.isAlwaysShown(), isTrue);
     });
 
-    test(
-      'should keep the chosen style and start with the classic one',
-      () async {
-        expect(await bubble.style(), BubbleStyle.classic);
-        await bubble.setStyle(BubbleStyle.pip);
-        expect(await bubble.style(), BubbleStyle.pip);
-      },
-    );
-
-    test('should show the classic style in place of an unknown one', () async {
-      await SharedPreferencesAsync().setString('style', 'from a later version');
-
-      expect(await bubble.style(), BubbleStyle.classic);
-    });
-
     test('should keep the chosen hat and start without one', () async {
       expect(await bubble.pipHat(), PipHat.none);
       await bubble.setPipHat(PipHat.wizard);
@@ -221,7 +206,6 @@ void main() {
       'should forget the chats of a gateway, but not the settings',
       () async {
         await bubble.setAlwaysShown(shown: true);
-        await bubble.setStyle(BubbleStyle.pip);
         await bubble.setPipHat(PipHat.fez);
         await bubble.setPipHatRotation((
           every: const Duration(hours: 1),
@@ -235,7 +219,6 @@ void main() {
 
         expect(await stored(), {
           'always': true,
-          'style': 'pip',
           'pip.hat': 'fez',
           'pip.hat.every': 60,
           'pip.hat.leftOut': 'santa',

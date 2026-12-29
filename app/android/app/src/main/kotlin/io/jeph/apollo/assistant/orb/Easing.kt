@@ -41,7 +41,7 @@ internal class Fade(private val isOn: () -> Boolean) {
     }
 }
 
-internal const val MOOD_RATE = 7f
+internal const val MILLIS_PER_SECOND = 1_000f
 internal const val SILENT = 0.02f
 private const val VOICE_RISE_RATE = 24f
 private const val VOICE_FALL_RATE = 14f

@@ -22,6 +22,14 @@ class AssistantBubbleTest {
             bubbleDescription("Jarvis", "Lunch", OrbMood.UNREAD, needsAnswer = true)
         )
         assertEquals(
+            "Jarvis, something new, still working",
+            bubbleDescription("Jarvis", "Lunch", OrbMood.WORKING_UNREAD, needsAnswer = false)
+        )
+        assertEquals(
+            "Jarvis, needs your answer, still working",
+            bubbleDescription("Jarvis", "Lunch", OrbMood.WORKING_UNREAD, needsAnswer = true)
+        )
+        assertEquals(
             "Lunch",
             bubbleDescription("Jarvis", "Lunch", OrbMood.RESTING, needsAnswer = false)
         )

@@ -1,7 +1,7 @@
 package io.jeph.apollo.assistant
 
 import io.jeph.apollo.assistant.orb.Bedtime
-import io.jeph.apollo.assistant.orb.BubbleStyle
+import io.jeph.apollo.assistant.orb.OrbMood
 import io.jeph.apollo.assistant.orb.pip.hat.PipHat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,19 +20,19 @@ class BubbleMemoryTest {
     fun shouldOpenTheChatWithTheNewestNewsBeforeTheLastOne() {
         val memory = BubbleMemory(news)
 
-        assertEquals(true to "travel", memory.hasNews to memory.chat(working = false))
+        assertEquals(true to "travel", memory.hasNews to memory.chat)
     }
 
     @Test
     fun shouldOpenWhatTheSheetShowedLastWhenNothingIsNew() {
         val memory = BubbleMemory(mapOf("last" to "plants", "view" to "new"))
 
-        assertEquals(false to null, memory.hasNews to memory.chat(working = false))
+        assertEquals(false to null, memory.hasNews to memory.chat)
     }
 
     @Test
     fun shouldOpenTheNewestChatBeforeTheSheetHasShownAny() {
-        assertEquals("plants", BubbleMemory(mapOf("last" to "plants")).chat(working = false))
+        assertEquals("plants", BubbleMemory(mapOf("last" to "plants")).chat)
     }
 
     @Test
@@ -41,7 +41,32 @@ class BubbleMemoryTest {
             mapOf("last" to "plants", "question" to "plants", "view" to "chats")
         )
 
-        assertEquals("plants", memory.chat(working = false))
+        assertEquals("plants", memory.chat)
+    }
+
+    @Test
+    fun shouldOpenTheChatThatWaitsForAnAnswerBeforeTheNewestNews() {
+        assertEquals("plants", BubbleMemory(news + ("question" to "plants")).chat)
+    }
+
+    @Test
+    fun shouldTellWhatWaitsForTheUserAlsoWhileHermesWorks() {
+        val occasions = mapOf(
+            "nothing" to mapOf("last" to "plants"),
+            "news" to news,
+            "a question" to mapOf("last" to "plants", "question" to "plants")
+        ).mapValues { (_, stored) -> BubbleMemory(stored) }
+
+        assertEquals(
+            mapOf(
+                "nothing" to (OrbMood.RESTING to OrbMood.WORKING),
+                "news" to (OrbMood.UNREAD to OrbMood.WORKING_UNREAD),
+                "a question" to (OrbMood.UNREAD to OrbMood.WORKING_UNREAD)
+            ),
+            occasions.mapValues { (_, memory) ->
+                memory.mood(isWorking = false) to memory.mood(isWorking = true)
+            }
+        )
     }
 
     @Test
@@ -55,20 +80,11 @@ class BubbleMemoryTest {
     }
 
     @Test
-    fun shouldShowTheChosenStyleOrTheClassicOne() {
-        assertEquals(
-            listOf(BubbleStyle.CLASSIC, BubbleStyle.PIP, BubbleStyle.CLASSIC),
-            listOf(null, "pip", "from a later version")
-                .map { BubbleMemory(mapOf("style" to it)).outfit.style }
-        )
-    }
-
-    @Test
     fun shouldWearTheChosenHatOrNone() {
         assertEquals(
             listOf(null, null, PipHat.SUNHAT, null),
             listOf(null, "none", "sunhat", "from a later version")
-                .map { BubbleMemory(mapOf("pip.hat" to it)).outfit.hat }
+                .map { BubbleMemory(mapOf("pip.hat" to it)).hat }
         )
     }
 
@@ -81,7 +97,7 @@ class BubbleMemoryTest {
                 mapOf("pip.hat" to "fez", "pip.hat.holidays" to false),
                 mapOf("pip.hat" to "fez", "pip.hat.holidays" to true),
                 mapOf("pip.hat" to "none", "pip.hat.holidays" to true)
-            ).map { BubbleMemory(it, todaysHat = PipHat.TURKEY).outfit.hat }
+            ).map { BubbleMemory(it, todaysHat = PipHat.TURKEY).hat }
         )
     }
 
@@ -103,12 +119,7 @@ class BubbleMemoryTest {
 
     @Test
     fun shouldHaveNoChatToOpenBeforeTheFirstOne() {
-        assertEquals(null, BubbleMemory(emptyMap<String, Any>()).chat(working = false))
-    }
-
-    @Test
-    fun shouldOpenWhatTheSheetShowedLastWhileHermesWorksEvenWithNews() {
-        assertEquals(null, BubbleMemory(news).chat(working = true))
+        assertEquals(null, BubbleMemory(emptyMap<String, Any>()).chat)
     }
 
     @Test

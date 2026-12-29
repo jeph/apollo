@@ -1,7 +1,6 @@
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
-import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
 import 'package:apollo/assistant/domain/pip_bedtime.dart';
@@ -221,6 +220,8 @@ void main() {
         );
 
         platform.currentState = needing();
+        await tester.ensureVisible(find.text('Try again'));
+        await tester.pump();
         await tester.tap(find.text('Try again'));
         await tester.pump();
 
@@ -237,6 +238,8 @@ void main() {
       await pump(tester);
 
       expect(isSwitchOn(tester, 'Hermes can see my screen'), isTrue);
+      await tester.ensureVisible(find.text('Allow'));
+      await tester.pump();
       await tester.tap(find.text('Allow'));
       await tester.pump();
 
@@ -378,72 +381,21 @@ void main() {
       });
     });
 
-    testWidgets(
-      'should save the chosen style of the bubble and show its name',
-      (tester) async {
-        await pump(tester);
-        expect(find.text('Classic'), findsOneWidget);
-
-        await tester.tap(find.text('Bubble style'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Pip'));
-        await tester.pump();
-        await tester.tap(find.byTooltip('Back'));
-        await tester.pumpAndSettle();
-
-        expect(bubble.chosenStyle, BubbleStyle.pip);
-        expect(find.text('Pip'), findsOneWidget);
-        expect(find.text('Classic'), findsNothing);
-      },
-    );
-
-    testWidgets('should keep the old style when the new one is not saved', (
+    testWidgets('should tell which hat Pip wears and when it sleeps', (
       tester,
     ) async {
-      final semantics = tester.ensureSemantics();
-      bubble.savesStyle = false;
       await pump(tester);
 
-      await tester.tap(find.text('Bubble style'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Pip'));
-      await tester.pump();
-
-      expect(find.text('Couldn’t save this style. Try again.'), findsOneWidget);
+      expect(find.text('No hat'), findsOneWidget);
       expect(
-        tester.getSemantics(find.text('Classic')),
-        isSemantics(isChecked: true, isInMutuallyExclusiveGroup: true),
+        find.text('Sleepy after 3 minutes, asleep after 8 minutes'),
+        findsOneWidget,
       );
-      semantics.dispose();
     });
-
-    testWidgets(
-      'should offer the hat and sleep of Pip only while Pip is chosen',
-      (tester) async {
-        await pump(tester);
-        expect(find.text('Pip’s hat'), findsNothing);
-        expect(find.text('Pip’s sleep'), findsNothing);
-
-        await tester.tap(find.text('Bubble style'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Pip'));
-        await tester.pump();
-        await tester.tap(find.byTooltip('Back'));
-        await tester.pumpAndSettle();
-
-        expect(find.text('No hat'), findsOneWidget);
-        expect(find.text('Pip’s sleep'), findsOneWidget);
-        expect(
-          find.text('Sleepy after 3 minutes, asleep after 8 minutes'),
-          findsOneWidget,
-        );
-      },
-    );
 
     group('Pip’s hat', () {
       Future<void> open(WidgetTester tester, {double height = 5000}) async {
         useWindowSize(Size(400, height));
-        bubble.chosenStyle = BubbleStyle.pip;
         await pump(tester);
         await tester.tap(find.text('Pip’s hat'));
         await tester.pumpAndSettle();
@@ -567,7 +519,6 @@ void main() {
     group('Pip’s holiday hats', () {
       Future<void> open(WidgetTester tester) async {
         useWindowSize(const Size(400, 5000));
-        bubble.chosenStyle = BubbleStyle.pip;
         await pump(tester);
         await tester.tap(find.text('Pip’s hat'));
         await tester.pumpAndSettle();
@@ -612,7 +563,6 @@ void main() {
     group('Pip’s random hats', () {
       Future<void> open(WidgetTester tester) async {
         useWindowSize(const Size(400, 5000));
-        bubble.chosenStyle = BubbleStyle.pip;
         await pump(tester);
         await tester.tap(find.text('Pip’s hat'));
         await tester.pumpAndSettle();
@@ -794,7 +744,6 @@ void main() {
     group('Pip’s sleep', () {
       Future<void> open(WidgetTester tester) async {
         useWindowSize(const Size(400, 1200));
-        bubble.chosenStyle = BubbleStyle.pip;
         await pump(tester);
         await tester.tap(find.text('Pip’s sleep'));
         await tester.pumpAndSettle();
@@ -923,7 +872,7 @@ void main() {
       final repository = _BrokenPreferences()..loads = false;
       platform.failure = AssistantFailure.failed;
       await pump(tester, repository: repository);
-      expect(find.text('Try again'), findsNWidgets(4));
+      expect(find.text('Try again'), findsNWidgets(3));
 
       platform.failure = null;
       repository.loads = true;

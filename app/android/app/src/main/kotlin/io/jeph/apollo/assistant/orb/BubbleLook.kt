@@ -2,20 +2,20 @@ package io.jeph.apollo.assistant.orb
 
 import io.jeph.apollo.overlay.DOCK_REACH
 
-/** How far a Live bubble's stretch and glow reach from its centre, in dp. */
+/** How far a Live bubble's glow reaches from its centre, in dp. */
 internal const val LIVE_REACH = 50
 
-/** The light inside the bubble is [lit] while the call hears the user, who may be muted. */
-internal enum class LiveLook(val mood: OrbMood, val lit: Boolean = true) {
-    RESTING(OrbMood.RESTING, lit = false),
-    LISTENING(OrbMood.RESTING),
-    TALKING(OrbMood.SPEAKING),
-    RESULT_NEXT(OrbMood.RESTING)
+/** The bubble is [lit] while the call hears the user, who may be muted. */
+internal enum class LiveLook(val lit: Boolean = true) {
+    RESTING(lit = false),
+    LISTENING,
+    TALKING,
+    RESULT_NEXT
 }
 
 /**
- * What the bubble shows during a Live call. A droplet circles it while Hermes is working. It is
- * only gray [isOnHold], when something else has the phone's sound and the voice can't talk either.
+ * What the bubble shows during a Live call. It is only gray [isOnHold], when something else has the
+ * phone's sound and the voice can't talk either.
  */
 internal data class BubbleLook(
     val look: LiveLook,

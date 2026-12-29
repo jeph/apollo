@@ -13,7 +13,6 @@ import 'package:apollo/assistant/domain/pip_hat.dart';
 import 'package:apollo/assistant/domain/pip_hat_rotation.dart';
 import 'package:apollo/assistant/presentation/auto_dismiss_controller.dart';
 import 'package:apollo/assistant/presentation/auto_dismiss_page.dart';
-import 'package:apollo/assistant/presentation/bubble_style_page.dart';
 import 'package:apollo/assistant/presentation/live_settings_screen.dart';
 import 'package:apollo/assistant/presentation/pip_hat_page.dart';
 import 'package:apollo/assistant/presentation/pip_sleep_page.dart';
@@ -60,7 +59,6 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
   AssistantState? _state;
   bool? _maySeeScreen;
   bool? _bubbleStays;
-  BubbleStyle? _bubbleStyle;
   PipHat? _pipHat;
   PipHatRotation? _pipHatRotation;
   bool? _holidayOverride;
@@ -104,7 +102,6 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
     unawaited(
       _run(_Request.loadPreferences, () async {
         _bubbleStays = await widget.ports.bubble.isAlwaysShown();
-        _bubbleStyle = await widget.ports.bubble.style();
         _pipHat = await widget.ports.bubble.pipHat();
         _pipHatRotation = await widget.ports.bubble.pipHatRotation();
         _holidayOverride = await widget.ports.bubble.overridesHatOnHolidays();
@@ -162,11 +159,6 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _saveStyle(BubbleStyle style) async {
-    await widget.ports.bubble.setStyle(style);
-    if (mounted) setState(() => _bubbleStyle = style);
-  }
-
   Future<void> _saveHat(PipHat hat) async {
     await widget.ports.bubble.setPipHat(hat);
     if (mounted) setState(() => _pipHat = hat);
@@ -208,14 +200,13 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
           _liveRow(),
           _bubbleRow(),
           _autoDismissRow(),
-          _styleRow(),
-          if ((_pipHat, _pipHatRotation, _holidayOverride)
-              case (final hat?, final rotation?, final holidayOverride?)
-              when _bubbleStyle == BubbleStyle.pip)
+          if ((_pipHat, _pipHatRotation, _holidayOverride) case (
+            final hat?,
+            final rotation?,
+            final holidayOverride?,
+          ))
             _hatRow(hat, rotation, holidayOverride: holidayOverride),
-          if (_pipBedtime case final bedtime?
-              when _bubbleStyle == BubbleStyle.pip)
-            _sleepRow(bedtime),
+          if (_pipBedtime case final bedtime?) _sleepRow(bedtime),
           _screenRow(),
         ],
       ),
@@ -312,25 +303,6 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
       onTap: () =>
           _open(AutoDismissPage(selected: after, onSelected: _saveAutoDismiss)),
       trailing: _chevron,
-    );
-  }
-
-  Widget _styleRow() {
-    final style = _bubbleStyle;
-    final loadError = _errors[_Request.loadPreferences];
-    return ApolloSettingRow(
-      icon: Icons.auto_awesome_outlined,
-      title: 'Bubble style',
-      description: style == null ? null : bubbleStyleName(style),
-      error: loadError,
-      onTap: style == null
-          ? null
-          : () =>
-                _open(BubbleStylePage(selected: style, onSelected: _saveStyle)),
-      trailing: style == null ? null : _chevron,
-      action: loadError == null
-          ? null
-          : (label: 'Try again', onPressed: _refresh),
     );
   }
 

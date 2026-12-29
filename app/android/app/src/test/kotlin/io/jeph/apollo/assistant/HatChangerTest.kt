@@ -9,12 +9,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HatChangerTest {
-    private val stored = mutableMapOf<String, Any>("style" to "pip", "pip.hat" to "fez")
+    private val stored = mutableMapOf<String, Any>("pip.hat" to "fez")
     private val prepared = mutableListOf<PipHat>()
     private var now = 1_700_000_000_000L
     private var today = LocalDate.of(2026, 12, 23)
     private var todaysHat: PipHat? = null
-    private val worn get() = BubbleMemory(stored, todaysHat).outfit.hat
+    private val worn get() = BubbleMemory(stored, todaysHat).hat
     private val changer: HatChanger = HatChanger(
         rotation = { BubbleMemory(stored, todaysHat).hatRotation },
         prepare = prepared::add,
@@ -137,15 +137,12 @@ class HatChangerTest {
     }
 
     @Test
-    fun shouldKeepItsHatWhenEveryHatIsLeftOutOrAnotherStyleIsChosen() {
-        listOf("pip.hat.leftOut" to allBut(null), "style" to "classic").forEach { change ->
-            stored += mapOf("style" to "pip", "pip.hat.leftOut" to "", "pip.hat.every" to 0L)
-            stored += change
+    fun shouldKeepItsHatWhenEveryHatIsLeftOut() {
+        stored += mapOf("pip.hat.leftOut" to allBut(null), "pip.hat.every" to 0L)
 
-            changer.assistantOpens()
+        changer.assistantOpens()
 
-            assertEquals(PipHat.FEZ, worn)
-        }
+        assertEquals(PipHat.FEZ, worn)
     }
 
     @Test

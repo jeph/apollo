@@ -172,7 +172,7 @@ final class AssistantController({
   /// The chat last used here, whose waiting question the bubble tells of. Null
   /// when that is one Hermes doesn't have yet.
   String? get lastConversationId {
-    if (_edgeChat.activeConversationId case final id? when shelf.contains(id)) {
+    if (_lastChat.activeConversationId case final id? when shelf.contains(id)) {
       return id;
     }
     final page = _chat.page;
@@ -276,17 +276,24 @@ final class AssistantController({
   /// Hermes still waits for a look or an action.
   bool get isScreenInUse => _phone.isAnswering;
 
-  AssistantMood get mood {
-    final chat = _edgeChat;
-    final isWorking = chat != _chat || _isWorking;
-    return isWorking && chat.activePrompt == null
-        ? AssistantMood.working
-        : AssistantMood.resting;
-  }
+  AssistantMood get mood =>
+      _busyChat == null ? AssistantMood.resting : AssistantMood.working;
 
   /// The chat that the bubble on the edge of the screen stands for.
-  ChatController get _edgeChat =>
+  ChatController get _edgeChat => _busyChat ?? _lastChat;
+
+  /// The chat last used here, also while it waits for an answer and Hermes
+  /// works in another one.
+  ChatController get _lastChat =>
       _isOpen || _isWorking ? _chat : _answeringChat ?? _chat;
+
+  /// Where Hermes works without waiting for the user. The open sheet only
+  /// stands for its own chat.
+  ChatController? get _busyChat {
+    if (_isWorking && _chat.activePrompt == null) return _chat;
+    if (_isOpen) return null;
+    return _latestAnsweringChat((chat) => chat.activePrompt == null);
+  }
 
   /// Whether the sheet moved on to a new chat that nothing was asked in yet.
   bool get _hasUnusedChat =>
@@ -327,12 +334,14 @@ final class AssistantController({
 
   /// Where Hermes works on the latest question that was asked here and not on
   /// another device.
-  ChatController? get _answeringChat {
+  ChatController? get _answeringChat => _latestAnsweringChat((_) => true);
+
+  ChatController? _latestAnsweringChat(bool Function(ChatController) test) {
     final chats = {
       for (final errand in _errands)
-        if (_worksIn(errand.chat, errand.question))
+        if (_worksIn(errand.chat, errand.question) && test(errand.chat))
           _currentQuestionId(errand.chat): errand.chat,
-      if (_isWorking) _currentQuestionId(_chat): _chat,
+      if (_isWorking && test(_chat)) _currentQuestionId(_chat): _chat,
     };
     for (final id in _askedMessageIds.toList().reversed) {
       if (chats[id] case final chat?) return chat;

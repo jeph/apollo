@@ -524,6 +524,26 @@ void main() {
       expect(assistant.needsConnection, isFalse);
     });
 
+    testWidgets('should hear of news only once Hermes is done in that chat', (
+      tester,
+    ) async {
+      await launch(tester);
+      await openSheet(tester);
+      moveToBackground(tester);
+      await closeSheet(tester);
+      void turn(ChatTurnStatus status) => stack.gatewayClient.emitEvent(
+        ChatTurnEvent(conversationId: 'trip', status: status),
+      );
+
+      turn(ChatTurnStatus.started);
+      await reply(tester, answered);
+      expect(edge.reports.last.news, isEmpty);
+
+      turn(ChatTurnStatus.finished);
+      await settle(tester);
+      expect(edge.reports.last.news.keys, ['trip']);
+    });
+
     testWidgets('should hear that the sheet read the news', (tester) async {
       await launch(tester);
       await reply(tester, answered);

@@ -53,7 +53,7 @@ final class AssistantBubbleReporter({
     final report = (
       news: {
         for (final chat in chats)
-          if (_primary.isConversationUnread(chat.id))
+          if (_hasNews(chat.id))
             chat.id: (at: chat.updatedAt, messageId: chat.latestMessageId),
         if (newCard != null)
           inboxConversationId: (
@@ -78,6 +78,12 @@ final class AssistantBubbleReporter({
     _reported = report;
     unawaited(_bubble.report(report));
   }
+
+  /// While Hermes works in a chat, its newest message can be the user's own.
+  bool _hasNews(String id) =>
+      _primary.isConversationUnread(id) &&
+      (!_primary.isConversationWorking(id) ||
+          _primary.waitingPromptFor(id) != null);
 
   void dispose() {
     _isDisposed = true;

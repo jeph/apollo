@@ -10,20 +10,19 @@ import androidx.core.view.WindowInsetsCompat.Type
 import androidx.core.view.doOnLayout
 import io.jeph.apollo.R
 import io.jeph.apollo.agent.agentName
-import io.jeph.apollo.assistant.orb.BubbleOutfit
 import io.jeph.apollo.assistant.orb.RestingOrbView
+import io.jeph.apollo.assistant.orb.pip.hat.PipHat
 import io.jeph.apollo.overlay.HomeSwipeLayout
 import io.jeph.apollo.overlay.useAppFont
 
 private const val SLIDE_MS = 280L
 
-internal abstract class LockedPanel(context: Context, outfit: BubbleOutfit) :
-    HomeSwipeLayout(context) {
+internal abstract class LockedPanel(context: Context, hat: PipHat?) : HomeSwipeLayout(context) {
     private val card: View
 
     init {
         inflate(context, R.layout.assistant_locked, this)
-        findViewById<RestingOrbView>(R.id.assistant_locked_bubble).outfit = outfit
+        findViewById<RestingOrbView>(R.id.assistant_locked_bubble).hat = hat
         card = findViewById(R.id.assistant_locked_card)
         // Taps beside the buttons must not reach the outside view, which closes the panel.
         card.isClickable = true

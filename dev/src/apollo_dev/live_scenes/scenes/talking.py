@@ -52,9 +52,9 @@ def _small_talk(play: stage.Stage) -> None:
 
 @domain.scene(
     "talk-result",
-    "A droplet circles the bubble while Hermes works",
+    "The bubble thinks while Hermes works",
     "The voice tells the result by itself, once",
-    "The droplet is gone afterwards",
+    "The bubble stops thinking afterwards",
 )
 def _result(play: stage.Stage) -> None:
     play.script_voice(*lines.asks(lines.PARCEL_REQUEST, lines.ACKNOWLEDGEMENT))
@@ -69,7 +69,7 @@ def _result(play: stage.Stage) -> None:
     play.see_bubble("listening")
     play.pause(_ANYTHING_TOLD_AGAIN)
     play.check("the result only once", passed=play.heard(lines.PARCEL_ANSWER) == 1)
-    play.check("no droplet left", passed=not play.sees("Hermes is working"))
+    play.check("no longer working", passed=not play.sees("Hermes is working"))
 
 
 @domain.scene("talk-two-results", "Two results one after the other are each told once")
@@ -241,7 +241,7 @@ def _saved_as_a_new_chat(play: stage.Stage) -> None:
 @domain.scene(
     "talk-steering",
     "A second request reaches the work in progress",
-    "One answer covers both, and the droplet is gone afterwards",
+    "One answer covers both, and the bubble stops thinking",
 )
 def _steering(play: stage.Stage) -> None:
     play.script_voice(*lines.asks(lines.PARCEL_REQUEST), *lines.asks(_STEERING))
@@ -261,7 +261,7 @@ def _steering(play: stage.Stage) -> None:
         passed=len(play.given("New result from Hermes")) == 1,
     )
     play.see_bubble("listening")
-    play.check("no droplet left", passed=not play.sees("Hermes is working"))
+    play.check("no longer working", passed=not play.sees("Hermes is working"))
     play.shoot("told")
 
 
@@ -352,7 +352,7 @@ def _interrupted_result(play: stage.Stage) -> None:
 
 
 @domain.scene(
-    "talk-failure", "The voice says that Hermes failed, and the droplet is gone"
+    "talk-failure", "The voice says that Hermes failed, and the bubble stops thinking"
 )
 def _failure(play: stage.Stage) -> None:
     play.script_voice(*lines.asks(lines.PARCEL_REQUEST))
@@ -367,7 +367,7 @@ def _failure(play: stage.Stage) -> None:
         seconds=120,
     )
     play.see_bubble("listening")
-    play.check("no droplet left", passed=not play.sees("Hermes is working"))
+    play.check("no longer working", passed=not play.sees("Hermes is working"))
     play.shoot("told")
 
 

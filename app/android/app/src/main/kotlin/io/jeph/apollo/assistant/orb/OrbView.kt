@@ -28,7 +28,7 @@ internal abstract class OrbView(context: Context, attributes: AttributeSet? = nu
 
 internal class RestingOrbView(context: Context, attributes: AttributeSet) :
     OrbView(context, attributes) {
-    override val orb = AssistantOrb(resources, BubbleOutfit(BubbleStyle.CLASSIC))
-    var outfit by orb::outfit
+    override val orb = AssistantOrb(resources)
+    var hat by orb::hat
     override val seat get() = OrbPlace(width / 2f, height / 2f, width * ORB_BODY_RATIO)
 }

@@ -50,7 +50,7 @@ internal class AssistantHost(private val app: ApolloApplication) {
             keyguard.phoneLock.gestureTarget(inApp) != GestureTarget.UNLOCK
     val floatingBubbles
         get() = bubble.windows + listOfNotNull(app.overlayPreferences.collapsedBubble)
-    val orb by lazy { AssistantOrb(app.resources, bubble.outfit, bubble.bedtime) }
+    val orb by lazy { AssistantOrb(app.resources, bubble.hat, bubble.bedtime) }
     val bubble = AssistantBubble(
         app,
         onGesture = { send("gesture", it.wireName) },
@@ -81,7 +81,7 @@ internal class AssistantHost(private val app: ApolloApplication) {
         val previous = bubble.look
         val callEnded = look.endsCallOf(previous)
         bubble.look = look
-        val mood = if (openSheet == null || look.live != null) bubble.mood else look.mood
+        val mood = if (openSheet == null) bubble.mood else look.mood
         if (orb.mood != mood || previous?.live != look.live) handover?.card?.bubble?.redraw()
         orb.mood = mood
         if (openSheet != null) bubble.dismissed = false

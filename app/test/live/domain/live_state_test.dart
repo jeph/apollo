@@ -90,18 +90,21 @@ void main() {
       ));
     });
 
-    test('should keep the droplet for a result that waits for the voice', () {
-      const state = LiveOngoing(phase: LivePhase.talking, isResultNext: true);
+    test(
+      'should keep Hermes at work for a result that waits for the voice',
+      () {
+        const state = LiveOngoing(phase: LivePhase.talking, isResultNext: true);
 
-      expect(state.bubble, (
-        look: LiveLook.talking,
-        isMuted: false,
-        isOnHold: false,
-        isHermesWorking: true,
-      ));
-    });
+        expect(state.bubble, (
+          look: LiveLook.talking,
+          isMuted: false,
+          isOnHold: false,
+          isHermesWorking: true,
+        ));
+      },
+    );
 
-    test('should keep the droplet for a result that comes while muted', () {
+    test('should keep Hermes at work for a result that comes while muted', () {
       const state = LiveOngoing(
         phase: LivePhase.listening,
         isMuted: true,

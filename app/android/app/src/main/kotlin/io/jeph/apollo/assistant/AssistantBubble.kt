@@ -14,14 +14,16 @@ import androidx.core.os.bundleOf
 import io.jeph.apollo.R
 import io.jeph.apollo.agent.agentName
 import io.jeph.apollo.assistant.orb.AssistantOrb
-import io.jeph.apollo.assistant.orb.BubbleOutfit
-import io.jeph.apollo.assistant.orb.HAT_CHANGE_HEADROOM
-import io.jeph.apollo.assistant.orb.HAT_CHANGE_REACH
 import io.jeph.apollo.assistant.orb.LIVE_REACH
 import io.jeph.apollo.assistant.orb.OrbEdge
 import io.jeph.apollo.assistant.orb.OrbMood
 import io.jeph.apollo.assistant.orb.OrbPlace
-import io.jeph.apollo.assistant.orb.drawUnseen
+import io.jeph.apollo.assistant.orb.drawPipUnseen
+import io.jeph.apollo.assistant.orb.pip.hat.HAT_CHANGE_HEADROOM
+import io.jeph.apollo.assistant.orb.pip.hat.HAT_CHANGE_REACH
+import io.jeph.apollo.assistant.orb.pip.hat.PipHat
+import io.jeph.apollo.assistant.orb.pip.hat.headroom
+import io.jeph.apollo.assistant.orb.pip.hat.reach
 import io.jeph.apollo.overlay.ApolloApplication
 import io.jeph.apollo.overlay.BUBBLE_DIAMETER
 import io.jeph.apollo.overlay.DockPlace
@@ -38,14 +40,16 @@ internal fun bubbleDescription(
     title: String?,
     mood: OrbMood,
     needsAnswer: Boolean
-) = when (mood) {
+): String {
     // The news may be from another chat than the last one, or from the Inbox.
-    OrbMood.UNREAD ->
+    val news =
         if (needsAnswer) "$agentName, needs your answer" else "$agentName, something new"
-
-    OrbMood.WORKING -> "${title ?: agentName}, working"
-
-    else -> title ?: agentName
+    return when (mood) {
+        OrbMood.UNREAD -> news
+        OrbMood.WORKING_UNREAD -> "$news, still working"
+        OrbMood.WORKING -> "${title ?: agentName}, working"
+        OrbMood.RESTING -> title ?: agentName
+    }
 }
 
 /** Whether the sheet opens with a new chat to type in. [resume] is a tap on the bubble. */
@@ -55,17 +59,16 @@ internal fun AssistantBubble.opensToType(resume: Boolean, startsOver: Boolean) =
 
 private fun SharedPreferences.recall(day: LocalDate) = BubbleMemory(all, holidayHat(day))
 
-private fun AssistantOrb.reach(outfit: BubbleOutfit) =
-    if (isChangingHats) HAT_CHANGE_REACH else outfit.reach
+private fun AssistantOrb.reach(hat: PipHat?) = if (isChangingHats) HAT_CHANGE_REACH else hat.reach
 
-private fun AssistantOrb.headroom(outfit: BubbleOutfit) =
-    if (isChangingHats) HAT_CHANGE_HEADROOM else outfit.headroom
+private fun AssistantOrb.headroom(hat: PipHat?) =
+    if (isChangingHats) HAT_CHANGE_HEADROOM else hat.headroom
 
 /** Pip shows it only here, where nothing else is going on. */
 private fun AssistantBubble.changeHats(orb: AssistantOrb) {
-    val before = outfit
+    val before = hat
     hats.changeIfDue()
-    if (outfit == before) return
+    if (hat == before) return
     orb.showHatChange(before)
     refresh()
 }
@@ -88,7 +91,7 @@ internal class AssistantBubble(
     private var view: DockedBubble? = null
     val hats = HatChanger(
         rotation = { memory.hatRotation },
-        prepare = { outfit.copy(hat = it).drawUnseen(app.resources) },
+        prepare = { app.resources.drawPipUnseen(it) },
         wear = { hat, now ->
             preferences.edit {
                 putString(BubbleMemory.HAT, hat.name.lowercase())
@@ -153,17 +156,12 @@ internal class AssistantBubble(
         }
     val paired get() = memory.paired
     val opensInLive get() = memory.opensInLive
-    val outfit get() = memory.outfit
+    val hat get() = memory.hat
     val bedtime get() = memory.bedtime
     val showedNewChat get() = memory.showedNewChat
     private val working get() = look?.mood == OrbMood.WORKING
-    val mood
-        get() = look?.live?.look?.mood ?: when {
-            working -> OrbMood.WORKING
-            memory.hasNews || memory.needsAnswer -> OrbMood.UNREAD
-            else -> OrbMood.RESTING
-        }
-    val chat get() = memory.chat(working)
+    val mood get() = memory.mood(working)
+    val chat get() = memory.chat
     val screen
         get() = requireNotNull(context.getSystemService(WindowManager::class.java))
             .safeArea()
@@ -185,7 +183,7 @@ internal class AssistantBubble(
 
     override fun onSharedPreferenceChanged(stored: SharedPreferences, key: String?) {
         memory = stored.recall(hats.day)
-        app.assistant.orb.outfit = memory.outfit
+        app.assistant.orb.hat = memory.hat
         app.assistant.orb.bedtime = memory.bedtime
         refresh()
     }
@@ -250,9 +248,9 @@ internal class AssistantBubble(
             override val reach
                 get() = maxOf(
                     if (look?.live == null) super.reach else LIVE_REACH,
-                    orb.reach(memory.outfit)
+                    orb.reach(memory.hat)
                 )
-            override val headroom get() = orb.headroom(memory.outfit)
+            override val headroom get() = orb.headroom(memory.hat)
 
             override fun onTouched() {
                 orb.touch()

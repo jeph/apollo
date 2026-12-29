@@ -1561,7 +1561,7 @@ void main() {
       ]);
     });
 
-    test('should keep the droplet for the next result', () async {
+    test('should keep Hermes at work for the next result', () async {
       delivery
         ..add(_table)
         ..add(_parcel);

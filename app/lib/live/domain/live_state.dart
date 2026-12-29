@@ -4,10 +4,9 @@ import 'package:meta/meta.dart';
 
 enum LiveLook { resting, listening, talking, resultNext }
 
-/// `isHermesWorking` is the droplet that circles the bubble in any look but
-/// [LiveLook.resultNext], where the droplet falls in. It keeps circling for a
-/// result that has to wait for that look. `isMuted` is the user's own choice.
-/// `isOnHold` is that something else, such as a phone call, has the sound.
+/// `isHermesWorking` also stays on for a result that has to wait for
+/// [LiveLook.resultNext]. `isMuted` is the user's own choice. `isOnHold` is
+/// that something else, such as a phone call, has the sound.
 typedef BubbleLook = ({
   LiveLook look,
   bool isMuted,

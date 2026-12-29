@@ -54,7 +54,7 @@ def _see_it_over(play: stage.Stage) -> None:
 
 @domain.scene(
     "stop-work",
-    "When the user says to stop, the work ends and the droplet goes",
+    "When the user says to stop, Hermes stops working",
     "The call goes on and no result is told",
 )
 def _stopping_work(play: stage.Stage) -> None:
@@ -73,7 +73,7 @@ def _stopping_work(play: stage.Stage) -> None:
     play.wait_for_hermes_request(lines.PARCEL_REQUEST)
     play.cue()
     play.wait_until(
-        "that the droplet is gone", lambda: not play.sees("Hermes is working")
+        "that Hermes no longer works", lambda: not play.sees("Hermes is working")
     )
     play.see_bubble("listening")
     play.shoot("stopped")

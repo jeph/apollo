@@ -8,13 +8,12 @@ import androidx.core.graphics.withTranslation
 import io.jeph.apollo.R
 
 private const val DISC_COLOR = 0xff1e1e2e.toInt()
-private const val DISC_ALPHA = 0.8f
 private const val OPAQUE = 255
-private const val DISC_SHARE = 0.5f
 private const val ICON_SHARE = 0.56f
 private const val RING_COLOR = 0xffcba6f7.toInt()
 private const val RING_SHARE = 0.07f
 
+/** A small sign that the user is muted. */
 internal class MuteBadge(resources: Resources) {
     private val disc = Paint(Paint.ANTI_ALIAS_FLAG)
     private val icon by lazy {
@@ -22,28 +21,24 @@ internal class MuteBadge(resources: Resources) {
             .mutate()
     }
 
-    /** In the middle of the bubble at [place]. */
-    fun draw(canvas: Canvas, place: OrbPlace, strength: Float) =
-        draw(canvas, place.copy(diameter = place.diameter * DISC_SHARE), strength, DISC_ALPHA)
-
-    /** A small sign that fills [place], and leaves the bubble in sight. */
-    fun drawSign(canvas: Canvas, place: OrbPlace, strength: Float) {
-        disc.color = RING_COLOR
-        disc.alpha = (strength * OPAQUE).toInt()
-        canvas.drawCircle(place.centerX, place.centerY, place.diameter / 2, disc)
-        val inside = place.copy(diameter = place.diameter * (1 - 2 * RING_SHARE))
-        draw(canvas, inside, strength, discAlpha = 1f)
-    }
-
-    private fun draw(canvas: Canvas, place: OrbPlace, strength: Float, discAlpha: Float) {
-        val half = (place.diameter * ICON_SHARE / 2).toInt()
-        disc.color = DISC_COLOR
-        disc.alpha = (strength * discAlpha * OPAQUE).toInt()
-        icon.alpha = (strength * OPAQUE).toInt()
+    /** Fills the [place]. */
+    fun draw(canvas: Canvas, place: OrbPlace, strength: Float) {
+        val alpha = (strength * OPAQUE).toInt()
+        val radius = place.diameter / 2
+        val inside = radius * (1 - 2 * RING_SHARE)
+        val half = (inside * ICON_SHARE).toInt()
+        icon.alpha = alpha
         icon.setBounds(-half, -half, half, half)
         canvas.withTranslation(place.centerX, place.centerY) {
-            drawCircle(0f, 0f, place.diameter / 2, disc)
+            drawDisc(radius, RING_COLOR, alpha)
+            drawDisc(inside, DISC_COLOR, alpha)
             icon.draw(this)
         }
+    }
+
+    private fun Canvas.drawDisc(radius: Float, color: Int, alpha: Int) {
+        disc.color = color
+        disc.alpha = alpha
+        drawCircle(0f, 0f, radius, disc)
     }
 }

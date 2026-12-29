@@ -373,7 +373,7 @@ class Stage:
         )
 
     def new_unread_chats(self) -> int:
-        """Count chats that only now have news, as the bubble's droplet sees them."""
+        """Count chats that only now have news, as the bubble sees them."""
         return len(self._news() - self._old_news)
 
     def windows_called(self, title: str) -> tuple[tuple[int, int, int, int], ...]:

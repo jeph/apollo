@@ -254,8 +254,6 @@ final class MemoryAssistantViewRepository implements AssistantViewRepository {
 final class MemoryAssistantBubbleRepository
     implements AssistantBubbleRepository {
   bool alwaysShown = false;
-  BubbleStyle chosenStyle = BubbleStyle.classic;
-  bool savesStyle = true;
   PipHat hat = PipHat.none;
   bool savesHat = true;
   PipHatRotation hatRotation = defaultPipHatRotation;
@@ -273,13 +271,6 @@ final class MemoryAssistantBubbleRepository
   @override
   Future<void> setAlwaysShown({required bool shown}) async =>
       alwaysShown = shown;
-
-  @override
-  Future<BubbleStyle> style() async => chosenStyle;
-
-  @override
-  Future<void> setStyle(BubbleStyle style) async =>
-      savesStyle ? chosenStyle = style : throw const FormatException();
 
   @override
   Future<PipHat> pipHat() async => hat;

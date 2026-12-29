@@ -2,12 +2,12 @@ package io.jeph.apollo.assistant
 
 import android.content.Intent
 import android.service.voice.VoiceInteractionSession
-import io.jeph.apollo.assistant.orb.BubbleOutfit
+import io.jeph.apollo.assistant.orb.pip.hat.PipHat
 import io.jeph.apollo.overlay.ActionReceiver
 
 internal class SessionLock(
     private val session: VoiceInteractionSession,
-    private val outfit: () -> BubbleOutfit
+    private val hat: () -> PipHat?
 ) {
     private var panel: LockedPanel? = null
     private var leaving = false
@@ -28,7 +28,7 @@ internal class SessionLock(
     }
 
     private fun createPanel(): LockedPanel {
-        val panel = object : LockedPanel(session.layoutInflater.context, outfit()) {
+        val panel = object : LockedPanel(session.layoutInflater.context, hat()) {
             override fun onUnlock() = unlock()
 
             override fun onClose() = leave()

@@ -2,68 +2,52 @@ package io.jeph.apollo.assistant.orb
 
 import android.content.res.Resources
 import android.graphics.Canvas
+import io.jeph.apollo.assistant.orb.pip.PipFigure
+import io.jeph.apollo.assistant.orb.pip.hat.PipHat
 import io.jeph.apollo.overlay.FrameLoop
 
-/** The assistant's bubble, in the [outfit] that the user chose. */
+/** The assistant's bubble, which is Pip in the [hat] that the user chose. */
 internal class AssistantOrb(
     private val resources: Resources,
-    outfit: BubbleOutfit,
+    hat: PipHat? = null,
     bedtime: Bedtime = Bedtime()
 ) {
-    private var figure = outfit.figure(resources).apply { sleepAt(bedtime) }
+    private val pip = PipFigure(resources, hat).apply { sleepAt(bedtime) }
     var bedtime = bedtime
         set(value) {
             field = value
-            figure.sleepAt(value)
+            pip.sleepAt(value)
         }
-    var outfit = outfit
+    var hat = hat
         set(value) {
             if (field == value) return
-            val keepsStyle = value.style == field.style
             field = value
-            if (keepsStyle) return figure.wear(value.hat)
-            val previous = figure
-            figure = value.figure(resources).apply {
-                mood = previous.mood
-                edge = previous.edge
-                live = previous.live
-                sleepAt(bedtime)
-                jumpToMood()
-            }
+            pip.wear(value)
         }
 
     var edge
-        get() = figure.edge
+        get() = pip.edge
         set(value) {
-            if (figure.edge != value) figure.edge = value
+            if (pip.edge != value) pip.edge = value
         }
-    var live
-        get() = figure.live
-        set(value) {
-            figure.live = value
-        }
-    var mood
-        get() = figure.mood
-        set(value) {
-            if (figure.mood != value) figure.mood = value
-        }
+    var live by pip::live
+    var mood by pip::mood
+    val isPerforming by pip::isPerforming
+    val isChangingHats by pip::isChangingHats
 
-    val isPerforming get() = figure.isPerforming
-    val isChangingHats get() = figure.isChangingHats
-
-    fun touch() = figure.touch()
+    fun touch() = pip.touch()
 
     /** Gets the new hat ready first, which can take a moment that would show during the move. */
-    fun showHatChange(from: BubbleOutfit) {
-        if (figure.showHatChange(from.hat)) outfit.drawUnseen(resources)
+    fun showHatChange(from: PipHat?) {
+        if (pip.showHatChange(from)) resources.drawPipUnseen(hat)
     }
 
-    fun settleLive() = figure.settleLive()
+    fun settleLive() = pip.settleLive()
 
     /** A silent bubble hardly moves, or not at all, so a sound has to [wake] it. */
     fun hear(user: Float, voice: Float, wake: () -> Unit) {
-        figure.hear(user, voice)
-        if (maxOf(user, voice) > 0f && figure.settled) wake()
+        pip.hear(user, voice)
+        if (maxOf(user, voice) > 0f && pip.settled) wake()
     }
 
     /** [spot] is where the bubble is on the screen, or null while something else moves it. */
@@ -77,11 +61,11 @@ internal class AssistantOrb(
     ) {
         val animate = frames.enabled
         if (animate) {
-            figure.advance(now, spot, rolling = !still && !frames.saving)
+            pip.advance(now, spot, rolling = !still && !frames.saving)
         } else {
-            figure.jumpToMood()
+            pip.jumpToMood()
         }
-        figure.draw(canvas, place)
-        if (animate) figure.frameRate?.let(frames::next)
+        pip.draw(canvas, place)
+        if (animate) pip.frameRate?.let(frames::next)
     }
 }

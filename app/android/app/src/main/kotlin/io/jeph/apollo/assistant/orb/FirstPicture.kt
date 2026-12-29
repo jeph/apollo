@@ -8,12 +8,14 @@ import android.hardware.HardwareBuffer
 import android.media.ImageReader
 import android.os.Handler
 import android.os.Looper
+import io.jeph.apollo.assistant.orb.pip.PipFigure
+import io.jeph.apollo.assistant.orb.pip.hat.PipHat
 
 /**
- * Draws the bubble once where nobody sees it. Android compiles its shaders for that, which can take
+ * Draws Pip in a [hat] once where nobody sees it. Android compiles its shaders for that, which can take
  * half a second, and has them ready from then on.
  */
-internal fun BubbleOutfit.drawUnseen(resources: Resources) {
+internal fun Resources.drawPipUnseen(hat: PipHat?) {
     val reader = ImageReader.newInstance(
         SIDE,
         SIDE,
@@ -23,7 +25,7 @@ internal fun BubbleOutfit.drawUnseen(resources: Resources) {
     )
     val picture = RenderNode("unseen").apply { setPosition(0, 0, SIDE, SIDE) }
     val middle = SIDE / 2f
-    figure(resources).apply {
+    PipFigure(this, hat).apply {
         jumpToMood()
         draw(picture.beginRecording(), OrbPlace(middle, middle, DIAMETER))
         picture.endRecording()

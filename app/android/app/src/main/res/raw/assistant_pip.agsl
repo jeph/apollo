@@ -2,6 +2,7 @@ uniform float side;
 uniform float bodyRatio;
 uniform float reach;
 uniform float news;
+uniform float cheer;
 uniform float light;
 uniform float mute;
 uniform float grey;
@@ -77,7 +78,7 @@ float3 skin(float2 q) {
 float4 eyes(float2 f) {
     float2 e = f - 0.75 * gaze - float2(0.0, 0.1);
     float2 at = float2(e.x - sign(e.x) * 0.29, e.y);
-    float grow = 1.0 + 0.1 * listening + 0.16 * heard + 0.12 * news - 0.05 * mute;
+    float grow = 1.0 + 0.1 * listening + 0.16 * heard + 0.12 * cheer - 0.05 * mute;
     float2 wide = float2(0.125, 0.204) * grow * float2(1.0 + 0.12 * blink, 1.0 - 0.9 * blink);
     // The head points away, so the pupils look back at the user.
     float2 pupil = at - float2(0.03 * facing, 0.0) - gaze * float2(0.24, 0.32);
@@ -86,11 +87,11 @@ float4 eyes(float2 f) {
     bool isInner = (e.x < 0.0) == (handed > 0.5);
     float glad = isInner ? joy.x : joy.y;
     float tired = isInner ? doze.x : doze.y;
-    float big = cover(length(pupil - float2(-0.026, 0.085)) - 0.038 * (1.0 + 0.35 * news) + 0.12 * glad);
-    float small = cover(length(pupil - float2(0.03, -0.075)) - 0.02 * (1.0 + news) + 0.12 * glad);
+    float big = cover(length(pupil - float2(-0.026, 0.085)) - 0.038 * (1.0 + 0.35 * cheer) + 0.12 * glad);
+    float small = cover(length(pupil - float2(0.03, -0.075)) - 0.02 * (1.0 + cheer) + 0.12 * glad);
     float open = 1.0 - step(0.3, blink);
     color = mix(color, NIGHT, smoothstep(0.0, 0.2, glad));
-    color = mix(color, float3(1.0), max(big, small * max(light, news)) * open * (1.0 - 0.5 * mute));
+    color = mix(color, float3(1.0), max(big, small * max(light, cheer)) * open * (1.0 - 0.5 * mute));
     // A round cheek rises into a glad eye and leaves an arch.
     float2 arch = (at + float2(0.0, 0.1)) * float2(1.0, 0.9);
     float cheek = 0.25 * (1.0 - glad);

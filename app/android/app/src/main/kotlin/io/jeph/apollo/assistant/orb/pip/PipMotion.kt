@@ -2,14 +2,11 @@ package io.jeph.apollo.assistant.orb.pip
 
 import io.jeph.apollo.assistant.orb.BubbleLook
 import io.jeph.apollo.assistant.orb.Fade
-import io.jeph.apollo.assistant.orb.LIQUID_FRAME_RATE
-import io.jeph.apollo.assistant.orb.MAX_STEP_MS
 import io.jeph.apollo.assistant.orb.MILLIS_PER_SECOND
 import io.jeph.apollo.assistant.orb.OrbEdge
-import io.jeph.apollo.assistant.orb.OrbLiquid
+import io.jeph.apollo.assistant.orb.OrbLag
 import io.jeph.apollo.assistant.orb.OrbMood
 import io.jeph.apollo.assistant.orb.OrbPlace
-import io.jeph.apollo.assistant.orb.ROLL_FRAME_RATE
 import io.jeph.apollo.assistant.orb.SILENT
 import io.jeph.apollo.assistant.orb.easing
 import io.jeph.apollo.assistant.orb.followVoice
@@ -60,10 +57,14 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
     private val isLit get() = live?.lit == true
     private val isMuted get() = live?.isQuiet == true
     private val isOnHold get() = live?.isOnHold == true
-    private val isWorking get() = live?.isHermesWorking ?: (mood == OrbMood.WORKING)
-    private val hasNews get() = live == null && mood == OrbMood.UNREAD
+    private val isWorking get() = live?.isHermesWorking ?: mood.isWorking
+    private val hasNews get() = live == null && mood.hasNews
+
+    /** It keeps a straight face as long as it thinks. */
+    private val isCheerful get() = hasNews && !isWorking
     private val workFade = Fade { isWorking }
     private val newsFade = Fade { hasNews }
+    private val cheerFade = Fade { isCheerful }
     private val lightFade = Fade { isLit }
     private val muteFade = Fade { isMuted }
     private val greyFade = Fade { isOnHold }
@@ -77,10 +78,12 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
         if (idle.hatChange.isPlaying) handed == 1f else isRightHanded
     }
     private val liveFades = listOf(lightFade, muteFade, greyFade, listenFade, talkFade)
-    private val fades = liveFades + listOf(workFade, newsFade, leftFade, rightFade, handFade)
+    private val fades =
+        liveFades + listOf(workFade, newsFade, cheerFade, leftFade, rightFade, handFade)
 
     val work get() = workFade.shown
     val news get() = newsFade.shown
+    val cheer get() = cheerFade.shown
     val light get() = lightFade.shown
     val mute get() = muteFade.shown
     val grey get() = greyFade.shown
@@ -98,7 +101,7 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
         private set
     val mouth = PipMouth {
         when {
-            hasNews -> MouthShape.GRIN
+            isCheerful -> MouthShape.GRIN
             isTalking -> MouthShape.TALK
             isMuted -> MouthShape.TIGHT
             isListening -> MouthShape.OH
@@ -173,7 +176,7 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
         get() = field.takeIf { idle.hatChange.isPlaying }
         private set
 
-    private val liquid = OrbLiquid()
+    private val lag = OrbLag()
     private var now = 0L
     private var time = 0.0
     private var breathing = 0.0
@@ -181,11 +184,11 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
     private var rolling = false
 
     /** How far it trails behind when it is moved across the screen, with y pointing up. */
-    val lagX by liquid::lagX
-    val lagY by liquid::lagY
+    val lagX by lag::x
+    val lagY by lag::y
 
     /** Another hat would spoil what it does. It may also still be on its way to the other edge. */
-    val isPerforming get() = idle.isPerforming || !liquid.still || handFade.moving
+    val isPerforming get() = idle.isPerforming || !lag.still || handFade.moving
     private val changing
         get() = mouth.moving || idle.hatChange.isPlaying || fades.any { it.moving }
     private val lively
@@ -202,15 +205,15 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
     /** Frames per second, or null once it stands still. */
     val frameRate: Int?
         get() = when {
-            !liquid.still || changing -> LIQUID_FRAME_RATE
+            !lag.still || changing -> MOVING_FRAME_RATE
             lively -> FRAME_RATE
             !rolling -> null
-            light > 0f -> ROLL_FRAME_RATE
+            light > 0f -> LISTENING_FRAME_RATE
             idle.isAsleep -> SLEEP_FRAME_RATE
             idle.rest > 0f -> BREATH_FRAME_RATE
             else -> REST_FRAME_RATE
         }
-    val settled get() = liquid.still && !lively
+    val settled get() = lag.still && !lively
     private var wasSettled = true
 
     fun advance(now: Long, spot: OrbPlace?, rolling: Boolean) {
@@ -228,13 +231,13 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
         heard = followVoice(heard, userShown, seconds)
         said = followVoice(said, voiceShown, seconds)
         mouth.follow(voiceShown, seconds)
-        liquid.advance(spot, elapsed)
+        lag.advance(spot, elapsed)
         val isCalm = live == null && mood == OrbMood.RESTING && rolling
         idle.advance(
             elapsed / MILLIS_PER_SECOND,
             ease,
-            isAtRest = isCalm && liquid.still,
-            isDisturbed = isCalm && (isTouched || !liquid.still)
+            isAtRest = isCalm && lag.still,
+            isDisturbed = isCalm && (isTouched || !lag.still)
         )
         isTouched = false
         time += seconds
@@ -275,7 +278,7 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
         blinks.stop()
         waves.stop()
         idle.jump()
-        liquid.stop()
+        lag.stop()
         rolling = false
         pose()
         oldHat = null
@@ -304,7 +307,7 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
         aside = side * (2 * smooth((glance - floor(glance)).toFloat() / GLANCE_SHARE) - 1)
         lean = LEAN * (work * aside + thinking * facing + listening * swing(NOD)) +
             TALKING_LEAN * talking * swing(SWAY) -
-            DRAGGED_LEAN * liquid.lagX +
+            DRAGGED_LEAN * lag.x +
             inward * idle[IdlePart.LEAN]
         poseHands()
     }
@@ -367,7 +370,7 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
         )
         follow(HANDS_LEAN * idle[IdlePart.LEAN], squash)
         orbit(idle.hatChange.spin)
-        shift(TRAIL * liquid.lagX * inward, TRAIL * liquid.lagY)
+        shift(TRAIL * lag.x * inward, TRAIL * lag.y)
     }
 
     private fun swing(speed: Double, ahead: Double = 0.0) = sin(time * speed + ahead).toFloat()
@@ -377,6 +380,8 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
 
 private fun bump(x: Float) = exp(-x * x / TAP_WIDTH)
 
+internal const val MOVING_FRAME_RATE = 60
+private const val LISTENING_FRAME_RATE = 20
 private const val REST_FRAME_RATE = 4
 
 /** It breathes so slowly that a frame moves it by less than a pixel. */
@@ -384,6 +389,8 @@ private const val BREATH_FRAME_RATE = 8
 
 /** The z's are faster than its breath. */
 private const val SLEEP_FRAME_RATE = 15
+
+private const val MAX_STEP_MS = 100L
 
 /** Per second. A change of look takes a bit more than half a second. */
 private const val FADE_RATE = 10f

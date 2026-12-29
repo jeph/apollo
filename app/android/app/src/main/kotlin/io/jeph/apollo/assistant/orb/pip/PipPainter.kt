@@ -94,6 +94,7 @@ private class PipLayer(resources: Resources, main: Int) {
         shader.setFloatUniform("side", side)
         shader.setFloatUniform("reach", reach.toFloat() / BUBBLE_RADIUS)
         shader.setFloatUniform("news", motion.news)
+        shader.setFloatUniform("cheer", motion.cheer)
         shader.setFloatUniform("light", motion.light)
         shader.setFloatUniform("mute", motion.mute)
         shader.setFloatUniform("grey", motion.grey)

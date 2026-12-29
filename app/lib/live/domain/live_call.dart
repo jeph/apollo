@@ -114,8 +114,7 @@ final class LiveCall({
 
   /// Whether the voice still has a result to tell. Set it before
   /// [requestFinished], so that the bubble goes straight from one to the other.
-  /// Clear it no later than when the voice starts telling the result, or a new
-  /// droplet circles the bubble meanwhile.
+  /// Clear it no later than when the voice starts telling the result.
   void setResultNext({required bool isNext}) {
     final current = _state;
     if (current is! LiveOngoing) return;
