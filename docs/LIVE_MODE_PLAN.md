@@ -6,10 +6,6 @@ Status: built. All [tasks](#tasks) are done.
 
 Live mode lets you talk with Apollo in real time. A voice model listens and answers, and passes anything bigger to Hermes. When Hermes finishes, the result goes straight to the voice, which tells you. You never have to ask whether it is done.
 
-![Live mode from start to hang-up. The conversation beside the phone is only for the mockup.](mockups/renders/live.gif)
-
-The [interactive mockup](mockups/live.html) opens in a browser and connects to nothing.
-
 ## First version
 
 - Android, in the assistant.
@@ -30,17 +26,13 @@ Left out for now:
 
 ### Starting
 
-![Tap Live, the card closes, then just talk](mockups/renders/live-start.png)
-
 - The Live button is at the top of the card, in new and open chats alike. Tapping it closes the card, and the bubble moves to the bottom corner.
 - **Open in Live** in settings makes the power button start Live right away. It is off at first.
 - The first time, a card explains where your voice goes and that Hermes takes a picture when you ask about the screen.
 
 ### Bubble
 
-It is the assistant's bubble as it is today. Its size (64 dp) and shape don't change.
-
-![The bubble's looks](mockups/renders/live-states.png)
+It is the assistant's bubble as it was then, before [Pip](ANDROID_ASSISTANT.md#pip) replaced it. Its size (64 dp) and shape don't change.
 
 | Look | Meaning |
 | --- | --- |
@@ -56,18 +48,14 @@ The circling droplet shows together with listening, talking and muted. While a c
 
 ### Touch
 
-![Drag it anywhere, drag it onto the X to hang up, approve with a tap](mockups/renders/live-touch.png)
-
 - **Position.** Live starts in the bottom corner, on the side without the chat bubbles. Drag the bubble anywhere. It settles at the nearest edge, as today, and Live starts there next time.
 - **Drag onto the X** hangs up at once and takes the phone from Hermes for what was said in the call. In other chats, Hermes finishes what was typed.
-- **Tap** unfolds three round buttons out of the bubble, side by side and with icons only: the [chat](mockups/live-text.html), closest to the bubble, the microphone, and a red phone that hangs up but leaves the bubble. The first two are filled while they are on. While the chat is on, a tap opens the card instead. Tapping the bubble again or anywhere else folds them back.
+- **Tap** unfolds three round buttons out of the bubble, side by side and with icons only: the chat, closest to the bubble, the microphone, and a red phone that hangs up but leaves the bubble. The first two are filled while they are on. While the chat is on, a tap opens the card instead. Tapping the bubble again or anywhere else folds them back.
 - **Talk** to interrupt.
 - **Approvals need a tap.** A misheard "yes" is too risky. The question and two buttons appear on the inner side of the bubble. Nothing else appears by itself.
 - TalkBack needs named actions for the chat, mute and hang up.
 
 ### Settings and running out
-
-![First use, settings and what happens when the plan's voice is used up](mockups/renders/live-setup.png)
 
 When the plan's voice runs out, Apollo says so, tells you when it is back, and goes back to Text. Hermes keeps working. You can still dictate with the keyboard's own microphone.
 
@@ -111,7 +99,7 @@ GPT-Live can't call tools itself. It hands work either to the app, which is how 
 
 ### What the chat shows of a call
 
-The chat shows the call [as it was said](mockups/live-chat.html):
+The chat shows the call as it was said:
 
 - What Hermes got looks like any other message. What the voice answered itself is there too, in quieter colours, and so are the voice's own words.
 - Left out are "On it", "Let me look" and Hermes's answers read aloud, because the answer itself is in the chat.
@@ -584,14 +572,14 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - [x] **T14 Bubble looks.** Circling droplet, droplet falling in and muted. Size and shape stay the same.
 - [x] **T15 Bubble touch.** Bottom corner, tap to mute, tap twice for the chat, X to hang up and TalkBack actions.
 - [x] **T16 Approvals.** The question and its buttons on the inner side of the bubble.
-- [x] **T40 One Live button, and buttons in the bubble.** Live moves from the text field to the top of the card, as in D of the [mockups](mockups/live-entry.html), and the card's Share screen button goes. Tapping the bubble unfolds Mute and Share screen. The double tap and holding the bubble no longer do anything of their own, and TalkBack and the approval card keep **Open chat**. Dropping the bubble on the X takes the phone from Hermes only for what was said in the call.
+- [x] **T40 One Live button, and buttons in the bubble.** Live moves from the text field to the top of the card, as in D of the mockups, and the card's Share screen button goes. Tapping the bubble unfolds Mute and Share screen. The double tap and holding the bubble no longer do anything of their own, and TalkBack and the approval card keep **Open chat**. Dropping the bubble on the X takes the phone from Hermes only for what was said in the call.
 
 **Screen sharing** ([removed later](#live-screen-sharing-removed))
 
 - [x] **T28 Screen capture.** Android's [permission prompt](https://developer.android.com/media/grow/media-projection), the capture itself, which can build on the assistant's existing `ScreenshotService`, and every way it ends: Android's notice, locking the phone, the shared app closing, hanging up. Says at once when the screen changes, and gives one picture when it is still again or when asked. A blinking cursor, the clock and a playing video don't count as changes. A blocked, black screen is reported, not sent. The bubble isn't in the picture. Measures battery use.
 - [x] **T29 Quick look.** A request to the plugin with a picture, and a question or none. Without one it returns a note of at most 900 bytes, so that it fits in one message, otherwise a short answer or "this is for Hermes". Model as one constant with an override, like the voice. An old look is dropped when a newer picture comes. Clear errors for used up, not signed in and too slow, and Hermes answers then. The `dev/` stack gets a fake for it.
 - [x] **T30 Share the screen.** Joins the capture, the quick look and the call: the messages that tell the voice what is on the screen or that it can no longer see, sending each hand-off to the quick look or Hermes, starting in the middle of a call, and the voice asking for it. Repeats T27's cases with real calls, plus a screen with text that tries to trick it.
-- [x] **T35 Share screen controls.** As in the [mockup](mockups/renders/live-share-overview.png): the icon next to Live, holding the bubble to share or stop, the badge while sharing, and the line in the first-use card.
+- [x] **T35 Share screen controls.** The icon next to Live, holding the bubble to share or stop, the badge while sharing, and the line in the first-use card.
 - [x] **T37 After the first real run.** The chat of the call you just ended is in view on the card. An approval you have already answered isn't mentioned any more. The bubble follows a change between light and dark.
 - [x] **T38 No notification for what the voice tells.** During a call, a result, question or approval that the voice is telling shows no system notification and no banner. One that stays unread does, as soon as that is clear, and also when the call ends or the app dies. The same goes for approvals the bubble is showing.
 - [x] **T39 Sharing after the first real run.** An answer from the screen is told only once. A note says where something was left out, so an earlier message isn't taken for the last. Long tables get a note too.
@@ -642,11 +630,11 @@ Each wave needs only the waves before it. A task may start earlier, as soon as i
 - **2026-12-25.** T21 passed: about 340 real calls, one of 20 minutes. Its last bugs were about sharing the screen: answered questions sent to Hermes again, long tables cut without saying so, and Android's moving home screen. A rule in the app that dropped repeated questions was left out, because it could swallow a question the user still waits for.
 - **2026-12-25.** On Jeph's phone, one "Cool" reached Hermes five times: with the screen changing, the voice kept handing over the same words while he was silent. In 12 real calls like that, 10 repeats reached Hermes. The app now drops words that were already handed over, until the user speaks again. Unlike the rule that was left out, this never touches a question that hasn't been handed over yet.
 - **2026-12-25.** The plugin's own sign-in was tested with a made-up login and a stand-in for ChatGPT. Its requests are the same as the bridge's, which OpenAI accepted. Signing in a test Hermes with the same account is not an option, because OpenAI may then revoke the first login.
-- **2026-12-25.** Jeph missed what the voice said when he read a chat after a call. Of three [mock-ups](mockups/live-chat.html), he chose the one that shows the call [as it was said](#what-the-chat-shows-of-a-call). Calls without a request to Hermes still leave no chat.
-- **2026-12-25.** T40 added. Jeph doesn't like the double tap. It waits until the new [ways to start Live](mockups/live-entry.html) are decided.
+- **2026-12-25.** Jeph missed what the voice said when he read a chat after a call. Of three mock-ups, he chose the one that shows the call [as it was said](#what-the-chat-shows-of-a-call). Calls without a request to Hermes still leave no chat.
+- **2026-12-25.** T40 added. Jeph doesn't like the double tap. It waits until the new ways to start Live are decided.
 - **2026-12-25.** Jeph chose D of those, with the button at the top of the card. Sharing and muting moved into buttons that a tap on the bubble unfolds. Dropping the bubble used to take the phone from Hermes in every chat. Now typed requests finish.
 - **2026-12-25.** Jeph asked for a button that ends the call and leaves the bubble on the screen. Until then only the X hung up at the bubble, which also removes it.
-- **2026-12-26.** Jeph wants to type during a call, also while muted. Of the [mock-up](mockups/live-text.html)'s ideas, he chose a fourth button that keeps the card open during the call. The card shows the talk as it is said. Mute no longer turns the bubble gray, because results are still told.
+- **2026-12-26.** Jeph wants to type during a call, also while muted. Of the mock-up's ideas, he chose a fourth button that keeps the card open during the call. The card shows the talk as it is said. Mute no longer turns the bubble gray, because results are still told.
 - **2026-12-26.** The voice now gets the chat's latest messages when a call starts. In the first real calls, it answered an old open question as soon as the call began, read an old message aloud and once answered a typed message itself. A note after the messages and a paragraph about typing fixed that: 30 of 30 calls went right afterwards.
 - **2026-12-26.** Jeph missed a call that the voice had answered alone. Calls without a request to Hermes are now saved, unlike decided the day before. Typed messages still go straight to Hermes, because their exact words matter.
 - **2026-12-26.** Jeph chose to [remove screen sharing](#live-screen-sharing-removed), because the voice never saw the screen itself. Questions about it now go straight to Hermes. The fast model stays for checking interrupted results.
