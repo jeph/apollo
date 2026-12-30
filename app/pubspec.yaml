@@ -23,7 +23,7 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_local_notifications: ^23.2.0
-  flutter_markdown_plus: ^1.1.0
+  flutter_markdown_plus: ^2.0.2
   flutter_secure_storage: ^11.2.0
   flutter_svg: ^2.6.0
   flutter_webrtc: ^1.8.0
