@@ -20,7 +20,7 @@ _HandlerT = TypeVar("_HandlerT")
 _RequestT = TypeVar("_RequestT")
 _ResponseT = TypeVar("_ResponseT")
 
-PROTOCOL_VERSION = 2
+PROTOCOL_VERSION = 1
 MAX_DEVICE_NAME_LENGTH = 128
 
 EVENT_TURN = "turn"

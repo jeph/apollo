@@ -1,4 +1,4 @@
-const apolloProtocolVersion = 2;
+const apolloProtocolVersion = 1;
 const int rpcAttachmentChunkBytes = 256 * 1024;
 const maxInFlightAttachmentChunks = 4;
 const maxAndroidTargetLength = 200;

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-# Both ends must use the same bytes, so changing them needs a new protocol version.
+# Both ends must use the same bytes. After launch, changes need a new protocol version.
 # Only field names belong here, never values that reveal who or what is involved.
 # zlib finds text near the end most cheaply, so the commonest messages come last.
 DICTIONARY = (

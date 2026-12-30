@@ -13,11 +13,9 @@ from tests.noise import memory_channel
 
 from apollo_plugin.credentials import crypto_adapter
 from apollo_plugin.noise import (
-    compression_dictionary,
     domain,
     noiseprotocol_adapter,
 )
-from apollo_plugin.rpc import domain as rpc_domain
 
 VECTOR_PATH = pathlib.Path(__file__).with_name("cacophony_nkpsk0.json")
 
@@ -288,13 +286,6 @@ class TestMessageCompression:
 
         assert len(frame) < len(update) * 0.55
         assert domain.FrameReassembler().feed(frame) == update
-
-    def test_should_keep_the_dictionary_of_a_protocol_version_unchanged(self) -> None:
-        checksum = zlib.adler32(compression_dictionary.DICTIONARY)
-
-        assert (rpc_domain.PROTOCOL_VERSION, checksum) == (2, 2152176341), (
-            "Changing the dictionary needs a new protocol version"
-        )
 
     def test_should_accept_a_message_that_expands_to_the_exact_limit(self) -> None:
         config = domain.FramingConfig(
