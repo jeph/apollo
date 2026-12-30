@@ -50,7 +50,7 @@ const ApprovalAction _approval = (
   decision: ApprovalDecision.deny,
 );
 
-final class _PhoneTransport implements BinaryTransportChannel {
+final class _DeviceTransport implements BinaryTransportChannel {
   new(HttpRequest request, this.socket)
     : _channel = WebSocketBinaryChannel(socket),
       _handshake = base64Url.decode(
@@ -181,7 +181,7 @@ GatewayConnector Function() _observedConnector({
   );
 };
 
-final class _Phone {
+final class _Device {
   new() {
     addTearDown(() {
       _exits.close();
@@ -217,14 +217,14 @@ final class _Phone {
 
 typedef _HermesSession = ({
   NoiseEncryptedChannel channel,
-  _PhoneTransport transport,
+  _DeviceTransport transport,
 });
 
 final class _Hermes {
   new _(this._server, this._keys);
 
   static Future<_Hermes> start(
-    Future<void> Function(_PhoneTransport transport) onPhone,
+    Future<void> Function(_DeviceTransport transport) onDevice,
   ) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final hermes = _Hermes._(server, await generateX25519KeyPair());
@@ -232,7 +232,7 @@ final class _Hermes {
       final socket = await WebSocketTransformer.upgrade(request);
       hermes.connected++;
       unawaited(socket.done.whenComplete(() => hermes.disconnected++));
-      await onPhone(_PhoneTransport(request, socket));
+      await onDevice(_DeviceTransport(request, socket));
     });
     addTearDown(() => server.close(force: true));
     return hermes;
@@ -268,7 +268,7 @@ final class _Hermes {
   Uri get relayUri => Uri.parse('ws://127.0.0.1:${_server.port}');
 
   Future<NoiseEncryptedChannel> accept(
-    _PhoneTransport transport, [
+    _DeviceTransport transport, [
     FramingConfig? framingConfig,
     Map<String, Object> helloReply = _welcome,
   ]) async {
@@ -287,7 +287,7 @@ final class _Hermes {
     return channel;
   }
 
-  Future<GatewayChannel> connect(_Phone phone) => phone.connector.connect(
+  Future<GatewayChannel> connect(_Device device) => device.connector.connect(
     target: RelayConnectionTarget.device(
       relayUri: relayUri,
       mailboxId: 'mbx',
@@ -345,9 +345,9 @@ Future<void> _until(bool Function() condition) async {
   }
 }
 
-Future<void> _expectReleased(_Phone phone, _Hermes hermes) => _until(
+Future<void> _expectReleased(_Device device, _Hermes hermes) => _until(
   () =>
-      phone.exited == hermes.connected &&
+      device.exited == hermes.connected &&
       hermes.disconnected == hermes.connected,
 );
 
@@ -370,13 +370,13 @@ Future<void> _connectAndExit((PairedGateway, SendPort) start) async {
 
 void main() {
   group('IsolateGatewayConnector', () {
-    late _Phone phone;
+    late _Device device;
 
-    setUp(() => phone = _Phone());
+    setUp(() => device = _Device());
 
     test('should carry messages of every size and script in order', () async {
       final hermes = await _Hermes.answering(_echo);
-      final channel = await hermes.connect(phone);
+      final channel = await hermes.connect(device);
       final incompressible = base64Encode(
         _randomBytes(noiseMaxChunkPayloadBytes * 2),
       );
@@ -402,21 +402,21 @@ void main() {
 
       expect(await channel.messages.take(messages.length).toList(), messages);
       await channel.sink.close();
-      await _expectReleased(phone, hermes);
+      await _expectReleased(device, hermes);
     });
 
     test('should compress and expand messages on another isolate', () async {
       final hermes = await _Hermes.answering(_echo);
-      final channel = await hermes.connect(phone);
+      final channel = await hermes.connect(device);
       final message = {'text': 'chat history ' * 100000};
 
       channel.sink.add(message);
 
       expect(await channel.messages.first, message);
       await channel.sink.close();
-      await _expectReleased(phone, hermes);
-      expect(phone.workers, hasLength(1));
-      expect(phone.workers, isNot(contains(Isolate.current.controlPort)));
+      await _expectReleased(device, hermes);
+      expect(device.workers, hasLength(1));
+      expect(device.workers, isNot(contains(Isolate.current.controlPort)));
     });
 
     test('should accept the largest message and refuse a larger one', () async {
@@ -430,7 +430,7 @@ void main() {
           maxMessageBytes: defaultMaxMessageBytes + 1,
         ),
       );
-      final channel = await hermes.connect(phone);
+      final channel = await hermes.connect(device);
       final received = <int>[];
       final errors = <Object>[];
       final done = Completer<void>();
@@ -444,7 +444,7 @@ void main() {
 
       expect(received, [defaultMaxMessageBytes - 2]);
       expect(errors, [isA<MessageTooLargeException>()]);
-      await _expectReleased(phone, hermes);
+      await _expectReleased(device, hermes);
     });
 
     for (final (damage, error, send) in [
@@ -464,13 +464,13 @@ void main() {
           await session.channel.sendJson('intact');
           await send(session);
         });
-        final channel = await hermes.connect(phone);
+        final channel = await hermes.connect(device);
 
         await expectLater(
           channel.messages,
           emitsInOrder(['intact', emitsError(error), emitsDone]),
         );
-        await _expectReleased(phone, hermes);
+        await _expectReleased(device, hermes);
       });
     }
 
@@ -481,7 +481,7 @@ void main() {
         answer.complete(await session.channel.messages.first);
         await session.channel.sendJson('after');
       });
-      final channel = await hermes.connect(phone);
+      final channel = await hermes.connect(device);
 
       expect(await channel.messages.first, 'after');
       expect(await answer.future, {
@@ -494,7 +494,7 @@ void main() {
         'id': null,
       });
       await channel.sink.close();
-      await _expectReleased(phone, hermes);
+      await _expectReleased(device, hermes);
     });
 
     test('should fail when nothing listens at the relay address', () async {
@@ -503,7 +503,7 @@ void main() {
       await unused.close();
 
       await expectLater(
-        phone.connector.connect(
+        device.connector.connect(
           target: RelayConnectionTarget.device(
             relayUri: Uri.parse('ws://127.0.0.1:$port'),
             mailboxId: 'mbx',
@@ -514,7 +514,7 @@ void main() {
         ),
         throwsA(isA<RpcTransportException>()),
       );
-      await _until(() => phone.exited == 1);
+      await _until(() => device.exited == 1);
     });
 
     for (final (closeCode, error) in [
@@ -534,8 +534,8 @@ void main() {
           (transport) => transport.socket.close(closeCode),
         );
 
-        await expectLater(hermes.connect(phone), throwsA(error));
-        await _expectReleased(phone, hermes);
+        await expectLater(hermes.connect(device), throwsA(error));
+        await _expectReleased(device, hermes);
       });
     }
 
@@ -556,7 +556,7 @@ void main() {
       );
 
       await expectLater(
-        hermes.connect(phone),
+        hermes.connect(device),
         throwsA(
           isA<UnsupportedProtocolVersionException>().having(
             (error) => error.protocolVersion,
@@ -565,7 +565,7 @@ void main() {
           ),
         ),
       );
-      await _expectReleased(phone, hermes);
+      await _expectReleased(device, hermes);
     });
 
     test('should refuse a handshake reply that it cannot decrypt', () async {
@@ -574,15 +574,15 @@ void main() {
       );
 
       await expectLater(
-        hermes.connect(phone),
+        hermes.connect(device),
         throwsA(isA<NoiseHandshakeFailedException>()),
       );
-      await _expectReleased(phone, hermes);
+      await _expectReleased(device, hermes);
     });
 
     test('should pass on how often to check the connection', () async {
       final hermes = await _Hermes.answering(_echo);
-      final channel = await hermes.connect(phone);
+      final channel = await hermes.connect(device);
       const intervals = [Duration(seconds: 3), Duration(seconds: 4)];
 
       intervals.forEach(channel.checkConnectionEvery);
@@ -591,9 +591,9 @@ void main() {
         ..sink.add('sent');
       await channel.messages.first;
 
-      expect(phone.checks, [...intervals, const Duration(seconds: -5)]);
+      expect(device.checks, [...intervals, const Duration(seconds: -5)]);
       await channel.sink.close();
-      await _expectReleased(phone, hermes);
+      await _expectReleased(device, hermes);
     });
 
     test('should deliver what was sent before closing', () async {
@@ -601,7 +601,7 @@ void main() {
       final hermes = await _Hermes.answering((session) async {
         await session.channel.messages.forEach(received.add);
       });
-      final channel = await hermes.connect(phone);
+      final channel = await hermes.connect(device);
       final chunk = base64Encode(_randomBytes(rpcAttachmentChunkBytes));
 
       for (var i = 0; i < 4; i++) {
@@ -609,7 +609,7 @@ void main() {
       }
       await channel.sink.close();
 
-      await _expectReleased(phone, hermes);
+      await _expectReleased(device, hermes);
       expect(received, [for (var i = 0; i < 4; i++) '$i$chunk']);
     });
 
@@ -619,26 +619,26 @@ void main() {
         await session.channel.sendJson(base64Encode(_randomBytes(4000000)));
         await session.channel.messages.drain<void>();
       });
-      final channel = await hermes.connect(phone);
+      final channel = await hermes.connect(device);
 
       expect(await channel.messages.first, 'first');
       await channel.sink.close();
 
-      await _expectReleased(phone, hermes);
+      await _expectReleased(device, hermes);
     });
 
     test('should release every connection after quick reconnects', () async {
       final hermes = await _Hermes.answering(_echo);
 
       for (var i = 0; i < 20; i++) {
-        await (await hermes.connect(phone)).sink.close();
+        await (await hermes.connect(device)).sink.close();
       }
       await Future.wait([
         for (var i = 0; i < 10; i++)
-          hermes.connect(phone).then((channel) => channel.sink.close()),
+          hermes.connect(device).then((channel) => channel.sink.close()),
       ]);
 
-      await _expectReleased(phone, hermes);
+      await _expectReleased(device, hermes);
       expect(hermes.connected, 30);
     });
 
@@ -648,7 +648,7 @@ void main() {
     ]) {
       test('should lose the connection when its isolate $failure', () async {
         final hermes = await _Hermes.answering(_echo);
-        final channel = await hermes.connect(phone);
+        final channel = await hermes.connect(device);
 
         channel.checkConnectionEvery(interval);
 
@@ -665,18 +665,18 @@ void main() {
             emitsDone,
           ]),
         );
-        await _until(() => phone.exited == 1);
+        await _until(() => device.exited == 1);
       });
     }
 
     test('should close the socket after a crash', () async {
       final hermes = await _Hermes.answering(_echo);
-      final channel = await hermes.connect(phone);
+      final channel = await hermes.connect(device);
       channel.messages.listen(null).onError((_) {});
 
       channel.checkConnectionEvery(_crashInterval);
 
-      await _expectReleased(phone, hermes);
+      await _expectReleased(device, hermes);
     });
 
     test('should close when the isolate that opened it ends', () async {
@@ -694,12 +694,12 @@ void main() {
   });
 
   group('Chat over a connection isolate', () {
-    late _Phone phone;
+    late _Device device;
     late RpcChatGatewayClient client;
 
     setUp(() {
-      phone = _Phone();
-      client = RpcChatGatewayClient(connectionService: phone.service);
+      device = _Device();
+      client = RpcChatGatewayClient(connectionService: device.service);
       addTearDown(client.disconnect);
     });
 
@@ -722,7 +722,7 @@ void main() {
       answer.complete();
       await connecting;
 
-      await _expectReleased(phone, hermes);
+      await _expectReleased(device, hermes);
       expect(client.connectionState, ChatGatewayConnectionState.disconnected);
     });
 
@@ -766,8 +766,8 @@ void main() {
       await client.connect(hermes.chatTarget);
       expect(client.connectionState, ChatGatewayConnectionState.connected);
       await client.disconnect();
-      await _expectReleased(phone, hermes);
-      expect(phone.log.entries.single.error, isA<TruncatedMessageException>());
+      await _expectReleased(device, hermes);
+      expect(device.log.entries.single.error, isA<TruncatedMessageException>());
     });
 
     test('should log why an idle connection ended', () async {
@@ -778,10 +778,10 @@ void main() {
       await client.connect(hermes.chatTarget);
 
       await hermesSide.transport.close();
-      await _until(() => phone.log.entries.isNotEmpty);
+      await _until(() => device.log.entries.isNotEmpty);
 
       expect(
-        phone.log.entries.single.error,
+        device.log.entries.single.error,
         isA<RpcTransportException>().having(
           (error) => error.logDetail,
           'logDetail',
@@ -795,12 +795,12 @@ void main() {
       final hermes = await _Hermes.answering((session) async {
         hermesSide = session;
       });
-      final connected = await phone.service.connectAndNegotiate(
+      final connected = await device.service.connectAndNegotiate(
         target: hermes.pairing.toConnectionTarget(),
       );
 
       await hermesSide.transport.close();
-      await _until(() => phone.log.entries.isNotEmpty);
+      await _until(() => device.log.entries.isNotEmpty);
 
       await expectLater(connected.close(), completes);
     });
@@ -814,7 +814,7 @@ void main() {
         throwsA(isA<ChatGatewayUnavailableException>()),
       );
 
-      expect(phone.log.entries.single.message, 'Could not connect to Hermes');
+      expect(device.log.entries.single.message, 'Could not connect to Hermes');
     });
 
     test('should blame Hermes when the handshake is interrupted', () async {
@@ -834,7 +834,7 @@ void main() {
       );
 
       expect(
-        phone.log.entries.single.error,
+        device.log.entries.single.error,
         isA<NoiseHandshakeFailedException>(),
       );
     });
@@ -844,9 +844,9 @@ void main() {
       await client.connect(hermes.chatTarget);
 
       await client.disconnect();
-      await _expectReleased(phone, hermes);
+      await _expectReleased(device, hermes);
 
-      expect(phone.log.entries, isEmpty);
+      expect(device.log.entries, isEmpty);
     });
 
     test('should upload and download a large file intact', () async {
@@ -907,7 +907,7 @@ void main() {
   });
 
   test('should answer an approval and close its connection', () async {
-    final phone = _Phone();
+    final device = _Device();
     final answers = <Object?>[];
     final hermes = await _Hermes.serving((peer) {
       peer.registerMethod('respond', (json_rpc_2.Parameters params) {
@@ -916,11 +916,11 @@ void main() {
       });
     });
 
-    final outcome = await RpcApprovalResponse(connectionService: phone.service)
+    final outcome = await RpcApprovalResponse(connectionService: device.service)
         .respond(hermes.pairing, _approval);
 
     expect(outcome, ApprovalOutcome.answered);
     expect(answers, [_approval.decision.name]);
-    await _expectReleased(phone, hermes);
+    await _expectReleased(device, hermes);
   });
 }

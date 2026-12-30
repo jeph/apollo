@@ -15,4 +15,4 @@ const String pairingParamPsk = 'psk';
 const String pairingParamChallenge = 'challenge';
 const String pairingParamRelayPassword = 'relay_password';
 
-const String defaultDeviceName = 'Apollo Phone';
+const String defaultDeviceName = 'Apollo Device';

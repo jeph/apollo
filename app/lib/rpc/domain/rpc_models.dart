@@ -1,9 +1,9 @@
 import 'dart:typed_data';
 
+import 'package:apollo/android_control/domain/android_control.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
-import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/shared/value_equality.dart';
 import 'package:meta/meta.dart';
@@ -526,12 +526,12 @@ final class const ScreenRequestServerEvent({
   required final bool picture,
 }) extends RpcServerEvent;
 
-final class const PhoneActionServerEvent({
+final class const AndroidActionServerEvent({
   required final String requestId,
   required final String conversationId,
 
   /// Null when Apollo can't tell what to do.
-  required final PhoneAction? action,
+  required final AndroidAction? action,
 }) extends RpcServerEvent;
 
 @immutable

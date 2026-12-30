@@ -80,7 +80,7 @@ def format_devices_text(
     devices: tuple[credentials_domain.PairedDevice, ...],
 ) -> str:
     if not devices:
-        return "No paired devices. Run 'hermes apollo pair' to pair a phone.\n"
+        return "No paired devices. Run 'hermes apollo pair' to pair a device.\n"
 
     return "".join(
         f"{device.name}  (id: {device.device_id}, "
@@ -204,7 +204,7 @@ def _register_revoke_subcommand(
         help="Revoke a paired mobile device by name or device ID",
     )
     revoke_parser.add_argument(
-        "phone",
+        "device",
         help="Device name or device ID to revoke",
     )
     revoke_parser.add_argument(
@@ -216,7 +216,7 @@ def _register_revoke_subcommand(
     revoke_parser.set_defaults(
         func=lambda args: run_revoke_command(
             controller_factory(),
-            str(args.phone),
+            str(args.device),
             as_json=bool(args.as_json),
             streams=streams,
         )
@@ -260,13 +260,13 @@ def run_devices_command(
 
 def run_revoke_command(
     controller: PairingCliController,
-    phone: str,
+    selector: str,
     *,
     as_json: bool = False,
     streams: CliStreams = DEFAULT_CLI_STREAMS,
 ) -> int:
     try:
-        device = controller.revoke_device(phone)
+        device = controller.revoke_device(selector)
     except pairing_domain.PairingError as exc:
         streams.write_stderr(f"Error: {exc}\n")
         return 1

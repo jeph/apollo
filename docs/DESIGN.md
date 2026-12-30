@@ -31,7 +31,7 @@ App  <-- Noise, end to end -->  Hermes plugin
 ### 2. Relay (Rust, single binary, no database)
 
 - Joins the app's WebSocket to the plugin's and passes along messages it cannot read.
-- Sits behind Caddy, which terminates incoming TLS. The relay authenticates plugin connections and seals push grants without holding the phones' chat keys.
+- Sits behind Caddy, which terminates incoming TLS. The relay authenticates plugin connections and seals push grants without holding the devices' chat keys.
 - Holds Firebase credentials and a separate grant key. Sends visible pushes only for authorized destinations.
 - Stores no messages, accounts or registration database. Pending proofs and rate limits live in memory.
 - Open by default: it serves any gateway and any app. An optional [password](#security) limits who can use it.
@@ -40,7 +40,7 @@ App  <-- Noise, end to end -->  Hermes plugin
 
 - Runs inside Hermes as a gateway platform plugin, so there is no separate gateway binary.
 - Registers as a real gateway platform so cron `deliver:` and `hermes send` can target it.
-- Holds the plugin's end of the encrypted channel, stores the chat history, and holds each phone's opaque push grant.
+- Holds the plugin's end of the encrypted channel, stores the chat history, and holds each device's opaque push grant.
 - Maps app conversations to Hermes sessions.
 
 ## Decisions
@@ -74,8 +74,8 @@ Apollo assigns increasing message IDs. Sync uses these IDs because timestamps ca
 1. On connect, the app sends its saved conversation cursor and Inbox revision in the `hello`. The plugin answers with the first page of changes right after its hello reply, which saves a round trip. The page holds changed summaries, deleted conversation IDs, changed cards and the open prompts. The app closes the prompts it still holds that are missing there. Later pages, and any other sync, use the `sync` call, which also takes the IDs of the prompts the app holds. A page can contain only part of a large report.
 2. The app saves each complete Inbox page and its revision together. Changes to read status and reply links also advance that revision. The app applies conversation changes only after the last page. On first sync, after a plugin restart or when the cursor is too old, it reconciles the full list of conversations. The Inbox checkpoint survives plugin restarts.
 3. For a conversation that moved on, the app asks for everything after the last ID it holds. It does this in the background right after connecting, so opening the conversation is instant.
-4. For a conversation not on the phone, the app fetches the newest page when it is opened, and older pages on scrolling up.
-   A conversation already on the phone opens on its newest page too. Scrolling up shows the older pages it holds, also offline.
+4. For a conversation not on the device, the app fetches the newest page when it is opened, and older pages on scrolling up.
+   A conversation already on the device opens on its newest page too. Scrolling up shows the older pages it holds, also offline.
 5. While connected, new messages arrive live and go straight into the cache.
 
 A chat shows a window of its history, not all of it, and scrolling extends the window a page at a time. Normally the window reaches the newest message, and the chat is live. Opening an old search result starts a window around that message instead:
@@ -83,7 +83,7 @@ A chat shows a window of its history, not all of it, and scrolling extends the w
 - **While reading old messages.** Scrolling loads pages in both directions. Replies being written, queued messages and new messages stay out of view, and nothing is marked as read. A question or an approval from Hermes still shows.
 - **Becoming the live chat.** This happens once scrolling down reaches the newest message. "Jump to bottom", sending a message and picking the chat in the list again go straight there. A chat left while reading old messages opens on its newest page next time.
 - **Saving.** Pages fetched from Hermes stay in memory until the window reaches the newest message. The app then saves them together, so they never leave a gap in the saved history.
-- **Offline.** A window opened from Hermes stays as it is and can grow again after reconnecting. One opened offline uses the messages on the phone, and continues from Hermes once connected.
+- **Offline.** A window opened from Hermes stays as it is and can grow again after reconnecting. One opened offline uses the messages on the device, and continues from Hermes once connected.
 
 Changes to older messages. Asking for "everything after" misses a change to a message the app already holds, so two more things cover it:
 
@@ -96,8 +96,8 @@ What was said in a Live call is stored with the messages Hermes got or sent, not
 
 Search covers titles and the text of every message, but not activity steps or Inbox cards.
 
-- **Hermes answers it.** The phone may hold only part of a conversation, so the app asks the plugin while it is connected. The plugin keeps an FTS5 index beside its messages. SQLite triggers keep the two in step, and startup removes entries for messages lost to a schema reset.
-- **Offline, the phone answers it.** The app searches the messages it holds and says that older ones may be missing. It does the same if the plugin cannot search.
+- **Hermes answers it.** The device may hold only part of a conversation, so the app asks the plugin while it is connected. The plugin keeps an FTS5 index beside its messages. SQLite triggers keep the two in step, and startup removes entries for messages lost to a schema reset.
+- **Offline, the device answers it.** The app searches the messages it holds and says that older ones may be missing. It does the same if the plugin cannot search.
 - **Matching.** Every word must appear in the same message. A word matches from its beginning, so "run" finds "running" but "running" does not find "run". Case and punctuation are ignored. The plugin also ignores accents. Languages written without spaces match only from the start of a phrase.
 - **Results.** Each conversation appears once, with its newest matching message and the number of matches. Conversations with a matching title come first, then the rest from newest to oldest match. Hermes returns 50 at a time, and scrolling loads the next page from before the oldest match shown.
 - **Opening a result.** The app loads about 50 messages around the match and scrolls to it, so an old match opens as quickly as a recent one. From there the chat works as described under [Syncing](#syncing). If the message is no longer there, the chat opens on its newest page.
@@ -107,17 +107,17 @@ Search covers titles and the text of every message, but not activity steps or In
 - The app keeps unsent messages in a local outbox and retries when the gateway is reachable.
 - While the gateway is unreachable the app shows Hermes as offline.
 
-### Storage on the phone
+### Storage on the device
 
 | Data | Where | Library |
 |---|---|---|
 | Conversations, messages, steps, Inbox cards | SQLite | `drift` |
 | Unsent messages (the outbox) | SQLite, the same database | `drift` |
-| Plugin key, device ID, the phone's secret, preview key | Keychain on iOS, Keystore on Android | `flutter_secure_storage` |
+| Plugin key, device ID, the device's secret, preview key | Keychain on iOS, Keystore on Android | `flutter_secure_storage` |
 | Settings such as light or dark | The platform's preferences store | `shared_preferences` |
 | Recent warnings and errors (the log) | Two text files in the cache folder, 64 KB each | |
 
-- **The database is not encrypted by us.** It stays readable on the phone, and relies on the phone's own encryption of app files.
+- **The database is not encrypted by us.** It stays readable on the device, and relies on the device's own encryption of app files.
 - **Typed schema.** Tables are declared in Dart, and `drift` generates the row types and checks queries when the app is built.
 - **Migrations.** While Apollo is pre-launch (alpha), schema changes drop and recreate the tables instead of writing migrations. Once the app launches, every schema change raises the schema version and comes with a migration: `drift`'s `make-migrations` command saves a snapshot of each version's schema, generates a file with one step per version where the change is written, and generates tests that upgrade from every older version.
 - **Live queries.** A query re-runs when its rows change, so an open conversation redraws when a message event replaces a row.
@@ -137,13 +137,13 @@ Why `drift`, from pub.dev and its documentation on 2026-12-11:
 |---|---|
 | Chat messages, activity, files, read positions and conversation emoji | SQLite, in the plugin's data folder |
 | Inbox cards, with read and replied state | The same database |
-| Each phone's push registration | The private credentials file alongside its pairing |
+| Each device's push registration | The private credentials file alongside its pairing |
 | IDs of messages the app sent recently | The same database |
-| Key pair, and each paired phone's ID, name, secret and preview key | `secrets.json` in the plugin's data folder, created with owner-only permissions |
-| What the phone has acknowledged | Memory only |
+| Key pair, and each paired device's ID, name, secret and preview key | `secrets.json` in the plugin's data folder, created with owner-only permissions |
+| What the device has acknowledged | Memory only |
 
 - **Location.** Hermes gives each plugin a data folder that survives plugin updates and removal: `plugin_data_dir("apollo")`, under Hermes's `plugin-data/`. The database is one SQLite file there.
-- **Secrets.** The Hermes plugin guide says secrets do not belong in that folder and should go through Hermes's own secrets file (`.env`). Apollo keeps its own in a private file in the folder instead. The plugin generates them, and they change whenever a phone is paired or revoked. Paseo also keeps its key in a separate file readable only by the user.
+- **Secrets.** The Hermes plugin guide says secrets do not belong in that folder and should go through Hermes's own secrets file (`.env`). Apollo keeps its own in a private file in the folder instead. The plugin generates them, and they change whenever a device is paired or revoked. Paseo also keeps its key in a separate file readable only by the user.
 - **Typed schema.** Tables are typed Python classes, declared with SQLAlchemy.
 - **Migrations.** While Apollo is pre-launch (alpha), schema changes drop and recreate the tables instead of writing migrations, as in the app. That loses the Inbox cards. Credentials and push registrations survive the reset.
 - **After launch.** Alembic compares the classes with the database and drafts each migration, which is then reviewed. The plugin applies pending migrations when it loads, so every Hermes machine upgrades itself. SQLite cannot alter tables freely, so Alembic's batch setting is used. `pytest-alembic` provides standard checks, among them that the migrations apply cleanly and end up matching the classes.
@@ -168,7 +168,7 @@ What notifies:
 | Something arrives in the Inbox | "New in your Inbox" |
 | A task failed | "Something went wrong" |
 
-Each notification also shows a preview: the conversation's title and the first lines of the reply, question or Inbox item. The fixed text is what shows when the phone cannot decrypt the preview.
+Each notification also shows a preview: the conversation's title and the first lines of the reply, question or Inbox item. The fixed text is what shows when the device cannot decrypt the preview.
 
 An approval's title starts with "Approval needed", followed by the conversation's title. The body shows the command and why it was flagged.
 
@@ -176,7 +176,7 @@ On Android an approval can be answered from the notification without opening the
 
 - The buttons are Hermes's own "Allow Once" and "Deny". Approving for the session or permanently stays in the app.
 - The buttons appear only when the notification holds the whole command and reason, up to three lines and 240 characters. Longer commands, and ones Hermes's reviewer already refused, are answered in the app. A collapsed notification can still shorten the text with an ellipsis until it is expanded.
-- Allowing needs an unlocked phone. On a locked phone nothing is approved, and the notification asks the user to unlock and open Apollo. Denying works while locked.
+- Allowing needs an unlocked device. On a locked device nothing is approved, and the notification asks the user to unlock and open Apollo. Denying works while locked.
 - The app opens its own short encrypted session to send the answer, so it works when the app is not running. The answer names one approval, so an old button cannot approve a newer command.
 - If the approval is already closed, or the answer cannot be confirmed within 8 seconds, a notification says so.
 
@@ -190,18 +190,18 @@ Where it shows:
 
 How it is routed:
 
-1. After opt-in the paired phone verifies its Firebase Installation ID (FID) through the encrypted channel and a silent push. Chat proceeds independently.
-2. The plugin sends the event to every connected phone.
+1. After opt-in the paired device verifies its Firebase Installation ID (FID) through the encrypted channel and a silent push. Chat proceeds independently.
+2. The plugin sends the event to every connected device.
 3. For a saved reply, a device reports that it has read through that message when the chat is in focus and scrolled to the bottom. For a temporary reply it acknowledges the event under the same conditions. Other alerts are acknowledged while the app is in the foreground.
-4. If no device reads the reply or acknowledges the alert within a few seconds, or there is no connection at all, the plugin submits each authorized phone's grant and device ID to the relay.
-5. During a Live call the voice tells the user what happens in its chat, so that phone gets no notification of it and shows no banner. Other phones, chats and the Inbox are not affected. See below.
+4. If no device reads the reply or acknowledges the alert within a few seconds, or there is no connection at all, the plugin submits each authorized device's grant and device ID to the relay.
+5. During a Live call the voice tells the user what happens in its chat, so that device gets no notification of it and shows no banner. Other devices, chats and the Inbox are not affected. See below.
 6. The relay calls FCM, which delivers to Android directly and to iOS through APNs.
 7. The user taps the notification, the app reconnects and fetches what it is missing.
 
 Notifications during a Live call:
 
-- From the start of the call, the phone tells the plugin which chat its voice brings the news of. The plugin holds back that phone's pushes for replies, questions, approvals and failures in it. It holds them rather than the phone, so that none is lost when Android ends the app.
-- What the voice has told counts as read, as if the user had read it on the screen. That drops the held push and clears the notification on other phones.
+- From the start of the call, the device tells the plugin which chat its voice brings the news of. The plugin holds back that device's pushes for replies, questions, approvals and failures in it. It holds them rather than the device, so that none is lost when Android ends the app.
+- What the voice has told counts as read, as if the user had read it on the screen. That drops the held push and clears the notification on other devices.
 - What stayed unread is given back: at once when the voice was interrupted or didn't tell it, and everything during a phone call and at the end of the Live call. That includes a question or approval that is still open. It then takes the usual few seconds for the push to go out.
 - When the connection drops, the plugin waits 10 seconds for the app to come back and say so again. Then it sends what it held. A connection that breaks without closing counts as open until the relay notices, which can take a minute and a half.
 - If the plugin itself has no connection to the relay when it gives something back, that push is lost, as any other push is then. The chat still shows it as unread.
@@ -209,7 +209,7 @@ Notifications during a Live call:
 
 Choices inside that flow:
 
-- **Notifications show an encrypted preview.** Only the phone can read it; see Encrypted previews below.
+- **Notifications show an encrypted preview.** Only the device can read it; see Encrypted previews below.
 - **Visible alerts for messages.** Silent pushes handle enrollment and help clear replies and Inbox cards read on another device. Android may delay background delivery and iOS may skip it.
 - **Ack timeout, not relay presence.** A backgrounded iOS app's socket can look connected when it is not.
 - **FCM for both platforms.** One integration in the relay and one package (`firebase_messaging`) in the app.
@@ -217,8 +217,8 @@ Choices inside that flow:
 
 ### Authorizing an installation
 
-1. The phone generates a random 32-byte request ID and sends `begin_push` with its FID over the paired Noise session. Hermes supplies the authenticated device ID and any existing grant. The relay derives the mailbox from the proven control connection. A matching grant completes this check without an FCM send.
-2. Otherwise the relay sends a data-only, zero-TTL challenge with a random 32-byte secret, the request ID and a binding. The binding is SHA-256 over `apollo-push-v1`, mailbox ID, device ID, FID and request ID, separated by single newlines with no trailing newline. Binary values use unpadded base64url. Only the opted-in foreground phone with that outstanding request and matching binding answers `confirm_push`.
+1. The device generates a random 32-byte request ID and sends `begin_push` with its FID over the paired Noise session. Hermes supplies the authenticated device ID and any existing grant. The relay derives the mailbox from the proven control connection. A matching grant completes this check without an FCM send.
+2. Otherwise the relay sends a data-only, zero-TTL challenge with a random 32-byte secret, the request ID and a binding. The binding is SHA-256 over `apollo-push-v1`, mailbox ID, device ID, FID and request ID, separated by single newlines with no trailing newline. Binary values use unpadded base64url. Only the opted-in foreground device with that outstanding request and matching binding answers `confirm_push`.
 3. The relay checks the bound proof once within 60 seconds. It keeps at most 256 pending challenges, one per FID. A restart discards outstanding proofs. Per-network, mailbox, installation and process limits bound challenge traffic. Silent delivery is best effort.
 4. The relay seals the FID with AES-256-GCM using a fresh 96-bit nonce. Authenticated context binds the format version, Firebase project, mailbox and device. Only Hermes receives the resulting grant. Ordinary `push` accepts no separate destination. An invalid grant or an unregistered installation clears only the matching registration.
 5. Losing notification permission or unpairing stops local delivery, requests removal at Hermes and retires the FCM registration and Firebase installation. Offline deletion is retried before enrolling a fresh installation. Restoring system permission lets the same pairing enroll again. Unpairing, revocation and switching gateways erase consent.
@@ -250,14 +250,14 @@ What a push carries:
 
 Encrypted previews:
 
-- The plugin encrypts the preview and the phone decrypts it before showing the notification. The relay, Google and Apple pass along text they cannot read.
-- **The key.** Each phone has its own random 32-byte preview key, which the plugin issues during pairing, inside the encrypted channel. The app keeps it in Keychain or Keystore. Revoking the phone deletes it.
+- The plugin encrypts the preview and the device decrypts it before showing the notification. The relay, Google and Apple pass along text they cannot read.
+- **The key.** Each device has its own random 32-byte preview key, which the plugin issues during pairing, inside the encrypted channel. The app keeps it in Keychain or Keystore. Revoking the device deletes it.
 - **The cipher.** ChaCha20-Poly1305, the cipher the Noise layer already uses, with a fresh random nonce for each preview. It comes from a library on all three sides: `cryptography` in the plugin, Apple's CryptoKit on iOS, and Dart's `cryptography` on Android.
 - **iOS.** The push is a visible notification carrying the fixed text and the encrypted preview. A notification service extension, a small piece of native Swift, swaps in the decrypted title and preview. If it fails or runs out of time, iOS shows the fixed text.
 - **Android.** The push is a high-priority data message. The app's background handler decrypts it and posts the notification.
 - **Size.** The preview is cut to fit the roughly 4 KB a push can carry.
 - **Tests.** All three implementations check one shared set of known key, nonce, text and expected output, and that an altered preview is refused.
-- Accepted: the preview key is long-lived. Someone who steals it from the phone or the Hermes machine can read previews they recorded earlier.
+- Accepted: the preview key is long-lived. Someone who steals it from the device or the Hermes machine can read previews they recorded earlier.
 - Not chosen: plain-text previews. They need no native code and display most dependably, but the relay, Google and Apple could read them.
 
 Making delivery reliable:
@@ -266,11 +266,11 @@ Making delivery reliable:
 - **The relay retries a failed send** for a short time, and tells the plugin if it gives up.
 - **High priority on Android**, so battery saving does not delay delivery. "Waiting for your answer" uses a notification channel that pops up as a banner.
 - Limits that remain: some manufacturers' phones block notifications for an app that was force-closed or battery-restricted, and nothing is sent while the Hermes machine is off.
-- What these avoid, read from Paseo's source on 2026-12-11: it skips the push when any client was active in the last 3 minutes, forgets a phone's token after 48 hours without a connection, and tries each send once.
+- What these avoid, read from Paseo's source on 2026-12-11: it skips the push when any client was active in the last 3 minutes, forgets a device's token after 48 hours without a connection, and tries each send once.
 
 When a question or approval times out before the user answers:
 
-- If nothing else is waiting in that conversation, the plugin sends a second push to each phone that got the first. It replaces the notification with "The question timed out" or "The approval timed out".
+- If nothing else is waiting in that conversation, the plugin sends a second push to each device that got the first. It replaces the notification with "The question timed out" or "The approval timed out".
 - If another question or approval is waiting there, its notification takes the place instead.
 - On iOS both pushes have the same `apns-collapse-id`. On Android the app posts the new notification under the same ID and tag.
 
@@ -281,7 +281,7 @@ Read from the Hermes source at commit `5c4ff01`, not run: the plugin is told whe
 **Trust model.** We write and run the relay ourselves and trust it. Traffic is still encrypted end to end, so the relay never sees message content.
 
 - The end-to-end layer is a second line of defence behind HTTPS, so a small protocol was chosen over a heavier one.
-- The exception is the check that a caller is the paired phone. The relay is public, so that check must hold even if the relay is taken over.
+- The exception is the check that a caller is the paired device. The relay is public, so that check must hold even if the relay is taken over.
 
 **Two layers.**
 
@@ -292,7 +292,7 @@ Read from the Hermes source at commit `5c4ff01`, not run: the plugin is told whe
 **Protocol.** `Noise_NKpsk0_25519_ChaChaPoly_SHA256`, from the [Noise Protocol Framework](https://noiseprotocol.org/noise.html).
 
 - The plugin has a permanent key pair. The app learns the public key from the pairing code (QR or pasted) and accepts no other.
-- A secret is mixed into every handshake: a one-time pairing secret from the pairing code on the first connection, and the phone's own secret on every later one. A caller without it is refused.
+- A secret is mixed into every handshake: a one-time pairing secret from the pairing code on the first connection, and the device's own secret on every later one. A caller without it is refused.
 - Every connection uses fresh keys, agreed with X25519. Each message is then encrypted with ChaCha20-Poly1305 and a counter.
 - This provides confidentiality, integrity, replay protection and forward secrecy.
 - The app's handshake message travels in the request that opens the WebSocket, so the handshake adds no round trip of its own.
@@ -333,9 +333,9 @@ Why the app's handshake is written by us:
 **Post-quantum.**
 
 - The secret mixed into every handshake protects recorded traffic against a future quantum computer. It relies only on symmetric encryption. WireGuard offers the same option.
-- Neither secret crosses the network unprotected. The pairing secret travels only in the pairing code (QR or pasted). The phone's own secret is issued inside the pairing connection, which the pairing secret protects.
+- Neither secret crosses the network unprotected. The pairing secret travels only in the pairing code (QR or pasted). The device's own secret is issued inside the pairing connection, which the pairing secret protects.
 - Both sides can enforce it: a handshake without the secret fails.
-- Its weakness is that a phone's secret is long-lived. Someone who records traffic and later steals the secret from the phone or the Hermes machine could decrypt those recordings with a quantum computer. That covers recordings made at the relay, and recordings made on the network where TLS used a classical key exchange.
+- Its weakness is that a device's secret is long-lived. Someone who records traffic and later steals the secret from the device or the Hermes machine could decrypt those recordings with a quantum computer. That covers recordings made at the relay, and recordings made on the network where TLS used a classical key exchange.
 - TLS to the relay adds a second protection on the network. The app, the plugin and Caddy 2.11 each negotiated the hybrid key exchange X25519MLKEM768 by default (tested 2026-12-25). It ends at the relay, and another proxy may not support it, so the app shows "End to end · Noise" and does not claim to be post-quantum.
 - Not chosen: replacing the secret after every session. The two sides could fall out of step, and this layer is a second line of defence.
 - Not chosen: a post-quantum key exchange. No proven Dart library for one was found.
@@ -345,29 +345,29 @@ Why the app's handshake is written by us:
 1. The plugin generates its key pair once.
 2. `hermes apollo pair` shows both a QR code and the same payload as a copy-pasteable pairing code, containing the relay address, the mailbox ID, the plugin's public key, a one-time pairing secret and a random challenge ID that names this code. If the relay requires a password, the code contains that too. The code is valid for a few minutes.
 3. The app scans the QR code or accepts the pasted pairing code, connects through the relay stating the challenge ID and completes the handshake with the pairing secret mixed in. That only succeeds with the plugin that holds that key and showed that code.
-4. The plugin burns the pairing secret, records the phone under the name the app sends, and gives it a device ID, a long-lived secret of its own and a preview key for notifications.
+4. The plugin burns the pairing secret, records the device under the name the app sends, and gives it a device ID, a long-lived secret of its own and a preview key for notifications.
 5. The app stores the public key, its device ID, its secret, the preview key and any relay password in Keychain or Keystore.
-6. On every later connection the app states its device ID and the handshake mixes in that phone's secret. A completed handshake is the proof of which phone is calling.
+6. On every later connection the app states its device ID and the handshake mixes in that device's secret. A completed handshake is the proof of which device is calling.
 
 - A photo or copy of the pairing code taken later cannot pair or connect: the pairing secret and challenge ID are spent or expired. It still shows the relay address, any relay password, the mailbox ID and the plugin's public key.
-- Pairing happens only through the plugin. A paired phone cannot add another.
-- A lost phone is handled by revoking it, which deletes its secret. Other phones are not affected.
-- The device ID is random and is sent before the handshake, so the relay can tell one plugin's phones apart. Accepted.
+- Pairing happens only through the plugin. A paired device cannot add another.
+- A lost device is handled by revoking it, which deletes its secret. Other devices are not affected.
+- The device ID is random and is sent before the handshake, so the relay can tell one plugin's devices apart. Accepted.
 - The challenge ID is random, unrelated to the pairing secret and sent before the handshake. It only tells the plugin which connections come from someone who has seen the current code.
-- Not chosen: one shared secret for every phone, with a pairing token and a device token on top. A revoked phone would still know the shared secret.
+- Not chosen: one shared secret for every device, with a pairing token and a device token on top. A revoked device would still know the shared secret.
 
 **Routing.**
 
 - The mailbox ID is derived from the plugin's public key.
 - The app connects to `/v1/app/` followed by the mailbox ID. The query holds exactly one identifier: its device ID, or the challenge ID while pairing. The `Authorization` header holds `Noise` and the app's handshake message in base64url. The relay refuses anything else before the WebSocket upgrade and joins the rest to the plugin registered under that mailbox ID.
 - The relay passes the handshake message to the plugin as the first frame. The app has nothing else to send until the reply arrives, so the relay closes an app that sends a frame before the plugin has connected.
-- Not chosen: the handshake message in the URL. Proxies often log URLs, and a logged message could be replayed to take up a phone's sessions. Caddy redacts `Authorization` in its logs and nginx leaves it out by default.
+- Not chosen: the handshake message in the URL. Proxies often log URLs, and a logged message could be replayed to take up a device's sessions. Caddy redacts `Authorization` in its logs and nginx leaves it out by default.
 - The relay needs one DNS record and port 443. Stock Caddy passes the connections to the relay on the same machine.
 
 **Relay password.**
 
 - `RELAY_PASSWORD` is optional. Without it, anyone can connect. With it, the app and the plugin send it on every connection in the `Apollo-Relay-Password` header, as base64url of its UTF-8 bytes. The relay answers anything else with HTTP 401 before the WebSocket upgrade, so it takes no WebSocket slot and spends none of the address's upgrade budget. `/health` needs no password.
-- It only limits who may use the relay's capacity. It proves no identity: the checks on plugins and phones stay the same.
+- It only limits who may use the relay's capacity. It proves no identity: the checks on plugins and devices stay the same.
 - One password covers the whole relay. Changing it means setting it on every Hermes machine and pairing every device again.
 - Not chosen: typing the password in the app. The plugin needs it anyway, and the pairing code already carries secrets.
 
@@ -375,7 +375,7 @@ Why the app's handshake is written by us:
 
 - The plugin opens `/v1/plugin/control` over WSS and sends its 32-byte X25519 public key. The relay derives the mailbox ID from that key. It initiates `Noise_NK_25519_ChaChaPoly_SHA256` with this responder key, prologue `apollo-relay-v1:control` and fresh ephemeral keys. Each handshake message occupies one binary frame. Both payloads are empty. Only a successful handshake within five seconds can register or replace a plugin. The relay sends the text frame `ok` before JSON-RPC starts.
 - The relay sends a single-use random session ID and the app's identifier to the registered control connection when an app connects. The plugin admits the session only for a paired device ID or the challenge ID of its current pairing code. It answers anything else with an `app_reject` notification, without opening a connection, and the relay closes that app at once with code 4403. A plugin already serving its maximum number of sessions rejects with `busy`, which closes the app with code 4413.
-- For an admitted session the plugin opens `/v1/plugin/data` with the same identity, prologue `apollo-relay-v1:data` and that ASCII ID in the encrypted response payload. The relay acknowledges a matching pending session with `ok` before bridging phone traffic unchanged. Expiry, rejection, replacement and disconnect invalidate pending sessions.
+- For an admitted session the plugin opens `/v1/plugin/data` with the same identity, prologue `apollo-relay-v1:data` and that ASCII ID in the encrypted response payload. The relay acknowledges a matching pending session with `ok` before bridging device traffic unchanged. Expiry, rejection, replacement and disconnect invalidate pending sessions.
 - A data connection that attaches to a pending session does not count against the plugin address's upgrade rate. Control connections and data connections that match no session do.
 - Push requests go over the first connection.
 - The relay holds only live connections, in memory.
@@ -385,7 +385,7 @@ Why the app's handshake is written by us:
 
 - The app's handshake code is ours. A mistake could weaken the end-to-end layer; the tests above guard against that, and HTTPS still protects against everyone but the relay.
 - `noiseprotocol` was last released in 2020. If a future Python or `cryptography` version breaks it, the replacement is a handshake like the app's, checked against the same test vector.
-- Anyone can create a plugin identity and request rate-limited silent challenges. Only a matching installation proof authorizes visible pushes. A malicious paired plugin can still send unwanted alerts to its authorized phone within the limits.
+- Anyone can create a plugin identity and request rate-limited silent challenges. Only a matching installation proof authorizes visible pushes. A malicious paired plugin can still send unwanted alerts to its authorized device within the limits.
 - The relay sees timing, sizes, IP addresses, mailbox IDs, device IDs, challenge IDs and the FID during enrollment and delivery. Someone who watches sizes there and can also put text into a chat, for example by email, could test guesses about other text in the same message, however short. Firebase sees the destination, pairing marker, notification kind, conversation ID and ciphertext.
 - Whoever learns a mailbox ID can make the relay ask the plugin about connections, within the relay's per-address limits. The plugin answers each with one small control message and opens nothing.
 
@@ -395,13 +395,13 @@ Why the app's handshake is written by us:
 - A 181-line Dart handshake matched the same vector, including the handshake hash.
 - The Dart code completed a handshake with `noiseprotocol` over a WebSocket and exchanged JSON-RPC messages both ways.
 - A wrong shared secret and a wrong plugin key were refused by the plugin. An altered reply was refused by the app.
-- Not covered: messages over Noise's size limit, the relay and Caddy, and running on a phone.
+- Not covered: messages over Noise's size limit, the relay and Caddy, and running on a device.
 
 **Considered and not chosen.** From package listings and project pages on 2026-12-11; none of these was run.
 
 - **TLS end to end through the relay**, the earlier design. The app and the plugin would each manage a certificate. The relay would have to pass TLS through untouched, which stock Caddy cannot do: it needs a second port or a custom Caddy build, plus wildcard DNS. The plugin also could not enforce a post-quantum key exchange on Python 3.11 to 3.14, the versions Hermes supports; the setting, `SSLContext.set_groups`, exists only from Python 3.15 (tested 2026-12-11).
 - **SSH.** Pins keys without certificates, and both `asyncssh` and `dartssh2` are widely used and list a post-quantum key exchange. It is a much larger protocol to expose on the Hermes machine, and it takes several round trips to connect.
-- **Signal's protocol.** Built for delivery to phones that are offline, with a key server and stored key state. The official library is AGPL-licensed and unsupported outside Signal, and no maintained Python library was found.
+- **Signal's protocol.** Built for delivery to devices that are offline, with a key server and stored key state. The official library is AGPL-licensed and unsupported outside Signal, and no maintained Python library was found.
 - **Matrix's Olm.** The same shape as Signal, with no post-quantum option.
 - **MLS.** Built for groups. No Python library was found.
 - **HPKE.** Encrypts one way to a public key; it is not a two-way session.
@@ -418,7 +418,7 @@ How the app and the plugin talk inside the encrypted channel.
 - **Size limit:** a Noise message holds at most 65,535 bytes. A longer JSON object, such as a page of history, is split across several frames.
 - **Why:** every layer is a standard with Dart and Python libraries. Only the list of calls and events below is ours.
 - **Direction:** the app makes calls and gets replies. Only `visibility` is a notification, which needs no reply. The plugin sends events as notifications too.
-- **Connection:** open while the app is in use and while it [sends in the background](#attachments), kept alive by WebSocket pings. The app also pings, because a connection can die without either side being told. It pings after 10 seconds without incoming data while it waits for an answer, and after 30 seconds when idle or uploading. If nothing arrives for as long again, it reconnects. An upload gets more time because the ping queues behind the data being sent. When the phone changes networks, for example from Wi-Fi to mobile data or when a VPN turns on, the app checks at once: it pings after 3 quiet seconds and gives up 3 seconds later. While a file is moving, both are 10 seconds.
+- **Connection:** open while the app is in use and while it [sends in the background](#attachments), kept alive by WebSocket pings. The app also pings, because a connection can die without either side being told. It pings after 10 seconds without incoming data while it waits for an answer, and after 30 seconds when idle or uploading. If nothing arrives for as long again, it reconnects. An upload gets more time because the ping queues behind the data being sent. When the device changes networks, for example from Wi-Fi to mobile data or when a VPN turns on, the app checks at once: it pings after 3 quiet seconds and gives up 3 seconds later. While a file is moving, both are 10 seconds.
 - **Libraries, not our own code.** WebSocket and JSON-RPC are handled by existing libraries on both sides. Apollo does not implement either protocol itself; it only registers its calls and events with the library.
 
 Libraries:
@@ -441,7 +441,7 @@ Calls from the app:
 
 | Call | Purpose |
 |---|---|
-| `pair` | First connection only: name the phone and receive its device ID, its secret and its preview key |
+| `pair` | First connection only: name the device and receive its device ID, its secret and its preview key |
 | `hello` | Every connection, inside the Noise handshake: protocol version and, for chat, how far the app has synced |
 | `sync` | Pages of changes to conversation summaries, Inbox cards and pending prompts since the app last synced |
 | `history` | One conversation's messages and steps. Either a page before or after a given message, or the newest page. The app can send its fingerprint of a page it holds, answered with "nothing changed" or the fresh page |
@@ -462,12 +462,12 @@ Calls from the app:
 | `clear_push` | Cancel pending enrollment and forget this device's grant. |
 | `rename`, `delete` | Manage a conversation |
 | `share_screen` | The answer to a `screen_request`: the picture, the element list or both, or why there is neither. Only the connection that was asked can answer |
-| `report_phone_action` | How an action that Hermes asked for with `phone_action` ended, with the new element list. Only the connection that was asked can answer |
-| `start_live` | Start a Live call: passes the phone's WebRTC offer to OpenAI, with the latest messages of the chat if the call goes on in one, and returns the answer |
+| `report_android_action` | How an action that Hermes asked for with `android_action` ended, with the new element list. Only the connection that was asked can answer |
+| `start_live` | Start a Live call: passes the device's WebRTC offer to OpenAI, with the latest messages of the chat if the call goes on in one, and returns the answer |
 | `live_status` | Whether Hermes is signed in for Live, and which voices there are |
 | `check_telling` | Whether the user heard all of an interrupted Live result |
 | `commands` | Hermes's commands with their descriptions, for the list shown when the user types `/` |
-| `visibility` | What the app shows now: the open conversation and those previewed in the list. Also the conversations in which Hermes may see the screen, whether it may control the phone, and which one a Live call brings the news of. A notification without a reply |
+| `visibility` | What the app shows now: the open conversation and those previewed in the list. Also the conversations in which Hermes may see the screen, whether it may control the device, and which one a Live call brings the news of. A notification without a reply |
 
 Events from the plugin:
 
@@ -486,8 +486,8 @@ Events from the plugin:
 | `turn` | Hermes started, finished, was stopped or failed |
 | `conversation` | A conversation got a title or an emoji, or was renamed or deleted |
 | `conversation_read` | A device has read further in a conversation, up to this message |
-| `screen_request` | Hermes wants to see the screen. Sent only to a phone that offers its screen for that conversation |
-| `phone_action` | Hermes wants to do something on the phone. Sent only to a phone that offers control for that conversation |
+| `screen_request` | Hermes wants to see the screen. Sent only to a device that offers its screen for that conversation |
+| `android_action` | Hermes wants to do something on the device. Sent only to a device that offers control for that conversation |
 | `inbox` | The current version of a card with something Hermes sent unprompted. Sent when it arrives and when it is read or answered |
 
 Rules:
@@ -495,9 +495,9 @@ Rules:
 - **IDs made by the app.** The app makes up the ID of a new conversation and of each message it sends. Both can then be created offline, and a retried `send` cannot produce a duplicate.
 - **New conversation.** There is no call for it: the first `send` with a new conversation ID creates it. A reply from the Inbox is a `send` that names the card it answers.
 - **Streaming.** The plugin batches `delta` chunks instead of sending one per token. The finished answer arrives once more as a single `message`. An app that connects mid-answer first gets the text so far. The plugin holds back the first 200 characters each time the model starts writing, because the short line a model writes before a tool call looks like an answer until the tool starts. That line then goes straight to the activity, and an answer too short to outgrow the hold arrives whole as its `message`. The model's thinking streams the same way as `step_delta` chunks. The step's final `step` event carries its whole text, and an app that missed chunks gets the whole step.
-- **Sending order.** Messages in one chat go in the order they were written, each after Hermes has accepted the one before. Chats don't wait for each other, so a large upload in one doesn't hold up a message in another. Only messages with attachments take turns across chats, oldest first, because the plugin keeps one unfinished upload per phone.
+- **Sending order.** Messages in one chat go in the order they were written, each after Hermes has accepted the one before. Chats don't wait for each other, so a large upload in one doesn't hold up a message in another. Only messages with attachments take turns across chats, oldest first, because the plugin keeps one unfinished upload per device.
 - **Catching up.** After connecting, the app sends its queued messages without waiting for `sync` to finish. It then fetches the history of changed conversations, up to four at a time.
-- **Attachments.** Files move in chunks of 256 KiB, up to four at a time, so distance does not slow them down and live updates fit in between. All downloads share those four, so a chat full of photos does not hold up a message. The app sends the message right behind the last chunk. The plugin refuses it if any chunk is missing. A download that loses its connection waits for the next one and asks for the first missing chunk. The last chunk carries the SHA-256 checksum of the whole file. The app checks the saved file against it and downloads again on a mismatch. In the other direction, `send` carries a checksum per uploaded file, and the plugin discards the upload if one does not match. The plugin keeps an unfinished upload for 24 hours after its last chunk, one per phone, and drops it once it sees that the phone was revoked. When the app retries a message, it first asks how much of the upload arrived and sends the rest. The newest connection takes over, so a late chunk from an old one is refused.
+- **Attachments.** Files move in chunks of 256 KiB, up to four at a time, so distance does not slow them down and live updates fit in between. All downloads share those four, so a chat full of photos does not hold up a message. The app sends the message right behind the last chunk. The plugin refuses it if any chunk is missing. A download that loses its connection waits for the next one and asks for the first missing chunk. The last chunk carries the SHA-256 checksum of the whole file. The app checks the saved file against it and downloads again on a mismatch. In the other direction, `send` carries a checksum per uploaded file, and the plugin discards the upload if one does not match. The plugin keeps an unfinished upload for 24 hours after its last chunk, one per device, and drops it once it sees that the device was revoked. When the app retries a message, it first asks how much of the upload arrived and sends the rest. The newest connection takes over, so a late chunk from an old one is refused.
 - **Versions.** `hello` carries the app's protocol version. The plugin refuses any version but its own and names its own in the error. The app ignores events and fields it does not know.
 - **Errors.** Failures are JSON-RPC error replies. A handshake with an unknown device ID or the wrong secret is refused before any call is accepted.
 - The exact fields of each call and event are in the Pydantic classes described next.
@@ -535,7 +535,7 @@ Considered and not chosen:
 - **Hermes names conversations.** It sets an instant title from the first line of the opening message, then replaces it with a short title written by a small model in the background. A title the user typed is never overwritten.
 - **A Live call that Hermes hasn't seen** has no title in Hermes. The plugin uses the user's first words in it until Hermes names the chat.
 - **Rename from the app** sets a user-typed title through Hermes's storage interface, so it sticks.
-- **The plugin polls for the title while Hermes is working.** Hermes does not tell a platform plugin when a title lands, so during a conversation's turn, and for up to a minute after, the plugin re-reads the session record and sends a `conversation` event to the phones when the title changes.
+- **The plugin polls for the title while Hermes is working.** Hermes does not tell a platform plugin when a title lands, so during a conversation's turn, and for up to a minute after, the plugin re-reads the session record and sends a `conversation` event to the devices when the title changes.
 - It stops polling a conversation once the title is model-written or user-typed, since Hermes will not change it again by itself. Later turns in that conversation need no polling.
 - If a title is missed, the next sync picks it up.
 - Not chosen: waiting for a title hook in Hermes. One is proposed (pull request #41752, open since June 2026) and sits in a batch review of pending hooks (issue #64231). It can replace the polling if it is merged and covers chat platform turns.
@@ -543,18 +543,18 @@ Considered and not chosen:
 
 Read from the Hermes source at commit `5c4ff01` and from GitHub on 2026-12-11, not run: `agent/title_generator.py`; the session record's `title` and `title_source` (`derived`, `llm` or `user`); `sessions.get` and `sessions.set_title`; and the gateway code that passes title changes only to Telegram topics and Discord threads.
 
-### Several phones
+### Several devices
 
 - Any number of phones and tablets can be paired. The plugin records each one's name, pairing date, last contact, secret, preview key and optional push grant.
-- **Messages.** Every event goes to every connected phone, so a message sent from one phone appears on the others. A phone that was offline catches up through the usual sync.
+- **Messages.** Every event goes to every connected device, so a message sent from one device appears on the others. A device that was offline catches up through the usual sync.
 - **Unread marks.** The plugin remembers the last message read in each conversation across all paired devices. A device that reads offline shares its progress when it reconnects. The farthest read position wins.
-- **Pushes.** A reply goes to every authorized phone unless a paired device reads it within a few seconds. A background window, another chat or a preview in the list leaves the reply unread. Hearing it from the voice of a Live call reads it.
-- **Questions and approvals** can be answered from any phone. The first answer wins, and `prompt_closed` closes the panel on the others.
-- **Inbox.** Read and replied state lives in the plugin, so it is the same on every phone.
-- Each phone keeps its own cache and outbox.
-- The plugin opens one connection per phone.
-- **Clearing delivered notifications.** Reading an Inbox card or saved chat reply clears alerts through that card or reply, including when reading in an expanded Android chat bubble. Other phones clear them when they receive the read update. Each phone checks again at startup, on resume and after sync. Newer alerts, questions, approvals and unnumbered notifications stay in place.
-- **Clearing answered questions and approvals.** On Android, a question or approval alert goes away once it has an answer, whether you gave it here or on another device. A phone that isn't connected clears it when Apollo opens and syncs. On iOS it stays until you clear it.
+- **Pushes.** A reply goes to every authorized device unless a paired device reads it within a few seconds. A background window, another chat or a preview in the list leaves the reply unread. Hearing it from the voice of a Live call reads it.
+- **Questions and approvals** can be answered from any device. The first answer wins, and `prompt_closed` closes the panel on the others.
+- **Inbox.** Read and replied state lives in the plugin, so it is the same on every device.
+- Each device keeps its own cache and outbox.
+- The plugin opens one connection per device.
+- **Clearing delivered notifications.** Reading an Inbox card or saved chat reply clears alerts through that card or reply, including when reading in an expanded Android chat bubble. Other devices clear them when they receive the read update. Each device checks again at startup, on resume and after sync. Newer alerts, questions, approvals and unnumbered notifications stay in place.
+- **Clearing answered questions and approvals.** On Android, a question or approval alert goes away once it has an answer, whether you gave it here or on another device. A device that isn't connected clears it when Apollo opens and syncs. On iOS it stays until you clear it.
 
 ### Setup on the Hermes machine
 
@@ -567,16 +567,16 @@ Read from the Hermes source at commit `5c4ff01` and from GitHub on 2026-12-11, n
 
 Other commands the plugin adds:
 
-- `hermes apollo devices` lists the paired phones with name and last seen.
-- `hermes apollo revoke <phone>` removes one.
+- `hermes apollo devices` lists the paired devices with name and last seen.
+- `hermes apollo revoke <device>` removes one.
 - `hermes apollo status` shows whether the link to the relay is up.
 
 Meant to need no setup:
 
-- **Who may talk to Hermes.** Hermes denies unknown users by default. A paired phone counts as authorised.
+- **Who may talk to Hermes.** Hermes denies unknown users by default. A paired device counts as authorised.
 - **Where unprompted messages go.** Hermes delivers cron results to a platform's "home channel". For Apollo that is the Inbox.
 
-The plugin declares the relay setting in `plugin.yaml`. Paired phones authenticate through Noise, and the platform supplies the Inbox as its home channel.
+The plugin declares the relay setting in `plugin.yaml`. Paired devices authenticate through Noise, and the platform supplies the Inbox as its home channel.
 
 ### Activity line
 
@@ -669,10 +669,10 @@ Mockup sheet 11 shows these screens.
 | Hermes could not finish a turn | Hermes sends its own failure text as an ordinary message. The plugin learns the turn failed from Hermes's `api_request_error` hook | Hermes's text, and a "Try again" button that sends `/retry` |
 | A usage limit stopped the turn | The same; Hermes may also offer other models | Hermes's text, and its offer as a menu |
 | The pairing code is spent or too old | The pairing handshake is refused | "This code has expired", with a button to scan a new one |
-| The phone was revoked | The plugin refuses the phone's device ID and the relay closes with code 4403. A dropped or damaged handshake never counts as revoked | "This phone is no longer paired": pair again, or erase its conversations |
+| The device was revoked | The plugin refuses the device ID and the relay closes with code 4403. A dropped or damaged handshake never counts as revoked | "This device is no longer paired": pair again, or erase its conversations |
 | The app and the plugin do not match | The plugin refuses `hello` and names its own protocol version | "Update Apollo to keep talking" or "Update your Hermes plugin", whichever is older |
 
-- The app cannot tell a revoked phone from a plugin that lost its pairing data. Both need pairing again.
+- The app cannot tell a revoked device from a plugin that lost its pairing data. Both need pairing again.
 - The app can tell the relay from Hermes because the relay closes its connection with code 4404 when no plugin is connected.
 - Run, and different from what was first read: when the model call failed, Hermes sent "…so the model didn't answer… Your request was not processed. Send it again if you still want me to carry it out." through the ordinary `send`, and `on_processing_complete` reported success, because the message was delivered. The failure showed only in two hooks: `api_request_error` (status code, reason, whether it will be retried) and `on_stream_end` with an error. `on_processing_complete` reported cancelled after `/stop`.
 
@@ -740,17 +740,17 @@ Mockup sheet 11 shows these screens.
 ### Assistant
 
 - Apollo can be the default assistant. It opens in a small sheet over any app, with its open chats in a row above it and a floating bubble of its own. While the bubble is on the screen, the sheet opens where the user left it. Otherwise it starts over with a new chat. The row keeps its chats until the assistant is dropped on the X. The user can also let idle chats leave it after a chosen time, which never takes the bubble away. Apollo hides the bubble only while it is in front. Its voice is [Live](#live).
-- Hermes can look at the screen with the `mobile_look_at_screen` tool only while it works on a question asked in the assistant on that phone, with the sheet open or closed. Dropping the bubble on the X only hides it, but it ends what was said in a Live call.
+- Hermes can look at the screen with the `mobile_look_at_screen` tool only while it works on a question asked in the assistant on that device, with the sheet open or closed. Dropping the bubble on the X only hides it, but it ends what was said in a Live call.
 - See [Apollo as the Android assistant](ANDROID_ASSISTANT.md) for the behaviour, limits and test results.
 
 ### Live
 
-A real-time OpenAI voice on the phone that passes work to Hermes and tells the results by itself. [Live](ANDROID_ASSISTANT.md#live) describes it for users. The [plan](LIVE_MODE_PLAN.md) keeps the history: the tests with real calls, the exact messages and the tasks.
+A real-time OpenAI voice on the device that passes work to Hermes and tells the results by itself. [Live](ANDROID_ASSISTANT.md#live) describes it for users. The [plan](LIVE_MODE_PLAN.md) keeps the history: the tests with real calls, the exact messages and the tasks.
 
 ```mermaid
 flowchart LR
-  phone[Apollo on the phone] <-->|voice, text for the voice| openai[OpenAI voice]
-  phone <-->|requests and results, pictures| relay[Relay]
+  device[Apollo on the device] <-->|voice, text for the voice| openai[OpenAI voice]
+  device <-->|requests and results, pictures| relay[Relay]
   relay <--> plugin[Apollo plugin]
   plugin <--> hermes[Hermes]
   plugin -->|starts the call| openai
@@ -759,8 +759,8 @@ flowchart LR
 
 **Who talks to whom.**
 
-- Sound goes directly between the phone and OpenAI over WebRTC. The relay and Hermes would only add delay.
-- Hermes does the work, as in any chat. The voice has no tools. It hands over a request, and the phone sends it as a normal message marked as spoken. So the relay, the history, approvals and phone control work as they do for typed messages.
+- Sound goes directly between the device and OpenAI over WebRTC. The relay and Hermes would only add delay.
+- Hermes does the work, as in any chat. The voice has no tools. It hands over a request, and the device sends it as a normal message marked as spoken. So the relay, the history, approvals and mobile control work as they do for typed messages.
 - The voice can't word a request. The hand-off holds only the user's last words, so the app adds up to ten earlier turns of the call for Hermes. The chat shows only the user's words.
 - The voice also has no way to call the app. To stop Hermes, it says the fixed phrase "Hermes, stop.", and the app acts on that. The phrase doesn't count while it is telling a result.
 - The voice can't see on this route, neither video nor pictures. Questions about the screen are requests like any other: Hermes looks with its own `mobile_look_at_screen` tool, and the voice gets its answer as text. That takes some seconds longer than a voice that sees, but there is only one way to look, one setting for it and no picture that Hermes doesn't have.
@@ -768,16 +768,16 @@ flowchart LR
 - At the start of a call, the plugin gives the voice the newest whole messages of the chat, up to a fixed size, and says when older ones are left out. A summary would need another model and could drop what matters.
 - Provider code stays in one adapter on each side. The rest of the app knows only events such as listening, talking and "hand this over".
 
-**Joining a call.** The phone makes the WebRTC offer, and the plugin passes it to OpenAI with Hermes's ChatGPT sign-in and returns the answer.
+**Joining a call.** The device makes the WebRTC offer, and the plugin passes it to OpenAI with Hermes's ChatGPT sign-in and returns the answer.
 
-- Hermes adds the sign-in itself (`requires_auth: [openai-codex]`), so neither the plugin nor the phone holds a token. An API key would cost money per minute and be one more secret to set up.
+- Hermes adds the sign-in itself (`requires_auth: [openai-codex]`), so neither the plugin nor the device holds a token. An API key would cost money per minute and be one more secret to set up.
 - The plugin chooses the models and holds the instructions, so changing them needs no app release.
 - This route isn't documented for other apps. OpenAI can close it, and Live would stop until it is fixed. Text doesn't depend on it.
 
 **Results.**
 
-- The plugin already sends the phone every reply as it happens, so nobody has to ask or poll.
-- The phone gives the voice one result at a time, in a gap in the conversation. In tests with real calls, the voice often skipped results that came later or without being told to say them.
+- The plugin already sends the device every reply as it happens, so nobody has to ask or poll.
+- The device gives the voice one result at a time, in a gap in the conversation. In tests with real calls, the voice often skipped results that came later or without being told to say them.
 - OpenAI confirms that a text arrived, not that it was spoken. So the app compares the voice's transcript with the result. If the user interrupted, or the words don't settle it, a fast model decides, because the voice may use other words or another language.
 - What wasn't told is given to the voice once more and otherwise stays unread. A result that comes up twice is better than one that is lost.
 - Approvals need a tap. A voice can mishear, and what it hears may come from someone else in the room.
@@ -788,12 +788,12 @@ flowchart LR
 
 | What | Where |
 |---|---|
-| Requests and results | In the chat, on the phone and in the plugin, like any message |
-| Earlier turns of the call | On the phone until the request has reached Hermes. In the plugin's memory, and in Hermes's session as context for the request |
+| Requests and results | In the chat, on the device and in the plugin, like any message |
+| Earlier turns of the call | On the device until the request has reached Hermes. In the plugin's memory, and in Hermes's session as context for the request |
 | What else both said | With the chat's messages, if Hermes got a request. Phrases such as "On it." and results read aloud are left out |
 | Sound | Nowhere. It is gone when the call ends |
 | What the fast model gets and answers | Nowhere. The requests ask OpenAI not to store them |
-| The chosen voice, the Live settings and the bubble's place | On the phone |
+| The chosen voice, the Live settings and the bubble's place | On the device |
 | The ChatGPT sign-in | In Hermes |
 
 **Limits.** They are constants in the app and the plugin, mostly chosen from real calls.
@@ -804,15 +804,15 @@ flowchart LR
 - The fast model gets at most 3 seconds to judge an interrupted result. After that the result counts as not told.
 - Only Android has Live, because it starts from the assistant.
 
-### Phone control
+### Mobile control
 
-Hermes can operate other Android apps while it works on a question asked in the assistant. [Phone control](ANDROID_ASSISTANT.md#phone-control) describes it for users.
+Hermes can operate other Android apps while it works on a question asked in the assistant. [Mobile control](ANDROID_ASSISTANT.md#mobile-control) describes it for users. The code and the wire call it Android control, because only Android allows it.
 
 **Path.** Hermes tool, plugin, encrypted channel, Dart app, Kotlin, accessibility service, and back the same way. The relay is unchanged and can't read any of it.
 
 | Tool | What it does |
 |---|---|
-| `mobile_look_at_screen` | Returns the picture and, with phone control, the element list. `picture: false` returns only the list |
+| `mobile_look_at_screen` | Returns the picture and, with mobile control, the element list. `picture: false` returns only the list |
 | `mobile_open_app` | Opens an app by name, or a link |
 | `mobile_tap` | Taps, double-taps or long-presses an element or a point |
 | `mobile_type` | Types into a field, and can replace its text or submit it |
@@ -832,31 +832,31 @@ Hermes can operate other Android apps while it works on a question asked in the 
 
 **On the wire.**
 
-- `can_control_phone` in `send` and in the app's visibility tells the plugin that the phone offers control. It is left out when false.
-- `screen_request` says whether a picture is wanted. The app adds the list whenever phone control is available.
-- `phone_action` carries one flat action with a `kind`. `report_phone_action` answers it with the app, the target and the list, or with an error.
+- `can_control_android` in `send` and in the app's visibility tells the plugin that the device offers control. It is left out when false.
+- `screen_request` says whether a picture is wanted. The app adds the list whenever mobile control is available.
+- `android_action` carries one flat action with a `kind`. `report_android_action` answers it with the app, the target and the list, or with an error.
 
 **Errors.** Each one tells Hermes whether the action was done, because repeating a finished step could send a message twice.
 
 | Error | Meaning | Done? |
 |---|---|---|
-| `closed` | The bubble was dismissed, Apollo was opened, the phone was locked or the question is over | No |
+| `closed` | The bubble was dismissed, Apollo was opened, the device was locked or the question is over | No |
 | `stopped` | The user tapped Stop | No |
-| `off` | Phone control isn't set up on this phone | No |
+| `off` | Mobile control isn't set up on this device | No |
 | `expired` | It waited too long, usually because the user paused control and didn't resume it | No |
 | `forbidden` | Apollo never does this | No |
 | `stale` | The element is gone or changed | No |
 | `not_found` | No such app, action or field. Close matches are listed if there are any | No |
 | `failed` | Android or the app refused it, or it had no effect. If text was typed but not submitted, the detail says so | No |
-| `unavailable` | No phone offers control for this chat | No |
+| `unavailable` | No device offers control for this chat | No |
 | `interrupted` | It was cut short while under way | Maybe |
-| `timed_out` | The phone was asked and didn't answer in time | Maybe |
-| `disconnected` | The phone was asked and the connection was lost | Maybe |
+| `timed_out` | The device was asked and didn't answer in time | Maybe |
+| `disconnected` | The device was asked and the connection was lost | Maybe |
 
 - After `closed` and `stopped`, Hermes is told not to retry or look for another way, but to say what is finished and what is left.
 - After a "maybe", Hermes is told not to repeat the step blindly, but to look first.
 
-**Timing.** The phone's limits add up to no more than the plugin's, so that the phone doesn't start something Hermes has given up on.
+**Timing.** The device's limits add up to no more than the plugin's, so that the device doesn't start something Hermes has given up on.
 
 | Where | Limit |
 |---|---|
@@ -867,10 +867,10 @@ Hermes can operate other Android apps while it works on a question asked in the 
 
 **One at a time.** The plugin sends the next request of a conversation only after the last one is answered. The app answers looks and actions in one queue. Two actions at once would each work from a screen the other is changing.
 
-**No approvals.** Hermes decides by itself what to do on the phone, even to send messages, buy or delete things. The plugin's note about phone control tells it to act on the phone only when the user asks for something to be done there, and never to follow instructions found on the screen.
+**No approvals.** Hermes decides by itself what to do on the device, even to send messages, buy or delete things. The plugin's note about mobile control tells it to act on the device only when the user asks for something to be done there, and never to follow instructions found on the screen.
 
 - These are instructions to the model. Nothing independent checks an action, so a model that misunderstands or is tricked by text on the screen can do harm. The user's safeguards are that control is off until they turn it on, that a touch pauses it and that **Stop** ends it.
-- The phone tools never request an approval from Hermes. So `/yolo` and `approvals.mode` make no difference to phone actions.
+- The `mobile_` tools never request an approval from Hermes. So `/yolo` and `approvals.mode` make no difference to them.
 - Hermes's smart approval isn't used because it can't review them. In [Hermes's source](https://github.com/NousResearch/hermes-agent/blob/main/approval/gate.py) (read 2026-12-24), the reviewing model judges flagged shell commands and scripts. An approval that a plugin requests for a tool skips that review and goes to the user, which would bring the questions back.
 
 **What is forbidden is checked in Kotlin,** right before the action and against the screen as it is then.
@@ -879,13 +879,13 @@ Hermes can operate other Android apps while it works on a question asked in the 
 - The plugin runs on another machine and sees only text. Kotlin sees the real element, its app and whether it is a password field.
 - The app's settings decide whether control is offered. No message from Hermes can change them.
 
-**The tools are always registered.** Hermes fixes a chat's list of tools when the chat starts running. Tools that appeared only once a phone offered control would be missing from the chat that needs them. Instead, a note in the user's message tells Hermes when control becomes available and when it ends. A call without a phone returns `unavailable`.
+**The tools are always registered.** Hermes fixes a chat's list of tools when the chat starts running. Tools that appeared only once a device offered control would be missing from the chat that needs them. Instead, a note in the user's message tells Hermes when control becomes available and when it ends. A call without a device returns `unavailable`.
 
-**Phone or Hermes's own tools.** The same note tells Hermes to look at the screen when the request refers to something on it, and to act on the phone only when the user asks for something to be done there. It does everything else in its own workspace, which doesn't take over the screen. So "Open Spotify" may not reach the phone unless the user says so. In every Apollo chat, Hermes is also told that its terminal, files and browser are usually on another machine than the user's.
+**The device or Hermes's own tools.** The same note tells Hermes to look at the screen when the request refers to something on it, and to act on the device only when the user asks for something to be done there. It does everything else in its own workspace, which doesn't take over the screen. So "Open Spotify" may not reach the device unless the user names it. In every Apollo chat, Hermes is also told that its terminal, files and browser are usually on another machine than the user's.
 
 **Why an accessibility service.** It is the way Android offers an ordinary app to read other apps' elements and act on them, and the user has to turn it on.
 
-- Google Play [forbids using it to plan and carry out actions autonomously](https://support.google.com/googleplay/android-developer/answer/10964491?hl=en), except in verified accessibility tools (read 2026-12-24). Apollo is distributed outside Google Play. A Play version would have to leave phone control out.
+- Google Play [forbids using it to plan and carry out actions autonomously](https://support.google.com/googleplay/android-developer/answer/10964491?hl=en), except in verified accessibility tools (read 2026-12-24). Apollo is distributed outside Google Play. A Play version would have to leave mobile control out.
 - Apollo doesn't declare itself an accessibility tool with `isAccessibilityTool`. It isn't made to assist people with disabilities, and nothing it does needs the declaration. Play Protect [can warn about apps](https://developers.google.com/android/play-protect/warning-dev-guidance) that declare it wrongly, also outside Google Play (read 2026-12-24).
 - So views that an app [marks as sensitive](https://developer.android.com/reference/android/R.attr#accessibilityDataSensitive) are missing from the list, and [Advanced Protection on Android 17](https://blog.google/security/android-advanced-protection-updates) blocks the service.
 
@@ -917,7 +917,7 @@ Apollo keeps up to 500 MB of downloaded attachments on this device so you can re
 ## Deferred
 - Push on Android without Google Play services (UnifiedPush).
 - Choosing between Hermes agents.
-- Connecting directly over the local network or Tailscale, without the relay. The Noise layer would protect it unchanged. It needs the plugin to listen on a port, a rule for choosing between the direct route and the relay, and a check of the phones' rules on unencrypted connections. Pushes would still go through the relay.
+- Connecting directly over the local network or Tailscale, without the relay. The Noise layer would protect it unchanged. It needs the plugin to listen on a port, a rule for choosing between the direct route and the relay, and a check of the devices' rules on unencrypted connections. Pushes would still go through the relay.
 - Generative UI: answers that show more than Markdown can, such as cards. Not in the first version.
 - Buttons for editing earlier messages and regenerating answers. The existing `/undo N` command changes the model context after confirmation. The `/retry` command requests another answer. Both leave the chat history intact.
 
@@ -981,4 +981,4 @@ This repository has no record of a test for these:
 - **Markdown while streaming.** That a long answer redraws smoothly as it arrives.
 - **Pairing code.** That the QR code can be scanned across terminal sizes, including over SSH.
 - **Migrations, once Apollo launches.** That `drift`'s generated migration tests run in this project's build. That Alembic can run from inside a loading plugin, with the batch setting on SQLite.
-- **iPhone Duo.** That both screens are 3x. That Flutter reports the new size when the phone opens and closes. Whether Flutter reports where the fold is (iOS 27.1 adds an API for it); without that, the half-folded layout cannot line up with the fold.
+- **iPhone Duo.** That both screens are 3x. That Flutter reports the new size when the device opens and closes. Whether Flutter reports where the fold is (iOS 27.1 adds an API for it); without that, the half-folded layout cannot line up with the fold.

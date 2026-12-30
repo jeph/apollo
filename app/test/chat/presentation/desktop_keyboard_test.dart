@@ -908,9 +908,7 @@ void main() {
       }),
     );
 
-    testWidgets('should cycle through the full-screen list on a phone', (
-      tester,
-    ) async {
+    testWidgets('should cycle through the full-screen list', (tester) async {
       syncChats(2);
       await launch(tester, 400);
       await press(tester, LogicalKeyboardKey.keyL);
@@ -933,25 +931,27 @@ void main() {
       expect(hasFocus(tester, _search), isTrue);
     }, variant: _mobile);
 
-    testWidgets('should return from the phone list to the draft on Escape', (
-      tester,
-    ) async {
-      await launch(tester, 400);
-      await tester.enterText(_input, 'Book dinner');
-      await press(tester, LogicalKeyboardKey.keyK);
-      await tester.enterText(_search, 'Lunch');
-      await tester.pump();
+    testWidgets(
+      'should return from the full-screen list to the draft on Escape',
+      (tester) async {
+        await launch(tester, 400);
+        await tester.enterText(_input, 'Book dinner');
+        await press(tester, LogicalKeyboardKey.keyK);
+        await tester.enterText(_search, 'Lunch');
+        await tester.pump();
 
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
-      expect(tester.widget<TextField>(_search).controller!.text, isEmpty);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(tester.widget<TextField>(_search).controller!.text, isEmpty);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
 
-      expect(_list, findsNothing);
-      expect(find.text('Book dinner'), findsOneWidget);
-      expect(hasFocus(tester, _input), isTrue);
-    }, variant: _mobile);
+        expect(_list, findsNothing);
+        expect(find.text('Book dinner'), findsOneWidget);
+        expect(hasFocus(tester, _input), isTrue);
+      },
+      variant: _mobile,
+    );
 
     testWidgets('should answer shortcuts after touch takes the focus away', (
       tester,

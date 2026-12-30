@@ -36,7 +36,7 @@ internal class FrameLoop(private val view: View, private val draw: () -> Unit = 
     val saving get() = power.isPowerSaveMode
 
     // A dimmed always-on display still counts as on for View.onScreenStateChanged.
-    private val phoneChanges = ActionReceiver(
+    private val deviceChanges = ActionReceiver(
         view.context,
         Intent.ACTION_SCREEN_ON,
         Intent.ACTION_SCREEN_OFF,
@@ -54,13 +54,13 @@ internal class FrameLoop(private val view: View, private val draw: () -> Unit = 
     }
 
     override fun onViewAttachedToWindow(view: View) {
-        phoneChanges.register()
+        deviceChanges.register()
         ValueAnimator.registerDurationScaleChangeListener(onScaleChange)
     }
 
     override fun onViewDetachedFromWindow(view: View) {
         stop()
-        phoneChanges.unregister()
+        deviceChanges.unregister()
         ValueAnimator.unregisterDurationScaleChangeListener(onScaleChange)
     }
 

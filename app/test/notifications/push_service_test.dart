@@ -800,7 +800,7 @@ void main() {
       await settleLiveStreams(tester);
       expect(client.pushRequests, [(fid: _fid, requestId: _id)]);
     });
-    testWidgets('should drop consent for a phone that Hermes refused before '
+    testWidgets('should drop consent for a device that Hermes refused before '
         'notifications were ready', (tester) async {
       client.connectError = const ChatUnauthorizedException('revoked');
       final ready = Completer<PushService?>();

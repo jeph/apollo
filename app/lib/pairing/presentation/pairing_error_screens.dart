@@ -77,7 +77,7 @@ class const PairingRevokedScreen({
               ),
               SizedBox(height: 48),
               PairingHeaderBlock(
-                title: 'This phone is no longer paired',
+                title: 'This device is no longer paired',
                 subtitle:
                     'Your Hermes stopped accepting it. It may have been '
                     'removed on the Hermes machine.',
@@ -89,7 +89,7 @@ class const PairingRevokedScreen({
               ApolloButton(label: 'Pair again', onPressed: onPairAgain),
               const SizedBox(height: 6),
               ApolloButton(
-                label: 'Erase conversations on this phone',
+                label: 'Erase conversations on this device',
                 variant: ApolloButtonVariant.danger,
                 onPressed: onEraseConversations,
               ),

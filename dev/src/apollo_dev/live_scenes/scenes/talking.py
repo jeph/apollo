@@ -419,7 +419,7 @@ def _screen(play: stage.Stage) -> None:
     play.wait_for_hermes_request(_SCREEN_REQUEST)
     play.hear(_SCREEN_ANSWER)
     play.check(
-        "that Hermes got a picture from the phone",
+        "that Hermes got a picture from the device",
         passed=play.hermes_was_asked(_SCREEN_REQUEST, _PICTURE_ARRIVED),
     )
     play.see_bubble("listening")

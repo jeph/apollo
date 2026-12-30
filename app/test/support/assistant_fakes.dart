@@ -25,7 +25,7 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   ScreenCapture screen = (image: Uint8List.fromList([1]), app: 'Chrome');
   AssistantFailure? failure;
 
-  /// Android refuses the sheet, as it does on a locked phone.
+  /// Android refuses the sheet, as it does on a locked device.
   bool refusesSheet = false;
   ScreenCaptureFailure? captureFailure;
   Completer<ScreenCapture>? pendingCapture;

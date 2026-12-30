@@ -40,7 +40,7 @@ _X_HEIGHT = 0.907
 
 @dataclasses.dataclass(frozen=True)
 class Ports:
-    phone: domain.ScenePhone
+    driver: domain.SceneDriver
     voice: voice_domain.FakeVoiceClient
     llm: llm_domain.FakeLlmClient
     hermes: domain.Hermes
@@ -48,13 +48,13 @@ class Ports:
 
 
 class Stage:
-    """Everything a scene can do to the phone, the fake voice and Hermes, and see."""
+    """Everything a scene can do to the device, the fake voice and Hermes, and see."""
 
     def __init__(
         self, serial: str, ports: Ports, name: str, folder: pathlib.Path
     ) -> None:
         self._serial = serial
-        self._phone = ports.phone
+        self._driver = ports.driver
         self._voice = ports.voice
         self._llm = ports.llm
         self._hermes = ports.hermes
@@ -99,10 +99,10 @@ class Stage:
         self._old_news = self._news()
         self._start_apollo()
 
-    # What the phone, the user and the voice do.
+    # What the device, the user and the voice do.
 
     def shell(self, command: str) -> str:
-        return self._phone.shell(self._serial, command)
+        return self._driver.shell(self._serial, command)
 
     def pause(self, seconds: float) -> None:
         self._clock.sleep(seconds)
@@ -126,8 +126,8 @@ class Stage:
         mode = "allow" if is_allowed else "deny"
         self.shell(f"appops set {APP} SYSTEM_ALERT_WINDOW {mode}")
 
-    def allow_phone_control(self) -> None:
-        self._set_app_preference(app_preferences.CONTROLS_PHONE, value=True)
+    def allow_android_control(self) -> None:
+        self._set_app_preference(app_preferences.CONTROLS_DEVICE, value=True)
         self.restart_apollo()
         self.shell(
             f"settings put secure enabled_accessibility_services {_ACCESSIBILITY}"
@@ -172,7 +172,7 @@ class Stage:
         self._wait_for_unlocked()
 
     def hide_private_notifications(self, *, is_hidden: bool) -> None:
-        """Choose whether a locked phone hides what notifications call private."""
+        """Choose whether a locked device hides what notifications call private."""
         setting = "lock_screen_allow_private_notifications"
         self.shell(f"settings put secure {setting} {int(not is_hidden)}")
 
@@ -189,7 +189,7 @@ class Stage:
         self._press(_KEY_ENTER)
         self._wait_for_unlocked()
 
-    def turn_phone(self, *, is_sideways: bool) -> None:
+    def turn_device(self, *, is_sideways: bool) -> None:
         self.shell(f"settings put system user_rotation {int(is_sideways)}")
         turned = "ROTATION_90" if is_sideways else "ROTATION_0"
         self.wait_until(
@@ -202,12 +202,12 @@ class Stage:
         self.shell(f"cmd connectivity airplane-mode {mode}")
 
     def receive_phone_call(self) -> None:
-        self._phone.console(self._serial, f"gsm call {CALLER}")
+        self._driver.console(self._serial, f"gsm call {CALLER}")
         self.pause(4 * BRIEF_SECONDS)
         self._press(_KEY_ANSWER)
 
     def end_phone_call(self) -> None:
-        self._phone.console(self._serial, f"gsm cancel {CALLER}")
+        self._driver.console(self._serial, f"gsm cancel {CALLER}")
 
     def open_card(self) -> None:
         self.hold_power()
@@ -377,7 +377,7 @@ class Stage:
         return len(self._news() - self._old_news)
 
     def windows_called(self, title: str) -> tuple[tuple[int, int, int, int], ...]:
-        """Find Apollo's windows without the reader that turns phone control off."""
+        """Find Apollo's windows without the reader that turns mobile control off."""
         frames: list[tuple[int, int, int, int]] = []
         is_wanted = False
         for line in self.shell("dumpsys window windows").splitlines():
@@ -393,7 +393,7 @@ class Stage:
 
     def shoot(self, what: str) -> None:
         path = self._folder / f"{self._name}-{len(self.pictures) + 1}-{what}.png"
-        self._phone.screenshot(self._serial, path)
+        self._driver.screenshot(self._serial, path)
         self.pictures.append(path.name)
 
     def check(self, what: str, *, passed: bool) -> None:
@@ -430,7 +430,7 @@ class Stage:
 
     def _wait_for_unlocked(self) -> None:
         self.wait_until(
-            "that the phone is unlocked",
+            "that the device is unlocked",
             lambda: (
                 "mKeyguardShowing=true" not in self.shell("dumpsys activity activities")
             ),
@@ -464,7 +464,7 @@ class Stage:
 
         def is_readable() -> bool:
             try:
-                reads.append(self._phone.read_windows(self._serial))
+                reads.append(self._driver.read_windows(self._serial))
             except device_domain.ScreenUnreadableError:
                 return False
             return True
@@ -508,8 +508,8 @@ class Stage:
         self._mouse(end, _NO_BUTTON)
 
     def _mouse(self, point: device_domain.Point, buttons: int) -> None:
-        # adb's own taps start a process on the phone, too slow for a drag.
-        self._phone.console(
+        # adb's own taps start a process on the device, too slow for a drag.
+        self._driver.console(
             self._serial, f"event mouse {point.x} {point.y} 0 {buttons}"
         )
 

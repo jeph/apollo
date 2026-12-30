@@ -57,5 +57,5 @@ internal class HatChange(private val random: Random) {
     }
 }
 
-/** A phone that is busy shows the whole move a little slower and not only its end. */
+/** A device that is busy shows the whole move a little slower and not only its end. */
 private const val LONGEST_STEP = 0.1f

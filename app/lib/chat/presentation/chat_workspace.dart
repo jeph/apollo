@@ -51,7 +51,7 @@ class const ChatWorkspace({
 
   static const splitBreakpoint = 800.0;
 
-  static bool usesPhoneMenu(MediaQueryData media) =>
+  static bool usesCompactMenu(MediaQueryData media) =>
       !isDesktop && media.size.width < sidebarBreakpoint;
 
   static Rect? fold(MediaQueryData media) {
@@ -74,19 +74,19 @@ class const ChatWorkspace({
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    final phone = usesPhoneMenu(media);
+    final compact = usesCompactMenu(media);
     final frame = _frame(media);
     return SidebarLayout(
-      open: phone ? null : showSidebar,
+      open: compact ? null : showSidebar,
       settledPaneWidth:
-          media.size.width - _paneLeft(frame, !phone && showSidebar ? 1 : 0),
+          media.size.width - _paneLeft(frame, !compact && showSidebar ? 1 : 0),
       child: TweenAnimationBuilder<double>(
         tween: Tween(end: showSidebar ? 1 : 0),
         duration: media.disableAnimations ? Duration.zero : sidebarDuration,
         curve: Curves.easeInOutCubic,
         child: child,
         builder: (context, value, pane) =>
-            _layout(context, media, frame, phone ? 0 : value, pane!),
+            _layout(context, media, frame, compact ? 0 : value, pane!),
       ),
     );
   }

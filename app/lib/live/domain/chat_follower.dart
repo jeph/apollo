@@ -49,14 +49,14 @@ final class ChatFollower({
       ?_requests[messageId],
   ]);
 
-  /// The request that lets Hermes use this phone. When another device adds to
-  /// the turn, nobody at this phone may be waiting for it anymore.
-  String? get phoneRequestId {
+  /// The request that lets Hermes use this device. When another one adds to the
+  /// turn, nobody at this device may be waiting for it anymore.
+  String? get deviceRequestId {
     final turn = _turn;
     final latest = turn?.latestMessageId;
     if (turn == null || latest == null) return null;
-    final mayUsePhone = turn.isConfirmed && !turn.isStopping;
-    return mayUsePhone && (_requests[latest]?.isOpen ?? false) ? latest : null;
+    final mayUseDevice = turn.isConfirmed && !turn.isStopping;
+    return mayUseDevice && (_requests[latest]?.isOpen ?? false) ? latest : null;
   }
 
   /// The messages with an open request.
@@ -104,7 +104,7 @@ final class ChatFollower({
     _finish(request);
   }
 
-  /// Ends the use of the phone at once, however long Hermes takes to stop.
+  /// Ends the use of the device at once, however long Hermes takes to stop.
   void askToStop() => _turn?.isStopping = true;
 
   void startTurn(String? messageId) {

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/android_control/domain/android_control.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/data/drift_chat_local_store.dart';
 import 'package:apollo/chat/data/drift_conversation_repository.dart';
@@ -18,7 +19,6 @@ import 'package:apollo/chat/domain/chat_service.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
-import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:crypto/crypto.dart';
@@ -56,9 +56,9 @@ ChatGatewayTarget testGatewayTarget() => ChatGatewayTarget(
   pluginPublicKey: Uint8List(32),
 );
 
-typedef PhoneReport = ({
+typedef AndroidReport = ({
   String requestId,
-  PhoneControlError? error,
+  AndroidControlError? error,
   String? app,
   String? target,
   String? elements,
@@ -74,7 +74,7 @@ final class RecordedChatSend {
     this.inboxCardId,
     this.attachments = const [],
     this.canShowScreen = false,
-    this.canControlPhone = false,
+    this.canControlAndroid = false,
     this.fromLive = false,
     this.wasTyped = false,
     this.callContext = const [],
@@ -85,7 +85,7 @@ final class RecordedChatSend {
   final String clientMessageId;
   final String text;
   final bool canShowScreen;
-  final bool canControlPhone;
+  final bool canControlAndroid;
   final bool fromLive;
   final bool wasTyped;
   final List<SpokenTurn> callContext;
@@ -102,7 +102,7 @@ final class RecordedChatSend {
           text == other.text &&
           inboxCardId == other.inboxCardId &&
           canShowScreen == other.canShowScreen &&
-          canControlPhone == other.canControlPhone &&
+          canControlAndroid == other.canControlAndroid &&
           fromLive == other.fromLive &&
           wasTyped == other.wasTyped &&
           listsEqual(callContext, other.callContext) &&
@@ -116,7 +116,7 @@ final class RecordedChatSend {
     text,
     inboxCardId,
     canShowScreen,
-    canControlPhone,
+    canControlAndroid,
     fromLive,
     wasTyped,
     Object.hashAll(callContext),
@@ -280,11 +280,11 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   Set<String> previews = const {};
   bool awaitingReply = false;
   String? screenConversation;
-  bool canControlPhone = false;
+  bool canControlAndroid = false;
   final sharedScreens = <({String requestId, SharedScreen screen})>[];
   final refusedScreens = <({String requestId, ScreenCaptureFailure reason})>[];
   ChatException? screenError;
-  final phoneReports = <PhoneReport>[];
+  final androidReports = <AndroidReport>[];
   ChatException? reportError;
 
   @override
@@ -300,7 +300,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
     visibleConversation = visible.conversationId;
     previews = visible.previews;
     screenConversation = visible.screenConversationId;
-    canControlPhone = visible.canControlPhone;
+    canControlAndroid = visible.canControlAndroid;
   }
 
   @override
@@ -319,20 +319,22 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   }
 
   @override
-  Future<void> reportPhoneAction(String requestId, PhoneActionResult result) =>
-      _report((
-        requestId: requestId,
-        error: null,
-        app: result.app,
-        target: result.target,
-        elements: result.elements,
-        detail: null,
-      ));
+  Future<void> reportAndroidAction(
+    String requestId,
+    AndroidActionResult result,
+  ) => _report((
+    requestId: requestId,
+    error: null,
+    app: result.app,
+    target: result.target,
+    elements: result.elements,
+    detail: null,
+  ));
 
   @override
-  Future<void> reportPhoneFailure(
+  Future<void> reportAndroidFailure(
     String requestId,
-    PhoneControlFailure failure,
+    AndroidControlFailure failure,
   ) => _report((
     requestId: requestId,
     error: failure.error,
@@ -342,9 +344,9 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
     detail: failure.detail,
   ));
 
-  Future<void> _report(PhoneReport report) async {
+  Future<void> _report(AndroidReport report) async {
     if (reportError case final error?) throw error;
-    phoneReports.add(report);
+    androidReports.add(report);
   }
 
   void emitEvent(ChatGatewayEvent event) {
@@ -481,7 +483,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
     final recorded = RecordedChatSend(
       attachments: message.attachments,
       canShowScreen: message.canShowScreen,
-      canControlPhone: message.canControlPhone,
+      canControlAndroid: message.canControlAndroid,
       fromLive: message.fromLive,
       wasTyped: message.wasTyped,
       callContext: message.callContext,

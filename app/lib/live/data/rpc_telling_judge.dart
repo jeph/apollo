@@ -3,7 +3,7 @@ import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 
 final class const RpcTellingJudge(
-  /// Returns null while the phone isn't connected to Hermes.
+  /// Returns null while the device isn't connected to Hermes.
   final ApolloRpcClient? Function() _client,
 ) implements TellingJudge {
   @override

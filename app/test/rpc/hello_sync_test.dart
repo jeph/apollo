@@ -55,8 +55,8 @@ Map<String, Object?> _conversation(String title, int updatedAtMs) => {
 };
 
 void main() {
-  group('The hello of a reconnecting phone', () {
-    test('should carry nothing but how far the phone has synced', () {
+  group('The hello of a reconnecting device', () {
+    test('should carry nothing but how far the device has synced', () {
       final hello = decodeRpcMessage(encodeHello(syncFrom: _position));
 
       expect((hello! as Map)['params'], {
@@ -163,7 +163,7 @@ void main() {
       ('Hermes could not sync', null, _position, <String>[]),
       ('it is unreadable', {'conversation_cursor': 7}, _position, <String>[]),
       (
-        'the phone has synced further since',
+        'the device has synced further since',
         _page('early'),
         (conversationCursor: 'epoch:2', inboxRevision: 4),
         <String>[],

@@ -1097,35 +1097,36 @@ void main() {
       expect(unread, findsOneWidget);
     });
 
-    testWidgets('should unwind Settings and a sliding phone menu before chat', (
-      tester,
-    ) async {
-      await launch(tester, const Size(390, 844));
-      await tester.enterText(input, 'Draft · 東京');
-      await tester.tap(find.byTooltip('Conversations'));
-      await tester.pump();
-      await tester.pump(halfTransition);
-      expect(tester.getRect(list).left, inExclusiveRange(-390, 0));
-      await tester.pumpAndSettle();
-      expect(tester.getRect(list), const Rect.fromLTWH(0, 0, 390, 844));
-      expect(input, findsNothing);
-      expect(find.byTooltip('Collapse sidebar'), findsNothing);
-      await tester.enterText(find.byType(TextField), 'My search');
-      await tap(tester, find.byTooltip('Settings'));
-      expect(find.text('Settings'), findsOneWidget);
-      await back(tester);
-      expect(find.text('My search'), findsOneWidget);
-      await tester.binding.handlePopRoute();
-      await tester.pump();
-      await tester.pump(halfTransition);
-      expect(tester.getRect(list).left, inExclusiveRange(-390, 0));
-      await tester.pumpAndSettle();
-      expect(find.text('Draft · 東京'), findsOneWidget);
-      expect(
-        tester.state<NavigatorState>(find.byType(Navigator)).canPop(),
-        isFalse,
-      );
-    });
+    testWidgets(
+      'should unwind Settings and a sliding compact menu before chat',
+      (tester) async {
+        await launch(tester, const Size(390, 844));
+        await tester.enterText(input, 'Draft · 東京');
+        await tester.tap(find.byTooltip('Conversations'));
+        await tester.pump();
+        await tester.pump(halfTransition);
+        expect(tester.getRect(list).left, inExclusiveRange(-390, 0));
+        await tester.pumpAndSettle();
+        expect(tester.getRect(list), const Rect.fromLTWH(0, 0, 390, 844));
+        expect(input, findsNothing);
+        expect(find.byTooltip('Collapse sidebar'), findsNothing);
+        await tester.enterText(find.byType(TextField), 'My search');
+        await tap(tester, find.byTooltip('Settings'));
+        expect(find.text('Settings'), findsOneWidget);
+        await back(tester);
+        expect(find.text('My search'), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        await tester.pump(halfTransition);
+        expect(tester.getRect(list).left, inExclusiveRange(-390, 0));
+        await tester.pumpAndSettle();
+        expect(find.text('Draft · 東京'), findsOneWidget);
+        expect(
+          tester.state<NavigatorState>(find.byType(Navigator)).canPop(),
+          isFalse,
+        );
+      },
+    );
 
     testWidgets('should slide a reopened chat in and slide it off on Back', (
       tester,
@@ -1215,7 +1216,7 @@ void main() {
       await settleLiveStreams(tester);
     });
 
-    testWidgets('should dismiss the phone menu without changing chats', (
+    testWidgets('should dismiss the compact menu without changing chats', (
       tester,
     ) async {
       seedThreads();

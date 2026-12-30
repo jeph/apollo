@@ -13,8 +13,8 @@ String describe(LiveChatEvent event) => switch (event) {
   TalkChanged(:final lines) => 'talk of ${lines.length} lines',
   RequestFinished(:final requestId) => 'finished $requestId',
   StopAsked() => 'stop asked',
-  PhoneTaskChanged(task: null) => 'phone off limits',
-  PhoneTaskChanged(:final task?) => 'phone for ${task.id}',
+  DeviceTaskChanged(task: null) => 'device off limits',
+  DeviceTaskChanged(:final task?) => 'device for ${task.id}',
   ApprovalChanged(approval: null) => 'approval gone',
   ApprovalChanged(:final approval?) => [
     'approval of "${approval.prompt.command}"',

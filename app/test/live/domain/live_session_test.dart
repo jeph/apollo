@@ -52,7 +52,7 @@ void main() {
       voice: voice,
       quietTime: const Duration(minutes: 2),
       judge: FakeTellingJudge(),
-      phoneAccess: () => (canShowScreen: true, canControlPhone: false),
+      deviceAccess: () => (canShowScreen: true, canControlAndroid: false),
       startTimer: timers.start,
       onChanged: () {},
       onRequestSent: sent.add,
@@ -124,7 +124,7 @@ void main() {
   });
 
   group('Handing over', () {
-    test('should pass a request on with what the phone allows', () async {
+    test('should pass a request on with what the device allows', () async {
       await talk();
 
       await hear(_table);
@@ -133,7 +133,7 @@ void main() {
         (
           requestId: 'table',
           text: 'Find a table for two.',
-          access: (canShowScreen: true, canControlPhone: false),
+          access: (canShowScreen: true, canControlAndroid: false),
         ),
       ]);
       expect(sent, ['message-table']);

@@ -83,64 +83,64 @@ class _Harness:
 
 
 @pytest.fixture
-def phone(tmp_path: pathlib.Path) -> _Harness:
+def harness(tmp_path: pathlib.Path) -> _Harness:
     return _Harness(tmp_path / "secrets.json")
 
 
 class TestPushRegistration:
-    async def test_should_say_which_phone_left_an_event_unread(
-        self, phone: _Harness
+    async def test_should_say_which_device_left_an_event_unread(
+        self, harness: _Harness
     ) -> None:
-        await phone.session.handle_ack(rpc.AckRequest("skipped", is_seen=False))
-        assert phone.left_unread == [("phone", "skipped")]
-        assert phone.acknowledged == []
+        await harness.session.handle_ack(rpc.AckRequest("skipped", is_seen=False))
+        assert harness.left_unread == [("phone", "skipped")]
+        assert harness.acknowledged == []
 
     async def test_should_commit_only_the_verified_grant_and_reuse_it_on_reconnect(
-        self, phone: _Harness
+        self, harness: _Harness
     ) -> None:
-        assert await phone.session.handle_begin_push(_BEGIN) == rpc.BeginPushResponse(
+        assert await harness.session.handle_begin_push(_BEGIN) == rpc.BeginPushResponse(
             authorized=False
         )
-        assert phone.devices.list_devices() == (phone.device,)
-        await phone.session.handle_confirm_push(_CONFIRM)
-        registered = phone.devices.list_devices()[0]
+        assert harness.devices.list_devices() == (harness.device,)
+        await harness.session.handle_confirm_push(_CONFIRM)
+        registered = harness.devices.list_devices()[0]
         assert registered.push_grant == "opaque-grant"
         assert registered.push_destination is not None
-        persisted = phone.path.read_text(encoding="utf-8")
+        persisted = harness.path.read_text(encoding="utf-8")
         for secret in (_FID, _ID, _CHALLENGE):
             assert secret not in persisted
-            assert secret not in repr(phone.relay.confirmations)
-        phone.relay.authorized = True
-        reconnect = phone.connect()
+            assert secret not in repr(harness.relay.confirmations)
+        harness.relay.authorized = True
+        reconnect = harness.connect()
         begin = rpc.BeginPushRequest(_FID, "A" * 43)
         assert await reconnect.handle_begin_push(begin) == rpc.BeginPushResponse(
             authorized=True
         )
-        assert phone.relay.begins == [
+        assert harness.relay.begins == [
             domain.BeginPush("phone", _FID, _ID, None),
             domain.BeginPush("phone", _FID, begin.request_id, "opaque-grant"),
         ]
-        assert phone.relay.confirmations == [
+        assert harness.relay.confirmations == [
             domain.ConfirmPush("phone", _FID, _ID, _CHALLENGE)
         ]
         await reconnect.handle_clear_push(_CLEAR)
-        assert phone.devices.list_devices() == (phone.device,)
+        assert harness.devices.list_devices() == (harness.device,)
 
     async def test_should_keep_grant_on_relay_failure_but_drop_it_when_rejected(
-        self, phone: _Harness
+        self, harness: _Harness
     ) -> None:
-        phone.devices.set_push_grant(phone.device, "old", "a" * 22)
-        phone.relay.authorized = None
+        harness.devices.set_push_grant(harness.device, "old", "a" * 22)
+        harness.relay.authorized = None
         with pytest.raises(rpc.GatewayUnavailableError):
-            await phone.session.handle_begin_push(_BEGIN)
-        assert phone.devices.list_devices()[0].push_grant == "old"
+            await harness.session.handle_begin_push(_BEGIN)
+        assert harness.devices.list_devices()[0].push_grant == "old"
 
-        phone.relay.authorized = False
-        await phone.session.handle_begin_push(_BEGIN)
-        phone.relay.grant = None
+        harness.relay.authorized = False
+        await harness.session.handle_begin_push(_BEGIN)
+        harness.relay.grant = None
         with pytest.raises(rpc.GatewayUnavailableError):
-            await phone.session.handle_confirm_push(_CONFIRM)
-        assert phone.devices.list_devices() == (phone.device,)
+            await harness.session.handle_confirm_push(_CONFIRM)
+        assert harness.devices.list_devices() == (harness.device,)
 
     @pytest.mark.parametrize(
         "stale",
@@ -150,139 +150,141 @@ class TestPushRegistration:
         ],
     )
     async def test_should_bind_the_pending_proof_and_consume_it_once(
-        self, phone: _Harness, stale: rpc.ConfirmPushRequest
+        self, harness: _Harness, stale: rpc.ConfirmPushRequest
     ) -> None:
-        await phone.session.handle_begin_push(_BEGIN)
+        await harness.session.handle_begin_push(_BEGIN)
         with pytest.raises(rpc.ConflictError):
-            await phone.session.handle_confirm_push(stale)
-        await phone.session.handle_confirm_push(_CONFIRM)
+            await harness.session.handle_confirm_push(stale)
+        await harness.session.handle_confirm_push(_CONFIRM)
         with pytest.raises(rpc.ConflictError):
-            await phone.session.handle_confirm_push(_CONFIRM)
-        assert phone.relay.confirmations == [
+            await harness.session.handle_confirm_push(_CONFIRM)
+        assert harness.relay.confirmations == [
             domain.ConfirmPush("phone", _FID, _ID, _CHALLENGE)
         ]
 
     @pytest.mark.parametrize("phase", ["begin", "confirm"])
     async def test_should_prevent_a_late_reply_from_restoring_a_cleared_grant(
-        self, phone: _Harness, phase: str
+        self, harness: _Harness, phase: str
     ) -> None:
         if phase == "confirm":
-            await phone.session.handle_begin_push(_BEGIN)
-        phone.relay.delay_next = True
+            await harness.session.handle_begin_push(_BEGIN)
+        harness.relay.delay_next = True
         if phase == "begin":
-            task = asyncio.create_task(phone.session.handle_begin_push(_BEGIN))
+            task = asyncio.create_task(harness.session.handle_begin_push(_BEGIN))
         else:
-            task = asyncio.create_task(phone.session.handle_confirm_push(_CONFIRM))
-        await phone.relay.started.wait()
-        await phone.connect().handle_clear_push(_CLEAR)
-        phone.relay.release.set()
+            task = asyncio.create_task(harness.session.handle_confirm_push(_CONFIRM))
+        await harness.relay.started.wait()
+        await harness.connect().handle_clear_push(_CLEAR)
+        harness.relay.release.set()
 
         with pytest.raises(rpc.ConflictError):
             await task
         with pytest.raises(rpc.ConflictError):
-            await phone.session.handle_confirm_push(_CONFIRM)
-        assert phone.devices.list_devices() == (phone.device,)
+            await harness.session.handle_confirm_push(_CONFIRM)
+        assert harness.devices.list_devices() == (harness.device,)
 
     async def test_should_keep_a_newer_registration_when_old_confirmation_finishes_last(
-        self, phone: _Harness
+        self, harness: _Harness
     ) -> None:
-        await phone.session.handle_begin_push(_BEGIN)
-        phone.relay.delay_next = True
-        old = asyncio.create_task(phone.session.handle_confirm_push(_CONFIRM))
-        await phone.relay.started.wait()
+        await harness.session.handle_begin_push(_BEGIN)
+        harness.relay.delay_next = True
+        old = asyncio.create_task(harness.session.handle_confirm_push(_CONFIRM))
+        await harness.relay.started.wait()
         with pytest.raises(rpc.ConflictError):
-            await phone.session.handle_confirm_push(_CONFIRM)
-        new = phone.connect()
-        phone.relay.grant = "new-grant"
+            await harness.session.handle_confirm_push(_CONFIRM)
+        new = harness.connect()
+        harness.relay.grant = "new-grant"
         await new.handle_begin_push(rpc.BeginPushRequest(_FID, "A" * 43))
         await new.handle_confirm_push(
             dataclasses.replace(_CONFIRM, request_id="A" * 43)
         )
-        phone.relay.release.set()
+        harness.relay.release.set()
 
         with pytest.raises(rpc.ConflictError):
             await old
-        assert phone.devices.list_devices()[0].push_grant == "new-grant"
+        assert harness.devices.list_devices()[0].push_grant == "new-grant"
 
     async def test_should_not_let_an_older_pairing_reclaim_a_confirmed_installation(
-        self, phone: _Harness
+        self, harness: _Harness
     ) -> None:
         replacement = dataclasses.replace(
-            phone.device, device_id="new-phone", shared_secret=b"n" * 32
+            harness.device, device_id="new-phone", shared_secret=b"n" * 32
         )
-        phone.devices.add_device(replacement)
+        harness.devices.add_device(replacement)
         new = rpc_adapter.PushRpcAdapter(
             rpc.AuthenticatedDevice("new-phone", "Phone", replacement.pairing_id),
-            phone.registrations,
-            phone.acknowledged.append,
+            harness.registrations,
+            harness.acknowledged.append,
             lambda *_: None,
         )
-        await phone.session.handle_begin_push(_BEGIN)
-        phone.relay.delay_next = True
-        old = asyncio.create_task(phone.session.handle_confirm_push(_CONFIRM))
-        await phone.relay.started.wait()
-        phone.relay.grant = "new-grant"
+        await harness.session.handle_begin_push(_BEGIN)
+        harness.relay.delay_next = True
+        old = asyncio.create_task(harness.session.handle_confirm_push(_CONFIRM))
+        await harness.relay.started.wait()
+        harness.relay.grant = "new-grant"
         await new.handle_begin_push(rpc.BeginPushRequest(_FID, "A" * 43))
         await new.handle_confirm_push(
             dataclasses.replace(_CONFIRM, request_id="A" * 43)
         )
-        phone.relay.release.set()
+        harness.relay.release.set()
 
         with pytest.raises(rpc.ConflictError):
             await old
-        original, registered = phone.devices.list_devices()
-        assert original == phone.device
+        original, registered = harness.devices.list_devices()
+        assert original == harness.device
         assert registered.push_grant == "new-grant"
 
     async def test_should_ignore_a_stale_begin_reply_after_a_newer_grant_is_confirmed(
-        self, phone: _Harness
+        self, harness: _Harness
     ) -> None:
-        phone.devices.set_push_grant(phone.device, "previous", _FID)
-        phone.relay.delay_next = True
-        older = asyncio.create_task(phone.session.handle_begin_push(_BEGIN))
-        await phone.relay.started.wait()
-        await phone.session.handle_begin_push(rpc.BeginPushRequest(_FID, "A" * 43))
-        await phone.session.handle_confirm_push(
+        harness.devices.set_push_grant(harness.device, "previous", _FID)
+        harness.relay.delay_next = True
+        older = asyncio.create_task(harness.session.handle_begin_push(_BEGIN))
+        await harness.relay.started.wait()
+        await harness.session.handle_begin_push(rpc.BeginPushRequest(_FID, "A" * 43))
+        await harness.session.handle_confirm_push(
             dataclasses.replace(_CONFIRM, request_id="A" * 43)
         )
-        phone.relay.release.set()
+        harness.relay.release.set()
 
         with pytest.raises(rpc.ConflictError):
             await older
-        assert phone.devices.list_devices()[0].push_grant == "opaque-grant"
+        assert harness.devices.list_devices()[0].push_grant == "opaque-grant"
 
     async def test_should_accept_a_challenge_that_arrives_before_the_begin_reply(
-        self, phone: _Harness
+        self, harness: _Harness
     ) -> None:
-        phone.relay.delay_next = True
-        started = asyncio.create_task(phone.session.handle_begin_push(_BEGIN))
-        await phone.relay.started.wait()
-        confirmation = asyncio.create_task(phone.session.handle_confirm_push(_CONFIRM))
-        phone.relay.release.set()
+        harness.relay.delay_next = True
+        started = asyncio.create_task(harness.session.handle_begin_push(_BEGIN))
+        await harness.relay.started.wait()
+        confirmation = asyncio.create_task(
+            harness.session.handle_confirm_push(_CONFIRM)
+        )
+        harness.relay.release.set()
 
         assert await started == rpc.BeginPushResponse(authorized=False)
         await confirmation
-        assert phone.devices.list_devices()[0].push_grant == "opaque-grant"
+        assert harness.devices.list_devices()[0].push_grant == "opaque-grant"
 
     async def test_should_not_carry_authorization_or_acknowledgements_to_a_new_pairing(
-        self, phone: _Harness
+        self, harness: _Harness
     ) -> None:
-        await phone.session.handle_begin_push(_BEGIN)
-        phone.relay.delay_next = True
-        old = asyncio.create_task(phone.session.handle_confirm_push(_CONFIRM))
-        await phone.relay.started.wait()
-        phone.devices.revoke_device("phone")
-        replacement = dataclasses.replace(phone.device, shared_secret=b"n" * 32)
-        phone.devices.add_device(replacement)
-        phone.relay.release.set()
+        await harness.session.handle_begin_push(_BEGIN)
+        harness.relay.delay_next = True
+        old = asyncio.create_task(harness.session.handle_confirm_push(_CONFIRM))
+        await harness.relay.started.wait()
+        harness.devices.revoke_device("phone")
+        replacement = dataclasses.replace(harness.device, shared_secret=b"n" * 32)
+        harness.devices.add_device(replacement)
+        harness.relay.release.set()
 
         with pytest.raises(rpc.UnauthorizedError):
             await old
         with pytest.raises(rpc.UnauthorizedError):
-            await phone.session.handle_begin_push(_BEGIN)
+            await harness.session.handle_begin_push(_BEGIN)
         with pytest.raises(rpc.UnauthorizedError):
-            await phone.session.handle_clear_push(_CLEAR)
+            await harness.session.handle_clear_push(_CLEAR)
         with pytest.raises(rpc.UnauthorizedError):
-            await phone.session.handle_ack(rpc.AckRequest("event"))
-        assert phone.acknowledged == []
-        assert phone.devices.list_devices() == (replacement,)
+            await harness.session.handle_ack(rpc.AckRequest("event"))
+        assert harness.acknowledged == []
+        assert harness.devices.list_devices() == (replacement,)

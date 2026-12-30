@@ -18,7 +18,7 @@ On Windows, enable Developer Mode for plugin symlinks. The first build needs int
 ## Pair and chat
 
 1. On the Hermes machine, run `hermes apollo pair` and copy the complete `apollo://pair…` code. Keep it private.
-2. In Apollo, type or paste the code and press Enter. Each computer needs a fresh code. Desktop pairing never needs a camera. Phones can still scan a QR code.
+2. In Apollo, type or paste the code and press Enter. Each computer needs a fresh code. Desktop pairing never needs a camera. Phones and tablets can still scan a QR code.
 3. Send with Enter. Use Shift+Enter for a new line.
 
 ### Keyboard shortcuts
@@ -60,7 +60,7 @@ Open an MP4 or MOV to load the video, then press Play. Playback uses the codecs 
 
 With the message field empty, click the microphone to start recording. Click the stop button in the same spot to send the voice message.
 
-Reading a chat clears its unread dot on all devices paired to the same Hermes. Apollo marks a reply as read when it finishes if the chat is in the focused window and scrolled to the bottom. Switching apps, viewing another conversation or scrolling up leaves new replies unread and lets your phone notify you. If you read offline, the other devices catch up when you reconnect.
+Reading a chat clears its unread dot on all devices paired to the same Hermes. Apollo marks a reply as read when it finishes if the chat is in the focused window and scrolled to the bottom. Switching apps, viewing another conversation or scrolling up leaves new replies unread and lets your phone or tablet notify you. If you read offline, the other devices catch up when you reconnect.
 
 Desktop uses in-app notices. There are no desktop push alerts after you quit.
 

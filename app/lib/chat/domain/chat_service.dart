@@ -107,7 +107,7 @@ final class ChatService({
   final BackgroundSending? _backgroundSending,
   final ChatReconnectPolicy _reconnectPolicy = const ChatReconnectPolicy(),
   final int _historyPageSize = defaultMessagePageSize,
-}) implements PhoneRequests {
+}) implements DeviceRequests {
   _ChangesDuringSync? _duringSync;
   final _suspendedPrompts = <String, ChatActivePrompt>{};
   final _pendingHistorySync = <String>{};
@@ -118,7 +118,7 @@ final class ChatService({
 
   final _pendingMessages = <String, Map<String, PendingChatMessage>>{};
   final _pendingChanges = StreamController<String>.broadcast();
-  final _phoneRequests = StreamController<ChatPhoneRequestEvent>.broadcast();
+  final _deviceRequests = StreamController<ChatDeviceRequestEvent>.broadcast();
   final _appliedEvents = StreamController<ChatGatewayEvent>.broadcast(
     sync: true,
   );
@@ -204,7 +204,7 @@ final class ChatService({
   Stream<ChatGatewayEvent> get appliedEvents => _appliedEvents.stream;
 
   @override
-  Stream<ChatPhoneRequestEvent> get phoneRequests => _phoneRequests.stream;
+  Stream<ChatDeviceRequestEvent> get deviceRequests => _deviceRequests.stream;
 
   @override
   Stream<void> get connectionLosses => _gatewayClient.connectionStates.where(
@@ -212,7 +212,7 @@ final class ChatService({
   );
 
   @override
-  PhoneAnswers get phoneAnswers => _gatewayClient;
+  DeviceAnswers get deviceAnswers => _gatewayClient;
 
   Stream<List<InboxCard>> watchInbox() => _localStore.watchInbox();
 
@@ -1136,7 +1136,7 @@ final class ChatService({
     int? inboxCardId,
     List<OutgoingAttachment> attachments = const [],
     bool canShowScreen = false,
-    bool canControlPhone = false,
+    bool canControlAndroid = false,
   }) {
     return enqueueMessage(
       conversationId: conversationId ?? _idGenerator.nextConversationId(),
@@ -1144,7 +1144,7 @@ final class ChatService({
       inboxCardId: inboxCardId,
       attachments: attachments,
       canShowScreen: canShowScreen,
-      canControlPhone: canControlPhone,
+      canControlAndroid: canControlAndroid,
     );
   }
 
@@ -1154,7 +1154,7 @@ final class ChatService({
     int? inboxCardId,
     List<OutgoingAttachment> attachments = const [],
     bool canShowScreen = false,
-    bool canControlPhone = false,
+    bool canControlAndroid = false,
     bool fromLive = false,
     List<SpokenTurn> callContext = const [],
     List<SpokenLine> spokenLines = const [],
@@ -1168,7 +1168,7 @@ final class ChatService({
           conversationId: conversationId,
           attachments: attachments,
           canShowScreen: canShowScreen,
-          canControlPhone: canControlPhone,
+          canControlAndroid: canControlAndroid,
           fromLive: true,
           wasTyped: true,
           callContext: context,
@@ -1187,7 +1187,7 @@ final class ChatService({
         conversationId: conversationId,
         attachments: attachments,
         canShowScreen: canShowScreen,
-        canControlPhone: canControlPhone,
+        canControlAndroid: canControlAndroid,
         fromLive: fromLive,
         callContext: callContext,
         spokenLines: spokenLines,
@@ -2087,8 +2087,8 @@ final class ChatService({
         _openPrompt(prompt);
       case ChatPromptClosedEvent(:final promptId):
         _closePrompt(promptId);
-      case ChatPhoneRequestEvent():
-        if (_isGatewayConnected) _phoneRequests.add(event);
+      case ChatDeviceRequestEvent():
+        if (_isGatewayConnected) _deviceRequests.add(event);
       case ChatConnectionLostEvent():
         break;
     }

@@ -20,11 +20,11 @@ import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../live/domain/fake_timers.dart';
+import '../../support/android_control_fakes.dart';
 import '../../support/appearance_fakes.dart';
 import '../../support/assistant_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/live_fakes.dart';
-import '../../support/phone_control_fakes.dart';
 
 const OrbPlace _seat = (centerX: 540.0, centerY: 1900.0, diameter: 136.5);
 final _photo = OutgoingAttachment(
@@ -58,8 +58,8 @@ void main() {
       shelf: shelf,
       lastView: await LastAssistantView.load(views),
       appearance: appearance,
-      phoneControl: FakePhoneControl(),
-      phoneControlPreferences: MemoryPhoneControlPreferencesRepository(),
+      androidControl: FakeAndroidControl(),
+      androidControlPreferences: MemoryAndroidControlPreferencesRepository(),
       live: await idleLive(platform, stack.service),
       autoDismiss: autoDismiss,
       startTimer: timers.start,

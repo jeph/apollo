@@ -57,7 +57,7 @@ class ChatRpcAdapter:
                     sender=self._sender,
                     attachments=request.attachments,
                     can_show_screen=request.can_show_screen,
-                    can_control_phone=request.can_control_phone,
+                    can_control_android=request.can_control_android,
                     from_live=request.from_live,
                     was_typed=request.was_typed,
                     call_context=request.call_context,

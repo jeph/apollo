@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:apollo/agent/presentation/agent_name_scope.dart';
+import 'package:apollo/android_control/presentation/android_control_section.dart';
+import 'package:apollo/android_control/presentation/android_control_settings_controller.dart';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_setting_row.dart';
@@ -16,8 +18,6 @@ import 'package:apollo/assistant/presentation/auto_dismiss_page.dart';
 import 'package:apollo/assistant/presentation/live_settings_screen.dart';
 import 'package:apollo/assistant/presentation/pip_hat_page.dart';
 import 'package:apollo/assistant/presentation/pip_sleep_page.dart';
-import 'package:apollo/phone_control/presentation/phone_control_section.dart';
-import 'package:apollo/phone_control/presentation/phone_control_settings_controller.dart';
 import 'package:material_ui/material_ui.dart';
 
 typedef AssistantSettingsPorts = ({
@@ -26,7 +26,7 @@ typedef AssistantSettingsPorts = ({
   AssistantBubbleRepository bubble,
   AutoDismissController autoDismiss,
   LiveSettingsPorts live,
-  PhoneControlSettingsPorts phoneControl,
+  AndroidControlSettingsPorts androidControl,
 });
 
 enum _Request {
@@ -215,8 +215,8 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
         'right settings page and you pick it there.',
       ),
       if (_maySeeScreen case final maySeeScreen? when _state?.selected ?? false)
-        PhoneControlSection(
-          ports: widget.ports.phoneControl,
+        AndroidControlSection(
+          ports: widget.ports.androidControl,
           seesScreen: maySeeScreen,
           onTurnOnScreen: _turnOnScreen,
         ),

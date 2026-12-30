@@ -1,41 +1,41 @@
 package io.jeph.apollo.control
 
 /** What the channel's `perform` asks for. */
-internal data class ControlOrder(val task: String, val action: PhoneAction)
+internal data class ControlOrder(val task: String, val action: AndroidAction)
 
 internal class ActionArguments(private val values: Map<*, *>) {
     fun order() = ControlOrder(text("task"), action())
 
-    private fun action(): PhoneAction = when (val kind = text("kind")) {
-        "open_app" -> PhoneAction.OpenApp(text("app"))
+    private fun action(): AndroidAction = when (val kind = text("kind")) {
+        "open_app" -> AndroidAction.OpenApp(text("app"))
 
-        "open_link" -> PhoneAction.OpenLink(text("link"))
+        "open_link" -> AndroidAction.OpenLink(text("link"))
 
-        "tap" -> PhoneAction.Tap(tapTarget(), choice("gesture"))
+        "tap" -> AndroidAction.Tap(tapTarget(), choice("gesture"))
 
-        "type" -> PhoneAction.TypeText(
+        "type" -> AndroidAction.TypeText(
             text = text("text"),
             element = optional("element")?.let { number("element") },
             replace = flag("replace"),
             submit = flag("submit")
         )
 
-        "scroll" -> PhoneAction.Scroll(
+        "scroll" -> AndroidAction.Scroll(
             choice("direction"),
             optional("element")?.let { number("element") }
         )
 
-        "swipe" -> PhoneAction.Swipe(point("x", "y"), point("toX", "toY"), flag("hold"))
+        "swipe" -> AndroidAction.Swipe(point("x", "y"), point("toX", "toY"), flag("hold"))
 
-        "press_key" -> PhoneAction.PressKey(choice("key"))
+        "press_key" -> AndroidAction.PressKey(choice("key"))
 
-        "perform" -> PhoneAction.Perform(
+        "perform" -> AndroidAction.Perform(
             number("element"),
             text("name"),
             optional("value")?.let { text("value") }
         )
 
-        else -> refuse(PhoneError.FAILED, "Apollo doesn't know the action \"$kind\".")
+        else -> refuse(AndroidControlError.FAILED, "Apollo doesn't know the action \"$kind\".")
     }
 
     private fun tapTarget(): TapTarget = if (optional("element") == null) {
@@ -60,5 +60,5 @@ internal class ActionArguments(private val values: Map<*, *>) {
     }
 
     private fun invalid(name: String): Nothing =
-        refuse(PhoneError.FAILED, "The action's \"$name\" is missing or invalid.")
+        refuse(AndroidControlError.FAILED, "The action's \"$name\" is missing or invalid.")
 }

@@ -75,9 +75,9 @@ class TestUploadStore:
             return files[-1]
 
         store = upload_buffer.UploadStore(scheduler, _open)
-        phone = store.connect("phone")
-        await phone.append("message", 0, b"abc")
-        await phone.append("message", 3, b"d")
+        device = store.connect("phone")
+        await device.append("message", 0, b"abc")
+        await device.append("message", 3, b"d")
         first, last = scheduler.delayed
 
         assert first.cancelled
@@ -85,4 +85,4 @@ class TestUploadStore:
         await last.callback()
 
         assert files[0].closed
-        assert await phone.offset("message") == 0
+        assert await device.offset("message") == 0

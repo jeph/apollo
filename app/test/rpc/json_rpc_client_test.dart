@@ -509,7 +509,7 @@ void main() {
             conversationId: 'trip',
             previews: {},
             screenConversationId: 'trip',
-            canControlPhone: true,
+            canControlAndroid: true,
           ),
         )
         ..setVisibility(
@@ -528,7 +528,7 @@ void main() {
           'conversation_id': 'trip',
           'previews': <String>[],
           'screen_conversation_id': 'trip',
-          'can_control_phone': true,
+          'can_control_android': true,
         },
         {'conversation_id': 'trip', 'previews': <String>[]},
       ]);
@@ -540,7 +540,7 @@ void main() {
         'conversation_id': null,
         'previews': <String>[],
         'screen_conversation_id': 'trip',
-        'can_control_phone': true,
+        'can_control_android': true,
         'telling_conversation_id': 'trip',
       };
       gateway.client.setVisibility(
@@ -548,7 +548,7 @@ void main() {
           conversationId: null,
           previews: {},
           screenConversationId: 'trip',
-          canControlPhone: true,
+          canControlAndroid: true,
           tellingConversationId: 'trip',
         ),
       );
@@ -1136,7 +1136,7 @@ void main() {
           text: 'caption',
           inboxCardId: 7,
           canShowScreen: true,
-          canControlPhone: true,
+          canControlAndroid: true,
           attachments: [
             OutgoingAttachment(
               name: file.name,
@@ -1161,7 +1161,7 @@ void main() {
           'text': 'caption',
           'inbox_card_id': 7,
           'can_show_screen': true,
-          'can_control_phone': true,
+          'can_control_android': true,
           'attachments': [
             {
               'name': file.name,
@@ -1606,7 +1606,7 @@ void main() {
         client.pushChannel(mailboxId: 'mbx-inbox', deviceId: 'dev-1')!;
 
     test(
-      'should verify a phone and clear its authorization on the same session',
+      'should verify a device and clear its authorization on the same session',
       () async {
         final calls = <Object?>[];
         final gateway = await connectChat((peer) {

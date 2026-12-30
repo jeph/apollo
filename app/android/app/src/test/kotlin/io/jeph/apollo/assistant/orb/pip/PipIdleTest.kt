@@ -251,7 +251,7 @@ class PipIdleTest {
     }
 
     @Test
-    fun shouldStartAfreshAfterThePhoneWasPutAway() {
+    fun shouldStartAfreshAfterTheDeviceWasPutAway() {
         val pip = pip()
         pip.moves(seconds = 170)
         now += 3_600_000

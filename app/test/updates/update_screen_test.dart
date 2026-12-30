@@ -4,6 +4,7 @@ import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
 import 'package:apollo/pairing/presentation/pairing_error_screens.dart';
+import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
 import 'package:apollo/updates/data/native_updates.dart';
 import 'package:apollo/updates/presentation/update_scope.dart';
@@ -312,7 +313,9 @@ void main() {
       await tester.pumpWidget(
         withUpdates(
           ProtocolVersionMismatchScreen(
-            mismatch: const ProtocolMismatch(pluginProtocolVersion: 2),
+            mismatch: const ProtocolMismatch(
+              pluginProtocolVersion: apolloProtocolVersion + 1,
+            ),
             onRetry: () => fail('Unexpected gateway check'),
             onBack: () => fail('Unexpected back'),
           ),

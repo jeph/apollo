@@ -25,7 +25,7 @@ const liveSignInHelp =
     'Run “hermes auth add openai-codex” on your Hermes computer and sign in '
     'with your ChatGPT account.';
 
-const _checkInternet = 'Check the phone’s internet.';
+const _checkInternet = 'Check the device’s internet.';
 
 const LiveNotice microphoneBlockedNotice = (
   icon: Icons.mic_off_outlined,
@@ -77,7 +77,7 @@ LiveNotice? liveNotice(
   ),
   ConnectionLost() => (
     icon: Icons.cloud_off_rounded,
-    title: 'Live ended because the phone lost its connection',
+    title: 'Live ended because the device lost its connection',
     detail: null,
     remedy: LiveRemedy.retry,
   ),
@@ -89,7 +89,7 @@ LiveNotice? liveNotice(
   ),
   CallUnavailable() when isUnpaired => (
     icon: Icons.phonelink_off_rounded,
-    title: 'This phone is no longer paired',
+    title: 'This device is no longer paired',
     detail: 'Open Apollo to pair it with Hermes again.',
     remedy: null,
   ),

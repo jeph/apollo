@@ -61,7 +61,7 @@ internal class OverlayWindow(
     ).apply {
         gravity =
             Gravity.getAbsoluteGravity(Gravity.TOP or Gravity.START, View.LAYOUT_DIRECTION_LTR)
-        title = context.getString(R.string.phone_control_window)
+        title = context.getString(R.string.android_control_window)
         setFitInsetsTypes(0)
         coverCutout()
         // A window that is still sliding would be in the way of the next gesture.

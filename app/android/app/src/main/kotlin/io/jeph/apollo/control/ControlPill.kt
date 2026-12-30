@@ -17,10 +17,10 @@ internal sealed interface ControlStatus {
 }
 
 internal class ControlPill(context: Context, listener: ControlOverlayListener) {
-    val view = View.inflate(context, R.layout.phone_control_pill, null) as LinearLayout
-    private val status = view.findViewById<TextView>(R.id.phone_control_status)
-    private val resume = view.findViewById<TextView>(R.id.phone_control_resume)
-    private val stop = view.findViewById<TextView>(R.id.phone_control_stop)
+    val view = View.inflate(context, R.layout.android_control_pill, null) as LinearLayout
+    private val status = view.findViewById<TextView>(R.id.android_control_status)
+    private val resume = view.findViewById<TextView>(R.id.android_control_resume)
+    private val stop = view.findViewById<TextView>(R.id.android_control_stop)
 
     init {
         listOf(status, resume, stop).forEach { it.useAppFont("SemiBold") }
@@ -32,7 +32,7 @@ internal class ControlPill(context: Context, listener: ControlOverlayListener) {
         val paused = shown is ControlStatus.Paused
         status.text = when (shown) {
             is ControlStatus.Step -> shown.text
-            ControlStatus.Paused -> view.context.getString(R.string.phone_control_paused)
+            ControlStatus.Paused -> view.context.getString(R.string.android_control_paused)
         }
         resume.isVisible = paused
         stack(false)

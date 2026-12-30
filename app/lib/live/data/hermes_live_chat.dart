@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:apollo/android_control/domain/device_bridge.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
@@ -14,7 +15,6 @@ import 'package:apollo/live/domain/progress_notes.dart';
 import 'package:apollo/live/domain/spoken_question.dart';
 import 'package:apollo/live/domain/spoken_requests.dart';
 import 'package:apollo/live/domain/voice_event.dart';
-import 'package:apollo/phone_control/domain/phone_bridge.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 
 const _retryDelay = Duration(seconds: 2);
@@ -121,7 +121,7 @@ final class HermesLiveChat._({
   final _promptEventIds = <String, String>{};
   int _failedAnswers = 0;
 
-  PhoneTask? _phoneTask;
+  DeviceTask? _deviceTask;
 
   Future<void>? _stopping;
   int _stops = 0;
@@ -162,7 +162,7 @@ final class HermesLiveChat._({
   Future<String?> handOver({
     required String requestId,
     required String text,
-    required PhoneAccess access,
+    required DeviceAccess access,
   }) async {
     final handOver = _handOver(requestId, text, access);
     _handOvers.add(handOver);
@@ -177,7 +177,7 @@ final class HermesLiveChat._({
   Future<String?> _handOver(
     String requestId,
     String handedOver,
-    PhoneAccess access,
+    DeviceAccess access,
   ) async {
     final stopsBefore = _stops;
     final request = await _spoken.take(handedOver);
@@ -235,7 +235,7 @@ final class HermesLiveChat._({
   Future<String> _send(
     String requestId,
     SpokenRequest request,
-    PhoneAccess access,
+    DeviceAccess access,
   ) async {
     final lines = newestLines([..._unsavedLines, ...request.lines]);
     _unsavedLines.clear();
@@ -244,7 +244,7 @@ final class HermesLiveChat._({
       conversationId: conversationId,
       rawText: request.text,
       canShowScreen: access.canShowScreen,
-      canControlPhone: access.canControlPhone,
+      canControlAndroid: access.canControlAndroid,
       fromLive: true,
       callContext: request.context,
       spokenLines: lines,
@@ -286,7 +286,7 @@ final class HermesLiveChat._({
     _stops++;
     _emit(const StopAsked());
     _follower.askToStop();
-    _showPhoneTask();
+    _showDeviceTask();
     final isOneOnItsWay = await _holdBackUnsent();
     if (isOneOnItsWay) await _service.waitForSend(conversationId);
     try {
@@ -452,7 +452,7 @@ final class HermesLiveChat._({
     final missedEvents = _missedEvents;
     if (missedEvents == null) {
       _follower.follow(event);
-      _showPhoneTask();
+      _showDeviceTask();
     } else {
       missedEvents.add(event);
     }
@@ -467,7 +467,7 @@ final class HermesLiveChat._({
   void _onConnectionLost() {
     _progress.stop();
     _follower.loseConnection();
-    _showPhoneTask();
+    _showDeviceTask();
     _missedEvents = [];
     _catchUps++;
     if (_isConnected) unawaited(_catchUp());
@@ -519,15 +519,15 @@ final class HermesLiveChat._({
       },
       isHermesWorking: _isHermesWorking,
     );
-    _showPhoneTask();
+    _showDeviceTask();
   }
 
-  void _showPhoneTask() {
-    final id = _follower.phoneRequestId;
+  void _showDeviceTask() {
+    final id = _follower.deviceRequestId;
     final task = id == null ? null : (id: id, conversationId: conversationId);
-    if (task == _phoneTask) return;
-    _phoneTask = task;
-    _emit(PhoneTaskChanged(task));
+    if (task == _deviceTask) return;
+    _deviceTask = task;
+    _emit(DeviceTaskChanged(task));
   }
 
   Iterable<String> get _pendingIds => _service
@@ -598,7 +598,7 @@ final class HermesLiveChat._({
     if (deletedId != conversationId) return;
     _isDeleted = true;
     _follower.onDeleted();
-    _showPhoneTask();
+    _showDeviceTask();
   }
 
   ChatActivePrompt? _oldest(ChatPromptKind kind) => _service

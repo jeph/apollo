@@ -1,13 +1,13 @@
+import 'package:apollo/android_control/domain/device_bridge.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/live/domain/news.dart';
 import 'package:apollo/live/domain/voice_event.dart';
-import 'package:apollo/phone_control/domain/phone_bridge.dart';
 import 'package:apollo/shared/value_equality.dart';
 import 'package:meta/meta.dart';
 
-/// What the user allows Hermes on this phone at the moment.
-typedef PhoneAccess = ({bool canShowScreen, bool canControlPhone});
+/// What the user allows Hermes on this device at the moment.
+typedef DeviceAccess = ({bool canShowScreen, bool canControlAndroid});
 
 /// The approval that waits in the chat of the call.
 typedef LiveApproval = ({
@@ -47,8 +47,8 @@ abstract interface class LiveChat() {
   /// fails or never receives it.
   ///
   /// [access] is what the user allows now, as for a message from the assistant.
-  /// It only tells Hermes what to expect: it can use the phone while
-  /// [PhoneTaskChanged] says so.
+  /// It only tells Hermes what to expect: it can use the device while
+  /// [DeviceTaskChanged] says so.
   ///
   /// Waits for the voice's next words, for up to 1.5 seconds or until it has
   /// finished "Hermes, stop." Then returns the ID of the message in the chat,
@@ -56,7 +56,7 @@ abstract interface class LiveChat() {
   Future<String?> handOver({
     required String requestId,
     required String text,
-    required PhoneAccess access,
+    required DeviceAccess access,
   });
 
   /// Does nothing when that approval no longer waits.
@@ -154,15 +154,15 @@ final class const ApprovalChanged(final LiveApproval? approval)
 /// The user said that Hermes should stop, which it may take a while to do.
 final class const StopAsked() extends LiveChatEvent;
 
-/// The spoken request Hermes may see the screen and control the phone for. Null
-/// once Hermes is done, was asked to stop, or can't be reached, and while it
-/// works on something else.
-final class const PhoneTaskChanged(final PhoneTask? task)
+/// The spoken request Hermes may see the screen and control the device for.
+/// Null once Hermes is done, was asked to stop, or can't be reached, and while
+/// it works on something else.
+final class const DeviceTaskChanged(final DeviceTask? task)
     extends LiveChatEvent
     with ValueEquality {
   @override
   List<Object?> get fields => [task];
 
   @override
-  String toString() => 'PhoneTaskChanged(${task?.id})';
+  String toString() => 'DeviceTaskChanged(${task?.id})';
 }

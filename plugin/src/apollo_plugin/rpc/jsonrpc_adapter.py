@@ -297,7 +297,9 @@ class JsonRpcNoiseSession:
         self._methods |= (
             _make_typed_method(contract.HELLO, self._hello),
             _make_typed_method(contract.SHARE_SCREEN, self._share_screen),
-            _make_typed_method(contract.REPORT_PHONE_ACTION, self._report_phone_action),
+            _make_typed_method(
+                contract.REPORT_ANDROID_ACTION, self._report_android_action
+            ),
         )
         self._send_lock = asyncio.Lock()
         self._event_lock = asyncio.Lock()
@@ -334,12 +336,12 @@ class JsonRpcNoiseSession:
         await rpc_domain.paired(self._handlers.share_screen)(self, request)
         return wire_models.ShareScreenResult()
 
-    async def _report_phone_action(
-        self, params: wire_models.ReportPhoneActionParams
-    ) -> wire_models.ReportPhoneActionResult:
-        request = wire_models.report_phone_action_params_to_domain(params)
-        await rpc_domain.paired(self._handlers.report_phone_action)(self, request)
-        return wire_models.ReportPhoneActionResult()
+    async def _report_android_action(
+        self, params: wire_models.ReportAndroidActionParams
+    ) -> wire_models.ReportAndroidActionResult:
+        request = wire_models.report_android_action_params_to_domain(params)
+        await rpc_domain.paired(self._handlers.report_android_action)(self, request)
+        return wire_models.ReportAndroidActionResult()
 
     async def handle_raw_message(
         self, raw_message: bytes, *, can_defer: bool = False

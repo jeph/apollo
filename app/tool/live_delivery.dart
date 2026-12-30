@@ -31,7 +31,7 @@ Future<void> main() async {
       startTimer: Timer.new,
       log: const AppLogger(minimumLevel: LogLevel.info, sink: _RemoteLog()),
     ),
-    phoneAccess: () => (canShowScreen: false, canControlPhone: false),
+    deviceAccess: () => (canShowScreen: false, canControlAndroid: false),
     judge: judge,
     startTimer: Timer.new,
     onChanged: () {},
@@ -129,7 +129,7 @@ final class _RemoteChat implements LiveChat {
   Future<String?> handOver({
     required String requestId,
     required String text,
-    required PhoneAccess access,
+    required DeviceAccess access,
   }) async {
     final request = await _spoken.take(text);
     if (request == null) {

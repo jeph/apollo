@@ -12,7 +12,7 @@ internal class ServiceEyes(
     private val reading: CoroutineDispatcher,
     private val shots: ServiceShots,
     private val gaps: SheetGaps
-) : PhoneEyes {
+) : DeviceEyes {
     override fun watch(on: Boolean) = service.watch(on)
 
     override suspend fun look(): Sight {

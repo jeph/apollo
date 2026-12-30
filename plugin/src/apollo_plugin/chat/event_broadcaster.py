@@ -239,12 +239,12 @@ class SessionEventHub:
             for slot in reversed(self._slots)
             if slot.visibility.screen_conversation_id == conversation_id
         ]
-        controllable = (slot for slot in showing if slot.visibility.can_control_phone)
+        controllable = (slot for slot in showing if slot.visibility.can_control_android)
         return next(controllable, showing[0] if showing else None)
 
-    def can_control_phone(self, conversation_id: str) -> bool:
+    def can_control_android(self, conversation_id: str) -> bool:
         slot = self._screen_slot(conversation_id)
-        return slot is not None and slot.visibility.can_control_phone
+        return slot is not None and slot.visibility.can_control_android
 
     def send_to_screen(
         self, conversation_id: str, method: str, params: Mapping[str, object]

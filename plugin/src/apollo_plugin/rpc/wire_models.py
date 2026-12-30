@@ -7,13 +7,13 @@ from typing import TYPE_CHECKING, Annotated, TypeAlias, TypeVar
 
 import pydantic
 
+from apollo_plugin.android_control import domain as android_domain
 from apollo_plugin.chat import attachments as media
 from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.chat import talk
 from apollo_plugin.live import call_context as live_context
 from apollo_plugin.live import domain as live_domain
 from apollo_plugin.noise import domain as noise_domain
-from apollo_plugin.phone import domain as phone_domain
 from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.screen import domain as screen_domain
 from apollo_plugin.screen import jpeg as screen_jpeg
@@ -128,7 +128,7 @@ class WireScreenError(enum.StrEnum):
     FAILED = "failed"
 
 
-class WirePhoneActionKind(enum.StrEnum):
+class WireAndroidActionKind(enum.StrEnum):
     OPEN_APP = "open_app"
     OPEN_LINK = "open_link"
     TAP = "tap"
@@ -152,7 +152,7 @@ class WireScrollDirection(enum.StrEnum):
     RIGHT = "right"
 
 
-class WirePhoneKey(enum.StrEnum):
+class WireAndroidKey(enum.StrEnum):
     BACK = "back"
     HOME = "home"
     RECENTS = "recents"
@@ -161,7 +161,7 @@ class WirePhoneKey(enum.StrEnum):
     QUICK_SETTINGS = "quick_settings"
 
 
-class WirePhoneError(enum.StrEnum):
+class WireAndroidControlError(enum.StrEnum):
     CLOSED = "closed"
     STOPPED = "stopped"
     OFF = "off"
@@ -177,7 +177,7 @@ class VisibilityParams(ApolloWireModel):
     conversation_id: str | None
     previews: list[str]
     screen_conversation_id: _OmitNone[str] = None
-    can_control_phone: _OmitFalse = False
+    can_control_android: _OmitFalse = False
     telling_conversation_id: _OmitNone[str] = None
 
     def to_domain(self) -> rpc_domain.SessionVisibility:
@@ -198,7 +198,7 @@ class VisibilityParams(ApolloWireModel):
             conversation_id=self.conversation_id,
             previews=previews,
             screen_conversation_id=self.screen_conversation_id,
-            can_control_phone=self.can_control_phone,
+            can_control_android=self.can_control_android,
             telling_conversation_id=self.telling_conversation_id,
         )
 
@@ -351,7 +351,7 @@ class SendParams(ApolloWireModel):
         default=None, max_length=media.CHUNK_BYTES, repr=False
     )
     can_show_screen: _OmitFalse = False
-    can_control_phone: _OmitFalse = False
+    can_control_android: _OmitFalse = False
     from_live: _OmitFalse = False
     was_typed: _OmitFalse = False
     call_context: _OmitEmptyList[SpokenTurnWire] = pydantic.Field(
@@ -570,8 +570,8 @@ class ShareScreenResult(ApolloWireModel):
     pass
 
 
-class PhoneActionWire(ApolloWireModel):
-    kind: WirePhoneActionKind
+class AndroidActionWire(ApolloWireModel):
+    kind: WireAndroidActionKind
     app: _OmitNone[str] = None
     link: _OmitNone[str] = None
     element: _OmitNone[int] = None
@@ -585,28 +585,30 @@ class PhoneActionWire(ApolloWireModel):
     to_x: _OmitNone[int] = None
     to_y: _OmitNone[int] = None
     hold: _OmitNone[bool] = None
-    key: _OmitNone[WirePhoneKey] = None
+    key: _OmitNone[WireAndroidKey] = None
     name: _OmitNone[str] = None
     value: _OmitNone[str] = pydantic.Field(default=None, repr=False)
 
 
-class PhoneActionEventParams(ApolloWireModel):
+class AndroidActionEventParams(ApolloWireModel):
     request_id: str
     conversation_id: str
-    action: PhoneActionWire
+    action: AndroidActionWire
 
 
-class ReportPhoneActionParams(ApolloWireModel):
+class ReportAndroidActionParams(ApolloWireModel):
     model_config = pydantic.ConfigDict(extra="forbid", hide_input_in_errors=True)
     request_id: str
     app: _OmitNone[str] = None
     target: _OmitNone[str] = pydantic.Field(default=None, max_length=200)
     elements: _OmitNone[_Elements] = pydantic.Field(default=None, repr=False)
-    error: _OmitNone[WirePhoneError] = pydantic.Field(default=None, strict=False)
+    error: _OmitNone[WireAndroidControlError] = pydantic.Field(
+        default=None, strict=False
+    )
     detail: _OmitNone[str] = pydantic.Field(default=None, max_length=500)
 
 
-class ReportPhoneActionResult(ApolloWireModel):
+class ReportAndroidActionResult(ApolloWireModel):
     pass
 
 
@@ -915,7 +917,7 @@ def send_params_to_domain(
             for item, payload in zip(params.attachments, files, strict=True)
         ),
         can_show_screen=params.can_show_screen,
-        can_control_phone=params.can_control_phone,
+        can_control_android=params.can_control_android,
         from_live=params.from_live,
         was_typed=params.was_typed,
         call_context=tuple(
@@ -992,55 +994,60 @@ def _checked_jpeg(picture: bytes) -> bytes:
     return picture
 
 
-def phone_action_from_domain(action: phone_domain.Action) -> PhoneActionWire:
+def android_action_from_domain(action: android_domain.Action) -> AndroidActionWire:
     match action:
-        case phone_domain.OpenApp():
-            wire = PhoneActionWire(kind=WirePhoneActionKind.OPEN_APP, app=action.app)
-        case phone_domain.OpenLink():
-            wire = PhoneActionWire(kind=WirePhoneActionKind.OPEN_LINK, link=action.link)
-        case phone_domain.TapElement():
-            wire = PhoneActionWire(
-                kind=WirePhoneActionKind.TAP,
+        case android_domain.OpenApp():
+            wire = AndroidActionWire(
+                kind=WireAndroidActionKind.OPEN_APP, app=action.app
+            )
+        case android_domain.OpenLink():
+            wire = AndroidActionWire(
+                kind=WireAndroidActionKind.OPEN_LINK, link=action.link
+            )
+        case android_domain.TapElement():
+            wire = AndroidActionWire(
+                kind=WireAndroidActionKind.TAP,
                 element=action.element,
                 gesture=WireTapGesture(action.gesture.value),
             )
-        case phone_domain.TapPoint():
-            wire = PhoneActionWire(
-                kind=WirePhoneActionKind.TAP,
+        case android_domain.TapPoint():
+            wire = AndroidActionWire(
+                kind=WireAndroidActionKind.TAP,
                 x=action.point.x,
                 y=action.point.y,
                 gesture=WireTapGesture(action.gesture.value),
             )
-        case phone_domain.TypeText():
-            wire = PhoneActionWire(
-                kind=WirePhoneActionKind.TYPE,
+        case android_domain.TypeText():
+            wire = AndroidActionWire(
+                kind=WireAndroidActionKind.TYPE,
                 text=action.text,
                 element=action.element,
                 replace=action.replace,
                 submit=action.submit,
             )
-        case phone_domain.Scroll():
-            wire = PhoneActionWire(
-                kind=WirePhoneActionKind.SCROLL,
+        case android_domain.Scroll():
+            wire = AndroidActionWire(
+                kind=WireAndroidActionKind.SCROLL,
                 direction=WireScrollDirection(action.direction.value),
                 element=action.element,
             )
-        case phone_domain.Swipe():
-            wire = PhoneActionWire(
-                kind=WirePhoneActionKind.SWIPE,
+        case android_domain.Swipe():
+            wire = AndroidActionWire(
+                kind=WireAndroidActionKind.SWIPE,
                 x=action.start.x,
                 y=action.start.y,
                 to_x=action.end.x,
                 to_y=action.end.y,
                 hold=action.hold,
             )
-        case phone_domain.PressKey():
-            wire = PhoneActionWire(
-                kind=WirePhoneActionKind.PRESS_KEY, key=WirePhoneKey(action.key.value)
+        case android_domain.PressKey():
+            wire = AndroidActionWire(
+                kind=WireAndroidActionKind.PRESS_KEY,
+                key=WireAndroidKey(action.key.value),
             )
-        case phone_domain.Perform():
-            wire = PhoneActionWire(
-                kind=WirePhoneActionKind.PERFORM,
+        case android_domain.Perform():
+            wire = AndroidActionWire(
+                kind=WireAndroidActionKind.PERFORM,
                 element=action.element,
                 name=action.name,
                 value=action.value,
@@ -1048,17 +1055,17 @@ def phone_action_from_domain(action: phone_domain.Action) -> PhoneActionWire:
     return wire
 
 
-def report_phone_action_params_to_domain(
-    params: ReportPhoneActionParams,
-) -> rpc_domain.ReportPhoneActionRequest:
-    return rpc_domain.ReportPhoneActionRequest(
+def report_android_action_params_to_domain(
+    params: ReportAndroidActionParams,
+) -> rpc_domain.ReportAndroidActionRequest:
+    return rpc_domain.ReportAndroidActionRequest(
         request_id=params.request_id,
-        report=phone_domain.Report(
+        report=android_domain.Report(
             app=params.app,
             target=params.target,
             elements=params.elements,
             error=(
-                phone_domain.PhoneError(params.error.value)
+                android_domain.AndroidControlError(params.error.value)
                 if params.error is not None
                 else None
             ),

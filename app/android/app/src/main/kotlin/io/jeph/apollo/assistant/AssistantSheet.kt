@@ -234,13 +234,13 @@ private fun Window.opensWithKeyboard(opens: Boolean) = setSoftInputMode(
 )
 
 internal fun Window.matchBars(context: Context, look: AssistantLook?) {
-    val phone = context.resources.configuration
-    val light = !phone.isNight
+    val configuration = context.resources.configuration
+    val light = !configuration.isNight
     val card = look?.takeIf { it.coversNavigationBar }
     insets.apply {
         isAppearanceLightStatusBars = light
         isAppearanceLightNavigationBars =
-            if (card == null) light else !card.appearance.isDark(phone)
+            if (card == null) light else !card.appearance.isDark(configuration)
     }
     isNavigationBarContrastEnforced = card == null
 }

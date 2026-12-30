@@ -36,17 +36,17 @@ class TestMediaPortLoop:
             call.close()
 
         with (
-            socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as phone,
+            socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client,
             asyncio.Runner(
                 loop_factory=lambda: media_loop.MediaPortLoop(range(port, port + 1))
             ) as runner,
         ):
-            phone.connect(("127.0.0.1", port))
-            phone.settimeout(0.2)
+            client.connect(("127.0.0.1", port))
+            client.settimeout(0.2)
             runner.run(call_and_hang_up())
-            phone.send(b"last packet")
+            client.send(b"last packet")
             with pytest.raises(TimeoutError):
-                phone.recv(1)
+                client.recv(1)
             runner.run(call_and_hang_up())
 
 

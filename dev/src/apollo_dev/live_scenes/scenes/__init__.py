@@ -4,10 +4,10 @@ from typing import TYPE_CHECKING
 
 from apollo_dev.live_scenes.scenes import (
     afterwards,
+    android_control,
     approving,
     chatting,
     ending,
-    phone_control,
     starting,
     talking,
     visiting,
@@ -23,6 +23,6 @@ CHAPTERS: tuple[domain.Chapter, ...] = (
     approving.CHAPTER,
     ending.CHAPTER,
     visiting.CHAPTER,
-    phone_control.CHAPTER,
+    android_control.CHAPTER,
     afterwards.CHAPTER,
 )

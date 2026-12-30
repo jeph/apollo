@@ -153,7 +153,7 @@ void main() {
       ]);
     });
 
-    test('should not fail when the phone cannot store it', () async {
+    test('should not fail when the device cannot store it', () async {
       final log = FileLog(
         directory: () async => throw const FileSystemException('disk full'),
         now: () => now,

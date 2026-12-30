@@ -14,12 +14,12 @@ internal fun Sight.scrolling(direction: ScrollDirection, element: ListedElement?
     val scrolling = areas.find { it.scrolls(direction) || it.scrolls(direction.opposite) }
     val action = scrolling?.element?.node?.scrolls?.get(direction)
     if (scrolling != null) {
-        if (action == null) refuse(PhoneError.FAILED, AT_THE_END)
+        if (action == null) refuse(AndroidControlError.FAILED, AT_THE_END)
         return ScrollPlan(Deed.Act(scrolling.element, action), scrolling)
     }
     val area = areas.firstOrNull() ?: element
     val window = (if (area == null) screen.front else screen.windowOf(area))
-        ?: refuse(PhoneError.NOT_FOUND, NO_WINDOW)
+        ?: refuse(AndroidControlError.NOT_FOUND, NO_WINDOW)
     val bounds = area?.element?.area ?: window.bounds
     return ScrollPlan(window.swipeWithin(bounds, direction, now = this), area)
 }
@@ -59,7 +59,7 @@ private fun ListedWindow.swipeWithin(
     val area = bounds.within(display.copy(bottom = keyboard?.bounds?.top ?: display.bottom))
     return CROSSWISE.map { area.swipe(direction, it) }
         .find { screen.windowAt(it.from.x, it.from.y) === this }
-        ?: refuse(PhoneError.FAILED, "Something covers the area to scroll.")
+        ?: refuse(AndroidControlError.FAILED, "Something covers the area to scroll.")
 }
 
 private fun ScreenArea.swipe(direction: ScrollDirection, crosswise: Float): Deed.Touch {

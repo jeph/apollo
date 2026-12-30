@@ -19,7 +19,7 @@ private const val HIGHLIGHTED = ":settings:fragment_args_key"
 private const val HIGHLIGHT_ARGUMENTS = ":settings:show_fragment_args"
 
 internal class ControlHost(private val app: ApolloApplication) {
-    private class Connection(val service: ApolloAccessibilityService, val control: PhoneControl)
+    private class Connection(val service: ApolloAccessibilityService, val control: AndroidControl)
 
     private val scope: CoroutineScope = MainScope()
     private var channel: MethodChannel? = null
@@ -44,16 +44,16 @@ internal class ControlHost(private val app: ApolloApplication) {
 
     fun disconnected(service: ApolloAccessibilityService) {
         val lost = connection?.takeIf { it.service === service } ?: return
-        lost.control.end(PhoneError.OFF)
+        lost.control.end(AndroidControlError.OFF)
         connection = null
         channel?.invokeMethod("changed", null)
     }
 
     fun end() {
-        connection?.control?.finish(PhoneError.CLOSED)
+        connection?.control?.finish(AndroidControlError.CLOSED)
     }
 
-    /** Returns false if phone control is off, and never answers then. */
+    /** Returns false if android control is off, and never answers then. */
     fun takePicture(reply: (ScreenPicture) -> Unit): Boolean {
         val control = connection?.control ?: return false
         control.pictures.take(reply)
@@ -84,11 +84,11 @@ internal class ControlHost(private val app: ApolloApplication) {
 
     private fun perform(call: MethodCall, reply: MethodChannel.Result) {
         val control = connection?.control
-            ?: return reply.send(PhoneOutcome.Refused(PhoneError.OFF))
+            ?: return reply.send(ControlOutcome.Refused(AndroidControlError.OFF))
         val order = try {
             ActionArguments(call.arguments as Map<*, *>).order()
         } catch (refusal: ActionRefused) {
-            return reply.send(PhoneOutcome.Refused(refusal.error, refusal.detail))
+            return reply.send(ControlOutcome.Refused(refusal.error, refusal.detail))
         }
         control.perform(order, reply::send)
     }

@@ -75,9 +75,9 @@ def completed_sessions(
 def encrypted_channel_pair() -> tuple[
     domain.NoiseEncryptedChannel, domain.NoiseEncryptedChannel
 ]:
-    phone_session, plugin_session = completed_sessions()
-    phone, plugin = channel_pair()
+    device_session, plugin_session = completed_sessions()
+    device, plugin = channel_pair()
     return (
-        domain.NoiseEncryptedChannel(phone, phone_session),
+        domain.NoiseEncryptedChannel(device, device_session),
         domain.NoiseEncryptedChannel(plugin, plugin_session),
     )

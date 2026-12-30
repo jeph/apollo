@@ -109,24 +109,27 @@ void main() {
       );
     });
 
-    test('should tell a refused phone apart from an unreachable one', () async {
-      final keys = await generateX25519KeyPair();
-      final client = RpcChatGatewayClient(
-        connectionService: connectionServiceOver(
-          FakeConnector((_) async {
-            final (clientChannel, serverChannel) = makeChannelPair();
-            clientChannel.closeCode = relayCloseCodeAppRefused;
-            await serverChannel.close();
-            return clientChannel;
-          }),
-        ),
-      );
+    test(
+      'should tell a refused device apart from an unreachable one',
+      () async {
+        final keys = await generateX25519KeyPair();
+        final client = RpcChatGatewayClient(
+          connectionService: connectionServiceOver(
+            FakeConnector((_) async {
+              final (clientChannel, serverChannel) = makeChannelPair();
+              clientChannel.closeCode = relayCloseCodeAppRefused;
+              await serverChannel.close();
+              return clientChannel;
+            }),
+          ),
+        );
 
-      await expectLater(
-        client.connect(_buildGatewayTarget(keys.publicKey)),
-        throwsA(isA<ChatUnauthorizedException>()),
-      );
-    });
+        await expectLater(
+          client.connect(_buildGatewayTarget(keys.publicKey)),
+          throwsA(isA<ChatUnauthorizedException>()),
+        );
+      },
+    );
 
     test('should name the versions of a Hermes that is too new', () async {
       final keys = await generateX25519KeyPair();
@@ -325,13 +328,13 @@ void main() {
         ),
       ),
       (
-        'phone_action',
+        'android_action',
         {
           'conversation_id': 'trip',
           'request_id': 'act-1',
           'action': {'kind': 'press_key', 'key': 'back'},
         },
-        isA<ChatPhoneActionEvent>().having(
+        isA<ChatAndroidActionEvent>().having(
           (e) => e.conversationId,
           'conversationId',
           'trip',

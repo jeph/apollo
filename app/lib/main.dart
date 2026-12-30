@@ -6,6 +6,8 @@ import 'dart:math';
 import 'package:apollo/agent/data/shared_preferences_agent_name_repository.dart';
 import 'package:apollo/agent/presentation/agent_name_controller.dart';
 import 'package:apollo/agent/presentation/agent_name_scope.dart';
+import 'package:apollo/android_control/data/method_channel_android_control.dart';
+import 'package:apollo/android_control/data/shared_preferences_android_control_preferences.dart';
 import 'package:apollo/app.dart';
 import 'package:apollo/appearance/data/shared_preferences_appearance_repository.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
@@ -78,8 +80,6 @@ import 'package:apollo/pairing/data/secure_storage_credential_repository.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/domain/pairing_service.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
-import 'package:apollo/phone_control/data/android_phone_control.dart';
-import 'package:apollo/phone_control/data/shared_preferences_phone_control_preferences.dart';
 import 'package:apollo/rpc/data/isolate_gateway_connector.dart';
 import 'package:apollo/rpc/data/json_rpc_client_adapter.dart';
 import 'package:apollo/rpc/data/noise_gateway_connector.dart';
@@ -362,12 +362,11 @@ Future<void> main() async {
     final assistantPreferences = SharedPreferencesAssistantPreferences(
       preferences,
     );
-    final phoneControl = AndroidPhoneControl(
+    final androidControl = MethodChannelAndroidControl(
       const MethodChannel('apollo/control'),
     );
-    final phoneControlPreferences = SharedPreferencesPhoneControlPreferences(
-      preferences,
-    );
+    final androidControlPreferences =
+        SharedPreferencesAndroidControlPreferences(preferences);
     final liveSettings = await LiveSettings.load(
       SharedPreferencesLivePreferences(openAssistantFile()),
     );
@@ -385,9 +384,9 @@ Future<void> main() async {
         setup: RpcLiveSetup(() => gatewayClient.rpcClient),
         headset: headset,
       ),
-      phoneControl: (
-        platform: phoneControl,
-        preferences: phoneControlPreferences,
+      androidControl: (
+        platform: androidControl,
+        preferences: androidControlPreferences,
       ),
     );
     assistantController = AssistantController(
@@ -400,8 +399,8 @@ Future<void> main() async {
         SharedPreferencesAssistantView(openAssistantFile()),
       ),
       appearance: appearanceController,
-      phoneControl: phoneControl,
-      phoneControlPreferences: phoneControlPreferences,
+      androidControl: androidControl,
+      androidControlPreferences: androidControlPreferences,
       autoDismiss: autoDismiss,
       startTimer: Timer.new,
       live: AssistantLive(

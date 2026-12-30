@@ -4,7 +4,7 @@ import io.jeph.apollo.assistant.orb.pip.hat.PipHat
 import java.time.LocalDate
 import kotlin.random.Random
 
-/** Lets Pip change hats by itself. It has no timer, so it never wakes the phone. */
+/** Lets Pip change hats by itself. It has no timer, so it never wakes the device. */
 internal class HatChanger(
     private val recall: (LocalDate) -> BubbleMemory,
     private val rotation: () -> HatRotation?,

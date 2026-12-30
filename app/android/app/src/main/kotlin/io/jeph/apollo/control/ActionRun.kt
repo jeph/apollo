@@ -11,7 +11,8 @@ private const val DISTURBED = "The user touched the screen meanwhile. Look befor
 private const val USER_CHOOSES =
     "Android is asking the user which app opens this link. Only the user can choose there. " +
         "Tell them, and look again once they have."
-private val SHOWING_SCREEN = setOf(PhoneError.STALE, PhoneError.NOT_FOUND, PhoneError.FAILED)
+private val SHOWING_SCREEN =
+    setOf(AndroidControlError.STALE, AndroidControlError.NOT_FOUND, AndroidControlError.FAILED)
 
 /** What an action knows and tells about the session it belongs to. */
 internal interface Turn {
@@ -45,11 +46,11 @@ internal class ActionRun(
     private val ports = tools.ports
     private var now: Sight? = null
 
-    suspend fun outcome(awaitTurn: suspend () -> Unit): PhoneOutcome = try {
+    suspend fun outcome(awaitTurn: suspend () -> Unit): ControlOutcome = try {
         val plan = withTimeoutOrNull(ControlTiming.WAITING_MS) {
             awaitTurn()
             readyPlan()
-        } ?: refuse(PhoneError.EXPIRED)
+        } ?: refuse(AndroidControlError.EXPIRED)
         carryOut(plan)
     } catch (refusal: ActionRefused) {
         refused(refusal)
@@ -60,14 +61,14 @@ internal class ActionRun(
         var previous: Plan? = null
         while (true) {
             turn.awaitResume()
-            if (!ports.presence.hideSheet()) refuse(PhoneError.FAILED, SHEET_STAYS)
+            if (!ports.presence.hideSheet()) refuse(AndroidControlError.FAILED, SHEET_STAYS)
             if (order.action.worksOnScreen && seen.mayBeHidden(look())) {
-                refuse(PhoneError.FORBIDDEN, HIDDEN_SCREEN)
+                refuse(AndroidControlError.FORBIDDEN, HIDDEN_SCREEN)
             }
             val sight = look()
             val plan = tools.planner.plan(order.action, sight, seen.latest, seen.pictured)
-            if (previous?.hasTargetOf(plan) == false) refuse(PhoneError.STALE, CHANGED)
-            plan.forbiddenBecause(sight)?.let { refuse(PhoneError.FORBIDDEN, it) }
+            if (previous?.hasTargetOf(plan) == false) refuse(AndroidControlError.STALE, CHANGED)
+            plan.forbiddenBecause(sight)?.let { refuse(AndroidControlError.FORBIDDEN, it) }
             if (isClear(plan)) return plan
             previous = plan
         }
@@ -77,19 +78,19 @@ internal class ActionRun(
         val deed = plan.deed
         turn.showStep(plan.step())
         if (deed is Deed.Touch && !ports.display.clear(deed.from)) {
-            refuse(PhoneError.FAILED, IN_THE_WAY)
+            refuse(AndroidControlError.FAILED, IN_THE_WAY)
         }
         return !turn.isPaused
     }
 
     private suspend fun look(): Sight {
-        if (!ports.presence.isAway) refuse(PhoneError.CLOSED)
+        if (!ports.presence.isAway) refuse(AndroidControlError.CLOSED)
         val sight = tools.seen.look()
-        if (!ports.presence.isAway) refuse(PhoneError.CLOSED)
+        if (!ports.presence.isAway) refuse(AndroidControlError.CLOSED)
         return sight.also { now = it }
     }
 
-    private suspend fun carryOut(plan: Plan): PhoneOutcome {
+    private suspend fun carryOut(plan: Plan): ControlOutcome {
         val before = requireNotNull(now)
         tools.activity.forget()
         turn.begin()
@@ -102,9 +103,9 @@ internal class ActionRun(
         val after = look()
         return when (val result = attempt) {
             Attempt.Done -> done(plan, before, after)
-            is Attempt.Refused -> refused(PhoneError.FAILED, result.detail, after)
-            is Attempt.Unsure -> refused(PhoneError.INTERRUPTED, result.detail, after)
-            Attempt.Disturbed -> refused(PhoneError.INTERRUPTED, DISTURBED, after)
+            is Attempt.Refused -> refused(AndroidControlError.FAILED, result.detail, after)
+            is Attempt.Unsure -> refused(AndroidControlError.INTERRUPTED, result.detail, after)
+            Attempt.Disturbed -> refused(AndroidControlError.INTERRUPTED, DISTURBED, after)
         }
     }
 
@@ -118,9 +119,9 @@ internal class ActionRun(
         }
     }
 
-    private suspend fun done(plan: Plan, before: Sight, after: Sight): PhoneOutcome {
+    private suspend fun done(plan: Plan, before: Sight, after: Sight): ControlOutcome {
         val futile = plan.failure(before, after)
-        if (futile != null) return refused(PhoneError.FAILED, futile, after)
+        if (futile != null) return refused(AndroidControlError.FAILED, futile, after)
         val app = after.screen.packageName?.let(ports.apps::named)
         val userChooses = plan.letsUserPickApp && app?.isChooser == true
         val screen = if (userChooses) {
@@ -128,13 +129,13 @@ internal class ActionRun(
         } else {
             tools.seen.share(after)
         }
-        return PhoneOutcome.Done(plan.target, screen)
+        return ControlOutcome.Done(plan.target, screen)
     }
 
     private fun Plan.failure(before: Sight, after: Sight): String? {
         val area = scrolled?.element?.area ?: before.display
         return when {
-            action is PhoneAction.Scroll ->
+            action is AndroidAction.Scroll ->
                 AT_THE_END.takeIf {
                     !tools.activity.scrolled &&
                         after.screen.standsStillSince(before.screen, area)
@@ -146,14 +147,14 @@ internal class ActionRun(
         }
     }
 
-    private suspend fun refused(refusal: ActionRefused): PhoneOutcome {
-        val endedMeanwhile = turn.hasBegun && refusal.error == PhoneError.CLOSED
-        val error = if (endedMeanwhile) PhoneError.INTERRUPTED else refusal.error
+    private suspend fun refused(refusal: ActionRefused): ControlOutcome {
+        val endedMeanwhile = turn.hasBegun && refusal.error == AndroidControlError.CLOSED
+        val error = if (endedMeanwhile) AndroidControlError.INTERRUPTED else refusal.error
         return refused(error, refusal.detail, now.takeIf { error in SHOWING_SCREEN })
     }
 
-    private suspend fun refused(error: PhoneError, detail: String?, sight: Sight?) =
-        PhoneOutcome.Refused(error, detail, sight?.let { tools.seen.share(it) })
+    private suspend fun refused(error: AndroidControlError, detail: String?, sight: Sight?) =
+        ControlOutcome.Refused(error, detail, sight?.let { tools.seen.share(it) })
 }
 
 private fun Deed.Launch.isUp(before: Screen, now: Screen) =

@@ -54,7 +54,7 @@ def _emulator(avd: str) -> domain.Emulator:
     return domain.Emulator(avd, pid=4242, console_port=5558, grpc_port=8558)
 
 
-class FakePhone:
+class FakeDriver:
     def __init__(
         self,
         *screens: tuple[domain.Element, ...] | domain.ScreenUnreadableError,
@@ -122,13 +122,13 @@ class FakeClipboard:
         self.text = text
 
 
-class FakeApolloApp(FakePhone):
+class FakeApolloApp(FakeDriver):
     def __init__(self, clipboard: FakeClipboard, hermes: FakeHermes) -> None:
         super().__init__(())
         self._clipboard = clipboard
         self._hermes = hermes
         self._pasted = ""
-        self.page = "phone home screen"
+        self.page = "home screen"
 
     def relaunch_app(self, serial: str) -> None:
         del serial
@@ -161,7 +161,7 @@ class FakeApolloApp(FakePhone):
 
 
 def _controller(
-    phone: FakePhone,
+    driver: FakeDriver,
     emulators: FakeEmulators | None = None,
     clipboard: FakeClipboard | None = None,
     hermes: FakeHermes | None = None,
@@ -169,7 +169,7 @@ def _controller(
     return domain.DeviceController(
         domain.DevicePorts(
             emulators=FakeEmulators("apollo-demo") if emulators is None else emulators,
-            phone=phone,
+            driver=driver,
             clipboard=FakeClipboard() if clipboard is None else clipboard,
             pairing=FakeHermes() if hermes is None else hermes,
             clock=FakeClock(),
@@ -180,7 +180,7 @@ def _controller(
 class TestUp:
     def test_should_return_the_device_once_it_has_booted(self) -> None:
         emulators = FakeEmulators()
-        controller = _controller(FakePhone(boots_after_checks=3), emulators)
+        controller = _controller(FakeDriver(boots_after_checks=3), emulators)
 
         device = controller.up("demo")
 
@@ -192,123 +192,123 @@ class TestUp:
         emulators.has_crashed = True
 
         with pytest.raises(domain.DeviceError, match="not enough disk space"):
-            _controller(FakePhone(boots_after_checks=3), emulators).up("demo")
+            _controller(FakeDriver(boots_after_checks=3), emulators).up("demo")
 
     def test_should_give_up_on_a_boot_that_never_ends(self) -> None:
         with pytest.raises(domain.DeviceError, match="did not boot within 600 s"):
-            _controller(FakePhone(boots_after_checks=10_000)).up("demo")
+            _controller(FakeDriver(boots_after_checks=10_000)).up("demo")
 
     def test_should_refuse_a_device_that_runs_another_android(self) -> None:
         with pytest.raises(domain.DeviceError, match="already runs Android API 36"):
-            _controller(FakePhone(android=36)).up("demo", "31")
+            _controller(FakeDriver(android=36)).up("demo", "31")
 
     def test_should_accept_a_minor_version_of_the_android_that_runs(self) -> None:
-        device = _controller(FakePhone(android=37)).up("demo", "37.0")
+        device = _controller(FakeDriver(android=37)).up("demo", "37.0")
 
         assert device == domain.DeviceInfo("demo", _SERIAL, 37)
 
     def test_should_reject_a_task_id_that_is_no_valid_name(self) -> None:
         with pytest.raises(stack_domain.InvalidTaskIdError):
-            _controller(FakePhone()).up("../demo")
+            _controller(FakeDriver()).up("../demo")
 
 
 class TestInstall:
     def test_should_install_the_apk(self, tmp_path: pathlib.Path) -> None:
         apk = tmp_path / "app.apk"
         apk.touch()
-        phone = FakePhone()
+        driver = FakeDriver()
 
-        _controller(phone).install("demo", apk, should_grant=False)
+        _controller(driver).install("demo", apk, should_grant=False)
 
-        assert phone.installed == [(_SERIAL, "app.apk", False)]
+        assert driver.installed == [(_SERIAL, "app.apk", False)]
 
 
 class TestTap:
     def test_should_prefer_a_whole_label_over_part_of_a_longer_one(self) -> None:
-        phone = FakePhone(
+        driver = FakeDriver(
             (_element("Settings and more", y=1), _element("Settings", y=2)),
         )
 
-        tapped = _controller(phone).tap("demo", "Settings")
+        tapped = _controller(driver).tap("demo", "Settings")
 
         assert tapped == domain.Tapped(
             "demo", _SERIAL, "Settings", domain.Point(100, 2)
         )
-        assert phone.taps == [domain.Point(100, 2)]
+        assert driver.taps == [domain.Point(100, 2)]
 
     @pytest.mark.parametrize("label", ["Weekend 🏔️ trip", "trip\n2 unread", "unread"])
     def test_should_find_one_line_or_part_of_a_label(self, label: str) -> None:
-        phone = FakePhone((_element("Weekend 🏔️ trip\n2 unread", y=7),))
+        driver = FakeDriver((_element("Weekend 🏔️ trip\n2 unread", y=7),))
 
-        _controller(phone).tap("demo", label)
+        _controller(driver).tap("demo", label)
 
-        assert phone.taps == [domain.Point(100, 7)]
+        assert driver.taps == [domain.Point(100, 7)]
 
     def test_should_wait_until_a_moving_button_has_settled(self) -> None:
-        phone = FakePhone(
+        driver = FakeDriver(
             (_element("Send", y=900),),
             (_element("Send", y=500),),
             (_element("Send", y=300),),
         )
 
-        _controller(phone).tap("demo", "Send")
+        _controller(driver).tap("demo", "Send")
 
-        assert phone.taps == [domain.Point(100, 300)]
+        assert driver.taps == [domain.Point(100, 300)]
 
     def test_should_read_again_when_the_screen_could_not_be_read(self) -> None:
-        phone = FakePhone(
+        driver = FakeDriver(
             domain.ScreenUnreadableError("could not get idle state"),
             (_element("Send"),),
         )
 
-        _controller(phone).tap("demo", "Send")
+        _controller(driver).tap("demo", "Send")
 
-        assert phone.taps == [domain.Point(100, 200)]
+        assert driver.taps == [domain.Point(100, 200)]
 
     def test_should_list_what_is_on_screen_when_nothing_carries_the_label(
         self,
     ) -> None:
-        phone = FakePhone((_element("System UI isn't responding"), _element("Wait")))
+        driver = FakeDriver((_element("System UI isn't responding"), _element("Wait")))
 
         with pytest.raises(domain.DeviceError) as raised:
-            _controller(phone).tap("demo", "Send")
+            _controller(driver).tap("demo", "Send")
 
         assert str(raised.value) == (
             "Found nothing to tap labelled 'Send'. "
             "On screen: \"System UI isn't responding\", 'Wait'"
         )
-        assert phone.taps == []
+        assert driver.taps == []
 
     def test_should_ask_which_one_when_several_carry_the_label(self) -> None:
-        phone = FakePhone((_element("Copy", y=1), _element("Copy", y=2)))
+        driver = FakeDriver((_element("Copy", y=1), _element("Copy", y=2)))
 
         with pytest.raises(
             domain.DeviceError,
             match=r"1: 'Copy' at \(100, 1\), 2: 'Copy' at \(100, 2\)",
         ):
-            _controller(phone).tap("demo", "Copy")
+            _controller(driver).tap("demo", "Copy")
 
-        assert phone.taps == []
+        assert driver.taps == []
 
     def test_should_tap_the_chosen_one_of_several(self) -> None:
-        phone = FakePhone((_element("Copy", y=1), _element("Copy", y=2)))
+        driver = FakeDriver((_element("Copy", y=1), _element("Copy", y=2)))
 
-        _controller(phone).tap("demo", "Copy", nth=2)
+        _controller(driver).tap("demo", "Copy", nth=2)
 
-        assert phone.taps == [domain.Point(100, 2)]
+        assert driver.taps == [domain.Point(100, 2)]
 
     def test_should_refuse_a_choice_beyond_the_last_one(self) -> None:
-        phone = FakePhone((_element("Copy"),))
+        driver = FakeDriver((_element("Copy"),))
 
         with pytest.raises(domain.DeviceError, match="no --nth 2"):
-            _controller(phone).tap("demo", "Copy", nth=2)
+            _controller(driver).tap("demo", "Copy", nth=2)
 
     def test_should_refuse_an_empty_label(self) -> None:
         with pytest.raises(stack_domain.InvalidArgumentError):
-            _controller(FakePhone((_element("Copy"),))).tap("demo", " ")
+            _controller(FakeDriver((_element("Copy"),))).tap("demo", " ")
 
     def test_should_say_when_no_device_is_running(self) -> None:
-        controller = _controller(FakePhone(), FakeEmulators("apollo-other"))
+        controller = _controller(FakeDriver(), FakeEmulators("apollo-other"))
 
         with pytest.raises(domain.DeviceError, match="No device is running for 'demo'"):
             controller.tap("demo", "Send")
@@ -321,10 +321,10 @@ class TestPair:
 
         paired = _controller(app, clipboard=clipboard, hermes=hermes).pair("demo")
 
-        assert paired == domain.PairedPhone("demo", _SERIAL, "new-phone")
+        assert paired == domain.PairedDevice("demo", _SERIAL, "new-phone")
         assert app.page == "chats"
 
-    def test_should_say_what_is_on_screen_when_hermes_sees_no_new_phone(self) -> None:
+    def test_should_say_what_is_on_screen_when_hermes_sees_no_new_device(self) -> None:
         clipboard = FakeClipboard()
         app = FakeApolloApp(clipboard, FakeHermes())
 
@@ -336,7 +336,7 @@ class TestCapture:
     def test_should_save_a_screenshot(self, tmp_path: pathlib.Path) -> None:
         output = tmp_path / "home.png"
 
-        saved = _controller(FakePhone()).shot("demo", output)
+        saved = _controller(FakeDriver()).shot("demo", output)
 
         assert saved == domain.SavedFile("demo", _SERIAL, str(output))
         assert output.read_text() == f"screenshot of {_SERIAL}"
@@ -344,7 +344,7 @@ class TestCapture:
     def test_should_record_for_the_given_time(self, tmp_path: pathlib.Path) -> None:
         output = tmp_path / "scroll.mp4"
 
-        _controller(FakePhone()).record("demo", output, 180)
+        _controller(FakeDriver()).record("demo", output, 180)
 
         assert output.read_text() == f"180 s of {_SERIAL}"
 
@@ -352,14 +352,14 @@ class TestCapture:
         self, tmp_path: pathlib.Path
     ) -> None:
         with pytest.raises(stack_domain.InvalidArgumentError, match="not 181"):
-            _controller(FakePhone()).record("demo", tmp_path / "long.mp4", 181)
+            _controller(FakeDriver()).record("demo", tmp_path / "long.mp4", 181)
 
 
 class TestDown:
     def test_should_remove_only_the_device_of_the_task(self) -> None:
         emulators = FakeEmulators("apollo-demo", "apollo-other")
 
-        removed = _controller(FakePhone(), emulators).down("demo")
+        removed = _controller(FakeDriver(), emulators).down("demo")
 
         assert dataclasses.asdict(removed) == {"task_id": "demo", "status": "down"}
         assert set(emulators.running) == {"apollo-other"}

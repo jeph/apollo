@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:apollo/android_control/domain/android_control.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
@@ -8,7 +9,6 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
-import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/shared/value_equality.dart';
 import 'package:meta/meta.dart';
 
@@ -328,8 +328,8 @@ final class const ChatPromptClosedEvent(final String promptId)
   List<Object?> get fields => [promptId];
 }
 
-/// Something Hermes wants from the phone and waits for.
-sealed class const ChatPhoneRequestEvent({
+/// Something Hermes wants from the device and waits for.
+sealed class const ChatDeviceRequestEvent({
   required final String requestId,
   required final String conversationId,
 }) extends ChatGatewayEvent;
@@ -339,41 +339,44 @@ final class const ChatScreenRequestEvent({
   required super.requestId,
   required super.conversationId,
   final bool picture = true,
-}) extends ChatPhoneRequestEvent with ValueEquality {
+}) extends ChatDeviceRequestEvent with ValueEquality {
   @override
   List<Object?> get fields => [requestId, conversationId, picture];
 }
 
-final class const ChatPhoneActionEvent({
+final class const ChatAndroidActionEvent({
   required super.requestId,
   required super.conversationId,
 
   /// Null when Apollo can't tell what to do.
-  required final PhoneAction? action,
-}) extends ChatPhoneRequestEvent;
+  required final AndroidAction? action,
+}) extends ChatDeviceRequestEvent;
 
-abstract interface class PhoneAnswers() {
+abstract interface class DeviceAnswers() {
   Future<void> shareScreen(String requestId, SharedScreen screen);
 
   Future<void> refuseScreen(String requestId, ScreenCaptureFailure reason);
 
-  Future<void> reportPhoneAction(String requestId, PhoneActionResult result);
-
-  Future<void> reportPhoneFailure(
+  Future<void> reportAndroidAction(
     String requestId,
-    PhoneControlFailure failure,
+    AndroidActionResult result,
+  );
+
+  Future<void> reportAndroidFailure(
+    String requestId,
+    AndroidControlFailure failure,
   );
 }
 
 /// The requests come in after everything Hermes sent before them has had its
 /// effect on the chats.
-abstract interface class PhoneRequests() {
-  Stream<ChatPhoneRequestEvent> get phoneRequests;
+abstract interface class DeviceRequests() {
+  Stream<ChatDeviceRequestEvent> get deviceRequests;
 
   /// Fires when Hermes gave up on every request it made so far.
   Stream<void> get connectionLosses;
 
-  PhoneAnswers get phoneAnswers;
+  DeviceAnswers get deviceAnswers;
 }
 
 abstract interface class PushChannel() {
@@ -388,13 +391,13 @@ abstract interface class PushChannel() {
   Future<void> clearPush();
 }
 
-/// What the phone shows of the chats, and what Hermes may use it for.
+/// What the device shows of the chats, and what Hermes may use it for.
 @immutable
 final class const VisibleChats({
   required final String? conversationId,
   required final Set<String> previews,
   final String? screenConversationId,
-  final bool canControlPhone = false,
+  final bool canControlAndroid = false,
   final String? tellingConversationId,
 });
 
@@ -408,7 +411,7 @@ abstract interface class CallInChat() {
   void followTyped(OutboxMessage message);
 }
 
-abstract interface class ChatGatewayClient() implements PhoneAnswers {
+abstract interface class ChatGatewayClient() implements DeviceAnswers {
   void setAwaitingReply({required bool awaiting});
 
   /// Closes the connection within seconds if Hermes can no longer be reached.

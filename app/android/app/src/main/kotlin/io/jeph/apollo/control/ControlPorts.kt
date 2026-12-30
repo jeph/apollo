@@ -1,6 +1,6 @@
 package io.jeph.apollo.control
 
-internal interface PhoneEyes {
+internal interface DeviceEyes {
     /** Nothing is read and no events come in unless this is on. */
     fun watch(on: Boolean)
 
@@ -10,11 +10,11 @@ internal interface PhoneEyes {
     suspend fun mayHideScreen(packages: Set<String>): Boolean
 }
 
-internal fun interface PhoneHands {
+internal fun interface DeviceHands {
     suspend fun perform(deed: Deed): Attempt
 }
 
-internal interface PhoneApps {
+internal interface DeviceApps {
     suspend fun launchable(): List<InstalledApp>
 
     suspend fun handling(link: SafeLink): LinkHandler?
@@ -43,8 +43,8 @@ internal interface ControlDisplay {
     suspend fun clear(point: ScreenPoint): Boolean
 }
 
-internal interface PhonePresence {
-    /** Whether the user has the phone unlocked and is in another app than Apollo. */
+internal interface DevicePresence {
+    /** Whether the user has the device unlocked and is in another app than Apollo. */
     val isAway: Boolean
 
     /** Returns whether Apollo's sheet is off the screen. */
@@ -52,10 +52,10 @@ internal interface PhonePresence {
 }
 
 internal class ControlPorts(
-    val eyes: PhoneEyes,
-    val hands: PhoneHands,
-    val apps: PhoneApps,
+    val eyes: DeviceEyes,
+    val hands: DeviceHands,
+    val apps: DeviceApps,
     val display: ControlDisplay,
-    val camera: PhoneCamera,
-    val presence: PhonePresence
+    val camera: DeviceCamera,
+    val presence: DevicePresence
 )

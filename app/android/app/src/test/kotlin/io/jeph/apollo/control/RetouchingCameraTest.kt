@@ -14,10 +14,10 @@ private val BUBBLE = ScreenArea(930, 1600, 1080, 1750)
 private val KEYBOARD_AREA = ScreenArea(0, 1500, 1080, 2400)
 private val DIALOG_AREA = ScreenArea(100, 1000, 980, 1700)
 private val RETOUCHED = Jpeg(byteArrayOf(1))
-private val MAIL = ShownWindow(1, "com.mail", phone, 1, Kind.ACTIVITY, isFocused = true)
+private val MAIL = ShownWindow(1, "com.mail", fullScreen, 1, Kind.ACTIVITY, isFocused = true)
 private val DIALOG = ShownWindow(2, "com.mail", DIALOG_AREA, 2, Kind.ACTIVITY, isFocused = true)
 private val KEYBOARD = ShownWindow(3, "com.keyboard", KEYBOARD_AREA, 3, Kind.KEYBOARD)
-private val SHEET = ShownWindow(4, "io.jeph.apollo", phone, 4, Kind.OTHER, isFocused = true)
+private val SHEET = ShownWindow(4, "io.jeph.apollo", fullScreen, 4, Kind.OTHER, isFocused = true)
 
 private class FakeParts(vararg shown: ShownWindow) : CameraParts<String> {
     var shown = shown.toList()
@@ -57,7 +57,7 @@ class RetouchingCameraTest {
 
         val picture = parts.camera().take()
 
-        val mail = Layer("window 1", phone)
+        val mail = Layer("window 1", fullScreen)
         val dialog = Layer("window 2", DIALOG_AREA)
         val keyboard = Layer("window 3", KEYBOARD_AREA)
         assertEquals(ScreenPicture(RETOUCHED, "Mail"), picture)
@@ -120,7 +120,7 @@ class RetouchingCameraTest {
 
         assertEquals(ScreenPicture(RETOUCHED, "Mail"), picture)
         assertEquals(
-            listOf(listOf(Patch(MOVED_BAR, listOf(Layer("window 1", phone))))),
+            listOf(listOf(Patch(MOVED_BAR, listOf(Layer("window 1", fullScreen))))),
             parts.developed
         )
     }
@@ -135,7 +135,7 @@ class RetouchingCameraTest {
 
         assertEquals(ScreenPicture(RETOUCHED, "Mail"), picture)
         assertEquals(
-            listOf(listOf(Patch(BUBBLE, listOf(Layer("window 1", phone))))),
+            listOf(listOf(Patch(BUBBLE, listOf(Layer("window 1", fullScreen))))),
             parts.developed
         )
     }
@@ -143,12 +143,12 @@ class RetouchingCameraTest {
     @Test
     fun shouldNeverShowAWindowThatMayBeApollos() = runTest {
         val own = ShownWindow(4, "io.jeph.apollo", DIALOG_AREA, 4, Kind.PANEL)
-        val unknown = ShownWindow(5, null, phone, 5, Kind.PANEL)
+        val unknown = ShownWindow(5, null, fullScreen, 5, Kind.PANEL)
         val parts = FakeParts(MAIL, own, unknown)
 
         val _ = parts.camera().take()
 
-        val mail = listOf(Layer("window 1", phone))
+        val mail = listOf(Layer("window 1", fullScreen))
         assertEquals(
             listOf(listOf(Patch(BAR, mail), Patch(DIALOG_AREA, mail))),
             parts.developed
@@ -164,7 +164,7 @@ class RetouchingCameraTest {
 
         assertEquals(ScreenPicture(RETOUCHED, "Mail"), picture)
         assertEquals(
-            listOf(listOf(Patch(MOVED_BAR, listOf(Layer("window 1", phone))))),
+            listOf(listOf(Patch(MOVED_BAR, listOf(Layer("window 1", fullScreen))))),
             parts.developed
         )
     }
@@ -183,7 +183,7 @@ class RetouchingCameraTest {
     @Test
     fun shouldNotPictureApolloItself() = runTest {
         val parts = FakeParts(
-            ShownWindow(1, "io.jeph.apollo", phone, 1, Kind.ACTIVITY, isFocused = true)
+            ShownWindow(1, "io.jeph.apollo", fullScreen, 1, Kind.ACTIVITY, isFocused = true)
         )
 
         val picture = parts.camera().take()

@@ -13,6 +13,8 @@ import pytest
 from tests.chat import fakes, messages, stubs
 from tests.chat import hermes_platform as hermes
 
+from apollo_plugin.android_control import domain as android_domain
+from apollo_plugin.android_control import service as android_service
 from apollo_plugin.chat import (
     attachments,
     event_broadcaster,
@@ -22,8 +24,6 @@ from apollo_plugin.chat import (
 )
 from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.live import call_context as live_context
-from apollo_plugin.phone import domain as phone_domain
-from apollo_plugin.phone import service as phone_service
 from apollo_plugin.screen import domain as screen_domain
 from apollo_plugin.screen import notes as screen_notes
 from apollo_plugin.shared import session_requests
@@ -260,7 +260,7 @@ def _create_test_adapter(
     *,
     relay_url: str | None = "wss://r.example",
     screens: screen_domain.ScreenService = stubs.UNUSED,
-    phone: phone_service.PhoneControlService = stubs.UNUSED,
+    android_control: android_service.AndroidControlService = stubs.UNUSED,
 ) -> tuple[Any, _FakeGatewaySession, fakes.RecordingPublisher, list[bool]]:
     fake_session = _FakeGatewaySession()
     publisher = fakes.RecordingPublisher()
@@ -302,7 +302,7 @@ def _create_test_adapter(
             turn_hook_bridge=hermes_turn_hooks.HermesTurnHookBridge(),
             close_resources=_close,
             screens=screens,
-            phone=phone,
+            android_control=android_control,
         )
 
     symbols = hermes_platform_adapter.HermesPlatformSymbols(
@@ -384,32 +384,32 @@ class TestHermesPlatformAdapter:
             None,
         )
 
-    async def test_should_control_the_phone_from_a_tool_thread_only_while_connected(
+    async def test_should_control_the_device_from_a_tool_thread_only_while_connected(
         self,
     ) -> None:
-        action = phone_domain.PressKey(phone_domain.PhoneKey.HOME)
+        action = android_domain.PressKey(android_domain.AndroidKey.HOME)
         permit = session_requests.SendPermit()
-        report = phone_domain.Report(app="Launcher")
+        report = android_domain.Report(app="Launcher")
 
         async def _act(
             conversation_id: str,
-            requested: phone_domain.Action,
+            requested: android_domain.Action,
             given: session_requests.SendPermit,
-        ) -> phone_domain.Report:
+        ) -> android_domain.Report:
             assert (conversation_id, requested, given) == ("trip", action, permit)
             return report
 
-        phone: Any = types.SimpleNamespace(act=_act)
-        adapter, _, _, _ = _create_test_adapter(phone=phone)
+        android_control: Any = types.SimpleNamespace(act=_act)
+        adapter, _, _, _ = _create_test_adapter(android_control=android_control)
 
-        before = adapter.control_phone("trip", action, permit)
+        before = adapter.control_android("trip", action, permit)
         await adapter.connect()
         during = await asyncio.to_thread(
-            lambda: adapter.control_phone("trip", action, permit).result(timeout=5)
+            lambda: adapter.control_android("trip", action, permit).result(timeout=5)
         )
         await adapter.disconnect()
 
-        assert (before, during, adapter.control_phone("trip", action, permit)) == (
+        assert (before, during, adapter.control_android("trip", action, permit)) == (
             None,
             report,
             None,
@@ -422,7 +422,7 @@ class TestHermesPlatformAdapter:
 
         assert adapter.handlers_wired is True
 
-    async def test_should_remember_what_the_phone_offered_with_each_message(
+    async def test_should_remember_what_the_device_offered_with_each_message(
         self,
     ) -> None:
         adapter, _, _, _ = _create_test_adapter()
@@ -430,7 +430,7 @@ class TestHermesPlatformAdapter:
         await adapter.connect()
         adapter.set_message_handler(object())
         sender = chat_domain.AuthenticatedSender("dev-1", "Phone")
-        for message_id, can_show_screen, can_control_phone in (
+        for message_id, can_show_screen, can_control_android in (
             ("controlled", True, True),
             ("phone", True, False),
             ("desktop", False, False),
@@ -443,7 +443,7 @@ class TestHermesPlatformAdapter:
                     "What is this?",
                     sender,
                     can_show_screen=can_show_screen,
-                    can_control_phone=can_control_phone,
+                    can_control_android=can_control_android,
                 )
             )
 
@@ -987,7 +987,7 @@ class TestHermesBusyInput:
 
 
 _FIRST = "Find me a train"
-_PHONE = chat_domain.AuthenticatedSender("dev-1", "Phone")
+_SENDER = chat_domain.AuthenticatedSender("dev-1", "Phone")
 _WORDS = "Also check the weather — /please"
 
 
@@ -1080,12 +1080,12 @@ class _BusyGateway:
     async def say(self, message_id: str, text: str) -> chat_domain.SendMessageResult:
         return await self.chat.send_message(
             chat_domain.InboundChatMessage(
-                "conv-1", message_id, text, _PHONE, from_live=True
+                "conv-1", message_id, text, _SENDER, from_live=True
             )
         )
 
     async def stop(self) -> bool:
-        return await self.chat.stop_turn("conv-1", sender=_PHONE)
+        return await self.chat.stop_turn("conv-1", sender=_SENDER)
 
     def _queue(self, event: _FakeMessageEvent) -> None:
         self.queued.append(event)
@@ -1119,10 +1119,10 @@ def _message(
         "conv-1",
         message_id,
         text,
-        _PHONE,
+        _SENDER,
         from_live=from_live,
         can_show_screen=has_access,
-        can_control_phone=has_access,
+        can_control_android=has_access,
         call_context=spoken,
     )
 
@@ -1208,7 +1208,7 @@ class TestLiveRequests:
             for event in gateway.publisher.messages
         ] == [(1, "Take the 9:40", True), (2, "By bus", False)]
 
-    async def test_should_tell_hermes_that_the_phone_came_within_reach(
+    async def test_should_tell_hermes_that_the_device_came_within_reach(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         gateway = _BusyGateway(monkeypatch)

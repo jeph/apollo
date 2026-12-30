@@ -104,7 +104,7 @@ class _Calls:
         async with self.places:
             recording = await performance.Performance(
                 case,
-                webrtc_adapter.AiortcPhone(exchange, self.speech),
+                webrtc_adapter.AiortcCallClient(exchange, self.speech),
                 delivery_adapter.AppDelivery(self.judge.was_told),
                 now=time.monotonic,
                 sleep=asyncio.sleep,

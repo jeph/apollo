@@ -9,18 +9,18 @@ from typing import TYPE_CHECKING, Protocol, TypeAlias, TypeVar
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from apollo_plugin.android_control import domain as android_domain
     from apollo_plugin.chat import attachments as media
     from apollo_plugin.chat import search, talk
     from apollo_plugin.live import call_context as live_context
     from apollo_plugin.live import domain as live_domain
-    from apollo_plugin.phone import domain as phone_domain
     from apollo_plugin.screen import domain as screen_domain
 
 _HandlerT = TypeVar("_HandlerT")
 _RequestT = TypeVar("_RequestT")
 _ResponseT = TypeVar("_ResponseT")
 
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 2
 MAX_DEVICE_NAME_LENGTH = 128
 
 EVENT_TURN = "turn"
@@ -37,7 +37,7 @@ EVENT_INBOX = "inbox"
 EVENT_PROMPT = "prompt"
 EVENT_PROMPT_CLOSED = "prompt_closed"
 EVENT_SCREEN_REQUEST = "screen_request"
-EVENT_PHONE_ACTION = "phone_action"
+EVENT_ANDROID_ACTION = "android_action"
 EVENT_SYNCED = "synced"
 
 
@@ -124,7 +124,7 @@ class SendRequest:
     inbox_card_id: int | None = None
     attachments: tuple[media.Upload, ...] = ()
     can_show_screen: bool = False
-    can_control_phone: bool = False
+    can_control_android: bool = False
     from_live: bool = False
     was_typed: bool = False
     call_context: tuple[live_context.SpokenTurn, ...] = ()
@@ -375,9 +375,9 @@ class ShareScreenRequest:
 
 
 @dataclasses.dataclass(frozen=True)
-class ReportPhoneActionRequest:
+class ReportAndroidActionRequest:
     request_id: str
-    report: phone_domain.Report
+    report: android_domain.Report
 
 
 @dataclasses.dataclass(frozen=True)
@@ -611,12 +611,12 @@ class SessionVisibility:
     conversation_id: str | None = None
     previews: frozenset[str] = frozenset()
     screen_conversation_id: str | None = None
-    can_control_phone: bool = False
+    can_control_android: bool = False
     telling_conversation_id: str | None = None
 
     @property
     def controlled_conversation_id(self) -> str | None:
-        return self.screen_conversation_id if self.can_control_phone else None
+        return self.screen_conversation_id if self.can_control_android else None
 
 
 class RequestObserver(Protocol):
@@ -663,7 +663,7 @@ class RpcHandlers:
     clear_push: Handler[ClearPushRequest, None] | None = None
     ack: Handler[AckRequest, None] | None = None
     share_screen: SessionHandler[ShareScreenRequest] | None = None
-    report_phone_action: SessionHandler[ReportPhoneActionRequest] | None = None
+    report_android_action: SessionHandler[ReportAndroidActionRequest] | None = None
     start_live: Handler[StartLiveRequest, StartLiveResponse] | None = None
     live_status: Handler[LiveStatusRequest, LiveStatusResponse] | None = None
     check_telling: Handler[CheckTellingRequest, CheckTellingResponse] | None = None

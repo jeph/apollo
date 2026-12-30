@@ -1928,18 +1928,18 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
       'CHECK ("can_show_screen" IN (0, 1))',
     ),
   );
-  static const VerificationMeta _canControlPhoneMeta = const VerificationMeta(
-    'canControlPhone',
+  static const VerificationMeta _canControlAndroidMeta = const VerificationMeta(
+    'canControlAndroid',
   );
   @override
-  late final GeneratedColumn<bool> canControlPhone = GeneratedColumn<bool>(
-    'can_control_phone',
+  late final GeneratedColumn<bool> canControlAndroid = GeneratedColumn<bool>(
+    'can_control_android',
     aliasedName,
     false,
     type: DriftSqlType.bool,
     requiredDuringInsert: true,
     defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'CHECK ("can_control_phone" IN (0, 1))',
+      'CHECK ("can_control_android" IN (0, 1))',
     ),
   );
   static const VerificationMeta _fromLiveMeta = const VerificationMeta(
@@ -2054,7 +2054,7 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
     conversationId,
     inboxCardId,
     canShowScreen,
-    canControlPhone,
+    canControlAndroid,
     fromLive,
     wasTyped,
     callContextJson,
@@ -2119,16 +2119,16 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
     } else if (isInserting) {
       context.missing(_canShowScreenMeta);
     }
-    if (data.containsKey('can_control_phone')) {
+    if (data.containsKey('can_control_android')) {
       context.handle(
-        _canControlPhoneMeta,
-        canControlPhone.isAcceptableOrUnknown(
-          data['can_control_phone']!,
-          _canControlPhoneMeta,
+        _canControlAndroidMeta,
+        canControlAndroid.isAcceptableOrUnknown(
+          data['can_control_android']!,
+          _canControlAndroidMeta,
         ),
       );
     } else if (isInserting) {
-      context.missing(_canControlPhoneMeta);
+      context.missing(_canControlAndroidMeta);
     }
     if (data.containsKey('from_live')) {
       context.handle(
@@ -2238,9 +2238,9 @@ class $OutboxMessagesTableTable extends OutboxMessagesTable
         DriftSqlType.bool,
         data['${effectivePrefix}can_show_screen'],
       )!,
-      canControlPhone: attachedDatabase.typeMapping.read(
+      canControlAndroid: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
-        data['${effectivePrefix}can_control_phone'],
+        data['${effectivePrefix}can_control_android'],
       )!,
       fromLive: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
@@ -2293,7 +2293,7 @@ class OutboxMessageRow extends DataClass
   final String conversationId;
   final int? inboxCardId;
   final bool canShowScreen;
-  final bool canControlPhone;
+  final bool canControlAndroid;
   final bool fromLive;
   final bool wasTyped;
   final String? callContextJson;
@@ -2308,7 +2308,7 @@ class OutboxMessageRow extends DataClass
     required this.conversationId,
     this.inboxCardId,
     required this.canShowScreen,
-    required this.canControlPhone,
+    required this.canControlAndroid,
     required this.fromLive,
     required this.wasTyped,
     this.callContextJson,
@@ -2328,7 +2328,7 @@ class OutboxMessageRow extends DataClass
       map['inbox_card_id'] = Variable<int>(inboxCardId);
     }
     map['can_show_screen'] = Variable<bool>(canShowScreen);
-    map['can_control_phone'] = Variable<bool>(canControlPhone);
+    map['can_control_android'] = Variable<bool>(canControlAndroid);
     map['from_live'] = Variable<bool>(fromLive);
     map['was_typed'] = Variable<bool>(wasTyped);
     if (!nullToAbsent || callContextJson != null) {
@@ -2353,7 +2353,7 @@ class OutboxMessageRow extends DataClass
           ? const Value.absent()
           : Value(inboxCardId),
       canShowScreen: Value(canShowScreen),
-      canControlPhone: Value(canControlPhone),
+      canControlAndroid: Value(canControlAndroid),
       fromLive: Value(fromLive),
       wasTyped: Value(wasTyped),
       callContextJson: callContextJson == null && nullToAbsent
@@ -2380,7 +2380,7 @@ class OutboxMessageRow extends DataClass
       conversationId: serializer.fromJson<String>(json['conversationId']),
       inboxCardId: serializer.fromJson<int?>(json['inboxCardId']),
       canShowScreen: serializer.fromJson<bool>(json['canShowScreen']),
-      canControlPhone: serializer.fromJson<bool>(json['canControlPhone']),
+      canControlAndroid: serializer.fromJson<bool>(json['canControlAndroid']),
       fromLive: serializer.fromJson<bool>(json['fromLive']),
       wasTyped: serializer.fromJson<bool>(json['wasTyped']),
       callContextJson: serializer.fromJson<String?>(json['callContextJson']),
@@ -2400,7 +2400,7 @@ class OutboxMessageRow extends DataClass
       'conversationId': serializer.toJson<String>(conversationId),
       'inboxCardId': serializer.toJson<int?>(inboxCardId),
       'canShowScreen': serializer.toJson<bool>(canShowScreen),
-      'canControlPhone': serializer.toJson<bool>(canControlPhone),
+      'canControlAndroid': serializer.toJson<bool>(canControlAndroid),
       'fromLive': serializer.toJson<bool>(fromLive),
       'wasTyped': serializer.toJson<bool>(wasTyped),
       'callContextJson': serializer.toJson<String?>(callContextJson),
@@ -2418,7 +2418,7 @@ class OutboxMessageRow extends DataClass
     String? conversationId,
     Value<int?> inboxCardId = const Value.absent(),
     bool? canShowScreen,
-    bool? canControlPhone,
+    bool? canControlAndroid,
     bool? fromLive,
     bool? wasTyped,
     Value<String?> callContextJson = const Value.absent(),
@@ -2433,7 +2433,7 @@ class OutboxMessageRow extends DataClass
     conversationId: conversationId ?? this.conversationId,
     inboxCardId: inboxCardId.present ? inboxCardId.value : this.inboxCardId,
     canShowScreen: canShowScreen ?? this.canShowScreen,
-    canControlPhone: canControlPhone ?? this.canControlPhone,
+    canControlAndroid: canControlAndroid ?? this.canControlAndroid,
     fromLive: fromLive ?? this.fromLive,
     wasTyped: wasTyped ?? this.wasTyped,
     callContextJson: callContextJson.present
@@ -2462,9 +2462,9 @@ class OutboxMessageRow extends DataClass
       canShowScreen: data.canShowScreen.present
           ? data.canShowScreen.value
           : this.canShowScreen,
-      canControlPhone: data.canControlPhone.present
-          ? data.canControlPhone.value
-          : this.canControlPhone,
+      canControlAndroid: data.canControlAndroid.present
+          ? data.canControlAndroid.value
+          : this.canControlAndroid,
       fromLive: data.fromLive.present ? data.fromLive.value : this.fromLive,
       wasTyped: data.wasTyped.present ? data.wasTyped.value : this.wasTyped,
       callContextJson: data.callContextJson.present
@@ -2494,7 +2494,7 @@ class OutboxMessageRow extends DataClass
           ..write('conversationId: $conversationId, ')
           ..write('inboxCardId: $inboxCardId, ')
           ..write('canShowScreen: $canShowScreen, ')
-          ..write('canControlPhone: $canControlPhone, ')
+          ..write('canControlAndroid: $canControlAndroid, ')
           ..write('fromLive: $fromLive, ')
           ..write('wasTyped: $wasTyped, ')
           ..write('callContextJson: $callContextJson, ')
@@ -2514,7 +2514,7 @@ class OutboxMessageRow extends DataClass
     conversationId,
     inboxCardId,
     canShowScreen,
-    canControlPhone,
+    canControlAndroid,
     fromLive,
     wasTyped,
     callContextJson,
@@ -2533,7 +2533,7 @@ class OutboxMessageRow extends DataClass
           other.conversationId == this.conversationId &&
           other.inboxCardId == this.inboxCardId &&
           other.canShowScreen == this.canShowScreen &&
-          other.canControlPhone == this.canControlPhone &&
+          other.canControlAndroid == this.canControlAndroid &&
           other.fromLive == this.fromLive &&
           other.wasTyped == this.wasTyped &&
           other.callContextJson == this.callContextJson &&
@@ -2550,7 +2550,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
   final Value<String> conversationId;
   final Value<int?> inboxCardId;
   final Value<bool> canShowScreen;
-  final Value<bool> canControlPhone;
+  final Value<bool> canControlAndroid;
   final Value<bool> fromLive;
   final Value<bool> wasTyped;
   final Value<String?> callContextJson;
@@ -2566,7 +2566,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     this.conversationId = const Value.absent(),
     this.inboxCardId = const Value.absent(),
     this.canShowScreen = const Value.absent(),
-    this.canControlPhone = const Value.absent(),
+    this.canControlAndroid = const Value.absent(),
     this.fromLive = const Value.absent(),
     this.wasTyped = const Value.absent(),
     this.callContextJson = const Value.absent(),
@@ -2583,7 +2583,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     required String conversationId,
     this.inboxCardId = const Value.absent(),
     required bool canShowScreen,
-    required bool canControlPhone,
+    required bool canControlAndroid,
     required bool fromLive,
     required bool wasTyped,
     this.callContextJson = const Value.absent(),
@@ -2597,7 +2597,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
   }) : clientMessageId = Value(clientMessageId),
        conversationId = Value(conversationId),
        canShowScreen = Value(canShowScreen),
-       canControlPhone = Value(canControlPhone),
+       canControlAndroid = Value(canControlAndroid),
        fromLive = Value(fromLive),
        wasTyped = Value(wasTyped),
        content = Value(content),
@@ -2610,7 +2610,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     Expression<String>? conversationId,
     Expression<int>? inboxCardId,
     Expression<bool>? canShowScreen,
-    Expression<bool>? canControlPhone,
+    Expression<bool>? canControlAndroid,
     Expression<bool>? fromLive,
     Expression<bool>? wasTyped,
     Expression<String>? callContextJson,
@@ -2627,7 +2627,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
       if (conversationId != null) 'conversation_id': conversationId,
       if (inboxCardId != null) 'inbox_card_id': inboxCardId,
       if (canShowScreen != null) 'can_show_screen': canShowScreen,
-      if (canControlPhone != null) 'can_control_phone': canControlPhone,
+      if (canControlAndroid != null) 'can_control_android': canControlAndroid,
       if (fromLive != null) 'from_live': fromLive,
       if (wasTyped != null) 'was_typed': wasTyped,
       if (callContextJson != null) 'call_context_json': callContextJson,
@@ -2646,7 +2646,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     Value<String>? conversationId,
     Value<int?>? inboxCardId,
     Value<bool>? canShowScreen,
-    Value<bool>? canControlPhone,
+    Value<bool>? canControlAndroid,
     Value<bool>? fromLive,
     Value<bool>? wasTyped,
     Value<String?>? callContextJson,
@@ -2663,7 +2663,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
       conversationId: conversationId ?? this.conversationId,
       inboxCardId: inboxCardId ?? this.inboxCardId,
       canShowScreen: canShowScreen ?? this.canShowScreen,
-      canControlPhone: canControlPhone ?? this.canControlPhone,
+      canControlAndroid: canControlAndroid ?? this.canControlAndroid,
       fromLive: fromLive ?? this.fromLive,
       wasTyped: wasTyped ?? this.wasTyped,
       callContextJson: callContextJson ?? this.callContextJson,
@@ -2692,8 +2692,8 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
     if (canShowScreen.present) {
       map['can_show_screen'] = Variable<bool>(canShowScreen.value);
     }
-    if (canControlPhone.present) {
-      map['can_control_phone'] = Variable<bool>(canControlPhone.value);
+    if (canControlAndroid.present) {
+      map['can_control_android'] = Variable<bool>(canControlAndroid.value);
     }
     if (fromLive.present) {
       map['from_live'] = Variable<bool>(fromLive.value);
@@ -2735,7 +2735,7 @@ class OutboxMessagesTableCompanion extends UpdateCompanion<OutboxMessageRow> {
           ..write('conversationId: $conversationId, ')
           ..write('inboxCardId: $inboxCardId, ')
           ..write('canShowScreen: $canShowScreen, ')
-          ..write('canControlPhone: $canControlPhone, ')
+          ..write('canControlAndroid: $canControlAndroid, ')
           ..write('fromLive: $fromLive, ')
           ..write('wasTyped: $wasTyped, ')
           ..write('callContextJson: $callContextJson, ')

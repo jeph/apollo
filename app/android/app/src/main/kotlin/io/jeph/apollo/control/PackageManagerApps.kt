@@ -9,7 +9,7 @@ import kotlinx.coroutines.withContext
 internal class PackageManagerApps(
     private val packages: PackageManager,
     private val reading: CoroutineDispatcher
-) : PhoneApps {
+) : DeviceApps {
     override suspend fun launchable(): List<InstalledApp> = withContext(reading) {
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         packages.queryIntentActivities(launcher, 0).map { found ->

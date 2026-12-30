@@ -21,7 +21,7 @@ private val HEADSETS = setOf(
     AudioDeviceInfo.TYPE_HEARING_AID
 )
 
-/** Heard only in the headset, as nobody looks at the phone. */
+/** Heard only in the headset, as nobody looks at the screen. */
 internal class HeadsetSounds(private val context: Context) {
     private val audio = requireNotNull(context.getSystemService(AudioManager::class.java))
     private val main = Handler(Looper.getMainLooper())

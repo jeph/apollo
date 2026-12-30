@@ -23,7 +23,7 @@ Future<GatewaySessionCheck> _verify({int? closeCode, Uint8List? reply}) async {
 
 void main() {
   group('RpcPairingGatewayConnector', () {
-    test('should report a phone that Hermes refuses as revoked', () async {
+    test('should report a device that Hermes refuses as revoked', () async {
       expect(
         await _verify(closeCode: relayCloseCodeAppRefused),
         isA<GatewayRevoked>(),

@@ -15,7 +15,7 @@ internal enum class LiveLook(val lit: Boolean = true) {
 
 /**
  * What the bubble shows during a Live call. It is only gray [isOnHold], when something else has the
- * phone's sound and the voice can't talk either.
+ * device's sound and the voice can't talk either.
  */
 internal data class BubbleLook(
     val look: LiveLook,

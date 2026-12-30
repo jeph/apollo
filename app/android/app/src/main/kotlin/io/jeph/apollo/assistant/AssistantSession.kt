@@ -42,7 +42,7 @@ internal class AssistantSession(context: Context, private val app: ApolloApplica
 
     override fun onPrepareShow(args: Bundle?, showFlags: Int) {
         if (args.isCapture) return look.prepare()
-        target = keyguard.phoneLock.gestureTarget(host.inApp)
+        target = keyguard.deviceLock.gestureTarget(host.inApp)
         setUiEnabled(target != GestureTarget.APP)
         if (!host.openings.open) {
             captures.leaveStage()

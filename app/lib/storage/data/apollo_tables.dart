@@ -122,7 +122,7 @@ class OutboxMessagesTable() extends Table {
 
   BoolColumn get canShowScreen => boolean()();
 
-  BoolColumn get canControlPhone => boolean()();
+  BoolColumn get canControlAndroid => boolean()();
 
   BoolColumn get fromLive => boolean()();
 

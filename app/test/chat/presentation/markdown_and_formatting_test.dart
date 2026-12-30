@@ -163,7 +163,7 @@ void main() {
 
     testWidgets(
       'should render rich Markdown, syntax-highlighted code blocks with copy, '
-      'and wide tables without overflow on a narrow phone',
+      'and wide tables without overflow on a narrow screen',
       (tester) async {
         final copied = recordClipboard(tester);
 

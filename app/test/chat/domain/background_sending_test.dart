@@ -153,7 +153,7 @@ void main() {
       );
     });
 
-    test('should stop when the phone is unpaired', () async {
+    test('should stop when the device is unpaired', () async {
       await startSending('Look at this video');
       await leave();
       await waitFor(defaultBackgroundDisconnectDelay);

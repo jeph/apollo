@@ -25,13 +25,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/android_control_fakes.dart';
 import '../../support/appearance_fakes.dart';
 import '../../support/assistant_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/chat_widget_helpers.dart';
 import '../../support/live_fakes.dart';
 import '../../support/pairing_fakes.dart';
-import '../../support/phone_control_fakes.dart';
 
 Widget _buildApp({
   required PairingController pairingController,
@@ -178,8 +178,8 @@ void main() {
         appearance: AppearanceController(
           repository: MemoryAppearanceRepository(),
         ),
-        phoneControl: FakePhoneControl(),
-        phoneControlPreferences: MemoryPhoneControlPreferencesRepository(),
+        androidControl: FakeAndroidControl(),
+        androidControlPreferences: MemoryAndroidControlPreferencesRepository(),
         live: await idleLive(platform, chatStack.service),
         autoDismiss: await memoryAutoDismiss(),
         startTimer: Timer.new,
@@ -202,9 +202,9 @@ void main() {
             bubble: bubble,
             autoDismiss: await memoryAutoDismiss(),
             live: await memoryLiveSettings(),
-            phoneControl: (
-              platform: FakePhoneControl(),
-              preferences: MemoryPhoneControlPreferencesRepository(),
+            androidControl: (
+              platform: FakeAndroidControl(),
+              preferences: MemoryAndroidControlPreferencesRepository(),
             ),
           ),
           bubbles: bubbles,
@@ -283,7 +283,10 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(find.text('Paired with Hermes'), findsOneWidget);
-          expect(find.textContaining('phone'), findsNothing);
+          expect(
+            find.textContaining(RegExp('this device', caseSensitive: false)),
+            findsNothing,
+          );
           expect(repo.stored?.relayHostLabel, 'relay.example.com');
           expect(editor.controller.text, isEmpty);
         },
@@ -416,8 +419,8 @@ void main() {
       );
 
       testWidgets(
-        'should return to code entry when Hermes refuses this phone, even if '
-        'it was offline before',
+        'should return to code entry when Hermes refuses this computer, even '
+        'if it was offline before',
         (tester) async {
           chatStack.gatewayClient.connectError =
               const ChatGatewayUnavailableException('offline');
@@ -459,7 +462,10 @@ void main() {
           );
           await settleLiveStreams(tester);
           expect(find.textContaining('no longer paired'), findsOneWidget);
-          expect(find.textContaining('phone'), findsNothing);
+          expect(
+            find.textContaining(RegExp('this device', caseSensitive: false)),
+            findsNothing,
+          );
           await tester.enterText(find.byType(TextField), 'private');
           final erase = find.text('Erase conversations on this computer');
           await tester.ensureVisible(erase);
@@ -643,11 +649,11 @@ void main() {
 
         expect(chatStack.gatewayClient.connectedTargets, hasLength(1));
         expect(connector.verifications, 0);
-        expect(find.text('This phone is no longer paired'), findsOneWidget);
+        expect(find.text('This device is no longer paired'), findsOneWidget);
         expect(find.text('Pair again'), findsOneWidget);
-        expect(find.text('Erase conversations on this phone'), findsOneWidget);
+        expect(find.text('Erase conversations on this device'), findsOneWidget);
 
-        await tester.tap(find.text('Erase conversations on this phone'));
+        await tester.tap(find.text('Erase conversations on this device'));
         await settleLiveStreams(tester);
 
         expect(repo.stored, isNull);
@@ -680,7 +686,7 @@ void main() {
         await settleLiveStreams(tester);
         expect(chatStack.gatewayClient.connectedTargets, hasLength(1));
         expect(connector.verifications, 0);
-        expect(find.text('This phone is no longer paired'), findsNothing);
+        expect(find.text('This device is no longer paired'), findsNothing);
 
         await tester.tap(find.byTooltip('Settings'));
         await tester.pumpAndSettle();
@@ -712,7 +718,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(connector.verifications, 1);
-      expect(find.text('This phone is no longer paired'), findsOneWidget);
+      expect(find.text('This device is no longer paired'), findsOneWidget);
     });
 
     testWidgets('should find out while connecting that Hermes is too new and '
@@ -786,7 +792,7 @@ void main() {
       await tester.ensureVisible(back);
       await tester.tap(back);
       await tester.pumpAndSettle();
-      expect(find.text('Unpair this phone?'), findsOneWidget);
+      expect(find.text('Unpair this device?'), findsOneWidget);
       await tester.tap(find.text('Cancel'));
       await settleLiveStreams(tester);
       expect(repo.stored, isNotNull);
@@ -972,7 +978,9 @@ void main() {
           PairingSuccess(gateway),
           PairingRevoked(gateway),
           const PairingVersionMismatchState(
-            mismatch: ProtocolMismatch(pluginProtocolVersion: 2),
+            mismatch: ProtocolMismatch(
+              pluginProtocolVersion: apolloProtocolVersion + 1,
+            ),
           ),
         ];
 

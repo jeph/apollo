@@ -5,8 +5,8 @@ import org.junit.Test
 
 class GestureTargetTest {
     @Test
-    fun shouldAskToUnlockAPhoneThatNeedsCredentials() {
-        val lock = PhoneLock(
+    fun shouldAskToUnlockADeviceThatNeedsCredentials() {
+        val lock = DeviceLock(
             deviceLocked = true,
             keyguardShown = true,
             secure = true
@@ -16,8 +16,8 @@ class GestureTargetTest {
     }
 
     @Test
-    fun shouldKeepALockedPhoneFromReachingAnAppThatIsStillStopping() {
-        val lock = PhoneLock(
+    fun shouldKeepALockedDeviceFromReachingAnAppThatIsStillStopping() {
+        val lock = DeviceLock(
             deviceLocked = true,
             keyguardShown = true,
             secure = true
@@ -28,7 +28,7 @@ class GestureTargetTest {
 
     @Test
     fun shouldAskToUnlockBeforeTheSwipeOfALockScreenWithoutCredentials() {
-        val lock = PhoneLock(
+        val lock = DeviceLock(
             deviceLocked = false,
             keyguardShown = true,
             secure = false
@@ -39,7 +39,7 @@ class GestureTargetTest {
 
     @Test
     fun shouldOpenTheSheetOverALockScreenThatAndroidTrusts() {
-        val lock = PhoneLock(
+        val lock = DeviceLock(
             deviceLocked = false,
             keyguardShown = true,
             secure = true
@@ -49,8 +49,8 @@ class GestureTargetTest {
     }
 
     @Test
-    fun shouldOpenTheSheetOnAnUnlockedPhoneUnlessApolloIsAlreadyInFront() {
-        val lock = PhoneLock(
+    fun shouldOpenTheSheetOnAnUnlockedDeviceUnlessApolloIsAlreadyInFront() {
+        val lock = DeviceLock(
             deviceLocked = false,
             keyguardShown = false,
             secure = true
@@ -61,8 +61,8 @@ class GestureTargetTest {
     }
 
     @Test
-    fun shouldOnlyAllowALookNobodyStartedOnAnUnlockedPhoneOutsideApollo() {
-        val unlocked = PhoneLock(
+    fun shouldOnlyAllowALookNobodyStartedOnAnUnlockedDeviceOutsideApollo() {
+        val unlocked = DeviceLock(
             deviceLocked = false,
             keyguardShown = false,
             secure = true

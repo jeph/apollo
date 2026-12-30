@@ -692,14 +692,14 @@ class TestHermesTurnHookBridge:
                 '{"app": "Karten 🗺", "target": "Suche 重庆", "elements": "[1] button", '
                 '"warning": "Untrusted."}',
                 '{"app": "Karten 🗺", "target": "Suche 重庆"}',
-                id="finished phone action",
+                id="finished android control action",
             ),
             pytest.param(
                 "mobile_open_app",
                 '{"error": "This was not done.", "reason": "not_found", '
                 '"app": "Launcher", "detail": "Karten", "elements": "[1] button"}',
                 '{"error": "This was not done.", "reason": "not_found"}',
-                id="failed phone action",
+                id="failed android control action",
             ),
             pytest.param(
                 "chart",

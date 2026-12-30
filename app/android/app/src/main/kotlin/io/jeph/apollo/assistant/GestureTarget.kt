@@ -4,7 +4,7 @@ import android.app.KeyguardManager
 
 internal enum class GestureTarget { UNLOCK, APP, SHEET }
 
-internal data class PhoneLock(
+internal data class DeviceLock(
     val deviceLocked: Boolean,
     val keyguardShown: Boolean,
     val secure: Boolean
@@ -25,5 +25,5 @@ internal data class PhoneLock(
         !keyguardShown && gestureTarget(inApp) == GestureTarget.SHEET
 }
 
-internal val KeyguardManager.phoneLock
-    get() = PhoneLock(isDeviceLocked, isKeyguardLocked, isDeviceSecure)
+internal val KeyguardManager.deviceLock
+    get() = DeviceLock(isDeviceLocked, isKeyguardLocked, isDeviceSecure)

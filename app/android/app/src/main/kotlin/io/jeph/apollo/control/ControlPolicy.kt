@@ -17,22 +17,22 @@ internal fun Plan.forbiddenBecause(now: Sight): String? = when {
 }
 
 /** Whether this needs something on the screen, unlike going back or opening an app. */
-internal val PhoneAction.worksOnScreen
+internal val AndroidAction.worksOnScreen
     get() = when (this) {
-        is PhoneAction.OpenApp, is PhoneAction.OpenLink -> false
+        is AndroidAction.OpenApp, is AndroidAction.OpenLink -> false
 
-        is PhoneAction.PressKey -> key == PhoneKey.ENTER
+        is AndroidAction.PressKey -> key == AndroidKey.ENTER
 
-        is PhoneAction.Tap,
-        is PhoneAction.TypeText,
-        is PhoneAction.Scroll,
-        is PhoneAction.Swipe,
-        is PhoneAction.Perform
+        is AndroidAction.Tap,
+        is AndroidAction.TypeText,
+        is AndroidAction.Scroll,
+        is AndroidAction.Swipe,
+        is AndroidAction.Perform
         -> true
     }
 
-private val PhoneAction.leavesApp
-    get() = this is PhoneAction.PressKey && key != PhoneKey.BACK && key != PhoneKey.ENTER
+private val AndroidAction.leavesApp
+    get() = this is AndroidAction.PressKey && key != AndroidKey.BACK && key != AndroidKey.ENTER
 
 private fun ControlledApp.forbiddenBecause(isInShade: Boolean): String? = when {
     isApollo -> APOLLO
@@ -41,7 +41,7 @@ private fun ControlledApp.forbiddenBecause(isInShade: Boolean): String? = when {
 }
 
 private fun Plan.inputForbiddenBecause(app: ControlledApp, now: Sight): String? {
-    val isScrollAction = action is PhoneAction.Scroll && deed is Deed.Act
+    val isScrollAction = action is AndroidAction.Scroll && deed is Deed.Act
     val changesScreen = action.worksOnScreen && !isScrollAction
     return when {
         isInShade && mayWrite -> SHADE
@@ -52,11 +52,11 @@ private fun Plan.inputForbiddenBecause(app: ControlledApp, now: Sight): String? 
 }
 
 private val Plan.entersText
-    get() = action is PhoneAction.TypeText || action is PhoneAction.Perform
+    get() = action is AndroidAction.TypeText || action is AndroidAction.Perform
 
 private val Plan.mayWrite
     get() = deed is Deed.Type || deed is Deed.Submit ||
-        (action is PhoneAction.Perform && element?.element?.isEditable == true)
+        (action is AndroidAction.Perform && element?.element?.isEditable == true)
 
 private val ScreenElement.isPasswordField
     get() = isPassword ||

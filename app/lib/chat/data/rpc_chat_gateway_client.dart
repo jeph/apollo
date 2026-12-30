@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:apollo/android_control/domain/android_control.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_commands.dart';
@@ -12,7 +13,6 @@ import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
-import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/rpc/domain/gateway_connection_service.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
@@ -41,7 +41,7 @@ final class RpcChatGatewayClient({
   );
   bool _awaitingReply = false;
 
-  /// Null while the phone isn't connected to Hermes.
+  /// Null while the device isn't connected to Hermes.
   ApolloRpcClient? get rpcClient => _session;
 
   @override
@@ -68,15 +68,19 @@ final class RpcChatGatewayClient({
       _answerRequest((client) => client.refuseScreen(requestId, reason));
 
   @override
-  Future<void> reportPhoneAction(String requestId, PhoneActionResult result) =>
-      _answerRequest((client) => client.reportPhoneAction(requestId, result));
+  Future<void> reportAndroidAction(
+    String requestId,
+    AndroidActionResult result,
+  ) =>
+      _answerRequest((client) => client.reportAndroidAction(requestId, result));
 
   @override
-  Future<void> reportPhoneFailure(
+  Future<void> reportAndroidFailure(
     String requestId,
-    PhoneControlFailure failure,
-  ) =>
-      _answerRequest((client) => client.reportPhoneFailure(requestId, failure));
+    AndroidControlFailure failure,
+  ) => _answerRequest(
+    (client) => client.reportAndroidFailure(requestId, failure),
+  );
 
   Future<void> _answerRequest(
     Future<void> Function(ApolloRpcClient client) answer,
@@ -548,9 +552,9 @@ final class RpcChatGatewayClient({
                 picture: event.picture,
               )
             : null,
-      PhoneActionServerEvent() =>
+      AndroidActionServerEvent() =>
         isValidConversationId(event.conversationId)
-            ? ChatPhoneActionEvent(
+            ? ChatAndroidActionEvent(
                 requestId: event.requestId,
                 conversationId: event.conversationId,
                 action: event.action,

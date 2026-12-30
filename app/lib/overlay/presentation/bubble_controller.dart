@@ -20,7 +20,7 @@ final class BubbleController(final BubblePlatform _platform)
   Stream<String> get closures => _closures.stream;
   String? get error => switch (_failure) {
     BubbleFailure.unavailable =>
-      'Bubble settings are unavailable on this phone.',
+      'Bubble settings are unavailable on this device.',
     BubbleFailure.failed => 'Couldn’t update bubbles. Try again.',
     null => null,
   };

@@ -1,6 +1,6 @@
 package io.jeph.apollo.control
 
-internal val phone = ScreenArea(0, 0, 1080, 2400)
+internal val fullScreen = ScreenArea(0, 0, 1080, 2400)
 
 internal fun newLister() = ScreenLister { packageName ->
     mapOf(
@@ -16,7 +16,7 @@ internal fun row(index: Int) = ScreenArea(0, index * 100, 1080, index * 100 + 10
 internal fun window(
     vararg nodes: ScreenNode,
     packageName: String = "com.mail",
-    bounds: ScreenArea = phone,
+    bounds: ScreenArea = fullScreen,
     layer: Int = 1
 ) = ScreenWindow(
     packageName,
@@ -31,7 +31,7 @@ internal fun window(
     )
 )
 
-internal fun screenOf(vararg nodes: ScreenNode) = ScreenCapture(phone, listOf(window(*nodes)))
+internal fun screenOf(vararg nodes: ScreenNode) = ScreenCapture(fullScreen, listOf(window(*nodes)))
 
 internal fun textOf(vararg nodes: ScreenNode): String =
     newLister().list(screenOf(*nodes)).description.elements
@@ -67,7 +67,7 @@ internal fun container(
 
 internal fun list(vararg children: ScreenNode, isScrollable: Boolean = true) = ScreenNode(
     key = "list",
-    bounds = phone,
+    bounds = fullScreen,
     className = "androidx.recyclerview.widget.RecyclerView",
     isCollection = true,
     isScrollable = isScrollable,

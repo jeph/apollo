@@ -21,7 +21,7 @@ _FRAME_SAMPLES = int(speech_adapter.SAMPLE_RATE * mediastreams.AUDIO_PTIME)
 _SAMPLE = array.array("h")
 
 
-class AiortcPhone:
+class AiortcCallClient:
     def __init__(
         self,
         exchange: Callable[[str], Awaitable[str]],

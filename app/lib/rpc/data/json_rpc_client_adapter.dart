@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:typed_data';
 
+import 'package:apollo/android_control/domain/android_control.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
@@ -11,7 +12,6 @@ import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/config/domain/app_logger.dart';
 import 'package:apollo/live/domain/telling_judge.dart';
 import 'package:apollo/noise/domain/noise_exceptions.dart';
-import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/rpc/data/rpc_message_codec.dart';
 import 'package:apollo/rpc/data/wire_mappers.dart';
 import 'package:apollo/rpc/data/wire_types.g.dart';
@@ -96,7 +96,7 @@ final class JsonRpcClientAdapter(
         conversationId: visible.conversationId,
         previews: visible.previews.toList(growable: false),
         screenConversationId: visible.screenConversationId,
-        canControlPhone: visible.canControlPhone ? true : null,
+        canControlAndroid: visible.canControlAndroid ? true : null,
         tellingConversationId: visible.tellingConversationId,
       ),
     );
@@ -133,17 +133,19 @@ final class JsonRpcClientAdapter(
   }) => _callTyped(WireRequest.shareScreen(params), isUpload: isUpload);
 
   @override
-  Future<void> reportPhoneAction(String requestId, PhoneActionResult result) =>
-      _reportPhone(phoneActionReportToWire(requestId, result));
+  Future<void> reportAndroidAction(
+    String requestId,
+    AndroidActionResult result,
+  ) => _reportAndroid(androidActionReportToWire(requestId, result));
 
   @override
-  Future<void> reportPhoneFailure(
+  Future<void> reportAndroidFailure(
     String requestId,
-    PhoneControlFailure failure,
-  ) => _reportPhone(phoneFailureReportToWire(requestId, failure));
+    AndroidControlFailure failure,
+  ) => _reportAndroid(androidFailureReportToWire(requestId, failure));
 
-  Future<void> _reportPhone(ReportPhoneActionParams params) =>
-      _callTyped(WireRequest.reportPhoneAction(params));
+  Future<void> _reportAndroid(ReportAndroidActionParams params) =>
+      _callTyped(WireRequest.reportAndroidAction(params));
 
   @override
   Future<PairCredentials> pair({required String deviceName}) {
@@ -193,7 +195,7 @@ final class JsonRpcClientAdapter(
         text: message.text,
         inboxCardId: message.inboxCardId,
         canShowScreen: message.canShowScreen ? true : null,
-        canControlPhone: message.canControlPhone ? true : null,
+        canControlAndroid: message.canControlAndroid ? true : null,
         fromLive: message.fromLive ? true : null,
         wasTyped: message.wasTyped ? true : null,
         callContext: [

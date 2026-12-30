@@ -30,7 +30,7 @@ class CallFailedError(RuntimeError):
     pass
 
 
-class Phone(Protocol):
+class CallClient(Protocol):
     @property
     def microphone_level(self) -> float: ...
 
@@ -83,14 +83,14 @@ class Performance:
     def __init__(
         self,
         case: domain.Case,
-        phone: Phone,
+        client: CallClient,
         delivery: Delivery,
         *,
         now: Callable[[], float],
         sleep: Callable[[float], Awaitable[None]],
     ) -> None:
         self._case = case
-        self._phone = phone
+        self._client = client
         self._delivery = delivery
         self._now = now
         self._sleep = sleep
@@ -115,7 +115,7 @@ class Performance:
                 self._send, self._on_happening, lambda: self._lose("the app's part")
             )
             self._started_at = self._now()
-            await self._phone.call(self._hear, lambda: self._lose("the call"))
+            await self._client.call(self._hear, lambda: self._lose("the call"))
             await self._begin()
             levels = asyncio.create_task(self._report_levels())
             try:
@@ -126,7 +126,7 @@ class Performance:
         except CallFailedError as error:
             self._write("problem", {"problem": str(error)})
         finally:
-            await self._phone.close()
+            await self._client.close()
             await self._delivery.close()
         return domain.Recording(self._case.name, tuple(self._entries))
 
@@ -165,7 +165,7 @@ class Performance:
     ) -> None:
         match step:
             case domain.Say():
-                seconds = self._phone.play(step.text)
+                seconds = self._client.play(step.text)
                 self._said_at = self._at
                 self._user_until = self._at + seconds
                 self._write("step", {"step": index, "seconds": seconds})
@@ -228,8 +228,8 @@ class Performance:
 
     async def _report_levels(self) -> None:
         while True:
-            self._delivery.set_microphone_level(self._phone.microphone_level)
-            if self._phone.voice_level >= domain.AUDIBLE_LEVEL:
+            self._delivery.set_microphone_level(self._client.microphone_level)
+            if self._client.voice_level >= domain.AUDIBLE_LEVEL:
                 self._sound_at = self._at
             await self._sleep(_TICK_SECONDS)
 
@@ -276,7 +276,7 @@ class Performance:
         self._write("sent", content)
         if content.get("channel") == "speakable":
             self._given_at = self._at
-        self._phone.send(message)
+        self._client.send(message)
 
     def _on_happening(self, happening: domain.Message) -> None:
         self._write("app", happening)

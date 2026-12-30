@@ -333,7 +333,7 @@ final class ChatController._(
 
   Stream<Notice> get notices => _service.watchNotices();
 
-  PhoneRequests get phoneRequests => _service;
+  DeviceRequests get deviceRequests => _service;
 
   Stream<String> get deletedConversations =>
       _service.watchDeletedConversations();
@@ -1069,7 +1069,7 @@ final class ChatController._(
     String rawText, {
     List<OutgoingAttachment> attachments = const [],
     bool canShowScreen = false,
-    bool canControlPhone = false,
+    bool canControlAndroid = false,
   }) async {
     if (showingInbox || _service.connectionSnapshot.isRelayUnreachable) {
       return null;
@@ -1094,7 +1094,7 @@ final class ChatController._(
         rawText: rawText,
         attachments: attachments,
         canShowScreen: canShowScreen,
-        canControlPhone: canControlPhone,
+        canControlAndroid: canControlAndroid,
       );
       clientMessageId = enqueued.clientMessageId;
     } else {
@@ -1102,7 +1102,7 @@ final class ChatController._(
         rawText,
         attachments,
         canShowScreen: canShowScreen,
-        canControlPhone: canControlPhone,
+        canControlAndroid: canControlAndroid,
       );
       if (clientMessageId == null) return null;
     }
@@ -1117,7 +1117,7 @@ final class ChatController._(
     String rawText,
     List<OutgoingAttachment> attachments, {
     required bool canShowScreen,
-    required bool canControlPhone,
+    required bool canControlAndroid,
   }) async {
     final OutboxMessage enqueued;
     final origin = _page;
@@ -1129,7 +1129,7 @@ final class ChatController._(
         inboxCardId: draft?.cardId,
         attachments: attachments,
         canShowScreen: canShowScreen,
-        canControlPhone: canControlPhone,
+        canControlAndroid: canControlAndroid,
       );
     } on InboxReplyUnavailableException {
       if (!_isDisposed && _page == origin) {

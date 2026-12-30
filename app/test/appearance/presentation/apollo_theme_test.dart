@@ -94,7 +94,7 @@ void main() {
                     ),
                     const SizedBox(height: 12),
                     ApolloButton(
-                      label: 'Unpair phone',
+                      label: 'Unpair device',
                       variant: ApolloButtonVariant.danger,
                       onPressed: () {},
                     ),

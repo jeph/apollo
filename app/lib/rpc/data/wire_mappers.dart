@@ -1,3 +1,4 @@
+import 'package:apollo/android_control/domain/android_control.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
@@ -6,7 +7,6 @@ import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/live/domain/telling_judge.dart';
-import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/rpc/data/wire_types.g.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
@@ -487,25 +487,25 @@ WireScreenError screenErrorToWire(ScreenCaptureFailure reason) {
   };
 }
 
-ReportPhoneActionParams phoneActionReportToWire(
+ReportAndroidActionParams androidActionReportToWire(
   String requestId,
-  PhoneActionResult result,
-) => ReportPhoneActionParams(
+  AndroidActionResult result,
+) => ReportAndroidActionParams(
   requestId: requestId,
   app: result.app,
-  target: _shortened(result.target, maxPhoneTargetLength),
+  target: _shortened(result.target, maxAndroidTargetLength),
   elements: result.elements,
 );
 
-ReportPhoneActionParams phoneFailureReportToWire(
+ReportAndroidActionParams androidFailureReportToWire(
   String requestId,
-  PhoneControlFailure failure,
-) => ReportPhoneActionParams(
+  AndroidControlFailure failure,
+) => ReportAndroidActionParams(
   requestId: requestId,
   app: failure.app,
   elements: failure.elements,
-  error: _phoneErrorToWire(failure.error),
-  detail: _shortened(failure.detail, maxPhoneDetailLength),
+  error: _androidControlErrorToWire(failure.error),
+  detail: _shortened(failure.detail, maxAndroidDetailLength),
 );
 
 /// Counts characters like Python does, which never splits a surrogate pair.
@@ -514,41 +514,42 @@ String? _shortened(String? text, int maxLength) =>
     ? text
     : String.fromCharCodes(text.runes.take(maxLength));
 
-WirePhoneError _phoneErrorToWire(PhoneControlError error) => switch (error) {
-  PhoneControlError.closed => WirePhoneError.CLOSED,
-  PhoneControlError.stopped => WirePhoneError.STOPPED,
-  PhoneControlError.off => WirePhoneError.OFF,
-  PhoneControlError.expired => WirePhoneError.EXPIRED,
-  PhoneControlError.forbidden => WirePhoneError.FORBIDDEN,
-  PhoneControlError.stale => WirePhoneError.STALE,
-  PhoneControlError.notFound => WirePhoneError.NOT_FOUND,
-  PhoneControlError.failed => WirePhoneError.FAILED,
-  PhoneControlError.interrupted => WirePhoneError.INTERRUPTED,
-};
+WireAndroidControlError _androidControlErrorToWire(AndroidControlError error) =>
+    switch (error) {
+      AndroidControlError.closed => WireAndroidControlError.CLOSED,
+      AndroidControlError.stopped => WireAndroidControlError.STOPPED,
+      AndroidControlError.off => WireAndroidControlError.OFF,
+      AndroidControlError.expired => WireAndroidControlError.EXPIRED,
+      AndroidControlError.forbidden => WireAndroidControlError.FORBIDDEN,
+      AndroidControlError.stale => WireAndroidControlError.STALE,
+      AndroidControlError.notFound => WireAndroidControlError.NOT_FOUND,
+      AndroidControlError.failed => WireAndroidControlError.FAILED,
+      AndroidControlError.interrupted => WireAndroidControlError.INTERRUPTED,
+    };
 
-PhoneAction _phoneActionFromWire(PhoneActionWire wire) => switch (wire) {
-  PhoneActionWire(kind: WirePhoneActionKind.OPEN_APP, :final app?) =>
+AndroidAction _androidActionFromWire(AndroidActionWire wire) => switch (wire) {
+  AndroidActionWire(kind: WireAndroidActionKind.OPEN_APP, :final app?) =>
     OpenAppAction(app),
-  PhoneActionWire(kind: WirePhoneActionKind.OPEN_LINK, :final link?) =>
+  AndroidActionWire(kind: WireAndroidActionKind.OPEN_LINK, :final link?) =>
     OpenLinkAction(link),
-  PhoneActionWire(
-    kind: WirePhoneActionKind.TAP,
+  AndroidActionWire(
+    kind: WireAndroidActionKind.TAP,
     :final element?,
     x: null,
     y: null,
     :final gesture?,
   ) =>
     TapElementAction(element, _tapGestureFromWire(gesture)),
-  PhoneActionWire(
-    kind: WirePhoneActionKind.TAP,
+  AndroidActionWire(
+    kind: WireAndroidActionKind.TAP,
     element: null,
     :final x?,
     :final y?,
     :final gesture?,
   ) =>
     TapPointAction((x: x, y: y), _tapGestureFromWire(gesture)),
-  PhoneActionWire(
-    kind: WirePhoneActionKind.TYPE,
+  AndroidActionWire(
+    kind: WireAndroidActionKind.TYPE,
     :final text?,
     :final replace?,
     :final submit?,
@@ -559,10 +560,10 @@ PhoneAction _phoneActionFromWire(PhoneActionWire wire) => switch (wire) {
       replace: replace,
       submit: submit,
     ),
-  PhoneActionWire(kind: WirePhoneActionKind.SCROLL, :final direction?) =>
+  AndroidActionWire(kind: WireAndroidActionKind.SCROLL, :final direction?) =>
     ScrollAction(_scrollDirectionFromWire(direction), element: wire.element),
-  PhoneActionWire(
-    kind: WirePhoneActionKind.SWIPE,
+  AndroidActionWire(
+    kind: WireAndroidActionKind.SWIPE,
     :final x?,
     :final y?,
     :final toX?,
@@ -570,15 +571,15 @@ PhoneAction _phoneActionFromWire(PhoneActionWire wire) => switch (wire) {
     :final hold?,
   ) =>
     SwipeAction(from: (x: x, y: y), to: (x: toX, y: toY), hold: hold),
-  PhoneActionWire(kind: WirePhoneActionKind.PRESS_KEY, :final key?) =>
-    PressKeyAction(_phoneKeyFromWire(key)),
-  PhoneActionWire(
-    kind: WirePhoneActionKind.PERFORM,
+  AndroidActionWire(kind: WireAndroidActionKind.PRESS_KEY, :final key?) =>
+    PressKeyAction(_androidKeyFromWire(key)),
+  AndroidActionWire(
+    kind: WireAndroidActionKind.PERFORM,
     :final element?,
     :final name?,
   ) =>
     PerformElementAction(element, name, value: wire.value),
-  _ => throw const FormatException('Incomplete phone action'),
+  _ => throw const FormatException('Incomplete Android action'),
 };
 
 TapGesture _tapGestureFromWire(WireTapGesture gesture) => switch (gesture) {
@@ -595,13 +596,13 @@ ScrollDirection _scrollDirectionFromWire(WireScrollDirection direction) =>
       WireScrollDirection.RIGHT => ScrollDirection.right,
     };
 
-PhoneKey _phoneKeyFromWire(WirePhoneKey key) => switch (key) {
-  WirePhoneKey.BACK => PhoneKey.back,
-  WirePhoneKey.HOME => PhoneKey.home,
-  WirePhoneKey.RECENTS => PhoneKey.recents,
-  WirePhoneKey.ENTER => PhoneKey.enter,
-  WirePhoneKey.NOTIFICATIONS => PhoneKey.notifications,
-  WirePhoneKey.QUICK_SETTINGS => PhoneKey.quickSettings,
+AndroidKey _androidKeyFromWire(WireAndroidKey key) => switch (key) {
+  WireAndroidKey.BACK => AndroidKey.back,
+  WireAndroidKey.HOME => AndroidKey.home,
+  WireAndroidKey.RECENTS => AndroidKey.recents,
+  WireAndroidKey.ENTER => AndroidKey.enter,
+  WireAndroidKey.NOTIFICATIONS => AndroidKey.notifications,
+  WireAndroidKey.QUICK_SETTINGS => AndroidKey.quickSettings,
 };
 
 /// Hermes waits minutes for an answer, so an action that can't be read still
@@ -612,9 +613,9 @@ Iterable<RpcServerEvent> _unreadableEvent(String method, Object? params) =>
         'request_id': final String requestId,
         'conversation_id': final String conversationId,
       }
-          when method == rpcEventPhoneAction =>
+          when method == rpcEventAndroidAction =>
         [
-          PhoneActionServerEvent(
+          AndroidActionServerEvent(
             requestId: requestId,
             conversationId: conversationId,
             action: null,
@@ -657,11 +658,11 @@ Iterable<RpcServerEvent> parseServerEvents({
               attachments: _attachmentsFromWire(wire.attachments),
             ),
           ],
-          phoneAction: (wire) => [
-            PhoneActionServerEvent(
+          androidAction: (wire) => [
+            AndroidActionServerEvent(
               requestId: wire.requestId,
               conversationId: wire.conversationId,
-              action: _phoneActionFromWire(wire.action),
+              action: _androidActionFromWire(wire.action),
             ),
           ],
           prompt: (wire) => [promptServerEventFromWire(wire)],

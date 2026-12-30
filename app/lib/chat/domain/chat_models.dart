@@ -345,12 +345,12 @@ final class OutboxMessage({
   List<OutgoingAttachment> attachments = const [],
   final int? inboxCardId,
 
-  /// Whether Hermes may try to look at the screen of the phone this was asked
+  /// Whether Hermes may try to look at the screen of the device this was asked
   /// on.
   final bool canShowScreen = false,
 
-  /// Whether Hermes may try to operate that phone.
-  final bool canControlPhone = false,
+  /// Whether Hermes may try to operate that device.
+  final bool canControlAndroid = false,
 
   /// Whether the user asked this in a Live call.
   final bool fromLive = false,
@@ -398,7 +398,7 @@ final class OutboxMessage({
     attachments,
     inboxCardId,
     canShowScreen,
-    canControlPhone,
+    canControlAndroid,
     fromLive,
     wasTyped,
     callContext,
@@ -412,7 +412,7 @@ final class OutboxMessage({
   String toString() =>
       'OutboxMessage(clientMessageId: $clientMessageId, '
       'conversationId: $conversationId, inboxCardId: $inboxCardId, '
-      'canShowScreen: $canShowScreen, canControlPhone: $canControlPhone, '
+      'canShowScreen: $canShowScreen, canControlAndroid: $canControlAndroid, '
       'fromLive: $fromLive, wasTyped: $wasTyped, status: $status, '
       'attemptCount: $attemptCount)';
 }

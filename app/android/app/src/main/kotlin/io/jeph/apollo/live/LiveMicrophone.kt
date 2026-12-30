@@ -26,7 +26,7 @@ internal interface CallAudio {
     /** Takes audio from other apps, except from a phone call. Reports null once that is over. */
     fun open(onInterruption: (Interruption?) -> Unit): Boolean
 
-    /** Leaves the phone's sound to [interruption]. */
+    /** Leaves the device's sound to [interruption]. */
     fun pause(interruption: Interruption)
 
     fun resume()

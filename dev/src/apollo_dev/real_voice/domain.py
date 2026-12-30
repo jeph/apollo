@@ -199,7 +199,7 @@ class RealCalls:
         running.timer.cancel()
         outcome = self._try_to_hang_up(running.call)
         if outcome is None:
-            self._report(f"CALL {number} MAY STILL BE RUNNING. End it on the phone.")
+            self._report(f"CALL {number} MAY STILL BE RUNNING. End it on the device.")
         else:
             self._report(f"Call {number}: {outcome.value}.")
 

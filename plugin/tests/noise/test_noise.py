@@ -292,7 +292,7 @@ class TestMessageCompression:
     def test_should_keep_the_dictionary_of_a_protocol_version_unchanged(self) -> None:
         checksum = zlib.adler32(compression_dictionary.DICTIONARY)
 
-        assert (rpc_domain.PROTOCOL_VERSION, checksum) == (1, 3472725945), (
+        assert (rpc_domain.PROTOCOL_VERSION, checksum) == (2, 2152176341), (
             "Changing the dictionary needs a new protocol version"
         )
 

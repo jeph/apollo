@@ -12,6 +12,8 @@ from typing import TYPE_CHECKING, Any
 import sqlalchemy.exc
 
 from apollo_plugin import config as plugin_config
+from apollo_plugin.android_control import rpc_adapter as android_rpc
+from apollo_plugin.android_control import service as android_service
 from apollo_plugin.chat import (
     attachment_store,
     conversations,
@@ -51,8 +53,6 @@ from apollo_plugin.noise import noiseprotocol_adapter
 from apollo_plugin.pairing import domain as pairing_domain
 from apollo_plugin.pairing import file_store as pairing_file_store
 from apollo_plugin.pairing import qr_adapter
-from apollo_plugin.phone import rpc_adapter as phone_rpc
-from apollo_plugin.phone import service as phone_service
 from apollo_plugin.prompts import domain as prompts_domain
 from apollo_plugin.prompts import hermes_adapter as prompts_hermes
 from apollo_plugin.prompts import rpc_adapter as prompts_rpc_adapter
@@ -135,7 +135,9 @@ def _build_inbox(
 
 def _build_screen_access(
     engine: sqlalchemy.Engine, event_hub: event_broadcaster.SessionEventHub
-) -> tuple[media.Store, screen_domain.ScreenService, phone_service.PhoneControlService]:
+) -> tuple[
+    media.Store, screen_domain.ScreenService, android_service.AndroidControlService
+]:
     attachments = attachment_store.SqlAlchemyAttachmentStore(
         engine, id_factory=lambda: uuid.uuid4().hex
     )
@@ -147,13 +149,15 @@ def _build_screen_access(
         next_id=lambda: uuid.uuid4().hex,
     )
     event_hub.add_observer(screens, lambda shown: shown.screen_conversation_id)
-    phone = phone_service.PhoneControlService(
-        sender=phone_rpc.HubActionSender(event_hub),
+    android_control = android_service.AndroidControlService(
+        sender=android_rpc.HubActionSender(event_hub),
         queue=queue,
         next_id=lambda: uuid.uuid4().hex,
     )
-    event_hub.add_observer(phone, lambda shown: shown.controlled_conversation_id)
-    return attachments, screens, phone
+    event_hub.add_observer(
+        android_control, lambda shown: shown.controlled_conversation_id
+    )
+    return attachments, screens, android_control
 
 
 def _build_prompts(
@@ -307,7 +311,7 @@ def _build_platform_runtime(
             on_conversation_deleted=_on_conversation_deleted,
         ),
     )
-    attachments, screens, phone = _build_screen_access(engine, event_hub)
+    attachments, screens, android_control = _build_screen_access(engine, event_hub)
     upload_store = upload_buffer.UploadStore(flush_scheduler)
     chat_service = chat_domain.ChatService(
         chat_domain.ChatDependencies(
@@ -392,9 +396,9 @@ def _build_platform_runtime(
                 clear_push=push.handle_clear_push,
                 ack=push.handle_ack,
                 share_screen=screen_rpc.ScreenRpcAdapter(screens).handle_share_screen,
-                report_phone_action=phone_rpc.PhoneRpcAdapter(
-                    phone
-                ).handle_report_phone_action,
+                report_android_action=android_rpc.AndroidRpcAdapter(
+                    android_control
+                ).handle_report_android_action,
                 start_live=live.handle_start_live,
                 live_status=live.handle_live_status,
                 check_telling=live.handle_check_telling,
@@ -443,7 +447,7 @@ def _build_platform_runtime(
         scheduler=flush_scheduler,
         suggest_emoji=conversation_service.suggest_emoji,
         screens=screens,
-        phone=phone,
+        android_control=android_control,
     )
 
 

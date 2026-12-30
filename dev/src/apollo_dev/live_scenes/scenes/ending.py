@@ -163,7 +163,7 @@ def _in_the_notice(play: stage.Stage) -> None:
 @domain.scene(
     "hang-up-locked",
     "Hang up on the lock screen ends the call without unlocking",
-    "That works too when the phone hides private notifications",
+    "That works too when the device hides private notifications",
 )
 def _on_the_lock_screen(play: stage.Stage) -> None:
     play.hide_private_notifications(is_hidden=True)
@@ -175,7 +175,7 @@ def _on_the_lock_screen(play: stage.Stage) -> None:
     _see_it_over(play)
     play.shoot("over")
     play.check(
-        "that the phone is still locked",
+        "that the device is still locked",
         passed="deviceLocked=1" in play.shell("dumpsys trust"),
     )
 
@@ -305,13 +305,15 @@ def _short_loss(play: stage.Stage) -> None:
 
 @domain.scene(
     "connection-long-loss",
-    "The card says that the phone lost its connection",
+    "The card says that the device lost its connection",
     "Once online, the result is in that chat",
 )
 def _long_loss(play: stage.Stage) -> None:
     _start_work(play, 20)
     play.set_offline(is_offline=True)
-    play.see("Live ended because the phone lost its connection", 2 * _LONG_LOSS_SECONDS)
+    play.see(
+        "Live ended because the device lost its connection", 2 * _LONG_LOSS_SECONDS
+    )
     play.shoot("notice")
     play.see_no_bubble()
     play.see_microphone_free()
@@ -349,7 +351,7 @@ def _too_long(play: stage.Stage) -> None:
 @domain.scene(
     "move-and-rotate",
     "The bubble goes to the edge where it is dropped",
-    "The call goes on when the phone is turned",
+    "The call goes on when the device is turned",
 )
 def _moving_the_bubble(play: stage.Stage) -> None:
     play.start_live()
@@ -362,11 +364,11 @@ def _moving_the_bubble(play: stage.Stage) -> None:
     )
     play.shoot("moved")
     play.shell("am start -W -a android.intent.action.SHOW_ALARMS")
-    play.turn_phone(is_sideways=True)
+    play.turn_device(is_sideways=True)
     play.pause(2)
     play.see_bubble("listening")
     play.shoot("rotated")
-    play.turn_phone(is_sideways=False)
+    play.turn_device(is_sideways=False)
     play.see_call("active")
 
 

@@ -157,7 +157,9 @@ void main() {
       expect(places(tester), [38, 97, 154, 354]);
     });
 
-    testWidgets('should fit on a narrow phone with large text', (tester) async {
+    testWidgets('should fit on a narrow screen with large text', (
+      tester,
+    ) async {
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.platformDispatcher.clearAllTestValues);
       tester.view.physicalSize =
@@ -293,7 +295,9 @@ void main() {
       expect(assistant.chat.page.draft, 'Find a table');
     });
 
-    testWidgets('should fit on a narrow phone with large text', (tester) async {
+    testWidgets('should fit on a narrow screen with large text', (
+      tester,
+    ) async {
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.platformDispatcher.clearAllTestValues);
       tester.view.physicalSize =

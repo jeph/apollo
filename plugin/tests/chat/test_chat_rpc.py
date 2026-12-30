@@ -11,7 +11,7 @@ import jsonrpcclient
 import pytest
 from tests.chat import fakes, stubs
 from tests.noise import initiator, memory_channel
-from tests.rpc import phone_client
+from tests.rpc import device_client
 
 from apollo_plugin.chat import (
     activity,
@@ -59,9 +59,9 @@ if TYPE_CHECKING:
 
 _FIXED_TIME = dt.datetime(2026, 12, 11, 18, 0, tzinfo=dt.UTC)
 _FIXED_TIME_MS = chat_domain.datetime_to_epoch_ms(_FIXED_TIME)
-_PHONE_A_PSK = bytes([0x11] * 32)
-_PHONE_B_PSK = bytes([0x22] * 32)
-_PHONE_PSKS = {"phone-a": _PHONE_A_PSK, "phone-b": _PHONE_B_PSK}
+_DEVICE_A_PSK = bytes([0x11] * 32)
+_DEVICE_B_PSK = bytes([0x22] * 32)
+_DEVICE_PSKS = {"phone-a": _DEVICE_A_PSK, "phone-b": _DEVICE_B_PSK}
 _NOT_HELLO = message_codec.encode(jsonrpcclient.request("unknown", id="unknown"))
 
 
@@ -108,7 +108,7 @@ def _build_rpc_harness(
         credentials_domain.PairedDevice(
             device_id="phone-a",
             name="Phone A",
-            shared_secret=_PHONE_A_PSK,
+            shared_secret=_DEVICE_A_PSK,
             preview_key=bytes([0xA1] * 32),
             paired_at=_FIXED_TIME,
             last_seen_at=_FIXED_TIME,
@@ -118,7 +118,7 @@ def _build_rpc_harness(
         credentials_domain.PairedDevice(
             device_id="phone-b",
             name="Phone B",
-            shared_secret=_PHONE_B_PSK,
+            shared_secret=_DEVICE_B_PSK,
             preview_key=bytes([0xB2] * 32),
             paired_at=_FIXED_TIME,
             last_seen_at=_FIXED_TIME,
@@ -360,19 +360,19 @@ async def _connect_client(
     *,
     device_id: str | None,
     session_id: str | None = None,
-    first_message: bytes = phone_client.HELLO,
+    first_message: bytes = device_client.HELLO,
 ) -> tuple[noise_domain.NoiseEncryptedChannel, asyncio.Task[None]]:
     mailbox_id = harness.keypair.mailbox_id
     if session_id is None:
         session_id = f"session-{device_id}"
-    channel, _, serving = await phone_client.connect(
+    channel, _, serving = await device_client.connect(
         harness.handler,
         relay_domain.ChallengeConnectSignal(
             session_id, mailbox_id, harness.pairing_challenge_id
         )
         if device_id is None
         else relay_domain.DeviceConnectSignal(session_id, mailbox_id, device_id),
-        psk=harness.pairing_psk if device_id is None else _PHONE_PSKS[device_id],
+        psk=harness.pairing_psk if device_id is None else _DEVICE_PSKS[device_id],
         public_key=harness.keypair.public_key,
         first_message=first_message,
     )
@@ -494,8 +494,8 @@ class TestIncrementalSync:
         report = "𐍈" * 750_000
         harness.inbox.deliver(title="One", content=report)
         harness.inbox.deliver(title="Two", content=report)
-        phone, _ = await _connect_client(harness, device_id="phone-a")
-        first = (await _request(phone, "sync", {"inbox_revision": 0}))["result"]
+        device, _ = await _connect_client(harness, device_id="phone-a")
+        first = (await _request(device, "sync", {"inbox_revision": 0}))["result"]
         assert [card["title"] for card in first["inbox"]] == ["One"]
         resume = {
             "inbox_revision": first["inbox_revision"],
@@ -503,7 +503,7 @@ class TestIncrementalSync:
         }
         last = (
             await _request(
-                phone,
+                device,
                 "sync",
                 {**resume, "continuation": first["continuation"]},
             )
@@ -511,10 +511,10 @@ class TestIncrementalSync:
         assert [card["title"] for card in last["inbox"]] == ["Two"]
         assert last["inbox"][0]["content"] == report
         assert "continuation" not in last
-        resumed = (await _request(phone, "sync", resume))["result"]
+        resumed = (await _request(device, "sync", resume))["result"]
         assert resumed == {**last, "reset_conversations": False}
         stale = await _request(
-            phone, "sync", {**resume, "continuation": first["continuation"]}
+            device, "sync", {**resume, "continuation": first["continuation"]}
         )
         assert stale["error"]["code"] == -32602
 
@@ -523,15 +523,15 @@ class TestIncrementalSync:
     ) -> None:
         report = "𐍈" * 1_400_000
         harness.inbox.deliver(title=None, content=report)
-        phone, _ = await _connect_client(harness, device_id="phone-a")
+        device, _ = await _connect_client(harness, device_id="phone-a")
         params = {"inbox_revision": 0}
         parts = []
-        page = (await _request(phone, "sync", params))["result"]
+        page = (await _request(device, "sync", params))["result"]
         while "continuation" in page:
             assert page["inbox_revision"] == 0
             parts.append(page["inbox_prefix"])
             params["continuation"] = page["continuation"]
-            page = (await _request(phone, "sync", params))["result"]
+            page = (await _request(device, "sync", params))["result"]
         assert page["inbox_revision"] == 1
         assert "".join(parts) + page["inbox"][0]["content"] == report
 
@@ -554,14 +554,14 @@ class TestIncrementalSync:
                     "trip", item.role, item.content, item.timestamp_ms
                 )
             )
-        phone, _ = await _connect_client(harness, device_id="phone-a")
+        device, _ = await _connect_client(harness, device_id="phone-a")
         for extra, expected in (
             ({"after_id": 1}, messages[0]),
             ({}, messages[1]),
         ):
             result = (
                 await _request(
-                    phone,
+                    device,
                     "history",
                     {"conversation_id": "trip", "limit": 50, **extra},
                 )
@@ -636,10 +636,10 @@ class TestSyncAlongWithTheHandshake:
                         str(key), None, key + 1, 100, "Hi", is_title_final=False
                     )
                 )
-            phone, _ = await self._connect(harness, inbox_revision=0)
-            first = (await _recv_json(phone))["params"]["result"]
+            device, _ = await self._connect(harness, inbox_revision=0)
+            first = (await _recv_json(device))["params"]["result"]
             rest = await _request(
-                phone,
+                device,
                 "sync",
                 {"inbox_revision": 0, "continuation": first["continuation"]},
             )
@@ -652,13 +652,13 @@ class TestSyncAlongWithTheHandshake:
         self, harness: _RpcHarness
     ) -> None:
         async with asyncio.timeout(5):
-            phone, _ = await self._connect(
+            device, _ = await self._connect(
                 harness, inbox_revision=0, conversation_cursor="expired:9"
             )
-            synced = await _recv_json(phone)
+            synced = await _recv_json(device)
             assert synced["params"]["result"]["reset_conversations"] is True
 
-    async def test_should_tell_an_unpaired_phone_nothing(
+    async def test_should_tell_an_unpaired_device_nothing(
         self, harness: _RpcHarness
     ) -> None:
         async with asyncio.timeout(5):
@@ -680,9 +680,9 @@ class TestSyncAlongWithTheHandshake:
         self, harness: _RpcHarness, changes: dict[str, Any]
     ) -> None:
         async with asyncio.timeout(5):
-            phone, _ = await self._connect(harness, **changes)
+            device, _ = await self._connect(harness, **changes)
             reply = await _request(
-                phone, "history", {"conversation_id": "a/b", "limit": 50}
+                device, "history", {"conversation_id": "a/b", "limit": 50}
             )
             assert "error" in reply
 
@@ -691,7 +691,7 @@ class TestSyncAlongWithTheHandshake:
     ) -> None:
         async with asyncio.timeout(5):
             harness.inbox.deliver(title=None, content="Private")
-            cipher = initiator.cipher(_PHONE_A_PSK, harness.keypair.public_key)
+            cipher = initiator.cipher(_DEVICE_A_PSK, harness.keypair.public_key)
             first_message = cipher.write_handshake_message(
                 message_codec.encode(
                     jsonrpcclient.request(
@@ -705,7 +705,7 @@ class TestSyncAlongWithTheHandshake:
             )
             seen: list[list[bytes]] = []
             for session_id in ("original", "replayed"):
-                phone, plugin = memory_channel.channel_pair()
+                device, plugin = memory_channel.channel_pair()
                 session = harness.handler.admit(
                     relay_domain.DeviceConnectSignal(
                         session_id, harness.keypair.mailbox_id, "phone-a"
@@ -713,10 +713,10 @@ class TestSyncAlongWithTheHandshake:
                 )
                 assert session is not None
                 task = asyncio.create_task(session(plugin))
-                await phone.send_bytes(first_message)
-                frames = [await phone.recv_bytes(), await phone.recv_bytes()]
+                await device.send_bytes(first_message)
+                frames = [await device.recv_bytes(), await device.recv_bytes()]
                 seen.append([frame for frame in frames if frame is not None])
-                await phone.close()
+                await device.close()
                 await task
 
             original, replayed = seen
@@ -742,15 +742,15 @@ class TestScreenOverNoise:
                     "trip", chat_domain.MessageRole.USER, "What is this?", 100
                 )
             )
-            phone, _ = await _connect_client(harness, device_id="phone-a")
+            device, _ = await _connect_client(harness, device_id="phone-a")
             history_params = {"conversation_id": "trip", "limit": 50}
             sync_params = {"inbox_revision": 0}
             download = {"id": "1" * 32}
             jpeg = b"\xff\xd8\xff" + b"\x00" * (screen_domain.MAX_JPEG_BYTES - 3)
-            history_before = await _request(phone, "history", history_params)
-            sync_before = await _request(phone, "sync", sync_params)
+            history_before = await _request(device, "history", history_params)
+            sync_before = await _request(device, "sync", sync_params)
             await _request(
-                phone,
+                device,
                 "visibility",
                 {
                     "conversation_id": None,
@@ -759,13 +759,13 @@ class TestScreenOverNoise:
                 },
             )
             look = asyncio.create_task(harness.screens.look("trip"))
-            assert await _recv_json(phone) == {
+            assert await _recv_json(device) == {
                 "jsonrpc": "2.0",
                 "method": "screen_request",
                 "params": {"request_id": "look", "conversation_id": "trip"},
             }
             reply = await _request(
-                phone,
+                device,
                 "share_screen",
                 {
                     "request_id": "look",
@@ -776,22 +776,22 @@ class TestScreenOverNoise:
             assert reply["result"] == {}
             assert await look == screen_domain.Picture("Café 🚆", "1" * 32, jpeg)
 
-            saved = await _request(phone, "get_attachment", download)
+            saved = await _request(device, "get_attachment", download)
             assert saved["result"]["data"] == jpeg[: attachments.CHUNK_BYTES]
-            assert await _request(phone, "history", history_params) == history_before
-            assert await _request(phone, "sync", sync_params) == sync_before
+            assert await _request(device, "history", history_params) == history_before
+            assert await _request(device, "sync", sync_params) == sync_before
 
-            deleted = await _request(phone, "delete", {"conversation_id": "trip"})
+            deleted = await _request(device, "delete", {"conversation_id": "trip"})
             assert deleted["params"]["action"] == "deleted"
-            assert (await _recv_json(phone))["result"] == {}
-            missing = await _request(phone, "get_attachment", download)
+            assert (await _recv_json(device))["result"] == {}
+            missing = await _request(device, "get_attachment", download)
             assert missing["error"]["data"]["reason"] == "not_found"
 
     @pytest.mark.parametrize(
         ("offer", "passed_on"),
         [
             (
-                {"can_show_screen": True, "can_control_phone": True},
+                {"can_show_screen": True, "can_control_android": True},
                 (True, True, False, ()),
             ),
             ({"can_show_screen": True}, (True, False, False, ())),
@@ -819,16 +819,16 @@ class TestScreenOverNoise:
         ],
         ids=["screen and control", "screen only", "from Live", "nothing"],
     )
-    async def test_should_pass_on_what_the_phone_says_with_a_message(
+    async def test_should_pass_on_what_the_device_says_with_a_message(
         self,
         harness: _RpcHarness,
         offer: dict[str, object],
         passed_on: tuple[bool, bool, bool, tuple[live_context.SpokenTurn, ...]],
     ) -> None:
         async with asyncio.timeout(5):
-            phone, _ = await _connect_client(harness, device_id="phone-a")
+            device, _ = await _connect_client(harness, device_id="phone-a")
             await _request(
-                phone,
+                device,
                 "send",
                 {
                     "conversation_id": "trip",
@@ -840,7 +840,7 @@ class TestScreenOverNoise:
             [message] = harness.dispatcher.dispatched
             assert (
                 message.can_show_screen,
-                message.can_control_phone,
+                message.can_control_android,
                 message.from_live,
                 message.call_context,
             ) == passed_on
@@ -856,7 +856,7 @@ class TestScreenOverNoise:
         thanks: dict[str, object] = {"speaker": "user", "text": "Thanks"}
 
         async with asyncio.timeout(5):
-            phone, _ = await _connect_client(harness, device_id="phone-a")
+            device, _ = await _connect_client(harness, device_id="phone-a")
             other, _ = await _connect_client(harness, device_id="phone-b")
             send = {
                 "conversation_id": "trip",
@@ -864,11 +864,11 @@ class TestScreenOverNoise:
                 "text": "Find a train",
                 "spoken_lines": asked,
             }
-            await _request(phone, "send", send)
+            await _request(device, "send", send)
             await harness.chat_service.on_turn_started(
                 "trip", client_message_id="message-1"
             )
-            await phone.send_message(
+            await device.send_message(
                 message_codec.encode(
                     jsonrpcclient.request(
                         "add_spoken_lines",
@@ -904,10 +904,10 @@ class TestScreenOverNoise:
         }
 
         async with asyncio.timeout(5):
-            phone, _ = await _connect_client(harness, device_id="phone-a")
-            shown = await _request(phone, "add_spoken_lines", call)
-            saved = await _recv_json(phone)
-            retried = await _request(phone, "add_spoken_lines", call)
+            device, _ = await _connect_client(harness, device_id="phone-a")
+            shown = await _request(device, "add_spoken_lines", call)
+            saved = await _recv_json(device)
+            retried = await _request(device, "add_spoken_lines", call)
 
         assert (shown["method"], shown["params"]["role"]) == ("message", "user")
         assert (shown["params"]["content"], shown["params"]["spoken_lines"]) == (
@@ -1045,7 +1045,7 @@ class TestConversationReadsOverNoise:
                 ),
             }
         )
-        phone, _ = await _connect_client(harness, device_id="phone-a")
+        device, _ = await _connect_client(harness, device_id="phone-a")
         invalid = -32602
         for name, position, code in (
             ("missing", 1, -32005),
@@ -1057,12 +1057,12 @@ class TestConversationReadsOverNoise:
             ("trip", 2**63, invalid),
         ):
             reply = await _request(
-                phone,
+                device,
                 "read_conversation",
                 {"conversation_id": name, "through_id": position},
             )
             assert reply["error"]["code"] == code
-        sync = await _request(phone, "sync", {"inbox_revision": 0})
+        sync = await _request(device, "sync", {"inbox_revision": 0})
         assert all(
             "last_read_message_id" not in item
             for item in sync["result"]["conversations"]
@@ -1156,14 +1156,14 @@ class TestChatRpcOverNoise:
     ) -> None:
         async with asyncio.timeout(5):
             harness.dispatcher.pending_kind = chat_domain.PendingKind.QUEUED
-            phone, _ = await _connect_client(harness, device_id="phone-a")
+            device, _ = await _connect_client(harness, device_id="phone-a")
             ids = {"conversation_id": "travel", "client_message_id": "trains"}
-            await phone.send_message(
+            await device.send_message(
                 jsonrpcclient.request_json(
                     "send", params={**ids, "text": "Direct only"}
                 ).encode()
             )
-            event = await _recv_json(phone)
+            event = await _recv_json(device)
             assert event["method"] == "pending_message"
             assert event["params"] == {
                 **ids,
@@ -1172,17 +1172,17 @@ class TestChatRpcOverNoise:
                 "is_queued": True,
                 "attachments": [],
             }
-            assert (await _recv_json(phone))["result"]["pending"] is True
+            assert (await _recv_json(device))["result"]["pending"] is True
             peer, _ = await _connect_client(harness, device_id="phone-b")
             assert await _recv_json(peer) == event
             cancel = jsonrpcclient.request_json("cancel_queued", params=ids).encode()
-            await phone.send_message(cancel)
-            removed = await _recv_json(phone)
+            await device.send_message(cancel)
+            removed = await _recv_json(device)
             assert removed["params"]["removed"] is True
             assert await _recv_json(peer) == removed
-            assert (await _recv_json(phone))["result"] == {"cancelled": True}
-            await phone.send_message(cancel)
-            assert (await _recv_json(phone))["result"] == {"cancelled": False}
+            assert (await _recv_json(device))["result"] == {"cancelled": True}
+            await device.send_message(cancel)
+            assert (await _recv_json(device))["result"] == {"cancelled": False}
 
     async def test_should_disconnect_all_idle_sessions_only_for_the_revoked_device(
         self, tmp_path: pathlib.Path, harness: _RpcHarness
@@ -1207,7 +1207,7 @@ class TestChatRpcOverNoise:
     async def test_should_block_messages_and_events_as_soon_as_pairing_is_removed(
         self, tmp_path: pathlib.Path, harness: _RpcHarness
     ) -> None:
-        phone, _ = await _connect_client(harness, device_id="phone-a")
+        device, _ = await _connect_client(harness, device_id="phone-a")
         peer, _ = await _connect_client(harness, device_id="phone-b")
         request = jsonrpcclient.request_json(
             "send",
@@ -1221,12 +1221,12 @@ class TestChatRpcOverNoise:
         harness.inbox.deliver(title=None, content="Private")
         async with asyncio.timeout(2):
             await harness.inbox.publish_arrivals()
-            await phone.send_message(request.encode())
-            assert await phone.recv_message() is None
+            await device.send_message(request.encode())
+            assert await device.recv_message() is None
             assert harness.dispatcher.dispatched == []
             assert (await _recv_json(peer))["params"]["content"] == "Private"
 
-    def test_should_not_call_a_phone_revoked_while_credentials_are_unreadable(
+    def test_should_not_call_a_device_revoked_while_credentials_are_unreadable(
         self, tmp_path: pathlib.Path, harness: _RpcHarness
     ) -> None:
         (tmp_path / "secrets.json").write_text("{", encoding="utf-8")
@@ -1241,31 +1241,31 @@ class TestChatRpcOverNoise:
     async def test_should_refuse_a_handshake_when_revoked_while_waiting_for_the_device(
         self, tmp_path: pathlib.Path, harness: _RpcHarness
     ) -> None:
-        phone, plugin = memory_channel.channel_pair()
+        device, plugin = memory_channel.channel_pair()
         signal = relay_domain.DeviceConnectSignal(
             "opening", harness.keypair.mailbox_id, "phone-a"
         )
         session = harness.handler.admit(signal)
         assert session is not None
         task = asyncio.create_task(session(plugin))
-        cipher = initiator.cipher(_PHONE_A_PSK, harness.keypair.public_key)
+        cipher = initiator.cipher(_DEVICE_A_PSK, harness.keypair.public_key)
         try:
             async with asyncio.timeout(2):
                 await plugin.receiving.wait()
                 _device_store(tmp_path).revoke_device("phone-a")
                 with pytest.raises(noise_domain.NoiseHandshakeFailedError):
                     await initiator.handshake(
-                        phone, cipher, initial_payload=phone_client.HELLO
+                        device, cipher, initial_payload=device_client.HELLO
                     )
         finally:
-            await phone.close()
+            await device.close()
             await task
 
     async def test_should_only_dispatch_an_ordered_complete_upload_in_its_own_session(
         self, harness: _RpcHarness
     ) -> None:
         async with asyncio.timeout(5):
-            phone, _ = await _connect_client(harness, device_id="phone-a")
+            device, _ = await _connect_client(harness, device_id="phone-a")
             peer, _ = await _connect_client(harness, device_id="phone-b")
             unpaired, _ = await _connect_client(harness, device_id=None)
             chunk = {"client_message_id": "upload", "offset": 0, "data": b"abc"}
@@ -1286,7 +1286,7 @@ class TestChatRpcOverNoise:
 
             refused = await _request(unpaired, "upload_chunk", chunk)
             assert refused["error"]["data"]["reason"] == "unauthorized"
-            first = await _request(phone, "upload_chunk", chunk)
+            first = await _request(device, "upload_chunk", chunk)
             assert first["result"] == {"next_offset": 3}
             for invalid in (
                 dict(chunk, offset=1),
@@ -1295,17 +1295,17 @@ class TestChatRpcOverNoise:
                 dict(chunk, offset=3, data="ZA=="),
                 dict(chunk, offset=attachments.MAX_BYTES - 1),
             ):
-                bad = await _request(phone, "upload_chunk", invalid)
+                bad = await _request(device, "upload_chunk", invalid)
                 assert bad["error"]["data"]["reason"] == "invalid_params"
-            incomplete = await _request(phone, "send", params)
+            incomplete = await _request(device, "send", params)
             assert incomplete["error"]["data"]["reason"] == "invalid_params"
             tail = dict(chunk, offset=3, data=b"d")
-            last = await _request(phone, "upload_chunk", tail)
+            last = await _request(device, "upload_chunk", tail)
             assert last["result"] == {"next_offset": 4}
             stolen = await _request(peer, "send", params)
             assert stolen["error"]["data"]["reason"] == "invalid_params"
             assert harness.dispatcher.dispatched == []
-            event = await _request(phone, "send", params)
+            event = await _request(device, "send", params)
             assert event["method"] == "message"
             assert event["params"]["attachments"] == [
                 {
@@ -1316,32 +1316,32 @@ class TestChatRpcOverNoise:
                     "inline_image": True,
                 }
             ]
-            assert (await _recv_json(phone))["result"]["deduplicated"] is False
+            assert (await _recv_json(device))["result"]["deduplicated"] is False
             assert harness.dispatcher.dispatched[0].attachments == (
                 attachments.Upload(
                     "photo.jpg", "image/jpeg", b"abcd", inline_image=True
                 ),
             )
             part = await _request(
-                phone, "get_attachment", {"id": "1" * 32, "offset": 2}
+                device, "get_attachment", {"id": "1" * 32, "offset": 2}
             )
             assert part["result"] == {
                 "data": b"cd",
                 "file_sha256": hashlib.sha256(b"abcd").hexdigest(),
             }
-            replay = await _request(phone, "send", params)
+            replay = await _request(device, "send", params)
             assert replay["error"]["data"]["reason"] == "invalid_params"
 
     async def test_should_continue_an_interrupted_upload_on_the_next_connection(
         self, harness: _RpcHarness
     ) -> None:
         async with asyncio.timeout(5):
-            phone, task = await _connect_client(
+            device, task = await _connect_client(
                 harness, device_id="phone-a", session_id="first"
             )
-            first = await _request(phone, "upload_chunk", _upload_chunk(0, b"abc"))
+            first = await _request(device, "upload_chunk", _upload_chunk(0, b"abc"))
             assert first["result"] == {"next_offset": 3}
-            await phone.close()
+            await device.close()
             await task
             again, _ = await _connect_client(
                 harness, device_id="phone-a", session_id="second"
@@ -1360,41 +1360,41 @@ class TestChatRpcOverNoise:
         self, harness: _RpcHarness
     ) -> None:
         async with asyncio.timeout(5):
-            phone, _ = await _connect_client(harness, device_id="phone-a")
-            await _request(phone, "upload_chunk", _upload_chunk(0, b"abc"))
+            device, _ = await _connect_client(harness, device_id="phone-a")
+            await _request(device, "upload_chunk", _upload_chunk(0, b"abc"))
             harness.dispatcher.error = chat_domain.GatewayUnavailableError()
-            refused = await _request(phone, "send", _staged_send(b"abc"))
+            refused = await _request(device, "send", _staged_send(b"abc"))
             assert refused["error"]["data"]["reason"] == "gateway_unavailable"
-            assert await _upload_offset(phone, "upload") == 3
+            assert await _upload_offset(device, "upload") == 3
             harness.dispatcher.error = None
-            await _request(phone, "send", _staged_send(b"abc"))
-            await _recv_json(phone)
-            assert await _upload_offset(phone, "upload") == 0
+            await _request(device, "send", _staged_send(b"abc"))
+            await _recv_json(device)
+            assert await _upload_offset(device, "upload") == 0
 
     async def test_should_refuse_a_damaged_upload_and_ask_for_it_again(
         self, harness: _RpcHarness
     ) -> None:
         async with asyncio.timeout(5):
-            phone, _ = await _connect_client(harness, device_id="phone-a")
-            await _request(phone, "upload_chunk", _upload_chunk(0, b"abX"))
-            refused = await _request(phone, "send", _staged_send(b"abc"))
+            device, _ = await _connect_client(harness, device_id="phone-a")
+            await _request(device, "upload_chunk", _upload_chunk(0, b"abX"))
+            refused = await _request(device, "send", _staged_send(b"abc"))
             assert refused["error"]["data"]["reason"] == "gateway_unavailable"
             assert harness.dispatcher.dispatched == []
-            assert await _upload_offset(phone, "upload") == 0
+            assert await _upload_offset(device, "upload") == 0
 
-    async def test_should_drop_an_unfinished_upload_when_the_phone_is_revoked(
+    async def test_should_drop_an_unfinished_upload_when_the_device_is_revoked(
         self, harness: _RpcHarness
     ) -> None:
         async with asyncio.timeout(5):
-            phone, task = await _connect_client(
+            device, task = await _connect_client(
                 harness, device_id="phone-a", session_id="first"
             )
-            device = harness.devices.get_device("phone-a")
-            assert device is not None
-            await _request(phone, "upload_chunk", _upload_chunk(0, b"abc"))
+            paired = harness.devices.get_device("phone-a")
+            assert paired is not None
+            await _request(device, "upload_chunk", _upload_chunk(0, b"abc"))
             harness.devices.revoke_device("phone-a")
             await task
-            harness.devices.add_device(device)
+            harness.devices.add_device(paired)
             again, _ = await _connect_client(
                 harness, device_id="phone-a", session_id="second"
             )
@@ -1405,7 +1405,7 @@ class TestChatRpcOverNoise:
         harness: _RpcHarness,
     ) -> None:
         async with asyncio.timeout(5):
-            phone, _ = await _connect_client(harness, device_id="phone-a")
+            device, _ = await _connect_client(harness, device_id="phone-a")
             peer, _ = await _connect_client(harness, device_id="phone-b")
             unpaired, _ = await _connect_client(harness, device_id=None)
             params = {
@@ -1430,12 +1430,12 @@ class TestChatRpcOverNoise:
             }
             download = {"id": "1" * 32}
             harness.dispatcher.error = chat_domain.GatewayUnavailableError()
-            assert (await _request(phone, "send", params))["error"]["data"][
+            assert (await _request(device, "send", params))["error"]["data"][
                 "reason"
             ] == "gateway_unavailable"
-            assert (await _request(phone, "get_attachment", download))["error"]["data"][
-                "reason"
-            ] == "not_found"
+            assert (await _request(device, "get_attachment", download))["error"][
+                "data"
+            ]["reason"] == "not_found"
             harness.dispatcher.error = None
             event = {
                 "jsonrpc": "2.0",
@@ -1450,14 +1450,14 @@ class TestChatRpcOverNoise:
                     "message_id": 1,
                 },
             }
-            assert await _request(phone, "send", params) == event
+            assert await _request(device, "send", params) == event
             assert await _recv_json(peer) == event
-            assert (await _recv_json(phone))["result"] == {
+            assert (await _recv_json(device))["result"] == {
                 "attachments": [metadata],
                 "deduplicated": False,
             }
             harness.dedup_store.prune_older_than(_FIXED_TIME + dt.timedelta(days=8))
-            assert (await _request(phone, "send", params))["result"] == {
+            assert (await _request(device, "send", params))["result"] == {
                 "attachments": [metadata],
                 "deduplicated": True,
             }
@@ -1495,7 +1495,7 @@ class TestChatRpcOverNoise:
         self, harness: _RpcHarness, invalid: dict[str, str | int]
     ) -> None:
         async with asyncio.timeout(5):
-            phone, _ = await _connect_client(harness, device_id="phone-a")
+            device, _ = await _connect_client(harness, device_id="phone-a")
             upload = {
                 "name": "private.txt",
                 "mime_type": "text/plain",
@@ -1504,7 +1504,7 @@ class TestChatRpcOverNoise:
                 **invalid,
             }
             response = await _request(
-                phone,
+                device,
                 "send",
                 {
                     "conversation_id": "thread",
@@ -1524,17 +1524,17 @@ class TestChatRpcOverNoise:
         harness: _RpcHarness,
     ) -> None:
         async with asyncio.timeout(5):
-            phone, _ = await _connect_client(harness, device_id="phone-a")
+            device, _ = await _connect_client(harness, device_id="phone-a")
             peer, _ = await _connect_client(harness, device_id="phone-b")
 
             async def _send(method: str, **params: object) -> None:
-                await phone.send_message(
+                await device.send_message(
                     jsonrpcclient.request_json(method, params=params, id=1).encode()
                 )
 
             async def _expect_card(expected: dict[str, object]) -> None:
-                for device in (phone, peer):
-                    assert await _recv_json(device) == {
+                for channel in (device, peer):
+                    assert await _recv_json(channel) == {
                         "jsonrpc": "2.0",
                         "method": "inbox",
                         "params": expected,
@@ -1556,7 +1556,7 @@ class TestChatRpcOverNoise:
             await _send("read_inbox", through_id=card.card_id)
             expected["is_read"] = True
             await _expect_card(expected)
-            assert (await _recv_json(phone))["result"] == {}
+            assert (await _recv_json(device))["result"] == {}
             params = {
                 "conversation_id": "thread",
                 "client_message_id": "reply",
@@ -1565,16 +1565,16 @@ class TestChatRpcOverNoise:
             }
             harness.dispatcher.error = chat_domain.GatewayUnavailableError()
             await _send("send", **params)
-            assert (await _recv_json(phone))["error"]["code"] == -32004
+            assert (await _recv_json(device))["error"]["code"] == -32004
             harness.dispatcher.error = None
             await _send("send", **params)
             expected["conversation_id"] = "thread"
             await _expect_card(expected)
-            for device in (phone, peer):
-                assert (await _recv_json(device))["params"]["content"] == "Explain"
-            assert (await _recv_json(phone))["result"] == {"deduplicated": False}
+            for channel in (device, peer):
+                assert (await _recv_json(channel))["params"]["content"] == "Explain"
+            assert (await _recv_json(device))["result"] == {"deduplicated": False}
             await _send("send", **params)
-            assert (await _recv_json(phone))["result"] == {"deduplicated": True}
+            assert (await _recv_json(device))["result"] == {"deduplicated": True}
             await _send(
                 "send",
                 **{
@@ -1583,9 +1583,9 @@ class TestChatRpcOverNoise:
                     "client_message_id": "different",
                 },
             )
-            assert (await _recv_json(phone))["error"]["code"] == -32006
+            assert (await _recv_json(device))["error"]["code"] == -32006
             await _send("sync", inbox_revision=0)
-            assert (await _recv_json(phone))["result"]["inbox"] == [expected]
+            assert (await _recv_json(device))["result"]["inbox"] == [expected]
             assert [message.reply_to for message in harness.dispatcher.dispatched] == [
                 dataclasses.replace(card, is_read=True)
             ]
@@ -1623,11 +1623,13 @@ class TestChatRpcOverNoise:
     async def test_should_refuse_the_inbox_as_a_chat_and_report_an_offline_gateway(
         self, harness: _RpcHarness, method: str, message: dict[str, str]
     ) -> None:
-        phone, _ = await _connect_client(harness, device_id="phone-a")
+        device, _ = await _connect_client(harness, device_id="phone-a")
 
-        refused = await _request(phone, method, {"conversation_id": "inbox", **message})
+        refused = await _request(
+            device, method, {"conversation_id": "inbox", **message}
+        )
         harness.dispatcher.error = chat_domain.GatewayUnavailableError()
-        offline = await _request(phone, method, {"conversation_id": "trip", **message})
+        offline = await _request(device, method, {"conversation_id": "trip", **message})
 
         assert refused["error"]["code"] == -32602
         assert refused["error"]["data"]["reason"] == "invalid_params"
@@ -1774,8 +1776,8 @@ class TestChatRpcOverNoise:
                 1_700_000_001_000,
             )
         )
-        phone, _ = await _connect_client(harness, device_id="phone-a")
-        reply = await _request(phone, contract.SEARCH.name, {"query": "notic"})
+        device, _ = await _connect_client(harness, device_id="phone-a")
+        reply = await _request(device, contract.SEARCH.name, {"query": "notic"})
         assert reply["result"] == {
             "matches": [
                 {

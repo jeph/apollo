@@ -300,7 +300,7 @@ class PushService:
             await self._deliver_oldest(conversation_id)
 
     async def _deliver_oldest(self, conversation_id: str) -> None:
-        """Phones show one notification per chat, for the prompt to answer first."""
+        """Devices show one notification per chat, for the prompt to answer first."""
         prompts = self._waiting.get(conversation_id, [])
         if not prompts:
             return

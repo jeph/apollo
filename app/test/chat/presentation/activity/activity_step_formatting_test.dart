@@ -555,14 +555,14 @@ void main() {
         'closed',
         'Hermes can only look while the assistant is open, or while its '
             'bubble is working on something you asked there. It can’t look at '
-            'Apollo itself or a locked phone, or if you turned this off in '
+            'Apollo itself or a locked device, or if you turned this off in '
             'Settings.',
       ),
       (
         'unavailable',
         'Hermes can only look while the assistant is open, or while its '
             'bubble is working on something you asked there. It can’t look at '
-            'Apollo itself or a locked phone, or if you turned this off in '
+            'Apollo itself or a locked device, or if you turned this off in '
             'Settings.',
       ),
       (
@@ -573,11 +573,11 @@ void main() {
       ('blocked', 'This app hides its contents from screenshots.'),
       (
         'failed',
-        'Your phone couldn’t take the picture. Ask Hermes to try again.',
+        'Your device couldn’t take the picture. Ask Hermes to try again.',
       ),
       (
         'timed_out',
-        'Your phone couldn’t take the picture. Ask Hermes to try again.',
+        'Your device couldn’t take the picture. Ask Hermes to try again.',
       ),
       ('future_reason', unknown),
       (7, unknown),

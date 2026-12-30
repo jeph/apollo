@@ -72,7 +72,7 @@ When the plan's voice runs out, Apollo says so, tells you when it is back, and g
 
 Hermes's own Live prompt hands over every question, so Apollo needs its own.
 
-**The voice has no tools.** It can talk and hand a request to Hermes. Everything else, including [phone control](ANDROID_ASSISTANT.md#phone-control), is Hermes's work. A request spoken in Live gives Hermes the same access as one typed in the assistant, under the same settings and limits.
+**The voice has no tools.** It can talk and hand a request to Hermes. Everything else, including [phone control](ANDROID_ASSISTANT.md#mobile-control), is Hermes's work. A request spoken in Live gives Hermes the same access as one typed in the assistant, under the same settings and limits.
 
 **It checks before it acts.** The voice asks once, by voice, before anything that sends, books, buys, deletes, overwrites or can't be undone, even on your own computer. Opening, creating, building or restarting something goes straight to Hermes.
 

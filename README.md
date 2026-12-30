@@ -6,7 +6,7 @@ Apollo is available under the [MIT License](LICENSE). See [Licensing](#licensing
 
 ## Install the Hermes plugin
 
-Your phone and Hermes both connect to the same relay. If you don't have a relay URL yet, [set up the relay](#set-up-the-relay) first.
+Your device and Hermes both connect to the same relay. If you don't have a relay URL yet, [set up the relay](#set-up-the-relay) first.
 
 Apollo requires Hermes 1.0.1 or later. Run `hermes --version` to check your installation. Switch to the profile you use for your assistant before installing the plugin.
 
@@ -43,7 +43,7 @@ To install a specific version, use the `hermes plugins install` command in that 
 hermes auth add openai-codex
 ```
 
-That is why Hermes shows `Uses your sign-in for: openai-codex` when it installs the plugin. Hermes adds the sign-in to the plugin's requests itself, only to OpenAI's addresses. The plugin and the phone never get it. Everything but Live works without it.
+That is why Hermes shows `Uses your sign-in for: openai-codex` when it installs the plugin. Hermes adds the sign-in to the plugin's requests itself, only to OpenAI's addresses. The plugin and the device never get it. Everything but Live works without it.
 
 The plugin chooses the OpenAI models. To use others, set `plugins.entries.apollo.settings.live_model` for the voice or `live_check_model` in the same place for checking whether you heard an interrupted result, with `hermes config set`.
 
@@ -57,7 +57,7 @@ hermes config set voice.instructions "Be relaxed and a little dry. Always answer
 
 Update the app and the plugin together. After an update that changes how they talk to each other, they don't connect until both have it. The [release notes](https://github.com/jeph/apollo/releases) say when a release has more to do.
 
-1. In the app, wait until your queued messages are sent. An update can clear the phone's copy of your chats, including unsent messages. The chats come back from Hermes.
+1. In the app, wait until your queued messages are sent. An update can clear the device's copy of your chats, including unsent messages. The chats come back from Hermes.
 2. On the relay's server, put the new digest into `compose.yaml` if you pinned the relay. Then run `docker compose pull` and `docker compose up -d`.
 3. On the Hermes machine, run `hermes plugins update apollo` and answer `y` to let Hermes prepare the Python dependencies. With any other answer, the old version stays.
 4. If Hermes says that the plugin is pinned, run the install command from the release notes with `--force` instead.
@@ -76,7 +76,7 @@ The emoji syncs across devices and stays the same when you rename a chat. If the
 
 ### Android
 
-Apollo needs Android 14 or later. Download `apollo-v<version>.apk` from the [latest release](https://github.com/jeph/apollo/releases/latest) on your phone. Open the file and tap **Install**. If Android prompts you, allow installs from the browser or file manager you used to open the APK. You can turn that permission off again afterward.
+Apollo needs Android 14 or later. Download `apollo-v<version>.apk` from the [latest release](https://github.com/jeph/apollo/releases/latest) on your device. Open the file and tap **Install**. If Android prompts you, allow installs from the browser or file manager you used to open the APK. You can turn that permission off again afterward.
 
 When a daily check finds a new version, Apollo shows a one-time message in the app, even if Android notifications are off. Tap **View** to see the release notes. Purple dots on **Settings** and **Updates** stay visible while an update is available.
 
@@ -94,7 +94,7 @@ open ios/Runner.xcworkspace
 
 In Xcode, select the **Runner** project. Under **Signing & Capabilities**, choose the same team for **Runner**, **NotificationService** and **ShareExtension**. Set `APP_BUNDLE_IDENTIFIER` in `ios/Flutter/Prod.xcconfig` to an ID registered to your team. Enable Push Notifications for the app and allow Runner and NotificationService to use the shared Keychain group ending in `.previews`. Register the App Group `group.<app bundle ID>` for Runner and ShareExtension. Use separate groups for development and production.
 
-Connect your iPhone, select the `prod` scheme and your phone in Xcode, then choose **Product → Run**.
+Connect your iPhone, select the `prod` scheme and your device in Xcode, then choose **Product → Run**.
 
 ### Desktop
 
@@ -116,7 +116,7 @@ Apollo checks GitHub daily while the desktop app is running. Open **Settings →
 
 Run `hermes apollo pair` on the Hermes machine, then type or paste the full `apollo://pair` link in the desktop app and press Enter. Each computer needs its own one-time code. See the [desktop guide](docs/DESKTOP.md) for shortcuts and source builds.
 
-### Pair your phone
+### Pair your device
 
 On the Hermes machine, run
 
@@ -124,13 +124,13 @@ On the Hermes machine, run
 hermes apollo pair
 ```
 
-Open Apollo, tap **Pair with Hermes** and scan the QR code. You can also tap **Paste pairing code** and paste the full `apollo://pair` link. Keep the code private. It works once and expires after five minutes by default. Run the command again if it expires. If the relay requires a password, the code includes it, so you don't type it on the phone. The password in an old code keeps working until you change it on the relay.
+Open Apollo, tap **Pair with Hermes** and scan the QR code. You can also tap **Paste pairing code** and paste the full `apollo://pair` link. Keep the code private. It works once and expires after five minutes by default. Run the command again if it expires. If the relay requires a password, the code includes it, so you don't type it on the device. The password in an old code keeps working until you change it on the relay.
 
 On Android, [Google ML Kit](https://developers.google.com/ml-kit/terms) reads the QR code on your device. It sends performance and usage metrics to Google. The scanner does not send camera images or scan results to Google. You can use **Paste pairing code** to skip the scanner.
 
 With a keyboard attached to your phone or tablet, press Return to send and Shift+Return for a new line. The [keyboard shortcuts](docs/DESKTOP.md#keyboard-shortcuts) from the desktop app work too.
 
-Run `hermes apollo devices` to see paired phones. To disconnect one, run `hermes apollo revoke <device-id>`. This leaves the chat history on that phone.
+Run `hermes apollo devices` to see paired devices. To disconnect one, run `hermes apollo revoke <device-id>`. This leaves the chat history on that device.
 
 ### Name your agent
 
@@ -154,16 +154,16 @@ Tap **To** to search recent conversations or choose **New chat**. You can add a 
 2. Under **Hermes can see my screen**, tap **Allow** if Android asks for it.
 3. To talk with Apollo, [sign Hermes in to ChatGPT](#live-and-your-chatgpt-sign-in). **Live** in the same settings shows whether it worked.
 
-Hold the power button, or swipe up from a bottom corner, and ask Apollo. If the power button still opens the power menu, change it in Android under **Settings → System → Gestures**. The name varies by phone.
+Hold the power button, or swipe up from a bottom corner, and ask Apollo. If the power button still opens the power menu, change it in Android under **Settings → System → Gestures**. The name varies by device.
 
-**Live** is a real-time conversation. Tap **Live** at the top of the sheet. The sheet closes and only Apollo's bubble stays, so you can go on using your phone.
+**Live** is a real-time conversation. Tap **Live** at the top of the sheet. The sheet closes and only Apollo's bubble stays, so you can go on using your device.
 
 - An OpenAI voice answers small talk itself and passes everything else to your Hermes. When Hermes finishes, the voice tells you by itself. You can keep talking meanwhile.
 - Tap the bubble to type during the call, to mute, or to hang up. Drag it onto the X to hang up and remove it. Approvals appear beside it and need a tap.
 - The assistant button of a Bluetooth headset can start and end a call too. [Turn it on](docs/ANDROID_ASSISTANT.md#headset-button) first. It works with the Sony WH-1000XM6. Other headsets haven't been tried yet.
 - A call that goes on in an open chat gives OpenAI the latest messages of that chat, so that the voice knows what you talk about.
 - Ask about what's on your screen, and Hermes takes one picture of it to answer.
-- Your voice goes from the phone straight to OpenAI and counts toward your ChatGPT plan. The guide explains [the cost](docs/ANDROID_ASSISTANT.md#what-it-costs), [what goes where](docs/ANDROID_ASSISTANT.md#privacy) and [what to do when something doesn't work](docs/ANDROID_ASSISTANT.md#when-something-doesnt-work).
+- Your voice goes from the device straight to OpenAI and counts toward your ChatGPT plan. The guide explains [the cost](docs/ANDROID_ASSISTANT.md#what-it-costs), [what goes where](docs/ANDROID_ASSISTANT.md#privacy) and [what to do when something doesn't work](docs/ANDROID_ASSISTANT.md#when-something-doesnt-work).
 
 You can also type.
 
@@ -173,7 +173,7 @@ You can also type.
 - Hermes can look at the app under Apollo when a question needs it, only while it works on something you asked in the assistant. The chat's activity lists each look, and tapping it opens the picture. The picture goes to your model provider and stays in the chat. Turn off **Hermes can see my screen** in **Settings → Assistant** to prevent this.
 - When you close the assistant after asking something, its bubble waits at the edge of the screen. It waves when one of your chats or the Inbox has something new, and a tap opens it. It hides while Apollo is open and goes away when you drag it onto the X. Turn on **Keep the bubble** in **Settings → Assistant** to keep it also when you close the assistant without asking anything.
 
-Hermes can also operate other apps for you, such as opening an app, tapping and typing. This is off at first. Turn on **Let Hermes control my phone** in **Settings → Assistant**, then turn on Apollo in Android's accessibility settings. Hermes then decides by itself what to do in any app, even to send messages, buy or delete things. Apollo doesn't ask first. Touching the screen pauses Hermes, and **Stop** ends control until you ask something new. What Hermes reads on the screen goes to your model provider. See [Phone control](docs/ANDROID_ASSISTANT.md#phone-control) for the setup, risks and limits.
+Hermes can also operate other apps for you, such as opening an app, tapping and typing. This is off at first. Turn on **Let Hermes control this device** in **Settings → Assistant**, then turn on Apollo in Android's accessibility settings. Hermes then decides by itself what to do in any app, even to send messages, buy or delete things. Apollo doesn't ask first. Touching the screen pauses Hermes, and **Stop** ends control until you ask something new. What Hermes reads on the screen goes to your model provider. See [Mobile control](docs/ANDROID_ASSISTANT.md#mobile-control) for the setup, risks and limits.
 
 ### Follow up while Hermes is working
 
@@ -295,9 +295,9 @@ The password doesn't stop someone from flooding the server with traffic. Use a f
 
 ### Optional: speed up long-distance connections
 
-Linux slows down sharply when a long connection loses packets, as links between continents often do. BBR copes much better. In a test through this setup with a 230 ms round trip and 1% loss, a download went from 4 to 29 Mbit/s. It speeds up what the server sends, such as history and attachments. Uploads from the phone don't change.
+Linux slows down sharply when a long connection loses packets, as links between continents often do. BBR copes much better. In a test through this setup with a 230 ms round trip and 1% loss, a download went from 4 to 29 Mbit/s. It speeds up what the server sends, such as history and attachments. Uploads from the device don't change.
 
-Turn it on for the container that phones connect to. With the setup above, add `sysctls` to the `caddy` service in `compose.yaml`.
+Turn it on for the container that devices connect to. With the setup above, add `sysctls` to the `caddy` service in `compose.yaml`.
 
 ```yaml
 services:
@@ -313,7 +313,7 @@ docker compose up -d
 docker compose exec caddy sysctl -n net.ipv4.tcp_congestion_control
 ```
 
-The last command should print `bbr`. Other containers and the server keep their own setting. If Caddy fails to start with `failed to write sysctl`, the server's kernel doesn't offer BBR. Remove the lines and run `docker compose up -d` again. Docker doesn't allow this setting with `network_mode: host`. BBR has no effect on phones that connect through a tunnel or CDN in front of Caddy.
+The last command should print `bbr`. Other containers and the server keep their own setting. If Caddy fails to start with `failed to write sysctl`, the server's kernel doesn't offer BBR. Remove the lines and run `docker compose up -d` again. Docker doesn't allow this setting with `network_mode: host`. BBR has no effect on devices that connect through a tunnel or CDN in front of Caddy.
 
 ### Optional push notifications
 
@@ -328,7 +328,7 @@ openssl rand -base64 32 > push-grant.key
 
 Mount both files read-only in the `relay` container and make them readable by UID 10001. Add `GOOGLE_APPLICATION_CREDENTIALS` and `RELAY_PUSH_GRANT_KEY_FILE` under `relay.environment`. Set them to the paths **inside the container** of the JSON file and grant key respectively. Run `docker compose up -d` again.
 
-Back up the grant key and keep it across restarts. When rotating it, put the new key on the first line and the old key on the second. Removing the old key makes phones that used it verify again. Remove a compromised key immediately.
+Back up the grant key and keep it across restarts. When rotating it, put the new key on the first line and the old key on the second. Removing the old key makes devices that used it verify again. Remove a compromised key immediately.
 
 ## Development
 
@@ -540,7 +540,7 @@ Keep the first command running while you test. It prints when a call starts and 
 - Ask the owner of the login first, and keep calls short.
 - The login never leaves its host. A small script reads it there for each request, sends the request to OpenAI and returns only the answer. It stores nothing, never renews the login and doesn't touch Hermes itself. When the login has expired, sign in again on that host.
 - When a call reaches its time limit, the command says how it went: `closed` means that it was still running, `already over` and `over for a while` that it had ended before.
-- If you see `MAY STILL BE RUNNING`, or if the command was killed or lost its connection, end the call on the phone yourself.
+- If you see `MAY STILL BE RUNNING`, or if the command was killed or lost its connection, end the call on the device yourself.
 - Never save or share recordings of real calls that contain addresses, account details or private speech.
 
 ### Check what the real voice says
@@ -605,7 +605,7 @@ The emulator keeps running in the background after `up` returns. All commands pr
 
 ### Play Live calls on the emulator
 
-`apollo-dev live run` plays Live calls on a task's emulator by itself and checks what the phone shows, what the voice says and what Hermes gets. The fake voice and the fake model are scripted, so nothing leaves your computer. Run the scenes that your change touches. A release doesn't need a run of all of them, which takes over an hour.
+`apollo-dev live run` plays Live calls on a task's emulator by itself and checks what the device shows, what the voice says and what Hermes gets. The fake voice and the fake model are scripted, so nothing leaves your computer. Run the scenes that your change touches. A release doesn't need a run of all of them, which takes over an hour.
 
 ```bash
 uv run --project dev apollo-dev live list
@@ -621,7 +621,7 @@ The output folder gets `results.md` with a table of all results, screenshots, an
 
 Use a debug `dev` build and load the shell variables from [the local stack](#local-docker-stack). The iOS Simulator shares the Mac's loopback address. On Android, run `adb reverse tcp:$RELAY_PORT tcp:$RELAY_PORT` for the emulator first.
 
-The phone can't resolve Docker's `relay` hostname. Override the URL just for the pairing command so the gateway keeps its internal address.
+The device can't resolve Docker's `relay` hostname. Override the URL just for the pairing command so the gateway keeps its internal address.
 
 ```bash
 uv run --project dev apollo-dev stack exec-hermes my-task \

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:apollo/android_control/domain/android_control.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
@@ -9,7 +10,6 @@ import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/live/domain/telling_judge.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
-import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 
@@ -24,11 +24,14 @@ abstract interface class ApolloRpcClient() {
 
   Future<void> refuseScreen(String requestId, ScreenCaptureFailure reason);
 
-  Future<void> reportPhoneAction(String requestId, PhoneActionResult result);
-
-  Future<void> reportPhoneFailure(
+  Future<void> reportAndroidAction(
     String requestId,
-    PhoneControlFailure failure,
+    AndroidActionResult result,
+  );
+
+  Future<void> reportAndroidFailure(
+    String requestId,
+    AndroidControlFailure failure,
   );
 
   Future<PairCredentials> pair({required String deviceName});

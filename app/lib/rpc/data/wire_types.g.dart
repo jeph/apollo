@@ -151,6 +151,118 @@ final class AddSpokenLinesResult {
   };
 }
 
+final class AndroidActionEventParams {
+  AndroidActionEventParams({
+    required this.action,
+    required this.conversationId,
+    required this.requestId,
+  });
+
+  final AndroidActionWire action;
+  final String conversationId;
+  final String requestId;
+
+  factory AndroidActionEventParams.fromJson(Map<String, dynamic> json) {
+    return AndroidActionEventParams(
+      action: AndroidActionWire.fromJson(json['action']),
+      conversationId: json['conversation_id'] as String,
+      requestId: json['request_id'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'action': action.toJson(),
+    'conversation_id': conversationId,
+    'request_id': requestId,
+  };
+}
+
+final class AndroidActionWire {
+  AndroidActionWire({
+    this.app,
+    this.direction,
+    this.element,
+    this.gesture,
+    this.hold,
+    this.key,
+    required this.kind,
+    this.link,
+    this.name,
+    this.replace,
+    this.submit,
+    this.text,
+    this.toX,
+    this.toY,
+    this.value,
+    this.x,
+    this.y,
+  });
+
+  final String? app;
+  final WireScrollDirection? direction;
+  final int? element;
+  final WireTapGesture? gesture;
+  final bool? hold;
+  final WireAndroidKey? key;
+  final WireAndroidActionKind kind;
+  final String? link;
+  final String? name;
+  final bool? replace;
+  final bool? submit;
+  final String? text;
+  final int? toX;
+  final int? toY;
+  final String? value;
+  final int? x;
+  final int? y;
+
+  factory AndroidActionWire.fromJson(Map<String, dynamic> json) {
+    return AndroidActionWire(
+      app: json['app'] == null ? null : json['app'] as String,
+      direction: json['direction'] == null
+          ? null
+          : WireScrollDirection.fromJson(json['direction']),
+      element: json['element'] == null ? null : json['element'] as int,
+      gesture: json['gesture'] == null
+          ? null
+          : WireTapGesture.fromJson(json['gesture']),
+      hold: json['hold'] == null ? null : json['hold'] as bool,
+      key: json['key'] == null ? null : WireAndroidKey.fromJson(json['key']),
+      kind: WireAndroidActionKind.fromJson(json['kind']),
+      link: json['link'] == null ? null : json['link'] as String,
+      name: json['name'] == null ? null : json['name'] as String,
+      replace: json['replace'] == null ? null : json['replace'] as bool,
+      submit: json['submit'] == null ? null : json['submit'] as bool,
+      text: json['text'] == null ? null : json['text'] as String,
+      toX: json['to_x'] == null ? null : json['to_x'] as int,
+      toY: json['to_y'] == null ? null : json['to_y'] as int,
+      value: json['value'] == null ? null : json['value'] as String,
+      x: json['x'] == null ? null : json['x'] as int,
+      y: json['y'] == null ? null : json['y'] as int,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    if (app != null) 'app': app,
+    if (direction != null) 'direction': direction?.toJson(),
+    if (element != null) 'element': element,
+    if (gesture != null) 'gesture': gesture?.toJson(),
+    if (hold != null) 'hold': hold,
+    if (key != null) 'key': key?.toJson(),
+    'kind': kind.toJson(),
+    if (link != null) 'link': link,
+    if (name != null) 'name': name,
+    if (replace != null) 'replace': replace,
+    if (submit != null) 'submit': submit,
+    if (text != null) 'text': text,
+    if (toX != null) 'to_x': toX,
+    if (toY != null) 'to_y': toY,
+    if (value != null) 'value': value,
+    if (x != null) 'x': x,
+    if (y != null) 'y': y,
+  };
+}
+
 final class ApprovalActionWire {
   ApprovalActionWire({
     required this.choice,
@@ -1322,118 +1434,6 @@ final class PendingMessageParams {
   };
 }
 
-final class PhoneActionEventParams {
-  PhoneActionEventParams({
-    required this.action,
-    required this.conversationId,
-    required this.requestId,
-  });
-
-  final PhoneActionWire action;
-  final String conversationId;
-  final String requestId;
-
-  factory PhoneActionEventParams.fromJson(Map<String, dynamic> json) {
-    return PhoneActionEventParams(
-      action: PhoneActionWire.fromJson(json['action']),
-      conversationId: json['conversation_id'] as String,
-      requestId: json['request_id'] as String,
-    );
-  }
-
-  Map<String, dynamic> toJson() => {
-    'action': action.toJson(),
-    'conversation_id': conversationId,
-    'request_id': requestId,
-  };
-}
-
-final class PhoneActionWire {
-  PhoneActionWire({
-    this.app,
-    this.direction,
-    this.element,
-    this.gesture,
-    this.hold,
-    this.key,
-    required this.kind,
-    this.link,
-    this.name,
-    this.replace,
-    this.submit,
-    this.text,
-    this.toX,
-    this.toY,
-    this.value,
-    this.x,
-    this.y,
-  });
-
-  final String? app;
-  final WireScrollDirection? direction;
-  final int? element;
-  final WireTapGesture? gesture;
-  final bool? hold;
-  final WirePhoneKey? key;
-  final WirePhoneActionKind kind;
-  final String? link;
-  final String? name;
-  final bool? replace;
-  final bool? submit;
-  final String? text;
-  final int? toX;
-  final int? toY;
-  final String? value;
-  final int? x;
-  final int? y;
-
-  factory PhoneActionWire.fromJson(Map<String, dynamic> json) {
-    return PhoneActionWire(
-      app: json['app'] == null ? null : json['app'] as String,
-      direction: json['direction'] == null
-          ? null
-          : WireScrollDirection.fromJson(json['direction']),
-      element: json['element'] == null ? null : json['element'] as int,
-      gesture: json['gesture'] == null
-          ? null
-          : WireTapGesture.fromJson(json['gesture']),
-      hold: json['hold'] == null ? null : json['hold'] as bool,
-      key: json['key'] == null ? null : WirePhoneKey.fromJson(json['key']),
-      kind: WirePhoneActionKind.fromJson(json['kind']),
-      link: json['link'] == null ? null : json['link'] as String,
-      name: json['name'] == null ? null : json['name'] as String,
-      replace: json['replace'] == null ? null : json['replace'] as bool,
-      submit: json['submit'] == null ? null : json['submit'] as bool,
-      text: json['text'] == null ? null : json['text'] as String,
-      toX: json['to_x'] == null ? null : json['to_x'] as int,
-      toY: json['to_y'] == null ? null : json['to_y'] as int,
-      value: json['value'] == null ? null : json['value'] as String,
-      x: json['x'] == null ? null : json['x'] as int,
-      y: json['y'] == null ? null : json['y'] as int,
-    );
-  }
-
-  Map<String, dynamic> toJson() => {
-    if (app != null) 'app': app,
-    if (direction != null) 'direction': direction?.toJson(),
-    if (element != null) 'element': element,
-    if (gesture != null) 'gesture': gesture?.toJson(),
-    if (hold != null) 'hold': hold,
-    if (key != null) 'key': key?.toJson(),
-    'kind': kind.toJson(),
-    if (link != null) 'link': link,
-    if (name != null) 'name': name,
-    if (replace != null) 'replace': replace,
-    if (submit != null) 'submit': submit,
-    if (text != null) 'text': text,
-    if (toX != null) 'to_x': toX,
-    if (toY != null) 'to_y': toY,
-    if (value != null) 'value': value,
-    if (x != null) 'x': x,
-    if (y != null) 'y': y,
-  };
-}
-
 final class PromptChoiceWire {
   PromptChoiceWire({required this.label, required this.recommended});
 
@@ -1640,8 +1640,8 @@ final class RenameResult {
   Map<String, dynamic> toJson() => {'title': title};
 }
 
-final class ReportPhoneActionParams {
-  ReportPhoneActionParams({
+final class ReportAndroidActionParams {
+  ReportAndroidActionParams({
     this.app,
     this.detail,
     this.elements,
@@ -1653,11 +1653,11 @@ final class ReportPhoneActionParams {
   final String? app;
   final String? detail;
   final String? elements;
-  final WirePhoneError? error;
+  final WireAndroidControlError? error;
   final String requestId;
   final String? target;
 
-  factory ReportPhoneActionParams.fromJson(Map<String, dynamic> json) {
+  factory ReportAndroidActionParams.fromJson(Map<String, dynamic> json) {
     if (json.keys.any(
       (key) => !const {
         'app',
@@ -1669,15 +1669,15 @@ final class ReportPhoneActionParams {
       }.contains(key),
     ))
       throw const FormatException(
-        'Unexpected field in ReportPhoneActionParams',
+        'Unexpected field in ReportAndroidActionParams',
       );
-    return ReportPhoneActionParams(
+    return ReportAndroidActionParams(
       app: json['app'] == null ? null : json['app'] as String,
       detail: json['detail'] == null ? null : json['detail'] as String,
       elements: json['elements'] == null ? null : json['elements'] as String,
       error: json['error'] == null
           ? null
-          : WirePhoneError.fromJson(json['error']),
+          : WireAndroidControlError.fromJson(json['error']),
       requestId: json['request_id'] as String,
       target: json['target'] == null ? null : json['target'] as String,
     );
@@ -1693,11 +1693,11 @@ final class ReportPhoneActionParams {
   };
 }
 
-final class ReportPhoneActionResult {
-  ReportPhoneActionResult();
+final class ReportAndroidActionResult {
+  ReportAndroidActionResult();
 
-  factory ReportPhoneActionResult.fromJson(Map<String, dynamic> json) {
-    return ReportPhoneActionResult();
+  factory ReportAndroidActionResult.fromJson(Map<String, dynamic> json) {
+    return ReportAndroidActionResult();
   }
 
   Map<String, dynamic> toJson() => {};
@@ -1894,7 +1894,7 @@ final class SendParams {
   SendParams({
     this.attachments,
     this.callContext,
-    this.canControlPhone,
+    this.canControlAndroid,
     this.canShowScreen,
     required this.clientMessageId,
     required this.conversationId,
@@ -1908,7 +1908,7 @@ final class SendParams {
 
   final List<UploadWire>? attachments;
   final List<SpokenTurnWire>? callContext;
-  final bool? canControlPhone;
+  final bool? canControlAndroid;
   final bool? canShowScreen;
   final String clientMessageId;
   final String conversationId;
@@ -1933,9 +1933,9 @@ final class SendParams {
               for (final item in json['call_context'] as List<dynamic>)
                 SpokenTurnWire.fromJson(item),
             ],
-      canControlPhone: json['can_control_phone'] == null
+      canControlAndroid: json['can_control_android'] == null
           ? null
-          : json['can_control_phone'] as bool,
+          : json['can_control_android'] as bool,
       canShowScreen: json['can_show_screen'] == null
           ? null
           : json['can_show_screen'] as bool,
@@ -1966,7 +1966,7 @@ final class SendParams {
       'call_context': callContext
           ?.map((item) => item.toJson())
           .toList(growable: false),
-    if (canControlPhone == true) 'can_control_phone': canControlPhone,
+    if (canControlAndroid == true) 'can_control_android': canControlAndroid,
     if (canShowScreen == true) 'can_show_screen': canShowScreen,
     'client_message_id': clientMessageId,
     'conversation_id': conversationId,
@@ -2712,14 +2712,14 @@ final class UploadWire {
 
 final class VisibilityParams {
   VisibilityParams({
-    this.canControlPhone,
+    this.canControlAndroid,
     required this.conversationId,
     required this.previews,
     this.screenConversationId,
     this.tellingConversationId,
   });
 
-  final bool? canControlPhone;
+  final bool? canControlAndroid;
   final String? conversationId;
   final List<String> previews;
   final String? screenConversationId;
@@ -2727,9 +2727,9 @@ final class VisibilityParams {
 
   factory VisibilityParams.fromJson(Map<String, dynamic> json) {
     return VisibilityParams(
-      canControlPhone: json['can_control_phone'] == null
+      canControlAndroid: json['can_control_android'] == null
           ? null
-          : json['can_control_phone'] as bool,
+          : json['can_control_android'] as bool,
       conversationId: json['conversation_id'] == null
           ? null
           : json['conversation_id'] as String,
@@ -2746,13 +2746,89 @@ final class VisibilityParams {
   }
 
   Map<String, dynamic> toJson() => {
-    if (canControlPhone == true) 'can_control_phone': canControlPhone,
+    if (canControlAndroid == true) 'can_control_android': canControlAndroid,
     'conversation_id': conversationId,
     'previews': previews,
     if (screenConversationId != null)
       'screen_conversation_id': screenConversationId,
     if (tellingConversationId != null)
       'telling_conversation_id': tellingConversationId,
+  };
+}
+
+enum WireAndroidActionKind {
+  OPEN_APP('open_app'),
+  OPEN_LINK('open_link'),
+  TAP('tap'),
+  TYPE('type'),
+  SCROLL('scroll'),
+  SWIPE('swipe'),
+  PRESS_KEY('press_key'),
+  PERFORM('perform');
+
+  const WireAndroidActionKind(this.value);
+  final String value;
+  String toJson() => value;
+  factory WireAndroidActionKind.fromJson(Object? json) => switch (json) {
+    'open_app' => WireAndroidActionKind.OPEN_APP,
+    'open_link' => WireAndroidActionKind.OPEN_LINK,
+    'tap' => WireAndroidActionKind.TAP,
+    'type' => WireAndroidActionKind.TYPE,
+    'scroll' => WireAndroidActionKind.SCROLL,
+    'swipe' => WireAndroidActionKind.SWIPE,
+    'press_key' => WireAndroidActionKind.PRESS_KEY,
+    'perform' => WireAndroidActionKind.PERFORM,
+    _ => throw const FormatException('Invalid WireAndroidActionKind'),
+  };
+}
+
+enum WireAndroidControlError {
+  CLOSED('closed'),
+  STOPPED('stopped'),
+  OFF('off'),
+  EXPIRED('expired'),
+  FORBIDDEN('forbidden'),
+  STALE('stale'),
+  NOT_FOUND('not_found'),
+  FAILED('failed'),
+  INTERRUPTED('interrupted');
+
+  const WireAndroidControlError(this.value);
+  final String value;
+  String toJson() => value;
+  factory WireAndroidControlError.fromJson(Object? json) => switch (json) {
+    'closed' => WireAndroidControlError.CLOSED,
+    'stopped' => WireAndroidControlError.STOPPED,
+    'off' => WireAndroidControlError.OFF,
+    'expired' => WireAndroidControlError.EXPIRED,
+    'forbidden' => WireAndroidControlError.FORBIDDEN,
+    'stale' => WireAndroidControlError.STALE,
+    'not_found' => WireAndroidControlError.NOT_FOUND,
+    'failed' => WireAndroidControlError.FAILED,
+    'interrupted' => WireAndroidControlError.INTERRUPTED,
+    _ => throw const FormatException('Invalid WireAndroidControlError'),
+  };
+}
+
+enum WireAndroidKey {
+  BACK('back'),
+  HOME('home'),
+  RECENTS('recents'),
+  ENTER('enter'),
+  NOTIFICATIONS('notifications'),
+  QUICK_SETTINGS('quick_settings');
+
+  const WireAndroidKey(this.value);
+  final String value;
+  String toJson() => value;
+  factory WireAndroidKey.fromJson(Object? json) => switch (json) {
+    'back' => WireAndroidKey.BACK,
+    'home' => WireAndroidKey.HOME,
+    'recents' => WireAndroidKey.RECENTS,
+    'enter' => WireAndroidKey.ENTER,
+    'notifications' => WireAndroidKey.NOTIFICATIONS,
+    'quick_settings' => WireAndroidKey.QUICK_SETTINGS,
+    _ => throw const FormatException('Invalid WireAndroidKey'),
   };
 }
 
@@ -2781,82 +2857,6 @@ enum WireMessageRole {
     'user' => WireMessageRole.USER,
     'assistant' => WireMessageRole.ASSISTANT,
     _ => throw const FormatException('Invalid WireMessageRole'),
-  };
-}
-
-enum WirePhoneActionKind {
-  OPEN_APP('open_app'),
-  OPEN_LINK('open_link'),
-  TAP('tap'),
-  TYPE('type'),
-  SCROLL('scroll'),
-  SWIPE('swipe'),
-  PRESS_KEY('press_key'),
-  PERFORM('perform');
-
-  const WirePhoneActionKind(this.value);
-  final String value;
-  String toJson() => value;
-  factory WirePhoneActionKind.fromJson(Object? json) => switch (json) {
-    'open_app' => WirePhoneActionKind.OPEN_APP,
-    'open_link' => WirePhoneActionKind.OPEN_LINK,
-    'tap' => WirePhoneActionKind.TAP,
-    'type' => WirePhoneActionKind.TYPE,
-    'scroll' => WirePhoneActionKind.SCROLL,
-    'swipe' => WirePhoneActionKind.SWIPE,
-    'press_key' => WirePhoneActionKind.PRESS_KEY,
-    'perform' => WirePhoneActionKind.PERFORM,
-    _ => throw const FormatException('Invalid WirePhoneActionKind'),
-  };
-}
-
-enum WirePhoneError {
-  CLOSED('closed'),
-  STOPPED('stopped'),
-  OFF('off'),
-  EXPIRED('expired'),
-  FORBIDDEN('forbidden'),
-  STALE('stale'),
-  NOT_FOUND('not_found'),
-  FAILED('failed'),
-  INTERRUPTED('interrupted');
-
-  const WirePhoneError(this.value);
-  final String value;
-  String toJson() => value;
-  factory WirePhoneError.fromJson(Object? json) => switch (json) {
-    'closed' => WirePhoneError.CLOSED,
-    'stopped' => WirePhoneError.STOPPED,
-    'off' => WirePhoneError.OFF,
-    'expired' => WirePhoneError.EXPIRED,
-    'forbidden' => WirePhoneError.FORBIDDEN,
-    'stale' => WirePhoneError.STALE,
-    'not_found' => WirePhoneError.NOT_FOUND,
-    'failed' => WirePhoneError.FAILED,
-    'interrupted' => WirePhoneError.INTERRUPTED,
-    _ => throw const FormatException('Invalid WirePhoneError'),
-  };
-}
-
-enum WirePhoneKey {
-  BACK('back'),
-  HOME('home'),
-  RECENTS('recents'),
-  ENTER('enter'),
-  NOTIFICATIONS('notifications'),
-  QUICK_SETTINGS('quick_settings');
-
-  const WirePhoneKey(this.value);
-  final String value;
-  String toJson() => value;
-  factory WirePhoneKey.fromJson(Object? json) => switch (json) {
-    'back' => WirePhoneKey.BACK,
-    'home' => WirePhoneKey.HOME,
-    'recents' => WirePhoneKey.RECENTS,
-    'enter' => WirePhoneKey.ENTER,
-    'notifications' => WirePhoneKey.NOTIFICATIONS,
-    'quick_settings' => WirePhoneKey.QUICK_SETTINGS,
-    _ => throw const FormatException('Invalid WirePhoneKey'),
   };
 }
 
@@ -3013,7 +3013,7 @@ enum WireTurnStatus {
 }
 
 const rpcCompressionDictionary =
-    "\"reason\":\"invalid_params\",\"details\":\"gateway_unavailable\"unauthorized\"error\":{\"code\":-32602,\"message\":\"Invalid params\",\"data\":{\"reason\":\"not_found\",\"current_model\":\"\",\"current_provider_name\":\"\",\"providers\":[{\"slug\":\"\",\"name\":\"\",\"is_current\":false,\"total_models\":\"plan_line\":\"\",\"models\":[{\"model_id\":\"\",\"is_current\":false}\"model_picker\",\"choice_picker\",\"slash_confirm\",\"timeout_seconds\":300\"command\":\"\",\"reason\":\"\",\"actions\":[{\"label\":\"\",\"choice\":\"\",\"style\":\"\"question\":{\"question\":\"\",\"choices\":[{\"label\":\"\",\"recommended\":false}],\"multi_select\":false},\"approval\":null{\"commands\":[{\"name\":\"\",\"description\":\"\",\"aliases\":[],\"args_hint\":\"\",\"subcommands\":[]},{\"name\":\"\"method\":\"phone_action\",\"action\":{\"kind\":\"tap\",\"app\":\"\",\"element\":\"method\":\"report_phone_action\",\"params\":{\"app\":\"\",\"elements\":\"\",\"request_id\":\"\"method\":\"screen_request\",\"params\":{\"request_id\":\"\",\"method\":\"share_screen\",\"params\":{\"app\":\"\",\"request_id\":\"\"method\":\"respond\",\"params\":{\"choice\":\"\",\"conversation_id\":\"\",\"prompt_id\":\"\"method\":\"start_live\",\"params\":{\"offer_sdp\":\"\\r\\na=\"method\":\"look_at_screen\",\"params\":{\"method\":\"live_status\"\"method\":\"rename\",\"params\":{\"method\":\"delete\",\"params\":{\"method\":\"stop\"\"method\":\"search\",\"params\":{\"before_id\":,\"query\":\"{\"matches\":[{\"conversation_id\":\"\",\"message_id\":,\"role\":\"user\",\"timestamp_ms\":\"match_count\":1,\"snippet\":[{\"text\":\"\",\"matched\":false},{\"text\":\"\",\"matched\":true}\"method\":\"read_inbox\",\"params\":{\"through_id\":\"method\":\"prompt_closed\",\"params\":{\"prompt_id\":\"\"method\":\"prompt\",\"params\":{\"event_id\":\"\",\"prompt_id\":\"\",\"conversation_id\":\"\"method\":\"inbox\",\"params\":{\"card_id\":,\"title\":null,\"content\":\"\",\"created_at_ms\":\"is_read\":false,\"conversation_id\":null}\"method\":\"pending_message\",\"params\":{\"conversation_id\":\"\",\"client_message_id\":\"\"text\":\"\",\"is_queued\":false,\"removed\":false}\"method\":\"get_attachment\",\"params\":{\"id\":\"\",\"offset\":\"file_sha256\":\"\",\"method\":\"upload_offset\"\"method\":\"upload_chunk\",\"params\":{\"client_message_id\":\"\",\"offset\":{\"jsonrpc\":\"2.0\",\"result\":{\"next_offset\":\"attachments\":[{\"id\":\"\",\"name\":\"\",\"mime_type\":\"image/jpeg\",\"size_bytes\":\"inline_image\":true}],\"inline_image\":false,\"sha256\":\"\"method\":\"send\",\"params\":{\"can_control_phone\":true,\"can_show_screen\":true,\"client_message_id\":\"\",\"conversation_id\":\"\",\"from_live\":true,\"text\":\"{\"jsonrpc\":\"2.0\",\"result\":{\"deduplicated\":false},\"id\":\"method\":\"sync\",\"params\":{\"conversation_cursor\":\"\",\"inbox_revision\":\"known_prompt_ids\":[]},\"id\":{\"jsonrpc\":\"2.0\",\"method\":\"synced\",\"params\":{\"result\":{\"conversation_cursor\":\"\"inbox_revision\":0,\"reset_conversations\":false,\"deleted_conversation_ids\":[],\"closed_prompt_ids\":[],\"conversations\":[],\"prompts\":[],\"inbox\":[]}}\"method\":\"history\",\"params\":{\"after_id\":,\"conversation_id\":\"\",\"fingerprint\":\"v1:\"limit\":50},\"id\":{\"jsonrpc\":\"2.0\",\"result\":{\"messages\":[{\"message_id\":\"role\":\"user\",\"content\":\"\",\"timestamp_ms\":\"steps\":[]}],\"has_more\":false,\"unchanged\":true},\"id\":\"method\":\"visibility\",\"params\":{\"can_control_phone\":true,\"conversation_id\":\"\"previews\":[\"\"],\"screen_conversation_id\":\"\"method\":\"read_conversation\",\"params\":{\"conversation_id\":\"\",\"through_id\":{\"jsonrpc\":\"2.0\",\"method\":\"conversation_read\",\"params\":{\"conversation_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"conversation\",\"params\":{\"conversation_id\":\"\"action\":\"updated\",\"timestamp_ms\":17,\"title\":\"\",\"latest_message_id\":,\"latest_message_preview\":\"\",\"last_read_message_id\":\"updated_at_ms\":17},{\"conversation_id\":\"\",\"title\":\"\",\"emoji\":\"{\"jsonrpc\":\"2.0\",\"method\":\"turn\",\"params\":{\"event_id\":\"\",\"conversation_id\":\"\"status\":\"started\",\"status\":\"finished\",\"timestamp_ms\":17,\"client_message_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"message\",\"params\":{\"event_id\":\"\",\"activity\":{\"steps\":[\"conversation_id\":\"\",\"role\":\"assistant\",\"content\":\"\",\"timestamp_ms\":17,\"message_id\":,\"client_message_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"activity\",\"params\":{\"steps\":[{\"jsonrpc\":\"2.0\",\"method\":\"step\",\"params\":{\"conversation_id\":\"\",\"step_id\":\"\"kind\":\"tool\",\"status\":\"running\",\"tool_name\":\"\",\"arguments\":\"{\"kind\":\"thought\",\"status\":\"completed\",\"duration_ms\":\"text\":\"\",\"result\":\"{\\\"\",\"error\":null{\"jsonrpc\":\"2.0\",\"method\":\"step_delta\",\"params\":{\"conversation_id\":\"\"step_id\":\"\",\"delta\":\" the \"}}{\"jsonrpc\":\"2.0\",\"method\":\"delta\",\"params\":{\"conversation_id\":\"\",\"delta\":\"\",\"reset\":false}}";
+    "\"reason\":\"invalid_params\",\"details\":\"gateway_unavailable\"unauthorized\"error\":{\"code\":-32602,\"message\":\"Invalid params\",\"data\":{\"reason\":\"not_found\",\"current_model\":\"\",\"current_provider_name\":\"\",\"providers\":[{\"slug\":\"\",\"name\":\"\",\"is_current\":false,\"total_models\":\"plan_line\":\"\",\"models\":[{\"model_id\":\"\",\"is_current\":false}\"model_picker\",\"choice_picker\",\"slash_confirm\",\"timeout_seconds\":300\"command\":\"\",\"reason\":\"\",\"actions\":[{\"label\":\"\",\"choice\":\"\",\"style\":\"\"question\":{\"question\":\"\",\"choices\":[{\"label\":\"\",\"recommended\":false}],\"multi_select\":false},\"approval\":null{\"commands\":[{\"name\":\"\",\"description\":\"\",\"aliases\":[],\"args_hint\":\"\",\"subcommands\":[]},{\"name\":\"\"method\":\"android_action\",\"action\":{\"kind\":\"tap\",\"app\":\"\",\"element\":\"method\":\"report_android_action\",\"params\":{\"app\":\"\",\"elements\":\"\",\"request_id\":\"\"method\":\"screen_request\",\"params\":{\"request_id\":\"\",\"method\":\"share_screen\",\"params\":{\"app\":\"\",\"request_id\":\"\"method\":\"respond\",\"params\":{\"choice\":\"\",\"conversation_id\":\"\",\"prompt_id\":\"\"method\":\"start_live\",\"params\":{\"offer_sdp\":\"\\r\\na=\"method\":\"look_at_screen\",\"params\":{\"method\":\"live_status\"\"method\":\"rename\",\"params\":{\"method\":\"delete\",\"params\":{\"method\":\"stop\"\"method\":\"search\",\"params\":{\"before_id\":,\"query\":\"{\"matches\":[{\"conversation_id\":\"\",\"message_id\":,\"role\":\"user\",\"timestamp_ms\":\"match_count\":1,\"snippet\":[{\"text\":\"\",\"matched\":false},{\"text\":\"\",\"matched\":true}\"method\":\"read_inbox\",\"params\":{\"through_id\":\"method\":\"prompt_closed\",\"params\":{\"prompt_id\":\"\"method\":\"prompt\",\"params\":{\"event_id\":\"\",\"prompt_id\":\"\",\"conversation_id\":\"\"method\":\"inbox\",\"params\":{\"card_id\":,\"title\":null,\"content\":\"\",\"created_at_ms\":\"is_read\":false,\"conversation_id\":null}\"method\":\"pending_message\",\"params\":{\"conversation_id\":\"\",\"client_message_id\":\"\"text\":\"\",\"is_queued\":false,\"removed\":false}\"method\":\"get_attachment\",\"params\":{\"id\":\"\",\"offset\":\"file_sha256\":\"\",\"method\":\"upload_offset\"\"method\":\"upload_chunk\",\"params\":{\"client_message_id\":\"\",\"offset\":{\"jsonrpc\":\"2.0\",\"result\":{\"next_offset\":\"attachments\":[{\"id\":\"\",\"name\":\"\",\"mime_type\":\"image/jpeg\",\"size_bytes\":\"inline_image\":true}],\"inline_image\":false,\"sha256\":\"\"method\":\"send\",\"params\":{\"can_control_android\":true,\"can_show_screen\":true,\"client_message_id\":\"\",\"conversation_id\":\"\",\"from_live\":true,\"text\":\"{\"jsonrpc\":\"2.0\",\"result\":{\"deduplicated\":false},\"id\":\"method\":\"sync\",\"params\":{\"conversation_cursor\":\"\",\"inbox_revision\":\"known_prompt_ids\":[]},\"id\":{\"jsonrpc\":\"2.0\",\"method\":\"synced\",\"params\":{\"result\":{\"conversation_cursor\":\"\"inbox_revision\":0,\"reset_conversations\":false,\"deleted_conversation_ids\":[],\"closed_prompt_ids\":[],\"conversations\":[],\"prompts\":[],\"inbox\":[]}}\"method\":\"history\",\"params\":{\"after_id\":,\"conversation_id\":\"\",\"fingerprint\":\"v1:\"limit\":50},\"id\":{\"jsonrpc\":\"2.0\",\"result\":{\"messages\":[{\"message_id\":\"role\":\"user\",\"content\":\"\",\"timestamp_ms\":\"steps\":[]}],\"has_more\":false,\"unchanged\":true},\"id\":\"method\":\"visibility\",\"params\":{\"can_control_android\":true,\"conversation_id\":\"\"previews\":[\"\"],\"screen_conversation_id\":\"\"method\":\"read_conversation\",\"params\":{\"conversation_id\":\"\",\"through_id\":{\"jsonrpc\":\"2.0\",\"method\":\"conversation_read\",\"params\":{\"conversation_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"conversation\",\"params\":{\"conversation_id\":\"\"action\":\"updated\",\"timestamp_ms\":17,\"title\":\"\",\"latest_message_id\":,\"latest_message_preview\":\"\",\"last_read_message_id\":\"updated_at_ms\":17},{\"conversation_id\":\"\",\"title\":\"\",\"emoji\":\"{\"jsonrpc\":\"2.0\",\"method\":\"turn\",\"params\":{\"event_id\":\"\",\"conversation_id\":\"\"status\":\"started\",\"status\":\"finished\",\"timestamp_ms\":17,\"client_message_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"message\",\"params\":{\"event_id\":\"\",\"activity\":{\"steps\":[\"conversation_id\":\"\",\"role\":\"assistant\",\"content\":\"\",\"timestamp_ms\":17,\"message_id\":,\"client_message_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"activity\",\"params\":{\"steps\":[{\"jsonrpc\":\"2.0\",\"method\":\"step\",\"params\":{\"conversation_id\":\"\",\"step_id\":\"\"kind\":\"tool\",\"status\":\"running\",\"tool_name\":\"\",\"arguments\":\"{\"kind\":\"thought\",\"status\":\"completed\",\"duration_ms\":\"text\":\"\",\"result\":\"{\\\"\",\"error\":null{\"jsonrpc\":\"2.0\",\"method\":\"step_delta\",\"params\":{\"conversation_id\":\"\"step_id\":\"\",\"delta\":\" the \"}}{\"jsonrpc\":\"2.0\",\"method\":\"delta\",\"params\":{\"conversation_id\":\"\",\"delta\":\"\",\"reset\":false}}";
 const rpcMethodAck = 'ack';
 const rpcMethodAddSpokenLines = 'add_spoken_lines';
 const rpcMethodBeginPush = 'begin_push';
@@ -3031,7 +3031,7 @@ const rpcMethodPair = 'pair';
 const rpcMethodReadConversation = 'read_conversation';
 const rpcMethodReadInbox = 'read_inbox';
 const rpcMethodRename = 'rename';
-const rpcMethodReportPhoneAction = 'report_phone_action';
+const rpcMethodReportAndroidAction = 'report_android_action';
 const rpcMethodRespond = 'respond';
 const rpcMethodSearch = 'search';
 const rpcMethodSend = 'send';
@@ -3044,13 +3044,13 @@ const rpcMethodUploadOffset = 'upload_offset';
 const rpcMethodVisibility = 'visibility';
 
 const rpcEventActivity = 'activity';
+const rpcEventAndroidAction = 'android_action';
 const rpcEventConversation = 'conversation';
 const rpcEventConversationRead = 'conversation_read';
 const rpcEventDelta = 'delta';
 const rpcEventInbox = 'inbox';
 const rpcEventMessage = 'message';
 const rpcEventPendingMessage = 'pending_message';
-const rpcEventPhoneAction = 'phone_action';
 const rpcEventPrompt = 'prompt';
 const rpcEventPromptClosed = 'prompt_closed';
 const rpcEventScreenRequest = 'screen_request';
@@ -3196,12 +3196,12 @@ final class WireRequest<T> {
   static WireRequest<RenameResult> rename(RenameParams params) =>
       WireRequest._(rpcMethodRename, params.toJson(), RenameResult.fromJson);
 
-  static WireRequest<ReportPhoneActionResult> reportPhoneAction(
-    ReportPhoneActionParams params,
+  static WireRequest<ReportAndroidActionResult> reportAndroidAction(
+    ReportAndroidActionParams params,
   ) => WireRequest._(
-    rpcMethodReportPhoneAction,
+    rpcMethodReportAndroidAction,
     params.toJson(),
-    ReportPhoneActionResult.fromJson,
+    ReportAndroidActionResult.fromJson,
   );
 
   static WireRequest<RespondResult> respond(RespondParams params) =>
@@ -3264,13 +3264,13 @@ T? dispatchWireEvent<T>(
   Map<String, dynamic>? json, {
 
   required T Function(ActivityEventParams) activity,
+  required T Function(AndroidActionEventParams) androidAction,
   required T Function(ConversationEventParams) conversation,
   required T Function(ConversationReadEventParams) conversationRead,
   required T Function(DeltaEventParams) delta,
   required T Function(InboxCardWire) inbox,
   required T Function(MessageEventParams) message,
   required T Function(PendingMessageParams) pendingMessage,
-  required T Function(PhoneActionEventParams) phoneAction,
   required T Function(PromptEventParams) prompt,
   required T Function(PromptClosedEventParams) promptClosed,
   required T Function(ScreenRequestEventParams) screenRequest,
@@ -3282,6 +3282,10 @@ T? dispatchWireEvent<T>(
 }) => switch (method) {
   rpcEventActivity =>
     json == null ? null : activity(ActivityEventParams.fromJson(json)),
+  rpcEventAndroidAction =>
+    json == null
+        ? null
+        : androidAction(AndroidActionEventParams.fromJson(json)),
   rpcEventConversation =>
     json == null ? null : conversation(ConversationEventParams.fromJson(json)),
   rpcEventConversationRead =>
@@ -3294,8 +3298,6 @@ T? dispatchWireEvent<T>(
     json == null ? null : message(MessageEventParams.fromJson(json)),
   rpcEventPendingMessage =>
     json == null ? null : pendingMessage(PendingMessageParams.fromJson(json)),
-  rpcEventPhoneAction =>
-    json == null ? null : phoneAction(PhoneActionEventParams.fromJson(json)),
   rpcEventPrompt =>
     json == null ? null : prompt(PromptEventParams.fromJson(json)),
   rpcEventPromptClosed =>

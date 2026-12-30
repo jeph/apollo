@@ -1,5 +1,5 @@
 /// `worksLocked` lets anyone who has the headset talk to Hermes while the
-/// phone is locked.
+/// device is locked.
 typedef HeadsetSettings = ({bool isOn, bool worksLocked});
 
 const HeadsetSettings defaultHeadsetSettings = (

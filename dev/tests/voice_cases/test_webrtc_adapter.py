@@ -34,22 +34,22 @@ class _Voice:
         channel.send("hello")
 
 
-class TestAiortcPhone:
+class TestAiortcCallClient:
     def test_should_carry_speech_in_real_time_and_messages_both_ways(self) -> None:
         async def talk() -> tuple[object, object, set[int], int]:
             voice = _Voice()
             heard: asyncio.Queue[str] = asyncio.Queue()
-            phone = webrtc_adapter.AiortcPhone(voice.answer, {"beep": _TONE})
+            client = webrtc_adapter.AiortcCallClient(voice.answer, {"beep": _TONE})
             try:
-                await phone.call(heard.put_nowait, lambda: None)
-                phone.send("hi")
-                assert phone.play("beep") == pytest.approx(0.5)
+                await client.call(heard.put_nowait, lambda: None)
+                client.send("hi")
+                assert client.play("beep") == pytest.approx(0.5)
                 track = await voice.tracks.get()
                 frames = [await track.recv() for _ in range(40)]
                 greeting = await heard.get()
                 message = await voice.messages.get()
             finally:
-                await phone.close()
+                await client.close()
                 await voice.peer.close()
             steps: set[int] = set()
             loudest = 0

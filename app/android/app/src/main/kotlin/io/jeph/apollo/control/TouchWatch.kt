@@ -34,7 +34,7 @@ internal class TouchWatch(
         PixelFormat.TRANSLUCENT
     ).apply {
         gravity = Gravity.TOP or Gravity.START
-        title = context.getString(R.string.phone_control_window)
+        title = context.getString(R.string.android_control_window)
         setFitInsetsTypes(0)
     }
     private var isWatching = false

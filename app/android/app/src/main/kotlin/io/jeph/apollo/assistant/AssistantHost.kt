@@ -44,10 +44,10 @@ internal class AssistantHost(private val app: ApolloApplication) {
         get() = bubble.holdsChat &&
             app.bubbleWindow?.visible != true &&
             power.isInteractive &&
-            keyguard.phoneLock.allowsUnattendedLook(inApp)
+            keyguard.deviceLock.allowsUnattendedLook(inApp)
     private val unlocked
         get() = power.isInteractive &&
-            keyguard.phoneLock.gestureTarget(inApp) != GestureTarget.UNLOCK
+            keyguard.deviceLock.gestureTarget(inApp) != GestureTarget.UNLOCK
     val floatingBubbles
         get() = bubble.windows + listOfNotNull(app.overlayPreferences.collapsedBubble)
     val orb by lazy { AssistantOrb(app.resources, bubble.hat, bubble.bedtime) }

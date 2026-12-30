@@ -24,7 +24,7 @@ def _require_folder(output: pathlib.Path) -> None:
         raise stack_domain.InvalidArgumentError(msg)
 
 
-class AdbPhone:
+class AdbDriver:
     def __init__(self, adb: str) -> None:
         self._adb = adb
 

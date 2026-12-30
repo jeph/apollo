@@ -566,7 +566,7 @@ void main() {
         conversationId: 'conv-a',
         text: 'First message',
         canShowScreen: true,
-        canControlPhone: true,
+        canControlAndroid: true,
         fromLive: true,
         wasTyped: true,
         callContext: const [
@@ -1161,7 +1161,7 @@ void main() {
         ),
         Conversation(
           id: 'conv-new-remote',
-          title: 'Started on another phone',
+          title: 'Started on another device',
           latestMessageId: 2,
           updatedAt: _utc(220),
         ),
@@ -1181,7 +1181,7 @@ void main() {
       expect(kept.latestMessagePreview, equals('Synced preview text'));
 
       final remoteOnly = await conversations.findById('conv-new-remote');
-      expect(remoteOnly!.title, equals('Started on another phone'));
+      expect(remoteOnly!.title, equals('Started on another device'));
 
       final offlineOutbox = await conversations.findById('conv-local-outbox');
       expect(offlineOutbox, isNotNull);

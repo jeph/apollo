@@ -36,7 +36,7 @@ abstract interface class VoiceCall() {
 }
 
 abstract interface class CallStarter() {
-  /// Exchanges the phone's connection offer for the provider's answer. Throws a
-  /// [CallFailure]. The provider picks the voice when `voice` is null.
+  /// Exchanges the device's connection offer for the provider's answer. Throws
+  /// a [CallFailure]. The provider picks the voice when `voice` is null.
   Future<String> answer(String offer, {String? voice});
 }

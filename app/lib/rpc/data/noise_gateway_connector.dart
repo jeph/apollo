@@ -61,7 +61,7 @@ final class const NoiseGatewayConnector({
       final closeCode = transport.closeCode;
       await transport.close();
       if (closeCode == relayCloseCodeAppRefused) {
-        throw const UnauthorizedRpcException('Hermes refused this phone');
+        throw const UnauthorizedRpcException('Hermes refused this device');
       }
       if (isHermesUnavailableRelayCloseCode(closeCode)) {
         throw RpcTransportException(

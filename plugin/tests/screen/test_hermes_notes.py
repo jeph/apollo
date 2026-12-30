@@ -153,7 +153,7 @@ class TestScreenNotes:
 
         assert _note([quoted], notes.Access.NONE) is None
 
-    def test_should_name_every_phone_tool_when_control_starts(self) -> None:
+    def test_should_name_every_mobile_tool_when_control_starts(self) -> None:
         for name in (
             "mobile_look_at_screen",
             "mobile_open_app",

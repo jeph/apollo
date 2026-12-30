@@ -67,7 +67,7 @@ class HatMotionTest {
     }
 
     @Test
-    fun shouldNotStretchWhenPipIsThrownAroundOnASlowPhone() {
+    fun shouldNotStretchWhenPipIsThrownAroundOnASlowDevice() {
         val stretched = PipHat.entries.filter { hat ->
             val random = Random(3)
             val motion = HatMotion(hat.fit)

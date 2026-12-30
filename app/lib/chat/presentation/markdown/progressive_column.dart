@@ -36,7 +36,7 @@ class ProgressiveColumn extends RenderObjectWidget {
       onComplete = null,
       _extentPerFrame = 1;
 
-  /// Little enough to leave most of a frame free on a slow phone.
+  /// Little enough to leave most of a frame free on a slow device.
   static const _replyExtentPerFrame = 240.0;
 
   final double _extentPerFrame;

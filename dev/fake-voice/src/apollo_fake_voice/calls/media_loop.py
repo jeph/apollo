@@ -15,7 +15,7 @@ _LARGEST_DATAGRAM = 65_535
 class MediaPortLoop(asyncio.SelectorEventLoop):
     """Binds WebRTC's UDP sockets inside a fixed range, which aiortc cannot do.
 
-    A port stays open after its call. Otherwise the last packets of a phone would
+    A port stays open after its call. Otherwise the last packets of a client would
     find it closed, and OrbStack stops forwarding a port that answers that way.
     """
 

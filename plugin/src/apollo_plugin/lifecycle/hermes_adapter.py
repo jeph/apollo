@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from apollo_plugin import cli as apollo_cli
 from apollo_plugin import config as plugin_config
+from apollo_plugin.android_control import hermes_tool as android_tool
 from apollo_plugin.chat import (
     hermes_platform_adapter,
     hermes_platform_hint,
@@ -15,7 +16,6 @@ from apollo_plugin.chat import (
 )
 from apollo_plugin.inbox import domain as inbox_domain
 from apollo_plugin.live import hermes_notes as live_notes
-from apollo_plugin.phone import hermes_tool as phone_tool
 from apollo_plugin.screen import hermes_notes, tool_result
 from apollo_plugin.screen import hermes_tool as screen_tool
 from apollo_plugin.shared import hermes_tool
@@ -159,7 +159,7 @@ def register_hermes_surfaces(
 
     _register_turn_hooks(ctx, surfaces.turn_hook_bridge)
     _register_screen_tool(ctx)
-    _register_phone_tools(ctx)
+    _register_mobile_tools(ctx)
     _register_screen_notes(ctx)
     _register_call_notes(ctx)
 
@@ -198,13 +198,13 @@ def _register_screen_tool(ctx: HermesPluginContext) -> None:
     )
 
 
-def _register_phone_tools(ctx: HermesPluginContext) -> None:
+def _register_mobile_tools(ctx: HermesPluginContext) -> None:
     turn = hermes_tool.hermes_turn(hermes_turn_hooks.read_hermes_session_env)
-    tools = phone_tool.PhoneControlTools(turn)
+    tools = android_tool.AndroidControlTools(turn)
     ctx.register_platform_handler(plugin_config.PLUGIN_NAME, tools.attach)
-    for definition in phone_tool.DEFINITIONS:
+    for definition in android_tool.DEFINITIONS:
         # Hermes freezes a running chat's tool list, so a check_fn that waits for a
-        # phone to offer control would hide these from the chat that needs them.
+        # device to offer control would hide these from the chat that needs them.
         ctx.register_tool(
             name=definition.name,
             toolset=hermes_tool.TOOLSET,

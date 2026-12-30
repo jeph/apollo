@@ -50,7 +50,7 @@ abstract final class DeliveryRules() {
   /// For each result.
   static const mostJudgements = 5;
 
-  /// From 0 to 1. Not measured on a phone.
+  /// From 0 to 1. Not measured on a real device.
   static const soundLevel = 0.02;
 
   /// Sound without recognized words is noise after this. Words arrive up to

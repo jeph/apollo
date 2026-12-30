@@ -185,7 +185,7 @@ class ScreenListerTest {
         val mail = window(button("Delete", bounds = row(1)), packageName = "com.mail", layer = 1)
         val popup = window(packageName = "com.maps", bounds = row(1), layer = 2)
 
-        val screen = lister.list(ScreenCapture(phone, listOf(mail, popup)))
+        val screen = lister.list(ScreenCapture(fullScreen, listOf(mail, popup)))
 
         assertNull(screen.elementAt(500, 150))
         assertEquals("com.maps", screen.packageAt(500, 150))
@@ -193,10 +193,10 @@ class ScreenListerTest {
 
     @Test
     fun shouldTellThinSystemBarsFromOpenSystemPanels() {
-        assertTrue(isSystemBar(ScreenArea(0, 0, 1080, 140), phone))
+        assertTrue(isSystemBar(ScreenArea(0, 0, 1080, 140), fullScreen))
         assertTrue(isSystemBar(ScreenArea(2280, 0, 2400, 1080), ScreenArea(0, 0, 2400, 1080)))
-        assertFalse(isSystemBar(ScreenArea(0, 0, 1080, 1500), phone))
-        assertFalse(isSystemBar(ScreenArea(0, 100, 1080, 380), phone))
+        assertFalse(isSystemBar(ScreenArea(0, 0, 1080, 1500), fullScreen))
+        assertFalse(isSystemBar(ScreenArea(0, 100, 1080, 380), fullScreen))
     }
 
     @Test
@@ -381,7 +381,7 @@ class ScreenListerTest {
 
     @Test
     fun shouldTellWhenThePixelIsOnTheKeyboardOrOnApollo() {
-        val mail = window(button("Delete", bounds = phone))
+        val mail = window(button("Delete", bounds = fullScreen))
         val keyboard = ScreenWindow(
             packageName = null,
             bounds = ScreenArea(0, 1600, 1080, 2400),
@@ -397,7 +397,7 @@ class ScreenListerTest {
             kind = WindowKind.APOLLO
         )
 
-        val screen = lister.list(ScreenCapture(phone, listOf(bubble, keyboard, mail)))
+        val screen = lister.list(ScreenCapture(fullScreen, listOf(bubble, keyboard, mail)))
 
         assertEquals(WindowKind.KEYBOARD, screen.windowKindAt(500, 2000))
         assertNull(screen.elementAt(500, 2000))
@@ -508,10 +508,10 @@ class ScreenListerTest {
                 button(name, key = "name"),
                 button("Delete"),
                 key = "content",
-                bounds = phone
+                bounds = fullScreen
             ),
             key = "scroller",
-            bounds = phone
+            bounds = fullScreen
         ).copy(isScrollable = true)
         look(screen("Sam"))
 

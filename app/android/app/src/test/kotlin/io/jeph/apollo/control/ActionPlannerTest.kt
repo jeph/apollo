@@ -7,30 +7,30 @@ import org.junit.Test
 
 private val LANDSCAPE = ScreenArea(0, 0, 2400, 1080)
 private val ROW_AREA = ScreenArea(0, 200, 1080, 400)
-private val STALE_PLACE = PhoneError.STALE to
+private val STALE_PLACE = AndroidControlError.STALE to
     "The screen has changed since the last picture. Look at it again for a new one."
 
 class ActionPlannerTest {
     private val planner = ActionPlanner(FakeApps())
 
-    private fun plan(action: PhoneAction, now: Sight, seen: Sight? = now): Plan {
+    private fun plan(action: AndroidAction, now: Sight, seen: Sight? = now): Plan {
         var plan: Plan? = null
         runTest { plan = planner.plan(action, now, seen, pictured = seen) }
         return requireNotNull(plan)
     }
 
-    private fun refusal(action: PhoneAction, now: Sight, seen: Sight? = now) =
+    private fun refusal(action: AndroidAction, now: Sight, seen: Sight? = now) =
         assertThrows(ActionRefused::class.java) { plan(action, now, seen) }
             .let { it.error to it.detail }
 
     private fun tapAt(x: Int, y: Int) =
-        PhoneAction.Tap(TapTarget.Point(PicturePoint(x, y)), TapGesture.TAP)
+        AndroidAction.Tap(TapTarget.Point(PicturePoint(x, y)), TapGesture.TAP)
 
     private fun touch(x: Int, y: Int, manner: TouchManner = TouchManner.TAP) =
         ScreenPoint(x, y).let { Deed.Touch(it, it, manner) }
 
     private fun Sight.tap(label: String, gesture: TapGesture = TapGesture.TAP) =
-        PhoneAction.Tap(TapTarget.Element(numberOf(label)), gesture)
+        AndroidAction.Tap(TapTarget.Element(numberOf(label)), gesture)
 
     @Test
     fun shouldDoubleTapTheMiddleOfAnElement() {
@@ -79,7 +79,7 @@ class ActionPlannerTest {
         val now = sightOf(window(item(button("Delete", bounds = ROW_AREA))))
 
         assertEquals(
-            PhoneError.FAILED to "Other elements fill this one. Use one of those instead.",
+            AndroidControlError.FAILED to "Other elements fill this one. Use one of those instead.",
             refusal(now.tap("Row"), now)
         )
     }
@@ -90,7 +90,7 @@ class ActionPlannerTest {
         val number = now.numberOf("Open")
 
         assertEquals(
-            PhoneError.FAILED to "Element $number is disabled.",
+            AndroidControlError.FAILED to "Element $number is disabled.",
             refusal(now.tap("Open"), now)
         )
     }
@@ -100,7 +100,7 @@ class ActionPlannerTest {
         val now = sightOf(window(button("Open")))
 
         assertEquals(
-            PhoneError.STALE to "This element is gone or has changed. Use the new list.",
+            AndroidControlError.STALE to "This element is gone or has changed. Use the new list.",
             refusal(now.tap("Open"), now, seen = null)
         )
     }
@@ -140,8 +140,9 @@ class ActionPlannerTest {
 
         assertEquals(
             listOf(
-                PhoneError.FAILED to "The keyboard is there. Use mobile_type to enter text.",
-                PhoneError.FAILED to "Apollo's bubble is there."
+                AndroidControlError.FAILED to
+                    "The keyboard is there. Use mobile_type to enter text.",
+                AndroidControlError.FAILED to "Apollo's bubble is there."
             ),
             listOf(tapAt(300, 1200), tapAt(640, 580)).map { refusal(it, now) }
         )
@@ -157,7 +158,7 @@ class ActionPlannerTest {
         )
         val now = sightOf(window(field))
         val action =
-            PhoneAction.TypeText("dear ", element = null, replace = false, submit = false)
+            AndroidAction.TypeText("dear ", element = null, replace = false, submit = false)
 
         val deed = plan(action, now).deed as Deed.Type
 
@@ -168,13 +169,13 @@ class ActionPlannerTest {
     fun shouldNotTypeWithoutATextField() {
         val now = sightOf(window(button("Open")))
         val number = now.numberOf("Open")
-        val action = PhoneAction.TypeText("hi", element = null, replace = false, submit = false)
+        val action = AndroidAction.TypeText("hi", element = null, replace = false, submit = false)
 
         assertEquals(
             listOf(
-                PhoneError.NOT_FOUND to
+                AndroidControlError.NOT_FOUND to
                     "No text field is focused. Tap one, or name its element.",
-                PhoneError.NOT_FOUND to "Element $number is not a text field."
+                AndroidControlError.NOT_FOUND to "Element $number is not a text field."
             ),
             listOf(action, action.copy(element = number)).map { refusal(it, now) }
         )
@@ -187,10 +188,10 @@ class ActionPlannerTest {
             window(button("Open")),
             ScreenWindow(null, keyboard, layer = 2, root = null, kind = WindowKind.KEYBOARD)
         )
-        val typing = PhoneAction.TypeText("hi", element = null, replace = false, submit = false)
+        val typing = AndroidAction.TypeText("hi", element = null, replace = false, submit = false)
 
         assertEquals(
-            PhoneError.NOT_FOUND to
+            AndroidControlError.NOT_FOUND to
                 "The keyboard is open, but the app hides its text field from Apollo. " +
                 "Only the user can type there.",
             refusal(typing, now)
@@ -209,15 +210,16 @@ class ActionPlannerTest {
         )
         val now = sightOf(window(slider))
 
-        fun setTo(value: String?) = PhoneAction.Perform(now.numberOf("Volume"), "Set value", value)
+        fun setTo(value: String?) =
+            AndroidAction.Perform(now.numberOf("Volume"), "Set value", value)
 
         val plan = plan(setTo("7.5"), now)
-        val notANumber = PhoneError.FAILED to "This action needs a number as its value."
+        val notANumber = AndroidControlError.FAILED to "This action needs a number as its value."
 
         assertEquals(42 to 7.5f, (plan.deed as Deed.Act).run { actionId to progress })
         assertEquals(
             listOf(
-                PhoneError.FAILED to "The value has to be from 0.0 to 10.0.",
+                AndroidControlError.FAILED to "The value has to be from 0.0 to 10.0.",
                 notANumber,
                 notANumber,
                 notANumber
@@ -232,9 +234,9 @@ class ActionPlannerTest {
         val now = sightOf(window(button("Open").copy(actions = listOf(archive))))
 
         assertEquals(
-            PhoneError.NOT_FOUND to
+            AndroidControlError.NOT_FOUND to
                 "This element has no action \"Fly\". Its actions: Archive.",
-            refusal(PhoneAction.Perform(now.numberOf("Open"), "Fly", null), now)
+            refusal(AndroidAction.Perform(now.numberOf("Open"), "Fly", null), now)
         )
     }
 
@@ -260,9 +262,9 @@ class ActionPlannerTest {
         val now = sightOf(window(button("Open")))
 
         assertEquals(
-            listOf(PhoneError.FORBIDDEN, PhoneError.NOT_FOUND),
+            listOf(AndroidControlError.FORBIDDEN, AndroidControlError.NOT_FOUND),
             listOf("intent://example.com#Intent;end", "https://example.com")
-                .map { refusal(PhoneAction.OpenLink(it), now).first }
+                .map { refusal(AndroidAction.OpenLink(it), now).first }
         )
     }
 }

@@ -16,12 +16,12 @@ class HubScreenRequester:
 
     def request(
         self, request_id: str, conversation_id: str, *, picture: bool
-    ) -> domain.AskedPhone | None:
-        can_control_phone = self._hub.can_control_phone(conversation_id)
+    ) -> domain.AskedDevice | None:
+        can_control_android = self._hub.can_control_android(conversation_id)
         payload = wire_models.ScreenRequestEventParams(
             request_id=request_id,
             conversation_id=conversation_id,
-            picture=picture or not can_control_phone,
+            picture=picture or not can_control_android,
         )
         session = self._hub.send_to_screen(
             conversation_id,
@@ -30,7 +30,7 @@ class HubScreenRequester:
         )
         if session is None:
             return None
-        return domain.AskedPhone(session, can_control_phone)
+        return domain.AskedDevice(session, can_control_android)
 
 
 class ScreenRpcAdapter:

@@ -243,7 +243,7 @@ void main() {
       }),
     );
 
-    testWidgets('should clear the waiting alert when another phone answers', (
+    testWidgets('should clear the waiting alert when another device answers', (
       tester,
     ) async {
       await launch(tester);

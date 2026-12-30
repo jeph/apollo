@@ -16,9 +16,9 @@ from tests.chat import hermes_store
 
 import apollo_plugin
 from apollo_plugin import config as plugin_config
+from apollo_plugin.android_control import domain as android_domain
 from apollo_plugin.chat import activity, hermes_platform_adapter, hermes_turn_hooks
 from apollo_plugin.lifecycle import hermes_api
-from apollo_plugin.phone import domain as phone_domain
 from apollo_plugin.relay import domain as relay_domain
 from apollo_plugin.screen import domain as screen_domain
 
@@ -282,7 +282,7 @@ class TestRegister:
             )
         ]
 
-    def test_should_always_offer_the_phone_tools_only_in_apollo_chats_by_default(
+    def test_should_always_offer_the_mobile_tools_only_in_apollo_chats_by_default(
         self,
     ) -> None:
         ctx = FakeHermesContext()
@@ -304,7 +304,7 @@ class TestRegister:
             ("mobile_perform_action", "apollo", ("apollo",)),
         ]
 
-    def test_should_use_the_phone_of_the_connected_adapter_after_a_reload(
+    def test_should_use_the_device_of_the_connected_adapter_after_a_reload(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv("HERMES_SESSION_PLATFORM", "apollo")
@@ -329,22 +329,22 @@ class TestRegister:
             look.set_result(screen_domain.Failure(screen_domain.FailureReason.BLOCKED))
             return look
 
-        actions: list[tuple[str, phone_domain.Action]] = []
+        actions: list[tuple[str, android_domain.Action]] = []
 
-        def control_phone(
+        def control_android(
             conversation_id: str,
-            action: phone_domain.Action,
+            action: android_domain.Action,
             _permit: session_requests.SendPermit,
-        ) -> concurrent.futures.Future[phone_domain.Report]:
+        ) -> concurrent.futures.Future[android_domain.Report]:
             actions.append((conversation_id, action))
-            done = concurrent.futures.Future[phone_domain.Report]()
-            done.set_result(phone_domain.Report(app="Maps"))
+            done = concurrent.futures.Future[android_domain.Report]()
+            done.set_result(android_domain.Report(app="Maps"))
             return done
 
         connected_adapter = types.SimpleNamespace(
             turn_hook_bridge=hermes_turn_hooks.HermesTurnHookBridge(),
             look_at_screen=look_at_screen,
-            control_phone=control_phone,
+            control_android=control_android,
         )
         reloaded = FakeHermesContext()
         apollo_plugin.register(reloaded)
@@ -356,7 +356,7 @@ class TestRegister:
 
         assert looked_at == ["trip"]
         assert "hides its contents" in json.loads(look)["error"]
-        assert actions == [("trip", phone_domain.OpenApp("Maps"))]
+        assert actions == [("trip", android_domain.OpenApp("Maps"))]
         assert json.loads(opened)["app"] == "Maps"
 
     async def test_should_route_hermes_home_delivery_to_the_inbox(

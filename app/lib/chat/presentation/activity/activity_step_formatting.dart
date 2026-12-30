@@ -5,7 +5,7 @@ import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
-import 'package:apollo/chat/presentation/activity/phone_action_formatting.dart';
+import 'package:apollo/chat/presentation/activity/android_action_formatting.dart';
 import 'package:apollo/chat/presentation/external_links.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -148,9 +148,9 @@ ScreenLook? resolveScreenLook(ActivityStep step) {
   );
 }
 
-PhoneStep? resolvePhoneStep(ActivityStep step) {
-  if (!isPhoneControlTool(step.toolName)) return null;
-  return describePhoneStep(
+AndroidStep? resolveAndroidStep(ActivityStep step) {
+  if (!isAndroidControlTool(step.toolName)) return null;
+  return describeAndroidStep(
     toolName: step.toolName,
     status: step.status,
     arguments: _tryDecodeJsonMap(step.arguments) ?? const {},
@@ -158,18 +158,18 @@ PhoneStep? resolvePhoneStep(ActivityStep step) {
   );
 }
 
-bool _usesPhone(ActivityStep step) =>
+bool _usesDevice(ActivityStep step) =>
     step.toolName == mobileLookAtScreenToolName ||
-    isPhoneControlTool(step.toolName);
+    isAndroidControlTool(step.toolName);
 
 ActivityStepStatus resolveActivityStepStatus(ActivityStep step) =>
     resolveScreenLook(step)?.status ??
-    resolvePhoneStep(step)?.status ??
+    resolveAndroidStep(step)?.status ??
     step.status;
 
 IconData activityStepIcon(ActivityStep step) {
   if (step.kind == ActivityStepKind.thought) return thinkingIcon;
-  if (resolveScreenLook(step) != null || isPhoneControlTool(step.toolName)) {
+  if (resolveScreenLook(step) != null || isAndroidControlTool(step.toolName)) {
     return Icons.center_focus_weak_rounded;
   }
   return _classifyTool(step.toolName).icon;
@@ -196,7 +196,7 @@ String formatLiveActivityLabel(ActivityStep step) {
     return _collapseWhitespace(step.text) ?? defaultLiveActivityLabel;
   }
   if (resolveScreenLook(step) case final look?) return _formatScreenLook(look);
-  if (resolvePhoneStep(step) case final phone?) return phone.title;
+  if (resolveAndroidStep(step) case final action?) return action.title;
 
   final category = _classifyTool(step.toolName);
   if (category == _ToolCategory.webRead) {
@@ -222,7 +222,7 @@ String formatCompletedStepTitle(ActivityStep step) {
         : 'Thought';
   }
   if (resolveScreenLook(step) case final look?) return _formatScreenLook(look);
-  if (resolvePhoneStep(step) case final phone?) return phone.title;
+  if (resolveAndroidStep(step) case final action?) return action.title;
 
   final category = _classifyTool(step.toolName);
   if (category.completedTitle case final title?) return title;
@@ -243,7 +243,7 @@ String? extractStepSummaryDetail(ActivityStep step) {
   if (step.kind == ActivityStepKind.thought) {
     return _collapseWhitespace(step.text);
   }
-  if (_usesPhone(step)) return null;
+  if (_usesDevice(step)) return null;
   if (step.status == ActivityStepStatus.failed) {
     final errorSummary = _collapseWhitespace(step.error);
     if (errorSummary != null) {
@@ -315,21 +315,21 @@ String formatStepDetailSubtitle(ActivityStep step) {
 }
 
 String? extractStepError(ActivityStep step) {
-  if (_usesPhone(step)) {
-    return resolveScreenLook(step)?.error ?? resolvePhoneStep(step)?.error;
+  if (_usesDevice(step)) {
+    return resolveScreenLook(step)?.error ?? resolveAndroidStep(step)?.error;
   }
   return hasNonEmptyText(step.error) ? step.error!.trim() : null;
 }
 
-/// The result text worth showing. The title says all there is to a phone step.
+/// The result text worth showing. A step on the device has only its title.
 String? extractStepResult(ActivityStep step) =>
-    !_usesPhone(step) && hasNonEmptyText(step.result) ? step.result : null;
+    !_usesDevice(step) && hasNonEmptyText(step.result) ? step.result : null;
 
 ActivityStepInputSection? _section(String label, String? content) =>
     content == null ? null : (label: label, content: content);
 
 ActivityStepInputSection? extractStepInputSection(ActivityStep step) {
-  if (_usesPhone(step)) return null;
+  if (_usesDevice(step)) return null;
   final rawArgs = step.arguments?.trim();
   if (!hasNonEmptyText(rawArgs)) {
     return null;
@@ -502,13 +502,13 @@ String _describeLookFailure(Object? reason) => switch (reason) {
   'closed' || 'unavailable' =>
     'Hermes can only look while the assistant is open, or while its bubble is '
         'working on something you asked there. It can’t look at Apollo itself '
-        'or a locked phone, or if you turned this off in Settings.',
+        'or a locked device, or if you turned this off in Settings.',
   'denied' =>
     'Apollo isn’t allowed to see your screen. You can change that in '
         'Settings, under Assistant.',
   'blocked' => 'This app hides its contents from screenshots.',
   'failed' || 'timed_out' =>
-    'Your phone couldn’t take the picture. Ask Hermes to try again.',
+    'Your device couldn’t take the picture. Ask Hermes to try again.',
   _ => 'Hermes didn’t get to see your screen.',
 };
 

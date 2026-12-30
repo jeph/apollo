@@ -55,7 +55,7 @@ private class FakeField(
 
 class TextFieldTest {
     private val action =
-        PhoneAction.TypeText("hello", element = null, replace = false, submit = true)
+        AndroidAction.TypeText("hello", element = null, replace = false, submit = true)
     private val result = TypedText("hello", cursor = 5)
 
     @Test

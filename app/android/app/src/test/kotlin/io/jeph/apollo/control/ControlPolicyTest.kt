@@ -15,8 +15,8 @@ private const val SETTINGS = "com.android.settings"
 class ControlPolicyTest {
     private val planner = ActionPlanner(FakeApps())
     private val center = PicturePoint(350, 700)
-    private val swipe = PhoneAction.Swipe(center, PicturePoint(600, 700), hold = false)
-    private val tapCenter = PhoneAction.Tap(TapTarget.Point(center), TapGesture.TAP)
+    private val swipe = AndroidAction.Swipe(center, PicturePoint(600, 700), hold = false)
+    private val tapCenter = AndroidAction.Tap(TapTarget.Point(center), TapGesture.TAP)
 
     private fun screenOf(
         packageName: String?,
@@ -31,7 +31,7 @@ class ControlPolicyTest {
     private fun shadeOf(vararg nodes: ScreenNode) =
         screenOf(SYSTEM_UI_PACKAGE, *nodes, kind = WindowKind.PANEL)
 
-    private fun Sight.review(action: PhoneAction): String? {
+    private fun Sight.review(action: AndroidAction): String? {
         val now = this
         var reason: String? = null
         runTest { reason = planner.plan(action, now, now, now).forbiddenBecause(now) }
@@ -39,15 +39,15 @@ class ControlPolicyTest {
     }
 
     private fun Sight.tap(label: String) =
-        PhoneAction.Tap(TapTarget.Element(numberOf(label)), TapGesture.TAP)
+        AndroidAction.Tap(TapTarget.Element(numberOf(label)), TapGesture.TAP)
 
     private fun Sight.type(field: String, submit: Boolean = false) =
-        PhoneAction.TypeText("hunter2", numberOf(field), replace = false, submit = submit)
+        AndroidAction.TypeText("hunter2", numberOf(field), replace = false, submit = submit)
 
     private fun Sight.perform(label: String, name: String) =
-        PhoneAction.Perform(numberOf(label), name, value = null)
+        AndroidAction.Perform(numberOf(label), name, value = null)
 
-    private fun press(key: PhoneKey) = PhoneAction.PressKey(key)
+    private fun press(key: AndroidKey) = AndroidAction.PressKey(key)
 
     private fun field(hint: String, isPassword: Boolean = false, isFocused: Boolean = false) =
         text("", key = "field $hint").copy(
@@ -76,9 +76,9 @@ class ControlPolicyTest {
             now.perform("Message", "Paste"),
             tapCenter,
             swipe,
-            press(PhoneKey.ENTER),
-            press(PhoneKey.BACK),
-            PhoneAction.OpenApp("Maps")
+            press(AndroidKey.ENTER),
+            press(AndroidKey.BACK),
+            AndroidAction.OpenApp("Maps")
         )
 
         assertEquals(actions.map { null }, actions.map { now.review(it) })
@@ -89,7 +89,12 @@ class ControlPolicyTest {
         val screens = listOf("com.mail", "io.jeph.apollo", "com.android.permissioncontroller", null)
             .map { screenOf(it, button("Open")) }
         val keys =
-            listOf(PhoneKey.HOME, PhoneKey.RECENTS, PhoneKey.NOTIFICATIONS, PhoneKey.QUICK_SETTINGS)
+            listOf(
+                AndroidKey.HOME,
+                AndroidKey.RECENTS,
+                AndroidKey.NOTIFICATIONS,
+                AndroidKey.QUICK_SETTINGS
+            )
 
         assertEquals(
             screens.flatMap { keys.map { null } },
@@ -104,7 +109,7 @@ class ControlPolicyTest {
             shade.type("Reply"),
             shade.type("Reply", submit = true),
             shade.perform("Reply", "Paste"),
-            press(PhoneKey.ENTER)
+            press(AndroidKey.ENTER)
         )
 
         assertEquals(writing.map { SHADE }, writing.map { shade.review(it) })
@@ -135,7 +140,7 @@ class ControlPolicyTest {
             packages.flatMap { listOf(APOLLO, APOLLO) },
             packages.flatMap {
                 val now = screenOf(it, button("Open"))
-                listOf(now.review(now.tap("Open")), now.review(press(PhoneKey.BACK)))
+                listOf(now.review(now.tap("Open")), now.review(press(AndroidKey.BACK)))
             }
         )
     }
@@ -238,7 +243,7 @@ class ControlPolicyTest {
             button("Force stop").copy(actions = listOf(custom("Expand"))),
             field("Name", isFocused = true)
         )
-        val swipedScroll = PhoneAction.Scroll(ScrollDirection.RIGHT, element = null)
+        val swipedScroll = AndroidAction.Scroll(ScrollDirection.RIGHT, element = null)
         val touches = listOf(
             now.tap("Force stop"),
             now.perform("Force stop", "Expand"),
@@ -246,7 +251,7 @@ class ControlPolicyTest {
             tapCenter,
             swipe,
             swipedScroll,
-            press(PhoneKey.ENTER)
+            press(AndroidKey.ENTER)
         )
 
         assertEquals(touches.map { APOLLO_SETTING }, touches.map { now.review(it) })
@@ -256,9 +261,9 @@ class ControlPolicyTest {
     fun shouldStillAllowLeavingAndScrollingASettingsScreenThatNamesApollo() {
         val page = list(text("Apollo")).copy(scrolls = mapOf(ScrollDirection.DOWN to 5))
         val now = screenOf(SETTINGS, page)
-        val actions = PhoneKey.entries.filter { it != PhoneKey.ENTER }.map(::press) +
-            PhoneAction.Scroll(ScrollDirection.DOWN, element = null) +
-            PhoneAction.OpenApp("Mail")
+        val actions = AndroidKey.entries.filter { it != AndroidKey.ENTER }.map(::press) +
+            AndroidAction.Scroll(ScrollDirection.DOWN, element = null) +
+            AndroidAction.OpenApp("Mail")
 
         assertEquals(actions.map { null }, actions.map { now.review(it) })
     }

@@ -35,7 +35,7 @@ void main() {
       expect(defaultVoice, 'juniper');
     });
 
-    test('should say that the phone is not connected', () async {
+    test('should say that the device is not connected', () async {
       final setup = RpcLiveSetup(() => null);
 
       await expectLater(setup.load(), throwsA(LiveSetupFailure.offline));

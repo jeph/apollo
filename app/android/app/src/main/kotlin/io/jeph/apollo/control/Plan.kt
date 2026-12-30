@@ -4,7 +4,7 @@ private const val MAX_TARGET_LENGTH = 200
 
 /** What an action comes down to on the screen of the moment. */
 internal data class Plan(
-    val action: PhoneAction,
+    val action: AndroidAction,
     val deed: Deed,
     val app: ControlledApp?,
     val element: ListedElement? = null,
@@ -16,7 +16,7 @@ internal data class Plan(
         get() = cleaned(
             when {
                 deed is Deed.Launch -> deed.link?.host ?: deed.app?.app?.label
-                action is PhoneAction.Scroll -> scrolled?.element?.label
+                action is AndroidAction.Scroll -> scrolled?.element?.label
                 else -> element?.element?.run { label ?: hint }
             },
             MAX_TARGET_LENGTH
@@ -31,13 +31,13 @@ internal data class Plan(
     fun step(): String {
         val name = target?.let { " “$it”" }
         return when (action) {
-            is PhoneAction.OpenApp, is PhoneAction.OpenLink -> "Opening ${target.orEmpty()}"
-            is PhoneAction.Tap -> action.gesture.doing + (name ?: " the screen")
-            is PhoneAction.TypeText -> "Typing" + name?.let { " in$it" }.orEmpty()
-            is PhoneAction.Scroll -> "Scrolling ${action.direction.name.lowercase()}"
-            is PhoneAction.Swipe -> if (action.hold) "Dragging" else "Swiping"
-            is PhoneAction.PressKey -> action.key.pressing
-            is PhoneAction.Perform -> "Using “${action.name}”"
+            is AndroidAction.OpenApp, is AndroidAction.OpenLink -> "Opening ${target.orEmpty()}"
+            is AndroidAction.Tap -> action.gesture.doing + (name ?: " the screen")
+            is AndroidAction.TypeText -> "Typing" + name?.let { " in$it" }.orEmpty()
+            is AndroidAction.Scroll -> "Scrolling ${action.direction.name.lowercase()}"
+            is AndroidAction.Swipe -> if (action.hold) "Dragging" else "Swiping"
+            is AndroidAction.PressKey -> action.key.pressing
+            is AndroidAction.Perform -> "Using “${action.name}”"
         }
     }
 }
@@ -49,12 +49,12 @@ private val TapGesture.doing
         TapGesture.LONG_PRESS -> "Holding"
     }
 
-private val PhoneKey.pressing
+private val AndroidKey.pressing
     get() = when (this) {
-        PhoneKey.BACK -> "Going back"
-        PhoneKey.HOME -> "Going to the home screen"
-        PhoneKey.RECENTS -> "Opening recent apps"
-        PhoneKey.ENTER -> "Pressing Enter"
-        PhoneKey.NOTIFICATIONS -> "Opening notifications"
-        PhoneKey.QUICK_SETTINGS -> "Opening quick settings"
+        AndroidKey.BACK -> "Going back"
+        AndroidKey.HOME -> "Going to the home screen"
+        AndroidKey.RECENTS -> "Opening recent apps"
+        AndroidKey.ENTER -> "Pressing Enter"
+        AndroidKey.NOTIFICATIONS -> "Opening notifications"
+        AndroidKey.QUICK_SETTINGS -> "Opening quick settings"
     }

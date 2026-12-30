@@ -5,7 +5,7 @@ internal const val HIDDEN_SCREEN =
         "Going back, going home and opening another app still work."
 
 /** What Hermes has seen: its numbers refer to the latest list, its points to the latest picture. */
-internal class SeenScreen(private val eyes: PhoneEyes) {
+internal class SeenScreen(private val eyes: DeviceEyes) {
     var latest: Sight? = null
         private set
 

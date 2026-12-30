@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:apollo/android_control/domain/android_control.dart';
+import 'package:apollo/android_control/domain/android_control_preferences.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
@@ -11,16 +13,14 @@ import 'package:apollo/assistant/presentation/live_settings_screen.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
 import 'package:apollo/live/domain/live_settings.dart';
 import 'package:apollo/live/domain/live_setup.dart';
-import 'package:apollo/phone_control/domain/phone_control.dart';
-import 'package:apollo/phone_control/domain/phone_control_preferences.dart';
 
 import '../live/domain/fake_headset.dart';
 import '../live/domain/fake_live_microphone.dart';
 import '../live/domain/fake_telling_judge.dart';
+import 'android_control_fakes.dart';
 import 'appearance_fakes.dart';
 import 'assistant_fakes.dart';
 import 'chat_fakes.dart';
-import 'phone_control_fakes.dart';
 
 /// For an assistant that nobody talks to.
 Future<AssistantLive> idleLive(
@@ -83,8 +83,8 @@ Future<AssistantController> buildTestAssistant(
   TestChatStack stack,
   FakeAssistantPlatform platform, {
   AssistantPreferencesRepository? preferences,
-  PhoneControlPlatform? phoneControl,
-  PhoneControlPreferencesRepository? phoneControlPreferences,
+  AndroidControlPlatform? androidControl,
+  AndroidControlPreferencesRepository? androidControlPreferences,
   AssistantLive? live,
 }) async => AssistantController(
   createChat: stack.controller.createView,
@@ -97,9 +97,9 @@ Future<AssistantController> buildTestAssistant(
   ),
   lastView: await LastAssistantView.load(MemoryAssistantViewRepository()),
   appearance: AppearanceController(repository: MemoryAppearanceRepository()),
-  phoneControl: phoneControl ?? FakePhoneControl(),
-  phoneControlPreferences:
-      phoneControlPreferences ?? MemoryPhoneControlPreferencesRepository(),
+  androidControl: androidControl ?? FakeAndroidControl(),
+  androidControlPreferences:
+      androidControlPreferences ?? MemoryAndroidControlPreferencesRepository(),
   live: live ?? await idleLive(platform, stack.service),
   autoDismiss: await memoryAutoDismiss(),
   startTimer: Timer.new,

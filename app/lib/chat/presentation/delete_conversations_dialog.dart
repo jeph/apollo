@@ -30,7 +30,7 @@ class const DeleteConversationsDialog({
   @override
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
-    final device = isDesktop ? 'this computer' : 'this phone';
+    final device = isDesktop ? 'this computer' : 'this device';
     return ApolloConfirmDialog(
       constraints: _width,
       title: deleting.length == 1

@@ -10,7 +10,7 @@ const _channelName = 'oai-events';
 /// round trips, and either side can do without it.
 const _librarySettings = {'enableWARP': true};
 
-/// The phone finds a new way to the provider by itself after a change of
+/// The device finds a new way to the provider by itself after a change of
 /// network. The offer needs no addresses, because the provider only answers.
 const _connectionSettings = {
   'sdpSemantics': 'unified-plan',

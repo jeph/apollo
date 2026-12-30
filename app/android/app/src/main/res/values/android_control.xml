@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="android_control_service">Apollo mobile control</string>
+    <string name="android_control_summary">Lets Hermes use other apps for you</string>
+    <string name="android_control_description">When you ask Apollo for something that needs another app, Hermes can read that app\'s screen and tap, type and scroll in it. What is on the screen is sent to your Hermes.\n\nApollo doesn\'t ask before Hermes does something, even when it sends, buys or deletes. It shows each step and stops when you tap Stop. It never types into password fields. While you haven\'t asked for anything, it reads nothing.</string>
+    <string name="android_control_window">Apollo mobile control</string>
+    <string name="android_control_paused">Paused</string>
+    <string name="android_control_resume">Resume</string>
+    <string name="android_control_resume_label">Resume mobile control</string>
+    <string name="android_control_stop">Stop</string>
+    <string name="android_control_stop_label">Stop mobile control</string>
+</resources>

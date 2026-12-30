@@ -108,7 +108,7 @@ class InboundChatMessage:
     reply_to: inbox_domain.InboxCard | None = None
     attachments: tuple[media.Upload, ...] = ()
     can_show_screen: bool = False
-    can_control_phone: bool = False
+    can_control_android: bool = False
     from_live: bool = False
     was_typed: bool = False
     call_context: tuple[live_context.SpokenTurn, ...] = ()

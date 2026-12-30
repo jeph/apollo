@@ -24,9 +24,9 @@ if TYPE_CHECKING:
     import pathlib
     from collections.abc import Awaitable, Callable, Mapping, Sequence
 
+    from apollo_plugin.android_control import domain as android_domain
+    from apollo_plugin.android_control import service as android_service
     from apollo_plugin.chat import hermes_turn_hooks
-    from apollo_plugin.phone import domain as phone_domain
-    from apollo_plugin.phone import service as phone_service
     from apollo_plugin.screen import domain as screen_domain
     from apollo_plugin.shared import session_requests
 
@@ -98,7 +98,7 @@ class PlatformAdapterRuntime:
     scheduler: chat_domain.DeltaFlushScheduler
     suggest_emoji: Callable[[str, str], None]
     screens: screen_domain.ScreenService
-    phone: phone_service.PhoneControlService
+    android_control: android_service.AndroidControlService
 
 
 @dataclasses.dataclass(frozen=True)
@@ -198,16 +198,17 @@ class _ApolloAdapterCore:
             self.runtime.screens.look(conversation_id, picture=picture), self._loop
         )
 
-    def control_phone(
+    def control_android(
         self,
         conversation_id: str,
-        action: phone_domain.Action,
+        action: android_domain.Action,
         permit: session_requests.SendPermit,
-    ) -> concurrent.futures.Future[phone_domain.Report] | None:
+    ) -> concurrent.futures.Future[android_domain.Report] | None:
         if self._loop is None:
             return None
         return asyncio.run_coroutine_threadsafe(
-            self.runtime.phone.act(conversation_id, action, permit), self._loop
+            self.runtime.android_control.act(conversation_id, action, permit),
+            self._loop,
         )
 
     def screen_access(self, client_message_id: str) -> screen_notes.Access | None:
@@ -247,7 +248,7 @@ class _ApolloAdapterCore:
             message.client_message_id,
             screen_notes.offered(
                 can_show_screen=message.can_show_screen,
-                can_control_phone=message.can_control_phone,
+                can_control_android=message.can_control_android,
             ),
         )
         if message.from_live:
@@ -830,13 +831,13 @@ class ApolloAdapterMixin:
     ) -> concurrent.futures.Future[screen_domain.Look] | None:
         return self._apollo_core.look_at_screen(conversation_id, picture=picture)
 
-    def control_phone(
+    def control_android(
         self,
         conversation_id: str,
-        action: phone_domain.Action,
+        action: android_domain.Action,
         permit: session_requests.SendPermit,
-    ) -> concurrent.futures.Future[phone_domain.Report] | None:
-        return self._apollo_core.control_phone(conversation_id, action, permit)
+    ) -> concurrent.futures.Future[android_domain.Report] | None:
+        return self._apollo_core.control_android(conversation_id, action, permit)
 
     def screen_access(self, client_message_id: str) -> screen_notes.Access | None:
         return self._apollo_core.screen_access(client_message_id)

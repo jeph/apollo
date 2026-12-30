@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:apollo/android_control/domain/android_control.dart';
+import 'package:apollo/android_control/domain/android_control_preferences.dart';
+import 'package:apollo/android_control/domain/device_bridge.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
@@ -20,9 +23,6 @@ import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/live/domain/headset_button.dart';
-import 'package:apollo/phone_control/domain/phone_bridge.dart';
-import 'package:apollo/phone_control/domain/phone_control.dart';
-import 'package:apollo/phone_control/domain/phone_control_preferences.dart';
 import 'package:flutter/foundation.dart';
 
 /// A chat to open in Apollo, or a new one, and what to tell the user there.
@@ -79,8 +79,8 @@ final class AssistantController({
   required final ChatShelf shelf,
   required final LastAssistantView _lastView,
   required final AppearanceController _appearance,
-  required PhoneControlPlatform phoneControl,
-  required PhoneControlPreferencesRepository phoneControlPreferences,
+  required AndroidControlPlatform androidControl,
+  required AndroidControlPreferencesRepository androidControlPreferences,
   required final AssistantLive _live,
   required final AutoDismissController _autoDismiss,
   required final Timer Function(Duration delay, void Function() onDone)
@@ -88,12 +88,12 @@ final class AssistantController({
 }) extends ChangeNotifier {
   this {
     _chat = _createChat()..addListener(_scheduleUpdate);
-    _phone = PhoneBridge(
-      requests: _chat.phoneRequests,
-      control: phoneControl,
-      preferences: phoneControlPreferences,
+    _bridge = DeviceBridge(
+      requests: _chat.deviceRequests,
+      control: androidControl,
+      preferences: androidControlPreferences,
       capture: _platform.capture,
-      currentTask: () => _phoneTask,
+      currentTask: () => _deviceTask,
       screenAccess: () =>
           (isWanted: _mayShowScreen, isAllowed: _hasScreenAccess),
       loadScreenAccess: _loadScreenAccess,
@@ -111,7 +111,7 @@ final class AssistantController({
 
   StreamSubscription<AssistantEvent>? _events;
   StreamSubscription<HeadsetEvent>? _headsetEvents;
-  late final PhoneBridge _phone;
+  late final DeviceBridge _bridge;
   late final StreamSubscription<String> _deletions;
   late ChatController _chat;
   String? _lastId;
@@ -273,13 +273,13 @@ final class AssistantController({
   /// The chat Hermes may look at the screen for, which doesn't have to be the
   /// open one. That lasts only as long as Hermes works on a question that was
   /// asked here.
-  String? get screenConversationId => _phone.offer?.conversationId;
+  String? get screenConversationId => _bridge.offer?.conversationId;
 
-  /// Whether Hermes may also operate the phone for that chat.
-  bool get canControlPhone => _phone.offer?.canControlPhone ?? false;
+  /// Whether Hermes may also operate the device for that chat.
+  bool get canControlAndroid => _bridge.offer?.canControlAndroid ?? false;
 
   /// Hermes still waits for a look or an action.
-  bool get isScreenInUse => _phone.isAnswering;
+  bool get isScreenInUse => _bridge.isAnswering;
 
   AssistantMood get mood =>
       _busyChat == null ? AssistantMood.resting : AssistantMood.working;
@@ -354,9 +354,9 @@ final class AssistantController({
     return null;
   }
 
-  PhoneTask? get _phoneTask => _live.phoneTaskBesides(_typedTask);
+  DeviceTask? get _deviceTask => _live.deviceTaskBesides(_typedTask);
 
-  PhoneTask? get _typedTask {
+  DeviceTask? get _typedTask {
     final chat = _answeringChat;
     if (chat == null) return null;
     final id = _currentQuestionId(chat);
@@ -466,9 +466,9 @@ final class AssistantController({
   }
 
   LiveCallbacks get _liveCallbacks => (
-    phoneAccess: () => (
+    deviceAccess: () => (
       canShowScreen: _mayShowScreen,
-      canControlPhone: _phone.canControlPhone,
+      canControlAndroid: _bridge.canControlAndroid,
     ),
     onRequestSent: _followLiveRequest,
     onStopAsked: _followLiveStop,
@@ -556,7 +556,7 @@ final class AssistantController({
     openConversation(conversationId);
   }
 
-  /// Takes the phone back at once, also for what was typed in that chat.
+  /// Takes the device back at once, also for what was typed in that chat.
   void _followLiveStop(String conversationId, Set<String> messageIds) {
     final chats = [_chat, for (final errand in _errands) errand.chat];
     _askedMessageIds.removeAll({
@@ -857,8 +857,8 @@ final class AssistantController({
     _changed();
   }
 
-  /// Takes the phone back from what was said in a call. Hermes may finish what
-  /// was typed, with the phone if it needs that.
+  /// Takes the device back from what was said in a call. Hermes may finish what
+  /// was typed, with the device if it needs that.
   void _putChatAway() {
     _askedMessageIds.removeAll(_spokenMessageIds);
     _spokenMessageIds.clear();
@@ -971,7 +971,7 @@ final class AssistantController({
 
   Future<void> _prepareScreenAccess() async {
     await _loadScreenAccess();
-    await _phone.refresh();
+    await _bridge.refresh();
     _mayOfferScreenAccess = true;
     _update();
   }
@@ -1193,7 +1193,7 @@ final class AssistantController({
       attachments: attachments,
       // Even if Android blocks it: a failed look is what offers to fix that.
       canShowScreen: _mayShowScreen,
-      canControlPhone: _phone.canControlPhone,
+      canControlAndroid: _bridge.canControlAndroid,
     );
     if (id == null) return false;
     final isDismissed =
@@ -1337,7 +1337,7 @@ final class AssistantController({
     _followBusyChats();
     _followUnreadChats();
     _awaitIdleChat();
-    _phone.update();
+    _bridge.update();
     _render();
     notifyListeners();
   }
@@ -1384,7 +1384,7 @@ final class AssistantController({
     _live
       ..removeListener(_followLive)
       ..dispose();
-    _phone.dispose();
+    _bridge.dispose();
     unawaited(_deletions.cancel());
     unawaited(_appRequests.close());
     for (final errand in _errands) {

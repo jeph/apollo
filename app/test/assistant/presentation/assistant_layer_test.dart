@@ -19,13 +19,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/android_control_fakes.dart';
 import '../../support/appearance_fakes.dart';
 import '../../support/assistant_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/chat_widget_helpers.dart';
 import '../../support/live_fakes.dart';
 import '../../support/pairing_fakes.dart';
-import '../../support/phone_control_fakes.dart';
 
 void main() {
   const channel = MethodChannel('apollo/bubbles');
@@ -34,7 +34,7 @@ void main() {
   late FakeAssistantPlatform platform;
   late AssistantController assistant;
   late MemoryAssistantBubbleRepository edge;
-  late FakePhoneControl phoneControl;
+  late FakeAndroidControl androidControl;
   late BubbleController bubbles;
   late bool expanded;
 
@@ -51,14 +51,14 @@ void main() {
     stack = await TestChatStack.open();
     platform = FakeAssistantPlatform();
     edge = MemoryAssistantBubbleRepository();
-    phoneControl = FakePhoneControl();
+    androidControl = FakeAndroidControl();
     bubbles = BubbleController(const AndroidBubbles(channel));
     await bubbles.initialize();
     assistant = await buildTestAssistant(
       stack,
       platform,
-      phoneControl: phoneControl,
-      phoneControlPreferences: MemoryPhoneControlPreferencesRepository(
+      androidControl: androidControl,
+      androidControlPreferences: MemoryAndroidControlPreferencesRepository(
         enabled: true,
       ),
     );
@@ -100,9 +100,9 @@ void main() {
             bubble: edge,
             autoDismiss: autoDismiss,
             live: liveSettings,
-            phoneControl: (
-              platform: FakePhoneControl(),
-              preferences: MemoryPhoneControlPreferencesRepository(),
+            androidControl: (
+              platform: FakeAndroidControl(),
+              preferences: MemoryAndroidControlPreferencesRepository(),
             ),
           ),
           assistantController: assistant,
@@ -386,17 +386,17 @@ void main() {
     ) async {
       await launch(tester);
       await askInTrip(tester);
-      expect(stack.gatewayClient.canControlPhone, isFalse);
+      expect(stack.gatewayClient.canControlAndroid, isFalse);
 
-      phoneControl.change(enabled: true);
+      androidControl.change(enabled: true);
       await settle(tester);
       expect(stack.gatewayClient.screenConversation, 'trip');
-      expect(stack.gatewayClient.canControlPhone, isTrue);
+      expect(stack.gatewayClient.canControlAndroid, isTrue);
 
-      phoneControl.change(enabled: false);
+      androidControl.change(enabled: false);
       await settle(tester);
       expect(stack.gatewayClient.screenConversation, 'trip');
-      expect(stack.gatewayClient.canControlPhone, isFalse);
+      expect(stack.gatewayClient.canControlAndroid, isFalse);
       await disconnect(tester);
     });
 

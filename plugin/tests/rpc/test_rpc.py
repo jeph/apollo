@@ -16,8 +16,9 @@ import pydantic
 import pytest
 from tests.credentials import memory_secrets
 from tests.noise import initiator, memory_channel
-from tests.rpc import phone_client
+from tests.rpc import device_client
 
+from apollo_plugin.android_control import domain as android_domain
 from apollo_plugin.credentials import crypto_adapter
 from apollo_plugin.credentials import domain as credentials_domain
 from apollo_plugin.live import call_context as live_context
@@ -25,7 +26,6 @@ from apollo_plugin.noise import domain as noise_domain
 from apollo_plugin.noise import noiseprotocol_adapter
 from apollo_plugin.pairing import domain as pairing_domain
 from apollo_plugin.pairing import file_store as pairing_file_store
-from apollo_plugin.phone import domain as phone_domain
 from apollo_plugin.relay import domain as relay_domain
 from apollo_plugin.rpc import (
     contract,
@@ -419,8 +419,8 @@ class TestScreenWire:
             wire_models.ShareScreenParams(request_id="look-1", elements="é" * 24_001)
 
 
-class TestPhoneControlWire:
-    def test_should_leave_out_phone_control_when_it_is_not_offered(self) -> None:
+class TestAndroidControlWire:
+    def test_should_leave_out_android_control_when_it_is_not_offered(self) -> None:
         send = wire_models.SendParams(
             conversation_id="trip", client_message_id="message-1", text="Hi"
         )
@@ -436,13 +436,13 @@ class TestPhoneControlWire:
             "previews": [],
         }
 
-    def test_should_say_when_the_visible_chat_can_control_the_phone(self) -> None:
+    def test_should_say_when_the_visible_chat_can_control_the_device(self) -> None:
         params = wire_models.VisibilityParams.model_validate(
             {
                 "conversation_id": None,
                 "previews": ["work"],
                 "screen_conversation_id": "trip",
-                "can_control_phone": True,
+                "can_control_android": True,
                 "telling_conversation_id": "call",
             }
         )
@@ -451,31 +451,31 @@ class TestPhoneControlWire:
             conversation_id=None,
             previews=frozenset({"work"}),
             screen_conversation_id="trip",
-            can_control_phone=True,
+            can_control_android=True,
             telling_conversation_id="call",
         )
 
     @pytest.mark.parametrize(
         ("action", "expected"),
         [
-            (phone_domain.OpenApp("Karten"), {"kind": "open_app", "app": "Karten"}),
+            (android_domain.OpenApp("Karten"), {"kind": "open_app", "app": "Karten"}),
             (
-                phone_domain.OpenLink("geo:0,0?q=Café"),
+                android_domain.OpenLink("geo:0,0?q=Café"),
                 {"kind": "open_link", "link": "geo:0,0?q=Café"},
             ),
             (
-                phone_domain.TapElement(7, phone_domain.TapGesture.LONG_PRESS),
+                android_domain.TapElement(7, android_domain.TapGesture.LONG_PRESS),
                 {"kind": "tap", "element": 7, "gesture": "long_press"},
             ),
             (
-                phone_domain.TapPoint(
-                    phone_domain.PicturePoint(0, 640),
-                    phone_domain.TapGesture.DOUBLE_TAP,
+                android_domain.TapPoint(
+                    android_domain.PicturePoint(0, 640),
+                    android_domain.TapGesture.DOUBLE_TAP,
                 ),
                 {"kind": "tap", "x": 0, "y": 640, "gesture": "double_tap"},
             ),
             (
-                phone_domain.TypeText(
+                android_domain.TypeText(
                     text="Grüße 👋", element=3, replace=True, submit=False
                 ),
                 {
@@ -487,23 +487,23 @@ class TestPhoneControlWire:
                 },
             ),
             (
-                phone_domain.TypeText(
+                android_domain.TypeText(
                     text="", element=None, replace=False, submit=True
                 ),
                 {"kind": "type", "text": "", "replace": False, "submit": True},
             ),
             (
-                phone_domain.Scroll(phone_domain.ScrollDirection.DOWN, 4),
+                android_domain.Scroll(android_domain.ScrollDirection.DOWN, 4),
                 {"kind": "scroll", "direction": "down", "element": 4},
             ),
             (
-                phone_domain.Scroll(phone_domain.ScrollDirection.LEFT, None),
+                android_domain.Scroll(android_domain.ScrollDirection.LEFT, None),
                 {"kind": "scroll", "direction": "left"},
             ),
             (
-                phone_domain.Swipe(
-                    start=phone_domain.PicturePoint(10, 20),
-                    end=phone_domain.PicturePoint(30, 40),
+                android_domain.Swipe(
+                    start=android_domain.PicturePoint(10, 20),
+                    end=android_domain.PicturePoint(30, 40),
                     hold=True,
                 ),
                 {
@@ -516,11 +516,11 @@ class TestPhoneControlWire:
                 },
             ),
             (
-                phone_domain.PressKey(phone_domain.PhoneKey.QUICK_SETTINGS),
+                android_domain.PressKey(android_domain.AndroidKey.QUICK_SETTINGS),
                 {"kind": "press_key", "key": "quick_settings"},
             ),
             (
-                phone_domain.Perform(5, "Set value", "0.5"),
+                android_domain.Perform(5, "Set value", "0.5"),
                 {
                     "kind": "perform",
                     "element": 5,
@@ -529,18 +529,18 @@ class TestPhoneControlWire:
                 },
             ),
             (
-                phone_domain.Perform(5, "Archive", None),
+                android_domain.Perform(5, "Archive", None),
                 {"kind": "perform", "element": 5, "name": "Archive"},
             ),
         ],
     )
     def test_should_send_only_the_fields_an_action_uses(
-        self, action: phone_domain.Action, expected: dict[str, object]
+        self, action: android_domain.Action, expected: dict[str, object]
     ) -> None:
-        event = wire_models.PhoneActionEventParams(
+        event = wire_models.AndroidActionEventParams(
             request_id="action-1",
             conversation_id="trip",
-            action=wire_models.phone_action_from_domain(action),
+            action=wire_models.android_action_from_domain(action),
         )
 
         assert event.model_dump(mode="json") == {
@@ -563,7 +563,7 @@ class TestPhoneControlWire:
         self, field: str, value: str
     ) -> None:
         with pytest.raises(pydantic.ValidationError, match=field):
-            wire_models.ReportPhoneActionParams.model_validate(
+            wire_models.ReportAndroidActionParams.model_validate(
                 {"request_id": "action-1", field: value}
             )
 
@@ -593,7 +593,7 @@ class TestLiveWire:
             "conversation_id": "trip",
         }
 
-    def test_should_leave_out_what_the_phone_does_not_say(self) -> None:
+    def test_should_leave_out_what_the_device_does_not_say(self) -> None:
         params = wire_models.StartLiveParams(
             offer_sdp="v=0\r\n",
             language="pt-PT",
@@ -637,7 +637,7 @@ class TestLiveWire:
             "instructions",
         ],
     )
-    def test_should_reject_what_the_phone_may_not_send_without_echoing_the_offer(
+    def test_should_reject_what_the_device_may_not_send_without_echoing_the_offer(
         self, field: str, value: str
     ) -> None:
         with pytest.raises(pydantic.ValidationError, match=field) as exc_info:
@@ -874,7 +874,7 @@ class TestJsonRpcNoiseSession:
             ("live_status", {}),
             ("read_conversation", {"conversation_id": "conv-1", "through_id": 10}),
             ("rename", {"conversation_id": "conv-1", "title": "X"}),
-            ("report_phone_action", {"request_id": "action-1"}),
+            ("report_android_action", {"request_id": "action-1"}),
             (
                 "respond",
                 {"prompt_id": "clarify:1", "conversation_id": "conv-1", "skip": True},
@@ -897,7 +897,7 @@ class TestJsonRpcNoiseSession:
             ("sync", {"inbox_revision": 0}),
         ],
     )
-    async def test_should_refuse_an_unpaired_phone(
+    async def test_should_refuse_an_unpaired_device(
         self,
         method: str,
         params: dict[str, object],
@@ -1084,7 +1084,7 @@ class TestSyncAskedForInTheHello:
 
 
 class TestNoiseRpcSessionHandler:
-    async def test_should_release_a_silent_phone_without_marking_it_seen(
+    async def test_should_release_a_silent_device_without_marking_it_seen(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
         keypair = crypto_adapter.X25519KeyPairGenerator().generate()
@@ -1104,11 +1104,11 @@ class TestNoiseRpcSessionHandler:
         signal = relay_domain.DeviceConnectSignal(
             "silent-session", keypair.mailbox_id, device.device_id
         )
-        phone, plugin = memory_channel.channel_pair()
+        channel, plugin = memory_channel.channel_pair()
 
         async with asyncio.timeout(1):
             await _admitted(handler, signal)(plugin)
-            assert await phone.recv_bytes() is None
+            assert await channel.recv_bytes() is None
 
         assert secrets.get_device(device.device_id) == device
         assert signal.session_id not in caplog.text
@@ -1133,7 +1133,7 @@ class TestNoiseRpcSessionHandler:
         secrets_service = _secrets(keypair, device, now=seen_at)
         handler = _make_session_handler(secrets_service=secrets_service)
 
-        init_ch, reply, handler_task = await phone_client.connect(
+        init_ch, reply, handler_task = await device_client.connect(
             handler,
             relay_domain.DeviceConnectSignal(
                 session_id="sess-1",
@@ -1182,7 +1182,7 @@ class TestNoiseRpcSessionHandler:
             "id": 0,
         }
 
-        channel, reply, handler_task = await phone_client.connect(
+        channel, reply, handler_task = await device_client.connect(
             handler,
             relay_domain.DeviceConnectSignal(
                 session_id="sess-1",
@@ -1277,7 +1277,7 @@ class TestNoiseRpcSessionHandler:
             pairing_challenge_provider=pairing_service,
         )
 
-        init_ch, hello_reply, handler_task = await phone_client.connect(
+        init_ch, hello_reply, handler_task = await device_client.connect(
             handler,
             relay_domain.ChallengeConnectSignal(
                 session_id="sess-pair-1",
@@ -1335,7 +1335,7 @@ class TestNoiseRpcSessionHandler:
         )
         assert replay is None
 
-        device_ch, device_hello, device_task = await phone_client.connect(
+        device_ch, device_hello, device_task = await device_client.connect(
             handler,
             relay_domain.DeviceConnectSignal(
                 session_id="sess-device-1",
@@ -1373,7 +1373,7 @@ class TestNoiseRpcSessionHandler:
             pairing_challenge_provider=pairing_service,
         )
 
-        init_ch, _, handler_task = await phone_client.connect(
+        init_ch, _, handler_task = await device_client.connect(
             handler,
             relay_domain.DeviceConnectSignal(
                 session_id="sess-paired-abuse",
@@ -1420,13 +1420,13 @@ class TestNoiseRpcSessionHandler:
         wrong_cipher = initiator.cipher(bytes([0xEE] * 32), keypair.public_key)
         with pytest.raises(noise_domain.NoiseHandshakeFailedError):
             await initiator.handshake(
-                bad_init, wrong_cipher, initial_payload=phone_client.HELLO
+                bad_init, wrong_cipher, initial_payload=device_client.HELLO
             )
         await bad_task
 
         assert pairing_service.active_token() == issued.token
 
-        good_ch, _, good_task = await phone_client.connect(
+        good_ch, _, good_task = await device_client.connect(
             handler,
             relay_domain.ChallengeConnectSignal(
                 session_id="sess-good-pair",

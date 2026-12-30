@@ -258,7 +258,7 @@ class HatChangeTest {
     }
 
     @Test
-    fun shouldNotGoOnWhereItWasAfterThePhoneWasPutAway() {
+    fun shouldNotGoOnWhereItWasAfterTheDeviceWasPutAway() {
         val pip = pip().change(HatMove.TOSS).apply { run(seconds = 0.4f) }
 
         pip.step(elapsed = 60_000)
@@ -268,7 +268,7 @@ class HatChangeTest {
     }
 
     @Test
-    fun shouldShowTheWholeMoveOnAPhoneThatIsBusyAtFirst() {
+    fun shouldShowTheWholeMoveOnADeviceThatIsBusyAtFirst() {
         HatMove.entries.forEach { move ->
             val pip = pip().change(move, firstFrameAfter = 900)
 

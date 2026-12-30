@@ -15,15 +15,15 @@ class ActionArgumentsTest {
 
         assertEquals(
             listOf(
-                PhoneAction.OpenApp("Maps"),
-                PhoneAction.OpenLink("https://example.com"),
-                PhoneAction.Tap(TapTarget.Element(7), TapGesture.LONG_PRESS),
-                PhoneAction.Tap(TapTarget.Point(from), TapGesture.TAP),
-                PhoneAction.TypeText("hi", element = null, replace = false, submit = true),
-                PhoneAction.Scroll(ScrollDirection.DOWN, element = 7),
-                PhoneAction.Swipe(from, to, hold = true),
-                PhoneAction.PressKey(PhoneKey.QUICK_SETTINGS),
-                PhoneAction.Perform(7, "Archive", value = null)
+                AndroidAction.OpenApp("Maps"),
+                AndroidAction.OpenLink("https://example.com"),
+                AndroidAction.Tap(TapTarget.Element(7), TapGesture.LONG_PRESS),
+                AndroidAction.Tap(TapTarget.Point(from), TapGesture.TAP),
+                AndroidAction.TypeText("hi", element = null, replace = false, submit = true),
+                AndroidAction.Scroll(ScrollDirection.DOWN, element = 7),
+                AndroidAction.Swipe(from, to, hold = true),
+                AndroidAction.PressKey(AndroidKey.QUICK_SETTINGS),
+                AndroidAction.Perform(7, "Archive", value = null)
             ),
             listOf(
                 order("kind" to "open_app", "app" to "Maps"),
@@ -67,7 +67,7 @@ class ActionArgumentsTest {
                 "The action's \"element\" is missing or invalid.",
                 "The action's \"key\" is missing or invalid.",
                 "Apollo doesn't know the action \"fly\"."
-            ).map { PhoneError.FAILED to it },
+            ).map { AndroidControlError.FAILED to it },
             bad.map { arguments ->
                 assertThrows(ActionRefused::class.java) { order(*arguments.toTypedArray()) }
                     .let { it.error to it.detail }

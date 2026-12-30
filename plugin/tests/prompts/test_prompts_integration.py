@@ -221,22 +221,22 @@ class _Harness:
             ).handle_respond,
         )
 
-    async def connect_phone(
+    async def connect_device(
         self,
     ) -> tuple[noise_domain.NoiseEncryptedChannel, asyncio.Task[None]]:
-        phone, plugin = memory_channel.encrypted_channel_pair()
+        device, plugin = memory_channel.encrypted_channel_pair()
         session = jsonrpc_adapter.JsonRpcNoiseSession(
             plugin, self.rpc_handlers, event_observer=self.event_hub
         )
         serving = asyncio.create_task(session.serve())
         hello = await _rpc_call(
-            phone,
+            device,
             contract.HELLO.name,
             {"protocol_version": rpc_domain.PROTOCOL_VERSION},
             request_id=1,
         )
         assert hello["result"] == {}
-        return phone, serving
+        return device, serving
 
 
 async def _rpc_call(
@@ -299,8 +299,8 @@ class TestPlatformPromptHooksAndRpc:
         self,
     ) -> None:
         harness = _Harness()
-        phone_a, task_a = await harness.connect_phone()
-        phone_b, task_b = await harness.connect_phone()
+        device_a, task_a = await harness.connect_device()
+        device_b, task_b = await harness.connect_device()
 
         harness.pending_clarifies["cl-1"] = types.SimpleNamespace(
             multi_select=False,
@@ -315,8 +315,8 @@ class TestPlatformPromptHooksAndRpc:
         assert send_res.success is True
         assert send_res.message_id == "clarify:cl-1"
 
-        event_a = await _recv_notification(phone_a)
-        event_b = await _recv_notification(phone_b)
+        event_a = await _recv_notification(device_a)
+        event_b = await _recv_notification(device_b)
         expected_prompt_event = {
             "jsonrpc": "2.0",
             "method": "prompt",
@@ -342,10 +342,10 @@ class TestPlatformPromptHooksAndRpc:
         assert event_a == expected_prompt_event
         assert event_b == expected_prompt_event
 
-        phone_c, task_c = await harness.connect_phone()
+        device_c, task_c = await harness.connect_device()
 
         sync_reply = await _rpc_call(
-            phone_c,
+            device_c,
             contract.SYNC.name,
             {"inbox_revision": 0},
             request_id=2,
@@ -355,12 +355,12 @@ class TestPlatformPromptHooksAndRpc:
             "inbox_revision": 0,
             "known_prompt_ids": ["clarify:cl-1"],
         }
-        same = await _rpc_call(phone_c, contract.SYNC.name, known, request_id=3)
+        same = await _rpc_call(device_c, contract.SYNC.name, known, request_id=3)
         assert same["result"]["prompts"] == []
         assert same["result"]["closed_prompt_ids"] == []
 
         respond_a = await _rpc_call(
-            phone_a,
+            device_a,
             contract.RESPOND.name,
             {
                 "prompt_id": "clarify:cl-1",
@@ -381,13 +381,13 @@ class TestPlatformPromptHooksAndRpc:
             "method": "prompt_closed",
             "params": {"prompt_id": "clarify:cl-1"},
         }
-        assert await _recv_notification(phone_b) == expected_closed
-        assert await _recv_notification(phone_c) == expected_closed
-        closed = await _rpc_call(phone_c, contract.SYNC.name, known, request_id=4)
+        assert await _recv_notification(device_b) == expected_closed
+        assert await _recv_notification(device_c) == expected_closed
+        closed = await _rpc_call(device_c, contract.SYNC.name, known, request_id=4)
         assert closed["result"]["closed_prompt_ids"] == ["clarify:cl-1"]
 
         late_b = await _rpc_call(
-            phone_b,
+            device_b,
             contract.RESPOND.name,
             {
                 "prompt_id": "clarify:cl-1",
@@ -398,7 +398,7 @@ class TestPlatformPromptHooksAndRpc:
         )
         assert late_b["error"]["code"] == -32005
 
-        for ch in (phone_a, phone_b, phone_c):
+        for ch in (device_a, device_b, device_c):
             await ch.close()
         await asyncio.gather(task_a, task_b, task_c)
         harness.flush_scheduler.close()
@@ -407,7 +407,7 @@ class TestPlatformPromptHooksAndRpc:
         self,
     ) -> None:
         harness = _Harness()
-        phone_a, task_a = await harness.connect_phone()
+        device_a, task_a = await harness.connect_device()
 
         prompt = _FakeExecApprovalPrompt(
             chat_id="conv-1",
@@ -425,7 +425,7 @@ class TestPlatformPromptHooksAndRpc:
         res = await harness.adapter.send_exec_approval(prompt)
         assert res.success is True
 
-        opened = await _recv_notification(phone_a)
+        opened = await _recv_notification(device_a)
         assert opened["method"] == "prompt"
         assert opened["params"]["approval"] == {
             "command": "rm -rf /volume1/backups/old",
@@ -442,14 +442,14 @@ class TestPlatformPromptHooksAndRpc:
         worker.start()
         worker.join(timeout=2.0)
 
-        closed = await _recv_notification(phone_a)
+        closed = await _recv_notification(device_a)
         assert closed == {
             "jsonrpc": "2.0",
             "method": "prompt_closed",
             "params": {"prompt_id": "approval:req-timeout"},
         }
 
-        await phone_a.close()
+        await device_a.close()
         await task_a
         harness.flush_scheduler.close()
 
@@ -458,13 +458,13 @@ class TestPlatformPromptHooksAndRpc:
     ) -> None:
         harness = _Harness()
         assert harness.chat_service is not None
-        phone_a, task_a = await harness.connect_phone()
+        device_a, task_a = await harness.connect_device()
 
         await harness.chat_service.on_turn_started(
             "conv-1",
             client_message_id="msg-1",
         )
-        turn_evt = await _recv_notification(phone_a)
+        turn_evt = await _recv_notification(device_a)
         assert turn_evt["method"] == "turn"
 
         await harness.adapter.send_clarify(
@@ -474,7 +474,7 @@ class TestPlatformPromptHooksAndRpc:
             clarify_id="cl-prog",
             session_key="apollo:dm:conv-1",
         )
-        prompt_evt = await _recv_notification(phone_a)
+        prompt_evt = await _recv_notification(device_a)
         assert prompt_evt["method"] == "prompt"
 
         progress_res = await harness.adapter.send(
@@ -490,10 +490,10 @@ class TestPlatformPromptHooksAndRpc:
             "cl-prog",
             "↩️ Clarification cancelled.",
         )
-        closed_evt = await _recv_notification(phone_a)
+        closed_evt = await _recv_notification(device_a)
         assert closed_evt["method"] == "prompt_closed"
         assert closed_evt["params"] == {"prompt_id": "clarify:cl-prog"}
 
-        await phone_a.close()
+        await device_a.close()
         await task_a
         harness.flush_scheduler.close()

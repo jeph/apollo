@@ -29,7 +29,7 @@ class FakeClock:
         self._seconds += seconds
 
 
-class FakePhone:
+class FakeDriver:
     """Shows one screen after the other, and the last one from then on.
 
     None stands for a screen that can't be read.
@@ -76,14 +76,14 @@ class FakeHermes:
 @dataclasses.dataclass
 class Theatre:
     folder: pathlib.Path
-    phone: FakePhone
+    driver: FakeDriver
     answer: Callable[[httpx.Request], httpx.Response] = _answer
     results: list[domain.Result] = dataclasses.field(default_factory=list)
 
     def play(self, *scenes: domain.Scene | domain.OpenScene) -> None:
         http = httpx.Client(transport=httpx.MockTransport(self.answer))
         ports = stage.Ports(
-            phone=self.phone,
+            driver=self.driver,
             voice=voice_http_adapter.HttpFakeVoiceClient("http://voice", http),
             llm=llm_http_adapter.HttpFakeLlmClient("http://llm", http),
             hermes=FakeHermes(),
@@ -105,7 +105,7 @@ def _scene(name: str, play: Callable[[stage.Stage], None]) -> domain.Scene:
 def test_should_go_on_after_a_failed_scene_and_keep_what_it_showed(
     tmp_path: pathlib.Path,
 ) -> None:
-    theatre = Theatre(tmp_path, FakePhone((_element("Try again", 10, 20),)))
+    theatre = Theatre(tmp_path, FakeDriver((_element("Try again", 10, 20),)))
 
     theatre.play(
         _scene("breaks", lambda play: play.must_not_see("Try again")),
@@ -138,7 +138,7 @@ def test_should_go_on_after_a_scene_whose_script_the_fake_voice_rejects(
             return httpx.Response(400, json={"error": {"message": "Unknown 'stepz'."}})
         return _answer(request)
 
-    theatre = Theatre(tmp_path, FakePhone(), reject_scripts)
+    theatre = Theatre(tmp_path, FakeDriver(), reject_scripts)
 
     theatre.play(
         _scene("breaks", lambda play: play.script_voice(stepz=[])),
@@ -161,7 +161,7 @@ def test_should_go_on_after_a_scene_whose_script_the_fake_voice_rejects(
 def test_should_not_take_an_unreadable_screen_for_an_empty_one(
     tmp_path: pathlib.Path,
 ) -> None:
-    theatre = Theatre(tmp_path, FakePhone(None, (_element("Try again", 10, 20),)))
+    theatre = Theatre(tmp_path, FakeDriver(None, (_element("Try again", 10, 20),)))
 
     theatre.play(_scene("breaks", lambda play: play.must_not_see("Try again")))
 
@@ -171,17 +171,17 @@ def test_should_not_take_an_unreadable_screen_for_an_empty_one(
 
 
 def test_should_tap_a_label_only_once_it_stands_still(tmp_path: pathlib.Path) -> None:
-    phone = FakePhone(
+    driver = FakeDriver(
         (),
         (_element("Talk live", 50, 300),),
         (_element("Talk live", 50, 200),),
         (_element("Talk live", 50, 200),),
     )
-    theatre = Theatre(tmp_path, phone)
+    theatre = Theatre(tmp_path, driver)
 
     theatre.play(_scene("taps", lambda play: play.tap("Talk live")))
 
-    assert [line for line in phone.console_lines if "mouse" in line] == [
+    assert [line for line in driver.console_lines if "mouse" in line] == [
         "event mouse 50 200 0 1",
         "event mouse 50 200 0 0",
     ]

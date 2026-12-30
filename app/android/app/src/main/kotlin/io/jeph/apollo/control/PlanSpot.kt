@@ -1,7 +1,11 @@
 package io.jeph.apollo.control
 
 /** Finds out whose app an action works in, which decides whether Apollo may do it. */
-internal class PlanSpot(private val apps: PhoneApps, private val action: PhoneAction, now: Sight) {
+internal class PlanSpot(
+    private val apps: DeviceApps,
+    private val action: AndroidAction,
+    now: Sight
+) {
     private val screen = now.screen
 
     /** A touch is judged by what is under the finger, whichever element it was meant for. */

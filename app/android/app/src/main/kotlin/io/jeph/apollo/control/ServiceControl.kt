@@ -9,19 +9,19 @@ import io.jeph.apollo.overlay.boundsOnScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 
-/** Puts phone control together for as long as Android keeps this service connected. */
+/** Puts android control together for as long as Android keeps this service connected. */
 internal fun ApolloAccessibilityService.control(
     app: ApolloApplication,
     scope: CoroutineScope
-): PhoneControl {
+): AndroidControl {
     // Other apps can take seconds to answer, and nodes are only read by one thread at a time.
     val reading = Dispatchers.IO.limitedParallelism(1)
     val windows = requireNotNull(getSystemService(WindowManager::class.java))
     val bubbles = { app.assistant.floatingBubbles.map { it.boundsOnScreen } }
     val openSheet = { app.assistant.sheet?.takeIf { it.shown } }
-    lateinit var control: PhoneControl
+    lateinit var control: AndroidControl
     val listener = object : ControlOverlayListener {
-        override fun onStop() = control.finish(PhoneError.STOPPED)
+        override fun onStop() = control.finish(AndroidControlError.STOPPED)
 
         override fun onResume() = control.resume()
 
@@ -54,8 +54,8 @@ internal fun ApolloAccessibilityService.control(
         )
     )
     val tools = ControlTools(ports)
-    control = PhoneControl(scope, tools)
-    onScreenOff = { control.finish(PhoneError.CLOSED) }
+    control = AndroidControl(scope, tools)
+    onScreenOff = { control.finish(AndroidControlError.CLOSED) }
     onEvent = { event ->
         when (event.eventType) {
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> tools.activity.scrolled()

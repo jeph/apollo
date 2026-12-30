@@ -130,9 +130,9 @@ def _inside_apollo(play: stage.Stage) -> None:
 
 
 @domain.scene(
-    "start-locked", "A locked phone asks to unlock, and no call starts before that"
+    "start-locked", "A locked device asks to unlock, and no call starts before that"
 )
-def _on_a_locked_phone(play: stage.Stage) -> None:
+def _on_a_locked_device(play: stage.Stage) -> None:
     play.set_preference(app_preferences.OPENS_IN_LIVE, value=True)
     play.restart_apollo()
     play.lock()
@@ -140,13 +140,13 @@ def _on_a_locked_phone(play: stage.Stage) -> None:
     play.see("Unlock to ask Apollo")
     play.pause(8)
     play.shoot("locked")
-    play.check("no call on a locked phone", passed=play.calls() == 0)
+    play.check("no call on a locked device", passed=play.calls() == 0)
     play.must_not_see(stage.BUBBLE)
 
 
 @domain.scene(
     "lock-during-call",
-    "The call goes on while the phone is locked, and the result is told",
+    "The call goes on while the device is locked, and the result is told",
     "The bubble is back after unlocking",
 )
 def _while_locking_during_a_call(play: stage.Stage) -> None:
@@ -239,7 +239,7 @@ def _without_a_sign_in(play: stage.Stage) -> None:
 @domain.scene(
     "start-offline",
     "The card says that Live needs a connection",
-    "Try again starts a call once the phone is back online",
+    "Try again starts a call once the device is back online",
 )
 def _offline(play: stage.Stage) -> None:
     play.set_offline(is_offline=True)
@@ -282,7 +282,7 @@ CHAPTER = domain.Chapter(
         _with_a_renamed_agent,
         _with_the_power_button,
         _inside_apollo,
-        _on_a_locked_phone,
+        _on_a_locked_device,
         _while_locking_during_a_call,
         _without_a_bubble,
         _without_a_microphone,

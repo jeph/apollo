@@ -2,7 +2,7 @@ package io.jeph.apollo.control
 
 internal enum class TouchManner { TAP, DOUBLE_TAP, LONG_PRESS, SWIPE, DRAG }
 
-/** One thing to do on the phone, with everything that is needed to do it. */
+/** One thing to do on the device, with everything that is needed to do it. */
 internal sealed interface Deed {
     /** Without an [app], Android lets the user choose one for the [link]. */
     data class Launch(val app: InstalledApp?, val link: SafeLink?) : Deed
@@ -18,13 +18,13 @@ internal sealed interface Deed {
 
     data class Type(
         val field: ScreenElement,
-        val wanted: PhoneAction.TypeText,
+        val wanted: AndroidAction.TypeText,
         val result: TypedText
     ) : Deed
 
     data class Submit(val field: ScreenElement) : Deed
 
-    data class Press(val key: PhoneKey) : Deed
+    data class Press(val key: AndroidKey) : Deed
 }
 
 internal sealed interface Attempt {

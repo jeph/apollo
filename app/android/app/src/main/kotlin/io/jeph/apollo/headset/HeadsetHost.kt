@@ -48,7 +48,7 @@ internal class HeadsetHost(private val app: ApolloApplication) {
     }
 
     fun pressed(device: BluetoothDevice?) {
-        // A call that was started on the phone stays as it is.
+        // A call that was started without the headset stays as it is.
         if (!isOn && app.live.microphone.isOn) return
         link.pressedBy(device)
         if (!isOn && keyguard.isDeviceLocked && !settings.worksLocked) {
@@ -149,7 +149,7 @@ internal class HeadsetHost(private val app: ApolloApplication) {
         if (!isOn) return
         val wasOpening = isOpening
         session.close()
-        // A call from the phone that started meanwhile waits for this headset.
+        // A call that started without the headset meanwhile waits for it.
         if (wasOpening) app.live.microphone.opened()
         if (hasFailed) sounds.problem() else sounds.ended()
         releaseEngine()

@@ -208,7 +208,7 @@ class ScreenTrimmerTest {
 
     @Test
     fun shouldNotSwallowAWholeScreenThatHappensToBeClickable() {
-        val screen = container(text("Welcome"), button("Start"), bounds = phone)
+        val screen = container(text("Welcome"), button("Start"), bounds = fullScreen)
             .copy(isClickable = true)
 
         assertEquals(
@@ -287,14 +287,14 @@ class ScreenTrimmerTest {
         val heading = container(text("Welcome")).copy(roleNames = listOf("heading", "heading 1"))
         val page = ScreenNode(
             key = "page",
-            bounds = phone,
+            bounds = fullScreen,
             className = "android.webkit.WebView",
             text = "Example",
             children = listOf(heading, link)
         )
         val view = ScreenNode(
             key = "view",
-            bounds = phone,
+            bounds = fullScreen,
             className = "android.webkit.WebView",
             children = listOf(page)
         )

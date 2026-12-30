@@ -694,14 +694,14 @@ class TestEndingACall:
                 403,
                 [
                     "ChatGPT refused to hang up: HTTP 403 not_allowed",
-                    "CALL 1 MAY STILL BE RUNNING. End it on the phone.",
+                    "CALL 1 MAY STILL BE RUNNING. End it on the device.",
                 ],
             ),
             (
                 503,
                 [
                     "ChatGPT refused to hang up: HTTP 503 not_allowed",
-                    "CALL 1 MAY STILL BE RUNNING. End it on the phone.",
+                    "CALL 1 MAY STILL BE RUNNING. End it on the device.",
                 ],
             ),
         ],
@@ -741,7 +741,9 @@ class TestEndingACall:
         bridge.calls.hang_up_all()
 
         assert len(openai.received) == 5
-        assert bridge.reports[-1] == "CALL 1 MAY STILL BE RUNNING. End it on the phone."
+        assert (
+            bridge.reports[-1] == "CALL 1 MAY STILL BE RUNNING. End it on the device."
+        )
 
     def test_should_not_take_a_lost_connection_for_a_closed_call(
         self, bridge: _Bridge, openai: _OpenAi
@@ -751,7 +753,9 @@ class TestEndingACall:
 
         bridge.calls.hang_up_all()
 
-        assert bridge.reports[-1] == "CALL 1 MAY STILL BE RUNNING. End it on the phone."
+        assert (
+            bridge.reports[-1] == "CALL 1 MAY STILL BE RUNNING. End it on the device."
+        )
 
     def test_should_try_again_when_the_host_cannot_be_reached(
         self, bridge: _Bridge
@@ -763,5 +767,5 @@ class TestEndingACall:
 
         assert bridge.reports[1:] == [
             *["Hanging up failed: SSH failed: no route"] * 3,
-            "CALL 1 MAY STILL BE RUNNING. End it on the phone.",
+            "CALL 1 MAY STILL BE RUNNING. End it on the device.",
         ]

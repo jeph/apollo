@@ -4,7 +4,7 @@ import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 
 final class const RpcLiveSetup(
-  /// Returns null while the phone isn't connected to Hermes.
+  /// Returns null while the device isn't connected to Hermes.
   final ApolloRpcClient? Function() _client,
 ) implements LiveSetupSource {
   @override

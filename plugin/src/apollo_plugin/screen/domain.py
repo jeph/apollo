@@ -43,7 +43,7 @@ class Picture:
     attachment_id: str
     jpeg: bytes = dataclasses.field(repr=False)
     elements: str | None = dataclasses.field(default=None, repr=False)
-    can_control_phone: bool = False
+    can_control_android: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -62,15 +62,15 @@ Look: TypeAlias = Picture | ElementList | Failure
 
 
 @dataclasses.dataclass(frozen=True)
-class AskedPhone:
+class AskedDevice:
     session: object
-    can_control_phone: bool
+    can_control_android: bool
 
 
 class ScreenRequester(Protocol):
     def request(
         self, request_id: str, conversation_id: str, *, picture: bool
-    ) -> AskedPhone | None: ...
+    ) -> AskedDevice | None: ...
 
 
 class ScreenService:
@@ -92,13 +92,13 @@ class ScreenService:
     async def look(self, conversation_id: str, *, picture: bool = True) -> Look:
         request_id = self._next_id()
         async with self._queue.turn(conversation_id):
-            phone = self._requester.request(
+            device = self._requester.request(
                 request_id, conversation_id, picture=picture
             )
-            if phone is None:
+            if device is None:
                 return Failure(FailureReason.UNAVAILABLE)
             answer = await self._requests.wait(
-                request_id, phone.session, timed_out=Failure(FailureReason.TIMED_OUT)
+                request_id, device.session, timed_out=Failure(FailureReason.TIMED_OUT)
             )
         if isinstance(answer, Failure):
             return answer
@@ -116,7 +116,7 @@ class ScreenService:
             attachment_id=attachment_id,
             jpeg=answer.jpeg,
             elements=answer.elements,
-            can_control_phone=phone.can_control_phone,
+            can_control_android=device.can_control_android,
         )
 
     def share(self, session: object, request_id: str, answer: Answer) -> bool:

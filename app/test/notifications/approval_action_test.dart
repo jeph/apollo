@@ -21,7 +21,7 @@ void main() {
       promptId: 'approval:7',
       decision: ApprovalDecision.deny,
     );
-    final phone = PairedGateway(
+    final pairedGateway = PairedGateway(
       relayUri: Uri.parse('wss://relay.example.com'),
       mailboxId: 'mailbox',
       pluginPublicKey: Uint8List(32),
@@ -49,7 +49,7 @@ void main() {
     }) => ApprovalActionHandler(
       sha256: CryptographySha256Digest(),
       enabledPairing: () async => enabled,
-      gateway: () async => gateway ?? phone,
+      gateway: () async => gateway ?? pairedGateway,
       isLocked: () => locked,
       respond: (_, action) async {
         sent.add(action);
@@ -67,16 +67,19 @@ void main() {
       expect(posted, isEmpty);
     });
 
-    test('should refuse to approve on a locked phone but still deny', () async {
-      await press(approve, locked: true);
+    test(
+      'should refuse to approve on a locked device but still deny',
+      () async {
+        await press(approve, locked: true);
 
-      expect(sent, isEmpty);
-      expect(posted.single.title, 'Unlock to approve');
+        expect(sent, isEmpty);
+        expect(posted.single.title, 'Unlock to approve');
 
-      await press(deny, locked: true);
+        await press(deny, locked: true);
 
-      expect(sent, [deny]);
-    });
+        expect(sent, [deny]);
+      },
+    );
 
     for (final (outcome, title) in [
       (ApprovalOutcome.closed, 'Approval already closed'),
@@ -109,13 +112,13 @@ void main() {
 
     test('should ignore buttons left over from another pairing', () async {
       final other = PairedGateway(
-        relayUri: phone.relayUri,
+        relayUri: pairedGateway.relayUri,
         mailboxId: 'other',
-        pluginPublicKey: phone.pluginPublicKey,
-        deviceId: phone.deviceId,
-        deviceSecret: phone.deviceSecret,
-        previewKey: phone.previewKey,
-        gatewayFingerprint: phone.gatewayFingerprint,
+        pluginPublicKey: pairedGateway.pluginPublicKey,
+        deviceId: pairedGateway.deviceId,
+        deviceSecret: pairedGateway.deviceSecret,
+        previewKey: pairedGateway.previewKey,
+        gatewayFingerprint: pairedGateway.gatewayFingerprint,
       );
 
       await press(approve, enabled: null);

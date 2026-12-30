@@ -180,7 +180,7 @@ class TestStartingACall:
             "not set up",
         ],
     )
-    def test_should_tell_the_phone_why_no_call_started(
+    def test_should_tell_the_device_why_no_call_started(
         self, calls: domain.CallStarter | None, error: dict[str, Any]
     ) -> None:
         expected = {
@@ -245,7 +245,7 @@ class TestCheckingATelling:
             (None, "live_unavailable"),
         ],
     )
-    def test_should_tell_the_phone_why_nobody_checked(
+    def test_should_tell_the_device_why_nobody_checked(
         self, judge: domain.TellingJudge | None, reason: str
     ) -> None:
         reply = _check(judge)
@@ -253,7 +253,7 @@ class TestCheckingATelling:
         assert reply["error"]["data"]["reason"] == reason
 
 
-class _PhoneChannel:
+class _DeviceChannel:
     def __init__(self) -> None:
         self.inbound = asyncio.Queue[bytes | None]()
         self.outbound = asyncio.Queue[bytes]()
@@ -296,7 +296,7 @@ class _SlowCalls:
         return _STATUS
 
 
-def _serve(channel: _PhoneChannel, service: domain.LiveService) -> asyncio.Task[None]:
+def _serve(channel: _DeviceChannel, service: domain.LiveService) -> asyncio.Task[None]:
     live = rpc_adapter.LiveRpcAdapter(service, _NO_CHATS)
     session = jsonrpc_adapter.JsonRpcNoiseSession(
         channel,
@@ -332,7 +332,7 @@ class TestGoingOnInAChat:
 class TestSlowStart:
     async def test_should_answer_other_requests_while_a_call_starts(self) -> None:
         async with asyncio.timeout(5):
-            channel, calls = _PhoneChannel(), _SlowCalls()
+            channel, calls = _DeviceChannel(), _SlowCalls()
             serving = _serve(channel, domain.LiveService(calls))
             channel.request(1, "start_live", **_SMALL_START)
             await calls.started.wait()
@@ -350,9 +350,9 @@ class TestSlowStart:
             "result": {"answer_sdp": "v=0"},
         }
 
-    async def test_should_give_up_the_start_when_the_phone_disconnects(self) -> None:
+    async def test_should_give_up_the_start_when_the_device_disconnects(self) -> None:
         async with asyncio.timeout(5):
-            channel, calls = _PhoneChannel(), _SlowCalls()
+            channel, calls = _DeviceChannel(), _SlowCalls()
             serving = _serve(channel, domain.LiveService(calls))
             channel.request(1, "start_live", **_SMALL_START)
             await calls.started.wait()
@@ -364,7 +364,7 @@ class TestSlowStart:
 
 
 class TestStatus:
-    def test_should_tell_the_phone_the_sign_in_and_the_voices(self) -> None:
+    def test_should_tell_the_device_the_sign_in_and_the_voices(self) -> None:
         reply = _call(
             domain.LiveService(_Calls(domain.UnavailableError())), "live_status", {}
         )

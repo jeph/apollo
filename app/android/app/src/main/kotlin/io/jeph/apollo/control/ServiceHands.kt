@@ -25,7 +25,7 @@ internal class ServiceHands(
     private val service: AccessibilityService,
     private val own: OwnGesture,
     private val reading: CoroutineDispatcher
-) : PhoneHands {
+) : DeviceHands {
     private val gestures = ServiceGestures(service)
 
     /** Android tells the overlay about touches, and also about clicks that only stand for one. */
@@ -99,12 +99,12 @@ internal fun SafeLink.toIntent(): Intent {
     return Intent(action, uri.toUri())
 }
 
-private val PhoneKey.globalAction
+private val AndroidKey.globalAction
     get() = when (this) {
-        PhoneKey.BACK -> AccessibilityService.GLOBAL_ACTION_BACK
-        PhoneKey.HOME -> AccessibilityService.GLOBAL_ACTION_HOME
-        PhoneKey.RECENTS -> AccessibilityService.GLOBAL_ACTION_RECENTS
-        PhoneKey.NOTIFICATIONS -> AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS
-        PhoneKey.QUICK_SETTINGS -> AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS
-        PhoneKey.ENTER -> error("Enter goes to a text field")
+        AndroidKey.BACK -> AccessibilityService.GLOBAL_ACTION_BACK
+        AndroidKey.HOME -> AccessibilityService.GLOBAL_ACTION_HOME
+        AndroidKey.RECENTS -> AccessibilityService.GLOBAL_ACTION_RECENTS
+        AndroidKey.NOTIFICATIONS -> AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS
+        AndroidKey.QUICK_SETTINGS -> AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS
+        AndroidKey.ENTER -> error("Enter goes to a text field")
     }

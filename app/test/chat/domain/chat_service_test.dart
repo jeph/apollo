@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:apollo/android_control/domain/android_control.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/data/random_chat_id_generator.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
@@ -13,7 +14,6 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/chat/domain/message_search.dart';
-import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -789,23 +789,23 @@ void main() {
     });
 
     test('should reach current listeners and never late ones', () async {
-      final early = <ChatPhoneRequestEvent>[];
-      final late = <ChatPhoneRequestEvent>[];
+      final early = <ChatDeviceRequestEvent>[];
+      final late = <ChatDeviceRequestEvent>[];
       const first = ChatScreenRequestEvent(
         requestId: 'look-1',
         conversationId: 'trip',
       );
-      const second = ChatPhoneActionEvent(
+      const second = ChatAndroidActionEvent(
         requestId: 'action-1',
         conversationId: 'trip',
-        action: PressKeyAction(PhoneKey.back),
+        action: PressKeyAction(AndroidKey.back),
       );
-      final earlySub = stack.service.phoneRequests.listen(early.add);
+      final earlySub = stack.service.deviceRequests.listen(early.add);
       addTearDown(earlySub.cancel);
       stack.gatewayClient.emitEvent(first);
       await pumpEventQueue();
 
-      final lateSub = stack.service.phoneRequests.listen(late.add);
+      final lateSub = stack.service.deviceRequests.listen(late.add);
       addTearDown(lateSub.cancel);
       stack.gatewayClient.emitEvent(second);
       await pumpEventQueue();
@@ -821,8 +821,8 @@ void main() {
         elements: null,
       );
 
-      await stack.service.phoneAnswers.shareScreen('look-1', screen);
-      await stack.service.phoneAnswers.refuseScreen(
+      await stack.service.deviceAnswers.shareScreen('look-1', screen);
+      await stack.service.deviceAnswers.refuseScreen(
         'look-2',
         ScreenCaptureFailure.blocked,
       );
@@ -841,7 +841,7 @@ void main() {
       );
 
       await expectLater(
-        stack.service.phoneAnswers.shareScreen('look-1', (
+        stack.service.deviceAnswers.shareScreen('look-1', (
           image: Uint8List.fromList([1, 2]),
           app: null,
           elements: null,

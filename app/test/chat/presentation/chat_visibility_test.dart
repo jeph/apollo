@@ -12,7 +12,7 @@ void main() {
         (visible) => sent.add((
           reading: visible.conversationId,
           screen: visible.screenConversationId,
-          control: visible.canControlPhone,
+          control: visible.canControlAndroid,
         )),
       )..primary('main', foreground: true);
       await pumpEventQueue();
@@ -116,10 +116,10 @@ void main() {
         'trip',
         open: true,
         screen: 'trip',
-        canControlPhone: true,
+        canControlAndroid: true,
       );
       await pumpEventQueue();
-      visibility.assistant('trip', open: true, canControlPhone: true);
+      visibility.assistant('trip', open: true, canControlAndroid: true);
       await pumpEventQueue();
 
       expect(sent, [

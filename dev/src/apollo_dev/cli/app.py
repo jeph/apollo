@@ -222,7 +222,7 @@ class CliApp:
             return live_scenes.list_scenes(self._streams.stdout)
         task_id = command.task_id
         ports = stage.Ports(
-            phone=adb_adapter.AdbPhone(
+            driver=adb_adapter.AdbDriver(
                 android_sdk.locate(os.environ, pathlib.Path.home()).adb
             ),
             voice=self._voice_factory(self._stack.resolve_url(task_id, "fake-voice")),
@@ -399,7 +399,7 @@ def _device_controller(
     return device_domain.DeviceController(
         device_domain.DevicePorts(
             emulators=emulator_adapter.LocalEmulators(sdk),
-            phone=adb_adapter.AdbPhone(sdk.adb),
+            driver=adb_adapter.AdbDriver(sdk.adb),
             clipboard=clipboard.EmulatorClipboard(sdk),
             pairing=hermes_pairing_adapter.StackPairingHost(stack),
             clock=clock_adapter.SystemClock(),

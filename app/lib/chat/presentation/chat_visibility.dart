@@ -22,7 +22,7 @@ final class ChatVisibility(final void Function(VisibleChats) _send) {
   String? _live;
   String? _telling;
   String? _screen;
-  bool _canControlPhone = false;
+  bool _canControlAndroid = false;
   bool _isScreenInUse = false;
   bool _foreground = false;
   ({String? selected, String? screen, bool canControl, String? telling}) _sent =
@@ -51,7 +51,7 @@ final class ChatVisibility(final void Function(VisibleChats) _send) {
     String? id, {
     required bool open,
     String? screen,
-    bool canControlPhone = false,
+    bool canControlAndroid = false,
     bool isScreenInUse = false,
     String? live,
     String? telling,
@@ -59,7 +59,7 @@ final class ChatVisibility(final void Function(VisibleChats) _send) {
     _assistant = id;
     _assistantOpen = open;
     _screen = screen;
-    _canControlPhone = canControlPhone;
+    _canControlAndroid = canControlAndroid;
     _isScreenInUse = isScreenInUse;
     _live = live;
     _telling = telling;
@@ -105,7 +105,7 @@ final class ChatVisibility(final void Function(VisibleChats) _send) {
     final screen = _assistantOpen || !_foreground || _isScreenInUse
         ? _screen
         : null;
-    final canControl = screen != null && _canControlPhone;
+    final canControl = screen != null && _canControlAndroid;
     final next = (
       selected: selected,
       screen: screen,
@@ -120,7 +120,7 @@ final class ChatVisibility(final void Function(VisibleChats) _send) {
         conversationId: selected,
         previews: previews,
         screenConversationId: screen,
-        canControlPhone: canControl,
+        canControlAndroid: canControl,
         tellingConversationId: _telling,
       ),
     );

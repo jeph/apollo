@@ -920,7 +920,7 @@ void main() {
       await settle(tester);
     });
 
-    testWidgets('should float above the navigation bar of an unfolded phone', (
+    testWidgets('should float above the navigation bar of an unfolded device', (
       tester,
     ) async {
       tester.view
@@ -932,8 +932,8 @@ void main() {
       expect(platform.renders.last.coversNavigationBar, isFalse);
     });
 
-    testWidgets('should fill the edges of a phone and keep the text field '
-        'above the navigation bar', (tester) async {
+    testWidgets('should fill the edges of a compact screen and keep the text '
+        'field above the navigation bar', (tester) async {
       tester.view.viewPadding = const FakeViewPadding(bottom: 48);
       await open(tester);
       final rect = tester.getRect(sheet);
@@ -955,7 +955,7 @@ void main() {
       expect(tester.getRect(find.byType(ChatComposer)).bottom, 844 - 336);
     });
 
-    testWidgets('should follow a phone that is unfolded and folded again', (
+    testWidgets('should follow a device that is unfolded and folded again', (
       tester,
     ) async {
       await open(tester);
@@ -969,7 +969,7 @@ void main() {
       expect((folded.left, folded.right, folded.bottom), (0, 390, 844));
     });
 
-    testWidgets('should fit a narrow phone with large text', (tester) async {
+    testWidgets('should fit a narrow screen with large text', (tester) async {
       tester.view.physicalSize = const Size(320, 568);
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);

@@ -198,7 +198,10 @@ void main() {
         final pairing = _readyPairingController(credentials: credentials);
         await openDesktopSettings(tester, pairing);
         expect(find.text('This computer'), findsOneWidget);
-        expect(find.textContaining('phone'), findsNothing);
+        expect(
+          find.textContaining(RegExp('this device', caseSensitive: false)),
+          findsNothing,
+        );
         tester.view.physicalSize = const Size(560, 480);
         await tester.pumpAndSettle();
         final unpair = find.text('Unpair this computer');
@@ -206,7 +209,10 @@ void main() {
         await tester.tap(unpair);
         await tester.pumpAndSettle();
         expect(find.text('Unpair this computer?'), findsOneWidget);
-        expect(find.textContaining('phone'), findsNothing);
+        expect(
+          find.textContaining(RegExp('this device', caseSensitive: false)),
+          findsNothing,
+        );
         expect(credentials.stored, isNotNull);
         await tester.tap(find.text('Unpair'));
         await settleLiveStreams(tester);
@@ -235,7 +241,7 @@ void main() {
       expect(find.text('Hermes'), findsNothing);
       expect(find.text('Chat bubbles'), findsNothing);
       expect(find.text('Pair a different Hermes'), findsNothing);
-      expect(find.text('Unpair this phone'), findsNothing);
+      expect(find.text('Unpair this device'), findsNothing);
 
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -295,7 +301,7 @@ void main() {
         expect(find.text('End to end · Noise'), findsOneWidget);
         expect(find.text('Appearance'), findsOneWidget);
         expect(find.text('Pair a different Hermes'), findsOneWidget);
-        expect(find.text('Unpair this phone'), findsOneWidget);
+        expect(find.text('Unpair this device'), findsOneWidget);
       },
     );
 
@@ -464,16 +470,16 @@ void main() {
         await tester.pumpAndSettle();
 
         await _openSettingsFromNewConversation(tester);
-        await tester.tap(find.text('Unpair this phone'));
+        await tester.tap(find.text('Unpair this device'));
         await tester.pumpAndSettle();
 
-        expect(find.text('Unpair this phone?'), findsOneWidget);
+        expect(find.text('Unpair this device?'), findsOneWidget);
         await tester.tap(find.text('Cancel'));
         await tester.pumpAndSettle();
         expect(find.byType(SettingsScreen), findsOneWidget);
         expect(credentials.stored, isNotNull);
 
-        await tester.tap(find.text('Unpair this phone'));
+        await tester.tap(find.text('Unpair this device'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Unpair'));
         await settleLiveStreams(tester);

@@ -809,7 +809,7 @@ void main() {
     );
   });
 
-  group('Looks at the screen and phone actions', () {
+  group('Looks at the screen and Android actions', () {
     final time = DateTime.utc(2026, 12, 22);
 
     ActivityStep look({
@@ -913,7 +913,7 @@ void main() {
       expect(find.byType(ActivityStepDetailSheet), findsOneWidget);
     });
 
-    testWidgets('should explain a failed phone action without raw details', (
+    testWidgets('should explain a failed Android action without raw details', (
       tester,
     ) async {
       await show(tester, [

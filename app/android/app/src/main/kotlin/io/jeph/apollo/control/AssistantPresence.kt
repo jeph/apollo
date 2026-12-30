@@ -10,7 +10,7 @@ private const val LOOK_AGAIN_MS = 50L
 internal class AssistantPresence(
     private val assistant: AssistantHost,
     private val keyguard: KeyguardManager
-) : PhonePresence {
+) : DevicePresence {
     override val isAway
         get() = !keyguard.isKeyguardLocked && (assistant.openSheet != null || assistant.floating)
 

@@ -15,7 +15,7 @@ from apollo_fake_voice.calls import (
     openai_messages,
     scripts,
 )
-from tests.calls import phone as phones
+from tests.calls import call_client
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -25,25 +25,25 @@ RECORDINGS = pathlib.Path(__file__).parents[2] / "recordings"
 _MOST_TICKS = 300
 
 
-def recorded(name: str, kind: str = "event") -> list[phones.Message]:
+def recorded(name: str, kind: str = "event") -> list[call_client.Message]:
     log = json.loads((RECORDINGS / f"{name}.json").read_text())
     return [entry["data"] for entry in log if entry["kind"] == kind]
 
 
-def outline(events: Iterable[phones.Message]) -> list[str]:
+def outline(events: Iterable[call_client.Message]) -> list[str]:
     steps: list[str] = []
     for event in events:
         kind = str(event["type"])
         if kind in {"session.usage.updated", "turn.delta"}:
             continue
         if kind in {"turn.created", "turn.done"}:
-            kind = f"{kind} {phones.field(event, 'turn', 'role')}"
+            kind = f"{kind} {call_client.field(event, 'turn', 'role')}"
         if not steps or steps[-1] != kind:
             steps.append(kind)
     return steps
 
 
-def turn_order(events: Iterable[phones.Message]) -> list[str]:
+def turn_order(events: Iterable[call_client.Message]) -> list[str]:
     return [step for step in outline(events) if step.startswith("turn.")]
 
 
@@ -55,32 +55,34 @@ def shape(value: object) -> object:
     return type(value).__name__
 
 
-def shapes(events: Iterable[phones.Message]) -> dict[str, object]:
+def shapes(events: Iterable[call_client.Message]) -> dict[str, object]:
     return {str(event["type"]): shape(event) for event in events}
 
 
-def spoken_by(events: Iterable[phones.Message], kind: str) -> str:
+def spoken_by(events: Iterable[call_client.Message], kind: str) -> str:
     return "".join(
-        str(phones.field(event, "item", "text"))
+        str(call_client.field(event, "item", "text"))
         for event in events
         if event["type"] == f"{kind}.added"
     )
 
 
-def turns_from_pieces(events: Iterable[phones.Message]) -> dict[object, object]:
+def turns_from_pieces(events: Iterable[call_client.Message]) -> dict[object, object]:
     turns: dict[object, object] = {}
     for event in events:
         if event["type"] == "turn.created":
-            turn_id = phones.field(event, "turn", "id")
-            turns[turn_id] = phones.field(event, "turn", "transcript")
+            turn_id = call_client.field(event, "turn", "id")
+            turns[turn_id] = call_client.field(event, "turn", "transcript")
         if event["type"] == "turn.delta":
             turns[event["turn_id"]] = f"{turns[event['turn_id']]}{event['delta']}"
     return turns
 
 
-def finished_turns(events: Iterable[phones.Message]) -> dict[object, object]:
+def finished_turns(events: Iterable[call_client.Message]) -> dict[object, object]:
     return {
-        phones.field(event, "turn", "id"): phones.field(event, "turn", "transcript")
+        call_client.field(event, "turn", "id"): call_client.field(
+            event, "turn", "transcript"
+        )
         for event in events
         if event["type"] == "turn.done"
     }
@@ -93,9 +95,9 @@ class _Client:
         self._conversation = conversation.Conversation(
             script, main.RandomIdGenerator(), started
         )
-        self.events: list[phones.Message] = []
+        self.events: list[call_client.Message] = []
 
-    def send(self, message: phones.Message) -> None:
+    def send(self, message: call_client.Message) -> None:
         self._conversation.receive(openai_messages.decode(message))
 
     def tick(self, count: int, *, is_speaking: bool = False) -> None:
@@ -113,23 +115,23 @@ class _Client:
             self.tick(1)
         pytest.fail("The conversation never got there.")
 
-    def of_kind(self, kind: str) -> list[phones.Message]:
+    def of_kind(self, kind: str) -> list[call_client.Message]:
         return [event for event in self.events if event["type"] == kind]
 
 
-def replay_first_call() -> list[phones.Message]:
+def replay_first_call() -> list[call_client.Message]:
     real = recorded("result-during-small-talk")
     request, small_talk = (
-        str(phones.field(event, "turn", "transcript"))
+        str(call_client.field(event, "turn", "transcript"))
         for event in real
         if event["type"] == "turn.done"
-        and phones.field(event, "turn", "role") == "user"
+        and call_client.field(event, "turn", "role") == "user"
     )
     acknowledgement, answer = (
-        str(phones.field(event, "turn", "transcript"))
+        str(call_client.field(event, "turn", "transcript"))
         for event in real
         if event["type"] == "turn.done"
-        and phones.field(event, "turn", "role") == "assistant"
+        and call_client.field(event, "turn", "role") == "assistant"
     )
     small_answer, _, spoken_result = answer.partition(" I also")
     progress, result, _ = recorded("result-during-small-talk", "sent")
@@ -154,7 +156,9 @@ def replay_first_call() -> list[phones.Message]:
     client = _Client(script)
     client.tick(5, is_speaking=True)
     client.tick_until(lambda: len(client.of_kind("turn.created")) == 2)
-    delegation = phones.field(client.of_kind("delegation.created")[0], "item", "id")
+    delegation = call_client.field(
+        client.of_kind("delegation.created")[0], "item", "id"
+    )
     client.send({**progress, "delegation_item_id": delegation})
     client.tick_until(
         lambda: "how do I" in spoken_by(client.events, "input_transcript")
@@ -180,7 +184,7 @@ class TestFirstRecordedCall:
         assert turns_from_pieces(fake) == finished_turns(fake)
 
 
-def appended_at(name: str) -> list[tuple[int, phones.Message]]:
+def appended_at(name: str) -> list[tuple[int, call_client.Message]]:
     log = json.loads((RECORDINGS / f"{name}.json").read_text())
     return [
         (round(entry["at"] * 1000 / conversation.TICK_MS), entry["data"])
@@ -238,7 +242,7 @@ class TestResultsOfRecordedCalls:
             ticks = at
             ends.append(len(client.events))
             [created] = client.of_kind("delegation.created")
-            delegation = phones.field(created, "item", "id")
+            delegation = call_client.field(created, "item", "id")
             client.send({**message, "delegation_item_id": delegation})
         client.tick(40)
         ends.append(len(client.events))

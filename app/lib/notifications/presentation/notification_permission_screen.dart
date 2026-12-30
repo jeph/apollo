@@ -108,7 +108,7 @@ final class const _PermissionExplanation() extends StatelessWidget {
           const _Benefit('Arrives even when Apollo is closed.'),
           const SizedBox(height: 14),
           const _Benefit(
-            'Previews are encrypted. Only this phone can read them.',
+            'Previews are encrypted. Only this device can read them.',
           ),
         ],
       ),

@@ -9,7 +9,7 @@ OPENS_IN_LIVE = "apollo.live.opens_in_live"
 QUIET_MINUTES = "apollo.live.quiet_minutes"
 NEVER = -1
 INTRODUCED = "apollo.live.introduced"
-CONTROLS_PHONE = "apollo.phone_control.enabled"
+CONTROLS_DEVICE = "apollo.android_control.enabled"
 AGENT_NAME = "apollo.agent_name"
 LAST_VIEW = "view"
 

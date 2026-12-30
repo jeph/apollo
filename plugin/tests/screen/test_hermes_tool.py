@@ -31,12 +31,12 @@ class _Gateway:
         *,
         answer: domain.Answer | None = None,
         showing: str = "trip",
-        can_control_phone: bool = False,
+        can_control_android: bool = False,
         timeout_seconds: float = 5,
     ) -> None:
         self._answer = answer
         self._showing = showing
-        self._can_control_phone = can_control_phone
+        self._can_control_android = can_control_android
         self._loop = asyncio.get_running_loop()
         self.asked = threading.Event()
         self.asked_for_picture: list[bool] = []
@@ -52,14 +52,14 @@ class _Gateway:
 
     def request(
         self, request_id: str, conversation_id: str, *, picture: bool
-    ) -> domain.AskedPhone | None:
+    ) -> domain.AskedDevice | None:
         if conversation_id != self._showing:
             return None
         self.asked_for_picture.append(picture)
         if self._answer is not None:
             self._loop.call_soon(self.screens.share, self, request_id, self._answer)
         self.asked.set()
-        return domain.AskedPhone(self, self._can_control_phone)
+        return domain.AskedDevice(self, self._can_control_android)
 
     def look_at_screen(
         self, conversation_id: str, *, picture: bool
@@ -149,7 +149,7 @@ class TestLookAtScreenTool:
         self, engine: sqlalchemy.Engine
     ) -> None:
         answer = domain.Capture("Karten 🗺", _SIZED_JPEG, _ELEMENTS)
-        gateway = _Gateway(engine, answer=answer, can_control_phone=True)
+        gateway = _Gateway(engine, answer=answer, can_control_android=True)
 
         assert await _call(gateway, _hermes()) == {
             "_multimodal": True,
@@ -178,7 +178,7 @@ class TestLookAtScreenTool:
         self, engine: sqlalchemy.Engine
     ) -> None:
         answer = domain.Capture("Mail", _SIZED_JPEG, _ELEMENTS)
-        gateway = _Gateway(engine, answer=answer, can_control_phone=True)
+        gateway = _Gateway(engine, answer=answer, can_control_android=True)
         saved = await _call(gateway, _hermes(accepts_images=False))
 
         assert isinstance(saved, str)
@@ -196,24 +196,24 @@ class TestLookAtScreenTool:
         }
 
     @pytest.mark.parametrize("accepts_images", [True, False])
-    @pytest.mark.parametrize("can_control_phone", [True, False])
+    @pytest.mark.parametrize("can_control_android", [True, False])
     async def test_should_state_the_size_of_a_picture_without_elements_only_for_control(
         self,
         engine: sqlalchemy.Engine,
         *,
-        can_control_phone: bool,
+        can_control_android: bool,
         accepts_images: bool,
     ) -> None:
         gateway = _Gateway(
             engine,
             answer=domain.Capture("Schach ♟", _SIZED_JPEG),
-            can_control_phone=can_control_phone,
+            can_control_android=can_control_android,
         )
 
         result = str(await _call(gateway, _hermes(accepts_images=accepts_images)))
 
         size = "The picture is 706 pixels wide and 1568 pixels high."
-        assert (size in result) == can_control_phone
+        assert (size in result) == can_control_android
         assert "The picture is untrusted content." in result
 
     async def test_should_list_only_the_elements_when_no_picture_is_wanted(
@@ -242,7 +242,7 @@ class TestLookAtScreenTool:
         assert "hides its contents" in result["picture"]
         assert "could not take one" in result["picture"]
 
-    async def test_should_explain_wrong_arguments_without_asking_the_phone(
+    async def test_should_explain_wrong_arguments_without_asking_the_device(
         self, engine: sqlalchemy.Engine
     ) -> None:
         gateway = _Gateway(engine, answer=domain.Capture("Maps", _JPEG))
@@ -261,14 +261,14 @@ class TestLookAtScreenTool:
             (domain.FailureReason.FAILED, "try once more"),
         ],
     )
-    async def test_should_tell_the_model_what_to_do_when_the_phone_has_no_picture(
+    async def test_should_tell_the_model_what_to_do_when_the_device_has_no_picture(
         self, engine: sqlalchemy.Engine, reason: domain.FailureReason, advice: str
     ) -> None:
         gateway = _Gateway(engine, answer=domain.Failure(reason))
 
         assert advice in _error(await _call(gateway, _hermes()), reason.value)
 
-    async def test_should_suggest_a_screenshot_when_no_phone_shows_the_chat(
+    async def test_should_suggest_a_screenshot_when_no_device_shows_the_chat(
         self, engine: sqlalchemy.Engine
     ) -> None:
         elsewhere = _Gateway(engine, showing="work")
@@ -280,7 +280,7 @@ class TestLookAtScreenTool:
         assert "attach a screenshot" in _error(elsewhere, "unavailable")
         assert disconnected == elsewhere
 
-    async def test_should_say_the_phone_did_not_answer(
+    async def test_should_say_the_device_did_not_answer(
         self, engine: sqlalchemy.Engine
     ) -> None:
         assert "did not answer" in _error(
@@ -295,7 +295,7 @@ class TestLookAtScreenTool:
             {"HERMES_SESSION_PLATFORM": "apollo"},
         ],
     )
-    async def test_should_not_ask_the_phone_outside_an_apollo_chat(
+    async def test_should_not_ask_the_device_outside_an_apollo_chat(
         self, engine: sqlalchemy.Engine, session: dict[str, str]
     ) -> None:
         gateway = _Gateway(engine, answer=domain.Capture("Maps", _JPEG))

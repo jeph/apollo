@@ -54,10 +54,10 @@ SEARCH = Method("search", wire.SearchParams, wire.SearchResult)
 RESPOND = Method("respond", wire.RespondParams, wire.RespondResult)
 COMMANDS = Method("commands", wire.CommandsParams, wire.CommandsResult)
 SHARE_SCREEN = Method("share_screen", wire.ShareScreenParams, wire.ShareScreenResult)
-REPORT_PHONE_ACTION = Method(
-    "report_phone_action",
-    wire.ReportPhoneActionParams,
-    wire.ReportPhoneActionResult,
+REPORT_ANDROID_ACTION = Method(
+    "report_android_action",
+    wire.ReportAndroidActionParams,
+    wire.ReportAndroidActionResult,
 )
 START_LIVE = Method("start_live", wire.StartLiveParams, wire.StartLiveResult)
 LIVE_STATUS = Method("live_status", wire.LiveStatusParams, wire.LiveStatusResult)
@@ -90,7 +90,7 @@ METHODS = (
     RESPOND,
     COMMANDS,
     SHARE_SCREEN,
-    REPORT_PHONE_ACTION,
+    REPORT_ANDROID_ACTION,
     START_LIVE,
     LIVE_STATUS,
     CHECK_TELLING,
@@ -113,6 +113,6 @@ EVENTS = {
     domain.EVENT_PROMPT: wire.PromptEventParams,
     domain.EVENT_PROMPT_CLOSED: wire.PromptClosedEventParams,
     domain.EVENT_SCREEN_REQUEST: wire.ScreenRequestEventParams,
-    domain.EVENT_PHONE_ACTION: wire.PhoneActionEventParams,
+    domain.EVENT_ANDROID_ACTION: wire.AndroidActionEventParams,
     domain.EVENT_SYNCED: wire.SyncedEventParams,
 }

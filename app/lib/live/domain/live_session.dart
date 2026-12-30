@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/android_control/domain/device_bridge.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/live/domain/call_end.dart';
 import 'package:apollo/live/domain/live_call.dart';
@@ -11,7 +12,6 @@ import 'package:apollo/live/domain/news_delivery.dart';
 import 'package:apollo/live/domain/telling_judge.dart';
 import 'package:apollo/live/domain/voice_call.dart';
 import 'package:apollo/live/domain/voice_event.dart';
-import 'package:apollo/phone_control/domain/phone_bridge.dart';
 
 /// A step of hanging up takes a second, or six when the call was still
 /// starting. The bubble must not stay on the screen for one that never ends.
@@ -24,7 +24,7 @@ final class LiveSession({
   required final LiveChat _chat,
   required final VoiceCall _voice,
   required TellingJudge judge,
-  required final PhoneAccess Function() _phoneAccess,
+  required final DeviceAccess Function() _deviceAccess,
   required final Timer Function(Duration, void Function()) _startTimer,
   required final void Function() _onChanged,
 
@@ -60,7 +60,7 @@ final class LiveSession({
   StreamSubscription<LiveMicrophoneEvent>? _held;
   final _ended = Completer<CallEnd>();
   LiveApproval? _approval;
-  PhoneTask? _phoneTask;
+  DeviceTask? _deviceTask;
 
   String get conversationId => _chat.conversationId;
 
@@ -68,7 +68,7 @@ final class LiveSession({
 
   LiveApproval? get approval => state is LiveOngoing ? _approval : null;
 
-  PhoneTask? get phoneTask => _phoneTask;
+  DeviceTask? get deviceTask => _deviceTask;
 
   /// How loud the user is, from 0 to 1.
   Stream<double> get microphoneLevel => _voice.microphoneLevel;
@@ -152,7 +152,7 @@ final class LiveSession({
       messageId = await _chat.handOver(
         requestId: requestId,
         text: text,
-        access: _phoneAccess(),
+        access: _deviceAccess(),
       );
     } on Exception {
       _delivery.add(
@@ -190,8 +190,8 @@ final class LiveSession({
         _onChanged();
       case StopAsked():
         _onStopAsked();
-      case PhoneTaskChanged(:final task):
-        _phoneTask = task;
+      case DeviceTaskChanged(:final task):
+        _deviceTask = task;
         _onChanged();
     }
   }

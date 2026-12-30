@@ -65,7 +65,7 @@ class const SettingsScreen({
   super.key,
 }) extends StatelessWidget {
   static Future<bool> confirmUnpair(BuildContext context) async {
-    final device = isDesktop ? 'computer' : 'phone';
+    final device = isDesktop ? 'computer' : 'device';
     final colors = context.apolloColors;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -116,7 +116,7 @@ class const SettingsScreen({
         ),
         const SizedBox(height: 6),
         ApolloButton(
-          label: isDesktop ? 'Unpair this computer' : 'Unpair this phone',
+          label: isDesktop ? 'Unpair this computer' : 'Unpair this device',
           variant: ApolloButtonVariant.danger,
           onPressed: () async {
             if (await confirmUnpair(context) && context.mounted) onUnpair();

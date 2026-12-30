@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:apollo/android_control/domain/device_bridge.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/live_introduction.dart';
 import 'package:apollo/assistant/presentation/live_notice.dart';
@@ -16,7 +17,6 @@ import 'package:apollo/live/domain/live_settings.dart';
 import 'package:apollo/live/domain/live_state.dart';
 import 'package:apollo/live/domain/telling_judge.dart';
 import 'package:apollo/live/domain/voice_call.dart';
-import 'package:apollo/phone_control/domain/phone_bridge.dart';
 import 'package:flutter/foundation.dart';
 
 /// Usually Android opens it within half a second, or refuses at once.
@@ -33,7 +33,7 @@ const _faintVoice = 0.1;
 const _quietDecibels = -45.0;
 
 typedef LiveCallbacks = ({
-  PhoneAccess Function() phoneAccess,
+  DeviceAccess Function() deviceAccess,
 
   /// Gets the IDs of the chat and of the message in it.
   void Function(String conversationId, String messageId) onRequestSent,
@@ -92,7 +92,7 @@ final class AssistantLive({
   bool _isOn = false;
   bool _isHungUp = false;
 
-  /// The headset's button started the call, and the phone may be in a pocket.
+  /// The headset's button started the call, and the device may be in a pocket.
   bool _isFromHeadset = false;
   bool _saidListening = false;
   bool _isDismissed = false;
@@ -185,9 +185,9 @@ final class AssistantLive({
 
   /// A request from the call only counts while the call says so. [typed] is the
   /// question from the sheet that Hermes works on.
-  PhoneTask? phoneTaskBesides(PhoneTask? typed) {
+  DeviceTask? deviceTaskBesides(DeviceTask? typed) {
     if (!_isOn) return typed;
-    return _session?.phoneTask ??
+    return _session?.deviceTask ??
         (_messageIds.contains(typed?.id) ? null : typed);
   }
 
@@ -206,7 +206,7 @@ final class AssistantLive({
   }
 
   /// Starts a call in a new chat, or plays that it can't. Nobody looks at the
-  /// phone, so it asks for nothing.
+  /// screen, so it asks for nothing.
   Future<void> startFromHeadset(LiveCallbacks callbacks) async {
     if (_isOn || _isPreparing || _isIntroducing) return refuseHeadset();
     _isFromHeadset = true;
@@ -437,7 +437,7 @@ final class AssistantLive({
       chat: chat,
       voice: _createVoice(chat.conversationId),
       judge: _judge,
-      phoneAccess: callbacks.phoneAccess,
+      deviceAccess: callbacks.deviceAccess,
       quietTime: _settings.preferences.quietTime,
       startTimer: _startTimer,
       onChanged: _followSession,
@@ -587,7 +587,7 @@ final class AssistantLive({
       opening.future.whenComplete(() {
         timer.cancel();
         _openingSheet = null;
-        // Apollo has opened instead, or the phone is locked.
+        // Apollo has opened instead, or the device is locked.
         if (_isSheetOpen || !_isChatOn) return;
         _isChatOn = false;
         _changed();

@@ -74,7 +74,7 @@ class InstalledApp:
 
 
 @dataclasses.dataclass(frozen=True)
-class PairedPhone:
+class PairedDevice:
     task_id: str
     serial: str
     device_id: str
@@ -111,7 +111,7 @@ class Emulators(Protocol):
     def recent_log(self, avd: str) -> str: ...
 
 
-class Phone(Protocol):
+class DeviceDriver(Protocol):
     def is_booted(self, serial: str) -> bool: ...
 
     def android_version(self, serial: str) -> int: ...
@@ -176,7 +176,7 @@ def describe(screen: tuple[Element, ...]) -> str:
 @dataclasses.dataclass(frozen=True)
 class DevicePorts:
     emulators: Emulators
-    phone: Phone
+    driver: DeviceDriver
     clipboard: Clipboard
     pairing: PairingHost
     clock: Clock
@@ -185,7 +185,7 @@ class DevicePorts:
 class DeviceController:
     def __init__(self, ports: DevicePorts) -> None:
         self._emulators = ports.emulators
-        self._phone = ports.phone
+        self._driver = ports.driver
         self._clipboard = ports.clipboard
         self._pairing = ports.pairing
         self._clock = ports.clock
@@ -196,7 +196,7 @@ class DeviceController:
             avd, DEFAULT_ANDROID if android is None else android
         )
         self._wait_for_boot(emulator)
-        running = self._phone.android_version(emulator.serial)
+        running = self._driver.android_version(emulator.serial)
         if android is not None and int(android.partition(".")[0]) != running:
             msg = (
                 f"The device for {task_id!r} already runs Android API {running}. "
@@ -209,19 +209,19 @@ class DeviceController:
         self, task_id: str, apk: pathlib.Path, *, should_grant: bool
     ) -> InstalledApp:
         serial = self.find(task_id).serial
-        self._phone.install(serial, apk, should_grant=should_grant)
+        self._driver.install(serial, apk, should_grant=should_grant)
         return InstalledApp(task_id, serial, str(apk))
 
-    def pair(self, task_id: str) -> PairedPhone:
+    def pair(self, task_id: str) -> PairedDevice:
         emulator = self.find(task_id)
         known = self._pairing.paired_device_ids(task_id)
         self._clipboard.write(emulator, self._pairing.issue_code(task_id))
-        self._phone.relaunch_app(emulator.serial)
+        self._driver.relaunch_app(emulator.serial)
         for label in _PAIRING_TAPS:
             self._tap_label(emulator.serial, label)
         device_id = self._wait_for_new_device(task_id, emulator.serial, known)
         self._tap_label(emulator.serial, _AFTER_PAIRING)
-        return PairedPhone(task_id, emulator.serial, device_id)
+        return PairedDevice(task_id, emulator.serial, device_id)
 
     def tap(self, task_id: str, label: str, nth: int | None = None) -> Tapped:
         if not label.strip():
@@ -232,7 +232,7 @@ class DeviceController:
         return Tapped(task_id, serial, label, point)
 
     def shot(self, task_id: str, output: pathlib.Path) -> SavedFile:
-        return self._save(task_id, output, self._phone.screenshot)
+        return self._save(task_id, output, self._driver.screenshot)
 
     def record(self, task_id: str, output: pathlib.Path, seconds: int) -> SavedFile:
         if not 1 <= seconds <= MAX_RECORD_SECONDS:
@@ -241,7 +241,7 @@ class DeviceController:
         return self._save(
             task_id,
             output,
-            lambda serial, path: self._phone.record(serial, path, seconds),
+            lambda serial, path: self._driver.record(serial, path, seconds),
         )
 
     def find(self, task_id: str) -> Emulator:
@@ -267,7 +267,7 @@ class DeviceController:
 
     def _wait_for_boot(self, emulator: Emulator) -> None:
         deadline = self._clock.now() + BOOT_TIMEOUT_SECONDS
-        while not self._phone.is_booted(emulator.serial):
+        while not self._driver.is_booted(emulator.serial):
             if self._emulators.find(emulator.avd) is None:
                 msg = (
                     f"The emulator {emulator.avd!r} stopped while booting:\n"
@@ -285,7 +285,7 @@ class DeviceController:
 
     def _tap_label(self, serial: str, label: str, nth: int | None = None) -> Point:
         point = self._locate(serial, label, nth)
-        self._phone.tap(serial, point)
+        self._driver.tap(serial, point)
         return point
 
     def _locate(self, serial: str, label: str, nth: int | None) -> Point:
@@ -293,7 +293,7 @@ class DeviceController:
         previous: tuple[Element, ...] = ()
         while True:
             try:
-                screen = self._phone.read_screen(serial)
+                screen = self._driver.read_screen(serial)
             except ScreenUnreadableError as error:
                 seen = str(error)
                 found: tuple[Element, ...] = ()
@@ -317,8 +317,8 @@ class DeviceController:
             if added:
                 return min(added)
             if self._clock.now() >= deadline:
-                screen = describe(self._phone.read_screen(serial))
-                msg = f"Hermes did not see the phone pair. On screen: {screen}"
+                screen = describe(self._driver.read_screen(serial))
+                msg = f"Hermes did not see the device pair. On screen: {screen}"
                 raise DeviceError(msg)
             self._clock.sleep(_POLL_SECONDS)
 

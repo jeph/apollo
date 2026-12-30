@@ -214,7 +214,7 @@ def _describe(picture: domain.Picture) -> str:
 
 
 def _picture_size(picture: domain.Picture) -> str:
-    if not picture.can_control_phone:
+    if not picture.can_control_android:
         return ""
     size = jpeg.read_size(picture.jpeg)
     if size is None:

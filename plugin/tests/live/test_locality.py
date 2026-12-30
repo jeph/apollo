@@ -83,7 +83,7 @@ class TestReadingTheHomeTimeZone:
         assert locality.read_home_time_zone(copy) is None
 
 
-class TestTrustingThePhone:
+class TestTrustingTheDevice:
     @pytest.mark.parametrize(
         ("tag", "expected"),
         [

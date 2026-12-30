@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/android_control/domain/android_control.dart';
 import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
@@ -18,7 +19,6 @@ import 'package:apollo/live/domain/live_settings.dart';
 import 'package:apollo/live/domain/live_state.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 import 'package:apollo/notifications/domain/notice.dart';
-import 'package:apollo/phone_control/domain/phone_control.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../live/domain/fake_headset.dart';
@@ -26,10 +26,10 @@ import '../../live/domain/fake_live_microphone.dart';
 import '../../live/domain/fake_telling_judge.dart';
 import '../../live/domain/fake_timers.dart';
 import '../../live/domain/fake_voice_call.dart';
+import '../../support/android_control_fakes.dart';
 import '../../support/assistant_fakes.dart';
 import '../../support/chat_fakes.dart';
 import '../../support/live_fakes.dart';
-import '../../support/phone_control_fakes.dart';
 
 const _table = RequestHandedOver(id: 'table', text: 'Find a table for two.');
 
@@ -40,7 +40,7 @@ void main() {
   late FakeHeadset headset;
   late FakeVoiceCall voice;
   late FakeTimers timers;
-  late FakePhoneControl phone;
+  late FakeAndroidControl control;
   late Future<LiveChat> Function(String? conversationId) openChat;
   late MemoryLiveIntroductionRepository introduction;
   late LiveSettings settings;
@@ -58,7 +58,7 @@ void main() {
     introduction = MemoryLiveIntroductionRepository(isAccepted: true);
     now = DateTime(2026, 12, 24, 9);
     lastMessageId = 0;
-    phone = FakePhoneControl(enabled: true);
+    control = FakeAndroidControl(enabled: true);
     openChat = (conversationId) => HermesLiveChat.open(
       service: stack.service,
       idGenerator: stack.idGenerator,
@@ -70,8 +70,8 @@ void main() {
     assistant = await buildTestAssistant(
       stack,
       platform,
-      phoneControl: phone,
-      phoneControlPreferences: MemoryPhoneControlPreferencesRepository(
+      androidControl: control,
+      androidControlPreferences: MemoryAndroidControlPreferencesRepository(
         enabled: true,
       ),
       live: AssistantLive(
@@ -471,7 +471,7 @@ void main() {
       });
     }
 
-    test('should leave a call alone that was started on the phone', () async {
+    test('should leave a call alone that the headset did not start', () async {
       await talk();
 
       await release();
@@ -669,7 +669,7 @@ void main() {
       expect(bubble()?.look, LiveLook.listening);
     });
 
-    test('should say that Hermes no longer knows the phone', () async {
+    test('should say that Hermes no longer knows the device', () async {
       stack.gatewayClient.connectError = const ChatUnauthorizedException(
         'Unknown device',
       );
@@ -679,7 +679,7 @@ void main() {
 
       await tapLive();
 
-      expect(assistant.liveNotice?.title, 'This phone is no longer paired');
+      expect(assistant.liveNotice?.title, 'This device is no longer paired');
     });
 
     test('should give up on a connection that takes too long', () async {
@@ -1130,7 +1130,7 @@ void main() {
       expect(stack.gatewayClient.promptResponses, hasLength(1));
     });
 
-    test('should let Hermes use the phone for what was said', () async {
+    test('should let Hermes use the device for what was said', () async {
       await talk();
       final before = assistant.screenConversationId;
 
@@ -1142,7 +1142,7 @@ void main() {
   });
 
   group('Telling Hermes to stop', () {
-    test('should take the phone from a typed question at once', () async {
+    test('should take the device from a typed question at once', () async {
       await open();
       await assistant.submit('What is on my screen?');
       await pumpEventQueue();
@@ -1159,7 +1159,7 @@ void main() {
       expect(assistant.screenConversationId, isNull);
     });
 
-    test('should not give the phone back when the call ends first', () async {
+    test('should not give the device back when the call ends first', () async {
       await talk();
       await askForTable();
       await sayStop();
@@ -1171,7 +1171,7 @@ void main() {
       expect(assistant.screenConversationId, isNull);
     });
 
-    test('should let Hermes use the phone for the next request', () async {
+    test('should let Hermes use the device for the next request', () async {
       await talk();
       final chat = await askForTable();
       await sayStop();
@@ -1189,7 +1189,7 @@ void main() {
   });
 
   group('Hanging up beside the bubble', () {
-    test('should end the call but let Hermes finish with the phone', () async {
+    test('should end the call but let Hermes finish with the device', () async {
       await talk();
       final chat = await askForTable();
 
@@ -1247,7 +1247,7 @@ void main() {
       expect(assistant.isLive, isFalse);
     });
 
-    test('should take the phone from Hermes, which goes on working', () async {
+    test('should take the device from Hermes, which goes on working', () async {
       await talk();
       await askForTable();
 
@@ -1260,7 +1260,7 @@ void main() {
       expect(stack.gatewayClient.stopRequests, isEmpty);
     });
 
-    test('should leave the phone to Hermes for a typed question', () async {
+    test('should leave the device to Hermes for a typed question', () async {
       await open();
       await assistant.submit('What is on my screen?');
       await pumpEventQueue();
@@ -1618,11 +1618,11 @@ void main() {
       (const CallRefused(), 'OpenAI didn’t start Live'),
       (
         const ConnectionLost(),
-        'Live lost its connection to OpenAI. Check the phone’s internet.',
+        'Live lost its connection to OpenAI. Check the device’s internet.',
       ),
       (
         const CallUnavailable(),
-        'Live couldn’t start. Check the phone’s internet.',
+        'Live couldn’t start. Check the device’s internet.',
       ),
       (const TimeLimitReached(), 'This call got as long as OpenAI allows'),
     ]) {
@@ -1650,7 +1650,7 @@ void main() {
       expect(assistant.liveNotice?.title, 'Live needs a connection to Hermes');
     });
 
-    test('should say when the phone itself is offline', () async {
+    test('should say when the device itself is offline', () async {
       await talk();
       stack.gatewayClient.emitConnectionState(
         ChatGatewayConnectionState.disconnected,
@@ -1662,7 +1662,7 @@ void main() {
 
       expect(
         assistant.liveNotice?.text,
-        'Live ended because the phone lost its connection',
+        'Live ended because the device lost its connection',
       );
     });
 
@@ -1676,7 +1676,7 @@ void main() {
       expect(assistant.isLive, isFalse);
     });
 
-    test('should wait with the reason while the phone is locked', () async {
+    test('should wait with the reason while the device is locked', () async {
       platform.refusesSheet = true;
       await talk();
       await hear(const CallEnded(ConnectionLost()));
@@ -1722,7 +1722,7 @@ void main() {
       expect((bubble(), assistant.liveNotice), (null, null));
     });
 
-    test('should leave Hermes to work on with the phone', () async {
+    test('should leave Hermes to work on with the device', () async {
       await talk();
       final chat = await askForTable();
 
@@ -1734,15 +1734,15 @@ void main() {
     });
   });
 
-  test('should not interrupt Hermes on the phone when the call ends after '
+  test('should not interrupt Hermes on the device when the call ends after '
       'something was added', () async {
     await talk();
     final chat = await askForTable();
     await say(const RequestHandedOver(id: 'three', text: 'Make it three.'));
     final added = await record();
-    final action = phone.pendingAction = Completer();
+    final action = control.pendingAction = Completer();
     await hermes(
-      ChatPhoneActionEvent(
+      ChatAndroidActionEvent(
         requestId: 'open',
         conversationId: chat,
         action: const OpenAppAction('Clock'),
@@ -1750,13 +1750,13 @@ void main() {
     );
 
     await hear(const CallEnded(WentQuiet(Duration(minutes: 2))));
-    action.complete(phone.result);
+    action.complete(control.result);
     await pumpEventQueue();
 
     expect(assistant.isLive, isFalse);
-    expect(phone.performed.single.task, added.clientMessageId);
-    expect(phone.ends, 0);
-    expect(stack.gatewayClient.phoneReports.single.error, isNull);
+    expect(control.performed.single.task, added.clientMessageId);
+    expect(control.ends, 0);
+    expect(stack.gatewayClient.androidReports.single.error, isNull);
   });
 
   group('Something else during a call', () {
@@ -1780,7 +1780,7 @@ void main() {
       expect(assistant.isLive, isTrue);
     });
 
-    test('should end it when the phone is unpaired', () async {
+    test('should end it when the device is unpaired', () async {
       await talk();
 
       assistant.unpair();

@@ -292,7 +292,7 @@ void main() {
       expect(
         _inDialog(
           '"Sprinkler schedule", "Lease renewal" and "Router keeps dropping" '
-          'will be deleted from Hermes and this phone.',
+          'will be deleted from Hermes and this device.',
         ),
         findsOneWidget,
       );
@@ -360,7 +360,7 @@ void main() {
       expect(_row('lease'), findsNothing);
     });
 
-    testWidgets('should finish when the phone is folded meanwhile', (
+    testWidgets('should finish when the device is folded meanwhile', (
       tester,
     ) async {
       await launch(tester, _unfolded);

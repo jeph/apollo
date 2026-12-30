@@ -7,7 +7,7 @@ final class const PlatformDeviceNameProvider() implements DeviceNameProvider {
   String resolveDeviceName() {
     return switch (defaultTargetPlatform) {
       TargetPlatform.iOS => 'iPhone',
-      TargetPlatform.android => 'Android Phone',
+      TargetPlatform.android => 'Android Device',
       TargetPlatform.macOS => 'Mac',
       TargetPlatform.linux => 'Linux',
       TargetPlatform.windows => 'Windows',

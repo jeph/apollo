@@ -195,6 +195,229 @@
       "title": "AddSpokenLinesResult",
       "type": "object"
     },
+    "AndroidActionEventParams": {
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/AndroidActionWire"
+        },
+        "conversation_id": {
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "request_id": {
+          "title": "Request Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "conversation_id",
+        "action"
+      ],
+      "title": "AndroidActionEventParams",
+      "type": "object"
+    },
+    "AndroidActionWire": {
+      "properties": {
+        "app": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "App"
+        },
+        "direction": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WireScrollDirection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "element": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Element"
+        },
+        "gesture": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WireTapGesture"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "hold": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hold"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WireAndroidKey"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kind": {
+          "$ref": "#/$defs/WireAndroidActionKind"
+        },
+        "link": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Link"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "replace": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Replace"
+        },
+        "submit": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Submit"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        },
+        "to_x": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To X"
+        },
+        "to_y": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Y"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "x": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "X"
+        },
+        "y": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Y"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "AndroidActionWire",
+      "type": "object"
+    },
     "ApprovalActionWire": {
       "properties": {
         "choice": {
@@ -1474,229 +1697,6 @@
       "title": "PendingMessageParams",
       "type": "object"
     },
-    "PhoneActionEventParams": {
-      "properties": {
-        "action": {
-          "$ref": "#/$defs/PhoneActionWire"
-        },
-        "conversation_id": {
-          "title": "Conversation Id",
-          "type": "string"
-        },
-        "request_id": {
-          "title": "Request Id",
-          "type": "string"
-        }
-      },
-      "required": [
-        "request_id",
-        "conversation_id",
-        "action"
-      ],
-      "title": "PhoneActionEventParams",
-      "type": "object"
-    },
-    "PhoneActionWire": {
-      "properties": {
-        "app": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "App"
-        },
-        "direction": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/WireScrollDirection"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "element": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Element"
-        },
-        "gesture": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/WireTapGesture"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "hold": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Hold"
-        },
-        "key": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/WirePhoneKey"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "kind": {
-          "$ref": "#/$defs/WirePhoneActionKind"
-        },
-        "link": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Link"
-        },
-        "name": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Name"
-        },
-        "replace": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Replace"
-        },
-        "submit": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Submit"
-        },
-        "text": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Text"
-        },
-        "to_x": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "To X"
-        },
-        "to_y": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "To Y"
-        },
-        "value": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Value"
-        },
-        "x": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "X"
-        },
-        "y": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Y"
-        }
-      },
-      "required": [
-        "kind"
-      ],
-      "title": "PhoneActionWire",
-      "type": "object"
-    },
     "PromptChoiceWire": {
       "properties": {
         "label": {
@@ -1933,7 +1933,7 @@
       "title": "RenameResult",
       "type": "object"
     },
-    "ReportPhoneActionParams": {
+    "ReportAndroidActionParams": {
       "additionalProperties": false,
       "properties": {
         "app": {
@@ -1977,7 +1977,7 @@
         "error": {
           "anyOf": [
             {
-              "$ref": "#/$defs/WirePhoneError"
+              "$ref": "#/$defs/WireAndroidControlError"
             },
             {
               "type": "null"
@@ -2006,12 +2006,12 @@
       "required": [
         "request_id"
       ],
-      "title": "ReportPhoneActionParams",
+      "title": "ReportAndroidActionParams",
       "type": "object"
     },
-    "ReportPhoneActionResult": {
+    "ReportAndroidActionResult": {
       "properties": {},
-      "title": "ReportPhoneActionResult",
+      "title": "ReportAndroidActionResult",
       "type": "object"
     },
     "RespondParams": {
@@ -2275,9 +2275,9 @@
           "title": "Call Context",
           "type": "array"
         },
-        "can_control_phone": {
+        "can_control_android": {
           "default": false,
-          "title": "Can Control Phone",
+          "title": "Can Control Android",
           "type": "boolean"
         },
         "can_show_screen": {
@@ -3229,9 +3229,9 @@
     },
     "VisibilityParams": {
       "properties": {
-        "can_control_phone": {
+        "can_control_android": {
           "default": false,
-          "title": "Can Control Phone",
+          "title": "Can Control Android",
           "type": "boolean"
         },
         "conversation_id": {
@@ -3284,6 +3284,47 @@
       "title": "VisibilityParams",
       "type": "object"
     },
+    "WireAndroidActionKind": {
+      "enum": [
+        "open_app",
+        "open_link",
+        "tap",
+        "type",
+        "scroll",
+        "swipe",
+        "press_key",
+        "perform"
+      ],
+      "title": "WireAndroidActionKind",
+      "type": "string"
+    },
+    "WireAndroidControlError": {
+      "enum": [
+        "closed",
+        "stopped",
+        "off",
+        "expired",
+        "forbidden",
+        "stale",
+        "not_found",
+        "failed",
+        "interrupted"
+      ],
+      "title": "WireAndroidControlError",
+      "type": "string"
+    },
+    "WireAndroidKey": {
+      "enum": [
+        "back",
+        "home",
+        "recents",
+        "enter",
+        "notifications",
+        "quick_settings"
+      ],
+      "title": "WireAndroidKey",
+      "type": "string"
+    },
     "WireConversationAction": {
       "enum": [
         "updated",
@@ -3298,47 +3339,6 @@
         "assistant"
       ],
       "title": "WireMessageRole",
-      "type": "string"
-    },
-    "WirePhoneActionKind": {
-      "enum": [
-        "open_app",
-        "open_link",
-        "tap",
-        "type",
-        "scroll",
-        "swipe",
-        "press_key",
-        "perform"
-      ],
-      "title": "WirePhoneActionKind",
-      "type": "string"
-    },
-    "WirePhoneError": {
-      "enum": [
-        "closed",
-        "stopped",
-        "off",
-        "expired",
-        "forbidden",
-        "stale",
-        "not_found",
-        "failed",
-        "interrupted"
-      ],
-      "title": "WirePhoneError",
-      "type": "string"
-    },
-    "WirePhoneKey": {
-      "enum": [
-        "back",
-        "home",
-        "recents",
-        "enter",
-        "notifications",
-        "quick_settings"
-      ],
-      "title": "WirePhoneKey",
       "type": "string"
     },
     "WirePromptActionStyle": {
@@ -3443,6 +3443,9 @@
     "add_spoken_lines_result": {
       "$ref": "#/$defs/AddSpokenLinesResult"
     },
+    "android_action_event_params": {
+      "$ref": "#/$defs/AndroidActionEventParams"
+    },
     "begin_push_params": {
       "$ref": "#/$defs/BeginPushParams"
     },
@@ -3533,9 +3536,6 @@
     "pending_message_event_params": {
       "$ref": "#/$defs/PendingMessageParams"
     },
-    "phone_action_event_params": {
-      "$ref": "#/$defs/PhoneActionEventParams"
-    },
     "prompt_closed_event_params": {
       "$ref": "#/$defs/PromptClosedEventParams"
     },
@@ -3560,11 +3560,11 @@
     "rename_result": {
       "$ref": "#/$defs/RenameResult"
     },
-    "report_phone_action_params": {
-      "$ref": "#/$defs/ReportPhoneActionParams"
+    "report_android_action_params": {
+      "$ref": "#/$defs/ReportAndroidActionParams"
     },
-    "report_phone_action_result": {
-      "$ref": "#/$defs/ReportPhoneActionResult"
+    "report_android_action_result": {
+      "$ref": "#/$defs/ReportAndroidActionResult"
     },
     "respond_params": {
       "$ref": "#/$defs/RespondParams"
@@ -3693,8 +3693,8 @@
     "commands_result",
     "share_screen_params",
     "share_screen_result",
-    "report_phone_action_params",
-    "report_phone_action_result",
+    "report_android_action_params",
+    "report_android_action_result",
     "start_live_params",
     "start_live_result",
     "live_status_params",
@@ -3716,13 +3716,13 @@
     "prompt_event_params",
     "prompt_closed_event_params",
     "screen_request_event_params",
-    "phone_action_event_params",
+    "android_action_event_params",
     "synced_event_params"
   ],
   "title": "ApolloWireSchema",
   "type": "object",
   "x-rpc": {
-    "compression_dictionary": "\"reason\":\"invalid_params\",\"details\":\"gateway_unavailable\"unauthorized\"error\":{\"code\":-32602,\"message\":\"Invalid params\",\"data\":{\"reason\":\"not_found\",\"current_model\":\"\",\"current_provider_name\":\"\",\"providers\":[{\"slug\":\"\",\"name\":\"\",\"is_current\":false,\"total_models\":\"plan_line\":\"\",\"models\":[{\"model_id\":\"\",\"is_current\":false}\"model_picker\",\"choice_picker\",\"slash_confirm\",\"timeout_seconds\":300\"command\":\"\",\"reason\":\"\",\"actions\":[{\"label\":\"\",\"choice\":\"\",\"style\":\"\"question\":{\"question\":\"\",\"choices\":[{\"label\":\"\",\"recommended\":false}],\"multi_select\":false},\"approval\":null{\"commands\":[{\"name\":\"\",\"description\":\"\",\"aliases\":[],\"args_hint\":\"\",\"subcommands\":[]},{\"name\":\"\"method\":\"phone_action\",\"action\":{\"kind\":\"tap\",\"app\":\"\",\"element\":\"method\":\"report_phone_action\",\"params\":{\"app\":\"\",\"elements\":\"\",\"request_id\":\"\"method\":\"screen_request\",\"params\":{\"request_id\":\"\",\"method\":\"share_screen\",\"params\":{\"app\":\"\",\"request_id\":\"\"method\":\"respond\",\"params\":{\"choice\":\"\",\"conversation_id\":\"\",\"prompt_id\":\"\"method\":\"start_live\",\"params\":{\"offer_sdp\":\"\\r\\na=\"method\":\"look_at_screen\",\"params\":{\"method\":\"live_status\"\"method\":\"rename\",\"params\":{\"method\":\"delete\",\"params\":{\"method\":\"stop\"\"method\":\"search\",\"params\":{\"before_id\":,\"query\":\"{\"matches\":[{\"conversation_id\":\"\",\"message_id\":,\"role\":\"user\",\"timestamp_ms\":\"match_count\":1,\"snippet\":[{\"text\":\"\",\"matched\":false},{\"text\":\"\",\"matched\":true}\"method\":\"read_inbox\",\"params\":{\"through_id\":\"method\":\"prompt_closed\",\"params\":{\"prompt_id\":\"\"method\":\"prompt\",\"params\":{\"event_id\":\"\",\"prompt_id\":\"\",\"conversation_id\":\"\"method\":\"inbox\",\"params\":{\"card_id\":,\"title\":null,\"content\":\"\",\"created_at_ms\":\"is_read\":false,\"conversation_id\":null}\"method\":\"pending_message\",\"params\":{\"conversation_id\":\"\",\"client_message_id\":\"\"text\":\"\",\"is_queued\":false,\"removed\":false}\"method\":\"get_attachment\",\"params\":{\"id\":\"\",\"offset\":\"file_sha256\":\"\",\"method\":\"upload_offset\"\"method\":\"upload_chunk\",\"params\":{\"client_message_id\":\"\",\"offset\":{\"jsonrpc\":\"2.0\",\"result\":{\"next_offset\":\"attachments\":[{\"id\":\"\",\"name\":\"\",\"mime_type\":\"image/jpeg\",\"size_bytes\":\"inline_image\":true}],\"inline_image\":false,\"sha256\":\"\"method\":\"send\",\"params\":{\"can_control_phone\":true,\"can_show_screen\":true,\"client_message_id\":\"\",\"conversation_id\":\"\",\"from_live\":true,\"text\":\"{\"jsonrpc\":\"2.0\",\"result\":{\"deduplicated\":false},\"id\":\"method\":\"sync\",\"params\":{\"conversation_cursor\":\"\",\"inbox_revision\":\"known_prompt_ids\":[]},\"id\":{\"jsonrpc\":\"2.0\",\"method\":\"synced\",\"params\":{\"result\":{\"conversation_cursor\":\"\"inbox_revision\":0,\"reset_conversations\":false,\"deleted_conversation_ids\":[],\"closed_prompt_ids\":[],\"conversations\":[],\"prompts\":[],\"inbox\":[]}}\"method\":\"history\",\"params\":{\"after_id\":,\"conversation_id\":\"\",\"fingerprint\":\"v1:\"limit\":50},\"id\":{\"jsonrpc\":\"2.0\",\"result\":{\"messages\":[{\"message_id\":\"role\":\"user\",\"content\":\"\",\"timestamp_ms\":\"steps\":[]}],\"has_more\":false,\"unchanged\":true},\"id\":\"method\":\"visibility\",\"params\":{\"can_control_phone\":true,\"conversation_id\":\"\"previews\":[\"\"],\"screen_conversation_id\":\"\"method\":\"read_conversation\",\"params\":{\"conversation_id\":\"\",\"through_id\":{\"jsonrpc\":\"2.0\",\"method\":\"conversation_read\",\"params\":{\"conversation_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"conversation\",\"params\":{\"conversation_id\":\"\"action\":\"updated\",\"timestamp_ms\":17,\"title\":\"\",\"latest_message_id\":,\"latest_message_preview\":\"\",\"last_read_message_id\":\"updated_at_ms\":17},{\"conversation_id\":\"\",\"title\":\"\",\"emoji\":\"{\"jsonrpc\":\"2.0\",\"method\":\"turn\",\"params\":{\"event_id\":\"\",\"conversation_id\":\"\"status\":\"started\",\"status\":\"finished\",\"timestamp_ms\":17,\"client_message_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"message\",\"params\":{\"event_id\":\"\",\"activity\":{\"steps\":[\"conversation_id\":\"\",\"role\":\"assistant\",\"content\":\"\",\"timestamp_ms\":17,\"message_id\":,\"client_message_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"activity\",\"params\":{\"steps\":[{\"jsonrpc\":\"2.0\",\"method\":\"step\",\"params\":{\"conversation_id\":\"\",\"step_id\":\"\"kind\":\"tool\",\"status\":\"running\",\"tool_name\":\"\",\"arguments\":\"{\"kind\":\"thought\",\"status\":\"completed\",\"duration_ms\":\"text\":\"\",\"result\":\"{\\\"\",\"error\":null{\"jsonrpc\":\"2.0\",\"method\":\"step_delta\",\"params\":{\"conversation_id\":\"\"step_id\":\"\",\"delta\":\" the \"}}{\"jsonrpc\":\"2.0\",\"method\":\"delta\",\"params\":{\"conversation_id\":\"\",\"delta\":\"\",\"reset\":false}}",
+    "compression_dictionary": "\"reason\":\"invalid_params\",\"details\":\"gateway_unavailable\"unauthorized\"error\":{\"code\":-32602,\"message\":\"Invalid params\",\"data\":{\"reason\":\"not_found\",\"current_model\":\"\",\"current_provider_name\":\"\",\"providers\":[{\"slug\":\"\",\"name\":\"\",\"is_current\":false,\"total_models\":\"plan_line\":\"\",\"models\":[{\"model_id\":\"\",\"is_current\":false}\"model_picker\",\"choice_picker\",\"slash_confirm\",\"timeout_seconds\":300\"command\":\"\",\"reason\":\"\",\"actions\":[{\"label\":\"\",\"choice\":\"\",\"style\":\"\"question\":{\"question\":\"\",\"choices\":[{\"label\":\"\",\"recommended\":false}],\"multi_select\":false},\"approval\":null{\"commands\":[{\"name\":\"\",\"description\":\"\",\"aliases\":[],\"args_hint\":\"\",\"subcommands\":[]},{\"name\":\"\"method\":\"android_action\",\"action\":{\"kind\":\"tap\",\"app\":\"\",\"element\":\"method\":\"report_android_action\",\"params\":{\"app\":\"\",\"elements\":\"\",\"request_id\":\"\"method\":\"screen_request\",\"params\":{\"request_id\":\"\",\"method\":\"share_screen\",\"params\":{\"app\":\"\",\"request_id\":\"\"method\":\"respond\",\"params\":{\"choice\":\"\",\"conversation_id\":\"\",\"prompt_id\":\"\"method\":\"start_live\",\"params\":{\"offer_sdp\":\"\\r\\na=\"method\":\"look_at_screen\",\"params\":{\"method\":\"live_status\"\"method\":\"rename\",\"params\":{\"method\":\"delete\",\"params\":{\"method\":\"stop\"\"method\":\"search\",\"params\":{\"before_id\":,\"query\":\"{\"matches\":[{\"conversation_id\":\"\",\"message_id\":,\"role\":\"user\",\"timestamp_ms\":\"match_count\":1,\"snippet\":[{\"text\":\"\",\"matched\":false},{\"text\":\"\",\"matched\":true}\"method\":\"read_inbox\",\"params\":{\"through_id\":\"method\":\"prompt_closed\",\"params\":{\"prompt_id\":\"\"method\":\"prompt\",\"params\":{\"event_id\":\"\",\"prompt_id\":\"\",\"conversation_id\":\"\"method\":\"inbox\",\"params\":{\"card_id\":,\"title\":null,\"content\":\"\",\"created_at_ms\":\"is_read\":false,\"conversation_id\":null}\"method\":\"pending_message\",\"params\":{\"conversation_id\":\"\",\"client_message_id\":\"\"text\":\"\",\"is_queued\":false,\"removed\":false}\"method\":\"get_attachment\",\"params\":{\"id\":\"\",\"offset\":\"file_sha256\":\"\",\"method\":\"upload_offset\"\"method\":\"upload_chunk\",\"params\":{\"client_message_id\":\"\",\"offset\":{\"jsonrpc\":\"2.0\",\"result\":{\"next_offset\":\"attachments\":[{\"id\":\"\",\"name\":\"\",\"mime_type\":\"image/jpeg\",\"size_bytes\":\"inline_image\":true}],\"inline_image\":false,\"sha256\":\"\"method\":\"send\",\"params\":{\"can_control_android\":true,\"can_show_screen\":true,\"client_message_id\":\"\",\"conversation_id\":\"\",\"from_live\":true,\"text\":\"{\"jsonrpc\":\"2.0\",\"result\":{\"deduplicated\":false},\"id\":\"method\":\"sync\",\"params\":{\"conversation_cursor\":\"\",\"inbox_revision\":\"known_prompt_ids\":[]},\"id\":{\"jsonrpc\":\"2.0\",\"method\":\"synced\",\"params\":{\"result\":{\"conversation_cursor\":\"\"inbox_revision\":0,\"reset_conversations\":false,\"deleted_conversation_ids\":[],\"closed_prompt_ids\":[],\"conversations\":[],\"prompts\":[],\"inbox\":[]}}\"method\":\"history\",\"params\":{\"after_id\":,\"conversation_id\":\"\",\"fingerprint\":\"v1:\"limit\":50},\"id\":{\"jsonrpc\":\"2.0\",\"result\":{\"messages\":[{\"message_id\":\"role\":\"user\",\"content\":\"\",\"timestamp_ms\":\"steps\":[]}],\"has_more\":false,\"unchanged\":true},\"id\":\"method\":\"visibility\",\"params\":{\"can_control_android\":true,\"conversation_id\":\"\"previews\":[\"\"],\"screen_conversation_id\":\"\"method\":\"read_conversation\",\"params\":{\"conversation_id\":\"\",\"through_id\":{\"jsonrpc\":\"2.0\",\"method\":\"conversation_read\",\"params\":{\"conversation_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"conversation\",\"params\":{\"conversation_id\":\"\"action\":\"updated\",\"timestamp_ms\":17,\"title\":\"\",\"latest_message_id\":,\"latest_message_preview\":\"\",\"last_read_message_id\":\"updated_at_ms\":17},{\"conversation_id\":\"\",\"title\":\"\",\"emoji\":\"{\"jsonrpc\":\"2.0\",\"method\":\"turn\",\"params\":{\"event_id\":\"\",\"conversation_id\":\"\"status\":\"started\",\"status\":\"finished\",\"timestamp_ms\":17,\"client_message_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"message\",\"params\":{\"event_id\":\"\",\"activity\":{\"steps\":[\"conversation_id\":\"\",\"role\":\"assistant\",\"content\":\"\",\"timestamp_ms\":17,\"message_id\":,\"client_message_id\":\"{\"jsonrpc\":\"2.0\",\"method\":\"activity\",\"params\":{\"steps\":[{\"jsonrpc\":\"2.0\",\"method\":\"step\",\"params\":{\"conversation_id\":\"\",\"step_id\":\"\"kind\":\"tool\",\"status\":\"running\",\"tool_name\":\"\",\"arguments\":\"{\"kind\":\"thought\",\"status\":\"completed\",\"duration_ms\":\"text\":\"\",\"result\":\"{\\\"\",\"error\":null{\"jsonrpc\":\"2.0\",\"method\":\"step_delta\",\"params\":{\"conversation_id\":\"\"step_id\":\"\",\"delta\":\" the \"}}{\"jsonrpc\":\"2.0\",\"method\":\"delta\",\"params\":{\"conversation_id\":\"\",\"delta\":\"\",\"reset\":false}}",
     "errors": {
       "conflict": -32006,
       "gateway_unavailable": -32004,
@@ -3739,13 +3739,13 @@
     },
     "events": {
       "activity": "ActivityEventParams",
+      "android_action": "AndroidActionEventParams",
       "conversation": "ConversationEventParams",
       "conversation_read": "ConversationReadEventParams",
       "delta": "DeltaEventParams",
       "inbox": "InboxCardWire",
       "message": "MessageEventParams",
       "pending_message": "PendingMessageParams",
-      "phone_action": "PhoneActionEventParams",
       "prompt": "PromptEventParams",
       "prompt_closed": "PromptClosedEventParams",
       "screen_request": "ScreenRequestEventParams",
@@ -3824,9 +3824,9 @@
         "params": "RenameParams",
         "result": "RenameResult"
       },
-      "report_phone_action": {
-        "params": "ReportPhoneActionParams",
-        "result": "ReportPhoneActionResult"
+      "report_android_action": {
+        "params": "ReportAndroidActionParams",
+        "result": "ReportAndroidActionResult"
       },
       "respond": {
         "params": "RespondParams",

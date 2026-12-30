@@ -13,13 +13,13 @@ import 'package:apollo/settings/presentation/settings_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/android_control_fakes.dart';
 import '../../support/apollo_switches.dart';
 import '../../support/appearance_fakes.dart';
 import '../../support/assistant_fakes.dart';
 import '../../support/chat_widget_helpers.dart';
 import '../../support/live_fakes.dart';
 import '../../support/pairing_fakes.dart';
-import '../../support/phone_control_fakes.dart';
 
 final class _BrokenPreferences implements AssistantPreferencesRepository {
   bool loads = true;
@@ -39,14 +39,14 @@ void main() {
     late MemoryAssistantPreferencesRepository preferences;
     late MemoryAssistantBubbleRepository bubble;
     late MemoryAutoDismissRepository dismissal;
-    late FakePhoneControl phoneControl;
+    late FakeAndroidControl androidControl;
 
     setUp(() {
       dismissal = MemoryAutoDismissRepository();
       platform = FakeAssistantPlatform();
       preferences = MemoryAssistantPreferencesRepository();
       bubble = MemoryAssistantBubbleRepository();
-      phoneControl = FakePhoneControl();
+      androidControl = FakeAndroidControl();
     });
 
     Future<void> pump(
@@ -65,9 +65,9 @@ void main() {
               bubble: bubble,
               autoDismiss: autoDismiss,
               live: live,
-              phoneControl: (
-                platform: phoneControl,
-                preferences: MemoryPhoneControlPreferencesRepository(),
+              androidControl: (
+                platform: androidControl,
+                preferences: MemoryAndroidControlPreferencesRepository(),
               ),
             ),
           ),
@@ -110,42 +110,42 @@ void main() {
       (false, findsNothing),
     ]) {
       testWidgets(
-        'should ${selected ? 'offer' : 'hide'} phone control when Apollo is '
+        'should ${selected ? 'offer' : 'hide'} Android control when Apollo is '
         '${selected ? '' : 'not '}the default assistant',
         (tester) async {
           useWindowSize(const Size(400, 2400));
           platform.currentState = needing(selected: selected);
-          phoneControl = FakePhoneControl();
+          androidControl = FakeAndroidControl();
           await pump(tester);
           await tester.pumpAndSettle();
 
-          expect(find.text('Let Hermes control my phone'), shown);
+          expect(find.text('Let Hermes control this device'), shown);
         },
       );
     }
 
-    testWidgets('should turn on seeing the screen with phone control', (
+    testWidgets('should turn on seeing the screen with Android control', (
       tester,
     ) async {
       useWindowSize(const Size(400, 2400));
       preferences.seesScreen = false;
-      phoneControl = FakePhoneControl(enabled: true);
+      androidControl = FakeAndroidControl(enabled: true);
       await pump(tester);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Let Hermes control my phone'));
+      await tester.tap(find.text('Let Hermes control this device'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Turn on both'));
       await tester.pumpAndSettle();
 
       expect(preferences.seesScreen, isTrue);
       expect(isSwitchOn(tester, 'Hermes can see my screen'), isTrue);
-      expect(isSwitchOn(tester, 'Let Hermes control my phone'), isTrue);
+      expect(isSwitchOn(tester, 'Let Hermes control this device'), isTrue);
 
       await tester.tap(find.text('Hermes can see my screen'));
       await tester.pumpAndSettle();
 
-      expect(isSwitchOn(tester, 'Let Hermes control my phone'), isTrue);
+      expect(isSwitchOn(tester, 'Let Hermes control this device'), isTrue);
       expect(find.textContaining('Not working'), findsOneWidget);
     });
 
@@ -951,9 +951,9 @@ void main() {
           bubble: MemoryAssistantBubbleRepository(),
           autoDismiss: await memoryAutoDismiss(),
           live: await memoryLiveSettings(),
-          phoneControl: (
-            platform: FakePhoneControl(),
-            preferences: MemoryPhoneControlPreferencesRepository(),
+          androidControl: (
+            platform: FakeAndroidControl(),
+            preferences: MemoryAndroidControlPreferencesRepository(),
           ),
         ),
       );

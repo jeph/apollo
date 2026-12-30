@@ -635,7 +635,7 @@ void main() {
       expect((paused, synced), (false, true));
     });
 
-    testWidgets('should remove the final badge when another phone reads', (
+    testWidgets('should remove the final badge when another device reads', (
       tester,
     ) async {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);

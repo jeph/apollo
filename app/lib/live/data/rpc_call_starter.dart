@@ -4,7 +4,7 @@ import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 
 final class const RpcCallStarter(
-  /// Returns null while the phone isn't connected to Hermes.
+  /// Returns null while the device isn't connected to Hermes.
   final ApolloRpcClient? Function() _client, {
   required final String Function() _language,
   required final Future<String?> Function() _timeZone,

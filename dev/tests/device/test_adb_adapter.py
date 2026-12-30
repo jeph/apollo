@@ -11,22 +11,22 @@ if TYPE_CHECKING:
     import pathlib
 
 
-class TestAdbPhone:
+class TestAdbDriver:
     def test_should_say_when_the_apk_was_never_built(
         self, tmp_path: pathlib.Path
     ) -> None:
-        phone = adb_adapter.AdbPhone("adb")
+        driver = adb_adapter.AdbDriver("adb")
 
         with pytest.raises(stack_domain.InvalidArgumentError, match="Build it first"):
-            phone.install("emulator-5558", tmp_path / "missing.apk", should_grant=True)
+            driver.install("emulator-5558", tmp_path / "missing.apk", should_grant=True)
 
     def test_should_refuse_to_save_into_a_folder_that_does_not_exist(
         self, tmp_path: pathlib.Path
     ) -> None:
-        phone = adb_adapter.AdbPhone("adb")
+        driver = adb_adapter.AdbDriver("adb")
         output = tmp_path / "missing" / "home"
 
         with pytest.raises(stack_domain.InvalidArgumentError, match="No folder"):
-            phone.screenshot("emulator-5558", output)
+            driver.screenshot("emulator-5558", output)
         with pytest.raises(stack_domain.InvalidArgumentError, match="No folder"):
-            phone.record("emulator-5558", output, 5)
+            driver.record("emulator-5558", output, 5)

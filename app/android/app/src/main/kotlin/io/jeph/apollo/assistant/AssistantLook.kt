@@ -11,14 +11,14 @@ import java.util.Locale
 internal val Configuration.isNight
     get() = uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
-/** The colors chosen in Apollo. Flutter doesn't hear of a change of the phone's while it is hidden. */
+/** The colors chosen in Apollo. Flutter doesn't hear when the device's change while it is hidden. */
 internal enum class Appearance {
     AUTO,
     LIGHT,
     DARK;
 
-    fun isDark(phone: Configuration) = when (this) {
-        AUTO -> phone.isNight
+    fun isDark(configuration: Configuration) = when (this) {
+        AUTO -> configuration.isNight
         LIGHT -> false
         DARK -> true
     }

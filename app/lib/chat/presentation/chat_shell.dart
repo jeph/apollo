@@ -65,7 +65,7 @@ class _ChatShellState() extends State<ChatShell> with WidgetsBindingObserver {
   final _searchFocus = FocusNode();
   final _selection = ConversationSelection();
   final _composerFocus = <ChatPage, FocusNode>{};
-  bool _phone = true;
+  bool _compact = true;
   bool _sidebar = false;
   bool _defaultSplit = false;
   PageRoute<void>? _listRoute;
@@ -93,22 +93,22 @@ class _ChatShellState() extends State<ChatShell> with WidgetsBindingObserver {
     _onScreen = TickerMode.valuesOf(context).enabled;
     _syncVisibility();
     final media = MediaQuery.of(context);
-    final phone = ChatWorkspace.usesPhoneMenu(media);
+    final compact = ChatWorkspace.usesCompactMenu(media);
     final split =
-        !phone &&
+        !compact &&
         (media.size.width >= ChatWorkspace.splitBreakpoint ||
             (!isDesktop && ChatWorkspace.fold(media) != null));
-    if (_phone == phone && _defaultSplit == split) return;
-    _phone = phone;
+    if (_compact == compact && _defaultSplit == split) return;
+    _compact = compact;
     _defaultSplit = split;
     final route = _listRoute;
     final selecting = _selection.isActive;
-    _sidebar = split || (!phone && (route != null || selecting));
+    _sidebar = split || (!compact && (route != null || selecting));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _syncSidebarEntry(_sidebar && !_defaultSplit);
-      if (_phone && selecting) _openConversations(context, animated: false);
-      if (!_phone && route != null && route.isActive) {
+      if (_compact && selecting) _openConversations(context, animated: false);
+      if (!_compact && route != null && route.isActive) {
         route.navigator?.removeRoute(route);
       }
     });
@@ -388,11 +388,11 @@ class _ChatShellState() extends State<ChatShell> with WidgetsBindingObserver {
   void _focusComposerAfterFrame() =>
       WidgetsBinding.instance.addPostFrameCallback((_) => _focusComposer());
 
-  bool get _listOpen => _phone ? _listRoute?.isActive ?? false : _sidebar;
+  bool get _listOpen => _compact ? _listRoute?.isActive ?? false : _sidebar;
 
-  bool get _listDismissible => _listOpen && (_phone || !_defaultSplit);
+  bool get _listDismissible => _listOpen && (_compact || !_defaultSplit);
 
-  bool get _listCoversChat => _listDismissible && (_phone || isDesktop);
+  bool get _listCoversChat => _listDismissible && (_compact || isDesktop);
 
   void _setSidebar({required bool open, bool focusSearch = true}) {
     if (!isUsingKeyboard) FocusManager.instance.primaryFocus?.unfocus();
@@ -410,14 +410,14 @@ class _ChatShellState() extends State<ChatShell> with WidgetsBindingObserver {
   void _dismissSidebar() => _setSidebar(open: false);
 
   void _closeList() {
-    if (!_phone) return _dismissSidebar();
+    if (!_compact) return _dismissSidebar();
     Navigator.of(context).pop();
     _focusComposerAfterFrame();
   }
 
   void _toggleList() {
     if (_listOpen) return _closeList();
-    if (_phone) return _openConversations(context);
+    if (_compact) return _openConversations(context);
     _setSidebar(open: true, focusSearch: !_defaultSplit);
   }
 
@@ -518,7 +518,7 @@ class _ChatShellState() extends State<ChatShell> with WidgetsBindingObserver {
   }
 
   void _openConversations(BuildContext context, {bool animated = true}) {
-    if (!_phone) {
+    if (!_compact) {
       _setSidebar(open: true);
       return;
     }
@@ -549,7 +549,7 @@ class _ChatShellState() extends State<ChatShell> with WidgetsBindingObserver {
       Navigator.of(context).push(route).whenComplete(() {
         _listRoute = null;
         // Unfolding moves the list and what is picked to the sidebar.
-        if (mounted && _phone) _selection.clear();
+        if (mounted && _compact) _selection.clear();
       }),
     );
     if (!isUsingKeyboard) return;

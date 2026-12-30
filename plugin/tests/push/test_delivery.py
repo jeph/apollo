@@ -885,7 +885,7 @@ def _sent_to(app: _Harness, device: str) -> list[domain.Kind]:
 
 
 class TestLiveCalls:
-    async def test_should_only_notify_other_phones_of_what_the_voice_tells(
+    async def test_should_only_notify_other_devices_of_what_the_voice_tells(
         self,
     ) -> None:
         app = _Harness()

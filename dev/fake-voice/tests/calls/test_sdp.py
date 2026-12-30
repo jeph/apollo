@@ -31,7 +31,7 @@ class TestAdvertise:
 
 
 class TestWithoutCandidates:
-    def test_should_leave_the_first_connection_check_to_the_phone(self) -> None:
+    def test_should_leave_the_first_connection_check_to_the_client(self) -> None:
         offer = (
             "a=ice-ufrag:abcd\r\n"
             "a=candidate:1 1 udp 21 0a1b.local 50000 typ host\r\n"

@@ -298,32 +298,35 @@ void main() {
       });
     }
 
-    testWidgets('should keep the question and answer above a phone keyboard', (
-      tester,
-    ) async {
-      const size = Size(375, 667);
-      const keyboardHeight = 260.0;
-      await tester.binding.setSurfaceSize(size);
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      await _pumpPromptScreen(
-        tester,
-        prompt: _singleSelectPrompt(),
-        surfaceSize: size,
-        padding: const EdgeInsets.only(top: 20),
-        viewInsets: const EdgeInsets.only(bottom: keyboardHeight),
-      );
-      final field = find.byKey(const ValueKey('question-free-text-input'));
-      await tester.enterText(field, '8:15');
-      await tester.pumpAndSettle();
+    testWidgets(
+      'should keep the question and answer above an on-screen keyboard',
+      (tester) async {
+        const size = Size(375, 667);
+        const keyboardHeight = 260.0;
+        await tester.binding.setSurfaceSize(size);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await _pumpPromptScreen(
+          tester,
+          prompt: _singleSelectPrompt(),
+          surfaceSize: size,
+          padding: const EdgeInsets.only(top: 20),
+          viewInsets: const EdgeInsets.only(bottom: keyboardHeight),
+        );
+        final field = find.byKey(const ValueKey('question-free-text-input'));
+        await tester.enterText(field, '8:15');
+        await tester.pumpAndSettle();
 
-      final panel = tester.getRect(find.byKey(const ValueKey('prompt-panel')));
-      expect(
-        tester.getRect(find.text('Which time should I book?')).top,
-        greaterThanOrEqualTo(panel.top),
-      );
-      expect(tester.getRect(field).bottom, lessThanOrEqualTo(panel.bottom));
-      expect(panel.bottom, lessThanOrEqualTo(size.height - keyboardHeight));
-    });
+        final panel = tester.getRect(
+          find.byKey(const ValueKey('prompt-panel')),
+        );
+        expect(
+          tester.getRect(find.text('Which time should I book?')).top,
+          greaterThanOrEqualTo(panel.top),
+        );
+        expect(tester.getRect(field).bottom, lessThanOrEqualTo(panel.bottom));
+        expect(panel.bottom, lessThanOrEqualTo(size.height - keyboardHeight));
+      },
+    );
 
     testWidgets('should send the full pasted answer above the keyboard', (
       tester,

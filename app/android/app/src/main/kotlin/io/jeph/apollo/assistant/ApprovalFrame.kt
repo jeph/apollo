@@ -57,7 +57,7 @@ internal class ApprovalFrame(context: Context) : FrameLayout(context) {
     private fun isMeant(event: MotionEvent): Boolean {
         val isCovered = content?.isWhole == true && event.flags and COVERED != 0
         if (isCovered) post(onCovered)
-        // Accessibility services, with which Hermes controls the phone, touch without a tool.
+        // Accessibility services, with which Hermes controls the device, touch without a tool.
         val isTouch = event.getToolType(0) != MotionEvent.TOOL_TYPE_UNKNOWN
         // It is only transparent while Android takes a picture of the screen.
         return isTouch && !isCovered && alpha != 0f && pause.isOver(event.downTime)

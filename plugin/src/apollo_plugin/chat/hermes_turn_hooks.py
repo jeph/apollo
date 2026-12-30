@@ -8,9 +8,9 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Protocol
 
 from apollo_plugin import config as plugin_config
+from apollo_plugin.android_control import tool_result as android_result
 from apollo_plugin.chat import activity, hermes_persistence
 from apollo_plugin.chat import domain as chat_domain
-from apollo_plugin.phone import tool_result as phone_result
 from apollo_plugin.screen import tool_result as screen_result
 from apollo_plugin.shared import hermes_tool
 
@@ -324,8 +324,8 @@ def _step_result(tool_name: str, result: object) -> object:
         return result
     if tool_name == screen_result.TOOL_NAME:
         return screen_result.for_step(result)
-    if tool_name in phone_result.TOOL_NAMES:
-        return phone_result.for_step(result)
+    if tool_name in android_result.TOOL_NAMES:
+        return android_result.for_step(result)
     return result
 
 

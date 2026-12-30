@@ -76,5 +76,5 @@ RUNTIME = hermes_platform_adapter.PlatformAdapterRuntime(
     scheduler=UNUSED,
     suggest_emoji=lambda _id, _text: None,
     screens=UNUSED,
-    phone=UNUSED,
+    android_control=UNUSED,
 )

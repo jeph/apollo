@@ -26,7 +26,7 @@ internal interface TextField {
     suspend fun awaitText(isExpected: (String) -> Boolean): Boolean
 }
 
-internal suspend fun TextField.type(wanted: PhoneAction.TypeText, result: TypedText): Attempt {
+internal suspend fun TextField.type(wanted: AndroidAction.TypeText, result: TypedText): Attempt {
     val before = content()
     focus()
     val problem = when {
@@ -40,7 +40,7 @@ internal suspend fun TextField.send(): Boolean = submit() || keyboardHere()?.sen
 
 private suspend fun TextField.fill(
     before: FieldContent,
-    wanted: PhoneAction.TypeText,
+    wanted: AndroidAction.TypeText,
     result: TypedText
 ): String? {
     if (set(result) && awaitText(result::hasArrivedIn)) return null

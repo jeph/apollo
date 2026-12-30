@@ -17,25 +17,28 @@ internal class Sight(val screen: Screen, val display: ScreenArea) {
     /** The element that Hermes means by [number], if it still is what Hermes saw. */
     fun element(number: Int, seen: Sight?): ListedElement {
         val hasSeen = seen != null && number in seen.screen.listed
-        return screen.listed[number].takeIf { hasSeen } ?: refuse(PhoneError.STALE, GONE)
+        return screen.listed[number].takeIf { hasSeen } ?: refuse(AndroidControlError.STALE, GONE)
     }
 
     /** The place that Hermes means by [point], if it still shows the app that Hermes saw. */
     fun touchedAt(point: PicturePoint, pictured: Sight?): ScreenPoint {
         val place = place(point)
         when (screen.windowKindAt(place.x, place.y)) {
-            WindowKind.KEYBOARD -> refuse(PhoneError.FAILED, ON_KEYBOARD)
-            WindowKind.APOLLO -> refuse(PhoneError.FAILED, ON_APOLLO)
+            WindowKind.KEYBOARD -> refuse(AndroidControlError.FAILED, ON_KEYBOARD)
+            WindowKind.APOLLO -> refuse(AndroidControlError.FAILED, ON_APOLLO)
             else -> Unit
         }
         val isSame = pictured != null && !pictured.isOutdated && pictured.display == display &&
             pictured.screen.packageAt(place.x, place.y) == screen.packageAt(place.x, place.y)
-        if (!isSame) refuse(PhoneError.STALE, OTHER_SCREEN)
+        if (!isSame) refuse(AndroidControlError.STALE, OTHER_SCREEN)
         return place
     }
 
     fun place(point: PicturePoint): ScreenPoint = display.pointAt(point)
-        ?: refuse(PhoneError.FAILED, "x and y have to be inside the picture of the screen.")
+        ?: refuse(
+            AndroidControlError.FAILED,
+            "x and y have to be inside the picture of the screen."
+        )
 
     /**
      * Where a finger touches [target] and nothing else. A list has no such place of its own, so
@@ -45,10 +48,10 @@ internal class Sight(val screen: Screen, val display: ScreenArea) {
         val window = screen.windowOf(target)
         val uncovered = target.element.area.spots()
             .filter { screen.windowAt(it.x, it.y) === window }
-        if (uncovered.isEmpty()) refuse(PhoneError.FAILED, COVERED)
+        if (uncovered.isEmpty()) refuse(AndroidControlError.FAILED, COVERED)
         if (target.element.role.isStructure) return uncovered.first()
         return uncovered.find { screen.elementAt(it.x, it.y) === target }
-            ?: refuse(PhoneError.FAILED, FILLED)
+            ?: refuse(AndroidControlError.FAILED, FILLED)
     }
 }
 

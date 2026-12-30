@@ -184,7 +184,7 @@ final class _Call {
   Future<String?> handOverOnly(String requestId, String text) => live.handOver(
     requestId: requestId,
     text: text,
-    access: (canShowScreen: true, canControlPhone: true),
+    access: (canShowScreen: true, canControlAndroid: true),
   );
 
   Future<OutboxMessage> type(
@@ -574,7 +574,7 @@ void main() {
           clientMessageId: 'msg-1',
           text: 'Find a train',
           canShowScreen: true,
-          canControlPhone: true,
+          canControlAndroid: true,
           fromLive: true,
           spokenLines: [(isUser: true, isRequest: true, text: 'Find a train')],
         ),
@@ -626,10 +626,10 @@ failure for "Find a train"
       ]);
       expect(await call.news, [
         'withdrawn outage-1',
-        'phone for msg-1',
+        'device for msg-1',
         'result for "Find a train"\n→ At 9.',
         'finished item_1',
-        'phone off limits',
+        'device off limits',
       ]);
     });
 
@@ -642,7 +642,7 @@ failure for "Find a train"
       expect(await call.news, [
         'failure for "Find a train"\n→ Hermes finished without an answer.',
         'finished item_1',
-        'phone off limits',
+        'device off limits',
       ]);
     });
 
@@ -659,12 +659,12 @@ failure for "Find a train"
       ]);
 
       expect(await call.news, [
-        'phone for $second',
+        'device for $second',
         '''
 failure for "Book a table"
 → Something went wrong while Hermes worked on this.''',
         'finished item_2',
-        'phone off limits',
+        'device off limits',
         'result for "Find a train"\n→ At 9.',
         'finished item_1',
       ]);
@@ -679,7 +679,7 @@ failure for "Book a table"
       expect(await call.news, [
         'note\n→ Hermes no longer works on "Find a train".',
         'finished item_1',
-        'phone off limits',
+        'device off limits',
       ]);
     });
 
@@ -710,7 +710,7 @@ failure for "Book a table"
       await call.hear([_message(reply), _finished(id)]);
 
       expect(await call.news, [
-        'phone off limits',
+        'device off limits',
         'result for "Find a train"\n→ At 9.',
         'finished item_1',
       ]);
@@ -732,7 +732,7 @@ failure for "Book a table"
       );
 
       expect(await call.news, [
-        'phone off limits',
+        'device off limits',
         'result for "Find a train"\n→ At 9.',
         'finished item_1',
         'result for "Book a table"\n→ Booked.',
@@ -753,12 +753,12 @@ failure for "Book a table"
       final afterReconnect = await call.news;
       await call.hear([_message(_answered(3, 'At 9.')), _finished(id)]);
 
-      expect(afterReconnect, ['phone off limits', 'phone for $id']);
+      expect(afterReconnect, ['device off limits', 'device for $id']);
       expect(await call.news, [
         'unrequested\n→ All commands: …',
         'result for "Find a train"\n→ At 9.',
         'finished item_1',
-        'phone off limits',
+        'device off limits',
       ]);
     });
 
@@ -771,7 +771,7 @@ failure for "Book a table"
       await call.reconnect(events: [_pending(second!)]);
 
       expect(await call.news, [
-        'phone off limits',
+        'device off limits',
         'failure for "Find a train"\n→ Hermes stopped before it was done.',
         'finished item_1',
       ]);
@@ -791,7 +791,7 @@ failure for "Book a table"
       isSlow = false;
       call.timers.elapse(const Duration(seconds: 2));
 
-      expect(before, ['phone off limits']);
+      expect(before, ['device off limits']);
       expect(await call.news, [
         'result for "Find a train"\n→ At 9.',
         'finished item_1',
@@ -846,7 +846,7 @@ result for "Save the times"
 → Saved.
 There is a file in the chat: times.csv.''',
         'finished item_1',
-        'phone off limits',
+        'device off limits',
       ]);
     });
 
@@ -864,7 +864,7 @@ There is a file in the chat: times.csv.''',
       expect(await call.news, [
         'result for "Find a train"\n→ At 9.',
         'finished item_1',
-        'phone off limits',
+        'device off limits',
       ]);
     });
   });
@@ -935,7 +935,7 @@ There is a file in the chat: times.csv.''',
       expect(await call.news, [
         'result for "Book a table"\n→ Booked.',
         'finished item_2',
-        'phone off limits',
+        'device off limits',
       ]);
     });
 
@@ -1109,7 +1109,7 @@ There is a file in the chat: times.csv.''',
         'result for "Find a train"\n→ At 9.',
         'finished item_1',
         'finished item_2',
-        'phone off limits',
+        'device off limits',
       ]);
     });
 
@@ -1142,7 +1142,7 @@ There is a file in the chat: times.csv.''',
       final afterReconnect = await call.news;
       await call.ask('item_2', 'Oriente');
 
-      expect(afterReconnect, ['phone off limits', 'phone for msg-1']);
+      expect(afterReconnect, ['device off limits', 'device for msg-1']);
       expect(
         call.gateway.promptResponses.single.response,
         const ChatFreeTextResponse('Oriente'),
@@ -1256,10 +1256,10 @@ There is a file in the chat: times.csv.''',
       final offline = await call.news;
       await call.reconnect(events: [_started('msg-1')]);
 
-      expect(offline, unorderedEquals(['approval gone', 'phone off limits']));
+      expect(offline, unorderedEquals(['approval gone', 'device off limits']));
       expect(
         await call.news,
-        unorderedEquals(['approval of "rm x"', 'phone for msg-1']),
+        unorderedEquals(['approval of "rm x"', 'device for msg-1']),
       );
     });
 
@@ -1686,10 +1686,10 @@ There is a file in the chat: times.csv.''',
 
       expect(before, ['typed $id "Book the 9:15"']);
       expect(await call.news, [
-        'phone for $id',
+        'device for $id',
         'result for "Book the 9:15"\n→ Booked.',
         'finished $id',
-        'phone off limits',
+        'device off limits',
       ]);
     });
 
@@ -1822,7 +1822,7 @@ There is a file in the chat: times.csv.''',
       expect(call.gateway.sentMessages, hasLength(1));
       expect(before, [
         'stop asked',
-        'phone off limits',
+        'device off limits',
         'note\n→ Hermes has stopped.',
         'finished item_2',
       ]);
@@ -1844,7 +1844,7 @@ There is a file in the chat: times.csv.''',
       expect(await call.news, [
         'note\n→ Hermes no longer works on "Find a train".',
         'finished item_1',
-        'phone off limits',
+        'device off limits',
       ]);
     });
 
@@ -1981,7 +1981,7 @@ There is a file in the chat: times.csv.''',
 
       expect(await call.news, [
         'stop asked',
-        'phone off limits',
+        'device off limits',
         '''
 failure for "Stop all that"
 → Hermes can't be reached, so what it is doing goes on.''',
@@ -1990,14 +1990,14 @@ failure for "Stop all that"
     });
   });
 
-  group('Use of the phone', () {
+  group('Use of the device', () {
     test('should end when another device adds to the turn', () async {
       final call = await _Call.start();
       await call.askAndStart('item_1', 'Find a train', 1);
 
       await call.hear([_message(_asked(2, 'from-a-laptop'))]);
 
-      expect(await call.news, ['phone off limits']);
+      expect(await call.news, ['device off limits']);
     });
 
     test('should begin when a request joins a turn from elsewhere', () async {
@@ -2014,7 +2014,7 @@ failure for "Stop all that"
       await call.hear([_message(_asked(2, id))]);
 
       expect([before, waiting], [isEmpty, isEmpty]);
-      expect(await call.news, ['phone for $id']);
+      expect(await call.news, ['device for $id']);
     });
   });
 

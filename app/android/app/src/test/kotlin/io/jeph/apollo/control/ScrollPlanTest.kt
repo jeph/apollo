@@ -12,7 +12,7 @@ class ScrollPlanTest {
         vararg children: ScreenNode,
         scrolls: Map<ScrollDirection, Int>,
         key: String = "list",
-        bounds: ScreenArea = phone
+        bounds: ScreenArea = fullScreen
     ) = list(*children).copy(key = key, bounds = bounds, scrolls = scrolls)
 
     private val twoRows = arrayOf(button("One", bounds = row(1)), button("Two", bounds = row(2)))
@@ -46,7 +46,7 @@ class ScrollPlanTest {
             now.scrolling(ScrollDirection.DOWN, element = null)
         }
 
-        assertEquals(PhoneError.FAILED to AT_THE_END, refusal.error to refusal.detail)
+        assertEquals(AndroidControlError.FAILED to AT_THE_END, refusal.error to refusal.detail)
     }
 
     @Test
@@ -104,7 +104,7 @@ class ScrollPlanTest {
         }
 
         assertEquals(
-            PhoneError.FAILED to "Something covers the area to scroll.",
+            AndroidControlError.FAILED to "Something covers the area to scroll.",
             refusal.error to refusal.detail
         )
     }
@@ -123,7 +123,7 @@ class ScrollPlanTest {
 
         assertEquals(
             listOf(true, false),
-            listOf(same, moved).map { it.standsStillSince(before, phone) }
+            listOf(same, moved).map { it.standsStillSince(before, fullScreen) }
         )
     }
 }

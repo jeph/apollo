@@ -1,8 +1,8 @@
-const apolloProtocolVersion = 1;
+const apolloProtocolVersion = 2;
 const int rpcAttachmentChunkBytes = 256 * 1024;
 const maxInFlightAttachmentChunks = 4;
-const maxPhoneTargetLength = 200;
-const maxPhoneDetailLength = 500;
+const maxAndroidTargetLength = 200;
+const maxAndroidDetailLength = 500;
 
 const relayAppPathPrefix = '/v1/app';
 const relayDeviceIdQueryParam = 'device_id';

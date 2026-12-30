@@ -14,7 +14,7 @@ class ElementListTextTest {
             root = null,
             kind = WindowKind.KEYBOARD
         )
-        val capture = ScreenCapture(phone, listOf(keyboard, window(mailInbox())))
+        val capture = ScreenCapture(fullScreen, listOf(keyboard, window(mailInbox())))
 
         assertEquals(
             """
@@ -68,7 +68,7 @@ class ElementListTextTest {
             packageName = "com.android.settings"
         )
 
-        val screen = newLister().list(ScreenCapture(phone, listOf(settings)))
+        val screen = newLister().list(ScreenCapture(fullScreen, listOf(settings)))
 
         assertEquals(
             ScreenDescription(
@@ -300,7 +300,7 @@ class ElementListTextTest {
         )
         val mail = window(text("Inbox"))
 
-        val screen = newLister().list(ScreenCapture(phone, listOf(shade, mail)))
+        val screen = newLister().list(ScreenCapture(fullScreen, listOf(shade, mail)))
 
         assertEquals(
             ScreenDescription(
@@ -394,6 +394,6 @@ private fun mailInbox(): ScreenNode {
         container(menu, field, key = "toolbar"),
         list(header, sam, bank),
         button("Compose"),
-        bounds = phone
+        bounds = fullScreen
     )
 }

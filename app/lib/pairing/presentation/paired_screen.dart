@@ -21,7 +21,7 @@ class const PairedScreen({
           title: 'Paired with Hermes',
           subtitle: isDesktop
               ? 'This computer and your Hermes now share a private line.'
-              : 'This phone and your Hermes now share a private line.',
+              : 'This device and your Hermes now share a private line.',
         ),
         const SizedBox(height: 30),
         if (isDesktop)

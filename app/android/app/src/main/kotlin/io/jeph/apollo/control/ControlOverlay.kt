@@ -25,7 +25,7 @@ internal interface ControlOverlayListener {
     fun onUserTouched()
 }
 
-/** What floats over other apps while Hermes controls the phone. Main thread only. */
+/** What floats over other apps while Hermes controls the device. Main thread only. */
 internal class ControlOverlay(
     private val context: Context,
     private val windows: WindowManager,

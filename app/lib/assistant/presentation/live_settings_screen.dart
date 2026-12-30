@@ -225,9 +225,9 @@ class _LiveSettingsScreenState() extends State<LiveSettingsScreen> {
         rows: [_headsetRow(), if (_headset.isOn) _worksLockedRow()],
       ),
       const ApolloSettingsNote(
-        'Make one Live call on the phone first. Then choose Apollo when '
+        'Make one Live call from the assistant first. Then choose Apollo when '
         'Android asks what the button should open. The headset’s own app has '
-        'to leave the button to the phone’s assistant.',
+        'to leave the button to the default assistant.',
       ),
       const ApolloSettingsNote(
         'Live counts toward your ChatGPT plan. Work that Hermes does '
@@ -321,7 +321,7 @@ class _LiveSettingsScreenState() extends State<LiveSettingsScreen> {
       title: 'Use while locked',
       description:
           'Whoever has your headset can then ask Hermes and hear the answers, '
-          'without unlocking the phone',
+          'without unlocking the device',
       onTap: flip,
       trailing: ApolloSwitch(
         value: _headset.worksLocked,

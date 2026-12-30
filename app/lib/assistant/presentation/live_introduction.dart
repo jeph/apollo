@@ -40,7 +40,7 @@ class const LiveIntroduction({
                   const _Point(
                     icon: Icons.graphic_eq_rounded,
                     text:
-                        'Your voice goes from this phone straight to OpenAI, '
+                        'Your voice goes from this device straight to OpenAI, '
                         'on your ChatGPT plan. In an open chat, its latest '
                         'messages go there too.',
                   ),

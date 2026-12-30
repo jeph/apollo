@@ -66,7 +66,7 @@ class Result:
     pictures: tuple[str, ...] = ()
 
 
-class ScenePhone(Protocol):
+class SceneDriver(Protocol):
     def read_windows(self, serial: str) -> tuple[device_domain.Element, ...]: ...
 
     def shell(self, serial: str, command: str) -> str: ...

@@ -182,7 +182,7 @@ final class _Replay {
     final handOver = _chat.handOver(
       requestId: requestId,
       text: text,
-      access: (canShowScreen: true, canControlPhone: true),
+      access: (canShowScreen: true, canControlAndroid: true),
     );
     _chat.hear(
       VoiceSaid(
@@ -216,114 +216,114 @@ void main() {
   group('What Hermes really sent', () {
     const outcomes = {
       'two': '''
-phone for C
+device for C
 result for "Also check the weather; And book a table for two"
 → Train at 9, sunny, table booked.
 finished B
 finished C
-phone off limits
+device off limits
 ''',
       'late': '''
 unrequested
 → The train leaves at nine in the morning.
-phone for B
+device for B
 result for "Also check the weather"
 → Tomorrow is sunny.
 finished B
-phone off limits
+device off limits
 ''',
       'early': '''
-phone for A
+device for A
 result for "Find me a train to Porto"
 → Reply one.
 finished A
-phone off limits
-phone for B
+device off limits
+device for B
 result for "Also check the weather"
 → Fake LLM reply.
 finished B
-phone off limits
+device off limits
 ''',
       'split': '''
-phone for B
-phone for C
+device for B
+device for C
 result for "Also check the weather; And book a table"
 → All three are done.
 finished B
 finished C
-phone off limits
+device off limits
 ''',
       'order-file': '''
-phone for A
+device for A
 result for "Find me a train to Porto"
 → Reply A.
 finished A
-phone off limits
-phone for B
+device off limits
+device for B
 result for "Book ten tables from this list"
 → Reply C.
 finished B
-phone off limits
-phone for C
+device off limits
+device for C
 result for "Make it two tables instead"
 → Fake LLM reply.
 finished C
-phone off limits
+device off limits
 ''',
       'order-then': '''
-phone for A
+device for A
 result for "Find me a train to Porto"
 → Reply A.
 finished A
-phone off limits
-phone for B
-phone for C
+device off limits
+device for B
+device for C
 result for "Book ten tables from this list; Make it two tables instead"
 → Reply B and C.
 finished B
 finished C
-phone off limits
+device off limits
 ''',
       'subagent': '''
-phone for B
+device for B
 result for "Also check the weather"
 → Trains and weather done.
 finished B
-phone off limits
+device off limits
 unrequested
 → Fake LLM reply.
 ''',
       'odd-text': '''
-phone for C
+device for C
 unrequested
 → 📖 Hermes Commands
-phone for B
+device for B
 result for "/help; "Quote" [brackets] /slash — dash second line 日本語"
 → ok
 finished C
 finished B
-phone off limits
+device off limits
 ''',
       'background': '''
-phone for A
+device for A
 result for "Start the backup"
 → I started the backup.
 finished A
-phone off limits
+device off limits
 unrequested
 → The backup has finished.
 ''',
       'background-mid': '''
-phone for A
+device for A
 result for "Start the backup"
 → I started the backup.
 finished A
-phone off limits
-phone for B
+device off limits
+device for B
 result for "Find a train"
 → Reply X.
 finished B
-phone off limits
+device off limits
 unrequested
 → Reply Y.
 ''',
@@ -332,20 +332,20 @@ unrequested
 → I started the backup.
 unrequested
 → The backup is finished and verified.
-phone for B
+device for B
 result for "Check the weather"
 → Reply Z.
 finished B
-phone off limits
+device off limits
 ''',
       'failure': '''
-phone for A
-phone for B
+device for A
+device for B
 failure for "Find me a train to Porto; Also check the weather"
 → custom rejected this request as malformed, so the model didn't answer.
 finished A
 finished B
-phone off limits
+device off limits
 ''',
       'question': '''
 question
@@ -360,23 +360,23 @@ question
 → Which station?
 The choices are: Oriente; Santa Apolónia.
 withdrawn clarify
-phone for B
+device for B
 result for "Oriente. Also check the weather"
 → From Oriente at 9, and it is sunny.
 finished B
-phone off limits
+device off limits
 ''',
       'approval': '''
 approval
 approval of "rm -rf /tmp/apollo-t7-folder"
 withdrawn approval
 approval gone
-phone for B
+device for B
 result for "Yes; Also check the weather"
 → Fake LLM reply.
 finished Y
 finished B
-phone off limits
+device off limits
 ''',
       'stop': '''
 stop asked
@@ -386,22 +386,22 @@ finished B
 note
 → Hermes has stopped.
 finished stop
-phone for C
+device for C
 result for "What is the weather tomorrow?"
 → Tomorrow is sunny.
 finished C
-phone off limits
+device off limits
 ''',
       'stop-now': '''
 stop asked
 note
 → Hermes has stopped.
 finished stop
-phone for C
+device for C
 result for "What is the weather tomorrow?"
 → Tomorrow is sunny.
 finished C
-phone off limits
+device off limits
 ''',
       'stop-prompt': '''
 approval
@@ -414,35 +414,35 @@ note
 finished stop
 ''',
       'stop-queued': '''
-phone for A
+device for A
 result for "Find me a train to Porto"
 → Reply A.
 finished A
-phone off limits
-phone for B
+device off limits
+device for B
 stop asked
-phone off limits
+device off limits
 note
 → Hermes has stopped.
 finished stop
 note
 → Hermes no longer works on "Book ten tables".
 finished B
-phone for C
+device for C
 result for "What time is it?"
 → Reply C.
 finished C
-phone off limits
+device off limits
 ''',
       'stop-queued-file': '''
-phone for A
+device for A
 result for "Find me a train to Porto"
 → Reply A.
 finished A
-phone off limits
-phone for B
+device off limits
+device for B
 stop asked
-phone off limits
+device off limits
 note
 → Hermes has stopped.
 finished stop
@@ -452,18 +452,18 @@ finished D
 note
 → Hermes no longer works on "Book ten tables from this list".
 finished B
-phone for C
+device for C
 result for "What time is it?"
 → Reply C.
 finished C
-phone off limits
+device off limits
 ''',
       'stop-news-waiting': '''
-phone for A
+device for A
 result for "Start the backup"
 → I started the backup.
 finished A
-phone off limits
+device off limits
 stop asked
 note
 → Hermes no longer works on "Check the weather".
@@ -473,17 +473,17 @@ note
 finished stop
 ''',
       'reconnect': '''
-phone for A
-phone for B
-phone off limits
-phone for B
-phone for C
+device for A
+device for B
+device off limits
+device for B
+device for C
 result for "Find me a train to Porto; Also check the weather; And book a table"
 → Train, weather and table.
 finished A
 finished B
 finished C
-phone off limits
+device off limits
 ''',
     };
     for (final MapEntry(key: recording, value: expected) in outcomes.entries) {
