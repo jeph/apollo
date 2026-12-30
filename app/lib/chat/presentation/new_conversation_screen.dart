@@ -25,8 +25,16 @@ class const NewConversationScreen({
   final String? composerError,
   super.key,
 }) extends StatelessWidget {
+  bool hidesTopBar(BuildContext context) => ChatTopBar.isHidden(
+    MediaQuery.of(context),
+    below: ChatTopBar.newChatHeight,
+  );
+
   @override
   Widget build(BuildContext context) {
+    final header = hidesTopBar(context)
+        ? SizedBox(height: MediaQuery.paddingOf(context).top)
+        : ChatTopBar(onOpenMenu: onOpenMenu);
     return Scaffold(
       body: LayoutBuilder(
         builder: (context, constraints) {
@@ -39,7 +47,7 @@ class const NewConversationScreen({
                 child: const _AccentHalo(),
               ),
               ChatPane(
-                header: ChatTopBar(onOpenMenu: onOpenMenu),
+                header: header,
                 child: ChatConnectionOverlay(
                   snapshot: connectionSnapshot,
                   now: now,

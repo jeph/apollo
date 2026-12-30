@@ -143,6 +143,13 @@ class const ConversationScreen({
     );
   }
 
+  bool hidesTopBar(BuildContext context) => ChatTopBar.isHidden(
+    MediaQuery.of(context),
+    below: activePrompt == null
+        ? ChatTopBar.chatHeight
+        : ChatTopBar.promptHeight,
+  );
+
   @override
   State<ConversationScreen> createState() => _ConversationScreenState();
 }
@@ -646,15 +653,11 @@ class _ConversationScreenState()
     final title = card != null && name.isEmpty
         ? card.displayTitle
         : resolveConversationDisplayTitle(widget.conversation);
-    final media = MediaQuery.of(context);
-    final compactInput = ChatTopBar.compactInput(
-      media,
-      hasPrompt: widget.activePrompt != null,
-    );
+    final compactInput = widget.hidesTopBar(context);
     return Scaffold(
       body: ChatPane(
         header: compactInput
-            ? SizedBox(height: media.padding.top)
+            ? SizedBox(height: MediaQuery.paddingOf(context).top)
             : ChatTopBar(
                 onOpenMenu: onOpenMenu,
                 title: title,

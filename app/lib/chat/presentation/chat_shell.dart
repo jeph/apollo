@@ -664,12 +664,11 @@ class _ChatShellState() extends State<ChatShell> with WidgetsBindingObserver {
             onStartNewConversation: pane.child is NewConversationScreen
                 ? null
                 : controller.startNewConversation,
-            hidden:
-                pane.child is ConversationScreen &&
-                ChatTopBar.compactInput(
-                  MediaQuery.of(context),
-                  hasPrompt: controller.activePrompt != null,
-                ),
+            hidden: switch (pane.child) {
+              final NewConversationScreen screen => screen.hidesTopBar(context),
+              final ConversationScreen screen => screen.hidesTopBar(context),
+              _ => false,
+            },
             child: _ChatPageStack(
               depth: controller.previousPages.length,
               previous: controller.previousPages.lastOrNull,

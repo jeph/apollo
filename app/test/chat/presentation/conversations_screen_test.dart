@@ -1724,6 +1724,34 @@ void main() {
     );
 
     testWidgets(
+      'should show the whole line of a new chat above the keyboard of a phone '
+      'on its side',
+      (tester) async {
+        await launch(tester, const Size(780, 411));
+        tester.view.padding = const FakeViewPadding(top: 52);
+        await tester.enterText(input, 'Is my parcel here?');
+        await tester.pumpAndSettle();
+        final send = find.byTooltip('Send message');
+        final fieldSize = tester.getSize(input);
+        final sendSize = tester.getSize(send);
+
+        tester.view.viewInsets = const FakeViewPadding(bottom: 252);
+        await tester.pumpAndSettle();
+        final field = tester.getRect(input);
+        expect(field.size, fieldSize);
+        expect(tester.getSize(send), sendSize);
+        expect(field.top, greaterThan(52));
+        expect(field.bottom, lessThan(159));
+        expect(find.byTooltip('Expand sidebar'), findsNothing);
+
+        tester.view.viewInsets = FakeViewPadding.zero;
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Expand sidebar'), findsOneWidget);
+        expect(find.text('Is my parcel here?'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
       'should replace an open list route and keep chat clear of a hinge',
       (tester) async {
         await launch(tester, const Size(390, 600));

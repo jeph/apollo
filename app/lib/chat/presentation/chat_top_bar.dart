@@ -84,9 +84,13 @@ class const ChatTopBar({
   final VoidCallback? onStartNewConversation,
   super.key,
 }) extends StatelessWidget {
-  static bool compactInput(MediaQueryData media, {required bool hasPrompt}) =>
+  static const double chatHeight = 360;
+  static const double promptHeight = 440;
+  static const double newChatHeight = 240;
+
+  static bool isHidden(MediaQueryData media, {required double below}) =>
       media.viewInsets.bottom > 0 &&
-      media.size.height - media.viewInsets.bottom < (hasPrompt ? 440 : 360);
+      media.size.height - media.viewInsets.bottom < below;
 
   @override
   Widget build(BuildContext context) {
