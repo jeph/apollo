@@ -10,6 +10,7 @@ import 'package:apollo/appearance/presentation/apollo_settings_page.dart';
 import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
+import 'package:apollo/assistant/domain/birthday.dart';
 import 'package:apollo/assistant/domain/pip_bedtime.dart';
 import 'package:apollo/assistant/domain/pip_hat.dart';
 import 'package:apollo/assistant/domain/pip_hat_rotation.dart';
@@ -62,6 +63,7 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
   PipHat? _pipHat;
   PipHatRotation? _pipHatRotation;
   bool? _holidayOverride;
+  Birthday? _birthday;
   PipBedtime? _pipBedtime;
 
   @override
@@ -104,6 +106,7 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
         _bubbleStays = await widget.ports.bubble.isAlwaysShown();
         _pipHat = await widget.ports.bubble.pipHat();
         _pipHatRotation = await widget.ports.bubble.pipHatRotation();
+        _birthday = await widget.ports.bubble.birthday();
         _holidayOverride = await widget.ports.bubble.overridesHatOnHolidays();
         _pipBedtime = await widget.ports.bubble.pipBedtime();
         _maySeeScreen = await widget.ports.preferences.maySeeScreen();
@@ -180,6 +183,11 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
   Future<void> _saveHolidayOverride({required bool overrides}) async {
     await widget.ports.bubble.setOverridesHatOnHolidays(overrides: overrides);
     if (mounted) setState(() => _holidayOverride = overrides);
+  }
+
+  Future<void> _saveBirthday(Birthday? birthday) async {
+    await widget.ports.bubble.setBirthday(birthday);
+    if (mounted) setState(() => _birthday = birthday);
   }
 
   Future<void> _saveBedtime(PipBedtime bedtime) async {
@@ -276,6 +284,8 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
         onRotationChanged: _saveHatRotation,
         holidayOverride: holidayOverride,
         onHolidayOverrideChanged: _saveHolidayOverride,
+        birthday: _birthday,
+        onBirthdayChanged: _saveBirthday,
       ),
     ),
   );

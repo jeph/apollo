@@ -9,8 +9,10 @@ import 'package:apollo/appearance/presentation/apollo_search_field.dart';
 import 'package:apollo/appearance/presentation/apollo_setting_row.dart';
 import 'package:apollo/appearance/presentation/apollo_settings_page.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/assistant/domain/birthday.dart';
 import 'package:apollo/assistant/domain/pip_hat.dart';
 import 'package:apollo/assistant/domain/pip_hat_rotation.dart';
+import 'package:apollo/assistant/presentation/birthday_dialog.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/shared/wording.dart';
 import 'package:material_ui/material_ui.dart';
@@ -292,6 +294,8 @@ class const PipHatPage({
   required final bool holidayOverride,
   required final Future<void> Function({required bool overrides})
   onHolidayOverrideChanged,
+  required final Birthday? birthday,
+  required final Future<void> Function(Birthday? birthday) onBirthdayChanged,
   super.key,
 }) extends StatefulWidget {
   @override
@@ -306,6 +310,9 @@ class _PipHatPageState() extends State<PipHatPage> {
 
   late bool _holidayOverride = widget.holidayOverride;
   var _isHolidayUnsaved = false;
+
+  late Birthday? _birthday = widget.birthday;
+  var _isBirthdayUnsaved = false;
 
   /// The tile that couldn't be saved, or none of them for all hats at once.
   ({PipHat? tile})? _unsaved;
@@ -362,6 +369,25 @@ class _PipHatPageState() extends State<PipHatPage> {
         _isHolidayUnsaved = true;
       });
     }
+  }
+
+  Future<void> _chooseBirthday() async {
+    final choice = await showDialog<BirthdayChoice>(
+      context: context,
+      builder: (_) => BirthdayDialog(birthday: _birthday),
+    );
+    if (choice == null || !mounted) return;
+    var hasFailed = false;
+    try {
+      await widget.onBirthdayChanged(choice.birthday);
+    } on Exception {
+      hasFailed = true;
+    }
+    if (!mounted) return;
+    setState(() {
+      _isBirthdayUnsaved = hasFailed;
+      if (!hasFailed) _birthday = choice.birthday;
+    });
   }
 
   void _toggle(PipHat hat) {
@@ -427,7 +453,7 @@ class _PipHatPageState() extends State<PipHatPage> {
         (context, {required isSelected, required hasFailed, required choose}) =>
             _HatList(
               query: _query.text,
-              settings: [_intervalRow('Never'), _holidayRow()],
+              settings: [_intervalRow('Never'), _holidayRow(), _birthdayRow()],
               buildNone: () => ApolloChoiceRow(
                 choice: (
                   value: PipHat.none,
@@ -459,6 +485,7 @@ class _PipHatPageState() extends State<PipHatPage> {
       settings: [
         _intervalRow('Every ${_period(_rotation.every!)}'),
         _holidayRow(),
+        _birthdayRow(),
         ApolloSettingRow(
           icon: Icons.shuffle_rounded,
           title: picked == 0
@@ -506,6 +533,24 @@ class _PipHatPageState() extends State<PipHatPage> {
     trailing: ApolloSwitch(
       value: _holidayOverride,
       onChanged: (_) => _toggleHolidayOverride(),
+    ),
+  );
+
+  Widget _birthdayRow() => ApolloSettingRow(
+    icon: Icons.cake_outlined,
+    title: 'Birthday override',
+    description: switch (_birthday) {
+      null => 'Wear a birthday cake on your birthday',
+      final birthday => 'Wear a birthday cake on ${describeBirthday(birthday)}',
+    },
+    error: _isBirthdayUnsaved
+        ? 'Couldn’t save your birthday. Try again.'
+        : null,
+    onTap: _chooseBirthday,
+    trailing: Icon(
+      Icons.edit_outlined,
+      size: 20,
+      color: context.apolloColors.ink2,
     ),
   );
 }

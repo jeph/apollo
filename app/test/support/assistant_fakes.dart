@@ -5,6 +5,7 @@ import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
 import 'package:apollo/assistant/domain/auto_dismiss.dart';
+import 'package:apollo/assistant/domain/birthday.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/domain/last_assistant_view.dart';
 import 'package:apollo/assistant/domain/live_introduction.dart';
@@ -267,6 +268,8 @@ final class MemoryAssistantBubbleRepository
   bool savesHatRotation = true;
   bool holidayOverride = false;
   bool savesHolidayOverride = true;
+  Birthday? storedBirthday;
+  bool savesBirthday = true;
   PipBedtime bedtime = defaultPipBedtime;
   bool savesBedtime = true;
   final List<AssistantBubbleReport> reports = [];
@@ -301,6 +304,13 @@ final class MemoryAssistantBubbleRepository
       savesHolidayOverride
       ? holidayOverride = overrides
       : throw const FormatException();
+
+  @override
+  Future<Birthday?> birthday() async => storedBirthday;
+
+  @override
+  Future<void> setBirthday(Birthday? birthday) async =>
+      savesBirthday ? storedBirthday = birthday : throw const FormatException();
 
   @override
   Future<PipBedtime> pipBedtime() async => bedtime;

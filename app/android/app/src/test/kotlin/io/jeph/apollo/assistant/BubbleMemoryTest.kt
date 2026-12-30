@@ -3,6 +3,7 @@ package io.jeph.apollo.assistant
 import io.jeph.apollo.assistant.orb.Bedtime
 import io.jeph.apollo.assistant.orb.OrbMood
 import io.jeph.apollo.assistant.orb.pip.hat.PipHat
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -97,7 +98,55 @@ class BubbleMemoryTest {
                 mapOf("pip.hat" to "fez", "pip.hat.holidays" to false),
                 mapOf("pip.hat" to "fez", "pip.hat.holidays" to true),
                 mapOf("pip.hat" to "none", "pip.hat.holidays" to true)
-            ).map { BubbleMemory(it, todaysHat = PipHat.TURKEY).hat }
+            ).map { BubbleMemory(it, today = LocalDate.of(2026, 11, 26)).hat }
+        )
+    }
+
+    @Test
+    fun shouldWearTheCakeOnlyOnTheBirthdayWhateverTheUsualHat() {
+        val days = listOf("2026-03-06", "2026-03-07", "2026-03-08", "2027-03-07")
+
+        assertEquals(
+            mapOf(
+                "fez" to listOf(PipHat.FEZ, PipHat.CAKE, PipHat.FEZ, PipHat.CAKE),
+                "none" to listOf(null, PipHat.CAKE, null, PipHat.CAKE)
+            ),
+            listOf("fez", "none").associateWith { hat ->
+                val stored = mapOf("pip.hat" to hat, "pip.hat.birthday" to "--03-07")
+                days.map { BubbleMemory(stored, today = LocalDate.parse(it)).hat }
+            }
+        )
+    }
+
+    @Test
+    fun shouldWearTheCakeOnABirthdayThatIsAlsoAHoliday() {
+        val christmas = LocalDate.of(2026, 12, 25)
+
+        assertEquals(
+            listOf(PipHat.CAKE, PipHat.CAKE, PipHat.SANTA),
+            listOf(
+                mapOf("pip.hat.birthday" to "--12-25", "pip.hat.holidays" to true),
+                mapOf("pip.hat.birthday" to "--12-25", "pip.hat.holidays" to false),
+                mapOf("pip.hat.birthday" to "--12-24", "pip.hat.holidays" to true)
+            ).map { BubbleMemory(it, today = christmas).hat }
+        )
+    }
+
+    @Test
+    fun shouldCelebrateALeapDayOnceEveryYear() {
+        val stored = mapOf("pip.hat.birthday" to "--02-29")
+        val days = listOf(
+            "2027-02-27",
+            "2027-02-28",
+            "2027-03-01",
+            "2028-02-28",
+            "2028-02-29",
+            "2028-03-01"
+        )
+
+        assertEquals(
+            listOf("2027-02-28", "2028-02-29"),
+            days.filter { BubbleMemory(stored, LocalDate.parse(it)).hat == PipHat.CAKE }
         )
     }
 

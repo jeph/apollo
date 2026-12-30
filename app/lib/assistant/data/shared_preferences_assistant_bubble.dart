@@ -1,4 +1,5 @@
 import 'package:apollo/assistant/domain/assistant_bubble.dart';
+import 'package:apollo/assistant/domain/birthday.dart';
 import 'package:apollo/assistant/domain/pip_bedtime.dart';
 import 'package:apollo/assistant/domain/pip_hat.dart';
 import 'package:apollo/assistant/domain/pip_hat_rotation.dart';
@@ -11,6 +12,7 @@ const _pipHatKey = 'pip.hat';
 const _pipHatEveryKey = 'pip.hat.every';
 const _pipHatLeftOutKey = 'pip.hat.leftOut';
 const _pipHatHolidaysKey = 'pip.hat.holidays';
+const _pipHatBirthdayKey = 'pip.hat.birthday';
 const _pipAwakeKey = 'pip.awake';
 const _pipSleepyKey = 'pip.sleepy';
 const _pairedKey = 'paired';
@@ -21,6 +23,16 @@ const _newsPrefix = 'news.';
 
 String _encode(ChatNews news) =>
     '${news.at.millisecondsSinceEpoch}:${news.messageId ?? 0}';
+
+/// As Java's `MonthDay` has it, such as `--03-07`.
+String _encodeBirthday(Birthday birthday) =>
+    '--${'${birthday.month}'.padLeft(2, '0')}'
+    '-${'${birthday.day}'.padLeft(2, '0')}';
+
+Birthday _decodeBirthday(String stored) => (
+  month: int.parse(stored.substring(2, 4)),
+  day: int.parse(stored.substring(5)),
+);
 
 /// Android reads this file before Flutter runs, so its keys and values are
 /// known to `BubbleMemory` too.
@@ -86,6 +98,18 @@ final class SharedPreferencesAssistantBubble()
   @override
   Future<void> setOverridesHatOnHolidays({required bool overrides}) =>
       _preferences.setBool(_pipHatHolidaysKey, overrides);
+
+  @override
+  Future<Birthday?> birthday() async =>
+      switch (await _preferences.getString(_pipHatBirthdayKey)) {
+        null => null,
+        final stored => _decodeBirthday(stored),
+      };
+
+  @override
+  Future<void> setBirthday(Birthday? birthday) => birthday == null
+      ? _preferences.remove(_pipHatBirthdayKey)
+      : _preferences.setString(_pipHatBirthdayKey, _encodeBirthday(birthday));
 
   @override
   Future<PipBedtime> pipBedtime() async => (

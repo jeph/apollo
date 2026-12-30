@@ -57,7 +57,7 @@ internal fun AssistantBubble.opensToType(resume: Boolean, startsOver: Boolean) =
     (startsOver || showedNewChat) &&
         if (resume) look?.live == null && chat == null else !opensInLive
 
-private fun SharedPreferences.recall(day: LocalDate) = BubbleMemory(all, holidayHat(day))
+private fun SharedPreferences.recall(day: LocalDate) = BubbleMemory(all, day)
 
 private fun AssistantOrb.reach(hat: PipHat?) = if (isChangingHats) HAT_CHANGE_REACH else hat.reach
 

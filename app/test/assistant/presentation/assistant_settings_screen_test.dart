@@ -560,6 +560,134 @@ void main() {
       });
     });
 
+    group('Pip’s birthday cake', () {
+      Future<void> open(WidgetTester tester) async {
+        useWindowSize(const Size(400, 5000));
+        await pump(tester);
+        await tester.tap(find.text('Pip’s hat'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Birthday override'));
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> pick(WidgetTester tester, String label, String value) async {
+        await tester.tap(find.byKey(ValueKey(label)));
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text(value).hitTestable(),
+          100,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.tap(find.text(value).hitTestable());
+        await tester.pumpAndSettle();
+      }
+
+      bool canSave(WidgetTester tester) => tester
+          .widget<TextButton>(find.widgetWithText(TextButton, 'Save'))
+          .enabled;
+
+      for (final every in [null, Duration.zero]) {
+        testWidgets('should be saved and shown while Pip '
+            '${every == null ? 'keeps its hat' : 'changes hats'}', (
+          tester,
+        ) async {
+          bubble.hatRotation = (every: every, leftOut: {});
+          await open(tester);
+          expect(find.text('Remove'), findsNothing);
+          expect(canSave(tester), isFalse);
+
+          await pick(tester, 'Month', 'March');
+          expect(canSave(tester), isFalse);
+          await pick(tester, 'Day', '7');
+          await tester.tap(find.text('Save'));
+          await tester.pumpAndSettle();
+          expect(bubble.storedBirthday, (month: 3, day: 7));
+          await tester.tap(find.byTooltip('Back'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Pip’s hat'));
+          await tester.pumpAndSettle();
+
+          expect(find.text('Wear a birthday cake on March 7'), findsOneWidget);
+        });
+      }
+
+      testWidgets('should ask for another day in a month without that one', (
+        tester,
+      ) async {
+        bubble.storedBirthday = (month: 3, day: 31);
+        await open(tester);
+
+        await pick(tester, 'Month', 'April');
+        expect(canSave(tester), isFalse);
+        await pick(tester, 'Day', '30');
+        await tester.tap(find.text('Save'));
+        await tester.pumpAndSettle();
+
+        expect(bubble.storedBirthday, (month: 4, day: 30));
+      });
+
+      testWidgets('should take a leap day and say when it is celebrated', (
+        tester,
+      ) async {
+        bubble.storedBirthday = (month: 1, day: 29);
+        await open(tester);
+        expect(find.textContaining('February 28'), findsNothing);
+
+        await pick(tester, 'Month', 'February');
+        expect(find.textContaining('February 28'), findsOneWidget);
+        await tester.tap(find.text('Save'));
+        await tester.pumpAndSettle();
+
+        expect(bubble.storedBirthday, (month: 2, day: 29));
+      });
+
+      testWidgets('should be removed', (tester) async {
+        bubble.storedBirthday = (month: 3, day: 7);
+        await open(tester);
+
+        await tester.tap(find.text('Remove'));
+        await tester.pumpAndSettle();
+
+        expect(bubble.storedBirthday, isNull);
+        expect(
+          find.text('Wear a birthday cake on your birthday'),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('should stay as it was when cancelled', (tester) async {
+        bubble.storedBirthday = (month: 3, day: 7);
+        await open(tester);
+
+        await pick(tester, 'Month', 'May');
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+
+        expect(bubble.storedBirthday, (month: 3, day: 7));
+      });
+
+      testWidgets('should say when it is not saved and keep the old one', (
+        tester,
+      ) async {
+        bubble
+          ..storedBirthday = (month: 3, day: 7)
+          ..savesBirthday = false;
+        await open(tester);
+
+        await tester.tap(find.text('Remove'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Couldn’t save your birthday. Try again.'),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('Birthday override'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('March'), findsOneWidget);
+        expect(find.text('7'), findsOneWidget);
+      });
+    });
+
     group('Pip’s random hats', () {
       Future<void> open(WidgetTester tester) async {
         useWindowSize(const Size(400, 5000));

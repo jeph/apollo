@@ -1,3 +1,4 @@
+import 'package:apollo/assistant/domain/birthday.dart';
 import 'package:apollo/assistant/domain/pip_bedtime.dart';
 import 'package:apollo/assistant/domain/pip_hat.dart';
 import 'package:apollo/assistant/domain/pip_hat_rotation.dart';
@@ -39,6 +40,11 @@ abstract interface class AssistantBubbleRepository() {
   Future<bool> overridesHatOnHolidays();
 
   Future<void> setOverridesHatOnHolidays({required bool overrides});
+
+  /// When Pip wears the birthday cake, also if that is a holiday.
+  Future<Birthday?> birthday();
+
+  Future<void> setBirthday(Birthday? birthday);
 
   Future<PipBedtime> pipBedtime();
 

@@ -13,17 +13,17 @@ class HatChangerTest {
     private val prepared = mutableListOf<PipHat>()
     private var now = 1_700_000_000_000L
     private var today = LocalDate.of(2026, 12, 23)
-    private var todaysHat: PipHat? = null
-    private val worn get() = BubbleMemory(stored, todaysHat).hat
+    private var rememberedDay = today
+    private val worn get() = BubbleMemory(stored, rememberedDay).hat
     private val changer: HatChanger = HatChanger(
-        recall = { BubbleMemory(stored, holidayHat(it)) },
-        rotation = { BubbleMemory(stored, todaysHat).hatRotation },
+        recall = { BubbleMemory(stored, it) },
+        rotation = { BubbleMemory(stored, rememberedDay).hatRotation },
         prepare = prepared::add,
         wear = { hat, now ->
             stored["pip.hat"] = hat.name.lowercase()
             stored["pip.hat.changed"] = now
         },
-        onNewDay = { todaysHat = holidayHat(changer.day) },
+        onNewDay = { rememberedDay = changer.day },
         random = Random(7),
         clock = { now },
         today = { today }
@@ -331,6 +331,44 @@ class HatChangerTest {
         today = LocalDate.of(2026, 12, 26)
         changer.assistantOpens(isSeen = false)
         assertTrue(worn != PipHat.SANTA && worn != PipHat.FEZ)
+    }
+
+    @Test
+    fun shouldWearTheCakeOnABirthdayInPlaceOfRandomHatsEvenIfItIsLeftOut() {
+        stored += mapOf(
+            "pip.hat.every" to 0L,
+            "pip.hat.leftOut" to "cake",
+            "pip.hat.birthday" to "--03-07"
+        )
+        today = LocalDate.of(2027, 3, 7)
+
+        repeat(3) {
+            changer.assistantOpens(isSeen = false)
+            changer.prepareNext()
+            assertEquals(PipHat.CAKE, worn)
+        }
+        assertEquals(emptyList<PipHat>(), prepared)
+
+        today = LocalDate.of(2027, 3, 8)
+        changer.assistantOpens(isSeen = false)
+        assertTrue(worn != PipHat.CAKE && worn != PipHat.FEZ)
+    }
+
+    @Test
+    fun shouldSwapTheHatOfAHolidayForTheCakeOnABirthdayInBetween() {
+        stored += mapOf("pip.hat.holidays" to true, "pip.hat.birthday" to "--12-25")
+
+        val hats = listOf(24, 25, 26).map { day ->
+            today = LocalDate.of(2026, 12, day)
+            val announced = changer.prepareAnother()
+            changer.changeIfDue()
+            announced to worn
+        }
+
+        assertEquals(
+            listOf(true to PipHat.SANTA, true to PipHat.CAKE, true to PipHat.FEZ),
+            hats
+        )
     }
 
     @Test

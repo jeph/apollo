@@ -100,6 +100,28 @@ void main() {
       expect(await stored(), {'pip.hat.holidays': true});
     });
 
+    for (final (birthday, day) in [
+      ((month: 3, day: 7), '--03-07'),
+      ((month: 12, day: 25), '--12-25'),
+      ((month: 2, day: 29), '--02-29'),
+    ]) {
+      test('should leave Android the birthday $day', () async {
+        await bubble.setBirthday(birthday);
+
+        expect(await bubble.birthday(), birthday);
+        expect(await stored(), {'pip.hat.birthday': day});
+      });
+    }
+
+    test('should have no birthday until it is set and once removed', () async {
+      expect(await bubble.birthday(), isNull);
+      await bubble.setBirthday((month: 3, day: 7));
+      await bubble.setBirthday(null);
+
+      expect(await bubble.birthday(), isNull);
+      expect(await stored(), isEmpty);
+    });
+
     test('should let Pip sleep after a while unless told otherwise', () async {
       expect(await bubble.pipBedtime(), defaultPipBedtime);
     });
@@ -212,6 +234,7 @@ void main() {
           leftOut: {PipHat.santa},
         ));
         await bubble.setOverridesHatOnHolidays(overrides: true);
+        await bubble.setBirthday((month: 3, day: 7));
         await bubble.setPipBedtime(defaultPipBedtime);
         await report({'lunch': _news(1000, 7)}, needsAnswer: true);
         await SharedPreferencesAsync().setBool('pinned', true);
@@ -223,6 +246,7 @@ void main() {
           'pip.hat.every': 60,
           'pip.hat.leftOut': 'santa',
           'pip.hat.holidays': true,
+          'pip.hat.birthday': '--03-07',
           'pip.awake': 3,
           'pip.sleepy': 5,
         });
