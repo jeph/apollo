@@ -55,8 +55,10 @@ class HermesTurnHookBridge:
     def __init__(
         self,
         *,
+        detached_fork_origin: Callable[[], str],
         session_env_reader: Callable[[str], str | None] = read_hermes_session_env,
     ) -> None:
+        self._detached_fork_origin = detached_fork_origin
         self._session_env_reader = session_env_reader
         self._lock = threading.Lock()
         self._running_agent: Callable[[str], object | None] | None = None
@@ -305,6 +307,10 @@ class HermesTurnHookBridge:
         return self._conversation_id()
 
     def _conversation_id(self) -> str | None:
+        # Hermes runs reviews and side questions on copies of a chat's agent, whose
+        # events carry the chat's ID but belong to none of its turns.
+        if self._detached_fork_origin():
+            return None
         return hermes_tool.apollo_conversation(self._session_env_reader)
 
 

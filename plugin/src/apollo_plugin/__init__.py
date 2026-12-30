@@ -493,7 +493,9 @@ def _compose_surfaces(
         random_bytes=secrets.token_bytes,
         relay_resolver=_resolve_relay,
     )
-    turn_hook_bridge = hermes_turn_hooks.HermesTurnHookBridge()
+    turn_hook_bridge = hermes_turn_hooks.HermesTurnHookBridge(
+        detached_fork_origin=api.detached_fork_origin
+    )
     composition_ctx = _CompositionContext(
         hermes_home=hermes_home,
         api=api,

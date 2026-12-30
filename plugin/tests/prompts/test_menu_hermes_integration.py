@@ -250,7 +250,9 @@ async def _build_menu_harness() -> tuple[
         return dataclasses.replace(
             stubs.RUNTIME,
             chat_service=chat_service,
-            turn_hook_bridge=hermes_turn_hooks.HermesTurnHookBridge(),
+            turn_hook_bridge=hermes_turn_hooks.HermesTurnHookBridge(
+                detached_fork_origin=str
+            ),
             prompt_service=prompt_service,
             prompt_bridge=prompt_bridge,
         )

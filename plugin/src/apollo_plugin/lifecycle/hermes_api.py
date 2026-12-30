@@ -32,6 +32,7 @@ class HermesApi:
     version: str
     persistence: hermes_persistence.Persistence
     commands: commands.HermesCommandSymbols
+    detached_fork_origin: Callable[[], str]
 
 
 def _module(name: str) -> ModuleType:
@@ -137,6 +138,9 @@ def load() -> HermesApi:
                 iter_plugin_command_entries=_method(
                     registry, "_iter_plugin_command_entries"
                 ),
+            ),
+            detached_fork_origin=_method(
+                _module("agent.turn_facade"), "detached_fork_origin"
             ),
         )
     except (AttributeError, TypeError) as exc:

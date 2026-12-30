@@ -160,7 +160,9 @@ class _Harness:
             return dataclasses.replace(
                 stubs.RUNTIME,
                 chat_service=chat_svc,
-                turn_hook_bridge=hermes_turn_hooks.HermesTurnHookBridge(),
+                turn_hook_bridge=hermes_turn_hooks.HermesTurnHookBridge(
+                    detached_fork_origin=str
+                ),
                 prompt_service=self.prompt_service,
                 prompt_bridge=self.bridge,
                 scheduler=self.flush_scheduler,

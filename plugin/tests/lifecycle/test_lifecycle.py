@@ -173,6 +173,7 @@ def hermes_modules(
         "persistence.authority.admissions",
         AdmissionRepository=types.SimpleNamespace(list=unexpected),
     )
+    install("agent.turn_facade", detached_fork_origin=str)
     install("gateway.session_ingress_media", native_inputs_root=unexpected)
     install("hermes_constants", get_hermes_home=lambda: tmp_path)
     install(
@@ -205,6 +206,7 @@ class TestRegister:
             ("persistence.conversation.sessions", "SessionQuery"),
             ("gateway.session_ingress_media", "native_inputs_root"),
             ("hermes_cli.commands", "CommandDef.describe"),
+            ("agent.turn_facade", "detached_fork_origin"),
         ],
     )
     def test_should_name_the_missing_hermes_capability_before_registration(
@@ -251,10 +253,11 @@ class TestRegister:
             on_tool_start=lambda *call: tool_starts.append(call)
         )
         connected_bridge = hermes_turn_hooks.HermesTurnHookBridge(
+            detached_fork_origin=str,
             session_env_reader={
                 "HERMES_SESSION_PLATFORM": "apollo",
                 "HERMES_SESSION_CHAT_ID": "conv-1",
-            }.get
+            }.get,
         )
         connected_bridge.bind(asyncio.get_running_loop(), sink)
         connected_adapter = types.SimpleNamespace(turn_hook_bridge=connected_bridge)
@@ -343,7 +346,9 @@ class TestRegister:
             return done
 
         connected_adapter = types.SimpleNamespace(
-            turn_hook_bridge=hermes_turn_hooks.HermesTurnHookBridge(),
+            turn_hook_bridge=hermes_turn_hooks.HermesTurnHookBridge(
+                detached_fork_origin=str
+            ),
             look_at_screen=look_at_screen,
             control_android=control_android,
         )

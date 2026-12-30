@@ -299,7 +299,9 @@ def _create_test_adapter(
             session=fake_session,
             chat_service=chat_service,
             stop_anchor_id_factory=_next_stop_anchor,
-            turn_hook_bridge=hermes_turn_hooks.HermesTurnHookBridge(),
+            turn_hook_bridge=hermes_turn_hooks.HermesTurnHookBridge(
+                detached_fork_origin=str
+            ),
             close_resources=_close,
             screens=screens,
             android_control=android_control,

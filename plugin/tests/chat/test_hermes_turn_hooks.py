@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import threading
 import types
 
@@ -119,7 +120,8 @@ def _bound_bridge(
 ) -> tuple[hermes_turn_hooks.HermesTurnHookBridge, _RecordingTurnHookSink]:
     sink = _RecordingTurnHookSink()
     bridge = hermes_turn_hooks.HermesTurnHookBridge(
-        session_env_reader=_apollo_env(conversation_id).get
+        detached_fork_origin=str,
+        session_env_reader=_apollo_env(conversation_id).get,
     )
     bridge.bind(asyncio.get_running_loop(), sink)
     return bridge, sink
@@ -132,7 +134,9 @@ class TestHermesTurnHookBridge:
         sink = _RecordingTurnHookSink()
         agent = types.SimpleNamespace(_current_turn_id="draw", _stream_callback=None)
         env = {"HERMES_SESSION_KEY": "session", **_apollo_env("trip")}
-        bridge = hermes_turn_hooks.HermesTurnHookBridge(session_env_reader=env.get)
+        bridge = hermes_turn_hooks.HermesTurnHookBridge(
+            detached_fork_origin=str, session_env_reader=env.get
+        )
         bridge.bind(
             asyncio.get_running_loop(), sink, running_agent={"session": agent}.get
         )
@@ -268,7 +272,8 @@ class TestHermesTurnHookBridge:
     ) -> None:
         sink = _RecordingTurnHookSink()
         bridge = hermes_turn_hooks.HermesTurnHookBridge(
-            session_env_reader=_apollo_env("conv-thread").get
+            detached_fork_origin=str,
+            session_env_reader=_apollo_env("conv-thread").get,
         )
         bridge.handle_stream_delta(
             surface="apollo",
@@ -420,6 +425,50 @@ class TestHermesTurnHookBridge:
             ),
         ]
 
+    @pytest.mark.parametrize(
+        "side_work",
+        ["background_review", "refine_review", "side_question", "plugin_fork:notes"],
+    )
+    async def test_should_report_only_the_live_turn_while_hermes_does_side_work(
+        self, side_work: str
+    ) -> None:
+        origin = contextvars.ContextVar("origin", default="")
+        sink = _RecordingTurnHookSink()
+        bridge = hermes_turn_hooks.HermesTurnHookBridge(
+            detached_fork_origin=origin.get,
+            session_env_reader=_apollo_env("trip").get,
+        )
+        bridge.bind(asyncio.get_running_loop(), sink)
+
+        for turn_id, turn_origin in (("side", side_work), ("live", "")):
+            origin.set(turn_origin)
+            bridge.handle_pre_api_request(
+                platform="apollo",
+                turn_id=turn_id,
+                conversation_history=[{"role": "user", "content": "Any trains?"}],
+            )
+            bridge.handle_stream_delta(
+                surface="apollo", turn_id=turn_id, delta="Yes", kind="text"
+            )
+            bridge.handle_tool_start(tool_name="memory", turn_id=turn_id)
+            bridge.handle_stream_end(
+                surface="apollo", turn_id=turn_id, finished=False, error="cut off"
+            )
+            bridge.handle_api_request_error(
+                platform="apollo", turn_id=turn_id, error={"message": "overloaded"}
+            )
+            bridge.handle_post_api_request(
+                platform="apollo", turn_id=turn_id, api_call_count=1
+            )
+        await asyncio.sleep(0)
+
+        assert sink.injected == [("trip", (), "live")]
+        assert sink.deltas == [("trip", "Yes", "live")]
+        assert [start.turn_id for _, start in sink.tool_starts] == ["live"]
+        assert sink.stream_ends == [("trip", False, "cut off", "live", None)]
+        assert [failure.turn_id for _, failure in sink.api_errors] == ["live"]
+        assert sink.api_successes == [("trip", "live", 1)]
+
     async def test_should_forward_post_api_request_only_for_apollo_platform(
         self,
     ) -> None:
@@ -547,7 +596,8 @@ class TestHermesTurnHookBridge:
         sink = _RecordingTurnHookSink()
         env_values: dict[str, str] = {}
         bridge = hermes_turn_hooks.HermesTurnHookBridge(
-            session_env_reader=env_values.get
+            detached_fork_origin=str,
+            session_env_reader=env_values.get,
         )
         bridge.bind(asyncio.get_running_loop(), sink)
 
