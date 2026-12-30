@@ -69,6 +69,12 @@ internal fun Map<String, Number>.toOrbPlace() = OrbPlace(
     getValue("diameter").toFloat()
 )
 
+internal fun OrbPlace.toMap() = mapOf(
+    "centerX" to centerX.toDouble(),
+    "centerY" to centerY.toDouble(),
+    "diameter" to diameter.toDouble()
+)
+
 private fun liveLook(name: String) = when (name) {
     "resultNext" -> LiveLook.RESULT_NEXT
     else -> LiveLook.valueOf(name.uppercase(Locale.ROOT))

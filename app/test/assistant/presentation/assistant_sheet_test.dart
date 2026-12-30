@@ -274,6 +274,86 @@ void main() {
     });
   });
 
+  group('The bubble of a closing sheet', () {
+    const held = (centerX: 300.0, centerY: 400.0, diameter: 60.0);
+    final picture = find.byWidgetPredicate(
+      (widget) => widget is LivingBubble && widget.texture != null,
+    );
+
+    void raiseKeyboard(WidgetTester tester, double height) =>
+        tester.view.viewInsets = FakeViewPadding(bottom: height);
+
+    /// The events of the assistant come from outside the test's fake time.
+    Future<void> showFrame(WidgetTester tester) async {
+      await tester.pump();
+      await tester.runAsync(pumpEventQueue);
+    }
+
+    testWidgets('should stay where Android draws it while the sheet follows '
+        'the keyboard', (tester) async {
+      raiseKeyboard(tester, 300);
+      await open(tester);
+      final sheetBefore = tester.getCenter(bubble);
+      platform.emit(const AssistantLeaving(held));
+
+      raiseKeyboard(tester, 200);
+      await tester.pump();
+
+      expect(tester.getCenter(bubble).dy, sheetBefore.dy + 100);
+      expect(
+        tester.getRect(picture),
+        Rect.fromCircle(center: const Offset(300, 400), radius: 30),
+      );
+      await settle(tester);
+    });
+
+    testWidgets('should only be given back once Flutter has drawn the sheet '
+        'without it', (tester) async {
+      await open(tester);
+      platform.emit(const AssistantLeaving(held));
+
+      await showFrame(tester);
+      expect(picture, findsOneWidget);
+      await showFrame(tester);
+      expect(picture, findsNothing);
+      await showFrame(tester);
+      expect(platform.givebacks, 0);
+      await showFrame(tester);
+      expect(platform.givebacks, 1);
+    });
+
+    testWidgets('should return to its seat when the assistant opens again', (
+      tester,
+    ) async {
+      await open(tester);
+      platform.emit(const AssistantLeaving(held));
+      await tester.pump();
+
+      platform.emit(const AssistantOpened(resume: true));
+      await settle(tester);
+
+      expect(
+        tester.getCenter(picture),
+        offsetMoreOrLessEquals(tester.getCenter(bubble)),
+      );
+      expect(platform.givebacks, 0);
+    });
+
+    testWidgets('should bring the sheet back up when the assistant opens '
+        'again after a drag', (tester) async {
+      await open(tester);
+      final before = tester.getCenter(bubble);
+      await tester.drag(find.byType(TextField), const Offset(0, 180));
+      platform.emit(const AssistantLeaving(held));
+      await tester.pump(const Duration(milliseconds: 50));
+
+      platform.emit(const AssistantOpened(resume: true));
+      await settle(tester);
+
+      expect(tester.getCenter(bubble), offsetMoreOrLessEquals(before));
+    });
+  });
+
   group('The flight of the bubble', () {
     Future<void> openFromTheEdge(WidgetTester tester) {
       tester.view

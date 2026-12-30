@@ -57,7 +57,7 @@ internal class AssistantSheet(
         container.addView(orb.view)
     }
 
-    val handover = SheetHandover(container, orb)
+    val handover = SheetHandover(container, orb) { assistant.openings.leaving(it) }
     private val card get() = handover.card
 
     fun open(resume: Boolean) {
@@ -73,7 +73,6 @@ internal class AssistantSheet(
     }
 
     private fun appear(resume: Boolean, startsOver: Boolean) {
-        landing = false
         assistant.bubble.hats.assistantOpens()
         if (!resume) assistant.bubble.pinned = false
         val waiting = orb.place ?: assistant.bubble.place
@@ -89,6 +88,8 @@ internal class AssistantSheet(
         container.afterFrame {
             if (!assistant.openings.open) return@afterFrame
             visible = true
+            // Until now, the bubble's window may still be there from a landing, and stays empty.
+            landing = false
             app.refreshBubbles()
             // The window manager takes a removed bubble off the screen a few frames later.
             container.afterFrames(LATCHING_FRAMES) {
@@ -122,7 +123,7 @@ internal class AssistantSheet(
     private fun leave(keepsBubble: Boolean) {
         val card = card
         val dock = if (keepsBubble && assistant.bubble.kept) assistant.bubble.dock else null
-        val from = handover.seat ?: orb.place
+        val from = handover.place
         // In a call, the row of the sheet has other places.
         if (assistant.bubble.look?.live == null) {
             handover.seat?.let(assistant.bubble::rememberSeat)

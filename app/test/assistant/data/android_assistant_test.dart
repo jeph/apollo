@@ -404,6 +404,18 @@ void main() {
       ]);
     });
 
+    test('should deliver where the bubble is when the sheet closes', () async {
+      await send('leaving', {
+        'centerX': 819.0,
+        'centerY': 1110.5,
+        'diameter': 136.5,
+      });
+
+      expect(events, const [
+        AssistantLeaving((centerX: 819, centerY: 1110.5, diameter: 136.5)),
+      ]);
+    });
+
     test('should deliver what the user did with the bubble', () async {
       await send('gesture', 'toggleMute');
       await send('gesture', 'openChat');

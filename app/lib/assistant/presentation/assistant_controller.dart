@@ -135,6 +135,7 @@ final class AssistantController({
   bool _isDisposed = false;
 
   bool _isOpen = false;
+  OrbPlace? _heldBubble;
 
   /// False once the gesture opened the assistant, until something is asked or
   /// answered, or another chat joins the row.
@@ -198,6 +199,9 @@ final class AssistantController({
   Stream<AssistantAppRequest> get appRequests => _appRequests.stream;
 
   bool get isOpen => _isOpen;
+
+  /// Where the bubble waits for Android while the sheet closes, or null.
+  OrbPlace? get heldBubble => _heldBubble;
 
   bool get isPaired => _isPaired();
 
@@ -419,6 +423,8 @@ final class AssistantController({
 
   Future<void> showFlight(OrbPlace place) =>
       _request(() => _platform.showFlight(place));
+
+  Future<void> giveBack() => _request(_platform.giveBack);
 
   Future<void> touchBubble() => _request(_platform.touchBubble);
 
@@ -795,6 +801,7 @@ final class AssistantController({
         :final startsOver,
         :final conversationId,
       ):
+        _heldBubble = null;
         final keepsCall = isChatOn && resume;
         if (keepsCall) {
           _showLiveChat();
@@ -806,7 +813,11 @@ final class AssistantController({
           startsOver: startsOver,
           conversationId: opensLiveChat || keepsCall ? null : conversationId,
         );
+      case AssistantLeaving(:final bubble):
+        _heldBubble = bubble;
+        _changed();
       case AssistantClosed():
+        _heldBubble = null;
         _isOpen = false;
         _offersScreenAccess = false;
         _changed();

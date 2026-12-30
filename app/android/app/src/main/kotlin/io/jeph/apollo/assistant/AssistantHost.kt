@@ -128,7 +128,7 @@ internal class AssistantHost(private val app: ApolloApplication) {
                 reply.success(null)
             }
 
-            "enter", "takeOver", "showFlight", "touchBubble" ->
+            "enter", "takeOver", "showFlight", "touchBubble", "giveBack" ->
                 openSheet?.handover?.handle(call, reply) ?: reply.unavailable()
 
             "close", "dismiss", "openSheet", "openApp", "openAppSettings" -> switch(

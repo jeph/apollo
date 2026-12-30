@@ -51,6 +51,9 @@ class _AssistantSheetState()
   // How long the sheet waits for the keyboard, so that both move as one.
   static const _keyboardWait = Duration(milliseconds: 250);
 
+  /// Flutter prepares no more frames than this before it has drawn the first.
+  static const _framesAhead = 2;
+
   final GlobalKey _moving = GlobalKey();
   final GlobalKey _seat = GlobalKey();
   final GlobalKey _bubble = GlobalKey();
@@ -66,11 +69,9 @@ class _AssistantSheetState()
   Timer? _waitingForKeyboard;
   double _keyboardBefore = 0;
   bool _typesWithoutLive = false;
-  double _reportedSlide = 0;
   bool _reportsFlight = false;
-
-  /// Where the bubble waits for Android once the user has let go of the sheet.
-  double? _pinnedSlide;
+  OrbPlace? _heldBubble;
+  bool _hasGivenBack = false;
 
   AssistantController get _controller => widget.controller;
 
@@ -147,10 +148,7 @@ class _AssistantSheetState()
   }
 
   void _followController() {
-    if (_pinnedSlide != null && _controller.isOpen) {
-      _pinnedSlide = null;
-      _slideIn();
-    }
+    if (_heldBubble != _controller.heldBubble) _followHeldBubble();
     final switched = _chat != _controller.chat;
     final asked = _asked != _controller.asked;
     final wasTyping = _focus.hasFocus && _keyboard > 0;
@@ -175,6 +173,31 @@ class _AssistantSheetState()
     }
   }
 
+  void _followHeldBubble() {
+    final held = _controller.heldBubble;
+    setState(() {
+      _heldBubble = held;
+      _hasGivenBack = false;
+    });
+    if (held != null) {
+      unawaited(_giveBack(held));
+    } else if (_controller.isOpen) {
+      _slideIn();
+    }
+  }
+
+  Future<void> _giveBack(OrbPlace held) async {
+    // Android draws its own bubble by the end of this frame.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || _heldBubble != held) return;
+    setState(() => _hasGivenBack = true);
+    for (var frame = 0; frame <= _framesAhead; frame++) {
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    if (!mounted || _heldBubble != held) return;
+    await _controller.giveBack();
+  }
+
   /// Gives the text field of another chat its own focus. It would not hear of a
   /// focus that was there before it.
   void _replaceFocus() {
@@ -187,8 +210,7 @@ class _AssistantSheetState()
   void _reportPlaces(Duration _) {
     if (!mounted) return;
     WidgetsBinding.instance.addPostFrameCallback(_reportPlaces);
-    if (_pinnedSlide != null) return;
-    _reportedSlide = _remainingSlide;
+    if (_heldBubble != null) return;
     _controller.layout(coversNavigationBar: !_floats, seat: _placeOf(_seat));
     if (_reportsFlight) _reportFlight();
   }
@@ -263,7 +285,6 @@ class _AssistantSheetState()
         velocity > _closingVelocity ||
         (velocity > -_closingVelocity && _position.value < _closingPosition);
     if (closes) {
-      _pinnedSlide = _reportedSlide;
       final speed = velocity / _slideDistance;
       _position.animateWith(FrictionSimulation(_drag, _position.value, -speed));
       _close();
@@ -340,6 +361,8 @@ class _AssistantSheetState()
                 bottom: bottom + AssistantSheetControls.height,
                 child: const _Notices(),
               ),
+              if (_heldBubble case final place? when !_hasGivenBack)
+                HeldBubble(texture: _entrance?.bubble, place: place),
             ],
           ),
         ),
@@ -356,7 +379,7 @@ class _AssistantSheetState()
     final showsRow = maxSize.height >= rowHeight + _minCardHeight;
     final cardHeight = maxSize.height - (showsRow ? rowHeight : 0);
     final livingBubble = LivingBubble(
-      texture: _entrance?.bubble,
+      texture: _heldBubble == null ? _entrance?.bubble : null,
       diameter: AssistantRowCircle.size,
     );
     return GestureDetector(
@@ -380,7 +403,6 @@ class _AssistantSheetState()
                   from: _origin,
                   slide: _position,
                   slideDistance: () => _remainingSlide,
-                  pinnedAt: () => _pinnedSlide,
                   child: KeyedSubtree(key: _bubble, child: livingBubble),
                 ),
                 draggedBubble: livingBubble,

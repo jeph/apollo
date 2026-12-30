@@ -365,6 +365,8 @@ final class AssistantLive({
         } else if (_isOn) {
           hangUp();
         }
+      case AssistantLeaving():
+        break;
       case AssistantClosed():
         // Nothing listens yet, so whoever closes the card has given up.
         if (_isPreparing || _connecting != null) hangUp();

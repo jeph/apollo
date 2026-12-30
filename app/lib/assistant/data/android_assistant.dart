@@ -126,6 +126,9 @@ final class AndroidAssistant(final MethodChannel _channel)
       _invoke('showFlight', _placeMap(place));
 
   @override
+  Future<void> giveBack() => _invoke('giveBack');
+
+  @override
   Future<void> touchBubble() => _invoke('touchBubble');
 
   @override
@@ -172,6 +175,10 @@ final class AndroidAssistant(final MethodChannel _channel)
         _reportOpening(resume, startsOver, chat);
       case ('opened', {'open': false}):
         _events.add(const AssistantRequestedInApp());
+      case ('leaving', final Map<Object?, Object?> place):
+        if (_place(place) case final bubble?) {
+          _events.add(AssistantLeaving(bubble));
+        }
       case ('closed', null):
         _events.add(const AssistantClosed());
       case ('dismissed', null):

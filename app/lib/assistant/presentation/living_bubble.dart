@@ -33,6 +33,27 @@ class const LivingBubble({
   );
 }
 
+/// The bubble at a [place] on the screen, in physical pixels, whatever the
+/// sheet around it does. It has to be in a [Stack] that covers the screen.
+class const HeldBubble({
+  required final int? texture,
+  required final OrbPlace place,
+  super.key,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    final diameter = place.diameter / ratio;
+    return Positioned(
+      left: place.centerX / ratio - diameter / 2,
+      top: place.centerY / ratio - diameter / 2,
+      width: diameter,
+      height: diameter,
+      child: LivingBubble(texture: texture, diameter: diameter),
+    );
+  }
+}
+
 /// Lets its child fly in from [from], a place on the screen in logical pixels,
 /// while the sheet around it still has to rise by the distance [slide] tells.
 class const BubbleFlight({
@@ -40,9 +61,6 @@ class const BubbleFlight({
   required final OrbPlace? from,
   required final Animation<double> slide,
   required final double Function() slideDistance,
-
-  /// Keeps the child where it was at this distance while the sheet moves on.
-  required final double? Function() pinnedAt,
   required final Widget child,
   super.key,
 }) extends StatefulWidget {
@@ -80,8 +98,6 @@ class _BubbleFlightState() extends State<BubbleFlight> {
       from: widget.from,
       place: _place,
       slide: widget.slide,
-      slideDistance: widget.slideDistance,
-      pinnedAt: widget.pinnedAt,
     ),
     children: [widget.child],
   );
@@ -95,8 +111,6 @@ class _FlightDelegate({
   required final Offset Function(OrbPlace from, double across, double along)
   place,
   required Animation<double> slide,
-  required final double Function() slideDistance,
-  required final double? Function() pinnedAt,
 }) extends FlowDelegate {
   this : super(repaint: Listenable.merge([flight, slide]));
 
@@ -105,12 +119,6 @@ class _FlightDelegate({
 
   @override
   void paintChildren(FlowPaintingContext context) {
-    if (pinnedAt() case final pinned?) {
-      return context.paintChild(
-        0,
-        transform: Matrix4.translationValues(0, pinned - slideDistance(), 0),
-      );
-    }
     final from = this.from;
     if (from == null || flight.isCompleted) return context.paintChild(0);
     final along = _along.transform(flight.value);

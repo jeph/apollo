@@ -1,5 +1,7 @@
 package io.jeph.apollo.assistant
 
+import io.jeph.apollo.assistant.orb.OrbPlace
+
 /** [startsOver] when the bubble wasn't on the screen, so that a new chat opens. */
 private data class Opening(val resume: Boolean, val startsOver: Boolean)
 
@@ -20,6 +22,11 @@ internal class AssistantOpenings(
     }
 
     fun requestedInApp() = announce(Opening(resume = false, startsOver = false))
+
+    /** Android draws the [bubble] again. Dart keeps its own right there until it has given it back. */
+    fun leaving(bubble: OrbPlace) {
+        if (heard) send("leaving", bubble.toMap())
+    }
 
     fun closed() {
         open = false

@@ -83,6 +83,17 @@ final class const AssistantOpened({
 /// The assistant gesture was used while Apollo itself was in front.
 final class const AssistantRequestedInApp() extends AssistantEvent;
 
+/// The sheet is about to close, and Android draws the bubble at [bubble] again.
+/// The sheet's own has to stay right there, however the sheet moves, and then
+/// go away with [AssistantPlatform.giveBack], unless another [AssistantOpened]
+/// comes first.
+final class const AssistantLeaving(final OrbPlace bubble)
+    extends AssistantEvent
+    with ValueEquality {
+  @override
+  List<Object?> get fields => [bubble];
+}
+
 final class const AssistantClosed() extends AssistantEvent;
 
 /// The user removed the bubble. What was typed goes on without it, so render
@@ -161,6 +172,10 @@ abstract interface class AssistantPlatform() {
   /// Where the bubble is on its way to its seat, and at last there. Android
   /// stretches it along the way and lets it wobble when it lands.
   Future<void> showFlight(OrbPlace place);
+
+  /// Closes the sheet after [AssistantLeaving]. Call it when the sheet has
+  /// drawn itself without its bubble. Android waits half a second at most.
+  Future<void> giveBack();
 
   /// The user touched the bubble in the sheet, which wakes it.
   Future<void> touchBubble();

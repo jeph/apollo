@@ -1,5 +1,6 @@
 package io.jeph.apollo.assistant
 
+import io.jeph.apollo.assistant.orb.OrbPlace
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -114,6 +115,17 @@ class AssistantOpeningsTest {
         openings.requestedInApp()
 
         assertEquals(listOf("state" to null, OPENED, CLOSED, REQUESTED_IN_APP), log)
+    }
+
+    @Test
+    fun shouldTellWhereTheBubbleIsBeforeTheClosing() {
+        askForState()
+        openings.opened(resume = false)
+        openings.leaving(OrbPlace(centerX = 819f, centerY = 1110.5f, diameter = 136.5f))
+        openings.closed()
+
+        val bubble = mapOf("centerX" to 819.0, "centerY" to 1110.5, "diameter" to 136.5)
+        assertEquals(listOf("state" to null, OPENED, "leaving" to bubble, CLOSED), log)
     }
 
     @Test

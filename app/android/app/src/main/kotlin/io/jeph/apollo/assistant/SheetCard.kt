@@ -46,6 +46,10 @@ internal class SheetCard(
     private var onReady: (() -> Unit)? = null
     private var drawn = false
 
+    /** Whether Flutter's pictures are on the screen. */
+    var shown = false
+        private set
+
     init {
         surface.addOnFirstFrameRenderedListener(object : FlutterUiDisplayListener {
             override fun onFlutterUiDisplayed() {
@@ -61,6 +65,7 @@ internal class SheetCard(
         stop()
         onReady = null
         drawn = false
+        shown = false
         // The surface keeps its last picture until Flutter draws again.
         surface.alpha = 0f
         surface.translationY = 0f
@@ -80,10 +85,11 @@ internal class SheetCard(
     }
 
     private fun show() {
-        val shown = onReady?.takeIf { drawn } ?: return
+        val onShown = onReady?.takeIf { drawn } ?: return
         onReady = null
         surface.alpha = 1f
-        shown()
+        shown = true
+        onShown()
     }
 
     fun close() = flutter.detach()
