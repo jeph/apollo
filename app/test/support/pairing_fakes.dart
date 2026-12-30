@@ -40,6 +40,23 @@ final class FixedDeviceNameProvider implements DeviceNameProvider {
   String resolveDeviceName() => _name;
 }
 
+final class FakeLocalNetwork implements LocalNetworkAccess {
+  new({required this.isAllowed, this.allowsInSettings = false});
+
+  bool isAllowed;
+  final bool allowsInSettings;
+  final List<String> requestedHosts = [];
+
+  @override
+  Future<bool> request(String host) async {
+    requestedHosts.add(host);
+    return isAllowed;
+  }
+
+  @override
+  Future<bool> openSettings() async => isAllowed = allowsInSettings;
+}
+
 typedef PairCallback = Future<PairCredentials> Function(
   PairingCode code,
   String deviceName,
@@ -143,6 +160,7 @@ PairingService buildTestPairingService({
   MemoryGatewayCredentialRepository? repository,
   PairingGatewayConnector? connector,
   bool allowCleartextRelay = true,
+  LocalNetworkAccess? localNetwork,
 }) {
   return PairingService(
     credentialRepository: repository ?? MemoryGatewayCredentialRepository(),
@@ -150,5 +168,6 @@ PairingService buildTestPairingService({
     sha256: CryptographySha256Digest(),
     deviceNameProvider: const FixedDeviceNameProvider(),
     allowCleartextRelay: allowCleartextRelay,
+    localNetwork: localNetwork,
   );
 }

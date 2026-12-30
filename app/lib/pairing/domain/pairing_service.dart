@@ -20,6 +20,8 @@ final class const PairingCodeExpired() extends PairingAttemptResult;
 final class const PairingVersionMismatch(final ProtocolMismatch mismatch)
     extends PairingAttemptResult;
 
+final class const PairingLocalNetworkBlocked() extends PairingAttemptResult;
+
 final class const PairingConnectionFailed(final String message)
     extends PairingAttemptResult;
 
@@ -29,6 +31,7 @@ final class const PairingService({
   required final Sha256Digest _sha256,
   required final DeviceNameProvider _deviceNameProvider,
   required final bool _allowCleartextRelay,
+  final LocalNetworkAccess? _localNetwork,
 }) {
   Future<PairedGateway?> loadPairedGateway() {
     return _credentialRepository.load();
@@ -44,6 +47,9 @@ final class const PairingService({
       );
     } on InvalidPairingCodeException catch (error) {
       return PairingCodeInvalid(error.message);
+    }
+    if (!await _mayReach(code.relayUri)) {
+      return const PairingLocalNetworkBlocked();
     }
 
     final deviceName = _deviceNameProvider.resolveDeviceName();
@@ -96,6 +102,15 @@ final class const PairingService({
     await _credentialRepository.save(gateway);
     return PairingSucceeded(gateway);
   }
+
+  Future<bool> _mayReach(Uri relay) async =>
+      await _localNetwork?.request(relay.host) ?? true;
+
+  Future<bool> requestLocalNetwork(PairedGateway gateway) =>
+      _mayReach(gateway.relayUri);
+
+  Future<bool> openLocalNetworkSettings() async =>
+      await _localNetwork?.openSettings() ?? true;
 
   Future<GatewaySessionCheck> verifyConnection(PairedGateway gateway) {
     return _gatewayConnector.verifyPairedGateway(gateway);

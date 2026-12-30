@@ -122,6 +122,8 @@ class DeviceDriver(Protocol):
 
     def relaunch_app(self, serial: str) -> None: ...
 
+    def allow_local_network(self, serial: str) -> None: ...
+
     def read_screen(self, serial: str) -> tuple[Element, ...]: ...
 
     def tap(self, serial: str, point: Point) -> None: ...
@@ -217,6 +219,7 @@ class DeviceController:
         known = self._pairing.paired_device_ids(task_id)
         self._clipboard.write(emulator, self._pairing.issue_code(task_id))
         self._driver.relaunch_app(emulator.serial)
+        self._driver.allow_local_network(emulator.serial)
         for label in _PAIRING_TAPS:
             self._tap_label(emulator.serial, label)
         device_id = self._wait_for_new_device(task_id, emulator.serial, known)

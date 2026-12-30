@@ -74,6 +74,7 @@ import 'package:apollo/notifications/domain/push_messaging.dart';
 import 'package:apollo/notifications/domain/push_service.dart';
 import 'package:apollo/overlay/data/android_bubbles.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
+import 'package:apollo/pairing/data/android_local_network.dart';
 import 'package:apollo/pairing/data/platform_device_name_provider.dart';
 import 'package:apollo/pairing/data/rpc_pairing_gateway_connector.dart';
 import 'package:apollo/pairing/data/secure_storage_credential_repository.dart';
@@ -164,6 +165,9 @@ Future<PairingController> _loadPairing(
       sha256: sha256,
       deviceNameProvider: const PlatformDeviceNameProvider(),
       allowCleartextRelay: config.allowCleartextRelay,
+      localNetwork: defaultTargetPlatform == TargetPlatform.android
+          ? const AndroidLocalNetwork(MethodChannel('apollo/local-network'))
+          : null,
     ),
   );
   await controller.load();

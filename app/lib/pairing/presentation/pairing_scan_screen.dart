@@ -19,6 +19,7 @@ class const PairingScanScreen({
   required final ValueChanged<String> onSubmitCode,
   final String? inlineError,
   final bool isPairing = false,
+  final VoidCallback? onOpenSettings,
   final PairingScannerViewBuilder? scannerViewBuilder,
   super.key,
 }) extends StatefulWidget {
@@ -77,6 +78,13 @@ class _PairingScanScreenState() extends State<PairingScanScreen> {
                   if (widget.inlineError != null) ...[
                     const SizedBox(height: 20),
                     _ScanInlineError(message: widget.inlineError!),
+                  ],
+                  if (widget.onOpenSettings case final onOpenSettings?) ...[
+                    const SizedBox(height: 12),
+                    ApolloButton(
+                      label: 'Open settings',
+                      onPressed: onOpenSettings,
+                    ),
                   ],
                   const SizedBox(height: 24),
                 ],

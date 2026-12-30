@@ -11,6 +11,9 @@ final class const PairingEntry({
   final String? inlineError,
   final bool isPairing = false,
   final bool canRetry = false,
+
+  /// The code to go on with once the user allows the local network.
+  final String? blockedCode,
   final PairingFlowState? returnState,
 }) extends PairingFlowState;
 
@@ -39,6 +42,7 @@ final class PairingController({
   PairingFlowState _state = initialState;
   PairingReady? _checking;
   bool _isSubmitting = false;
+  bool _requestedLocalNetwork = false;
 
   PairingFlowState get state => _state;
 
@@ -102,6 +106,13 @@ final class PairingController({
           pairedGateway: previousGateway,
           returnState: previousState,
         ),
+        PairingLocalNetworkBlocked() => PairingEntry(
+          inlineError:
+              'Android keeps Apollo from reaching a relay on your own network. '
+              'Allow “Nearby devices” under Permissions in Android’s settings.',
+          blockedCode: rawCode,
+          returnState: previousState,
+        ),
         PairingConnectionFailed(:final message) => PairingEntry(
           inlineError: message,
           canRetry: true,
@@ -122,6 +133,19 @@ final class PairingController({
     } finally {
       _isSubmitting = false;
     }
+  }
+
+  Future<bool> openLocalNetworkSettings() =>
+      _service.openLocalNetworkSettings();
+
+  /// Does nothing until the next start of Apollo once the user refused.
+  Future<void> requestLocalNetwork() async {
+    final current = _state;
+    if (current is! PairingReady || _requestedLocalNetwork) return;
+    _requestedLocalNetwork = true;
+    _requestedLocalNetwork = !await _service.requestLocalNetwork(
+      current.gateway,
+    );
   }
 
   void continueAfterPairing() {

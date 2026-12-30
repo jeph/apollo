@@ -26,6 +26,8 @@
 	<string>$(PRODUCT_COPYRIGHT)</string>
 	<key>NSDownloadsFolderUsageDescription</key>
 	<string>Save chat attachments to your Downloads folder.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Apollo connects to your relay if it is on your own network.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Record voice messages to send to Hermes.</string>
 	<key>NSMainNibFile</key>

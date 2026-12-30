@@ -59,6 +59,11 @@ class AdbDriver:
             )
             raise domain.DeviceError(msg)
 
+    def allow_local_network(self, serial: str) -> None:
+        self.shell(
+            serial, f"pm grant {APP_PACKAGE} android.permission.ACCESS_LOCAL_NETWORK"
+        )
+
     def read_screen(self, serial: str) -> tuple[domain.Element, ...]:
         completed = self._run(serial, "exec-out", "uiautomator", "dump", "/dev/tty")
         return screen_xml.parse(completed.stdout or completed.stderr)

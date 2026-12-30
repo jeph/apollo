@@ -14,6 +14,7 @@ import io.jeph.apollo.control.ControlHost
 import io.jeph.apollo.headset.HeadsetHost
 import io.jeph.apollo.keyboard.KeyboardHost
 import io.jeph.apollo.live.LiveHost
+import io.jeph.apollo.network.LocalNetworkHost
 import io.jeph.apollo.sending.SendingHost
 import io.jeph.apollo.share.ShareHost
 import io.jeph.apollo.voice.VoiceWaveformHost
@@ -31,6 +32,7 @@ open class ApolloApplication : Application() {
     internal val live by lazy { LiveHost(this, ::headset) }
     internal val headset by lazy { HeadsetHost(this) }
     private val keyboard by lazy { KeyboardHost(this) }
+    private val localNetwork by lazy { LocalNetworkHost(this) }
     private val sending by lazy { SendingHost(this) }
     private val voice by lazy { VoiceWaveformHost(Executors.newSingleThreadExecutor()) }
     val overlayPreferences by lazy {
@@ -53,6 +55,7 @@ open class ApolloApplication : Application() {
         live.attach(it)
         headset.attach(it.dartExecutor.binaryMessenger)
         keyboard.attach(it.dartExecutor.binaryMessenger)
+        localNetwork.attach(it.dartExecutor.binaryMessenger)
         voice.attach(it.dartExecutor.binaryMessenger)
         sending.attach(it.dartExecutor.binaryMessenger)
     }
@@ -86,6 +89,7 @@ open class ApolloApplication : Application() {
         live.detach()
         headset.detach()
         keyboard.detach()
+        localNetwork.detach()
         sending.stop()
         chatEngine?.destroy()
         chatEngine = null

@@ -82,6 +82,9 @@ class FakeDriver:
     def relaunch_app(self, serial: str) -> None:
         del serial
 
+    def allow_local_network(self, serial: str) -> None:
+        del serial
+
     def read_screen(self, serial: str) -> tuple[domain.Element, ...]:
         del serial
         screen = self._screens.pop(0) if len(self._screens) > 1 else self._screens[0]
@@ -128,11 +131,16 @@ class FakeApolloApp(FakeDriver):
         self._clipboard = clipboard
         self._hermes = hermes
         self._pasted = ""
+        self._may_reach_relay = False
         self.page = "home screen"
 
     def relaunch_app(self, serial: str) -> None:
         del serial
         self.page = "welcome"
+
+    def allow_local_network(self, serial: str) -> None:
+        del serial
+        self._may_reach_relay = True
 
     def read_screen(self, serial: str) -> tuple[domain.Element, ...]:
         del serial
@@ -144,6 +152,7 @@ class FakeApolloApp(FakeDriver):
                 _element("Paste from clipboard", y=3),
             ),
             "pasted": (_element("Pair with Hermes", y=4),),
+            "permission": (_element("Allow", y=7),),
             "paired": (_element("Continue", y=5),),
             "chats": (_element("New chat", y=6),),
         }
@@ -151,7 +160,8 @@ class FakeApolloApp(FakeDriver):
 
     def tap(self, serial: str, point: domain.Point) -> None:
         del serial
-        self.page = {1: "scan", 2: "paste", 3: "pasted", 4: "paired", 5: "chats"}[
+        after_code = "paired" if self._may_reach_relay else "permission"
+        self.page = {1: "scan", 2: "paste", 3: "pasted", 4: after_code, 5: "chats"}[
             point.y
         ]
         if self.page == "pasted":

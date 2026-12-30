@@ -68,8 +68,12 @@ class _ApolloAppState() extends State<ApolloApp> with WidgetsBindingObserver {
     widget.chatController.addListener(_checkPairing);
     widget.bubbles?.addListener(_onBubbleVisibility);
     _handlePairingStateChanged();
+    if (lifecycle == AppLifecycleState.resumed) _requestLocalNetwork();
     unawaited(_loadPush());
   }
+
+  void _requestLocalNetwork() =>
+      unawaited(widget.pairingController.requestLocalNetwork());
 
   Future<void> _loadPush() async {
     final push = await widget.push;
@@ -101,6 +105,7 @@ class _ApolloAppState() extends State<ApolloApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _push?.setForeground(active: state == AppLifecycleState.resumed);
+    if (state == AppLifecycleState.resumed) _requestLocalNetwork();
     final hidden =
         state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
     if (hidden != _hidden) {
@@ -210,6 +215,11 @@ class _ApolloAppState() extends State<ApolloApp> with WidgetsBindingObserver {
     ]);
     await _replacement;
     _replacement = null;
+  }
+
+  Future<void> _allowLocalNetwork(String code) async {
+    final isAllowed = await widget.pairingController.openLocalNetworkSettings();
+    if (isAllowed && mounted) await _submitPairingCode(code);
   }
 
   Future<void> _continue() async {
@@ -332,13 +342,17 @@ class _ApolloAppState() extends State<ApolloApp> with WidgetsBindingObserver {
         appearanceController: widget.appearanceController,
         onStartPairing: widget.pairingController.startPairing,
       ),
-      PairingEntry(:final inlineError, :final isPairing) => PairingScanScreen(
-        onClose: widget.pairingController.cancelPairing,
-        onSubmitCode: (code) => unawaited(_submitPairingCode(code)),
-        inlineError: inlineError,
-        isPairing: isPairing,
-        scannerViewBuilder: widget.scannerViewBuilder,
-      ),
+      PairingEntry(:final inlineError, :final isPairing, :final blockedCode) =>
+        PairingScanScreen(
+          onClose: widget.pairingController.cancelPairing,
+          onSubmitCode: (code) => unawaited(_submitPairingCode(code)),
+          inlineError: inlineError,
+          isPairing: isPairing,
+          onOpenSettings: blockedCode == null
+              ? null
+              : () => unawaited(_allowLocalNetwork(blockedCode)),
+          scannerViewBuilder: widget.scannerViewBuilder,
+        ),
       PairingExpired() => PairingExpiredScreen(
         onScanNewCode: widget.pairingController.startPairing,
         onClose: widget.pairingController.cancelPairing,

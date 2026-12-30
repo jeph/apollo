@@ -236,6 +236,96 @@ void main() {
       expect(platform.appOpenings, 2);
     });
 
+    for (final (allowsInSettings, outcome) in const [
+      (true, 'Paired with Hermes'),
+      (false, 'Open settings'),
+    ]) {
+      testWidgets(
+        'should lead to "$outcome" after a visit to the settings that '
+        'allowed the local network: $allowsInSettings',
+        (tester) async {
+          final service = buildTestPairingService(
+            localNetwork: FakeLocalNetwork(
+              isAllowed: false,
+              allowsInSettings: allowsInSettings,
+            ),
+          );
+          final code = await buildValidPairingCodeUri();
+          ValueChanged<String>? detect;
+          await tester.pumpWidget(
+            _buildApp(
+              pairingController: PairingController(service: service),
+              chatStack: chatStack,
+              onScannerMount: (onDetect) {
+                detect = onDetect;
+                return null;
+              },
+            ),
+          );
+          await tester.tap(find.text('Pair with Hermes'));
+          await tester.pumpAndSettle();
+          detect!(code);
+          await tester.pumpAndSettle();
+
+          expect(find.textContaining('Allow “Nearby devices”'), findsOneWidget);
+          await tester.ensureVisible(find.text('Open settings'));
+          await tester.tap(find.text('Open settings'));
+          await tester.pumpAndSettle();
+
+          expect(find.text(outcome), findsOneWidget);
+        },
+      );
+    }
+
+    group('for a paired relay on the local network', () {
+      Future<void> comeBack(WidgetTester tester) async {
+        tester.binding
+          ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+          ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pump();
+      }
+
+      Future<FakeLocalNetwork> open(
+        WidgetTester tester, {
+        required bool isAllowed,
+      }) async {
+        final localNetwork = FakeLocalNetwork(isAllowed: isAllowed);
+        final gateway = buildTestPairedGateway(
+          relayUri: Uri.parse('ws://192.168.1.9:8080'),
+        );
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpWidget(
+          _buildApp(
+            pairingController: PairingController(
+              initialState: PairingReady(gateway),
+              service: buildTestPairingService(localNetwork: localNetwork),
+            ),
+            chatStack: chatStack,
+          ),
+        );
+        await settleLiveStreams(tester, settleAnimations: false);
+        return localNetwork;
+      }
+
+      testWidgets('should not ask again after a refusal', (tester) async {
+        final localNetwork = await open(tester, isAllowed: false);
+        await comeBack(tester);
+
+        expect(localNetwork.requestedHosts, ['192.168.1.9']);
+      });
+
+      testWidgets('should check again whenever Apollo comes back', (
+        tester,
+      ) async {
+        final localNetwork = await open(tester, isAllowed: true);
+        await comeBack(tester);
+
+        expect(localNetwork.requestedHosts, ['192.168.1.9', '192.168.1.9']);
+      });
+    });
+
     test('should ignore a refusal meant for an earlier pairing', () {
       final controller = PairingController(
         initialState: PairingReady(buildTestPairedGateway(deviceId: 'new')),

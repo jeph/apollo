@@ -135,6 +135,25 @@ void main() {
       },
     );
 
+    test('should not use up the code when Android keeps the relay out of reach '
+        'and the user leaves it at that', () async {
+      final localNetwork = FakeLocalNetwork(isAllowed: false);
+      final service = buildTestPairingService(
+        connector: StubPairingGatewayConnector(
+          onPair: (_, _) => fail('The code works only once'),
+        ),
+        localNetwork: localNetwork,
+      );
+      final rawCode = await buildValidPairingCodeUri(
+        relayUrl: 'ws://192.168.1.9:8080',
+      );
+
+      final result = await service.pairWithCode(rawCode);
+
+      expect(result, isA<PairingLocalNetworkBlocked>());
+      expect(localNetwork.requestedHosts, ['192.168.1.9']);
+    });
+
     test('should clear stored credentials when unpair is called', () async {
       final repo = MemoryGatewayCredentialRepository(buildTestPairedGateway());
       final service = buildTestPairingService(repository: repo);

@@ -39,6 +39,15 @@ abstract interface class PairingGatewayConnector() {
   Future<GatewaySessionCheck> verifyPairedGateway(PairedGateway gateway);
 }
 
+/// Android asks the user before an app may reach their own network.
+abstract interface class LocalNetworkAccess() {
+  /// Asks if [host] is on that network. False when the user refused.
+  Future<bool> request(String host);
+
+  /// Whether the user allowed it there.
+  Future<bool> openSettings();
+}
+
 abstract interface class DeviceNameProvider() {
   String resolveDeviceName();
 }
