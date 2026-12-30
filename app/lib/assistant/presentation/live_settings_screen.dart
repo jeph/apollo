@@ -20,6 +20,8 @@ typedef LiveSettingsPorts = ({
 
 const _quietMinutes = [1, 2, 5, 10, 15, 30];
 
+const defaultAssistantRequirement = 'Requires Apollo as the default assistant';
+
 class const LiveSettingsScreen({
   required final LiveSettingsPorts ports,
   required final bool isDefaultAssistant,
@@ -178,7 +180,6 @@ class _LiveSettingsScreenState() extends State<LiveSettingsScreen> {
             selected: _voiceOf(setup),
             onSelected: _saveVoice,
             failure: 'Couldn’t save this voice. Try again.',
-            note: 'You hear it from your next Live call.',
           ),
         ),
       );
@@ -200,9 +201,6 @@ class _LiveSettingsScreenState() extends State<LiveSettingsScreen> {
         selected: _settings.preferences.quietTime,
         onSelected: _saveQuietTime,
         failure: 'Couldn’t save this time. Try again.',
-        note:
-            'How long nobody has to talk or type before Live hangs up, from '
-            'your next call. Hermes working doesn’t count as quiet.',
       ),
     ),
   );
@@ -224,15 +222,6 @@ class _LiveSettingsScreenState() extends State<LiveSettingsScreen> {
       ApolloGroupedCard(
         rows: [_headsetRow(), if (_headset.isOn) _worksLockedRow()],
       ),
-      const ApolloSettingsNote(
-        'Make one Live call from the assistant first. Then choose Apollo when '
-        'Android asks what the button should open. The headset’s own app has '
-        'to leave the button to the default assistant.',
-      ),
-      const ApolloSettingsNote(
-        'Live counts toward your ChatGPT plan. Work that Hermes does '
-        'uses the model you chose for Hermes.',
-      ),
     ],
   );
 
@@ -245,9 +234,8 @@ class _LiveSettingsScreenState() extends State<LiveSettingsScreen> {
       description: _isChecking
           ? 'Checking…'
           : isSignedIn == null
-          ? 'Hermes can’t tell whether it’s signed in. Live says so when it '
-                'isn’t.'
-          : 'Signed in on your Hermes computer',
+          ? 'Sign-in status unknown'
+          : 'Signed in. Live uses your plan.',
       error: _isChecking
           ? null
           : failure != null
@@ -274,7 +262,7 @@ class _LiveSettingsScreenState() extends State<LiveSettingsScreen> {
       icon: Icons.volume_up_outlined,
       title: 'Voice',
       description: voice == null
-          ? 'You can choose once Live is ready'
+          ? 'Available when Live is ready'
           : _voiceName(voice),
       action: setup == null
           ? null
@@ -288,9 +276,8 @@ class _LiveSettingsScreenState() extends State<LiveSettingsScreen> {
       icon: Icons.graphic_eq_rounded,
       title: 'Open in Live',
       description: widget.isDefaultAssistant
-          ? 'Holding the power button starts talking right away'
-          : 'Holding the power button starts talking right away. Make Apollo '
-                'the default assistant first.',
+          ? 'Hold the power button to talk'
+          : defaultAssistantRequirement,
       error: _isUnsaved ? 'Couldn’t save this setting. Try again.' : null,
       onTap: flip,
       trailing: ApolloSwitch(
@@ -305,9 +292,7 @@ class _LiveSettingsScreenState() extends State<LiveSettingsScreen> {
     return ApolloSettingRow(
       icon: Icons.headphones_rounded,
       title: 'Headset button',
-      description:
-          'The assistant button of a Bluetooth headset starts a Live call in '
-          'a new chat. Press it again to hang up.',
+      description: 'Start or end Live from your headset',
       error: _headsetError,
       onTap: flip,
       trailing: ApolloSwitch(value: _headset.isOn, onChanged: (_) => flip()),
@@ -319,9 +304,7 @@ class _LiveSettingsScreenState() extends State<LiveSettingsScreen> {
     return ApolloSettingRow(
       icon: Icons.lock_open_rounded,
       title: 'Use while locked',
-      description:
-          'Whoever has your headset can then ask Hermes and hear the answers, '
-          'without unlocking the device',
+      description: 'Anyone with your headset can talk to Hermes',
       onTap: flip,
       trailing: ApolloSwitch(
         value: _headset.worksLocked,
@@ -335,8 +318,7 @@ class _LiveSettingsScreenState() extends State<LiveSettingsScreen> {
     title: 'Hang up when it’s quiet',
     description: switch (_settings.preferences.quietTime) {
       null => 'Never',
-      final time =>
-        'After ${counted(time.inMinutes, 'minute')} with nobody talking',
+      final time => 'After ${counted(time.inMinutes, 'minute')}',
     },
     onTap: () => unawaited(_chooseQuietTime()),
     trailing: Icon(

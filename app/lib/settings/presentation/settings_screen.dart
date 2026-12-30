@@ -229,43 +229,23 @@ class const _BubbleSection({required final BubbleController controller})
   }
 
   @override
-  Widget build(BuildContext context) {
-    final colors = context.apolloColors;
-    return ListenableBuilder(
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 22),
+    child: ListenableBuilder(
       listenable: controller,
-      builder: (context, _) {
-        final description = controller.enabled
-            ? 'Leave Apollo to see the bubble. Flick it left or right to '
-                  'switch sides.'
-            : 'Turn on “Display over other apps” for Apollo in Android '
-                  'settings to chat over other apps.';
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: 22),
-            ApolloGroupedCard(
-              rows: [
-                ApolloSwitchTile(
-                  title: 'Chat bubbles',
-                  value: controller.enabled,
-                  onToggle: _toggle,
-                ),
-              ],
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-              child: Text(
-                controller.error ?? description,
-                style: ApolloTypography.caption(colors).copyWith(
-                  color: controller.error == null ? colors.ink2 : colors.alert,
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
+      builder: (context, _) => ApolloGroupedCard(
+        rows: [
+          ApolloSwitchTile(
+            title: 'Chat bubbles',
+            description: 'Chat over other apps',
+            error: controller.error,
+            value: controller.enabled,
+            onToggle: _toggle,
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class const _SettingsTopBar({required final VoidCallback onBack})

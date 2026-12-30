@@ -53,7 +53,7 @@ void main() {
     ) async {
       await pump(tester);
 
-      expect(find.text('Signed in on your Hermes computer'), findsOneWidget);
+      expect(find.text('Signed in. Live uses your plan.'), findsOneWidget);
       expect(find.text('Check again'), findsNothing);
     });
 
@@ -76,7 +76,7 @@ void main() {
       await tester.tap(find.text('Check again'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Signed in on your Hermes computer'), findsOneWidget);
+      expect(find.text('Signed in. Live uses your plan.'), findsOneWidget);
     });
 
     testWidgets('should not claim a sign-in that Hermes cannot tell', (
@@ -89,7 +89,7 @@ void main() {
       );
       await pump(tester);
 
-      expect(find.textContaining('Hermes can’t tell'), findsOneWidget);
+      expect(find.text('Sign-in status unknown'), findsOneWidget);
       expect(find.text('Check again'), findsOneWidget);
     });
 
@@ -184,8 +184,8 @@ void main() {
     });
 
     for (final (choice, quietTime, description) in [
-      ('1 minute', const Duration(minutes: 1), 'After 1 minute with nobody'),
-      ('30 minutes', const Duration(minutes: 30), 'After 30 minutes with'),
+      ('1 minute', const Duration(minutes: 1), 'After 1 minute'),
+      ('30 minutes', const Duration(minutes: 30), 'After 30 minutes'),
       ('Never', null, 'Never'),
     ]) {
       testWidgets('should save $choice as the quiet time', (tester) async {
@@ -203,7 +203,7 @@ void main() {
         await tester.tap(find.byTooltip('Back'));
         await tester.pumpAndSettle();
 
-        expect(find.textContaining(description), findsOneWidget);
+        expect(find.text(description), findsOneWidget);
         expect(preferences.stored, (
           opensInLive: true,
           voice: 'sol',
@@ -230,7 +230,10 @@ void main() {
       (tester) async {
         await pump(tester, isDefaultAssistant: false);
 
-        expect(find.textContaining('default assistant first'), findsOneWidget);
+        expect(
+          find.text('Requires Apollo as the default assistant'),
+          findsOneWidget,
+        );
       },
     );
 
@@ -294,7 +297,7 @@ void main() {
       );
 
       await pump(tester, textScale: 2);
-      await tester.scrollUntilVisible(find.textContaining('Live counts'), 200);
+      await tester.scrollUntilVisible(find.text('Headset button'), 200);
 
       expect(tester.takeException(), isNull);
     });

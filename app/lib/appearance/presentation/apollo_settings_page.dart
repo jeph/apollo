@@ -39,6 +39,25 @@ class const ApolloSettingsScaffold({
   );
 }
 
+class const ApolloSettingDetail(
+  final String text, {
+  required final bool isError,
+  super.key,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    return Semantics(
+      liveRegion: isError,
+      child: Text(
+        text,
+        style: ApolloTypography.caption(colors)
+            .copyWith(color: isError ? colors.alert : colors.ink2),
+      ),
+    );
+  }
+}
+
 class const ApolloSettingsNote(final String text, {super.key})
     extends StatelessWidget {
   @override
@@ -72,7 +91,7 @@ class const ApolloSettingsEntry({
           ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 20),
             title: Text(title, style: ApolloTypography.body(colors)),
-            subtitle: Text(subtitle, style: ApolloTypography.caption(colors)),
+            subtitle: ApolloSettingDetail(subtitle, isError: false),
             trailing: trailing,
             onTap: onTap,
           ),
@@ -86,6 +105,8 @@ class const ApolloSwitchTile({
   required final String title,
   required final bool value,
   required final VoidCallback onToggle,
+  final String? description,
+  final String? error,
   super.key,
 }) extends StatelessWidget {
   @override
@@ -93,6 +114,10 @@ class const ApolloSwitchTile({
     child: ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 20),
       title: Text(title, style: ApolloTypography.body(context.apolloColors)),
+      subtitle: switch (error ?? description) {
+        null => null,
+        final detail => ApolloSettingDetail(detail, isError: error != null),
+      },
       onTap: onToggle,
       trailing: ApolloSwitch(value: value, onChanged: (_) => onToggle()),
     ),

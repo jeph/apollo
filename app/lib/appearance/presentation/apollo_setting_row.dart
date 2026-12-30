@@ -1,5 +1,6 @@
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
+import 'package:apollo/appearance/presentation/apollo_settings_page.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -85,15 +86,7 @@ class const ApolloSettingRow({
                 children: [
                   Text(title, style: ApolloTypography.body(colors)),
                   if (error ?? description case final detail?)
-                    Semantics(
-                      liveRegion: error != null,
-                      child: Text(
-                        detail,
-                        style: ApolloTypography.caption(colors).copyWith(
-                          color: error == null ? colors.ink2 : colors.alert,
-                        ),
-                      ),
-                    ),
+                    ApolloSettingDetail(detail, isError: error != null),
                 ],
               ),
             ),

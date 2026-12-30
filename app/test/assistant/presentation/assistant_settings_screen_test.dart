@@ -102,7 +102,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Open in Live'), findsOneWidget);
-      expect(find.textContaining('default assistant first'), findsNothing);
+      expect(
+        find.text('Requires Apollo as the default assistant'),
+        findsNothing,
+      );
     });
 
     for (final (selected, shown) in [
@@ -146,7 +149,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(isSwitchOn(tester, 'Let Hermes control this device'), isTrue);
-      expect(find.textContaining('Not working'), findsOneWidget);
+      expect(find.text('Requires “Hermes can see my screen”'), findsOneWidget);
     });
 
     testWidgets(
@@ -260,16 +263,16 @@ void main() {
 
         expect(platform.screenAccessRequests, 0);
         expect(
-          find.textContaining('Make Apollo the default assistant first'),
+          find.text('Requires Apollo as the default assistant'),
           findsOneWidget,
         );
         expect(find.text('Allow'), findsNothing);
       },
     );
 
-    for (final (selected, hint) in [
-      (true, ''),
-      (false, '. Make Apollo the default assistant first.'),
+    for (final (selected, description) in [
+      (true, 'Stays on screen until you dismiss it'),
+      (false, 'Requires Apollo as the default assistant'),
     ]) {
       testWidgets('should save that the bubble stays, '
           '${selected ? 'as' : 'before it is'} the assistant', (tester) async {
@@ -286,12 +289,7 @@ void main() {
 
         expect(bubble.alwaysShown, isTrue);
         expect(isSwitchOn(tester, 'Keep the bubble'), isTrue);
-        expect(
-          find.text(
-            'Even if you didn’t ask anything, until you drop it on the X$hint',
-          ),
-          findsOneWidget,
-        );
+        expect(find.text(description), findsOneWidget);
       });
     }
 
@@ -341,10 +339,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(dismissal.stored, const Duration(hours: 3));
-        expect(
-          find.text('After 3 hours without a look or a message'),
-          findsOneWidget,
-        );
+        expect(find.text('After 3 hours of inactivity'), findsOneWidget);
 
         await tester.tap(find.text('Auto-dismiss chats'));
         await tester.pumpAndSettle();
@@ -387,10 +382,7 @@ void main() {
       await pump(tester);
 
       expect(find.text('No hat'), findsOneWidget);
-      expect(
-        find.text('Sleepy after 3 minutes, asleep after 8 minutes'),
-        findsOneWidget,
-      );
+      expect(find.text('After 8 minutes'), findsOneWidget);
     });
 
     group('Pip’s hat', () {
@@ -896,20 +888,17 @@ void main() {
 
         await choose(tester, 'Gets sleepy', '10 minutes');
         await goBack(tester);
-        expect(find.text('After 10 minutes at rest'), findsOneWidget);
+        expect(find.text('After 10 minutes'), findsOneWidget);
         await choose(tester, 'Falls asleep', '1 minute');
         await goBack(tester);
-        expect(find.text('After being sleepy for 1 minute'), findsOneWidget);
+        expect(find.text('1 minute after getting sleepy'), findsOneWidget);
         await goBack(tester);
 
         expect(bubble.bedtime, (
           awake: const Duration(minutes: 10),
           sleepy: const Duration(minutes: 1),
         ));
-        expect(
-          find.text('Sleepy after 10 minutes, asleep after 11 minutes'),
-          findsOneWidget,
-        );
+        expect(find.text('After 11 minutes'), findsOneWidget);
       });
 
       for (final (row, time, PipBedtime bedtime, summary) in [
@@ -917,19 +906,19 @@ void main() {
           'Gets sleepy',
           'Never',
           (awake: null, sleepy: defaultPipBedtime.sleepy),
-          'Never gets sleepy',
+          'Never',
         ),
         (
           'Falls asleep',
           'Never',
           (awake: defaultPipBedtime.awake, sleepy: null),
-          'Sleepy after 3 minutes, never asleep',
+          'Sleepy after 3 minutes',
         ),
         (
           'Falls asleep',
           'Right away',
           (awake: defaultPipBedtime.awake, sleepy: Duration.zero),
-          'Asleep after 3 minutes',
+          'After 3 minutes',
         ),
       ]) {
         testWidgets('should say "$summary" for $row: $time', (tester) async {
@@ -952,10 +941,8 @@ void main() {
         await tester.tap(find.text('Falls asleep'));
         await tester.pumpAndSettle();
 
-        expect(
-          find.text('Never, because it doesn’t get sleepy'),
-          findsOneWidget,
-        );
+        expect(find.text('Never'), findsNWidgets(2));
+        expect(find.text('Right away'), findsNothing);
       });
 
       testWidgets('should keep the old time when the new one is not saved', (
@@ -1026,9 +1013,7 @@ void main() {
         expect(
           tester.getSemantics(find.text('Keep the bubble')),
           isSemantics(
-            label:
-                'Keep the bubble\nEven if you didn’t ask anything, '
-                'until you drop it on the X',
+            label: 'Keep the bubble\nStays on screen until you dismiss it',
             hasToggledState: true,
             isToggled: false,
             hasTapAction: true,

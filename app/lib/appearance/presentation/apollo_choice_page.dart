@@ -21,7 +21,6 @@ class const ApolloChoicePage<T>({
 
   /// Shown at a choice that couldn't be saved.
   required final String failure,
-  required final String note,
   super.key,
 }) extends StatelessWidget {
   @override
@@ -44,7 +43,6 @@ class const ApolloChoicePage<T>({
                       ),
                   ],
                 ),
-                ApolloSettingsNote(note),
               ],
             ),
   );

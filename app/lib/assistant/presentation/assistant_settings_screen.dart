@@ -39,11 +39,6 @@ enum _Request {
   saveScreen,
 }
 
-const _screenRule = 'Only while it works on what you asked in the assistant';
-
-const _bubbleRule =
-    'Even if you didn’t ask anything, until you drop it on the X';
-
 class const AssistantSettingsScreen({
   required final AssistantSettingsPorts ports,
   super.key,
@@ -218,10 +213,6 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
           _screenRow(),
         ],
       ),
-      const ApolloSettingsNote(
-        'Android doesn’t let apps ask for this role. Apollo opens the '
-        'right settings page and you pick it there.',
-      ),
       if (_maySeeScreen case final maySeeScreen? when _state?.selected ?? false)
         AndroidControlSection(
           ports: widget.ports.androidControl,
@@ -296,8 +287,8 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
       icon: Icons.bubble_chart_outlined,
       title: 'Keep the bubble',
       description: needsRole
-          ? '$_bubbleRule. Make Apollo the default assistant first.'
-          : _bubbleRule,
+          ? defaultAssistantRequirement
+          : 'Stays on screen until you dismiss it',
       error: _errors[_Request.saveBubble],
       value: _bubbleStays,
       onToggle: _toggleBubble,
@@ -345,10 +336,9 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
       icon: Icons.center_focus_weak_rounded,
       title: 'Hermes can see my screen',
       description: switch ((needsAccess, selected)) {
-        (false, _) => _screenRule,
-        (true, true) => '$_screenRule. Android has to allow it.',
-        (true, false) =>
-          '$_screenRule. Make Apollo the default assistant first.',
+        (false, _) => 'Only while working on your request',
+        (true, true) => 'Requires Android’s permission',
+        (true, false) => defaultAssistantRequirement,
       },
       error: error ?? refusal,
       value: _maySeeScreen,

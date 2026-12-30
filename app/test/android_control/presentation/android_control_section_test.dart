@@ -123,7 +123,7 @@ void main() {
         seesScreen = false;
         await pump(tester);
         expect(
-          find.text('Also needs “Hermes can see my screen”, which is off'),
+          find.text('Requires “Hermes can see my screen”'),
           findsOneWidget,
         );
 
@@ -163,14 +163,14 @@ void main() {
         seesScreen = false;
         await pump(tester);
         expect(
-          find.text('Not working, because “Hermes can see my screen” is off'),
+          find.text('Requires “Hermes can see my screen”'),
           findsOneWidget,
         );
 
         await tap(tester, 'Turn on screen access');
 
         expect(seesScreen, isTrue);
-        expect(find.textContaining('Not working'), findsNothing);
+        expect(find.textContaining('Requires'), findsNothing);
         expect(find.text('Turn on screen access'), findsNothing);
       },
     );

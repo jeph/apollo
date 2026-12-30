@@ -10,9 +10,8 @@ String _describeTime(Duration time) => switch (time) {
   Duration(:final inMinutes) => counted(inMinutes, 'minute'),
 };
 
-String describeAutoDismiss(Duration? after) => after == null
-    ? 'Off'
-    : 'After ${_describeTime(after)} without a look or a message';
+String describeAutoDismiss(Duration? after) =>
+    after == null ? 'Off' : 'After ${_describeTime(after)} of inactivity';
 
 class const AutoDismissPage({
   required final Duration? selected,
@@ -35,11 +34,5 @@ class const AutoDismissPage({
     selected: selected,
     onSelected: onSelected,
     failure: 'Couldn’t save this time. Try again.',
-    note:
-        'A chat leaves the row above the assistant once you haven’t opened it '
-        'there and nobody has written in it for this long, as if you had '
-        'dragged it onto the X. It stays in All chats, and the assistant’s '
-        'bubble stays on the screen. Unread chats and chats in which Hermes '
-        'works or waits for your answer stay in the row.',
   );
 }

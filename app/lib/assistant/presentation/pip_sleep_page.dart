@@ -14,12 +14,9 @@ const _choosableMinutes = [1, 2, 3, 5, 10, 15, 30];
 String _minutes(Duration time) => counted(time.inMinutes, 'minute');
 
 String describePipBedtime(PipBedtime bedtime) => switch (bedtime) {
-  (awake: null, sleepy: _) => 'Never gets sleepy',
-  (:final awake?, sleepy: null) =>
-    'Sleepy after ${_minutes(awake)}, never asleep',
-  (:final awake?, sleepy: Duration.zero) => 'Asleep after ${_minutes(awake)}',
-  (:final awake?, :final sleepy?) =>
-    'Sleepy after ${_minutes(awake)}, asleep after ${_minutes(awake + sleepy)}',
+  (awake: null, sleepy: _) => 'Never',
+  (:final awake?, sleepy: null) => 'Sleepy after ${_minutes(awake)}',
+  (:final awake?, :final sleepy?) => 'After ${_minutes(awake + sleepy)}',
 };
 
 class const PipSleepPage({
@@ -49,9 +46,6 @@ class _PipSleepPageState() extends State<PipSleepPage> {
       times: const [],
       selected: _bedtime.awake,
       onSelected: (awake) => _save((awake: awake, sleepy: _bedtime.sleepy)),
-      note:
-          'How long nothing has to happen before Pip gets sleepy. Until '
-          'then it winks, stretches or looks around now and then.',
     ),
   );
 
@@ -62,15 +56,12 @@ class _PipSleepPageState() extends State<PipSleepPage> {
         (
           value: Duration.zero,
           title: 'Right away',
-          description: 'Pip skips being sleepy',
+          description: null,
           picture: null,
         ),
       ],
       selected: _bedtime.sleepy,
       onSelected: (sleepy) => _save((awake: _bedtime.awake, sleepy: sleepy)),
-      note:
-          'How long Pip is sleepy before it falls asleep. Until then it '
-          'yawns, rubs its eyes or nods off now and then.',
     ),
   );
 
@@ -79,7 +70,6 @@ class _PipSleepPageState() extends State<PipSleepPage> {
     required List<ApolloChoice<Duration?>> times,
     required Duration? selected,
     required Future<void> Function(Duration? time) onSelected,
-    required String note,
   }) => ApolloChoicePage(
     title: title,
     choices: [
@@ -96,7 +86,6 @@ class _PipSleepPageState() extends State<PipSleepPage> {
     selected: selected,
     onSelected: onSelected,
     failure: 'Couldn’t save this time. Try again.',
-    note: note,
   );
 
   @override
@@ -110,28 +99,21 @@ class _PipSleepPageState() extends State<PipSleepPage> {
             _row(
               icon: Icons.wb_twilight_rounded,
               title: 'Gets sleepy',
-              description: awake == null
-                  ? 'Never'
-                  : 'After ${_minutes(awake)} at rest',
+              description: awake == null ? 'Never' : 'After ${_minutes(awake)}',
               onTap: _chooseAwake,
             ),
             _row(
               icon: Icons.bedtime_outlined,
               title: 'Falls asleep',
               description: switch (sleepy) {
-                _ when awake == null => 'Never, because it doesn’t get sleepy',
+                _ when awake == null => 'Never',
                 null => 'Never',
-                Duration.zero => 'Right away, without being sleepy first',
-                final sleepy => 'After being sleepy for ${_minutes(sleepy)}',
+                Duration.zero => 'Right away',
+                final sleepy => '${_minutes(sleepy)} after getting sleepy',
               },
               onTap: awake == null ? null : _chooseSleepy,
             ),
           ],
-        ),
-        const ApolloSettingsNote(
-          'Touching Pip, a reply, work for Hermes, a Live call and changing '
-          'hats wake it, and so does turning the screen off. Then it starts '
-          'over.',
         ),
       ],
     );

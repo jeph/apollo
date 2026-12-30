@@ -125,12 +125,9 @@ class _AndroidControlSectionState()
     return ApolloSettingRow(
       icon: icon,
       title: title,
-      description: switch ((widget.seesScreen, needsScreen)) {
-        (true, _) => 'Only while it works on what you asked in the assistant',
-        (false, true) =>
-          'Not working, because “Hermes can see my screen” is off',
-        (false, false) => 'Also needs “Hermes can see my screen”, which is off',
-      },
+      description: widget.seesScreen
+          ? 'Only while working on your request'
+          : 'Requires “Hermes can see my screen”',
       error:
           _controller.errorOf(AndroidControlRequest.saveChoice) ?? screenError,
       onTap: isTurnedOn == null ? null : _toggle,
@@ -149,9 +146,7 @@ class _AndroidControlSectionState()
   Widget _serviceRow() => ApolloSettingRow(
     icon: Icons.accessibility_new_rounded,
     title: 'Accessibility is off',
-    description:
-        'Hermes can’t control your device until you turn on Apollo in '
-        'Android’s accessibility settings.',
+    description: 'Turn on Apollo in Android’s accessibility settings',
     error: _controller.errorOf(AndroidControlRequest.openAccessibilitySettings),
     action: (
       label: 'Open settings',
@@ -162,9 +157,7 @@ class _AndroidControlSectionState()
   Widget _restrictedRow() => ApolloSettingRow(
     icon: Icons.help_outline_rounded,
     title: 'Does Android say “Restricted setting”?',
-    description:
-        'Open App info, tap the menu at the top and choose “Allow restricted '
-        'settings”. Then turn on Apollo in accessibility settings.',
+    description: 'In App info, tap the menu, then “Allow restricted settings”',
     error: _controller.errorOf(AndroidControlRequest.openAppInfo),
     action: (label: 'Open App info', onPressed: _controller.openAppInfo),
   );

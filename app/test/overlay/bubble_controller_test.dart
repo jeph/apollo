@@ -119,7 +119,6 @@ void main() {
       );
       final toggle = find.byType(ApolloSwitch);
       await tester.ensureVisible(toggle);
-      expect(find.textContaining('Display over other apps'), findsOneWidget);
       await tester.tap(toggle);
       await tester.pump();
       expect(permissionRequested, isTrue);

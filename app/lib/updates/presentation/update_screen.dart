@@ -352,7 +352,6 @@ class const _Preferences({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final colors = context.apolloColors;
     final mac = defaultTargetPlatform == TargetPlatform.macOS;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -361,6 +360,7 @@ class const _Preferences({
           rows: [
             ApolloSwitchTile(
               title: 'Check daily',
+              description: 'Look for new releases on GitHub',
               value: status.checks,
               onToggle: () => view.preferences(
                 checks: !status.checks,
@@ -374,6 +374,7 @@ class const _Preferences({
                   TargetPlatform.windows => 'Download automatically',
                   _ => 'Auto-download on Wi-Fi',
                 },
+                description: mac ? 'When you quit Apollo' : null,
                 value: status.downloads,
                 onToggle: () => view.preferences(
                   checks: status.checks,
@@ -382,23 +383,11 @@ class const _Preferences({
               ),
           ],
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-          child: Semantics(
-            liveRegion: view.error != null,
-            child: Text(
-              view.error ??
-                  (mac && status.checks && status.downloads
-                      ? 'Apollo downloads updates in the background and '
-                            'installs them when you quit.'
-                      : 'Apollo checks GitHub for new releases. You choose '
-                            'when to install each update.'),
-              style: ApolloTypography.caption(colors).copyWith(
-                color: view.error == null ? colors.ink2 : colors.alert,
-              ),
-            ),
+        if (view.error case final error?)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            child: ApolloSettingDetail(error, isError: true),
           ),
-        ),
       ],
     );
   }

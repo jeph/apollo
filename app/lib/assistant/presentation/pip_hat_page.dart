@@ -401,12 +401,7 @@ class _PipHatPageState() extends State<PipHatPage> {
       builder: (_) => ApolloChoicePage<Duration?>(
         title: 'Change hats',
         choices: [
-          (
-            value: null,
-            title: 'Never',
-            description: 'Pip wears the hat you choose',
-            picture: null,
-          ),
+          (value: null, title: 'Never', description: null, picture: null),
           for (final every in pipHatIntervals)
             (
               value: every,
@@ -418,10 +413,6 @@ class _PipHatPageState() extends State<PipHatPage> {
         selected: _rotation.every,
         onSelected: _saveInterval,
         failure: 'Couldn’t save this setting. Try again.',
-        note:
-            'Pip puts on a random hat, and never the same one twice in a row. '
-            'If you can’t see Pip when it is time, it changes hats the next '
-            'time you do.',
       ),
     ),
   );
@@ -483,7 +474,7 @@ class _PipHatPageState() extends State<PipHatPage> {
     return _HatList(
       query: _query.text,
       settings: [
-        _intervalRow('Every ${_period(_rotation.every!)}'),
+        _intervalRow('Random hat every ${_period(_rotation.every!)}'),
         _holidayRow(),
         _birthdayRow(),
         ApolloSettingRow(
@@ -492,8 +483,8 @@ class _PipHatPageState() extends State<PipHatPage> {
               ? 'No hats to pick from'
               : '$picked of ${counted(allPipHats.length, 'hat')}',
           description: picked == 0
-              ? 'Pip keeps the hat it has on. Tap hats to add them.'
-              : 'Tap a hat to leave it out or add it again',
+              ? 'Tap a hat to add it'
+              : 'Tap a hat to add or remove it',
           error: _unsaved == (tile: null)
               ? 'Couldn’t save your hats. Try again.'
               : null,
@@ -525,9 +516,7 @@ class _PipHatPageState() extends State<PipHatPage> {
   Widget _holidayRow() => ApolloSettingRow(
     icon: Icons.celebration_outlined,
     title: 'Holiday override',
-    description:
-        'On US holidays, Pip wears a matching hat instead, such as the Santa '
-        'hat on December 24 and 25',
+    description: 'Wear a matching hat on US holidays',
     error: _isHolidayUnsaved ? 'Couldn’t save this setting. Try again.' : null,
     onTap: _toggleHolidayOverride,
     trailing: ApolloSwitch(
@@ -601,11 +590,6 @@ class const _HatList({
           ...rows,
           if (rows.isEmpty)
             ApolloSettingsNote('No hats match “${query.trim()}”.'),
-          if (search.isEmpty)
-            const ApolloSettingsNote(
-              'Pip wears it wherever you see it. A hat uses a little more '
-              'battery, mostly while you move Pip.',
-            ),
         ],
       );
     },
