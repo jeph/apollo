@@ -13,7 +13,7 @@ import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
-internal open class DockPlace(rightEdge: Boolean, verticalPosition: Float) {
+internal class DockPlace(rightEdge: Boolean, verticalPosition: Float) {
     var rightEdge = rightEdge
         private set
     var verticalPosition = verticalPosition
@@ -21,7 +21,7 @@ internal open class DockPlace(rightEdge: Boolean, verticalPosition: Float) {
     val anchor by lazy { PointF() }
 
     /** The user dropped the bubble here. */
-    open fun moveTo(rightEdge: Boolean, verticalPosition: Float) {
+    fun moveTo(rightEdge: Boolean, verticalPosition: Float) {
         this.rightEdge = rightEdge
         this.verticalPosition = verticalPosition
     }

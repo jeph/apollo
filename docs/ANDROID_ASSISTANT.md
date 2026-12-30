@@ -23,7 +23,7 @@ In Live you talk with an OpenAI voice in real time. It handles small talk itself
 - **Live** is at the top of the sheet. In a new chat, the call gets a chat of its own. In an open chat, it goes on there, and the voice knows the latest messages.
 - **Open in Live** in **Settings → Assistant → Live** starts a call in a new chat as soon as you hold the power button, also while you're in Apollo itself. It's off at first.
 - The first time, Apollo explains where your voice goes and asks for your OK.
-- The sheet closes once the voice listens. To type or read during the call, [turn on the chat](#chat-during-a-call). Holding the power button opens the sheet too, but ends the call.
+- The sheet closes once the voice listens, and the bubble goes back to where it was. To type or read during the call, [turn on the chat](#chat-during-a-call). Holding the power button opens the sheet too, but ends the call.
 - Speak any language. The voice starts in your device's language and then follows yours.
 - **Voice** in the same settings has ten voices. Your choice counts from the next call.
 - The voice calls itself Apollo, or whatever you enter in **Settings → Agent name**. That counts from the next call too.

@@ -259,7 +259,12 @@ class Stage:
         self._drag(bubble.center, x)
 
     def drag_bubble(self, target: device_domain.Point) -> None:
-        self._drag(self.see(BUBBLE).center, target)
+        self.drag_to(self.see(BUBBLE), target)
+
+    def drag_to(
+        self, bubble: device_domain.Element, target: device_domain.Point
+    ) -> None:
+        self._drag(bubble.center, target)
 
     def screen_size(self) -> tuple[int, int]:
         width, _, height = self.shell("wm size").split()[-1].partition("x")

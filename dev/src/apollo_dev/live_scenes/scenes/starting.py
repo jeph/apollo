@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import time
 
+from apollo_dev.device import domain as device_domain
 from apollo_dev.live_scenes import app_preferences, domain, lines, stage
 
+_CHAT_BUBBLE = r"Fake LLM reply( #\d+)?"
+_SAME_HEIGHT_PIXELS = 10
 _SLOW_ANSWER_SECONDS = 20
 _TWO_HOURS = 2 * 60 * 60
 
@@ -11,7 +14,7 @@ _TWO_HOURS = 2 * 60 * 60
 @domain.scene(
     "start-button",
     "The top of the card has the Live button, and a tap closes the card",
-    "The bubble listens in the bottom corner, and nothing else is shown",
+    "The bubble listens, and nothing else is shown",
     "Android's notice says that Live is on",
 )
 def _with_the_button(play: stage.Stage) -> None:
@@ -24,12 +27,34 @@ def _with_the_button(play: stage.Stage) -> None:
     play.see_call("active")
     notice = play.shell("dumpsys notification --noredact")
     play.check("Android's notice that Live is on", passed="Live is on" in notice)
+
+
+@domain.scene(
+    "start-in-place",
+    "The bubble goes back to where it was before the card opened, and listens there",
+)
+def _where_the_bubble_was(play: stage.Stage) -> None:
+    play.script_hermes(lines.answers(lines.PARCEL_ANSWER))
+    play.open_card()
+    play.type_in_card(lines.PARCEL_REQUEST)
+    play.see(lines.PARCEL_ANSWER)
+    play.go_home()
     width, height = play.screen_size()
-    center = play.see(stage.BUBBLE).center
+    play.drag_to(
+        play.see_closed_bubble(_CHAT_BUBBLE),
+        device_domain.Point(width // 5, height // 3),
+    )
+    play.pause(2)
+    before = play.see_closed_bubble(_CHAT_BUBBLE).center
+    play.shoot("before")
+    play.start_live()
+    play.pause(2)
+    after = play.see(stage.BUBBLE).center
+    play.shoot("listening")
     play.check(
-        f"the bubble in a bottom corner, not at {center}",
-        passed=center.y > height * 0.85
-        and (center.x < width * 0.15 or center.x > width * 0.85),
+        f"the bubble on the left at the height of {before}, not at {after}",
+        passed=after.x < width * 0.15
+        and abs(after.y - before.y) <= _SAME_HEIGHT_PIXELS,
     )
 
 
@@ -112,7 +137,7 @@ def _with_the_power_button(play: stage.Stage) -> None:
 @domain.scene(
     "start-in-apollo",
     "With Open in Live, holding the power button in Apollo starts one there",
-    "The bubble leaves the text field free",
+    "Where the bubble first appears, it leaves the text field free",
 )
 def _inside_apollo(play: stage.Stage) -> None:
     play.set_preference(app_preferences.OPENS_IN_LIVE, value=True)
@@ -278,6 +303,7 @@ CHAPTER = domain.Chapter(
     "Starting",
     (
         _with_the_button,
+        _where_the_bubble_was,
         _for_the_first_time,
         _with_a_renamed_agent,
         _with_the_power_button,

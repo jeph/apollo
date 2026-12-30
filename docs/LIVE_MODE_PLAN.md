@@ -26,7 +26,7 @@ Left out for now:
 
 ### Starting
 
-- The Live button is at the top of the card, in new and open chats alike. Tapping it closes the card, and the bubble moves to the bottom corner.
+- The Live button is at the top of the card, in new and open chats alike. Tapping it closes the card, and the bubble goes back to where it was.
 - **Open in Live** in settings makes the power button start Live right away. It is off at first.
 - The first time, a card explains where your voice goes and that Hermes takes a picture when you ask about the screen.
 
@@ -48,7 +48,7 @@ The circling droplet shows together with listening, talking and muted. While a c
 
 ### Touch
 
-- **Position.** Live starts in the bottom corner, on the side without the chat bubbles. Drag the bubble anywhere. It settles at the nearest edge, as today, and Live starts there next time.
+- **Position.** The bubble stays where it is when Live starts or ends. Drag it anywhere. It settles at the nearest edge, as today.
 - **Drag onto the X** hangs up at once and takes the phone from Hermes for what was said in the call. In other chats, Hermes finishes what was typed.
 - **Tap** unfolds three round buttons out of the bubble, side by side and with icons only: the chat, closest to the bubble, the microphone, and a red phone that hangs up but leaves the bubble. The first two are filled while they are on. While the chat is on, a tap opens the card instead. Tapping the bubble again or anywhere else folds them back.
 - **Talk** to interrupt.

@@ -107,10 +107,7 @@ internal class AssistantBubble(
     )
     private var memory: BubbleMemory = preferences.recall(hats.day)
     private val side by lazy { BubbleSide(context, onApproval, ::act, ::showSide) }
-    private val livePlaces = PreferencesLivePlaceStore(app)
-    private var livePlace: LivePlace? = null
-    private lateinit var ownPlace: DockPlace
-    private val home get() = livePlace ?: ownPlace
+    private lateinit var home: DockPlace
 
     /** Dropped on the X, but Dart hasn't ended the call yet. */
     private var hangingUp = false
@@ -123,8 +120,6 @@ internal class AssistantBubble(
         set(value) {
             if (field?.live != value?.live) app.assistant.orb.live = value?.live
             if (value == null) hangingUp = false
-            if (value?.live == null) livePlace?.leaveTo(::ownPlace)
-            livePlace = value?.live?.let { livePlace ?: LivePlace.next(livePlaces, chats) }
             val callStarts = field?.live == null && value?.live != null
             field = value
             if (callStarts) dismissed = false
@@ -221,7 +216,6 @@ internal class AssistantBubble(
         }
         val mood = mood
         app.assistant.orb.mood = mood
-        livePlace?.rest(app.overlayPreferences.activityVisible, screen.height() / density)
         view().apply {
             val agentName = app.agentName
             val title = look?.title?.takeIf { working || memory.showedChat }
@@ -249,7 +243,7 @@ internal class AssistantBubble(
     private fun createView(): DockedBubble {
         val orb = app.assistant.orb
         val keyguard = requireNotNull(app.getSystemService(KeyguardManager::class.java))
-        ownPlace = DockPlace(rightEdge = chats?.rightEdge != true, START_POSITION)
+        home = DockPlace(rightEdge = chats?.rightEdge != true, START_POSITION)
         return object : DockedBubble(context) {
             // The bubble is only transparent while Android takes a picture of the screen.
             override val ignoresTouch get() = look?.live != null && alpha == 0f
