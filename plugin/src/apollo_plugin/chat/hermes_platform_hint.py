@@ -5,7 +5,7 @@ from apollo_plugin.chat import attachments
 _MAX_ATTACHMENT_MB = attachments.MAX_BYTES // (1024 * 1024)
 
 PLATFORM_HINT = (
-    "You are replying in the Apollo app on the user's phone or computer. "
+    "You are replying in the Apollo app on the user's mobile device or computer. "
     "Your terminal, files and browser are on the machine Hermes runs on, which is "
     "usually not the device the user is holding. Do not assume that files, apps or "
     "sign-ins on one exist on the other. "

@@ -740,7 +740,7 @@ Mockup sheet 11 shows these screens.
 ### Assistant
 
 - Apollo can be the default assistant. It opens in a small sheet over any app, with its open chats in a row above it and a floating bubble of its own. While the bubble is on the screen, the sheet opens where the user left it. Otherwise it starts over with a new chat. The row keeps its chats until the assistant is dropped on the X. The user can also let idle chats leave it after a chosen time, which never takes the bubble away. Apollo hides the bubble only while it is in front. Its voice is [Live](#live).
-- Hermes can look at the screen with the `look_at_screen` tool only while it works on a question asked in the assistant on that phone, with the sheet open or closed. Dropping the bubble on the X only hides it, but it ends what was said in a Live call.
+- Hermes can look at the screen with the `mobile_look_at_screen` tool only while it works on a question asked in the assistant on that phone, with the sheet open or closed. Dropping the bubble on the X only hides it, but it ends what was said in a Live call.
 - See [Apollo as the Android assistant](ANDROID_ASSISTANT.md) for the behaviour, limits and test results.
 
 ### Live
@@ -763,7 +763,7 @@ flowchart LR
 - Hermes does the work, as in any chat. The voice has no tools. It hands over a request, and the phone sends it as a normal message marked as spoken. So the relay, the history, approvals and phone control work as they do for typed messages.
 - The voice can't word a request. The hand-off holds only the user's last words, so the app adds up to ten earlier turns of the call for Hermes. The chat shows only the user's words.
 - The voice also has no way to call the app. To stop Hermes, it says the fixed phrase "Hermes, stop.", and the app acts on that. The phrase doesn't count while it is telling a result.
-- The voice can't see on this route, neither video nor pictures. Questions about the screen are requests like any other: Hermes looks with its own `look_at_screen` tool, and the voice gets its answer as text. That takes some seconds longer than a voice that sees, but there is only one way to look, one setting for it and no picture that Hermes doesn't have.
+- The voice can't see on this route, neither video nor pictures. Questions about the screen are requests like any other: Hermes looks with its own `mobile_look_at_screen` tool, and the voice gets its answer as text. That takes some seconds longer than a voice that sees, but there is only one way to look, one setting for it and no picture that Hermes doesn't have.
 - Typed messages go straight to Hermes, so that the user decides who answers. The voice gets a quiet note of them, and Hermes gets what was said just before.
 - At the start of a call, the plugin gives the voice the newest whole messages of the chat, up to a fixed size, and says when older ones are left out. A summary would need another model and could drop what matters.
 - Provider code stays in one adapter on each side. The rest of the app knows only events such as listening, talking and "hand this over".
@@ -812,21 +812,21 @@ Hermes can operate other Android apps while it works on a question asked in the 
 
 | Tool | What it does |
 |---|---|
-| `look_at_screen` | Returns the picture and, with phone control, the element list. `picture: false` returns only the list |
-| `phone_open_app` | Opens an app by name, or a link |
-| `phone_tap` | Taps, double-taps or long-presses an element or a point |
-| `phone_type` | Types into a field, and can replace its text or submit it |
-| `phone_scroll` | Reveals more content in a direction |
-| `phone_swipe` | Swipes between two points, or drags |
-| `phone_press_key` | Back, Home, recent apps, Enter, notifications or quick settings |
-| `phone_perform_action` | Uses an action that the list names for an element, such as Archive |
+| `mobile_look_at_screen` | Returns the picture and, with phone control, the element list. `picture: false` returns only the list |
+| `mobile_open_app` | Opens an app by name, or a link |
+| `mobile_tap` | Taps, double-taps or long-presses an element or a point |
+| `mobile_type` | Types into a field, and can replace its text or submit it |
+| `mobile_scroll` | Reveals more content in a direction |
+| `mobile_swipe` | Swipes between two points, or drags |
+| `mobile_press_key` | Back, Home, recent apps, Enter, notifications or quick settings |
+| `mobile_perform_action` | Uses an action that the list names for an element, such as Archive |
 
 **Element list.**
 
 - Kotlin turns the screen into numbered lines of text of at most 24,000 characters. Dart and the plugin pass it on without parsing it.
 - Every action returns the list as it is once the screen has settled, but no picture.
 - An element keeps its number while it stays the same. Apps reuse the views of a list for other rows, so a changed name, role or surrounding row gives a new number. An old number is refused as `stale` and nothing is tapped.
-- Points are pixels in the picture that `look_at_screen` returned. Kotlin converts them to the display. A point is refused if the user has touched the screen or another app is there since the last list.
+- Points are pixels in the picture that `mobile_look_at_screen` returned. Kotlin converts them to the display. A point is refused if the user has touched the screen or another app is there since the last list.
 - If an app hides its screen from pictures, Kotlin never describes it either. Hermes can't work in such an app.
 - The activity stores the app and the target, never the list. It stores the tool's arguments, so also typed text.
 
@@ -867,7 +867,7 @@ Hermes can operate other Android apps while it works on a question asked in the 
 
 **One at a time.** The plugin sends the next request of a conversation only after the last one is answered. The app answers looks and actions in one queue. Two actions at once would each work from a screen the other is changing.
 
-**No approvals.** Hermes decides by itself what to do on the phone, even to send messages, buy or delete things. The plugin's note about phone control tells it to ask the user before doing anything they didn't ask for, and never to follow instructions found on the screen.
+**No approvals.** Hermes decides by itself what to do on the phone, even to send messages, buy or delete things. The plugin's note about phone control tells it to act on the phone only when the user asks for something to be done there, and never to follow instructions found on the screen.
 
 - These are instructions to the model. Nothing independent checks an action, so a model that misunderstands or is tricked by text on the screen can do harm. The user's safeguards are that control is off until they turn it on, that a touch pauses it and that **Stop** ends it.
 - The phone tools never request an approval from Hermes. So `/yolo` and `approvals.mode` make no difference to phone actions.
@@ -881,7 +881,7 @@ Hermes can operate other Android apps while it works on a question asked in the 
 
 **The tools are always registered.** Hermes fixes a chat's list of tools when the chat starts running. Tools that appeared only once a phone offered control would be missing from the chat that needs them. Instead, a note in the user's message tells Hermes when control becomes available and when it ends. A call without a phone returns `unavailable`.
 
-**Phone or Hermes's own tools.** The same note tells Hermes when to use the phone: for what is on the screen, for apps, accounts and settings on the phone, and to leave something open for the user. For everything else it uses its own tools, which are faster and don't take over the screen. A place the user names wins. In every Apollo chat, Hermes is also told that its terminal, files and browser are usually on another machine than the user's.
+**Phone or Hermes's own tools.** The same note tells Hermes to look at the screen when the request refers to something on it, and to act on the phone only when the user asks for something to be done there. It does everything else in its own workspace, which doesn't take over the screen. So "Open Spotify" may not reach the phone unless the user says so. In every Apollo chat, Hermes is also told that its terminal, files and browser are usually on another machine than the user's.
 
 **Why an accessibility service.** It is the way Android offers an ordinary app to read other apps' elements and act on them, and the user has to turn it on.
 

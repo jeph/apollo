@@ -17,19 +17,19 @@ typedef _Describe = _Wording Function(
 );
 
 final _wordings = <String, _Describe>{
-  phoneOpenAppToolName: (arguments, _, app) => _openWording(arguments, app),
-  phoneTapToolName: (arguments, target, _) =>
+  mobileOpenAppToolName: (arguments, _, app) => _openWording(arguments, app),
+  mobileTapToolName: (arguments, target, _) =>
       _tapWording(arguments['gesture'], target),
-  phoneTypeToolName: (arguments, _, app) => _typeWording(
+  mobileTypeToolName: (arguments, _, app) => _typeWording(
     _readText(arguments['text']),
     arguments['submit'] == true ? '' : _in(app),
   ),
-  phoneScrollToolName: (arguments, _, app) =>
+  mobileScrollToolName: (arguments, _, app) =>
       _scrollWording(arguments['direction'], _in(app)),
-  phoneSwipeToolName: (_, _, app) =>
+  mobileSwipeToolName: (_, _, app) =>
       (running: 'Swiping', done: 'Swiped${_in(app)}', attempt: 'swipe'),
-  phonePressKeyToolName: (arguments, _, _) => _keyWording(arguments['key']),
-  phonePerformActionToolName: (arguments, target, _) =>
+  mobilePressKeyToolName: (arguments, _, _) => _keyWording(arguments['key']),
+  mobilePerformActionToolName: (arguments, target, _) =>
       _performWording(_readText(arguments['action']), target),
 };
 

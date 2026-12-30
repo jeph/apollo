@@ -9,16 +9,8 @@ from apollo_plugin.screen import hermes_notes, notes
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-_SCREEN_NOTE = (
-    "[Apollo: The user is now asking from the phone assistant, so look_at_screen is "
-    "available. If seeing their screen would help, call it first, before other work, "
-    "because they may switch apps or close the assistant at any time. It can still "
-    "fail.]"
-)
-_LEFT_NOTE = (
-    "[Apollo: The user has left the phone assistant, so look_at_screen is not expected "
-    "to work anymore.]"
-)
+_SCREEN_NOTE = notes.AVAILABLE
+_LEFT_NOTE = notes.UNAVAILABLE
 _CONTROL_NOTE = notes.CONTROL_AVAILABLE
 _CONTROL_OFF_NOTE = notes.CONTROL_OFF
 _CONTROL_LEFT_NOTE = notes.CONTROL_LEFT
@@ -163,14 +155,14 @@ class TestScreenNotes:
 
     def test_should_name_every_phone_tool_when_control_starts(self) -> None:
         for name in (
-            "look_at_screen",
-            "phone_open_app",
-            "phone_tap",
-            "phone_type",
-            "phone_scroll",
-            "phone_swipe",
-            "phone_press_key",
-            "phone_perform_action",
+            "mobile_look_at_screen",
+            "mobile_open_app",
+            "mobile_tap",
+            "mobile_type",
+            "mobile_scroll",
+            "mobile_swipe",
+            "mobile_press_key",
+            "mobile_perform_action",
         ):
             assert name in _CONTROL_NOTE
 

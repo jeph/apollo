@@ -140,7 +140,7 @@ class ActionPlannerTest {
 
         assertEquals(
             listOf(
-                PhoneError.FAILED to "The keyboard is there. Use phone_type to enter text.",
+                PhoneError.FAILED to "The keyboard is there. Use mobile_type to enter text.",
                 PhoneError.FAILED to "Apollo's bubble is there."
             ),
             listOf(tapAt(300, 1200), tapAt(640, 580)).map { refusal(it, now) }

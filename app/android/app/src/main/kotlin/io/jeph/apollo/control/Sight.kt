@@ -3,7 +3,7 @@ package io.jeph.apollo.control
 private const val GONE = "This element is gone or has changed. Use the new list."
 private const val OTHER_SCREEN =
     "The screen has changed since the last picture. Look at it again for a new one."
-private const val ON_KEYBOARD = "The keyboard is there. Use phone_type to enter text."
+private const val ON_KEYBOARD = "The keyboard is there. Use mobile_type to enter text."
 private const val ON_APOLLO = "Apollo's bubble is there."
 private const val COVERED = "Something covers this element."
 private const val FILLED = "Other elements fill this one. Use one of those instead."

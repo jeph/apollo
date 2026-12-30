@@ -233,7 +233,7 @@ It needs **Hermes can see my screen**. If you turn that off later, Hermes can't 
 
 Apollo doesn't ask before Hermes uses an app or takes a step. That includes sending messages, buying and deleting.
 
-- Hermes is told to ask you before it does something you didn't ask for. That is an instruction to the model, not a lock. Nothing else checks its steps.
+- Hermes is told to act on your phone only when you ask for something to be done there, so say "on my phone" when you mean it. That is an instruction to the model, not a lock. Nothing else checks its steps.
 - So turn this on only if you trust your model with what your unlocked phone can do. Say clearly what you want, and stay close when it matters. You can touch the screen to pause Hermes or tap **Stop**, but a step can be done before you react.
 - Hermes's own approvals are for commands. `/yolo` and `approvals.mode` make no difference here.
 - A pause lapses after at most 110 seconds. The step that waited is then not done.

@@ -644,7 +644,7 @@ class TestHermesTurnHookBridge:
         ("tool_name", "result", "shown"),
         [
             pytest.param(
-                "look_at_screen",
+                "mobile_look_at_screen",
                 {
                     "_multimodal": True,
                     "content": [
@@ -660,41 +660,42 @@ class TestHermesTurnHookBridge:
                 id="picture given to the model",
             ),
             pytest.param(
-                "look_at_screen",
+                "mobile_look_at_screen",
                 '{"app": null, "attachment_id": "picture-1", "size_bytes": 11, '
                 '"image_path": "/opt/data/cache/images/img_1.jpg", "next": "Look."}',
                 '{"app": null, "attachment_id": "picture-1", "size_bytes": 11}',
                 id="picture saved for the image tool",
             ),
             pytest.param(
-                "look_at_screen",
+                "mobile_look_at_screen",
                 '{"error": "The app hides its screen.", "reason": "blocked", '
                 '"_warning": "why: unknown"}',
                 '{"error": "The app hides its screen.", "reason": "blocked"}',
                 id="failed look",
             ),
             pytest.param(
-                "look_at_screen",
-                "[Tool execution cancelled — look_at_screen was skipped.]",
-                '{"error": "[Tool execution cancelled — look_at_screen was skipped.]"}',
+                "mobile_look_at_screen",
+                "[Tool execution cancelled — mobile_look_at_screen was skipped.]",
+                '{"error": "[Tool execution cancelled — mobile_look_at_screen '
+                'was skipped.]"}',
                 id="look Hermes never started",
             ),
             pytest.param(
-                "look_at_screen",
+                "mobile_look_at_screen",
                 '{"app": "Karten 🗺", "elements": "[1] button", "picture": "None.", '
                 '"warning": "Untrusted."}',
                 '{"app": "Karten 🗺"}',
                 id="look that listed only elements",
             ),
             pytest.param(
-                "phone_tap",
+                "mobile_tap",
                 '{"app": "Karten 🗺", "target": "Suche 重庆", "elements": "[1] button", '
                 '"warning": "Untrusted."}',
                 '{"app": "Karten 🗺", "target": "Suche 重庆"}',
                 id="finished phone action",
             ),
             pytest.param(
-                "phone_open_app",
+                "mobile_open_app",
                 '{"error": "This was not done.", "reason": "not_found", '
                 '"app": "Launcher", "detail": "Karten", "elements": "[1] button"}',
                 '{"error": "This was not done.", "reason": "not_found"}',

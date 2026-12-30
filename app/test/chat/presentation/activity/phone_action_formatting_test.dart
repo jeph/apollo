@@ -35,7 +35,7 @@ void main() {
   group('Phone actions', () {
     for (final (tool, arguments, result, running, done, failed) in [
       (
-        'phone_open_app',
+        'mobile_open_app',
         {'app': 'gmail'},
         {'app': 'Gmail', 'target': null},
         'Opening gmail',
@@ -43,7 +43,7 @@ void main() {
         'Couldn’t open gmail',
       ),
       (
-        'phone_open_app',
+        'mobile_open_app',
         {'link': 'https://example.com/a?token=secret'},
         {'app': 'Chrome', 'target': null},
         'Opening example.com',
@@ -51,7 +51,7 @@ void main() {
         'Couldn’t open example.com',
       ),
       (
-        'phone_open_app',
+        'mobile_open_app',
         {'link': 'tel:+15550100'},
         {'app': 'Phone', 'target': null},
         'Opening a link',
@@ -59,7 +59,7 @@ void main() {
         'Couldn’t open a link',
       ),
       (
-        'phone_tap',
+        'mobile_tap',
         {'element': 4711},
         {'app': 'Gmail', 'target': 'Compose'},
         'Tapping',
@@ -67,7 +67,7 @@ void main() {
         'Couldn’t tap',
       ),
       (
-        'phone_tap',
+        'mobile_tap',
         {'x': 471, 'y': 1147, 'gesture': 'double_tap'},
         {'app': 'Maps', 'target': null},
         'Double-tapping',
@@ -75,7 +75,7 @@ void main() {
         'Couldn’t double-tap',
       ),
       (
-        'phone_tap',
+        'mobile_tap',
         {'element': 4711, 'gesture': 'long_press'},
         {'app': 'Gmail', 'target': 'Lunch'},
         'Long-pressing',
@@ -83,7 +83,7 @@ void main() {
         'Couldn’t long-press',
       ),
       (
-        'phone_type',
+        'mobile_type',
         {'text': 'invoice', 'element': 4711, 'submit': true},
         {'app': 'Gmail', 'target': 'Search in mail'},
         'Typing',
@@ -92,7 +92,7 @@ void main() {
       ),
       for (final direction in ['up', 'down', 'left', 'right'])
         (
-          'phone_scroll',
+          'mobile_scroll',
           {'direction': direction, 'element': 4711},
           {'app': 'Gmail', 'target': null},
           'Scrolling $direction',
@@ -100,7 +100,7 @@ void main() {
           'Couldn’t scroll $direction',
         ),
       (
-        'phone_swipe',
+        'mobile_swipe',
         {'from_x': 471, 'from_y': 1147, 'to_x': 12, 'to_y': 34},
         {'app': 'Maps', 'target': null},
         'Swiping',
@@ -131,7 +131,7 @@ void main() {
         ),
       ])
         (
-          'phone_press_key',
+          'mobile_press_key',
           {'key': key},
           {'app': 'Gmail', 'target': null},
           running,
@@ -139,7 +139,7 @@ void main() {
           failed,
         ),
       (
-        'phone_perform_action',
+        'mobile_perform_action',
         {'element': 4711, 'action': 'Archive'},
         {'app': 'Gmail', 'target': 'Lunch tomorrow?'},
         'Choosing “Archive”',
@@ -174,14 +174,14 @@ void main() {
     }
 
     for (final (tool, running, done, failed) in [
-      ('phone_open_app', 'Opening an app', 'Opened an app', 'open an app'),
-      ('phone_tap', 'Tapping', 'Tapped', 'tap'),
-      ('phone_type', 'Typing', 'Typed', 'type'),
-      ('phone_scroll', 'Scrolling', 'Scrolled', 'scroll'),
-      ('phone_swipe', 'Swiping', 'Swiped', 'swipe'),
-      ('phone_press_key', 'Pressing a key', 'Pressed a key', 'press a key'),
+      ('mobile_open_app', 'Opening an app', 'Opened an app', 'open an app'),
+      ('mobile_tap', 'Tapping', 'Tapped', 'tap'),
+      ('mobile_type', 'Typing', 'Typed', 'type'),
+      ('mobile_scroll', 'Scrolling', 'Scrolled', 'scroll'),
+      ('mobile_swipe', 'Swiping', 'Swiped', 'swipe'),
+      ('mobile_press_key', 'Pressing a key', 'Pressed a key', 'press a key'),
       (
-        'phone_perform_action',
+        'mobile_perform_action',
         'Choosing an action',
         'Chose an action',
         'choose an action',
@@ -235,12 +235,12 @@ void main() {
 
     test('should leave out only what is missing', () {
       _expectStep(
-        _step('phone_type', result: '{"app": "Gmail"}'),
+        _step('mobile_type', result: '{"app": "Gmail"}'),
         'Typed in Gmail',
         ActivityStepStatus.completed,
       );
       _expectStep(
-        _step('phone_open_app', arguments: '{"app": "Gmail"}'),
+        _step('mobile_open_app', arguments: '{"app": "Gmail"}'),
         'Opened Gmail',
         ActivityStepStatus.completed,
       );
@@ -318,7 +318,7 @@ void main() {
           ActivityStepStatus.failed,
         ]) {
           final step = _step(
-            'phone_tap',
+            'mobile_tap',
             status: status,
             arguments: '{"element": 4711}',
             result: jsonEncode({'error': 'Do not retry.', 'reason': reason}),
@@ -327,7 +327,7 @@ void main() {
           _expectStep(step, title, ActivityStepStatus.failed);
           expect(
             buildStepCopyPayload(step),
-            '$title\nphone_tap · failed\n\nError:\n$explanation',
+            '$title\nmobile_tap · failed\n\nError:\n$explanation',
           );
         }
       });
@@ -336,7 +336,7 @@ void main() {
     test('should collapse and shorten long text without hiding the app', () {
       _expectStep(
         _step(
-          'phone_type',
+          'mobile_type',
           arguments: jsonEncode({'text': 'a \n\t b${'🗺' * 5000}'}),
           result: '{"app": "Gmail"}',
         ),
@@ -352,7 +352,7 @@ void main() {
         ('\u202Eesopmoc\u202C\u2066!\u2069', 'Tapped esopmoc!'),
       ]) {
         _expectStep(
-          _step('phone_tap', result: jsonEncode({'target': target})),
+          _step('mobile_tap', result: jsonEncode({'target': target})),
           title,
           ActivityStepStatus.completed,
         );

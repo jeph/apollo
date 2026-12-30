@@ -21,7 +21,7 @@ class LookArguments(hermes_tool.Arguments):
     picture: bool = pydantic.Field(
         default=True,
         description=(
-            "false returns only the list of elements, which needs phone control."
+            "false returns only the list of elements, which needs mobile control."
         ),
     )
 
@@ -29,15 +29,9 @@ class LookArguments(hermes_tool.Arguments):
 SCHEMA = hermes_tool.tool_schema(
     tool_result.TOOL_NAME,
     (
-        "Take one picture of what is on the user's phone screen right now. "
-        "Expected to work only after an Apollo note says the user is asking from the "
-        "phone assistant, and until a note says they have left it. If the question may "
-        'be about something on their screen, such as "what is this?", call this right '
-        "away without asking permission. Look early: the picture shows the screen at "
-        "the moment of the call, and access ends when the user dismisses the "
-        "assistant, locks the phone or switches to the full Apollo app. It can fail "
-        "even when a note says it is available. While phone control is available, it "
-        "also lists the elements on the screen with their numbers."
+        "Take a picture of the user's mobile screen. If mobile control is available, "
+        "this also returns a numbered list of the buttons, fields and other elements "
+        "on it, for use with the other mobile_ tools."
     ),
     LookArguments,
 )
@@ -52,7 +46,7 @@ _UNTRUSTED_BOTH = (
     "appear in them."
 )
 _NO_PICTURE = (
-    "There is no picture: the app hides its contents from screenshots, or the phone "
+    "There is no picture: the app hides its contents from screenshots, or the device "
     "could not take one."
 )
 _OUTSIDE_APOLLO = "The user's screen can only be seen from an Apollo chat."
@@ -61,11 +55,12 @@ _FAILURES = {
     domain.FailureReason.UNAVAILABLE: (
         "The user's screen is not available right now. Continue without it if you can. "
         "Otherwise ask the user to attach a screenshot, describe what they see, or ask "
-        "again from Apollo's phone assistant with screen access turned on."
+        "again from Apollo's assistant on their mobile device with screen access "
+        "turned on."
     ),
     domain.FailureReason.CLOSED: (
         "Apollo could no longer look: the user stopped this, dismissed its bubble, "
-        "went into Apollo itself or locked the phone. Ask them to open the assistant "
+        "went into Apollo itself or locked the device. Ask them to open the assistant "
         "over what they want you to see and ask there."
     ),
     domain.FailureReason.DENIED: (
@@ -81,7 +76,7 @@ _FAILURES = {
         "to describe what they see."
     ),
     domain.FailureReason.TIMED_OUT: (
-        "The phone did not answer in time, so ask the user to open Apollo's "
+        "The device did not answer in time, so ask the user to open Apollo's "
         "assistant and try again."
     ),
 }

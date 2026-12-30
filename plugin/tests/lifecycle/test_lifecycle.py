@@ -294,14 +294,14 @@ class TestRegister:
             for tool in ctx.registered_tools
             if "check_fn" not in tool
         ] == [
-            ("look_at_screen", "apollo", ("apollo",)),
-            ("phone_open_app", "apollo", ("apollo",)),
-            ("phone_tap", "apollo", ("apollo",)),
-            ("phone_type", "apollo", ("apollo",)),
-            ("phone_scroll", "apollo", ("apollo",)),
-            ("phone_swipe", "apollo", ("apollo",)),
-            ("phone_press_key", "apollo", ("apollo",)),
-            ("phone_perform_action", "apollo", ("apollo",)),
+            ("mobile_look_at_screen", "apollo", ("apollo",)),
+            ("mobile_open_app", "apollo", ("apollo",)),
+            ("mobile_tap", "apollo", ("apollo",)),
+            ("mobile_type", "apollo", ("apollo",)),
+            ("mobile_scroll", "apollo", ("apollo",)),
+            ("mobile_swipe", "apollo", ("apollo",)),
+            ("mobile_press_key", "apollo", ("apollo",)),
+            ("mobile_perform_action", "apollo", ("apollo",)),
         ]
 
     def test_should_use_the_phone_of_the_connected_adapter_after_a_reload(
@@ -351,8 +351,8 @@ class TestRegister:
 
         reloaded.wire_adapter("apollo", connected_adapter)
         handlers = {tool["name"]: tool["handler"] for tool in reloaded.registered_tools}
-        look = handlers["look_at_screen"]({})
-        opened = handlers["phone_open_app"]({"app": "Maps"})
+        look = handlers["mobile_look_at_screen"]({})
+        opened = handlers["mobile_open_app"]({"app": "Maps"})
 
         assert looked_at == ["trip"]
         assert "hides its contents" in json.loads(look)["error"]

@@ -91,7 +91,7 @@ def _sent(name: str, args: Mapping[str, object]) -> list[domain.Action]:
 
 def _reported(report: domain.Report) -> dict[str, Any]:
     async def scenario() -> dict[str, Any]:
-        return await _call(_Gateway(report), "phone_press_key", {"key": "back"})
+        return await _call(_Gateway(report), "mobile_press_key", {"key": "back"})
 
     return asyncio.run(scenario())
 
@@ -100,48 +100,48 @@ class TestPhoneActions:
     @pytest.mark.parametrize(
         ("name", "args", "action"),
         [
-            ("phone_open_app", {"app": " Karten 🗺 "}, domain.OpenApp("Karten 🗺")),
+            ("mobile_open_app", {"app": " Karten 🗺 "}, domain.OpenApp("Karten 🗺")),
             (
-                "phone_open_app",
+                "mobile_open_app",
                 {"link": "https://example.com/?q=重庆"},
                 domain.OpenLink("https://example.com/?q=重庆"),
             ),
             (
-                "phone_tap",
+                "mobile_tap",
                 {"element": 7},
                 domain.TapElement(7, domain.TapGesture.TAP),
             ),
             (
-                "phone_tap",
+                "mobile_tap",
                 {"x": 0, "y": 1500, "gesture": "long_press"},
                 domain.TapPoint(
                     domain.PicturePoint(0, 1500), domain.TapGesture.LONG_PRESS
                 ),
             ),
             (
-                "phone_type",
+                "mobile_type",
                 {"text": "Grüße 👋\nSam"},
                 domain.TypeText(
                     text="Grüße 👋\nSam", element=None, replace=False, submit=False
                 ),
             ),
             (
-                "phone_type",
+                "mobile_type",
                 {"text": "", "element": 3, "replace": True, "submit": True},
                 domain.TypeText(text="", element=3, replace=True, submit=True),
             ),
             (
-                "phone_scroll",
+                "mobile_scroll",
                 {"direction": "down"},
                 domain.Scroll(domain.ScrollDirection.DOWN, None),
             ),
             (
-                "phone_scroll",
+                "mobile_scroll",
                 {"direction": "left", "element": 4},
                 domain.Scroll(domain.ScrollDirection.LEFT, 4),
             ),
             (
-                "phone_swipe",
+                "mobile_swipe",
                 {"from_x": 1, "from_y": 2, "to_x": 3, "to_y": 4, "hold": True},
                 domain.Swipe(
                     start=domain.PicturePoint(1, 2),
@@ -150,17 +150,17 @@ class TestPhoneActions:
                 ),
             ),
             (
-                "phone_press_key",
+                "mobile_press_key",
                 {"key": "quick_settings"},
                 domain.PressKey(domain.PhoneKey.QUICK_SETTINGS),
             ),
             (
-                "phone_perform_action",
+                "mobile_perform_action",
                 {"element": 4, "action": "Mark as read"},
                 domain.Perform(4, "Mark as read", None),
             ),
             (
-                "phone_perform_action",
+                "mobile_perform_action",
                 {"element": 9, "action": "Set value", "value": 40},
                 domain.Perform(9, "Set value", "40"),
             ),
@@ -174,38 +174,38 @@ class TestPhoneActions:
     def test_should_treat_null_and_numeric_text_as_a_model_means_them(self) -> None:
         args = {"element": "12", "x": None, "y": None, "gesture": None}
 
-        assert _sent("phone_tap", args) == [
+        assert _sent("mobile_tap", args) == [
             domain.TapElement(12, domain.TapGesture.TAP)
         ]
 
     @pytest.mark.parametrize(
         ("name", "args", "problem"),
         [
-            ("phone_open_app", {}, "exactly one of app or link"),
+            ("mobile_open_app", {}, "exactly one of app or link"),
             (
-                "phone_open_app",
+                "mobile_open_app",
                 {"app": "Maps", "link": "geo:1,2"},
                 "exactly one of app or link",
             ),
-            ("phone_open_app", {"app": "  "}, "app: "),
-            ("phone_tap", {}, "either element, or both x and y"),
-            ("phone_tap", {"x": 5}, "either element, or both x and y"),
+            ("mobile_open_app", {"app": "  "}, "app: "),
+            ("mobile_tap", {}, "either element, or both x and y"),
+            ("mobile_tap", {"x": 5}, "either element, or both x and y"),
             (
-                "phone_tap",
+                "mobile_tap",
                 {"element": 1, "x": 5, "y": 6},
                 "either element, or both x and y",
             ),
-            ("phone_tap", {"element": 0}, "element: "),
-            ("phone_tap", {"x": -1, "y": 6}, "x: "),
-            ("phone_tap", {"element": 1, "gesture": "triple"}, "gesture: "),
-            ("phone_type", {}, "text: "),
-            ("phone_type", {"text": ""}, "nothing to type"),
-            ("phone_scroll", {"direction": "sideways"}, "direction: "),
-            ("phone_swipe", {"from_x": 1, "from_y": 2, "to_x": 3}, "to_y: "),
-            ("phone_press_key", {"key": "power"}, "key: "),
-            ("phone_perform_action", {"element": 1, "action": ""}, "action: "),
-            ("phone_perform_action", {"action": "Archive"}, "element: "),
-            ("phone_press_key", {"key": "back", "times": 2}, "times: "),
+            ("mobile_tap", {"element": 0}, "element: "),
+            ("mobile_tap", {"x": -1, "y": 6}, "x: "),
+            ("mobile_tap", {"element": 1, "gesture": "triple"}, "gesture: "),
+            ("mobile_type", {}, "text: "),
+            ("mobile_type", {"text": ""}, "nothing to type"),
+            ("mobile_scroll", {"direction": "sideways"}, "direction: "),
+            ("mobile_swipe", {"from_x": 1, "from_y": 2, "to_x": 3}, "to_y: "),
+            ("mobile_press_key", {"key": "power"}, "key: "),
+            ("mobile_perform_action", {"element": 1, "action": ""}, "action: "),
+            ("mobile_perform_action", {"action": "Archive"}, "element: "),
+            ("mobile_press_key", {"key": "back", "times": 2}, "times: "),
         ],
     )
     async def test_should_explain_wrong_arguments_without_asking_the_phone(
@@ -235,7 +235,7 @@ class TestPhoneActions:
     ) -> None:
         gateway = _Gateway(_DONE)
         result = await _call(
-            gateway, "phone_press_key", {"key": "back"}, session=session
+            gateway, "mobile_press_key", {"key": "back"}, session=session
         )
         actions = gateway.actions
 
@@ -267,7 +267,7 @@ class TestPhoneResults:
         result = _reported(domain.Report(app="Maps"))
 
         assert (result["app"], result["target"]) == ("Maps", None)
-        assert "look_at_screen" in result["next"]
+        assert "mobile_look_at_screen" in result["next"]
 
     @pytest.mark.parametrize(
         ("error", "outcome", "advice"),
@@ -280,7 +280,7 @@ class TestPhoneResults:
             ("stale", "not done", "latest elements"),
             ("not_found", "not done", "close matches"),
             ("failed", "or not all of it", "check the field before typing again"),
-            ("unavailable", "not done", "ask again from Apollo's phone assistant"),
+            ("unavailable", "not done", "ask again from Apollo's assistant"),
             ("interrupted", "may or may not have been done", "Do not repeat"),
             ("timed_out", "may or may not have been done", "Do not repeat"),
             ("disconnected", "may or may not have been done", "Do not repeat"),
@@ -342,8 +342,8 @@ class TestPhoneResults:
         args = {"key": "home"}
         elsewhere = _Gateway(_DONE, controls="work")
         elsewhere, disconnected = (
-            await _call(elsewhere, "phone_press_key", args),
-            await _call(None, "phone_press_key", args),
+            await _call(elsewhere, "mobile_press_key", args),
+            await _call(None, "mobile_press_key", args),
         )
 
         assert elsewhere["reason"] == "unavailable"
@@ -355,7 +355,7 @@ class TestInterruptedActions:
         gateway = _Gateway()
         result = await _call(
             gateway,
-            "phone_press_key",
+            "mobile_press_key",
             {"key": "back"},
             is_interrupted=gateway.asked.is_set,
         )
@@ -378,7 +378,7 @@ class TestInterruptedActions:
         checks = itertools.count()
         result = await _call(
             gateway,
-            "phone_press_key",
+            "mobile_press_key",
             {"key": "back"},
             is_interrupted=lambda: next(checks) >= 2,
         )
@@ -395,7 +395,7 @@ class TestInterruptedActions:
         gateway = _Gateway(_DONE)
         result = await _call(
             gateway,
-            "phone_press_key",
+            "mobile_press_key",
             {"key": "back"},
             is_interrupted=lambda: True,
         )
@@ -416,16 +416,16 @@ class TestToolDefinitions:
             )
 
         assert offered == {
-            "phone_open_app": (["app", "link"], None),
-            "phone_tap": (["element", "x", "y", "gesture"], None),
-            "phone_type": (["text", "element", "replace", "submit"], ["text"]),
-            "phone_scroll": (["direction", "element"], ["direction"]),
-            "phone_swipe": (
+            "mobile_open_app": (["app", "link"], None),
+            "mobile_tap": (["element", "x", "y", "gesture"], None),
+            "mobile_type": (["text", "element", "replace", "submit"], ["text"]),
+            "mobile_scroll": (["direction", "element"], ["direction"]),
+            "mobile_swipe": (
                 ["from_x", "from_y", "to_x", "to_y", "hold"],
                 ["from_x", "from_y", "to_x", "to_y"],
             ),
-            "phone_press_key": (["key"], ["key"]),
-            "phone_perform_action": (
+            "mobile_press_key": (["key"], ["key"]),
+            "mobile_perform_action": (
                 ["element", "action", "value"],
                 ["element", "action"],
             ),
@@ -433,14 +433,26 @@ class TestToolDefinitions:
         assert offered.keys() == tool_result.TOOL_NAMES
 
     def test_should_describe_choices_and_defaults_plainly(self) -> None:
-        [tap] = [d for d in hermes_tool.DEFINITIONS if d.name == "phone_tap"]
+        [tap] = [d for d in hermes_tool.DEFINITIONS if d.name == "mobile_tap"]
 
         assert tap.schema["parameters"] == {
             "type": "object",
             "properties": {
-                "element": {"type": "integer", "minimum": 1},
-                "x": {"type": "integer", "minimum": 0},
-                "y": {"type": "integer", "minimum": 0},
+                "element": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Number from the latest list.",
+                },
+                "x": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Pixels in the last picture.",
+                },
+                "y": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Pixels in the last picture.",
+                },
                 "gesture": {
                     "type": "string",
                     "enum": ["tap", "double_tap", "long_press"],

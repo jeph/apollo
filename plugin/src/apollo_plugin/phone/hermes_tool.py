@@ -13,9 +13,9 @@ if TYPE_CHECKING:
     import concurrent.futures
     import enum
 
-_AVAILABILITY = "Works only while an Apollo note says phone control is available."
-_OUTSIDE_APOLLO = "the user's phone can only be controlled from an Apollo chat."
-_INTERRUPTED = "the user interrupted you before the phone was asked."
+_OUTSIDE_APOLLO = "the user's mobile device can only be controlled from an Apollo chat."
+_INTERRUPTED = "the user interrupted you before the device was asked."
+_PICTURE_PIXELS = "Pixels in the last picture."
 
 
 def _options(choices: type[enum.StrEnum]) -> pydantic.WithJsonSchema:
@@ -24,7 +24,9 @@ def _options(choices: type[enum.StrEnum]) -> pydantic.WithJsonSchema:
     )
 
 
-_Element: TypeAlias = Annotated[int, pydantic.Field(ge=1)]
+_Element: TypeAlias = Annotated[
+    int, pydantic.Field(ge=1, description="Number from the latest list.")
+]
 _Pixel: TypeAlias = Annotated[int, pydantic.Field(ge=0)]
 _Name: TypeAlias = Annotated[
     str, pydantic.StringConstraints(strip_whitespace=True, min_length=1)
@@ -43,7 +45,7 @@ class ActionArguments(hermes_tool.Arguments, abc.ABC):
 
 class _OpenApp(ActionArguments):
     app: _Name | None = pydantic.Field(
-        default=None, description="Name as shown on the phone."
+        default=None, description="Name as shown on the device."
     )
     link: _Name | None = pydantic.Field(
         default=None, description="https, http, geo, tel, sms, smsto or mailto."
@@ -60,8 +62,8 @@ class _OpenApp(ActionArguments):
 
 class _Tap(ActionArguments):
     element: _Element | None = None
-    x: _Pixel | None = None
-    y: _Pixel | None = None
+    x: _Pixel | None = pydantic.Field(default=None, description=_PICTURE_PIXELS)
+    y: _Pixel | None = pydantic.Field(default=None, description=_PICTURE_PIXELS)
     gesture: _Gesture = domain.TapGesture.TAP
 
     def to_action(self) -> domain.Action:
@@ -77,7 +79,11 @@ class _Tap(ActionArguments):
 class _Type(ActionArguments):
     text: str
     element: _Element | None = pydantic.Field(
-        default=None, description="Field to type in. Default: the focused one."
+        default=None,
+        description=(
+            "Field to type in, as a number from the latest list. Default: the "
+            "focused one."
+        ),
     )
     replace: bool = pydantic.Field(
         default=False, description="Replace what the field contains."
@@ -99,7 +105,10 @@ class _Type(ActionArguments):
 class _Scroll(ActionArguments):
     direction: _Direction = pydantic.Field(description="Where to reveal more content.")
     element: _Element | None = pydantic.Field(
-        default=None, description="What to scroll, if several things can."
+        default=None,
+        description=(
+            "What to scroll, if several things can, as a number from the latest list."
+        ),
     )
 
     def to_action(self) -> domain.Action:
@@ -149,9 +158,8 @@ class Definition:
 
 
 def _define(
-    tool: tool_result.PhoneTool, purpose: str, arguments: type[ActionArguments]
+    tool: tool_result.PhoneTool, description: str, arguments: type[ActionArguments]
 ) -> Definition:
-    description = f"{purpose} {_AVAILABILITY}"
     return Definition(
         name=tool.value,
         schema=hermes_tool.tool_schema(tool.value, description, arguments),
@@ -162,39 +170,40 @@ def _define(
 DEFINITIONS = (
     _define(
         tool_result.PhoneTool.OPEN_APP,
-        "Open an app or a link on the user's phone. Give exactly one of them. A tel "
-        "link opens the dialer without calling.",
+        "Open an app or a link on the user's mobile device. Give exactly one of them. "
+        "A tel link opens the dialer without calling.",
         _OpenApp,
     ),
     _define(
         tool_result.PhoneTool.TAP,
-        "Tap something on the user's phone screen. Give element, or x and y for "
+        "Tap something on the user's mobile screen. Give element, or x and y for "
         "something that is not listed.",
         _Tap,
     ),
     _define(
         tool_result.PhoneTool.TYPE,
-        "Type text into a field on the user's phone.",
+        "Type text into a field on the user's mobile device.",
         _Type,
     ),
     _define(
         tool_result.PhoneTool.SCROLL,
-        "Scroll the user's phone screen.",
+        "Scroll the user's mobile screen.",
         _Scroll,
     ),
     _define(
         tool_result.PhoneTool.SWIPE,
-        "Swipe or drag between two points on the user's phone screen.",
+        "Swipe or drag between two points on the user's mobile screen. Points are "
+        "pixels in the last picture.",
         _Swipe,
     ),
     _define(
         tool_result.PhoneTool.PRESS_KEY,
-        "Go back or home, or press another system key on the user's phone.",
+        "Go back or home, or press another system key on the user's mobile device.",
         _PressKey,
     ),
     _define(
         tool_result.PhoneTool.PERFORM_ACTION,
-        "Do one of the actions listed for an element on the user's phone screen.",
+        "Do one of the actions listed for an element on the user's mobile screen.",
         _PerformAction,
     ),
 )

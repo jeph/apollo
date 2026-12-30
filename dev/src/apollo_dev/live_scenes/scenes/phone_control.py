@@ -20,9 +20,9 @@ def _start_controlling(play: stage.Stage) -> None:
     play.allow_phone_control()
     play.script_voice(*lines.asks(_REQUEST))
     play.script_hermes(
-        lines.uses("phone_open_app", app="Clock"),
+        lines.uses("mobile_open_app", app="Clock"),
         lines.works(_WORK_SECONDS),
-        lines.uses("phone_open_app", app="Clock"),
+        lines.uses("mobile_open_app", app="Clock"),
         lines.answers(_ANSWER),
     )
     play.start_live()

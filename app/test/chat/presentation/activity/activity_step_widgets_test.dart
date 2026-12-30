@@ -819,7 +819,7 @@ void main() {
       stepId: 'look',
       kind: ActivityStepKind.tool,
       status: status,
-      toolName: 'look_at_screen',
+      toolName: 'mobile_look_at_screen',
       arguments: '{}',
       result: result,
     );
@@ -921,7 +921,7 @@ void main() {
           stepId: 'tap',
           kind: ActivityStepKind.tool,
           status: ActivityStepStatus.completed,
-          toolName: 'phone_tap',
+          toolName: 'mobile_tap',
           arguments: '{"element": 4711}',
           result: '{"error": "Do not retry.", "reason": "forbidden"}',
         ),

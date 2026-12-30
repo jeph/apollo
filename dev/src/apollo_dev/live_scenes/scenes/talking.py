@@ -410,7 +410,9 @@ def _question(play: stage.Stage) -> None:
 )
 def _screen(play: stage.Stage) -> None:
     play.script_voice(*lines.asks(_SCREEN_REQUEST, "Let me look."))
-    play.script_hermes(lines.uses("look_at_screen"), lines.answers(_SCREEN_ANSWER))
+    play.script_hermes(
+        lines.uses("mobile_look_at_screen"), lines.answers(_SCREEN_ANSWER)
+    )
     play.start_live()
     play.cue()
     play.hear("Let me look.")
