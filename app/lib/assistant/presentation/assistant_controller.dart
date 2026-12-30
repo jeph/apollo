@@ -125,6 +125,7 @@ final class AssistantController({
   /// The chats of the row that Hermes works in or waits for an answer in.
   /// Without a connection, these are the ones Apollo last knew of.
   Set<String> _busyIds = const {};
+  Set<String> _unreadIds = const {};
   Timer? _untilIdle;
 
   /// Whether the last chat left the row by itself, which leaves the bubble on
@@ -684,6 +685,7 @@ final class AssistantController({
     _untilIdle = null;
     final limit = _autoDismiss.after;
     if (limit == null || _isOpen) return;
+    _followUnreadChats();
     final idle = [
       for (final id in shelf.ids)
         if (_timeLeft(id, limit) <= Duration.zero) id,
@@ -707,7 +709,11 @@ final class AssistantController({
   }
 
   Duration _timeLeft(String id, Duration limit) {
-    if (id == liveConversationId || _busyIds.contains(id)) return limit;
+    if (id == liveConversationId ||
+        _busyIds.contains(id) ||
+        _unreadIds.contains(id)) {
+      return limit;
+    }
     final chat = _chat.conversations.where((chat) => chat.id == id).firstOrNull;
     return shelf.timeLeft(id, limit: limit, lastMessageAt: chat?.updatedAt);
   }
@@ -721,6 +727,13 @@ final class AssistantController({
             (!isKnown && _busyIds.contains(id)))
           id,
     };
+  }
+
+  /// Reading a chat counts as a look at it, wherever the user does that.
+  void _followUnreadChats() {
+    final unread = shelf.ids.where(_chat.isConversationUnread).toSet();
+    _unreadIds.difference(unread).forEach(shelf.noteLook);
+    _unreadIds = unread;
   }
 
   /// The user looks at a chat until something else is shown.
@@ -1311,6 +1324,7 @@ final class AssistantController({
     _rememberView();
     _followLook();
     _followBusyChats();
+    _followUnreadChats();
     _awaitIdleChat();
     _phone.update();
     _render();

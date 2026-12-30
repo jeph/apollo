@@ -1313,6 +1313,10 @@ void main() {
       await pumpEventQueue();
     }
 
+    Future<void> readElsewhere(String id) => hermes(
+      ChatConversationReadEvent(conversationId: id, throughId: lastMessageId),
+    );
+
     Future<void> leaveOpen(List<String> chats) async {
       await open(resume: true);
       chats.forEach(assistant.openConversation);
@@ -1369,6 +1373,7 @@ void main() {
       await autoDismiss.choose(limit);
       await ask('Which stop?');
       await finishTurn('Portas do Sol');
+      await readElsewhere('conv-1');
       await close();
 
       await pass(limit);
@@ -1428,17 +1433,109 @@ void main() {
 
     test('should start over after a message', () async {
       await autoDismiss.choose(limit);
-      await ask('Which stop?');
-      await finishTurn('Portas do Sol');
-      await close();
+      await leaveOpen(['trip']);
       await pass(const Duration(minutes: 3));
-      await say('Or Graça');
+      await stack.db.saveConversation(
+        Conversation(
+          id: 'trip',
+          latestMessageId: 7,
+          lastReadMessageId: 7,
+          updatedAt: stack.clock.now(),
+        ),
+      );
+      await pumpEventQueue();
 
       await pass(const Duration(minutes: 2));
-      expect(shelf.ids, ['conv-1']);
+      expect(shelf.ids, ['trip']);
       await pass(const Duration(minutes: 3));
 
       expect(shelf.ids, isEmpty);
+    });
+
+    test('should stay while they are unread', () async {
+      await autoDismiss.choose(limit);
+      await ask('Which stop?');
+      await close();
+      await finishTurn('Portas do Sol');
+
+      await pass(const Duration(days: 30));
+
+      expect(shelf.ids, ['conv-1']);
+    });
+
+    test('should leave without the unread ones', () async {
+      await autoDismiss.choose(limit);
+      await ask('Which stop?');
+      assistant.openConversation('trip');
+      await close();
+      await finishTurn('Portas do Sol');
+
+      await pass(limit);
+
+      expect(shelf.ids, ['conv-1']);
+    });
+
+    test('should have all their time again once they are read in Apollo '
+        'itself', () async {
+      await autoDismiss.choose(limit);
+      await ask('Which stop?');
+      await close();
+      await finishTurn('Portas do Sol');
+      await pass(limit);
+      await pass(const Duration(minutes: 2));
+      await stack.service.markRead('conv-1', lastMessageId);
+      await pumpEventQueue();
+
+      await pass(almost);
+      expect(shelf.ids, ['conv-1']);
+      await pass(second);
+
+      expect(shelf.ids, isEmpty);
+    });
+
+    test('should have all their time again once they are read on another '
+        'device', () async {
+      await autoDismiss.choose(limit);
+      await ask('Which stop?');
+      await close();
+      await finishTurn('Portas do Sol');
+      await pass(limit);
+      await pass(const Duration(minutes: 2));
+      await readElsewhere('conv-1');
+
+      await pass(almost);
+      expect(shelf.ids, ['conv-1']);
+      await pass(second);
+
+      expect(shelf.ids, isEmpty);
+    });
+
+    test('should stay when a shorter time is chosen while they are '
+        'unread', () async {
+      await autoDismiss.choose(const Duration(days: 1));
+      await ask('Which stop?');
+      await close();
+      await finishTurn('Portas do Sol');
+      await pass(const Duration(hours: 1));
+
+      await autoDismiss.choose(limit);
+
+      expect(shelf.ids, ['conv-1']);
+    });
+
+    test('should stay when they are still unread after a restart and the '
+        'assistant opens at once', () async {
+      await autoDismiss.choose(limit);
+      await ask('Which stop?');
+      await close();
+      await finishTurn('Portas do Sol');
+      stack.clock.advance(const Duration(hours: 1));
+
+      shelf = await ChatShelf.load(shelved, now: stack.clock.now);
+      await restartAssistant();
+      await open(resume: true);
+
+      expect(shelf.ids, ['conv-1']);
     });
 
     test('should stay while Hermes works', () async {
@@ -1449,6 +1546,7 @@ void main() {
       await pass(const Duration(hours: 1));
       expect(shelf.ids, ['conv-1']);
       await finishTurn('Portas do Sol');
+      await readElsewhere('conv-1');
       await pass(limit);
 
       expect(shelf.ids, isEmpty);

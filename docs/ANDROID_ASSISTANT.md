@@ -296,7 +296,8 @@ Apollo refuses these. Hermes has to leave them to you.
 
 **Auto-dismiss chats** in **Settings → Assistant** takes chats out of the row that you no longer use. It is off at first. Choose from 5 minutes to a week.
 
-- A chat leaves once you haven't opened it in the assistant and nobody has written in it for that long. A message from you on another device or a reply from Hermes starts the time over. Reading the chat in Apollo itself doesn't.
+- A chat leaves once you haven't opened it in the assistant and nobody has written in it for that long. A message from you on another device or a reply from Hermes starts the time over.
+- Unread chats stay. The time starts over once you read them, also in Apollo itself or on another device. Opening a chat there that has nothing new doesn't change its time.
 - It does the same as dragging the chat onto the X. The chat stays in All chats.
 - The assistant's bubble stays on the screen, also when the last chat leaves. A tap then opens a new chat.
 - Chats stay while Hermes works in them or waits for your answer, and during their Live call.

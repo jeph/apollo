@@ -39,7 +39,7 @@ class const AutoDismissPage({
         'A chat leaves the row above the assistant once you haven’t opened it '
         'there and nobody has written in it for this long, as if you had '
         'dragged it onto the X. It stays in All chats, and the assistant’s '
-        'bubble stays on the screen. Chats in which Hermes works or waits for '
-        'your answer stay in the row.',
+        'bubble stays on the screen. Unread chats and chats in which Hermes '
+        'works or waits for your answer stay in the row.',
   );
 }
