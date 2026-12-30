@@ -379,9 +379,9 @@ void main() {
       final copied = await _copyWithSelectAll(tester, find.text('End'));
 
       final cells = [
-        'ANote',
-        for (var i = 1; i <= 20; i++) 'A row ${i}bold $i 日本',
-      ].join();
+        'A\tNote',
+        for (var i = 1; i <= 20; i++) 'A row $i\tbold $i 日本',
+      ].join('\n');
       expect(copied, 'Start\n$code\n$cells\nEnd');
     });
 

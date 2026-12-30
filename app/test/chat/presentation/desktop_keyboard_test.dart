@@ -169,6 +169,73 @@ void main() {
       },
     );
 
+    Future<void> selectAllAndCopy(WidgetTester tester, String word) async {
+      await tester.longPressAt(
+        tester.getTopLeft(find.text(word)) + const Offset(8, 10),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Select all'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Copy').last);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets(
+      'should copy a table with tabs between its cells and a line for each row',
+      (tester) async {
+        const reply =
+            'Before\n\n| | Value | Note |\n| :-- | --: | --- |\n'
+            '| **Café** 日本 | 1 | `ok` [menu](https://x.org) |\n'
+            '| beta | | last |\n| only |\n\nAfter';
+        await showTranscript(tester, [reply]);
+
+        await selectAllAndCopy(tester, 'Before');
+
+        expect(
+          copied(),
+          'Before\n'
+          '\tValue\tNote\n'
+          'Café 日本\t1\tok menu\n'
+          'beta\t\tlast\n'
+          'only\n'
+          'After',
+        );
+      },
+    );
+
+    for (final (description, from, to, expected) in [
+      ('part of one row', 'b1', 'c1', 'b1\tc1'),
+      ('several rows', 'b1', 'b2', '\tb1\tc1\na2\tb2'),
+      ('several rows upwards', 'b2', 'b1', '\tb1\tc1\na2\tb2'),
+    ]) {
+      testWidgets('should copy $description of a table with aligned columns', (
+        tester,
+      ) async {
+        const reply =
+            '| A | B | C |\n| --- | --- | --- |\n'
+            '| a1 | b1 | c1 |\n| a2 | b2 | c2 |';
+        await showTranscript(tester, [reply]);
+        final first = tester.getRect(find.text(from));
+        final last = tester.getRect(find.text(to));
+        final upwards = last.top < first.top;
+        final start = upwards ? first.centerRight : first.centerLeft;
+        final end = upwards ? last.centerLeft : last.centerRight;
+
+        final mouse = await tester.startGesture(
+          start,
+          kind: PointerDeviceKind.mouse,
+        );
+        await mouse.moveTo(Offset.lerp(start, end, 0.5)!);
+        await tester.pump();
+        await mouse.moveTo(end);
+        await tester.pumpAndSettle();
+        await mouse.up();
+        await _chord(tester, _modifier, LogicalKeyboardKey.keyC);
+
+        expect(copied(), expected);
+      }, variant: _desktop);
+    }
+
     testWidgets('should copy a single word from a table cell after a fling', (
       tester,
     ) async {

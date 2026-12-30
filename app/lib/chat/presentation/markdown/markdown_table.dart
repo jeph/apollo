@@ -4,6 +4,7 @@ import 'package:apollo/chat/presentation/markdown/markdown_blocks.dart';
 import 'package:apollo/chat/presentation/markdown/markdown_rendering.dart';
 import 'package:apollo/chat/presentation/markdown/progressive_column.dart';
 import 'package:apollo/chat/presentation/markdown/table_columns.dart';
+import 'package:apollo/chat/presentation/markdown/table_selection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
@@ -78,6 +79,7 @@ class _MarkdownTableState() extends State<_MarkdownTable> {
   static const _cellsPerChunk = 12;
 
   final _controller = ScrollController();
+  final _selection = TableSelection();
   var _cells = <List<_TableCell>>[];
 
   // An image has no width until it is loaded, so its column can't be measured.
@@ -89,11 +91,14 @@ class _MarkdownTableState() extends State<_MarkdownTable> {
   @override
   void dispose() {
     _controller.dispose();
+    _selection.dispose();
     super.dispose();
   }
 
-  _TableCell _cell(md.Element node) => _TableCell(
-    node: node,
+  _TableCell _cell(int row, int column) => _TableCell(
+    row: row,
+    column: column,
+    node: widget.rows[row][column],
     styleSheet: widget.styleSheet,
     selectable: widget.selectable,
   );
@@ -102,9 +107,11 @@ class _MarkdownTableState() extends State<_MarkdownTable> {
     _cells = [
       for (final (row, nodes) in widget.rows.indexed)
         [
-          for (final (column, node) in nodes.indexed)
-            _cell(node)
-                .orSame(_cells.elementAtOrNull(row)?.elementAtOrNull(column)),
+          for (var column = 0; column < nodes.length; column++)
+            _cell(
+              row,
+              column,
+            ).orSame(_cells.elementAtOrNull(row)?.elementAtOrNull(column)),
         ],
     ];
     return Table(
@@ -131,10 +138,12 @@ class _MarkdownTableState() extends State<_MarkdownTable> {
     final rowsPerChunk = math.max(1, _cellsPerChunk ~/ columnWidths.length);
     _FixedTableRow row(int index) => _FixedTableRow(
       index: index,
-      cells: widget.rows[index],
+      cells: [
+        for (var column = 0; column < widget.rows[index].length; column++)
+          _cell(index, column),
+      ],
       columnWidths: columnWidths,
       styleSheet: widget.styleSheet,
-      cell: _cell,
     );
     final table = DecoratedBox(
       position: DecorationPosition.foreground,
@@ -176,18 +185,23 @@ class _MarkdownTableState() extends State<_MarkdownTable> {
   }
 
   @override
-  Widget build(BuildContext context) => Scrollbar(
-    controller: _controller,
-    child: SingleChildScrollView(
+  Widget build(BuildContext context) {
+    final table = ClipRRect(
+      borderRadius: widget.styleSheet.tableBorder!.borderRadius,
+      child: _isProgressive ? _buildProgressively() : _buildAtOnce(),
+    );
+    return Scrollbar(
       controller: _controller,
-      scrollDirection: Axis.horizontal,
-      padding: widget.styleSheet.tablePadding,
-      child: ClipRRect(
-        borderRadius: widget.styleSheet.tableBorder!.borderRadius,
-        child: _isProgressive ? _buildProgressively() : _buildAtOnce(),
+      child: SingleChildScrollView(
+        controller: _controller,
+        scrollDirection: Axis.horizontal,
+        padding: widget.styleSheet.tablePadding,
+        child: SelectionContainer.maybeOf(context) == null
+            ? table
+            : SelectionContainer(delegate: _selection, child: table),
       ),
-    ),
-  );
+    );
+  }
 }
 
 Decoration? _rowDecoration(int row, MarkdownStyleSheet styleSheet) =>
@@ -196,10 +210,9 @@ Decoration? _rowDecoration(int row, MarkdownStyleSheet styleSheet) =>
 /// A row that looks like one of a [Table], but can be built on its own.
 class const _FixedTableRow({
   required final int index,
-  required final List<md.Element> cells,
+  required final List<_TableCell> cells,
   required final List<double> columnWidths,
   required final MarkdownStyleSheet styleSheet,
-  required final Widget Function(md.Element node) cell,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
@@ -217,10 +230,10 @@ class const _FixedTableRow({
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (final (column, node) in cells.indexed)
+            for (final (column, cell) in cells.indexed)
               SizedBox(
                 width: columnWidths[column],
-                child: Semantics(role: SemanticsRole.cell, child: cell(node)),
+                child: Semantics(role: SemanticsRole.cell, child: cell),
               ),
           ],
         ),
@@ -261,6 +274,8 @@ class const _RowLines({
 }
 
 class const _TableCell({
+  required final int row,
+  required final int column,
   required final md.Element node,
   required final MarkdownStyleSheet styleSheet,
   required final bool selectable,
@@ -294,6 +309,10 @@ class _TableCellState() extends State<_TableCell> with MarkdownRendering {
       selectable: widget.selectable,
     );
     final table = (rendered.single as ClipRRect).child! as Table;
-    return (table.children.single.children.single as TableCell).child;
+    return TableCellSelection(
+      row: widget.row,
+      column: widget.column,
+      child: (table.children.single.children.single as TableCell).child,
+    );
   }
 }
