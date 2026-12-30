@@ -243,9 +243,9 @@ DEFINITIONS = (
     ),
     _define(
         tool_result.MobileTool.PINCH,
-        "Zoom or rotate with two fingers on the user's mobile screen, such as a map or "
-        "a photo. Give scale, rotation or both. Apps may zoom more or less than asked, "
-        "so look at the result.",
+        "Zoom or rotate with two fingers on the user's mobile screen, such as in a map "
+        "or a photo. Give scale, rotation or both. Apps may zoom more or less than "
+        "asked, so look at the result.",
         _Pinch,
     ),
     _define(
